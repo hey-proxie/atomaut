@@ -51,7 +51,9 @@ export type ConfidenceReading = {
 type AnswerReading = { fellBack: boolean; confidence: number | undefined; underFloor: boolean; floor: number | undefined };
 type DecisionLine = { use: string; at: number; answers: Array<[string, AnswerReading]> };
 type Parsed = { kind: "decision"; decision: DecisionLine } | { kind: "outcome" } | { kind: "blank" } | { kind: "unreadable" };
+type DecisionParsed = Extract<Parsed, { kind: "decision" }>;
 type Tally = { use: string; question: string; asked: number; underFloor: number; otherFallback: number; confidences: number[]; floor: { value: number; at: number } | undefined };
+type Scan = { since: number; until: number; decisions: number; tallies: Map<string, Tally>; unreadable: number[] };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
@@ -81,13 +83,18 @@ const EXIT = { REPORTED: 0, CANNOT_ASK: 2 };
 
 async function main(): Promise<void> {
   refuseUnknownFlags(["--since", "--since=", "--log="], { entry: import.meta.url, command: "node src/provider-confidence.ts" });
-  const since = sinceFrom(process.argv);
-  const windowMs = since === undefined ? DEFAULT_WINDOW_MS : parseWindow(since);
-  if (windowMs === undefined) cannotAsk(`--since takes a number and m, h or d (30m, 24h, 7d), not ${JSON.stringify(since)}.`);
+  const windowMs = windowMsFromArgv(process.argv);
   const logPath = flagValue(process.argv, "log") ?? await hostLogPath();
   const reading = confidenceReading(readLog(logPath), { now: Date.now(), windowMs, declaredFloor: await declaredFloorOrNone() });
   process.stdout.write(`${formatConfidenceReading(reading)}\n`);
   process.exit(EXIT.REPORTED);
+}
+
+function windowMsFromArgv(argv: readonly string[]): number {
+  const since = sinceFrom(argv);
+  const windowMs = since === undefined ? DEFAULT_WINDOW_MS : parseWindow(since);
+  if (windowMs === undefined) cannotAsk(`--since takes a number and m, h or d (30m, 24h, 7d), not ${JSON.stringify(since)}.`);
+  return windowMs;
 }
 
 function cannotAsk(message: string): never {
@@ -98,12 +105,16 @@ function cannotAsk(message: string): never {
 /** The decision log beside this host's wake ledger. Not working that out is not an empty log: it is asked for `--log`. */
 async function hostLogPath(): Promise<string> {
   try {
-    const { stateEntryPath } = await import("./host-config.ts");
-    const { decisionLogPathFrom } = await import("./decision-provider.ts");
-    return decisionLogPathFrom(stateEntryPath("wake-ledger"));
+    return await decisionLogPathOfHost();
   } catch (err) {
     return cannotAsk(`the decision log's place could not be worked out (${(err as Error)?.name ?? "unknown error"}); pass --log=<path>.`);
   }
+}
+
+async function decisionLogPathOfHost(): Promise<string> {
+  const { stateEntryPath } = await import("./host-config.ts");
+  const { decisionLogPathFrom } = await import("./decision-provider.ts");
+  return decisionLogPathFrom(stateEntryPath("wake-ledger"));
 }
 
 /**
@@ -159,18 +170,22 @@ export function formatConfidenceReading(reading: ConfidenceReading): string {
   const span = `${new Date(reading.since).toISOString()} to ${new Date(reading.until).toISOString()}`;
   const head = [`Provider confidence, ${span}`, ""];
   if (reading.rows.length === 0) return [...head, EMPTY_READING, ...unreadableText(reading.unreadable)].join("\n");
-  const cells = reading.rows.map((row) => [
-    row.use, row.question, String(row.asked), String(row.underFloor), percent(row.underFloorShare), String(row.otherFallback),
-    String(row.answered), confidenceText(row.meanConfidence), confidenceText(row.medianConfidence), floorText(row.floor),
-  ]);
-  const header = ["use", "question", "asked", "under floor", "share", "other fallback", "answered", "mean", "median", "floor"];
   return [
-    ...head, ...table([header, ...cells]), "",
+    ...head, ...readingTableLines(reading.rows), "",
     `${reading.decisions} decision${reading.decisions === 1 ? "" : "s"} asked in the window.`,
     "under floor: the provider answered and the floor held it back. other fallback: a refusal, a 422, a timeout or an unreadable answer, never counted as low confidence.",
     "mean and median are over the answers that carried a confidence, an under-floor one included.",
     ...unreadableText(reading.unreadable),
   ].join("\n");
+}
+
+function readingTableLines(rows: readonly ConfidenceRow[]): string[] {
+  const cells = rows.map((row) => [
+    row.use, row.question, String(row.asked), String(row.underFloor), percent(row.underFloorShare), String(row.otherFallback),
+    String(row.answered), confidenceText(row.meanConfidence), confidenceText(row.medianConfidence), floorText(row.floor),
+  ]);
+  const header = ["use", "question", "asked", "under floor", "share", "other fallback", "answered", "mean", "median", "floor"];
+  return table([header, ...cells]);
 }
 
 function table(rows: readonly string[][]): string[] {
@@ -199,23 +214,37 @@ function unreadableText({ count, lines }: ConfidenceReading["unreadable"]): stri
 export function confidenceReading(lines: readonly unknown[], { now, windowMs, declaredFloor }: ReadingOptions): ConfidenceReading {
   if (!(windowMs > 0 && windowMs <= MAX_WINDOW_MS)) throw new RangeError(`the window must be from 1 to ${MAX_WINDOW_MS} milliseconds, not ${String(windowMs)}`);
   const since = now - windowMs;
-  const tallies = new Map<string, Tally>();
-  const unreadable: number[] = [];
-  let decisions = 0;
+  const scan = scanWindow(lines, since, now);
+  return { since, until: now, decisions: scan.decisions, rows: sortedRows(scan.tallies, declaredFloor), unreadable: { count: scan.unreadable.length, lines: scan.unreadable } };
+}
+
+function scanWindow(lines: readonly unknown[], since: number, until: number): Scan {
+  const scan: Scan = { since, until, decisions: 0, tallies: new Map<string, Tally>(), unreadable: [] };
   lines.forEach((raw, index) => {
     const parsed = parseLine(raw);
-    if (parsed.kind === "unreadable") unreadable.push(index + 1);
-    if (parsed.kind !== "decision" || parsed.decision.at < since || parsed.decision.at > now) return;
-    decisions += 1;
-    for (const [question, answer] of parsed.decision.answers) {
-      const key = JSON.stringify([parsed.decision.use, question]);
-      tallies.set(key, withAnswer(tallies.get(key) ?? emptyTally(parsed.decision.use, question), answer, parsed.decision.at));
-    }
+    if (parsed.kind === "unreadable") scan.unreadable.push(index + 1);
+    if (!isDecisionInWindow(parsed, scan)) return;
+    scan.decisions += 1;
+    tallyDecision(scan.tallies, parsed.decision);
   });
-  const rows = [...tallies.values()]
+  return scan;
+}
+
+function isDecisionInWindow(parsed: Parsed, { since, until }: Scan): parsed is DecisionParsed {
+  return parsed.kind === "decision" && parsed.decision.at >= since && parsed.decision.at <= until;
+}
+
+function tallyDecision(tallies: Map<string, Tally>, decision: DecisionLine): void {
+  for (const [question, answer] of decision.answers) {
+    const key = JSON.stringify([decision.use, question]);
+    tallies.set(key, withAnswer(tallies.get(key) ?? emptyTally(decision.use, question), answer, decision.at));
+  }
+}
+
+function sortedRows(tallies: Map<string, Tally>, declaredFloor: number | undefined): ConfidenceRow[] {
+  return [...tallies.values()]
     .map((tally) => rowOf(tally, declaredFloor))
     .sort((a, b) => a.use.localeCompare(b.use) || a.question.localeCompare(b.question));
-  return { since, until: now, decisions, rows, unreadable: { count: unreadable.length, lines: unreadable } };
 }
 
 /**
@@ -246,13 +275,21 @@ function parseJson(text: string): unknown {
 function readDecision(line: Record<string, unknown>): DecisionLine | undefined {
   if (typeof line.use !== "string" || line.use === "") return undefined;
   if (!isNumber(line.at) || !isRecord(line.answers)) return undefined;
+  const answers = readAnswers(line.answers);
+  return answers === undefined ? undefined : { use: line.use, at: line.at, answers };
+}
+
+function readAnswers(answerLines: Record<string, unknown>): Array<[string, AnswerReading]> | undefined {
   const answers: Array<[string, AnswerReading]> = [];
-  for (const [question, raw] of Object.entries(line.answers)) {
+  for (const [question, raw] of Object.entries(answerLines)) {
     const answer = readAnswer(raw);
-    if (answer === undefined) return undefined;
-    answers.push([question, answer]);
+    if (answer !== undefined) {
+      answers.push([question, answer]);
+    } else {
+      return undefined;
+    }
   }
-  return { use: line.use, at: line.at, answers };
+  return answers;
 }
 
 /**

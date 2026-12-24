@@ -249,7 +249,7 @@ export type CopyPair = { original: string, copy: string, allowedLines: number | 
  * @param original the original's path in the checkout, or its installed specifier
  */
 export const isInstalledOriginal = (original: string): boolean => original.startsWith("@");
-export const COPY_COMPARED_IN = /^\/\/ COMPARED IN `([^`]+)`/;
+export const COPY_COMPARED_IN = /^(?:\/\/| \*) COMPARED IN `([^`]+)`/;
 
 /**
  * SIGNAL (#3533): A RUNNER OF `agent-org` THAT IS NOT ON THE NEWEST RELEASE FOR LONGER THAN ONE RELEASE CYCLE, whichever of the three kinds it is (the tool checkout, a worktree's resolved

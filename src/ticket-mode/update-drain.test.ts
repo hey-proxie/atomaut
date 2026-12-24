@@ -145,7 +145,7 @@ test("A11-169: requeueForUpdate keeps what a run was doing and drops what its li
   const entry = { ticket: { key: "NBF-1" }, repos: ["a"], model: "sonnet", effort: "high", plan: { model: "opus", effort: "max" }, review: [{ repo: "a/b", url: "https://github.com/a/b/pull/1" }], rounds: 2,
     movedFrom: { from: "Todo", to: "In Progress" }, phase: "running", queuedAt: 1, startedAt: 5, workspace: "w1", pane: "w1:p1", seenWorking: true, working: { reason: "x", at: 1 }, toolVersion: "v0.273.0", toolRoot: "/t/v0.273.0" } as any;
   const queue = { entries: [entry, { ...entry, ticket: { key: "NBF-2" }, phase: "queued", workspace: undefined }, { ...entry, ticket: { key: "NBF-3" }, phase: "finished", workspace: "w3" }], max: 2, paused: false } as any;
-  const next = requeueForUpdate(queue, "NBF-1", "v0.280.0", 99, "s-1");
+  const next = requeueForUpdate(queue, "NBF-1", { target: "v0.280.0", now: 99, session: "s-1" });
   const [requeued] = next.entries;
   assert.equal(requeued.phase, "queued");
   assert.equal(requeued.queuedAt, 99);
@@ -153,15 +153,15 @@ test("A11-169: requeueForUpdate keeps what a run was doing and drops what its li
   assert.equal(requeued.session, "s-1");
   assert.deepEqual([requeued.plan, requeued.review, requeued.rounds, requeued.movedFrom], [entry.plan, entry.review, 2, entry.movedFrom], "its plan, round, count and the move of its ticket are kept");
   for (const field of ["workspace", "pane", "startedAt", "seenWorking", "working"]) assert.equal((requeued as any)[field], undefined, `${field} belongs to the live agent`);
-  assert.deepEqual(requeueForUpdate(queue, "NBF-2", "v0.280.0", 99), queue, "a queued run is left as it is");
-  assert.deepEqual(requeueForUpdate(queue, "NBF-3", "v0.280.0", 99), queue, "so is a parked one, which has no live agent");
+  assert.deepEqual(requeueForUpdate(queue, "NBF-2", { target: "v0.280.0", now: 99 }), queue, "a queued run is left as it is");
+  assert.deepEqual(requeueForUpdate(queue, "NBF-3", { target: "v0.280.0", now: 99 }), queue, "so is a parked one, which has no live agent");
 });
 
 test("A11-169: the pin is recorded on a starting run only, and survives a save and a load of the queue", () => {
   const base = { ticket: { key: "NBF-1" }, repos: [], model: "sonnet", effort: "high", queuedAt: 1 } as any;
   const queued = { entries: [{ ...base, phase: "queued" }], max: 1, paused: false } as any;
   assert.equal(recordToolPin(queued, ["NBF-1"], { toolRoot: "/t/v0.280.0", toolVersion: "v0.280.0" }).entries[0].toolRoot, undefined, "a run that is not starting records nothing");
-  const starting = recordToolPin(markStarting(queued, "NBF-1", 5), ["NBF-1"], { toolRoot: "/t/v0.280.0", toolVersion: "v0.280.0" });
+  const starting = recordToolPin(markStarting(queued, "NBF-1", { now: 5 }), ["NBF-1"], { toolRoot: "/t/v0.280.0", toolVersion: "v0.280.0" });
   const path = join(tmpDir("ticket-queue-"), "queue.json");
   saveQueue(path, starting);
   assert.deepEqual([loadQueue(path, 1).entries[0].toolRoot, loadQueue(path, 1).entries[0].toolVersion], ["/t/v0.280.0", "v0.280.0"]);

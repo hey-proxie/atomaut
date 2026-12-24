@@ -180,7 +180,7 @@ function listenBoard(board: ReturnType<typeof openBoard>, start: BoardStart): vo
 function failRequest(failure: Readonly<{ log: (line: string) => void; request: IncomingMessage; response: ServerResponse; err: unknown }>): void {
   failure.log(`${failure.request.method} ${failure.request.url?.split("?")[0]}: ${String((failure.err as Error)?.message ?? failure.err)}`);
   if (failure.response.headersSent) failure.response.destroy();
-  else sendJson(failure.response, 500, { error: "the board failed to answer" });
+  else sendJson(failure.response, 500, { value: { error: "the board failed to answer" } });
 }
 
 /**
@@ -229,7 +229,7 @@ function boardContext(deps: UiDeps) {
  */
 async function handleRequest(ctx: BoardContext, request: IncomingMessage, response: ServerResponse): Promise<void> {
   const refused = refusal(request, ctx.port, await servedFor(ctx.deps.exposure, request, ctx.port));
-  if (refused !== null) return sendJson(response, 403, { error: refused });
+  if (refused !== null) return sendJson(response, 403, { value: { error: refused } });
   const url = new URL(request.url ?? "/", `http://127.0.0.1:${ctx.port}`);
   const by = pairedBy(request, ctx.key, ctx.sessions);
   if (by === null) return pairBrowser(ctx, { request, response }, url.pathname);
@@ -278,7 +278,7 @@ function reportAnswered(ctx: BoardContext, exchange: Exchange, path: string): bo
   const report = request.method === "POST" ? ctx.reports.get(path) : undefined;
   if (report === undefined) return false;
   if (by === "browser") report.keep(request, response);
-  else sendJson(response, 403, { error: report.keyRefusal });
+  else sendJson(response, 403, { value: { error: report.keyRefusal } });
   return true;
 }
 
@@ -304,7 +304,7 @@ async function pairedLast(ctx: BoardContext, exchange: Exchange): Promise<void> 
   const url = new URL(exchange.request.url ?? "/", `http://127.0.0.1:${ctx.port}`);
   if (await instanceAnswered(ctx, exchange, url)) return;
   if (await pageAnswered(ctx, exchange, url)) return;
-  sendJson(exchange.response, 404, { error: `no route ${exchange.request.method} ${url.pathname}` });
+  sendJson(exchange.response, 404, { value: { error: `no route ${exchange.request.method} ${url.pathname}` } });
 }
 
 /**
@@ -348,7 +348,7 @@ async function pageAnswered(ctx: BoardContext, exchange: Exchange, url: URL): Pr
  * @param value the value sent as JSON
  */
 function sendAnswered(response: ServerResponse, status: number, value: unknown): true {
-  sendJson(response, status, value);
+  sendJson(response, status, { value });
   return true;
 }
 
@@ -362,7 +362,7 @@ function sendAnswered(response: ServerResponse, status: number, value: unknown):
 async function pairBrowser(ctx: BoardContext, exchange: Pick<Exchange, "request" | "response">, path: string): Promise<void> {
   const { request, response } = exchange;
   if (request.method === "GET" && isPagePath(path)) return sendPairPage(response);
-  if (request.method !== "POST" || path !== "/pair") return sendJson(response, 401, { error: `this browser is not paired: open http://127.0.0.1:${ctx.port}/ and type the code atomaut ticket:pair prints` });
+  if (request.method !== "POST" || path !== "/pair") return sendJson(response, 401, { value: { error: `this browser is not paired: open http://127.0.0.1:${ctx.port}/ and type the code atomaut ticket:pair prints` } });
   const read = await readPairBody(request, response);
   if (read === null) return;
   return redeemCode(ctx, response, read.body);
@@ -378,7 +378,7 @@ async function readPairBody(request: IncomingMessage, response: ServerResponse):
     const body = await readJson(request, PAIR_BODY_BYTES);
     return { body };
   } catch (err) {
-    sendJson(response, 400, { error: String((err as Error)?.message ?? err) });
+    sendJson(response, 400, { value: { error: String((err as Error)?.message ?? err) } });
     return null;
   }
 }
@@ -390,8 +390,8 @@ async function readPairBody(request: IncomingMessage, response: ServerResponse):
  * @param body the pairing request's body, with its code
  */
 function redeemCode(ctx: BoardContext, response: ServerResponse, body: Json): void {
-  if (!ctx.pairing.redeem(body.code)) return sendJson(response, 401, { error: "That code is wrong, used or out of date. Run atomaut ticket:pair for a new one." });
-  sendJson(response, 200, { paired: true }, { "Set-Cookie": `${COOKIE}=${ctx.sessions.open()}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}` });
+  if (!ctx.pairing.redeem(body.code)) return sendJson(response, 401, { value: { error: "That code is wrong, used or out of date. Run atomaut ticket:pair for a new one." } });
+  sendJson(response, 200, { value: { paired: true }, headers: { "Set-Cookie": `${COOKIE}=${ctx.sessions.open()}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}` } });
 }
 
 /**

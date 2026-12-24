@@ -48,7 +48,7 @@ function world({ known, standing = {}, usual = USUAL }: { known?: CheckHead; sta
   const checks = host.checksAndClaims;
   for (const attempt of [1, 2, 3]) checks.usualDurations.set(jobAt(attempt), usual);
   const fixture = poolFixture({ keys: [KEY], now: () => clock.ms, clones: { atomaut: "/repos/atomaut" } });
-  const finished = finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "atomaut", url: URL }] }, START - 10);
+  const finished = finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "atomaut", url: URL }] }, { at: START - 10 });
   fixture.store.set({ ...finished, paused: true });
   const change = (over: Partial<Entry>) => fixture.store.set(replace(fixture.store.get(), KEY, (entry) => ({ ...entry, ...over })));
   if (known !== undefined) change({ checkHeads: { [URL]: known } });

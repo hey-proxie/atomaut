@@ -111,6 +111,15 @@ test("A11-202: a capture refuses before anything starts when the checkout has no
   assert.equal(rig.spawned.length, 0, "no child starts");
 });
 
+function assertThrowawayStart(call: Spawned, dir: string): void {
+  assert.equal(call.file, process.execPath);
+  assert.equal(call.args[0], "/work/agent-org/src/bin.ts", "the checkout the command runs from");
+  assert.equal(call.env.XDG_CONFIG_HOME, join(dir, "xdg"), "no real connections file is read");
+  assert.equal(call.env.ATOMAUT_HOST, join(dir, "host.json"), "the throwaway host file");
+  assert.equal(call.env.PATH, `${join(dir, "stub")}:/usr/bin:/bin`, "the stub herdr is first, and the rest of PATH is kept");
+  assert.equal(call.env.HOME, "/home/me", "the rest of the environment is kept");
+}
+
 test("a capture starts the throwaway instance and board, pairs, shoots the route at the size, and writes the file named for it", async () => {
   const rig = harness();
   const written = await captureRoute(rig.request, rig.deps);
@@ -118,12 +127,7 @@ test("a capture starts the throwaway instance and board, pairs, shoots the route
   assert.equal(readFileSync(written, "utf8"), "png");
   assert.deepEqual(rig.spawned.map((call) => call.args.slice(1)), [["ticket:serve"], ["ticket:ui", "--no-open"]]);
   for (const call of rig.spawned) {
-    assert.equal(call.file, process.execPath);
-    assert.equal(call.args[0], "/work/agent-org/src/bin.ts", "the checkout the command runs from");
-    assert.equal(call.env.XDG_CONFIG_HOME, join(rig.dir, "xdg"), "no real connections file is read");
-    assert.equal(call.env.ATOMAUT_HOST, join(rig.dir, "host.json"), "the throwaway host file");
-    assert.equal(call.env.PATH, `${join(rig.dir, "stub")}:/usr/bin:/bin`, "the stub herdr is first, and the rest of PATH is kept");
-    assert.equal(call.env.HOME, "/home/me", "the rest of the environment is kept");
+    assertThrowawayStart(call, rig.dir);
   }
   assert.equal(rig.shots.length, 1);
   const [shot] = rig.shots;

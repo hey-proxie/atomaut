@@ -302,7 +302,7 @@ test("HEY-329: the pull request record and the refused review give one reason fo
   run.pull.settled = false;
   run.pull.view = GATE_RUNNING;
   const routes = { source: {} as never, now: () => 100, codeHost: run.host, repositories: async () => [run.repo] };
-  const [, record] = (await pullRoute(routes, "GET", "/api/pulls/record", {}, new URLSearchParams({ pull: run.url }))) as [number, { reviewGate?: string }];
+  const [, record] = (await pullRoute(routes, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: run.url }) })) as [number, { reviewGate?: string }];
   const [, { error }] = await run.ask();
   assert.equal(record.reviewGate, "not settled green (gate is running)");
   assert.ok(error?.includes("(gate is running)"), error);

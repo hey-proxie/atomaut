@@ -13,11 +13,13 @@ const run = (key: string, lines: readonly string[], finishedAt?: number) => ({
  * The file once `id` is closed, which must succeed.
  * @param file the checks file the check is in
  * @param id the check's id
- * @param result how the check closed, passed by default
- * @param at when it closed, in milliseconds
+ * @param how how the check closed, and when
+ * @param how.result how the check closed, passed by default
+ * @param how.at when it closed, in milliseconds
  */
-function closed(file: ChecksFile, id: string, result: "passed" | "failed" | "superseded" = "passed", at = 5_000): ChecksFile {
-  const answer = closeCheck(file, id, { result, evidence: "the board showed it", by: "person" }, at);
+function closed(file: ChecksFile, id: string, how: { result?: "passed" | "failed" | "superseded"; at?: number } = {}): ChecksFile {
+  const { result = "passed", at = 5_000 } = how;
+  const answer = closeCheck(file, id, { request: { result, evidence: "the board showed it", by: "person" }, now: at });
   assert.ok(answer.ok, `${id} closes`);
   return answer.file;
 }
@@ -25,13 +27,13 @@ function closed(file: ChecksFile, id: string, result: "passed" | "failed" | "sup
 test("A11-302: a line no plan names a runner for is an agent's, whoever the line names, and never the person's session", () => {
   assert.equal(UNPLANNED_RUNNER, "agent");
   const lines = ["Chairman session: the next major arrives as a ticket.", "On the agents host: the log shows it.", "The chairman chooses the name.", "The release manager signs it off.", "a line with no owner"];
-  const seeded = seedChecks(emptyChecks(), [run("A11-302", lines, 1_000)], 9_000);
+  const seeded = seedChecks(emptyChecks(), [run("A11-302", lines, 1_000)], { now: 9_000 });
   assert.deepEqual(Object.values(seeded.checks).map((one) => one.runner), ["agent", "agent", "agent", "agent", "agent"], "no seeded check names the session as its runner");
 });
 
 test("A11-277: a run's listed lines are copied once, each with its owner read again from the line and its run's finish as when it was listed", () => {
   const runs = [run("A11-178", ["Chairman session: the next partial step goes back to In Progress.", "a line with no owner"], 1_000), run("A11-233", ["The chairman chooses the name."])];
-  const seeded = seedChecks(emptyChecks(), runs, 9_000);
+  const seeded = seedChecks(emptyChecks(), runs, { now: 9_000 });
   assert.deepEqual(Object.keys(seeded.checks), ["A11-178#1", "A11-178#2", "A11-233#1"]);
   assert.deepEqual(seeded.checks["A11-178#1"], {
     id: "A11-178#1", key: "A11-178", url: "https://linear.app/a11ign/issue/A11-178", line: "Chairman session: the next partial step goes back to In Progress.", owner: "Chairman session", runner: "agent",
@@ -40,24 +42,24 @@ test("A11-277: a run's listed lines are copied once, each with its owner read ag
   assert.equal(seeded.checks["A11-233#1"].listedAt, 9_000, "a run with no finish is listed at the sweep");
   assert.equal(seeded.checks["A11-233#1"].runner, "agent", "a person's check needs an escalation item, which only a plan names");
   assert.equal(seeded.checks["A11-178#2"].owner, null);
-  assert.equal(seedChecks(seeded, runs, 10_000), seeded, "seeding again changes nothing");
+  assert.equal(seedChecks(seeded, runs, { now: 10_000 }), seeded, "seeding again changes nothing");
   const passed = closed(seeded, "A11-178#1");
-  assert.equal(seedChecks(passed, runs, 10_000).checks["A11-178#1"].state, "passed", "a closed check is never copied again");
+  assert.equal(seedChecks(passed, runs, { now: 10_000 }).checks["A11-178#1"].state, "passed", "a closed check is never copied again");
 });
 
 test("A11-277: a person closes a check with one line of evidence, and a second close is refused, naming how it closed", () => {
-  const seeded = seedChecks(emptyChecks(), [run("A11-179", ["Chairman session: no run reads Ready to merge."])], 1_000);
-  const answer = closeCheck(seeded, "A11-179#1", { result: "failed", evidence: "  A11-174 read Ready to merge while red  ", by: "person" }, 2_000);
+  const seeded = seedChecks(emptyChecks(), [run("A11-179", ["Chairman session: no run reads Ready to merge."])], { now: 1_000 });
+  const answer = closeCheck(seeded, "A11-179#1", { request: { result: "failed", evidence: "  A11-174 read Ready to merge while red  ", by: "person" }, now: 2_000 });
   assert.ok(answer.ok);
   assert.deepEqual(answer.check, { ...seeded.checks["A11-179#1"], state: "failed", result: "A11-174 read Ready to merge while red", closedBy: "person", closedAt: 2_000 });
-  assert.deepEqual(closeCheck(answer.file, "A11-179#1", { result: "passed", evidence: "ok", by: "agent" }, 3_000),
+  assert.deepEqual(closeCheck(answer.file, "A11-179#1", { request: { result: "passed", evidence: "ok", by: "agent" }, now: 3_000 }),
     { ok: false, status: 409, error: "A11-179#1 is already failed, closed by a person: A11-174 read Ready to merge while red" });
-  assert.deepEqual(closeCheck(seeded, "A11-179#2", { result: "passed", evidence: "ok", by: "person" }, 3_000), { ok: false, status: 404, error: "no After-merge check A11-179#2" });
+  assert.deepEqual(closeCheck(seeded, "A11-179#2", { request: { result: "passed", evidence: "ok", by: "person" }, now: 3_000 }), { ok: false, status: 404, error: "no After-merge check A11-179#2" });
 });
 
 test("A11-277: evidence is one line of 1 to 300 characters", () => {
-  const seeded = seedChecks(emptyChecks(), [run("A11-1", ["Chairman session: a check."])], 1_000);
-  const close = (evidence: string) => closeCheck(seeded, "A11-1#1", { result: "passed", evidence, by: "person" }, 2_000);
+  const seeded = seedChecks(emptyChecks(), [run("A11-1", ["Chairman session: a check."])], { now: 1_000 });
+  const close = (evidence: string) => closeCheck(seeded, "A11-1#1", { request: { result: "passed", evidence, by: "person" }, now: 2_000 });
   assert.deepEqual(close("   "), { ok: false, status: 400, error: "evidence must say, in one line, what was seen" });
   assert.deepEqual(close("one\ntwo"), { ok: false, status: 400, error: "evidence must be one line" });
   assert.deepEqual(close("x".repeat(EVIDENCE_CHARS + 1)), { ok: false, status: 400, error: "evidence must be at most 300 characters" });
@@ -65,8 +67,8 @@ test("A11-277: evidence is one line of 1 to 300 characters", () => {
 });
 
 test("A11-277: a failed check's follow-up text is pre-filled from the check, and is decided once", () => {
-  const seeded = seedChecks(emptyChecks(), [run("A11-235", ["Chairman session: the next major arrives as a ticket."])], 1_000);
-  const failed = closed(seeded, "A11-235#1", "failed");
+  const seeded = seedChecks(emptyChecks(), [run("A11-235", ["Chairman session: the next major arrives as a ticket."])], { now: 1_000 });
+  const failed = closed(seeded, "A11-235#1", { result: "failed" });
   assert.equal(followUpText(failed.checks["A11-235#1"]), [
     "Follow-up to A11-235: its after-merge check failed.", "", "The check: Chairman session: the next major arrives as a ticket.", "What was seen: the board showed it", "", "Related: A11-235.",
   ].join("\n"));
@@ -78,8 +80,8 @@ test("A11-277: a failed check's follow-up text is pre-filled from the check, and
 });
 
 test("A11-277: the close is posted from fixed words, the evidence (or the reason) and who closed it", () => {
-  const seeded = seedChecks(emptyChecks(), [run("A11-202", ["Chairman session: the board at / is Atomaut."])], 1_000);
-  const superseded = closeCheck(seeded, "A11-202#1", { result: "superseded", evidence: "the route this checked was replaced by A11-217's", by: "agent" }, 2_000);
+  const seeded = seedChecks(emptyChecks(), [run("A11-202", ["Chairman session: the board at / is Atomaut."])], { now: 1_000 });
+  const superseded = closeCheck(seeded, "A11-202#1", { request: { result: "superseded", evidence: "the route this checked was replaced by A11-217's", by: "agent" }, now: 2_000 });
   assert.ok(superseded.ok);
   assert.equal(closeComment(superseded.check), [
     "After-merge check superseded: Chairman session: the board at / is Atomaut.", "Reason: the route this checked was replaced by A11-217's", "Closed by a verifier run on the ticket board.",
@@ -89,7 +91,7 @@ test("A11-277: the close is posted from fixed words, the evidence (or the reason
 
 test("A11-277: a closed check is kept 30 days once no run lists it, and an open one is never pruned", () => {
   const runs = [run("A11-1", ["Chairman session: one.", "Chairman session: two."])];
-  const file = closed(seedChecks(emptyChecks(), runs, 0), "A11-1#1", "passed", 1_000);
+  const file = closed(seedChecks(emptyChecks(), runs, { now: 0 }), "A11-1#1", { result: "passed", at: 1_000 });
   const later = 1_000 + CLOSED_KEPT_MS + 1;
   assert.equal(pruneChecks(file, 1_000 + CLOSED_KEPT_MS, new Set()), file, "kept for 30 days");
   assert.equal(pruneChecks(file, later, listedIds(file, runs)), file, "kept while its run still lists it, so it is not copied again, open");
@@ -104,7 +106,7 @@ test("A11-277: a row's age is in its largest whole unit", () => {
 });
 
 test("A11-277: a post is claimed only while the close is still to be posted", () => {
-  const seeded = seedChecks(emptyChecks(), [run("A11-1", ["Chairman session: a check."])], 1_000);
+  const seeded = seedChecks(emptyChecks(), [run("A11-1", ["Chairman session: a check."])], { now: 1_000 });
   assert.equal(claimPost(seeded, "A11-1#1"), seeded, "an open check is not posted");
   const done = closed(seeded, "A11-1#1");
   const claimed = claimPost(done, "A11-1#1");
@@ -116,41 +118,41 @@ test("A11-277: a post is claimed only while the close is still to be posted", ()
 
 test("A11-277: a ticket run again and merged after its check was closed lists its line again, once the old close is posted", () => {
   const first = run("A11-145", ["Chairman session: the laptop run shows 3 of 3."], 1_000);
-  const done = closed(seedChecks(emptyChecks(), [first], 1_000), "A11-145#1", "passed", 2_000);
+  const done = closed(seedChecks(emptyChecks(), [first], { now: 1_000 }), "A11-145#1", { result: "passed", at: 2_000 });
   const again = run("A11-145", ["Chairman session: the laptop run shows 3 of 3."], 3_000);
-  assert.equal(seedChecks(done, [again], 4_000), done, "not while the old close is still to be posted");
+  assert.equal(seedChecks(done, [again], { now: 4_000 }), done, "not while the old close is still to be posted");
   const posted = claimPost(done, "A11-145#1");
-  assert.deepEqual([seedChecks(posted, [again], 4_000).checks["A11-145#1"].state, seedChecks(posted, [again], 4_000).checks["A11-145#1"].listedAt], ["open", 3_000]);
-  assert.equal(seedChecks(posted, [first], 4_000), posted, "the run that listed it before does not list it again");
+  assert.deepEqual([seedChecks(posted, [again], { now: 4_000 }).checks["A11-145#1"].state, seedChecks(posted, [again], { now: 4_000 }).checks["A11-145#1"].listedAt], ["open", 3_000]);
+  assert.equal(seedChecks(posted, [first], { now: 4_000 }), posted, "the run that listed it before does not list it again");
 });
 
 test("HEY-25: a line a later run lists where an earlier run's open check of another line stands gets a check of its own, and the earlier one stays", () => {
   const [OLD, NEW] = ["The release manager: the old line.", "The new line."];
-  const before = seedChecks(emptyChecks(), [run("A11-145", [OLD], 1_000)], 1_000);
+  const before = seedChecks(emptyChecks(), [run("A11-145", [OLD], 1_000)], { now: 1_000 });
   const again = [run("A11-145", [NEW], 3_000)];
   const planned = new Map([["A11-145", [{ line: NEW, runner: "board" as const, evidence: "x" }]]]);
   assert.deepEqual([...ticketsToSeed(before, again)], ["A11-145"], "its plan is read for the new line");
-  const seeded = seedChecks(before, again, 4_000, planned);
+  const seeded = seedChecks(before, again, { now: 4_000, planned });
   assert.deepEqual(Object.values(seeded.checks).map(({ id, line, runner }) => [id, line, runner]), [["A11-145#1", OLD, "agent"], ["A11-145#2", NEW, "board"]]);
-  assert.equal(seedChecks(seeded, again, 5_000, planned), seeded, "seeding again changes nothing");
+  assert.equal(seedChecks(seeded, again, { now: 5_000, planned }), seeded, "seeding again changes nothing");
   assert.deepEqual(recordsOfListed(seeded, again[0])?.map(({ id }) => id), ["A11-145#2"], "the run's line is read from its own check");
 });
 
 test("HEY-25: a check given to a later run's line past an earlier one is not copied again once both are closed and posted, and neither is pruned", () => {
-  const before = seedChecks(emptyChecks(), [run("A11-145", ["The old line."], 1_000)], 1_000);
+  const before = seedChecks(emptyChecks(), [run("A11-145", ["The old line."], 1_000)], { now: 1_000 });
   const again = [run("A11-145", ["The new line."], 3_000)];
-  const seeded = seedChecks(before, again, 4_000);
-  const both = closed(closed(seeded, "A11-145#1", "passed", 5_000), "A11-145#2", "passed", 5_000);
+  const seeded = seedChecks(before, again, { now: 4_000 });
+  const both = closed(closed(seeded, "A11-145#1", { result: "passed", at: 5_000 }), "A11-145#2", { result: "passed", at: 5_000 });
   const posted = claimPost(claimPost(both, "A11-145#1"), "A11-145#2");
-  assert.equal(seedChecks(posted, again, 6_000), posted);
+  assert.equal(seedChecks(posted, again, { now: 6_000 }), posted);
   assert.equal(pruneChecks(posted, 5_000 + CLOSED_KEPT_MS + 1, listedIds(posted, again)), posted, "both are kept while the run lists the line");
 });
 
 test("HEY-25: lines a later run lists in another order keep their open checks, and no line is copied twice", () => {
   const [ONE, TWO] = ["The first line.", "The second line."];
-  const before = seedChecks(emptyChecks(), [run("A11-145", [ONE, TWO], 1_000)], 1_000);
+  const before = seedChecks(emptyChecks(), [run("A11-145", [ONE, TWO], 1_000)], { now: 1_000 });
   const swapped = [run("A11-145", [TWO, ONE], 3_000)];
-  assert.equal(seedChecks(before, swapped, 4_000), before);
+  assert.equal(seedChecks(before, swapped, { now: 4_000 }), before);
   assert.deepEqual(recordsOfListed(before, swapped[0])?.map(({ line }) => line), [TWO, ONE]);
 });
 
@@ -162,7 +164,7 @@ test("A11-277: a line its plan names takes the plan's runner, escalation item, w
     { line: "The next major arrives as a ticket.", runner: "board", observe: { kind: "sweep-ticket" }, evidence: "the ticket the sweep files" },
     { line: "A real update installs the UI.", runner: "agent", evidence: "the update's log" },
   ] as const]]);
-  const seeded = seedChecks(emptyChecks(), runs, 9_000, planned).checks;
+  const seeded = seedChecks(emptyChecks(), runs, { now: 9_000, planned }).checks;
   assert.deepEqual([seeded["A11-260#1"].runner, seeded["A11-260#1"].observe, seeded["A11-260#1"].evidence], ["board", { spec: { kind: "sweep-ticket" }, from: 9_000 }, "the ticket the sweep files"]);
   assert.deepEqual([seeded["A11-260#2"].runner, seeded["A11-260#2"].evidence], ["agent", "the update's log"]);
   assert.deepEqual([seeded["A11-260#3"].runner, "evidence" in seeded["A11-260#3"]], ["agent", false], "a line the plan does not name is an agent's");

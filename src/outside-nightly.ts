@@ -43,6 +43,8 @@ export type Deps = {
   print: (line: string) => void;
 };
 
+type FindingPost = { report: string; repo: string; issue: number; deps: Deps };
+
 const BIN = join(dirname(fileURLToPath(import.meta.url)), "bin.ts");
 const liveDeps: Deps = {
   run: (argv, env) => {
@@ -62,22 +64,42 @@ function main() {
     console.log(`on=${on}`);
     return;
   }
-  const repo = flagValue(process.argv, "repo");
-  const only = flagValue(process.argv, "only");
-  const reportIssue = Number(flagValue(process.argv, "report-issue"));
-  const names = (only ?? "").split(",").filter((name) => name !== "");
+  runRequestedJobs({ outsideNightlyOn: on });
+}
+
+/**
+ * Reads the request from the command line and runs its jobs, when the project has switched the outside home on.
+ * @param switches the project's switches as read
+ * @param switches.outsideNightlyOn whether the project's `outside.nightly` switch is true
+ */
+function runRequestedJobs(switches: { outsideNightlyOn: boolean }) {
+  const request = requestFromArgs(process.argv);
+  if (request === null) {
+    process.exitCode = 2;
+    return;
+  }
+  if (!switches.outsideNightlyOn) {
+    console.log(`OUTSIDE-NIGHTLY: off -- ${OUTSIDE_NIGHTLY_FLAG} is not true in ${decisionSwitchesPath(process.cwd())}; nothing was run.`);
+    return;
+  }
+  process.exitCode = runJobs(request.names, { repo: request.repo, reportIssue: request.reportIssue }, liveDeps);
+}
+
+/**
+ * @param argv the command line's arguments
+ * @returns the repository, the job names and the issue to report to, or `null` when the request is malformed (after saying why)
+ */
+function requestFromArgs(argv: readonly string[]): { repo: string; names: string[]; reportIssue: number } | null {
+  const repo = flagValue(argv, "repo");
+  const reportIssue = Number(flagValue(argv, "report-issue"));
+  const names = (flagValue(argv, "only") ?? "").split(",").filter((name) => name !== "");
   const unknown = names.filter((name) => !Object.hasOwn(JOBS, name));
   const isMalformedRequest = repo === undefined || !/^[^/\s]+\/[^/\s]+$/.test(repo) || names.length === 0 || unknown.length > 0 || !Number.isInteger(reportIssue) || reportIssue <= 0;
   if (isMalformedRequest) {
     console.error(`outside-nightly: needs --repo=<owner/name> --only=<${Object.keys(JOBS).join(",")}> --report-issue=<n>${unknown.length > 0 ? `; not jobs: ${unknown.join(", ")}` : ""}`);
-    process.exitCode = 2;
-    return;
+    return null;
   }
-  if (!on) {
-    console.log(`OUTSIDE-NIGHTLY: off -- ${OUTSIDE_NIGHTLY_FLAG} is not true in ${decisionSwitchesPath(process.cwd())}; nothing was run.`);
-    return;
-  }
-  process.exitCode = runJobs(names, { repo, reportIssue }, liveDeps);
+  return { repo, names, reportIssue };
 }
 
 /**
@@ -94,41 +116,76 @@ function main() {
 export function runJobs(names: readonly string[], { repo, reportIssue, jobs = JOBS }: { repo: string; reportIssue: number; jobs?: Readonly<Record<string, Job>> }, deps: Deps): number {
   let exit = 0;
   for (const name of names) {
-    const job = jobs[name];
-    deps.print(`OUTSIDE-NIGHTLY: ${name}: agent-org ${job.argv.join(" ")} against ${repo}`);
-    const { code, output } = deps.run(job.argv, { GITHUB_REPOSITORY: repo });
-    if (output !== "") deps.print(output.trimEnd());
-    const result = job.report ? (code === 0 ? 0 : postReport(output, repo, reportIssue, deps)) : code;
-    if (result !== 0) deps.print(`OUTSIDE-NIGHTLY: ${name}: exited ${result}`);
+    const result = runJob({ name, job: jobs[name], repo, reportIssue, deps });
     if (exit === 0) exit = result;
   }
   return exit;
 }
 
 /**
+ * Runs one job and prints what it did, and posts its report when it is a report job that exited non-zero.
+ * @param step the job to run, and where it runs
+ * @param step.name the job's name, as the output says it
+ * @param step.job the job: its command and whether it is a report
+ * @param step.repo the repository the job acts on
+ * @param step.reportIssue the number of the issue a report is posted to
+ * @param step.deps the ways out of the process, as {@link Deps}
+ * @returns the job's exit code, or the posting's when a report was posted
+ */
+function runJob(step: { name: string; job: Job; repo: string; reportIssue: number; deps: Deps }): number {
+  const { name, job, repo, reportIssue, deps } = step;
+  deps.print(`OUTSIDE-NIGHTLY: ${name}: agent-org ${job.argv.join(" ")} against ${repo}`);
+  const { code, output } = deps.run(job.argv, { GITHUB_REPOSITORY: repo });
+  if (output !== "") deps.print(output.trimEnd());
+  const result = job.report ? (code === 0 ? 0 : postReport({ report: output, repo, issue: reportIssue, deps })) : code;
+  if (result !== 0) deps.print(`OUTSIDE-NIGHTLY: ${name}: exited ${result}`);
+  return result;
+}
+
+/**
  * Posts a non-zero `org-watch` report on the issue, unless the issue already carries its finding from the last few minutes. The watch job is the one place the two actors could say a thing twice, so the finding is checked first.
  * A read that fails posts anyway, and says so: a duplicate comment is a smaller fault than a red main nobody was told of.
- * @param report the text `org-watch` printed
- * @param repo the repository, as `owner/name`
- * @param issue the number of the issue the report is posted to
- * @param deps the ways out of the process, as {@link Deps}
+ * @param post the finding and where it goes
+ * @param post.report the text `org-watch` printed
+ * @param post.repo the repository, as `owner/name`
+ * @param post.issue the number of the issue the report is posted to
+ * @param post.deps the ways out of the process, as {@link Deps}
  * @returns 0 when posted or already said, 1 when the post failed
  */
-function postReport(report: string, repo: string, issue: number, deps: Deps): number {
+function postReport(post: FindingPost): number {
+  const { report, repo, issue, deps } = post;
   const recent = recentComments(repo, issue, deps);
   if (recent !== null && alreadyReported(report, recent)) {
     deps.print(`OUTSIDE-NIGHTLY: watch: #${issue} already carries this finding from the last ${RECENT_MINUTES} minutes -- not posting it again.`);
     return 0;
   }
   if (recent === null) deps.print(`OUTSIDE-NIGHTLY: watch: could not read #${issue}'s recent comments, so whether this is already said is unknown -- posting it.`);
+  return postFinding(post);
+}
+
+/**
+ * Posts the finding as a comment on the issue.
+ * @param post the finding and where it goes, as {@link FindingPost}
+ * @returns 0 when posted, 1 when the post failed
+ */
+function postFinding(post: FindingPost): number {
   try {
-    commentOnIssue({ repo, issue, body: report, run: deps.gh });
-    deps.print(`OUTSIDE-NIGHTLY: watch: posted the finding on #${issue}.`);
-    return 0;
+    return commentFinding(post);
   } catch (cause) {
-    deps.print(`OUTSIDE-NIGHTLY: watch: could not post on #${issue} -- ${cause instanceof Error ? cause.message : cause}`);
+    post.deps.print(`OUTSIDE-NIGHTLY: watch: could not post on #${post.issue} -- ${cause instanceof Error ? cause.message : cause}`);
     return 1;
   }
+}
+
+/**
+ * @param post the finding and where it goes, as {@link FindingPost}
+ * @returns 0 when the comment is posted; a failed post throws
+ */
+function commentFinding(post: FindingPost): number {
+  const { report, repo, issue, deps } = post;
+  commentOnIssue({ repo, issue, body: report, run: deps.gh });
+  deps.print(`OUTSIDE-NIGHTLY: watch: posted the finding on #${issue}.`);
+  return 0;
 }
 
 /**
@@ -141,18 +198,25 @@ function postReport(report: string, repo: string, issue: number, deps: Deps): nu
  * @param deps.now the current time in milliseconds
  */
 function recentComments(repo: string, issue: number, { gh, now }: Pick<Deps, "gh" | "now">): string[] | null {
-  const read = (args: string[]): unknown[] | null => {
-    try {
-      const pages: unknown = JSON.parse(gh(args));
-      return Array.isArray(pages) ? pages : null;
-    } catch {
-      return null;
-    }
-  };
+  const read = (args: string[]): unknown[] | null => readPages(args, gh);
   const comments = commentsSince({ repo, since: now() - RECENT_MINUTES * 60_000, run: read });
   const isMalformedComments = comments === null || !comments.every((comment) => typeof comment === "object" && comment !== null && typeof comment.issue_url === "string" && typeof comment.body === "string");
   if (isMalformedComments) return null;
   return comments.filter((comment) => comment.issue_url.endsWith(`/issues/${issue}`)).map((comment) => comment.body);
+}
+
+/**
+ * @param args the arguments of one `gh` call
+ * @param gh runs `gh` with the arguments and returns its stdout
+ * @returns the pages of records, or `null` when the call or its output is not a list
+ */
+function readPages(args: string[], gh: Deps["gh"]): unknown[] | null {
+  try {
+    const pages: unknown = JSON.parse(gh(args));
+    return Array.isArray(pages) ? pages : null;
+  } catch {
+    return null;
+  }
 }
 
 /** @returns whether any of `recentBodies` states the finding `report` does */

@@ -13,5 +13,5 @@ export type CommandStoppedBody = Omit<Extract<RunEvent, { kind: "command-stopped
 export function noteCommandStopped(ctx: PoolContext, unit: string, body: CommandStoppedBody): void {
   const members: Entry[] = ctx.store.get().entries.filter((entry) => isLive(entry) && runUnitName(entry.batch ?? entry.ticket.key) === unit);
   const at = ctx.now();
-  updateEach(ctx, members, (queue, key) => logEvent(queue, key, at, body));
+  updateEach(ctx, members, (queue, key) => logEvent(queue, key, { at, body }));
 }

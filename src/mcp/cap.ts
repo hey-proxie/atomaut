@@ -15,9 +15,12 @@ const bytesOf = (text: string): number => Buffer.byteLength(text, "utf8");
  * newest last. The head is always kept; a head over the limit is cut by {@link capText}. PURE.
  * @param head the first line of the answer, always kept whole
  * @param lines the lines to add after the head, in the order they read
- * @param limit the most UTF-8 bytes the answer may take
+ * @param options how much is kept, and from which end
+ * @param options.limit the most UTF-8 bytes the answer may take
+ * @param options.fromEnd the last lines are kept, not the first
  */
-export function fitLines(head: string, lines: readonly string[], limit: number = CONCISE_BYTES, { fromEnd = false }: { fromEnd?: boolean } = {}): string {
+export function fitLines(head: string, lines: readonly string[], options: { limit?: number; fromEnd?: boolean } = {}): string {
+  const { limit = CONCISE_BYTES, fromEnd = false } = options;
   const ordered = fromEnd ? [...lines].reverse() : [...lines];
   const kept = leadingLinesWithin(ordered, limit - bytesOf(head));
   const dropped = ordered.length - kept.length;

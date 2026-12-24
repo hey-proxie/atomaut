@@ -25,6 +25,13 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const at = (i: number) => `2026-10-11T${pad(Math.floor((i * TICK_MINUTES) / 60))}:${pad((i * TICK_MINUTES) % 60)}:00+00:00`;
 const row = (i: number, unit: string, message: string) => `${at(i)} agents ${unit}[1]: ${message}`;
 
+function assertFaultingLineOffered(what: string, line: string | undefined): void {
+  assert.ok(line !== undefined && line !== "", `the formatter prints a ${what} line`);
+  assert.match(line ?? "", /^claim-stall: /, `${what} is a claim-stall line`);
+  assert.ok(!allowedBy(shipped(), line ?? ""), `${what} is not allowlisted: ${line}`);
+  assert.equal(repeatingLines({ ticks: ticksOf(line ?? ""), allow: shipped() }).length, 1, `${what} is still offered`);
+}
+
 /** `TICKS` complete ticks each printing `line`, as `journalctl -o short-iso` would. */
 function ticksOf(line: string) {
   return parseTicks(Array.from({ length: TICKS }, (_, tickIndex) => [
@@ -123,10 +130,6 @@ test("the faulting forms are NOT allowed by the shipped allowlist, and 40 ticks 
     ["row with no claim record", NO_CLAIM_RECORD],
     ["could not run", COULD_NOT_RUN],
   ];
-  for (const [what, line] of faulting) {
-    assert.ok(line !== undefined && line !== "", `the formatter prints a ${what} line`);
-    assert.match(line ?? "", /^claim-stall: /, `${what} is a claim-stall line`);
-    assert.ok(!allowedBy(shipped(), line ?? ""), `${what} is not allowlisted: ${line}`);
-    assert.equal(repeatingLines({ ticks: ticksOf(line ?? ""), allow: shipped() }).length, 1, `${what} is still offered`);
-  }
+  for (const [what, line] of faulting) assertFaultingLineOffered(what, line);
 });
+

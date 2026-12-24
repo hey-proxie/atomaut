@@ -37,18 +37,26 @@ const ghRun = (args: string[]): string => rows().runnerWith({ withoutGitEnv: tru
 function main() {
   refuseUnknownFlags([], { entry: import.meta.url, command: "pnpm run branches:inventory" });
   const { counts, reconciliation, facts } = inventory();
-  const drift = Object.entries(reconciliation.drift).filter(([, n]) => n !== 0)
-    .map(([k, n]) => `${k} ${n > 0 ? "+" : ""}${n}`).join(", ");
+  const drift = driftText(reconciliation.drift);
   process.stdout.write(`Read ${new Date().toISOString()} from origin after \`git fetch --prune origin\`, so deleted branches are not counted.\n\n`
-    + `branches on origin (excluding main): ${counts.candidates}\n`
+    + countsText(counts, reconciliation)
+    + `    reconcile (two reads, start vs end of this sweep): `
+    + `${drift === "" ? "no drift -- nothing landed while this ran" : drift}\n\n`
+    + `${renderInventory(facts)}\n`);
+}
+
+function driftText(drift: ReturnType<typeof reconcile>["drift"]): string {
+  return Object.entries(drift).filter(([, n]) => n !== 0)
+    .map(([k, n]) => `${k} ${n > 0 ? "+" : ""}${n}`).join(", ");
+}
+
+function countsText(counts: ReturnType<typeof countsNow>, { endBalanced }: ReturnType<typeof reconcile>): string {
+  return `branches on origin (excluding main): ${counts.candidates}\n`
     + `  with no OPEN PR:                   ${counts.noOpenPR}\n`
     + `    merged (0 commits main lacks):   ${counts.merged}\n`
     + `    UNMERGED:                        ${counts.unmerged} carrying ${counts.commits} commits\n`
     + `    partition: ${counts.merged} + ${counts.unmerged} = ${counts.merged + counts.unmerged}`
-    + `${reconciliation.endBalanced ? "" : "  <- DOES NOT BALANCE"}\n`
-    + `    reconcile (two reads, start vs end of this sweep): `
-    + `${drift === "" ? "no drift -- nothing landed while this ran" : drift}\n\n`
-    + `${renderInventory(facts)}\n`);
+    + `${endBalanced ? "" : "  <- DOES NOT BALANCE"}\n`;
 }
 
 /**
@@ -58,23 +66,39 @@ function main() {
  */
 export function inventory({ run = defaultRun } = {}) {
   const start = countsNow({ run });
-  const open = openPrHeads();
-  const noOpenPr = branchesWithTips({ run }).filter((b) => !open.has(b.branch));
-  const withAhead = noOpenPr.map((b) => ({ ...b, ahead: aheadOf(b.branch, { run }) }));
-  const unmerged = withAhead.filter((b) => b.ahead > 0);
-  const found = rowsFor([...new Set(unmerged.map((b) => rowNumberFromBranch(b.branch)).filter((n) => n !== null))]);
-  const timelines = new Map();
-  for (const [number, row] of found) {
-    if (row !== null && sessionFromLabels(row.labels) === null) timelines.set(number, timelineFor(number));
-  }
+  const unmerged = unmergedBranches(openPrHeads(), run);
+  const found = rowsNamedBy(unmerged);
+  const timelines = timelinesForUnclaimed(found);
   const end = countsNow({ run });
   return {
     counts: end,
     reconciliation: reconcile(start, end),
-    facts: unmerged.map((b) => branchFacts({ ...b,
-      row: found.get(rowNumberFromBranch(b.branch)!) ?? null,
-      timeline: timelines.get(rowNumberFromBranch(b.branch)) ?? [] })),
+    facts: factsOf(unmerged, found, timelines),
   };
+}
+
+function unmergedBranches(open: ReturnType<typeof openPrHeads>, run: typeof defaultRun) {
+  const noOpenPr = branchesWithTips({ run }).filter((b) => !open.has(b.branch));
+  const withAhead = noOpenPr.map((b) => ({ ...b, ahead: aheadOf(b.branch, { run }) }));
+  return withAhead.filter((b) => b.ahead > 0);
+}
+
+function rowsNamedBy(branches: ReturnType<typeof unmergedBranches>) {
+  return rowsFor([...new Set(branches.map((b) => rowNumberFromBranch(b.branch)).filter((n) => n !== null))]);
+}
+
+function timelinesForUnclaimed(found: ReturnType<typeof rowsFor>) {
+  const timelines = new Map<number | null, ReturnType<typeof timelineFor>>();
+  for (const [number, row] of found) {
+    if (row !== null && sessionFromLabels(row.labels) === null) timelines.set(number, timelineFor(number));
+  }
+  return timelines;
+}
+
+function factsOf(unmerged: ReturnType<typeof unmergedBranches>, found: ReturnType<typeof rowsFor>, timelines: ReturnType<typeof timelinesForUnclaimed>) {
+  return unmerged.map((b) => branchFacts({ ...b,
+    row: found.get(rowNumberFromBranch(b.branch)!) ?? null,
+    timeline: timelines.get(rowNumberFromBranch(b.branch)) ?? [] }));
 }
 
 /**

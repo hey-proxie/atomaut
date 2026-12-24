@@ -49,15 +49,28 @@ function rig({ answers, commits, ...over }: Partial<Omit<OutsideTrunkDeps, "comm
 }
 const names = (checks: Check[]): string[] => checks.map((c) => c.name);
 
+const assertOffIsAbsent = (switches: OutsideTrunkDeps["switches"]): void => {
+  const tripwire = (what: string) => () => { throw new Error(`${what} was reached with the flag off`); };
+  const result = outsideTrunk({ switches, now: NOW, say: tripwire("say"), readState: tripwire("readState"), writeState: tripwire("writeState"), commits: tripwire("commits"), run: tripwire("run") });
+  assert.deepEqual(result, { ran: false, why: "off" });
+  assert.equal(outsideTrunkOn(switches), false);
+};
+
 test("1. OFF IS ABSENT: absent, false and a non-boolean all do nothing at all -- no state read, no git, no child, no line", () => {
   for (const switches of [{}, { [OUTSIDE_TRUNK_SWITCH]: false }, { [OUTSIDE_TRUNK_SWITCH]: "true" as unknown as boolean }, { "outside.other": true }]) {
-    const tripwire = (what: string) => () => { throw new Error(`${what} was reached with the flag off`); };
-    const result = outsideTrunk({ switches, now: NOW, say: tripwire("say"), readState: tripwire("readState"), writeState: tripwire("writeState"), commits: tripwire("commits"), run: tripwire("run") });
-    assert.deepEqual(result, { ran: false, why: "off" });
-    assert.equal(outsideTrunkOn(switches), false);
+    assertOffIsAbsent(switches);
   }
   assert.equal(outsideTrunkOn(ON), true, "CONTROL: the same reader says on for the boolean true");
 });
+
+/**
+ * Silences console.log and returns what puts it back.
+ */
+const silenceConsoleLog = (): (() => void) => {
+  const log = console.log;
+  console.log = () => {};
+  return () => { console.log = log; };
+};
 
 test("2. ON runs the sweep, then each commit's revert guard and liveness, then the board check, and marks the commits answered", () => {
   const { deps, ran, written } = rig();
@@ -96,12 +109,11 @@ test("4. THE SWEEP IS THE REAL ONE: a row it closed is found closed by the next 
   const closes = (): number[] => world.calls.filter((call) => call.startsWith("closeCompletedRow #")).map((call) => Number(call.slice("closeCompletedRow #".length)));
   const verify = { findExisting: () => null, create: () => { throw new Error("a verify row was filed"); }, blockBy: () => {}, addSubIssue: () => {}, board: () => null };
   const actor = () => {
-    const log = console.log;
-    console.log = () => {};
+    const restoreLog = silenceConsoleLog();
     try {
       return closeOnePr(900, "o/r", { strip: () => {}, settle: () => ({ settled: true, refused: [] }), verify });
     } finally {
-      console.log = log;
+      restoreLog();
     }
   };
   assert.deepEqual(actor(), { failed: [], unsettled: [], skipped: [] });
@@ -186,26 +198,39 @@ test("7c. NO OWED COMMIT IS DROPPED, AND ONE THAT CANNOT BE ASKED DOES NOT STARV
   assert.deepEqual(asked, many.slice(MAX_SHAS_PER_RUN, 2 * MAX_SHAS_PER_RUN).map((s) => `trunk-revert-guard ${s.slice(0, 10)}`), "the next run asks the ones behind, not the stuck five again");
 });
 
+/**
+ * Points the state file at `path` and returns what puts the variable back as it was.
+ * @param path the state file's path
+ */
+const pointStateAt = (path: string): (() => void) => {
+  const saved = process.env[STATE_PATH_ENV];
+  process.env[STATE_PATH_ENV] = path;
+  return () => { if (saved === undefined) delete process.env[STATE_PATH_ENV]; else process.env[STATE_PATH_ENV] = saved; };
+};
+
+const assertStateFileRoundTrips = (path: string): void => {
+  const said: string[] = [];
+  const live = liveDeps({ switches: ON, say: (line) => said.push(line) });
+  assert.equal(live.readState(), null, "no file is a first run, quietly");
+  assert.deepEqual(said, []);
+  live.writeState({ at: 5, checked: { [sha(1)]: true }, owed: [sha(2)] });
+  assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { at: 5, checked: { [sha(1)]: true }, owed: [sha(2)] });
+  assert.deepEqual(live.readState(), { at: 5, checked: { [sha(1)]: true }, owed: [sha(2)] });
+  writeFileSync(path, "{not json");
+  assert.equal(live.readState(), null);
+  assert.match(said.join("\n"), /state file is not a state/, "CONTROL: a file that is there and unreadable is said");
+  writeFileSync(path, JSON.stringify({ at: 5, checked: {} }));
+  assert.deepEqual(live.readState(), { at: 5, checked: {}, owed: [] }, "a state from before `owed` reads with none owed");
+};
+
 test("7d. THE STATE FILE: OUTSIDE_TRUNK_STATE names it with no host declaration, it round-trips owed, and an unreadable one is said, not silent", () => {
   const dir = tmpDir("outside-trunk-state-");
   const path = `${dir}/state.json`;
-  const saved = process.env[STATE_PATH_ENV];
-  process.env[STATE_PATH_ENV] = path;
+  const restoreEnv = pointStateAt(path);
   try {
-    const said: string[] = [];
-    const live = liveDeps({ switches: ON, say: (line) => said.push(line) });
-    assert.equal(live.readState(), null, "no file is a first run, quietly");
-    assert.deepEqual(said, []);
-    live.writeState({ at: 5, checked: { [sha(1)]: true }, owed: [sha(2)] });
-    assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { at: 5, checked: { [sha(1)]: true }, owed: [sha(2)] });
-    assert.deepEqual(live.readState(), { at: 5, checked: { [sha(1)]: true }, owed: [sha(2)] });
-    writeFileSync(path, "{not json");
-    assert.equal(live.readState(), null);
-    assert.match(said.join("\n"), /state file is not a state/, "CONTROL: a file that is there and unreadable is said");
-    writeFileSync(path, JSON.stringify({ at: 5, checked: {} }));
-    assert.deepEqual(live.readState(), { at: 5, checked: {}, owed: [] }, "a state from before `owed` reads with none owed");
+    assertStateFileRoundTrips(path);
   } finally {
-    if (saved === undefined) delete process.env[STATE_PATH_ENV]; else process.env[STATE_PATH_ENV] = saved;
+    restoreEnv();
   }
 });
 
@@ -244,16 +269,18 @@ test("11. WIRING: every script the checks name exists beside the module and is a
   assert.equal(OUTSIDE_TRUNK_SWITCH, "outside.trunk");
 });
 
+const assertHomeGetsSwitches = (switches: OutsideTrunkDeps["switches"], options: { listed: boolean }): void => {
+  const handed: unknown[] = [];
+  let reads = 0;
+  const result = recordRouteOutcomesOnHost({ listed: options.listed, gh: () => { throw new Error("gh was asked"); }, readSwitchesOf: () => { reads++; return switches; }, outside: (given) => { handed.push(given); } });
+  assert.equal(reads, 1, "the switches are read once and shared");
+  assert.deepEqual(handed, [switches], "the home got the very switches that were read");
+  assert.deepEqual(result, { written: [], owed: 0 });
+};
+
 test("12. THE GATE'S CALL IS MADE: the host pass hands the home the switches it read, once per tick, on and off alike, and a listing it did not complete does not stop it", () => {
   for (const switches of [{ [OUTSIDE_TRUNK_SWITCH]: true }, {}]) {
-    for (const listed of [true, false]) {
-      const handed: unknown[] = [];
-      let reads = 0;
-      const result = recordRouteOutcomesOnHost({ listed, gh: () => { throw new Error("gh was asked"); }, readSwitchesOf: () => { reads++; return switches; }, outside: (given) => { handed.push(given); } });
-      assert.equal(reads, 1, "the switches are read once and shared");
-      assert.deepEqual(handed, [switches], "the home got the very switches that were read");
-      assert.deepEqual(result, { written: [], owed: 0 });
-    }
+    for (const options of [{ listed: true }, { listed: false }]) assertHomeGetsSwitches(switches, options);
   }
   const failed = recordRouteOutcomesOnHost({ listed: true, gh: () => "", readSwitchesOf: () => ON, outside: () => { throw new Error("the home blew up"); } });
   assert.deepEqual(failed, { written: [], owed: 0 }, "CONTROL: a home that throws is caught by the pass's own guard and the tick goes on");

@@ -7,10 +7,11 @@ import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
  * Record why the tracker could not say which tickets block each of `keys`, and when the board asks again. The blockers a run already has are kept: the run is held by them only once they are too old to start on.
  * @param queue the board's queue of runs
  * @param keys the tickets whose blockers the tracker could not read
- * @param error why the read failed
- * @param retryAt the time the board asks the tracker again
+ * @param failure why the read failed, and the time the board asks the tracker again
+ * @param failure.error why the read failed
+ * @param failure.retryAt the time the board asks the tracker again
  */
-export function recordBlockersFailure(queue: Queue, keys: readonly string[], error: string, retryAt: number): Queue {
+export function recordBlockersFailure(queue: Queue, keys: readonly string[], { error, retryAt }: { error: string; retryAt: number }): Queue {
   return { ...queue, entries: queue.entries.map((entry) => (entry.phase === "queued" && keys.includes(entry.ticket.key) ? { ...entry, blockersFailure: { error, retryAt } } : entry)) };
 }
 

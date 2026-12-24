@@ -107,12 +107,14 @@ test("a run GitHub delayed past midnight is looked for under the heading its own
   assert.equal(read({ now, runs: [lateRun], comments: [COMMENT] }).verdict, VERDICT.NO_COMMENT);
 });
 
+function assertInconclusive(name: string, over: object) {
+  const reading = read({ runs: [SCHEDULE_RUN], comments: [COMMENT], ...over });
+  assert.equal(reading.verdict, VERDICT.CANNOT_TELL, name);
+  assert.match(reading.detail, /INCONCLUSIVE, not healthy/, name);
+}
+
 test("CANNOT TELL: a null list, whichever one, is never read as healthy", () => {
-  for (const [name, over] of [["runs", { runs: null }], ["comments", { comments: null }], ["slot", { slot: null }]] as [string, object][]) {
-    const reading = read({ runs: [SCHEDULE_RUN], comments: [COMMENT], ...over });
-    assert.equal(reading.verdict, VERDICT.CANNOT_TELL, name);
-    assert.match(reading.detail, /INCONCLUSIVE, not healthy/, name);
-  }
+  for (const [name, over] of [["runs", { runs: null }], ["comments", { comments: null }], ["slot", { slot: null }]] as [string, object][]) assertInconclusive(name, over);
   assert.equal(read({ runs: null, comments: null }).verdict, VERDICT.CANNOT_TELL);
 });
 
@@ -220,14 +222,18 @@ test("the declaration names the workflow and the issue beside each tracker's rep
  */
 const SCRIPT = (() => {
   try {
-    const host = homeHostConfig();
-    const checkout = host.projects.find((p) => p.id === host.primary)?.checkout;
-    const path = checkout ? join(checkout, "scripts", "ci-health.ts") : null;
-    return path !== null && existsSync(path) ? { path, text: readFileSync(path, "utf8") } : null;
+    return primaryCheckoutScript();
   } catch {
     return null;
   }
 })();
+
+function primaryCheckoutScript() {
+  const host = homeHostConfig();
+  const checkout = host.projects.find((p) => p.id === host.primary)?.checkout;
+  const path = checkout ? join(checkout, "scripts", "ci-health.ts") : null;
+  return path !== null && existsSync(path) ? { path, text: readFileSync(path, "utf8") } : null;
+}
 
 const HOW_TO_RUN_THE_PIN = `run the pin with ${PROJECT_TREE_ENV}=<a checkout of the project> (docs/project-tree-dependency.md)`;
 

@@ -108,7 +108,7 @@ function conciseKeys(read: KeysRead): string {
   const head = `${read.rows.length} setting${read.rows.length === 1 ? "" : "s"}${read.path === null ? "" : ` at ${read.path}`}:`;
   const footer = inForceLines(read.rows).join("\n");
   const lines = read.rows.map(({ key, value, source }) => `${key} = ${value} (${source})`);
-  const body = fitLines(head, lines, CONCISE_BYTES - (footer === "" ? 0 : bytesOf(footer) + 1));
+  const body = fitLines(head, lines, { limit: CONCISE_BYTES - (footer === "" ? 0 : bytesOf(footer) + 1) });
   return footer === "" ? body : `${body}\n${footer}`;
 }
 

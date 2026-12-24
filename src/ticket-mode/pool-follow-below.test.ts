@@ -285,7 +285,7 @@ for (const [merge, state] of [["a follow", "open"], ["the restack after a merge"
     host.seedPull(REPOSITORY, 2, { head: NEXT_HEAD, base: branch });
     const fixture = poolFixture({ keys: ["A11-2"] });
     const ready = (url: string) => ({ kind: "ready-pr" as const, prs: [{ repo: "agent-org", url }] });
-    const stack = finishedWith("A11-2", ready(NEXT), 20, finishedWith("A11-1", ready(BOTTOM), 10));
+    const stack = finishedWith("A11-2", ready(NEXT), { at: 20, queue: finishedWith("A11-1", ready(BOTTOM), { at: 10 }) });
     fixture.store.set(replace(stack, "A11-2", (entry) => ({ ...entry, outcomeHeads: { [NEXT]: NEXT_HEAD } })));
     const pool = fixture.restart({ codeHost: host });
     await pool.retargetStacked();

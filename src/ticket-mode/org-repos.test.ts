@@ -77,7 +77,7 @@ test("a worker's sentence names a repository by its first word: owner/name, a ba
   const { clones, host } = machine();
   const read = readOrganisation(clones, host);
   assert.ok("repositories" in read);
-  const named = (text: string) => namedIn(text, read.repositories, clones, host)?.fullName ?? null;
+  const named = (text: string) => namedIn(text, { live: read.repositories, clones, codeHost: host })?.fullName ?? null;
   assert.equal(named("acme/corpus: the backups code lives there"), "acme/corpus");
   assert.equal(named("ACME/Corpus"), "acme/corpus");
   assert.equal(named("corpus"), "acme/corpus");

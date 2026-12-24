@@ -18,12 +18,12 @@ type RunOf = Readonly<{ pullNumber: number; model: string; effort: string; verdi
  * `passed` runs approved at their first review and `failed` runs sent back by it, on `model`/`effort`, numbered from `from`.
  * @param model the model the runs used
  * @param effort the effort level the runs used
- * @param passed how many runs are approved at their first review
- * @param failed how many runs are sent back at their first review
- * @param from the number of the first run's pull request
- * @param extra the fields that differ from the defaults of each run's record
+ * @param options how many runs were approved and sent back, the first run's pull request, and the fields that differ from the defaults of each run's record
+ * @param options.passed how many runs are approved at their first review
+ * @param options.failed how many runs are sent back at their first review
+ * @param options.from the number of the first run's pull request
  */
-function runs(model: string, effort: string, passed: number, failed: number, from = 0, extra: Partial<RunOf> = {}): OutcomeRecord[] {
+function runs(model: string, effort: string, { passed, failed, from = 0, ...extra }: Readonly<{ passed: number; failed: number; from?: number } & Partial<RunOf>>): OutcomeRecord[] {
   return Array.from({ length: passed + failed }, (_, at) => runOf({ pullNumber: from + at, model, effort, verdicts: at < passed ? APPROVED : SENT_BACK, ...extra }));
 }
 
@@ -44,7 +44,7 @@ function runOf({ pullNumber, model, effort, verdicts, repos = ["agent-org"], lab
 }
 
 test("31 past dependency-update runs in atomaut on sonnet/medium, 94% first pass, suggest sonnet/medium with its rate and n", () => {
-  const records = [...runs("sonnet", "medium", 29, 2), ...runs("opus", "high", 20, 5, 100)];
+  const records = [...runs("sonnet", "medium", { passed: 29, failed: 2 }), ...runs("opus", "high", { passed: 20, failed: 5, from: 100 })];
   const suggestion = suggestionOf(records, [DEPS], { minSample: 20 });
   assert.deepEqual(suggestion, {
     model: "sonnet", effort: "medium", firstPass: 94, n: 31, label: "dependency-update", repo: "agent-org", reason: "94% first-pass, n=31, on dependency-update tickets in agent-org",
@@ -52,24 +52,24 @@ test("31 past dependency-update runs in atomaut on sonnet/medium, 94% first pass
 });
 
 test("fewer past runs of the kind than the minimum sample size suggest nothing", () => {
-  const records = runs("sonnet", "medium", 18, 1);
+  const records = runs("sonnet", "medium", { passed: 18, failed: 1 });
   assert.equal(suggestionOf(records, [DEPS], { minSample: 20 }), null);
   assert.equal(suggestionOf(records, [DEPS], { minSample: 19 })?.n, 19, "the same runs at the minimum do");
 });
 
 test("only runs of the ticket's repository and label are counted", () => {
-  const records = [...runs("sonnet", "medium", 10, 0), ...runs("sonnet", "medium", 10, 0, 100, { repos: ["control"] }), ...runs("sonnet", "medium", 10, 0, 200, { labels: ["bug"] })];
+  const records = [...runs("sonnet", "medium", { passed: 10, failed: 0 }), ...runs("sonnet", "medium", { passed: 10, failed: 0, from: 100, repos: ["control"] }), ...runs("sonnet", "medium", { passed: 10, failed: 0, from: 200, labels: ["bug"] })];
   assert.equal(suggestionOf(records, [DEPS], { minSample: 10 })?.n, 10);
   assert.equal(suggestionOf(records, [DEPS], { minSample: 11 }), null);
 });
 
 test("a tie in first-pass rate goes to the larger sample", () => {
-  const records = [...runs("sonnet", "medium", 10, 0), ...runs("opus", "high", 12, 0, 100)];
+  const records = [...runs("sonnet", "medium", { passed: 10, failed: 0 }), ...runs("opus", "high", { passed: 12, failed: 0, from: 100 })];
   assert.deepEqual(suggestionOf(records, [DEPS], { minSample: 10 })?.model, "opus");
 });
 
 test("a batch is suggested for only when its tickets share a repository and a label", () => {
-  const records = runs("sonnet", "medium", 10, 0);
+  const records = runs("sonnet", "medium", { passed: 10, failed: 0 });
   const options = { minSample: 10 };
   assert.equal(suggestionOf(records, [DEPS, { repo: "agent-org", labels: ["bug", "dependency-update"] }], options)?.label, "dependency-update");
   assert.equal(suggestionOf(records, [DEPS, { repo: "control", labels: ["dependency-update"] }], options), null);
@@ -84,7 +84,7 @@ test("a run is counted once, by its latest record", () => {
 });
 
 test("first pass is the Outcomes view's: approved at the first review; a run the reviewer has not reviewed is not counted", () => {
-  const records = [...runs("sonnet", "medium", 3, 1), ...runs("sonnet", "medium", 0, 0), runOf({ pullNumber: 50, model: "sonnet", effort: "medium", verdicts: [] })];
+  const records = [...runs("sonnet", "medium", { passed: 3, failed: 1 }), ...runs("sonnet", "medium", { passed: 0, failed: 0 }), runOf({ pullNumber: 50, model: "sonnet", effort: "medium", verdicts: [] })];
   const suggestion = suggestionOf(records, [DEPS], { minSample: 1 });
   assert.deepEqual([suggestion?.firstPass, suggestion?.n], [75, 4], "the unreviewed run is in neither the rate nor n");
   assert.equal(suggestionOf([runOf({ pullNumber: 50, model: "sonnet", effort: "medium", verdicts: [] })], [DEPS], { minSample: 1 }), null);
@@ -108,7 +108,7 @@ const fullTicket = (key: string, labels: readonly string[]): Ticket => ({
 
 test("the route's answer reads the outcome log in the state dir, and an unreadable log is an error, not no suggestion", () => {
   const stateDir = tmpDir("suggest-");
-  for (const record of runs("sonnet", "medium", 2, 0)) appendOutcome(outcomesPath(stateDir), record);
+  for (const record of runs("sonnet", "medium", { passed: 2, failed: 0 })) appendOutcome(outcomesPath(stateDir), record);
   const input = { stateDir, clones: ["agent-org"], minSample: 2 };
   assert.equal(suggestionView({ ...input, tickets: [fullTicket("A11-9", ["dependency-update"])] }).suggestion?.reason, "100% first-pass, n=2, on dependency-update tickets in agent-org");
   assert.deepEqual(suggestionView({ ...input, tickets: [] }), { suggestion: null });
@@ -125,7 +125,7 @@ test("no outcome log yet suggests nothing", () => {
 
 test("the log is parsed again once it grows, so a run that ended since the last ask is counted", () => {
   const stateDir = tmpDir("suggest-");
-  const [first, second] = runs("sonnet", "medium", 2, 0);
+  const [first, second] = runs("sonnet", "medium", { passed: 2, failed: 0 });
   appendOutcome(outcomesPath(stateDir), first!);
   const input = { stateDir, tickets: [fullTicket("A11-9", ["dependency-update"])], clones: ["agent-org"], minSample: 1 };
   assert.equal(suggestionView(input).suggestion?.n, 1);

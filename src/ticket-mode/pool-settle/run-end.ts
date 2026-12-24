@@ -105,7 +105,7 @@ function endedMember(queue: Queue, key: string, { ctx, ends, record, ending }: R
   const recorded = { ...record, ...recordedRound(ends, key) };
   const reported = reportedUnread(queue, { ends, key, at: now() });
   const { outcome, movedTo, parks } = ending;
-  return movedTo === undefined ? (parks ? park : finish)(reported, key, { outcome, now: now(), record: recorded }) : reroute(reported, key, { outcome, repo: movedTo }, now(), recorded);
+  return movedTo === undefined ? (parks ? park : finish)(reported, key, { outcome, now: now(), record: recorded }) : reroute(reported, key, { outcome, repo: movedTo, now: now(), record: recorded });
 }
 
 function afterEnding(ctx: PoolContext, entry: Entry, { outcome, movedTo, ends, name }: Readonly<{ outcome: Outcome; movedTo: string | undefined; ends: ReadonlyMap<string, RoundEnd>; name: string }>): void {

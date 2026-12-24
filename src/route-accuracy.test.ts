@@ -54,34 +54,32 @@ const bucketNamed = (reading: AccuracyReading, question: "score" | "mechanical",
  * `count` rows from `first`, each merged as a level-3 diff, whose decisions answer `values[i % values.length]` at `confidence`.
  * @param first the number of the first row
  * @param count how many rows to make
- * @param values the answers, given to the rows in turn
- * @param confidence the confidence every decision carries
+ * @param options the answers given to the rows in turn, and the confidence every decision carries
+ * @param options.values the answers, given to the rows in turn
+ * @param options.confidence the confidence every decision carries
  */
-function level3Rows(first: number, count: number, values: number[], confidence: number): { decisions: RoutingDecision[]; merges: [number, MergedDiff][] } {
+function level3Rows(first: number, count: number, { values, confidence }: { values: number[]; confidence: number; }): { decisions: RoutingDecision[]; merges: [number, MergedDiff][] } {
   const rows = Array.from({ length: count }, (_unused, i) => first + i);
   return { decisions: rows.map((row, i) => decisionOf(row, score(values[i % values.length], confidence))), merges: rows.map((row) => [row, DIFF_OF_LEVEL[3]]) };
 }
 
 test("agreement is computed per confidence bucket, and an answer on an edge falls in the bucket above it", () => {
-  const top = level3Rows(1000, 10, [3, 3, 3, 3, 3, 3, 3, 3, 4, 4], 0.9);
-  const bottom = level3Rows(2000, 10, [3, 5, 5], 0.2);
-  const reading = routeAccuracy([...top.decisions, ...bottom.decisions], mergesOfRows([...top.merges, ...bottom.merges]), CRITERIA);
+  const top = level3Rows(1000, 10, { values: [3, 3, 3, 3, 3, 3, 3, 3, 4, 4], confidence: 0.9 });
+  const bottom = level3Rows(2000, 10, { values: [3, 5, 5], confidence: 0.2 });
+  const reading = routeAccuracy([...top.decisions, ...bottom.decisions], mergesOfRows([...top.merges, ...bottom.merges]), { criteria: CRITERIA });
   const high = bucketNamed(reading, "score", "0.7 and over");
   assert.deepEqual([high.n, high.agreed, high.near, high.rate, high.nearRate], [10, 8, 10, 0.8, 1]);
   const low = bucketNamed(reading, "score", "under 0.4");
   assert.deepEqual([low.n, low.agreed, low.near, low.rate, low.nearRate], [10, 4, 4, 0.4, 0.4]);
   assert.notEqual(high.rate, low.rate);
-  const edges = routeAccuracy(
-    [0.399, 0.4, 0.549, 0.55, 0.699, 0.7].map((confidence, i) => decisionOf(3000 + i, score(3, confidence))),
-    mergesOfRows([3000, 3001, 3002, 3003, 3004, 3005].map((row) => [row, DIFF_OF_LEVEL[3]])), CRITERIA,
-  );
+  const edges = routeAccuracy([0.399, 0.4, 0.549, 0.55, 0.699, 0.7].map((confidence, i) => decisionOf(3000 + i, score(3, confidence))), mergesOfRows([3000, 3001, 3002, 3003, 3004, 3005].map((row) => [row, DIFF_OF_LEVEL[3]])), { criteria: CRITERIA });
   assert.deepEqual(edges.questions[0].buckets.map((b) => b.n), [1, 2, 2, 1]);
 });
 
 test("the floor split pools the buckets under 0.7 against 0.7 and over", () => {
-  const under = level3Rows(1000, 12, [3, 5, 5], 0.5);
-  const over = level3Rows(2000, 10, [3], 0.8);
-  const { underFloor, atOrOver } = routeAccuracy([...under.decisions, ...over.decisions], mergesOfRows([...under.merges, ...over.merges]), CRITERIA).questions[0];
+  const under = level3Rows(1000, 12, { values: [3, 5, 5], confidence: 0.5 });
+  const over = level3Rows(2000, 10, { values: [3], confidence: 0.8 });
+  const { underFloor, atOrOver } = routeAccuracy([...under.decisions, ...over.decisions], mergesOfRows([...under.merges, ...over.merges]), { criteria: CRITERIA }).questions[0];
   assert.deepEqual([underFloor.n, underFloor.agreed, atOrOver.n, atOrOver.agreed], [12, 4, 10, 10]);
   assert.ok((underFloor.rate ?? 1) < (atOrOver.rate ?? 0));
 });
@@ -95,7 +93,7 @@ test("the answer scored is the one the provider GAVE, not the fallback that repl
   }));
   const { decisions } = routingDecisionsIn(lines);
   const merges = mergesOfRows(decisions.map(({ row }): [number, MergedDiff] => [row, { files: 2, lines: 300, merges: 1 }]));
-  const reading = routeAccuracy(decisions, merges, CRITERIA);
+  const reading = routeAccuracy(decisions, merges, { criteria: CRITERIA });
   assert.equal(bucketNamed(reading, "score", "0.4 to 0.55").agreed, 10);
   assert.equal(bucketNamed(reading, "mechanical", "under 0.4").agreed, 0);
 });
@@ -106,16 +104,16 @@ test("an answer with no confidence (a 422, a refusal) is not the provider's and 
   ];
   const { decisions } = routingDecisionsIn(lines);
   assert.deepEqual(decisions[0].answers, { mechanical: { value: "yes", confidence: 0.9 } });
-  const reading = routeAccuracy(decisions, mergesOfRows([[1, DIFF_OF_LEVEL[1]]]), CRITERIA);
+  const reading = routeAccuracy(decisions, mergesOfRows([[1, DIFF_OF_LEVEL[1]]]), { criteria: CRITERIA });
   assert.deepEqual(reading.questions[0].noAnswer, [1]);
   assert.equal(reading.questions[0].buckets.reduce((n, b) => n + b.n, 0), 0);
   assert.equal(reading.questions[1].noAnswer.length, 0);
 });
 
 test("a repeated ask counts once, by its latest decision, with its ask count printed beside it", () => {
-  const { merges } = level3Rows(1000, 1, [3], 0.9);
+  const { merges } = level3Rows(1000, 1, { values: [3], confidence: 0.9 });
   const repeated = [decisionOf(1000, score(5, 0.9), NOW - 2000), decisionOf(1000, score(1, 0.9), NOW - 1000), decisionOf(1000, score(3, 0.9), NOW)];
-  const reading = routeAccuracy(repeated, mergesOfRows(merges), CRITERIA);
+  const reading = routeAccuracy(repeated, mergesOfRows(merges), { criteria: CRITERIA });
   assert.equal(reading.decisions, 3);
   assert.equal(reading.rows, 1);
   assert.equal(bucketNamed(reading, "score", "0.7 and over").n, 1);
@@ -123,34 +121,34 @@ test("a repeated ask counts once, by its latest decision, with its ask count pri
   assert.deepEqual(reading.repeated, [{ row: 1000, asks: 3 }]);
   assert.match(formatRouteAccuracy(reading), /row-1000 \(asked 3 times\)/);
   const reordered = [decisionOf(1000, score(3, 0.9), NOW - 2000), decisionOf(1000, score(1, 0.9), NOW - 1000), decisionOf(1000, score(5, 0.9), NOW)];
-  assert.equal(bucketNamed(routeAccuracy(reordered, mergesOfRows(merges), CRITERIA), "score", "0.7 and over").agreed, 0);
-  assert.equal(bucketNamed(routeAccuracy([...repeated].reverse(), mergesOfRows(merges), CRITERIA), "score", "0.7 and over").agreed, 1);
+  assert.equal(bucketNamed(routeAccuracy(reordered, mergesOfRows(merges), { criteria: CRITERIA }), "score", "0.7 and over").agreed, 0);
+  assert.equal(bucketNamed(routeAccuracy([...repeated].reverse(), mergesOfRows(merges), { criteria: CRITERIA }), "score", "0.7 and over").agreed, 1);
 });
 
 test("a row named as an example in the criteria is excluded and counted, and the same row is scored when it is not named", () => {
   const decisions = [decisionOf(4748, score(3, 0.9)), decisionOf(4748, score(3, 0.9), NOW - 1), decisionOf(1000, score(3, 0.9))];
   const merges = mergesOfRows([[4748, DIFF_OF_LEVEL[3]], [1000, DIFF_OF_LEVEL[3]]]);
-  const reading = routeAccuracy(decisions, merges, CRITERIA);
+  const reading = routeAccuracy(decisions, merges, { criteria: CRITERIA });
   assert.deepEqual(reading.heldOut, [{ row: 4748, asks: 2 }]);
   assert.equal(reading.measured, 1);
   assert.equal(bucketNamed(reading, "score", "0.7 and over").n, 1);
   assert.match(formatRouteAccuracy(reading), /Held out, named as an example in the criteria \(1\): row-4748 \(asked 2 times\)/);
-  const unheld = routeAccuracy(decisions, merges, { ...CRITERIA, exampleRows: new Set() });
+  const unheld = routeAccuracy(decisions, merges, { criteria: { ...CRITERIA, exampleRows: new Set() } });
   assert.deepEqual(unheld.heldOut, []);
   assert.equal(bucketNamed(unheld, "score", "0.7 and over").n, 2);
-  const noMerge = routeAccuracy([decisionOf(4748, score(3, 0.9))], new Map(), CRITERIA);
+  const noMerge = routeAccuracy([decisionOf(4748, score(3, 0.9))], new Map(), { criteria: CRITERIA });
   assert.deepEqual([noMerge.heldOut.length, noMerge.unjoined.length], [1, 0]);
 });
 
 test("a bucket under the minimum sample prints `n=<k>, not a rate`, and one at the minimum prints a rate", () => {
-  const few = level3Rows(1000, MIN_SAMPLE - 1, [3], 0.9);
-  const reading = routeAccuracy(few.decisions, mergesOfRows(few.merges), CRITERIA);
+  const few = level3Rows(1000, MIN_SAMPLE - 1, { values: [3], confidence: 0.9 });
+  const reading = routeAccuracy(few.decisions, mergesOfRows(few.merges), { criteria: CRITERIA });
   const bucket = bucketNamed(reading, "score", "0.7 and over");
   assert.equal(bucket.n, MIN_SAMPLE - 1);
   assert.equal(bucket.rate, undefined);
   assert.match(formatRouteAccuracy(reading), new RegExp(`0\\.7 and over\\s+n=${MIN_SAMPLE - 1}, not a rate`));
-  const enough = level3Rows(1000, MIN_SAMPLE, [3], 0.9);
-  const rated = routeAccuracy(enough.decisions, mergesOfRows(enough.merges), CRITERIA);
+  const enough = level3Rows(1000, MIN_SAMPLE, { values: [3], confidence: 0.9 });
+  const rated = routeAccuracy(enough.decisions, mergesOfRows(enough.merges), { criteria: CRITERIA });
   assert.equal(bucketNamed(rated, "score", "0.7 and over").rate, 1);
   assert.match(formatRouteAccuracy(rated), new RegExp(`0\\.7 and over\\s+100% of ${MIN_SAMPLE}`));
   assert.doesNotMatch(formatRouteAccuracy(rated).split("\n").filter((line) => /0\.7 and over/.test(line))[0], /not a rate/);
@@ -158,21 +156,21 @@ test("a bucket under the minimum sample prints `n=<k>, not a rate`, and one at t
 
 test("a decision with no merged pull request is counted and named, not dropped", () => {
   const decisions = [decisionOf(1000, score(3, 0.9)), decisionOf(1001, score(3, 0.9)), decisionOf(1001, score(3, 0.9), NOW - 1)];
-  const reading = routeAccuracy(decisions, mergesOfRows([[1000, DIFF_OF_LEVEL[3]]]), CRITERIA);
+  const reading = routeAccuracy(decisions, mergesOfRows([[1000, DIFF_OF_LEVEL[3]]]), { criteria: CRITERIA });
   assert.deepEqual(reading.unjoined, [{ row: 1001, asks: 2 }]);
   assert.equal(reading.measured, 1);
   assert.match(formatRouteAccuracy(reading), /No merged pull request found \(1\): row-1001 \(asked 2 times\)/);
-  const joined = routeAccuracy(decisions, mergesOfRows([[1000, DIFF_OF_LEVEL[3]], [1001, DIFF_OF_LEVEL[3]]]), CRITERIA);
+  const joined = routeAccuracy(decisions, mergesOfRows([[1000, DIFF_OF_LEVEL[3]], [1001, DIFF_OF_LEVEL[3]]]), { criteria: CRITERIA });
   assert.deepEqual(joined.unjoined, []);
   assert.equal(joined.measured, 2);
   assert.doesNotMatch(formatRouteAccuracy(joined), /No merged pull request/);
 });
 
 test("subsystems and debugging are printed NOT MEASURED, and no number is given for them", () => {
-  const text = formatRouteAccuracy(routeAccuracy([decisionOf(1000, score(3, 0.9))], mergesOfRows([[1000, DIFF_OF_LEVEL[3]]]), CRITERIA));
+  const text = formatRouteAccuracy(routeAccuracy([decisionOf(1000, score(3, 0.9))], mergesOfRows([[1000, DIFF_OF_LEVEL[3]]]), { criteria: CRITERIA }));
   assert.match(text, /^subsystems: NOT MEASURED/m);
   assert.match(text, /^debugging: NOT MEASURED/m);
-  assert.deepEqual(routeAccuracy([], new Map(), CRITERIA).questions.map((q) => q.question), ["score", "mechanical"]);
+  assert.deepEqual(routeAccuracy([], new Map(), { criteria: CRITERIA }).questions.map((q) => q.question), ["score", "mechanical"]);
 });
 
 test("the score a diff earns is the level of the nearest example, the lower level on a tie, and a diff past the largest example is that example's level", () => {
@@ -188,9 +186,9 @@ test("mechanical is true of a diff at most MECHANICAL_MAX_FILES files and MECHAN
   assert.equal(truthMechanical({ files: MECHANICAL_MAX_FILES + 1, lines: 2 }), false);
   assert.equal(truthMechanical({ files: 1, lines: MECHANICAL_MAX_LINES + 1 }), false);
   const rows = Array.from({ length: 10 }, (_unused, i) => 1000 + i);
-  const reading = routeAccuracy(rows.map((row) => decisionOf(row, mechanical("yes", 0.9))), mergesOfRows(rows.map((row) => [row, { files: 1, lines: 2, merges: 1 }])), CRITERIA);
+  const reading = routeAccuracy(rows.map((row) => decisionOf(row, mechanical("yes", 0.9))), mergesOfRows(rows.map((row) => [row, { files: 1, lines: 2, merges: 1 }])), { criteria: CRITERIA });
   assert.equal(bucketNamed(reading, "mechanical", "0.7 and over").rate, 1);
-  const large = routeAccuracy(rows.map((row) => decisionOf(row, mechanical("yes", 0.9))), mergesOfRows(rows.map((row) => [row, { files: 2, lines: 400, merges: 1 }])), CRITERIA);
+  const large = routeAccuracy(rows.map((row) => decisionOf(row, mechanical("yes", 0.9))), mergesOfRows(rows.map((row) => [row, { files: 2, lines: 400, merges: 1 }])), { criteria: CRITERIA });
   assert.equal(bucketNamed(large, "mechanical", "0.7 and over").rate, 0);
 });
 
@@ -207,11 +205,11 @@ test("the log is read as routing decisions: only a `via jev` request on a row, w
   ]);
   assert.deepEqual(decisions, [{ row: 4785, at: 5, answers: { score: { value: 3, confidence: 0.8 } } }]);
   assert.equal(unreadable, 2);
-  assert.match(formatRouteAccuracy(routeAccuracy(decisions, new Map(), CRITERIA, unreadable)), /2 log lines could not be read and are not in this reading/);
+  assert.match(formatRouteAccuracy(routeAccuracy(decisions, new Map(), { criteria: CRITERIA, unreadable: unreadable })), /2 log lines could not be read and are not in this reading/);
 });
 
 test("the provider absent is an empty reading that says so, quietly", () => {
-  assert.equal(formatRouteAccuracy(routeAccuracy([], new Map(), CRITERIA)), "no provider decisions in the log");
+  assert.equal(formatRouteAccuracy(routeAccuracy([], new Map(), { criteria: CRITERIA })), "no provider decisions in the log");
 });
 
 test("the criteria's view: sizes from the merged text, rows from every question's examples, and an example with no diff has no size but is still named", () => {

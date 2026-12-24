@@ -66,6 +66,13 @@ function fakeWorld(pr: { body: string; headRefName: string; resolved?: number[] 
   return world;
 }
 
+function assertNoRowClosedBy(body: string, headRefName: string): void {
+  const { effects, plans } = store();
+  const { closed } = sweepPr({ pr: { body, headRefName }, rows: [row(), row({ number: 561 })], effects });
+  assert.deepEqual(closed, [], `${body.trim()} on ${headRefName}`);
+  assert.equal(plans.length, 0);
+}
+
 /** Verify effects over a store keyed by the build, so a second filing finds the first: `creates` is what reached the tracker. */
 function store() {
   const filed = new Map<number, number>();
@@ -82,13 +89,14 @@ function store() {
 }
 
 /**
- * One sweep of PR 716 over a world seeded from `pr` and `rows`.
- * @param pr the merged pull request, as `fakeWorld` takes it
- * @param rows the rows the world holds
- * @param effects the verify effects the sweep files through
- * @param opts the options `fakeWorld` takes, such as the unreadable rows
+ * One sweep of PR 716 over a world seeded from the fields given.
+ * @param fields the sweep's inputs
+ * @param fields.pr the merged pull request, as `fakeWorld` takes it
+ * @param fields.rows the rows the world holds
+ * @param fields.effects the verify effects the sweep files through
+ * @param fields.opts the options `fakeWorld` takes, such as the unreadable rows
  */
-const sweepPr = (pr: Parameters<typeof fakeWorld>[0], rows: RowState[], effects: VerifyEffects, opts: Parameters<typeof fakeWorld>[2] = {}) => sweepIn(fakeWorld(pr, rows, opts), effects);
+const sweepPr = ({ pr, rows, effects, opts = {} }: { pr: Parameters<typeof fakeWorld>[0]; rows: RowState[]; effects: VerifyEffects; opts?: Parameters<typeof fakeWorld>[2]; }) => sweepIn(fakeWorld(pr, rows, opts), effects);
 
 /**
  * One sweep of PR 716 over `world`, with the strip and the settle as fixtures; what it printed comes back with the result, and the rows THIS sweep asked the world to close.
@@ -98,13 +106,35 @@ const sweepPr = (pr: Parameters<typeof fakeWorld>[0], rows: RowState[], effects:
 function sweepIn(world: ReturnType<typeof fakeWorld>, effects: VerifyEffects) {
   const before = closedIn(world).length;
   const said: string[] = [];
-  const log = console.log;
-  console.log = (...parts: unknown[]) => { said.push(parts.join(" ")); };
+  const restoreLog = redirectLog((...parts: unknown[]) => { said.push(parts.join(" ")); });
   try {
     const result = closeOnePr(716, REPO, { strip: () => {}, settle: () => ({ settled: true, refused: [] }), verify: effects });
     return { result, said, closed: closedIn(world).slice(before), world };
   } finally {
-    console.log = log;
+    restoreLog();
+  }
+}
+
+/**
+ * Sends console.log to `sink` until the returned function is called.
+ * @param sink what each logged line is handed to
+ */
+function redirectLog(sink: (...parts: unknown[]) => void): () => void {
+  const log = console.log;
+  console.log = sink;
+  return () => { console.log = log; };
+}
+
+/**
+ * Runs `run` with console.log discarded, and returns what it returns.
+ * @param run the work whose log lines are discarded
+ */
+function silencedLog<T>(run: () => T): T {
+  const restoreLog = redirectLog(() => {});
+  try {
+    return run();
+  } finally {
+    restoreLog();
   }
 }
 
@@ -113,7 +143,7 @@ const PR = { body: BODY_716, headRefName: BRANCH };
 test("1. POSITIVE (the sweep): the #716 body closes row 560 and files ONE verify row carrying \"tell a11ign#4623 the fix is in force\", blocked by nothing", () => {
   const { effects, plans, calls } = store();
   const rows = [row()];
-  const { result, closed, said } = sweepPr(PR, rows, effects);
+  const { result, closed, said } = sweepPr({ pr: PR, rows, effects });
   assert.deepEqual(closed, [560], "the row closed (the population is not empty)");
   assert.deepEqual(result, { failed: [], unsettled: [], skipped: [] });
   assert.equal(plans.length, 1, "exactly one verify row");
@@ -131,7 +161,7 @@ test("1. POSITIVE (the sweep): the #716 body closes row 560 and files ONE verify
 
 test("2. CONTROL of 1, the same PR with the `Closes: none` line removed closes nothing (the row and the claim are the same)", () => {
   const { effects, plans, calls } = store();
-  const { closed, said } = sweepPr({ ...PR, body: BODY_716.split("\n").filter((line) => !line.startsWith("Closes: none")).join("\n") }, [row()], effects);
+  const { closed, said } = sweepPr({ pr: { ...PR, body: BODY_716.split("\n").filter((line) => !line.startsWith("Closes: none")).join("\n") }, rows: [row()], effects });
   assert.deepEqual(closed, []);
   assert.deepEqual([plans.length, calls.length], [0, 0]);
   assert.ok(said.some((line) => line.includes("declared NO closing references")));
@@ -139,7 +169,7 @@ test("2. CONTROL of 1, the same PR with the `Closes: none` line removed closes n
 
 test("3. NEGATIVE: `Closes: none -- docs only` closes nothing and files nothing, on the same branch and the same claimed row", () => {
   const { effects, plans, calls } = store();
-  const { result, closed, world } = sweepPr({ ...PR, body: "Rewords the README.\n\nCloses: none -- docs only\n" }, [row()], effects);
+  const { result, closed, world } = sweepPr({ pr: { ...PR, body: "Rewords the README.\n\nCloses: none -- docs only\n" }, rows: [row()], effects });
   assert.deepEqual(closed, []);
   assert.equal(world.rows.get(560)?.state, "OPEN");
   assert.deepEqual([plans.length, calls.length], [0, 0]);
@@ -152,24 +182,21 @@ test("4. NEGATIVE: a reason that names ANOTHER row than the branch's is not the 
     ["Closes: none -- see a11ign/a11ign#560 for the host's half\n", BRANCH],
     ["Closes: none -- #560 stays open until the comment is posted\n", "agent/the-hand-fix-ledger"],
   ] as const) {
-    const { effects, plans } = store();
-    const { closed } = sweepPr({ body, headRefName }, [row(), row({ number: 561 })], effects);
-    assert.deepEqual(closed, [], `${body.trim()} on ${headRefName}`);
-    assert.equal(plans.length, 0);
+    assertNoRowClosedBy(body, headRefName);
   }
   const control = store();
-  assert.deepEqual(sweepPr({ body: "Closes: none -- #560 stays open until the comment is posted\n", headRefName: BRANCH }, [row()], control.effects).closed, [560]);
+  assert.deepEqual(sweepPr({ pr: { body: "Closes: none -- #560 stays open until the comment is posted\n", headRefName: BRANCH }, rows: [row()], effects: control.effects }).closed, [560]);
 });
 
 test("5. NEGATIVE: a row nobody holds (open, no claim) is left alone and said so; a row that could not be read is named and fails, never closed", () => {
   const unheld = store();
-  const unheldSweep = sweepPr(PR, [row({ labels: ["lane:any"] })], unheld.effects);
+  const unheldSweep = sweepPr({ pr: PR, rows: [row({ labels: ["lane:any"] })], effects: unheld.effects });
   assert.deepEqual(unheldSweep.closed, []);
   assert.equal(unheldSweep.world.rows.get(560)?.state, "OPEN");
   assert.equal(unheld.plans.length, 0);
   assert.ok(unheldSweep.said.some((line) => /open and not claimed -- nobody holds it, so it is left/.test(line)));
   const unread = store();
-  const unreadSweep = sweepPr(PR, [row()], unread.effects, { unreadable: [560] });
+  const unreadSweep = sweepPr({ pr: PR, rows: [row()], effects: unread.effects, opts: { unreadable: [560] } });
   assert.deepEqual(unreadSweep.closed, []);
   assert.deepEqual(unreadSweep.result.failed, [560], "named, so the sweep exits non-zero");
   assert.equal(unread.plans.length, 0);
@@ -177,7 +204,7 @@ test("5. NEGATIVE: a row nobody holds (open, no claim) is left alone and said so
 
 test("6. NEGATIVE: GitHub's own answer outranks it -- a PR that resolved a row closes THAT one, and never the row its reason names", () => {
   const { effects } = store();
-  const { closed, world } = sweepPr({ ...PR, resolved: [559] }, [row({ number: 559, title: "The other row" }), row()], effects);
+  const { closed, world } = sweepPr({ pr: { ...PR, resolved: [559] }, rows: [row({ number: 559, title: "The other row" }), row()], effects });
   assert.deepEqual(closed, [559]);
   assert.equal(world.rows.get(560)?.state, "OPEN", "560 was not consulted");
 });
@@ -203,21 +230,18 @@ test("8. POSITIVE (the dispatch path): `planClosesNone` plans the close, `applyC
   assert.equal(plan.leftover.number, 560);
   const sentences: string[] = [];
   const basis: ClosureBasis = "closes-none";
-  const log = console.log;
-  console.log = () => {};
-  try {
+  const { applied, lost, plans } = silencedLog(() => {
     const applied = applyClosurePlan(plan.plan, { prNumber: "716", sha: "6d2e9c1", repo: REPO, basis }, {
       closeOne: (n, ctx) => { sentences.push(closingComment(n, ctx)); return true; }, strip: () => {}, settle: () => ({ settled: true, refused: [] }) });
-    assert.deepEqual(applied.failed, []);
     const { effects, plans } = store();
     const build: BuildRow = { number: 560, title: ROW_560.title, body: ROW_560_BODY, labels: ROW_560.labels, milestone: "Out of release", parent: 500 };
     const lost = fileVerifyRowsFor([560], { prNumber: "716", mergedAt: MERGED, leftover: plan.leftover }, { read: () => build, effects, say: () => {} });
-    assert.deepEqual(lost, []);
-    assert.equal(plans.length, 1);
-    assert.match(plans[0].body, /tell a11ign#4623 the fix is in force/);
-  } finally {
-    console.log = log;
-  }
+    return { applied, lost, plans };
+  });
+  assert.deepEqual(applied.failed, []);
+  assert.deepEqual(lost, []);
+  assert.equal(plans.length, 1);
+  assert.match(plans[0].body, /tell a11ign#4623 the fix is in force/);
   assert.match(sentences[0], /declared `Closes: none` with a reason that names this row/);
   assert.match(sentences[0], /agent-org#750/);
 });

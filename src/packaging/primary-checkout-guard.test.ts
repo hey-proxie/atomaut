@@ -296,7 +296,7 @@ test("updatePrimary in the primary calls fetch, then checkout --detach origin/ma
   withGitSandbox((sandbox) => {
     const calls: string[][] = [];
     const run = (args: string[]) => { calls.push(args); return "abc123\n"; };
-    const sha = updatePrimary(sandbox.dir, run, () => {});
+    const sha = updatePrimary(sandbox.dir, { run: run, runAt: () => {} });
     assert.equal(sha, "abc123");
     assert.deepEqual(calls, UPDATE_PRIMARY_ARGV.map((argv) => [...argv]),
       "fetch, read HEAD, detach at origin/main, read the result, then ask where the shared `main` is -- "

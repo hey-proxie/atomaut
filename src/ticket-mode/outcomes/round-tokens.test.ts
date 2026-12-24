@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { batchShare, inputOutputOf, readTurns, roundTokens, type Turn } from "./round-tokens.ts";
 
-const record = (id: string, at: number, usage: Record<string, number>, model = "claude-opus-5-5") =>
+const record = (id: string, at: number, { usage, model = "claude-opus-5-5" }: { usage: Record<string, number>; model?: string }) =>
   JSON.stringify({ type: "assistant", timestamp: new Date(at).toISOString(), message: { id, model, usage } });
 
 function transcript(lines: readonly string[]): string {
@@ -18,10 +18,10 @@ const tokens = (input: number, output: number, cacheRead = 0) => ({ input, outpu
 
 test("a message written once per content block is one turn, read from its last block", () => {
   const file = transcript([
-    record("m1", 10, { input_tokens: 5, output_tokens: 1 }),
+    record("m1", 10, { usage: { input_tokens: 5, output_tokens: 1 } }),
     JSON.stringify({ type: "user", message: { content: "a tool result with \"usage\" in its text" } }),
-    record("m1", 20, { input_tokens: 5, cache_read_input_tokens: 100, output_tokens: 9 }),
-    record("m2", 30, { input_tokens: 1, output_tokens: 2 }, "claude-sonnet-5-5"),
+    record("m1", 20, { usage: { input_tokens: 5, cache_read_input_tokens: 100, output_tokens: 9 } }),
+    record("m2", 30, { usage: { input_tokens: 1, output_tokens: 2 }, model: "claude-sonnet-5-5" }),
     "{\"type\":\"assistant\",\"message\":{\"usage\":",
   ]);
   const read = readTurns(file);
@@ -34,9 +34,9 @@ test("a transcript that is missing, or has a line that is not JSON before its en
   assert.match("unreadable" in none ? none.unreadable : "", /no transcript was found/);
   const missing = readTurns("/nowhere/s.jsonl");
   assert.match("unreadable" in missing ? missing.unreadable : "", /is missing/);
-  const broken = readTurns(transcript(["{\"usage\": nope", record("m1", 10, { input_tokens: 1, output_tokens: 1 })]));
+  const broken = readTurns(transcript(["{\"usage\": nope", record("m1", 10, { usage: { input_tokens: 1, output_tokens: 1 } })]));
   assert.match("unreadable" in broken ? broken.unreadable : "", /line 1 of its transcript .* is not JSON/);
-  const brokenWithoutUsage = readTurns(transcript(["not-json", record("m1", 10, { input_tokens: 1, output_tokens: 1 })]));
+  const brokenWithoutUsage = readTurns(transcript(["not-json", record("m1", 10, { usage: { input_tokens: 1, output_tokens: 1 } })]));
   assert.match("unreadable" in brokenWithoutUsage ? brokenWithoutUsage.unreadable : "", /line 1 of its transcript .* is not JSON/, "a broken line that names no usage still makes the transcript unreadable");
 });
 

@@ -76,7 +76,7 @@ export async function prepare(ctx: PoolContext, entry: Entry): Promise<{ folder:
   const resume = await writeBrief(ctx, entry, run);
   addProcessesSection(join(run.dir, BRIEF_FILE), run.dir, { key: run.ticket.key, now: ctx.now() });
   update(ctx, (queue) => (isPlannersRound(entry) ? recordPlannerRead(queue, run.ticket.key, run.read) : recordBriefed(queue, [run.ticket.key], run.read)));
-  await writeRunFiles(ctx, entry, run.folder, run.dir);
+  await writeRunFiles(ctx, entry, { folder: run.folder, dir: run.dir });
   recordPluginCopies(ctx, [entry.ticket.key], run.folder);
   return { folder: run.folder, dir: run.dir, ...(resume ? { resume } : {}) };
 }
@@ -140,7 +140,7 @@ async function reviewRound(ctx: PoolContext, entry: Entry, run: GatheredRun): Pr
   const resumed = replaced === undefined ? sessionToResume(ctx, entry) : undefined;
   writeFileSync(join(dir, BRIEF_FILE), reviewBriefText({ ticket, folder, ticketDir: dir, prs: openPulls(entry), notes, reviewNotes: notesFile(settings.review, "tickets.review"),
     connectors, resumed: resumed !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, replaced }));
-  await writeDecisionsMark(ctx, entry, dir, { briefed: entry.briefedAgainst, read });
+  await writeDecisionsMark(ctx, entry, { dir, text: { briefed: entry.briefedAgainst, read } });
   writeFileSync(join(dir, REVIEW_FILE), `${JSON.stringify(listedOpenPulls(entry))}\n`);
   return resumed;
 }
@@ -337,13 +337,14 @@ const opensPullRequests = (ctx: PoolContext, entry: Entry): boolean => !isPlanni
  * pruned while the run was finished: its hooks must name a folder that exists (A11-169). A talk session has a person in its terminal, so its stop is not held to the escalation list (A11-257); no other run is.
  * @param ctx The pool context.
  * @param entry The run's queue entry.
- * @param folder The run's agent folder.
- * @param dir The run's folder.
+ * @param given The run's agent folder and folder.
+ * @param given.folder The run's agent folder.
+ * @param given.dir The run's folder.
  */
-export async function writeRunFiles(ctx: PoolContext, entry: Entry, folder: string, dir: string): Promise<void> {
+export async function writeRunFiles(ctx: PoolContext, entry: Entry, given: { folder: string; dir: string }): Promise<void> {
+  const { folder, dir } = given;
   writeRefusalFiles(ctx, entry, dir);
-  if (entry.talk === true) writeFileSync(join(dir, TALK_FILE), "\n");
-  else rmSync(join(dir, TALK_FILE), { force: true });
+  writeTalkMark(entry, dir);
   await writeStandoffMarks(ctx, entry, dir);
   writeCapMark(entry, dir);
   writeCycleMark(entry, dir);
@@ -351,6 +352,11 @@ export async function writeRunFiles(ctx: PoolContext, entry: Entry, folder: stri
   mkdirSync(join(folder, ".claude"), { recursive: true });
   writeFileSync(join(folder, SETTINGS_FILE),
     `${JSON.stringify(workerSettings({ model: runChoice(ctx, entry).model, ticketDir: dir, readDirs: Object.values(ctx.settings.clones), hook: ctx.hook, plugins: ctx.settings.plugins }), null, 2)}\n`);
+}
+
+function writeTalkMark(entry: Entry, dir: string): void {
+  if (entry.talk === true) writeFileSync(join(dir, TALK_FILE), "\n");
+  else rmSync(join(dir, TALK_FILE), { force: true });
 }
 
 function writeRefusalFiles(ctx: PoolContext, entry: Entry, dir: string): void {
@@ -396,7 +402,7 @@ export async function prepareBatch(ctx: PoolContext, members: readonly Entry[]):
   clearRunDir(ctx, folder, dir);
   const tickets = await batchTickets(ctx, members);
   await writeBatchBrief({ ctx, members, tickets, dir, planner: settings.planner });
-  await writeRunFiles(ctx, lead, folder, dir);
+  await writeRunFiles(ctx, lead, { folder, dir });
   recordPluginCopies(ctx, members.map((member) => member.ticket.key), folder);
   return { folder, dir };
 }

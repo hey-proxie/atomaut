@@ -14,14 +14,34 @@ const T0 = Date.UTC(2026, 9, 25, 16, 0, 0);
  */
 async function logged(body: () => Promise<void>): Promise<string[]> {
   const lines: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk).trimEnd()); return true; }) as typeof process.stderr.write;
+  await writeCaptured(lines, body);
+  return lines.filter((line) => line.startsWith("ticket:serve: "));
+}
+
+/**
+ * Collects into `lines` what `body` writes to stderr, and gives stderr back when `body` ends.
+ * @param lines the array the written lines are pushed onto
+ * @param body the work whose stderr writes are collected
+ */
+async function writeCaptured(lines: string[], body: () => Promise<void>): Promise<void> {
+  const restore = captureStderr(lines);
   try {
     await body();
   } finally {
-    process.stderr.write = write;
+    restore();
   }
-  return lines.filter((line) => line.startsWith("ticket:serve: "));
+}
+
+/**
+ * Replaces stderr's write so that each chunk is pushed onto `lines`, and returns the function that puts the original write back.
+ * @param lines the array the written lines are pushed onto
+ */
+function captureStderr(lines: string[]): () => void {
+  const write = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk).trimEnd()); return true; }) as typeof process.stderr.write;
+  return () => {
+    process.stderr.write = write;
+  };
 }
 
 /**

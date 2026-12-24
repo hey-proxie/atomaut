@@ -44,7 +44,7 @@ export async function decideOnce(row: RouteRow, questions: Readonly<Record<strin
   const key = askedKey(row, questions);
   const remembered = rememberedDecision(key, deps);
   if (remembered !== null) return { decision: remembered, reused: true };
-  const decision = await decide("model-routing", routeState(row), questions, { ...deps, id: idOf(row) });
+  const decision = await decide("model-routing", { state: routeState(row), questions, deps: { ...deps, id: idOf(row) } });
   if (decision.via === "jev") rememberDecision(key, decision, deps);
   return { decision, reused: false };
 }

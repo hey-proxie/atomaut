@@ -75,7 +75,7 @@ test("positive control: a session over the threshold is reported, one at or unde
     { row: 501, session: "worker-501", at: "2026-09-27T09:00:00Z" },
     { row: 502, session: "worker-502", at: "2026-09-27T09:00:00Z" },
   );
-  const signals = rowCallCountSignals(openRows, turns, comments);
+  const signals = rowCallCountSignals(openRows, turns, { claimedComments: comments });
   assert.deepEqual(signals, [{ row: 501, session: "worker-501", calls: over }],
     "the row over the threshold is named; the row at 5 calls is left out entirely, not reported as 0");
 });
@@ -83,7 +83,7 @@ test("positive control: a session over the threshold is reported, one at or unde
 test("exactly at the threshold is not a split candidate -- the comparison is strictly greater-than", () => {
   const turns = claudeTurns(transcriptOf("worker-503", sameInstant(ROW_CALL_COUNT_SPLIT_THRESHOLD)));
   const comments = claimedComments({ row: 503, session: "worker-503", at: "2026-09-27T09:00:00Z" });
-  const signals = rowCallCountSignals([rowFixture(503, "worker-503")], turns, comments);
+  const signals = rowCallCountSignals([rowFixture(503, "worker-503")], turns, { claimedComments: comments });
   assert.deepEqual(signals, [], "a row AT the threshold is not yet past it");
 });
 
@@ -105,9 +105,9 @@ test("#2710: a row whose claim record cannot be read is left out, not guessed at
   const over = ROW_CALL_COUNT_SPLIT_THRESHOLD + 20;
   const turns = claudeTurns(transcriptOf("worker-507", sameInstant(over)));
   const openRows = [rowFixture(507, "worker-507")];
-  assert.deepEqual(rowCallCountSignals(openRows, turns, []), [],
+  assert.deepEqual(rowCallCountSignals(openRows, turns, { claimedComments: [] }), [],
     "no claimed-row-comments entry for the row means no window to charge it against");
-  assert.deepEqual(rowCallCountSignals(openRows, turns, [{ number: 507, comments: [] }]), [],
+  assert.deepEqual(rowCallCountSignals(openRows, turns, { claimedComments: [{ number: 507, comments: [] }] }), [],
     "an entry present but carrying no claim-record comment reads the same as no entry at all");
 });
 
@@ -119,7 +119,7 @@ test("#2710: calls made before the row's own claim are never charged to it", () 
   const postClaim = sameInstant(ROW_CALL_COUNT_SPLIT_THRESHOLD + 1, after);
   const turns = claudeTurns(transcriptOf("worker-508", [...preClaim, ...postClaim]));
   const comments = claimedComments({ row: 508, session: "worker-508", at: claimedAt });
-  const signals = rowCallCountSignals([rowFixture(508, "worker-508")], turns, comments);
+  const signals = rowCallCountSignals([rowFixture(508, "worker-508")], turns, { claimedComments: comments });
   assert.deepEqual(signals, [{ row: 508, session: "worker-508", calls: ROW_CALL_COUNT_SPLIT_THRESHOLD + 1 }],
     "the 50 calls made before the claim record's own createdAt never enter the count");
 });
@@ -140,7 +140,7 @@ test("#2710: a standing seat holding two rows at once gets two DIFFERENT counts,
     { row: 2657, session: "orchestrator", at: bClaimedAt },
   );
 
-  const signals = rowCallCountSignals(openRows, turns, comments);
+  const signals = rowCallCountSignals(openRows, turns, { claimedComments: comments });
   assert.deepEqual(signals, [
     { row: 2662, session: "orchestrator", calls: ROW_CALL_COUNT_SPLIT_THRESHOLD + 50 },
     { row: 2657, session: "orchestrator", calls: ROW_CALL_COUNT_SPLIT_THRESHOLD + 5 },
@@ -190,16 +190,16 @@ test("#2721: a posted 'not split' assessment exempts the row until its calls dou
   const openRows = [rowFixture(509, "worker-509")];
 
   const stillBelowDouble = claudeTurns(transcriptOf("worker-509", sameInstant(assessedCalls + 5)));
-  assert.deepEqual(rowCallCountSignals(openRows, stillBelowDouble, commentsWithAssessment), [],
+  assert.deepEqual(rowCallCountSignals(openRows, stillBelowDouble, { claimedComments: commentsWithAssessment }), [],
     "over threshold but under double the assessed reading: exempt");
 
   const atDouble = claudeTurns(transcriptOf("worker-509", sameInstant(2 * assessedCalls)));
-  assert.deepEqual(rowCallCountSignals(openRows, atDouble, commentsWithAssessment),
+  assert.deepEqual(rowCallCountSignals(openRows, atDouble, { claimedComments: commentsWithAssessment }),
     [{ row: 509, session: "worker-509", calls: 2 * assessedCalls }],
     "calls have doubled from the assessed reading: signals again");
 
   const commentsNoAssessment = [{ number: 509, comments: [claimRecordComment("worker-509", claimedAt)] }];
-  assert.deepEqual(rowCallCountSignals(openRows, stillBelowDouble, commentsNoAssessment),
+  assert.deepEqual(rowCallCountSignals(openRows, stillBelowDouble, { claimedComments: commentsNoAssessment }),
     [{ row: 509, session: "worker-509", calls: assessedCalls + 5 }],
     "no assessment marker at all: still signals past threshold -- the positive control the exemption "
     + "could otherwise swallow silently");
@@ -235,8 +235,8 @@ test("#2762: a formatted verdict engages the doubling dedup that a hand-typed on
   const withComments = (body: string) => [{ number: 510, comments: [
     claimRecordComment("worker-510", "2026-09-27T09:00:00Z"), { body, createdAt: "2026-09-27T09:30:00Z" }] }];
   assert.deepEqual(
-    rowCallCountSignals(openRows, turns, withComments(formatRowCallCountAssessment({ calls: over, split: false }))), [],
+    rowCallCountSignals(openRows, turns, { claimedComments: withComments(formatRowCallCountAssessment({ calls: over, split: false })) }), [],
     "formatted verdict: exempt until the count doubles");
-  assert.equal(rowCallCountSignals(openRows, turns, withComments("One unit, not split.")).length, 1,
+  assert.equal(rowCallCountSignals(openRows, turns, { claimedComments: withComments("One unit, not split.") }).length, 1,
     "hand-typed verdict: re-signals, which is the incident");
 });

@@ -164,7 +164,7 @@ test("HEY-207: a head that waits for room is not about to be briefed, so the tra
 test("HEY-143: a run that does not fit takes no slot, so one behind it that fits starts in its place", () => {
   const made = poolFixture({ keys: ["NBF-1", "NBF-2", "NBF-3"], max: 1 });
   const asked: string[] = [];
-  const starts = nextStarts(made.store.get(), 1, 14, undefined, (entry) => asked.push(entry.ticket.key) > 1);
+  const starts = nextStarts(made.store.get(), { load: 1, cores: 14, now: undefined, fits: (entry) => asked.push(entry.ticket.key) > 1 });
   assert.deepEqual(starts.map(({ ticket }) => ticket.key), ["NBF-2"]);
   assert.deepEqual(asked, ["NBF-1", "NBF-2"], "and a run with no slot left is not asked about");
 });
@@ -173,7 +173,7 @@ test("HEY-143: a batch whose first member does not fit starts no member of it", 
   const made = poolFixture({ keys: ["NBF-1", "NBF-2", "NBF-3"], max: 3 });
   const queue = made.store.get();
   const entries = queue.entries.map((entry) => (entry.ticket.key === "NBF-3" ? entry : { ...entry, batch: "b1_1" }));
-  const starts = nextStarts({ ...queue, entries }, 1, 14, undefined, (entry) => entry.ticket.key !== "NBF-1");
+  const starts = nextStarts({ ...queue, entries }, { load: 1, cores: 14, now: undefined, fits: (entry) => entry.ticket.key !== "NBF-1" });
   assert.deepEqual(starts.map(({ ticket }) => ticket.key), ["NBF-3"]);
 });
 

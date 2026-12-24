@@ -3,120 +3,17 @@
  * A leaf: it imports only `node:*`, the git-env scrubber, `claim-labels.ts` and `herdr-agents.ts`, so `work-gate.ts` (which runs before any `pnpm install`)
  * and `wake.ts` can both import it without one importing the other.
  */
-import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync, renameSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { ANSWER_PREFIX, SESSION_PREFIX } from "../project-vocabulary.ts";
 import { idleLimitMs, idleNudgePrompt, stoppedNudgePrompt, declareNudgePrompt, isStoppedHolder, redOwnPrs, redCheckNudgePrompt, unansweredNudgeNote } from "./idle-claimant.ts";
-import { recordFailures, type FailureEvent, type RecordResult } from "../failure-ledger.ts";
 import { herdrAgentName } from "../herdr-agents.ts";
 import { ownsPr, type Claim } from "../pr-ownership.ts";
 import { pausedNow } from "../account-limit.ts";
 import { claimRecordOf, type RowComment } from "./claim-record.ts";
-import { CLAIM_STALLED, DONE_FOOTER, INTERRUPTED_TEXT, MINUTE_MS, RESTART_RESEND_WINDOW_MS, STALL_INTERVAL_MS, THRASH_TEXT, prMention, readJsonObject, type ClaimFacts, type Reading, type StallState, withRedChecks } from "../claim-stall/stall-causes-and-claim-readings.ts";
-
-/**
- * The nudge memory, from `claim-stalls.json`.
- * @param path the memory file's path
- * @param read reads the file's text, `readFileSync` unless a test passes its own
- */
-export function readStallState(path: string, read: typeof readFileSync = readFileSync): StallState {
-  return readJsonObject(path, read);
-}
-
-/**
- * The memory after this tick's readings: a NUDGE is recorded at `now`, a `nudged` row keeps its record (and so does a STALL release
- * that is not yet performed), a `vacating` row (#2747) keeps the tick its session was FIRST found gone (and so does a GONE release
- * that is not yet performed), and every other row -- moving, no longer claimed by that session, or a session that reappeared -- loses
- * its memory, so a row that stalls (or vacates) a second time is a first reading again and not a release on the strength of last
- * week's nudge (or an old absence a listing has since taken back).
- *
- * @param before the StallState
- * @param readings @param {number} now
- * @returns
- */
-export function nextStallState(before: StallState, readings: { facts: ClaimFacts; reading: Reading; }[], now: number): StallState {
-  const after: StallState = {};
-  for (const { facts, reading } of readings) {
-    const memory = memoryOf(reading, now);
-    if (memory !== null) after[facts.row] = { session: facts.session, ...memory };
-  }
-  return JSON.stringify(after) === JSON.stringify(before) ? before : after;
-}
-
-/** What a reading's marks carry into the memory: whether the holder was idle (#2999), the unanswered-nudge count (agent-org#743), and the tick the holder was first found idle. */
-type MemoryMarks = { idle?: boolean; count?: number; idleSince?: number; };
-
-/** What one reading leaves in the memory: when it was nudged, when it was first found idle or gone, and the marks above. */
-type MemoryEntry = { nudgedAt?: number; goneSince?: number; idleSince?: number; idle?: boolean; nudges?: number; };
-
-/**
- * What one reading leaves in the memory, or `null` for nothing. A NUDGE is recorded at `now` (`idle` when it was the idle-claimant's, #2999), a
- * `nudged` one keeps its record, an `idle-watch` the tick the holder was first found idle, a `vacating` one the tick it was first found gone.
- *
- * A STALL RELEASE THAT HAS NOT YET BEEN PERFORMED KEEPS ITS MEMORY: `wake.ts` performs it after this tick, may fail (a workspace that will
- * not close, a decline that is refused), and the gate emits the order again next tick -- which must read as the SECOND reading again, not
- * forget the nudge and start a fresh two hours. Once performed the row is no longer claimed and the entry goes with it. A GONE RELEASE THAT HAS
- * NOT YET BEEN PERFORMED keeps its `goneSince` for the same reason.
- * @param reading @param {number} now @returns {{ nudgedAt?: number, goneSince?: number, idleSince?: number, idle?: boolean } | null}
- */
-function memoryOf(reading: Reading, now: number): MemoryEntry | null {
-  if (reading.kind === "nudge") return { nudgedAt: now, ...idleMarkOf(reading), ...nudgesMarkOf(reading) };
-  if (reading.kind === "nudged") return nudgedMemoryOf(reading.nudgedAt, reading);
-  if (reading.kind === "idle-watch") return { idleSince: reading.since };
-  if (reading.kind === "vacating") return { goneSince: reading.since };
-  if (reading.kind !== "release") return null;
-  if (reading.why === "stalled" && reading.nudgedAt !== null) return nudgedMemoryOf(reading.nudgedAt, reading);
-  if (reading.why === "gone" && reading.since !== undefined) return { goneSince: reading.since };
-  return null;
-}
-
-/**
- * The memory a reading whose holder was nudged leaves: its `nudgedAt`, the idle and count marks, and its `idleSince` when it has one.
- * @param nudgedAt when the nudge was sent
- * @param reading the reading's marks
- */
-function nudgedMemoryOf(nudgedAt: number, reading: MemoryMarks): MemoryEntry {
-  return { nudgedAt, ...idleMarkOf(reading), ...nudgesMarkOf(reading), ...(reading.idleSince === undefined ? {} : { idleSince: reading.idleSince }) };
-}
-
-/**
- * The idle mark (#2999) a memory keeps when the reading's holder was idle, and nothing otherwise.
- * @param reading the reading's marks
- */
-function idleMarkOf(reading: MemoryMarks): { idle: true } | {} {
-  return reading.idle === true ? { idle: true } : {};
-}
-
-/**
- * The unanswered-nudge count (agent-org#743) a memory keeps: ABSENT is 1, so the first nudge of a stall writes what it always wrote.
- * @param reading the reading's marks
- */
-function nudgesMarkOf(reading: MemoryMarks): { nudges: number } | {} {
-  return reading.count !== undefined && reading.count > 1 ? { nudges: reading.count } : {};
-}
-
-/**
- * The memory is written through {@link writeJsonObject}.
- * @param path the memory file's path
- * @param state the memory to write
- * @param writer writes the text, `writeFileSync` unless a test passes its own
- */
-export function writeStallState(path: string, state: StallState, writer: (path: string, data: string) => void = writeFileSync) {
-  writeJsonObject(path, state, writer);
-}
-
-/**
- * Write a memory ATOMICALLY (a temp file and a rename), because two processes read these files -- the gate and the tick -- and a
- * half-written one must read as the previous one, and never as an empty object.
- * @param path the file's path
- * @param state the object written as JSON
- * @param writer writes the text, so a test writes nowhere
- */
-export function writeJsonObject(path: string, state: object, writer: (path: string, data: string) => void = writeFileSync) {
-  mkdirSync(dirname(path), { recursive: true });
-  writer(`${path}.tmp`, `${JSON.stringify(state)}\n`);
-  renameSync(`${path}.tmp`, path);
-}
+import { CLAIM_STALLED, MINUTE_MS, STALL_INTERVAL_MS, prMention, type ClaimFacts, type Reading, withRedChecks } from "../claim-stall/stall-causes-and-claim-readings.ts";
+export { killedDeliveries, paneInterrupted, paneThrashed, pathExists, readHerdrRestart, statMtime } from "./pane-and-restart-reads.ts";
+export { CLAIMED_WORKER_STALLED, recordStalledNudges, stalledNudgeEvents } from "./stalled-nudge-events.ts";
+export { nextStallState, readStallState, writeJsonObject, writeStallState } from "./nudge-memory.ts";
 
 
 const minutes = (ms: number) => Math.round(ms / MINUTE_MS);
@@ -139,15 +36,19 @@ export type StallOrder = { session: string, cause: string, subject: string, disc
 export function nudgeDeliveredAt(raw: string, key: string): number | null {
   const times: number[] = [];
   for (const line of raw.split("\n")) {
-    const fields = line.trim().split("\t");
-    const at = Number(fields[0]);
-    if (!Number.isFinite(at)) continue;
-    if (fields[1] === "VOIDED" && fields[2] === key) {
-      const index = times.lastIndexOf(Number(fields[3]));
-      times.splice(index === -1 ? times.length - 1 : index, 1);
-    } else if (fields[1] === key) times.push(at);
+    applyLedgerLine(times, line, key);
   }
   return times.length === 0 ? null : Math.max(...times);
+}
+
+function applyLedgerLine(times: number[], line: string, key: string): void {
+  const fields = line.trim().split("\t");
+  const at = Number(fields[0]);
+  if (!Number.isFinite(at)) return;
+  if (fields[1] === "VOIDED" && fields[2] === key) {
+    const index = times.lastIndexOf(Number(fields[3]));
+    times.splice(index === -1 ? times.length - 1 : index, 1);
+  } else if (fields[1] === key) times.push(at);
 }
 
 /**
@@ -164,11 +65,11 @@ export function nudgeDeliveredAt(raw: string, key: string): number | null {
 export function claimStalledOrders(readings: { facts: ClaimFacts; reading: Reading; }[] | undefined, now: number, { accountPaused = pausedNow(now) !== null }: { accountPaused?: boolean; } = {}): StallOrder[] {
   const orders: StallOrder[] = [];
   for (const { facts, reading } of readings ?? []) {
-    if (reading.kind === "nudge" && reading.idle) orders.push(idleNudgeOrder(facts, now, reading.idleMs, reading.count));
+    if (reading.kind === "nudge" && reading.idle) orders.push(idleNudgeOrder({ facts, nudgedAt: now, idleMs: reading.idleMs, nudge: reading.count }));
     else if (reading.kind === "nudge") orders.push(nudgeOrder(facts, now, reading.lastMoveAt));
     else if (reading.kind === "nudged" && reading.deliveredAt === null) {
       const floor = idleLimitMs({ built: facts.nothing !== true, prs: withRedChecks(facts.ownPrs), ...(facts.declared !== undefined ? { declared: facts.declared } : {}) });
-      orders.push(reading.idle ? idleNudgeOrder(facts, reading.nudgedAt, floor, reading.count) : nudgeOrder(facts, reading.nudgedAt, reading.lastMoveAt));
+      orders.push(reading.idle ? idleNudgeOrder({ facts, nudgedAt: reading.nudgedAt, idleMs: floor, nudge: reading.count }) : nudgeOrder(facts, reading.nudgedAt, reading.lastMoveAt));
     } else if (reading.kind === "release" && !accountPaused) orders.push(releaseOrder(facts, reading));
   }
   return orders;
@@ -290,22 +191,29 @@ function nudgeOrder(facts: ClaimFacts, nudgedAt: number, lastMoveAt: number): St
   const idle = minutes(nudgedAt - lastMoveAt);
   return {
     session: facts.session, cause: "claim-stalled", subject: `row-${facts.row}`, discriminator: `nudge-${nudgedAt}`,
-    prompt: `#${facts.row} IS YOURS AND NOTHING ON IT HAS MOVED FOR ${idle} MINUTES (the gate's interval is `
+    prompt: nudgeSignalOf(facts, idle) + nudgeAnswerText(),
+    causeKey: nudgeKey(facts.session, facts.row, nudgedAt),
+    resume: true,
+    ...(facts.title === undefined ? {} : { title: facts.title }),
+  };
+}
+
+function nudgeSignalOf(facts: ClaimFacts, idle: number): string {
+  return `#${facts.row} IS YOURS AND NOTHING ON IT HAS MOVED FOR ${idle} MINUTES (the gate's interval is `
       + `${minutes(STALL_INTERVAL_MS)}): no commit on \`${facts.branch ?? "its branch"}\`, no push, no pull request, no `
       + `changed file in \`${facts.worktree ?? "its worktree"}\`, no row comment from you. THE SIGNAL IS THE ROW, NOT YOU: `
       + "being busy on something else is exactly the case this exists for (#2407, a worktree with 215 uncommitted lines "
-      + "and nobody had touched it for seven hours while its holder worked another row).\n"
-      + "IF YOU ARE WORKING ON IT, SAY SO IN ONE COMMAND: commit what you have, push the branch, or comment on the row. Any "
+      + "and nobody had touched it for seven hours while its holder worked another row).\n";
+}
+
+function nudgeAnswerText(): string {
+  return "IF YOU ARE WORKING ON IT, SAY SO IN ONE COMMAND: commit what you have, push the branch, or comment on the row. Any "
       + "of the three is a move and resets the clock. IF YOU CANNOT, say what stops you in a FIELD, not a sentence "
       + `(\`${ANSWER_PREFIX}<session>\` for a ruling, \`gh issue edit <n> --add-blocked-by <m>\` for a row you wait on, `
       + "`Not-before:` for a date) -- each clears itself.\n"
       + `IF NOTHING MOVES FOR ${minutes(STALL_INTERVAL_MS)} MINUTES AFTER THIS REACHES YOU the claim is RELEASED (the row is offered to `
       + "the pool again, or comes to `product-manager` if it was not Ready before you took it). Your worktree and everything unpushed in it "
-      + "are KEPT, and the next instance starts in them: nothing you have built is lost, and nothing you have not built is held.",
-    causeKey: nudgeKey(facts.session, facts.row, nudgedAt),
-    resume: true,
-    ...(facts.title === undefined ? {} : { title: facts.title }),
-  };
+      + "are KEPT, and the next instance starts in them: nothing you have built is lost, and nothing you have not built is held.";
 }
 
 /**
@@ -326,80 +234,31 @@ export function nudgeKey(session: string, row: number, nudgedAt: number) {
  * A holder the stopped clock applies to is told to continue, and the text is chosen from the same facts the reading was.
  * The red-check text names the checks to fix; any other holder with an open pull request is told the count beside the text it always had, whose
  * "nothing is released" sentence the count amends.
- * @param facts the row's facts the nudge is about
- * @param nudgedAt when the nudge was sent, epoch ms
- * @param idleMs how long the row has been idle, in ms
- * @param nudge the nudge's number in this stall, 1 for the first
+ * @param given the nudge's row, times and number
+ * @param given.facts the row's facts the nudge is about
+ * @param given.nudgedAt when the nudge was sent, epoch ms
+ * @param given.idleMs how long the row has been idle, in ms
+ * @param given.nudge the nudge's number in this stall, 1 for the first
  */
-function idleNudgeOrder(facts: ClaimFacts, nudgedAt: number, idleMs: number, nudge = 1): StallOrder {
-  const what = { row: facts.row, branch: facts.branch, idleMinutes: minutes(idleMs), releaseMinutes: minutes(STALL_INTERVAL_MS), canRelease: facts.openPrs === 0 };
+function idleNudgeOrder({ facts, nudgedAt, idleMs, nudge = 1 }: { facts: ClaimFacts; nudgedAt: number; idleMs: number; nudge?: number; }): StallOrder {
   const built = facts.nothing !== true;
   const red = built ? redOwnPrs(withRedChecks(facts.ownPrs)) : [];
   const counted = built && facts.openPrs > 0;
   return {
     session: facts.session, cause: "claim-stalled", subject: `row-${facts.row}`, discriminator: `idle-nudge-${nudgedAt}`,
-    prompt: red.length > 0 ? redCheckNudgePrompt({ row: facts.row, branch: facts.branch, idleMinutes: what.idleMinutes, red, nudge })
-      : (facts.declared !== undefined && built ? declareNudgePrompt({ ...what, declared: facts.declared })
-        : isStoppedHolder({ built, prs: facts.ownPrs }) ? stoppedNudgePrompt(what) : idleNudgePrompt(what)) + (counted ? `\n${unansweredNudgeNote(nudge)}` : ""),
+    prompt: idleNudgePromptOf({ facts, idleMs, nudge, built, red, counted }),
     causeKey: nudgeKey(facts.session, facts.row, nudgedAt), resume: true,
     ...(facts.title === undefined ? {} : { title: facts.title }),
   };
 }
 
-
-/**
- * The failure ledger's class key for a claimed worker that stopped (epic #4437). It is a constant of this file and not an entry of the ledger's seeded
- * `FAILURE_KINDS`: those files are #4452's and #4475's, and adding the key there is a one-line follow-up after they merge.
- */
-export const CLAIMED_WORKER_STALLED = "claimed-worker-stalled";
-
-/**
- * Append this tick's nudges to the failure ledger. NEVER THROWS INTO THE TICK (a recorder that stopped the tick would be the outage it records), and a
- * refused append is REPORTED by `recordFailures` and comes back as `refused`, never swallowed. `record` is the seam a test writes nowhere through.
- * @param given the tick's readings, time, ledger path and seams
- * @param given.readings the claim readings of this tick
- * @param given.now the tick's time, epoch ms
- * @param given.logPath the failure ledger's file
- * @param given.record appends the events, `recordFailures` unless a test passes its own
- * @param given.report says a line of text, on stderr unless a test passes its own
- */
-export function recordStalledNudges({ readings, now, logPath, record = recordFailures, report = (line) => process.stderr.write(`${line}\n`) }: {
-        readings: { facts: ClaimFacts; reading: Reading; }[] | undefined; now: number; logPath: string; record?: typeof recordFailures; report?: (line: string) => void;
-    }): RecordResult {
-  try {
-    return record({ logPath, events: stalledNudgeEvents(readings, now), now, report });
-  } catch (cause) {
-    const refused = String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160);
-    report(`${CLAIMED_WORKER_STALLED}: NOT RECORDED: ${refused}`);
-    return { appended: 0, skipped: 0, refused };
-  }
-}
-
-/**
- * ONE EVENT PER UNANSWERED NUDGE, `<session>/#<row>/<nudge time>` (the nudge time in epoch ms, the spelling `nudgeKey` and the wake ledger carry, so a line
- * in one finds its line in the other). THE CLASS IS A NUDGE THE HOLDER DID NOT ANSWER, and the observable is the second reading's verdict
- * ({@link secondReading}): a `release` with `why: "stalled"` and a `nudgedAt`, i.e. nothing on the row moved after the nudge either. A FRESH nudge is
- * NOT an event (#4826): it is the guard working, and `repeatsIn` read each firing of it as a repeat of the class, so four nudges that all brought the
- * holder back (3 of the 4 rows closed within minutes) tripped `class-repeat` for a guard that had not failed. The fresh nudge stays recorded where it
- * already was, the wake ledger (`nudgeKey`).
- *
- * THE REF CARRIES `nudgedAt`, NOT `now`: the release is read on the tick it happens, long after the nudge, and a ref that moved with the tick would make
- * one episode two lines. A `nudged` reading is the same episode still inside its grace and is NOT an event, EXCEPT ONE THAT IS `idleAgain` (agent-org#860): the
- * holder was told, and was idle for a full period after the delivery with nothing moved and nothing declared. That is the second idle period the chairman's rule
- * files an incident for, and it is read on the tick, because a holder that is never released (a `Claimed-nothing:` claim, #3407; an open pull request of its own,
- * #2999; a keyed row, agent-org#834) never reaches the release this writer used to wait for. The ref is the same, so the release that may follow is the same line.
- * A second row's unanswered nudge is a different ref, which is what `repeatsIn` counts as a repeat of the class.
- * A release later than an `idleAgain` reading is the same episode, and `recordFailures` skips a (key, ref) already logged, so both carry the same ref.
- * A nudge that supersedes an unanswered one carries that unanswered ref too.
- * @param readings the claim readings of this tick
- * @param now the tick's time, epoch ms
- */
-export function stalledNudgeEvents(readings: { facts: ClaimFacts; reading: Reading; }[] | undefined, now: number): FailureEvent[] {
-  return (readings ?? []).flatMap(({ facts, reading }) => {
-    const unanswered = reading.kind === "release" ? (reading.why === "stalled" ? reading.nudgedAt : null)
-      : reading.kind === "nudged" && reading.idleAgain === true ? reading.nudgedAt : reading.kind === "nudge" ? (reading.unanswered ?? null) : null;
-    return unanswered === null ? [] : [{ classKey: CLAIMED_WORKER_STALLED, ref: `${facts.session}/#${facts.row}/${unanswered}`, at: now }];
-  });
+function idleNudgePromptOf({ facts, idleMs, nudge, built, red, counted }: { facts: ClaimFacts; idleMs: number; nudge: number; built: boolean;
+  red: ReturnType<typeof redOwnPrs>; counted: boolean; }): string {
+  const what = { row: facts.row, branch: facts.branch, idleMinutes: minutes(idleMs), releaseMinutes: minutes(STALL_INTERVAL_MS), canRelease: facts.openPrs === 0 };
+  if (red.length > 0) return redCheckNudgePrompt({ row: facts.row, branch: facts.branch, idleMinutes: what.idleMinutes, red, nudge });
+  const text = facts.declared !== undefined && built ? declareNudgePrompt({ ...what, declared: facts.declared })
+    : isStoppedHolder({ built, prs: facts.ownPrs }) ? stoppedNudgePrompt(what) : idleNudgePrompt(what);
+  return text + (counted ? `\n${unansweredNudgeNote(nudge)}` : "");
 }
 
 /** The memory of the restart notice, beside the nudge's: `{ "<session>/<row>": "<agent session id the holder was last told about>" }`. */
@@ -429,19 +288,26 @@ export function restartNotices({ readings, sessions, acked, delivered }: {
     }): { orders: StallOrder[]; after: Record<string, string>; } {
   const orders: StallOrder[] = [];
   const after: Record<string, string> = {};
-  const skipped: Reading["kind"][] = ["nudge", "nudged", "release", "vacating"];
   for (const { facts, reading } of readings) {
-    const slot = `${facts.session}/${facts.row}`;
-    const remembered = typeof acked[slot] === "string" ? acked[slot] : undefined;
-    const current = sessions?.get(herdrAgentName(facts.session));
-    if (remembered !== undefined) after[slot] = remembered;
-    if (current === undefined || facts.nothing === true) continue;
-    if (remembered === undefined) { after[slot] = current; continue; }
-    if (remembered === current) continue;
-    if (delivered(restartNoticeKey(facts.session, facts.row, current))) { after[slot] = current; continue; }
-    if (!skipped.includes(reading.kind)) orders.push(restartNoticeOrder(facts, current));
+    const step = restartStep({ facts, reading, sessions, acked, delivered, orders });
+    if (step.kept !== undefined) after[step.slot] = step.kept;
   }
   return { orders, after };
+}
+
+type RestartStep = { facts: ClaimFacts; reading: Reading; sessions: Map<string, string> | null; acked: Record<string, string>;
+  delivered: (key: string) => boolean; orders: StallOrder[]; };
+
+const RESTART_SKIPPED_KINDS: Reading["kind"][] = ["nudge", "nudged", "release", "vacating"];
+
+function restartStep({ facts, reading, sessions, acked, delivered, orders }: RestartStep): { slot: string; kept: string | undefined; } {
+  const slot = `${facts.session}/${facts.row}`;
+  const remembered = typeof acked[slot] === "string" ? acked[slot] : undefined;
+  const current = sessions?.get(herdrAgentName(facts.session));
+  if (current === undefined || facts.nothing === true || remembered === current) return { slot, kept: remembered };
+  if (remembered === undefined || delivered(restartNoticeKey(facts.session, facts.row, current))) return { slot, kept: current };
+  if (!RESTART_SKIPPED_KINDS.includes(reading.kind)) orders.push(restartNoticeOrder(facts, current));
+  return { slot, kept: remembered };
 }
 
 /**
@@ -520,14 +386,21 @@ export function closedClaimOrders({ rows, agents, repo, isInstance, log = () => 
     log(`claim-stall: the closed rows still carrying a claim were NOT read this tick${agents === null ? " (herdr could not be asked, so whether a per-row instance exists is unknown)" : ""} -- a closed row's claim was NOT evaluated.\n`);
     return { orders: [], stands: {} };
   }
-  const orders: StallOrder[] = [];
-  const stands: Record<string, string> = {};
-  for (const row of rows) {
-    const { order, ownClose } = closedClaimOrder(row, { agents, repo, isInstance, log, trackerRepo, said });
-    if (order !== null) orders.push(order);
-    if (ownClose !== null) stands[ownClose.key] = ownClose.stand;
-  }
-  return { orders, stands };
+  return closedClaimsIn(rows, { agents, repo, isInstance, log, trackerRepo, said });
+}
+
+function closedClaimsIn(rows: ClosedClaimedRow[], deps: ClosedRowDeps): ClosedClaims {
+  const claims: ClosedClaims = { orders: [], stands: {} };
+  for (const row of rows) addClosedRow(claims, row, deps);
+  return claims;
+}
+
+type ClosedRowDeps = Parameters<typeof closedClaimOrder>[1];
+
+function addClosedRow(claims: ClosedClaims, row: ClosedClaimedRow, deps: ClosedRowDeps): void {
+  const { order, ownClose } = closedClaimOrder(row, deps);
+  if (order !== null) claims.orders.push(order);
+  if (ownClose !== null) Object.assign(claims.stands, { [ownClose.key]: ownClose.stand });
 }
 
 /** The closed rows' release orders, and the own-pull-request stands this tick said (`tracker#row` -> `session#pull request`). */
@@ -604,100 +477,3 @@ function closedReleaseOrder(deps: ClosedReleaseDeps): StallOrder {
   { kind: "release", why: "closed", lastMoveAt: null, idleMs: null, nudgedAt: null,
     ...(deps.isInstance(deps.session) && holder?.status === "working" ? { interrupt: true } : {}) });
 }
-
-
-/**
- * When `herdr.service` last STARTED, as epoch ms -- or `null` for anything that is not a time (the unit is not active, the
- * property is empty, `systemctl` would not answer). It answers only for the LATEST start; what is done for an earlier one
- * is `RESTART_STATE_FILE`, which keeps the last restart already acted on.
- *
- * `--timestamp=utc` because the default prints the host's zone as an abbreviation (`BST`) that no parser here can read.
- * @param run `systemctl`'s stdout
- * @returns
- */
-export function readHerdrRestart(run: (args: string[]) => string): number | null {
-  try {
-    const out = run(["--user", "show", "herdr.service", "-p", "ActiveEnterTimestamp", "--timestamp=utc"]);
-    const activeEnterMatch = /^ActiveEnterTimestamp=\w{3} (\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) UTC$/m.exec(out);
-    return activeEnterMatch === null ? null : Date.UTC(+activeEnterMatch[1], +activeEnterMatch[2] - 1, +activeEnterMatch[3], +activeEnterMatch[4], +activeEnterMatch[5], +activeEnterMatch[6]);
-  } catch {
-    return null;
-  }
-}
-
-const INPUT_BOX_RULE = /^─{8,}$/;
-
-/**
- * Does this pane's LAST LINE OF OUTPUT read `Interrupted`? "Last line" means the last non-empty line ABOVE the input box:
- * Claude Code draws a rule, the `❯` prompt and a second rule under everything it has printed, then a status footer, so
- * the bottom of the pane is never the answer. A pane with no box (a bare shell) is read from its own last line.
- *
- * `idle` is NOT the signal (#2470 measured herdr calling every interrupted pane `idle`), and the needle is anchored to the
- * LAST line so a session merely QUOTING the sentence earlier in its output is not resumed.
- * @param text @returns {boolean}
- */
-export function paneInterrupted(text: string | null | undefined): boolean {
-  const lines = String(text ?? "").split("\n").map((line) => line.trimEnd());
-  const rules = lines.flatMap((line, i) => (INPUT_BOX_RULE.test(line.trim()) ? [i] : []));
-  const content = rules.length >= 2 ? lines.slice(0, rules[rules.length - 2]) : lines;
-  const last = [...content].reverse().find((line) => line.trim() !== "");
-  return last !== undefined && last.includes(INTERRUPTED_TEXT);
-}
-
-/**
- * Did this pane's LAST TURN end in the autocompact thrash guard? Above the input box exactly as {@link paneInterrupted}
- * reads it, but over the last PARAGRAPH (the trailing run of non-empty lines), not the last line: {@link THRASH_TEXT}'s
- * message wraps, so one line is not enough. A trailing {@link DONE_FOOTER} line is Claude Code's own completion chrome,
- * never the message, and is dropped first so the paragraph it belongs to is not mistaken for the one before it.
- *
- * Anchored to the last paragraph for the same reason `paneInterrupted` anchors to the last line: a session merely
- * DISCUSSING this string (this very row, read into its own pane) is not this turn's.
- * @param text @returns {boolean}
- */
-export function paneThrashed(text: string | null | undefined): boolean {
-  const lines = String(text ?? "").split("\n").map((line) => line.trimEnd());
-  const rules = lines.flatMap((line, i) => (INPUT_BOX_RULE.test(line.trim()) ? [i] : []));
-  const content = rules.length >= 2 ? lines.slice(0, rules[rules.length - 2]) : lines;
-  let end = content.length;
-  while (end > 0 && content[end - 1].trim() === "") end--;
-  if (end > 0 && DONE_FOOTER.test(content[end - 1])) end--;
-  while (end > 0 && content[end - 1].trim() === "") end--;
-  let start = end;
-  while (start > 0 && content[start - 1].trim() !== "") start--;
-  const paragraph = content.slice(start, end).join(" ");
-  return paragraph.includes(THRASH_TEXT);
-}
-
-/**
- * Deliveries a restart (or an interruption) killed: inside `windowMs` before `at`, and whose target made no move from the delivery until
- * `until`. `until` is `at` for an interruption noticed as it happens, and NOW for a restart: a tick that notices a restart LATE (the tick was
- * down, or this shipped after it) must not re-send what the session has since answered, so "no move before the restart" is read through to the
- * moment of asking. `moved` is asked only of a delivery inside the window.
- *
- * @template {{ session: string, at: number }} D
- * @param given the deliveries and the moments they are read at
- * @param given.deliveries the deliveries to test
- * @param given.at the restart or interruption moment, epoch ms
- * @param given.until the last moment a move is read, `at` unless given
- * @param given.moved whether the session moved between two moments
- * @param given.windowMs how far before `at` a delivery counts
- */
-export function killedDeliveries<D extends { at: number; session: string }>({ deliveries, at, until = at, moved, windowMs = RESTART_RESEND_WINDOW_MS }: {
-        deliveries: D[]; at: number; until?: number; moved: (session: string, from: number, to: number) => boolean;
-        windowMs?: number;
-    }): D[] {
-  return deliveries.filter((d) => d.at >= at - windowMs && d.at < at && !moved(d.session, d.at, until));
-}
-
-/** @param path @returns {number | null} the mtime in ms, `null` for a path that is gone */
-export function statMtime(path: string): number | null {
-  try {
-    return statSync(path).mtimeMs;
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT" || (err as any)?.code === "ENOTDIR") return null;
-    throw err;
-  }
-}
-
-/** @param path @returns {boolean} */
-export const pathExists = (path: string): boolean => existsSync(path);

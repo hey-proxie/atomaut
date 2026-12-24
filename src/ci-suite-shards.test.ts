@@ -58,12 +58,16 @@ function placementProblems(workflow: Workflow): string[] {
   for (const prefix of WHOLE_TREE_STEPS) {
     if (!stepsOf(workflow).some((s) => (s.name ?? "").startsWith(prefix))) problems.push(`no step named "${prefix}..."`);
   }
-  for (const step of stepsOf(workflow)) {
-    const name = step.name ?? step.uses ?? "(unnamed)";
-    const condition = step.if ?? "";
-    if (isWholeTree(step) && !condition.includes(ONLY_SHARD_ONE)) problems.push(`"${name}" runs on every shard, not on shard 1 only`);
-    if (!isWholeTree(step) && condition.includes("matrix.shard")) problems.push(`"${name}" is limited to some shards: \`${condition}\``);
-  }
+  for (const step of stepsOf(workflow)) problems.push(...stepPlacementProblems(step));
+  return problems;
+}
+
+function stepPlacementProblems(step: Step): string[] {
+  const problems: string[] = [];
+  const name = step.name ?? step.uses ?? "(unnamed)";
+  const condition = step.if ?? "";
+  if (isWholeTree(step) && !condition.includes(ONLY_SHARD_ONE)) problems.push(`"${name}" runs on every shard, not on shard 1 only`);
+  if (!isWholeTree(step) && condition.includes("matrix.shard")) problems.push(`"${name}" is limited to some shards: \`${condition}\``);
   return problems;
 }
 

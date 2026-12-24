@@ -30,6 +30,24 @@ const JEV = { provider: "jev", keyPath: KEY_PATH, minConfidence: 0.9 };
 type Open = { number: number; title: string };
 type Says = Partial<Record<"sameChange" | "sameDefect" | "supersedes", [string, number]>>;
 
+async function assertRefusalLogged(refused: ReturnType<typeof rig>): Promise<void> {
+  assert.ok((await duplicateRowCheck(refused.input)).refusal !== null);
+  assert.equal(refused.log().filter((entry) => entry.outcome === "refused").length, 1, "the refusal is logged");
+}
+
+async function assertDistinctFromFollowed(): Promise<void> {
+  const followed = rig({ says: { sameChange: ["yes", 1] }, argv: [`${DISTINCT_FROM_FLAG}4535`], ledger: true });
+  try {
+    await assertNamedRowNotAsked(followed);
+  } finally { rmSync(followed.dir as string, { recursive: true }); }
+}
+
+async function assertNamedRowNotAsked(followed: ReturnType<typeof rig>): Promise<void> {
+  assert.deepEqual(await duplicateRowCheck(followed.input), { refusal: null, warnings: [] });
+  assert.equal(followed.net.requests.length, 0, "the only candidate was named by the filer");
+  assert.equal(followed.log().filter((entry) => entry.outcome === "distinct-from-followed").length, 1);
+}
+
 function rig({ triage = JEV as unknown, absent = false, on = true, open = [{ number: 4535, title: TWIN }], says = {} as Says | ((n: number) => Says), keyReadable = true, argv = [] as string[], title = TITLE, ledger = false } = {}) {
   const gh = fakeGh(open);
   const net = fakeFetch(says);
@@ -193,14 +211,8 @@ test("candidates: half the words in common, the five most alike, a repo-named tw
 test("a filer's `--distinct-from=<n>` takes that row out, is not asked about again, and is counted in the decision log", async () => {
   const refused = rig({ says: { sameChange: ["yes", 1] }, ledger: true });
   try {
-    assert.ok((await duplicateRowCheck(refused.input)).refusal !== null);
-    assert.equal(refused.log().filter((entry) => entry.outcome === "refused").length, 1, "the refusal is logged");
-    const followed = rig({ says: { sameChange: ["yes", 1] }, argv: [`${DISTINCT_FROM_FLAG}4535`], ledger: true });
-    try {
-      assert.deepEqual(await duplicateRowCheck(followed.input), { refusal: null, warnings: [] });
-      assert.equal(followed.net.requests.length, 0, "the only candidate was named by the filer");
-      assert.equal(followed.log().filter((entry) => entry.outcome === "distinct-from-followed").length, 1);
-    } finally { rmSync(followed.dir as string, { recursive: true }); }
+    await assertRefusalLogged(refused);
+    await assertDistinctFromFollowed();
   } finally { rmSync(refused.dir as string, { recursive: true }); }
 });
 

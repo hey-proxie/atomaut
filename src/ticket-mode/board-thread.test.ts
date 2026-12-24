@@ -37,7 +37,7 @@ test("the request thread's reads over a snapshot answer what the board's own rou
   const { board, tracker, data } = boardOver();
   await board.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high" } });
   await board.api("POST", "/api/writer", { body: { request: "a page that says hello" } }).catch(() => undefined);
-  const snapshot = structuredClone(snapshotOf(board, await board.terminalAddress(), HEALTH, 7));
+  const snapshot = structuredClone(snapshotOf(board, await board.terminalAddress(), { health: HEALTH, at: 7 }));
   const reads = readBoardOf(structuredClone({ ...data, snapshot }), { source: tracker, plugins: PLUGINS, latest: () => snapshot, health: () => null, terminalRead: () => undefined });
   for (const path of ["/api/queue", "/api/config", "/api/writer", "/api/pick", "/api/parents"]) {
     assert.deepEqual(await localRoute(reads, "GET", path, { body: {} }), await board.api("GET", path, { body: {} }), path);
@@ -51,13 +51,13 @@ test("the request thread's reads over a snapshot answer what the board's own rou
 test("A11-365: the code host's count of its calls to GitHub crosses to the request thread in the snapshot, which /api/health serves", () => {
   const { board } = boardOver();
   const githubCalls = { since: "2026-10-28T00:00:00.000Z", total: 12, perMinute: 3, notModified: 2, byKind: { graphql: 4, rest: 7, cli: 1 }, currentSweep: null, lastSweep: { at: "2026-10-28T00:00:00.000Z", calls: 3 } };
-  assert.deepEqual(structuredClone(snapshotOf(board, null, { ...HEALTH, githubCalls }, 7)).githubCalls, githubCalls);
-  assert.equal(snapshotOf(board, null, HEALTH, 7).githubCalls, null, "a host that counts none says none");
+  assert.deepEqual(structuredClone(snapshotOf(board, null, { health: { ...HEALTH, githubCalls }, at: 7 })).githubCalls, githubCalls);
+  assert.equal(snapshotOf(board, null, { health: HEALTH, at: 7 }).githubCalls, null, "a host that counts none says none");
 });
 
 test("a read that uses the terminal address asks the board thread to work it out again, and is answered from the snapshot without waiting", async () => {
   const { board, tracker, data } = boardOver();
-  const snapshot = snapshotOf(board, "https://agents.example/w/{name}", HEALTH, 7);
+  const snapshot = snapshotOf(board, "https://agents.example/w/{name}", { health: HEALTH, at: 7 });
   let asked = 0;
   const reads = readBoardOf({ ...data, snapshot }, { source: tracker, plugins: PLUGINS, latest: () => snapshot, health: () => null, terminalRead: () => { asked += 1; } });
   const [, config] = await localRoute(reads, "GET", "/api/config", { body: {} }) as [number, { terminal: string | null }];
@@ -68,7 +68,7 @@ test("a read that uses the terminal address asks the board thread to work it out
 
 test("A11-443: the request thread answers POST /api/readiness itself, from its own copies of the listed tickets, so the poll is never forwarded with every ticket's copy", async () => {
   const { board, tracker, data } = boardOver();
-  const snapshot = snapshotOf(board, null, HEALTH, 7);
+  const snapshot = snapshotOf(board, null, { health: HEALTH, at: 7 });
   const settings = { ...data.settings, readiness: true };
   const reads = readBoardOf({ ...data, settings, snapshot }, { source: tracker, plugins: PLUGINS, latest: () => snapshot, health: () => null, terminalRead: () => undefined });
   await localRoute(reads, "GET", "/api/tickets", { body: {} });
@@ -79,7 +79,7 @@ test("A11-443: the request thread answers POST /api/readiness itself, from its o
 
 test("the request thread answers the terminal's run itself, from the snapshot, and forwards every other write", async () => {
   const { board, tracker, data } = boardOver();
-  const snapshot = snapshotOf(board, null, HEALTH, 7);
+  const snapshot = snapshotOf(board, null, { health: HEALTH, at: 7 });
   const reads = readBoardOf({ ...data, snapshot }, { source: tracker, plugins: PLUGINS, latest: () => snapshot, health: () => null, terminalRead: () => undefined });
   assert.deepEqual(await localRoute(reads, "POST", "/api/terminal-run", { body: { link: "https://agents.example/w/NBF-1" } }), [200, { state: "unknown" }]);
   for (const [method, path] of [["POST", "/api/queue"], ["POST", "/api/paused"], ["GET", "/api/session-asks"], ["POST", "/api/after-merge/NBF-1/1"]]) {
@@ -157,7 +157,7 @@ test("HEY-287: the board thread's snapshot carries each repository's source of G
   const rows: readonly EventSourceRow[] = [{ repository: "nbl-ui-netbox", source: "poll", reason: "this machine has no event receiver" }];
   const { started } = startedThread(undefined, () => rows);
   const [{ snapshot }] = started;
-  assert.deepEqual(requestHealthView(snapshot.loop, { snapshot, receivedAt: 7 }, 7, 0).eventSources, rows);
+  assert.deepEqual(requestHealthView(snapshot.loop, { snapshot, receivedAt: 7 }, { now: 7, syncCalls: 0 }).eventSources, rows);
 });
 
 /** A stand-in request thread: what it was told, and a way to say something to the board thread or to end. */

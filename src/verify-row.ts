@@ -71,36 +71,49 @@ export function fileVerifyRow(build: BuildRow, ctx: { pr: string; mergedAt: stri
   const declined = declinedItems(build.body, new Date(ctx.mergedAt));
   const said = declined.length ? { declined } : {};
   if (!plan) return { kind: "none", ...said };
-  return filePlan(build, plan, effects, said);
+  return filePlan({ build, plan, effects, said });
 }
 
 /**
  * The plan filed and linked, for either kind of verify row: look for the first filing, file, then link. A link that fails is REPORTED beside the row (it exists and is findable). A search that cannot be read files nothing, since a duplicate is harder to undo than a retry.
- * @param build the closed build row
- * @param plan the verify row to file
- * @param effects the reads and writes the act makes
- * @param said the declined items to report with the outcome, if any
- * @param said.declined the items that read like a reading and cannot take one
+ * @param options the closed build row, the verify row to file, the reads and writes the act makes, and the declined items
+ * @param options.build the closed build row
+ * @param options.plan the verify row to file
+ * @param options.effects the reads and writes the act makes
+ * @param options.said the declined items to report with the outcome, if any
+ * @param options.said.declined the items that read like a reading and cannot take one
  */
-function filePlan(build: BuildRow, plan: VerifyPlan, effects: VerifyEffects, said: { declined?: DeclinedItem[] }): VerifyOutcome {
-  let existing: number | null;
+function filePlan({ build, plan, effects, said }: { build: BuildRow; plan: VerifyPlan; effects: VerifyEffects; said: { declined?: DeclinedItem[] }; }): VerifyOutcome {
+  const search = findExistingOrFailure({ build, effects });
+  if ("kind" in search) return search;
+  if (search.existing !== null) return { kind: "already", number: search.existing };
+  const created = createOrFailure({ plan, effects });
+  if ("kind" in created) return created;
+  return { kind: "filed", number: created.child, plan, problems: linkProblems({ child: created.child, plan, effects }), ...said };
+}
+
+function findExistingOrFailure({ build, effects }: { build: BuildRow; effects: VerifyEffects; }): { existing: number | null } | { kind: "failed"; reason: string } {
   try {
-    existing = effects.findExisting(build);
+    return { existing: effects.findExisting(build) };
   } catch (cause) {
     return { kind: "failed", reason: `could not check whether #${build.number} already has a verify row, so none was filed (${cause instanceof Error ? cause.message : cause})` };
   }
-  if (existing !== null) return { kind: "already", number: existing };
-  let child: number;
+}
+
+function createOrFailure({ plan, effects }: { plan: VerifyPlan; effects: VerifyEffects; }): { child: number } | { kind: "failed"; reason: string } {
   try {
-    child = effects.create(plan);
+    return { child: effects.create(plan) };
   } catch (cause) {
     return { kind: "failed", reason: `creating the verify row failed (${cause instanceof Error ? cause.message : cause})` };
   }
+}
+
+function linkProblems({ child, plan, effects }: { child: number; plan: VerifyPlan; effects: VerifyEffects; }): string[] {
   const problems: string[] = [];
   if (plan.blockedBy !== null) attempt(problems, "blocked-by edge", () => effects.blockBy(child, plan.blockedBy as number));
   if (plan.parent !== null) attempt(problems, `sub-issue of #${plan.parent}`, () => effects.addSubIssue(child, plan.parent as number));
   attempt(problems, "board", () => effects.board(child));
-  return { kind: "filed", number: child, plan, problems, ...said };
+  return problems;
 }
 
 function attempt(problems: string[], what: string, step: () => string | null | void): void {
@@ -170,12 +183,17 @@ function placed(evidence: string, mergedAt: number): number | null {
   if (/^(?:tomorrow|overnight)$/i.test(evidence)) return mergedAt + MS.day;
   const next = /^next (week|month|\w+day)$/i.exec(evidence);
   if (next) return /^(week|month)$/i.test(next[1]) ? mergedAt + (unitMs(next[1]) as number) : nextWeekday(mergedAt, next[1]);
+  return placedSpan(evidence, mergedAt);
+}
+
+function placedSpan(evidence: string, mergedAt: number): number | null {
   const span = /^(?:(?:in|after|within)\s+(\w+)\s+(\w+)|(\w+)\s+(\w+)\s+(?:later|after|from now))$/i.exec(evidence);
   if (!span) return null;
   const [count, unit] = span[1] ? [span[1], span[2]] : [span[3], span[4]];
   const wait = countOf(count) * (unitMs(unit) ?? Number.NaN);
   return Number.isFinite(wait) && wait > 0 ? mergedAt + wait : null;
 }
+
 function unitMs(unit: string): number | undefined { return MS[unit.replace(/s$/, "").toLowerCase() as keyof typeof MS]; }
 
 function countOf(word: string): number { return WORD_COUNT[word.toLowerCase()] ?? Number(word); }
@@ -215,7 +233,7 @@ const CITED_DONE_WHEN = /done-when(?:\s+items?)?\s+(\d+(?:\s*(?:,|and|&)\s*\d+)*
  * @param effects the reads and writes the act makes
  */
 export function fileLeftoverVerifyRow(build: BuildRow, ctx: { pr: string; mergedAt: string; reason: string; }, effects: VerifyEffects): VerifyOutcome {
-  return filePlan(build, planLeftoverVerifyRow(build, ctx), effects, {});
+  return filePlan({ build, plan: planLeftoverVerifyRow(build, ctx), effects, said: {} });
 }
 
 /**

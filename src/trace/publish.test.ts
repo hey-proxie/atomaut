@@ -241,7 +241,7 @@ function github({ heads: held, closed }) {
   };
   return { ask, log, heads: held, closed };
 }
-const go = (out: string, gh: { ask: any; log?: any[]; heads?: any; closed?: any; }, { render }: { render: (({ kind,row,out }: { kind: any; row: any; out: any; }) => void)|(() => never); calls?: any[]; }, at = T0, over = {}) => runPublisher({ out, repos, trackerRepo: repos[0], recent: 6, rows: [], ask: gh.ask, render, lease, now: at, maxAgeMs: HOUR, minGapMs: 0, ...over });
+const go = (out: string, gh: { ask: any; log?: any[]; heads?: any; closed?: any; }, { render, at = T0, over = {} }: { render: (({ kind,row,out }: { kind: any; row: any; out: any; }) => void)|(() => never); calls?: any[]; at?: number; over?: {} }) => runPublisher({ out, repos, trackerRepo: repos[0], recent: 6, rows: [], ask: gh.ask, render, lease, now: at, maxAgeMs: HOUR, minGapMs: 0, ...over });
 const page = (out: string, file: string) => readFileSync(join(out, file), "utf8");
 
 test("a second run over unchanged responses sends the stored validators and, on a 304, rewrites no page (#4077)", async () => {
@@ -254,7 +254,7 @@ test("a second run over unchanged responses sends the stored validators and, on 
   const before = readdirSync(out).sort().map((name) => [name, page(out, name)]);
   gh.log.length = 0;
   const second = numbered();
-  const result = await go(out, gh, second, T0 + 10 * MINUTE);
+  const result = await go(out, gh, { ...second, at: T0 + 10 * MINUTE });
   assert.equal(result.ran, false);
   assert.equal(gh.log.length, repos.length, "an idle run asks for the heads and nothing else");
   assert.ok(gh.log.every(({ sent, status }) => sent !== null && status === 304), "every request carried the stored validator and was answered 304");
@@ -271,13 +271,13 @@ test("a changed input rewrites exactly the pages that read it, and a day later e
   gh.closed[repos[0]][0] = issue(3406, "2026-10-03T00:00:00Z", "2026-10-05T11:00:00Z");
   gh.log.length = 0;
   const edited = numbered();
-  await go(out, gh, edited, T0 + 20 * MINUTE + HOUR);
+  await go(out, gh, { ...edited, at: T0 + 20 * MINUTE + HOUR });
   assert.deepEqual(edited.calls, ["map", "row 3406"], "the map (the hour is up) and the one row whose issue moved");
   assert.equal(page(out, "row-3512.html"), rowBefore[3512], "POSITIVE CONTROL for the cache: the untouched row's page is byte-identical, so a 'held' page is not a render that happened to write the same bytes");
   assert.notEqual(page(out, "row-3406.html"), rowBefore[3406], "and the moved row's page is new");
   assert.equal(gh.log.filter(({ status }) => status === 200).length, 1, "the list (one page, asked without a validator) is the only 200: both heads were 304");
   const later = numbered();
-  await go(out, gh, later, T0 + 20 * MINUTE + HOUR + ROW_PAGE_MAX_AGE_MS);
+  await go(out, gh, { ...later, at: T0 + 20 * MINUTE + HOUR + ROW_PAGE_MAX_AGE_MS });
   assert.deepEqual(later.calls, ["map", "row 3512", "row 3406"], "a day on, a page is drawn again whatever its input says: what a validator cannot see is bounded");
 });
 
@@ -288,7 +288,7 @@ test("a moved head redraws the map and no row whose own input did not move; a ne
   gh.heads[repos[1]] = "ccc333333";
   gh.closed[repos[0]].push(issue(3600, "2026-10-05T10:00:00Z"));
   const second = numbered();
-  const result = await go(out, gh, second, T0 + 5 * MINUTE);
+  const result = await go(out, gh, { ...second, at: T0 + 5 * MINUTE });
   assert.deepEqual(second.calls, ["map", "row 3600"], "the map, and the row that was not on the page before");
   assert.deepEqual(result.held.sort(), ["row-3406.html", "row-3512.html"]);
   assert.deepEqual(readdirSync(out).filter((name) => name.startsWith("row-")).sort(), ["row-3406.html", "row-3512.html", "row-3600.html"]);
@@ -332,20 +332,20 @@ test("a stamp from before rows were remembered draws every row, and a page delet
   writeFileSync(join(out, STAMP_FILE), JSON.stringify({ at: stamp.at, heads: stamp.heads }));
   assert.deepEqual(readStamp(out).rows, {});
   const old = numbered();
-  await go(out, gh, old, T0 + HOUR);
+  await go(out, gh, { ...old, at: T0 + HOUR });
   assert.deepEqual(old.calls, ["map", "row 3512", "row 3406"], "no remembered row, so no row is held");
   rmSyncOf(join(out, "row-3406.html"));
   const gone = numbered();
-  await go(out, gh, gone, T0 + 2 * HOUR);
+  await go(out, gh, { ...gone, at: T0 + 2 * HOUR });
   assert.deepEqual(gone.calls, ["map", "row 3406"], "POSITIVE CONTROL: with the stamp intact the only row drawn is the one whose file is gone");
 });
 
 test("a row named by --row that is not in the recent set is always drawn; one that is, is held (#4077)", async () => {
   const out = join(scratch(), "pages");
   const gh = fixture();
-  await go(out, gh, numbered(), T0, { rows: [4001, 3406] });
+  await go(out, gh, { ...numbered(), at: T0, over: { rows: [4001, 3406] } });
   const again = numbered();
-  await go(out, gh, again, T0 + HOUR, { rows: [4001, 3406] });
+  await go(out, gh, { ...again, at: T0 + HOUR, over: { rows: [4001, 3406] } });
   assert.deepEqual(again.calls, ["map", "row 4001"], "4001 has no input and is drawn each time; 3406 is in the list, so its input holds");
 });
 

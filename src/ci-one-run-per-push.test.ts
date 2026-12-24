@@ -170,6 +170,13 @@ type World = {
   failApi?: boolean;
 };
 
+function assertNotRerun(conclusion: string) {
+  const result = runRepair({ lists: [[completed(conclusion)]], jobs: [job("changeset / changeset-required", "failure")] });
+  assert.equal(result.status, 0, result.out);
+  assert.equal(result.reran, false, conclusion);
+  assert.match(result.out, new RegExp(`concluded ${conclusion}`));
+}
+
 /**
  * Runs the step as the runner would (`bash -eo pipefail`), in a directory holding the stand-in `gh`, and reports its exit status, its output and the `gh` calls it made.
  * @param world the answers the stand-in `gh` gives
@@ -275,12 +282,7 @@ test("a ci run that failed only in lint is not rerun", { skip: NEEDS_JQ }, () =>
 });
 
 test("a ci run that succeeded, was cancelled or was skipped is not rerun: a cancelled run is the board's", { skip: NEEDS_JQ }, () => {
-  for (const conclusion of ["success", "cancelled", "skipped", "timed_out"]) {
-    const result = runRepair({ lists: [[completed(conclusion)]], jobs: [job("changeset / changeset-required", "failure")] });
-    assert.equal(result.status, 0, result.out);
-    assert.equal(result.reran, false, conclusion);
-    assert.match(result.out, new RegExp(`concluded ${conclusion}`));
-  }
+  for (const conclusion of ["success", "cancelled", "skipped", "timed_out"]) assertNotRerun(conclusion);
 });
 
 test("the newest ci run of the head decides, not an older cancelled one", { skip: NEEDS_JQ }, () => {

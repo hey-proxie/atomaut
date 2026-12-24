@@ -30,6 +30,6 @@ test("calls that overlap a running doctor wait for it, and a later call runs it 
 
 test("the board serves the doctor among the MCP routes, through the doctor it is given", async () => {
   const deps = { source: {} as never, now: () => 0, codeHost: {} as never, repositories: async () => [], doctor: async () => ({ lines: LINES }) };
-  assert.deepEqual(await mcpRoutes(deps, "GET", "/api/doctor", {}), [200, { lines: LINES }]);
-  assert.equal(await mcpRoutes(deps, "GET", "/api/settings/keys", {}), undefined, "a board given no settings deps serves no setting route");
+  assert.deepEqual(await mcpRoutes(deps, { method: "GET", path: "/api/doctor", body: {} }), [200, { lines: LINES }]);
+  assert.equal(await mcpRoutes(deps, { method: "GET", path: "/api/settings/keys", body: {} }), undefined, "a board given no settings deps serves no setting route");
 });

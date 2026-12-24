@@ -1,7 +1,7 @@
 // @ts-check
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- each scenario runs on a fixture instance of in-memory fakes (`fixture-instance.ts`); nothing is spawned and no account is reached
-import { verdicts, type ScenarioResult } from "./stuck-runs.ts";
+import { verdicts, type RunVerdict, type ScenarioResult } from "./stuck-runs.ts";
 import { fixtureInstance, type FixtureInstance } from "./fixture-instance.ts";
 import { QUEUE_ACTOR, readyPr } from "./fault-pulls.ts";
 
@@ -140,16 +140,23 @@ export const SCENARIOS: readonly Scenario[] = [
 export async function runScenario(scenario: Scenario): Promise<ScenarioResult> {
   const fixture = fixtureInstance({ keys: KEYS });
   try {
-    const { value: runs, journal } = await journalDuring(async () => {
-      const crew = crewOf(fixture);
-      await scenario.inject(fixture, crew);
-      await settle(fixture, crew);
-      return verdicts(fixture.queue(), fixture.now());
-    });
+    const { value: runs, journal } = await journalDuring(() => runAndRead(fixture, scenario));
     return { name: scenario.name, faults: scenario.faults, runs, journal };
   } finally {
     fixture.dispose();
   }
+}
+
+/**
+ * Injects the scenario's faults into `fixture`, lets its runs settle, and reads every run as its card shows it.
+ * @param fixture the fixture instance the scenario runs on
+ * @param scenario the scenario to run
+ */
+async function runAndRead(fixture: FixtureInstance, scenario: Scenario): Promise<RunVerdict[]> {
+  const crew = crewOf(fixture);
+  await scenario.inject(fixture, crew);
+  await settle(fixture, crew);
+  return verdicts(fixture.queue(), fixture.now());
 }
 
 /**
@@ -159,16 +166,25 @@ export async function runScenario(scenario: Scenario): Promise<ScenarioResult> {
  */
 async function journalDuring<T>(run: () => Promise<T>): Promise<Readonly<{ value: T; journal: string[] }>> {
   const journal: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((chunk: string | Uint8Array) => {
-    journal.push(...String(chunk).split("\n").filter((line) => line !== ""));
-    return true;
-  }) as typeof process.stderr.write;
+  const write = keepStderrLines(journal);
   try {
     return { value: await run(), journal };
   } finally {
     process.stderr.write = write;
   }
+}
+
+/**
+ * Replaces the write of stderr with one that adds its lines to `journal`, and returns the write it replaced.
+ * @param journal the lines kept so far, which the written lines are added to
+ */
+function keepStderrLines(journal: string[]): typeof process.stderr.write {
+  const write = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    journal.push(...String(chunk).split("\n").filter((line) => line !== ""));
+    return true;
+  }) as typeof process.stderr.write;
+  return write;
 }
 
 /**
@@ -186,33 +202,49 @@ async function settle(fixture: FixtureInstance, crew: Crew): Promise<void> {
 
 /** The crew of `fixture`'s runs. */
 function crewOf(fixture: FixtureInstance): Crew {
-  const states = new Map<string, WorkerState>();
-  const outcomes = new Map<string, Readonly<Record<string, unknown>>>();
-  const needsWorking = (key: string, state: WorkerState, prompted: ReadonlySet<string>): boolean => state === "fresh" || (state === "interrupted" && prompted.has(key));
-  const stepOne = (key: string, prompted: ReadonlySet<string>): void => {
-    const entry = fixture.entry(key);
-    if (entry?.pane === undefined || entry.phase === "finished") return;
-    const state = states.get(entry.pane) ?? "fresh";
-    if (needsWorking(key, state, prompted)) {
-      fixture.working(key);
-      states.set(entry.pane, "working");
-    } else if (state === "working") {
-      fixture.finish(key, outcomes.get(key) ?? CHECKED);
-      states.set(entry.pane, "done");
-    }
-  };
+  const workers: CrewWorkers = { fixture, states: new Map<string, WorkerState>(), outcomes: new Map<string, Readonly<Record<string, unknown>>>() };
   return {
-    step: () => {
-      const prompted = new Set(fixture.prompted());
-      for (const key of KEYS) stepOne(key, prompted);
-    },
-    interrupt: () => {
-      for (const [pane, state] of states) if (state === "working") states.set(pane, "interrupted");
-    },
-    wedge: (key) => {
-      const pane = fixture.entry(key)?.pane;
-      if (pane !== undefined) states.set(pane, "wedged");
-    },
-    endWith: (key, outcome) => { outcomes.set(key, outcome); },
+    step: () => stepRuns(workers),
+    interrupt: () => interruptWorkers(workers),
+    wedge: (key) => wedgeWorker(workers, key),
+    endWith: (key, outcome) => endWorkerWith(workers, key, outcome),
   };
+}
+
+/** The crew's state: the fixture it works on, each pane's worker state, and the outcome each run's worker ends with. */
+type CrewWorkers = Readonly<{ fixture: FixtureInstance; states: Map<string, WorkerState>; outcomes: Map<string, Readonly<Record<string, unknown>>> }>;
+
+function stepRuns(workers: CrewWorkers): void {
+  const prompted = new Set(workers.fixture.prompted());
+  for (const key of KEYS) stepOne(workers, key, prompted);
+}
+
+function stepOne(workers: CrewWorkers, key: string, prompted: ReadonlySet<string>): void {
+  const entry = workers.fixture.entry(key);
+  if (entry?.pane === undefined || entry.phase === "finished") return;
+  const state = workers.states.get(entry.pane) ?? "fresh";
+  if (needsWorking(key, state, prompted)) {
+    workers.fixture.working(key);
+    workers.states.set(entry.pane, "working");
+  } else if (state === "working") {
+    workers.fixture.finish(key, workers.outcomes.get(key) ?? CHECKED);
+    workers.states.set(entry.pane, "done");
+  }
+}
+
+function needsWorking(key: string, state: WorkerState, prompted: ReadonlySet<string>): boolean {
+  return state === "fresh" || (state === "interrupted" && prompted.has(key));
+}
+
+function interruptWorkers(workers: CrewWorkers): void {
+  for (const [pane, state] of workers.states) if (state === "working") workers.states.set(pane, "interrupted");
+}
+
+function wedgeWorker(workers: CrewWorkers, key: string): void {
+  const pane = workers.fixture.entry(key)?.pane;
+  if (pane !== undefined) workers.states.set(pane, "wedged");
+}
+
+function endWorkerWith(workers: CrewWorkers, key: string, outcome: Readonly<Record<string, unknown>>): void {
+  workers.outcomes.set(key, outcome);
 }

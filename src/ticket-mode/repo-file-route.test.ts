@@ -20,7 +20,7 @@ function board(answers: readonly RepoPathRead[] = [FILE], repositories: readonly
   const host = createFakeCodeHost();
   for (const answer of answers) host.repoPaths.answers.set(repoPathKey(answer.repository, answer.path, answer.ref ?? undefined), answer);
   const deps = { source: {} as never, now: () => 0, codeHost: host, repositories: async () => repositories };
-  const read = async (query: Readonly<Record<string, string | undefined>>) => (await mcpRoutes(deps, "GET", "/api/repo-file", {}, new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => entry[1] !== undefined))))!;
+  const read = async (query: Readonly<Record<string, string | undefined>>) => (await mcpRoutes(deps, { method: "GET", path: "/api/repo-file", body: {}, query: new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => entry[1] !== undefined)) }))!;
   return { host, deps, read };
 }
 
@@ -86,14 +86,14 @@ test("A11-505: missing is a 404 naming the repository, path and ref; a read the 
   host.repoPaths.answers.set(repoPathKey("a11ign/lab", "a.md"), null);
   assert.deepEqual(await read({ repo: "lab", path: "a.md" }), [503, { error: "could not read a11ign/lab:a.md at the default branch from the code host: it did not answer, or answered what could not be read" }]);
   const older = { ...deps, codeHost: { ...host, readRepoPath: undefined } };
-  assert.deepEqual(await mcpRoutes(older, "GET", "/api/repo-file", {}, new URLSearchParams({ repo: "lab", path: "a.md" })),
+  assert.deepEqual(await mcpRoutes(older, { method: "GET", path: "/api/repo-file", body: {}, query: new URLSearchParams({ repo: "lab", path: "a.md" }) }),
     [400, { error: "this instance's code host cannot read a repository's files (its plugin does not implement readRepoPath, code host contract 4.5)" }]);
 });
 
 test("A11-505: the route answers only GET /api/repo-file", async () => {
   const { deps } = board();
-  assert.equal(await mcpRoutes(deps, "POST", "/api/repo-file", {}, new URLSearchParams({ repo: "lab", path: "a.md" })), undefined);
-  assert.equal(await mcpRoutes(deps, "GET", "/api/repo-files", {}, new URLSearchParams()), undefined);
+  assert.equal(await mcpRoutes(deps, { method: "POST", path: "/api/repo-file", body: {}, query: new URLSearchParams({ repo: "lab", path: "a.md" }) }), undefined);
+  assert.equal(await mcpRoutes(deps, { method: "GET", path: "/api/repo-files", body: {}, query: new URLSearchParams() }), undefined);
 });
 
 test("A11-505: the pure checks: a repository, a path and a ref", () => {

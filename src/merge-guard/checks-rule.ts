@@ -47,12 +47,25 @@ export const NO_VERDICT = "cancelled";
  * @param runs every check run on the head, superseded ones included
  */
 export function checkReasons(pr: { headRefOid: string; }, required: string[], runs: { id?: number; name: string; status: string; conclusion: string | null; }[]): string[] {
-  if (runs.length === 0) {
-    return [`NO CHECK RUNS EXIST for head ${pr.headRefOid.slice(0, 10)} — not one, ever.\n`
-      + "  Nothing has tested this code. This is the state that reads as `CLEAN`, because a required\n"
-      + "  context that never ran is not a failing check; it is the absence of one."];
-  }
+  if (runs.length === 0) return [noRunsReason(pr.headRefOid)];
   const latest = newestPerName(runs);
+  const { neverRan, unfinished } = outstandingContexts(required, latest);
+  const failing = failingRuns(latest);
+
+  return [
+    neverRan.length > 0 && neverRanReason(neverRan),
+    unfinished.length > 0 && `STILL RUNNING: ${unfinished.join(", ")}. Not a refusal forever — ask again.`,
+    failing.length > 0 && `FAILING: ${failing.join(", ")}.`,
+  ].filter((reason): reason is string => Boolean(reason));
+}
+
+function noRunsReason(headRefOid: string): string {
+  return `NO CHECK RUNS EXIST for head ${headRefOid.slice(0, 10)} — not one, ever.\n`
+    + "  Nothing has tested this code. This is the state that reads as `CLEAN`, because a required\n"
+    + "  context that never ran is not a failing check; it is the absence of one.";
+}
+
+function outstandingContexts(required: string[], latest: ReturnType<typeof newestPerName>): { neverRan: string[]; unfinished: string[]; } {
   const byName = new Map(latest.map((run) => [run.name, run]));
   const missing = required.filter((context) => !byName.has(context));
   const inFlight = latest.filter((run) => run.status !== "completed").map((run) => run.name);
@@ -62,19 +75,20 @@ export function checkReasons(pr: { headRefOid: string; }, required: string[], ru
     ? missing.map((context) => `${context} (required, and no run has reported it yet)`)
     : [];
   const neverRan = waiting.length > 0 ? [] : missing;
-  const unfinished = [...inFlight, ...superseded, ...waiting];
-  const failing = latest.filter((run) => run.status === "completed"
+  return { neverRan, unfinished: [...inFlight, ...superseded, ...waiting] };
+}
+
+function failingRuns(latest: ReturnType<typeof newestPerName>): string[] {
+  return latest.filter((run) => run.status === "completed"
     && run.conclusion !== NO_VERDICT && !SATISFIED.has(run.conclusion ?? ""))
     .map((run) => `${run.name} (${run.conclusion})`);
+}
 
-  return [
-    neverRan.length > 0 && `REQUIRED CONTEXT NEVER RAN: ${neverRan.join(", ")}.\n`
-      + "  Present-and-failing and never-ran are different states; this is the second.\n"
-      + "  Every other run has CONCLUDED, so this is not \"not yet\": that job was removed, renamed, or\n"
-      + "  never triggered. Go and find out which.",
-    unfinished.length > 0 && `STILL RUNNING: ${unfinished.join(", ")}. Not a refusal forever — ask again.`,
-    failing.length > 0 && `FAILING: ${failing.join(", ")}.`,
-  ].filter((reason): reason is string => Boolean(reason));
+function neverRanReason(neverRan: string[]): string {
+  return `REQUIRED CONTEXT NEVER RAN: ${neverRan.join(", ")}.\n`
+    + "  Present-and-failing and never-ran are different states; this is the second.\n"
+    + "  Every other run has CONCLUDED, so this is not \"not yet\": that job was removed, renamed, or\n"
+    + "  never triggered. Go and find out which.";
 }
 
 /**

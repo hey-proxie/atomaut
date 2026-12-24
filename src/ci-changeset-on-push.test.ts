@@ -31,6 +31,12 @@ function conditionHolds(condition: any, event: any) {
   return operator === "==" ? event === literal : event !== literal;
 }
 
+function assertSkippedChangesetRejected(event: string) {
+  const reading = gate(event, { ...allSuccess, changeset: "skipped" });
+  assert.equal(reading.ok, false, `a skipped changeset on ${event} must fail gate`);
+  assert.match(reading.output, /skipped/);
+}
+
 /**
  * Run `gate`'s script on `event` with the given results, on a draft pull request when `draft`; `ok` is whether `gate` would be green.
  * @param event the event name the workflow ran for
@@ -73,11 +79,7 @@ test("gate needs the changeset job, so a skip on push is read by gate and not lo
 
 test("gate accepts a skipped changeset on a push, and ONLY on a push", () => {
   assert.equal(gate("push", { ...allSuccess, changeset: "skipped" }).ok, true);
-  for (const event of ["pull_request", "merge_group"]) {
-    const reading = gate(event, { ...allSuccess, changeset: "skipped" });
-    assert.equal(reading.ok, false, `a skipped changeset on ${event} must fail gate`);
-    assert.match(reading.output, /skipped/);
-  }
+  for (const event of ["pull_request", "merge_group"]) assertSkippedChangesetRejected(event);
 });
 
 test("gate is green when every job succeeded, on every event (the accepting twin of the rejections)", () => {

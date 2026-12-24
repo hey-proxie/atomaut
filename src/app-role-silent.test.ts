@@ -142,10 +142,14 @@ const hostOf = (root: string, roles: string[]) => parseHostConfig(JSON.stringify
 const ledgerFiles = (root: string, files: { workers?: string[]; leads?: string[] }) => {
   for (const [dir, lines] of [["workers", files.workers], ["leads", files.leads]] as const) {
     if (lines === undefined) continue;
-    mkdirSync(join(root, dir, "gh"), { recursive: true });
-    writeFileSync(join(root, dir, "gh", "gh-calls.tsv"), `${lines.join("\n")}\n`);
+    writeLedger(join(root, dir, "gh"), lines);
   }
 };
+
+function writeLedger(ghDir: string, lines: string[]): void {
+  mkdirSync(ghDir, { recursive: true });
+  writeFileSync(join(ghDir, "gh-calls.tsv"), `${lines.join("\n")}\n`);
+}
 
 test("#790 tick: a declared role that made calls and none as its app is FILED once, through the ledger writer, with the event its episode names", () => {
   const root = tmpDir("app-role-silent-790-tick-");

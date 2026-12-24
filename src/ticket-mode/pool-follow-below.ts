@@ -137,7 +137,7 @@ async function broughtUpToDate(ctx: PoolContext, entry: Entry, { member, below, 
   const { url, branch } = member;
   const key = entry.ticket.key;
   log(`${key}: #${numberOf(url)} brought up to date with #${numberOf(below.url)}'s branch ${branch} at ${shortSha(below.head)}`);
-  await followHead(ctx, key, url, own);
+  await followHead(ctx, key, { url, from: own });
   return { ...NOTHING, moved: true };
 }
 

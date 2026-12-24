@@ -26,7 +26,7 @@ export { rowComments, sessionStateOf } from "./merge-queue-wait/row-label-reask.
  * @param reader.readHead reads the first lines of a transcript file.
  */
 export function instanceCounts(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: { readText: (file: string) => string; readHead: (file: string) => string; } = TRANSCRIPT_READER): { turns: number | null; compactions: number | null; } | null {
-  return newestTranscriptRead(label, root, reader, transcriptCounts);
+  return newestTranscriptRead(label, root, { reader, pick: transcriptCounts });
 }
 
 /**
@@ -34,12 +34,13 @@ export function instanceCounts(label: string, root: string = join(process.env.HO
  * so a compacted or kept seat reads the same to every caller that only asks whether to send the first-contact preamble.
  * @param run the seam `gh` calls run through.
  * @param label the session the context is prepared for.
- * @param sleep the wait between reads, in ms, when one is given.
- * @param contextRoot the directory the context is read from.
- * @param sessions the roster file.
- * @param clock the clock the wait is measured on.
+ * @param options the wait, the context's directory, the roster file and the clock.
+ * @param options.sleep the wait between reads, in ms, when one is given.
+ * @param options.contextRoot the directory the context is read from.
+ * @param options.sessions the roster file.
+ * @param options.clock the clock the wait is measured on.
  */
-export function clearBeforeOrder(run: (args: string[]) => string, label: string, sleep?: (ms: number) => void, contextRoot?: string, sessions: string | URL = sessionsFile(), clock: OrderClock = NO_CLOCK): { sent: boolean; refusal: string | null; } {
+export function clearBeforeOrder(run: (args: string[]) => string, label: string, { sleep, contextRoot, sessions = sessionsFile(), clock = NO_CLOCK }: { sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL; clock?: OrderClock; } = {}): { sent: boolean; refusal: string | null; } {
   const { action, refusal } = prepareContext(run, label, { sleep, contextRoot, sessions, clock });
   return { sent: action === CONTEXT_ACTION.CLEARED, refusal };
 }

@@ -44,13 +44,13 @@ function assertListedOnce(over: Partial<Entry>, why: string): void {
 
 /** HEY-299 finished on `urls`, changed by `over`, then given a decision it can start no round for. */
 function held(over: Partial<Entry> = PARKED, urls: readonly string[] = [PULL]): Queue {
-  const finished = finishedWith(KEY, { kind: "ready-pr", prs: urls.map((url) => ({ repo: url.split("/")[4] ?? "", url })) }, FINISHED);
-  return decisionsRound(replace(finished, KEY, (entry) => ({ ...entry, workspace: undefined, pane: undefined, ...over })), KEY, [DECISION], HELD);
+  const finished = finishedWith(KEY, { kind: "ready-pr", prs: urls.map((url) => ({ repo: url.split("/")[4] ?? "", url })) }, { at: FINISHED });
+  return decisionsRound(replace(finished, KEY, (entry) => ({ ...entry, workspace: undefined, pane: undefined, ...over })), KEY, { added: [DECISION], now: HELD });
 }
 
 const merge = (queue: Queue, url = PULL, when = MERGED): Queue => recordPullStates(queue, new Map([[KEY, { ...find(queue, KEY)?.pullStates, [url]: "merged" as const }]]), when);
 const signalsOf = (queue: Queue, now = LATER) => droppedRoundSignals(queue.runLog ?? {}, now, queue.entries);
-const roundLogged = (queue: Queue, cause: RoundCause): Queue => logEvent(queue, KEY, HELD + 1, { kind: "round", cause, reason: null });
+const roundLogged = (queue: Queue, cause: RoundCause): Queue => logEvent(queue, KEY, { at: HELD + 1, body: { kind: "round", cause, reason: null } });
 
 test("HEY-348: a decision held on a parked run, and one held on a run that ended on drafts, is one item once the pull request merges", () => {
   assertListedOnce(PARKED, `${KEY}'s workspace is open`);
@@ -59,20 +59,20 @@ test("HEY-348: a decision held on a parked run, and one held on a run that ended
 
 test("HEY-348: the item stays after the run is dismissed, and after a next step is queued", () => {
   assert.equal(signalsOf(dismiss(merge(held()), KEY, LATER)).length, 1);
-  const next = queueNextStep(merge(held(DRAFTS)), KEY, { step: 1, of: 2, prs: [PULL] }, LATER);
+  const next = queueNextStep(merge(held(DRAFTS)), KEY, { step: { step: 1, of: 2, prs: [PULL] }, now: LATER });
   assert.equal(find(next, KEY)?.phase, "queued");
   assert.equal(signalsOf(next).length, 1);
 });
 
 test("HEY-348: a next step queued before any merge leaves nothing to list: its worker reads the ticket as it is", () => {
-  const next = queueNextStep(held(DRAFTS), KEY, { step: 1, of: 2, prs: [PULL] }, HELD + 1);
-  assert.deepEqual(signalsOf(logEvent(next, KEY, MERGED, { kind: "merged", url: PULL })), []);
+  const next = queueNextStep(held(DRAFTS), KEY, { step: { step: 1, of: 2, prs: [PULL] }, now: HELD + 1 });
+  assert.deepEqual(signalsOf(logEvent(next, KEY, { at: MERGED, body: { kind: "merged", url: PULL } })), []);
 });
 
 test("HEY-348: a ticket queued anew before any merge leaves nothing to list", () => {
-  const again = enqueue(dismiss(held(DRAFTS), KEY, HELD + 1), [ticketOf(KEY)], { model: "sonnet", effort: "high" }, HELD + 2);
+  const again = enqueue(dismiss(held(DRAFTS), KEY, HELD + 1), [ticketOf(KEY)], { choice: { model: "sonnet", effort: "high" }, now: HELD + 2 });
   assert.equal(again.runLog?.[KEY]?.at(-1)?.kind, "queued");
-  assert.deepEqual(signalsOf(logEvent(again, KEY, MERGED, { kind: "merged", url: PULL })), []);
+  assert.deepEqual(signalsOf(logEvent(again, KEY, { at: MERGED, body: { kind: "merged", url: PULL } })), []);
 });
 
 test("HEY-348: a model change stored on a finished run queues no worker, so it hides nothing", () => {
@@ -82,7 +82,7 @@ test("HEY-348: a model change stored on a finished run queues no worker, so it h
 });
 
 test("HEY-348: nothing is listed when the decision was taken back, a worker's round followed, or the pull request only closed", () => {
-  const cleared = logEvent(held(), KEY, HELD + 1, { kind: "decision-held", step: "cleared" });
+  const cleared = logEvent(held(), KEY, { at: HELD + 1, body: { kind: "decision-held", step: "cleared" } });
   assert.deepEqual(signalsOf(merge(cleared)), []);
   for (const cause of ["asked", "approved", "feedback"] as const) assert.deepEqual(signalsOf(merge(roundLogged(held(), cause))), [], cause);
   const closed = recordPullStates(held(), new Map([[KEY, { [PULL]: "closed" as const }]]), MERGED);
@@ -133,7 +133,7 @@ test("HEY-348: a talk session on a run that can still get its round on another p
 function assertDroppedRoundNamesDecision(kind: Readonly<{ stateOnly: boolean }>): void {
   const watched = replace(held(), KEY, (entry) => ({ ...entry, workspace: undefined, pane: undefined, watched: true }));
   const queued = feedbackRound(watched, KEY, { feedback: "the gate is red", now: HELD + 1, options: kind });
-  const [item, ...rest] = signalsOf(settleRoundPulls(queued, KEY, { [PULL]: "merged" }, MERGED));
+  const [item, ...rest] = signalsOf(settleRoundPulls(queued, KEY, { states: { [PULL]: "merged" }, now: MERGED }));
   assert.deepEqual(rest, []);
   assert.match(item.reason, new RegExp(`the decisions round was dropped .*"${DECISION}"`));
 }

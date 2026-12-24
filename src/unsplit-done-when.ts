@@ -123,12 +123,17 @@ export function liveCheckItems(body: string, { now = new Date(), self }: { now?:
 function liveCheckEvidence(item: string, self: number | undefined): string | null {
   const bare = item.replace(QUOTED_SPAN, " ");
   for (const pattern of LIVE_CHECK) {
-    const found = pattern.exec(bare);
-    if (!found) continue;
-    if (self !== undefined && found[1] !== undefined && Number(found[1]) === self) continue;
-    return found[0];
+    const evidence = liveCheckPhrase(pattern, bare, self);
+    if (evidence !== null) return evidence;
   }
   return null;
+}
+
+function liveCheckPhrase(pattern: RegExp, bare: string, self: number | undefined): string | null {
+  const found = pattern.exec(bare);
+  if (!found) return null;
+  if (self !== undefined && found[1] !== undefined && Number(found[1]) === self) return null;
+  return found[0];
 }
 
 /**
@@ -157,12 +162,15 @@ function classify(item: string, now: Date): Omit<UnfinishableItem, "text"> | nul
 function laterInstant(item: string, now: Date): string | null {
   for (const match of item.matchAll(ISO_INSTANT)) {
     if (DEADLINE_BEFORE_DATE.test(item.slice(0, match.index))) continue;
-    const written = match[0];
-    const time = (match[2] ?? "T00:00").replace(/Z$/, "");
-    const at = Date.parse(`${match[1]}${time.length === "THH:MM".length ? `${time}:00` : time}Z`);
-    if (Number.isFinite(at) && at > now.getTime()) return written;
+    if (isAfter(match, now)) return match[0];
   }
   return null;
+}
+
+function isAfter(match: RegExpMatchArray, now: Date): boolean {
+  const time = (match[2] ?? "T00:00").replace(/Z$/, "");
+  const at = Date.parse(`${match[1]}${time.length === "THH:MM".length ? `${time}:00` : time}Z`);
+  return Number.isFinite(at) && at > now.getTime();
 }
 
 function firstMatch(patterns: readonly RegExp[], item: string): RegExpExecArray | null {
@@ -178,22 +186,46 @@ function firstMatch(patterns: readonly RegExp[], item: string): RegExpExecArray 
  * @param body the row's body
  */
 export function doneWhenItems(body: string | null | undefined): string[] {
+  return paragraphsOf(doneWhenSectionLines(body)).flatMap(paragraphItems);
+}
+
+function paragraphsOf(lines: string[]): string[][] {
+  const paragraphs: string[][] = [[]];
+  for (const line of lines) {
+    if (line.trim() === "") paragraphs.push([]);
+    else paragraphs[paragraphs.length - 1].push(line);
+  }
+  return paragraphs;
+}
+
+function paragraphItems(paragraph: string[]): string[] {
   const items: string[] = [];
-  let inSection = false;
-  let fenced = false;
-  let wrapping = false;
-  for (const line of String(body ?? "").split(/\r\n|\r|\n/)) {
-    if (FENCE.test(line)) { fenced = !fenced; continue; }
-    if (fenced) continue;
-    if (DONE_WHEN_HEADING.test(line)) { inSection = true; continue; }
-    if (ANY_HEADING.test(line)) { inSection = false; continue; }
-    if (!inSection) continue;
-    if (line.trim() === "") { wrapping = false; continue; }
-    if (ITEM_START.test(line) || !wrapping) items.push(line.replace(ITEM_START, "").trim());
+  for (const line of paragraph) {
+    if (ITEM_START.test(line) || items.length === 0) items.push(line.replace(ITEM_START, "").trim());
     else items[items.length - 1] += ` ${line.trim()}`;
-    wrapping = true;
   }
   return items;
+}
+
+function doneWhenSectionLines(body: string | null | undefined): string[] {
+  const lines: string[] = [];
+  let inSection = false;
+  for (const line of unfencedLines(body)) {
+    if (DONE_WHEN_HEADING.test(line)) inSection = true;
+    else if (ANY_HEADING.test(line)) inSection = false;
+    else if (inSection) lines.push(line);
+  }
+  return lines;
+}
+
+function unfencedLines(body: string | null | undefined): string[] {
+  const lines: string[] = [];
+  let fenced = false;
+  for (const line of String(body ?? "").split(/\r\n|\r|\n/)) {
+    if (FENCE.test(line)) fenced = !fenced;
+    else if (!fenced) lines.push(line);
+  }
+  return lines;
 }
 
 /**
@@ -221,20 +253,20 @@ export function unsplitDoneWhenRefusal(body: string, options: { now?: Date; decl
  * @param item the unfinishable item
  */
 function carriedData(item: UnfinishableItem): string {
-  if (item.kind === "future-time") {
-    const absolute = /^\d{4}-\d{2}-\d{2}/.test(item.evidence) ? item.evidence : "<YYYY-MM-DDTHH:MM:SSZ the wait ends>";
-    const stamp = absolute.includes("T") || absolute.startsWith("<") ? absolute : `${absolute}T00:00:00Z`;
-    return `a \`Not-before: ${stamp}\` line (seconds and the \`Z\` are required)`;
-  }
-  if (item.kind === "seat-act") {
-    return `the owner label: \`${ANSWER_PREFIX}<session>\` for a seat's act (removing it IS the answer)`;
-  }
+  if (item.kind === "future-time") return notBeforeLine(item.evidence);
+  if (item.kind === "seat-act") return `the owner label: \`${ANSWER_PREFIX}<session>\` for a seat's act (removing it IS the answer)`;
   if (item.kind === "post-merge-act") {
     return "`--blocked-by <the build row>` (and `Waits-on-done-when: <build>.<k>` when it has several done-whens): file the build row, with the code and without this item; "
       + "the verify row follows it, so the act is taken after the merge by the row that was filed to take it";
   }
   const [row] = item.rows;
   return `\`--blocked-by ${row}\` (and \`Waits-on-done-when: ${row}.<k>\` when #${row} has several done-whens), or a \`Waiting-for: closed|merged #${row}\` line`;
+}
+
+function notBeforeLine(evidence: string): string {
+  const absolute = /^\d{4}-\d{2}-\d{2}/.test(evidence) ? evidence : "<YYYY-MM-DDTHH:MM:SSZ the wait ends>";
+  const stamp = absolute.includes("T") || absolute.startsWith("<") ? absolute : `${absolute}T00:00:00Z`;
+  return `a \`Not-before: ${stamp}\` line (seconds and the \`Z\` are required)`;
 }
 
 /**

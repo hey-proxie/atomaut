@@ -15,6 +15,12 @@ function exact(text: string) {
   return checked.outcome;
 }
 
+function assertRefusedWith(text: string, problem: string): void {
+  const found = refusal(text);
+  assert.ok(found.startsWith(problem), `${text}: ${found}`);
+  assert.equal(found.includes(PR), false, "the file's own text is not quoted back");
+}
+
 /**
  * The problem a file is refused with, which the test expects to be a refusal.
  * @param text the text the file holds, which the check is expected to refuse
@@ -77,11 +83,7 @@ test("A11-118: each refusal names the field the contract wants and what the file
     ["{\"kind\":\"checked\",\"reason\":\"x\",\"edit\":\"fix it\"}", "checked edit is not an object"],
     ["{\"kind\":\"checked\",\"reason\":\"x\",\"edit\":{\"title\":\"t\"}}", "checked edit has no why"],
   ];
-  for (const [text, problem] of refused) {
-    const found = refusal(text);
-    assert.ok(found.startsWith(problem), `${text}: ${found}`);
-    assert.equal(found.includes(PR), false, "the file's own text is not quoted back");
-  }
+  for (const [text, problem] of refused) assertRefusedWith(text, problem);
 });
 
 test("A11-118: the outcomes without a contract beyond their kind are accepted as the kind, and extra keys are ignored", () => {
@@ -156,14 +158,16 @@ test("A11-118: a partial pull request declares what remains, trimmed, and a blan
   assert.deepEqual(exact(JSON.stringify({ kind: "ready-pr", prs: [pr], partial: "<what remains>" })), { kind: "ready-pr", prs: [pr] });
 });
 
+function assertExampleIsExact(kind: (typeof OUTCOME_KINDS)[number]): void {
+  const example = OUTCOME_EXAMPLES[kind];
+  assert.equal(example.kind, kind);
+  const checked = checkOutcome(JSON.stringify(example));
+  assert.ok(checked.ok && checked.exact === true, `${kind} example: ${JSON.stringify(checked)}`);
+}
+
 test("A11-118: every outcome kind has one example, the example is the contract's exact shape, and the brief renders it with no placeholder", () => {
   assert.deepEqual([...OUTCOME_KINDS].sort(), Object.keys(OUTCOME_EXAMPLES).sort(), "one example per kind");
-  for (const kind of OUTCOME_KINDS) {
-    const example = OUTCOME_EXAMPLES[kind];
-    assert.equal(example.kind, kind);
-    const checked = checkOutcome(JSON.stringify(example));
-    assert.ok(checked.ok && checked.exact === true, `${kind} example: ${JSON.stringify(checked)}`);
-  }
+  for (const kind of OUTCOME_KINDS) assertExampleIsExact(kind);
   const rendered = outcomeExamples(OUTCOME_KINDS);
   assert.equal(rendered.split("\n").length, OUTCOME_KINDS.length, "one line each");
   assert.doesNotMatch(rendered, /<[a-z ]+>/, "no placeholder");

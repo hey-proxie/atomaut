@@ -12,7 +12,8 @@ import { createConnection, createServer } from "node:net";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright-core";
+import type { Readable } from "node:stream";
+import { chromium, type Browser } from "playwright-core";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { stopChild } from "../lib/stop-child.ts";
 import { chromiumProblems, chromiumReport, type ChromiumReport } from "../install/chromium.ts";
@@ -71,6 +72,10 @@ export type CaptureDeps = Readonly<{
 /** One capture as asked for: the route, the size, where the PNG goes, and the queue a worker can show, if any. */
 export type CaptureRequest = Readonly<{ route: string; size: Size; out: string; queue: string | null }>;
 
+type Throwaway = Readonly<{ dir: string; children: Running[]; request: CaptureRequest; deps: CaptureDeps }>;
+
+type PortWait = Readonly<{ port: number; child: Running; name: string; deps: CaptureDeps }>;
+
 /** Whether `path` is an existing folder. */
 const existsDirectory = (path: string): boolean => existsSync(path) && statSync(path).isDirectory();
 
@@ -79,6 +84,41 @@ const existsDirectory = (path: string): boolean => existsSync(path) && statSync(
  * @param child the child whose stderr is read
  */
 const lastLines = (child: Running): string => child.stderr().trim().split("\n").slice(-3).join(" | ") || "it printed nothing";
+
+type CaptureArgs = Readonly<{ route: string; size: string | undefined; out: string | undefined; queue: string | undefined }>;
+
+function runFromCommandLine(): void {
+  refuseUnknownFlags(["--size", "--out", "--queue"], { entry: import.meta.url, command: "atomaut ticket:capture" });
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(128 + constants.signals[signal]));
+  const { values, positionals } = parseArgs({ options: { size: { type: "string" }, out: { type: "string" }, queue: { type: "string" } }, allowPositionals: true });
+  if (positionals.length !== 1) failCapture("name one route, such as /settings: atomaut ticket:capture /settings --size 1280x800 --out <file-or-dir>");
+  captureFromArgs({ route: positionals[0], size: values.size, out: values.out, queue: values.queue });
+}
+
+function captureFromArgs(args: CaptureArgs): void {
+  try {
+    const request = requestFrom(args);
+    captureRoute(request, defaultCaptureDeps()).then((path) => {
+      process.stdout.write(`${path}\n`);
+    }, (err) => failCapture(String((err as Error)?.message ?? err)));
+  } catch (err) {
+    failCapture(String((err as Error)?.message ?? err));
+  }
+}
+
+function requestFrom(args: CaptureArgs): CaptureRequest {
+  return {
+    route: parseRoute(args.route),
+    size: parseSize(args.size ?? DEFAULT_SIZE),
+    out: args.out ?? ".",
+    queue: args.queue === undefined ? null : resolve(args.queue),
+  };
+}
+
+function failCapture(message: string): never {
+  process.stderr.write(`ticket:capture: ${message}\n`);
+  process.exit(1);
+}
 
 /**
  * Captures `request`'s route, and returns the file written. Starts the throwaway instance and board, pairs, shoots, and stops both and removes the
@@ -91,17 +131,35 @@ const lastLines = (child: Running): string => child.stderr().trim().split("\n").
  */
 export async function captureRoute(request: CaptureRequest, deps: CaptureDeps): Promise<string> {
   refuseBeforeStart(request.route, deps);
+  return captureInThrowaway(request, deps);
+}
+
+async function captureInThrowaway(request: CaptureRequest, deps: CaptureDeps): Promise<string> {
   const dir = deps.tmp();
   const children: Running[] = [];
-  const onExit = () => { for (const child of children) child.kill(); deps.remove(dir); };
-  process.on("exit", onExit);
+  const stopExitCleanup = cleanUpOnExit(dir, children, deps);
   try {
     return await captureFromThrowaway({ dir, children }, request, deps);
   } finally {
-    process.off("exit", onExit);
-    await Promise.all(children.map((child) => child.stop()));
-    deps.remove(dir);
+    stopExitCleanup();
+    await endThrowaway(dir, children, deps);
   }
+}
+
+function cleanUpOnExit(dir: string, children: Running[], deps: CaptureDeps): () => void {
+  const onExit = () => {
+    for (const child of children) child.kill();
+    deps.remove(dir);
+  };
+  process.on("exit", onExit);
+  return () => {
+    process.off("exit", onExit);
+  };
+}
+
+async function endThrowaway(dir: string, children: Running[], deps: CaptureDeps): Promise<void> {
+  await Promise.all(children.map((child) => child.stop()));
+  deps.remove(dir);
 }
 
 /**
@@ -111,9 +169,7 @@ export async function captureRoute(request: CaptureRequest, deps: CaptureDeps): 
  */
 function refuseBeforeStart(route: string, deps: CaptureDeps): void {
   refuseAnotherCheckout(route, deps);
-  const problems = chromiumProblems(deps.chromium());
-  if (problems.length > 0) throw new CaptureRefusal(problems.join("\n"));
-  if (deps.build() === null) throw new CaptureRefusal("this checkout has no board UI build to capture (the board answers its missing-build page): `pnpm ui:build` makes it");
+  refuseMissingBuilds(deps);
 }
 
 /**
@@ -129,6 +185,12 @@ function refuseAnotherCheckout(route: string, deps: CaptureDeps): void {
     + `with the same flags (a new checkout needs "pnpm --dir ui install --frozen-lockfile --ignore-scripts" first)`);
 }
 
+function refuseMissingBuilds(deps: CaptureDeps): void {
+  const problems = chromiumProblems(deps.chromium());
+  if (problems.length > 0) throw new CaptureRefusal(problems.join("\n"));
+  if (deps.build() === null) throw new CaptureRefusal("this checkout has no board UI build to capture (the board answers its missing-build page): `pnpm ui:build` makes it");
+}
+
 /**
  * Starts the throwaway board, captures the route from it, and notes whose board it was. @returns the file written.
  * @param throwaway the throwaway directory, and the children started so far, which the caller stops
@@ -136,20 +198,19 @@ function refuseAnotherCheckout(route: string, deps: CaptureDeps): void {
  * @param deps the things the capture starts, asks and writes
  */
 async function captureFromThrowaway(throwaway: Readonly<{ dir: string; children: Running[] }>, request: CaptureRequest, deps: CaptureDeps): Promise<string> {
-  const { hostPath, uiPort } = await startThrowaway(throwaway.dir, throwaway.children, request, deps);
-  const written = await pairAndShoot(hostPath, uiPort, request, deps);
+  const written = await pairAndShoot(await startThrowaway({ ...throwaway, request, deps }), request, deps);
   deps.note(`captured the board of ${deps.checkout}`);
   return written;
 }
 
 /**
  * Pairs a browser with the started board, opens the route at the size, and writes the PNG. @returns the file written.
- * @param hostPath the throwaway host file the board was started from
- * @param uiPort the port the board's UI answers on
+ * @param started the throwaway host file the board was started from, and the port the board's UI answers on
  * @param request the route and the size to show, and where the PNG goes
  * @param deps the things the capture asks and writes
  */
-async function pairAndShoot(hostPath: string, uiPort: number, request: CaptureRequest, deps: CaptureDeps): Promise<string> {
+async function pairAndShoot(started: Readonly<{ hostPath: string; uiPort: number }>, request: CaptureRequest, deps: CaptureDeps): Promise<string> {
+  const { hostPath, uiPort } = started;
   const settings = readTicketSettings({ [HOST_FILE_ENV]: hostPath }, undefined, dirname(hostPath));
   const cookie = await pairedCookie(settings, deps);
   const path = resolve(captureFile(request.out, captureName(request.route, request.size), existsDirectory));
@@ -183,33 +244,42 @@ async function pairedCookie(settings: TicketSettings, deps: CaptureDeps): Promis
  * Starts the throwaway instance and board on two free ports, and waits until both answer. Each child is pushed to `children` as it starts, so a caller
  * that fails part-way still stops the ones that started. @returns the host file's path and the board's port.
  * The config directory is the throwaway one, so no `connections.json` is read.
- * @param dir the throwaway directory the instance and board keep their files in
- * @param children the children started so far, which the caller stops
- * @param request the route and size of the capture
- * @param deps the things the capture starts, asks and writes
+ * @param throwaway the directory the instance and board keep their files in, the children started so far (which the caller stops), the route and size, and the things the capture starts, asks and writes
  */
-async function startThrowaway(dir: string, children: Running[], request: CaptureRequest, deps: CaptureDeps): Promise<Readonly<{ hostPath: string; uiPort: number }>> {
-  const [port, uiPort] = await twoPorts(deps);
+async function startThrowaway(throwaway: Throwaway): Promise<Readonly<{ hostPath: string; uiPort: number }>> {
+  const [port, uiPort] = await twoPorts(throwaway.deps);
+  const hostPath = prepareThrowaway(throwaway, port, uiPort);
+  const env = throwawayEnv(throwaway, hostPath);
+  const serve = startTicketCommand(throwaway.deps, env, ["ticket:serve"]);
+  throwaway.children.push(serve);
+  const ui = startTicketCommand(throwaway.deps, env, ["ticket:ui", "--no-open"]);
+  throwaway.children.push(ui);
+  await waitForPort({ port, child: serve, name: "ticket:serve", deps: throwaway.deps });
+  await waitForPort({ port: uiPort, child: ui, name: "ticket:ui", deps: throwaway.deps });
+  return { hostPath, uiPort };
+}
+
+function prepareThrowaway({ dir, request, deps }: Throwaway, port: number, uiPort: number): string {
   const stateDir = join(dir, "state");
   const binDir = join(dir, "bin");
   mkdirSync(join(stateDir, "tickets"), { recursive: true });
   mkdirSync(binDir, { recursive: true });
   const hostPath = writeThrowaway(dir, { checkout: deps.checkout, stateDir, binDir, port, uiPort, keyPath: join(dir, "linear-key") });
   if (request.queue !== null) deps.copyQueue(request.queue, join(stateDir, "tickets", "queue.json"));
-  const env = {
+  return hostPath;
+}
+
+function throwawayEnv({ dir, deps }: Throwaway, hostPath: string): Record<string, string> {
+  return {
     ...Object.fromEntries(Object.entries(deps.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
     [HOST_FILE_ENV]: hostPath,
     XDG_CONFIG_HOME: join(dir, "xdg"),
     PATH: `${join(dir, "stub")}${delimiter}${deps.env.PATH ?? ""}`,
   };
-  const bin = join(deps.checkout, "src", "bin.ts");
-  const serve = deps.spawn(process.execPath, [bin, "ticket:serve"], env);
-  children.push(serve);
-  const ui = deps.spawn(process.execPath, [bin, "ticket:ui", "--no-open"], env);
-  children.push(ui);
-  await waitForPort(port, serve, "ticket:serve", deps);
-  await waitForPort(uiPort, ui, "ticket:ui", deps);
-  return { hostPath, uiPort };
+}
+
+function startTicketCommand(deps: CaptureDeps, env: Record<string, string>, args: string[]): Running {
+  return deps.spawn(process.execPath, [join(deps.checkout, "src", "bin.ts"), ...args], env);
 }
 
 /**
@@ -242,38 +312,55 @@ function writeThrowaway(dir: string, facts: Readonly<{ checkout: string; stateDi
 
 /**
  * Waits until `port` answers, or the child has exited, or `START_MS` has passed; the last two are refusals that name what the child said.
- * @param port the port the child must answer on
- * @param child the child being waited for
- * @param name the child's command name, for a refusal to name
- * @param deps the clock, the port check and the pause between checks
+ * @param wait the port the child must answer on, the child being waited for, its command name for a refusal to name, and the clock, the port check and the pause between checks
  */
-async function waitForPort(port: number, child: Running, name: string, deps: CaptureDeps): Promise<void> {
+async function waitForPort(wait: PortWait): Promise<void> {
+  const { port, child, name, deps } = wait;
   const until = deps.now() + START_MS;
   while (deps.now() < until) {
-    if (await deps.listening(port)) return;
-    if (child.exited()) throw new CaptureRefusal(`${name} stopped before it answered on 127.0.0.1:${port}: ${lastLines(child)}`);
+    if (await answersYet(wait)) return;
     await deps.sleep(POLL_MS);
   }
   throw new CaptureRefusal(`${name} did not answer on 127.0.0.1:${port} within ${START_MS / 1000} seconds: ${lastLines(child)}`);
 }
 
+async function answersYet({ port, child, name, deps }: PortWait): Promise<boolean> {
+  if (await deps.listening(port)) return true;
+  if (child.exited()) throw new CaptureRefusal(`${name} stopped before it answered on 127.0.0.1:${port}: ${lastLines(child)}`);
+  return false;
+}
+
 /** The real dependencies: this checkout, the environment, the machine's Chromium, a throwaway directory, free ports and the real children. */
 export function defaultCaptureDeps(): CaptureDeps {
+  return { ...checkoutDeps(), ...machineDeps(), ...processDeps() };
+}
+
+function checkoutDeps(): Pick<CaptureDeps, "checkout" | "workingCheckout" | "note"> {
   return {
     checkout: TOOL_ROOT,
     workingCheckout: () => checkoutAround(process.cwd()),
     note: (line) => process.stderr.write(`ticket:capture: ${line}\n`),
+  };
+}
+
+function machineDeps(): Pick<CaptureDeps, "env" | "chromium" | "build" | "tmp" | "copyQueue" | "remove"> {
+  return {
     env: process.env,
     chromium: () => chromiumReport(),
     build: () => findBuild(buildCandidates()),
     tmp: () => mkdtempSync(join(tmpdir(), "agent-org-capture-")),
+    copyQueue,
+    remove: (dir) => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+function processDeps(): Pick<CaptureDeps, "freePort" | "spawn" | "listening" | "request" | "shoot" | "now" | "sleep"> {
+  return {
     freePort: realFreePort,
     spawn: realSpawn,
     listening: realListening,
     request: fetch,
     shoot: shootWithPlaywright,
-    copyQueue,
-    remove: (dir) => rmSync(dir, { recursive: true, force: true }),
     now: () => Date.now(),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
   };
@@ -315,16 +402,20 @@ export function copyQueue(from: string, to: string): void {
 export async function shootWithPlaywright(shot: Shot): Promise<void> {
   const browser = await chromium.launch({ headless: true });
   try {
-    const context = await browser.newContext({ viewport: shot.size });
-    await context.addCookies([{ name: shot.cookie.name, value: shot.cookie.value, url: shot.origin }]);
-    const page = await context.newPage();
-    await page.goto(shot.url);
-    await page.waitForSelector(shot.ready);
-    await page.waitForLoadState("networkidle");
-    await page.screenshot({ path: shot.path });
+    await shootInBrowser(browser, shot);
   } finally {
     await browser.close();
   }
+}
+
+async function shootInBrowser(browser: Browser, shot: Shot): Promise<void> {
+  const context = await browser.newContext({ viewport: shot.size });
+  await context.addCookies([{ name: shot.cookie.name, value: shot.cookie.value, url: shot.origin }]);
+  const page = await context.newPage();
+  await page.goto(shot.url);
+  await page.waitForSelector(shot.ready);
+  await page.waitForLoadState("networkidle");
+  await page.screenshot({ path: shot.path });
 }
 
 /**
@@ -335,16 +426,24 @@ export async function shootWithPlaywright(shot: Shot): Promise<void> {
  */
 function realSpawn(file: string, args: string[], env: Record<string, string>): Running {
   const child = spawn(file, args, { env, stdio: ["ignore", "ignore", "pipe"] });
-  let stderr = "";
-  child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
+  const readStderr = textOf(child.stderr);
   let exited = false;
   child.once("exit", () => { exited = true; });
   return {
-    stderr: () => stderr,
+    stderr: readStderr,
     exited: () => exited,
     kill: () => { if (!exited) child.kill("SIGTERM"); },
     stop: () => stopChild(child, STOP_MS),
   };
+}
+
+/** The text `stream` has written so far, read each time the returned function is called. */
+function textOf(stream: Readable): () => string {
+  let text = "";
+  stream.on("data", (chunk: Buffer) => {
+    text += chunk.toString("utf8");
+  });
+  return () => text;
 }
 
 /** Whether something accepts a connection on 127.0.0.1:`port`. */
@@ -369,25 +468,5 @@ function realFreePort(): Promise<number> {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--size", "--out", "--queue"], { entry: import.meta.url, command: "atomaut ticket:capture" });
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(128 + constants.signals[signal]));
-  const fail = (message: string): never => {
-    process.stderr.write(`ticket:capture: ${message}\n`);
-    process.exit(1);
-  };
-  const { values, positionals } = parseArgs({ options: { size: { type: "string" }, out: { type: "string" }, queue: { type: "string" } }, allowPositionals: true });
-  if (positionals.length !== 1) fail("name one route, such as /settings: atomaut ticket:capture /settings --size 1280x800 --out <file-or-dir>");
-  try {
-    const request: CaptureRequest = {
-      route: parseRoute(positionals[0]),
-      size: parseSize(values.size ?? DEFAULT_SIZE),
-      out: values.out ?? ".",
-      queue: values.queue === undefined ? null : resolve(values.queue),
-    };
-    captureRoute(request, defaultCaptureDeps()).then((path) => {
-      process.stdout.write(`${path}\n`);
-    }, (err) => fail(String((err as Error)?.message ?? err)));
-  } catch (err) {
-    fail(String((err as Error)?.message ?? err));
-  }
+  runFromCommandLine();
 }

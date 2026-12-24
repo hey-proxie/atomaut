@@ -33,13 +33,13 @@ test("a listing by state is the newest first and cut at the limit, and a test ca
   host.rowsWorld.rows.set(2, fakeRow(host.rowsWorld, 2, { state: "CLOSED", closedAt: "2026-10-01T00:00:00Z" }));
   host.rowsWorld.rows.set(3, fakeRow(host.rowsWorld, 3, { labels: ["backlog"], blockedBy: [2] }));
   host.rowsWorld.foreignRows.set("x/other#9", fakeRow(host.rowsWorld, 9, { labels: ["ready"] }));
-  const list = (repo: string, state: "open" | "closed", limit = 10, fields = "number,labels,blockedBy") => host.rows!.rowsListedIn({ repo, state, limit, fields, run: refused });
+  const list = (repo: string, state: "open" | "closed", { limit = 10, fields = "number,labels,blockedBy" }: { limit?: number; fields?: string } = {}) => host.rows!.rowsListedIn({ repo, state, limit, fields, run: refused });
   assert.deepEqual(list("x/y", "open").map((r) => r.number), [3, 1]);
-  assert.deepEqual(list("x/y", "open", 1).map((r) => r.number), [3]);
+  assert.deepEqual(list("x/y", "open", { limit: 1 }).map((r) => r.number), [3]);
   assert.deepEqual(list("x/y", "closed").map((r) => r.number), [2]);
   assert.deepEqual(list("x/y", "open")[0].blockedBy, { totalCount: 1, nodes: [{ number: 2, state: "CLOSED" }] }, "the edge is a connection, with the blocker's own state");
   assert.deepEqual(list("x/other", "open").map((r) => r.number), [9], "another repository's rows are its own");
-  assert.deepEqual(Object.keys(list("x/y", "open", 10, "number")[0]), ["number"], "only the fields asked");
+  assert.deepEqual(Object.keys(list("x/y", "open", { limit: 10, fields: "number" })[0]), ["number"], "only the fields asked");
   host.rowsWorld.failures.set("rowsListedIn closed", new Error("HTTP 502"));
   assert.throws(() => list("x/y", "closed"), /502/);
   assert.equal(list("x/y", "open").length, 2, "and the other state is read");

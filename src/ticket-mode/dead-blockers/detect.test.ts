@@ -34,7 +34,7 @@ test("HEY-263: an off-board ticket the board will not queue is the root itself: 
   assert.deepEqual(summary(walk([waiting("A-1", "A-2")], offBoard(), null)), [["A-2", ["A-1"]]]);
   const parked = ticketOf("A-2", { labels: [{ name: LABEL, group: null }, { name: "do not queue", group: null }] });
   assert.deepEqual(summary(walk([waiting("A-1", "A-2")], offBoard(parked))), [["A-2", ["A-1"]]]);
-  const queue = logEvent(logEvent(queueOf(waiting("A-1", "A-2")), "A-2", T0, { kind: "queued", model: "m", effort: "e", planFirst: false }), "A-2", T0 + 1, { kind: "removed" });
+  const queue = logEvent(logEvent(queueOf(waiting("A-1", "A-2")), "A-2", { at: T0, body: { kind: "queued", model: "m", effort: "e", planFirst: false } }), "A-2", { at: T0 + 1, body: { kind: "removed" } });
   assert.deepEqual(summary(walkWaits({ queue, facts: new Map(Object.entries(offBoard())), label: LABEL })), [["A-2", ["A-1"]]]);
 });
 

@@ -55,10 +55,11 @@ export function bodyAnswersBlock<Line>(entry: Entry | undefined, block: Readonly
  * A finding answered without a commit earns the reviewer another look at the same head, and that look counts as a round, so a dispute ends at `MAX_FEEDBACK_ROUNDS`.
  * @param queue the queue the run is on
  * @param key the ticket's key
- * @param now when the re-review was started, in milliseconds since the epoch
- * @param answered the block the re-review answers
+ * @param options when the re-review was started, and the block it answered
+ * @param options.now when the re-review was started, in milliseconds since the epoch
+ * @param options.answered the block the re-review answers
  */
-export function countRereview(queue: Queue, key: string, now?: number, answered?: string): Queue {
+export function countRereview(queue: Queue, key: string, { now, answered }: { now?: number; answered?: string }): Queue {
   const before = find(queue, key);
   if (before === undefined || !mayRereview(before)) return queue;
   const counted = replace(queue, key, (entry) => ({ ...entry, rounds: (entry.rounds ?? 0) + 1 }));
@@ -72,7 +73,7 @@ export function countRereview(queue: Queue, key: string, now?: number, answered?
  * @param event when the re-review was started, and the block it answered
  */
 export const logRereview = (queue: Queue, key: string, event: Readonly<{ now?: number; answered?: string }>): Queue =>
-  logEvent(queue, key, event.now, { kind: "round", cause: "rereview", reason: event.answered === undefined ? null : shortReason(event.answered) });
+  logEvent(queue, key, { at: event.now, body: { kind: "round", cause: "rereview", reason: event.answered === undefined ? null : shortReason(event.answered) } });
 
 /**
  * A re-review is due and the finished run has no round left: as a capped feedback round does, a run the board watches goes to the cap round's deciding agent and one it does not watch is handed to a person, naming `answered`, the block that
@@ -82,14 +83,15 @@ export const logRereview = (queue: Queue, key: string, event: Readonly<{ now?: n
  * A watched run goes to the cap round's deciding agent and not to a person, because the cap is not on the escalation list, with or without a configured planner.
  * @param queue the queue the run is on
  * @param key the ticket's key
- * @param answered the block that was answered
- * @param now when the re-review is due, in milliseconds since the epoch
+ * @param options the block that was answered, and when the re-review is due
+ * @param options.answered the block that was answered
+ * @param options.now when the re-review is due, in milliseconds since the epoch
  */
-export function rereviewAtCap(queue: Queue, key: string, answered: string, now?: number): Queue {
+export function rereviewAtCap(queue: Queue, key: string, { answered, now }: { answered: string; now?: number }): Queue {
   const entry = find(queue, key);
   if (entry === undefined || entry.phase !== "finished" || entry.handedBack !== undefined) return queue;
-  if (now !== undefined && isWatched(entry)) return capPlannerRound(queue, entry, answered, now);
+  if (now !== undefined && isWatched(entry)) return capPlannerRound(queue, entry, { feedback: answered, now });
   const handedBack = `The pull requests keep getting feedback: the board answered ${entry.rounds ?? MAX_FEEDBACK_ROUNDS} rounds on its own and stopped. Respond to review starts another. The latest: ${answered}`;
   const handed = replace(queue, key, (held) => ({ ...held, handedBack }));
-  return logEvent(handed, key, now, { kind: "needs-you", reason: shortReason(handedBack) ?? handedBack });
+  return logEvent(handed, key, { at: now, body: { kind: "needs-you", reason: shortReason(handedBack) ?? handedBack } });
 }

@@ -87,12 +87,24 @@ export function locate(root: string, path: string): Located {
   const target = resolve(realRoot, asked);
   if (!within(realRoot, target)) return null;
   const inBuild = posix.normalize(asked === "" ? "." : asked).replace(/\/$/, "");
-  const served = (file: string | null, relative: string): Located => (file !== null && within(realRoot, file) ? { file, relative } : null);
-  const found = served(realFile(target), inBuild)
-    ?? served(realFile(join(target, "index.html")), posix.join(inBuild, "index.html"))
-    ?? (asked === "" ? null : served(realFile(`${target}.html`), `${inBuild}.html`));
+  const found = firstServedFile({ realRoot, target, asked, inBuild });
   if (found !== null) return found;
   return isAssetPath(asked) ? null : nearestPage(realRoot, inBuild);
+}
+
+/**
+ * The first of the exact file, the directory's `index.html` and `<path>.html` that is a file inside the build.
+ * @param paths the build's real root, the target inside it, the request's path, and the path in the build
+ * @param paths.realRoot the build's root, after symlinks
+ * @param paths.target the request's path resolved under the root
+ * @param paths.asked the request's path without its leading slashes
+ * @param paths.inBuild the request's path in the build, normalised
+ */
+function firstServedFile({ realRoot, target, asked, inBuild }: Readonly<{ realRoot: string; target: string; asked: string; inBuild: string }>): Located {
+  const served = (file: string | null, relative: string): Located => (file !== null && within(realRoot, file) ? { file, relative } : null);
+  return served(realFile(target), inBuild)
+    ?? served(realFile(join(target, "index.html")), posix.join(inBuild, "index.html"))
+    ?? (asked === "" ? null : served(realFile(`${target}.html`), `${inBuild}.html`));
 }
 
 /**
@@ -111,10 +123,19 @@ export function isAssetPath(path: string): boolean {
  */
 function nearestPage(root: string, relative: string): Located {
   for (let dir = posix.dirname(relative); ; dir = posix.dirname(dir)) {
-    const file = realFile(join(root, dir, "index.html"));
-    if (file !== null && within(root, file)) return { file, relative: posix.join(dir, "index.html") };
-    if (dir === ".") return null;
+    const page = pageIn(root, dir);
+    if (page !== null || dir === ".") return page;
   }
+}
+
+/**
+ * The `index.html` of the directory `dir` in the build, when it is a file inside the build.
+ * @param root the build's root folder
+ * @param dir the directory, from the build's root
+ */
+function pageIn(root: string, dir: string): Located {
+  const file = realFile(join(root, dir, "index.html"));
+  return file !== null && within(root, file) ? { file, relative: posix.join(dir, "index.html") } : null;
 }
 
 /** `text` percent-decoded, or null when it is not valid or holds a NUL byte, which no file name does. */

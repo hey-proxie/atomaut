@@ -116,28 +116,32 @@ function keepsReading(kept: Reading): boolean {
  */
 export async function readWait(wait: Wait, seams: WaitSeams): Promise<Reading> {
   try {
-    switch (wait.kind) {
-      case "fleetJob": return await readFleetJob(wait, seams);
-      case "ciRun": return await readCiRun(wait, seams);
-      case "pullRequest": return await readPullRequest(wait, seams);
-      case "ticket": return await readTicket(wait, seams);
-      case "session": return readSession(wait, seams);
-      case "fleetLease": case "fleetFree": return await readLeases(wait, seams);
-    }
+    return await readByKind(wait, seams);
   } catch (error) {
     return unreadable(wait, whyOf(error));
   }
 }
 
-async function readFleetJob(wait: FleetJobWait, seams: WaitSeams): Promise<Reading> {
-  let text: string;
-  try {
-    text = await seams.fleetJobStatus(wait.id);
-  } catch (error) {
-    return unreadable(wait, whyOf(error));
+async function readByKind(wait: Wait, seams: WaitSeams): Promise<Reading> {
+  switch (wait.kind) {
+    case "fleetJob": return await readFleetJob(wait, seams);
+    case "ciRun": return await readCiRun(wait, seams);
+    case "pullRequest": return await readPullRequest(wait, seams);
+    case "ticket": return await readTicket(wait, seams);
+    case "session": return readSession(wait, seams);
+    case "fleetLease": case "fleetFree": return await readLeases(wait, seams);
   }
-  const job = jobFactsOf(text);
+}
+
+async function readFleetJob(wait: FleetJobWait, seams: WaitSeams): Promise<Reading> {
+  const read = await attempt(() => seams.fleetJobStatus(wait.id));
+  if ("error" in read) return unreadable(wait, whyOf(read.error));
+  const job = jobFactsOf(read.value);
   if (job === null) return unreadable(wait, "the job service's status is not JSON with a state");
+  return jobReading(wait, job);
+}
+
+function jobReading(wait: FleetJobWait, job: JobFacts): Reading {
   switch (job.state) {
     case "done": return { wait, status: "finished", job };
     case "failed":
@@ -146,6 +150,17 @@ async function readFleetJob(wait: FleetJobWait, seams: WaitSeams): Promise<Readi
     case "queued":
     case "running": return { wait, status: "pending", job };
     default: return unreadable(wait, `the job service gave a state this board does not know: ${job.state}`);
+  }
+}
+
+/** What a read gave, or the error it threw. */
+type Attempt<T> = Readonly<{ value: T }> | Readonly<{ error: unknown }>;
+
+async function attempt<T>(read: () => Promise<T>): Promise<Attempt<T>> {
+  try {
+    return { value: await read() };
+  } catch (error) {
+    return { error };
   }
 }
 
@@ -183,24 +198,44 @@ export function parsedStatus(text: string): unknown {
  */
 function progressOf(answer: Record<string, unknown>): Progress | null {
   for (const field of [answer.progress, answer.boxes]) {
-    if (isCount(field)) return { done: field.done, total: field.total };
-    const parts = Array.isArray(field) ? field : isObject(field) ? Object.values(field) : [];
-    if (parts.length > 0 && parts.every(isCount)) return { done: parts.reduce((sum, part) => sum + part.done, 0), total: parts.reduce((sum, part) => sum + part.total, 0) };
+    const progress = progressOfField(field);
+    if (progress !== null) return progress;
   }
   return null;
 }
 
+/**
+ * One field of the status as a job's progress: a count, or the sum of a list or object of counts. Null when the field is neither.
+ * @param field the field as the status holds it
+ */
+function progressOfField(field: unknown): Progress | null {
+  if (isCount(field)) return { done: field.done, total: field.total };
+  const parts = Array.isArray(field) ? field : isObject(field) ? Object.values(field) : [];
+  return parts.length > 0 && parts.every(isCount) ? { done: parts.reduce((sum, part) => sum + part.done, 0), total: parts.reduce((sum, part) => sum + part.total, 0) } : null;
+}
+
 async function readCiRun(wait: CiRunWait, seams: WaitSeams): Promise<Reading> {
-  if (seams.codeHost.readCiRun === undefined) return unreadable(wait, "the code host cannot read a CI run (it is older than contract 1.17)");
-  let run;
-  try {
-    run = await seams.codeHost.readCiRun(wait.repository, wait.runId);
-  } catch (error) {
-    return unreadable(wait, whyOf(error));
-  }
-  if (run === null) return unreadable(wait, "the code host could not read the run");
+  const run = await ciRunOrWhy(wait, seams);
+  if (typeof run === "string") return unreadable(wait, run);
   const judged = await judgeCiRead(wait, run, seams);
   return typeof judged === "string" ? unreadable(wait, judged) : { wait, run, ...judged };
+}
+
+/**
+ * The run the code host reads, or why it cannot be read. Never throws.
+ * @param wait the run, job or artifact item
+ * @param seams the code host's run read
+ */
+async function ciRunOrWhy(wait: CiRunWait, seams: WaitSeams): Promise<CiRun | string> {
+  try {
+    return seams.codeHost.readCiRun === undefined ? "the code host cannot read a CI run (it is older than contract 1.17)" : runOrWhy(await seams.codeHost.readCiRun(wait.repository, wait.runId));
+  } catch (error) {
+    return whyOf(error);
+  }
+}
+
+function runOrWhy(run: CiRun | null): CiRun | string {
+  return run === null ? "the code host could not read the run" : run;
 }
 
 /** Why a job or artifact of a run cannot be read with a code host that does not report it. */
@@ -222,12 +257,9 @@ async function judgeCiRead(wait: CiRunWait, run: CiRun, seams: WaitSeams): Promi
 }
 
 async function readPullRequest(wait: PullRequestWait, seams: WaitSeams): Promise<Reading> {
-  let state: string | null;
-  try {
-    state = await seams.codeHost.readPullState(wait.url);
-  } catch (error) {
-    return unreadable(wait, whyOf(error));
-  }
+  const read = await attempt(() => seams.codeHost.readPullState(wait.url));
+  if ("error" in read) return unreadable(wait, whyOf(read.error));
+  const state = read.value;
   if (state === "MERGED") return { wait, status: "finished", pull: { state, review: null } };
   if (state === "CLOSED") return { wait, status: "failed", pull: { state, review: null } };
   if (state !== "OPEN") return unreadable(wait, "the code host could not read the pull request");
@@ -240,14 +272,15 @@ async function readPullRequest(wait: PullRequestWait, seams: WaitSeams): Promise
  * @param seams the seams the read is given
  */
 async function readReview(wait: PullRequestWait, seams: WaitSeams): Promise<Reading> {
-  try {
-    const state = await seams.codeHost.readReviewState(wait.url);
-    if (state === null) return unreadable(wait, "the code host does not say what reviews the pull request has");
-    const review = reviewOnHead(state);
-    return { wait, status: review === null ? "pending" : "finished", pull: { state: "OPEN", review } };
-  } catch (error) {
-    return unreadable(wait, whyOf(error));
-  }
+  const read = await attempt(() => seams.codeHost.readReviewState(wait.url));
+  if ("error" in read) return unreadable(wait, whyOf(read.error));
+  if (read.value === null) return unreadable(wait, "the code host does not say what reviews the pull request has");
+  return reviewReading(wait, read.value);
+}
+
+function reviewReading(wait: PullRequestWait, state: ReviewState): Reading {
+  const review = reviewOnHead(state);
+  return { wait, status: review === null ? "pending" : "finished", pull: { state: "OPEN", review } };
 }
 
 /**
@@ -265,14 +298,18 @@ export function reviewOnHead(state: ReviewState): PullFacts["review"] {
  * @param seams the tracker's answer and how long it may take
  */
 async function readTicket(wait: TicketWait, seams: WaitSeams): Promise<Reading> {
-  if (seams.source.stateTypes === undefined) return unreadable(wait, "the tracker cannot say where a ticket stands");
   try {
-    const stateType = (await within(seams.source.stateTypes([wait.key]), seams.readTimeoutMs ?? READ_TIMEOUT_MS, `the tracker did not answer about ${wait.key}`)).get(wait.key);
-    if (stateType === undefined) return unreadable(wait, "the tracker did not know the ticket");
-    return { wait, status: stateType === "completed" ? "finished" : stateType === "canceled" || stateType === "duplicate" ? "failed" : "pending", stateType };
+    return seams.source.stateTypes === undefined
+      ? unreadable(wait, "the tracker cannot say where a ticket stands")
+      : ticketReading(wait, (await within(seams.source.stateTypes([wait.key]), seams.readTimeoutMs ?? READ_TIMEOUT_MS, `the tracker did not answer about ${wait.key}`)).get(wait.key));
   } catch (error) {
     return unreadable(wait, whyOf(error));
   }
+}
+
+function ticketReading(wait: TicketWait, stateType: string | undefined): Reading {
+  if (stateType === undefined) return unreadable(wait, "the tracker did not know the ticket");
+  return { wait, status: stateType === "completed" ? "finished" : stateType === "canceled" || stateType === "duplicate" ? "failed" : "pending", stateType };
 }
 
 /**
@@ -297,13 +334,15 @@ async function within<T>(promise: Promise<T>, ms: number, what: string): Promise
  * @param seams the board's answers to asks
  */
 function readSession(wait: SessionWait, seams: WaitSeams): Reading {
-  if (seams.sessionResult === undefined) return unreadable(wait, "the board keeps no answers from the person's session here");
   try {
-    const result = seams.sessionResult(wait.ask);
-    return { wait, status: result === null ? "pending" : "finished", result };
+    return seams.sessionResult === undefined ? unreadable(wait, "the board keeps no answers from the person's session here") : sessionReading(wait, seams.sessionResult(wait.ask));
   } catch (error) {
     return unreadable(wait, whyOf(error));
   }
+}
+
+function sessionReading(wait: SessionWait, result: string | null): Reading {
+  return { wait, status: result === null ? "pending" : "finished", result };
 }
 
 /** The lease kinds a free fleet may hold alongside a capture: a `read` lease is shared. A kind the board does not know is not listed, so it counts as held. */

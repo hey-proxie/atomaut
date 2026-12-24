@@ -115,10 +115,10 @@ function loggedEnd(given: Readonly<{ before: Queue; finished: Queue; key: string
   const nothingToLog = was === undefined || (was.phase === "finished" && JSON.stringify(was.outcome) === JSON.stringify(outcome));
   if (nothingToLog) return finished;
   const opened = ("prs" in outcome ? outcome.prs : []).filter(({ url }) => !logHas(finished, key, (event) => event.kind === "pr-opened" && event.url === url));
-  const withPulls = opened.reduce<Queue>((next, { url }) => logEvent(next, key, now, { kind: "pr-opened", url }), finished);
+  const withPulls = opened.reduce<Queue>((next, { url }) => logEvent(next, key, { at: now, body: { kind: "pr-opened", url } }), finished);
   const reason = "reason" in outcome ? shortReason(outcome.reason) : null;
-  const ended = logEvent(withPulls, key, now, { kind: "finished", outcome: outcome.kind, ...(reason === null ? {} : { reason }) });
-  return outcome.kind === "needs-human" ? logEvent(ended, key, now, { kind: "needs-you", reason: reason ?? outcome.kind }) : ended;
+  const ended = logEvent(withPulls, key, { at: now, body: { kind: "finished", outcome: outcome.kind, ...(reason === null ? {} : { reason }) } });
+  return outcome.kind === "needs-human" ? logEvent(ended, key, { at: now, body: { kind: "needs-you", reason: reason ?? outcome.kind } }) : ended;
 }
 
 /**

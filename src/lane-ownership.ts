@@ -5,7 +5,6 @@ import { projectPath } from "./project-config.ts";
 import { LANES_FILE_PATH } from "./project-vocabulary.ts";
 import { rows } from "./plugins/rows.ts";
 
-
 /**
  * `reviewOnly` marks a lane that protects REVIEW, not AUTHORSHIP: a Region that touches only this lane is anybody's row, and the owner's own login is the one that may not author the PR.
  */
@@ -72,9 +71,12 @@ export function authorshipVerdict({ number, repo, author, run, lanes = loadLanes
         lanes?: { lanes: Lane[]; } | null;
     }): { kind: "clear"; } | { kind: "refused" | "cannot-ask"; why: string; } {
   if (!ownsReviewOnlyLane(author, lanes)) return { kind: "clear" };
+  return readAuthorshipVerdict({ number, repo, author, run, lanes });
+}
+
+function readAuthorshipVerdict({ number, repo, author, run, lanes }: { number: string; repo: string; author: string | null | undefined; run: (ghArgs: string[]) => string; lanes: { lanes: Lane[]; } | null }): ReturnType<typeof authorshipVerdict> {
   try {
-    const files = rows().pullFilenamesOf({ repo, number, run });
-    const why = laneAuthorshipRefusal({ author, files, lanes });
+    const why = laneAuthorshipRefusal({ author, files: rows().pullFilenamesOf({ repo, number, run }), lanes });
     return why === null ? { kind: "clear" } : { kind: "refused", why };
   } catch (cause) {
     return { kind: "cannot-ask", why: `could not read #${number}'s changed files: ${(cause as Error).message}` };
@@ -106,16 +108,22 @@ export function ownsReviewOnlyLane(author: string | null | undefined, lanes: { l
 export function laneAuthorshipRefusal({ author, files, lanes }: { author: string | null | undefined; files: readonly string[]; lanes: { lanes: Lane[]; } | null; }): string | null {
   if (!author || !lanes) return null;
   for (const lane of lanes.lanes) {
-    if (!ownsReviewOnlyLane(author, { lanes: [lane] })) continue;
-    const touched = files.filter((f) => inLane(f, lane.paths) && !inLane(f, lane.except ?? []));
-    if (touched.length === 0) continue;
-    return `\`${author}\` is \`${lane.owner}\`'s login, and the \`${lane.lane}\` lane is review-only: #1756 Ruling item 7 `
-      + `says \`${lane.owner}\` does not author a pull request touching it, and #3254 made that a refusal. `
-      + `It touches ${touched.slice(0, 3).join(", ")}${touched.length > 3 ? ` and ${touched.length - 3} more` : ""}. `
-      + "There is no override and no `Lane-exception:` form: the row is open to any engineer, so an engineer builds this change. "
-      + "A pipeline PR that must land while no engineer can author it needs the chairman's logged admin edit.";
+    const touched = ownsReviewOnlyLane(author, { lanes: [lane] }) ? pathsTouchingLane(files, lane) : [];
+    if (touched.length > 0) return laneRefusalText(author, lane, touched);
   }
   return null;
+}
+
+function pathsTouchingLane(files: readonly string[], lane: Lane) {
+  return files.filter((f) => inLane(f, lane.paths) && !inLane(f, lane.except ?? []));
+}
+
+function laneRefusalText(author: string, lane: Lane, touched: string[]): string {
+  return `\`${author}\` is \`${lane.owner}\`'s login, and the \`${lane.lane}\` lane is review-only: #1756 Ruling item 7 `
+    + `says \`${lane.owner}\` does not author a pull request touching it, and #3254 made that a refusal. `
+    + `It touches ${touched.slice(0, 3).join(", ")}${touched.length > 3 ? ` and ${touched.length - 3} more` : ""}. `
+    + "There is no override and no `Lane-exception:` form: the row is open to any engineer, so an engineer builds this change. "
+    + "A pipeline PR that must land while no engineer can author it needs the chairman's logged admin edit.";
 }
 
 /**
@@ -127,12 +135,15 @@ export function laneAuthorshipRefusal({ author, files, lanes }: { author: string
 export function loadLanes(path = projectPath(LANES_FILE_PATH)): { lanes: Lane[]; } | null {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8"));
-    if (!Array.isArray(parsed?.lanes) || parsed.lanes.length === 0) return null;
-    const wellFormed = parsed.lanes.every((lane: Lane) =>
-      typeof lane?.lane === "string" && typeof lane?.owner === "string"
-      && Array.isArray(lane?.branchPrefixes) && Array.isArray(lane?.paths));
-    return wellFormed ? parsed : null;
+    return wellFormedLanes(parsed) ? parsed : null;
   } catch {
     return null;
   }
+}
+
+function wellFormedLanes(parsed: { lanes?: Lane[] } | null | undefined): boolean {
+  if (!Array.isArray(parsed?.lanes) || parsed.lanes.length === 0) return false;
+  return parsed.lanes.every((lane: Lane) =>
+    typeof lane?.lane === "string" && typeof lane?.owner === "string"
+    && Array.isArray(lane?.branchPrefixes) && Array.isArray(lane?.paths));
 }

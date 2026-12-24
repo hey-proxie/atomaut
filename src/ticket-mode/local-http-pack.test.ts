@@ -6,6 +6,13 @@ import type { ServerResponse } from "node:http";
 import { gunzipSync } from "node:zlib";
 import { sendJsonFor, takesGzip } from "./local-http.ts";
 
+function assertPlainAnswer(request: ReturnType<typeof asking>, value: unknown): void {
+  const plain = recorder();
+  sendJsonFor(request, plain.response, { status: 200, value });
+  assert.equal(plain.sent.headers?.["Content-Encoding"], undefined);
+  assert.equal(plain.sent.body, JSON.stringify(value));
+}
+
 /** A response that keeps its head and the bytes it was ended with. */
 function recorder() {
   const sent: { status?: number; headers?: Record<string, string>; body?: Buffer | string } = {};
@@ -27,10 +34,5 @@ test("A11-270: a long answer is gzipped for a client that takes gzip and is the 
   assert.deepEqual([packed.sent.status, packed.sent.headers?.["Content-Encoding"], packed.sent.headers?.Vary, packed.sent.headers?.["Cache-Control"], packed.sent.headers?.["Content-Type"]], [201, "gzip", "Accept-Encoding", "no-store", "application/json"]);
   assert.deepEqual(JSON.parse(gunzipSync(packed.sent.body as Buffer).toString("utf8")), long);
   assert.ok((packed.sent.body as Buffer).length < JSON.stringify(long).length / 10);
-  for (const [value, request] of [[long, asking()], [{ short: true }, asking("gzip")]] as const) {
-    const plain = recorder();
-    sendJsonFor(request, plain.response, { status: 200, value });
-    assert.equal(plain.sent.headers?.["Content-Encoding"], undefined);
-    assert.equal(plain.sent.body, JSON.stringify(value));
-  }
+  for (const [value, request] of [[long, asking()], [{ short: true }, asking("gzip")]] as const) assertPlainAnswer(request, value);
 });

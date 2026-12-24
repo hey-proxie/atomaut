@@ -40,7 +40,7 @@ export function requeueFresh(queue: Queue, key: string, fresh: FreshRun): Queue 
   const entry = find(queue, key);
   if (entry === undefined || !fallbackLeft(entry, fresh.site)) return queue;
   const record = { ...withFallback({ fallbacks: entry.fallbacks }, fresh.site), freshAgent: { why: fresh.why, at: fresh.at } };
-  return requeueStopped(queue, key, fresh.at, { why: "fallback", record, drops: ["session"] });
+  return requeueStopped(queue, key, { now: fresh.at, why: "fallback", record, drops: ["session"] });
 }
 
 /** `entry` with the fallback of `site` recorded as taken. An entry that has taken it already is returned as it is. PURE. */

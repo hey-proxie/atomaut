@@ -252,12 +252,14 @@ test("a ledger that is absent is no events; one that cannot be read is UNKNOWN b
   assert.ok(broken.readings.every((r) => r.status !== "tripped"), "x was filed, so there is no order; the gap is stated beside it");
 });
 
-test("the body and argv pass row-file's OWN validators, so the filer is not refused for its shape", () => {
-  const [group] = groupByClass(JSON.parse(INDEX).classes, [{ number: 10, closedAt: NOW - MINUTE, classes: ["x"] }, { number: 11, closedAt: NOW, classes: ["x"] }]);
-  const argv = classRowArgv(group);
-  const project = scratch("class-repeat-files-row-cwd-");
+function projectWithIndex(name: string): string {
+  const project = scratch(name);
   mkdirSync(join(project, ".agent-org"));
   writeFileSync(join(project, FAILURE_CLASSES_PATH), INDEX);
+  return project;
+}
+
+function assertFilesRowAccepts(project: string, argv: Parameters<typeof bodyFromArgv>[0]): void {
   const before = process.cwd();
   try {
     process.chdir(project);
@@ -265,6 +267,12 @@ test("the body and argv pass row-file's OWN validators, so the filer is not refu
   } finally {
     process.chdir(before);
   }
+}
+
+test("the body and argv pass row-file's OWN validators, so the filer is not refused for its shape", () => {
+  const [group] = groupByClass(JSON.parse(INDEX).classes, [{ number: 10, closedAt: NOW - MINUTE, classes: ["x"] }, { number: 11, closedAt: NOW, classes: ["x"] }]);
+  const argv = classRowArgv(group);
+  assertFilesRowAccepts(projectWithIndex("class-repeat-files-row-cwd-"), argv);
   assert.equal(kindRefusal(argv), null);
 });
 

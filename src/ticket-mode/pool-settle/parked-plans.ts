@@ -146,7 +146,7 @@ function replanRefused(ctx: PoolContext, entry: Entry, { refusal, release }: Rea
   const copies = copyRefusedPlan(ctx, key);
   if (entry.workspace !== undefined) closeWorkspaceLater(ctx, entry.workspace);
   forgetRun(ctx, runPlace(ctx, entry).name);
-  update(ctx, (queue) => replace(retry(unpark(queue, key), key, ctx.now(), "replan"), key, (each) => ({ ...each, previousPlan: copies, planRefused: refusal, resettledOn: release })));
+  update(ctx, (queue) => replace(retry(unpark(queue, key), key, { now: ctx.now(), why: "replan" }), key, (each) => ({ ...each, previousPlan: copies, planRefused: refusal, resettledOn: release })));
   log(`${key}'s parked plan is refused for a reason its planner can fix (${refusal}), so a fresh planning run is queued with the refusal in its brief`);
   ctx.wake.run();
 }

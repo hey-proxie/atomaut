@@ -254,7 +254,7 @@ test("A11-497: a planner round that names no relation of the cycle ends as a fai
   assert.match(ended.outcome?.kind === "needs-human" ? ended.outcome.reason : "", /the planner's round for a wait cycle: .* names NBF-9 blocking NBF-2, which is not a blocker relation of the cycle/);
   assert.equal(run.entry(BLOCKER).brokenBlockers, undefined, "nothing is broken");
   const closed = unpark(run.store.get(), WAITER);
-  const retried = retry(closed, WAITER, 200);
+  const retried = retry(closed, WAITER, { now: 200 });
   const back = retried.entries.find(({ ticket }) => ticket.key === WAITER);
   assert.deepEqual([back?.phase, back?.cycleRound, back?.blockers?.map(({ key }) => key)], ["queued", undefined, [BLOCKER]], "the queued run it replaced, with its blockers");
 });

@@ -87,14 +87,19 @@ async function main(): Promise<void> {
   const key = flagValue(argv, "question");
   if (key !== undefined) printCheck(reading, key);
   const uses = await liveUses();
-  if (uses.size === 0) {
-    process.stdout.write(`${NO_PROVIDER}\n`);
-    process.exit(EXIT.OK);
-  }
-  const io = { uses, ...await liveTracker(argv) };
+  if (uses.size === 0) exitNoProvider();
+  await runModeOf(argv, reading, { uses, ...await liveTracker(argv) });
+  process.exit(EXIT.OK);
+}
+
+function exitNoProvider(): never {
+  process.stdout.write(`${NO_PROVIDER}\n`);
+  return process.exit(EXIT.OK);
+}
+
+async function runModeOf(argv: readonly string[], reading: ConfidenceReading, io: Pick<FilingIo, "uses" | "run" | "repo">): Promise<void> {
   if (argv.includes("--file")) await fileMode(argv, reading, io);
   else process.stdout.write(`${describePlan(reading, candidates(reading, io))}\n`);
-  process.exit(EXIT.OK);
 }
 
 /**
@@ -107,11 +112,19 @@ export function candidates(reading: ConfidenceReading, io: Pick<FilingIo, "uses"
   const asked = lowConfidenceQuestions(reading, io.options).filter((row) => io.uses.has(row.use));
   if (asked.length === 0) return { file: [], skipped: {} };
   const tracked = listTracked(io.run, io.repo);
-  if ("unreadable" in tracked) return { file: [], skipped: Object.fromEntries(asked.map((row) => [questionKey(row), { refused: `the tracker could not be read, so no open row could be ruled out: ${tracked.unreadable}` }])) };
+  if ("unreadable" in tracked) return refusedAll(asked, tracked.unreadable);
+  return planFiling(asked, tracked, reading.since);
+}
+
+function refusedAll(asked: readonly ConfidenceRow[], unreadable: string): { file: ConfidenceRow[]; skipped: Record<string, Outcome> } {
+  return { file: [], skipped: Object.fromEntries(asked.map((row) => [questionKey(row), { refused: `the tracker could not be read, so no open row could be ruled out: ${unreadable}` }])) };
+}
+
+function planFiling(asked: readonly ConfidenceRow[], tracked: readonly Tracked[], since: number): { file: ConfidenceRow[]; skipped: Record<string, Outcome> } {
   const skipped: Record<string, Outcome> = {};
   const file: ConfidenceRow[] = [];
   for (const row of asked) {
-    const why = heldBack(row, tracked, reading.since);
+    const why = heldBack(row, tracked, since);
     if (why === undefined) file.push(row);
     else skipped[questionKey(row)] = { skipped: why };
   }
@@ -143,12 +156,15 @@ function heldBack(row: ConfidenceRow, tracked: readonly Tracked[], since: number
  */
 function listTracked(run: Gh, repo: string): Tracked[] | { unreadable: string } {
   try {
-    const listed = rows().labelledRowsOf({ repo, label: CLASS_LABEL, run });
-    if (listed.length >= LIST_LIMIT) return { unreadable: `the listing filled its ${LIST_LIMIT}-row limit and may be cut short` };
-    return listed;
+    return checkedListing(rows().labelledRowsOf({ repo, label: CLASS_LABEL, run }));
   } catch (err) {
     return { unreadable: messageOf(err) };
   }
+}
+
+function checkedListing(listed: Tracked[]): Tracked[] | { unreadable: string } {
+  if (listed.length >= LIST_LIMIT) return { unreadable: `the listing filled its ${LIST_LIMIT}-row limit and may be cut short` };
+  return listed;
 }
 
 /**
@@ -212,19 +228,31 @@ export function improvementArgv(row: ConfidenceRow, reading: ConfidenceReading, 
  * @param reading the decision log's reading for the window
  */
 export function improvementBody(row: ConfidenceRow, reading: ConfidenceReading): string {
+  return [...figuresLines(row, reading), ...barAndScopeLines(), ...regionAndChangeLines(row), ...acceptanceLines(row), ...doneLines(row), ...openCheckLines(row, reading)].join("\n");
+}
+
+function figuresLines(row: ConfidenceRow, reading: ConfidenceReading): string[] {
   const key = questionKey(row);
-  const span = windowText(reading);
   const floor = row.floor === undefined ? "a floor the log did not name" : `the floor ${row.floor.value}`;
-  const unit = regionFiles(row.use).filter((file) => file.endsWith(".test.ts"));
   return [
     "## What it is", "",
     `**The provider was held back by its floor on ${row.underFloor} of ${row.asked} decisions (${percent(row.underFloorShare)}) for \`${key}\`**, between ${day(reading.since)} and ${day(reading.until)}: `
       + `a mean confidence of ${number(row.meanConfidence)} and a median of ${number(row.medianConfidence)} against ${floor}. Each held-back answer took the deterministic rule instead, `
       + "so the provider is asked on this question and not used.", "",
+  ];
+}
+
+function barAndScopeLines(): string[] {
+  return [
     `The bar is MORE than ${percent(MIN_UNDER_FLOOR_SHARE)} of at least ${MIN_DECISIONS} decisions, and a refusal, a 422 or a timeout is not counted (#4750, use 2 of #4627). `
       + "Filed by the filer that read the decision log; nobody had to notice.", "",
     "The provider stays OPTIONAL (chairman, #4627): this row changes the question's wording and state, never whether a provider is needed.", "",
     "The repository is `a11ign/agent-org`; paths are relative to its root.", "",
+  ];
+}
+
+function regionAndChangeLines(row: ConfidenceRow): string[] {
+  return [
     "## Region", "", "```", ...regionFiles(row.use).map((file) => `${REPO_KEY}:${file}`), "```", "",
     "## Change", "",
     "The improvement method is TypeSafe's own guidance (its `confidence` page and the consistency cookbooks for Noul and Choice), as #4751 applied it to the routing questions:", "",
@@ -233,15 +261,33 @@ export function improvementBody(row: ConfidenceRow, reading: ConfidenceReading):
     "3. **Examples from OUR closed rows,** whose correct answer is now known from the outcome, each cited by row number; at least two per option, none invented.",
     "4. **Trimmed, structured `state`:** only the fields the criteria name, under `MAX_STATE_BYTES`, never an agent-written body.",
     "5. **Tests:** every option has `what`, `not_for` and two examples naming a real row, with a control that fails on an example naming a row that is not in the closed-row list.", "",
+  ];
+}
+
+function acceptanceLines(row: ConfidenceRow): string[] {
+  const unit = regionFiles(row.use).filter((file) => file.endsWith(".test.ts"));
+  return [
     "## Acceptance", "", "```bash",
     `cd ~/repos/atomaut && pnpm exec rstest run --config scripts/rstest/rstest.config.* ${unit.join(" ")}`, "```", "",
+  ];
+}
+
+function doneLines(row: ConfidenceRow): string[] {
+  const key = questionKey(row);
+  return [
     "## Done-when", "",
     "1. The Acceptance passes and the pull request is merged.",
     `2. After a release carrying the merge and at least ${MIN_DECISIONS} decisions of \`${row.use}\` made on it, \`node src/provider-low-confidence.ts --question=${key}\` run with \`--since\` `
       + "set to a window that starts AFTER that release exits 0, and its output is quoted on the row beside the reading above. Exit 1 is still low, and exit 2 is too few decisions to say: neither closes the row.", "",
+  ];
+}
+
+function openCheckLines(row: ConfidenceRow, reading: ConfidenceReading): string[] {
+  const span = windowText(reading);
+  return [
     "## Open-check", "", "```", transcript(row, reading, span), "```", "",
     "## Fleet", "", "No (source and tests only).", "",
-  ].join("\n");
+  ];
 }
 
 /**
@@ -350,13 +396,15 @@ async function liveReading(argv: readonly string[]): Promise<ConfidenceReading> 
   const since = flagText(argv, "since");
   const windowMs = since === undefined ? DEFAULT_WINDOW_MS : parseWindow(since);
   if (windowMs === undefined) cannotAsk(`--since takes a number and m, h or d (30m, 24h, 7d), not ${JSON.stringify(since)}.`);
-  let logPath = flagValue(argv, "log");
-  if (logPath === undefined) {
-    const { stateEntryPath } = await import("./host-config.ts");
-    const { decisionLogPathFrom } = await import("./decision-provider.ts");
-    logPath = decisionLogPathFrom(stateEntryPath("wake-ledger"));
-  }
-  return confidenceReading(readLog(logPath), { now: Date.now(), windowMs });
+  return confidenceReading(readLog(await logPathOf(argv)), { now: Date.now(), windowMs });
+}
+
+async function logPathOf(argv: readonly string[]): Promise<string> {
+  const logPath = flagValue(argv, "log");
+  if (logPath !== undefined) return logPath;
+  const { stateEntryPath } = await import("./host-config.ts");
+  const { decisionLogPathFrom } = await import("./decision-provider.ts");
+  return decisionLogPathFrom(stateEntryPath("wake-ledger"));
 }
 
 /**
@@ -380,16 +428,20 @@ function readLog(path: string): string[] {
  */
 async function liveUses(): Promise<Set<string>> {
   try {
-    const { homeHostConfig } = await import("./host-config.ts");
-    if (homeHostConfig().triage?.provider !== "jev") return new Set();
-    const { decisionSwitchesPath, readSwitches } = await import("./decision-provider.ts");
-    const { processState } = await import("./triage-provider.ts");
-    const { HOME_SETTINGS } = await import("./project-config.ts");
-    const switches = readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: () => {}, state: processState, read: readFileSync });
-    return new Set(Object.entries(switches).filter(([, on]) => on === true).map(([use]) => use));
+    return await switchedUses();
   } catch {
     return new Set();
   }
+}
+
+async function switchedUses(): Promise<Set<string>> {
+  const { homeHostConfig } = await import("./host-config.ts");
+  if (homeHostConfig().triage?.provider !== "jev") return new Set();
+  const { decisionSwitchesPath, readSwitches } = await import("./decision-provider.ts");
+  const { processState } = await import("./triage-provider.ts");
+  const { HOME_SETTINGS } = await import("./project-config.ts");
+  const switches = readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: () => {}, state: processState, read: readFileSync });
+  return new Set(Object.entries(switches).filter(([, on]) => on === true).map(([use]) => use));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await main();

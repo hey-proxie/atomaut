@@ -92,9 +92,9 @@ function batchMemberEnded(queue: Queue, key: string, { ctx, settling, fresh, par
   const refused = settling.misplaced.get(key);
   const reported = reportedUnread(queue, { ends, key, at: now() });
   if (handBack !== undefined) return handBackMember(reported, key, { outcome: handBack.outcome, fresh: fresh.get(key), parks, at: now(), record: memberRecord(id, ends, key) });
-  if (refused !== undefined) return finish(batchPlanDone(reported, key, null, [], now()), key, { outcome: { kind: "needs-human", reason: refused }, now: now(), record: recordedRound(ends, key) });
+  if (refused !== undefined) return finish(batchPlanDone(reported, key, { repo: null, waitMerged: [], now: now() }), key, { outcome: { kind: "needs-human", reason: refused }, now: now(), record: recordedRound(ends, key) });
   const place = settling.order.get(key);
-  return batchPlanDone(reported, key, settling.placed.get(key) ?? place?.repo ?? null, mergeWaits(place), now());
+  return batchPlanDone(reported, key, { repo: settling.placed.get(key) ?? place?.repo ?? null, waitMerged: mergeWaits(place), now: now() });
 }
 
 /**
@@ -244,7 +244,7 @@ async function placeUncloned(ctx: PoolContext, order: Order): Promise<Placing> {
   const refused = new Map(unknown);
   const placed = new Map<string, string>();
   for (const key of unknown.keys()) {
-    const named = namedIn(order.get(key)?.repo ?? "", organisation.repositories, ctx.settings.clones, ctx.codeHost);
+    const named = namedIn(order.get(key)?.repo ?? "", { live: organisation.repositories, clones: ctx.settings.clones, codeHost: ctx.codeHost });
     if (named !== null) await placeNamed(ctx, { key, named, refused, placed });
   }
   return { refused, placed };

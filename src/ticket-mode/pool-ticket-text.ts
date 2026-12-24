@@ -114,7 +114,7 @@ async function learnFindings(ctx: PoolContext, entry: Entry, read: PassReader): 
       const found = await read(url);
       if (found === null) return;
       const learned: Learned = { key: blocker, number: found.number, title: found.title, file: saveFindings({ ctx, key: entry.ticket.key, blocker, url, found }) };
-      update(ctx, (queue) => recordLearned(queue, entry.ticket.key, url, learned));
+      update(ctx, (queue) => recordLearned(queue, entry.ticket.key, { url, learned }));
       log(`${entry.ticket.key}: learns from ${blocker} (#${found.number} merged)`);
     });
     if (!learning.ok) log(`${entry.ticket.key}: what ${blocker}'s pull request found could not be read: ${messageOf(learning.error)}`);
@@ -165,7 +165,7 @@ type DueDeclaration = ReturnType<typeof undeclared>[number];
 function recordUnreadable(ctx: PoolContext, entry: Entry, due: readonly DueDeclaration[]): void {
   if (due.length === 0) return;
   log(`${entry.ticket.key}: this code host cannot read a pull request's body, so ${[...new Set(due.map(({ blocker }) => blocker))].join(", ")}'s merged pull requests count as complete`);
-  for (const { url } of due) update(ctx, (queue) => recordBlockerDeclared(queue, entry.ticket.key, url, { kind: "none" }));
+  for (const { url } of due) update(ctx, (queue) => recordBlockerDeclared(queue, entry.ticket.key, { url, declared: { kind: "none" } }));
 }
 
 /**
@@ -181,8 +181,8 @@ async function recordDeclaration({ ctx, entry, pull, read }: { ctx: PoolContext;
   const recorded = await attemptAsync(async () => {
     const found = await read(url);
     if (found === null) return;
-    const declared = declaredByBlockerPull(found.body, blocker, pullCount, ctx.source.keywords ?? DEFAULT_KEYWORDS);
-    update(ctx, (queue) => recordBlockerDeclared(queue, entry.ticket.key, url, declared));
+    const declared = declaredByBlockerPull(found.body, blocker, { pullCount, keywords: ctx.source.keywords ?? DEFAULT_KEYWORDS });
+    update(ctx, (queue) => recordBlockerDeclared(queue, entry.ticket.key, { url, declared }));
   });
   if (!recorded.ok) log(`${entry.ticket.key}: what ${blocker}'s pull request declared could not be read, and is asked again at the next refresh: ${messageOf(recorded.error)}`);
 }
@@ -372,7 +372,7 @@ async function promptChange({ ctx, entry, before, read }: { ctx: PoolContext; en
   const path = join(place.dir, `ticket-changed-${(entry.ticketChanges?.length ?? 0) + 1}.md`);
   writeFileSync(path, changeFile(before, read));
   await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(ctx, place), changeMessage(path)], HERDR_CALL_MS);
-  update(ctx, (queue) => recordTicketChange(queue, entry.ticket.key, changeOf(ctx, before.description, read.description), read));
+  update(ctx, (queue) => recordTicketChange(queue, entry.ticket.key, { change: changeOf(ctx, before.description, read.description), read }));
 }
 
 /**
@@ -418,7 +418,7 @@ export async function replanStale(ctx: PoolContext, entry: Entry, fresh: Ticket)
   if (stamp === undefined || why === null) return entry;
   const copies = await copyAndDetachPlan(ctx, entry, stamp);
   const change = why === "description" ? changeOf(ctx, stamp.description, fresh.description) : undefined;
-  update(ctx, (queue) => replan(queue, entry.ticket.key, entry.plannedWith ?? { model: entry.model, effort: entry.effort }, copies, change, ctx.now()));
+  update(ctx, (queue) => replan(queue, entry.ticket.key, { plan: entry.plannedWith ?? { model: entry.model, effort: entry.effort }, previous: copies, change, now: ctx.now() }));
   log(`${entry.ticket.key}: its plan is stale (${why === "description" ? "the ticket changed since it was written" : "a blocker's findings reached it after it was written"}), so it is planned again before it starts`);
   return store.get().entries.find((e) => e.ticket.key === entry.ticket.key) ?? entry;
 }

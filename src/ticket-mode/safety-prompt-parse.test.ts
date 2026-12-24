@@ -24,10 +24,14 @@ test("A11-509: a dashed rule closes the description above it across one blank li
 
 test("A11-509: the message for the parse warning says the command could not be parsed and to rewrite it in plain bash, for both wordings of the warning", () => {
   for (const warning of [PARSE_WARNING_TEXT, "This command could not be checked for dangerous rm operations: the shell may read it differently than it was parsed."]) {
-    const message = declineMessage({ command: PARSE_COMMAND, warning });
-    assert.match(message, /^The board answered No to a Claude Code safety prompt on your command `FILES=\(\$\{\(f\)/);
-    assert.match(message, /Claude Code could not parse the command, so rewrite it in plain bash that zsh also reads/, warning);
-    for (const part of ["`${(f)…}`", "`${=…}`", "`*(.)`", "`=(…)`", "xargs -d '\\n' cmd < file", "while IFS= read -r"]) assert.ok(message.includes(part), part);
-    assert.ok(!message.includes("${VAR:?}"), "no guard advice: nothing here is a variable path");
+    assertParseDeclineMessage(warning);
   }
 });
+
+function assertParseDeclineMessage(warning: string): void {
+  const message = declineMessage({ command: PARSE_COMMAND, warning });
+  assert.match(message, /^The board answered No to a Claude Code safety prompt on your command `FILES=\(\$\{\(f\)/);
+  assert.match(message, /Claude Code could not parse the command, so rewrite it in plain bash that zsh also reads/, warning);
+  for (const part of ["`${(f)…}`", "`${=…}`", "`*(.)`", "`=(…)`", "xargs -d '\\n' cmd < file", "while IFS= read -r"]) assert.ok(message.includes(part), part);
+  assert.ok(!message.includes("${VAR:?}"), "no guard advice: nothing here is a variable path");
+}

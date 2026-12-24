@@ -9,6 +9,12 @@ import { MAX_STOP_REFUSALS, stopVerdict } from "./hook.ts";
 import { OUTCOME_KINDS } from "./outcome.ts";
 import { WRITER_FILE } from "./worker-files.ts";
 
+function assertRefusedAsWriterOutcome(outcome: { kind: string }): void {
+  const verdict = stopVerdict(runWith(outcome, { writer: true }));
+  assert.equal(verdict.code, 2, JSON.stringify(outcome));
+  assert.match(verdict.say.join("\n"), new RegExp(`the outcome "${outcome.kind}", which a new-ticket run cannot end on`));
+}
+
 /**
  * A run's folder holding `outcome`, and the writer's mark when the run is a new-ticket run.
  * @param outcome the outcome the run ends with, written as its outcome file
@@ -47,11 +53,7 @@ test("A11-267: a writer's created outcome that names no ticket, or a key that is
 });
 
 test("A11-267: a writer cannot end on a worker's outcome: working, ready-pr and checked are refused", () => {
-  for (const outcome of [{ kind: "working", reason: "x" }, { kind: "ready-pr", prs: [], reason: "x" }, { kind: "checked", reason: "x" }]) {
-    const verdict = stopVerdict(runWith(outcome, { writer: true }));
-    assert.equal(verdict.code, 2, JSON.stringify(outcome));
-    assert.match(verdict.say.join("\n"), new RegExp(`the outcome "${outcome.kind}", which a new-ticket run cannot end on`));
-  }
+  for (const outcome of [{ kind: "working", reason: "x" }, { kind: "ready-pr", prs: [], reason: "x" }, { kind: "checked", reason: "x" }]) assertRefusedAsWriterOutcome(outcome);
 });
 
 test("A11-267: a worker run still refuses created, naming the kinds it may end on", () => {

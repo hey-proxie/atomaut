@@ -21,16 +21,16 @@ const OTHER = fakePullUrl("a11ign/control", 7);
 const urls = (pulls: readonly { url: string }[]): string[] => pulls.map(({ url }) => url);
 
 /** A11-1 queued, run, and finished on a ready pull request, #1921: step 1 of its plan, partial. */
-const stepOneFinished = (): Queue => finishedWith("A11-1", { kind: "ready-pr", prs: [{ repo: "agent-org", url: STEP_ONE }] }, NOW);
+const stepOneFinished = (): Queue => finishedWith("A11-1", { kind: "ready-pr", prs: [{ repo: "agent-org", url: STEP_ONE }] }, { at: NOW });
 
 test("A11-286: a step's pull request is kept while the next step is queued, and while it runs", () => {
   const finished = stepOneFinished();
-  const queued = queueNextStep(finished, "A11-1", { step: 1, of: 2, prs: [STEP_ONE] }, NOW + 1);
+  const queued = queueNextStep(finished, "A11-1", { step: { step: 1, of: 2, prs: [STEP_ONE] }, now: NOW + 1 });
   assert.deepEqual(find(queued, "A11-1")?.phase, "queued", "the next step replaced the finished run");
   assert.equal(find(queued, "A11-1")?.outcome, undefined, "and it holds no pull request of its own");
   assert.deepEqual(urls(keptPullsOf(queued, "A11-1", NONE)), [STEP_ONE]);
   assert.deepEqual(keptPullsOf(queued, "A11-1", NONE)[0], { repo: "agent-org", url: STEP_ONE }, "the repository is the name the pull request's address carries");
-  const running = markRunning(markStarting(queued, "A11-1", NOW + 2), "A11-1", "w1", "w1:p1");
+  const running = markRunning(markStarting(queued, "A11-1", { now: NOW + 2 }), "A11-1", { workspace: "w1", pane: "w1:p1" });
   assert.deepEqual(urls(keptPullsOf(running, "A11-1", NONE)), [STEP_ONE], "and the run in its workspace keeps it");
   assert.deepEqual(urls(unwatchedPullsOf(running, find(running, "A11-1")!, NONE)), [STEP_ONE], "no finished run's watch reads it");
 });
@@ -41,19 +41,19 @@ test("A11-286: a re-queue keeps the ticket's pull requests: Remove then Queue, a
   assert.deepEqual(urls(keptPullsOf(needsHuman, "A11-1", NONE)), [STEP_ONE], "a run that ended needs-human keeps the pull request an earlier outcome opened");
   assert.deepEqual(urls(unwatchedPullsOf(needsHuman, find(needsHuman, "A11-1")!, NONE)), [STEP_ONE], "though its outcome names none, so the watch of a finished run does not read it");
 
-  const retried = retry(needsHuman, "A11-1", NOW + 2);
+  const retried = retry(needsHuman, "A11-1", { now: NOW + 2 });
   assert.deepEqual([find(retried, "A11-1")?.phase, find(retried, "A11-1")?.outcome], ["queued", undefined]);
   assert.deepEqual(urls(keptPullsOf(retried, "A11-1", NONE)), [STEP_ONE], "a retry keeps it");
 
   const removed = remove(retried, "A11-1", NOW + 3);
   assert.equal(find(removed, "A11-1"), undefined, "Remove takes the entry off");
-  const again = enqueue(removed, [ticketOf("A11-1")], { model: "sonnet", effort: "high" }, NOW + 4);
+  const again = enqueue(removed, [ticketOf("A11-1")], { choice: { model: "sonnet", effort: "high" }, now: NOW + 4 });
   assert.deepEqual(urls(keptPullsOf(again, "A11-1", NONE)), [STEP_ONE], "and a new Queue of the ticket is watched for it again, as a11ign/agent-org#1921 was not");
 });
 
 test("A11-286: a merged event, the entry's pull request states and a read that found it settled each drop a pull request", () => {
   const finished = stepOneFinished();
-  const queued = queueNextStep(finished, "A11-1", { step: 1, of: 2, prs: [STEP_ONE] }, NOW + 1);
+  const queued = queueNextStep(finished, "A11-1", { step: { step: 1, of: 2, prs: [STEP_ONE] }, now: NOW + 1 });
   assert.deepEqual(urls(keptPullsOf(queued, "A11-1", new Set([STEP_ONE]))), [], "a read of the code host found it merged or closed");
   assert.deepEqual(urls(keptPullsOf(queued, "A11-1", new Set([OTHER]))), [STEP_ONE], "another pull request's settling leaves it");
 
@@ -72,8 +72,8 @@ test("A11-286: each pull request is kept once, whether the entry holds it, the l
 });
 
 test("A11-286: the board's pulls map lists every kept pull request of every ticket on the queue, each once, and none of a ticket that is off it", () => {
-  const first = queueNextStep(stepOneFinished(), "A11-1", { step: 1, of: 2, prs: [STEP_ONE] }, NOW + 1);
-  const second = enqueue(first, [ticketOf("A11-2")], { model: "sonnet", effort: "high" }, NOW + 2);
+  const first = queueNextStep(stepOneFinished(), "A11-1", { step: { step: 1, of: 2, prs: [STEP_ONE] }, now: NOW + 1 });
+  const second = enqueue(first, [ticketOf("A11-2")], { choice: { model: "sonnet", effort: "high" }, now: NOW + 2 });
   const withOther = finish(second, "A11-2", { outcome: { kind: "ready-pr", prs: [{ repo: "control", url: OTHER }] }, now: NOW + 3 });
   assert.deepEqual(urls(boardPullsOf(withOther, NONE)).sort(), [OTHER, STEP_ONE].sort());
   assert.deepEqual(urls(boardPullsOf(withOther, new Set([OTHER]))), [STEP_ONE], "a settled one is left out");
@@ -81,7 +81,7 @@ test("A11-286: the board's pulls map lists every kept pull request of every tick
 });
 
 test("A11-286: the pulls map lists the kept pull requests in all three reviewer states, a pull request no run holds included", () => {
-  const queue = queueNextStep(stepOneFinished(), "A11-1", { step: 1, of: 2, prs: [STEP_ONE] }, NOW + 1);
+  const queue = queueNextStep(stepOneFinished(), "A11-1", { step: { step: 1, of: 2, prs: [STEP_ONE] }, now: NOW + 1 });
   const mapOf = (reviewerState: PoolContext["reviewerState"], pullReads: Map<string, PullRead> = new Map()) =>
     pullReviewsOf({ reviewerState, store: { get: () => queue }, settledPulls: NONE, pullReads, offPulls: new Set<string>() } as unknown as PoolContext);
   assert.deepEqual(mapOf("none"), { [STEP_ONE]: "awaiting your review" });
@@ -92,7 +92,7 @@ test("A11-286: the pulls map lists the kept pull requests in all three reviewer 
 });
 
 test("A11-286: a ticket the tracker settled lists no pull request in the map, and one the board opened for a ticket is not a person's", () => {
-  const queue = queueNextStep(stepOneFinished(), "A11-1", { step: 1, of: 2, prs: [STEP_ONE] }, NOW + 1);
+  const queue = queueNextStep(stepOneFinished(), "A11-1", { step: { step: 1, of: 2, prs: [STEP_ONE] }, now: NOW + 1 });
   const settled = { ...queue, entries: queue.entries.map((entry): Entry => ({ ...entry, trackerState: "completed" })) };
   assert.deepEqual(urls(boardPullsOf(settled, NONE)), []);
   const reviews = { [STEP_ONE]: "not read yet", [OTHER]: "awaiting your review" };

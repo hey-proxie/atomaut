@@ -86,18 +86,16 @@ const notRead = () => 0;
  *
  * @param openRows the list
  * @param turns every live turn, any session
- * @param [claimedComments] the comments on every claimed row (`readClaimedRowComments`'s
+ * @param [options] the comments on every claimed row and the readings the windows use
+ * @param [options.claimedComments] the comments on every claimed row (`readClaimedRowComments`'s
  *   own shape, `{ number, comments }[]`), read once by the caller and reused rather than re-fetched here
- * @param [options]
- *   `waitClearedAt` is `readWaitClearedAt` -- passed by the gate's tick, and NOT the default: a default that reached `gh` would
- *   make every caller's test a live read of this tracker's issues (#3384), so the default counts from the claim.
  * @param options.threshold the calls past which a row is a split candidate
  * @param options.now the time the windows are read at, in epoch ms
- * @param options.waitClearedAt the clearing time of a row's last wait, or null when it is not read
+ * @param options.waitClearedAt the clearing time of a row's last wait, or null when it is not read. `waitClearedAt` is `readWaitClearedAt` -- passed by the gate's tick, and NOT the default: a default that reached `gh` would
+ *   make every caller's test a live read of this tracker's issues (#3384), so the default counts from the claim.
  * @returns most calls first
  */
-export function rowCallCountSignals(openRows: any[], turns: import("../token-audit.ts").Turn[], claimedComments: any[] | null = [], options: { threshold?: number; now?: number; waitClearedAt?: (row: any) => number | null; } = {}): { row: number; session: string; calls: number; }[] {
-  const { threshold = ROW_CALL_COUNT_SPLIT_THRESHOLD, now = Date.now(), waitClearedAt = notRead } = options;
+export function rowCallCountSignals(openRows: any[], turns: import("../token-audit.ts").Turn[], { claimedComments = [], threshold = ROW_CALL_COUNT_SPLIT_THRESHOLD, now = Date.now(), waitClearedAt = notRead }: { claimedComments?: any[] | null; threshold?: number; now?: number; waitClearedAt?: (row: any) => number | null; } = {}): { row: number; session: string; calls: number; }[] {
   const byRow = new Map((claimedComments ?? []).map((r) => [Number(r?.number), r?.comments ?? []]));
   const anchors = claimedRowAnchors(openRows, byRow);
   const signals = [];
@@ -110,7 +108,7 @@ export function rowCallCountSignals(openRows: any[], turns: import("../token-aud
 
 type ClaimAnchor = ReturnType<typeof claimedRowAnchors>[number];
 
-type SignalContext = { anchors: ClaimAnchor[]; byRow: Parameters<typeof claimedRowAnchors>[1]; turns: import("../token-audit.ts").Turn[]; now: number; threshold: number; waitClearedAt: NonNullable<NonNullable<Parameters<typeof rowCallCountSignals>[3]>["waitClearedAt"]>; };
+type SignalContext = { anchors: ClaimAnchor[]; byRow: Parameters<typeof claimedRowAnchors>[1]; turns: import("../token-audit.ts").Turn[]; now: number; threshold: number; waitClearedAt: NonNullable<NonNullable<Parameters<typeof rowCallCountSignals>[2]>["waitClearedAt"]>; };
 
 function signalOfAnchor(anchor: ClaimAnchor, { anchors, byRow, turns, now, threshold, waitClearedAt }: SignalContext): { row: number; session: string; calls: number; } | null {
   if (rowDeclaresWait(anchor.record, now)) return null;

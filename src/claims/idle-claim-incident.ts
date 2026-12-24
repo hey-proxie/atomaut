@@ -148,15 +148,16 @@ export function idleClaimedHours({ claims, sessionsWithPr, holders, since, now, 
 }
 
 function idleTotalsOf({ claims, ...window }: Parameters<typeof idleClaimedHours>[0]): { ms: number, idleClaims: number, undated: string[] } {
-  let ms = 0;
-  let idleClaims = 0;
-  const undated: string[] = [];
+  const totals: { ms: number, idleClaims: number, undated: string[] } = { ms: 0, idleClaims: 0, undated: [] };
   for (const claim of claims) {
     const idle = idleMsOf(claim, window);
-    if (idle === null) undated.push(`${claim.repo}#${claim.row}`);
-    else if (idle > 0) { ms += idle; idleClaims++; }
+    if (idle === null) totals.undated.push(`${claim.repo}#${claim.row}`);
+    else if (idle > 0) {
+      totals.ms += idle;
+      totals.idleClaims++;
+    }
   }
-  return { ms, idleClaims, undated };
+  return totals;
 }
 
 function idleMsOf(claim: ClaimedRow, { sessionsWithPr, holders, since, now, paused = [] }: Omit<Parameters<typeof idleClaimedHours>[0], "claims">): number | null {

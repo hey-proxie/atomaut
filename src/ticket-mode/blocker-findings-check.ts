@@ -64,17 +64,20 @@ export type FindingsRetried = Readonly<{ at: number; missing: Readonly<Record<st
 
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 
+const givenRowsOf = (parsed: unknown): FindingsGiven | null => {
+  if (!Array.isArray(parsed)) return null;
+  const rows = parsed.map((row: { key?: unknown; planDir?: unknown; urls?: unknown } | null) => (typeof row?.key === "string" && typeof row.planDir === "string" && isStrings(row.urls)
+    ? { key: row.key, planDir: row.planDir, urls: row.urls } : null));
+  return rows.every((row) => row !== null) ? rows : null;
+};
+
 /**
  * The text of `findings-given.json` as a list, or null when it is not one. PURE.
  * @param text the contents of `findings-given.json`
  */
 export function parseFindingsGiven(text: string): FindingsGiven | null {
   try {
-    const parsed: unknown = JSON.parse(text);
-    if (!Array.isArray(parsed)) return null;
-    const rows = parsed.map((row: { key?: unknown; planDir?: unknown; urls?: unknown } | null) => (typeof row?.key === "string" && typeof row.planDir === "string" && isStrings(row.urls)
-      ? { key: row.key, planDir: row.planDir, urls: row.urls } : null));
-    return rows.every((row) => row !== null) ? rows : null;
+    return givenRowsOf(JSON.parse(text));
   } catch {
     return null;
   }

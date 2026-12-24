@@ -197,6 +197,18 @@ test("the re-read REFUSES to report DECLINED over an open row left with no state
   assert.equal(decline(board([...stateless, "backlog"])).declined, true, "CONTROL: with a state beside the claim the same decline lands");
 });
 
+function runCapturingOutput<T>(sink: string[], run: () => T): T {
+  const restore = redirectOutput(sink);
+  try { return run(); } finally { restore(); }
+}
+
+function redirectOutput(sink: string[]): () => void {
+  const out = process.stdout.write, err = process.stderr.write;
+  process.stdout.write = ((chunk: string) => { sink.push(chunk); return true; }) as never;
+  process.stderr.write = (() => true) as never;
+  return () => { process.stdout.write = out; process.stderr.write = err; };
+}
+
 test("`ready:audit` prints NO STATE LABEL / TWO STATE LABELS by number, with the count examined against the count reported", () => {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -206,11 +218,7 @@ test("`ready:audit` prints NO STATE LABEL / TWO STATE LABELS by number, with the
   world.rows.set(7, fakeRow(world, 7, { title: "Fine", labels: ["ready"] }));
   substituteCodeHost(host);
   const written: string[] = [];
-  const out = process.stdout.write, err = process.stderr.write;
-  process.stdout.write = ((chunk: string) => { written.push(chunk); return true; }) as never;
-  process.stderr.write = (() => true) as never;
-  let count: number;
-  try { count = reportStateLabels(); } finally { process.stdout.write = out; process.stderr.write = err; }
+  const count = runCapturingOutput(written, () => reportStateLabels());
   const text = written.join("");
   assert.equal(count, 2);
   assert.match(text, /NO STATE LABEL {2}#3643/);
@@ -221,10 +229,7 @@ test("`ready:audit` prints NO STATE LABEL / TWO STATE LABELS by number, with the
   world.rows.delete(3643);
   world.rows.delete(1520);
   const lines: string[] = [];
-  process.stdout.write = ((chunk: string) => { lines.push(chunk); return true; }) as never;
-  process.stderr.write = (() => true) as never;
-  try { assert.equal(reportStateLabels(), 0); }
-  finally { process.stdout.write = out; process.stderr.write = err; }
+  assert.equal(runCapturingOutput(lines, () => reportStateLabels()), 0);
   assert.match(lines.join(""), /OK {2}1 of 1 open issue\(s\) checked, each carries exactly one of/, "POSITIVE CONTROL's other half: a clean population says what it examined");
 });
 

@@ -39,6 +39,17 @@ const majorOf = (version: string): number | null => {
   return found === null ? null : Number(found[1]);
 };
 
+const bumpUpdateOf = (title: string, text: string, headRefName: string): DependencyUpdate => {
+  const bump = BUMP_TITLE.exec(text);
+  if (bump === null) return { kind: "skip", reason: `its title is not "bump <package> from <a> to <b>": ${JSON.stringify(title.slice(0, 80))}` };
+  const [, name, from, to] = bump;
+  if (!PACKAGE_NAME.test(name)) return { kind: "skip", reason: `its package name is not one npm, pip or Actions writes: ${JSON.stringify(name.slice(0, 80))}` };
+  const [before, after] = [majorOf(from), majorOf(to)];
+  if (before === null || after === null) return { kind: "skip", reason: `${name} moves ${from.slice(0, 40)} to ${to.slice(0, 40)}, which are not both semver versions` };
+  if (before === after) return { kind: "skip", reason: `${name} moves ${from} to ${to}, which is not a major` };
+  return { kind: "major", package: name, from, to, major: after, ecosystem: ECOSYSTEM_BRANCH.exec(headRefName)?.[1] ?? null };
+};
+
 /**
  * What a Dependabot pull request is. A GROUP is named by its title (`bump the <group> group`) or its branch. A MAJOR is an ungrouped `bump <package> from <a> to <b>` whose semver majors differ, as Dependabot's own `update-types` count
  * them: `0.1.7` to `0.10.2` is a minor, which the standard configuration groups, and a red group catches it if it breaks. Everything else is skipped, a non-semver Actions sha move among it.
@@ -50,14 +61,7 @@ export function classifyDependencyPull({ title, headRefName }: Readonly<{ title:
   const text = withoutPrefix(title);
   const named = GROUP_TITLE.exec(text)?.[1] ?? GROUP_BRANCH.exec(headRefName)?.[1];
   if (named !== undefined) return GROUP_NAME.test(named) ? { kind: "group", group: named } : { kind: "skip", reason: `its group's name is not a word: ${JSON.stringify(named.slice(0, 40))}` };
-  const bump = BUMP_TITLE.exec(text);
-  if (bump === null) return { kind: "skip", reason: `its title is not "bump <package> from <a> to <b>": ${JSON.stringify(title.slice(0, 80))}` };
-  const [, name, from, to] = bump;
-  if (!PACKAGE_NAME.test(name)) return { kind: "skip", reason: `its package name is not one npm, pip or Actions writes: ${JSON.stringify(name.slice(0, 80))}` };
-  const [before, after] = [majorOf(from), majorOf(to)];
-  if (before === null || after === null) return { kind: "skip", reason: `${name} moves ${from.slice(0, 40)} to ${to.slice(0, 40)}, which are not both semver versions` };
-  if (before === after) return { kind: "skip", reason: `${name} moves ${from} to ${to}, which is not a major` };
-  return { kind: "major", package: name, from, to, major: after, ecosystem: ECOSYSTEM_BRANCH.exec(headRefName)?.[1] ?? null };
+  return bumpUpdateOf(title, text, headRefName);
 }
 
 /**

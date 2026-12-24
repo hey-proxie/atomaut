@@ -25,12 +25,15 @@ export type Memory = Record<string, string>;
  */
 export function readRaised(path: string, read: (path: string) => string = (file) => readFileSync(file, "utf8")): Memory {
   try {
-    const parsedFile: unknown = JSON.parse(read(path));
-    if (parsedFile === null || typeof parsedFile !== "object" || Array.isArray(parsedFile)) return {};
-    return Object.fromEntries(Object.entries(parsedFile).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+    return memoryOf(JSON.parse(read(path)));
   } catch {
     return {};
   }
+}
+
+function memoryOf(parsedFile: unknown): Memory {
+  if (parsedFile === null || typeof parsedFile !== "object" || Array.isArray(parsedFile)) return {};
+  return Object.fromEntries(Object.entries(parsedFile).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
 }
 
 /**
@@ -76,16 +79,20 @@ export function raisePaneDialogs({ roster, read, memory, order, report = () => {
 }): Raising {
   const raising: Raising = { raised: {}, sent: [], refused: [], unread: [] };
   for (const { label } of roster) {
-    const note = noteRosterLabel({ label, read, memory, order, report });
-    if (note.unread === true) raising.unread.push(label);
-    if (note.raised !== undefined) raising.raised[label] = note.raised;
-    if (note.sent !== undefined) raising.sent.push(note.sent);
-    if (note.refused === true) raising.refused.push(label);
+    recordNote(raising, label, noteRosterLabel({ label, read, memory, order, report }));
   }
   return raising;
 }
 
 type RaisingNote = { unread?: boolean; raised?: string; sent?: { label: string; owner: string; dialog: Dialog; }; refused?: boolean; };
+
+function recordNote(raising: Raising, label: string, note: RaisingNote): void {
+  const { raised } = raising;
+  if (note.unread === true) raising.unread.push(label);
+  if (note.raised !== undefined) raised[label] = note.raised;
+  if (note.sent !== undefined) raising.sent.push(note.sent);
+  if (note.refused === true) raising.refused.push(label);
+}
 
 function noteRosterLabel({ label, read, memory, order, report }: { label: string; read: (label: string) => string | null; memory: Memory; order: (owner: string, text: string) => boolean; report: (line: string) => void; }): RaisingNote {
   const pane = read(label);

@@ -17,7 +17,7 @@ const MINTED = { code: "483920", minutes: 10 };
 
 /** The board's own `/api/page-address` answer of `address`, as `mcpRoutes` serves it. */
 const addressRoute = (address: PageAddress): Routes[string] => async () =>
-  (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], pageAddress: async () => address }, "GET", "/api/page-address", {})) ?? [404, { error: "no route" }];
+  (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], pageAddress: async () => address }, { method: "GET", path: "/api/page-address", body: {} })) ?? [404, { error: "no route" }];
 
 /**
  * `pair_code` over a board that names `address` and a page on a real socket that mints {@link MINTED} for the key, or answers `mint`; the calls each was sent.
@@ -85,7 +85,7 @@ test("a page that is not running is unreachable, and the sentence names its port
 test("boardTools hands pair_code the page client it is given, and a caller that gives none is refused, minting nothing", async () => {
   const board = fakeBoard({ "GET /api/page-address": addressRoute({ page: PAGE, reach: "tailnet" }) });
   const page = fakeBoard({ "POST /api/pair-code": MINTED });
-  const tool = (given?: typeof page) => boardTools(board, () => NOW, given).find(({ name }) => name === "pair_code")!;
+  const tool = (given?: typeof page) => boardTools(board, { now: () => NOW, page: given }).find(({ name }) => name === "pair_code")!;
   assert.match((await tool(page).call({})).text, /^483920\n/);
   assert.deepEqual(page.calls, [{ method: "POST", path: "/api/pair-code", body: {} }]);
   const unpaged = await tool().call({});

@@ -120,22 +120,29 @@ const plannedOf = ({ line, fields, spilled }: Written): PlannedCheck | string =>
  */
 export function plannedFrom(line: string, fields: CheckFields, spilled: ReadonlySet<string> = new Set()): PlannedCheck | string {
   const value = (name: string): string | undefined => (fields.has(name) ? unquoted(fields.get(name) ?? "") : undefined);
-  const refusal = earlyRefusal(line, fields, value);
-  if (refusal !== null) return refusal;
+  return earlyRefusal(line, fields, value) ?? plannedObserved({ line, fields, spilled, value });
+}
+
+type CheckInput = Readonly<{ line: string; fields: CheckFields; spilled: ReadonlySet<string>; value: (name: string) => string | undefined }>;
+
+function plannedObserved(check: CheckInput): PlannedCheck | string {
+  const { line, fields, value } = check;
   const runner = value("runner") ?? "";
-  const escalation = value("escalation");
   const observeText = value("observe");
   const observeRefusal = observeRefusalOf({ line, runner, observeText, fields });
   if (observeRefusal !== null) return observeRefusal;
   const observe = observeText === undefined ? undefined : parseObserve(observeText, { pass: value("pass"), window: value("window") });
-  const boardRefusal = boardObserveRefusal(line, runner, observe);
-  if (boardRefusal !== null) return boardRefusal;
+  return boardObserveRefusal(line, runner, observe) ?? plannedWithEvidence({ ...check, runner, observe });
+}
+
+function plannedWithEvidence(check: CheckInput & Readonly<{ runner: string; observe: ObserveSpec | string | undefined }>): PlannedCheck | string {
+  const { line, fields, spilled, value, runner, observe } = check;
   const evidence = fields.get("evidence") ?? "";
   const evidenceRefusal = evidenceRefusalOf(line, evidence, spilled);
   if (evidenceRefusal !== null) return evidenceRefusal;
   const delay = agentWindow(runner, fields, value);
   if (typeof delay === "string") return `"${line}" is the agent's and ${delay}`;
-  return plannedCheck({ line, runner, escalation, observe, evidence, delay });
+  return plannedCheck({ line, runner, escalation: value("escalation"), observe, evidence, delay });
 }
 
 /**
@@ -170,25 +177,36 @@ function writtenChecks(lines: readonly Line[]): Written[] | string {
   const refusal = bulletRefusal(lines);
   if (refusal !== null) return refusal;
   const written: Written[] = [];
-  let top = -1;
-  let field: string | null = null;
-  lines.forEach(({ text, fenced }) => {
-    if (fenced || text.trim() === "") return;
-    const bullet = BULLET.exec(text);
-    const last = written.at(-1);
-    if (startsNewCheck(bullet, top)) {
-      top = bullet[1].length;
-      field = null;
-      written.push({ line: QUOTE.exec(bullet[2])?.[2].trim() ?? "", fields: new Map(), spilled: new Set() });
-    } else if (bullet !== null && last !== undefined) {
-      const [, name, value] = FIELD.exec(bullet[2]) ?? [];
-      field = name === undefined ? null : name.toLowerCase();
-      if (field !== null) last.fields.set(field, value.trim());
-    } else if (last !== undefined && field !== null && indentOf(text) > top) {
-      last.spilled.add(field);
-    }
+  let cursor: Cursor = { top: -1, field: null };
+  lines.forEach((each) => {
+    cursor = writtenLine(each, written, cursor);
   });
   return written;
+}
+
+/** Where the reading of a section stands: the indent of the current top-level bullet, and the field the bullets under it are on. */
+type Cursor = { top: number; field: string | null };
+
+function writtenLine({ text, fenced }: Line, written: Written[], cursor: Cursor): Cursor {
+  if (fenced || text.trim() === "") return cursor;
+  const bullet = BULLET.exec(text);
+  const last = written.at(-1);
+  if (startsNewCheck(bullet, cursor.top)) return startCheck(bullet, written);
+  if (bullet !== null && last !== undefined) return readField(bullet, last, cursor);
+  if (last !== undefined && cursor.field !== null && indentOf(text) > cursor.top) last.spilled.add(cursor.field);
+  return cursor;
+}
+
+function startCheck(bullet: RegExpExecArray, written: Written[]): Cursor {
+  written.push({ line: QUOTE.exec(bullet[2])?.[2].trim() ?? "", fields: new Map(), spilled: new Set() });
+  return { top: bullet[1].length, field: null };
+}
+
+function readField(bullet: RegExpExecArray, last: Written, cursor: Cursor): Cursor {
+  const [, name, value] = FIELD.exec(bullet[2]) ?? [];
+  const field = name === undefined ? null : name.toLowerCase();
+  if (field !== null) last.fields.set(field, value.trim());
+  return { top: cursor.top, field };
 }
 
 /**
@@ -202,16 +220,23 @@ function startsNewCheck(bullet: RegExpExecArray | null, top: number): bullet is 
   return top === -1 || bullet[1].length <= top;
 }
 
+type BulletRead = Readonly<{ refusal: string | null; top: number }>;
+
 function bulletRefusal(lines: readonly Line[]): string | null {
-  let top = -1;
-  for (const { text, fenced } of lines) {
-    if (fenced || text.trim() === "") continue;
-    const bullet = BULLET.exec(text);
-    if (!startsNewCheck(bullet, top)) continue;
-    top = bullet[1].length;
-    if (QUOTE.exec(bullet[2]) === null) return `its bullet "${bullet[2]}" is not \`\` - \`<the After-merge line>\` \`\``;
+  let read: BulletRead = { refusal: null, top: -1 };
+  for (const each of lines) {
+    read = bulletLine(each, read.top);
+    if (read.refusal !== null) return read.refusal;
   }
   return null;
+}
+
+function bulletLine({ text, fenced }: Line, top: number): BulletRead {
+  if (fenced || text.trim() === "") return { refusal: null, top };
+  const bullet = BULLET.exec(text);
+  if (!startsNewCheck(bullet, top)) return { refusal: null, top };
+  const refusal = QUOTE.exec(bullet[2]) === null ? `its bullet "${bullet[2]}" is not \`\` - \`<the After-merge line>\` \`\`` : null;
+  return { refusal, top: bullet[1].length };
 }
 
 /**
@@ -242,11 +267,17 @@ export function afterMergeChecksRefusal(plans: readonly string[], description: s
 export function plannedChecks(plans: readonly string[]): { checks: PlannedCheck[] } | { refusal: string } {
   const checks: PlannedCheck[] = [];
   for (const plan of plans) {
-    const read = planRead(plan);
-    if ("refusal" in read) return read;
-    checks.push(...read.checks);
+    const refusal = pushPlanChecks(checks, plan);
+    if (refusal !== null) return { refusal };
   }
   return { checks };
+}
+
+function pushPlanChecks(checks: PlannedCheck[], plan: string): string | null {
+  const read = planRead(plan);
+  if ("refusal" in read) return read.refusal;
+  checks.push(...read.checks);
+  return null;
 }
 
 function planRead(plan: string): { checks: PlannedCheck[] } | { refusal: string } {
@@ -254,11 +285,17 @@ function planRead(plan: string): { checks: PlannedCheck[] } | { refusal: string 
   if (typeof written === "string") return { refusal: `the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section is not one the board can read: ${written}` };
   const checks: PlannedCheck[] = [];
   for (const each of written) {
-    const planned = plannedOf(each);
-    if (typeof planned === "string") return { refusal: `the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section is not one the board can record: ${planned}` };
-    checks.push(planned);
+    const refusal = pushPlannedCheck(checks, each);
+    if (refusal !== null) return { refusal: `the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section is not one the board can record: ${refusal}` };
   }
   return { checks };
+}
+
+function pushPlannedCheck(checks: PlannedCheck[], each: Written): string | null {
+  const planned = plannedOf(each);
+  if (typeof planned === "string") return planned;
+  checks.push(planned);
+  return null;
 }
 
 /**

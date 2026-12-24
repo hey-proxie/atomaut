@@ -151,14 +151,13 @@ test("null is not zero: a line that is not JSON in a transcript that holds the s
 test("events are keyed `safety-check-denied`, which is an event kind and not one of FAILURE_KINDS; a standing session-day is one ledger line", () => {
   assert.equal(SAFETY_CHECK_DENIED, "safety-check-denied");
   assert.ok(!FAILURE_KINDS.includes(SAFETY_CHECK_DENIED));
-  const dir = mkdtempSync(join(tmpdir(), "safety-denial-ledger-"));
-  try {
+  withTempDir("safety-denial-ledger-", (dir) => {
     const logPath = join(dir, "failure-ledger");
     const events = safetyCheckDenialEvents(found(transcript(use("a", NESTED), result("a", DENIAL))) ?? []);
     assert.equal(recordFailures({ logPath, events, now: NOW }).appended, 1);
     assert.equal(recordFailures({ logPath, events, now: NOW + 60_000 }).appended, 0);
     assert.deepEqual(parseFailureLedger(readFileSync(logPath, "utf8")).map((e) => [e.classKey, e.ref]), [[SAFETY_CHECK_DENIED, "wt-3964/230c6775@2026-10-11 nested-shell-c"]]);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
 });
 
 test("the summary: denials, session-days, the first three refs and the unreadable count; an unread population is null, never 0", () => {
@@ -171,9 +170,8 @@ test("the summary: denials, session-days, the first three refs and the unreadabl
 });
 
 test("readSafetyCheckDenials: reads each transcript touched in the window, counts an unparseable one apart, skips a stale one, and is null for a root that cannot be listed", () => {
-  const root = mkdtempSync(join(tmpdir(), "safety-denial-root-"));
-  try {
-    const put = (project: string, name: string, text: string, mtime: number) => {
+  withTempDir("safety-denial-root-", (root) => {
+    const put = ({ project, name, text, mtime }: { project: string; name: string; text: string; mtime: number }) => {
       mkdirSync(join(root, project), { recursive: true });
       const file = join(root, project, name);
       writeFileSync(file, text);
@@ -181,16 +179,25 @@ test("readSafetyCheckDenials: reads each transcript touched in the window, count
     };
     const since = NOW - 24 * 3_600_000;
     const real = transcript(use("a", NESTED), result("a", DENIAL, { timestamp: "2026-10-11T08:00:00.000Z" }));
-    put("-wt-3964", "s1.jsonl", real, NOW - 1000);
-    put("-wt-4899", "s2.jsonl", `${real}{"torn`, NOW - 1000);
-    put("-wt-old", "s3.jsonl", real, since - 3_600_000);
-    put("-wt-clean", "s4.jsonl", transcript(use("a", "ls")), NOW - 1000);
+    put({ project: "-wt-3964", name: "s1.jsonl", text: real, mtime: NOW - 1000 });
+    put({ project: "-wt-4899", name: "s2.jsonl", text: `${real}{"torn`, mtime: NOW - 1000 });
+    put({ project: "-wt-old", name: "s3.jsonl", text: real, mtime: since - 3_600_000 });
+    put({ project: "-wt-clean", name: "s4.jsonl", text: transcript(use("a", "ls")), mtime: NOW - 1000 });
     const reading = readSafetyCheckDenials({ since, root });
     assert.deepEqual(reading?.incidents.map((i) => i.ref), ["wt-3964/230c6775@2026-10-11 nested-shell-c"]);
     assert.equal(reading?.unreadable, 1);
     assert.equal(readSafetyCheckDenials({ since, root: join(root, "no-such-dir") }), null);
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
+
+function withTempDir(prefix: string, check: (dir: string) => void): void {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  try {
+    check(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 const emptyReads = { merged: null, openPrs: null, journal: null, ledger: null, turns: null, handFixes: null };
 
@@ -205,8 +212,7 @@ test("the report prints the denials, the session-days and the first refs; unknow
 });
 
 test("the daily tick records each denied session-day once in the failure ledger", () => {
-  const dir = mkdtempSync(join(tmpdir(), "safety-denial-tick-"));
-  try {
+  withTempDir("safety-denial-tick-", (dir) => {
     const incidents = found(transcript(use("a", NESTED), result("a", DENIAL))) ?? [];
     const inputs = { ...emptyReads, safetyDenials: { incidents, unreadable: 0 } };
     const tick = (now: number) => retrospectiveTick({ now, stateDir: dir, log: () => {}, read: () => inputs, readLedger: () => "", readUntiered: () => null, record: () => "recorded" });
@@ -214,5 +220,5 @@ test("the daily tick records each denied session-day once in the failure ledger"
     tick(NOW + 5 * 60_000);
     const entries = parseFailureLedger(readFileSync(join(dir, FAILURE_LEDGER_FILE), "utf8"));
     assert.deepEqual(entries.map((e) => [e.classKey, e.ref]), [[SAFETY_CHECK_DENIED, "wt-3964/230c6775@2026-10-11 nested-shell-c"]]);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
 });

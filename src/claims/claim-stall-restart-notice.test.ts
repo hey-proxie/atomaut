@@ -91,14 +91,14 @@ type Order = { cause: string; causeKey: string; prompt: string; release?: unknow
  *
  * @param dir the state directory
  * @param minutes the minutes after T0 the tick runs at
- * @param id the holder's agent-session id, or null when herdr could not be asked
- * @param given the tick's options, all optional
- * @param given.wakeLedger the wake ledger's text
- * @param given.status herdr's status of the holder, `working` or `idle`
- * @param given.nothing whether the claim is a nothing-claim
- * @param given.memory the memory the tick reads back, as the state file holds it
+ * @param request the tick's options
+ * @param request.id the holder's agent-session id, or null when herdr could not be asked
+ * @param request.wakeLedger the wake ledger's text
+ * @param request.status herdr's status of the holder, `working` or `idle`
+ * @param request.nothing whether the claim is a nothing-claim
+ * @param request.memory the memory the tick reads back, as the state file holds it
  */
-function tick(dir: string, minutes: number, id: string | null, { wakeLedger = "", status = "working", nothing = false, memory = {} as Record<string, unknown> } = {}): Order[] {
+function tick(dir: string, minutes: number, { id, wakeLedger = "", status = "working", nothing = false, memory = {} as Record<string, unknown> }: { id: string | null; wakeLedger?: string; status?: string; nothing?: boolean; memory?: Record<string, unknown> }): Order[] {
   const comments = nothing ? [{ ...claimed, comments: [{ ...claimed.comments[0], body: claimRecordComment({ session: "worker-9", nothing: "reading" }) }] }] : [claimed];
   return claimStallTick({ rows: [row], claimedComments: comments, openPrs: [], mergedPrs: null, io: noGit, repo: "/repo", now: T0 + minutes * MIN, restartAt: null,
     agents: LISTING(status), agentSessions: id === null ? null : new Map([["worker-9", id]]), stateDir: dir, ledger: () => wakeLedger, log: () => undefined,
@@ -111,11 +111,11 @@ const withDir = <T>(body: (dir: string) => T): T => {
 const remembered = (dir: string) => JSON.parse(readFileSync(join(dir, AGENT_SESSIONS_FILE), "utf8"));
 
 test("a restarted holder gets the notice ONCE and a second tick sends none; a fresh start gets none", () => withDir((dir) => {
-  assert.deepEqual(tick(dir, 0, "aaa"), [], "the first sighting: a fresh start, whatever order the claim and the process came in");
+  assert.deepEqual(tick(dir, 0, { id: "aaa" }), [], "the first sighting: a fresh start, whatever order the claim and the process came in");
   assert.deepEqual(remembered(dir), { "worker-9/4001": "aaa" });
-  assert.deepEqual(tick(dir, 1, "aaa"), [], "the same session, the next tick");
+  assert.deepEqual(tick(dir, 1, { id: "aaa" }), [], "the same session, the next tick");
 
-  const [notice, ...rest] = tick(dir, 2, "bbb");
+  const [notice, ...rest] = tick(dir, 2, { id: "bbb" });
   assert.deepEqual(rest, []);
   assert.equal(notice.cause, "claim-stalled");
   assert.equal(notice.causeKey, restartNoticeKey("worker-9", 4001, "bbb"));
@@ -123,35 +123,35 @@ test("a restarted holder gets the notice ONCE and a second tick sends none; a fr
   assert.deepEqual(remembered(dir), { "worker-9/4001": "aaa" }, "held until the wake ledger shows it delivered");
 
   const delivered = ledgerLine(T0 + 3 * MIN, notice.causeKey);
-  assert.deepEqual(tick(dir, 3, "bbb", { wakeLedger: delivered }), [], "delivered: the second tick sends none");
+  assert.deepEqual(tick(dir, 3, { id: "bbb", wakeLedger: delivered }), [], "delivered: the second tick sends none");
   assert.deepEqual(remembered(dir), { "worker-9/4001": "bbb" });
-  for (let m = 4; m < 10; m++) assert.deepEqual(tick(dir, m, "bbb", { wakeLedger: delivered }), [], `tick ${m}: never repeated`);
-  assert.equal(tick(dir, 10, "ccc", { wakeLedger: delivered }).length, 1, "the twin: a second restart is told once more");
+  for (let m = 4; m < 10; m++) assert.deepEqual(tick(dir, m, { id: "bbb", wakeLedger: delivered }), [], `tick ${m}: never repeated`);
+  assert.equal(tick(dir, 10, { id: "ccc", wakeLedger: delivered }).length, 1, "the twin: a second restart is told once more");
 }));
 
 test("a notice not yet delivered is offered again under the SAME key (the wake machinery dedupes by it); an unreadable herdr changes nothing", () => withDir((dir) => {
-  tick(dir, 0, "aaa");
-  const first = tick(dir, 1, "bbb");
-  const second = tick(dir, 2, "bbb");
+  tick(dir, 0, { id: "aaa" });
+  const first = tick(dir, 1, { id: "bbb" });
+  const second = tick(dir, 2, { id: "bbb" });
   assert.deepEqual([first.length, second.length], [1, 1]);
   assert.equal(first[0].causeKey, second[0].causeKey);
-  assert.deepEqual(tick(dir, 3, null), [], "herdr could not be asked: neither a restart nor a delivery");
+  assert.deepEqual(tick(dir, 3, { id: null }), [], "herdr could not be asked: neither a restart nor a delivery");
   assert.deepEqual(remembered(dir), { "worker-9/4001": "aaa" });
 }));
 
 test("an idle holder after a restart is told too, once; a nothing-claim never (twin: the same restart on a built claim)", () => withDir((dir) => {
-  tick(dir, 0, "aaa", { status: "idle" });
-  assert.equal(tick(dir, 1, "bbb", { status: "idle" }).length, 1, "idle, not yet at the stopped figure: the notice is the only order");
+  tick(dir, 0, { id: "aaa", status: "idle" });
+  assert.equal(tick(dir, 1, { id: "bbb", status: "idle" }).length, 1, "idle, not yet at the stopped figure: the notice is the only order");
   withDir((other) => {
-    tick(other, 0, "aaa", { nothing: true });
-    assert.deepEqual(tick(other, 1, "bbb", { nothing: true }), []);
+    tick(other, 0, { id: "aaa", nothing: true });
+    assert.deepEqual(tick(other, 1, { id: "bbb", nothing: true }), []);
   });
 }));
 
 test("an unreadable memory only ever MISSES a notice: it reads as a first sighting, never as a restart", () => withDir((dir) => {
-  tick(dir, 0, "aaa");
+  tick(dir, 0, { id: "aaa" });
   writeFileSync(join(dir, AGENT_SESSIONS_FILE), "{ not json");
-  assert.deepEqual(tick(dir, 1, "bbb"), []);
+  assert.deepEqual(tick(dir, 1, { id: "bbb" }), []);
   assert.deepEqual(remembered(dir), { "worker-9/4001": "bbb" }, "and is rewritten from this tick's reading");
 }));
 

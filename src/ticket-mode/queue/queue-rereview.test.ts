@@ -26,8 +26,8 @@ const LINES = [{ kind: "added", text: "Closes A11-253" }] as const;
  * @param more the entry fields to set on it
  */
 function live(phase: "queued" | "starting" | "running", more: Partial<Entry> = {}): Entry {
-  const queued = enqueue(emptyQueue(SLOTS), [ticketOf(KEY)], { model: "sonnet", effort: "high" }, 0);
-  const moved = phase === "queued" ? queued : phase === "starting" ? markStarting(queued, KEY, 1) : markRunning(markStarting(queued, KEY, 1), KEY, "w1", "w1:p1");
+  const queued = enqueue(emptyQueue(SLOTS), [ticketOf(KEY)], { choice: { model: "sonnet", effort: "high" }, now: 0 });
+  const moved = phase === "queued" ? queued : phase === "starting" ? markStarting(queued, KEY, { now: 1 }) : markRunning(markStarting(queued, KEY, { now: 1 }), KEY, { workspace: "w1", pane: "w1:p1" });
   return { ...find(moved, KEY)!, review: PRS, ...more };
 }
 
@@ -38,7 +38,7 @@ function live(phase: "queued" | "starting" | "running", more: Partial<Entry> = {
  * @param more the entry fields to set on it
  */
 function finished(outcome: Parameters<typeof finishedWith>[1], at: number, more: Partial<Entry> = {}): Queue {
-  return replace(finishedWith(KEY, outcome, at), KEY, (entry) => ({ ...entry, review: PRS, ...more }));
+  return replace(finishedWith(KEY, outcome, { at }), KEY, (entry) => ({ ...entry, review: PRS, ...more }));
 }
 
 const entryOf = (queue: Queue): Entry => find(queue, KEY)!;
@@ -95,20 +95,20 @@ test("A11-274: a running round queued since the block is the round that answers 
 });
 
 test("A11-274: a re-review counts one round on any run it admits, and none on a run whose worker is working", () => {
-  const stopped = countRereview(finished({ kind: "no-outcome" }, ENDED, { rounds: 1 }), KEY, NOW, "the block was answered by editing the description");
+  const stopped = countRereview(finished({ kind: "no-outcome" }, ENDED, { rounds: 1 }), KEY, { now: NOW, answered: "the block was answered by editing the description" });
   assert.equal(entryOf(stopped).rounds, 2);
-  assert.equal(entryOf(countRereview(queueOf(live("running", { waiting: true })), KEY, NOW)).rounds, 1, "waiting in its terminal");
+  assert.equal(entryOf(countRereview(queueOf(live("running", { waiting: true })), KEY, { now: NOW })).rounds, 1, "waiting in its terminal");
   const working = queueOf(live("running"));
-  assert.equal(countRereview(working, KEY, NOW), working, "left alone");
+  assert.equal(countRereview(working, KEY, { now: NOW }), working, "left alone");
 });
 
 test("A11-274: a finished run with no round left is handed back once, whatever outcome it stopped on, and a running one is not, since its end would drop the hand-back", () => {
   const capped = finished({ kind: "no-outcome" }, ENDED, { rounds: MAX_FEEDBACK_ROUNDS });
-  const handed = rereviewAtCap(capped, KEY, "the block was answered by editing the description", NOW);
+  const handed = rereviewAtCap(capped, KEY, { answered: "the block was answered by editing the description", now: NOW });
   assert.match(entryOf(handed).handedBack ?? "", /^The pull requests keep getting feedback: the board answered 3 rounds on its own and stopped\./);
-  assert.equal(rereviewAtCap(handed, KEY, "again", LATER), handed, "once");
+  assert.equal(rereviewAtCap(handed, KEY, { answered: "again", now: LATER }), handed, "once");
   const waiting = queueOf(live("running", { waiting: true, rounds: MAX_FEEDBACK_ROUNDS }));
-  assert.equal(rereviewAtCap(waiting, KEY, "answered", NOW), waiting);
+  assert.equal(rereviewAtCap(waiting, KEY, { answered: "answered", now: NOW }), waiting);
 });
 
 test("HEY-100: a person's answer is reviewed for any run whose worker is not working, with no round left and handed back, unless it waits on a ticket", () => {

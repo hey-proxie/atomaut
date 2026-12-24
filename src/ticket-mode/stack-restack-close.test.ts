@@ -41,6 +41,12 @@ test("A11-248: a member is closed only when a second read, at the same head, fin
   assert.equal(emptyMember(input({ filesComplete: false, done: { ...MOVED, emptyAt: HEAD } })), false);
 });
 
+function assertCloseNoteShape(note: string): void {
+  assert.equal(isRestackNote(note), true, note);
+  assert.equal(isCloseNote(note), true, note);
+  assert.equal(isRestackedNote(note), false, note);
+}
+
 test("A11-248: each close note names the pull request and the merged member, and the card's words are recognised as the restack's", () => {
   const notes: Record<CloseOutcome["kind"], string> = {
     closed: closeNote({ url: URL, below: BELOW, outcome: { kind: "closed" } }),
@@ -51,9 +57,7 @@ test("A11-248: each close note names the pull request and the merged member, and
   assert.equal(notes.refused, "#2 has no changes of its own after #1 merged, and closing it failed: Resource not accessible by integration; atomaut tries again");
   assert.equal(notes.unsupported, "#2 has no changes of its own after #1 merged: close it, because this code host cannot");
   for (const note of Object.values(notes)) {
-    assert.equal(isRestackNote(note), true, note);
-    assert.equal(isCloseNote(note), true, note);
-    assert.equal(isRestackedNote(note), false, note);
+    assertCloseNoteShape(note);
   }
   assert.deepEqual([notes.closed, notes.refused, notes.unsupported].map(isRestackProblemNote), [false, true, true]);
   assert.deepEqual([notes.closed, notes.refused, notes.unsupported].map(isEmptyMemberNote), [false, true, true]);

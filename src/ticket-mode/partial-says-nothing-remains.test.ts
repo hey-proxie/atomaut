@@ -63,8 +63,8 @@ test("A11-239: the board reads each wording as `Closes`, with or without a closi
 });
 
 test("A11-239: a blocker's merged pull request with A11-219's body closes the blocker's ticket", () => {
-  assert.deepEqual(declaredByBlockerPull(LAST_STEP_BODY, "NBF-1", 1, DEFAULT_KEYWORDS), { kind: "closes" });
-  assert.deepEqual(declaredByBlockerPull("Refs NBF-1\n\nPartial: step 2 of 3: the view\n", "NBF-1", 1, DEFAULT_KEYWORDS), { kind: "partial", remains: "step 2 of 3: the view" });
+  assert.deepEqual(declaredByBlockerPull(LAST_STEP_BODY, "NBF-1", { pullCount: 1, keywords: DEFAULT_KEYWORDS }), { kind: "closes" });
+  assert.deepEqual(declaredByBlockerPull("Refs NBF-1\n\nPartial: step 2 of 3: the view\n", "NBF-1", { pullCount: 1, keywords: DEFAULT_KEYWORDS }), { kind: "partial", remains: "step 2 of 3: the view" });
 });
 
 

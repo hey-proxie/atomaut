@@ -47,7 +47,7 @@ async function addDecision(run: Awaited<ReturnType<typeof askedRun>>, descriptio
 async function askedRun(ended = "reviewed"): Promise<Run & { tracker: ReturnType<typeof trackerWith> }> {
   const tracker = trackerWith(DESCRIPTION);
   const run = await standoffRun({ first: NEEDS_DECISION, login: APP_LOGIN, descriptions: { [KEY]: DESCRIPTION }, tracker });
-  const queue = logEvent(run.fixture.store.get(), KEY, clock.ms, { kind: "finished", outcome: ended });
+  const queue = logEvent(run.fixture.store.get(), KEY, { at: clock.ms, body: { kind: "finished", outcome: ended } });
   run.fixture.store.set({ ...queue, max: 0, entries: [{ ...queue.entries[0], briefedAgainst: ticketReadOf({ description: DESCRIPTION }, clock.ms) }] });
   return { ...run, tracker };
 }
@@ -217,6 +217,6 @@ for (const broken of ["tracker", "host"] as const) {
 
 /** `queue` once the round's worker started and crashed, and the round was queued again. */
 function startedAndCrashed(queue: Queue): Queue {
-  const started = logEvent(queue, KEY, clock.ms, { kind: "started", model: "sonnet", effort: "high", instance: null });
-  return logEvent(started, KEY, clock.ms, { kind: "requeued", why: "crash-retry" });
+  const started = logEvent(queue, KEY, { at: clock.ms, body: { kind: "started", model: "sonnet", effort: "high", instance: null } });
+  return logEvent(started, KEY, { at: clock.ms, body: { kind: "requeued", why: "crash-retry" } });
 }

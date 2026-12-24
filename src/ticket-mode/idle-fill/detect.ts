@@ -36,7 +36,7 @@ export function idleSlots(reading: IdleReading): number {
   const { queue, load, cores, now } = reading;
   if (queue.paused || load > cores) return 0;
   const free = queue.max - slotsHeld(queue);
-  return free > 0 && nextStarts(queue, load, cores, now).length === 0 ? free : 0;
+  return free > 0 && nextStarts(queue, { load, cores, now }).length === 0 ? free : 0;
 }
 
 /**

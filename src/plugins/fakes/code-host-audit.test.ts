@@ -29,14 +29,14 @@ function seeded() {
 
 test("an issue listing is the world's rows in a state, cut at the limit, with only the fields asked for and the labels as names", () => {
   const { rows } = seeded();
-  const ask = (state: "open" | "closed" | "all", fields: Parameters<typeof rows.issueListingOf>[0]["fields"], limit = 10, milestone?: string) =>
+  const ask = (state: "open" | "closed" | "all", fields: Parameters<typeof rows.issueListingOf>[0]["fields"], { limit = 10, milestone }: { limit?: number; milestone?: string } = {}) =>
     rows.issueListingOf({ repo: HOME, state, limit, fields, what: "x", run: refused, ...(milestone === undefined ? {} : { milestone }) });
   assert.deepEqual(ask("open", ["number", "title", "labels", "state"]), { rows: [
     { number: 1, title: "open row", labels: ["ready", "lane:any"], state: "OPEN" }, { number: 3, title: "milestoned", labels: ["backlog"], state: "OPEN" }] });
   assert.deepEqual(ask("closed", ["number", "closedAt", "stateReason"]), { rows: [{ number: 2, closedAt: "2026-10-02T00:00:00Z", stateReason: "NOT_PLANNED" }] });
   assert.equal((ask("all", ["number"]) as { rows: unknown[] }).rows.length, 3);
-  assert.equal((ask("all", ["number"], 2) as { rows: unknown[] }).rows.length, 2, "the limit is the listing's: a full page is how the audit knows to ask for more");
-  assert.deepEqual(ask("open", ["number"], 10, "Out of release"), { rows: [{ number: 3 }] });
+  assert.equal((ask("all", ["number"], { limit: 2 }) as { rows: unknown[] }).rows.length, 2, "the limit is the listing's: a full page is how the audit knows to ask for more");
+  assert.deepEqual(ask("open", ["number"], { limit: 10, milestone: "Out of release" }), { rows: [{ number: 3 }] });
   assert.deepEqual(ask("open", ["number", "blockedBy"]), { rows: [{ number: 1, blockedBy: { totalCount: 1, nodes: [{ number: 2, state: "CLOSED" }] } }, { number: 3, blockedBy: { totalCount: 0, nodes: [] } }] });
 });
 

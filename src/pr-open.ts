@@ -296,7 +296,7 @@ function acceptanceStep(deps: AcceptanceStepDeps): number | null {
   const { body, rowLabels } = deps;
   const result = checkBody(body, { run: deps.runAcceptance, diff: localDiffReading(deps.rest, deps.git), readFile: deps.readFile,
     rowLabels: rowLabels && ((row) => rowLabels(row.number, row.repo ?? REPO)),
-    reports: deps.ticket === undefined ? undefined : ticketBodyReports(deps.ticket.key, deps.ticket.prReview, deps.ticket.keywords, { acceptance: HOME_CHECKOUT !== TICKET_ONLY_CHECKOUT }) });
+    reports: deps.ticket === undefined ? undefined : ticketBodyReports(deps.ticket.key, { prReview: deps.ticket.prReview, keywords: deps.ticket.keywords, acceptance: HOME_CHECKOUT !== TICKET_ONLY_CHECKOUT }) });
   for (const line of result.lines) deps.out(`${line}\n`);
   if (!result.ok) {
     deps.err(`pr-open: REFUSED -- this body would fail CI's own acceptance job; fix it before gh pr ${deps.mode} runs (nothing was sent to GitHub).\n`);
@@ -356,7 +356,7 @@ function beforeBodyCheck({ mode, rest, body, ticket, git, rootFiles, rowBody, co
 
 function ticketBodyCheck(deps: { mode: string; rest: string[]; body: string; ticket: TicketContext; git?: (args: string[]) => string; rootFiles?: Set<string>; out: (line: string) => void; err: (line: string) => void; }): number | null {
   const { mode, rest, body, ticket, git, rootFiles, out, err } = deps;
-  const checked = ticketChecks(mode, rest, body, ticket, { git: git ?? defaultGit, base: diffBaseOf(rest, git ?? defaultGit),
+  const checked = ticketChecks(mode, rest, { body, ticket, git: git ?? defaultGit, base: diffBaseOf(rest, git ?? defaultGit),
     diff: localDiffReading(rest, git), rootFiles });
   for (const note of checked.notes) out(`${note}\n`);
   if (checked.refusal !== null) {

@@ -135,8 +135,8 @@ test("A11-507 acceptance: ticket with text: true goes MCP to HTTP to the board's
   const deps = { source: tracker, now: () => NOW, codeHost: createFakeCodeHost(), repositories: async () => [] };
   const answer = await whileServed({
     "GET /api/queue/A11-462": () => [404, { error: "no run A11-462 on the queue" }],
-    "GET /api/tracker/A11-462/text": async () => (await mcpRoutes(deps, "GET", "/api/tracker/A11-462/text", {})) ?? [404, { error: "no route" }],
-  }, (port) => boardTools(boardClientOf(port, KEY), () => NOW).find(({ name }) => name === "ticket")!.call({ key: "A11-462", text: true }));
+    "GET /api/tracker/A11-462/text": async () => (await mcpRoutes(deps, { method: "GET", path: "/api/tracker/A11-462/text", body: {} })) ?? [404, { error: "no route" }],
+  }, (port) => boardTools(boardClientOf(port, KEY), { now: () => NOW }).find(({ name }) => name === "ticket")!.call({ key: "A11-462", text: true }));
   assert.equal(answer.isError, undefined, answer.text);
   assert.ok(answer.text.includes(`Decisions:\n${CHAIRMAN}\n`), answer.text);
   assert.match(answer.text, /Comments \(last 1 of 1\):\n- the chairman, 1 h 0 min ago: Still wanted\.$/);

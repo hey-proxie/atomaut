@@ -34,7 +34,7 @@ test("A11-286: a conflicting pull request of a ticket queued for its next step s
   assert.equal(asked(), 1, "a second sweep at the same head asks nothing");
   assert.equal(fixture.store.get(), before, "and starts no second round");
 
-  const pushed = finish(markRunning(markStarting(before, KEY, NOW + 1), KEY, "w2", "w2:p1"), KEY, { outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, now: NOW + 2 });
+  const pushed = finish(markRunning(markStarting(before, KEY, { now: NOW + 1 }), KEY, { workspace: "w2", pane: "w2:p1" }), KEY, { outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, now: NOW + 2 });
   fixture.store.set(pushed);
   host.pullAt(URL)!.feedback = {};
   await sweep();
@@ -49,7 +49,7 @@ test("A11-286: a round that ends asking a person keeps the next step waiting", a
   await sweep();
   const stash = entry().afterRound;
   assert.ok(stash !== undefined);
-  const asking = finish(markRunning(markStarting(fixture.store.get(), KEY, NOW + 1), KEY, "w2", "w2:p1"), KEY, { outcome: { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, now: NOW + 2 });
+  const asking = finish(markRunning(markStarting(fixture.store.get(), KEY, { now: NOW + 1 }), KEY, { workspace: "w2", pane: "w2:p1" }), KEY, { outcome: { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, now: NOW + 2 });
   fixture.store.set(asking);
   host.pullAt(URL)!.feedback = {};
   await sweep();
@@ -95,7 +95,7 @@ test("A11-286: a pull request that is behind or conflicts again at a new head is
 });
 
 test("A11-286: a running run's kept pull request waits and is never pushed to, and is answered once the run has ended", async () => {
-  const running = (): Queue => markRunning(markStarting(nextStepQueue(), KEY, NOW - 3), KEY, "w1", "w1:p1");
+  const running = (): Queue => markRunning(markStarting(nextStepQueue(), KEY, { now: NOW - 3 }), KEY, { workspace: "w1", pane: "w1:p1" });
   const { fixture, sweep, events, asked } = world({ queue: running() });
   await sweep();
   await sweep();
@@ -255,7 +255,7 @@ test("A11-286: a ticket the tracker settled while its round ran does not get its
   const { host, fixture, sweep, entry } = world();
   host.branchUpdates.answers.set(URL, { kind: "conflict" });
   await sweep();
-  const pushed = finish(markRunning(markStarting(fixture.store.get(), KEY, NOW + 1), KEY, "w2", "w2:p1"), KEY, { outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, now: NOW + 2 });
+  const pushed = finish(markRunning(markStarting(fixture.store.get(), KEY, { now: NOW + 1 }), KEY, { workspace: "w2", pane: "w2:p1" }), KEY, { outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, now: NOW + 2 });
   fixture.store.set(replace(pushed, KEY, (e) => ({ ...e, trackerState: "completed" })));
   host.pullAt(URL)!.feedback = {};
   await sweep();

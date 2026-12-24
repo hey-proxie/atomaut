@@ -17,7 +17,7 @@ const tailOf = (fixture: PaneFixture): PaneTail => ({ key: "A11-467", phase: "ru
  * @param query the request's query string
  * @param pane the pool's pane read, when it has one
  */
-const ask = (query: string, pane?: PaneRouteDeps["pane"]) => paneRoute({ now: () => NOW, pane }, "GET", "/api/pane", {}, new URLSearchParams(query));
+const ask = (query: string, pane?: PaneRouteDeps["pane"]) => paneRoute({ now: () => NOW, pane }, { method: "GET", path: "/api/pane", query: new URLSearchParams(query) });
 
 testEach("a bad key or line count is a 400 that says what is allowed, and asks the pool nothing", [
   { name: "no key", query: "", error: /^key must be a ticket's key/ },
@@ -84,12 +84,12 @@ test("a run with no pane answers no text with the pool's why, nothing redacted a
 
 test("the route answers only GET /api/pane: a POST, or another path, gets no answer", async () => {
   const pane = async () => tailOf("idle");
-  assert.equal(await paneRoute({ now: () => NOW, pane }, "POST", "/api/pane", {}, new URLSearchParams("key=A11-467")), undefined);
-  assert.equal(await paneRoute({ now: () => NOW, pane }, "GET", "/api/panes", {}, new URLSearchParams("key=A11-467")), undefined);
+  assert.equal(await paneRoute({ now: () => NOW, pane }, { method: "POST", path: "/api/pane", query: new URLSearchParams("key=A11-467") }), undefined);
+  assert.equal(await paneRoute({ now: () => NOW, pane }, { method: "GET", path: "/api/panes", query: new URLSearchParams("key=A11-467") }), undefined);
 });
 
 test("the MCP routes serve it, through the pool's pane read they are given", async () => {
-  const answer = await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], pane: async () => tailOf("trust") }, "GET", "/api/pane", {}, new URLSearchParams("key=A11-467"));
+  const answer = await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], pane: async () => tailOf("trust") }, { method: "GET", path: "/api/pane", body: {}, query: new URLSearchParams("key=A11-467") });
   assert.equal(answer?.[0], 200);
   assert.equal((answer?.[1] as PaneRead).prompt?.kind, "trust");
 });

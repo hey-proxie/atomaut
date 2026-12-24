@@ -13,24 +13,22 @@ const TABLE_ROW = /^\s*\|\s*\**(\d{1,2})\**(?:[.)]\s|\s*\|)/;
  * @param markdown the plan's text, as read from its file
  */
 export function planStepCount(markdown: string): number {
-  let highest = 0;
-  let stepsLevel: number | null = null;
-  let fenced = false;
-  for (const line of markdown.split("\n")) {
-    if (FENCE.test(line)) { fenced = !fenced; continue; }
-    if (fenced) continue;
-    const heading = HEADING.exec(line);
-    if (heading !== null) {
-      const noted = noteHeading(heading, stepsLevel, highest);
-      highest = noted.highest;
-      stepsLevel = noted.stepsLevel;
-      continue;
-    }
-    if (stepsLevel === null) continue;
-    const item = LIST_ITEM.exec(line) ?? TABLE_ROW.exec(line);
-    if (item !== null) highest = Math.max(highest, Number(item[1]));
-  }
-  return highest;
+  let scan: PlanScan = { highest: 0, stepsLevel: null, fenced: false };
+  for (const line of markdown.split("\n")) scan = scanPlanLine(line, scan);
+  return scan.highest;
+}
+
+type PlanScan = { highest: number; stepsLevel: number | null; fenced: boolean };
+
+function scanPlanLine(line: string, scan: PlanScan): PlanScan {
+  if (FENCE.test(line)) return { ...scan, fenced: !scan.fenced };
+  if (scan.fenced) return scan;
+  const heading = HEADING.exec(line);
+  if (heading !== null) return { ...scan, ...noteHeading(heading, scan.stepsLevel, scan.highest) };
+  if (scan.stepsLevel === null) return scan;
+  const item = LIST_ITEM.exec(line) ?? TABLE_ROW.exec(line);
+  if (item === null) return scan;
+  return { ...scan, highest: Math.max(scan.highest, Number(item[1])) };
 }
 
 function noteHeading(heading: RegExpExecArray, stepsLevel: number | null, highest: number): { highest: number; stepsLevel: number | null } {

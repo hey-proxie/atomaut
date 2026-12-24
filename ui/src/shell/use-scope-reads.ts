@@ -33,6 +33,16 @@ type PageReader = (after: string | null) => Promise<Answer<TicketsPageView>>;
 /** When the reads that follow the first list may be made: `listed` once it has arrived, `onDemand` is the config's `scopes`, and `projects` its `projects`. */
 export type ReadsWhen = Readonly<{ listed: boolean; onDemand: boolean; projects?: boolean }>;
 
+type FoundState = ReturnType<typeof useFoundState>;
+
+type ProgressState = ReturnType<typeof useProgressState>;
+
+type ReadRefs = ReturnType<typeof useReadRefs>;
+
+type ReadParents = ReturnType<typeof useReadParents>;
+
+type ReadCtx = Readonly<{ found: FoundState; progress: ProgressState; refs: ReadRefs; markRead: (want: string) => void; readParents: ReadParents }>;
+
 /**
  * The reads that follow the first list. The parents, the people and the projects are read after it (the instance works the parents out from the tickets it last listed) and after the first paint, so
  * the list never waits on them. A read for a connection ends with the connection, which remounts the caller, so a page of one instance never lands on another's view.
@@ -43,80 +53,136 @@ export type ReadsWhen = Readonly<{ listed: boolean; onDemand: boolean; projects?
  * @param options.projects whether the config reads a project at a time
  */
 export function useScopeReads(client: Client, { listed, onDemand, projects = false }: ReadsWhen): ScopeReads {
+  const found = useFoundState();
+  const progress = useProgressState();
+  const refs = useReadRefs();
+  useMountedTracking(refs);
+  const readParents = useReadParents(client, found, refs);
+  useFollowupReads({ client, listed, onDemand, projects, found, refs, readParents });
+  const readOnce = useReadOnce({ found, progress, refs, readParents });
+  const { readScope, readProject } = useOnDemandReads({ client, onDemand, projects, readOnce, refs });
+  return { extra: found.extra, parents: found.parents, held: found.held, projectNames: found.projectNames, reading: progress.reading, read: progress.read, refusal: progress.refusal, readScope, readProject };
+}
+
+function useFoundState() {
   const [extra, setExtra] = useState<readonly TicketView[]>([]);
   const [parents, setParents] = useState<readonly Ticket[]>([]);
   const [held, setHeld] = useState<People | null>(null);
   const [projectNames, setProjectNames] = useState<readonly string[] | null>(null);
+  return { extra, setExtra, parents, setParents, held, setHeld, projectNames, setProjectNames };
+}
+
+function useProgressState() {
   const [reading, setReading] = useState<string | null>(null);
   const [read, setRead] = useState<ReadonlySet<string>>(new Set());
   const [refusal, setRefusal] = useState<ScopeReads["refusal"]>(null);
+  return { reading, setReading, read, setRead, refusal, setRefusal };
+}
+
+function useReadRefs() {
   const mounted = useRef(true);
   const busy = useRef<string | null>(null);
   const done = useRef<ReadonlySet<string>>(new Set());
+  return { mounted, busy, done };
+}
 
+function useMountedTracking(refs: ReadRefs): void {
+  const { mounted } = refs;
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
+}
 
-  const readParents = useCallback(async () => {
+function useReadParents(client: Client, found: FoundState, refs: ReadRefs) {
+  const { mounted } = refs;
+  const { setParents } = found;
+  return useCallback(async () => {
     const answer = await client.parents();
     if (mounted.current && answer.ok) setParents(answer.data);
   }, [client]);
+}
 
+function useFollowupReads({ client, listed, onDemand, projects, found, refs, readParents }: Readonly<{ client: Client; listed: boolean; onDemand: boolean; projects: boolean; found: FoundState; refs: ReadRefs; readParents: ReadParents }>): void {
   useEffect(() => {
     if (!listed) return;
     void readParents();
-    if (projects) {
-      void client.projects().then((answer) => {
-        if (mounted.current && answer.ok) setProjectNames(answer.data.map(({ name }) => name));
-      });
-    }
+    if (projects) readProjectNames(client, found.setProjectNames, refs.mounted);
     if (!onDemand) return;
-    void client.people().then((answer) => {
-      if (mounted.current && answer.ok) setHeld(answer.data);
-    });
+    readPeople(client, found.setHeld, refs.mounted);
   }, [client, listed, onDemand, projects, readParents]);
+}
 
-  const markRead = useCallback((want: string) => {
+function readProjectNames(client: Client, setProjectNames: FoundState["setProjectNames"], mounted: ReadRefs["mounted"]): void {
+  void client.projects().then((answer) => {
+    if (mounted.current && answer.ok) setProjectNames(answer.data.map(({ name }) => name));
+  });
+}
+
+function readPeople(client: Client, setHeld: FoundState["setHeld"], mounted: ReadRefs["mounted"]): void {
+  void client.people().then((answer) => {
+    if (mounted.current && answer.ok) setHeld(answer.data);
+  });
+}
+
+function useReadOnce({ found, progress, refs, readParents }: Readonly<{ found: FoundState; progress: ProgressState; refs: ReadRefs; readParents: ReadParents }>): (want: string, readPage: PageReader) => void {
+  const markRead = useMarkRead(progress, refs);
+  return useCallback((want: string, readPage: PageReader) => startRead({ found, progress, refs, markRead, readParents }, want, readPage), [markRead, readParents]);
+}
+
+function useMarkRead(progress: ProgressState, refs: ReadRefs): (want: string) => void {
+  const { done } = refs;
+  const { setRead } = progress;
+  return useCallback((want: string) => {
     done.current = new Set([...done.current, want]);
     setRead(done.current);
-  }, []);
+  }, [done, setRead]);
+}
 
-  const readOnce = useCallback((want: string, readPage: PageReader) => {
-    if (busy.current === want) return;
-    busy.current = want;
-    setReading(want);
-    setRefusal(null);
-    void (async () => {
-      const failure = await readPages(readPage, (tickets) => {
-        if (mounted.current) setExtra((before) => [...before, ...tickets]);
-        return mounted.current;
-      });
-      if (!mounted.current) return;
-      if (failure === null) {
-        markRead(want);
-        await readParents();
-      } else {
-        setRefusal({ scope: want, sentence: failure });
-      }
-      busy.current = null;
-      if (mounted.current) setReading(null);
-    })();
-  }, [markRead, readParents]);
+function startRead(ctx: ReadCtx, want: string, readPage: PageReader): void {
+  const { busy } = ctx.refs;
+  if (busy.current === want) return;
+  busy.current = want;
+  ctx.progress.setReading(want);
+  ctx.progress.setRefusal(null);
+  void finishRead(ctx, want, readPage);
+}
 
+async function finishRead(ctx: ReadCtx, want: string, readPage: PageReader): Promise<void> {
+  const { busy, mounted } = ctx.refs;
+  const failure = await readPages(readPage, (tickets) => keepPageTickets(ctx.found, mounted, tickets));
+  if (!mounted.current) return;
+  if (failure === null) {
+    await markReadAndParents(ctx, want);
+  } else {
+    ctx.progress.setRefusal({ scope: want, sentence: failure });
+  }
+  busy.current = null;
+  if (mounted.current) ctx.progress.setReading(null);
+}
+
+async function markReadAndParents({ markRead, readParents }: ReadCtx, want: string): Promise<void> {
+  markRead(want);
+  await readParents();
+}
+
+function keepPageTickets(found: FoundState, mounted: ReadRefs["mounted"], tickets: readonly TicketView[]): boolean {
+  if (mounted.current) found.setExtra((before) => [...before, ...tickets]);
+  return mounted.current;
+}
+
+function useOnDemandReads({ client, onDemand, projects, readOnce, refs }: Readonly<{ client: Client; onDemand: boolean; projects: boolean; readOnce: (want: string, readPage: PageReader) => void; refs: ReadRefs }>) {
+  const { done } = refs;
   const readScope = useCallback((scope: string) => {
     const want = onDemand ? scopeToRead(scope, done.current) : null;
     if (want !== null) readOnce(want, (after) => client.ticketsPage(want, after));
   }, [client, onDemand, readOnce]);
-
   const readProject = useCallback((name: string) => {
     if (projects && !done.current.has(projectRead(name))) readOnce(projectRead(name), (after) => client.projectPage(name, after));
   }, [client, projects, readOnce]);
-
-  return { extra, parents, held, projectNames, reading, read, refusal, readScope, readProject };
+  return { readScope, readProject };
 }
 
 /**

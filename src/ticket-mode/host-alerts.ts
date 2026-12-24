@@ -93,16 +93,18 @@ export async function tmpWritersIn(root: string, since: number): Promise<readonl
   const names = (await readdir(root)).slice(0, TMP_WRITERS_EXAMINED);
   const recent: string[] = [];
   for (let at = 0; at < names.length; at += TMP_WRITERS_BATCH) {
-    const batch = await Promise.all(names.slice(at, at + TMP_WRITERS_BATCH).map(async (name) => {
-      try {
-        return (await lstat(join(root, name))).mtimeMs >= since ? name : null;
-      } catch {
-        return null;
-      }
-    }));
+    const batch = await Promise.all(names.slice(at, at + TMP_WRITERS_BATCH).map((name) => recentEntry(root, name, since)));
     recent.push(...batch.filter((name): name is string => name !== null));
   }
   return topPrefixes(recent);
+}
+
+async function recentEntry(root: string, name: string, since: number): Promise<string | null> {
+  try {
+    return (await lstat(join(root, name))).mtimeMs >= since ? name : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The {@link TMP_WRITERS_NAMED} prefixes most of `names` carry, most first and by name among equals. PURE. */
@@ -133,12 +135,17 @@ export function prefixOf(name: string): string {
  * @param reads the reads of the host's files, the machine's by default
  */
 export function hangDifference(reads: HostReads = realHostReads): string | undefined {
+  if (hangConfAbsent(reads)) return undefined;
+  return hangConfFindings(reads).find(({ problem }) => problem === "HANG SETTINGS DIFFER")?.detail;
+}
+
+function hangConfAbsent(reads: HostReads): boolean {
   try {
     reads.readFile(HANG_CONF_PATH);
+    return false;
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException | null)?.code === "ENOENT") return undefined;
+    return (cause as NodeJS.ErrnoException | null)?.code === "ENOENT";
   }
-  return hangConfFindings(reads).find(({ problem }) => problem === "HANG SETTINGS DIFFER")?.detail;
 }
 
 /** `journalctl` (found on `env`'s PATH, so a test puts a stand-in first) over this boot's kernel log for a soft lockup. `journalctl` exits 1 with nothing printed when no line matches: that is "none", while any other failure is an error. */
@@ -255,9 +262,9 @@ async function readHost(ctx: PoolContext, reads: HostAlertReads): Promise<void> 
   const { reading } = state;
   const ms = readLimit(ctx);
   await readTmp(ctx, reads, startedAt);
-  reading.softLockupAt = await attempt(state, "the host's kernel log", async () => (await reads.softLockupAt()) ?? null, reading.softLockupAt, ms);
-  reading.hangSettings = await attempt(state, "the host's hang settings", () => reads.hangSettings() ?? null, reading.hangSettings, ms);
-  if (reads.projectCheckouts !== undefined) reading.projectCheckouts = await attempt(state, "the project checkouts", reads.projectCheckouts, reading.projectCheckouts, ms);
+  reading.softLockupAt = await attempt({ state, name: "the host's kernel log", read: async () => (await reads.softLockupAt()) ?? null, previous: reading.softLockupAt, ms });
+  reading.hangSettings = await attempt({ state, name: "the host's hang settings", read: () => reads.hangSettings() ?? null, previous: reading.hangSettings, ms });
+  if (reads.projectCheckouts !== undefined) reading.projectCheckouts = await attempt({ state, name: "the project checkouts", read: reads.projectCheckouts, previous: reading.projectCheckouts, ms });
   settle(ctx);
 }
 
@@ -275,7 +282,7 @@ async function readTmp(ctx: PoolContext, reads: HostAlertReads, startedAt: numbe
   state.tmpHistory.keep(ctx.settings.stateDir, startedAt, "value" in listing ? { count: listing.value } : listing);
   reading.tmpEntries = heldOr(state, listing, reading.tmpEntries);
   const over = reading.tmpEntries !== null && reading.tmpEntries > TMP_ENTRY_LIMIT;
-  reading.tmpWriters = over && reads.tmpWriters !== undefined ? await attempt(state, "the host's /tmp entries of the last hour", () => reads.tmpWriters!(ctx.now() - TMP_WRITERS_WINDOW_MS), reading.tmpWriters, ms) : null;
+  reading.tmpWriters = over && reads.tmpWriters !== undefined ? await attempt({ state, name: "the host's /tmp entries of the last hour", read: () => reads.tmpWriters!(ctx.now() - TMP_WRITERS_WINDOW_MS), previous: reading.tmpWriters, ms }) : null;
 }
 
 /** What one read, called `name`, answered: its value, or the first line of why it has none. */
@@ -307,13 +314,14 @@ function heldOr<T>(state: HostAlertState, answer: Answer<T>, previous: T): T {
 
 /**
  * Ask one read, and keep `previous` when it fails.
- * @param state the board's host alert state
- * @param name what the read is called, for the log
- * @param read the read to ask
- * @param previous the value kept when the read fails
- * @param ms how long the read is waited for
+ * @param attempt the read to ask
+ * @param attempt.state the board's host alert state
+ * @param attempt.name what the read is called, for the log
+ * @param attempt.read the read to ask
+ * @param attempt.previous the value kept when the read fails
+ * @param attempt.ms how long the read is waited for
  */
-async function attempt<T>(state: HostAlertState, name: string, read: () => Promise<T> | T, previous: T, ms: number): Promise<T> {
+async function attempt<T>({ state, name, read, previous, ms }: { state: HostAlertState; name: string; read: () => Promise<T> | T; previous: T; ms: number }): Promise<T> {
   return heldOr(state, await ask(read, ms, name), previous);
 }
 

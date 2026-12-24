@@ -110,7 +110,7 @@ test("the source adapters: a red main, an unowned pull request, a hand fix", () 
   assert.deepEqual(mainRedEvents(undefined).events, [], "an unreadable main records nothing");
   const sourceOf = (pr: any) => ({ source: pr.labelled ? "label" : "ceo" });
   const prs = [{ number: 1, labelled: true }, { number: 2 }, { number: 3, repo: "a11ign/agent-org" }];
-  assert.deepEqual(unresolvedOwnerEvents(prs, sourceOf, "a11ign/a11ign"), [
+  assert.deepEqual(unresolvedOwnerEvents(prs, sourceOf, { homeRepo: "a11ign/a11ign" }), [
     { classKey: "owner-unresolved", ref: "a11ign/a11ign#2" }, { classKey: "owner-unresolved", ref: "a11ign/agent-org#3" }]);
   const reading: any = { status: "read", current: { entries: [{ key: "pr-7", at: "2026-10-08T00:00:00Z" }] } };
   assert.deepEqual(handRerouteEvents(reading), [{ classKey: "hand-reroute", ref: "pr-7", at: Date.parse("2026-10-08T00:00:00Z") }]);
@@ -331,6 +331,17 @@ test("a standing red is kept in its own file, so the ledger's format is as it wa
   });
 });
 
+function writeStderrInto(reported: string[], run: () => void): void {
+  const stderr = redirectStderr(reported);
+  try { run(); } finally { process.stderr.write = stderr; }
+}
+
+function redirectStderr(reported: string[]): typeof process.stderr.write {
+  const stderr = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((line: string) => { reported.push(String(line)); return true; }) as typeof process.stderr.write;
+  return stderr;
+}
+
 test("the standing red is saved only when the ledger took the line, so a refused append is retried", () => {
   inScratch((dir) => {
     const stateDir = join(dir, "state");
@@ -340,13 +351,7 @@ test("the standing red is saved only when the ledger took the line, so a refused
     mkdirSync(logPath);
     writeFileSync(join(stateDir, `${FAILURE_LEDGER_FILE}-hand-read`), String(NOW));
     const reported: string[] = [];
-    const stderr = process.stderr.write.bind(process.stderr);
-    process.stderr.write = ((line: string) => { reported.push(String(line)); return true; }) as typeof process.stderr.write;
-    try {
-      recordTickFailures({ trunkRed: null, keyedTrunkReds: [keyedRed(LAB_REPO, EARLIER_PUSH_RUN, [LEG])], prs: [], stateDir, now: NOW, ownerOf: () => ({ source: "label" }), homeRepo: "a11ign/a11ign", say: () => {} });
-    } finally {
-      process.stderr.write = stderr;
-    }
+    writeStderrInto(reported, () => recordTickFailures({ trunkRed: null, keyedTrunkReds: [keyedRed(LAB_REPO, EARLIER_PUSH_RUN, [LEG])], prs: [], stateDir, now: NOW, ownerOf: () => ({ source: "label" }), homeRepo: "a11ign/a11ign", say: () => {} }));
     assert.equal(existsSync(episodes), false, "nothing was recorded, so nothing is standing");
     assert.match(reported.join(""), /NOT RECORDED main-red/);
     rmSync(logPath, { recursive: true });

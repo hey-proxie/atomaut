@@ -71,13 +71,22 @@ export function cloneKeys(clones: Readonly<Record<string, unknown>>, declared: r
 export function derivedName(real: string, rule: NameRule): string {
   const lowered = real.toLowerCase();
   if (isName(lowered, rule)) return lowered;
+  const name = cleanedName(lowered, rule);
+  if (rule.maxLength === undefined || name.length <= rule.maxLength) return name;
+  return shortenedName(name, real, rule.maxLength);
+}
+
+function cleanedName(lowered: string, rule: NameRule): string {
   let name = lowered.replace(new RegExp(`[^${rule.chars}]`, "g"), "-");
   if (rule.tidy === true) name = name.replace(/-{2,}/g, "-").replace(/^-|-$/g, "") || "repo";
   if (rule.startsWithLetter === true && !/^[a-z]/.test(name)) name = `x-${name}`;
   if (!rule.trailingNumber && TRAILING_NUMBER.test(name)) name = `${name}-repo`;
-  if (rule.maxLength === undefined || name.length <= rule.maxLength) return name;
+  return name;
+}
+
+function shortenedName(name: string, real: string, maxLength: number): string {
   const number = TRAILING_NUMBER.exec(name)?.[0] ?? "";
   const tail = number.length > TAIL_MAX ? "" : number;
-  const head = name.slice(0, rule.maxLength - tail.length - 1 - HASH_LENGTH).replace(/[-_]+$/, "");
+  const head = name.slice(0, maxLength - tail.length - 1 - HASH_LENGTH).replace(/[-_]+$/, "");
   return `${head}${tail}-${sha256(real).slice(0, HASH_LENGTH)}`;
 }

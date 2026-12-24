@@ -100,7 +100,7 @@ test("(2) one OPEN edge among the three keeps the row parked and writes nothing;
   const rows = [tickRow(11, ["parked"], { blockedBy: { nodes: [edge(900, "CLOSED"), edge(901, "OPEN"), edge(902, "CLOSED")] } })];
   assert.deepEqual(unparkSatisfied({ rows, facts: NO_FACTS, now: NOW }, open.io), { unparked: [], unread: [], errors: [] });
   assert.deepEqual(open.calls, [], "no read, no write, no comment for a row that is still waiting");
-  assert.match(JSON.stringify(readSatisfaction(rows[0], NO_FACTS, NOW)), /still waiting on blockedBy/);
+  assert.match(JSON.stringify(readSatisfaction(rows[0], NO_FACTS, { now: NOW })), /still waiting on blockedBy/);
 
   const twin = world({ 11: ["parked"] });
   const closed = [tickRow(11, ["parked"], { blockedBy: { nodes: closedAll } })];
@@ -112,7 +112,7 @@ test("(3) a future Not-before keeps the row parked, even with every edge closed;
   const future = [tickRow(12, ["parked"], { body: `${COMPLETE}\nNot-before: ${FUTURE}\n`, blockedBy: { nodes: closedAll } })];
   assert.deepEqual(unparkSatisfied({ rows: future, facts: NO_FACTS, now: NOW }, tracker.io).unparked, []);
   assert.deepEqual(tracker.calls, [], "the date has not come, so nothing is read or written");
-  assert.match(JSON.stringify(readSatisfaction(future[0], NO_FACTS, NOW)), /still waiting on Not-before/);
+  assert.match(JSON.stringify(readSatisfaction(future[0], NO_FACTS, { now: NOW })), /still waiting on Not-before/);
 
   const passed = [tickRow(12, ["parked"], { body: `${COMPLETE}\nNot-before: ${PASSED}\n`, blockedBy: { nodes: closedAll } })];
   assert.equal(unparkSatisfied({ rows: passed, facts: NO_FACTS, now: NOW }, tracker.io).unparked.length, 1);
@@ -123,13 +123,13 @@ test("(4) a row carrying needs:chairman stays parked even with every edge closed
   const rows = [tickRow(13, ["parked", "needs:chairman"], { blockedBy: { nodes: closedAll } })];
   const result = unparkSatisfied({ rows, facts: NO_FACTS, now: NOW }, tracker.io);
   assert.deepEqual([result.unparked, result.errors, tracker.calls], [[], [], []]);
-  assert.match(JSON.stringify(readSatisfaction(rows[0], NO_FACTS, NOW)), /needs:chairman/);
+  assert.match(JSON.stringify(readSatisfaction(rows[0], NO_FACTS, { now: NOW })), /needs:chairman/);
 });
 
 test("(5) a Waiting-for on another repository is answered by THAT repository's fact, never the home one: an unread one keeps the row parked", () => {
   const row = tickRow(14, ["parked"], { body: `${COMPLETE}\nWaiting-for: closed #902\n`, repoKey: OTHER, repo: OTHER, blockedBy: { nodes: closedAll } });
   const homeFacts: WaitFacts = { items: { "#902": { state: "closed", labels: [], resolvedAt: CLOSED_AT, changedAt: CLOSED_AT } } };
-  const verdict = readSatisfaction(row, homeFacts, NOW, () => CLOSED_AT);
+  const verdict = readSatisfaction(row, homeFacts, { now: NOW, closedAt: () => CLOSED_AT });
   assert.equal(verdict.verdict, "unread", "the home #902 is not agent-org#902, so the condition is unknown");
 });
 
@@ -187,7 +187,7 @@ test("(9) the reviewer's path: a non-home row's `Waiting-for: merged #1116` is r
   };
 
   const homeOnly = waitTickFacts({ prsRead: [], openRowsRead: [], now: NOW, run, readers: NO_RELEASES });
-  assert.equal(readSatisfaction(waiting, homeOnly!.facts, NOW)!.verdict, "unread", "the row's own #1116 is not in the facts, so its satisfied wait cannot un-park it");
+  assert.equal(readSatisfaction(waiting, homeOnly!.facts, { now: NOW })!.verdict, "unread", "the row's own #1116 is not in the facts, so its satisfied wait cannot un-park it");
 
   assert.deepEqual(withTrackerRows([], otherScopes, canaryFlagOff()), [], "flag off: the other tracker's rows are not added to the wait read");
 
@@ -199,7 +199,7 @@ test("(9) the reviewer's path: a non-home row's `Waiting-for: merged #1116` is r
   const log: string[] = [];
   unparkOtherTrackers({ state: canaryFlagOn(), scopes: [{ repo: OTHER, rows: [waiting] }], facts: facts!.facts, now: NOW, run: gh.run, log: (line) => log.push(line) });
   assert.ok(!gh.labels(904).includes(PARKED), "the satisfied wait lets the row be un-parked in its own repository");
-  assert.equal(readSatisfaction(waiting, facts!.facts, NOW)!.verdict, "satisfied", "the same row is satisfied once the reference is read against its own repository");
+  assert.equal(readSatisfaction(waiting, facts!.facts, { now: NOW })!.verdict, "satisfied", "the same row is satisfied once the reference is read against its own repository");
 });
 
 const CLOSED_902 = JSON.stringify({ state: "closed", closed_at: "2026-10-08T05:00:00Z", updated_at: "2026-10-08T05:00:00Z", merged_at: null, labels: [] });
@@ -212,7 +212,7 @@ test("(10) #905's shape: a parked agent-org row whose one native edge has closed
     throw new Error(`the fake has no answer for: ${args.join(" ")}`);
   };
   const facts = waitTickFacts({ prsRead: [], openRowsRead: withTrackerRows([], otherScopes, canaryFlagOn()), now: NOW, run, readers: NO_RELEASES });
-  assert.equal(readSatisfaction(row, facts!.facts, NOW, () => CLOSED_AT)!.verdict, "satisfied", "the reference is read against agent-org, and `Waits-on-done-when` is not a standing wait");
+  assert.equal(readSatisfaction(row, facts!.facts, { now: NOW, closedAt: () => CLOSED_AT })!.verdict, "satisfied", "the reference is read against agent-org, and `Waits-on-done-when` is not a standing wait");
 
   const gh = ghFor(OTHER, { 905: ["parked", "lane:any"] });
   unparkOtherTrackers({ state: canaryFlagOn(), scopes: [{ repo: OTHER, rows: [row] }], facts: facts!.facts, now: NOW, run: gh.run, log: () => undefined });

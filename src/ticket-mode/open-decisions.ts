@@ -79,12 +79,14 @@ export function openDecisionOf(description: string): Readonly<{ section: string;
 function sectionLines(text: string, tracked: (name: string) => boolean): SectionLine[] {
   const lines: SectionLine[] = [];
   let open: OpenSection | null = null;
-  for (const raw of text.split("\n")) {
-    const read = lineOf(raw, open, tracked);
-    open = read.open;
-    if (read.line !== null) lines.push(read.line);
-  }
+  for (const raw of text.split("\n")) open = takeSectionLine(raw, { open, lines, tracked });
   return lines;
+}
+
+function takeSectionLine(raw: string, { open, lines, tracked }: { open: OpenSection | null; lines: SectionLine[]; tracked: (name: string) => boolean }): OpenSection | null {
+  const read = lineOf(raw, open, tracked);
+  if (read.line !== null) lines.push(read.line);
+  return read.open;
 }
 
 type OpenSection = Readonly<{ name: string; level: number }>;

@@ -62,7 +62,7 @@ async function amendedPlanRefusal(ctx: PoolContext, entry: Entry, attachAmended:
  * @param decided the planner's decision
  */
 export function recordCapDecision(ctx: PoolContext, key: string, decided: CapDecision): void {
-  update(ctx, (queue) => capDecided(queue, key, decided, ctx.now()));
+  update(ctx, (queue) => capDecided(queue, key, { decision: decided, now: ctx.now() }));
   log(decided.decision === "waiting" ? `${key}: the planner marked the run as waiting on ${decided.ticket}` : `${key}: the planner recorded a Decision and the board starts one more round with it`);
 }
 
@@ -84,22 +84,41 @@ export const WAIT_LIMIT_MS = 7 * 24 * 60 * 60_000;
  * @param ctx the pool's context
  */
 export async function resumeTicketWaits(ctx: PoolContext): Promise<void> {
-  const { source, store } = ctx;
-  const waits = ticketWaits(store.get());
+  const waits = ticketWaits(ctx.store.get());
   if (waits.length === 0) return;
   const keys = [...new Set(waits.map(({ on }) => on))];
-  const swept = await attemptAsync(async () => {
-    const pulls = source.pullStates === undefined ? new Map() : await source.pullStates(keys);
-    const states = source.stateTypes === undefined ? new Map() : await source.stateTypes(keys);
-    const known = source.stateTypes !== undefined;
-    for (const { key, on, since } of waits) {
-      const why = endedBecause({ state: states.get(on), pulls: pulls.get(on), known, waited: ctx.now() - since });
-      if (why === null) continue;
-      update(ctx, (queue) => ticketWaitEnded(queue, key, why, ctx.now()));
-      log(`${key}: ${on} ${why}, so the run's wait on it is over and a round is queued`);
-    }
-  });
+  const swept = await attemptAsync(() => readAndEndWaits(ctx, waits, keys));
   if (!swept.ok) log(`the tickets ${keys.join(", ")} could not be read for the runs waiting on them (${messageOf(swept.error).split("\n")[0]}); the next sweep asks again`);
+}
+
+/**
+ * Reads the tracker's state of each ticket the waits are on, then ends each wait whose ticket has ended, in the order of `waits`.
+ * @param ctx the pool's context
+ * @param waits the runs waiting on a ticket
+ * @param keys the tickets the runs wait on, each once
+ */
+async function readAndEndWaits(ctx: PoolContext, waits: ReturnType<typeof ticketWaits>, keys: string[]): Promise<void> {
+  const { source } = ctx;
+  const pulls = source.pullStates === undefined ? new Map() : await source.pullStates(keys);
+  const states = source.stateTypes === undefined ? new Map() : await source.stateTypes(keys);
+  const known = source.stateTypes !== undefined;
+  for (const wait of waits) endWaitIfEnded(ctx, wait, { pulls, states, known });
+}
+
+/**
+ * Ends the run's wait on its ticket when the tracker says that ticket has ended, and queues a round of its worker.
+ * @param ctx the pool's context
+ * @param wait the run waiting on a ticket
+ * @param wait.key the run's ticket
+ * @param wait.on the ticket the run waits on
+ * @param wait.since when the wait began, as `ctx.now` tells it
+ * @param read what the tracker says of the ticket and its pull requests
+ */
+function endWaitIfEnded(ctx: PoolContext, { key, on, since }: ReturnType<typeof ticketWaits>[number], read: Readonly<{ pulls: ReadonlyMap<string, Readonly<Record<string, string>>>; states: ReadonlyMap<string, string>; known: boolean }>): void {
+  const why = endedBecause({ state: read.states.get(on), pulls: read.pulls.get(on), known: read.known, waited: ctx.now() - since });
+  if (why === null) return;
+  update(ctx, (queue) => ticketWaitEnded(queue, key, { why, now: ctx.now() }));
+  log(`${key}: ${on} ${why}, so the run's wait on it is over and a round is queued`);
 }
 
 /**

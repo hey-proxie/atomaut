@@ -180,20 +180,31 @@ export function whyLoweringRefused(row: { labels: readonly string[]; body: strin
  * @param path the switch file to read, by default the one beside this file
  */
 export function readHaikuSwitch(path: string = HAIKU_TIER_SWITCH_PATH): { enabled: true } | { enabled: false; reason: string } {
-  let text: string;
+  const text = readSwitchText(path);
+  if (typeof text !== "string") return text;
+  return parseHaikuSwitch(text, path);
+}
+
+function readSwitchText(path: string): string | { enabled: false; reason: string } {
   try {
-    text = readFileSync(path, "utf8");
+    return readFileSync(path, "utf8");
   } catch (err) {
     return { enabled: false, reason: `${path} is missing or unreadable (${(err as Error).message.split("\n")[0]})` };
   }
+}
+
+function parseHaikuSwitch(text: string, path: string): { enabled: true } | { enabled: false; reason: string } {
   try {
-    const parsed = JSON.parse(text);
-    if (parsed?.enabled === true) return { enabled: true };
-    if (parsed?.enabled === false) return { enabled: false, reason: "the switch is off (enabled: false)" };
-    return { enabled: false, reason: `${path} has no boolean "enabled"` };
+    return switchReading(JSON.parse(text), path);
   } catch (err) {
     return { enabled: false, reason: `${path} is not valid JSON (${(err as Error).message.split("\n")[0]})` };
   }
+}
+
+function switchReading(parsed: { enabled?: unknown } | null, path: string): { enabled: true } | { enabled: false; reason: string } {
+  if (parsed?.enabled === true) return { enabled: true };
+  if (parsed?.enabled === false) return { enabled: false, reason: "the switch is off (enabled: false)" };
+  return { enabled: false, reason: `${path} has no boolean "enabled"` };
 }
 
 /**
@@ -297,24 +308,23 @@ export { PROFILES };
  */
 export function profileFor(cause: string, override: { model?: string; effort?: string; } = {}): { kind: "claude" | "codex" | "opencode"; model: string; effort: string; why: string; } | { refusal: string; } {
   const base = (PROFILES as Record<string, {kind: "claude"|"codex"|"opencode", model: string, effort: string, why: string}>)[cause];
-  if (!base) {
-    return { refusal: `no profile for cause "${cause}" -- add one to PROFILES with the reason. `
-      + `Known causes: ${Object.keys(PROFILES).join(", ")}` };
-  }
+  if (!base) return { refusal: `no profile for cause "${cause}" -- add one to PROFILES with the reason. `
+    + `Known causes: ${Object.keys(PROFILES).join(", ")}` };
   const model = override.model ?? base.model;
   const effort = override.effort ?? base.effort;
-  const kind = base.kind;
-  if (kind === "claude" && !MODELS.includes(model) && !model.includes("-")) {
-    return { refusal: `model "${model}" is not a known claude alias (${MODELS.join(", ")}) or a full id` };
-  }
-  const badModel = modelRefusal(kind, model);
-  if (badModel !== null) return { refusal: badModel };
-  const allowed = EFFORTS[kind];
-  if (!allowed.includes(effort)) {
-    return { refusal: `effort "${effort}" is not one of ${allowed.join(", ")} for a ${kind} worker` };
-  }
-  return { kind, model, effort,
+  const refusal = refusalOfProfile(base.kind, model, effort);
+  if (refusal !== null) return { refusal };
+  return { kind: base.kind, model, effort,
     why: override.model || override.effort ? `${base.why} [OVERRIDDEN]` : base.why };
+}
+
+function refusalOfProfile(kind: "claude" | "codex" | "opencode", model: string, effort: string): string | null {
+  if (kind === "claude" && !MODELS.includes(model) && !model.includes("-")) return `model "${model}" is not a known claude alias (${MODELS.join(", ")}) or a full id`;
+  const badModel = modelRefusal(kind, model);
+  if (badModel !== null) return badModel;
+  const allowed = EFFORTS[kind];
+  if (!allowed.includes(effort)) return `effort "${effort}" is not one of ${allowed.join(", ")} for a ${kind} worker`;
+  return null;
 }
 
 export type HeadlessCaps = { maxTurns: number, maxBudgetUsd: number };
@@ -326,24 +336,33 @@ export type HeadlessCaps = { maxTurns: number, maxBudgetUsd: number };
 export type AgentLaunch = { headless?: HeadlessCaps; claimedWorktree?: string };
 
 function main() {
-  refuseUnknownFlags(["--cause", "--model", "--effort"], {
-    entry: import.meta.url, command: "node packages/agent-org/src/worker-profile.ts",
-  });
+  checkMainFlags();
   const cause = flagValue(process.argv, "cause");
-  if (!cause) {
-    process.stdout.write(`${Object.entries(PROFILES)
-      .map(([name, p]) => `${name}\t${p.model}\t${p.effort}\t${p.why}`).join("\n")}\n`);
-    return;
-  }
-  const got = profileFor(cause, {
-    model: flagValue(process.argv, "model") ?? undefined,
-    effort: flagValue(process.argv, "effort") ?? undefined,
-  });
+  if (!cause) return listProfiles();
+  const got = profileFromFlags(cause);
   if ("refusal" in got) {
     process.stderr.write(`worker-profile: ${got.refusal}\n`);
     process.exit(1);
   }
   process.stdout.write(`${agentArgs(got).join(" ")}\n`);
+}
+
+function checkMainFlags() {
+  refuseUnknownFlags(["--cause", "--model", "--effort"], {
+    entry: import.meta.url, command: "node packages/agent-org/src/worker-profile.ts",
+  });
+}
+
+function listProfiles() {
+  process.stdout.write(`${Object.entries(PROFILES)
+    .map(([name, p]) => `${name}\t${p.model}\t${p.effort}\t${p.why}`).join("\n")}\n`);
+}
+
+function profileFromFlags(cause: string) {
+  return profileFor(cause, {
+    model: flagValue(process.argv, "model") ?? undefined,
+    effort: flagValue(process.argv, "effort") ?? undefined,
+  });
 }
 
 /**
@@ -409,16 +428,20 @@ export function agentArgs(profile: { kind: string; model: string; effort: string
  */
 function headlessClaudeArgs(profile: { kind: string; model: string; effort: string; }, caps: HeadlessCaps): string[] {
   if (profile.kind !== "claude") throw new Error(`headless workers are claude-only, not "${profile.kind}"`);
-  for (const name of (["maxTurns", "maxBudgetUsd"] as const)) {
-    const value = caps[name];
-    if (!Number.isFinite(value) || value <= 0) throw new Error(`headless cap ${name} must be a positive number, got ${value}`);
-  }
-  if (!Number.isInteger(caps.maxTurns)) throw new Error(`headless cap maxTurns must be a whole number, got ${caps.maxTurns}`);
+  refuseBadCaps(caps);
   return ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
     "--max-turns", String(caps.maxTurns), "--max-budget-usd", String(caps.maxBudgetUsd),
     "--permission-prompts", "none",
     "--model", profile.model, "--effort", profile.effort,
     "--disallowedTools", PER_ROW_DISALLOWED_TOOLS.join(","), "--settings", WORKER_SETTINGS_PATH];
+}
+
+function refuseBadCaps(caps: HeadlessCaps) {
+  for (const name of (["maxTurns", "maxBudgetUsd"] as const)) {
+    const value = caps[name];
+    if (!Number.isFinite(value) || value <= 0) throw new Error(`headless cap ${name} must be a positive number, got ${value}`);
+  }
+  if (!Number.isInteger(caps.maxTurns)) throw new Error(`headless cap maxTurns must be a whole number, got ${caps.maxTurns}`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

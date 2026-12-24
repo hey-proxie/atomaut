@@ -134,7 +134,7 @@ async function servedChecks(input: { served: ServedPort; tailnet: { name: string
   const { served, tailnet, entries, deps } = input;
   const { name, ip } = tailnet;
   const { port, local } = served;
-  const state = portState(entries, name, port, local);
+  const state = portState(entries, name, { port, local });
   const entry = entryCheck({ served, name, state, deps });
   const only = onlyCheck(served, state);
   const status = ip === null ? null : await deps.probe({ host: ip, port, tls: true, servername: name, hostHeader: tailnetHosts({ name, port })[0], timeoutMs: ANSWER_MS });

@@ -13,6 +13,8 @@ import { STANDOFF_ROUND_FILE } from "./standoff-files.ts";
 /** The reviewer's block as the watch reads it, so the pull request's head is recorded blocked. */
 const BLOCKED = { verdictAtHead: "changes-requested", reviewDecision: "changes-requested" } as const;
 
+type StandoffRun = Awaited<ReturnType<typeof standoffRun>>;
+
 /**
  * A stand-off sent to the worker, whose round has started (or, with `start: false`, is queued).
  * The watch's tick starts the round it queued, so awaiting the watch starts that round unless the queue is paused.
@@ -26,13 +28,15 @@ async function workerRound({ start = true }: { start?: boolean } = {}) {
   await run.refuseRereview();
   if (!start) run.fixture.store.set({ ...run.fixture.store.get(), paused: true });
   await run.pool.watchFeedback();
-  if (start) {
-    clock.ms += MINUTE;
-    await run.pool.tick();
-    await settled();
-  }
+  if (start) await tickAMinuteLater(run);
   const dir = ticketDir(run.fixture.settings, "NBF-1");
   return { ...run, dir };
+}
+
+async function tickAMinuteLater(run: StandoffRun) {
+  clock.ms += MINUTE;
+  await run.pool.tick();
+  await settled();
 }
 
 test("A11-290: the worker's round carries the re-reviewer's reasons, says a reply with no change is refused, and leaves the Stop hook the head and the description as they were", async () => {

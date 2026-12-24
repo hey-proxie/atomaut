@@ -97,8 +97,8 @@ test("#2401: a `reviewer-<n>` that is WORKING waits for the next tick -- it is n
 });
 
 test("#2401: `route` finds the instance by its herdr LABEL, so an order addressed to it needs no roster entry", () => {
-  assert.deepEqual(route("reviewer-2398", agents({ "reviewer-2398": "idle" }), ROSTER), { label: "reviewer-2398" });
-  assert.match(String((route("reviewer-2398", agents({}), ROSTER) as { refusal: string }).refusal), /no workspace labelled/);
+  assert.deepEqual(route("reviewer-2398", agents({ "reviewer-2398": "idle" }), { roster: ROSTER }), { label: "reviewer-2398" });
+  assert.match(String((route("reviewer-2398", agents({}), { roster: ROSTER }) as { refusal: string }).refusal), /no workspace labelled/);
 });
 
 test("#2401 (1c): the owner of PR n is `reviewer-<n>` for every n, and no two pull requests share one", () => {
@@ -366,7 +366,7 @@ function assertReviewerRegistryIsOwnFile(dir: string) {
   const sp = sparePathsFrom(ledger);
   assert.equal(rv.registry, join(dir, REVIEWER_REGISTRY_FILE));
   assert.ok(![sp.registry, sp.cycles].includes(rv.registry) && ![sp.registry, sp.cycles].includes(rv.endings));
-  registerReviewer(rv, "reviewer-77", 1234);
+  registerReviewer(rv, "reviewer-77", { now: 1234 });
   assert.deepEqual(readReviewerRegistry(rv.registry), { "reviewer-77": { spawnedAt: 1234 } },
     "what `wake` writes is what the gate's detector reads");
   assert.equal(existsSync(sp.cycles), false, "a reviewer start writes no `spare-cycles` line");

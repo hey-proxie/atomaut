@@ -1,5 +1,5 @@
 // @ts-check
-import { loadState } from "../dependency-updates/filed.ts";
+import { type DependencyState, type Entry, loadState } from "../dependency-updates/filed.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { currentFix, fixMergedOn } from "./fix-record.ts";
 
@@ -25,25 +25,48 @@ const NONE: FixReads = { ownerOf: () => null, lastMerged: () => null, merged: ()
 export function fixReadsOf(path: string, queue: () => Queue, say: (line: string) => void): () => FixReads {
   const said = new Set<string>();
   return () => {
-    let tickets;
-    try {
-      tickets = loadState(path).tickets;
-    } catch (err) {
-      const why = String((err as Error)?.message ?? err).split("\n")[0]!;
-      if (!said.has(why)) say(`the board's fix tickets for checks red on main cannot be read (${why}), so a held pull request names none`);
-      said.add(why);
-      return NONE;
-    }
-    const current = queue();
-    const merged = (ticket: string): boolean => fixMergedOn(current, ticket);
-    return {
-      merged,
-      lastMerged: (repository, check) => currentFix(tickets, repository, check, merged).lastMerged,
-      ownerOf: (repository, check) => {
-        const { entry } = currentFix(tickets, repository, check, merged);
-        if (entry?.state === "filed") return { ticket: entry.ticket };
-        return entry?.state === "requested" ? { requested: true } : null;
-      },
-    };
+    const state = stateOrNull(path, said, say);
+    if (state === null) return NONE;
+    return readsOf(state, queue);
   };
+}
+
+/**
+ * The dependency sweep's record at `path`, or null when it cannot be read, which is said once for each reason.
+ * @param path the file of the dependency sweep's record
+ * @param said the reasons already said
+ * @param say receives the line that says why the record cannot be read
+ */
+function stateOrNull(path: string, said: Set<string>, say: (line: string) => void): DependencyState | null {
+  try {
+    return loadState(path);
+  } catch (err) {
+    return reportUnreadable(String((err as Error)?.message ?? err).split("\n")[0]!, said, say);
+  }
+}
+
+function reportUnreadable(why: string, said: Set<string>, say: (line: string) => void): null {
+  if (!said.has(why)) say(`the board's fix tickets for checks red on main cannot be read (${why}), so a held pull request names none`);
+  said.add(why);
+  return null;
+}
+
+/**
+ * The reads over one loaded record and the queue as it is now.
+ * @param state the dependency sweep's record as it was loaded
+ * @param queue the queue as it is at the time of the call
+ */
+function readsOf(state: DependencyState, queue: () => Queue): FixReads {
+  const current = queue();
+  const merged = (ticket: string): boolean => fixMergedOn(current, ticket);
+  return {
+    merged,
+    lastMerged: (repository, check) => currentFix(state.tickets, repository, { check, merged }).lastMerged,
+    ownerOf: (repository, check) => ownerOfEntry(currentFix(state.tickets, repository, { check, merged }).entry),
+  };
+}
+
+function ownerOfEntry(entry: Entry | undefined): FixOwner | null {
+  if (entry?.state === "filed") return { ticket: entry.ticket };
+  return entry?.state === "requested" ? { requested: true } : null;
 }

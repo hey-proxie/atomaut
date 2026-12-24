@@ -124,10 +124,12 @@ export const stackRef = (ticket: string, blocker: string): string => `refs/agent
  * Point `ref` at `sha` in `clone`.
  * @param git the git runner
  * @param clone the clone's folder
- * @param ref the ref to point
- * @param sha the commit to point it at
+ * @param options the ref to point and the commit to point it at
+ * @param options.ref the ref to point
+ * @param options.sha the commit to point it at
  */
-export async function protectStack(git: Git, clone: string, ref: string, sha: string): Promise<void> {
+export async function protectStack(git: Git, clone: string, options: Readonly<{ ref: string; sha: string }>): Promise<void> {
+  const { ref, sha } = options;
   await git(clone, ["update-ref", ref, sha]);
 }
 
@@ -263,11 +265,13 @@ export async function mergedIn({ git, worktree, head }: { git: Git; worktree: st
  * the next sweep. A record a rebase wrote before is dropped. A merge that brought nothing in, as when the worker merged the head itself, is not one atomaut made, so nothing is claimed for it. PURE.
  * @param record the run's stack record
  * @param head the blocker's new head
- * @param result the result of the merge attempt
- * @param now the time, for the merge's record
- * @param capped the board's round cap, when its rounds were used up before this merge
+ * @param options the result of the merge attempt, the time, and the board's round cap
+ * @param options.result the result of the merge attempt
+ * @param options.now the time, for the merge's record
+ * @param options.capped the board's round cap, when its rounds were used up before this merge
  */
-export function afterMerge(record: StackBaseRecord, head: string, result: MergeResult, now: number, capped?: number): StackBaseRecord {
+export function afterMerge(record: StackBaseRecord, head: string, options: Readonly<{ result: MergeResult; now: number; capped?: number }>): StackBaseRecord {
+  const { result, now, capped } = options;
   const rest = withoutKeys(record, "failed", "rebased");
   if (!result.ok) {
     if (result.conflict === undefined) return { ...rest, seen: head };

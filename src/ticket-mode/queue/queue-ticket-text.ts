@@ -77,10 +77,11 @@ export function markTicketChanged(queue: Queue, key: string, change: TicketChang
 /** A change to a live run's ticket was sent to its worker: it is recorded, and the run is now briefed against the new text, which its copy of the ticket moves to.
  * @param queue the queue the run is in
  * @param key the ticket key of the run
- * @param change the change that was sent to the worker
- * @param read the ticket's text the run is now briefed with
+ * @param options the change that was sent to the worker, and the ticket's text the run is now briefed with
+ * @param options.change the change that was sent to the worker
+ * @param options.read the ticket's text the run is now briefed with
  */
-export function recordTicketChange(queue: Queue, key: string, change: TicketChange, read: TicketRead): Queue {
+export function recordTicketChange(queue: Queue, key: string, { change, read }: { change: TicketChange; read: TicketRead }): Queue {
   const told = replace(queue, key, (entry) => ({ ...entry, ticketChanges: [...(entry.ticketChanges ?? []), change], briefedAgainst: read }));
   return ticketTextRead(told, key, read);
 }
@@ -88,20 +89,22 @@ export function recordTicketChange(queue: Queue, key: string, change: TicketChan
 /** Record what a queued run's planner is given from a merged pull request of one of its blockers, by the pull request's address.
  * @param queue the queue the run is in
  * @param key the ticket key of the run
- * @param url the address of the merged pull request
- * @param learned what the planner is given from the pull request
+ * @param options the address of the merged pull request, and what the planner is given from it
+ * @param options.url the address of the merged pull request
+ * @param options.learned what the planner is given from the pull request
  */
-export function recordLearned(queue: Queue, key: string, url: string, learned: Learned): Queue {
+export function recordLearned(queue: Queue, key: string, { url, learned }: { url: string; learned: Learned }): Queue {
   return replace(queue, key, (entry) => (entry.phase === "queued" ? { ...entry, learned: { ...entry.learned, [url]: learned } } : entry));
 }
 
 /** Record what a merged pull request of one of a queued run's blockers declared of its blocker's ticket, by the pull request's address.
  * @param queue the queue the run is in
  * @param key the ticket key of the run
- * @param url the address of the merged pull request
- * @param declared what the pull request declared of the blocker's ticket
+ * @param options the address of the merged pull request, and what the pull request declared of the blocker's ticket
+ * @param options.url the address of the merged pull request
+ * @param options.declared what the pull request declared of the blocker's ticket
  */
-export function recordBlockerDeclared(queue: Queue, key: string, url: string, declared: BlockerPullDeclared): Queue {
+export function recordBlockerDeclared(queue: Queue, key: string, { url, declared }: { url: string; declared: BlockerPullDeclared }): Queue {
   return replace(queue, key, (entry) => (entry.phase === "queued" ? { ...entry, blockersDeclared: { ...entry.blockersDeclared, [url]: declared } } : entry));
 }
 
@@ -119,13 +122,14 @@ export function recordFindingsGiven(queue: Queue, key: string, urls: readonly st
  * changed stays, so the run says why it plans again.
  * @param queue the queue the run is in
  * @param key the ticket key of the run
- * @param plan the choice the run is planned with
- * @param previous the paths of the plan it was planned from
- * @param change the change that made the plan stale, when there is one
- * @param now the time of the change in the log, when given
+ * @param options the choice the run is planned with, the paths of the plan it was planned from, the change that made the plan stale, and the time of the change in the log
+ * @param options.plan the choice the run is planned with
+ * @param options.previous the paths of the plan it was planned from
+ * @param options.change the change that made the plan stale, when there is one
+ * @param options.now the time of the change in the log, when given
  */
-export function replan(queue: Queue, key: string, plan: RunChoice, previous: readonly string[], change: TicketChange | undefined, now?: number): Queue {
+export function replan(queue: Queue, key: string, { plan, previous, change, now }: { plan: RunChoice; previous: readonly string[]; change: TicketChange | undefined; now?: number }): Queue {
   const planned = replace(queue, key, ({ paths: _paths, stepPaths: _stepPaths, pathsFailure: _failed, pathsRetryAt: _again, plannedAgainst: _stamp, planned: _planned, ticketChange: _before, ...entry }) =>
     ({ ...entry, plan, previousPlan: previous, ...(change ? { ticketChange: change } : {}) }));
-  return find(queue, key) === undefined ? planned : logEvent(planned, key, now, { kind: "requeued", why: "replan" });
+  return find(queue, key) === undefined ? planned : logEvent(planned, key, { at: now, body: { kind: "requeued", why: "replan" } });
 }

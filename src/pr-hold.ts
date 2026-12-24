@@ -63,266 +63,69 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { disarmVerdict, armVerdict, holdTargetIdleReason, REARM_LABEL, HOLD_PREFIX, holdersOf } from "./pr-hold-state.ts";
-import type { PullRequestRef, RefFact } from "./pr-hold-state.ts";
-import { parseWaits, WAIT_MARKER, MANUAL_WAIT_HOURS, waitItemOf, declaredWaitsOf } from "./wait-condition.ts";
-import { holdCycleOf, holdCycleText, refKey } from "./hold-cycle.ts";
-import type { CycleParty } from "./hold-cycle.ts";
-import { closedRefsOf } from "./board-truth-audit.ts";
-import { REPO } from "./project-identity.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
-import { assertNoLeakInArgv } from "./lib/leak-patterns.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
+import { REARM_LABEL, HOLD_PREFIX, holdersOf } from "./pr-hold-state.ts";
 import { rows } from "./plugins/rows.ts";
+import { WAIT_MARKER } from "./wait-condition.ts";
+import { aimedFlags, hostRun, mention, prLabels, readAutoMerge } from "./pr-hold/host-reads.ts";
+import { disarmAutoMerge, rearmAfterRelease, writeRawLabel } from "./pr-hold/auto-merge-steps.ts";
+import type { HeldPr } from "./pr-hold/host-reads.ts";
+import { idleTargetRefusal } from "./pr-hold/target-refusals.ts";
+import { EXIT, pullRequestOf, refuseAndExit, untilOf } from "./pr-hold/command-line.ts";
 
-const EXIT = { DONE: 0, REFUSED: 1, CANNOT_ASK: 2, DISPLACED_NOT_HELD: 3 };
+export type { HeldPr } from "./pr-hold/host-reads.ts";
+export { prLabels } from "./pr-hold/host-reads.ts";
+export { holdRepository } from "./pr-hold/command-line.ts";
 
-/**
- * The pull request a hold is about, with its repository (`owner/repo`) and the project's key for it: `""` is the first repository (#3479).
- */
-export type HeldPr = { number: number, repo: string, key: string };
-
-/** @param pr @returns {string} how a message names it: `#7`, or `agent-org#7` */
-const mention = (pr: HeldPr): string => (pr.key === "" ? `#${pr.number}` : `${pr.key}#${pr.number}`);
-
-/**
- * The calls of the first repository that never carried `--repo` (the merge and the auto-merge read) stay as they were; a keyed one
- * is aimed, because without it `gh` answers for whatever repository the working directory is (#3479).
- * @param pr @returns {{ repo?: string }}
- */
-const aimedIfKeyed = (pr: HeldPr): { repo?: string } => (pr.key === "" ? {} : { repo: pr.repo });
-
-/** @param pr @returns {string} the same aim as text for a command an operator is told to type, with its trailing space */
-const aimedFlags = (pr: HeldPr): string => (pr.key === "" ? "" : `--repo ${pr.repo} `);
-
-/** What `execFileSync` let a program print before it cut it off (1 MiB), which every `gh` call here has been held to. */
-const EXEC_FILE_BUFFER = 1024 * 1024;
-
-/**
- * The code host's program, run as this command always ran `gh`: what it says on stderr kept to the failure (the label that was not found is read off it), and the leak guard in the RUNNER, so a body is checked
- * wherever it is sent (#1053: every script that sends a body to GitHub is declared in `TRACKER_WRITERS` and guarded). A11-160: the process is the code host's, and what is asked of it is a named operation of its rows.
- * @returns
- */
-const hostRun = (): RowsRun => rows().runnerWith({ echo: false, maxBuffer: EXEC_FILE_BUFFER, guard: (args) => assertNoLeakInArgv(rows().command, [...args]) });
+const KNOWN_FLAGS = ["--session=", "--release", "--steal", "--until=", "--repo-key="];
 
 /**
  * Reads the holders with `holdersOf`, never `claimStatus(...).sessions`: the two read different label prefixes, so the row reading would report every PR its author labelled as held.
  */
 function main() {
-  refuseUnknownFlags(["--session=", "--release", "--steal", "--until=", "--repo-key="],
-    { entry: import.meta.url, command: "pnpm run pr:hold" });
+  refuseUnknownFlags(KNOWN_FLAGS, { entry: import.meta.url, command: "pnpm run pr:hold" });
   const pr = pullRequestOf(process.argv);
   const until = untilOf(process.argv);
+  refuseBeforeWriting(pr, until);
+  process.exit(holdCommandCode(pr, until));
+}
+
+function refuseBeforeWriting(pr: HeldPr, until: { value: string | null; error?: string; }): void {
   if (until.error) {
-    process.stderr.write(`${until.error}\n`);
-    process.exit(EXIT.CANNOT_ASK);
+    refuseAndExit(`${until.error}\n`, EXIT.CANNOT_ASK);
   }
   const releasing = process.argv.includes("--release");
   const refusal = flagValue(process.argv, "session") && !releasing ? idleTargetRefusal(pr, until.value) : null;
   if (refusal) {
-    process.stderr.write(`${refusal}\n`);
-    process.exit(EXIT.REFUSED);
+    refuseAndExit(`${refusal}\n`, EXIT.REFUSED);
   }
-  const labels = prLabels(pr.number, pr.repo);
-  if (labels === null) {
-    process.stderr.write(`CANNOT SAY who holds ${mention(pr)}: could not read its labels. This is `
-      + "INCONCLUSIVE, not 'nobody holds it' -- refusing rather than handing out a hold on a failed "
-      + "lookup.\n");
-    process.exit(EXIT.CANNOT_ASK);
-  }
-  const holders = holdersOf(labels).map((label) => label.slice(HOLD_PREFIX.length));
+}
+
+function holdCommandCode(pr: HeldPr, until: { value: string | null; }): number {
+  const holders = holdersNow(pr);
   const session = flagValue(process.argv, "session");
   if (!session) {
-    process.stdout.write(holders.length === 0
-      ? `${mention(pr)} is UNHELD.\n`
-      : `${mention(pr)} is held by ${holders.join(", ")}.\n`);
-    process.exit(EXIT.DONE);
+    process.stdout.write(holderReport(pr, holders));
+    return EXIT.DONE;
   }
-
-  process.exit(releasing
+  return process.argv.includes("--release")
     ? releaseHold(pr, session, holders)
-    : takeHold(pr, session, holders, { steal: process.argv.includes("--steal"), until: until.value }));
+    : takeHold({ pr, session, holders, steal: process.argv.includes("--steal"), until: until.value });
 }
 
-/**
- * THE PULL REQUEST THE COMMAND LINE NAMES (#3479): `<n>` or `owner/repo#<n>`, and `--repo-key=<key>`. A line that names none, or a repository the
- * project does not declare, is a refusal and the process ends here with nothing written.
- * @param argv @returns {HeldPr}
- */
-function pullRequestOf(argv: readonly string[]): HeldPr {
-  const named = /^(?:([\w.-]+\/[\w.-]+)#)?(\d+)$/.exec(argv.slice(2).find((a) => /^(?:[\w.-]+\/[\w.-]+#)?\d+$/.test(a)) ?? "");
-  const number = Number(named?.[2]);
-  if (!named || !Number.isInteger(number) || number <= 0) {
-    process.stderr.write(usage());
-    process.exit(EXIT.CANNOT_ASK);
+function holdersNow(pr: HeldPr): string[] {
+  const labels = prLabels(pr.number, pr.repo);
+  if (labels === null) {
+    refuseAndExit(`CANNOT SAY who holds ${mention(pr)}: could not read its labels. This is `
+      + "INCONCLUSIVE, not 'nobody holds it' -- refusing rather than handing out a hold on a failed "
+      + "lookup.\n", EXIT.CANNOT_ASK);
   }
-  const where = holdRepository({ key: flagValue(argv, "repo-key"), ref: named[1] ?? null }, homeProjectDeclaration().code);
-  if ("error" in where) {
-    process.stderr.write(`${where.error}\n`);
-    process.exit(EXIT.CANNOT_ASK);
-  }
-  return { number, ...where };
+  return holdersOf(labels).map((label) => label.slice(HOLD_PREFIX.length));
 }
 
-/**
- * WHICH REPOSITORY A HOLD IS ABOUT, resolved through the project declaration and REFUSED when the project does not declare it (#3479).
- * Every `gh` call here is aimed at the answer, so a key can never fall back to the first repository's pull request of the same number.
- * @param asked the `--repo-key=` value and the positional `owner/repo` of `owner/repo#n`
- * @param asked.key the `--repo-key=` value, or `undefined`
- * @param asked.ref the positional `owner/repo` of `owner/repo#n`, or `null`
- * @param code the repositories the project declares, each with its key and `owner/repo`
- */
-export function holdRepository({ key, ref }: { key: string | undefined; ref: string | null; }, code: readonly { key: string; repo: string; }[]): { repo: string; key: string; } | { error: string; } {
-  const declared = code.map((entry) => `${entry.key === "" ? "(none: the first)" : entry.key} = ${entry.repo}`).join(", ");
-  const byKey = key === undefined ? undefined : code.find((entry) => entry.key === key);
-  const byRef = ref === null ? undefined : code.find((entry) => entry.repo === ref);
-  const isUnmatched = (key !== undefined && !byKey) || (ref !== null && !byRef);
-  if (isUnmatched) {
-    return { error: `REFUSING: ${key !== undefined && !byKey ? `--repo-key=${key}` : ref} is not a repository this project declares, so nothing was written. Declared: ${declared}.` };
-  }
-  if (byKey && byRef && byKey !== byRef) {
-    return { error: `REFUSING: --repo-key=${key} names ${byKey.repo} and the pull request names ${ref}; they are two repositories. Say one.` };
-  }
-  const found = byKey ?? byRef ?? code.find((entry) => entry.key === "");
-  return found ? { repo: found.repo, key: found.key } : { error: `REFUSING: the project declares no first code repository. Declared: ${declared}.` };
-}
-
-function usage() {
-  return "usage: pr-hold.ts <pr-number | owner/repo#n> [--repo-key=<key>] [--session=<name>] [--release] [--steal] [--until=<state> <ref> | manual]\n"
-    + "  with --session: takes the hold (or releases it with --release)\n"
-    + "  without       : reports who holds it and writes nothing\n";
-}
-
-/**
- * This PR's labels, or `null` when the answer could not be had.
- *
- * NEVER `[]` ON FAILURE. An empty list reads as "nobody holds this PR", which is the answer that lets
- * you proceed — so a failed lookup returning it would hand out a hold on the strength of a network
- * error. The same rule `merge-guard.ts` applies to every one of its own lookups.
- *
- * @param number the pull request's number
- * @param repo `owner/repo`; the first repository's when absent
- */
-export function prLabels(number: number, repo: string = REPO): string[] | null {
-  try {
-    return rows().heldPullLabelsOf({ repo, number, run: hostRun() });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * A HOLD THAT WAITS FOR A ROW NOBODY IS WORKING NEVER ENDS, SO THE TAKE REFUSES IT (#4661, class `hold-on-idle-row`, chairman). `--until=closed #N` where #N is
- * open, has no claim and has no open pull request closing it is refused, naming the way out. The reading is `holdTargetIdleReason`'s; this only fetches the facts.
- * A target somebody IS working is then checked for a CYCLE (`holdCycleRefusal`, #1396).
- *
- * ABSENCE IS NOT PROOF, so only a POSITIVE reading refuses. A target that cannot be read (a pull request number, a repository this token cannot see, a failed
- * call) leaves the hold taken as it always was, with a note on stderr, and the gate's detector (`idleHoldIncident`) is what catches it later. Refusing on
- * a failed lookup would make every network error a refused hold. Runs BEFORE the first write for the reason `untilOf` does: a refusal after the label was taken
- * would leave a hold nobody can read.
- * A bare `#n` in `--until` names the held pull request's own repository, so it is resolved the same way here.
- * @param pr the held pull request
- * @param until the validated `--until` value, or `null` when none was given
- * @returns the refusal text, or `null` to go on
- */
-function idleTargetRefusal(pr: HeldPr, until: string | null): string | null {
-  const [parsed] = until === null ? [] : parseWaits(`Waiting-for: ${until}`);
-  if (parsed?.state !== "closed") return null;
-  const repo = parsed.repo ?? pr.repo;
-  const target = { number: parsed.number, repo, key: `${repo}#${parsed.number}` };
-  const facts = readTargetFacts(target);
-  if (facts === null) {
-    process.stderr.write(`NOTE: could not read ${target.key}, so whether anybody is working it was not checked; the hold is taken as asked.\n`);
-    return null;
-  }
-  const reason = holdTargetIdleReason({ wait: { ...parsed, repo, key: target.key }, fact: facts.fact }, { openPullRequests: facts.openPullRequests });
-  if (reason !== null) {
-    return `REFUSING --until=${JSON.stringify(until)}: ${reason}. Nothing was written. Merge ${mention(pr)} and let the row rebase when it lands (a row that lands `
-      + `after you has nothing to wait for), or take the hold with \`--until=manual\`, which is counted and expires after ${MANUAL_WAIT_HOURS} hours.`;
-  }
-  return holdCycleRefusal(pr, until, target, facts);
-}
-
-/**
- * A HOLD THAT CLOSES A CYCLE IS REFUSED (#1396, chairman class 1). The target is open and somebody is working it, so the idle rule passed, but the held pull request
- * waits on it and the target, or the open pull request that closes it, waits back: `merged <held>`, or `closed <row>` on a row the held pull request closes. Neither
- * can move, and no tick names it (agent-org#1365 and #1378 sat about 2 h, 2026-10-13). The reading is `holdCycleOf`'s; this reads the parties.
- *
- * THE SAME DISCIPLINE AS `idleTargetRefusal`: only a positive reading refuses, and an edge that cannot be read is absent, with a NOTE, so the hold is taken as asked.
- * The held pull request's key needs no read; its body (for the rows it closes) and each closing pull request's body and comments are read here.
- * @param pr the held pull request
- * @param until the hold's `--until` value
- * @param target the hold's target, as the cycle reading reads it
- * @param target.number the target's number
- * @param target.repo the target's repository
- * @param target.key the target's reference key, as refusals name it
- * @param facts what `readTargetFacts` read
- * @param facts.row the row
- * @param facts.openPullRequests the list of PullRequestRef
- * @returns the refusal text, or `null` to go on
- */
-function holdCycleRefusal(pr: HeldPr, until: string | null, target: { number: number, repo: string, key: string }, facts: { row: any, openPullRequests: PullRequestRef[] }): string | null {
-  const heldRaw = readPullRequest(pr.repo, pr.number, "body");
-  if (heldRaw === null) process.stderr.write(`NOTE: could not read ${mention(pr)}'s body, so the rows it closes were not checked for a cycle; the hold is taken as asked.\n`);
-  const held: CycleParty = { key: refKey(null, pr.number, pr.repo), home: pr.repo, waits: [],
-    closes: heldRaw === null ? [] : closedRefsOf(String(heldRaw.body ?? "")).map((ref) => refKey(ref.repo, ref.number, pr.repo)) };
-  const targetParty: CycleParty = { key: refKey(null, target.number, target.repo), home: target.repo,
-    waits: declaredWaitsOf(waitItemOf({ ...facts.row, number: target.number }, "row")).waits, closes: [] };
-  const closing: CycleParty[] = [];
-  for (const ref of facts.openPullRequests) {
-    const raw = readPullRequest(ref.repo, ref.number, "body,comments");
-    if (raw === null) {
-      process.stderr.write(`NOTE: could not read ${refKey(null, ref.number, ref.repo)}, a pull request that closes ${target.key}, so whether it waits on the held pull request was not checked.\n`);
-      continue;
-    }
-    closing.push({ key: refKey(null, ref.number, ref.repo), home: ref.repo, waits: declaredWaitsOf(waitItemOf({ ...raw, number: ref.number }, "pr")).waits, closes: [] });
-  }
-  const cycle = holdCycleOf(held, targetParty, closing);
-  if (cycle === null) return null;
-  return `REFUSING --until=${JSON.stringify(until)}: the hold would close a cycle, ${holdCycleText(cycle)}: each waits on the next, so none can move. Nothing was written. `
-    + `Route it to orchestrator, which decides which of the two holds waits on nothing. \`--until=manual\` is counted and expires after ${MANUAL_WAIT_HOURS} hours.`;
-}
-
-/**
- * A pull request's named fields, or `null` when they could not be had. Absence is not proof, so the caller notes it and reads no further edge from it.
- * @param repo `owner/repo` the pull request is in
- * @param number the pull request's number
- * @param fields the comma-separated fields to read, such as `body,comments`
- */
-function readPullRequest(repo: string, number: number, fields: string): Record<string, any> | null {
-  return rows().pullRequestFieldsOf({ repo, number, fields, run: hostRun() });
-}
-
-/**
- * THE TARGET ROW'S STATE, LABELS, CLOSING PULL REQUESTS AND RAW ROW (its body and comments, for the waits it declares), in one `gh issue view`, or `null` when it could
- * not be had. `closedByPullRequestsReferences` lists a pull request that is open or MERGED (measured on #4641, closed by merged agent-org#556), and a merged one has closed
- * the row, so on an OPEN row every reference is an open pull request. A pull request number fails `gh issue view` and reads `null`, which is not a refusal.
- * @param target @returns {{ fact: RefFact, openPullRequests: PullRequestRef[], row: any } | null}
- * @param target.repo the string
- * @param target.number the number
- */
-function readTargetFacts(target: { repo: string; number: number; }): { fact: RefFact; openPullRequests: PullRequestRef[]; row: any; } | null {
-  try {
-    const read = rows().holdTargetRowOf({ repo: target.repo, number: target.number, run: hostRun() });
-    if (read === null) return null;
-    return { fact: { state: read.state as RefFact["state"], labels: read.labels, resolvedAt: null, changedAt: null }, openPullRequests: read.openPullRequests, row: read.row };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * WHAT THE HOLD WAITS FOR, validated BEFORE anything is written (#2996): `--until=closed #2867`, or `manual`, or nothing. A value outside the grammar is
- * refused, because `Waiting-for: soon` is the sentence the grammar exists to end, and a refusal after the label was taken would leave a hold nobody can read.
- * @param argv the command line, as `process.argv` gives it
- */
-function untilOf(argv: readonly string[]): { value: string | null; error?: string; } {
-  const value = flagValue(argv, "until");
-  if (value === undefined) return { value: null };
-  const [wait, ...extra] = parseWaits(`Waiting-for: ${value}`);
-  if (extra.length === 0 && wait && wait.state !== "unreadable") return { value };
-  return { value: null, error: `REFUSING --until=${JSON.stringify(value)}: it is not a condition the gate can read. Use \`closed #<n>\`, \`merged #<n>\`, `
-    + "`labelled <label> #<n>`, `unlabelled <label> #<n>` (a reference is `#n` or `owner/repo#n`), or `manual`, which is counted and expires after 4 hours." };
+function holderReport(pr: HeldPr, holders: string[]): string {
+  return holders.length === 0
+    ? `${mention(pr)} is UNHELD.\n`
+    : `${mention(pr)} is held by ${holders.join(", ")}.\n`;
 }
 
 /**
@@ -338,26 +141,41 @@ function untilOf(argv: readonly string[]): { value: string | null; error?: strin
  */
 function releaseHold(pr: HeldPr, session: string, holders: string[]): number {
   if (!holders.includes(session)) {
-    process.stdout.write(`${mention(pr)} was not held by ${session}`
-      + `${holders.length ? ` (it is held by ${holders.join(", ")})` : ""} — nothing released.\n`);
-    return EXIT.DONE;
+    return reportNotHeld(pr, session, holders);
   }
   writeLabel(pr, session, "remove");
   process.stdout.write(`${mention(pr)}: ${session} released it.\n`);
+  return rearmIfMarked(pr);
+}
 
+function reportNotHeld(pr: HeldPr, session: string, holders: string[]): number {
+  process.stdout.write(`${mention(pr)} was not held by ${session}`
+    + `${holders.length ? ` (it is held by ${holders.join(", ")})` : ""} — nothing released.\n`);
+  return EXIT.DONE;
+}
+
+function rearmIfMarked(pr: HeldPr): number {
   const labels = prLabels(pr.number, pr.repo);
   if (labels === null) {
-    process.stderr.write(`${mention(pr)}: RELEASED, but its labels could not be read back, so whether the `
-      + `hold disarmed it is unknown. Check for \`${REARM_LABEL}\` and re-arm by hand if it is there.\n`);
+    process.stderr.write(unreadAfterReleaseText(pr));
     return EXIT.CANNOT_ASK;
   }
   if (!labels.includes(REARM_LABEL)) {
-    process.stdout.write(`${mention(pr)}: not re-armed — it carried no \`${REARM_LABEL}\`, so it was `
-      + "already unarmed when the hold was taken and putting auto-merge on it now would arm something "
-      + "nobody armed.\n");
+    process.stdout.write(unmarkedAfterReleaseText(pr));
     return EXIT.DONE;
   }
   return rearmAfterRelease(pr);
+}
+
+function unreadAfterReleaseText(pr: HeldPr): string {
+  return `${mention(pr)}: RELEASED, but its labels could not be read back, so whether the `
+    + `hold disarmed it is unknown. Check for \`${REARM_LABEL}\` and re-arm by hand if it is there.\n`;
+}
+
+function unmarkedAfterReleaseText(pr: HeldPr): string {
+  return `${mention(pr)}: not re-armed — it carried no \`${REARM_LABEL}\`, so it was `
+    + "already unarmed when the hold was taken and putting auto-merge on it now would arm something "
+    + "nobody armed.\n";
 }
 
 /**
@@ -376,63 +194,6 @@ function writeLabel(pr: HeldPr, session: string, how: "add" | "remove") {
 }
 
 /**
- * PUT BACK WHAT THE HOLD TOOK AWAY, and prove it from the API.
- *
- * A release that leaves a PR unarmed is a hold that outlives its reason: the label is gone, so nothing
- * marks the PR as waiting, and it sits green and unmerged with no record of why. Measured on #816 at
- * 15:45Z 2026-09-09 -- `--release` removed the label and left `auto_merge` null, and it took a hand
- * re-arm to notice.
- *
- * `--merge` IS NAMED AT THE CALL SITE, never inherited from whatever the repository's default is today:
- * this repo allows merge commits only, `--squash` fails at the API, and a caller that redirects stderr
- * sees only a non-zero exit.
- *
- * @param pr the held pull request
- * @returns the exit code
- */
-function rearmAfterRelease(pr: HeldPr): number {
-  try {
-    rows().armHeldPull({ number: pr.number, ...aimedIfKeyed(pr), run: hostRun() });
-  } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // NOT the verdict, in either direction: the state read below is. gh pr merge can fail having armed, and can succeed having done nothing.
-  }
-  const verdict = armVerdict(readAutoMerge(pr));
-  if (!verdict.armed) {
-    process.stderr.write(`${mention(pr)}: ${verdict.reason}\n`);
-    return EXIT.CANNOT_ASK;
-  }
-  writeRawLabel(pr, REARM_LABEL, "remove");
-  process.stdout.write(`${mention(pr)}: re-armed with a merge commit — ${verdict.reason}.\n`);
-  return EXIT.DONE;
-}
-
-/**
- * This PR's `autoMergeRequest`, or `null` when the answer could not be had -- and the two are NOT the
- * same thing, which is why the callers below check what they got rather than its truthiness.
- *
- * The read returns `state` alongside `autoMergeRequest`, because a null `autoMergeRequest` means either disarmed or merged, and only `state` tells them apart.
- * The operation answers `null` for a refused read itself; the catch covers the refusals of `rows()` and `hostRun()`, which come before the call.
- * @param pr the held pull request
- */
-function readAutoMerge(pr: HeldPr): { autoMergeRequest?: unknown; } | null {
-  try {
-    return rows().autoMergeOfHeldPull({ repo: pr.repo, number: pr.number, run: hostRun() });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * @param pr the held pull request
- * @param label the label to add or remove
- * @param how `add` puts the label on, `remove` takes it off
- */
-function writeRawLabel(pr: HeldPr, label: string, how: "add" | "remove") {
-  rows().editHeldPullLabel({ repo: pr.repo, number: pr.number, label, how, run: hostRun() });
-}
-
-/**
  * Take the hold, displacing anyone else who has it — and then PROVE the PR says so.
  *
  * DISPLACE FIRST, THEN TAKE, so a half-failed write leaves the PR UNHELD rather than doubly held. Unheld
@@ -440,15 +201,15 @@ function writeRawLabel(pr: HeldPr, label: string, how: "add" | "remove") {
  * that had just been told it succeeded.
  * Read before the disarm, since afterwards armed and unarmed look the same; that read decides what the release puts back, not whether to disarm.
  *
- * @param pr the pull request to hold
- * @param session the session taking the hold
- * @param holders the sessions that already hold it
- * @param options `until` is what the hold waits for (#2996), `null` for no stated reason
- * @param options.steal the boolean
- * @param options.until `until` is what the hold waits for (#2996), `null` for no stated reason
+ * @param hold the hold's inputs
+ * @param hold.pr the pull request to hold
+ * @param hold.session the session taking the hold
+ * @param hold.holders the sessions that already hold it
+ * @param hold.steal the boolean
+ * @param hold.until `until` is what the hold waits for (#2996), `null` for no stated reason
  * @returns the exit code
  */
-function takeHold(pr: HeldPr, session: string, holders: string[], { steal, until }: { steal: boolean; until: string | null; }): number {
+function takeHold({ pr, session, holders, steal, until }: { pr: HeldPr; session: string; holders: string[]; steal: boolean; until: string | null; }): number {
   const decision = holdDecision({ holders, session, steal });
   process.stdout.write(`${mention(pr)}: ${decision.message}\n`);
   if (!decision.act) return decision.code;
@@ -503,20 +264,28 @@ function takeHold(pr: HeldPr, session: string, holders: string[], { steal, until
 function displaceThenTake(pr: HeldPr, session: string, displaces: string[]): string | null {
   const removed: string[] = [];
   try {
-    for (const displaced of displaces) {
-      writeLabel(pr, displaced, "remove");
-      removed.push(`${HOLD_PREFIX}${displaced}`);
-    }
-    writeLabel(pr, session, "add");
+    takeAfterDisplacing({ pr, session, displaces, removed });
     return null;
   } catch (error) {
     if (removed.length === 0) throw error;
-    return `${mention(pr)}: DISPLACED BUT NOT HELD (exit ${EXIT.DISPLACED_NOT_HELD}) -- removed ${removed.join(", ")}; `
-      + `the next label write failed, so ${HOLD_PREFIX}${session} was NOT added: `
-      + `${(error as Error).message.trim()}\n`
-      + `  Read ${mention(pr)}'s labels before acting, then take it again (\`pnpm run pr:hold ${pr.number} `
-      + `${pr.key === "" ? "" : `--repo-key=${pr.key} `}--session=${session} --steal\`) or tell the displaced session its hold is gone.\n`;
+    return partialTakeText({ pr, session, removed, error });
   }
+}
+
+function takeAfterDisplacing({ pr, session, displaces, removed }: { pr: HeldPr; session: string; displaces: string[]; removed: string[]; }): void {
+  for (const displaced of displaces) {
+    writeLabel(pr, displaced, "remove");
+    removed.push(`${HOLD_PREFIX}${displaced}`);
+  }
+  writeLabel(pr, session, "add");
+}
+
+function partialTakeText({ pr, session, removed, error }: { pr: HeldPr; session: string; removed: string[]; error: unknown; }): string {
+  return `${mention(pr)}: DISPLACED BUT NOT HELD (exit ${EXIT.DISPLACED_NOT_HELD}) -- removed ${removed.join(", ")}; `
+    + `the next label write failed, so ${HOLD_PREFIX}${session} was NOT added: `
+    + `${(error as Error).message.trim()}\n`
+    + `  Read ${mention(pr)}'s labels before acting, then take it again (\`pnpm run pr:hold ${pr.number} `
+    + `${pr.key === "" ? "" : `--repo-key=${pr.key} `}--session=${session} --steal\`) or tell the displaced session its hold is gone.\n`;
 }
 
 /**
@@ -556,12 +325,16 @@ function writeUntilMarker(pr: HeldPr, session: string, until: string | null): bo
   const body = [WAIT_MARKER, `Held by \`${session}\`.`,
     until === null ? "No condition was named, so nothing says when this hold ends." : `Waiting-for: ${until}`].join("\n");
   try {
-    const run = hostRun();
-    rows().commentOnPull({ repo: pr.repo, number: pr.number, body, run });
-    return rows().readPullComments({ repo: pr.repo, number: pr.number, run }).some((comment) => comment.body.trim() === body);
+    return postAndReadBack(pr, body);
   } catch {
     return false;
   }
+}
+
+function postAndReadBack(pr: HeldPr, body: string): boolean {
+  const run = hostRun();
+  rows().commentOnPull({ repo: pr.repo, number: pr.number, body, run });
+  return rows().readPullComments({ repo: pr.repo, number: pr.number, run }).some((comment) => comment.body.trim() === body);
 }
 
 /**
@@ -587,17 +360,27 @@ function writeUntilMarker(pr: HeldPr, session: string, until: string | null): bo
 export function holdDecision({ holders, session, steal }: { holders: string[]; session: string; steal: boolean; }): { act: boolean; code: number; message: string; displaces: string[]; } {
   const others = holders.filter((held) => held !== session);
   if (others.length === 0) {
-    return holders.includes(session)
-      ? { act: false, code: EXIT.DONE, displaces: [], message: `you (${session}) already hold it — nothing to do` }
-      : { act: true, code: EXIT.DONE, displaces: [], message: "it was unheld" };
+    return holders.includes(session) ? ownHoldDecision(session) : unheldDecision();
   }
   if (!steal) {
-    return { act: false, code: EXIT.REFUSED, displaces: [],
-      message: `REFUSING: ${others.join(", ")} holds it. Ask them `
-      + "to release it, or pass --steal, which says so in the output rather than doing it quietly" };
+    return refusedDecision(others);
   }
   return { act: true, code: EXIT.DONE, displaces: others,
     message: `STEALING from ${others.join(", ")} — say why to them` };
+}
+
+function ownHoldDecision(session: string): { act: boolean; code: number; message: string; displaces: string[]; } {
+  return { act: false, code: EXIT.DONE, displaces: [], message: `you (${session}) already hold it — nothing to do` };
+}
+
+function unheldDecision(): { act: boolean; code: number; message: string; displaces: string[]; } {
+  return { act: true, code: EXIT.DONE, displaces: [], message: "it was unheld" };
+}
+
+function refusedDecision(others: string[]): { act: boolean; code: number; message: string; displaces: string[]; } {
+  return { act: false, code: EXIT.REFUSED, displaces: [],
+    message: `REFUSING: ${others.join(", ")} holds it. Ask them `
+    + "to release it, or pass --steal, which says so in the output rather than doing it quietly" };
 }
 
 /**
@@ -618,46 +401,18 @@ export function holdDecision({ holders, session, steal }: { holders: string[]; s
  * @returns whether the PR now carries the marker
  */
 function markForRearm(pr: HeldPr): boolean {
-  try {
-    writeRawLabel(pr, REARM_LABEL, "add");
-  } catch {
-    return false;
-  }
+  if (!writeRearmLabel(pr)) return false;
   const after = prLabels(pr.number, pr.repo);
   return after !== null && after.includes(REARM_LABEL);
 }
 
-/**
- * TURN AUTO-MERGE OFF, AND READ THE STATE BACK RATHER THAN THE EXIT CODE.
- *
- * #645: a hold that only labelled did not stop anything. Nothing in this repository disarmed a PR --
- * `git grep "disable-auto"` was EMPTY -- so once `gh pr merge --auto` had been enabled, GitHub completed
- * the merge when the checks went green and no label was consulted. A ruling at 09:05 could not stop a
- * merge at 09:16 on a PR armed at 09:00.
- *
- * The read-back is `autoMergeRequest` FROM THE API, never this command's exit status: a disarm on a PR
- * that is already merging returns success having changed nothing, which is a verification sharing a
- * failure mode with the action. And the write is attempted even when the PR is not armed, because
- * "already off" and "turned off" are the same end state and asking first would be one more round trip
- * that can race.
- *
- * @param pr the held pull request
- */
-function disarmAutoMerge(pr: HeldPr): { disarmed: boolean; reason: string; } {
+function writeRearmLabel(pr: HeldPr): boolean {
   try {
-    rows().disarmHeldPull({ number: pr.number, ...aimedIfKeyed(pr), run: hostRun() });
+    writeRawLabel(pr, REARM_LABEL, "add");
+    return true;
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // NOT a failure on its own: gh exits non-zero when auto-merge was never enabled, and the state read below decides.
+    return false;
   }
-  let after;
-  try {
-    after = rows().autoMergeRequestOfHeldPull({ number: pr.number, ...aimedIfKeyed(pr), run: hostRun() });
-  } catch (cause) {
-    return { disarmed: false, reason: "COULD NOT READ `autoMergeRequest` back after disarming: "
-      + `${(cause as Error).message}. Unverified is not disarmed -- check by hand.` };
-  }
-  return disarmVerdict(after);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

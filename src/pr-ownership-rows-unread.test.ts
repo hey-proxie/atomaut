@@ -22,8 +22,8 @@ const UNOWNED_PR = { number: 9, headRefName: "fix-typo", labels: [], closingIssu
 /** The ladder over `prs` with `rows` read, then the events `unresolvedOwnerEvents` records for it, and what it said about the ones it left out. */
 function tickFor(prs: unknown[], rows: unknown[]) {
   const said: string[] = [];
-  const owned = withPrOwners(prs as never, rows as never, () => null, IO as never);
-  const events = unresolvedOwnerEvents(owned, ownerOfPr, "a11ign/agent-org", (line) => said.push(line));
+  const owned = withPrOwners(prs as never, rows as never, { stampOf: () => null, io: IO as never });
+  const events = unresolvedOwnerEvents(owned, ownerOfPr, { homeRepo: "a11ign/agent-org", say: (line) => said.push(line) });
   return { owned, events, said };
 }
 

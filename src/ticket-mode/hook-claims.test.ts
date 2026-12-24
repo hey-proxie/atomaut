@@ -14,6 +14,12 @@ const PLANNED = { kind: "planned" };
 const SHELL_RUN: HeldClaim = { key: "A11-196", state: "running", paths: ["atomaut:ui/src/shell/App.tsx", "atomaut:ui/test/fixtures.ts"] };
 const planWith = (...paths: string[]): string => `# Plan\n\n## Approach\n\nDo it.\n\n## Paths\n\n${paths.map((path) => `- \`${path}\``).join("\n")}\n`;
 
+function assertNeverRetriedPlan(paths: string[]): void {
+  const { dir } = planningRun({ "A11-200": { "plan.md": planWith(...paths) } });
+  assert.equal(stopVerdict(dir).code, 0, paths.join(", "));
+  assert.equal(existsSync(join(dir, CLAIMS_RETRIED_FILE)), false, "no mark when nothing was claimed");
+}
+
 /**
  * A planning run's ticket dir: its outcome, the paths other tickets held when its brief was written, the list of its tickets with their plan folders (the one the findings check reads too), and each
  * ticket's plan files (`plans[key]`, file name to text). `order` is the batch's `order.json`, when it has one.
@@ -78,11 +84,7 @@ test("A11-212: a folder in a step section is read like one in the Paths section"
 });
 
 test("A11-212: a plan of files, of folders nobody else writes in, or of a file another ticket claims too is never retried", () => {
-  for (const paths of [["atomaut:ui/test/fixtures.ts", "atomaut:ui/src/shell/App.tsx"], ["atomaut:ui/test/settings/", "atomaut:docs/"], ["atomaut:.acceptance/", "atomaut:.changeset/"]]) {
-    const { dir } = planningRun({ "A11-200": { "plan.md": planWith(...paths) } });
-    assert.equal(stopVerdict(dir).code, 0, paths.join(", "));
-    assert.equal(existsSync(join(dir, CLAIMS_RETRIED_FILE)), false, "no mark when nothing was claimed");
-  }
+  for (const paths of [["atomaut:ui/test/fixtures.ts", "atomaut:ui/src/shell/App.tsx"], ["atomaut:ui/test/settings/", "atomaut:docs/"], ["atomaut:.acceptance/", "atomaut:.changeset/"]]) assertNeverRetriedPlan(paths);
 });
 
 test("A11-212: only a planned outcome with a list is retried: a needs-human outcome, a run with no list or an unreadable one, and a plan folder with a question or no plan are not", () => {

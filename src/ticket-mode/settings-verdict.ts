@@ -25,13 +25,10 @@ export const isTicketOnly = (host: Json): boolean => hasTicketOnlyShape(host);
  */
 export async function hostLevelRefusal(text: string, hostPath: string, host: Json): Promise<string | null> {
   if (isTicketOnly(host)) return null;
-  try {
+  return refusalOfAsync(async () => {
     const { parseHostConfig } = await import("../host-config.ts");
     parseHostConfig(text, hostPath);
-    return null;
-  } catch (error) {
-    return refusalOf(error);
-  }
+  });
 }
 
 /**
@@ -53,13 +50,10 @@ export function ticketsRefusal(host: Json): string | null {
  * @param path the declaration's path
  */
 export async function projectRefusal(text: string, path: string): Promise<string | null> {
-  try {
+  return refusalOfAsync(async () => {
     const { parseProjectDeclaration } = await import("../project-config.ts");
     parseProjectDeclaration(text, path);
-    return null;
-  } catch (error) {
-    return refusalOf(error);
-  }
+  });
 }
 
 /**
@@ -68,13 +62,10 @@ export async function projectRefusal(text: string, path: string): Promise<string
  * @param path the declaration's path
  */
 export async function messagingRefusal(text: string, path: string): Promise<string | null> {
-  try {
+  return refusalOfAsync(async () => {
     const { parseMessagingConfig } = await import("../messaging/config.ts");
     parseMessagingConfig(JSON.parse(text), { source: path, root: dirname(dirname(path)) });
-    return null;
-  } catch (error) {
-    return refusalOf(error);
-  }
+  });
 }
 
 /**

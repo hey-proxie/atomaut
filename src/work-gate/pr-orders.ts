@@ -28,12 +28,13 @@ export { routeDeadOwnerRefusals } from "./rerouted-orders.ts";
  * A dependency bot's pull request is OUTSIDE too, and `ownerOfPr` names no session for it, so its red checks, conflict and not-convinced verdict are the one follow-up kept, and they go to `DEPENDENCY_BOT_WORKER_SESSION`, not `ceo`. The reroute happens here, not after the filter, because the filter is what withholds these orders: a reroute after it would never see them.
  * @param orders every order `decide` has made, in the order it made them
  * @param prs the open pull requests, which say who each one's author is
- * @param declared the identities the org declares, the same reading `perPullRequestOrders` takes
- * @param asks the ownerless asks of this tick (`ownerlessAsks`), keyed by subject. An order for an asked pull request is re-addressed to the reader, as
+ * @param options the identities the org declares, the ownerless asks and the wakes
+ * @param options.declared the identities the org declares, the same reading `perPullRequestOrders` takes
+ * @param options.asks the ownerless asks of this tick (`ownerlessAsks`), keyed by subject. An order for an asked pull request is re-addressed to the reader, as
  *   long as it is the cause that ask is for: a red build's `pr-checks-failing`, or an approved pull request's `pr-green-unarmed`
- * @param wakes the subjects whose not-convinced verdict still wakes its reader: a same-repository session pull request whose only finding is the missing CI Acceptance run; empty with the flag OFF
+ * @param options.wakes the subjects whose not-convinced verdict still wakes its reader: a same-repository session pull request whose only finding is the missing CI Acceptance run; empty with the flag OFF
  */
-export function withholdOutsideFollowUps(orders: any[], prs: any[], declared: DeclaredIdentities, asks: Map<string, OwnerlessAsk> = new Map(), wakes: ReadonlySet<string> = new Set()): any[] {
+export function withholdOutsideFollowUps(orders: any[], prs: any[], { declared, asks = new Map(), wakes = new Set() }: { declared: DeclaredIdentities; asks?: Map<string, OwnerlessAsk>; wakes?: ReadonlySet<string>; }): any[] {
   const withheld = new Set([...reviewOnlyRefs(prs, declared)].map((ref) => `pr-${ref}`));
   const botRefs = new Set(prs.filter((pr) => ownerOfPr(pr).source === "dependency-bot").map((pr) => `pr-${subjectRef(pr.repoKey, pr.number)}`));
   return orders.flatMap((order) => {
@@ -63,11 +64,12 @@ export function reviewOnlyRefs(prs: any[], declared: DeclaredIdentities): Set<st
  * The declared identities are read once per call, and only when a pull request is asked at all.
  * @param prs the open pull requests
  * @param required the required checks, or `null`
- * @param baseTip the base branch's tip (sha and date), when given
- * @param now the clock, omitted is `Date.now()`; or `{ nowMs, recheck, rowReviewSkill, sameHeadRefail }`, which is how the flags' readings reach the orders without a 5th
+ * @param options the base branch's tip, and the clock or the flags' readings
+ * @param options.baseTip the base branch's tip (sha and date), when given
+ * @param options.now the clock, omitted is `Date.now()`; or `{ nowMs, recheck, rowReviewSkill, sameHeadRefail }`, which is how the flags' readings reach the orders without a 5th
  *   positional parameter (`max-params`). `recheck` omitted is OFF, so a caller that passes a bare clock, as every caller did before, gets the ordering it always got.
  */
-export function perPullRequestOrders(prs: any[], required: string[] | null, baseTip?: any, now: number | { nowMs?: number; recheck?: boolean; rowReviewSkill?: boolean; sameHeadRefail?: boolean; identities?: DeclaredIdentities; } = Date.now()) {
+export function perPullRequestOrders(prs: any[], required: string[] | null, { baseTip, now = Date.now() }: { baseTip?: any; now?: number | { nowMs?: number; recheck?: boolean; rowReviewSkill?: boolean; sameHeadRefail?: boolean; identities?: DeclaredIdentities; }; } = {}) {
   const { nowMs = Date.now(), recheck = false, rowReviewSkill = false, sameHeadRefail = false, identities } = typeof now === "number" ? { nowMs: now } : now;
   let declared = identities;
   const asked = prs.map((pr) => {

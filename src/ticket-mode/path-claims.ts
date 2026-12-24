@@ -180,17 +180,25 @@ export function siblingClaims(key: string, plans: readonly Readonly<{ key: strin
  * @param second the other ticket
  */
 function sequenced(order: Order, first: string, second: string): boolean {
-  const reaches = (from: string, to: string): boolean => {
-    const seen = new Set<string>();
-    const queue = [from];
-    for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
-      const nexts = order.get(key)?.after ?? [];
-      if (nexts.includes(to)) return true;
-      nexts.forEach((next) => { if (!seen.has(next)) queue.push(next); seen.add(next); });
-    }
-    return false;
-  };
-  return reaches(first, second) || reaches(second, first);
+  return reachesInOrder(order, first, second) || reachesInOrder(order, second, first);
+}
+
+function reachesInOrder(order: Order, from: string, to: string): boolean {
+  const seen = new Set<string>();
+  const queue = [from];
+  for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
+    if (afterOf(order, key).includes(to)) return true;
+    enqueueUnseen(queue, seen, afterOf(order, key));
+  }
+  return false;
+}
+
+function afterOf(order: Order, key: string): readonly string[] {
+  return order.get(key)?.after ?? [];
+}
+
+function enqueueUnseen(queue: string[], seen: Set<string>, nexts: readonly string[]): void {
+  nexts.forEach((next) => { if (!seen.has(next)) queue.push(next); seen.add(next); });
 }
 
 /**
@@ -199,15 +207,18 @@ function sequenced(order: Order, first: string, second: string): boolean {
  */
 export function parseClaimsGiven(text: string): HeldClaim[] | null {
   try {
-    const parsed: unknown = JSON.parse(text);
-    if (!Array.isArray(parsed)) return null;
-    const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
-    const rows = parsed.map((row: { key?: unknown; state?: unknown; paths?: unknown } | null) => (typeof row?.key === "string" && typeof row.state === "string" && isStrings(row.paths)
-      ? { key: row.key, state: row.state, paths: row.paths } : null));
-    return rows.every((row) => row !== null) ? rows : null;
+    return claimsOf(JSON.parse(text));
   } catch {
     return null;
   }
+}
+
+function claimsOf(parsed: unknown): HeldClaim[] | null {
+  if (!Array.isArray(parsed)) return null;
+  const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
+  const rows = parsed.map((row: { key?: unknown; state?: unknown; paths?: unknown } | null) => (typeof row?.key === "string" && typeof row.state === "string" && isStrings(row.paths)
+    ? { key: row.key, state: row.state, paths: row.paths } : null));
+  return rows.every((row) => row !== null) ? rows : null;
 }
 
 /** What one ticket's plan claims that the stop hook asks its planner to change: folders other tickets write into, and other tickets' own folders. */

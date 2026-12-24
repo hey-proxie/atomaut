@@ -64,7 +64,7 @@ const handledAsRound = (ctx: PoolContext, key: string, states: Readonly<Record<s
 /** Whether the queued round of `key` on the board `ctx` was dropped, as `states` says all its pull requests ended. */
 function droppedAsRound(ctx: PoolContext, key: string, states: Readonly<Record<string, PullState>>): boolean {
   if (roundSettled(ctx.store.get(), key, states)?.dropped !== true) return false;
-  update(ctx, (queue) => settleRoundPulls(queue, key, states, ctx.now()));
+  update(ctx, (queue) => settleRoundPulls(queue, key, { states, now: ctx.now() }));
   log(`${key}: the pull requests of its queued round merged or closed, so the round was dropped instead of started`);
   return true;
 }

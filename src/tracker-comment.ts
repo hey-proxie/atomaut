@@ -31,38 +31,33 @@ function main() {
   const argv = process.argv.slice(2);
   const [mode, idText] = argv;
   const id = Number(idText);
-  if (!mode || !Number.isInteger(id) || id <= 0) {
-    process.stderr.write(usage());
-    process.exitCode = 2;
-    return;
-  }
-  const flagOf = (n: string) =>
-    argv.find((a) => a.startsWith(`${n}=`))?.slice(n.length + 1);
+  if (!mode || !Number.isInteger(id) || id <= 0) return refuse(usage());
+  if (mode === "read") return printRead(id);
+  if (mode === "edit") return runEdit(id, argv);
+  return refuse(usage());
+}
 
-  if (mode === "read") {
-    const body = readComment(id);
-    process.stdout.write(body.endsWith("\n") ? body : `${body}\n`);
-    process.stderr.write(`\ndigest ${digest(body)}  (pass this back as --expect=)\n`);
-    return;
-  }
-  if (mode === "edit") {
-    const file = flagOf("--body-file");
-    if (!file) {
-      process.stderr.write(`tracker-comment: edit needs --body-file=<f>\n${usage()}`);
-      process.exitCode = 2;
-      return;
-    }
-    const result = editComment(id, { next: readFileSync(file, "utf8"), expect: flagOf("--expect") });
-    if (!result.written) {
-      process.stderr.write(`${result.reason}\n`);
-      process.exitCode = 5;
-      return;
-    }
-    process.stdout.write(`tracker-comment: comment ${id} updated, ${result.from} -> ${result.to}\n`);
-    return;
-  }
-  process.stderr.write(usage());
-  process.exitCode = 2;
+function refuse(message: string, exitCode = 2) {
+  process.stderr.write(message);
+  process.exitCode = exitCode;
+}
+
+function printRead(id: number) {
+  const body = readComment(id);
+  process.stdout.write(body.endsWith("\n") ? body : `${body}\n`);
+  process.stderr.write(`\ndigest ${digest(body)}  (pass this back as --expect=)\n`);
+}
+
+function runEdit(id: number, argv: string[]) {
+  const file = flagValue(argv, "--body-file");
+  if (!file) return refuse(`tracker-comment: edit needs --body-file=<f>\n${usage()}`);
+  const result = editComment(id, { next: readFileSync(file, "utf8"), expect: flagValue(argv, "--expect") });
+  if (!result.written) return refuse(`${result.reason}\n`, 5);
+  process.stdout.write(`tracker-comment: comment ${id} updated, ${result.from} -> ${result.to}\n`);
+}
+
+function flagValue(argv: string[], name: string) {
+  return argv.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1);
 }
 
 function usage() {
@@ -83,17 +78,23 @@ function usage() {
  * @param deps.run the runner the code host's reads go through
  */
 export function readComment(id: number, { run = defaultRun }: { run?: RowsRun; } = {}): string {
-  let read: CommentBodyRead;
+  return bodyOfCommentRead(fetchCommentRead(id, run), id);
+}
+
+function fetchCommentRead(id: number, run: RowsRun): CommentBodyRead {
   try {
-    read = rows().commentBodyOf({ repo: REPO, id, run });
+    return rows().commentBodyOf({ repo: REPO, id, run });
   } catch (cause) {
-    const stdout = (cause as any)?.stdout;
-    const detail = typeof stdout === "string" && stdout.length > 0
-      ? stdout.slice(0, 300) : (cause as Error).message;
-    throw new Error(`tracker-comment: could not read comment ${id} -- refusing to treat the failure as a `
-      + `body. ${detail}`, { cause });
+    throw unreadableCommentError(id, cause);
   }
-  return bodyOfCommentRead(read, id);
+}
+
+function unreadableCommentError(id: number, cause: unknown) {
+  const stdout = (cause as any)?.stdout;
+  const detail = typeof stdout === "string" && stdout.length > 0
+    ? stdout.slice(0, 300) : (cause as Error).message;
+  return new Error(`tracker-comment: could not read comment ${id} -- refusing to treat the failure as a `
+    + `body. ${detail}`, { cause });
 }
 
 /**
@@ -141,25 +142,33 @@ export function editComment(id: number, { next, expect, run = defaultRun }: { ne
 export function editRefusal({ current, expect, next }: { current: string; expect: string | undefined; next: string; }): string | null {
   const leak = leakRefusalReason(next);
   if (leak) return `tracker-comment: ${leak}`;
-  if (expect === undefined) {
-    return "tracker-comment: --expect=<digest> is required.\n"
-      + "Run `read` first; it prints the digest of what it read. An edit that names no prior state is a "
-      + "read-modify-write with the read left out, which is how a concurrent correction gets overwritten.";
-  }
-  if (digest(current) !== expect) {
-    return `tracker-comment: the comment has changed since you read it -- expected ${expect}, found `
-      + `${digest(current)}.\nNothing was written. Read it again, re-apply your change to the CURRENT `
-      + "text, and re-run. Do not pass the new digest without re-reading: the digest is the check.";
-  }
-  if (next === current) {
-    return "tracker-comment: the new body is identical to the current one -- nothing to do.\n"
-      + "Refusing rather than writing, so a no-op edit does not appear in the timeline as a change.";
-  }
-  if (next.trim() === "") {
-    return "tracker-comment: the new body is empty.\nRefusing: an empty replacement is what a failed "
-      + "transformation looks like, and a comment is not deleted by being emptied.";
-  }
+  if (expect === undefined) return missingDigestRefusal();
+  if (digest(current) !== expect) return staleDigestRefusal(current, expect);
+  if (next === current) return unchangedBodyRefusal();
+  if (next.trim() === "") return emptyBodyRefusal();
   return null;
+}
+
+function missingDigestRefusal() {
+  return "tracker-comment: --expect=<digest> is required.\n"
+    + "Run `read` first; it prints the digest of what it read. An edit that names no prior state is a "
+    + "read-modify-write with the read left out, which is how a concurrent correction gets overwritten.";
+}
+
+function staleDigestRefusal(current: string, expect: string) {
+  return `tracker-comment: the comment has changed since you read it -- expected ${expect}, found `
+    + `${digest(current)}.\nNothing was written. Read it again, re-apply your change to the CURRENT `
+    + "text, and re-run. Do not pass the new digest without re-reading: the digest is the check.";
+}
+
+function unchangedBodyRefusal() {
+  return "tracker-comment: the new body is identical to the current one -- nothing to do.\n"
+    + "Refusing rather than writing, so a no-op edit does not appear in the timeline as a change.";
+}
+
+function emptyBodyRefusal() {
+  return "tracker-comment: the new body is empty.\nRefusing: an empty replacement is what a failed "
+    + "transformation looks like, and a comment is not deleted by being emptied.";
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

@@ -21,14 +21,15 @@ export function pullAnswer(entry: ViewEntry): PullAnswer | null {
   const open = openPulls(entry);
   if (open.length === 0) return null;
   if (open.every(({ url }) => entry.pullHeads?.[url]?.approved === true)) return "approved";
-  const moved = open.some(({ url }) => {
-    const now = entry.pullHeads?.[url]?.head;
-    const then = entry.outcomeHeads?.[url];
-    return now !== undefined && then !== undefined && now !== then;
-  });
-  if (moved) return "answered";
+  if (headMoved(entry)) return "answered";
   return liftedBlocks(entry).length > 0 ? "cleared" : null;
 }
+
+const headMoved = (entry: ViewEntry): boolean => openPulls(entry).some(({ url }) => {
+  const now = entry.pullHeads?.[url]?.head;
+  const then = entry.outcomeHeads?.[url];
+  return now !== undefined && then !== undefined && now !== then;
+});
 
 /**
  * The open pull requests a finished `needs-human` run stopped on a requested change (`outcomeBlocks`) whose review is lifted now: each still reads, at the head it was blocked at, a review other than

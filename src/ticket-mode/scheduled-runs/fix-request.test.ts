@@ -34,7 +34,7 @@ function board({ fixRedMain }: { fixRedMain: boolean }) {
   const red = (workflow: RedWorkflow) => saveScheduledRuns(scheduledRunsPath(stateDir), { [REPOSITORY]: { listedAt: 1, workflows: { [TREE]: workflow } } });
   const file = () => {
     const writer = store.get().writers!.at(-1)!;
-    store.set(writerEnded(store.get(), writer.id, { tickets: [{ key: "HEY-600", url: "https://linear.app/x/HEY-600", inPick: true }] }, 1));
+    store.set(writerEnded(store.get(), writer.id, { ended: { tickets: [{ key: "HEY-600", url: "https://linear.app/x/HEY-600", inPick: true }] }, now: 1 }));
   };
   const asked = () => (store.get().writers ?? []).map(({ request }) => request);
   return { stateDir, sweep, red, file, asked };

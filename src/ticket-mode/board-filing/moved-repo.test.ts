@@ -110,7 +110,7 @@ test("HEY-218: a finding whose title an open ticket of the owning board names cr
   const owningTracker = createFakeTracker([fakeTicket("B-1", { team: "B", title: FINDING.title })]);
   owningTracker.setFiling({ teams: ["B"], labels: { B: ["Ticket mode"] } });
   const owningBoard = async (request: ForwardRequest): Promise<ForwardAnswer> => {
-    const [status, body] = (await trackerWriteRoute({ source: owningTracker, now: () => T0 }, "POST", request.path, JSON.parse(request.body ?? "{}"))) ?? [404, {}];
+    const [status, body] = (await trackerWriteRoute({ source: owningTracker, now: () => T0 }, { method: "POST", path: request.path, body: JSON.parse(request.body ?? "{}") })) ?? [404, {}];
     return { status, body: JSON.stringify(body) };
   };
   const board = boardOf([FINDING], { connections: [OWNER], answer: owningBoard });

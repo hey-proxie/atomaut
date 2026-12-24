@@ -67,13 +67,13 @@ export async function matchFailureClass(incident: Incident, index: readonly Matc
   const entries = offered(index);
   const expected = classOfKind(incident.kind, entries);
   const state = incidentState(incident);
-  if (entries.length > FLAT_CLASS_LIMIT) return matchByGuard(state, entries, expected, deps);
+  if (entries.length > FLAT_CLASS_LIMIT) return matchByGuard(state, entries, { expected, deps });
   const settled = await ask({ state, criteria: asChoices(entries), fallback: expected?.id ?? NONE_OF_THESE, instructions: INSTRUCTIONS }, deps);
   return result(settled.value, settled);
 }
 
 async function ask({ state, instructions, criteria, fallback }: Step, deps: DecisionDeps): Promise<Settled> {
-  const decision = await decide(USE, state, { [QUESTION]: { type: "choice", instructions, criteria, fallback } }, deps);
+  const decision = await decide(USE, { state, questions: { [QUESTION]: { type: "choice", instructions, criteria, fallback } }, deps });
   const answer = decision.answers[QUESTION];
   return { value: String(answer.value), answer, via: decision.via };
 }
@@ -83,10 +83,12 @@ async function ask({ state, instructions, criteria, fallback }: Step, deps: Deci
  * The class counts as the provider's only when the provider answered the id step, not the fallback.
  * @param state the trimmed incident state the provider is asked about
  * @param entries the offered classes, more than FLAT_CLASS_LIMIT of them
- * @param expected the class the deterministic rule names for the incident, if any
- * @param deps the decision dependencies
+ * @param options the deterministic rule's class and the decision dependencies
+ * @param options.expected the class the deterministic rule names for the incident, if any
+ * @param options.deps the decision dependencies
  */
-async function matchByGuard(state: Record<string, string>, entries: MatchableClass[], expected: MatchableClass | undefined, deps: DecisionDeps): Promise<ClassMatch> {
+async function matchByGuard(state: Record<string, string>, entries: MatchableClass[], options: { expected?: MatchableClass; deps: DecisionDeps; }): Promise<ClassMatch> {
+  const { expected, deps } = options;
   const groups = groupsOf(entries);
   const groupCriteria = Object.fromEntries([...groups].map(([key, members]) => [key, `classes guarded by: ${key} (${members.map((m) => m.id).join(", ")})`]));
   const group = await ask({ state, criteria: { ...groupCriteria, [NONE_OF_THESE]: NONE_CHOICE }, fallback: expected === undefined ? NONE_OF_THESE : guardKey(expected),
@@ -116,5 +118,5 @@ export function classOfKind(kind: string, index: readonly MatchableClass[]): Mat
  * @param deps the decision log's path, clock and diagnostic
  */
 export function recordLabelOutcome(incidentId: string, { labelKept }: { labelKept: boolean; }, deps: Pick<DecisionDeps, "logPath" | "now" | "diagnostic">): void {
-  recordOutcome(USE, incidentId, labelKept ? "kept" : "removed", deps);
+  recordOutcome(USE, incidentId, { outcome: labelKept ? "kept" : "removed", deps });
 }

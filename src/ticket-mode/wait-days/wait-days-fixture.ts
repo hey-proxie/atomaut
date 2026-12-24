@@ -18,7 +18,7 @@ export const at = (clock: string, day = 16): number => Date.parse(`2026-12-${Str
  */
 export function holderAndWaiter({ merged, since }: { merged: boolean; since: number }): Queue {
   const files = [`${REPO}:package.json`];
-  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(3), [ticketOf("A11-232"), ticketOf("A11-229")], { model: "sonnet", effort: "high" }, 1)), new Map([["A11-232", files], ["A11-229", files]]));
+  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(3), [ticketOf("A11-232"), ticketOf("A11-229")], { choice: { model: "sonnet", effort: "high" }, now: 1 })), new Map([["A11-232", files], ["A11-229", files]]));
   const holding = replace(queued, "A11-232", (entry) => ({
     ...entry, review: [MERGED_PULL, OPEN_PULL].map((url) => ({ repo: REPO, url })), pullStates: { [MERGED_PULL]: merged ? "merged" as const : "open" as const },
     pullFiles: { [MERGED_PULL]: ["package.json"], [OPEN_PULL]: ["README.md"] },

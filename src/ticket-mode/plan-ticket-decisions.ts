@@ -1,5 +1,5 @@
 // @ts-check
-import { hasDecisionsSection, linesOf, sectionEnd } from "./ticket-decisions.ts";
+import { hasDecisionsSection, linesOf, sectionEnd, type Line } from "./ticket-decisions.ts";
 
 const SECTION_HEADING = /^##\s+ticket decisions\b/i;
 /** How the defect of a plan that states a conflict with a decision begins. */
@@ -34,15 +34,25 @@ export function ticketDecisionsDefect(plans: readonly string[], description: str
  */
 function sectionLinesOf(plan: string): string[] | null {
   const lines = linesOf(plan);
+  let at = nextSectionAt(lines, 0);
+  if (at === lines.length) return null;
   const found: string[] = [];
-  let at = 0;
-  let any = false;
-  while (at < lines.length) {
-    if (lines[at].fenced || !SECTION_HEADING.test(lines[at].text)) { at += 1; continue; }
-    const end = sectionEnd(lines, at, 2);
-    found.push(...lines.slice(at + 1, end).filter(({ fenced }) => !fenced).map(({ text }) => text));
-    any = true;
-    at = end;
-  }
-  return any ? found : null;
+  while (at < lines.length) at = pushSectionLines(lines, at, found);
+  return found;
+}
+
+function pushSectionLines(lines: readonly Line[], at: number, found: string[]): number {
+  const end = sectionEnd(lines, at, 2);
+  found.push(...lines.slice(at + 1, end).filter(({ fenced }) => !fenced).map(({ text }) => text));
+  return nextSectionAt(lines, end);
+}
+
+function nextSectionAt(lines: readonly Line[], from: number): number {
+  let at = from;
+  while (at < lines.length && !isSectionHeading(lines[at])) at += 1;
+  return at;
+}
+
+function isSectionHeading({ text, fenced }: Line): boolean {
+  return !fenced && SECTION_HEADING.test(text);
 }

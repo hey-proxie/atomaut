@@ -12,13 +12,13 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 /** Fixtures only, in the record shapes Codex writes, with made-up ids: nothing here reads the home directory. */
 const ROW_REPO = "a11ign/a11ign";
 
-const record = (timestamp: string, ordinal: number, type: string, payload: { id?: string; cwd?: any; originator?: string; type?: string; turn_id?: string; model?: any; role?: string; content?: { type: string; text: string; }[]; call_id?: string; output?: string; summary?: never[]; thread_id?: string; response_id?: any; usage?: { input_tokens: any; cached_input_tokens: any; cache_write_input_tokens: number; output_tokens: any; reasoning_output_tokens: number; total_tokens: any; }; turn_token_usage?: { input_tokens: any; cached_input_tokens: any; cache_write_input_tokens: number; output_tokens: any; reasoning_output_tokens: number; total_tokens: any; }; info?: { total_token_usage: { input_tokens: any; output_tokens: any; }; }; }) => JSON.stringify({ timestamp, ordinal, type, payload });
-const meta = (cwd: string) => record("2026-10-04T20:09:10.032Z", 0, "session_meta", { id: "sess-1", cwd, originator: "codex-tui" });
-const started = (timestamp: string) => record(timestamp, 1, "event_msg", { type: "task_started", turn_id: "turn-1" });
-const context = (timestamp: string, model: string) => record(timestamp, 2, "turn_context", { turn_id: "turn-1", cwd: "/x", model });
-const order = (timestamp: string, role = "user") => record(timestamp, 3, "response_item", { type: "message", role, content: [{ type: "input_text", text: "review it" }] });
-const toolOutput = (timestamp: string) => record(timestamp, 4, "response_item", { type: "custom_tool_call_output", call_id: "c", output: "ok" });
-const reasoning = (timestamp: string) => record(timestamp, 5, "response_item", { type: "reasoning", summary: [] });
+const record = (timestamp: string, { ordinal, type, payload }: { ordinal: number; type: string; payload: { id?: string; cwd?: any; originator?: string; type?: string; turn_id?: string; model?: any; role?: string; content?: { type: string; text: string; }[]; call_id?: string; output?: string; summary?: never[]; thread_id?: string; response_id?: any; usage?: { input_tokens: any; cached_input_tokens: any; cache_write_input_tokens: number; output_tokens: any; reasoning_output_tokens: number; total_tokens: any; }; turn_token_usage?: { input_tokens: any; cached_input_tokens: any; cache_write_input_tokens: number; output_tokens: any; reasoning_output_tokens: number; total_tokens: any; }; info?: { total_token_usage: { input_tokens: any; output_tokens: any; }; }; } }) => JSON.stringify({ timestamp, ordinal, type, payload });
+const meta = (cwd: string) => record("2026-10-04T20:09:10.032Z", { ordinal: 0, type: "session_meta", payload: { id: "sess-1", cwd, originator: "codex-tui" } });
+const started = (timestamp: string) => record(timestamp, { ordinal: 1, type: "event_msg", payload: { type: "task_started", turn_id: "turn-1" } });
+const context = (timestamp: string, model: string) => record(timestamp, { ordinal: 2, type: "turn_context", payload: { turn_id: "turn-1", cwd: "/x", model } });
+const order = (timestamp: string, role = "user") => record(timestamp, { ordinal: 3, type: "response_item", payload: { type: "message", role, content: [{ type: "input_text", text: "review it" }] } });
+const toolOutput = (timestamp: string) => record(timestamp, { ordinal: 4, type: "response_item", payload: { type: "custom_tool_call_output", call_id: "c", output: "ok" } });
+const reasoning = (timestamp: string) => record(timestamp, { ordinal: 5, type: "response_item", payload: { type: "reasoning", summary: [] } });
 /**
  * One model request: Codex counts cached tokens INSIDE `input_tokens`, and `output_tokens` includes the reasoning.
  * @param timestamp when the request's usage record was written
@@ -31,7 +31,7 @@ const reasoning = (timestamp: string) => record(timestamp, 5, "response_item", {
  */
 const request = (timestamp: string, response: string, { input, cached, output, reasoningTokens = 0 }: { input: number; cached: number; output: number; reasoningTokens?: number; }) => {
   const usage = { input_tokens: input, cached_input_tokens: cached, cache_write_input_tokens: 0, output_tokens: output, reasoning_output_tokens: reasoningTokens, total_tokens: input + output };
-  return record(timestamp, 6, "token_usage_record", { thread_id: "sess-1", turn_id: "turn-1", response_id: response, usage, turn_token_usage: usage });
+  return record(timestamp, { ordinal: 6, type: "token_usage_record", payload: { thread_id: "sess-1", turn_id: "turn-1", response_id: response, usage, turn_token_usage: usage } });
 };
 /**
  * The running total Codex also writes after each request: reading it as well would count every request twice.
@@ -39,7 +39,7 @@ const request = (timestamp: string, response: string, { input, cached, output, r
  * @param input the total input tokens so far
  * @param output the total output tokens so far
  */
-const running = (timestamp: string, input: number, output: number) => record(timestamp, 7, "event_msg", { type: "token_count", info: { total_token_usage: { input_tokens: input, output_tokens: output } } });
+const running = (timestamp: string, input: number, output: number) => record(timestamp, { ordinal: 7, type: "event_msg", payload: { type: "token_count", info: { total_token_usage: { input_tokens: input, output_tokens: output } } } });
 
 /** A reviewer on pull request 9100: its order, a request, a tool call and its output, a second request, and the final message. */
 const REVIEWER = [

@@ -13,6 +13,8 @@ import { attemptAsync } from "../lib/attempt.ts";
 
 const isTicketWait = (wait: Wait): wait is TicketWait => wait.kind === "ticket";
 
+type BlockerRelease = Readonly<{ entry: Entry; wait: BlockerWait; cycle: ReadonlySet<string> | undefined }>;
+
 /**
  * Whether a run is running, and its own: a batch's run is shared by its tickets.
  * @param entry the queue entry of the run
@@ -36,19 +38,36 @@ export function releaseTicketWaits(ctx: PoolContext): Promise<void> | null {
   const { now, store } = ctx;
   const entries = store.get().entries;
   const cycles = waitCycles(entries);
-  const releases = entries.flatMap((entry) => {
+  const releases = blockerReleasesOf(ctx, entries, cycles);
+  const reads = entries.map((entry) => ({ entry, keys: unlistedKeysDue(entry, now()) })).filter(({ keys }) => keys.length > 0);
+  if (releases.length === 0 && reads.length === 0 && !waitCyclesDue(ctx, cycles)) return null;
+  return settleWaits(ctx, { releases, cycles, reads });
+}
+
+/**
+ * The runs whose workers wait on tickets not done, each with the wait it was found in and its wait cycle's other tickets.
+ * @param ctx the pool's context
+ * @param entries the queue's entries
+ * @param cycles the wait cycles on the board
+ */
+function blockerReleasesOf(ctx: PoolContext, entries: readonly Entry[], cycles: readonly WaitCycle[]): BlockerRelease[] {
+  return entries.flatMap((entry) => {
     const cycle = cycleMates(cycles, entry.ticket.key);
     const wait = blockerWaitOf(ctx, entry, cycle);
     return wait === null ? [] : [{ entry, wait, cycle }];
   });
-  const reads = entries.map((entry) => ({ entry, keys: unlistedKeysDue(entry, now()) })).filter(({ keys }) => keys.length > 0);
-  if (releases.length === 0 && reads.length === 0 && !waitCyclesDue(ctx, cycles)) return null;
-  return (async () => {
-    const released = new Set<string>();
-    for (const { entry, wait, cycle } of releases) if (await release(ctx, entry, wait, cycle)) released.add(entry.ticket.key);
-    await tellWaitCycles(ctx, cycles, released, new Set(releases.map(({ entry }) => entry.ticket.key).filter((key) => !released.has(key))));
-    await readUnlisted(ctx, reads);
-  })();
+}
+
+/**
+ * Let the runs go, tell the chairman's session of the cycles, and read the unlisted tickets, in that order.
+ * @param ctx the pool's context
+ * @param plan the runs to let go, the wait cycles on the board, and the queued stopped runs with the tickets to read
+ */
+async function settleWaits(ctx: PoolContext, plan: Readonly<{ releases: readonly BlockerRelease[]; cycles: readonly WaitCycle[]; reads: readonly Readonly<{ entry: Entry; keys: readonly string[] }>[] }>): Promise<void> {
+  const released = new Set<string>();
+  for (const run of plan.releases) if (await release(ctx, run)) released.add(run.entry.ticket.key);
+  await tellWaitCycles(ctx, plan.cycles, { released, unfinished: new Set(plan.releases.map(({ entry }) => entry.ticket.key).filter((key) => !released.has(key))) });
+  await readUnlisted(ctx, plan.reads);
 }
 
 /**
@@ -63,7 +82,7 @@ async function readUnlisted(ctx: PoolContext, due: readonly Readonly<{ entry: En
   for (const { entry, keys } of due) {
     try {
       const states = await source.stateTypes(keys);
-      update(ctx, (queue) => recordStoppedStates(queue, entry.ticket.key, states, now()));
+      update(ctx, (queue) => recordStoppedStates(queue, entry.ticket.key, { states, now: now() }));
     } catch {
       // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // the tracker could not be asked: the next tick asks again
@@ -106,26 +125,41 @@ function blockerWaitOf(ctx: PoolContext, entry: Entry, cycle?: ReadonlySet<strin
  * or a wake) is left alone, and so is one whose workspace would not close: the next tick tries again, and nothing is queued beside a live agent. True when the run was queued.
  * The workspace close is asked without holding the loop, so a run that ended or was stopped meanwhile is not queued behind its blockers.
  * @param ctx the pool's context
- * @param entry the run's queue entry
- * @param asked the wait the run's worker was found in, with the tickets it names
- * @param cycle the other tickets of the run's wait cycle, when it is in one
+ * @param run the run to let go
+ * @param run.entry the run's queue entry
+ * @param run.wait the wait the run's worker was found in, with the tickets it names
+ * @param run.cycle the other tickets of the run's wait cycle, when it is in one
  */
-async function release(ctx: PoolContext, entry: Entry, asked: BlockerWait, cycle?: ReadonlySet<string>): Promise<boolean> {
-  const { claudeSessions, now, store } = ctx;
-  const key = entry.ticket.key;
-  await addBlockers(ctx, key, asked.keys);
-  const current = find(store.get(), key);
-  const wait = current === undefined || current.working?.at !== entry.working?.at ? null : blockerWaitOf(ctx, current, cycle);
+async function release(ctx: PoolContext, run: BlockerRelease): Promise<boolean> {
+  const key = run.entry.ticket.key;
+  await addBlockers(ctx, key, run.wait.keys);
+  const current = find(ctx.store.get(), key);
+  const wait = current === undefined || current.working?.at !== run.entry.working?.at ? null : blockerWaitOf(ctx, current, run.cycle);
   if (current === undefined || wait === null) return false;
   const behind = wait.keys.join(", ");
   if (!await closedOrGone(ctx, current, `to queue it behind ${behind}`)) return false;
-  if (find(store.get(), key)?.phase !== "running") return false;
+  if (find(ctx.store.get(), key)?.phase !== "running") return false;
+  queueBehind(ctx, { key, current, wait });
+  return true;
+}
+
+/**
+ * Forget the run's live state and queue it behind the tickets its wait named, with its agent's session.
+ * @param ctx the pool's context
+ * @param run the run to queue
+ * @param run.key the run's ticket key
+ * @param run.current the run's current queue entry
+ * @param run.wait the wait it is queued behind
+ */
+function queueBehind(ctx: PoolContext, run: Readonly<{ key: string; current: Entry; wait: BlockerWait }>): void {
+  const { key, current, wait } = run;
+  const { claudeSessions, now } = ctx;
+  const behind = wait.keys.join(", ");
   const session = current.workspace === undefined ? undefined : claudeSessions.get(current.workspace);
   forgetRun(ctx, runPlace(ctx, current).name);
   const recorded = relationsMadeBy(wait.keys, current.blockers);
-  update(ctx, (queue) => requeueBehindBlocker(queue, key, { ...wait, session, recorded }, now()));
+  update(ctx, (queue) => requeueBehindBlocker(queue, key, { ...wait, session, recorded, now: now() }));
   log(`${key}: its worker waits on ${behind}, so its run was closed and queued behind ${behind}; it resumes its own session once ${wait.keys.length === 1 ? "that ticket is" : "those tickets are"} done`);
-  return true;
 }
 
 /** The tickets of `keys` that the blockers `listed` did not name before the board recorded them (HEY-248): the relation is the board's own, which a person's decision on the ticket ends the wait for. PURE. */

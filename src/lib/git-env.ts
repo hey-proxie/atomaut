@@ -1,37 +1,12 @@
-// COPIED FROM `packages/guards/src/git-env.ts` at 3418d7313 (#2658, child 3g of #69; ADR 0040, decision 4): the tool's own copy, so `agent-org` imports nothing outside
-// its package. The product keeps its original and the two can drift, with no cross-repository pin: `copies-drifted` in `src/org-health.ts` reads them.
-// CHANGED FROM THE ORIGINAL: NOTHING but this header.
-// ==== end of copy header ====
+/**
+ * COPIED FROM `packages/guards/src/git-env.ts` at 3418d7313 (#2658, child 3g of #69; ADR 0040, decision 4): the tool's own copy, so `agent-org` imports nothing outside its package. The product keeps its original and the two can drift, with no cross-repository pin: `copies-drifted` in `src/org-health.ts` reads them.
+ * CHANGED FROM THE ORIGINAL, 33 NAMED LINES: its comments, which this repository's lint wants in blocks on declarations.
+ * ==== end of copy header ====
+ */
 // @ts-check
-// git EXPORTS `GIT_DIR`/`GIT_WORK_TREE`/`GIT_INDEX_FILE` into every hook environment, and any process that
-// then spawns `git` with an inherited `env` and only a `cwd` operates on whatever `GIT_DIR` names, not on
-// `cwd` -- proven in isolation: `GIT_DIR=<real>/.git git init && git commit` lands the commit in `<real>`
-// regardless of `cwd`. This bit for real on 2026-09-06: the pre-push hook runs `npm test`, a test spawned
-// git with `cwd` set to a throwaway repo and an inherited `env`, and `GIT_DIR` (pointing at THIS
-// checkout) won -- 15 commits across all refs, six of them real work already on `origin/main`, ended up
-// authored by the string that test's own `git config user.name` call had written into the REAL repo.
-//
-// This is the ONE PLACE that fact is stated. Every caller -- test helper (`@hey-proxie/toolchain/lib/git-sandbox`)
-// and production git-spawning code alike -- strips through this function rather than re-deriving the
-// list, because a copy of a defensive filter is exactly the shape this repo's CLAUDE.md calls out as
-// "a fact stated twice, and the copies drifted": one copy missing one variable is silent until the day
-// that variable is the one set.
-//
-// `@a11ign/screenreader-fleet` publishes `check-worker-code.mjs`/`deploy-worker.mjs` as `bin` entries, so
-// its own git-spawning files (`code-drift.mjs` among them) cannot import anything outside their own
-// package -- a published tarball does not carry this repo's top-level `scripts/`. the fleet's
-// `src/git-safe-env.mjs` is therefore a DELIBERATE, disclosed duplicate of this file for that one package,
-// pinned equal to it by the fleet's `src/git-safe-env.test.ts`. Every other caller (this repo's
-// own top-level scripts, and `a11ign/lab`/`a11ign/control`, both `"private": true` and never
-// published) imports this file directly.
 
 /**
- * Every `GIT_*` variable is stripped regardless of this list -- the prefix match is what makes the
- * defence not depend on completeness. Named here only to document WHY each one matters:
- * `GIT_DIR`/`GIT_WORK_TREE`/`GIT_INDEX_FILE` are the three git exports into a hook environment and the
- * three that redirected a real commit in the incident above; the rest are named as "worth considering"
- * by the review that found it, without anyone claiming the set is complete.
- * @type {readonly string[]}
+ * The git variables that redirect a command to another repository or index. The list documents them: sandboxGitEnv strips every GIT_ prefix, so the list need not be complete.
  */
 export const KNOWN_GIT_REDIRECT_VARS: readonly string[] = [
   "GIT_DIR",
@@ -44,14 +19,12 @@ export const KNOWN_GIT_REDIRECT_VARS: readonly string[] = [
 ];
 
 /**
- * `process.env` with every `GIT_*` key removed, `extra` applied on top. A prefix strip, never a list
- * lookup, so a git version, CI shim, or wrapper introducing a new `GIT_*` variable tomorrow is still
- * caught without this file needing to know its name.
- * @param [extra]
- * @returns
+ * `process.env` with every `GIT_*` key removed, `extra` applied on top. A prefix strip, not a list lookup, so a `GIT_*` variable added later is still removed.
+ * git exports GIT_DIR into hook environments, and a git spawned with an inherited env and only a cwd works on that GIT_DIR, not on cwd: an inherited GIT_DIR once put test commits in the real checkout. Every git-spawning caller strips through this function, since a copy missing one variable is silent until that variable is set.
+ * The fleet's `src/git-safe-env.mjs` is a disclosed duplicate of this function, pinned equal to it by the fleet's own test.
+ * @param extra variables set on top of the scrubbed environment; a `GIT_*` key given here is kept.
  */
 export function sandboxGitEnv(extra: Record<string, string> = {}): Record<string, string | undefined> {
-  /** @type {Record<string, string | undefined>} */
   const scrubbed: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (!key.startsWith("GIT_")) scrubbed[key] = value;

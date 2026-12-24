@@ -135,16 +135,20 @@ export function defaultHostDeps(pressure?: () => PressureRead): HostDeps {
 export function stateCall(file: "launchctl" | "systemctl", args: readonly string[]): Promise<RunResult> {
   const options = { encoding: "utf8", timeout: STATE_MS } as const;
   return new Promise((done, fail) => {
-    const settle = (err: Error | null, stdout: string, stderr: string) => {
-      try {
-        done(resultOf(err, stdout, stderr));
-      } catch (refused) {
-        fail(refused);
-      }
-    };
+    const settle = settlerOf(done, fail);
     if (file === "launchctl") execFile("launchctl", [...args], options, settle);
     else execFile("systemctl", [...args], options, settle);
   });
+}
+
+function settlerOf(done: (result: RunResult) => void, fail: (reason: unknown) => void): (err: Error | null, stdout: string, stderr: string) => void {
+  return (err, stdout, stderr) => {
+    try {
+      done(resultOf(err, stdout, stderr));
+    } catch (refused) {
+      fail(refused);
+    }
+  };
 }
 
 /**

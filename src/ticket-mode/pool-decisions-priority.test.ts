@@ -68,7 +68,7 @@ test("HEY-135: a Decisions round takes the next free slot, ahead of a retried ru
   const { fixture, finishHoldingPull, addDecisions, tick, order, started, startsOf, clock } = board();
   finishHoldingPull("NBF-1");
   finishHoldingPull("NBF-2", { outcome: { kind: "crashed", reason: "fetch failed" } as Outcome });
-  fixture.store.set(retry(fixture.store.get(), "NBF-2", clock.ms, "crash-retry"));
+  fixture.store.set(retry(fixture.store.get(), "NBF-2", { now: clock.ms, why: "crash-retry" }));
   await addDecisions("NBF-1");
   await tick();
   assert.deepEqual(started(), ["NBF-1"]);
@@ -117,7 +117,7 @@ test("HEY-135: a Decisions round that crashed and is queued again keeps its plac
   await addDecisions("NBF-1");
   await tick();
   change("NBF-1", { phase: "finished", workspace: undefined, pane: undefined, outcome: { kind: "crashed", reason: "fetch failed (ECONNRESET)" } as Outcome });
-  fixture.store.set(retry(fixture.store.get(), "NBF-1", clock.ms, "crash-retry"));
+  fixture.store.set(retry(fixture.store.get(), "NBF-1", { now: clock.ms, why: "crash-retry" }));
   assert.deepEqual(order(), ["NBF-1", "NBF-2", "NBF-3", "NBF-4"]);
   await tick();
   assert.equal(startsOf("NBF-1"), 2, "the retried round took the slot its crash freed, with no tracker refresh in between");

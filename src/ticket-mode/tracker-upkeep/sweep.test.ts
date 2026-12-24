@@ -41,7 +41,7 @@ test("A11-535: an open ticket, and closed ones with an open sub-issue, an open p
   tracker.closeAt("A11-5", "canceled", NOW - 3 * DAY);
   tracker.closeAt("A11-7", "completed", NOW - 9 * DAY);
   tracker.linkPull("A11-3", "https://github.com/a11ign/agent-org/pull/3", "open");
-  const queued = enqueue(emptyQueue(3), [fakeTicket("A11-6")], { model: "opus", effort: "high" }, NOW);
+  const queued = enqueue(emptyQueue(3), [fakeTicket("A11-6")], { choice: { model: "opus", effort: "high" }, now: NOW });
   const board = boardOver(tracker, queued);
   saveChecks(afterMergeChecksPath(board.dir), { checks: { "A11-4#1": check("A11-4", "open") } });
   await board.sweep();
@@ -235,7 +235,7 @@ test("HEY-189: at 226 of 250, a canceled ticket with an open pull request, an op
   tracker.seed(fakeTicket("A11-300", { parent: "A11-6" }));
   for (const key of ["A11-5", "A11-6", "A11-7", "A11-8"]) tracker.closeAt(key, "canceled", NOW - 1.5 * DAY);
   tracker.linkPull("A11-5", "https://github.com/a11ign/agent-org/pull/5", "open");
-  const board = boardOver(tracker, enqueue(emptyQueue(3), [fakeTicket("A11-8")], { model: "opus", effort: "high" }, NOW));
+  const board = boardOver(tracker, enqueue(emptyQueue(3), [fakeTicket("A11-8")], { choice: { model: "opus", effort: "high" }, now: NOW }));
   saveChecks(afterMergeChecksPath(board.dir), { checks: { "A11-7#1": check("A11-7", "open") } });
   await board.sweep();
   assert.deepEqual(["A11-5", "A11-6", "A11-7", "A11-8"].filter((key) => tracker.isArchived(key)), []);

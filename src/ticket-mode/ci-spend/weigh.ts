@@ -61,11 +61,15 @@ export function totalsOf(runs: readonly BranchCiRun[]): CiTotals {
 export function spendByHead(runs: readonly BranchCiRun[]): HeadSpend[] {
   const heads = new Map<string, HeadSpend>();
   for (const run of runs) {
-    const spent = spendOfJobs(run.jobs);
-    const before = heads.get(run.headSha);
-    heads.set(run.headSha, before === undefined ? { head: run.headSha, ...spent } : { head: run.headSha, ...add(before, spent), byOs: addByOs(before.byOs, spent.byOs) });
+    addRunToHeads(heads, run);
   }
   return [...heads.values()];
+}
+
+function addRunToHeads(heads: Map<string, HeadSpend>, run: BranchCiRun): void {
+  const spent = spendOfJobs(run.jobs);
+  const before = heads.get(run.headSha);
+  heads.set(run.headSha, before === undefined ? { head: run.headSha, ...spent } : { head: run.headSha, ...add(before, spent), byOs: addByOs(before.byOs, spent.byOs) });
 }
 
 /**
@@ -77,10 +81,14 @@ function spendOfJobs(jobs: BranchCiRun["jobs"]): Pick<HeadSpend, "byOs"> & Spend
   const byOs = noneByOs();
   for (const job of jobs) {
     const os = osOf(job.labels);
-    const minutes = minutesOf(job);
-    byOs[os] = add(byOs[os], { jobs: 1, minutes, weighted: minutes * WEIGHT[os] });
+    byOs[os] = add(byOs[os], jobSpend(job, os));
   }
   return { ...RUNNER_OSES.reduce<Spend>((sum, os) => add(sum, byOs[os]), NONE), byOs };
+}
+
+function jobSpend(job: BranchCiRun["jobs"][number], os: RunnerOs): Spend {
+  const minutes = minutesOf(job);
+  return { jobs: 1, minutes, weighted: minutes * WEIGHT[os] };
 }
 
 /**

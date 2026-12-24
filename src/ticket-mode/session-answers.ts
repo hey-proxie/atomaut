@@ -37,16 +37,17 @@ const isRecord = (value: unknown): value is AnswerRecord => {
  * @param at the `at` of the working note that declared the wait
  */
 export const sessionResultsFrom = (stateDir: string, keys: readonly string[], at: number): ((ask: string) => string | null) =>
-  (ask) => resultOf(loadAnswers(sessionAnswersPath(stateDir)), keys, ask, at);
+  (ask) => resultOf(loadAnswers(sessionAnswersPath(stateDir)), keys, { ask, at });
 
 /**
  * What the session answered to `ask`, as given for the declaration made at `at` by a run of any of `keys` (a batch's tickets share one), or null for none. PURE.
  * @param file the answers on disk
  * @param keys the tickets of the run
- * @param ask the ask as it was declared
- * @param at the `at` of the working note that declared it
+ * @param options the ask as it was declared, and the `at` of the working note that declared it
+ * @param options.ask the ask as it was declared
+ * @param options.at the `at` of the working note that declared it
  */
-export function resultOf(file: AnswersFile, keys: readonly string[], ask: string, at: number): string | null {
+export function resultOf(file: AnswersFile, keys: readonly string[], { ask, at }: Readonly<{ ask: string; at: number }>): string | null {
   return file.answers.find((answer) => keys.includes(answer.key) && answer.ask === ask && answer.at === at)?.result ?? null;
 }
 
@@ -85,7 +86,7 @@ const pullRequestsOf = (entry: Entry): string[] => (entry.review ?? (entry.outco
  * @param queue the board's queue
  * @param file the answers on disk
  */
-export const unansweredRuns = (queue: Queue, file: AnswersFile): WaitingRun[] => waitingRuns(queue).filter((run) => resultOf(file, run.keys, run.ask, run.at) === null);
+export const unansweredRuns = (queue: Queue, file: AnswersFile): WaitingRun[] => waitingRuns(queue).filter((run) => resultOf(file, run.keys, { ask: run.ask, at: run.at }) === null);
 
 /**
  * The asks of the session that the queue's runs wait on, one for each ask of each run (a batch is one run, named by its first ticket), in the order declared. PURE.
@@ -141,11 +142,12 @@ const declaredAskOf = (note: WorkingNote | undefined, sent: string): string | un
  * `needs_attention`'s words in front of it (it was never declared, or its wait has ended). The record and the reply carry the ask as declared. The same answer again is accepted and changes nothing; a different result for an ask already answered is a 409. The key the request carries is checked before this is reached,
  * as for every route. Undefined when the request names another route. A file that cannot be read THROWS.
  * @param board the state directory, the clock and the queue the route reads
- * @param method the request's HTTP method
- * @param path the request's path
- * @param body the parsed JSON body of the request
+ * @param request the request, with its HTTP method, path and parsed JSON body
+ * @param request.method the request's HTTP method
+ * @param request.path the request's path
+ * @param request.body the parsed JSON body of the request
  */
-export function sessionAnswerRoute(board: SessionAnswersBoard, method: string, path: string, body: Json): [number, unknown] | undefined {
+export function sessionAnswerRoute(board: SessionAnswersBoard, { method, path, body }: Readonly<{ method: string; path: string; body: Json }>): [number, unknown] | undefined {
   const named = ROUTE.exec(path);
   if (method !== "POST" || named === null) return undefined;
   const key = named[1];
@@ -161,7 +163,7 @@ export function sessionAnswerRoute(board: SessionAnswersBoard, method: string, p
 function recordAnswer({ board, key, ask, note, result }: Readonly<{ board: SessionAnswersBoard; key: string; ask: string; note: WorkingNote; result: string }>): [number, unknown] {
   const file = sessionAnswersPath(board.stateDir);
   const held = loadAnswers(file);
-  const earlier = resultOf(held, [key], ask, note.at);
+  const earlier = resultOf(held, [key], { ask, at: note.at });
   if (earlier !== null) return earlier === result ? [200, { key, ask, result: earlier }] : [409, { error: `${key} was already answered for that ask` }];
   if (!stillWaiting(note)) return [409, { error: `${key}'s wait on that ask has ended: the worker was told, and declares it again if it still needs it` }];
   saveAnswers(file, { answers: [...held.answers, { key, ask, at: note.at, result, answeredAt: board.now() }] });

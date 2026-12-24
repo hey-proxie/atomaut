@@ -31,6 +31,12 @@ const runsOf = (job: Job): string[] => (job.steps ?? []).map((step) => step.run 
 /** The one condition the `ui` job may carry: it skips a draft pull request, which `ready_for_review` re-runs in full. */
 const DRAFT_SKIP = "github.event_name != 'pull_request' || !github.event.pull_request.draft";
 
+function assertMissingStepSeen(wanted: RegExp) {
+  const without = clone(ci);
+  without.jobs.ui.steps = without.jobs.ui.steps?.filter((step) => !wanted.test(step.run ?? ""));
+  assert.match(uiJobProblems(without).join("\n"), /no step matching/, String(wanted));
+}
+
 /**
  * The `ui` job exists, runs on every event except a draft pull request, pins the release's pnpm, and runs each step of ORDER in that order.
  * @param ci the parsed `ci.yml`
@@ -122,11 +128,7 @@ test("the ui job check sees each thing it checks, broken on a copy", () => {
   otherPnpm.jobs.ui.env = { PNPM_VERSION: "10.0.0" };
   assert.match(uiJobProblems(otherPnpm).join("\n"), /pnpm/);
 
-  for (const wanted of ORDER) {
-    const without = clone(ci);
-    without.jobs.ui.steps = without.jobs.ui.steps?.filter((step) => !wanted.test(step.run ?? ""));
-    assert.match(uiJobProblems(without).join("\n"), /no step matching/, String(wanted));
-  }
+  for (const wanted of ORDER) assertMissingStepSeen(wanted);
 
   const reordered = clone(ci);
   reordered.jobs.ui.steps = [...(reordered.jobs.ui.steps ?? [])].reverse();

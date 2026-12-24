@@ -9,7 +9,7 @@ import { openPulls } from "./board-view/view-types-and-filters.ts";
 import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { log, messageOf } from "./pool-state.ts";
 import { type PoolContext } from "./pool-context.ts";
-import type { PullFeedback } from "../plugins/contracts/code-host.ts";
+import type { DefaultBranchRed, PullFeedback } from "../plugins/contracts/code-host.ts";
 import { repositorySlugOf } from "./board-view/pull-url.ts";
 
 /** One finished run of a watch pass, and what the pass read of its open pull requests. */
@@ -105,14 +105,18 @@ async function readMain(ctx: PoolContext, repository: string): Promise<MainRead>
   const unread: MainRead = { failing: new Set(), passing: new Set(), pending: null, branch: null };
   try {
     const red = await ctx.codeHost.readDefaultBranchRed?.(repository);
-    if (red === undefined) return { failing: new Set(), passing: null, pending: null, branch: null };
-    if (red === null) {
-      log(`the checks failing on ${repository}'s default branch could not be read, so a check there is neither known to be red nor to be green`);
-      return unread;
-    }
-    return { failing: new Set(red.failing), passing: red.passing === undefined ? null : new Set(red.passing), pending: red.pending === undefined ? null : new Set(red.pending), branch: red.branch };
+    return mainReadOf(red, repository, unread);
   } catch (err) {
     log(`the checks failing on ${repository}'s default branch could not be read, so a check there is neither known to be red nor to be green (${messageOf(err)})`);
     return unread;
   }
+}
+
+function mainReadOf(red: DefaultBranchRed | null | undefined, repository: string, unread: MainRead): MainRead {
+  if (red === undefined) return { failing: new Set(), passing: null, pending: null, branch: null };
+  if (red === null) {
+    log(`the checks failing on ${repository}'s default branch could not be read, so a check there is neither known to be red nor to be green`);
+    return unread;
+  }
+  return { failing: new Set(red.failing), passing: red.passing === undefined ? null : new Set(red.passing), pending: red.pending === undefined ? null : new Set(red.pending), branch: red.branch };
 }

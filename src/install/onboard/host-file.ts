@@ -1,0 +1,84 @@
+/**
+ * Reads the host file onboard works from: its object, its tickets and clones, its text when it can be read, and the move of an old shape to the current one. Onboard refuses a file it cannot read by name, and never writes over it.
+ */
+import { describeMoves, planHostFix, writeHostFix } from "../migrate-host.ts";
+import { inHome } from "./home-paths.ts";
+import { OnboardRefusal, type Session } from "./run-inputs.ts";
+
+export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * The host file's `tickets` object, or `{}` when it has none.
+ * @param host the host file as an object
+ */
+export const ticketsOf = (host: Record<string, unknown>): Record<string, unknown> => (isObject(host.tickets) ? host.tickets : {});
+
+/**
+ * The host file's clones, for the picker to pre-tick and keep. A host file that is absent holds none; one that exists and cannot be read, is not JSON or is not an object is REFUSED by name, as `currentHost`
+ * refuses it, before the person is asked anything: an unreadable file is not an empty one.
+ * @param hostFile the host file's path
+ * @param deps the session's dependencies
+ */
+export function heldClones(hostFile: string, deps: Session): Record<string, string> {
+  if (!deps.exists(hostFile)) return {};
+  const clones = parseHostText(hostFile, textOrRefuse(hostFile, deps)).clones;
+  return Object.fromEntries(Object.entries(isObject(clones) ? clones : {}).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+}
+
+function textOrRefuse(hostFile: string, deps: Session): string {
+  try {
+    return deps.readFile(hostFile);
+  } catch (error) {
+    throw new OnboardRefusal(`${hostFile} cannot be read (${(error as Error).message}), so onboard will not write over it. Fix its permissions, then run onboard again.`);
+  }
+}
+
+/**
+ * The host file's text as an object. REFUSES text that is not JSON or not an object, by name, so onboard never writes over it.
+ * @param path the host file's path
+ * @param text the host file's text
+ */
+function parseHostText(path: string, text: string): Record<string, unknown> {
+  const parsed = jsonOrRefuse(path, text);
+  if (!isObject(parsed)) throw new OnboardRefusal(`${path} does not hold a JSON object`);
+  return parsed;
+}
+
+function jsonOrRefuse(path: string, text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new OnboardRefusal(`${path} is not valid JSON, so onboard will not write over it. Fix or move it, then run onboard again.`);
+  }
+}
+
+/**
+ * The host file as an object, moved to the one shape first: an old key is moved into its provider block with a backup beside the file, exactly as
+ * `doctor --fix` moves it. A file that would read differently after the move is refused, and nothing is written.
+ * @param path the host file's path
+ * @param deps the session's dependencies
+ */
+export async function currentHost(path: string, deps: Session): Promise<Record<string, unknown>> {
+  const text = readHostText(path, deps);
+  if (text === null) return {};
+  const parsed = parseHostText(path, text);
+  const fix = await planHostFix(text, deps.catalog());
+  if (fix.kind === "refused") throw new OnboardRefusal(`${path}: ${fix.reason}`);
+  if (fix.kind === "nothing") return parsed;
+  const backup = writeHostFix(path, text, { after: fix.text, mode: 0o600, now: deps.now(), write: (file, body) => deps.writeFile(file, String(body)) });
+  deps.say.done(`Old settings in ${inHome(path, deps.home)} moved into its provider blocks (the old file is kept at ${inHome(backup, deps.home)})`, ...describeMoves(fix.moves));
+  return JSON.parse(fix.text) as Record<string, unknown>;
+}
+
+/**
+ * The host file's text, or null when it does not exist.
+ * @param path the host file's path
+ * @param deps the session's dependencies
+ */
+export function readHostText(path: string, deps: Session): string | null {
+  try {
+    return deps.readFile(path);
+  } catch {
+    return null;
+  }
+}

@@ -50,11 +50,13 @@ const requestFor = (file: ChecksFile, capability: string): string | null | undef
  * not open is left as it was.
  * @param file the checks file to change
  * @param id the key of the check to park
- * @param capability the capability the check needs
- * @param why what the verifier run said it lacked
- * @param runners the runners to search for the capability
+ * @param park the capability to park it on, and why
+ * @param park.capability the capability the check needs
+ * @param park.why what the verifier run said it lacked
+ * @param park.runners the runners to search for the capability
  */
-export function parkCheck(file: ChecksFile, id: string, capability: string, why: string, runners: readonly CheckRunner[] = CHECK_RUNNERS): ChecksFile {
+export function parkCheck(file: ChecksFile, id: string, park: { capability: string; why: string; runners?: readonly CheckRunner[] }): ChecksFile {
+  const { capability, why, runners = CHECK_RUNNERS } = park;
   const check = file.checks[id];
   if (check === undefined || check.state !== "open") return file;
   const request = requestFor(file, capability);

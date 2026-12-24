@@ -34,9 +34,13 @@ export function reseatRuns(ctx: PoolContext): Promise<void> | null {
 async function startAgainOneByOne(ctx: PoolContext): Promise<void> {
   for (const [name, { key, note }] of [...ctx.reseating]) {
     ctx.reseating.delete(name);
-    const entry = ctx.store.get().entries.find((e) => e.ticket.key === key);
-    if (entry !== undefined && entry.phase === "running") await reseatRun(ctx, entry, note);
+    await reseatQueued(ctx, key, note);
   }
+}
+
+async function reseatQueued(ctx: PoolContext, key: string, note: ResumeNote): Promise<void> {
+  const entry = ctx.store.get().entries.find((e) => e.ticket.key === key);
+  if (entry !== undefined && entry.phase === "running") await reseatRun(ctx, entry, note);
 }
 
 /**
@@ -55,31 +59,41 @@ async function reseatRun(ctx: PoolContext, entry: Entry, note: ResumeNote): Prom
   const place = runPlace(ctx, entry);
   const session = sessionOf(ctx, entry);
   const workspace = await workspaceOf(ctx, entry, place);
-  if (ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key)?.phase !== "running") return;
-  const missing = (why: string): Promise<void> => {
-    log(`${who} keeps the pane that lost its environment: ${why}`);
-    return resumeRun(ctx, entry, place, { ...note, environment: "missing" });
-  };
+  if (!stillRunning(ctx, entry)) return;
   const kept = session === undefined ? "it has no Claude session to resume" : trustRefusal(ctx, place);
-  if (kept !== null) return missing(kept);
-  if (workspace === undefined) return missing("herdr lists no workspace for it");
-  try {
-    await ctx.herdrCall(["--session", ctx.settings.herdrSession, "workspace", "close", workspace], HERDR_CALL_MS);
-  } catch (err) {
-    return missing(`herdr would not close its workspace ${workspace} (${messageOf(err).split("\n")[0]})`);
+  if (kept !== null) return keepMissing(ctx, entry, { who, place, note, why: kept });
+  if (workspace === undefined) return keepMissing(ctx, entry, { who, place, note, why: "herdr lists no workspace for it" });
+  await closeAndStart(ctx, entry, { who, place, note, workspace, session });
+}
+
+type RestartRun = { who: string; place: RunPlace; note: ResumeNote; workspace: string; session: string | undefined };
+
+function stillRunning(ctx: PoolContext, entry: Entry): boolean {
+  return ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key)?.phase === "running";
+}
+
+function keepMissing(ctx: PoolContext, entry: Entry, { who, place, note, why }: { who: string; place: RunPlace; note: ResumeNote; why: string }): Promise<void> {
+  log(`${who} keeps the pane that lost its environment: ${why}`);
+  return resumeRun(ctx, entry, { place, note: { ...note, environment: "missing" } });
+}
+
+async function closeAndStart(ctx: PoolContext, entry: Entry, run: RestartRun): Promise<void> {
+  const closed = await attemptAsync(() => ctx.herdrCall(["--session", ctx.settings.herdrSession, "workspace", "close", run.workspace], HERDR_CALL_MS));
+  if (!closed.ok) return keepMissing(ctx, entry, { who: run.who, place: run.place, note: run.note, why: `herdr would not close its workspace ${run.workspace} (${messageOf(closed.error).split("\n")[0]})` });
+  const started = await attemptAsync(() => start(ctx, entry, { folder: run.place.folder, dir: run.place.dir, resume: run.session, first: resumePrompt(entry) }));
+  if (!started.ok) {
+    log(`${run.who}: its workspace ${run.workspace} was closed, but Claude could not be started again in it (${messageOf(started.error).split("\n")[0]})`);
+    return crashReseated(ctx, entry, started.error);
   }
-  let started: { workspace: string; pane: string };
-  try {
-    started = await start(ctx, entry, place.folder, place.dir, session, resumePrompt(entry));
-  } catch (err) {
-    log(`${who}: its workspace ${workspace} was closed, but Claude could not be started again in it (${messageOf(err).split("\n")[0]})`);
-    return crashReseated(ctx, entry, err);
-  }
-  if (ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key)?.phase !== "running") return void closeWorkspaceLater(ctx, started.workspace);
-  updateEach(ctx, runMembers(ctx, entry), recordRestored(started.workspace, started.pane, { ...note, environment: "restored" }));
-  log(`${who} was started again in ${started.workspace} with its environment, resuming session ${session}, at ${new Date(ctx.now()).toISOString().slice(11, 16)}Z`);
-  ctx.answered.delete(place.name);
-  await settleReseated(ctx, entry, who);
+  await finishRestart(ctx, entry, { run, started: started.value });
+}
+
+async function finishRestart(ctx: PoolContext, entry: Entry, { run, started }: { run: RestartRun; started: { workspace: string; pane: string } }): Promise<void> {
+  if (!stillRunning(ctx, entry)) return void closeWorkspaceLater(ctx, started.workspace);
+  updateEach(ctx, runMembers(ctx, entry), recordRestored(started.workspace, started.pane, { ...run.note, environment: "restored" }));
+  log(`${run.who} was started again in ${started.workspace} with its environment, resuming session ${run.session}, at ${new Date(ctx.now()).toISOString().slice(11, 16)}Z`);
+  ctx.answered.delete(run.place.name);
+  await settleReseated(ctx, entry, run.who);
 }
 
 /**

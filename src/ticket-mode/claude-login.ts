@@ -134,7 +134,7 @@ export type LoginResume = Readonly<{ at: number; session?: string }>;
  * resumes. A session that did start is resumed with its context; a run that never got one starts fresh. It is not a fallback: `Entry.fallbacks` is unchanged, since the run did no work and was not at fault. Only a live run is changed. PURE.
  */
 export const releaseRunOnLogin = (queue: Queue, key: string, resume: LoginResume): Queue =>
-  requeueStopped(queue, key, resume.at, { why: "login-restored", record: { stoppedForLogin: { at: resume.at } }, ...(resume.session === undefined ? {} : { session: resume.session }) });
+  requeueStopped(queue, key, { now: resume.at, why: "login-restored", record: { stoppedForLogin: { at: resume.at } }, ...(resume.session === undefined ? {} : { session: resume.session }) });
 
 /**
  * The machine's reads of the login, injected into the pool (`deps.claudeLoginReads`): `host` is the name the sentence uses, `status()` the text `claude auth status --json` printed (free and local), and `probe()` whether one call

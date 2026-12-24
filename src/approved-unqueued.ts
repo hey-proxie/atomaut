@@ -125,27 +125,45 @@ export function postApprovedUnqueued({ prs, repos, repo, now, run, logPath, refr
   { prs: OpenPr[] | null; repos: string[]; repo: string; now: number; run: Run; logPath: string; refresh?: boolean }): PostResult {
   const day = utcDay(now);
   const keyed = keyedCommentsOf({ repo, row: READING_ROW, marker: MARKER, since: `${dayBefore(day, PERSIST_DAYS)}T00:00:00Z`, run });
+  const counts = countsOfRow({ keyed, day, repo, run });
+  const today = keyed.find(({ body }) => parseKey(body)?.day === day);
+  if (today !== undefined && !refresh && !budgetRefusedIn(today.body)) return { posted: false, why: "already-posted", day, incidents: recordIncidents({ logPath, day, counts, repo, now }) };
+  if (prs === null) return { posted: false, why: "unread", day, incidents: 0, detail: "the open pull-request list was refused" };
+  return postReading({ reading: readReading({ prs, repos, now, run }), today, counts, repo, run, logPath, now });
+}
+
+function countsOfRow({ keyed, day, repo, run }: { keyed: ReturnType<typeof keyedCommentsOf>; day: string; repo: string; run: Run }): Map<string, number | null> {
   const counts = new Map<string, number | null>();
   for (const { body } of keyed) { const key = parseKey(body); if (key !== null) counts.set(key.day, key.count); }
   endBudgetRefusedDay({ keyed, yesterday: dayBefore(day, 1), repo, run, counts });
-  const today = keyed.find(({ body }) => parseKey(body)?.day === day);
-  const file = (): number => {
-    const events = incidentEvents({ day, counts, repo });
-    return recordFailures({ logPath, events, now }).appended;
-  };
-  if (today !== undefined && !refresh && !budgetRefusedIn(today.body)) return { posted: false, why: "already-posted", day, incidents: file() };
-  if (prs === null) return { posted: false, why: "unread", day, incidents: 0, detail: "the open pull-request list was refused" };
-  const reading = readReading({ prs, repos, now, run });
+  return counts;
+}
+
+function recordIncidents({ logPath, day, counts, repo, now }: { logPath: string; day: string; counts: ReadonlyMap<string, number | null>; repo: string; now: number }): number {
+  const events = incidentEvents({ day, counts, repo });
+  return recordFailures({ logPath, events, now }).appended;
+}
+
+function postReading({ reading, today, counts, repo, run, logPath, now }: {
+  reading: Reading; today: ReturnType<typeof keyedCommentsOf>[number] | undefined; counts: Map<string, number | null>;
+  repo: string; run: Run; logPath: string; now: number;
+}): PostResult {
   const text = renderReading(reading);
-  counts.set(day, parseKey(text)?.count ?? null);
-  const incidents = file();
+  counts.set(reading.day, parseKey(text)?.count ?? null);
+  const incidents = recordIncidents({ logPath, day: reading.day, counts, repo, now });
+  return writeRowComment({ reading, text, today, incidents, repo, run });
+}
+
+function writeRowComment({ reading, text, today, incidents, repo, run }: {
+  reading: Reading; text: string; today: ReturnType<typeof keyedCommentsOf>[number] | undefined; incidents: number; repo: string; run: Run;
+}): PostResult {
   if (today === undefined) {
     postRowComment({ repo, row: READING_ROW, body: text, run });
-    return { posted: true, how: "created", day, count: countOf(reading), incidents };
+    return { posted: true, how: "created", day: reading.day, count: countOf(reading), incidents };
   }
-  if (today.body === text) return { posted: false, why: "unchanged", day, incidents };
+  if (today.body === text) return { posted: false, why: "unchanged", day: reading.day, incidents };
   editComment({ repo, id: today.id, body: text, run });
-  return { posted: true, how: "edited", day, count: countOf(reading), incidents };
+  return { posted: true, how: "edited", day: reading.day, count: countOf(reading), incidents };
 }
 
 /**
@@ -197,15 +215,19 @@ type ReadOnePr = Readonly<{ pr: OpenPr; now: number; run: Run; listed: Unqueued[
  */
 function readOnePr({ pr, now, run, listed, unread }: ReadOnePr): void {
   try {
-    const reviews = Array.isArray(pr.reviews) ? pr.reviews : reviewsOf({ repo: pr.repo, number: pr.number, run });
-    const approvedAt = approvedSince(reviews);
-    if (approvedAt === null) { unread.push({ repo: pr.repo, number: pr.number, why: "no approving review in what was read" }); return; }
-    if (!(now - approvedAt > UNQUEUED_MINUTES * MINUTE_MS)) return;
-    const armed = pr.isDraft !== true ? armedRead({ pr, run }) : false;
-    const row = listingOf({ pr, approvedAt, armed, now }); if (row !== null) listed.push(row);
+    readCandidate({ pr, now, run, listed, unread });
   } catch (error) {
     unread.push({ repo: pr.repo, number: pr.number, why: String((error as Error)?.message ?? error).split("\n")[0].slice(0, 120) });
   }
+}
+
+function readCandidate({ pr, now, run, listed, unread }: ReadOnePr): void {
+  const reviews = Array.isArray(pr.reviews) ? pr.reviews : reviewsOf({ repo: pr.repo, number: pr.number, run });
+  const approvedAt = approvedSince(reviews);
+  if (approvedAt === null) { unread.push({ repo: pr.repo, number: pr.number, why: "no approving review in what was read" }); return; }
+  if (!(now - approvedAt > UNQUEUED_MINUTES * MINUTE_MS)) return;
+  const armed = pr.isDraft !== true ? armedRead({ pr, run }) : false;
+  const row = listingOf({ pr, approvedAt, armed, now }); if (row !== null) listed.push(row);
 }
 
 /**
@@ -247,12 +269,16 @@ export function approvedSince(reviews: ReviewRead[] | null | undefined, { until 
  */
 export function readRepositoryP90(repo: string, run: Run): RepositoryP90 {
   try {
-    const nodes = mergedWindowOf({ repo, window: MERGED_READ, run });
-    if (!Array.isArray(nodes)) throw new Error("the merged list is not a list");
-    return repositoryP90(repo, nodes);
+    return repositoryP90(repo, mergedNodesOf({ repo, run }));
   } catch (error) {
     return { repo, measured: 0, of: 0, p90Minutes: null, overTarget: null, why: String((error as Error)?.message ?? error).split("\n")[0].slice(0, 120) };
   }
+}
+
+function mergedNodesOf({ repo, run }: { repo: string; run: Run }): MergedPr[] {
+  const nodes = mergedWindowOf({ repo, window: MERGED_READ, run });
+  if (!Array.isArray(nodes)) throw new Error("the merged list is not a list");
+  return nodes;
 }
 
 /**
@@ -317,18 +343,24 @@ export function renderReading(reading: Reading): string {
   const lines = [`${MARKER}${reading.day} count=${count} -->`,
     `### Approved pull requests left unqueued, ${reading.day} (UTC)`, "",
     `**${count === "unread" ? "Not known" : count} approved pull request${count === 1 ? "" : "s"} unarmed more than ${UNQUEUED_MINUTES} minutes after approval.**`];
-  if (reading.listed.length > 0) {
-    lines.push("", "| Pull request | Waiting (min) | Reason |", "| --- | --- | --- |",
-      ...reading.listed.map((row) => `| ${link(row)} ${cell(row.title)} | ${row.waitingMinutes} | ${row.reason}${row.holders.length > 0 ? ` (${row.holders.join(", ")})` : ""} |`));
-  }
+  if (reading.listed.length > 0) lines.push(...listedRowLines(reading.listed));
   if (reading.unread.length > 0) lines.push("", `Not read, so not counted: ${reading.unread.map((row) => `${link(row)} (${cell(row.why)})`).join("; ")}.`);
-  lines.push("", `**p90 approval-to-queue, last ${MERGED_WINDOW} merged pull requests per repository, against a target of ${P90_TARGET_MINUTES} minutes or less:**`, "",
-    "| Repository | p90 (min) | Measured | Against target |", "| --- | --- | --- | --- |",
-    ...reading.p90.map((row) => `| ${row.repo} | ${row.p90Minutes === null ? "unknown" : minutesText(row.p90Minutes)} | ${row.measured} of ${row.of} | ${
-      row.overTarget === null ? `not read${row.why === undefined ? "" : ` (${cell(row.why)})`}` : row.overTarget ? "OVER" : "within"} |`));
+  lines.push(...p90SectionLines(reading.p90));
   lines.push("", "_The clock runs from the approval to the first queue entry, so a check still running at the approval is in it. A merged pull request with no queue entry is not measured._",
     "_Read once a day by the work-gate tick (a11ign/agent-org#893); read-only, and a re-run edits this comment._");
   return lines.join("\n");
+}
+
+function listedRowLines(listed: Unqueued[]): string[] {
+  return ["", "| Pull request | Waiting (min) | Reason |", "| --- | --- | --- |",
+    ...listed.map((row) => `| ${link(row)} ${cell(row.title)} | ${row.waitingMinutes} | ${row.reason}${row.holders.length > 0 ? ` (${row.holders.join(", ")})` : ""} |`)];
+}
+
+function p90SectionLines(p90: RepositoryP90[]): string[] {
+  return ["", `**p90 approval-to-queue, last ${MERGED_WINDOW} merged pull requests per repository, against a target of ${P90_TARGET_MINUTES} minutes or less:**`, "",
+    "| Repository | p90 (min) | Measured | Against target |", "| --- | --- | --- | --- |",
+    ...p90.map((row) => `| ${row.repo} | ${row.p90Minutes === null ? "unknown" : minutesText(row.p90Minutes)} | ${row.measured} of ${row.of} | ${
+      row.overTarget === null ? `not read${row.why === undefined ? "" : ` (${cell(row.why)})`}` : row.overTarget ? "OVER" : "within"} |`)];
 }
 
 /**
@@ -364,10 +396,13 @@ export function incidentEvents({ day, counts, repo }: { day: string; counts: Rea
 export function streakEnding(day: string, counts: ReadonlyMap<string, number | null>): number {
   let streak = 0;
   for (let at = day; ; at = dayBefore(at, 1)) {
-    const count = counts.get(at);
-    if (count === undefined || count === null || count === 0) return streak;
+    if (!isStreakDay(counts.get(at))) return streak;
     streak += 1;
   }
+}
+
+function isStreakDay(count: number | null | undefined): boolean {
+  return count !== undefined && count !== null && count !== 0;
 }
 
 /** The fields of an open pull request the reading classifies on: review state for the approval clock, the labels for a hold, the rollup for a failing check. */
@@ -378,20 +413,30 @@ const OPEN_FIELDS = "number,title,isDraft,labels,reviewDecision,reviews,statusCh
  */
 async function main(): Promise<void> {
   refuseUnknownFlags(["--refresh", "--dry-run", "--repo="], { entry: import.meta.url, command: "node src/approved-unqueued.ts" });
+  const { homeProjectDeclaration, stateEntryPath, defaultRun } = await loadRunDependencies();
+  const declaration = homeProjectDeclaration();
+  const repos = [...new Set(declaration.tracker.map((tracker) => tracker.repo))];
+  const now = Date.now();
+  const prs = openPullsAcross(repos, defaultRun);
+  if (process.argv.includes("--dry-run")) return printDryRun({ prs, repos, now, run: defaultRun });
+  const repo = flagValue(process.argv, "repo") ?? declaration.repo;
+  const result = postApprovedUnqueued({ prs, repos, repo, now, run: defaultRun, logPath: stateEntryPath(FAILURE_LEDGER_FILE), refresh: process.argv.includes("--refresh") });
+  process.stdout.write(`${JSON.stringify(result)}\n`);
+}
+
+async function loadRunDependencies() {
   const { homeProjectDeclaration } = await import("./project-config.ts");
   const { stateEntryPath } = await import("./host-config.ts");
   const { defaultRun } = await import("./work-gate/reads/read-memo-and-exit.ts");
-  const declaration = homeProjectDeclaration();
-  const repo = flagValue(process.argv, "repo") ?? declaration.repo;
-  const repos = [...new Set(declaration.tracker.map((tracker) => tracker.repo))];
-  const now = Date.now();
-  const prs = repos.flatMap((each) => (openPullsOf({ repo: each, fields: OPEN_FIELDS, run: defaultRun }) as any[]).map((pr) => ({ ...pr, repo: each })));
-  if (process.argv.includes("--dry-run")) {
-    process.stdout.write(`${renderReading(readReading({ prs, repos, now, run: defaultRun }))}\n`);
-    return;
-  }
-  const result = postApprovedUnqueued({ prs, repos, repo, now, run: defaultRun, logPath: stateEntryPath(FAILURE_LEDGER_FILE), refresh: process.argv.includes("--refresh") });
-  process.stdout.write(`${JSON.stringify(result)}\n`);
+  return { homeProjectDeclaration, stateEntryPath, defaultRun };
+}
+
+function openPullsAcross(repos: string[], run: Run): OpenPr[] {
+  return repos.flatMap((each) => (openPullsOf({ repo: each, fields: OPEN_FIELDS, run }) as any[]).map((pr) => ({ ...pr, repo: each })));
+}
+
+function printDryRun({ prs, repos, now, run }: { prs: OpenPr[]; repos: string[]; now: number; run: Run }): void {
+  process.stdout.write(`${renderReading(readReading({ prs, repos, now, run }))}\n`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {

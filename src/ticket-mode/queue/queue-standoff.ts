@@ -31,13 +31,14 @@ const isFor = (standoff: Standoff | undefined, url: string, head: string): stand
  * The verdict door refuses a second review at an equal patch, so without this record a re-review that stays not convinced leaves nothing: no result, no round, and a card for a person thirty minutes later. PURE.
  * @param queue the queue the run is in
  * @param key the run's ticket key
- * @param result the re-review's result: the pull request, its head, and what the reviewer wrote
- * @param now when the re-review ended, when given
+ * @param options the re-review's result, and when the re-review ended, when given
+ * @param options.result the re-review's result: the pull request, its head, and what the reviewer wrote
+ * @param options.now when the re-review ended, when given
  */
-export function recordRereview(queue: Queue, key: string, result: RereviewResult, now?: number): Queue {
+export function recordRereview(queue: Queue, key: string, { result, now }: { result: RereviewResult; now?: number }): Queue {
   const { url, head, blockAt, review, verdict, reasons, reply, decisions } = result;
   const said = { ...(blockAt === undefined ? {} : { blockAt }), review, reasons, reply, decisions };
-  const logged = logEvent(queue, key, now, { kind: "rereview", url, head, verdict, reasons: cut(reasons.trim(), REREVIEW_REASONS_MAX) });
+  const logged = logEvent(queue, key, { at: now, body: { kind: "rereview", url, head, verdict, reasons: cut(reasons.trim(), REREVIEW_REASONS_MAX) } });
   if (verdict === "needs-decision") return replace(logged, key, (entry) => (isFor(entry.standoff, url, head) ? withoutKeys(entry, "standoff") : entry));
   if (verdict !== "not-convinced") return logged;
   return replace(logged, key, (entry) => {
@@ -67,33 +68,35 @@ const mayRoute = (entry: Entry | undefined, stage: "planner" | "worker"): entry 
  * Each head's stand-off is routed once, so it cannot repeat: to the planner first when the worker's reply disputes a decision of the plan or the ticket, the only one who can change such a decision, then to the worker. PURE.
  * @param queue the queue the run is in
  * @param key the run's ticket key
- * @param stage the round's kind: `planner` or `worker`
- * @param feedback the text the round is given as its feedback
- * @param now when the round is queued
+ * @param options the round's kind, the text the round is given as its feedback, and when the round is queued
+ * @param options.stage the round's kind: `planner` or `worker`
+ * @param options.feedback the text the round is given as its feedback
+ * @param options.now when the round is queued
  */
-export function standoffRound(queue: Queue, key: string, stage: "planner" | "worker", feedback: string, now: number): Queue {
+export function standoffRound(queue: Queue, key: string, { stage, feedback, now }: { stage: "planner" | "worker"; feedback: string; now: number }): Queue {
   const entry = find(queue, key);
   if (!mayRoute(entry, stage)) return queue;
   const { standoff } = entry;
   const round: Entry = { ...reviewRound(entry, openPulls(entry), now), feedback, ...(entry.rounds === undefined ? {} : { rounds: entry.rounds }), standoff: { ...standoff, stage } };
   const queued = { ...queue, entries: [...queue.entries.filter((each) => each.ticket.key !== key), round] };
-  const routed = logEvent(queued, key, now, { kind: "round", cause: stage === "planner" ? "standoff-planner" : "standoff-worker", reason: shortReason(feedback) });
-  return logEvent(routed, key, now, { kind: "standoff", url: standoff.url, head: standoff.head, step: stage, detail: stage === "worker" && standoff.planner !== undefined ? `the planner ${standoff.planner.decision} the decision` : null });
+  const routed = logEvent(queued, key, { at: now, body: { kind: "round", cause: stage === "planner" ? "standoff-planner" : "standoff-worker", reason: shortReason(feedback) } });
+  return logEvent(routed, key, { at: now, body: { kind: "standoff", url: standoff.url, head: standoff.head, step: stage, detail: stage === "worker" && standoff.planner !== undefined ? `the planner ${standoff.planner.decision} the decision` : null } });
 }
 
 /**
  * The planner's round ended having decided (`decision`, with its `reason`): the stand-off is `planned`, and what the planner decided is kept for the worker's round and the card. PURE.
  * @param queue the queue the run is in
  * @param key the run's ticket key
- * @param decision what the planner decided, and why
- * @param now when the planner's round ended
+ * @param options what the planner decided, and why, and when the planner's round ended
+ * @param options.decision what the planner decided, and why
+ * @param options.now when the planner's round ended
  */
-export function plannerDecided(queue: Queue, key: string, decision: PlannerDecision, now: number): Queue {
+export function plannerDecided(queue: Queue, key: string, { decision, now }: { decision: PlannerDecision; now: number }): Queue {
   const entry = find(queue, key);
   const standoff = entry?.standoff;
   if (entry === undefined || standoff === undefined || standoff.stage !== "planner") return queue;
   const decided = replace(queue, key, (held) => ({ ...held, standoff: { ...standoff, stage: "planned" as const, planner: decision, decidedAt: now } }));
-  return logEvent(decided, key, now, { kind: "standoff", url: standoff.url, head: standoff.head, step: "decided", detail: `${decision.decision}: ${shortReason(decision.reason) ?? "no reason given"}` });
+  return logEvent(decided, key, { at: now, body: { kind: "standoff", url: standoff.url, head: standoff.head, step: "decided", detail: `${decision.decision}: ${shortReason(decision.reason) ?? "no reason given"}` } });
 }
 
 /** What the deciding agent decided and whether the ticket's Decisions hold it already (A11-553). */
@@ -109,7 +112,7 @@ export function decisionRecorded(queue: Queue, key: string, now: number): Queue 
   const standoff = find(queue, key)?.standoff;
   if (standoff?.recorded !== false) return queue;
   const written = replace(queue, key, (held) => ({ ...held, standoff: withoutKeys(standoff, "recorded") }));
-  return logEvent(written, key, now, { kind: "standoff", url: standoff.url, head: standoff.head, step: "recorded", detail: null });
+  return logEvent(written, key, { at: now, body: { kind: "standoff", url: standoff.url, head: standoff.head, step: "recorded", detail: null } });
 }
 
 /** What a contested block is (A11-553): the pull request and head the board saw blocked, the block's text as the reviewer wrote it, the worker's replies since the block, and when the board saw them. */
@@ -124,7 +127,7 @@ export function contestOpened(queue: Queue, key: string, contest: Contest): Queu
   const entry = find(queue, key);
   if (entry?.phase !== "finished" || isFor(entry.standoff, url, head)) return queue;
   const standoff: Standoff = { url, head, review, reasons: review, reply, decisions: null, stage: "open", contested: true };
-  return logEvent(replace(queue, key, (held) => ({ ...held, standoff })), key, at, { kind: "standoff", url, head, step: "contested", detail: shortReason(reply) });
+  return logEvent(replace(queue, key, (held) => ({ ...held, standoff })), key, { at, body: { kind: "standoff", url, head, step: "contested", detail: shortReason(reply) } });
 }
 
 /**
@@ -152,6 +155,6 @@ export function settleStandoff(queue: Queue, key: string, now?: number): Queue {
   if (how === null) return queue;
   const rest = withoutKeys(entry, "standoff");
   const dropped = replace(queue, key, () => rest);
-  const logged = logEvent(dropped, key, now, { kind: "standoff", url: standoff.url, head: standoff.head, step: "settled", detail: `by ${how}` });
+  const logged = logEvent(dropped, key, { at: now, body: { kind: "standoff", url: standoff.url, head: standoff.head, step: "settled", detail: `by ${how}` } });
   return now === undefined ? logged : countStandoffSettled(logged, now);
 }

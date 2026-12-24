@@ -42,7 +42,7 @@ function world(pulls: Readonly<Record<number, { state: PullState; body: string }
   const { read, claims, complete, stateTypes } = tracker;
   const sweep = idleBlockerSweep({
     source: { read, claims, complete, stateTypes }, store: made.store, takenStates: [], claimant: () => "me", log: (line) => lines.push(line), runChoice: () => choice,
-    queueTickets: (tickets, picked, options) => { made.store.set(enqueue(made.store.get(), tickets, picked, 1_000, null)); assert.deepEqual(options, { plan: false }); },
+    queueTickets: (tickets, picked, options) => { made.store.set(enqueue(made.store.get(), tickets, { choice: picked, now: 1_000, planFirst: null })); assert.deepEqual(options, { plan: false }); },
   });
   return { ...made, tracker, pool, sweep, lines, choice };
 }
@@ -133,7 +133,7 @@ test("HEY-158: a ticket whose run a person dismissed is not queued by the sweep,
   assert.equal(control.entry(IDLE).phase, "queued", "control: with no dismissal it is queued, as before");
 
   const made = world({ 1: { state: "merged", body } });
-  made.store.set(logEvent(made.store.get(), IDLE, 900, { kind: "dismissed" }));
+  made.store.set(logEvent(made.store.get(), IDLE, { at: 900, body: { kind: "dismissed" } }));
   await refreshed(made);
   await made.sweep();
   await made.sweep();
@@ -142,13 +142,13 @@ test("HEY-158: a ticket whose run a person dismissed is not queued by the sweep,
 });
 
 test("HEY-158: a ticket a person queued again after dismissing it is treated as before", () => {
-  const dismissed = logEvent(emptyQueue(1), IDLE, 900, { kind: "dismissed" });
+  const dismissed = logEvent(emptyQueue(1), IDLE, { at: 900, body: { kind: "dismissed" } });
   assert.equal(dismissedLast(dismissed, IDLE), true);
-  assert.equal(dismissedLast(logEvent(dismissed, IDLE, 950, { kind: "queued" } as never), IDLE), false);
+  assert.equal(dismissedLast(logEvent(dismissed, IDLE, { at: 950, body: { kind: "queued" } as never }), IDLE), false);
   assert.equal(dismissedLast(emptyQueue(1), IDLE), false, "no log reads false");
 });
 
 test("HEY-261: a ticket whose process the board stopped after a person dismissed its run still reads as dismissed", () => {
-  const dismissed = logEvent(emptyQueue(1), IDLE, 900, { kind: "dismissed" });
-  assert.equal(dismissedLast(logEvent(dismissed, IDLE, 950, { kind: "ticket-process", name: "web", step: "ticket-ended", detail: "" }), IDLE), true);
+  const dismissed = logEvent(emptyQueue(1), IDLE, { at: 900, body: { kind: "dismissed" } });
+  assert.equal(dismissedLast(logEvent(dismissed, IDLE, { at: 950, body: { kind: "ticket-process", name: "web", step: "ticket-ended", detail: "" } }), IDLE), true);
 });

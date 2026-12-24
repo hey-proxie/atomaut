@@ -96,13 +96,15 @@ const pendingOf = (waits: readonly Wait[], ended: readonly Wait[]): string => wa
  * run rerun under the same ID, a pull request pushed again) it is an ordinary wait. PURE.
  * @param note the run's working note
  * @param now the time of this pass
- * @param stallMs how long an idle run may stay idle after its prompt before it is stalled
- * @param judged the latest reading of the declared wait, or null when none has been read
+ * @param options the stall limit, and the latest reading of the declared wait
+ * @param options.stallMs how long an idle run may stay idle after its prompt before it is stalled
+ * @param options.judged the latest reading of the declared wait, or null when none has been read
  */
-export function declaredMark(note: WorkingNote, now: number, stallMs: number, judged: Judged | null): WorkingNote {
+export function declaredMark(note: WorkingNote, now: number, options: { stallMs: number; judged: Judged | null }): WorkingNote {
+  const { stallMs, judged } = options;
   const rest = unmarked(note);
   if (refusedTooOften(rest)) return unwakeable(rest);
-  if (rest.repeat === true) return repeatMark(rest, now, stallMs, judged);
+  if (rest.repeat === true) return repeatMark(rest, now, options);
   if (rest.woke !== undefined) return afterWake(rest, now, stallMs);
   const wake = firstWake(rest, now, judged);
   if (wake !== null) return { ...rest, ...wake, idleSince: now };
@@ -129,13 +131,15 @@ function firstWake(note: WorkingNote, now: number, judged: Judged | null): Pick<
  * A repeat note before its first reading is waiting; once read, it is stalled for re-declaring what had ended, or, if that is not over, the ordinary wait it is. PURE.
  * @param note the repeat note
  * @param now the time of this pass
- * @param stallMs how long an idle run may stay idle after its prompt before it is stalled
- * @param judged the latest reading of the declared wait, or null when none has been read
+ * @param options the stall limit, and the latest reading of the declared wait
+ * @param options.stallMs how long an idle run may stay idle after its prompt before it is stalled
+ * @param options.judged the latest reading of the declared wait, or null when none has been read
  */
-function repeatMark(note: WorkingNote, now: number, stallMs: number, judged: Judged | null): WorkingNote {
+function repeatMark(note: WorkingNote, now: number, options: { stallMs: number; judged: Judged | null }): WorkingNote {
+  const { stallMs, judged } = options;
   const fresh = withoutKeys(note, "repeat", "woke");
   if (judged === null) return { ...note, waiting: true, waitText: pendingText(note.waits ?? []) };
-  if (isStillGoing(judged.verdict)) return declaredMark(fresh, now, stallMs, judged);
+  if (isStillGoing(judged.verdict)) return declaredMark(fresh, now, { stallMs, judged });
   return { ...note, stalled: true, stallReason: `re-declared a wait that had already ended: ${(note.ended ?? []).map(subjectOf).join("; ")}` };
 }
 

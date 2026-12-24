@@ -43,10 +43,11 @@ const unknownState = (name: string): string => `the GitHub Issues workflow has n
  * Moves the issue to the state named `name` when its state's type is one of `from`, and answers the move made, or null, with a note when the name is not a state of the workflow.
  * @param at the repository the issue lives in
  * @param issue the issue to move
- * @param name the name of the state to move it to
- * @param from the state types the move starts from
+ * @param request the state to move it to, and the state types the move starts from
+ * @param request.name the name of the state to move it to
+ * @param request.from the state types the move starts from
  */
-export async function moveIssueFrom(at: Repository, issue: IssueJson, name: string, from: ReadonlySet<string>): Promise<{ moved: StateMove | null; note: string | null }> {
+export async function moveIssueFrom(at: Repository, issue: IssueJson, { name, from }: { name: string; from: ReadonlySet<string> }): Promise<{ moved: StateMove | null; note: string | null }> {
   const target = stateNamed(name);
   if (target === undefined) return { moved: null, note: unknownState(name) };
   const current = currentState(issue);
@@ -65,13 +66,13 @@ export async function moveIssueFrom(at: Repository, issue: IssueJson, name: stri
 export async function writeState(at: Repository, issue: IssueJson, target: WorkflowState): Promise<void> {
   const path = `${repoPath(at)}/issues/${issue.number}`;
   if (!isOpenState(target)) {
-    await callGitHub(at.client, "PATCH", path, { state: "closed", state_reason: CLOSE_REASONS[target.type] });
+    await callGitHub(at.client, "PATCH", { path, body: { state: "closed", state_reason: CLOSE_REASONS[target.type] } });
     return;
   }
-  for (const label of labelNames(issue).filter(isStateLabel)) await callGitHub(at.client, "DELETE", `${path}/labels/${encodeURIComponent(label)}`);
+  for (const label of labelNames(issue).filter(isStateLabel)) await callGitHub(at.client, "DELETE", { path: `${path}/labels/${encodeURIComponent(label)}` });
   const label = labelOfState(target);
-  if (label !== null) await callGitHub(at.client, "POST", `${path}/labels`, { labels: [label] });
-  if (issue.state !== "open") await callGitHub(at.client, "PATCH", path, { state: "open" });
+  if (label !== null) await callGitHub(at.client, "POST", { path: `${path}/labels`, body: { labels: [label] } });
+  if (issue.state !== "open") await callGitHub(at.client, "PATCH", { path, body: { state: "open" } });
 }
 
 /**

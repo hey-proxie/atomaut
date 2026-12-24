@@ -33,14 +33,22 @@ export type PullRead = { open: boolean; head: string; comments: any[]; reviews: 
  */
 export function recordWrittenVerdicts({ dir, written, now }: { dir: string; written: Omit<WrittenVerdict, "seenAt">[]; now: number; }): string | null {
   if (written.length === 0) return null;
+  return recordOrExplain({ dir, written, now });
+}
+
+function recordOrExplain({ dir, written, now }: { dir: string; written: Omit<WrittenVerdict, "seenAt">[]; now: number; }): string | null {
   try {
-    const before = readLedgerFile(dir);
-    const after = withWrittenVerdicts(before, written, now);
-    if (Object.keys(after).length !== Object.keys(before).length) writeLedgerFile(dir, after);
+    recordSeenVerdicts({ dir, written, now });
     return null;
   } catch (error) {
     return `verdict-written not recorded (${String((error as Error).message).split("\n")[0]})`;
   }
+}
+
+function recordSeenVerdicts({ dir, written, now }: { dir: string; written: Omit<WrittenVerdict, "seenAt">[]; now: number; }): void {
+  const before = readLedgerFile(dir);
+  const after = withWrittenVerdicts(before, written, now);
+  if (Object.keys(after).length !== Object.keys(before).length) writeLedgerFile(dir, after);
 }
 
 /**
@@ -101,6 +109,10 @@ export function withWrittenVerdicts(ledger: VerdictLedger, written: Omit<Written
  */
 export function verdictUndeliveredNow({ on, dir, pull }: { on: boolean; dir: string; pull: (pr: number) => PullRead; }): number[] | null {
   if (!on) return null;
+  return reconcileOrUnread({ dir, pull });
+}
+
+function reconcileOrUnread({ dir, pull }: { dir: string; pull: (pr: number) => PullRead; }): number[] | null {
   try {
     return reconcileLedgerNow({ dir, pull });
   } catch {
@@ -117,19 +129,27 @@ export function verdictUndeliveredNow({ on, dir, pull }: { on: boolean; dir: str
  * @param options.pull reads a pull request from GitHub, or `null` when refused
  */
 export function reconcileLedgerNow({ dir, pull }: { dir: string; pull: (pr: number) => PullRead; }): number[] | null {
-  let ledger: VerdictLedger;
-  try {
-    ledger = readLedgerFile(dir);
-  } catch {
-    return null;
-  }
+  const ledger = readLedgerOrNull(dir);
+  if (ledger === null) return null;
   if (Object.keys(ledger).length === 0) return [];
-  const pulls = new Map<number, PullRead | undefined>();
-  for (const written of Object.values(ledger)) if (!pulls.has(written.pr)) pulls.set(written.pr, pull(written.pr));
-  const reconciled = reconcileVerdictLedger(ledger, pulls);
+  const reconciled = reconcileVerdictLedger(ledger, pullsNamedBy({ ledger, pull }));
   if (reconciled.undelivered === null) return null;
   if (Object.keys(reconciled.ledger).length !== Object.keys(ledger).length) writeLedgerFile(dir, reconciled.ledger);
   return reconciled.undelivered;
+}
+
+function readLedgerOrNull(dir: string): VerdictLedger | null {
+  try {
+    return readLedgerFile(dir);
+  } catch {
+    return null;
+  }
+}
+
+function pullsNamedBy({ ledger, pull }: { ledger: VerdictLedger; pull: (pr: number) => PullRead; }): Map<number, PullRead | undefined> {
+  const pulls = new Map<number, PullRead | undefined>();
+  for (const written of Object.values(ledger)) if (!pulls.has(written.pr)) pulls.set(written.pr, pull(written.pr));
+  return pulls;
 }
 
 /**
@@ -144,15 +164,26 @@ export function reconcileVerdictLedger(ledger: VerdictLedger, pulls: ReadonlyMap
   const kept: VerdictLedger = {};
   const undelivered: number[] = [];
   for (const [key, written] of Object.entries(ledger)) {
-    const pull = pulls.get(written.pr);
-    if (pull === undefined || pull === null) return { ledger, undelivered: null };
-    if (!pull.open || !headMatches(written.head, pull.head)) continue;
-    const at = verdictAtHead({ comments: verdictBearers({ comments: pull.comments, reviews: pull.reviews }), head: written.head });
-    if (at.verdict === written.verdict) continue;
-    kept[key] = written;
-    undelivered.push(written.seenAt);
+    if (isRefusedIn(pulls, written)) return { ledger, undelivered: null };
+    if (isUndeliveredIn(pulls, written)) {
+      kept[key] = written;
+      undelivered.push(written.seenAt);
+    }
   }
   return { ledger: kept, undelivered };
+}
+
+function isRefusedIn(pulls: ReadonlyMap<number, PullRead | undefined>, written: WrittenVerdict): boolean {
+  const pull = pulls.get(written.pr);
+  return pull === undefined || pull === null;
+}
+
+function isUndeliveredIn(pulls: ReadonlyMap<number, PullRead | undefined>, written: WrittenVerdict): boolean {
+  const pull = pulls.get(written.pr);
+  if (pull === undefined || pull === null) return false;
+  if (!pull.open || !headMatches(written.head, pull.head)) return false;
+  const at = verdictAtHead({ comments: verdictBearers({ comments: pull.comments, reviews: pull.reviews }), head: written.head });
+  return at.verdict !== written.verdict;
 }
 
 /**

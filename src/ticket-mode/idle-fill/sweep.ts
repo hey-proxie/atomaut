@@ -172,7 +172,7 @@ async function readyTickets(deps: IdleFillDeps, read: ReadyRead): Promise<Ticket
 async function notTaken(deps: IdleFillDeps, tickets: readonly Ticket[]): Promise<Ticket[]> {
   const inProgress = tickets.filter((ticket) => inWork(ticket, deps.takenStates));
   const claims = deps.source.claims === undefined || inProgress.length === 0 ? new Map<string, string>() : await deps.source.claims(inProgress.map(({ key }) => key));
-  return tickets.filter((ticket) => takenState(ticket, deps.takenStates, claims.get(ticket.key), deps.claimant()) === null);
+  return tickets.filter((ticket) => takenState(ticket, { takenStates: deps.takenStates, claimant: claims.get(ticket.key), self: deps.claimant() }) === null);
 }
 
 /**

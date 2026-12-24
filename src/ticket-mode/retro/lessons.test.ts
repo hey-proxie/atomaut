@@ -83,15 +83,22 @@ test("A11-432: a lessons file that cannot be read is said and left out, and the 
   assert.match(said.join("\n"), /the lessons of toolchain are left out of the brief: .*is not JSON/);
 });
 
+function assertRefused({ dir, path, body, reason }: { dir: string; path: string; body: Record<string, unknown>; reason: RegExp }): void {
+  const [status, answer] = route({ dir, method: "POST", path, body });
+  assert.equal(status, 400, `${path} ${JSON.stringify(body)}`);
+  assert.match((answer as { error: string }).error, reason);
+}
+
 /**
- * The board's Lessons route over `dir`, as the server calls it.
- * @param dir the state directory the lesson files are in
- * @param method the HTTP method
- * @param path the URL path
- * @param body the request's JSON body, empty when there is none
+ * The board's Lessons route over `request.dir`, as the server calls it.
+ * @param request the state directory the lesson files are in, and the request
+ * @param request.dir the state directory the lesson files are in
+ * @param request.method the HTTP method
+ * @param request.path the URL path
+ * @param request.body the request's JSON body, empty when there is none
  */
-function route(dir: string, method: string, path: string, body: Record<string, unknown> = {}): [number, unknown] {
-  const answer = lessonsRoute({ stateDir: dir, on: true }, method, path, body);
+function route({ dir, method, path, body = {} }: { dir: string; method: string; path: string; body?: Record<string, unknown> }): [number, unknown] {
+  const answer = lessonsRoute({ stateDir: dir, on: true }, { method, path, body });
   assert.ok(answer !== undefined, `${method} ${path} is a Lessons route`);
   return answer;
 }
@@ -99,7 +106,7 @@ function route(dir: string, method: string, path: string, body: Record<string, u
 test("A11-432: a lesson a person edits on the board is in the next brief as they wrote it, and one they delete is in none", async () => {
   const { made } = await briefOf({ lessons: true });
   const { stateDir } = made.settings;
-  const edited = route(stateDir, "POST", LESSON_EDIT_PATH, { repo: "agent-org", id: "L1", text: "  Add a changeset\nfor any change to a published package.  " });
+  const edited = route({ dir: stateDir, method: "POST", path: LESSON_EDIT_PATH, body: { repo: "agent-org", id: "L1", text: "  Add a changeset\nfor any change to a published package.  " } });
   assert.equal(edited[0], 200);
   assert.deepEqual((edited[1] as LessonsView).repos.find(({ repo }) => repo === "agent-org")?.lessons.map(({ text }) => text), ["Add a changeset for any change to a published package."]);
   const [kept] = readLessons(stateDir, "agent-org");
@@ -108,7 +115,7 @@ test("A11-432: a lesson a person edits on the board is in the next brief as they
   const again = briefLessons({ stateDir, repos: ["agent-org"], log: () => {} });
   assert.ok(lessonsText(again, "worker").includes("- Add a changeset for any change to a published package. (runs: A11-1@1, A11-2@2)"));
   assert.equal(lessonsText(again, "worker").includes(CHANGESET), false);
-  assert.equal(route(stateDir, "POST", LESSON_DELETE_PATH, { repo: "agent-org", id: "L1" })[0], 200);
+  assert.equal(route({ dir: stateDir, method: "POST", path: LESSON_DELETE_PATH, body: { repo: "agent-org", id: "L1" } })[0], 200);
   assert.equal(lessonsText(briefLessons({ stateDir, repos: ["agent-org"], log: () => {} }), "worker"), "", "the next brief carries no lesson");
 });
 
@@ -117,13 +124,13 @@ test("A11-432: GET /api/lessons lists every repository's lessons, says whether b
   writeLessons(dir, "agent-org", [lesson("L1", CHANGESET)]);
   writeLessons(dir, "a11ign/toolchain", [lesson("T1", "Another.")]);
   writeFileSync(lessonsPath(dir, "corpus"), "[]");
-  const [status, body] = lessonsRoute({ stateDir: dir, on: false }, "GET", LESSONS_PATH, {}) ?? [0, null];
+  const [status, body] = lessonsRoute({ stateDir: dir, on: false }, { method: "GET", path: LESSONS_PATH, body: {} }) ?? [0, null];
   const view = body as LessonsView;
   assert.equal(status, 200);
   assert.equal(view.on, false);
   assert.deepEqual(view.repos.map(({ repo, lessons }) => [repo, lessons.map(({ id }) => id)]), [["a11ign/toolchain", ["T1"]], ["agent-org", ["L1"]]]);
   assert.deepEqual(view.unreadable.map(({ repo }) => repo), ["corpus"]);
-  assert.equal(lessonsRoute({ stateDir: dir, on: false }, "GET", "/api/lessons/other", {}), undefined, "a path it does not name is another route's");
+  assert.equal(lessonsRoute({ stateDir: dir, on: false }, { method: "GET", path: "/api/lessons/other", body: {} }), undefined, "a path it does not name is another route's");
 });
 
 test("A11-432: an edit or delete naming no such lesson, no repository, an empty or overlong text, or an unreadable file is a 400 with its reason, and writes nothing", () => {
@@ -141,11 +148,7 @@ test("A11-432: an edit or delete naming no such lesson, no repository, an empty 
     [LESSON_EDIT_PATH, { repo: "agent-org", id: "L1", text: "x".repeat(LESSON_TEXT_MAX + 1) }, /at most 300 characters/],
     [LESSON_EDIT_PATH, { repo: "corpus", id: "L1", text: "x" }, /corpus's lessons cannot be changed: .*is not JSON/],
   ];
-  for (const [path, body, reason] of refusals) {
-    const [status, answer] = route(dir, "POST", path, body);
-    assert.equal(status, 400, `${path} ${JSON.stringify(body)}`);
-    assert.match((answer as { error: string }).error, reason);
-  }
+  for (const [path, body, reason] of refusals) assertRefused({ dir, path, body, reason });
   assert.equal(readFileSync(lessonsPath(dir, "agent-org"), "utf8"), before);
   assert.equal(readFileSync(lessonsPath(dir, "corpus"), "utf8"), "{ not json", "an unreadable file is never written over");
 });
@@ -168,8 +171,8 @@ test("A11-432: a person's edit or delete while the retro waits on its model is k
   for (const run of runs) appendOutcome(outcomesPath(dir), run);
   const runLog: Record<string, RunEvent[]> = Object.fromEntries(runs.map((run) => [run.ticket, [{ kind: "round", cause: "feedback", reason: "add a changeset", at: run.rounds[0]!.startedAt! + 1 } as RunEvent]]));
   const ask = async (): Promise<ExecResult> => {
-    route(dir, "POST", LESSON_EDIT_PATH, { repo: "agent-org", id: "L1", text: "The person's wording." });
-    route(dir, "POST", LESSON_DELETE_PATH, { repo: "agent-org", id: "L2" });
+    route({ dir, method: "POST", path: LESSON_EDIT_PATH, body: { repo: "agent-org", id: "L1", text: "The person's wording." } });
+    route({ dir, method: "POST", path: LESSON_DELETE_PATH, body: { repo: "agent-org", id: "L2" } });
     const reply = { lessons: [{ id: "L1", text: "Model wording.", runs: runs.map(({ run }) => run) }, { id: "L2", text: "Wrong lesson.", runs: runs.map(({ run }) => run) }] };
     return { status: 0, stdout: JSON.stringify({ type: "result", is_error: false, result: JSON.stringify(reply) }), stderr: "" };
   };

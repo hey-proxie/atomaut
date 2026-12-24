@@ -3,7 +3,7 @@ import type { Applies } from "./config-schema.ts";
 import { type DecisionDeps, recordDecision } from "./decision-route.ts";
 import { badName } from "./pool-answer.ts";
 import { WHO_CHARS } from "./answer-decision.ts";
-import { type ChangeShown, describedEntry, type EditFile, type EditOptions, type FileSystem, previewEdit, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
+import { type ChangeShown, describedEntry, type EditFile, type EditOptions, type FileSystem, type Preview, previewEdit, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
 import type { Row, View } from "./settings-view.ts";
 
 /** What the routes read and write through: the host file, the queue file (which says whether `tickets.max` is in force), the page's view, a stat, and the tracker the decision is recorded in. */
@@ -73,13 +73,10 @@ const atOrUnder = (key: string, path: string): boolean => key === path || key.st
 
 /**
  * The Decisions entry of a set: the key, its old and new value in the preview's words (masked for a secret), and the person's reason. PURE.
- * @param key the dotted path of the setting
- * @param old the value it had, in the preview's words
- * @param now the value it is set to, in the preview's words
- * @param reason the reason the person gave, if any
+ * @param request the dotted path of the setting, its value before and the value it is set to, in the preview's words, and the reason the person gave, if any
  */
-const decisionText = (key: string, old: string, now: string, reason: string | undefined): string =>
-  `Set \`${key}\` in host.json from \`${old}\` to \`${now}\`: ${reason === undefined || reason.trim() === "" ? "no reason given" : reason.trim()}`;
+const decisionText = (request: Readonly<{ key: string; old: string; now: string; reason: string | undefined }>): string =>
+  `Set \`${request.key}\` in host.json from \`${request.old}\` to \`${request.now}\`: ${request.reason === undefined || request.reason.trim() === "" ? "no reason given" : request.reason.trim()}`;
 
 /**
  * The edit options of the host file the routes change: `plugins: true`, so a plugin's own setting is written as `atomaut plugin` writes it ({@link PLUGIN_ONLY} keeps what it alone sets). PURE.
@@ -93,12 +90,14 @@ const optionsOf = (deps: SettingsKeyDeps): EditOptions =>
  * The setting routes, or undefined for any other request: `GET /api/settings/keys?path=` reads, `POST /api/settings/set` sets. A malformed or refused set is a 400, a decision that cannot be recorded the decision route's own status.
  * A worker's run is refused both paths (`BOARD_SETTINGS_ROUTE_REFUSAL`), so it never reads or changes the host's settings through the person's key.
  * @param deps the host file, the page's view and the decision's tracker, or undefined when the board has none
- * @param method the request's HTTP method
- * @param path the request's path
- * @param body the parsed JSON body of the request
- * @param query the request's query string
+ * @param request the request, with its HTTP method, path, parsed JSON body and query string
+ * @param request.method the request's HTTP method
+ * @param request.path the request's path
+ * @param request.body the parsed JSON body of the request
+ * @param request.query the request's query string
  */
-export async function settingsKeyRoute(deps: SettingsKeyDeps | undefined, method: string, path: string, body: Body, query: URLSearchParams): Promise<Answer | undefined> {
+export async function settingsKeyRoute(deps: SettingsKeyDeps | undefined, request: Readonly<{ method: string; path: string; body: Body; query: URLSearchParams }>): Promise<Answer | undefined> {
+  const { method, path, body, query } = request;
   if (deps === undefined) return undefined;
   if (method === "GET" && path === "/api/settings/keys") {
     const named = query.get("path");
@@ -119,16 +118,20 @@ async function setKey(deps: SettingsKeyDeps, body: Body): Promise<Answer> {
   const refusal = setRefusal(body);
   if (refusal !== null) return refuse(400, refusal);
   const change = { key: body.key as string, value: body.value };
-  let preview: Awaited<ReturnType<typeof previewEdit>>;
+  const previewed = await previewOrRefusal(deps, change);
+  if (typeof previewed === "string") return refuse(400, previewed);
+  const answer = answerOf(previewed.changes[0], body.ticket as string, deps.exists);
+  if (body.confirm !== true || !answer.changed) return [200, { ...answer, written: false } satisfies KeySet];
+  return recordThenSave({ deps, body, change, base: previewed.base, answer });
+}
+
+async function previewOrRefusal(deps: SettingsKeyDeps, change: Readonly<{ key: string; value: unknown }>): Promise<Preview | string> {
   try {
-    preview = await previewEdit(optionsOf(deps), "host.json", [change]);
+    return await previewEdit(optionsOf(deps), "host.json", [change]);
   } catch (err) {
     if (!(err instanceof SettingsEditRefusal)) throw err;
-    return refuse(400, `${err.message}: nothing was written, and no decision was recorded`);
+    return `${err.message}: nothing was written, and no decision was recorded`;
   }
-  const answer = answerOf(preview.changes[0], body.ticket as string, deps.exists);
-  if (body.confirm !== true || !answer.changed) return [200, { ...answer, written: false } satisfies KeySet];
-  return recordThenSave(deps, body, change, preview.base, answer);
 }
 
 /**
@@ -164,19 +167,21 @@ function answerOf(shown: ChangeShown, ticket: string, exists: (path: string) => 
 /**
  * The decision recorded in the ticket's Decisions, then the change saved against the `base` the preview read; each failure says what was and was not done.
  * The decision is recorded before the save, so no change is made without its record. The save backs the file up to `host.json.bak`, keeps its mode and checks the whole new file again.
- * @param deps the host file, the page's view and the decision's tracker
- * @param body the parsed JSON body of the set request
- * @param change the key and the value to save
- * @param base the file's content the preview read
- * @param answer the change as the set answers it
+ * @param request the host file, the page's view and the decision's tracker, the parsed JSON body of the set request, the key and the value to save, the file's content the preview read, and the change as the set answers it
  */
-async function recordThenSave(deps: SettingsKeyDeps, body: Body, change: Readonly<{ key: string; value: unknown }>, base: string, answer: Omit<KeySet, "written">): Promise<Answer> {
-  const decision = { text: decisionText(answer.key, answer.old, answer.new, body.reason as string | undefined), ...(typeof body.who === "string" ? { who: body.who } : {}) };
+async function recordThenSave(request: Readonly<{ deps: SettingsKeyDeps; body: Body; change: Readonly<{ key: string; value: unknown }>; base: string; answer: Omit<KeySet, "written"> }>): Promise<Answer> {
+  const { deps, body, change, base, answer } = request;
+  const decision = { text: decisionText({ key: answer.key, old: answer.old, now: answer.new, reason: body.reason as string | undefined }), ...(typeof body.who === "string" ? { who: body.who } : {}) };
   const [status, written] = await recordDecision(deps.decision, answer.ticket, decision);
   if (status !== 200) return refuse(status, `${(written as { error: string }).error}; host.json was not changed`);
   const { heading } = written as { heading: string };
+  return saveAfterDecision({ deps, change, base, answer, heading });
+}
+
+async function saveAfterDecision(request: Readonly<{ deps: SettingsKeyDeps; change: Readonly<{ key: string; value: unknown }>; base: string; answer: Omit<KeySet, "written">; heading: string }>): Promise<Answer> {
+  const { deps, change, base, answer, heading } = request;
   try {
-    const saved = await saveEdit(optionsOf(deps), "host.json", [change], { base, confirmed: [answer.key] });
+    const saved = await saveEdit(optionsOf(deps), "host.json", { changes: [change], answer: { base, confirmed: [answer.key] } });
     return [200, { ...answer, written: true, heading, backup: saved.backup } satisfies KeySet];
   } catch (err) {
     if (!(err instanceof SettingsEditRefusal)) throw err;

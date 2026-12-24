@@ -99,7 +99,7 @@ export async function runRetro(deps: RetroDeps, now: number): Promise<void> {
   const evidence = retroEvidence({ records: latestOutcomes(readOutcomes(outcomesPath(deps.stateDir))), runLog: deps.runLog(), since: now - RETRO_DAYS * DAY_MS });
   const repos = [...new Set([...evidence.keys(), ...reposWithLessons(deps.stateDir)])].sort();
   for (const repo of repos) {
-    const ran = await attemptAsync(() => retroOne(deps, repo, evidence.get(repo) ?? [], now));
+    const ran = await attemptAsync(() => retroOne(deps, repo, { items: evidence.get(repo) ?? [], now }));
     if (!ran.ok) deps.log(`the retro of ${repo} failed: ${(ran.error as Error).message}`);
   }
 }
@@ -110,16 +110,18 @@ export async function runRetro(deps: RetroDeps, now: number): Promise<void> {
  *
  * @param deps the retro's dependencies, see {@link RetroDeps}
  * @param repo the repository whose lessons are retro'd
- * @param items the repository's retro items from its recent runs
- * @param now the time the retro runs at, in milliseconds
+ * @param input the retro's items from the repository's recent runs, and the time the retro runs at
+ * @param input.items the repository's retro items from its recent runs
+ * @param input.now the time the retro runs at, in milliseconds
  */
-async function retroOne(deps: RetroDeps, repo: string, items: readonly RetroItem[], now: number): Promise<void> {
+async function retroOne(deps: RetroDeps, repo: string, input: { items: readonly RetroItem[]; now: number }): Promise<void> {
+  const { items, now } = input;
   const asked = readLessons(deps.stateDir, repo);
-  const proposals = items.length === 0 ? [] : await askFor(deps, repo, asked, items);
+  const proposals = items.length === 0 ? [] : await askFor(deps, repo, { lessons: asked, items });
   const latest = readLessons(deps.stateDir, repo);
   const deleted = new Set(asked.map(({ id }) => id).filter((id) => !latest.some((lesson) => lesson.id === id)));
   const kept = proposals.filter(({ id }) => id === undefined || !deleted.has(id));
-  writeLessons(deps.stateDir, repo, mergeLessons(latest, kept, now, (n) => `L${now.toString(36)}-${n}`));
+  writeLessons(deps.stateDir, repo, mergeLessons(latest, kept, { now, newId: (n) => `L${now.toString(36)}-${n}` }));
 }
 
 /**
@@ -128,10 +130,12 @@ async function retroOne(deps: RetroDeps, repo: string, items: readonly RetroItem
  *
  * @param deps the retro's dependencies, see {@link RetroDeps}
  * @param repo the repository whose lessons are retro'd
- * @param lessons the repository's lessons before the model answers
- * @param items the repository's retro items from its recent runs
+ * @param input the repository's lessons before the model answers, and its items
+ * @param input.lessons the repository's lessons before the model answers
+ * @param input.items the repository's retro items from its recent runs
  */
-async function askFor(deps: RetroDeps, repo: string, lessons: readonly Lesson[], items: readonly RetroItem[]): Promise<Proposal[]> {
+async function askFor(deps: RetroDeps, repo: string, input: { lessons: readonly Lesson[]; items: readonly RetroItem[] }): Promise<Proposal[]> {
+  const { lessons, items } = input;
   const answer = await deps.ask(retroPrompt(repo, lessons, items));
   const reply = answer.status === 0 ? replyOf(answer.stdout) : null;
   const proposals = reply === null ? null : proposalsOf(reply, new Set(items.map((item) => item.run)), lessons);
