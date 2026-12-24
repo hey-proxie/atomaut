@@ -165,10 +165,10 @@ const EXIT_OFF = 1;
  * The status discriminates: the republish step refuses on 1 and 2 alike, but "absent" and "could not ask" send the reader to different places, so they are different codes as well as different words.
  */
 function main() {
-  refuseUnknownFlags(["--exists", "--outside-on"], { entry: import.meta.url, command: "node packages/agent-org/src/board-discussion.ts" });
+  refuseUnknownFlags(["--exists", "--outside-on"], { entry: import.meta.url, command: "node packages/agent-org/src/board/board-discussion.ts" });
   if (process.argv.includes("--outside-on")) reportOutsideBoard();
   if (!process.argv.includes("--exists")) {
-    console.error("usage: node packages/agent-org/src/board-discussion.ts --exists | --outside-on");
+    console.error("usage: node packages/agent-org/src/board/board-discussion.ts --exists | --outside-on");
     process.exit(EXIT_CANNOT_ASK);
   }
   reportEdition();

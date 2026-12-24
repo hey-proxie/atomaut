@@ -35,7 +35,7 @@ test("#621 deriveClosureRequirements: board-document-chrome-resolver.test.ts rea
   const hits = deriveClosureRequirements(BOARD_STYLE_FIXTURE);
   assert.equal(hits.length, 1);
   assert.equal(hits[0].requirement, "token");
-  assert.equal(hits[0].file.endsWith("packages/agent-org/src/board-document.ts"), true);
+  assert.equal(hits[0].file.endsWith("packages/agent-org/src/board/board-document.ts"), true);
   assert.equal(hits[0].line, boardDocumentSpawnLine(),
     "board-document.ts's own gh spawn inside publishToDraftRelease, located by shape (#1458)");
 });

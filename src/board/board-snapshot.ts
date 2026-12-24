@@ -475,7 +475,7 @@ export function forgetProcessSnapshot() {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/board-snapshot.ts" });
+  refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/board/board-snapshot.ts" });
   try {
     const path = writeBoardSnapshot();
     process.stdout.write(`wrote ${path}\n`);
