@@ -18,7 +18,7 @@ import { ciDaysPath } from "./ci-spend/ledger.ts";
 import { ciLedgerSweep } from "./ci-spend/ledger-sweep.ts";
 import { CLONE_INSTALL_MS, cloneInstallSweep } from "./clone-install/sweep.ts";
 import { boardDependencySweep } from "./dependency-updates/board.ts";
-import { idleBlockerSweep } from "./idle-blockers.ts";
+import { idleBlockerSweep } from "./ticket-picking/idle-blockers.ts";
 import { idleFillSweep } from "./idle-fill/sweep.ts";
 import { fileLedger } from "./idle-fill/ledger.ts";
 import { setSignals } from "./board-signals/store.ts";

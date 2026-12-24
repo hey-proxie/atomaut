@@ -1,7 +1,7 @@
 /**
  * The check a queue route makes before it queues tickets: each ticket is read as the tracker says it now, and refused when another instance holds it (A11-144, A11-168).
  */
-import { inWork, takenRefusal, takenState } from "../pick-taken.ts";
+import { inWork, takenRefusal, takenState } from "../ticket-picking/pick-taken.ts";
 import { childOrder } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../source.ts";
 import { holdsRun } from "../read-routes.ts";

@@ -19,7 +19,7 @@ import { DEAD_BLOCKER_TARGET } from "../dead-blockers/detect.ts";
 import { syncDeadBlockers } from "../dead-blockers/sweep.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import { DO_NOT_QUEUE } from "../idle-fill/detect.ts";
-import { inWork, takenState } from "../pick-taken.ts";
+import { inWork, takenState } from "../ticket-picking/pick-taken.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log } from "../pool-state.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";

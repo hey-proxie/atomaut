@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { appendOutcome, type OutcomeRecord, outcomeRecordOf, outcomesPath } from "./outcomes/outcome-record.ts";
-import type { Ticket } from "./source.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { appendOutcome, type OutcomeRecord, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
+import type { Ticket } from "../source.ts";
 import { kindOf, suggestionOf, suggestionView } from "./suggest-model.ts";
 
 const AT = Date.UTC(2026, 10, 14, 12);

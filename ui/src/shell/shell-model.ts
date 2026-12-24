@@ -1,7 +1,7 @@
 /**
  * The rules are today's (`ui.html`), so they are used here, never restated.
  */
-import { defaultScope, inScope } from "../../../src/ticket-mode/assignee-filter.ts";
+import { defaultScope, inScope } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { inProject } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { PollState, PollView } from "../api/use-poll.ts";
 import type { ConfigView, QueueView, Ticket, TicketView, ViewConnection } from "../api/types.ts";

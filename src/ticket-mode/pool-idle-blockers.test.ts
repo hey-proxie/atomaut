@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
-import { dismissedLast, idleBlockerSweep } from "./idle-blockers.ts";
+import { dismissedLast, idleBlockerSweep } from "./ticket-picking/idle-blockers.ts";
 import { logEvent } from "./queue/run-log.ts";
 import { emptyQueue } from "./queue-store/queue.ts";
 import { holderMove } from "./board-view/long-waits.ts";

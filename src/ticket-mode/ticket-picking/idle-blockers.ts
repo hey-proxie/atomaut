@@ -1,11 +1,11 @@
 // @ts-check
-import { idleBlockerOf, idleBlockers, STARTED, type IdleBlocker } from "./board-view/idle-blocker.ts";
-import { pullLabel } from "./board-view/pull-label.ts";
-import { firstLine } from "./dependency-updates/context.ts";
+import { idleBlockerOf, idleBlockers, STARTED, type IdleBlocker } from "../board-view/idle-blocker.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import { firstLine } from "../dependency-updates/context.ts";
 import { takenState } from "./pick-taken.ts";
-import type { Queue, RunChoice } from "./queue/queue-entries-and-outcomes.ts";
-import { logOf } from "./queue/run-log.ts";
-import type { Ticket, TicketSource } from "./source.ts";
+import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
+import { logOf } from "../queue/run-log.ts";
+import type { Ticket, TicketSource } from "../source.ts";
 
 /** What the sweep needs of the board: the tracker's reads and its completion, the queue and its one add, the saved choice, and who this instance is. */
 export type IdleBlockerDeps = Readonly<{

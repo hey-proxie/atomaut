@@ -8,7 +8,7 @@ import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcome
 import { runUnitName } from "../run-scope/scope.ts";
 import { reposOfEntry } from "../repo-holds/holds.ts";
 import { isDecidingRound, writerRole } from "../short-run-turn/roles.ts";
-import { kindOf } from "../suggest-model.ts";
+import { kindOf } from "../ticket-picking/suggest-model.ts";
 
 /** What the keys are read from: the queue, the repositories this machine has, whether it plans (a ticket with a plan to make is then on a planning run), and the keys of each reviewer started, by its unit. */
 export type KeySource = Readonly<{ queue: Queue; clones: readonly string[]; plans: boolean; reviewers?: ReadonlyMap<string, readonly string[]> }>;

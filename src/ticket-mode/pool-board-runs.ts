@@ -8,7 +8,7 @@ import { fileRunTickets, FILING_FILE } from "./run-filing/file.ts";
 import { type WrittenTicket } from "./run-filing/tickets.ts";
 import { sectionsNeeded, settledDescription } from "./open-decisions.ts";
 import { type Ticket } from "./source.ts";
-import { inPickScope } from "./pick-scope.ts";
+import { inPickScope } from "./ticket-picking/pick-scope.ts";
 import { joined, writerOf } from "./queue-store/queue.ts";
 import { forgetRun, log, messageOf, publishPlace, update, writerPlace, writerAgentRunning } from "./pool-state.ts";
 import { writerEnded, writerFiled, writerWaiting } from "./queue-store/queue.ts";

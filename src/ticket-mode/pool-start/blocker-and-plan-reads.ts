@@ -8,7 +8,7 @@ import { log, messageOf, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { withinTime } from "../../install/time-limit.ts";
 import { type Blocker, type Ticket, type TicketSource } from "../source.ts";
-import { repoOfProject } from "../project-repo.ts";
+import { repoOfProject } from "../ticket-picking/project-repo.ts";
 import { remoteHead } from "../stack-rebase.ts";
 import { repoOf } from "../board-view/pull-status-and-notes.ts";
 import { type TicketSettings } from "../settings/settings.ts";

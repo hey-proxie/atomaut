@@ -2,7 +2,7 @@
 /**
  * Nothing here reads the tracker or the key: the caller names the key's person.
  */
-import type { PickScope } from "./settings/settings.ts";
+import type { PickScope } from "../settings/settings.ts";
 import { PICK_SETTING } from "./assignee-filter.ts";
 
 /**

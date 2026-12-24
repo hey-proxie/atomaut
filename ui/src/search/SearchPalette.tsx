@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { MINE } from "../tickets/tickets-model.ts";
-import { ANYONE, UNASSIGNED, YOU } from "../../../src/ticket-mode/assignee-filter.ts";
+import { ANYONE, UNASSIGNED, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import type { QueueView } from "../api/types.ts";
 import { useModalFocus } from "../lifecycle/use-modal-focus.ts";
 import { runHref, ticketsHref, type Page } from "../shell/routes.ts";

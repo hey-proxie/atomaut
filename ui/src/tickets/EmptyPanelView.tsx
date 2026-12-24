@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ANYONE } from "../../../src/ticket-mode/assignee-filter.ts";
+import { ANYONE } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { EmptyState } from "../lifecycle/EmptyState.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
 import type { Client } from "../api/client.ts";

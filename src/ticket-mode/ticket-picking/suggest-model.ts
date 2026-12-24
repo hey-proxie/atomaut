@@ -4,10 +4,10 @@
  */
 
 import { existsSync, statSync } from "node:fs";
-import { latestOutcomes, type OutcomeRecord, outcomesPath, readOutcomes } from "./outcomes/outcome-record.ts";
-import { firstPassOf } from "./outcomes/rollup.ts";
+import { latestOutcomes, type OutcomeRecord, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
+import { firstPassOf } from "../outcomes/rollup.ts";
 import { repoOfProject } from "./project-repo.ts";
-import type { Ticket } from "./source.ts";
+import type { Ticket } from "../source.ts";
 
 /** What the footer shows: the model and effort, the first-pass rate as a whole percent, the sample size, the kind it was read from, and the reason in words. */
 export type Suggestion = Readonly<{ model: string; effort: string; firstPass: number; n: number; label: string; repo: string; reason: string }>;

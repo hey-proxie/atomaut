@@ -6,7 +6,7 @@
  */
 import type { BoardSignal } from "../board-signals/store.ts";
 import { firstLine } from "../dependency-updates/context.ts";
-import { inWork, takenState } from "../pick-taken.ts";
+import { inWork, takenState } from "../ticket-picking/pick-taken.ts";
 import { find, type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { QueuedOrigin } from "../queue/run-log.ts";
 import { leftToAPerson } from "../queue/run-log.ts";

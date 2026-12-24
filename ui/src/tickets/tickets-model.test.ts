@@ -1,5 +1,5 @@
-import { ANYONE, UNASSIGNED, YOU } from "../../../src/ticket-mode/assignee-filter.ts";
-import { labelChoice } from "../../../src/ticket-mode/label-filters.ts";
+import { ANYONE, UNASSIGNED, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import { labelChoice } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
 import { config, OTHER, queueingConfig, queueOf, ticket } from "../../test/fixtures.ts";
 import { ALL_GOALS_ID } from "../shell/shell-model.ts";
 import {

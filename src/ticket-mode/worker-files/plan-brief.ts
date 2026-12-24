@@ -5,7 +5,7 @@
  */
 
 import type { DenyRule } from "../settings/settings.ts";
-import { repoOfProject } from "../project-repo.ts";
+import { repoOfProject } from "../ticket-picking/project-repo.ts";
 import type { Blocker, Ticket } from "../source.ts";
 import { claimsText, type HeldClaim } from "../path-claims.ts";
 import { closedWorkText, type KeptClosedWork } from "../closed-work-account.ts";

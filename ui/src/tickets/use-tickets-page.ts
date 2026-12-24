@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { clearedRow } from "../../../src/ticket-mode/label-filters.ts";
+import { clearedRow } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
 import { planChoiceOf, prioritiesOf, type PlanChoice } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
-import { showsOwner } from "../../../src/ticket-mode/assignee-filter.ts";
+import { showsOwner } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import type { TicketView } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { ofPicked } from "../shell/shell-model.ts";

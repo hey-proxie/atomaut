@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { scopeToRead } from "../../../src/ticket-mode/assignee-filter.ts";
+import { scopeToRead } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import type { Answer } from "../api/answer.ts";
 import type { Client } from "../api/client.ts";
 import type { People, Ticket, TicketsPageView, TicketView } from "../api/types.ts";

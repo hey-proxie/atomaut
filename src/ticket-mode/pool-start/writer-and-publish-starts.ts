@@ -14,7 +14,7 @@ import { toolPinOf } from "../pool-pin.ts";
 import { recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-board-runs.ts";
 import { BRIEF_FILE, firstPrompt, PLANNING_DENY, PUBLISH_FILE, PUBLISHED_FILE, WRITER_FILE, workerFlags, writerBriefText, writerPrompt, writerTools } from "../worker-files.ts";
 import { trackerWritingOf } from "../../plugins/registry.ts";
-import { pickTeamOf } from "../pick-scope.ts";
+import { pickTeamOf } from "../ticket-picking/pick-scope.ts";
 import { type TicketWriterMode } from "../queue/writer-modes.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
 import { type RunPlace } from "../pool-paths.ts";
