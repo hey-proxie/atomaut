@@ -155,7 +155,7 @@ test("A11-250: a run that is still in its round is not re-reviewed for a Decisio
 
 test("A11-250: a person's edit of the Decisions in the tracker reaches a finished run holding a blocked pull request, and re-reviews it once, changing nothing else of the run", async () => {
   const text = new Map([["NBF-1", { description: PLAIN, updatedAt: "2026-10-25T09:00:00.000Z" }]]);
-  const tracker: TicketSource = { ...createFakeTracker(), texts: async (keys) => new Map(keys.flatMap((key) => (text.has(key) ? [[key, text.get(key)!] as const] : []))) };
+  const tracker: TicketSource = { ...createFakeTracker(), changedSince: undefined, texts: async (keys) => new Map(keys.flatMap((key) => (text.has(key) ? [[key, text.get(key)!] as const] : []))) };
   const { fixture, reviewer, pool, entry } = await blockedRun({ tracker });
   const before = entry();
   await pool.refreshTracker();
@@ -177,7 +177,7 @@ test("A11-250: a person's edit of the Decisions in the tracker reaches a finishe
 
 test("A11-250: the tracker is not asked about a finished run whose pull request the reviewer has not blocked", async () => {
   const asked: string[][] = [];
-  const tracker: TicketSource = { ...createFakeTracker(), texts: async (keys) => { asked.push([...keys]); return new Map(); } };
+  const tracker: TicketSource = { ...createFakeTracker(), changedSince: undefined, texts: async (keys) => { asked.push([...keys]); return new Map(); } };
   const { pull, pool, fixture, entry } = await blockedRun({ tracker });
   await pool.refreshTracker();
   assert.deepEqual(asked.at(-1), ["NBF-1"], "a blocked pull request's run is asked about");

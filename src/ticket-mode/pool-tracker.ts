@@ -40,6 +40,7 @@ import { attemptAsync } from "../lib/attempt.ts";
 import { errorLine } from "./error-line.ts";
 import { sweepFollows, sweepRestacks } from "./pool-tracker/restack-notes.ts";
 import { sweepStackMerges } from "./pool-tracker/stack-merge-notes.ts";
+import { beginTrackerPass, type TrackerPass } from "./tracker-changes/changed-tickets.ts";
 
 type CompleteFn = NonNullable<PoolContext["source"]["complete"]>;
 type StateTypesFn = NonNullable<PoolContext["source"]["stateTypes"]>;
@@ -48,13 +49,13 @@ type Notes = Readonly<Record<string, string>>;
 /**
  * Ask the tracker where each finished run's ticket and pull requests stand, so a run whose pull requests merged reads as completed, except a partial run whose ticket the tracker's integration completed, which is put back (A11-178) once the merged bodies are read, since a merged `Closes` or `Partial:` decides over the outcome's `partial`
  * (A11-181), and which tickets block each queued run, so a relation changed in the tracker and a blocker finished outside the queue both count. A refused read
- * changes nothing.
+ * changes nothing. A ticket's state and text are read again only when the tracker says it changed (HEY-288, {@link beginTrackerPass}).
  * @param ctx the pool's context
  */
 export async function refreshTracker(ctx: PoolContext): Promise<void> {
-  await readTrackerState(ctx);
+  const pass = await readTrackerState(ctx);
   await advanceQueue(ctx);
-  await settleAndHeads(ctx);
+  await settleAndHeads(ctx, pass);
   await syncChecks(ctx);
 }
 
@@ -62,13 +63,15 @@ export async function refreshTracker(ctx: PoolContext): Promise<void> {
  * The tracker's reads at the start of a refresh. A refused or hung read of the queued runs' blockers is recorded on the runs it was for and said in the log (A11-364), and the next refresh asks again. A run the planner marked as waiting on another ticket starts again once that ticket's pull request merged (A11-343). What each merged pull request's body declares decides over the outcome's `partial`, so it is read before anything acts on the merge (A11-181).
  * @param ctx the pool's context
  */
-async function readTrackerState(ctx: PoolContext): Promise<void> {
+async function readTrackerState(ctx: PoolContext): Promise<TrackerPass> {
   const { store } = ctx;
   await readBlockersRecorded(ctx, store.get().entries.filter((entry) => entry.phase === "queued").map((entry) => entry.ticket.key));
+  const pass = await beginTrackerPass(ctx);
   const keys = unsettledKeys(store.get());
-  if (keys.length > 0) await attemptAsync(() => askTracker(ctx, keys));
+  if (keys.length > 0) await attemptAsync(() => askTracker(ctx, keys, pass.states));
   await resumeTicketWaits(ctx);
   await readPullDeclarations(ctx);
+  return pass;
 }
 
 /**
@@ -89,10 +92,12 @@ async function advanceQueue(ctx: PoolContext): Promise<void> {
 /**
  * The last reads of a refresh. The tickets' texts and priorities are followed, a stranded run is restored, and the heads of the queued runs' stacked blockers are read. The restore comes last of the reads, so a restore the tracker is slow to answer delays none of them, and the heads come after the tracker's own reads, since a git read per branch must not delay them.
  * @param ctx the pool's context
+ * @param pass the refresh's reads of the tickets, which end once the texts are followed
  */
-async function settleAndHeads(ctx: PoolContext): Promise<void> {
-  const followed = await attemptAsync(() => followTicketTexts(ctx));
+async function settleAndHeads(ctx: PoolContext, pass: TrackerPass): Promise<void> {
+  const followed = await attemptAsync(() => followTicketTexts(ctx, pass.texts));
   if (!followed.ok) log(`the tickets' texts and priorities could not be followed, and are asked for again at the next refresh: ${messageOf(followed.error)}`);
+  pass.finish();
   await restoreStranded(ctx);
   const queued = ctx.store.get().entries.filter((entry) => entry.phase === "queued").map((entry) => entry.ticket.key);
   if (headsToRead(ctx, queued)) await readHeads(ctx, queued);
@@ -111,9 +116,10 @@ async function syncChecks(ctx: PoolContext): Promise<void> {
  * The tracker's states of the unsettled runs `keys` are recorded as read. The pull requests a needs-human run waits on are adopted before the record, which tells them apart from context by having been read open (A11-258).
  * @param ctx the pool's context
  * @param keys the tickets to ask about
+ * @param stateTypes reads the tickets' states, none when the tracker cannot give them
  */
-async function askTracker(ctx: PoolContext, keys: readonly string[]): Promise<void> {
-  if (ctx.source.stateTypes !== undefined) recordStates(ctx, await ctx.source.stateTypes(keys));
+async function askTracker(ctx: PoolContext, keys: readonly string[], stateTypes: TrackerPass["states"]): Promise<void> {
+  if (stateTypes !== undefined) recordStates(ctx, await stateTypes(keys));
   if (ctx.source.pullStates !== undefined) await recordPulls(ctx, await ctx.source.pullStates(keys));
 }
 

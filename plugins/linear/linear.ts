@@ -12,7 +12,7 @@ import { type LinearCalls, trackerWritesOf } from "./tracker-writes.ts";
 import { addBlockersTo, blockersOf, pullStatesOf } from "./blockers.ts";
 import { claimsOf, claimTicket, commentOn, commentsOn } from "./comments.ts";
 import { me, peopleOf, projectPageOf, projectsOf, viewerName } from "./people-projects.ts";
-import { projectSummariesOf, readTicket, stateTypesOf, textsOf, updateTicketTextOf } from "./ticket-fields.ts";
+import { changedSinceOf, projectSummariesOf, readTicket, stateTypesOf, textsOf, updateTicketTextOf } from "./ticket-fields.ts";
 import { assignedTickets, labelledOf, scopedPage, searchOf } from "./ticket-lists.ts";
 import { completeTicket, moveWorking, restoreStateOf, undoAutomaticCompletionOf } from "./ticket-states.ts";
 import { attachPlanTo, detachPlanOf } from "./plan-attachments.ts";
@@ -100,13 +100,14 @@ function listReads(client: Client, pick: PickScope): Pick<TicketSource, "assigne
   };
 }
 
-function ticketReads(client: Client): Pick<TicketSource, "viewer" | "me" | "read" | "stateTypes" | "texts" | "readComments"> {
+function ticketReads(client: Client): Pick<TicketSource, "viewer" | "me" | "read" | "stateTypes" | "texts" | "changedSince" | "readComments"> {
   return {
     viewer: () => viewerName(client),
     me: () => me(client),
     read: (identifier) => readTicket(client, identifier),
     stateTypes: (keys) => stateTypesOf(client, keys),
     texts: (keys) => textsOf(client, keys),
+    changedSince: (since) => changedSinceOf(client, new Date(since).toISOString(), null),
     readComments: (identifier) => commentsOn(client, identifier),
   };
 }

@@ -76,6 +76,7 @@ function trackerOf(text: { description: string }): { tracker: TicketSource; aske
   const tracker: TicketSource = {
     ...fake,
     read: async (key) => { const held = await fake.read(key); return held === null ? null : { ...held, description: text.description }; },
+    changedSince: undefined,
     texts: async (keys) => { asked.push([...keys]); return new Map(keys.map((key) => [key, { description: text.description, updatedAt: "2026-10-26T21:30:34.076Z" }])); },
   };
   return { tracker, asked };

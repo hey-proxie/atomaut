@@ -2,6 +2,7 @@
  * How a host's `events` block is read: whether the gate learns of changes by polling or by a webhook receiver, the receiver's port and secret, and the tunnel that exposes it (#977, a11ign/a11ign#5197).
  * A leaf: it imports only the field readers of `declaration-fields.ts`.
  */
+import { DEFAULT_RECONCILE_MINUTES } from "../lib/reconcile-minutes.ts";
 import { HostConfigRefusal, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
 
 export type EventsReceiver = { port: number, secretPath: string, tunnel: "cloudflare" | "tailscale" };
@@ -14,8 +15,7 @@ export type EventsDeclaration =
   | ({ source: "webhook", receiver: Readonly<EventsReceiver>, reconcileMinutes: number } & EventsTunnelFacts);
 
 const POLL: Readonly<EventsDeclaration> = Object.freeze({ source: "poll" });
-/** The reconcile interval a `webhook` host gets when it names none: the one stated default. A `poll` host has no default and reads none. */
-export const DEFAULT_RECONCILE_MINUTES = 20;
+export { DEFAULT_RECONCILE_MINUTES };
 
 const PUBLIC_URL_PATH = /^\/[A-Za-z0-9_.~-]+(?:\/[A-Za-z0-9_.~-]+)*$/;
 

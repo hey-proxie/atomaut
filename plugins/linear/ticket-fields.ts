@@ -1,7 +1,7 @@
 /**
  * The fields the board reads of a ticket and the Ticket it builds of them: the read of one ticket, the batched reads of its state, project summary and text, and the update of its text.
  */
-import type { Assignee, ScopePage, Ticket, TicketLabel, TicketText } from "../../src/plugins/contracts/tracker.ts";
+import type { Assignee, ChangedTicket, ScopePage, Ticket, TicketLabel, TicketText } from "../../src/plugins/contracts/tracker.ts";
 import type { Client } from "./call-send.ts";
 import { eachIssue, issue, noSuchTicket, query } from "./graphql-requests.ts";
 
@@ -69,6 +69,22 @@ export async function updateTicketTextOf(client: Client, identifier: string, tex
   const { issueUpdate }: { issueUpdate: { success: boolean } } = await query(client,
     "mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }", { id: found.id, input: text });
   if (!issueUpdate.success) throw new Error(`Linear did not update the text of ${identifier}`);
+}
+
+/** Pages of the changed tickets' read, which carries only the key and the time. */
+const CHANGED_PAGE = 250;
+
+/**
+ * The key and `updatedAt` of every ticket updated at or after `since`, archived ones included, a page of {@link CHANGED_PAGE} at a time to the end.
+ * @param client the Linear client
+ * @param since the ISO time the tickets were updated at or after
+ * @param after the cursor of the page to read, null for the first
+ */
+export async function changedSinceOf(client: Client, since: string, after: string | null): Promise<ChangedTicket[]> {
+  const text = `query($since: DateTimeOrDuration!, $after: String) { issues(first: ${CHANGED_PAGE}, after: $after, includeArchived: true, filter: { updatedAt: { gte: $since } }) { nodes { identifier updatedAt } pageInfo { hasNextPage endCursor } } }`;
+  const { issues }: { issues: { nodes: { identifier: string; updatedAt: string }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } = await query(client, text, { since, after });
+  const changed = issues.nodes.map(({ identifier, updatedAt }) => ({ key: identifier, updatedAt }));
+  return issues.pageInfo.hasNextPage ? [...changed, ...(await changedSinceOf(client, since, issues.pageInfo.endCursor))] : changed;
 }
 
 /** Each key's description, `updatedAt` and priority, in the batched requests `stateTypes` uses.

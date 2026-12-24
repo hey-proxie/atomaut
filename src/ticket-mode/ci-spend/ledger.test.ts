@@ -7,8 +7,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
-import { ciDaysPath, emptyLedger, loadLedger, readCiWeeks, recordSettled, RUNS_KEPT_DAYS, saveLedger, weeksOf, type CiLedger } from "./ledger.ts";
+import { ciDaysPath, emptyLedger, isDoneWith, loadLedger, readCiWeeks, recordSettled, RUNS_KEPT_DAYS, saveLedger, weeksOf, type CiLedger } from "./ledger.ts";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-10-29T12:00:00Z");
@@ -30,12 +31,78 @@ test("a day's minutes are summed by weight: 10 macOS and 5 Linux minutes are 105
   assert.deepEqual([day.byOs.macos.weighted, day.byOs.linux.weighted], [100, 5]);
 });
 
-test("a run counts once: the same run read again, or re-run with more jobs, changes nothing", () => {
+test("an attempt counts once: the same attempt read again, even with more jobs, changes nothing", () => {
   const once = recordSettled(begun(), [macAndLinux], NOW);
   assert.equal(recordSettled(once, [macAndLinux], NOW), once);
   assert.equal(recordSettled(once, [run(1, "2026-10-28T23:59:00Z", [job("macos-14", 90)])], NOW), once);
   assert.equal(recordSettled(begun(), [macAndLinux, macAndLinux], NOW).days["2026-10-28"]!.weighted, 105, "twice in one read is once");
 });
+
+/** A job on a Linux runner that began `hours` after {@link STARTED} and ran for `minutes`. */
+const later = (hours: number, minutes: number): BranchCiRun["jobs"][number] => {
+  const began = Date.parse(STARTED) + hours * 3_600_000;
+  return { labels: ["ubuntu-latest"], startedAt: new Date(began).toISOString(), completedAt: new Date(began + minutes * 60_000).toISOString() };
+};
+
+/** The run {@link macAndLinux} run again: the same id, its record holding the jobs of both attempts. */
+const secondAttempt: BranchCiRun = { ...macAndLinux, attempt: 2, jobs: [...macAndLinux.jobs, later(1, 7)] };
+
+test("a run and its second attempt are both counted once, on the day the run was created", () => {
+  const first = recordSettled(begun(), [{ ...macAndLinux, attempt: 1 }], NOW);
+  const both = recordSettled(first, [secondAttempt], NOW);
+  const day = both.days["2026-10-28"]!;
+  assert.deepEqual([day.weighted, day.minutes, day.jobs, day.heads], [112, 22, 3, ["sha-1"]]);
+  assert.equal(recordSettled(both, [secondAttempt], NOW), both);
+  assert.equal(recordSettled(both, [{ ...macAndLinux, attempt: 1 }], NOW), both, "an earlier attempt adds nothing");
+});
+
+test("only the second attempt ever seen, or both in one read, comes to the same totals", () => {
+  const apart = recordSettled(recordSettled(begun(), [macAndLinux], NOW), [secondAttempt], NOW);
+  assert.deepEqual(recordSettled(begun(), [secondAttempt], NOW), apart);
+  assert.deepEqual(recordSettled(begun(), [macAndLinux, secondAttempt], NOW), apart);
+});
+
+test("a third attempt adds only what began after the second", () => {
+  const second = recordSettled(recordSettled(begun(), [macAndLinux], NOW), [secondAttempt], NOW);
+  const third = recordSettled(second, [{ ...secondAttempt, attempt: 3, jobs: [...secondAttempt.jobs, later(2, 4)] }], NOW);
+  assert.equal(third.days["2026-10-28"]!.minutes, 26);
+});
+
+test("the ledger is done with an attempt once it has counted it, and not for an earlier one only", () => {
+  const first = recordSettled(begun(), [macAndLinux], NOW);
+  assert.deepEqual([isDoneWith(first, macAndLinux, NOW), isDoneWith(first, secondAttempt, NOW)], [true, false]);
+  assert.equal(isDoneWith(recordSettled(first, [secondAttempt], NOW), secondAttempt, NOW), true);
+});
+
+test("a ledger written without attempts loads, and a run it holds is recorded as it is seen and adds nothing", () => inState(async (path) => {
+  const old = withoutKeys(recordSettled(begun(), [macAndLinux], NOW), "attempts");
+  saveLedger(path, old);
+  const loaded = loadLedger(path)!;
+  const seen = recordSettled(loaded, [secondAttempt], NOW);
+  assert.deepEqual([seen.days, isDoneWith(seen, secondAttempt, NOW)], [old.days, true]);
+  const third = recordSettled(seen, [{ ...secondAttempt, attempt: 3, jobs: [...secondAttempt.jobs, later(2, 4)] }], NOW);
+  assert.equal(third.days["2026-10-28"]!.minutes, 19);
+}));
+
+test("a ledger whose attempts are not what the board writes is refused", () => inState(async (path) => {
+  saveLedger(path, begun());
+  for (const attempts of [[], { 1: null }, { 1: { attempt: 2 } }, { 1: { attempt: "2", through: 0 } }]) {
+    assert.deepEqual(await refusal(path, JSON.stringify({ ...begun(), attempts })), [false, true, true], JSON.stringify(attempts));
+  }
+}));
+
+test("a job of the next attempt read while still running is counted when that attempt settles", () => {
+  const running = { ...later(1, 7), completedAt: null };
+  const first = recordSettled(begun(), [{ ...macAndLinux, jobs: [...macAndLinux.jobs, running] }], NOW);
+  const day = recordSettled(first, [secondAttempt], NOW).days["2026-10-28"]!;
+  assert.deepEqual([day.minutes, day.jobs], [22, 3]);
+});
+
+test("a job whose start cannot be read leaves a ledger that loads", () => inState(async (path) => {
+  const ledger = recordSettled(begun(), [{ ...macAndLinux, jobs: [{ ...later(0, 1), startedAt: "" }] }], NOW);
+  saveLedger(path, ledger);
+  assert.deepEqual(loadLedger(path), ledger);
+}));
 
 test("a run that has not completed, or whose time cannot be read, is not added", () => {
   const unsettled = begun();
@@ -55,7 +122,7 @@ test("a run older than the ids kept is not counted again once its id is dropped,
   const later = NOW + (RUNS_KEPT_DAYS + 1) * DAY;
   const fresh = run(9, new Date(later).toISOString(), [job("ubuntu-latest", 1)]);
   const after = recordSettled(first, [macAndLinux, fresh], later);
-  assert.deepEqual(Object.keys(after.runs), ["9"]);
+  assert.deepEqual([Object.keys(after.runs), Object.keys(after.attempts!)], [["9"], ["9"]]);
   assert.equal(after.days["2026-10-28"]!.weighted, 105);
   assert.equal(recordSettled(after, [macAndLinux, fresh], later), after, "the dropped run is still held by the board, and is not added again");
 });

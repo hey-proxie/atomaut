@@ -13,7 +13,7 @@
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { ticketTextRead } from "./queue/queue-held-text.ts";
+import { isOlder, ticketTextRead } from "./queue/queue-held-text.ts";
 import type { PullRead } from "./board-view/pull-review-state.ts";
 import { openPulls } from "./board-view/view-types-and-filters.ts";
 import { type Learned, markTicketChanged, type PlannedAgainst, recordBlockerDeclared, recordLearned, recordTicketChange, replan, type TicketChange } from "./queue/queue-ticket-text.ts";
@@ -36,7 +36,7 @@ import { followDecisionsOf, followsDecisions } from "./pool-decisions-change.ts"
 import { asksForWork, decisionsChange, keepsPlan } from "./decisions-change.ts";
 import { withoutDecisions } from "./ticket-decisions.ts";
 import { attemptAsync } from "../lib/attempt.ts";
-import { textsFollowingPriorities } from "./start-order/follow-priority.ts";
+import { textsFollowingPriorities, type TextsRead } from "./start-order/follow-priority.ts";
 import { planFiles, titleOfDownload } from "./pool-ticket-text/plan-file-reading.ts";
 import { saveFindings } from "./pool-ticket-text/findings-file.ts";
 export { isPlanUnreadable, planDecisions, planFiles, planStepSection, planTexts, planUnreadableWords, plannedAgainstIn } from "./pool-ticket-text/plan-file-reading.ts";
@@ -213,16 +213,17 @@ const holdsBlockedPull = (ctx: PoolContext, entry: Entry): boolean =>
   entry.phase === "finished" && openPulls(entry).some(({ url }) => awaitsDecisions(ctx.pullReads.get(url)));
 
 /**
- * Read the tickets of the watched runs ({@link watchedKeys}) and of every unfinished one in one request, each following its ticket's priority (HEY-312). For the watched runs alone a changed description is acted on (A11-167): a stamped plan is
- * marked stale (and the mark goes when the planned text is back), and a live run is sent the change. A source that cannot give texts changes nothing. Throws when the tracker cannot be asked; the next refresh asks again.
+ * Read with `read` the tickets of the watched runs of `ctx` ({@link watchedKeys}) and of every unfinished one, each following its ticket's priority (HEY-312). For the watched runs alone a changed description is acted on (A11-167): a stamped plan is
+ * marked stale (and the mark goes when the planned text is back), and a live run is sent the change. A text older than the run's copy changes nothing, nor does a source that cannot give texts. Throws when the tracker cannot be asked; the next refresh asks again.
  * Read again now the await is over: a run may have started, been stopped or been planned again meanwhile.
  * @param ctx the pool's context
+ * @param read reads the tickets' texts, none when the tracker cannot give them
  */
-export async function followTicketTexts(ctx: PoolContext): Promise<void> {
-  const { source, store } = ctx;
-  if (source.texts === undefined) return;
+export async function followTicketTexts(ctx: PoolContext, read: TextsRead | undefined): Promise<void> {
+  const { store } = ctx;
+  if (read === undefined) return;
   const watched = watchedKeys(ctx);
-  const texts = await textsFollowingPriorities(ctx, source.texts, watched);
+  const texts = await textsFollowingPriorities(ctx, read, watched);
   for (const listed of store.get().entries.filter((e) => watched.includes(e.ticket.key))) {
     await followListedText(ctx, listed.ticket.key, texts.get(listed.ticket.key));
   }
@@ -237,7 +238,7 @@ export async function followTicketTexts(ctx: PoolContext): Promise<void> {
  */
 async function followListedText(ctx: PoolContext, key: string, text: TicketText | undefined): Promise<void> {
   const entry = ctx.store.get().entries.find((e) => e.ticket.key === key);
-  if (entry === undefined || text === undefined) return;
+  if (entry === undefined || text === undefined || isOlder(text.updatedAt, entry.ticket.updatedAt)) return;
   const read = ticketReadOf({ description: text.description, updatedAt: text.updatedAt }, ctx.now());
   noteRegion(ctx, entry.ticket.key, read.description);
   releaseOnDecision(ctx, entry, read);

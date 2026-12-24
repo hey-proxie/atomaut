@@ -78,12 +78,12 @@ HEY-274 step 1 stops identical saves, but a change still writes the whole file: 
 | GitHub, host with a receiver (a11ign) | A stored delivery marks its pull request or commit to be read now | As today at first |
 | herdr | An event on the tickets session's socket has the runs looked at at once (step 7) | The 30 s pass, as before |
 | GitHub with no receiver (HEY), host | Nothing | As today |
-| Linear | Nothing yet | Tickets updated since the last read, every 2 min; a full read every 20 min |
+| Linear | Nothing yet | State and text of the tickets updated since the last read, every 2 min; all of them every 20 min. Blockers, pull request states and the priority of unfinished runs, every 2 min |
 
 - **An event only causes a read,** so losing, repeating or reordering one does no harm.
 - **Polling slows only when events cover it.** One query reads a pull request's reviews, inline comments, statuses and mergeability, and `STORED_EVENTS` lacks inline comments, statuses and base pushes. Once they are stored, everything open is read every 20 min (`DEFAULT_RECONCILE_MINUTES`), unless the receiver's heartbeat is old.
 - **The read after a merge delivery records the merge,** which today comes from Linear.
-- **Linear's `updatedAt`** can be filtered on. Its schema does not say whether a comment, a link or a blocker moves it, so those keep today's read until step 6 tests them.
+- **Linear's `updatedAt`** can be filtered on. A state or description change moves it. A comment, a new blocker and a new attachment do not always, and nothing read shows that a priority change does, so whatever depends on those keeps its read every 2 min (HEY-288).
 
 ## Queues, not processes
 

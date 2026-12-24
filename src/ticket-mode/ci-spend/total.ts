@@ -11,8 +11,8 @@ import { runsSince, startedAfter, totalsOf } from "./weigh.ts";
 /** What the page shows of some CI: its pushes (distinct heads), jobs and weighted minutes. */
 export type CiFigures = Readonly<{ pushes: number; jobs: number; weighted: number }>;
 
-/** A run in the total: its newest counted attempt, and when the last of its counted jobs started. */
-type CountedRun = Readonly<{ attempt: number; through: number }>;
+/** A counted run, of a ticket's total or of the CI ledger: its newest counted attempt, and when the last of its counted jobs started. */
+export type CountedRun = Readonly<{ attempt: number; through: number }>;
 
 /**
  * The counted runs of a ticket: each by its id, their commits, and the figures of all of them (`ticket`) and of those that belong to the run on the board that counts from `since` (`run`). `newer` is the weighted minutes of the jobs that started
@@ -31,7 +31,7 @@ export function withTotal(record: TicketCi, since: number, isDone: (run: BranchC
   const runs = Object.values(record.runs);
   const done = runs.filter(isDone);
   if (done.length === 0) return record;
-  return { ...record, runs: byId(runs.filter((run) => !done.includes(run))), total: totalOf({ ...record, runs: byId(done) }, since) };
+  return { ...record, runs: byId(runs.filter((run) => !done.includes(run))), total: totalOf({ ...record, runs: byId(done.map(withCompletedJobs)) }, since) };
 }
 
 /** The total of all that `counted` holds, its earlier total and its runs, for a run that counts from `since`. PURE. */
@@ -47,9 +47,12 @@ function totalOf(counted: TicketCi, since: number): CiTotal {
 
 const byId = (runs: readonly BranchCiRun[]): Record<string, BranchCiRun> => Object.fromEntries(runs.map((run) => [run.id, run]));
 
-/** `run` as the total knows it, `before` being what it knew of it. PURE. */
-const countedRun = (run: BranchCiRun, before: CountedRun | undefined): CountedRun =>
-  ({ attempt: run.attempt ?? 1, through: Math.max(before?.through ?? 0, ...run.jobs.map(({ startedAt }) => (startedAt === null ? 0 : Date.parse(startedAt)))) });
+/** `run` as a count knows it, `before` being what it knew of it. A job whose start cannot be read moves nothing on. PURE. */
+export const countedRun = (run: BranchCiRun, before: CountedRun | undefined): CountedRun =>
+  ({ attempt: run.attempt ?? 1, through: Math.max(before?.through ?? 0, ...run.jobs.map(({ startedAt }) => Date.parse(startedAt ?? "")).filter(Number.isFinite)) });
+
+/** `run` with only its completed jobs, which are all that is counted of it: a completed run's read can hold a job of its next attempt that is still running, and that job must stay new until it has its minutes. PURE. */
+export const withCompletedJobs = (run: BranchCiRun): BranchCiRun => ({ ...run, jobs: run.jobs.filter(({ completedAt }) => completedAt !== null) });
 
 /** The time after which a job of the ticket of `record` is new to its next hold: its last hold, or else its first full read. PURE. */
 export const holdBaseOf = (record: Pick<TicketCi, "historyReadAt" | "heldAt">): number => Math.max(record.historyReadAt ?? 0, record.heldAt ?? 0);

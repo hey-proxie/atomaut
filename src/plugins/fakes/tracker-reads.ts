@@ -5,6 +5,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Assignee, type Blocker, type People, type ScopePage, type Ticket, type TicketComment, type TicketSource, type TicketText } from "../contracts/tracker.ts";
 import { EPOCH, heldOf, isOpen, type Tickets } from "./tracker-held.ts";
+import { changesReadOf } from "./tracker-changes.ts";
 
 const ME: Assignee = { id: "fake-me", name: "Fake Person" };
 
@@ -17,12 +18,13 @@ const textOf = (ticket: Ticket): TicketText => ({ description: ticket.descriptio
  * @param calls the list the reads the board records are recorded in
  * @param comments the comments the board posted
  */
-export function readsOf(held: Tickets, calls: string[], comments: readonly { key: string; text: string }[]): Pick<TicketSource, "assigned" | "viewer" | "me" | "people" | "scoped" | "read" | "download" | "stateTypes" | "texts" | "readComments" | "pullStates" | "blockers" | "projectSummaries" | "claims"> {
+export function readsOf(held: Tickets, calls: string[], comments: readonly { key: string; text: string }[]): Pick<TicketSource, "assigned" | "viewer" | "me" | "people" | "scoped" | "read" | "download" | "stateTypes" | "texts" | "changedSince" | "readComments" | "pullStates" | "blockers" | "projectSummaries" | "claims"> {
   return {
     ...assignedAndReadOf(held, calls),
     ...viewerAndScopeReadsOf(held),
     ...downloadReadOf(held, calls),
     ...ticketFieldReadsOf(held),
+    ...changesReadOf(held, calls),
     ...readCommentsOf(held, calls, comments),
     ...blockersReadOf(held),
   };
