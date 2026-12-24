@@ -32,6 +32,7 @@ import { findingKeys } from "../board-filing/descent/chains.ts";
 import { instanceReadiness } from "../readiness/readiness.ts";
 import { type Api, answerKeyed, plansOf, readChoice, trackerReads } from "../read-routes.ts";
 import { openQueueFiles } from "../queue-store/files.ts";
+import { sayCloningStopped } from "../worktree-ready/clone-organisation.ts";
 import { createQueueStore } from "../queue-store/store.ts";
 import type { Board, BoardDeps } from "./board-types.ts";
 import { checkedForQueue, STOPPED_BEFORE_QUEUEING } from "./queue-taken.ts";
@@ -79,6 +80,7 @@ function queueSideOf(deps: BoardDeps, queueWritten: QueueWritten) {
 }
 
 function storeOf(deps: BoardDeps) {
+  sayCloningStopped({ queuePath: deps.queuePath, cloneOrganisation: deps.settings.cloneOrganisation, say: log });
   const files = openQueueFiles({ path: deps.queuePath, max: deps.settings.max, log });
   return createQueueStore(files.queue, { save: files.save, changed: deps.queueChanged, err: log });
 }

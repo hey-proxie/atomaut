@@ -114,6 +114,7 @@ test("A11-222: the whole flow reads as a setup wizard: Space ticks in both lists
   await answerWhenShown("Repositories to add (type to filter)", ["p", "l", "u", "g", SPACE, "\x7f", "\x7f", "\x7f", "\x7f", "t", "o", "o", "l", SPACE, ENTER]);
   await answerWhenShown("Clone into", [ENTER]);
   await answerWhenShown("Clone 2 repositories into ~/repos?", [ENTER]);
+  await answerWhenShown("Let the board clone every other repository of a11ign", [ENTER]);
   await flow;
 
   assert.deepEqual(host.repositoriesWorld.cloned.map(({ fullName }) => fullName), ["a11ign/plugin", "a11ign/toolchain"], "space ticked both in the filtered list");

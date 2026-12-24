@@ -8,6 +8,7 @@ import { type PoolContext } from "../pool/pool-context.ts";
 import { hostFilePath } from "../settings/settings.ts";
 import { isPlanning, log, messageOf } from "../pool/pool-state.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
+import { clonesOrganisation, NOT_PICKED_WORDS } from "../worktree-ready/clone-organisation.ts";
 import { cloneKeyOf, ensureCloned, namedIn, readOrganisationAsync, unclonedOf, type OrgReading } from "../worktree-ready/org-repos.ts";
 
 /** How much of a worker's `where` the log quotes. */
@@ -98,16 +99,20 @@ export async function cloneOrNull(ctx: PoolContext, repository: HostRepository):
 /**
  * The key the host file holds `repository` under, cloned first when it holds none: one clone at a time for each repository, so a plan and a worker that name it together wait on the same clone. THROWS with the reason when it cannot be cloned. The
  * clones record is the settings' own (`settings.clones`), which this is the one writer of: every reader of the settings sees the new clone at once.
- * A repository of the organisation is cloned here rather than handed to a person, so a plan or a worker that names it goes on.
+ * Every caller is the board acting on a plan, a worker or its own sweep, so with `tickets.cloneOrganisation` off a repository with no clone is refused, not cloned ({@link NOT_PICKED_WORDS}).
  * @param ctx the pool's context, with its settings, cloning set and git
  * @param repository the repository to have a clone of
  */
 export function cloneOnDemand(ctx: PoolContext, repository: HostRepository): Promise<string> {
-  const { cloning, codeHost, git, settings } = ctx;
-  const under = cloneKeyOf(repository, settings.clones, codeHost);
+  const under = cloneKeyOf(repository, ctx.settings.clones, ctx.codeHost);
   if (under !== null) return Promise.resolve(under);
-  const running = cloning.get(repository.fullName);
-  if (running !== undefined) return running;
+  if (!clonesOrganisation(ctx)) return Promise.reject(new Error(NOT_PICKED_WORDS));
+  return ctx.cloning.get(repository.fullName) ?? startClone(ctx, repository);
+}
+
+/** Starts the clone of `repository`, which `ctx` holds as running until it ends, and resolves with the key it is recorded under. */
+function startClone(ctx: PoolContext, repository: HostRepository): Promise<string> {
+  const { cloning, codeHost, git, settings } = ctx;
   const made = ensureCloned(repository, { clones: settings.clones, recordClone: (key, path) => { (settings.clones as Record<string, string>)[key] = path; }, hostFile: ctx.hostFile ?? hostFilePath(), codeHost, git })
     .then((key) => { log(`cloned ${repository.fullName} to ${settings.clones[key]}, and recorded it in the host file's clones as ${key}`); return key; })
     .finally(() => { cloning.delete(repository.fullName); });
@@ -124,11 +129,12 @@ export const ORGANISATION_SWEEP_MS = 15 * 60_000;
 const swept = new WeakMap<PoolContext, Readonly<{ at: number; repositories: readonly HostRepository[] }>>();
 
 /**
- * Clones every live repository of the organisation this machine has no clone of, one at a time, and not while another sweep is cloning. A failure is said and the rest are still tried. Resolves with how many were cloned; never rejects.
+ * With `tickets.cloneOrganisation` on, clones every live repository of the organisation this machine has no clone of, one at a time, and not while another sweep is cloning. A failure is said and the rest are still tried. Off, the code host is not
+ * asked anything. Resolves with how many were cloned; never rejects.
  * @param ctx the pool's context, with its settings, code host and clone sweep
  */
 export async function cloneMissing(ctx: PoolContext): Promise<number> {
-  return ctx.cloneSweep.runAlone(0, () => cloneUncloned(ctx));
+  return clonesOrganisation(ctx) ? ctx.cloneSweep.runAlone(0, () => cloneUncloned(ctx)) : 0;
 }
 
 /** One clone sweep of `ctx`, for {@link cloneMissing}: clones each repository of the organisation this machine has none of. Resolves with how many were cloned. */
@@ -163,11 +169,12 @@ async function sweptOrganisation(ctx: PoolContext): Promise<OrgReading> {
 }
 
 /**
- * The names of the organisation's live repositories this machine holds no clone of, for a planner's brief; none when the organisation cannot be listed (the brief then offers the clones alone). The list is the clone sweep's, read
+ * The names of the organisation's live repositories this machine holds no clone of, for a planner's brief; none, unasked, with `tickets.cloneOrganisation` off, and none when the organisation cannot be listed (the brief then offers the clones alone). The list is the clone sweep's, read
  * within {@link ORGANISATION_SWEEP_MS}: a brief is written at every plan's start, and a `gh repo list` for each owner held the board's loop for a second each time. A repository made since is offered at the next sweep.
  * @param ctx the pool's context, with its settings and code host
  */
 export async function unclonedNames(ctx: PoolContext): Promise<readonly string[]> {
+  if (!clonesOrganisation(ctx)) return [];
   const organisation = await sweptOrganisation(ctx);
   return "unreadable" in organisation ? [] : unclonedOf(organisation.repositories, ctx.settings.clones, ctx.codeHost).map(({ name }) => name);
 }
