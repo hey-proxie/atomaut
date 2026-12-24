@@ -65,18 +65,20 @@ function fakePort({ refuse = false }: { refuse?: boolean } = {}) {
 }
 
 
+function assertRecordedOnPullRequest(decision: { role: string; kind: string; text: string }): void {
+  assert.equal(decision.role, "work-gate");
+  assert.equal(decision.kind, "pr-review-blocked");
+  assert.match(decision.text, new RegExp(`posted at \`${OLD.slice(0, 8)}\`, and the head is now \`${HEAD.slice(0, 8)}\``));
+  assert.match(decision.text, new RegExp(`<!-- stale-refusal: ${OLD} -->`), "the marker the next tick finds");
+}
+
 test("a CHANGES_REQUESTED at an older commit.oid than headRefOid produces no order, and the gate records it on the pull request", () => {
   const prs = [refused(7001, OLD, { session: "worker-7001" }), refused(7002, OLD)];
   const { orders, comments, said, scopesAsked } = tick(prs);
   assert.deepEqual(orders, [], "neither the labelled one nor the unlabelled one is anybody's order");
   assert.deepEqual(comments.map((c) => c.ref), [{ tracker: "github", scope: HOME, id: 7001 }, { tracker: "github", scope: HOME, id: 7002 }], "one row write each, on the pull request");
   assert.deepEqual(scopesAsked, [HOME, HOME], "asked of the repository the pull requests are in");
-  for (const { decision } of comments) {
-    assert.equal(decision.role, "work-gate");
-    assert.equal(decision.kind, "pr-review-blocked");
-    assert.match(decision.text, new RegExp(`posted at \`${OLD.slice(0, 8)}\`, and the head is now \`${HEAD.slice(0, 8)}\``));
-    assert.match(decision.text, new RegExp(`<!-- stale-refusal: ${OLD} -->`), "the marker the next tick finds");
-  }
+  for (const { decision } of comments) assertRecordedOnPullRequest(decision);
   assert.match(said.join(""), /#7001 was refused at 0ld0ld0l, the head is 4ead4ead -- recorded on it, no order/);
   assert.equal(tick([refused(7001, HEAD, { session: "worker-7001" }), refused(7002, HEAD)]).orders.length, 2);
 });
@@ -159,15 +161,17 @@ test("the reviewer is still asked: the older-head refusal's pull request earns `
   assert.deepEqual(asked.map((o: { session: string }) => o.session), ["reviewer-7020"], "one reviewer order, to the pull request's own seat, at the head the refusal did not see");
 });
 
+function assertWriterStaysBehindPort(source: string, head: string): void {
+  const start = source.indexOf(head);
+  const end = source.indexOf("\n}\n", start);
+  assert.ok(start > 0 && end > start, `${head} is found`);
+  const body = source.slice(start, end);
+  for (const forbidden of [/execFileSync/, /\bspawn/, /"gh"/, /issue comment/, /pr review/]) {
+    assert.doesNotMatch(body.replace(/defaultRun \}\)\)?/g, ""), forbidden, `${head} must not reach the code host except through the port (${forbidden})`);
+  }
+}
+
 test("the writer reaches a tracker only through the port, and the stale reading is pure", () => {
   const source = workGateSource();
-  for (const head of ["export function withStaleRefusals(", "export function staleRefusalOf("]) {
-    const start = source.indexOf(head);
-    const end = source.indexOf("\n}\n", start);
-    assert.ok(start > 0 && end > start, `${head} is found`);
-    const body = source.slice(start, end);
-    for (const forbidden of [/execFileSync/, /\bspawn/, /"gh"/, /issue comment/, /pr review/]) {
-      assert.doesNotMatch(body.replace(/defaultRun \}\)\)?/g, ""), forbidden, `${head} must not reach the code host except through the port (${forbidden})`);
-    }
-  }
+  for (const head of ["export function withStaleRefusals(", "export function staleRefusalOf("]) assertWriterStaysBehindPort(source, head);
 });

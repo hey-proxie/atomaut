@@ -27,10 +27,11 @@ type Order = { cause: string; causeKey: string; session: string };
  *
  * @param number the lab pull request's number
  * @param head the commit sha the pull request is at
- * @param row the number of the row it closes
- * @param over the fields that replace the defaults
+ * @param options the row it closes, and the fields that replace the defaults
+ * @param options.row the number of the row it closes
+ * @param options.over the fields that replace the defaults
  */
-const labPr = (number: number, head: string, row: number, over: Pr = {}): Pr => ({
+const labPr = (number: number, head: string, { row, over = {} }: { row: number; over?: Pr; }): Pr => ({
   number, repoKey: "lab", repo: "a11ign/lab", headRefOid: head, isDraft: false, statusCheckRollup: RED, headRefName: `agent/some-slug-${row}`,
   labels: [{ name: `session:worker-${row}` }], closingIssuesReferences: [{ number: row, repository: { nameWithOwner: HOME_REPO } }], ...over,
 });
@@ -65,14 +66,14 @@ function inTemp<T>(body: (dir: string) => T): T {
 
 test("a red PR whose owning row has an open edge emits no pr-checks-failing order, so no delivery count can reach a STUCK line", () => {
   inTemp((dir) => {
-    for (let tick = 0; tick < 3; tick += 1) assert.deepEqual(ordersOf(dir, [labPr(49, HEAD_A, 4278)], [OPEN_EDGE]), [], `tick ${tick}`);
+    for (let tick = 0; tick < 3; tick += 1) assert.deepEqual(ordersOf(dir, [labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE]), [], `tick ${tick}`);
   });
 });
 
 test("the SAME PR with the edge closed emits it", () => {
   inTemp((dir) => {
-    assert.deepEqual(ordersOf(dir, [labPr(49, HEAD_A, 4278)], [OPEN_EDGE]), [], "waiting first, so the memory holds the head");
-    const [order] = ordersOf(dir, [labPr(49, HEAD_A, 4278)], [CLOSED_EDGE]);
+    assert.deepEqual(ordersOf(dir, [labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE]), [], "waiting first, so the memory holds the head");
+    const [order] = ordersOf(dir, [labPr(49, HEAD_A, { row: 4278 })], [CLOSED_EDGE]);
     assert.ok(order, "a closed edge is a wait that has cleared");
     assert.equal(order.causeKey, "worker-4278/pr-checks-failing/pr-lab#49/a5b63eaf");
   });
@@ -84,9 +85,9 @@ test("the SAME PR with the edge closed emits it", () => {
  * @param dir the directory the three ticks share
  */
 function pushedHeadTicks(dir: string) {
-  const waited = ordersOf(dir, [labPr(49, HEAD_A, 4278)], [OPEN_EDGE]);
-  const [order] = ordersOf(dir, [labPr(49, HEAD_B, 4278)], [OPEN_EDGE]);
-  return { waited, order, again: ordersOf(dir, [labPr(49, HEAD_B, 4278)], [OPEN_EDGE]) };
+  const waited = ordersOf(dir, [labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE]);
+  const [order] = ordersOf(dir, [labPr(49, HEAD_B, { row: 4278 })], [OPEN_EDGE]);
+  return { waited, order, again: ordersOf(dir, [labPr(49, HEAD_B, { row: 4278 })], [OPEN_EDGE]) };
 }
 
 test("the SAME PR with an open edge and a NEW head sha emits it", () => {
@@ -101,13 +102,13 @@ test("the SAME PR with an open edge and a NEW head sha emits it", () => {
 
 test("a PR red with no edge emits it", () => {
   inTemp((dir) => {
-    assert.equal(ordersOf(dir, [labPr(49, HEAD_A, 4278)], [NO_EDGE]).length, 1);
-    assert.equal(ordersOf(dir, [labPr(49, HEAD_A, 4278)], []).length, 1, "and a row that was not read is not an edge either");
+    assert.equal(ordersOf(dir, [labPr(49, HEAD_A, { row: 4278 })], [NO_EDGE]).length, 1);
+    assert.equal(ordersOf(dir, [labPr(49, HEAD_A, { row: 4278 })], []).length, 1, "and a row that was not read is not an edge either");
   });
 });
 
 test("a PR with no memory to consult is not stamped, so nothing here changes for a caller that names no directory", () => {
-  const prs = [labPr(49, HEAD_A, 4278)];
+  const prs = [labPr(49, HEAD_A, { row: 4278 })];
   assert.deepEqual(withWaitingEdges(prs, [OPEN_EDGE], { rowsRepo: HOME_REPO }), prs);
   assert.equal((perPullRequestOrders(prs, null, null) as Order[]).filter((o) => o.cause === ORDERED).length, 1);
 });
@@ -121,19 +122,19 @@ test("the first three keys write RESET when they stop being emitted", () => {
     };
     const KEY_AT_HEAD_A = "worker-4278/pr-checks-failing/pr-lab#49/a5b63eaf";
     const KEY_AT_HEAD_B = "worker-4278/pr-checks-failing/pr-lab#49/b6c74fb0";
-    assert.deepEqual(tick(labPr(49, HEAD_A, 4278), [NO_EDGE]), { keys: [KEY_AT_HEAD_A], reset: [] });
-    assert.deepEqual(tick(labPr(49, HEAD_A, 4278), [OPEN_EDGE]), { keys: [], reset: [KEY_AT_HEAD_A] });
-    assert.deepEqual(tick(labPr(49, HEAD_A, 4278), [CLOSED_EDGE]), { keys: [KEY_AT_HEAD_A], reset: [] });
-    assert.deepEqual(tick(labPr(49, HEAD_A, 4278), [OPEN_EDGE]), { keys: [], reset: [KEY_AT_HEAD_A] });
-    assert.deepEqual(tick(labPr(49, HEAD_B, 4278), [OPEN_EDGE]), { keys: [KEY_AT_HEAD_B], reset: [] });
-    assert.deepEqual(tick(labPr(49, HEAD_B, 4278), [CLOSED_EDGE]), { keys: [KEY_AT_HEAD_B], reset: [] });
+    assert.deepEqual(tick(labPr(49, HEAD_A, { row: 4278 }), [NO_EDGE]), { keys: [KEY_AT_HEAD_A], reset: [] });
+    assert.deepEqual(tick(labPr(49, HEAD_A, { row: 4278 }), [OPEN_EDGE]), { keys: [], reset: [KEY_AT_HEAD_A] });
+    assert.deepEqual(tick(labPr(49, HEAD_A, { row: 4278 }), [CLOSED_EDGE]), { keys: [KEY_AT_HEAD_A], reset: [] });
+    assert.deepEqual(tick(labPr(49, HEAD_A, { row: 4278 }), [OPEN_EDGE]), { keys: [], reset: [KEY_AT_HEAD_A] });
+    assert.deepEqual(tick(labPr(49, HEAD_B, { row: 4278 }), [OPEN_EDGE]), { keys: [KEY_AT_HEAD_B], reset: [] });
+    assert.deepEqual(tick(labPr(49, HEAD_B, { row: 4278 }), [CLOSED_EDGE]), { keys: [KEY_AT_HEAD_B], reset: [] });
   });
 });
 
 test("replayed against 2026-10-09 (lab#48, #49, #52 with their edges open) the gate emits no pr-checks-failing order for them", () => {
   inTemp((dir) => {
     const rows = [row(4525, [{ number: 4569, state: "OPEN" }, { number: 505, state: "OPEN" }]), row(4567, [{ number: 4569, state: "OPEN" }, { number: 505, state: "OPEN" }]), OPEN_EDGE];
-    const prs = [labPr(48, "f48145a400000000000000000000000000000000", 4525), labPr(52, "ca8f40a400000000000000000000000000000000", 4567), labPr(49, HEAD_A, 4278)];
+    const prs = [labPr(48, "f48145a400000000000000000000000000000000", { row: 4525 }), labPr(52, "ca8f40a400000000000000000000000000000000", { row: 4567 }), labPr(49, HEAD_A, { row: 4278 })];
     for (let tick = 0; tick < 30; tick += 1) assert.deepEqual(ordersOf(dir, prs, rows), [], `tick ${tick}`);
     const cleared = rows.map((r) => ({ ...r, blockedBy: { nodes: [], totalCount: 0 } }));
     assert.deepEqual(ordersOf(dir, prs, cleared).map((o) => o.session).sort(), ["worker-4278", "worker-4525", "worker-4567"]);
@@ -143,11 +144,11 @@ test("replayed against 2026-10-09 (lab#48, #49, #52 with their edges open) the g
 test("the memory is forgotten the tick the edge is gone, so a later wait begins at the head it meets", () => {
   inTemp((dir) => {
     const remembered = () => JSON.parse(readFileSync(join(dir, PR_WAITS_FILE), "utf8"));
-    ordersOf(dir, [labPr(49, HEAD_A, 4278)], [OPEN_EDGE]);
+    ordersOf(dir, [labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE]);
     assert.deepEqual(remembered(), { "lab#49": HEAD_A });
-    ordersOf(dir, [labPr(49, HEAD_B, 4278)], [CLOSED_EDGE]);
+    ordersOf(dir, [labPr(49, HEAD_B, { row: 4278 })], [CLOSED_EDGE]);
     assert.deepEqual(remembered(), {});
-    assert.deepEqual(ordersOf(dir, [labPr(49, HEAD_B, 4278)], [OPEN_EDGE]), [], "the new wait is in force at HEAD_B");
+    assert.deepEqual(ordersOf(dir, [labPr(49, HEAD_B, { row: 4278 })], [OPEN_EDGE]), [], "the new wait is in force at HEAD_B");
   });
 });
 
@@ -165,7 +166,7 @@ test("an unwritable memory costs one stderr line and no order: the wait still ho
   inTemp((tmp) => {
     const file = join(tmp, "file");
     writeFileSync(file, "x");
-    const stamped = withWaitingEdges([labPr(49, HEAD_A, 4278)], [OPEN_EDGE] as never, { dir: join(file, "under-a-file"), rowsRepo: HOME_REPO });
+    const stamped = withWaitingEdges([labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE] as never, { dir: join(file, "under-a-file"), rowsRepo: HOME_REPO });
     assert.equal(isWaitingRed(stamped[0] as never), true);
   });
 });

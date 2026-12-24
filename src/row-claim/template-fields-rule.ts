@@ -59,6 +59,10 @@ export function bareRstestRunReason(body: string, tool: string): string | null {
   const region = declaredRegionFiles(body, { rootFiles: new Set() }) ?? [];
   const corrected = section.commands.flatMap((command) => correctionOf(command, region) ?? []);
   if (corrected.length === 0) return null;
+  return bareRstestRunRefusal(tool, corrected);
+}
+
+function bareRstestRunRefusal(tool: string, corrected: { command: string; fixed: string; }[]): string {
   return `${tool}: REFUSING -- the Acceptance section runs \`rstest run\` against atomaut without \`--config ${ATOMAUT_RSTEST_CONFIG}\`: `
     + corrected.map(({ command }) => `\`${command}\``).join(", ")
     + `. The \`node:test\` shim lives only in that config (\`package.json\`'s \`test\` passes it), so the bare form prints "No test suites found" `

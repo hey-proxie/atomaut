@@ -46,6 +46,7 @@ const COPY_HEADER = /^\/\/ COPIED FROM `/m;
 const EXEMPT: Record<string, { lines: number; why: string }> = {
   "src/acceptance-commands/suite-and-checkout-commands.ts": { lines: 1, why: "recognisers: `npx atomaut <command>` is the consumer's spelling of the bin, and an acceptance still says `npx`/`npm`" },
   "src/ticket-mode/hook.ts": { lines: 2, why: "recogniser (A11-467): `npx atomaut mcp` is one way a run could start the person's MCP server, so the refusal of it names `npx` as a wrapper, in its pattern and in the comment above it" },
+  "src/acceptance-commands/suite-and-checkout-commands/script-entries-and-command-table.ts": { lines: 1, why: "recognisers: `npx atomaut <command>` is the consumer's spelling of the bin, and an acceptance still says `npx`/`npm`" },
   "src/pr-open.ts": { lines: 1, why: "recogniser: a `Mutation:` line written `npm run mutate` in an older PR body still runs" },
   "src/row-file/issue-body-and-region-checks.ts": { lines: 1, why: "recogniser: a body line that starts with `npm`/`npx` looks like a command, whichever manager it names" },
   "src/host-units/shipped-unit-texts-and-declarations/unit-program-reading.ts": { lines: 2, why: "recognisers: an installed unit that still says `npm`/`npx` is followed to its program, as `pnpm` is" },

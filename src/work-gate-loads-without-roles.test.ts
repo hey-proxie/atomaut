@@ -29,25 +29,36 @@ import { copyToolAndProject, importClosure, toolFile } from "./packaging/copied-
  */
 function loadGate({ roster }: { roster?: object }) {
   const entry = toolFile("src/work-gate.ts");
-  const closure = importClosure(entry);
-  assert.ok(closure.size > 10 && closure.has(toolFile("src/waiting-condition.ts")),
-    `the control: the closure must really be the gate's, got ${closure.size} file(s)`);
+  const closure = importCheckedGateClosure(entry);
   const root = realpathSync(mkdtempSync(join(tmpdir(), "agent-org-roles-")));
   try {
     const copy = copyToolAndProject(entry, closure, root);
-    assert.ok(existsSync(join(root, ".agent-org/project.json")) && !existsSync(join(root, ".agent-org/roles")),
-      "the premise: a declaration, and no roles directory yet");
-    if (roster !== undefined) {
-      mkdirSync(join(root, ".agent-org/roles"), { recursive: true });
-      writeFileSync(join(root, ".agent-org/roles/sessions.json"), JSON.stringify(roster));
-    }
-    const run = spawnSync(process.execPath, ["--input-type=module", "-e",
-      `Promise.all([import(${JSON.stringify(pathToFileURL(copy.entry).href)}), import(${JSON.stringify(pathToFileURL(join(dirname(copy.entry), "work-gate", "tick", "tick-decisions-and-flags.ts")).href)})]).then(([, m]) => { if (typeof m.decide !== 'function') throw new Error('decide missing'); })`],
-    { encoding: "utf8", cwd: root, env: { ...process.env, ...copy.env } });
-    return { status: run.status, stderr: run.stderr };
+    return runCopiedGate(copy, root, roster);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+function runCopiedGate(copy: ReturnType<typeof copyToolAndProject>, root: string, roster?: object) {
+  assert.ok(existsSync(join(root, ".agent-org/project.json")) && !existsSync(join(root, ".agent-org/roles")),
+    "the premise: a declaration, and no roles directory yet");
+  if (roster !== undefined) writeRoster(root, roster);
+  const run = spawnSync(process.execPath, ["--input-type=module", "-e",
+    `Promise.all([import(${JSON.stringify(pathToFileURL(copy.entry).href)}), import(${JSON.stringify(pathToFileURL(join(dirname(copy.entry), "work-gate", "tick", "tick-decisions-and-flags.ts")).href)})]).then(([, m]) => { if (typeof m.decide !== 'function') throw new Error('decide missing'); })`],
+    { encoding: "utf8", cwd: root, env: { ...process.env, ...copy.env } });
+  return { status: run.status, stderr: run.stderr };
+}
+
+function writeRoster(root: string, roster: object) {
+  mkdirSync(join(root, ".agent-org/roles"), { recursive: true });
+  writeFileSync(join(root, ".agent-org/roles/sessions.json"), JSON.stringify(roster));
+}
+
+function importCheckedGateClosure(entry: string) {
+  const closure = importClosure(entry);
+  assert.ok(closure.size > 10 && closure.has(toolFile("src/waiting-condition.ts")),
+    `the control: the closure must really be the gate's, got ${closure.size} file(s)`);
+  return closure;
 }
 
 test("#3675: work-gate.ts with NO .agent-org/roles refuses, naming roles.dir", () => {

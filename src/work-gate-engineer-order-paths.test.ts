@@ -61,27 +61,31 @@ test("#2405 the addresses the sweeps below run over are not empty, and hold the 
   assert.ok(ADDRESSES.includes("worker-4") && ADDRESSES.includes("worker-5"));
 });
 
+function assertNamesExistingWorktree(role: string) {
+  const dir = `${HOST_REPOS}/role-${role}`;
+  const text = addressed({ session: "engineers", prompt: gateOrder().prompt }, role, { exists: (p) => p === dir });
+  assert.equal(paths(text)[0], dir, `${role}: the directory to use comes first`);
+  assert.deepEqual([...new Set(paths(text))].sort(), [dir, PRIMARY_CHECKOUT].sort(), `${role}: no other path`);
+  assert.match(text, /NOT the primary checkout at `[^`]+`, which the tooling refuses/);
+  assert.doesNotMatch(text, /worktree add/, `${role}: it exists, so there is nothing to create`);
+}
+
+function assertNamesCreateCommand(role: string) {
+  const dir = `${HOST_REPOS}/role-${role}`;
+  const text = addressed({ session: "engineers", prompt: gateOrder().prompt }, role, { exists: () => false });
+  assert.equal(paths(text)[0], dir, `${role}: the directory comes before the primary`);
+  assert.ok(text.includes(`git -C ${PRIMARY_CHECKOUT} worktree add --detach ${dir} origin/main`),
+    `${role}: names the command that creates ${dir}`);
+  assert.deepEqual([...new Set(paths(text))].sort(), [dir, PRIMARY_CHECKOUT].sort(), `${role}: names no other path`);
+  assert.match(text, /does not exist/, `${role}: and says the directory is absent`);
+}
+
 test("#2405 STANDING ENGINEER, role worktree EXISTS: the order names it, and the only other path is the primary, as a refusal", () => {
-  for (const role of ADDRESSES) {
-    const dir = `${HOST_REPOS}/role-${role}`;
-    const text = addressed({ session: "engineers", prompt: gateOrder().prompt }, role, { exists: (p) => p === dir });
-    assert.equal(paths(text)[0], dir, `${role}: the directory to use comes first`);
-    assert.deepEqual([...new Set(paths(text))].sort(), [dir, PRIMARY_CHECKOUT].sort(), `${role}: no other path`);
-    assert.match(text, /NOT the primary checkout at `[^`]+`, which the tooling refuses/);
-    assert.doesNotMatch(text, /worktree add/, `${role}: it exists, so there is nothing to create`);
-  }
+  for (const role of ADDRESSES) assertNamesExistingWorktree(role);
 });
 
 test("#2405 STANDING ENGINEER, role worktree ABSENT: the order gives the ONE command that creates it, detached at origin/main", () => {
-  for (const role of ADDRESSES) {
-    const dir = `${HOST_REPOS}/role-${role}`;
-    const text = addressed({ session: "engineers", prompt: gateOrder().prompt }, role, { exists: () => false });
-    assert.equal(paths(text)[0], dir, `${role}: the directory comes before the primary`);
-    assert.ok(text.includes(`git -C ${PRIMARY_CHECKOUT} worktree add --detach ${dir} origin/main`),
-      `${role}: names the command that creates ${dir}`);
-    assert.deepEqual([...new Set(paths(text))].sort(), [dir, PRIMARY_CHECKOUT].sort(), `${role}: names no other path`);
-    assert.match(text, /does not exist/, `${role}: and says the directory is absent`);
-  }
+  for (const role of ADDRESSES) assertNamesCreateCommand(role);
 });
 
 test("#2405 THE HOST AS MEASURED: a few addresses have a worktree, the rest do not -- and no order names an absent path it does not create", () => {
@@ -129,13 +133,14 @@ type Seams = { exists: (p: string) => boolean; owner: (p: string) => string | nu
 const treeStamped: Seams = { exists: (p) => TREE.test(p), owner: () => "worker-2824" };
 
 /**
- * `ticks` consecutive gate ticks over `rows`, in a scratch state directory, returning the orders of the LAST one.
- * @param ticks how many gate ticks to run
- * @param rows the Ready rows each tick sees
- * @param host the seams the claim check reads: whether the tree exists and who stamped it
- * @param dir the scratch state directory the streaks are kept in
+ * `options.ticks` consecutive gate ticks over `options.rows`, in a scratch state directory, returning the orders of the LAST one.
+ * @param options the ticks to run, and what they run over
+ * @param options.ticks how many gate ticks to run
+ * @param options.rows the Ready rows each tick sees
+ * @param options.host the seams the claim check reads: whether the tree exists and who stamped it
+ * @param options.dir the scratch state directory the streaks are kept in
  */
-const tickNTimes = (ticks: number, rows: unknown[], host: Seams, dir: string) => {
+const tickNTimes = ({ ticks, rows, host, dir }: { ticks: number; rows: unknown[]; host: Seams; dir: string }) => {
   let streaks: Record<string, unknown> = {};
   for (let i = 0; i < ticks; i++) streaks = claimRefusalStreaksNow(rows, { stateDir: dir, worktreesDir: "/w", log: () => {}, ...host });
   const orders = decide({ prs: [], readyRows: rows as never[], claimRefusals: streaks as never }) as { cause: string }[];
@@ -150,7 +155,7 @@ const scratch = (body: (dir: string) => void) => {
 
 test("#2845 a Ready row refused `unclaimableTicks` ticks running makes ONE order to product-manager, quoting the refusal and naming the row", () => {
   scratch((dir) => {
-    const [order, ...rest] = tickNTimes(unclaimableTicks, [ROW], treeStamped, dir);
+    const [order, ...rest] = tickNTimes({ ticks: unclaimableTicks, rows: [ROW], host: treeStamped, dir });
     assert.ok(order !== undefined, "POSITIVE CONTROL: the order exists -- every absence below is judged against it");
     assert.equal(rest.length, 0);
     assert.equal(order.session, "product-manager");
@@ -162,7 +167,7 @@ test("#2845 a Ready row refused `unclaimableTicks` ticks running makes ONE order
 
 test("#2845 the same row refused one tick fewer than `unclaimableTicks` makes none -- and the offer itself is still made", () => {
   scratch((dir) => {
-    assert.deepEqual(tickNTimes(unclaimableTicks - 1, [ROW], treeStamped, dir), []);
+    assert.deepEqual(tickNTimes({ ticks: unclaimableTicks - 1, rows: [ROW], host: treeStamped, dir }), []);
   });
   const offered = decide({ prs: [], readyRows: [ROW] }) as { cause: string }[];
   assert.ok(offered.some((o) => o.cause === "ready-row-unclaimed"), "the row is still on offer to the engineers");
@@ -170,34 +175,36 @@ test("#2845 the same row refused one tick fewer than `unclaimableTicks` makes no
 
 test("#2845 a row refused and then CLAIMED makes none: the streak is not carried past the tick the refusal stopped", () => {
   scratch((dir) => {
-    tickNTimes(unclaimableTicks - 1, [ROW], treeStamped, dir);
-    const freed = tickNTimes(1, [ROW], { exists: () => false, owner: () => null }, dir);
+    tickNTimes({ ticks: unclaimableTicks - 1, rows: [ROW], host: treeStamped, dir });
+    const freed = tickNTimes({ ticks: 1, rows: [ROW], host: { exists: () => false, owner: () => null }, dir });
     assert.deepEqual(freed, [], "the tree is gone: no refusal");
-    assert.deepEqual(tickNTimes(1, [ROW], treeStamped, dir), []);
-    tickNTimes(unclaimableTicks - 1, [ROW], treeStamped, dir);
-    assert.deepEqual(tickNTimes(1, [], treeStamped, dir), []);
-    assert.deepEqual(tickNTimes(1, [ROW], treeStamped, dir), []);
+    assert.deepEqual(tickNTimes({ ticks: 1, rows: [ROW], host: treeStamped, dir }), []);
+    tickNTimes({ ticks: unclaimableTicks - 1, rows: [ROW], host: treeStamped, dir });
+    assert.deepEqual(tickNTimes({ ticks: 1, rows: [], host: treeStamped, dir }), []);
+    assert.deepEqual(tickNTimes({ ticks: 1, rows: [ROW], host: treeStamped, dir }), []);
   });
 });
 
 test("#2845 it does not nag: the key is the same for as long as the refusal is, and CHANGES when the refusal does", () => {
   scratch((dir) => {
-    const first = tickNTimes(unclaimableTicks, [ROW], treeStamped, dir)[0];
-    const later = tickNTimes(1, [ROW], treeStamped, dir)[0];
+    const first = tickNTimes({ ticks: unclaimableTicks, rows: [ROW], host: treeStamped, dir })[0];
+    const later = tickNTimes({ ticks: 1, rows: [ROW], host: treeStamped, dir })[0];
     assert.equal(later.causeKey, first.causeKey, "a longer streak of the same refusal is the same question");
-    const otherOwner = tickNTimes(unclaimableTicks, [ROW], { ...treeStamped, owner: () => "worker-9" }, dir)[0];
+    const otherOwner = tickNTimes({ ticks: unclaimableTicks, rows: [ROW], host: { ...treeStamped, owner: () => "worker-9" }, dir })[0];
     assert.notEqual(otherOwner.causeKey, first.causeKey, "a different owner stamped the tree: a new question");
     assert.match(otherOwner.prompt, /stamped by `worker-9`/);
   });
 });
 
+function assertRefusalWordsMatch(owner: string | null) {
+  const ours = claimRefusalOf(ROW, { worktreesDir: "/w", exists: () => true, owner: () => owner });
+  const theirs = worktreeTargetReason({ branch: "agent/t-2824", worktree: "../wt-2824", issueNumber: 2824 },
+    { exists: () => true, owner: () => owner, run: () => "" });
+  assert.equal(ours, theirs, `owner ${owner}`);
+}
+
 test("#2845 the refusal's WORDS are row-claim's own, for a stamped tree and for an unstamped one", () => {
-  for (const owner of ["worker-2824", null]) {
-    const ours = claimRefusalOf(ROW, { worktreesDir: "/w", exists: () => true, owner: () => owner });
-    const theirs = worktreeTargetReason({ branch: "agent/t-2824", worktree: "../wt-2824", issueNumber: 2824 },
-      { exists: () => true, owner: () => owner, run: () => "" });
-    assert.equal(ours, theirs, `owner ${owner}`);
-  }
+  for (const owner of ["worker-2824", null]) assertRefusalWordsMatch(owner);
 });
 
 test("#2845 a tree a release KEPT for the row is adoptable, so it is not a refusal; an absent tree is not either", () => {

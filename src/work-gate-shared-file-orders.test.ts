@@ -36,6 +36,13 @@ const INCIDENT = () => [prOf(148, BUTTONS_FILES, { session: "worker-3423" }), pr
 const quiet = () => undefined;
 const ordersOf = (prs: Pr[], say: (line: string) => void = quiet) => sharedFileOrders(prs, say) as Order[];
 
+function assertSharedFileOrder(order: { cause: string; prompt: string }): void {
+  assert.equal(order.cause, "pr-merge-conflict", "filed under an existing cause, not a new one");
+  assert.match(order.prompt, /Do not rebase onto `main` yet and do not ask for a review; hold behind it/);
+  assert.match(order.prompt, /`Waiting-for: merged #148`/);
+  assert.match(order.prompt, /rebase once, after it merges/);
+}
+
 test("(1) the 13:41:48Z fixture: the owners of #149 and #150 are told, #148 -- first of the three -- is not", () => {
   const orders = ordersOf(INCIDENT());
   assert.deepEqual(orders.map((o) => o.session), ["worker-3419", "worker-3414"], "one order per LATER pull request, in number order -- and none for #148");
@@ -45,12 +52,7 @@ test("(1) the 13:41:48Z fixture: the owners of #149 and #150 are told, #148 -- f
   assert.match(toMilestone.prompt, /#148, which is ahead of it \(opened first\), on `src\/messaging\/core\.ts`, `src\/messaging\/event\.ts`, `src\/messaging\/watch\.ts`/);
   assert.match(toMilestone.prompt, /#149, which is ahead of it \(opened first\), on `src\/messaging\/watch\.ts`/);
   assert.doesNotMatch(toMilestone.prompt, /buttons-are-drawn|\.changeset/, "a changeset is never named as a shared file");
-  for (const order of orders) {
-    assert.equal(order.cause, "pr-merge-conflict", "filed under an existing cause, not a new one");
-    assert.match(order.prompt, /Do not rebase onto `main` yet and do not ask for a review; hold behind it/);
-    assert.match(order.prompt, /`Waiting-for: merged #148`/);
-    assert.match(order.prompt, /rebase once, after it merges/);
-  }
+  for (const order of orders) assertSharedFileOrder(order);
   assert.match(toMilestone.prompt, /`Waiting-for: merged #149`/, "one wait per pull request ahead, so both are named");
 });
 

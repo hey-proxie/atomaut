@@ -16,6 +16,7 @@ afterEach(() => forgetActivation());
 const NOW = Date.UTC(2026, 9, 12, 22, 0);
 const REPO = "a11ign/agent-org";
 const RATE = "GraphQL: API rate limit already exceeded";
+const NOT_THROWN = Symbol("not thrown");
 
 /**
  * A `run` that does what `defaultRun` does when `gh` fails: `execFileSync` throws, carrying the child's stderr, with `sh` standing in for `gh`.
@@ -31,16 +32,17 @@ const ghThatRefuses = (stderr: string) => (): string => execFileSync("sh",
  * @param run the stand-in `gh`, which throws when it fails
  */
 function refusalOf(run: () => string): string {
+  substituteCodeHost(hostRefusingReads(run));
+  const error = errorOrNotThrown(() => fetchLabels(1246, { repo: REPO }));
+  if (error === NOT_THROWN) assert.fail("a refused read must throw, not guess");
+  return (error as Error).message;
+}
+
+function hostRefusingReads(run: () => string) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
   host.rowsWorld.failures.set("readRestRow", thrownBy(run) as Error);
-  substituteCodeHost(host);
-  try {
-    fetchLabels(1246, { repo: REPO });
-  } catch (error) {
-    return (error as Error).message;
-  }
-  assert.fail("a refused read must throw, not guess");
+  return host;
 }
 
 /**
@@ -48,12 +50,22 @@ function refusalOf(run: () => string): string {
  * @param run the call to make, which is expected to throw
  */
 function thrownBy(run: () => string): unknown {
+  const error = errorOrNotThrown(run);
+  if (error === NOT_THROWN) assert.fail("the stand-in for gh must fail");
+  return error;
+}
+
+/**
+ * The error `run` throws, or `NOT_THROWN` when it returns.
+ * @param run the call to make
+ */
+function errorOrNotThrown(run: () => unknown): unknown {
   try {
     run();
+    return NOT_THROWN;
   } catch (error) {
     return error;
   }
-  return assert.fail("the stand-in for gh must fail");
 }
 
 /**

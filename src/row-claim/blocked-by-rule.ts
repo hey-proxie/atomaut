@@ -8,6 +8,10 @@ import { rows } from "../plugins/rows.ts";
  * code parses for meaning, so the check stays "does the shape exist" rather than "is the claim true". */
 export const MEASUREMENT_MARKER = "Blocked-by measurement:";
 
+const NO_OWN_PR_REASON = "there is no PR of this session's own to attach a measurement comment to -- a row IN BUILD "
+  + "has none, which is what puts it in build. `--blocked-by` cannot excuse it: finish that row, or "
+  + "`row-claim.ts decline <n> --session=<name>` to give it back, then claim";
+
 /**
  * THE VERDICT: given the claimant's own (unhealthy, per `ownPrHealthReason`) open PR and the raw
  * `--blocked-by=` flag value, may B2 be released for this claim? Every refusal names exactly what is missing.
@@ -27,40 +31,42 @@ export const MEASUREMENT_MARKER = "Blocked-by measurement:";
 export function resolveBlockedByOverride(ownPr: { number: number; state: "OPEN" | "MERGED" | "CLOSED"; reasons: string[]; } | null, blockedByFlagValue: string, { run, repo = REPO }: { run: (args: string[]) => string; repo?: string; }): { ok: true; blockedByIssueNumber: number; ownPrNumber: number; measurementComment: string; } |
 { ok: false; reason: string; } {
   const blockedByIssueNumber = parseBlockedByFlag(blockedByFlagValue);
-  if (blockedByIssueNumber === null) {
-    return { ok: false,
-      reason: `--blocked-by=${blockedByFlagValue} is not a valid issue reference -- use --blocked-by=#N` };
-  }
-  if (ownPr === null) {
-    return { ok: false,
-      reason: "there is no PR of this session's own to attach a measurement comment to -- a row IN BUILD "
-        + "has none, which is what puts it in build. `--blocked-by` cannot excuse it: finish that row, or "
-        + "`row-claim.ts decline <n> --session=<name>` to give it back, then claim" };
-  }
-  const comments = lookupOwnPrComments(ownPr.number, { run, repo });
-  if (comments === null) {
-    return { ok: false,
-      reason: `could not read #${ownPr.number}'s comments -- refusing to override B2 without proof` };
-  }
+  if (blockedByIssueNumber === null) return refusal(`--blocked-by=${blockedByFlagValue} is not a valid issue reference -- use --blocked-by=#N`);
+  if (ownPr === null) return refusal(NO_OWN_PR_REASON);
+  const measurement = measurementCommentOf(ownPr.number, { run, repo });
+  if (!measurement.ok) return measurement;
+  const blocker = blockerOpenVerdict(blockedByIssueNumber, { run, repo });
+  if (!blocker.ok) return blocker;
+  return { ok: true, blockedByIssueNumber, ownPrNumber: ownPr.number, measurementComment: measurement.comment };
+}
+
+function refusal(reason: string): { ok: false; reason: string; } {
+  return { ok: false, reason };
+}
+
+function measurementCommentOf(prNumber: number, { run, repo }: { run: (args: string[]) => string; repo: string; }): { ok: true; comment: string; } | { ok: false; reason: string; } {
+  const comments = lookupOwnPrComments(prNumber, { run, repo });
+  if (comments === null) return refusal(`could not read #${prNumber}'s comments -- refusing to override B2 without proof`);
   const measurementComment = findMeasurementComment(comments);
   if (!measurementComment) {
-    return { ok: false,
-      reason: `#${ownPr.number} carries no measurement comment -- --blocked-by needs one on that PR `
-        + `starting with "${MEASUREMENT_MARKER}", naming every failing assertion (deduplicated across `
-        + "jobs, read from the newest run per check name) and stating it lies outside the PR's diff" };
+    return refusal(`#${prNumber} carries no measurement comment -- --blocked-by needs one on that PR `
+      + `starting with "${MEASUREMENT_MARKER}", naming every failing assertion (deduplicated across `
+      + "jobs, read from the newest run per check name) and stating it lies outside the PR's diff");
   }
+  return { ok: true, comment: measurementComment };
+}
+
+function blockerOpenVerdict(blockedByIssueNumber: number, { run, repo }: { run: (args: string[]) => string; repo: string; }): { ok: true; } | { ok: false; reason: string; } {
   const blockerState = lookupIssueOpenState(blockedByIssueNumber, { run, repo });
   if (blockerState === null) {
-    return { ok: false,
-      reason: `could not confirm #${blockedByIssueNumber}'s state -- refusing to override B2 on an `
-        + "unverified blocker" };
+    return refusal(`could not confirm #${blockedByIssueNumber}'s state -- refusing to override B2 on an `
+      + "unverified blocker");
   }
   if (blockerState !== "OPEN") {
-    return { ok: false,
-      reason: `#${blockedByIssueNumber} is ${blockerState.toLowerCase()}, not open -- a landed blocker `
-        + "is not a blocker; finish the PR instead of overriding B2" };
+    return refusal(`#${blockedByIssueNumber} is ${blockerState.toLowerCase()}, not open -- a landed blocker `
+      + "is not a blocker; finish the PR instead of overriding B2");
   }
-  return { ok: true, blockedByIssueNumber, ownPrNumber: ownPr.number, measurementComment };
+  return { ok: true };
 }
 
 /**

@@ -95,6 +95,16 @@ test("every candidate unarmed produces the order as today, with the count, and a
   assert.deepEqual(beside.orders, []);
 });
 
+function assertReachesCodeHostOnlyThroughPort(source: string, head: string) {
+  const start = source.indexOf(head);
+  const end = source.indexOf("\n}\n", start);
+  assert.ok(start > 0 && end > start, `${head} is found`);
+  const body = source.slice(start, end);
+  for (const forbidden of [/execFileSync/, /\bspawn/, /defaultRun/, /runArmPr/, /"gh"/, /pr merge/, /--auto/]) {
+    assert.doesNotMatch(body, forbidden, `${head} must not reach the code host except through the port (${forbidden})`);
+  }
+}
+
 test("the arming call goes through the code-host port, a fake port records it, and no direct gh spawn is named", () => {
   const port = fakePort();
   const { arms, comments, scopesAsked } = tick([armedNode(7001), unarmedNode(7002)], [7001, 7002], { port });
@@ -102,15 +112,7 @@ test("the arming call goes through the code-host port, a fake port records it, a
   assert.equal(comments.length, 1, "and so was the record");
   assert.deepEqual(scopesAsked, [HOME], "asked of the repository the pull requests are in");
   const source = workGateSource();
-  for (const head of ["export function settleUnarmedPrs(", "function armOne("]) {
-    const start = source.indexOf(head);
-    const end = source.indexOf("\n}\n", start);
-    assert.ok(start > 0 && end > start, `${head} is found`);
-    const body = source.slice(start, end);
-    for (const forbidden of [/execFileSync/, /\bspawn/, /defaultRun/, /runArmPr/, /"gh"/, /pr merge/, /--auto/]) {
-      assert.doesNotMatch(body, forbidden, `${head} must not reach the code host except through the port (${forbidden})`);
-    }
-  }
+  for (const head of ["export function settleUnarmedPrs(", "function armOne("]) assertReachesCodeHostOnlyThroughPort(source, head);
 });
 
 test("negative control: with the switch off, one unarmed candidate produces today's order", () => {

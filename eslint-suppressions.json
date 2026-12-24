@@ -203,28 +203,6 @@
       "count": 1
     }
   },
-  "src/acceptance-commands/command-classes-and-declarations.ts": {
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 12
-    },
-    "max-params": {
-      "count": 4
-    }
-  },
-  "src/acceptance-commands/suite-and-checkout-commands.ts": {
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 11
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
   "src/acceptance-file.test.ts": {
     "clean-code-book/max-block-statements": {
       "count": 1
@@ -1635,17 +1613,6 @@
       "count": 3
     }
   },
-  "src/packaging/acceptance-commands.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 57
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
   "src/packaging/board-report-smoke.test.ts": {
     "max-params": {
       "count": 2
@@ -1705,14 +1672,6 @@
       "count": 2
     }
   },
-  "src/packaging/git-spawn-classification.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 5
-    },
-    "max-lines": {
-      "count": 1
-    }
-  },
   "src/packaging/host-units.test.ts": {
     "clean-code-book/error-handling-is-one-thing": {
       "count": 3
@@ -1722,20 +1681,6 @@
     },
     "max-lines": {
       "count": 1
-    }
-  },
-  "src/packaging/live-default-seams.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 10
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 41
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 7
-    },
-    "max-params": {
-      "count": 5
     }
   },
   "src/packaging/newest-check-run.test.ts": {
@@ -1949,11 +1894,6 @@
       "count": 6
     }
   },
-  "src/pr-hold.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
   "src/pr-hold.ts": {
     "clean-code-book/error-handling-is-one-thing": {
       "count": 10
@@ -1980,19 +1920,6 @@
     },
     "max-lines-per-function": {
       "count": 2
-    }
-  },
-  "src/pr-open-only-creates.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 1
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 7
-    }
-  },
-  "src/pr-open-region.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
     }
   },
   "src/pr-ownership.test.ts": {
@@ -2160,31 +2087,6 @@
     },
     "max-lines-per-function": {
       "count": 14
-    }
-  },
-  "src/ready-label-audit.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 5
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/ready-label-audit.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 7
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 16
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 35
-    },
-    "max-params": {
-      "count": 1
     }
   },
   "src/reconstitution-drill.ts": {
@@ -2395,68 +2297,7 @@
       "count": 1
     }
   },
-  "src/row-claim-check-chairman-yield.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/row-claim-existing-branch.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 4
-    }
-  },
-  "src/row-claim-reads-together.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 2
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 3
-    }
-  },
-  "src/row-claim-refusal-cause.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 5
-    }
-  },
-  "src/row-claim-tracker-hint.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 4
-    }
-  },
-  "src/row-claim-worktree-cap.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 4
-    }
-  },
-  "src/row-claim-writes.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 9
-    }
-  },
-  "src/row-claim/blocked-by-rule.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/row-claim/own-pr-health-rule.ts": {
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 5
-    }
-  },
   "src/row-claim/runner-rule.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/row-claim/stale-rule-guard.ts": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "src/row-claim/template-fields-rule.ts": {
     "max-lines-per-function": {
       "count": 1
     }
@@ -5648,47 +5489,6 @@
       "count": 1
     }
   },
-  "src/wake-clear-instead-of-compact.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 2
-    }
-  },
-  "src/wake-herdr-stderr.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/wake-orphaned-handoff.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/wake-reviewer-dead.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 2
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/wake-seat-start.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/wake-spawn-host-env.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 1
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 3
-    }
-  },
-  "src/wake-teardown-keyed-rows.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 3
-    }
-  },
   "src/wake/exit-and-limits.ts": {
     "max-params": {
       "count": 2
@@ -5709,166 +5509,9 @@
       "count": 2
     }
   },
-  "src/work-gate-chairman-answered.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/work-gate-chairman-blocked.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/work-gate-chairman-claimed-holder.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 2
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 2
-    }
-  },
-  "src/work-gate-chairman-label-ledger.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 1
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/work-gate-claim-refusal-keyed.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 2
-    }
-  },
-  "src/work-gate-claim-stall-other-tracker.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 2
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/work-gate-engineer-order-paths.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 3
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/work-gate-gh-timeout.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 1
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/work-gate-github-incident.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 1
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 5
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/work-gate-green-unarmed-port.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/work-gate-idle-again-incident.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 2
-    }
-  },
-  "src/work-gate-loads-without-roles.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 1
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/work-gate-merged-release-cross-repo.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/work-gate-offer-hierarchy.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 9
-    }
-  },
-  "src/work-gate-org-health-port.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 7
-    }
-  },
-  "src/work-gate-red-pr-waiting.test.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/work-gate-refused-read.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 2
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 3
-    }
-  },
-  "src/work-gate-review-blocked-port.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 2
-    }
-  },
-  "src/work-gate-shared-file-orders.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    }
-  },
-  "src/work-gate-truncated-pr-files.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 3
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 7
-    }
-  },
   "src/work-gate.ts": {
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/work-gate/causes/org-health-host.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "src/work-gate/causes/pr-reviews.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 4
-    }
-  },
-  "src/work-gate/causes/rows-amended.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 3
     }
   },
   "src/work-gate/causes/rows-chairman.ts": {
@@ -5884,73 +5527,12 @@
       "count": 1
     }
   },
-  "src/work-gate/causes/rows-epics.ts": {
-    "max-lines-per-function": {
-      "count": 4
-    }
-  },
-  "src/work-gate/causes/rows-offer.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 10
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 2
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 7
-    }
-  },
   "src/work-gate/claim-stall-tick.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 5
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 6
-    },
-    "max-lines": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 8
+      "count": 1
     },
     "max-params": {
-      "count": 3
-    }
-  },
-  "src/work-gate/lab-job-orders.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 3
-    },
-    "clean-code-book/max-block-statements": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "src/work-gate/orders.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 4
-    }
-  },
-  "src/work-gate/org-health.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 6
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 6
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 10
     }
   },
   "src/work-gate/pr-orders.ts": {
@@ -5989,56 +5571,6 @@
   "src/work-gate/tick.ts": {
     "max-params": {
       "count": 1
-    }
-  },
-  "src/work-tick-cost.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 2
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 12
-    },
-    "max-lines": {
-      "count": 1
-    }
-  },
-  "src/work-tick-health.test.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 7
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/work-tick-health.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 16
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 4
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 8
-    }
-  },
-  "src/work-tick.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 36
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 7
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 14
     }
   },
   "src/worker-profile-headless.test.ts": {

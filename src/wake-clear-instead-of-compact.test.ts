@@ -19,6 +19,18 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 let counter = 0;
 const fresh = (prefix: any) => { const dir = join(scratch, `${prefix}-${counter++}`); mkdirSync(dir, { recursive: true }); return dir; };
 
+function assertKeptUnderLine(stateBytes: number | null) {
+  const got = decide({ agoMs: 10 * MINUTE, tokens: KEEP_FILL_TOKENS, stateBytes });
+  assert.equal(got.action, CONTEXT_ACTION.KEPT, `state ${stateBytes}`);
+  assert.deepEqual(got.commands, []);
+}
+
+function assertClearedOldOrder(stateBytes: number | null) {
+  const got = decide({ agoMs: KEEP_WITHIN_MS + 1, tokens: OVER, stateBytes });
+  assert.equal(got.action, CONTEXT_ACTION.CLEARED, `state ${stateBytes}`);
+  assert.deepEqual(got.commands, ["/clear"]);
+}
+
 /**
  * `prepareContext` against a recording herdr; `commands` is what was typed to the window before the order.
  * @param given the order's age, the lead's cache-read tokens and its state file size
@@ -88,17 +100,13 @@ testEach("recent, over the line: CLEARED with a state file under its cap, COMPAC
 
 test("recent, under the line: still KEPT, with or without a state file", () => {
   for (const stateBytes of [null, 1_000]) {
-    const got = decide({ agoMs: 10 * MINUTE, tokens: KEEP_FILL_TOKENS, stateBytes });
-    assert.equal(got.action, CONTEXT_ACTION.KEPT, `state ${stateBytes}`);
-    assert.deepEqual(got.commands, []);
+    assertKeptUnderLine(stateBytes);
   }
 });
 
 test("an old order: still CLEARED, with or without a state file; the state file changes nothing here", () => {
   for (const stateBytes of [null, 1_000]) {
-    const got = decide({ agoMs: KEEP_WITHIN_MS + 1, tokens: OVER, stateBytes });
-    assert.equal(got.action, CONTEXT_ACTION.CLEARED, `state ${stateBytes}`);
-    assert.deepEqual(got.commands, ["/clear"]);
+    assertClearedOldOrder(stateBytes);
   }
 });
 

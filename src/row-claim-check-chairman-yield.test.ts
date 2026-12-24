@@ -65,6 +65,19 @@ type World = YieldWorld;
 /** The fake code host holding `world` (A11-160, step 7): what the claim and `check` both read. */
 const holdWorld = (world: World): void => { holdYieldWorld(world, { asker: ASKER, tracker: TRACKER, otherRepo: AGENT_ORG.repo, bodyOf, askerFiles: SHARED }); };
 
+function assertWorldAgrees(name: string, world: World): boolean {
+  const { reason, walked } = claimSays(world);
+  const said = checkSays(world);
+  const yields = reason === null && walked.length > 0;
+  assert.equal(YIELDS.test(said), yields, `${name}: yield line iff the claim walked past a holder`);
+  assert.equal(REFUSES.test(said), reason !== null, `${name}: refusal line iff the claim refuses`);
+  if (yields) walked.forEach((holder) => {
+    const named = holder.kind === "row" ? `row #${holder.number}` : `pull request #${holder.number} in ${holder.repo}`;
+    assert.ok(said.includes(named), `${name}: names ${named}`);
+  });
+  return yields;
+}
+
 /**
  * What the claim says of the world.
  * @param world the fake code host's world, as the claim reads it
@@ -194,17 +207,7 @@ const WORLDS: [string, World][] = [
 test("(6) over the same world, `check` says it yields exactly when the claim lets the row past, and names the holders the claim walks past", () => {
   let yielded = 0;
   for (const [name, world] of WORLDS) {
-    const { reason, walked } = claimSays(world);
-    const said = checkSays(world);
-    assert.equal(YIELDS.test(said), reason === null && walked.length > 0, `${name}: yield line iff the claim walked past a holder`);
-    assert.equal(REFUSES.test(said), reason !== null, `${name}: refusal line iff the claim refuses`);
-    if (reason === null && walked.length > 0) {
-      yielded += 1;
-      walked.forEach((holder) => {
-        const named = holder.kind === "row" ? `row #${holder.number}` : `pull request #${holder.number} in ${holder.repo}`;
-        assert.ok(said.includes(named), `${name}: names ${named}`);
-      });
-    }
+    if (assertWorldAgrees(name, world)) yielded += 1;
   }
   assert.equal(yielded, 3, "the control: three of the worlds yield, so the loop above compared something");
 });

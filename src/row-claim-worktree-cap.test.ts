@@ -66,22 +66,27 @@ function repository() {
   return { dir, checkout, tree: resolve(dir, "wt-1036") };
 }
 
-test("NEGATIVE CONTROL: a checkout one under the cap is claimed as before -- the tree is made and the claim runs", () => {
+function inScratchRepository(check: (fx: ReturnType<typeof repository>) => void): void {
   const fx = repository();
   try {
+    check(fx);
+  } finally {
+    rmSync(fx.dir, { recursive: true, force: true });
+  }
+}
+
+test("NEGATIVE CONTROL: a checkout one under the cap is claimed as before -- the tree is made and the claim runs", () => {
+  inScratchRepository((fx) => {
     const order: string[] = [];
     const result = claimIn(fx, { count: WORKTREE_CAP - 1, order });
     assert.equal(result.claimed, true, `a claim under the cap is not refused: ${JSON.stringify(result)}`);
     assert.ok(existsSync(fx.tree), "the worktree the claim asked for is made");
     assert.deepEqual(order, ["claim"], "the claim is asked");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("a checkout AT the cap is refused by name: the count, the cap and the prune, with no tree made and no claim asked", () => {
-  const fx = repository();
-  try {
+  inScratchRepository((fx) => {
     const order: string[] = [];
     const result = claimIn(fx, { count: WORKTREE_CAP, order });
     assert.equal(result.claimed, false);
@@ -90,14 +95,11 @@ test("a checkout AT the cap is refused by name: the count, the cap and the prune
     assert.match(result.reason, /pnpm run worktrees:prune -- --apply/);
     assert.equal(existsSync(fx.tree), false, "no tree is made");
     assert.deepEqual(order, [], "the claim is never asked");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("a checkout over the cap is refused and names its count (356, the count #3850 measured on 2026-10-06)", () => {
-  const fx = repository();
-  try {
+  inScratchRepository((fx) => {
     const order: string[] = [];
     const result = claimIn(fx, { count: 356, order });
     assert.equal(result.claimed, false);
@@ -105,19 +107,14 @@ test("a checkout over the cap is refused and names its count (356, the count #38
     assert.match(result.reason, /holds 356 live worktrees/);
     assert.equal(existsSync(fx.tree), false, "no tree is made");
     assert.deepEqual(order, [], "the claim is never asked");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("a listing git cannot give is thrown, and no tree is made on a guess", () => {
-  const fx = repository();
-  try {
+  inScratchRepository((fx) => {
     const order: string[] = [];
     assert.throws(() => claimIn(fx, { order, listing: () => { throw new Error("fatal: not a git repository"); } }), /could not count the live worktrees/);
     assert.equal(existsSync(fx.tree), false, "no tree is made");
     assert.deepEqual(order, [], "the claim is never asked");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
+  });
 });

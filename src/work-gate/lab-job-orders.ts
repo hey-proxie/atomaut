@@ -43,20 +43,22 @@ export function readLabJobRecords({ dirs = [labJobRecordDir()], list = readdirSy
 }
 
 function readRecordsIn({ dir, list, read, skipped }: { dir: string; list: typeof readdirSync; read: typeof readFileSync; skipped: (file: string) => void; }): LabJobRecord[] {
-  let files: string[];
-  try {
-    files = list(dir) as string[];
-  } catch (err) {
-    if ((err as { code?: unknown } | null | undefined)?.code === "ENOENT") return [];
-    throw err;
-  }
   const records: LabJobRecord[] = [];
-  for (const file of files.filter((f) => f.endsWith(".json")).sort()) {
+  for (const file of listedFilesOf(dir, list).filter((f) => f.endsWith(".json")).sort()) {
     const record = recordAt(`${dir}/${file}`, read);
     if (record) records.push(record);
     else skipped(file);
   }
   return records;
+}
+
+function listedFilesOf(dir: string, list: typeof readdirSync): string[] {
+  try {
+    return list(dir) as string[];
+  } catch (err) {
+    if ((err as { code?: unknown } | null | undefined)?.code === "ENOENT") return [];
+    throw err;
+  }
 }
 
 /**
@@ -111,12 +113,17 @@ export function labJobFinishedOrders(rows: any[], records: LabJobRecord[] | null
   const live = (records ?? []).filter((r) => nowMs - Date.parse(r.finishedAt) < RECORD_WAKE_WINDOW_MS);
   const orders = [];
   for (const row of rows ?? []) {
-    const session = sessionOf(row);
-    if (!session || !labelsOf(row).includes(CLAIM_LABEL)) continue;
-    const ended = live.filter((r) => subjectRef(row.repoKey, row.number) === String(r.row));
-    if (ended.length > 0) orders.push(finishedOrder({ row, session, ended }));
+    const order = finishedOrderOf(row, live);
+    if (order) orders.push(order);
   }
   return orders;
+}
+
+function finishedOrderOf(row: Parameters<typeof finishedOrder>[0]["row"], live: LabJobRecord[]): ReturnType<typeof finishedOrder> | null {
+  const session = sessionOf(row);
+  if (!session || !labelsOf(row).includes(CLAIM_LABEL)) return null;
+  const ended = live.filter((r) => subjectRef(row.repoKey, row.number) === String(r.row));
+  return ended.length > 0 ? finishedOrder({ row, session, ended }) : null;
 }
 
 const resultLine = (r: LabJobRecord) => `- \`${r.job}\`${r.commit ? ` at ${r.commit}` : ""}: ${r.outcome}, exit ${r.exit}, `
@@ -130,16 +137,22 @@ function finishedOrder({ row, session, ended }: { row: any; session: string; end
     cause: "lab-job-finished",
     subject: `row-${ref}`,
     discriminator: key,
-    prompt: `${ended.length === 1 ? "A LAB JOB" : `${ended.length} LAB JOBS`} YOU DISPATCHED FOR ${subjectMention(row)} `
-      + `${ended.length === 1 ? "HAS" : "HAVE"} ENDED:\n${[...ended].sort((a, b) => a.invocation.localeCompare(b.invocation))
-        .map(resultLine).join("\n")}\n`
-      + "This is the result itself, so do not poll `lab:status` for it and do not schedule a wake-up to look again. "
-      + "`outcome` is systemd's `Result` and `exit` is `ExecMainStatus`; anything but `success`, exit 0 is a job that "
-      + "did not do what you dispatched it for, and its output is in the lab's journal.\n"
-      + "Continue the row from here. If you need the journal and you are an engineer, say so on the row: `lab:*` is "
-      + "`orchestrator`'s to run, not yours.",
+    prompt: finishedPrompt({ row, ended }),
     causeKey: `${session}/lab-job-finished/row-${ref}/${key}`,
   };
+}
+
+const RESULT_IS_THE_ANSWER = "This is the result itself, so do not poll `lab:status` for it and do not schedule a wake-up to look again. "
+  + "`outcome` is systemd's `Result` and `exit` is `ExecMainStatus`; anything but `success`, exit 0 is a job that "
+  + "did not do what you dispatched it for, and its output is in the lab's journal.\n"
+  + "Continue the row from here. If you need the journal and you are an engineer, say so on the row: `lab:*` is "
+  + "`orchestrator`'s to run, not yours.";
+
+function finishedPrompt({ row, ended }: Pick<Parameters<typeof finishedOrder>[0], "row" | "ended">): string {
+  return `${ended.length === 1 ? "A LAB JOB" : `${ended.length} LAB JOBS`} YOU DISPATCHED FOR ${subjectMention(row)} `
+    + `${ended.length === 1 ? "HAS" : "HAVE"} ENDED:\n${[...ended].sort((a, b) => a.invocation.localeCompare(b.invocation))
+      .map(resultLine).join("\n")}\n`
+    + RESULT_IS_THE_ANSWER;
 }
 
 /**

@@ -50,7 +50,7 @@ const ineligibilityOf = (labels: string[]): string | null => ineligibility(tickR
  * @param row the row as the tick's open-row read gives it
  * @param facts the states of the issues the row waits on, by number
  */
-const satisfied = (row: any, facts: any = factsOf({})) => readSatisfaction(row, facts, { now: NOW });
+const satisfied = (row: any, facts: any = factsOf({})) => readSatisfaction(row, facts, NOW);
 
 test("(1) a parked row whose Not-before passed, with a complete body, becomes ready with ONE comment -- the positive control", () => {
   const github = world({ rows: { 10: ["parked", "lane:any"] } });
