@@ -29,7 +29,7 @@ const APP = "/user.slice/user-501.slice/user@501.service/app.slice";
 type Shown = Partial<Record<"ActiveState" | "UnitFileState" | "FragmentPath", string>>;
 
 const shownText = (name: string, over: Shown): string => Object.entries({
-  Id: name, ActiveState: "failed", UnitFileState: "enabled", FragmentPath: `${INSTALLED}/${name}`, InactiveEnterTimestamp: `@${SINCE / 1000}`, ...over,
+  Id: name, ActiveState: name.endsWith(".timer") ? "active" : "failed", UnitFileState: "enabled", FragmentPath: `${INSTALLED}/${name}`, InactiveEnterTimestamp: `@${SINCE / 1000}`, ...over,
 }).map(([key, value]) => `${key}=${value}`).join("\n");
 
 /** The terminal of a machine whose port 7318 the process `pid` (4242, or none seen) of `uid`, in `cgroup`, holds. */
@@ -41,14 +41,15 @@ function held(cgroup: string, uid = UID, pid: number | null = 4242) {
 
 /** A host named `host` with the port reads of `processes`, whose failed units are `units`, which a test changes as it goes. */
 function machine(host = "agents", processes = fakePortHost({ listeners: [] })) {
-  const state = { units: new Map<string, Shown>(), line: "it broke", broken: false, said: [] as string[], journalReads: 0 };
+  const state = { units: new Map<string, Shown>(), timers: new Map<string, string>(), line: "it broke", broken: false, said: [] as string[], journalReads: 0 };
   const seams: UnitsDownSeams = {
     host, platform: "linux", uid: UID, installedDir: INSTALLED, prefix: "a11ign-",
     systemctl: async (args) => {
       if (state.broken) return { status: 1, stdout: "", stderr: "Failed to connect to bus" };
       const stdout = args[1] === "list-units"
         ? [...state.units.keys()].map((name) => `${name} loaded failed failed ${name}`).join("\n")
-        : args.slice(4).map((name) => shownText(name, state.units.get(name) ?? {})).join("\n\n");
+        : args.slice(args.findIndex((arg) => arg.startsWith("--property=")) + 1)
+          .map((name) => shownText(name, name.endsWith(".timer") ? { UnitFileState: state.timers.get(name) ?? "" } : state.units.get(name) ?? {})).join("\n\n");
       return { status: 0, stdout, stderr: "" };
     },
     journal: async () => { state.journalReads += 1; return `${state.line}\n`; },
@@ -103,7 +104,7 @@ test("HEY-330: a unit that gave up is one item with its last line and since when
 ([
   ["disabled on purpose", SERVER_UNIT, { UnitFileState: "disabled" }],
   ["masked", SERVER_UNIT, { UnitFileState: "masked" }],
-  ["started by a timer alone", SERVER_UNIT, { UnitFileState: "static" }],
+  ["static with no timer enabled", SERVER_UNIT, { UnitFileState: "static" }],
   ["running", SERVER_UNIT, { ActiveState: "active" }],
   ["not ours by its name", "other-thing.service", {}],
   ["not ours by its folder", SERVER_UNIT, { FragmentPath: `/usr/lib/systemd/user/${SERVER_UNIT}` }],
@@ -111,8 +112,22 @@ test("HEY-330: a unit that gave up is one item with its last line and since when
   test(`HEY-330: a unit that is ${what} is not listed`, async () => {
     const made = machine();
     made.state.units.set(name, over);
+    made.state.timers.set("a11ign-event-receiver.timer", "disabled");
     assert.deepEqual(await board(made.seams).sync(), []);
   });
+});
+
+test("HEY-344: a failed service that an enabled timer runs is listed, and its item never says to start it", async () => {
+  const made = machine();
+  const service = "atomaut-kernel-reboot.service";
+  made.state.units.set(service, { UnitFileState: "static" });
+  made.state.timers.set("atomaut-kernel-reboot.timer", "enabled");
+  const [item] = await board(made.seams).sync();
+  assert.equal(item?.target, `unit-down agents ${service}`);
+  assert.equal(item?.reason, `${service} on agents is failed until its timer's next run; its last line: "it broke"`);
+  assert.match(item?.act ?? "", /disable --now atomaut-kernel-reboot\.timer/);
+  assert.doesNotMatch(item?.act ?? "", /systemctl --user start/);
+  assert.ok(made.state.said[0]?.includes(`"timer":true`), "the other boards are told it is timed");
 });
 
 test("HEY-330: a unit of the tool's and one of the monitoring stack are ours, also where the project's prefix cannot be read", async () => {
