@@ -28,7 +28,8 @@ import { type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { flushAtExit } from "../queue-store/store.ts";
 import { readChoice } from "../read-routes.ts";
 import { servedFigures } from "../reliability/served.ts";
-import { gateReviewJudge } from "../reviewer-port/reviewer-port.ts";
+import { gateReviewJudge, realOriginRun } from "../reviewer-port/reviewer-port.ts";
+import { fleetStatusVia } from "../fleet-boxes/read.ts";
 import { liveProcessSeams, liveScopeSeams } from "../run-scope/live.ts";
 import { claimantOf, type TicketSettings } from "../settings/settings.ts";
 import { liveUnitsDownSeams } from "../units-down/live.ts";
@@ -111,7 +112,7 @@ function boardDepsOf(settings: TicketSettings, plugins: Plugins, around: Around)
   const { jobserver, pressure } = guardedBy(settings, around);
   const boardDeps: BoardDeps = {
     settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => around.live.thread?.queueChanged(), budget: () => jobserver.view(), pressure,
-    poolDeps: poolDepsOf(plugins, { jobserver, around, choicePath: paths.choicePath }),
+    poolDeps: poolDepsOf(plugins, { jobserver, around, choicePath: paths.choicePath, fleetCommand: settings.fleetCommand }),
   };
   return { boardDeps, jobserver };
 }
@@ -129,11 +130,11 @@ function guardedBy(settings: TicketSettings, { load, board }: Around): Readonly<
   return { jobserver, pressure };
 }
 
-type PoolInputs = Readonly<{ jobserver: Jobserver; around: Around; choicePath: string }>;
+type PoolInputs = Readonly<{ jobserver: Jobserver; around: Around; choicePath: string; fleetCommand: readonly string[] }>;
 
 function poolDepsOf({ publisher, reviewer, reviewerHeads, reviewerSeen }: Plugins, inputs: PoolInputs): PoolDepsRest {
   return {
-    git: defaultGit,
+    git: defaultGit, originRun: realOriginRun, fleetStatus: fleetStatusVia({ command: inputs.fleetCommand }),
     ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen,
     ...hostSeams(),
     ...hostReadings(inputs),

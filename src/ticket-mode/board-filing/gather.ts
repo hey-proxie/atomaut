@@ -255,7 +255,7 @@ async function namedOwner(state: PassState, found: Finding): Promise<Named | und
   const repository = found.repository ?? (others.length === 0 ? only : undefined);
   if (repository === undefined) return undefined;
   const { clones } = state.ctx.settings;
-  const owner = repositoryOwner(repository, { queue: state.ctx.store.get(), read, clones, origins: await warmOrigins(clones) });
+  const owner = repositoryOwner(repository, { queue: state.ctx.store.get(), read, clones, origins: await warmOrigins(clones, state.ctx.deps.originRun) });
   return { repository, owner, refusal: read.refusal };
 }
 

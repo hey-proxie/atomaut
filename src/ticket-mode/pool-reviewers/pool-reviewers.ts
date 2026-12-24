@@ -202,7 +202,7 @@ async function reviewEachRepository(ctx: PoolContext, listed: Set<string>): Prom
   const { settings } = ctx;
   let unlisted = false;
   await goingOnWhileClaimsWait(ctx, async (take) => {
-    for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones))) {
+    for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, ctx.deps.originRun))) {
       if (await reviewRepository({ ctx, repository, listed, take })) unlisted = true;
     }
   });
@@ -278,7 +278,7 @@ export async function startGreenReviewers(ctx: PoolContext): Promise<void> {
   if (reviewer === undefined) return;
   adoptRememberedReviewers(ctx);
   await goingOnWhileClaimsWait(ctx, async (take) => {
-    for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones))) {
+    for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, ctx.deps.originRun))) {
       for (const url of (await codeHost.openPullUrlsOf(repository)) ?? []) await take(url, () => reviewGreenHead(ctx, url));
     }
   });
@@ -307,7 +307,7 @@ export async function startGreenReviewersOf(ctx: PoolContext, urls: readonly str
   if (reviewer === undefined) return;
   adoptRememberedReviewers(ctx);
   await goingOnWhileClaimsWait(ctx, async (take) => {
-    for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones))) await reviewNamedIn(ctx, repository, { urls, take });
+    for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, ctx.deps.originRun))) await reviewNamedIn(ctx, repository, { urls, take });
   });
 }
 
@@ -373,7 +373,7 @@ async function listWhileOff(ctx: PoolContext): Promise<void> {
 async function reviewedRepositoriesOrSay(ctx: PoolContext): Promise<string[] | null> {
   const { settings } = ctx;
   try {
-    return reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones));
+    return reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, ctx.deps.originRun));
   } catch (err) {
     sayUnlistable(ctx, err);
     return null;

@@ -2,6 +2,8 @@
  * The pool's injected dependencies: the seams a host passes to `newPoolContext`, the machine's own and a test's, with the value types they name.
  */
 
+import type { OriginRun } from "../reviewer-port/reviewer-port.ts";
+import type { FleetBoxReads } from "../fleet-boxes/sweep.ts";
 import { type CallLedger } from "../outside-calls/call-outcomes.ts";
 import { type DrainStore } from "../pool-start/pool-drain.ts";
 import { type Git } from "../worktree-ready/worktree.ts";
@@ -77,6 +79,10 @@ export type PoolDeps = Readonly<{
   wait?: (ms: number) => Promise<void>;
   /** `git` in a clone or worktree, for the heads of stacked blockers' branches and the rebase of a stacked run (A11-116). No default: a caller that named none would run the real git unseen. */
   git: Git;
+  /** `git remote get-url origin` in a clone, for the sweeps that ask which repository each clone is of. No default, as `git` has none. */
+  originRun: OriginRun;
+  /** The fleet client's `status --json` (HEY-209), which the board lists boxes from. No default: it is a program. */
+  fleetStatus: FleetBoxReads["fleetStatus"];
   /**
    * The enabled publisher plugin (A11-161): what the publish run is told, which connectors it may call, what it runs on and how its outcome reads. Absent when the machine has none, which is
    * "none": the board starts no publish run.

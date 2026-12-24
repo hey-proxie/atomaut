@@ -15,13 +15,13 @@ import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { runActions, runStatus } from "../board-view/pull-status-and-notes.ts";
 import { herdrName, ticketDir } from "../pool/pool.ts";
-import { REVIEWER_LOGIN, isReviewerAuthor, replyAuthorsOf, reviewerLogin, takeReviewerApp, takeWorkersLogin, answerableReview, decisionVerdict, reviewPostedAt, reviewVerdict, standingBlock, earlierBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, reviewWordAt, writeReviewerMemory, type ReviewerPort, type ReviewerRef } from "./reviewer-port.ts";
+import { REVIEWER_LOGIN, isReviewerAuthor, replyAuthorsOf, reviewerLogin, takeReviewerApp, takeWorkersLogin, answerableReview, decisionVerdict, reviewPostedAt, reviewVerdict, standingBlock, earlierBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, reviewWordAt, writeReviewerMemory, type ReviewerPort, type ReviewerRef, realOriginRun } from "./reviewer-port.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
+import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 
 const PR_URL = `https://github.com/${REPO}/pull/7`;
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
@@ -121,7 +121,7 @@ function setup(github: ReturnType<typeof ghFor>, port: ReviewerPort, tickets: Re
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
   const fakeHerdr = herdr(status);
-  const pool = createSettledPool(store, { settings, source, codeHost: github.codeHost, git: gitStandIn(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr.run, hostFile: "/work/.agent-org/host.json", now: () => 100, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {},
+  const pool = createSettledPool(store, { settings, source, codeHost: github.codeHost, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr.run, hostFile: "/work/.agent-org/host.json", now: () => 100, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {},
     pluginRecord: join(root, "no-plugin-record.json"), reviewer: reviewerOver(port) });
   const entry = (key: string) => queue.entries.find((e) => e.ticket.key === key)!;
   return { settings, pool, status, fakeHerdr, entry, root };
@@ -327,18 +327,18 @@ test("A11-360: cloneKeyForRepository names the key a repository's clone is liste
   git("init", "-q");
   git("remote", "add", "origin", "git@github.com:a11ign/.github.git");
   let clock = 1_000;
-  let origin = await warmOrigins({ github: clone }, () => clock);
+  let origin = await warmOrigins({ github: clone }, realOriginRun, () => clock);
   assert.equal(origin(clone), "git@github.com:a11ign/.github.git", "a warmed clone's origin is read");
   assert.equal(origin(join(clone, "never-warmed")), undefined, "a clone no warming asked about has no origin: the reader spawns nothing (A11-433)");
   git("remote", "set-url", "origin", "git@github.com:a11ign/lab.git");
-  origin = await warmOrigins({ github: clone }, () => clock);
+  origin = await warmOrigins({ github: clone }, realOriginRun, () => clock);
   assert.equal(origin(clone), "git@github.com:a11ign/.github.git", "the answer is kept, so the sweeps do not spawn git every time");
   clock += 400_000;
   assert.equal(origin(clone), "git@github.com:a11ign/.github.git", "an old answer is still the last one read until the clones are warmed again");
-  origin = await warmOrigins({ github: clone }, () => clock);
+  origin = await warmOrigins({ github: clone }, realOriginRun, () => clock);
   assert.equal(origin(clone), "git@github.com:a11ign/lab.git", "and read again once it is old");
   const gone = join(clone, "no-such-clone");
-  origin = await warmOrigins({ gone }, () => clock);
+  origin = await warmOrigins({ gone }, realOriginRun, () => clock);
   assert.equal(origin(gone), undefined, "a path that is no clone has no origin");
 });
 
@@ -347,13 +347,13 @@ test("HEY-303: a git that is cut off reading a clone's origin leaves the origin 
   execFileSync("git", ["-C", clone, "init", "-q"], { env: sandboxGitEnv() });
   execFileSync("git", ["-C", clone, "remote", "add", "origin", "git@github.com:a11ign/lab.git"], { env: sandboxGitEnv() });
   let clock = 1_000;
-  await warmOrigins({ lab: clone }, () => clock);
+  await warmOrigins({ lab: clone }, realOriginRun, () => clock);
   const shim = tmpDir("git-cut-off-");
   writeFileSync(join(shim, "git"), "#!/bin/sh\nkill -9 $$\n", { mode: 0o755 });
   const path = process.env.PATH;
   process.env.PATH = `${shim}:${path}`;
   clock += 400_000;
-  const origin = await warmOrigins({ lab: clone }, () => clock).finally(() => { process.env.PATH = path; });
+  const origin = await warmOrigins({ lab: clone }, realOriginRun, () => clock).finally(() => { process.env.PATH = path; });
   assert.equal(origin(clone), "git@github.com:a11ign/lab.git");
 });
 

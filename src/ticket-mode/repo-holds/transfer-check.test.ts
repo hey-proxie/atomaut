@@ -16,7 +16,7 @@ import { newPoolContext, type PoolContext } from "../pool/pool-context.ts";
 import { heldRuns } from "../pool-start/pool-figures.ts";
 import { releaseRepo } from "./holds.ts";
 import { checkTransfers, clonesDueForTransferCheck, repositoriesDueForMoveCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
-import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
+import { realOriginRun, type OriginReader } from "../reviewer-port/reviewer-port.ts";
 import { repoHoldRoute, stillMovedWords } from "./release-route.ts";
 import type { PoolDeps } from "../pool/pool-context.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -130,7 +130,7 @@ test("HEY-109: the board's background start reads make the check: a clone whose 
   const host = createFakeCodeHost();
   host.seedRepositoryName(OLD, NEW);
   const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: clone } });
-  const pool = made.restart({ codeHost: host });
+  const pool = made.restart({ codeHost: host, originRun: realOriginRun });
   await pool.tick();
   assert.equal(made.store.get().repoHolds?.[CLONE]?.movedTo, NEW);
   const queue = made.store.get();

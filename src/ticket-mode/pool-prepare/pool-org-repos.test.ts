@@ -11,6 +11,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { batchDir, herdrName, ticketDir, type QueueStore } from "../pool/pool.ts";
 import { fakeHerdr, poolFixture } from "../pool/pool-fixture.ts";
+import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 import { cloneMissing, ORGANISATION_SWEEP_MS, REROUTE_LIMIT } from "./pool-org-repos.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { enqueue, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -284,7 +285,7 @@ async function planning() {
   const status = new Map<string, string>();
   const herdr = fakeHerdr(status);
   const clock = { now: START };
-  const pool = createSettledPool(store, { settings, source: tracker, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: workstation.hostFile, now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
+  const pool = createSettledPool(store, { ...programStandIns(), settings, source: tracker, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: workstation.hostFile, now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(workstation.root, "transcripts"), wait: async () => {}, pluginRecord: join(workstation.root, "no-plugin-record.json"), codeHost: workstation.codeHost, git: workstation.git });
   await pool.tick();
   store.set(pauseQueue(store.get()));

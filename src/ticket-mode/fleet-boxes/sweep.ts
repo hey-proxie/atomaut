@@ -8,7 +8,7 @@ import { type BoardSignal, loadSignals, setSignals } from "../board-signals/stor
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { type BoxAlert, boxRecordOf } from "./record.ts";
-import { FleetClientAbsent, fleetStatusVia } from "./read.ts";
+import { FleetClientAbsent, } from "./read.ts";
 
 const MS_PER_HOUR = 60 * 60 * 1000;
 /** How often the record is read. */
@@ -83,8 +83,8 @@ type Read = Readonly<{ ctx: PoolContext; reads: FleetBoxReads; memory: BoardMemo
 /** What the client answered: the text it printed, that this host has no client, or why the read failed. */
 type Answer = Readonly<{ text: string } | { absent: true } | { why: string }>;
 
-/** Write the fleet-boxes signals of `ctx`'s board when a read is due and none is under way, from the client and the log `reads` gives (the real ones by default). */
-export async function syncFleetBoxes(ctx: PoolContext, reads: FleetBoxReads = { fleetStatus: fleetStatusVia({ command: ctx.settings.fleetCommand }), say: log }): Promise<void> {
+/** Write the fleet-boxes signals of `ctx`'s board when a read is due and none is under way, from the client and the log `reads` gives (the pool's by default). */
+export async function syncFleetBoxes(ctx: PoolContext, reads: FleetBoxReads = { fleetStatus: ctx.deps.fleetStatus, say: log }): Promise<void> {
   const at = ctx.now();
   const memory = memoryOf(ctx, at);
   if (memory.begin(at)) await apply({ ctx, reads, memory, at }).finally(() => memory.end(at));

@@ -21,7 +21,7 @@ import { saidWhyIdle } from "../pool-start/start-holds.ts";
 import { IdleReason } from "../background-work/idle-reason.ts";
 import { waitFor, waitKept } from "./pool-fit.ts";
 import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
-import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
+import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 
 /** A lease that takes nothing, so the host is not one with nothing under way, which always starts one. */
 const HELD_LEASE = { id: "l", unit: null, name: "shell", jobs: 0, memoryBytes: 0, pid: 1, at: 0, baselineBytes: 0 };
@@ -137,7 +137,7 @@ async function reviewable(free: number) {
   const memory = () => readReviewerMemory(reviewerMemoryPath(made.settings.stateDir)).memory;
   const context = (): PoolContext => {
     const ctx = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost,
-      git: gitStandIn(), hook: { node: "n", bin: "b" }, reviewer, herdr: made.herdr.run, now: () => 100_000, hostView: () => host.view });
+      ...programStandIns(), hook: { node: "n", bin: "b" }, reviewer, herdr: made.herdr.run, now: () => 100_000, hostView: () => host.view });
     ctx.reviewerStarted.add(`${url}@h1`);
     return ctx;
   };

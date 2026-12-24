@@ -12,7 +12,7 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { closesSettled, closesSettledWithin, closeWorkspaceLater } from "./pool-close.ts";
 import type { PoolDeps } from "./pool-context.ts";
-import { gitStandIn } from "./git-stand-in.test.support.ts";
+import { programStandIns } from "./program-stand-ins.test.support.ts";
 
 const NEVER_USED = { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] };
 
@@ -29,7 +29,7 @@ function holdingCloses() {
 
 function contextOver(herdrAsync: NonNullable<PoolDeps["herdrAsync"]>) {
   const made = poolFixture();
-  return newPoolContext(made.store, { settings: made.settings, source: NEVER_USED, codeHost: {} as never, git: gitStandIn(), hook: { node: "n", bin: "b" }, herdr: made.herdr.run, herdrAsync });
+  return newPoolContext(made.store, { settings: made.settings, source: NEVER_USED, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" }, herdr: made.herdr.run, herdrAsync });
 }
 
 test("A11-282: closeWorkspaceLater asks herdr to close the workspace in the board's session and returns before herdr answers", async () => {
@@ -97,7 +97,7 @@ function stubBusyHerdrOnPath(): string | undefined {
 /** The note a pool's own herdr call leaves for a close that herdr refuses. */
 async function refusedCloseNote(): Promise<string> {
   const made = poolFixture();
-  const ctx = newPoolContext(made.store, { settings: made.settings, source: NEVER_USED, codeHost: {} as never, git: gitStandIn(), hook: { node: "n", bin: "b" } });
+  const ctx = newPoolContext(made.store, { settings: made.settings, source: NEVER_USED, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" } });
   return closedNoteAsync((args) => ctx.herdrCall(args, 5_000), "w7", ctx.session);
 }
 

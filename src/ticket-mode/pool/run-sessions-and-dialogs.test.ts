@@ -25,7 +25,7 @@ import { replacedLine } from "../outside-calls/fallback-once.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { setup, source, TRUST, approvedPr, promptsSent } from "./run-setup-fixture.test.support.ts";
-import { gitStandIn } from "./git-stand-in.test.support.ts";
+import { programStandIns } from "./program-stand-ins.test.support.ts";
 
 test("a ticket folder's newest session is found in that folder's own project, by the folder its transcript records", () => {
   const root = tmpDir("ticket-sessions-");
@@ -137,7 +137,7 @@ test("a session whose herdr server does not answer is started once, and waited f
   };
   let queue = emptyQueue(1);
   const pool = createSettledPool({ get: () => queue, set: (q) => { queue = q; } }, {
-    settings, source, codeHost: createFakeCodeHost(), git: gitStandIn(), hook: { node: "n", bin: "b" }, herdr: run, wait: async () => { up = true; }, startServer: (s) => started.push(s),
+    settings, source, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "n", bin: "b" }, herdr: run, wait: async () => { up = true; }, startServer: (s) => started.push(s),
   });
   await pool.ensureSession();
   await pool.ensureSession();
