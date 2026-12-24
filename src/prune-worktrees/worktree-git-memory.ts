@@ -17,9 +17,9 @@ const FAILED_ANSWERS: Partial<Record<keyof WorktreeGit, unknown>> = {
   statusOf: "unknown", changedFileCount: "unknown", lineChanges: "unknown", gitDirOf: "unknown", hasBranch: "unknown", headSha: "unknown", equalsCommit: false,
 };
 
-/** A primary with `origin/main` at its one commit, a tracked `app.txt`, and the real `.gitignore`'s two rules, held in memory. Its `fail` makes one question fail from there on. */
-export function memoryRepository() {
-  const state = newState(realpathSync(tmpDir("prune-memory-")));
+/** A primary with `origin/main` at its one commit, a tracked `app.txt`, and the real `.gitignore`'s two rules, held in memory. Its `fail` makes one question fail from there on. `root` is the folder it is made in, one removed after the test by default. */
+export function memoryRepository(root: string = tmpDir("prune-memory-")) {
+  const state = newState(realpathSync(root));
   const failing = new Map<keyof WorktreeGit, Error>();
   const git = failable({ ...memoryReads(state), ...memoryActs(state) }, failing);
   return {

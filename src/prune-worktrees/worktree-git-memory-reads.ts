@@ -15,7 +15,7 @@ function repositoryReads(state: MemoryState): RepositoryReads {
     branchMergeStatus: (branch) => branchMergeStatus(state, branch),
     equivalentOnMain: (branch) => equivalentOnMain(state, branch),
     commitsAhead: (branch) => counted(commitsBeyondMain(state, branch)),
-    isIgnoredBy: (authority, path) => (state.trees.has(authority) ? ignoredByRules(state, path) : "unknown"),
+    isIgnoredBy: (authority, path) => (state.trees.has(authority) && !path.startsWith("..") ? ignoredByRules(state, path) : "unknown"),
   };
 }
 
