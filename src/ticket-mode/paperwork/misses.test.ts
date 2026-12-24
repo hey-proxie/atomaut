@@ -3,9 +3,12 @@
 /** HEY-375: every miss of a pull request's paperwork, one kind each, and the cases the ticket cites, cut from the bodies as they were at their review. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { standInTrackedListing } from "../../specs/region-paths.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { missEntries, missList } from "./list.ts";
 import { type PaperworkFacts, paperworkOf } from "./misses.ts";
+
+standInTrackedListing(() => "src/a.ts\n");
 
 const BRANCH = "a11ign/hey-1-thing";
 const FILE = ".acceptance/a11ign~hey-1-thing.md";
