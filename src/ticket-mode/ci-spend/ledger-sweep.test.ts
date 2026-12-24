@@ -8,11 +8,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { withoutOldHistory } from "../queue-store/history.ts";
 import { FEEDBACK_MS, startFeedbackSweeps } from "../server.ts";
 import { ciDaysPath, loadLedger } from "./ledger.ts";
 import { ciLedgerSweep } from "./ledger-sweep.ts";
 import { GONE_TICKETS_MAX, recordRuns, runsOf } from "./store.ts";
 
+const DAY = 86_400_000;
 const NOW = Date.parse("2026-10-29T12:00:00Z");
 
 const run = (id: number): BranchCiRun => ({
@@ -47,6 +49,45 @@ test("a ticket leaving the queue does not lose its days: its runs are in the led
     sweep();
     const day = loadLedger(path)!.days["2026-10-28"]!;
     assert.deepEqual([day.heads.includes("sha-1"), day.weighted], [true, GONE_TICKETS_MAX + 1], "the first ticket's minute, and the 50 the queue still holds");
+  });
+});
+
+/** Run 1 run again: its second attempt, holding the jobs of both, the new one a minute long and an hour later. */
+const rerun = (): BranchCiRun => ({ ...run(1), attempt: 2, jobs: [...run(1).jobs, { labels: ["ubuntu-latest"], startedAt: "2026-10-28T11:00:00Z", completedAt: "2026-10-28T11:01:00Z" }] });
+
+test("a re-run reaches the saved file", () => {
+  inState(({ path, hold, sweep, queue }) => {
+    hold(recordRuns(queue(), "HEY-1", [run(1)], NOW));
+    sweep();
+    hold(recordRuns(queue(), "HEY-1", [rerun()], NOW));
+    sweep();
+    assert.equal(loadLedger(path)!.days["2026-10-28"]!.minutes, 2);
+  });
+});
+
+test("a re-run of a run whose jobs were moved into its ticket's total is counted once too", () => {
+  inState(({ path, hold, sweep, queue }) => {
+    hold(recordRuns(queue(), "HEY-1", [run(1)], NOW));
+    sweep();
+    hold(withoutOldHistory(queue(), loadLedger(path)!, NOW + DAY));
+    assert.deepEqual(runsOf(queue(), "HEY-1"), [], "the run's jobs are in the total");
+    hold(recordRuns(queue(), "HEY-1", [rerun()], NOW));
+    sweep();
+    assert.equal(loadLedger(path)!.days["2026-10-28"]!.minutes, 2);
+  });
+});
+
+test("a job still running when its run's jobs were moved into the total is counted once, with its minutes", () => {
+  inState(({ path, hold, sweep, queue }) => {
+    const running = { ...rerun().jobs[1]!, completedAt: null };
+    hold(recordRuns(queue(), "HEY-1", [{ ...run(1), jobs: [...run(1).jobs, running] }], NOW));
+    sweep();
+    hold(withoutOldHistory(queue(), loadLedger(path)!, NOW + DAY));
+    hold(recordRuns(queue(), "HEY-1", [rerun()], NOW));
+    sweep();
+    hold(withoutOldHistory(queue(), loadLedger(path)!, NOW + DAY));
+    const { jobs, weighted } = queue().ciSpend!["HEY-1"]!.total!.ticket;
+    assert.deepEqual([jobs, weighted, loadLedger(path)!.days["2026-10-28"]!.minutes], [2, 2, 2]);
   });
 });
 
