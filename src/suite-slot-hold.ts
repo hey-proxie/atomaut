@@ -9,6 +9,7 @@
  * ends the caller. A caller still running at `MAX_HOLD_MS` is ended by that shell (HEY-147).
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { getPriority, setPriority } from "node:os";
 import { join } from "node:path";
@@ -75,53 +76,81 @@ function makeSlotDirectory(dir: string): void {
   }
 }
 
+/**
+ * Take a slot for `hold`, lower the priority, and only then say in its `env` that this process is inside one. A CONFIG THAT THROWS IS LOADED AGAIN, in this process, and the loader drops the first
+ * error (HEY-346): a refusal that left {@link SLOT_ENV} set let that second load run the suite at normal priority, and one that left the slot held made it wait for itself.
+ */
 async function holdSlot(hold: Hold): Promise<void> {
-  const { slotDir, label, write } = hold;
-  const { index, waited } = await takeSlot(hold);
-  const { env } = hold;
+  const { slotDir, label, write, env } = hold;
+  const { index, waited, holder } = await takeSlot(hold);
+  await lowerPriorityOrFree(hold.tools.ionice, holder);
   env[SLOT_ENV] = String(index);
   if (waited !== null) recordWait({ slotDir, index, waited, label, at: Date.now(), write });
   recordRun({ slotDir, slot: index, slots: SLOT_COUNT, pid: process.pid, label, at: Date.now(), write });
-  lowerPriority(hold.tools.ionice);
 }
 
-/** The slot `hold` gets for this process, and how long it waited for it (null when a slot was free). It says what `runUnderSlot` says while it waits. */
-async function takeSlot(hold: Hold): Promise<{ index: number; waited: number | null }> {
+/** {@link lowerPriority} with `ionice`, and when it throws, the slot `holder` has is free before the same error is thrown on. */
+async function lowerPriorityOrFree(ionice: string, holder: ChildProcess): Promise<void> {
+  try {
+    lowerPriority(ionice);
+  } catch (error) {
+    await endHolder(holder);
+    throw error;
+  }
+}
+
+/** End `holder` and wait until it has exited, which is when the kernel has freed its slot. */
+async function endHolder(holder: ChildProcess): Promise<void> {
+  holder.ref();
+  const exited = once(holder, "exit");
+  holder.kill("SIGKILL");
+  await exited;
+}
+
+/** A slot this process has: its number, the process that holds its lock, and how long it waited for it (null when a slot was free). */
+interface TakenSlot { index: number; waited: number | null; holder: ChildProcess }
+
+/** The slot `hold` gets for this process. It says what `runUnderSlot` says while it waits. */
+async function takeSlot(hold: Hold): Promise<TakenSlot> {
   const { slotDir, write } = hold;
   const wait = waitReport({ slotDir, slots: SLOT_COUNT, write, reportMs: WAIT_REPORT_MS, now: Date.now, label: hold.label });
-  let index = await takeFreeSlot(hold);
-  while (index === null) index = await takeFreeSlotAfter(wait.say, hold);
+  let taken = await takeFreeSlot(hold);
+  while (taken === null) taken = await takeFreeSlotAfter(wait.say, hold);
   const waited = wait.waited();
   wait.taken();
-  return { index, waited };
+  return { ...taken, waited };
 }
 
+/** A slot just taken, before its wait is counted. */
+type FreeSlot = Omit<TakenSlot, "waited">;
+
 /** One poll of a wait: `say` that all are held, pause, and try the slots of `hold` again. */
-async function takeFreeSlotAfter(say: () => void, hold: Hold): Promise<number | null> {
+async function takeFreeSlotAfter(say: () => void, hold: Hold): Promise<FreeSlot | null> {
   say();
   await new Promise((done) => setTimeout(done, hold.pollMs));
   return takeFreeSlot(hold);
 }
 
-/** Try each slot of `hold` once: the number of the one taken, or null when all are held. */
-async function takeFreeSlot(hold: Hold): Promise<number | null> {
+/** Try each slot of `hold` once: the one taken, or null when all are held. */
+async function takeFreeSlot(hold: Hold): Promise<FreeSlot | null> {
   for (let index = 0; index < SLOT_COUNT; index += 1) {
-    if (await startHolder(hold, index)) return index;
+    const holder = await startHolder(hold, index);
+    if (holder) return { index, holder };
   }
   return null;
 }
 
-/** Start a holder of `hold` on slot `index`: true when it holds the slot, false when another process does. */
-function startHolder(hold: Hold, index: number): Promise<boolean> {
+/** Start a holder of `hold` on slot `index`: the holder when it holds the slot, null when another process does. */
+function startHolder(hold: Hold, index: number): Promise<ChildProcess | null> {
   const lockFile = lockFileOf(hold.slotDir, index);
   const holder = spawnHolder(hold, index);
   return new Promise((settle, fail) => {
     holder.stdio[3]?.once("data", () => {
       keepUntilExit(holder);
-      settle(true);
+      settle(holder);
     });
     holder.on("error", (cause) => fail(new SuiteSlotRefusal(`suite-slots: could not start /bin/sh: ${cause.message}`)));
-    holder.on("close", (code, signal) => (code === CONFLICT_EXIT ? settle(false) : fail(notTaken(signal ?? code, lockFile))));
+    holder.on("close", (code, signal) => (code === CONFLICT_EXIT ? settle(null) : fail(notTaken(signal ?? code, lockFile))));
   });
 }
 
@@ -150,13 +179,16 @@ function keepUntilExit(holder: ChildProcess): void {
 
 /**
  * Lower the priority of every thread this process has, with `ionice` for the disk: Linux keeps niceness and the I/O class per thread, and a thread or process started later takes
- * its starter's.
+ * its starter's. `ionice` goes first: its class can be set again by the config's second load, but a niceness is added to, and this process may not take it back.
  */
 function lowerPriority(ionice: string): void {
   const threads = readdirSync("/proc/self/task").map(Number);
-  for (const thread of threads) setPriority(thread, Math.min(MAX_NICE, getPriority(thread) + NICE_LEVEL));
   const result = spawnSync(ionice, ["-c", String(IONICE_CLASS), "-p", ...threads.map(String)], { encoding: "utf8" });
-  if (result.status !== 0) throw new SuiteSlotRefusal(`suite-slots: \`ionice\` failed (${result.stderr.trim()}), so this suite is NOT being run at normal I/O priority`);
+  if (result.status !== 0) {
+    const why = result.error?.message ?? result.stderr.trim();
+    throw new SuiteSlotRefusal(`suite-slots: \`ionice\` failed (${why}), so this suite is NOT being run at normal I/O priority`);
+  }
+  for (const thread of threads) setPriority(thread, Math.min(MAX_NICE, getPriority(thread) + NICE_LEVEL));
 }
 
 /** The CLI, answering the exit code of what `argv` asks for. */

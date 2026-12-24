@@ -1,0 +1,148 @@
+/**
+ * no-token: none -- starts only `node`, `rstest`, `sh` and `flock` on slot directories this file makes; nothing reaches `gh`, `herdr` or the network
+ *
+ * A REFUSED SUITE SLOT STOPS THE RUN (HEY-346). rstest's loader drops the error a config throws and loads the config again in the same process, so a refusal must leave that process
+ * as it found it: no {@link SLOT_ENV} and no slot held. Each case has a private slot directory and a stub `ionice`; the limits are far below the suite's, so that a run waiting on
+ * itself fails soon.
+ */
+import assert from "node:assert/strict";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { getPriority, tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { after, describe, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { lockedSlots, RUNS_LOG } from "../suite-slot-record.ts";
+import { NICE_LEVEL, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots.ts";
+
+const REPO = fileURLToPath(new URL("../../", import.meta.url));
+const SELF = join(REPO, "src", "suite-slot-hold.ts");
+const RSTEST = join(REPO, "node_modules", "@rstest", "core", "bin", "rstest.js");
+const RUN_LIMIT_MS = 60_000;
+const MAX_NICE = 19;
+const REFUSAL = /`ionice` failed \(stub ionice refuses\), so this suite is NOT being run/;
+
+const scratch = mkdtempSync(join(tmpdir(), "suite-slot-refused-"));
+const holders: ChildProcess[] = [];
+after(() => {
+  for (const holder of holders) holder.kill("SIGKILL");
+  rmSync(scratch, { recursive: true, force: true });
+});
+let counter = 0;
+const fresh = (name: string): string => {
+  counter += 1;
+  const dir = join(scratch, `${name}-${counter}`);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+};
+
+const REFUSE = 'echo "stub ionice refuses" >&2; exit 1';
+
+/** The environment of a run on this host, outside any slot, that shares the slot directory `dir` and finds `bin` first. */
+const env = (dir: string, bin: string): NodeJS.ProcessEnv =>
+  ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, [SLOT_DIR_ENV]: dir, PATH: `${bin}${delimiter}${process.env.PATH}` });
+
+const held = (dir: string): number => lockedSlots(dir, Array.from({ length: SLOT_COUNT }, (_, index) => index));
+const runsLogged = (dir: string): number => (existsSync(join(dir, RUNS_LOG)) ? readFileSync(join(dir, RUNS_LOG), "utf8").split("\n").filter(Boolean).length : 0);
+
+/** Hold slot 0 of `dir` from another process, until this file ends. */
+async function holdOneSlot(dir: string): Promise<void> {
+  const holder = spawn("flock", [join(dir, "slot-0.lock"), "sh", "-c", "echo held; exec sleep 120"], { stdio: ["ignore", "pipe", "ignore"], detached: true });
+  holders.push({ kill: () => process.kill(-holder.pid!, "SIGKILL") } as unknown as ChildProcess);
+  await new Promise((done) => holder.stdout?.once("data", done));
+  assert.equal(held(dir), 1);
+}
+
+/** `rstest run` of one small test file of the repository, under its root config, on the slot directory `dir`. */
+function rstestRun(dir: string): { status: number | null; output: string } {
+  const args = ["run", "--config", "scripts/rstest/rstest.config.ts", "src/lib/attempt.test.ts"];
+  const { status, stdout, stderr } = spawnSync(process.execPath, [RSTEST, ...args], { cwd: REPO, env: { ...env(dir, stubIonice(REFUSE)), TMPDIR: fresh("tmp") }, encoding: "utf8", timeout: RUN_LIMIT_MS, killSignal: "SIGKILL" });
+  return { status, output: stdout + stderr };
+}
+
+/** A directory with an `ionice` that runs `body`, to go first on `PATH`. */
+function stubIonice(body: string): string {
+  const dir = fresh("bin");
+  writeFileSync(join(dir, "ionice"), `#!/bin/sh\n${body}\n`);
+  chmodSync(join(dir, "ionice"), 0o755);
+  return dir;
+}
+
+/** Run `body` in a `node` process that has `holdSuiteSlot`, on the slot directory `dir` with `bin` first on `PATH`, and answer what it prints as JSON. */
+function inChild(dir: string, bin: string, body: string): unknown {
+  const script = join(fresh("child"), "child.mjs");
+  writeFileSync(script, `
+import { holdSuiteSlot } from ${JSON.stringify(pathToFileURL(SELF).href)};
+import { getPriority } from "node:os";
+const attempt = () => holdSuiteSlot({ label: "stub", pollMs: 20 }).then(() => null, (error) => error.message);
+${body}
+`);
+  const { status, stdout, stderr } = spawnSync(process.execPath, [script], { env: env(dir, bin), encoding: "utf8", timeout: RUN_LIMIT_MS, killSignal: "SIGKILL" });
+  assert.equal(status, 0, stderr);
+  return JSON.parse(stdout);
+}
+
+describe("a suite slot refused because ionice failed", () => {
+  test("stops a real rstest run, which prints the refusal", () => {
+    const { status, output } = rstestRun(fresh("slots"));
+    assert.match(output, REFUSAL);
+    assert.equal(status, 1, output);
+  });
+
+  test("stops it too when the other slot is another process's, without waiting", async () => {
+    const dir = fresh("slots");
+    await holdOneSlot(dir);
+    const { status, output } = rstestRun(dir);
+    assert.match(output, REFUSAL);
+    assert.equal(status, 1, output);
+  });
+
+  test("leaves no slot held, no slot variable and no record of a run", () => {
+    const dir = fresh("slots");
+    const after = inChild(dir, stubIonice(REFUSE), `
+import { lockedSlots } from ${JSON.stringify(pathToFileURL(join(REPO, "src", "suite-slot-record.ts")).href)};
+const refusal = await attempt();
+console.log(JSON.stringify({ refusal, variable: process.env.${SLOT_ENV} ?? null, locked: lockedSlots(${JSON.stringify(dir)}, [0, 1]) }));
+`) as { refusal: string; variable: string | null; locked: number };
+    assert.match(after.refusal, REFUSAL);
+    assert.deepEqual([after.variable, after.locked, runsLogged(dir)], [null, 0, 0]);
+  });
+
+  test("gives a proper run to a second load when the failure was passing", () => {
+    const dir = fresh("slots");
+    const marker = join(fresh("marker"), "failed-once");
+    const bin = stubIonice(`echo call >> '${marker}'\n[ "$(wc -l < '${marker}')" -gt 1 ] && exit 0\n${REFUSE}`);
+    const after = inChild(dir, bin, `
+const first = await attempt();
+const second = await attempt();
+console.log(JSON.stringify({ first, second, variable: process.env.${SLOT_ENV} ?? null, nice: getPriority() }));
+`) as { first: string; second: string | null; variable: string; nice: number };
+    assert.match(after.first, REFUSAL);
+    assert.deepEqual([after.second, after.variable, runsLogged(dir)], [null, "0", 1]);
+    assert.equal(readFileSync(marker, "utf8"), "call\ncall\n", "the second load lowered the priority itself");
+    assert.equal(after.nice, Math.min(MAX_NICE, getPriority() + NICE_LEVEL), "the refused load added no niceness of its own");
+  });
+
+  test("is a refusal, not a crash, when ionice cannot be started", () => {
+    const dir = fresh("slots");
+    const bin = stubIonice("");
+    writeFileSync(join(bin, "ionice"), "#!/nonexistent/interpreter\n");
+    const { refusal } = inChild(dir, bin, `console.log(JSON.stringify({ refusal: await attempt() }));`) as { refusal: string };
+    assert.match(refusal, /`ionice` failed \(.*ENOENT.*\), so this suite is NOT being run/);
+  });
+
+  test("frees the slot on an error that is no refusal, and throws that error", () => {
+    const dir = fresh("slots");
+    const after = inChild(dir, stubIonice("exit 0"), `
+import os from "node:os";
+import { syncBuiltinESMExports } from "node:module";
+import { lockedSlots } from ${JSON.stringify(pathToFileURL(join(REPO, "src", "suite-slot-record.ts")).href)};
+os.setPriority = () => { throw new Error("the thread has ended"); };
+syncBuiltinESMExports();
+const thrown = await attempt();
+console.log(JSON.stringify({ thrown, variable: process.env.${SLOT_ENV} ?? null, locked: lockedSlots(${JSON.stringify(dir)}, [0, 1]) }));
+`);
+    assert.deepEqual(after, { thrown: "the thread has ended", variable: null, locked: 0 });
+  });
+});
