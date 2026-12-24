@@ -9,7 +9,7 @@ import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import type { ExecResult } from "../../src/plugins/manifest.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import { stackChecks } from "./checks/checks.ts";
-import { createCodeHost } from "./code-host.ts";
+import { createCodeHost } from "./code-host/code-host.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** What `gh extension list` prints of the stacking extension. */
@@ -24,7 +24,7 @@ const SPAWNING_MODULES: Readonly<Record<string, string>> = {
   "plugins/linear/key.ts": "the macOS keychain's `security`, once, as the Linear key is read before the instance listens; it is no `gh`",
 };
 
-/** The operations of the code host whose `gh` still runs through the synchronous runner `gh` of `code-host.ts`, each with why it never holds the instance's loop. Every other operation answers a promise (`ASYNCHRONOUS_READS`, `ASYNCHRONOUS_EVENT_OPERATIONS`). */
+/** The operations of the code host whose `gh` still runs through the synchronous runner `gh` of `code-host/code-host.ts`, each with why it never holds the instance's loop. Every other operation answers a promise (`ASYNCHRONOUS_READS`, `ASYNCHRONOUS_EVENT_OPERATIONS`). */
 const STILL_SYNCHRONOUS: Readonly<Record<string, string>> = {
   armMerge: "no caller on the instance's loop: `CodeHostPort.armMerge` is declared in `ticket-port/port.ts` and nothing in ticket mode calls it; row mode arms through `arm-pr.ts` in a process of its own",
 };
@@ -134,16 +134,18 @@ test("A11-356: the stacking rows of doctor, which ask GitHub for each repository
  * @param read the text of a file of the plugin, by its name
  */
 function operationSources(read: (file: string) => string): Map<string, string> {
-  const codeHost = read("code-host.ts");
+  const codeHost = read("code-host/code-host.ts");
   const spread = [...returnedObjectOf("createCodeHost", codeHost).matchAll(/\.\.\.(\w+)\(/g)].map(([, name]) => name);
   const entries = spread.flatMap((name) => returnedObjectOf(name, read(fileDeclaring(name, codeHost))).split(/\n {4}(?=\w+: |\w+,)/).slice(1));
   return new Map(entries.map((entry) => [/^\w+/.exec(entry)?.[0] ?? "", entry]));
 }
 
-/** The file of the plugin that declares the function `name`, which `code-host.ts` (its text is `codeHost`) declares itself or imports. */
+/** The file of the plugin that declares the function `name`, which `code-host/code-host.ts` (its text is `codeHost`) declares itself or imports. */
 function fileDeclaring(name: string, codeHost: string): string {
   const imported = codeHost.split("\n").find((line) => line.startsWith("import {") && new RegExp(`\\b${name}\\b`).test(line));
-  return imported === undefined ? "code-host.ts" : (/from "\.\/([\w-]+\.ts)"/.exec(imported)?.[1] ?? "");
+  if (imported === undefined) return "code-host/code-host.ts";
+  const from = /from "(\.{1,2}\/[\w./-]+\.ts)"/.exec(imported)?.[1];
+  return from === undefined ? "" : join("code-host", from);
 }
 
 /** The lines of the object that the function `name` of a file's `text` returns, each entry of it starting at four spaces. */

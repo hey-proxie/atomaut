@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
-import { createCodeHost } from "../code-host.ts";
+import { createCodeHost } from "../code-host/code-host.ts";
 import { type AsyncGh, GhFailure } from "../gh.ts";
 import { readWorkflowStanding } from "./workflow-standing.ts";
 

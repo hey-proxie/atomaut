@@ -2,7 +2,7 @@
 // no-token: gh
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { createCodeHost } from "../../plugins/github/code-host.ts";
+import { createCodeHost } from "../../plugins/github/code-host/code-host.ts";
 import { claimRow } from "../row-claim.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { fakePluginDeps } from "../plugins/fakes/deps.ts";

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
-import { createCodeHost } from "./code-host.ts";
+import { createCodeHost } from "./code-host/code-host.ts";
 import type { ListenSpawn } from "./event-listen.ts";
 import { runCodeHostConformance } from "../../src/plugins/conformance/code-host.ts";
 import { ContractError } from "../../src/plugins/conformance/suite.ts";

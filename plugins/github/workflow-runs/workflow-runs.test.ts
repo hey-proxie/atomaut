@@ -2,7 +2,7 @@
 // no-token: none -- `gh` is a stub that answers from a table of runs and records each call: no network, and no run is touched
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createCodeHost } from "../code-host.ts";
+import { createCodeHost } from "../code-host/code-host.ts";
 import { MAX_RUNS, recentWorkflowRuns, workflowRunsArgs } from "./workflow-runs.ts";
 import type { AsyncGh } from "../gh.ts";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";

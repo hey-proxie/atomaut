@@ -3,25 +3,25 @@
  * The reads answer `null` for "could not ask", never for "there is none".
  */
 import { fileURLToPath } from "node:url";
-import type { ChangeRef, CodeHost, VerdictDoor } from "../../src/plugins/contracts/code-host.ts";
-import type { PluginDeps } from "../../src/plugins/manifest.ts";
-import { listenToPull, type ListenSpawn } from "./event-listen.ts";
-import { ghRunner, type Gh } from "./gh.ts";
-import { createRepositories } from "./repository/repositories.ts";
-import { repoCloneArgs, repoViewArgs } from "./repository/repo-args.ts";
-import { armedReasonOf, armMergeOf, type ArmMergeSeams } from "./rows/pulls/arming.ts";
-import { createRows, type RowsRunners } from "./rows/index.ts";
-import { gateRunner, runGhTogether } from "./rows/gate/gate-runner.ts";
-import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "./rows/runners.ts";
-import { createWrapper } from "./wrapper.ts";
+import type { ChangeRef, CodeHost, VerdictDoor } from "../../../src/plugins/contracts/code-host.ts";
+import type { PluginDeps } from "../../../src/plugins/manifest.ts";
+import { listenToPull, type ListenSpawn } from "../event-listen.ts";
+import { ghRunner, type Gh } from "../gh.ts";
+import { createRepositories } from "../repository/repositories.ts";
+import { repoCloneArgs, repoViewArgs } from "../repository/repo-args.ts";
+import { armedReasonOf, armMergeOf, type ArmMergeSeams } from "../rows/pulls/arming.ts";
+import { createRows, type RowsRunners } from "../rows/index.ts";
+import { gateRunner, runGhTogether } from "../rows/gate/gate-runner.ts";
+import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "../rows/runners.ts";
+import { createWrapper } from "../wrapper.ts";
 import { checkReadsOf, pullReadsOf, repositoryReadsOf, runReadsOf, workReadsOf } from "./code-host-reads.ts";
 import { hostSeamsOf, type HostSeams } from "./code-host-seams.ts";
 import { checkWritesOf, pullWritesOf, reviewClaimsOf } from "./code-host-writes.ts";
 
 /** The verdict door and the program that installs it, shipped beside this file. */
 const VERDICT_DOOR: VerdictDoor = {
-  source: fileURLToPath(new URL("./reviewer/pr-review-verdict.sh", import.meta.url)),
-  installer: fileURLToPath(new URL("./reviewer/install-reviewer-bin.sh", import.meta.url)),
+  source: fileURLToPath(new URL("../reviewer/pr-review-verdict.sh", import.meta.url)),
+  installer: fileURLToPath(new URL("../reviewer/install-reviewer-bin.sh", import.meta.url)),
 };
 
 const notYet = (operation: string, ref: ChangeRef): never => {

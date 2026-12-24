@@ -67,7 +67,7 @@ test("A11-365: the readers of a pull request are the snapshot's: each takes `Pul
     assert.match(textOf(file), /PullSnapshots/, `${file} reads from the snapshots`);
     assert.doesNotMatch(textOf(file), /readHeadHoldsMergeBot/, `${file} asks the head's file through the snapshots, which ask it once`);
   }
-  assert.deepEqual(readingLines("code-host.ts"), [], "and the code host makes no read of a pull request of its own");
+  assert.deepEqual(readingLines("code-host/code-host.ts"), [], "and the code host makes no read of a pull request of its own");
 });
 
 test("A11-365: row mode's call sites that read a pull request by itself are held at their number, which only falls", () => {

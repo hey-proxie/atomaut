@@ -25,7 +25,7 @@ import { claimRow, CLAIM_LABEL } from "./row-claim.ts";
 import { connectionOf, readsRowsByLabel } from "./packaging/rows-by-label-fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { fakePluginDeps } from "./plugins/fakes/deps.ts";
-import { createCodeHost } from "../plugins/github/code-host.ts";
+import { createCodeHost } from "../plugins/github/code-host/code-host.ts";
 
 afterEach(() => forgetActivation());
 
