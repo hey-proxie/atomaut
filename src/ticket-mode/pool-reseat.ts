@@ -5,6 +5,7 @@ import { type PoolContext } from "./pool-context.ts";
 import { type RunPlace } from "./pool-paths.ts";
 import { talkSession } from "./pool-prepare.ts";
 import { resumePrompt, resumeRun } from "./pool-resume.ts";
+import { settleResumed } from "./pool-resume/restart-reading.ts";
 import { end } from "./pool-settle.ts";
 import { retryClosedRun } from "./pool-crash-retry.ts";
 import { crashed, log, messageOf, runMembers, runPlace, updateEach } from "./pool-state.ts";
@@ -41,6 +42,7 @@ async function startAgainOneByOne(ctx: PoolContext): Promise<void> {
 async function reseatQueued(ctx: PoolContext, key: string, note: ResumeNote): Promise<void> {
   const entry = ctx.store.get().entries.find((e) => e.ticket.key === key);
   if (entry !== undefined && entry.phase === "running") await reseatRun(ctx, entry, note);
+  settleResumed(ctx, key);
 }
 
 /**

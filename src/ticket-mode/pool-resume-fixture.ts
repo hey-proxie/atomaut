@@ -15,7 +15,7 @@ export const T0 = Date.UTC(2026, 9, 25, 15, 0, 0);
 
 export const INTERRUPTED = "⎿  Interrupted · What should Claude do instead?\n\n> ";
 
-export const PANES = { "NBF-1": "w1:p1", "NBF-2": "w2:p1" } as const;
+export const PANES = { "NBF-1": "w1:p1", "NBF-2": "w2:p1", "NBF-3": "w3:p1", "NBF-4": "w4:p1" } as const;
 
 /**
  * The calls that opened a workspace, with the `--env` pairs each carried, in order.
@@ -69,18 +69,18 @@ export async function liveRuns(keys: readonly string[] = ["NBF-1", "NBF-2"], dep
   const run = await startLive({ keys, deps, beforeStart });
   const write = outcomeWriter(run.made.settings, run.now);
   await seeWorking({ run, keys, write });
-  return { ...run.made, pool: run.pool, held: run.held, refusing: run.refusing, write, ...paneReadersOf(run.made), advance: run.advance, restartHerdrAt: run.restartHerdrAt, now: run.now };
+  return { ...run.made, pool: run.pool, reads: run.reads, held: run.held, refusing: run.refusing, write, ...paneReadersOf(run.made), advance: run.advance, restartHerdrAt: run.restartHerdrAt, now: run.now };
 }
 
 async function startLive({ keys, deps, beforeStart }: { keys: readonly string[]; deps: Partial<PoolDeps>; beforeStart: (herdr: Fixture["herdr"]) => void }) {
   const clock = movableClock();
   const { held, reads, setHerdr } = movableReads();
-  const made = poolFixture({ keys, max: 3, now: clock.now, restartReads: reads });
+  const made = poolFixture({ keys, max: Math.max(3, keys.length), now: clock.now, restartReads: reads });
   const { herdr, refusing } = refusingHerdr(made);
   const pool = made.restart({ restartReads: reads, herdr, ...deps });
   beforeStart(made.herdr);
   await pool.tick();
-  return { made, pool, held, refusing, advance: advancerOf(pool, clock.move), restartHerdrAt: setHerdr, now: clock.now };
+  return { made, pool, reads, held, refusing, advance: advancerOf(pool, clock.move), restartHerdrAt: setHerdr, now: clock.now };
 }
 
 function refusingHerdr(made: Fixture) {
