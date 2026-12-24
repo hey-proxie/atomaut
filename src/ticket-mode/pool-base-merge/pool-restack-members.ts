@@ -1,13 +1,13 @@
 // @ts-check
 /** What of a finished run's stacks the sweep looks at (A11-248): the branches a pull request may be stacked on, and the open pull requests the restack takes, of the stack the run records and of one found with no record (HEY-44). */
-import { mergesBase } from "./board-view/pull-status-and-notes.ts";
-import { openPulls, type StackBaseRecord } from "./board-view/view-types-and-filters.ts";
-import { stackBlockersOf } from "./board-view/waits-on.ts";
-import type { PoolContext } from "./pool-context.ts";
+import { mergesBase } from "../board-view/pull-status-and-notes.ts";
+import { openPulls, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
+import { stackBlockersOf } from "../board-view/waits-on.ts";
+import type { PoolContext } from "../pool-context.ts";
 import type { FoundMember, StackMember } from "./pool-found-stack.ts";
 import { basePullsOf } from "./pool-stack-base.ts";
-import { log } from "./pool-state.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { log } from "../pool-state.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /**
  * The open pull requests of the stacks of the run `entry` that have no note in `bases`, each with the member below it: those of the stack the run records, read from the queue of `ctx`, and those the sweep `found` with no record. None for a run the base merge

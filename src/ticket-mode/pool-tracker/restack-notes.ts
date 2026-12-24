@@ -6,11 +6,11 @@ import type { PoolContext } from "../pool-context.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host.ts";
 import { isEmptyMemberNote, isRestackedNote, isRestackNote, restackedAfter, restackStep, type ConflictRound, type RestackBelow, type RestackDone } from "../stacked-pulls/stack-restack.ts";
 import { mergeable } from "../stacked-pulls/stack-rebase.ts";
-import { applyRestackOutcome, settleWithoutRestack, type MemberRestack } from "../pool-restack-close.ts";
+import { applyRestackOutcome, settleWithoutRestack, type MemberRestack } from "../pool-base-merge/pool-restack-close.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
-import { restackMembers } from "../pool-restack-members.ts";
-import type { FoundMember, StackMember } from "../pool-found-stack.ts";
-import { followBelow, isFollowNote, type FollowSweep } from "../pool-follow-below.ts";
+import { restackMembers } from "../pool-base-merge/pool-restack-members.ts";
+import type { FoundMember, StackMember } from "../pool-base-merge/pool-found-stack.ts";
+import { followBelow, isFollowNote, type FollowSweep } from "../pool-base-merge/pool-follow-below.ts";
 import { factsOf } from "./stack-merge-notes.ts";
 
 /** What {@link sweepRestacks} decided for a run: the note of each pull request, the pull requests whose branch it moved, found conflicting or has closed (or is to close), and the feedback of the conflict round to start. */

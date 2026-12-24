@@ -14,7 +14,7 @@ import { finishedWith, nextStepQueued } from "../pull-reading/kept-pulls-fixture
 import type { Git } from "../worktree-ready/worktree.ts";
 import { find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
-import { KEY, NOW } from "../pool-base-merge-unheld-fixture.ts";
+import { KEY, NOW } from "../pool-base-merge/pool-base-merge-unheld-fixture.ts";
 
 export const REPOSITORY = "a11ign/agent-org";
 

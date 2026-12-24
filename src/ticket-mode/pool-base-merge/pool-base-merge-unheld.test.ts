@@ -4,17 +4,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
-import { fakePullUrl } from "../plugins/fakes/code-host.ts";
-import { nextStepQueued } from "./pull-reading/kept-pulls-fixture.ts";
-import { recordOpenedPull } from "./pull-reading/opened-record.ts";
+import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
+import { nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
+import { recordOpenedPull } from "../pull-reading/opened-record.ts";
 import { BEHIND_LINE, KEY, linesOf, LONE, LONE_REPOSITORY, loneWorld, NOW, queuedWithNoPull } from "./pool-base-merge-unheld-fixture.ts";
 import { sweepUnheldPulls } from "./pool-base-merge-unheld.ts";
-import type { PoolContext } from "./pool-context.ts";
-import { wokenPassFinished } from "./pool-settled-fixture.ts";
-import { find } from "./queue/queue-entries-and-outcomes.ts";
-import { markRunning, markStarting } from "./queue/queue-transitions.ts";
-import { logged } from "./stacked-pulls/stack-sweep-fixture.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { wokenPassFinished } from "../pool-settled-fixture.ts";
+import { find } from "../queue/queue-entries-and-outcomes.ts";
+import { markRunning, markStarting } from "../queue/queue-transitions.ts";
+import { logged } from "../stacked-pulls/stack-sweep-fixture.ts";
+import { ticketDir } from "../ticket-source/ticket-paths.ts";
 
 const TEN_MINUTES = 10 * 60_000;
 

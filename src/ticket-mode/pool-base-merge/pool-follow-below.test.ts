@@ -3,14 +3,14 @@
 /** HEY-89: the members of a stack the board holds no record of follow the branch of the open member below them. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
-import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "./pool-context.ts";
-import { retargetStacked } from "./pool-tracker.ts";
-import { finishedRun, logged } from "./stacked-pulls/stack-sweep-fixture.ts";
-import { poolFixture } from "./pool-fixture.ts";
-import { finishedWith, ticketOf } from "./pull-reading/kept-pulls-fixture.ts";
-import { replace } from "./queue/queue-entries-and-outcomes.ts";
+import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { retargetStacked } from "../pool-tracker.ts";
+import { finishedRun, logged } from "../stacked-pulls/stack-sweep-fixture.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1);

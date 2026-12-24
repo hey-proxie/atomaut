@@ -1,15 +1,15 @@
 // @ts-check
-import { attemptAsync, messageOf } from "../lib/attempt.ts";
-import { pullLabel } from "./board-view/pull-label.ts";
-import type { MergedStep, StepBase } from "./board-view/plan-steps.ts";
-import type { PoolContext } from "./pool-context.ts";
-import { log, update } from "./pool-state.ts";
-import { queueNextPass, passesDue, type PassDue } from "./queue/queue-next-pass.ts";
-import { nextPartRuns, nextStepRuns, queueContinuation, queueNextStep } from "./queue/queue-next-step.ts";
-import { recordStepBranches } from "./queue/queue-step-branches.ts";
-import { answerStepReview, recordStepEnded, recordStepReview, stackedStepRuns, type StackedStep } from "./queue/queue-stacked-step.ts";
-import { pullHeadsOf } from "./pool-settle.ts";
-import { readFeedbackOf } from "./pull-reading/read-feedback.ts";
+import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import type { MergedStep, StepBase } from "../board-view/plan-steps.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { log, update } from "../pool-state.ts";
+import { queueNextPass, passesDue, type PassDue } from "../queue/queue-next-pass.ts";
+import { nextPartRuns, nextStepRuns, queueContinuation, queueNextStep } from "../queue/queue-next-step.ts";
+import { recordStepBranches } from "../queue/queue-step-branches.ts";
+import { answerStepReview, recordStepEnded, recordStepReview, stackedStepRuns, type StackedStep } from "../queue/queue-stacked-step.ts";
+import { pullHeadsOf } from "../pool-settle.ts";
+import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 
 /** A run's ticket key, and the open pull request of the step before it that the run is stacked on. */
 type StackedOn = Readonly<{ key: string; base: StepBase }>;

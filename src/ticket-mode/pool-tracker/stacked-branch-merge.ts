@@ -6,8 +6,8 @@ import { conflictRoundLeft, type ConflictOn } from "../queue/queue-conflict-roun
 import { moveOutcomeHeads } from "../queue/queue-pull-heads.ts";
 import { openPulls, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import { resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
-import { clearHandMerged, releaseSettledStack, stackBaseOf } from "../pool-stack-base.ts";
-import { settledRun } from "../pool-restack-close.ts";
+import { clearHandMerged, releaseSettledStack, stackBaseOf } from "../pool-base-merge/pool-stack-base.ts";
+import { settledRun } from "../pool-base-merge/pool-restack-close.ts";
 import { startStackConflictRound } from "../pool-watch/pool-watch.ts";
 import { log, messageOf, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";

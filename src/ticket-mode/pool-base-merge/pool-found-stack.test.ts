@@ -3,9 +3,9 @@
 /** HEY-44: the pure half of the finder of a stack the board holds no record of, and its one conservative answer. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePullUrl } from "../plugins/fakes/code-host.ts";
-import type { PoolContext } from "./pool-context.ts";
-import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
+import type { PoolContext } from "../pool-context.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isBaseOfAnother, logBaseOf, matchBases } from "./pool-found-stack.ts";
 
 const BOTTOM = fakePullUrl("a11ign/agent-org", 1);

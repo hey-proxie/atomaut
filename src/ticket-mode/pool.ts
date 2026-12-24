@@ -23,7 +23,7 @@ import { followingOf } from "./followed-pulls/following.ts";
 import { lookAtFollowed } from "./followed-pulls/look.ts";
 import { reviewByHand } from "./pool-reviewers/pool-review-by-hand.ts";
 import { tick, quickWatch, watchFeedback } from "./pool-watch/pool-watch.ts";
-import { watchKeptPulls } from "./pool-base-merge.ts";
+import { watchKeptPulls } from "./pool-base-merge/pool-base-merge.ts";
 import { keepRunsCapped, reconcile } from "./pool-readopt.ts";
 import { rebaseStacked, refreshTracker, retargetStacked } from "./pool-tracker.ts";
 import { hostAlertsSettled } from "./run-environment/host-alerts.ts";

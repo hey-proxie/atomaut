@@ -17,7 +17,7 @@ import { find, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { respond } from "../queue/queue-transitions.ts";
 import { conflictNote } from "../board-view/pull-conflict.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { KEY, NOW } from "../pool-base-merge-unheld-fixture.ts";
+import { KEY, NOW } from "./pool-base-merge-unheld-fixture.ts";
 import { URL, reviewedHandedToAPerson, heldConflict, until, world, handedAndWatched } from "../fixtures/pool-base-merge-fixture.ts";
 
 afterEach(wokenPassFinished);

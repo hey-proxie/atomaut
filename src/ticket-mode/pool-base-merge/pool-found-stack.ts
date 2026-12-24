@@ -11,15 +11,15 @@
  *
  * No pull request is read by itself for a stack (A11-365). Whether a branch is the repository's default is asked only of one that is neither `main` nor a run's ticket branch, through the board's cached read of the merge flow (A11-291).
  */
-import { mergesBase } from "./board-view/pull-status-and-notes.ts";
-import { repositorySlugOf } from "./board-view/pull-url.ts";
-import { openPulls, pullsOf } from "./board-view/view-types-and-filters.ts";
-import type { PoolContext } from "./pool-context.ts";
-import { log } from "./pool-state.ts";
-import { mergeFlowOf } from "./pool-watch/pool-watch.ts";
-import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { logOf, type RunEvent } from "./queue/run-log.ts";
-import { isRestackedNote, memberNamedBy } from "./stacked-pulls/stack-restack.ts";
+import { mergesBase } from "../board-view/pull-status-and-notes.ts";
+import { repositorySlugOf } from "../board-view/pull-url.ts";
+import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { log } from "../pool-state.ts";
+import { mergeFlowOf } from "../pool-watch/pool-watch.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { logOf, type RunEvent } from "../queue/run-log.ts";
+import { isRestackedNote, memberNamedBy } from "../stacked-pulls/stack-restack.ts";
 
 /** A read for a pull request's base or files, which no account's own words change, so it names no account as the board's own. */
 const NO_ACCOUNT = "";

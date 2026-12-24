@@ -7,16 +7,16 @@
  *
  * It runs from `retargetStacked`, which applies the guards every board write to a run's branch keeps and stays the one writer of a finished run's per-URL notes: this returns the notes and the caller records them.
  */
-import type { PullFeedback, StackMergeFacts } from "../plugins/contracts/code-host.ts";
-import type { PoolContext } from "./pool-context.ts";
-import { askUpdate } from "./pool-checks/pool-checks.ts";
+import type { PullFeedback, StackMergeFacts } from "../../plugins/contracts/code-host.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { askUpdate } from "../pool-checks/pool-checks.ts";
 import type { FoundMember } from "./pool-found-stack.ts";
 import { followHead } from "./pool-restack-close.ts";
-import { log } from "./pool-state.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import type { ConflictAt, ConflictOn } from "./queue/queue-conflict-rounds.ts";
-import { numberOf, type ConflictRound } from "./stacked-pulls/stack-restack.ts";
-import { conflictLine } from "./worker-files/worker-files.ts";
+import { log } from "../pool-state.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { ConflictAt, ConflictOn } from "../queue/queue-conflict-rounds.ts";
+import { numberOf, type ConflictRound } from "../stacked-pulls/stack-restack.ts";
+import { conflictLine } from "../worker-files/worker-files.ts";
 
 /** The feedback is read for its state and its head, which no account's own words change, so it names no account as the board's own. */
 const NO_ACCOUNT = "";

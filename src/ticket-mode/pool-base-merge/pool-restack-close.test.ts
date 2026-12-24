@@ -2,10 +2,10 @@
 // no-token: gh -- the pool over the fake code host: a stack world is seeded in memory, and the member is closed only through the fake's `closePull`
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
-import type { CodeHost, UpdateBranchResult } from "../plugins/contracts/code-host.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { poolFixture } from "./pool-fixture.ts";
+import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
+import type { CodeHost, UpdateBranchResult } from "../../plugins/contracts/code-host.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { poolFixture } from "../pool-fixture.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1);

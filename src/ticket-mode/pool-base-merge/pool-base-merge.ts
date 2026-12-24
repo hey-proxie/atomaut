@@ -1,27 +1,27 @@
 // @ts-check
-import { readEach } from "./pool-reads.ts";
-import { askUpdate } from "./pool-checks/pool-checks.ts";
+import { readEach } from "../pool-reads.ts";
+import { askUpdate } from "../pool-checks/pool-checks.ts";
 import { sweepUnheldPulls } from "./pool-base-merge-unheld.ts";
-import { baseMergeLines, type BaseMerge } from "./pool-outcome.ts";
-import { baseMergeWords } from "./board-view/base-merge-words.ts";
-import { isRestackProblemNote } from "./stacked-pulls/stack-restack.ts";
-import { isParked, resumesOnConflict } from "./board-view/pull-status-and-notes.ts";
-import { parsePull } from "./board-view/pull-url.ts";
-import { CONCLUDED, openPulls, type CheckHead } from "./board-view/view-types-and-filters.ts";
-import { unwatchedPullsOf } from "./pull-reading/kept-pulls.ts";
-import { log, messageOf, update } from "./pool-state.ts";
-import { attemptAsync } from "../lib/attempt.ts";
-import type { PoolContext } from "./pool-context.ts";
-import { readFeedbackOf } from "./pull-reading/read-feedback.ts";
-import type { PullFeedback, UpdateBranchResult } from "../plugins/contracts/code-host.ts";
-import { find, reviewRound, SETTLED, type Entry, type PullRequest, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { conflictFields, conflictRoundFeedback, conflictRoundLeft, type ConflictOn } from "./queue/queue-conflict-rounds.ts";
-import { onStepBelow } from "./queue/queue-stacked-step.ts";
-import { restoreStep } from "./queue/queue-round-restore.ts";
-import { type BaseMergeStep, logEvent, shortReason } from "./queue/run-log.ts";
-import { conflictLine } from "./worker-files/worker-files.ts";
+import { baseMergeLines, type BaseMerge } from "../pool-outcome.ts";
+import { baseMergeWords } from "../board-view/base-merge-words.ts";
+import { isRestackProblemNote } from "../stacked-pulls/stack-restack.ts";
+import { isParked, resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
+import { parsePull } from "../board-view/pull-url.ts";
+import { CONCLUDED, openPulls, type CheckHead } from "../board-view/view-types-and-filters.ts";
+import { unwatchedPullsOf } from "../pull-reading/kept-pulls.ts";
+import { log, messageOf, update } from "../pool-state.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
+import type { PullFeedback, UpdateBranchResult } from "../../plugins/contracts/code-host.ts";
+import { find, reviewRound, SETTLED, type Entry, type PullRequest, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { conflictFields, conflictRoundFeedback, conflictRoundLeft, type ConflictOn } from "../queue/queue-conflict-rounds.ts";
+import { onStepBelow } from "../queue/queue-stacked-step.ts";
+import { restoreStep } from "../queue/queue-round-restore.ts";
+import { type BaseMergeStep, logEvent, shortReason } from "../queue/run-log.ts";
+import { conflictLine } from "../worker-files/worker-files.ts";
 
-export { restoreAfterRound } from "./queue/queue-round-restore.ts";
+export { restoreAfterRound } from "../queue/queue-round-restore.ts";
 
 /** One open pull request and what the board read of it. */
 type OpenPull = Readonly<{ url: string; read: PullFeedback }>;

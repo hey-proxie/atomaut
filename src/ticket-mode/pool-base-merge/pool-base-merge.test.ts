@@ -7,13 +7,13 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { wokenPassFinished } from "./pool-settled-fixture.ts";
-import type { Git } from "./worktree-ready/worktree.ts";
-import { replace, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { finish, markRunning, markStarting } from "./queue/queue-transitions.ts";
-import { logOf } from "./queue/run-log.ts";
+import { wokenPassFinished } from "../pool-settled-fixture.ts";
+import type { Git } from "../worktree-ready/worktree.ts";
+import { replace, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { finish, markRunning, markStarting } from "../queue/queue-transitions.ts";
+import { logOf } from "../queue/run-log.ts";
 import { KEY, NOW } from "./pool-base-merge-unheld-fixture.ts";
-import { URL, CONFLICT_1, MERGE_WITH, nextStepQueue, finishedOnPull, logged, until, world } from "./fixtures/pool-base-merge-fixture.ts";
+import { URL, CONFLICT_1, MERGE_WITH, nextStepQueue, finishedOnPull, logged, until, world } from "../fixtures/pool-base-merge-fixture.ts";
 
 afterEach(wokenPassFinished);
 

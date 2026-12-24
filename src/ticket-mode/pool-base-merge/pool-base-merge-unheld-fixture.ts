@@ -3,13 +3,13 @@
 /** What the tests of the pass over the pull requests no ticket holds (HEY-31) share: a host with one such pull request, and what the board logged of a sweep. */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFakeCodeHost, fakePullUrl, type FakePull } from "../plugins/fakes/code-host.ts";
-import { poolFixture } from "./pool-fixture.ts";
-import { ticketOf } from "./pull-reading/kept-pulls-fixture.ts";
-import { emptyQueue } from "./queue-store/queue.ts";
-import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate } from "./reviewer-port/reviewer-port.ts";
-import { logged } from "./stacked-pulls/stack-sweep-fixture.ts";
+import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import { ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
+import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
+import { logged } from "../stacked-pulls/stack-sweep-fixture.ts";
 
 export const NOW = 1_000_000;
 export const KEY = "A11-1";

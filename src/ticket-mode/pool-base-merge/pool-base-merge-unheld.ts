@@ -6,21 +6,21 @@
  * `CONFLICTING` for a month with no line in the board's log. This pass asks the code host to merge the base in, as `mergeBaseInto` does, for a pull request inside the org's trust line. There is no run to put a round, a card or a run-log event
  * on: a real conflict is said in the board's log, once for each head, and a person decides what becomes of it.
  */
-import type { UpdateBranchResult } from "../plugins/contracts/code-host.ts";
-import { askUpdate } from "./pool-checks/pool-checks.ts";
-import { sayOnce } from "./pool-reviewers/pool-reviewers.ts";
-import type { BaseMerge } from "./pool-outcome.ts";
+import type { UpdateBranchResult } from "../../plugins/contracts/code-host.ts";
+import { askUpdate } from "../pool-checks/pool-checks.ts";
+import { sayOnce } from "../pool-reviewers/pool-reviewers.ts";
+import type { BaseMerge } from "../pool-outcome.ts";
 import { holdsWorkspace, MERGE_GRACE_MS, needOf } from "./pool-base-merge.ts";
-import { baseMergeWords, unheldConflictWords } from "./board-view/base-merge-words.ts";
-import { pullLabel } from "./board-view/pull-label.ts";
-import { samePull } from "./board-view/pull-url.ts";
-import { heldPullUrlsOf } from "./pull-reading/kept-pulls.ts";
-import { readOpenedPulls } from "./pull-reading/opened-record.ts";
-import { log, messageOf, runPlace } from "./pool-state.ts";
-import { attemptAsync } from "../lib/attempt.ts";
-import type { PoolContext } from "./pool-context.ts";
-import { readFeedbackOf } from "./pull-reading/read-feedback.ts";
-import { configuredUrl, reviewedRepositories, type WatchedRepositories } from "./ticketless-pulls/sweep.ts";
+import { baseMergeWords, unheldConflictWords } from "../board-view/base-merge-words.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import { samePull } from "../board-view/pull-url.ts";
+import { heldPullUrlsOf } from "../pull-reading/kept-pulls.ts";
+import { readOpenedPulls } from "../pull-reading/opened-record.ts";
+import { log, messageOf, runPlace } from "../pool-state.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
+import { configuredUrl, reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
 
 /** An open pull request, and the repository it was listed under. */
 type Listed = Readonly<{ repository: string; url: string }>;

@@ -2,7 +2,7 @@
 // @ts-check
 
 import { log, messageOf } from "../pool-state.ts";
-import { mergeBaseInto } from "../pool-base-merge.ts";
+import { mergeBaseInto } from "../pool-base-merge/pool-base-merge.ts";
 import { feedbackSince } from "../pool-outcome.ts";
 import { isWatched, mergesBase, resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
