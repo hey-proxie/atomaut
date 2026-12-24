@@ -44,7 +44,7 @@ export type QueueRequest = Readonly<{ tickets: readonly Ticket[]; choice: RunCho
  */
 export function queueOnChoice(queue: Queue, request: QueueRequest): Readonly<{ queue: Queue; choices: readonly QueuedChoice[] }> {
   const { tickets, choice, now, planFirst, keepExisting = false } = request;
-  const added = enqueue(queue, tickets, choice, now, planFirst);
+  const added = enqueue(queue, tickets, { choice, now, planFirst });
   const again = tickets.filter(({ key }) => find(queue, key) !== undefined);
   const rechosen = again.reduce<Readonly<{ queue: Queue; results: ReadonlyMap<string, AgainResult> }>>((so, { key }) => {
     const done = againOn(so.queue, { key, choice, now }, keepExisting ? keep : rechoose);
@@ -77,7 +77,7 @@ function queueFinished(queue: Queue, again: Rechoice, choose: Choosing): Readonl
   const entry = find(rechosen.queue, key)!;
   const next = continuationOf(entry);
   if (next === null || "refused" in next) return { queue: rechosen.queue, result: { outcome: "finished", ...from, why: notQueuedWhy(entry, stored, next?.refused) } };
-  if ("step" in next) return { queue: queueNextStep(rechosen.queue, key, next.step, now), result: { outcome: "next-step", ...from } };
+  if ("step" in next) return { queue: queueNextStep(rechosen.queue, key, { step: next.step, now }), result: { outcome: "next-step", ...from } };
   return { queue: queueContinuation(rechosen.queue, { key, continues: { prs: next.prs, remains: next.remains }, now }), result: { outcome: "next-step", ...from } };
 }
 
@@ -131,6 +131,6 @@ export function rechoose(queue: Queue, again: Rechoice): Readonly<{ queue: Queue
   const to: RunChoice = { model: choice.model, effort: choice.effort };
   if (sameChoice(from, to)) return { queue, result: { outcome: "unchanged", from } };
   const started = entry.phase !== "queued";
-  const logged = logEvent(replace(queue, key, (each) => ({ ...each, ...to })), key, now, { kind: "requeued", why: "choice", from, to, ...(started ? { next: true as const } : {}) });
+  const logged = logEvent(replace(queue, key, (each) => ({ ...each, ...to })), key, { at: now, body: { kind: "requeued", why: "choice", from, to, ...(started ? { next: true as const } : {}) } });
   return { queue: logged, result: { outcome: started ? "next-round" : "changed", from } };
 }

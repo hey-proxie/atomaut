@@ -100,10 +100,12 @@ const plannerAsked = (seat: string): string =>
  * Notices the tracker refused earlier are posted again first.
  * @param ctx the pool's context
  * @param before the wait cycles the pass found before it acted
- * @param released the keys of the runs the pass released
- * @param unfinished the keys of the runs it meant to release and could not yet
+ * @param given the keys of the runs the pass released and of the runs it meant to release and could not yet
+ * @param given.released the keys of the runs the pass released
+ * @param given.unfinished the keys of the runs it meant to release and could not yet
  */
-export async function tellWaitCycles(ctx: PoolContext, before: readonly WaitCycle[], released: ReadonlySet<string>, unfinished: ReadonlySet<string>): Promise<void> {
+export async function tellWaitCycles(ctx: PoolContext, before: readonly WaitCycle[], given: { released: ReadonlySet<string>; unfinished: ReadonlySet<string> }): Promise<void> {
+  const { released, unfinished } = given;
   const ledger = ledgerOf(ctx);
   const after = waitCycles(ctx.store.get().entries);
   await repostRefused(ctx, ledger);

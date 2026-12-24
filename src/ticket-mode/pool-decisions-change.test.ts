@@ -37,7 +37,7 @@ const clock = { ms: 0 };
  * @param run.dir the ticket's folder, where the brief is written
  */
 async function respondAndRead({ fixture, pool, dir }: Pick<ReturnType<typeof finishedRun>, "fixture" | "pool" | "dir">): Promise<string> {
-  fixture.store.set(respond(fixture.store.get(), "NBF-1", clock.ms));
+  fixture.store.set(respond(fixture.store.get(), "NBF-1", { now: clock.ms }));
   clock.ms += MIN;
   await pool.tick();
   await settled();
@@ -249,7 +249,7 @@ test("A11-305: a retried Decisions round is still a Decisions round, and the cau
   const queue = fixture.store.get();
   const pulls = queue.entries[0].outcome && "prs" in queue.entries[0].outcome ? queue.entries[0].outcome.prs : [];
   const crashed = { ...queue, entries: [{ ...queue.entries[0], review: pulls, decisions: true, outcome: { kind: "crashed", reason: "the agent exited" } as Outcome }] };
-  const retried = retry(crashed, "NBF-1", clock.ms).entries[0];
+  const retried = retry(crashed, "NBF-1", { now: clock.ms }).entries[0];
   assert.equal(retried.phase, "queued");
   assert.equal(retried.decisions, true, "it is not retried as the round for approved drafts");
 });

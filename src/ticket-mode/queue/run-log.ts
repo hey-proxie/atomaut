@@ -212,10 +212,11 @@ export const logHas = (queue: Queue, key: string, matches: (event: RunEvent) => 
  * a caller that has no clock is a pure helper's, which records no time. PURE.
  * @param queue the queue the event is logged on
  * @param key the ticket's key
- * @param at when the event happened, in milliseconds, or undefined to log nothing
- * @param body the event, without its time
+ * @param options when the event happened, and the event without its time
+ * @param options.at when the event happened, in milliseconds, or undefined to log nothing
+ * @param options.body the event, without its time
  */
-export function logEvent(queue: Queue, key: string, at: number | undefined, body: EventBody): Queue {
+export function logEvent(queue: Queue, key: string, { at, body }: { at: number | undefined; body: EventBody }): Queue {
   if (at === undefined) return queue;
   const event: RunEvent = { ...withStopNamed(queue, key, body), at };
   const kept = [...logOf(queue, key), event].slice(-RUN_LOG_MAX);

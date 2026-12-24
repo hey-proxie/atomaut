@@ -67,8 +67,8 @@ function parkedBoard(port: number, outcome: Outcome = { kind: "needs-human", rea
     answer: (key: string, given: { answer: string; who?: string }) => lazy.pool!.answer(key, given) };
   const made = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: KEY, queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool, now: () => 7 });
   lazy.pool = createSettledPool(made.store, { settings, source, codeHost: createFakeCodeHost(), hook: { node: "/node", bin: "/b" }, herdr: run, now: () => new Date(2026, 9, 25, 12).getTime(), wait: async () => {}, transcriptsRoot: dir });
-  made.store.set({ ...enqueue(emptyQueue(1), [ticket("NBF-1", "Fix the toast.")], { model: "sonnet", effort: "high" }, 0),
-    entries: [{ ...enqueue(emptyQueue(1), [ticket("NBF-1", "Fix the toast.")], { model: "sonnet", effort: "high" }, 0).entries[0], phase: "finished", workspace: "w1", pane: "w1:p1", outcome }] });
+  made.store.set({ ...enqueue(emptyQueue(1), [ticket("NBF-1", "Fix the toast.")], { choice: { model: "sonnet", effort: "high" }, now: 0 }),
+    entries: [{ ...enqueue(emptyQueue(1), [ticket("NBF-1", "Fix the toast.")], { choice: { model: "sonnet", effort: "high" }, now: 0 }).entries[0], phase: "finished", workspace: "w1", pane: "w1:p1", outcome }] });
   const prompts = () => herdr.calls.filter((args) => args.includes("prompt"));
   const herdrRefusesPrompts = (): void => { refuse.on = true; };
   const herdrTakesPrompts = (): void => { refuse.on = false; };

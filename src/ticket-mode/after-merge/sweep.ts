@@ -64,7 +64,7 @@ export function seedListedChecks(ctx: PoolContext): ChecksFile {
   const runs = store.get().entries;
   const planned = plansOf(ctx, ticketsToSeed(loadChecks(path), runs));
   return changeChecks(path, (before) => {
-    const seeded = seedChecks(before, runs, now(), planned);
+    const seeded = seedChecks(before, runs, { now: now(), planned });
     return pruneChecks(seeded, now(), listedIds(seeded, runs));
   });
 }

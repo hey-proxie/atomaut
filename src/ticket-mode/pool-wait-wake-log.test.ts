@@ -189,7 +189,7 @@ test("HEY-43: a batch's run is prompted once, and the wake is in the log of each
   const planner = { run: "Run the planner with: unattended: plan {keys} into {dir}", state: "Planned" };
   const made = poolFixture({ keys: [], now: () => clock, tickets: { plan: "-plan-[^/]*\\.md$", planner } });
   const tickets = keys.map((key) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket);
-  made.store.set(enqueue(made.store.get(), tickets, { model: "sonnet", effort: "high" }, 0, { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch: true }));
+  made.store.set(enqueue(made.store.get(), tickets, { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch: true } }));
   const pool = made.restart({ waitSeams: { fleetJobStatus: async () => job("done") } });
   await pool.tick();
   const started = made.herdr.calls.filter((args) => args.includes("agent") && args.includes("start"));

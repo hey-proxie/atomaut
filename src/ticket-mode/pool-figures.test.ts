@@ -84,10 +84,10 @@ test("a run still starting is counted with how long it has been starting, and a 
 test("the pure figures: the latest start is the later of the queue's and the one this instance made, and a held board reports nothing startable", () => {
   const queue = { ...poolFixture({ keys: ["NBF-1"] }).store.get() };
   const started = { ...queue, entries: queue.entries.map((entry) => ({ ...entry, startedAt: 200 })) };
-  assert.equal(runFiguresOf(started, 1, null, 500, 900).sinceLastStartMs, 400, "the start this instance made after the queue dropped its record");
-  assert.equal(runFiguresOf(started, 1, null, null, 900).sinceLastStartMs, 700);
-  assert.equal(runFiguresOf(queue, 1, null, null, 900).sinceLastStartMs, null, "none ever");
-  assert.equal(runFiguresOf(started, 3, "a command of tickets.preflight fails, so no run starts", null, 900).startable, 0);
+  assert.equal(runFiguresOf(started, 1, { holding: null, lastStartAt: 500, now: 900 }).sinceLastStartMs, 400, "the start this instance made after the queue dropped its record");
+  assert.equal(runFiguresOf(started, 1, { holding: null, lastStartAt: null, now: 900 }).sinceLastStartMs, 700);
+  assert.equal(runFiguresOf(queue, 1, { holding: null, lastStartAt: null, now: 900 }).sinceLastStartMs, null, "none ever");
+  assert.equal(runFiguresOf(started, 3, { holding: "a command of tickets.preflight fails, so no run starts", lastStartAt: null, now: 900 }).startable, 0);
   assert.deepEqual(fillFiguresOf({ ...newFillState(), completedAt: 100, early: { reason: "r", at: 150 } }, 400), { sinceLastCompletedMs: 300, lastEarlyReturn: { reason: "r", agoMs: 250 }, held: [] });
 });
 

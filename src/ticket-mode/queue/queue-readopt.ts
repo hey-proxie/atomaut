@@ -23,13 +23,14 @@ export const requeuesOnLoss = (entry: Entry): boolean =>
  * Its herdr name is fixed before it opens anything, so the pool finds it by that name, since it has no workspace on record yet.
  * @param queue the queue the pool holds
  * @param key the run's ticket key
- * @param workspace the herdr workspace the pool found the run in
- * @param pane the pane the run is in
- * @param now the board's clock
+ * @param options the herdr workspace and pane the run is in, and the board's clock
+ * @param options.workspace the herdr workspace the pool found the run in
+ * @param options.pane the pane the run is in
+ * @param options.now the board's clock
  */
-export function adoptStarting(queue: Queue, key: string, workspace: string, pane: string, now: number): Queue {
+export function adoptStarting(queue: Queue, key: string, { workspace, pane, now }: { workspace: string; pane: string; now: number }): Queue {
   if (find(queue, key)?.phase !== "starting") return queue;
-  return replace(markRunning(queue, key, workspace, pane), key, (entry) => ({ ...entry, readopted: { at: now, from: "starting" } }));
+  return replace(markRunning(queue, key, { workspace, pane }), key, (entry) => ({ ...entry, readopted: { at: now, from: "starting" } }));
 }
 
 /**
@@ -38,11 +39,12 @@ export function adoptStarting(queue: Queue, key: string, workspace: string, pane
  * What the end recorded goes as it does when a person answers a parked run (`markResumed`), since the tracker state, the pull request states and heads, and a hand-back belong to the outcome it replaces.
  * @param queue the queue the pool holds
  * @param key the run's ticket key
- * @param workspace the herdr workspace the run's worker is listed in
- * @param pane the pane the run is in
- * @param now the board's clock
+ * @param options the herdr workspace the run's worker is listed in, the pane the run is in, and the board's clock
+ * @param options.workspace the herdr workspace the run's worker is listed in
+ * @param options.pane the pane the run is in
+ * @param options.now the board's clock
  */
-export function adoptCrashed(queue: Queue, key: string, workspace: string, pane: string, now: number): Queue {
+export function adoptCrashed(queue: Queue, key: string, { workspace, pane, now }: { workspace: string; pane: string; now: number }): Queue {
   return replace(queue, key, (entry) => {
     if (entry.phase !== "finished" || entry.outcome?.kind !== "crashed" || entry.workspace !== undefined) return entry;
     const rest = withoutKeys(entry, "outcome", "finishedAt", "lastTerminal", "trackerState", "pullStates", "outcomeHeads", "outcomeBlocks", "pullHeads", "handedBack", "crashRetry");
@@ -75,7 +77,7 @@ export function requeueStarting(queue: Queue, key: string, now: number): Queue {
   const entry = find(queue, key);
   if (entry === undefined || !agentNotOpened(entry)) return queue;
   const record = { ...(entry.lostInRestart === undefined ? {} : { lostInRestart: { at: now } }), ...freshAgentAgain(entry, now) };
-  return requeueStopped(queue, key, now, { why: "restart", record, drops: startRecords(entry) });
+  return requeueStopped(queue, key, { now: now, why: "restart", record, drops: startRecords(entry) });
 }
 
 /** The run `entry`, a fresh agent the board put in place of a stuck one (A11-490), caught by a restart before it opened, keeps its mark at this queueing (`now`), so the start that opens it resumes no session and its brief says why. PURE. */
@@ -112,7 +114,7 @@ type LostRequeue = Readonly<{ key: string; now: number; why: "retry" | "fallback
 /** The `ended` queue with the run `lost` names queued again at the front, marked lost at its time, with the fallbacks it keeps. PURE. */
 function requeueLost(ended: Queue, lost: LostRequeue): Queue {
   const { key, now, why, fallbacks } = lost;
-  const queued = replace(retry(ended, key, now, why), key, (entry) => (entry.phase === "queued" ? { ...entry, ...(fallbacks === undefined ? {} : { fallbacks }), lostInRestart: { at: now }, interruptedAt: now } : entry));
+  const queued = replace(retry(ended, key, { now, why }), key, (entry) => (entry.phase === "queued" ? { ...entry, ...(fallbacks === undefined ? {} : { fallbacks }), lostInRestart: { at: now }, interruptedAt: now } : entry));
   return toFront(queued, key, now);
 }
 

@@ -32,7 +32,7 @@ const pr5041 = (over: Record<string, unknown> = {}) => ({
   number: 5041, headRefOid: "5041cafe1234abcd", isDraft: false, statusCheckRollup: RED, headRefName: "agent/scheduler-search-mitigation",
   author: { login: CHAIRMAN }, labels: [], closingIssuesReferences: [], ...over,
 });
-const owned = (pr: Record<string, unknown>, rows: unknown[] = OPEN, io: typeof LIVE = LIVE) => withPrOwners([pr], rows as never, () => null, io)[0];
+const owned = (pr: Record<string, unknown>, rows: unknown[] = OPEN, io: typeof LIVE = LIVE) => withPrOwners([pr], rows as never, { stampOf: () => null, io })[0];
 
 test("a chairman-authored pull request with no label and a branch naming no row is named ceo by the chairman-author rung, and is not recorded", () => {
   const pr = owned(pr5041());

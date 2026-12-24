@@ -109,7 +109,7 @@ async function stopLiveEntries(ctx: PoolContext, target: string): Promise<string
 function stopWriter(ctx: PoolContext, run: WriterRun, failure: string): string {
   if (run.phase === "running") endWriter(ctx, run, failure);
   else {
-    update(ctx, (queue) => writerFailed(queue, run.id, failure, ctx.now()));
+    update(ctx, (queue) => writerFailed(queue, run.id, { failure, now: ctx.now() }));
     retryWriterOnce(ctx, run.id, null);
   }
   return `new-ticket run ${run.id}`;
@@ -127,7 +127,7 @@ async function stopEntry(ctx: PoolContext, entry: Entry, target: string): Promis
   if (!ctx.store.get().entries.some((e) => e.ticket.key === entry.ticket.key && isLive(e))) return false;
   const id = entry.workspace === undefined ? undefined : claudeSessions.get(entry.workspace);
   forgetRun(ctx, runPlace(ctx, entry).name);
-  update(ctx, (queue) => requeueForUpdate(queue, entry.ticket.key, target, now(), id));
+  update(ctx, (queue) => requeueForUpdate(queue, entry.ticket.key, { target, now: now(), session: id }));
   return true;
 }
 

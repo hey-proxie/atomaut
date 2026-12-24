@@ -74,7 +74,7 @@ async function mergeStackBase({ ctx, entry, record, clone }: Readonly<{ ctx: Poo
   const head = await remoteHead(git, clone, record.branch);
   if (head === null || head === record.sha) return NO_MERGE;
   const result = await mergeBaseIn({ git, worktree: worktreePath(settings.worktreeRoot, key, record.repo), own: entry.ticket.branch, base: record });
-  update(ctx, (queue) => recordStackBase(queue, key, afterMerge(stackBaseIn(queue, key, record), head, result, now())));
+  update(ctx, (queue) => recordStackBase(queue, key, afterMerge(stackBaseIn(queue, key, record), head, { result, now: now() })));
   if (result.ok) return NO_MERGE;
   if (result.conflict === undefined) return { held: `Merging ${record.key} into the branch ${result.reason}`, feedback: null };
   const pulls = openPulls(store.get().entries.find((e) => e.ticket.key === key) ?? entry);

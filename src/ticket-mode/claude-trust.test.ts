@@ -80,13 +80,17 @@ test("A11-468: trustDirs writes nothing when every directory is already trusted"
   assert.equal(readFileSync(path, "utf8"), text);
 });
 
+function assertNotOverwritten(path: string, text: string): void {
+  writeFileSync(path, text);
+  assert.throws(() => trustDirs([TICKET], { path }), (err: Error) => err.message.includes(path));
+  assert.equal(readFileSync(path, "utf8"), text);
+}
+
 test("A11-468: a config that is not JSON, or not an object, is never overwritten: trustDirs throws, naming the path", () => {
   const dir = tmpDir("claude-trust-");
   const path = join(dir, ".claude.json");
   for (const text of ['{"projects": {', "[1, 2]"]) {
-    writeFileSync(path, text);
-    assert.throws(() => trustDirs([TICKET], { path }), (err: Error) => err.message.includes(path));
-    assert.equal(readFileSync(path, "utf8"), text);
+    assertNotOverwritten(path, text);
   }
 });
 
@@ -114,14 +118,18 @@ test("A11-468, A11-511: in a test run the pool's default writes nothing; outside
   assert.deepEqual(JSON.parse(readFileSync(join(dir, ".claude.json"), "utf8")), { projects: { [STATE_ROOT]: TRUSTED, [WORKTREE_ROOT]: TRUSTED } });
 });
 
+function assertProjectsRefused(path: string, projects: string): void {
+  const text = `{"userID":"u","projects":${projects}}`;
+  writeFileSync(path, text);
+  assert.throws(() => trustDirs([TICKET], { path }), (err: Error) => err.message.includes(path) && err.message.includes("`projects` is not a JSON object"));
+  assert.equal(readFileSync(path, "utf8"), text, `projects: ${projects} is kept`);
+}
+
 test("A11-468: a config whose `projects` is not an object is refused and left as it is", () => {
   assert.throws(() => withTrusted({ projects: "person-data" }, [TICKET]), /`projects` is not a JSON object/);
   const path = join(tmpDir("claude-trust-"), ".claude.json");
   for (const projects of ['"person-data"', "[1]", "null"]) {
-    const text = `{"userID":"u","projects":${projects}}`;
-    writeFileSync(path, text);
-    assert.throws(() => trustDirs([TICKET], { path }), (err: Error) => err.message.includes(path) && err.message.includes("`projects` is not a JSON object"));
-    assert.equal(readFileSync(path, "utf8"), text, `projects: ${projects} is kept`);
+    assertProjectsRefused(path, projects);
   }
 });
 

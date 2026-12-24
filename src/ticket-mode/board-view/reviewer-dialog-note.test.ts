@@ -51,26 +51,26 @@ test("A11-221: the pull request's review line says the reviewer is stopped, ahea
  * @param outcome the outcome the run finishes with, by default a review of its pull requests
  */
 const finishedQueue = (outcome: Entry["outcome"] = { kind: "reviewed", prs: PRS }): Queue => {
-  const queue = enqueue(emptyQueue(1), [{ key: "A11-203", title: "t", description: "", url: "u", branch: "b", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket], { model: "sonnet", effort: "high" }, 0);
+  const queue = enqueue(emptyQueue(1), [{ key: "A11-203", title: "t", description: "", url: "u", branch: "b", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket], { choice: { model: "sonnet", effort: "high" }, now: 0 });
   return finish(queue, "A11-203", { outcome: outcome!, now: 100 });
 };
 const handedBackOf = (queue: Queue): string | undefined => queue.entries[0].handedBack;
 
 test("A11-221: the note becomes the run's handedBack and reads Needs you; a null note clears it and no other hand-back, and it writes over none", () => {
-  const flagged = recordReviewerDialog(finishedQueue(), "A11-203", NOTE);
+  const flagged = recordReviewerDialog(finishedQueue(), "A11-203", { note: NOTE });
   assert.equal(handedBackOf(flagged), NOTE);
   assert.equal(runStatus(flagged.entries[0] as ViewEntry), "needs-you");
   assert.equal(reasonOf(flagged.entries[0] as ViewEntry).line, `Off the escalation list: ${NOTE}`, "the card quotes the dialog's first line");
-  assert.equal(handedBackOf(recordReviewerDialog(flagged, "A11-203", null)), undefined, "the next look that finds no dialog clears it");
+  assert.equal(handedBackOf(recordReviewerDialog(flagged, "A11-203", { note: null })), undefined, "the next look that finds no dialog clears it");
   const capped = { ...finishedQueue(), entries: [{ ...finishedQueue().entries[0], handedBack: "The pull requests keep getting feedback: the board answered 3 rounds on its own and stopped." }] } as Queue;
-  assert.equal(handedBackOf(recordReviewerDialog(capped, "A11-203", null)), capped.entries[0].handedBack, "another hand-back is left alone when the dialog goes");
-  assert.equal(handedBackOf(recordReviewerDialog(capped, "A11-203", NOTE)), capped.entries[0].handedBack, "and is not written over");
-  assert.equal(handedBackOf(recordStaleBlock(flagged, "A11-203", null)), NOTE, "the stale block's clear leaves this note");
+  assert.equal(handedBackOf(recordReviewerDialog(capped, "A11-203", { note: null })), capped.entries[0].handedBack, "another hand-back is left alone when the dialog goes");
+  assert.equal(handedBackOf(recordReviewerDialog(capped, "A11-203", { note: NOTE })), capped.entries[0].handedBack, "and is not written over");
+  assert.equal(handedBackOf(recordStaleBlock(flagged, "A11-203", { note: null })), NOTE, "the stale block's clear leaves this note");
 });
 
 test("A11-221: a run that reads Needs you for its own reason, or has failed or concluded, is not flagged", () => {
-  assert.equal(handedBackOf(recordReviewerDialog(finishedQueue({ kind: "needs-human", reason: "which of the two?" }), "A11-203", NOTE)), undefined, "the worker's question is the card's line");
+  assert.equal(handedBackOf(recordReviewerDialog(finishedQueue({ kind: "needs-human", reason: "which of the two?" }), "A11-203", { note: NOTE })), undefined, "the worker's question is the card's line");
   for (const outcome of [{ kind: "crashed", reason: "the pool restarted" }, { kind: "checked", reason: "nothing to change" }] as const) {
-    assert.equal(handedBackOf(recordReviewerDialog(finishedQueue(outcome), "A11-203", NOTE)), undefined, outcome.kind);
+    assert.equal(handedBackOf(recordReviewerDialog(finishedQueue(outcome), "A11-203", { note: NOTE })), undefined, outcome.kind);
   }
 });

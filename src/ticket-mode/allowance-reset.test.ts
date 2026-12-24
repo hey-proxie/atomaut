@@ -30,7 +30,7 @@ const twoRefused = async (): Promise<Runs> => refuse(await liveRuns(["NBF-1", "N
 async function refuse(runs: Runs, keys: readonly string[]): Promise<Runs> {
   runs.set(T0);
   for (const key of keys) {
-    runs.say(key, "assistant", SAID);
+    runs.say(key, "assistant", { text: SAID });
     runs.status(key, "idle");
   }
   await runs.advance(MIN);
@@ -41,7 +41,7 @@ async function refuse(runs: Runs, keys: readonly string[]): Promise<Runs> {
 async function onLimitMenu(): Promise<Runs> {
   const runs = await liveRuns(["NBF-1"], 1);
   runs.set(T0);
-  runs.say("NBF-1", "assistant", SAID);
+  runs.say("NBF-1", "assistant", { text: SAID });
   runs.herdr.screens.set(String(runs.entry("NBF-1").pane), MENU);
   runs.status("NBF-1", "blocked");
   await runs.advance(MIN);
@@ -89,7 +89,7 @@ test("A11-434 AC3: two runs parked on the allowance are both resumed after 14:00
     assert.equal(runs.entry(key).phase, "running");
   }
   for (const key of ["NBF-1", "NBF-2"]) {
-    runs.say(key, "user", ALLOWANCE_BACK_PROMPT);
+    runs.say(key, "user", { text: ALLOWANCE_BACK_PROMPT });
     runs.status(key, "working");
   }
   await runs.advance(MIN);
@@ -146,7 +146,7 @@ test("A11-434: a held run that answers again before the reset drops the hold on 
   const runs = await refuse(await liveRuns(["NBF-1", "NBF-2", "NBF-3"], 2), ["NBF-1"]);
   await finishAt(runs, "NBF-2", T0 + 9 * MIN);
   assert.equal(runs.entry("NBF-3").phase, "queued");
-  runs.say("NBF-1", "user", "3", T0 + 20 * MIN);
+  runs.say("NBF-1", "user", { text: "3", at: T0 + 20 * MIN });
   runs.status("NBF-1", "working");
   await runs.advance(10 * MIN);
   assert.equal(runs.store.get().allowance, undefined, "before this the hold on starts stayed until 14:00");
@@ -174,8 +174,8 @@ test("A11-434: a talk session starts while the allowance is spent, since a perso
   const ready = { phase: "queued", queuedAt: 0, blockers: [], blockersReadAt: RESET, paths: [] };
   const entries = [{ ...ready, ticket: { key: "NBF-1" }, talk: true }, { ...ready, ticket: { key: "NBF-2" } }] as never as readonly Entry[];
   const queue = holdStarts({ entries, max: 2, paused: false } as Queue, { text: SAID, until: RESET });
-  assert.deepEqual(nextStarts(queue, 1, 14, T0).map((entry) => entry.ticket.key), ["NBF-1"]);
-  assert.deepEqual(nextStarts(queue, 1, 14, DUE).map((entry) => entry.ticket.key), ["NBF-1", "NBF-2"]);
+  assert.deepEqual(nextStarts(queue, { load: 1, cores: 14, now: T0 }).map((entry) => entry.ticket.key), ["NBF-1"]);
+  assert.deepEqual(nextStarts(queue, { load: 1, cores: 14, now: DUE }).map((entry) => entry.ticket.key), ["NBF-1", "NBF-2"]);
 });
 
 test("A11-434: after the reset, a held run whose transcript still ends on the limit but whose pane shows another dialog has its hold dropped and reads Needs you, and is not held again from the same message", async () => {

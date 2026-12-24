@@ -240,7 +240,7 @@ test("A11-288: a plan's copy of a moved line, with other quotes, still names the
   const copy = line.replace(/"/g, "\u201C");
   assert.equal(namesLine(copy, boardMoved.line), true);
   assert.equal(namesLine(copy.replace("no more", "any more"), boardMoved.line), false, "POSITIVE CONTROL: a word changed is another line");
-  const file = seedChecks({ checks: {} }, [{ ticket: { key: "NBF-1" }, afterMerge: [boardMoved] }], 1, new Map([["NBF-1", [{ line: copy, runner: "person" as const, escalation: "outward", evidence: "the release note" }]]]));
+  const file = seedChecks({ checks: {} }, [{ ticket: { key: "NBF-1" }, afterMerge: [boardMoved] }], { now: 1, planned: new Map([["NBF-1", [{ line: copy, runner: "person" as const, escalation: "outward", evidence: "the release note" }]]]) });
   assert.equal(file.checks["NBF-1#1"].runner, "person");
   assert.equal(file.checks["NBF-1#1"].evidence, "the release note");
 });

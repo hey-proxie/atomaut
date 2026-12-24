@@ -11,13 +11,14 @@ import { WAITS_ON_REVIEW, workStatus } from "../board-view/pull-status-and-notes
  * A cleared note is taken off whatever the run is doing, since a run in a round when its note went away would otherwise read Needs you again when it finishes.
  * @param queue the queue the run is in
  * @param key the run's key in the queue
- * @param note the note text, or null to clear it
- * @param now the time the Needs you event is logged at, when given
+ * @param options the note text, or null to clear it, and the time the Needs you event is logged at, when given
+ * @param options.note the note text, or null to clear it
+ * @param options.now the time the Needs you event is logged at, when given
  */
-export function recordMergeNote(queue: Queue, key: string, note: string | null, now?: number): Queue {
+export function recordMergeNote(queue: Queue, key: string, { note, now }: { note: string | null; now?: number }): Queue {
   const before = find(queue, key);
   if (before === undefined) return queue;
   if (note === null) return before.mergeNote === undefined ? queue : replace(queue, key, ({ mergeNote: _cleared, ...rest }) => rest);
   if (before.phase !== "finished" || before.mergeNote === note || !WAITS_ON_REVIEW.has(workStatus(before))) return queue;
-  return logEvent(replace(queue, key, (entry) => ({ ...entry, mergeNote: note })), key, now, { kind: "needs-you", reason: shortReason(note) ?? note });
+  return logEvent(replace(queue, key, (entry) => ({ ...entry, mergeNote: note })), key, { at: now, body: { kind: "needs-you", reason: shortReason(note) ?? note } });
 }

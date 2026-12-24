@@ -139,12 +139,14 @@ export function cloneKeyOf(repository: HostRepository, clones: Clones, codeHost:
  * code lives there`), which must be one repository's name in the list or the key of a clone. A sentence that merely starts with a repository's name (`Control plane belongs to another team`) names none. Null for a name no live repository
  * has: archived, outside the organisation or unknown.
  * @param text the worker's `where` text
- * @param live the live repositories of the organisation
- * @param clones the machine's clones, by the host file's key
- * @param codeHost the code host that names the repositories
+ * @param options the organisation's live repositories, the machine's clones and the code host that names the repositories
+ * @param options.live the live repositories of the organisation
+ * @param options.clones the machine's clones, by the host file's key
+ * @param options.codeHost the code host that names the repositories
  */
-export function namedIn(text: string, live: readonly HostRepository[], clones: Clones, codeHost: CodeHost): HostRepository | null {
-  const word = text.trim().split(/\s+/)[0]?.replace(/[:;,.]+$/, "") ?? "";
+export function namedIn(text: string, options: { live: readonly HostRepository[]; clones: Clones; codeHost: CodeHost }): HostRepository | null {
+  const { live, clones, codeHost } = options;
+  const word =text.trim().split(/\s+/)[0]?.replace(/[:;,.]+$/, "") ?? "";
   const fullName = /(?:^|\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(word)?.[1];
   if (fullName !== undefined) return live.find((repository) => same(repository.fullName, fullName)) ?? null;
   const bare = /^([\w.-]+)\s*(?::|$)/.exec(text.trim())?.[1];

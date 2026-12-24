@@ -36,10 +36,10 @@ export type BlockerWait = Pick<StoppedForBlocker, "keys" | "others">;
  * @param given the wait the worker declared, with its session
  * @param given.session the Claude session the agent had
  * @param given.wait the wait: the keys it queues the run behind, and the other events its note declared
- * @param now the time, in ms
+ * @param given.now the time, in ms
  */
-export function requeueBehindBlocker(queue: Queue, key: string, { session, ...wait }: BlockerWait & Readonly<{ session?: string; recorded?: readonly string[] }>, now: number): Queue {
-  return requeueStopped(queue, key, now, { why: "blocker", record: { stoppedForBlocker: { at: now, ...wait } }, drops: ["blockers"], ...(session === undefined ? {} : { session }) });
+export function requeueBehindBlocker(queue: Queue, key: string, { now, session, ...wait }: BlockerWait & Readonly<{ now: number; session?: string; recorded?: readonly string[] }>): Queue {
+  return requeueStopped(queue, key, { now: now, why: "blocker", record: { stoppedForBlocker: { at: now, ...wait } }, drops: ["blockers"], ...(session === undefined ? {} : { session }) });
 }
 
 /** Whether the ticket keys `a` and `b` name the same ticket: a worker may write a key in any case. PURE. */
@@ -129,10 +129,11 @@ const readLately = ({ readAt }: StoppedForBlocker, now: number): boolean => read
  * Record the tracker's state of each unlisted key of the queued stopped run `key`, as read at `now` (see {@link unlistedKeysDue}). A key the read left out keeps what it had. PURE.
  * @param queue the queue the stopped run is in
  * @param key the ticket key of the stopped run
- * @param states the tracker's state of each key read
- * @param now the time of the read, in ms
+ * @param read the tracker's state of each key read, and when it was read
+ * @param read.states the tracker's state of each key read
+ * @param read.now the time of the read, in ms
  */
-export function recordStoppedStates(queue: Queue, key: string, states: ReadonlyMap<string, string>, now: number): Queue {
+export function recordStoppedStates(queue: Queue, key: string, { states, now }: { states: ReadonlyMap<string, string>; now: number }): Queue {
   return replace(queue, key, (entry) => {
     const stopped = entry.stoppedForBlocker;
     if (entry.phase !== "queued" || stopped === undefined) return entry;

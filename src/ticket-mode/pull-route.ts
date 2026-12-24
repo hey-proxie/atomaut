@@ -53,11 +53,13 @@ const subjectOf = (subject: string): string => (subject.length > SUBJECT_CHARS ?
  * sentence, and a read that could not be made a 503. The ticket hook refuses these paths to every run (`BOARD_PULL_ROUTE_REFUSAL`), so runs never close, review, arm, rerun or rebase a pull request this way.
  * @param deps what the routes read and write through
  * @param method the request's method
- * @param path the request's path
- * @param body the request's body, as parsed
- * @param query the request's query string
+ * @param given the request's path, body and query
+ * @param given.path the request's path
+ * @param given.body the request's body, as parsed
+ * @param given.query the request's query string
  */
-export async function pullRoute(deps: PullRouteDeps, method: string, path: string, body: Body, query: URLSearchParams): Promise<Answer | undefined> {
+export async function pullRoute(deps: PullRouteDeps, method: string, given: { path: string; body: Body; query: URLSearchParams }): Promise<Answer | undefined> {
+  const { path, body, query } = given;
   if (method === "GET" && path === "/api/pulls/record") return readRecord(deps, query);
   if (method === "POST" && path === "/api/pulls/close") return closeSalvaged(deps, body);
   if (method === "POST" && path === "/api/pulls/review") return pullReviewRoute({ review: deps.review, resolve: (ref) => resolved(deps, ref) }, body);

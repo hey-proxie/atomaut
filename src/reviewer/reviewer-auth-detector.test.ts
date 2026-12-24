@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` and `herdr` here is a stub on PATH or an injected seam; nothing imported reaches the real one
 /**
  * `packages/agent-org/src/work-gate.ts`, #2401 ruling 2: THE DETECTOR that ships with per-PR reviewers.

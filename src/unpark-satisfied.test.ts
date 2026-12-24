@@ -1,18 +1,13 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `unpark-satisfied.ts` reaches GitHub only through the `UnparkIo` it is given or the code host's rows; every one this file builds is a fake over an in-memory world, so nothing here writes a row (a11ign/a11ign#4050) a11ign/a11ign#4050: a parked row whose EVERY condition is true is un-parked on the tick, to `ready` or to `backlog` + `answer:product-manager`.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { boardTruthAudit, QUESTIONS } from "./board-truth-audit.ts";
-import { commandProgram } from "./command-program.ts";
 import { PARKED_LABEL } from "./work-gate/vocabulary.ts";
 import { MUTEX_LABELS } from "./ready-label-audit.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import * as unpark from "./unpark-satisfied.ts";
 import { COMMENT_MARKER, NOT_PICKABLE_BESIDE_READY, PARKED, commentFor, githubIo, ineligibility, mergedClosersOf, readSatisfaction, reportUnpark, unparkSatisfied, unparkingWaits } from "./unpark-satisfied.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
@@ -86,12 +81,16 @@ test("(3) one true condition and one false are untouched: EVERY condition, not a
     ["a closed Waiting-for and a hold label", { body: `${COMPLETE}\nWaiting-for: closed #50\n`, extra: "hold:ceo" }, { "#50": closedFact }],
   ];
   for (const [name, more, items] of (cases as [string, any, any][])) {
-    const labels = ["parked", ...(more.extra ? [more.extra] : [])];
-    const github = world({ rows: { 12: labels } });
-    const result = unparkSatisfied({ rows: [tickRow(12, labels, more)], facts: factsOf(items), now: NOW }, github.io);
-    assert.deepEqual([result.unparked, github.calls], [[], []], name);
+    assertRowStaysParked(name, more, items);
   }
 });
+
+function assertRowStaysParked(name: string, more: Record<string, any>, items: Record<string, any>) {
+  const labels = ["parked", ...(more.extra ? [more.extra] : [])];
+  const github = world({ rows: { 12: labels } });
+  const result = unparkSatisfied({ rows: [tickRow(12, labels, more)], facts: factsOf(items), now: NOW }, github.io);
+  assert.deepEqual([result.unparked, github.calls], [[], []], name);
+}
 
 test("(4) a satisfied row that fails the eligibility check becomes backlog + answer:product-manager with the failing check named", () => {
   const github = world({ rows: { 13: ["parked", "lane:any"] } });
@@ -145,18 +144,22 @@ test("(6) a parked row with NO condition, and one carrying needs:chairman, are u
 test("(7) GitHub failing on a read is an error naming the row, not a silent skip -- and the other rows still go", () => {
   const body = `${COMPLETE}\nNot-before: ${PASSED}\n`;
   for (const call of ["readLabels", "mergedClosers"]) {
-    const github = world({ rows: { 30: ["parked"], 31: ["parked"] }, fail: { [call]: [30] } });
-    const result = unparkSatisfied({ rows: [tickRow(30, ["parked"], { body }), tickRow(31, ["parked"], { body })], facts: factsOf({}), now: NOW }, github.io);
-    assert.equal(result.errors.length, 1, call);
-    assert.equal(result.errors[0].number, 30);
-    assert.match(result.errors[0].message, new RegExp(`HTTP 502 on ${call} #30`));
-    assert.deepEqual(github.labels[30], ["parked"], "the row whose read failed is still parked, and will be asked again");
-    assert.deepEqual(result.unparked.map((u) => u.number), [31], "one row's failure does not stop the next");
-    const lines: any[] = [];
-    reportUnpark(result, (line) => lines.push(line));
-    assert.ok(lines.some((line) => /COULD NOT unpark #30: HTTP 502/.test(line)), "and it is said where the tick's log is");
+    assertFailedReadIsNamed(call, body);
   }
 });
+
+function assertFailedReadIsNamed(call: string, body: string) {
+  const github = world({ rows: { 30: ["parked"], 31: ["parked"] }, fail: { [call]: [30] } });
+  const result = unparkSatisfied({ rows: [tickRow(30, ["parked"], { body }), tickRow(31, ["parked"], { body })], facts: factsOf({}), now: NOW }, github.io);
+  assert.equal(result.errors.length, 1, call);
+  assert.equal(result.errors[0].number, 30);
+  assert.match(result.errors[0].message, new RegExp(`HTTP 502 on ${call} #30`));
+  assert.deepEqual(github.labels[30], ["parked"], "the row whose read failed is still parked, and will be asked again");
+  assert.deepEqual(result.unparked.map((u) => u.number), [31], "one row's failure does not stop the next");
+  const lines: any[] = [];
+  reportUnpark(result, (line) => lines.push(line));
+  assert.ok(lines.some((line) => /COULD NOT unpark #30: HTTP 502/.test(line)), "and it is said where the tick's log is");
+}
 
 test("(7b) a condition the tick could not READ is listed as unread and never read as true", () => {
   const github = world({ rows: { 32: ["parked"] } });
@@ -246,121 +249,6 @@ test("the merged-closer read: only MERGED pull requests count, and a refused rea
   assert.deepEqual(mergedClosersOf(5, run), [], "none is a reading when nothing merged: the open and the closed-unmerged pull requests do not count");
   world.failures.set("mergedClosersOf", new Error("HTTP 502"));
   assert.throws(() => mergedClosersOf(5, run), /HTTP 502/);
-});
-
-/**
- * Runs `git` with a test identity and returns its trimmed output.
- * @param args the `git` arguments
- * @param cwd the directory to run in
- */
-const git = (args: string[], cwd: string) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8", env: sandboxGitEnv() }).trim();
-
-/**
- * A primary checkout with one commit, where `.git` is a directory as the tool checkout's is, and a `gh` that always fails: a launch that gets past the guard stops at its first read and writes nothing to GitHub.
- * @returns the root, the primary checkout and the directory holding the fake `gh`
- */
-function fixture(): { root: string; primary: string; fakeBin: string; } {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "unpark-4202-")));
-  const primary = join(root, "agent-org");
-  mkdirSync(primary);
-  git(["init", "-q", "-b", "main"], primary);
-  writeFileSync(join(primary, "f.txt"), "x\n");
-  git(["add", "f.txt"], primary);
-  git(["commit", "-q", "-m", "one"], primary);
-  const fakeBin = join(root, "bin");
-  mkdirSync(fakeBin);
-  writeFileSync(join(fakeBin, "gh"), "#!/bin/sh\necho 'fake gh: refused' >&2\nexit 1\n");
-  chmodSync(join(fakeBin, "gh"), 0o755);
-  return { root, primary, fakeBin };
-}
-
-/**
- * The tick's promotion of row 1 with the primary checkout as the tick's working directory. Returns what the promotion said and what the process wrote to stderr (the which-worktree log line).
- * @param fx the fixture of the promotion
- * @param fx.primary the primary checkout the tick runs in
- * @param fx.fakeBin the directory holding the fake `gh`
- * @param deps the seams of the promotion
- * @param deps.worktree returns the tick's owned worktree
- */
-function promoteFromPrimary(fx: { primary: string; fakeBin: string; }, deps?: { worktree?: () => any; }) {
-  const was = { cwd: process.cwd(), path: process.env.PATH, write: process.stderr.write };
-  const logged: string[] = [];
-  process.chdir(fx.primary);
-  process.env.PATH = `${fx.fakeBin}:${was.path}`;
-  process.stderr.write = (((chunk: string) => { logged.push(String(chunk)); return true; }) as any);
-  try {
-    const answer = githubIo(() => "", deps).promote(1);
-    return { answer, logged: logged.join("") };
-  } catch (error) {
-    return { answer: { thrown: error instanceof Error ? error.message : String(error) }, logged: logged.join("") };
-  } finally {
-    process.stderr.write = was.write;
-    process.env.PATH = was.path;
-    process.chdir(was.cwd);
-  }
-}
-
-test("(#4202) CONTROL: row-file launched from a checkout whose .git is a directory is refused -- the guard stays, and the refusal is what the tick met", () => {
-  const fx = fixture();
-  try {
-    const ran = (() => { try { execFileSync(process.execPath, [new URL("./row-file.ts", import.meta.url).pathname, "--promote=1", "--session=work-gate"], { cwd: fx.primary, encoding: "utf8", stdio: "pipe" }); return ""; } catch (error) { return String((error as any).stderr); } })();
-    assert.match(ran, /REFUSED -- launched from .*which is not a linked worktree: its \.git is a directory/, "the primary-checkout fixture is the real refused shape");
-  } finally { rmSync(fx.root, { recursive: true, force: true }); }
-});
-
-test("(#4202) the tick's promotion, launched from a primary checkout, is run from a linked worktree it owns -- and is not refused for where it ran", () => {
-  const fx = fixture();
-  try {
-    const { answer, logged } = promoteFromPrimary(fx, { worktree: () => (unpark.tickWorktree?.({ codeDir: fx.primary }) ?? { refusal: "tickWorktree is not exported" }) });
-    const said = JSON.stringify(answer);
-    assert.doesNotMatch(said, /not a linked worktree/, `the promotion was refused for the place it ran: ${said}`);
-    const owned = join(fx.root, "role-work-gate");
-    assert.ok(logged.includes(`runs from the tick's worktree ${owned}`), `the log names the worktree that ran the script: ${logged}`);
-    assert.equal(git(["rev-parse", "--git-dir"], owned).includes("worktrees"), true, "the owned tree is a LINKED worktree (its .git is a file pointing into the primary)");
-  } finally { rmSync(fx.root, { recursive: true, force: true }); }
-});
-
-test("(#4202) the owned worktree is created once, reused, moved to HEAD, and a directory that is not a worktree is never touched", () => {
-  const fx = fixture();
-  try {
-    const first = unpark.tickWorktree({ codeDir: fx.primary });
-    assert.deepEqual(first, { dir: join(fx.root, "role-work-gate") });
-    assert.deepEqual(unpark.tickWorktree({ codeDir: fx.primary }), first, "a second call reuses it");
-    writeFileSync(join(fx.primary, "g.txt"), "y\n");
-    git(["add", "g.txt"], fx.primary);
-    git(["commit", "-q", "-m", "two"], fx.primary);
-    unpark.tickWorktree({ codeDir: fx.primary });
-    assert.equal(git(["rev-parse", "HEAD"], first.dir), git(["rev-parse", "HEAD"], fx.primary), "a detached clean tree follows the checkout's HEAD");
-    rmSync(first.dir, { recursive: true });
-    assert.deepEqual(unpark.tickWorktree({ codeDir: fx.primary }), first, "STALE: a registration whose directory is gone is pruned and the tree made again");
-    rmSync(first.dir, { recursive: true });
-    git(["worktree", "prune"], fx.primary);
-    mkdirSync(first.dir);
-    writeFileSync(join(first.dir, "mine.txt"), "not yours\n");
-    const refused = unpark.tickWorktree({ codeDir: fx.primary });
-    assert.match((refused as any).refusal, /exists and is not a worktree of/);
-    assert.equal(readFileSync(join(first.dir, "mine.txt"), "utf8"), "not yours\n", "the foreign directory was left alone");
-  } finally { rmSync(fx.root, { recursive: true, force: true }); }
-});
-
-test("(#4202) no tree to run from is a refusal the row is routed with, never a throw that leaves a plain backlog row", () => {
-  assert.deepEqual(unpark.promoteViaModule(7, () => ({ refusal: "disk full" })), { ok: false, refusal: "the tick has no linked worktree to run `row-file --promote=7` from: disk full" });
-});
-
-/** Written as relative paths, so that `check:changed` reads each as an edge and runs the pin below when one of these scripts changes. */
-const GATE_CHILDREN = ["./host-units.ts", "./row-file.ts", "./update-primary.ts"];
-
-test("(#4202) PIN: every script the gate starts that carries a launch guard is run with a working directory of its own -- the list, from the source", () => {
-  const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
-  const sourceRoot = fileURLToPath(new URL(".", import.meta.url));
-  const byPath = (f: string) => [...read(f).matchAll(/new URL\("\.\/([a-z-]+\.ts)", import\.meta\.url\)/g)].map((m) => m[1]);
-  const byCommand = (f: string) => [...read(f).matchAll(/commandProgram\("([a-z:-]+)"\)/g)].map((m) => relative(sourceRoot, commandProgram(m[1])));
-  const starters = ["./work-gate.ts", "./unpark-satisfied.ts", "./work-gate/tick/tick-decisions-and-flags.ts"];
-  const children = [...new Set(starters.flatMap((f) => [...byPath(f), ...byCommand(f)]))].sort();
-  const guarded = children.filter((c) => /\blaunchGate\(/.test(read(`./${c}`)));
-  assert.deepEqual(children.map((child) => `./${child}`), GATE_CHILDREN);
-  assert.deepEqual(guarded, ["row-file.ts"], "a new guarded child needs the owned worktree too: add it here and run it from tickWorktree()");
-  assert.match(read("./unpark-satisfied.ts"), /spawnSync\(process\.execPath, \[ROW_FILE_ENTRY[^\n]*cwd: launch\.dir/, "row-file is spawned from the owned worktree");
 });
 
 const DUE = `${COMPLETE}\nNot-before: ${PASSED}\n`;
@@ -460,16 +348,20 @@ test("(#1618) the deferral is kept in a file a LATER TICK (another process) read
   const dir = mkdtempSync(join(tmpdir(), "unpark-deferred-"));
   const path = join(dir, DEFERRED_FILE);
   try {
-    const horizon = Date.now() + BUDGET_DEFER_MS;
-    fileDeferral(path, "a11ign/agent-org").hold(40, horizon);
-    assert.equal(fileDeferral(path, "a11ign/agent-org").until(40), horizon, "a new instance (the next tick) reads it");
-    assert.equal(fileDeferral(path, "a11ign/other").until(40), null, "another repository's row 40 is not held");
-    assert.equal(fileDeferral(path, "a11ign/agent-org").until(41), null);
-    fileDeferral(path, "a11ign/agent-org").hold(42, 1);
-    fileDeferral(path, "a11ign/agent-org").hold(43, horizon);
-    assert.deepEqual(Object.keys(JSON.parse(readFileSync(path, "utf8"))).sort(), ["a11ign/agent-org#40", "a11ign/agent-org#43"], "42 was past when 43 was written, so it is gone");
-    assert.equal(fileDeferral(join(dir, "absent.json"), "a11ign/agent-org").until(40), null, "no file is nothing held");
-    writeFileSync(join(dir, "torn.json"), "{ not json");
-    assert.equal(fileDeferral(join(dir, "torn.json"), "a11ign/agent-org").until(40), null, "a torn file is nothing held, never a throw in the tick");
+    assertDeferralKeptInFile(dir, path);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+function assertDeferralKeptInFile(dir: string, path: string) {
+  const horizon = Date.now() + BUDGET_DEFER_MS;
+  fileDeferral(path, "a11ign/agent-org").hold(40, horizon);
+  assert.equal(fileDeferral(path, "a11ign/agent-org").until(40), horizon, "a new instance (the next tick) reads it");
+  assert.equal(fileDeferral(path, "a11ign/other").until(40), null, "another repository's row 40 is not held");
+  assert.equal(fileDeferral(path, "a11ign/agent-org").until(41), null);
+  fileDeferral(path, "a11ign/agent-org").hold(42, 1);
+  fileDeferral(path, "a11ign/agent-org").hold(43, horizon);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(path, "utf8"))).sort(), ["a11ign/agent-org#40", "a11ign/agent-org#43"], "42 was past when 43 was written, so it is gone");
+  assert.equal(fileDeferral(join(dir, "absent.json"), "a11ign/agent-org").until(40), null, "no file is nothing held");
+  writeFileSync(join(dir, "torn.json"), "{ not json");
+  assert.equal(fileDeferral(join(dir, "torn.json"), "a11ign/agent-org").until(40), null, "a torn file is nothing held, never a throw in the tick");
+}

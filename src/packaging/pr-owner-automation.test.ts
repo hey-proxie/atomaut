@@ -30,7 +30,7 @@ const pr5283 = (over: Record<string, unknown> = {}) => ({
   number: 5283, headRefOid: "5283cafe1234abcd", isDraft: false, statusCheckRollup: RED, headRefName: "automation/docs-pin-write",
   author: { login: WRITER }, labels: [], closingIssuesReferences: [], ...over,
 });
-const owned = (pr: Record<string, unknown>, rows: unknown[] = OPEN, io: typeof LIVE = LIVE) => withPrOwners([pr], rows as never, () => null, io)[0];
+const owned = (pr: Record<string, unknown>, rows: unknown[] = OPEN, io: typeof LIVE = LIVE) => withPrOwners([pr], rows as never, { stampOf: () => null, io })[0];
 
 test("a re-pin writer pull request on an automation/ branch with no label is named ceo by the automation-writer rung, and is not recorded", () => {
   const pr = owned(pr5283());

@@ -55,7 +55,7 @@ function world(keys: readonly string[], read: (asked: readonly string[]) => Prom
   const asked: (readonly string[])[] = [];
   const source: TicketSource = { ...tracker, ...(download === undefined ? {} : { download }), blockers: async (wanted) => { asked.push([...wanted]); return read(wanted); } };
   const clock = { now: START };
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(max), keys.map((key) => fakeTicket(key)), { model: "sonnet", effort: "high" }, 0));
+  let queue: Queue = resumeQueue(enqueue(emptyQueue(max), keys.map((key) => fakeTicket(key)), { choice: { model: "sonnet", effort: "high" }, now: 0 }));
   queue = { ...queue, entries: queue.entries.map((entry): Entry => (known.includes(entry.ticket.key) ? { ...entry, blockers: [], blockersReadAt: START, ...(plan ? {} : { paths: [] }) } : entry)) };
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const herdr = fakeHerdr(new Map());

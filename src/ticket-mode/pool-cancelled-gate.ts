@@ -170,7 +170,7 @@ async function askRunsInProgress({ codeHost, runsInProgress, runs, head }: Reado
  */
 function recordRerun(ctx: PoolContext, key: string, rerun: CancelledRerun): void {
   log(`${key}: ${cancelledRerunWords(rerun)}`);
-  update(ctx, (queue) => logEvent(queue, key, ctx.now(), { kind: "cancelled-rerun", ...rerun }));
+  update(ctx, (queue) => logEvent(queue, key, { at: ctx.now(), body: { kind: "cancelled-rerun", ...rerun } }));
 }
 
 /**

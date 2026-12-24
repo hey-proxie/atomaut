@@ -40,7 +40,7 @@ export async function recordReview(ctx: PoolContext, seen: SeenReview): Promise<
   if (held?.outcomeRun === undefined || holdsReview(held.outcomeRun, seen)) return;
   const read = await readTurnsOf(ctx, held.outcomeRun, seen);
   const entry = ctx.store.get().entries.find(({ ticket }) => ticket.key === held.ticket.key);
-  const ended = entry === undefined ? null : reviewEndOf(entry, seen, read, ctx.now());
+  const ended = entry === undefined ? null : reviewEndOf(entry, seen, { read, now: ctx.now() });
   if (entry === undefined || ended === null) return;
   update(ctx, (queue) => recordOutcomeRun(queue, entry.ticket.key, ended.outcomeRun));
   if ("unreadable" in read) log(`${entry.ticket.key}: the reviewer's tokens for its review of ${seen.pr} could not be read: ${read.unreadable}`);

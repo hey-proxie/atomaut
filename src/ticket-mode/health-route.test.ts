@@ -32,11 +32,11 @@ test("the health view is the loop's reading as board's, and the ten sites that h
   const asked: number[] = [];
   const hour = { p50Ms: 1, p99Ms: 90, maxMs: 2_020, windowMs: 3_600_000 };
   const calls = { linear: { calls: 200, failures: 3, failuresPer100: 1.5 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 0, failures: 0, failuresPer100: 0 } };
-  const view = healthView({ read: () => READING, readHour: () => hour }, { worst: (count) => { asked.push(count); return SITES.slice(0, count); } }, { holds: { total: () => 12 }, calls: { figures: () => calls } });
+  const view = healthView({ read: () => READING, readHour: () => hour }, { worst: (count) => { asked.push(count); return SITES.slice(0, count); } }, { sources: { holds: { total: () => 12 }, calls: { figures: () => calls } } });
   assert.deepEqual(asked, [HEALTH_SITES]);
   assert.equal(HEALTH_SITES, 10);
   assert.deepEqual(view, { loop: { board: READING }, blocking: SITES.slice(0, 10), measured: { loop: READING, hour, holds: 12, calls }, githubCalls: null });
-  assert.deepEqual(healthView({ read: () => READING, readHour: () => hour }, { worst: () => [] }, { holds: { total: () => 0 }, calls: { figures: () => calls } }, () => GH_CALLS).githubCalls, GH_CALLS, "the code host's count of its calls to GitHub is in the view (A11-365)");
+  assert.deepEqual(healthView({ read: () => READING, readHour: () => hour }, { worst: () => [] }, { sources: { holds: { total: () => 0 }, calls: { figures: () => calls } }, githubCalls: () => GH_CALLS }).githubCalls, GH_CALLS, "the code host's count of its calls to GitHub is in the view (A11-365)");
 });
 
 /** A board over a throwaway state folder, with `health` when one is given. */
@@ -70,8 +70,8 @@ test("an interval override is a whole number of ms above 0 in ATOMAUT_<name>, an
 test("the request thread's health is both loops, how old the board thread's snapshot is, the board thread's spawns, and the request thread's own count", () => {
   const requests = { ...READING, p99Ms: 4 };
   const latest = { snapshot: { loop: READING, blocking: SITES.slice(0, 2), githubCalls: GH_CALLS }, receivedAt: 1_000 };
-  assert.deepEqual(requestHealthView(requests, latest, 3_500, 0), { loop: { requests, board: READING }, boardSnapshotAgeMs: 2_500, blocking: SITES.slice(0, 2), requestThreadSyncCalls: 0, figures: null, watchdog: null, load: null, eventSources: null, githubCalls: GH_CALLS });
-  assert.equal(requestHealthView(requests, latest, 900, 0).boardSnapshotAgeMs, 0, "a clock that steps back never reads a negative age");
+  assert.deepEqual(requestHealthView(requests, latest, { now: 3_500, syncCalls: 0 }), { loop: { requests, board: READING }, boardSnapshotAgeMs: 2_500, blocking: SITES.slice(0, 2), requestThreadSyncCalls: 0, figures: null, watchdog: null, load: null, eventSources: null, githubCalls: GH_CALLS });
+  assert.equal(requestHealthView(requests, latest, { now: 900, syncCalls: 0 }).boardSnapshotAgeMs, 0, "a clock that steps back never reads a negative age");
 });
 
 test("the request thread counts and says each synchronous spawn after it listens, and none before", () => {
@@ -96,22 +96,22 @@ test("the board thread's snapshot carries the figures: the loop over a minute an
   const hour = { p50Ms: 2, p99Ms: 80, maxMs: 900, windowMs: 3_600_000 };
   const health: HealthView = { loop: { board: READING }, blocking: [], measured: { loop: READING, hour, holds: 7, calls: CALLS }, githubCalls: null };
   const board = { store: { get: () => ({ entries: [], max: 3, paused: false }) }, update: () => null, pool: { figures: () => POOL } } as unknown as Parameters<typeof snapshotOf>[0];
-  const snapshot = snapshotOf(board, null, health, 1_761_400_100_000, figuresOf(board, health, 1_761_400_100_000, 1_761_400_000_000));
+  const snapshot = snapshotOf(board, null, { health, at: 1_761_400_100_000, figures: figuresOf(board, health, { at: 1_761_400_100_000, startedAt: 1_761_400_000_000 }) });
   assert.deepEqual(snapshot.figures, {
     at: 1_761_400_100_000, uptimeMs: 100_000,
     loop: { lastMinute: { p50Ms: READING.p50Ms, p99Ms: READING.p99Ms }, lastHour: { p50Ms: 2, p99Ms: 80 } },
     syncHolds: { lastHour: 7, holdMs: 100 }, calls: CALLS, outsideCalls: { calls: 500, failures: 2, failuresPer100: 0.4 }, ...POOL,
   });
-  assert.equal(figuresOf({ pool: {} } as unknown as Parameters<typeof figuresOf>[0], health, 5, 0), null, "a pool that keeps none gives none");
+  assert.equal(figuresOf({ pool: {} } as unknown as Parameters<typeof figuresOf>[0], health, { at: 5, startedAt: 0 }), null, "a pool that keeps none gives none");
 });
 
 test("/api/health serves the figures as the latest snapshot holds them, with the snapshot's age, and the watchdog's record when it has restarted anything", () => {
-  const figures = figuresOf({ pool: { figures: () => POOL } } as unknown as Parameters<typeof figuresOf>[0], { loop: { board: READING }, blocking: [], measured: measuredOver(READING), githubCalls: null }, 1_000, 0);
+  const figures = figuresOf({ pool: { figures: () => POOL } } as unknown as Parameters<typeof figuresOf>[0], { loop: { board: READING }, blocking: [], measured: measuredOver(READING), githubCalls: null }, { at: 1_000, startedAt: 0 });
   const watchdog = { restartsLastHour: 1, restartsLastDay: 1, restartsTotal: 1, last: { at: 1, reason: "no-fill" as const, detail: "no fill() pass has completed for 5.2 min" } };
-  const view = requestHealthView(READING, { snapshot: { loop: READING, blocking: [], figures }, receivedAt: 1_000 }, 4_000, 0, watchdog);
+  const view = requestHealthView(READING, { snapshot: { loop: READING, blocking: [], figures }, receivedAt: 1_000 }, { now: 4_000, syncCalls: 0, watchdog });
   assert.deepEqual([view.figures, view.boardSnapshotAgeMs, view.watchdog], [figures, 3_000, watchdog]);
   const page = { linear: { calls: 100, failures: 100, failuresPer100: 100 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 0, failures: 0, failuresPer100: 0 } };
-  const joined = requestHealthView(READING, { snapshot: { loop: READING, blocking: [], figures }, receivedAt: 1_000 }, 4_000, 0, null, page);
+  const joined = requestHealthView(READING, { snapshot: { loop: READING, blocking: [], figures }, receivedAt: 1_000 }, { now: 4_000, syncCalls: 0, watchdog: null, pageCalls: page });
   assert.deepEqual(joined.figures?.calls.linear, { calls: 100, failures: 100, failuresPer100: 100 }, "the page's reads are the instance's calls too");
   assert.deepEqual(joined.figures?.outsideCalls, { calls: 100, failures: 100, failuresPer100: 100 }, "the one failure figure is worked out again with the page's calls in it (A11-436)");
 });
@@ -161,6 +161,6 @@ test("HEY-274: the board's own load crosses to the request thread in the snapsho
   const load = { minutes: [{ endedAt: 60_000, writtenBytes: 1_200_000, blockMs: 140 }], share: null, ownStalls: [] };
   const health: HealthView = { loop: { board: READING }, blocking: [], measured: measuredOver(READING), githubCalls: null, load };
   const board = { store: { get: () => ({ entries: [], max: 3, paused: false }) }, update: () => null, pool: {} } as unknown as Parameters<typeof snapshotOf>[0];
-  const snapshot = snapshotOf(board, null, health, 1_000);
-  assert.deepEqual(requestHealthView(READING, { snapshot, receivedAt: 1_000 }, 1_000, 0).load, load);
+  const snapshot = snapshotOf(board, null, { health, at: 1_000 });
+  assert.deepEqual(requestHealthView(READING, { snapshot, receivedAt: 1_000 }, { now: 1_000, syncCalls: 0 }).load, load);
 });

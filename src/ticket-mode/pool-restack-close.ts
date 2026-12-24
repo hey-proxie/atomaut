@@ -142,7 +142,7 @@ async function confirmRestack(ctx: PoolContext, entry: Entry, { url, done, head 
   if (result.kind === "up-to-date") ctx.restacked.set(url, { ...done, head, upToDate: true });
   if (result.kind === "updated") {
     ctx.restacked.set(url, { ...done, head });
-    await followHead(ctx, entry.ticket.key, url, head);
+    await followHead(ctx, entry.ticket.key, { url, from: head });
   }
   return null;
 }
@@ -152,13 +152,15 @@ async function confirmRestack(ctx: PoolContext, entry: Entry, { url, done, head 
  * recorded as the board's own (A11-286), and the watch moves the head once it has moved.
  * @param ctx the pool's context
  * @param key the run's key
- * @param url the member's pull request
- * @param from the head the run ended at
+ * @param given the member's pull request and the head the run ended at
+ * @param given.url the member's pull request
+ * @param given.from the head the run ended at
  */
-export async function followHead(ctx: PoolContext, key: string, url: string, from: string): Promise<void> {
+export async function followHead(ctx: PoolContext, key: string, given: { url: string; from: string }): Promise<void> {
+  const { url, from } = given;
   ctx.baseMerges.set(url, { head: from, step: "behind", at: ctx.now() });
   const to = (await ctx.codeHost.stackMergeFactsOf?.(url))?.head;
-  if (to !== undefined && to !== from) update(ctx, (queue) => moveOutcomeHeads(queue, key, from, to));
+  if (to !== undefined && to !== from) update(ctx, (queue) => moveOutcomeHeads(queue, key, { from, to }));
 }
 
 /**
@@ -251,7 +253,7 @@ export async function applyRestackOutcome(ctx: PoolContext, need: { key: string;
   const outcome: RestackOutcome = result.kind === "conflict" ? { kind: "conflict", round } : result;
   const note = restackNote({ url, defaultBranch: read.defaultBranch, below, outcome });
   if (result.kind !== "refused") ctx.restacked.set(url, { merged: below.url, head: read.head, ...(result.kind === "up-to-date" ? { upToDate: true as const } : {}) });
-  if (result.kind === "updated") await followHead(ctx, key, url, read.head);
+  if (result.kind === "updated") await followHead(ctx, key, { url, from: read.head });
   log(`${key}: ${note}`);
   const feedback = result.kind === "conflict" && round === "round" ? restackFeedback({ url, defaultBranch: read.defaultBranch, below, key }) : null;
   return { note, moved: result.kind === "updated" || result.kind === "conflict", feedback, ...(feedback === null ? {} : { conflict: at }) };

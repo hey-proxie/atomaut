@@ -81,7 +81,7 @@ async function closeOwedOf(on: ReviewedHead): Promise<void> {
   const { ctx, reviewer, url, state } = on;
   const key = `${url}@${state.head}`;
   await closeAnsweredReviewer(on);
-  await recordRefusedRereview(ctx, reviewer, url, state, { repliesSince: (since) => repliesAfter({ ctx, url, key, since }), keepAsk: (text) => keepRefusedAsk(ctx, key, text), markRefusedOver: (commit) => keepRefusedOver(ctx, key, commit) });
+  await recordRefusedRereview(ctx, reviewer, { url, state, seams: { repliesSince: (since) => repliesAfter({ ctx, url, key, since }), keepAsk: (text) => keepRefusedAsk(ctx, key, text), markRefusedOver: (commit) => keepRefusedOver(ctx, key, commit) } });
   await closeRefusedReviewer(on);
 }
 
@@ -110,7 +110,7 @@ async function sayOfLook({ ctx, url, state }: ReviewedHead, unclaimed: PullRead[
 async function refusalsOf(on: ReviewedHead): Promise<Readonly<{ carried: boolean; posted: boolean }>> {
   const { ctx, url, state } = on;
   const head = state.head;
-  const carried = await carryEqualPatchApproval(ctx, url, state, () => rememberReviewers(ctx));
+  const carried = await carryEqualPatchApproval(ctx, url, { state, remember: () => rememberReviewers(ctx) });
   const posted = carried || reviewPostedAt(state.reviews, head);
   const needsNoStart = posted && !mayBeAnswered(reviewVerdict(state.reviews, head));
   if (forgetRefusalsExcept(ctx, url, needsNoStart ? null : `${url}@${head}`)) rememberReviewers(ctx);
@@ -239,7 +239,7 @@ function forgetEarlierBlocks(ctx: PoolContext, url: string, kept: string): void 
 export function showStartRefusals(ctx: PoolContext, url: string): void {
   const held = heldBy(ctx, url);
   if (held === undefined) return;
-  const next = recordReviewerRefusal(ctx.store.get(), held.ticket.key, refusalNoteOf(ctx, held), ctx.now());
+  const next = recordReviewerRefusal(ctx.store.get(), held.ticket.key, { note: refusalNoteOf(ctx, held), now: ctx.now() });
   if (next !== ctx.store.get()) ctx.store.set(next);
 }
 

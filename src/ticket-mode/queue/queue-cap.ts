@@ -57,12 +57,13 @@ const queuedLast = (queue: Queue, round: Entry): Queue => ({ ...queue, entries: 
  * worker resumed. The run's log says so, and no Needs-you note is written. PURE.
  * @param queue the queue the run is in
  * @param entry the finished run at its cap
- * @param feedback the feedback that reached the cap
- * @param now the time of the routing
+ * @param options the feedback that reached the cap, and the time of the routing
+ * @param options.feedback the feedback that reached the cap
+ * @param options.now the time of the routing
  */
-export function capPlannerRound(queue: Queue, entry: Entry, feedback: string, now: number): Queue {
+export function capPlannerRound(queue: Queue, entry: Entry, { feedback, now }: { feedback: string; now: number }): Queue {
   const round: Entry = { ...reviewRound(entry, openPulls(entry), now), feedback, rounds: entry.rounds ?? 0, capRound: { latest: feedback }, capPlans: (entry.capPlans ?? 0) + 1 };
-  return logEvent(queuedLast(queue, round), entry.ticket.key, now, { kind: "round", cause: "cap-planner", reason: shortReason(feedback) });
+  return logEvent(queuedLast(queue, round), entry.ticket.key, { at: now, body: { kind: "round", cause: "cap-planner", reason: shortReason(feedback) } });
 }
 
 /**
@@ -78,18 +79,19 @@ const afterDecision = (latest: string, reason: string): string =>
  * `waiting`: the run is marked as waiting on the ticket the planner named. Either way the planner's round is over. A run that is not the planner's round at its cap is left alone. The worker's round it starts counts toward no cap, as a stand-off's rounds do: it answers the planner's decision, and the planner is asked again only when the feedback comes again. PURE.
  * @param queue the queue the run is in
  * @param key the ticket key of the run
- * @param decision what the planner decided
- * @param now the time of the decision
+ * @param options what the planner decided, and when
+ * @param options.decision what the planner decided
+ * @param options.now the time of the decision
  */
-export function capDecided(queue: Queue, key: string, decision: CapDecision, now: number): Queue {
+export function capDecided(queue: Queue, key: string, { decision, now }: { decision: CapDecision; now: number }): Queue {
   const entry = find(queue, key);
   const cap = entry?.capRound;
   if (entry === undefined || cap === undefined || entry.phase !== "finished") return queue;
   if (decision.decision === "waiting") return markedWaiting({ queue, key, entry, decision, now });
   const without = withoutKeys(entry, "capRound");
   const round: Entry = { ...reviewRound(without, openPulls(without), now), feedback: afterDecision(cap.latest, decision.reason), rounds: entry.rounds ?? 0 };
-  const decided = logEvent(queuedLast(queue, round), key, now, { kind: "cap", step: "decided", detail: shortReason(decision.reason) ?? "no reason given" });
-  return logEvent(decided, key, now, { kind: "round", cause: "cap-round", reason: shortReason(cap.latest) });
+  const decided = logEvent(queuedLast(queue, round), key, { at: now, body: { kind: "cap", step: "decided", detail: shortReason(decision.reason) ?? "no reason given" } });
+  return logEvent(decided, key, { at: now, body: { kind: "round", cause: "cap-round", reason: shortReason(cap.latest) } });
 }
 
 type WaitingInput = Readonly<{ queue: Queue; key: string; entry: Entry; decision: Extract<CapDecision, { decision: "waiting" }>; now: number }>;
@@ -97,7 +99,7 @@ type WaitingInput = Readonly<{ queue: Queue; key: string; entry: Entry; decision
 function markedWaiting({ queue, key, entry, decision, now }: WaitingInput): Queue {
   const without = withoutKeys(entry, "capRound");
   const waiting = replace(queue, key, () => ({ ...without, waitingOnTicket: { key: decision.ticket, reason: decision.reason, since: now } }));
-  return logEvent(waiting, key, now, { kind: "cap", step: "waiting", detail: `${decision.ticket}: ${shortReason(decision.reason) ?? "no reason given"}` });
+  return logEvent(waiting, key, { at: now, body: { kind: "cap", step: "waiting", detail: `${decision.ticket}: ${shortReason(decision.reason) ?? "no reason given"}` } });
 }
 
 /**
@@ -105,18 +107,19 @@ function markedWaiting({ queue, key, entry, decision, now }: WaitingInput): Queu
  * counts toward no cap. A run that does not wait on a ticket is left alone. PURE.
  * @param queue the queue the run is in
  * @param key the ticket key of the run
- * @param why what ended the wait, in words
- * @param now the time the wait ended
+ * @param options what ended the wait, and when
+ * @param options.why what ended the wait, in words
+ * @param options.now the time the wait ended
  */
-export function ticketWaitEnded(queue: Queue, key: string, why: string, now: number): Queue {
+export function ticketWaitEnded(queue: Queue, key: string, { why, now }: { why: string; now: number }): Queue {
   const entry = find(queue, key);
   const wait = entry?.waitingOnTicket;
   if (entry === undefined || wait === undefined || !isWaiting(entry)) return queue;
   const without = withoutKeys(entry, "waitingOnTicket");
   const feedback = `${wait.key} ${why}, and the board marked this run as waiting on it (${wait.reason.trim()}). Check the pull requests again: re-run what was red, and answer what is still open.`;
   const round: Entry = { ...reviewRound(without, openPulls(without), now), feedback, rounds: entry.rounds ?? 0 };
-  const logged = logEvent(queuedLast(queue, round), key, now, { kind: "cap", step: "resumed", detail: `${wait.key} ${why}` });
-  return logEvent(logged, key, now, { kind: "round", cause: "wait-ended", reason: shortReason(feedback) });
+  const logged = logEvent(queuedLast(queue, round), key, { at: now, body: { kind: "cap", step: "resumed", detail: `${wait.key} ${why}` } });
+  return logEvent(logged, key, { at: now, body: { kind: "round", cause: "wait-ended", reason: shortReason(feedback) } });
 }
 
 /**

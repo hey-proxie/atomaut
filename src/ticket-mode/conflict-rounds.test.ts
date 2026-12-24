@@ -88,9 +88,9 @@ test("A11-374: from the 4th conflict on one pull request, the round's feedback n
   const unrelated = run("A11-3", { phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: "https://github.com/a11ign/agent-org/pull/23" }] }, pullStates: { "https://github.com/a11ign/agent-org/pull/23": "open" }, pullFiles: { "https://github.com/a11ign/agent-org/pull/23": ["README.md"] } });
   const third = parked({ conflictRounds: { [URL_A]: 2 }, pullFiles: { [URL_A]: ["src/a.ts", "src/c.ts"] } });
   const queue = queueOf(third, colliding, unrelated);
-  assert.equal(conflictRoundFeedback(queue, third, on("b1"), "Conflict.").includes("keeps colliding"), false, "the 3rd conflict is not yet one that recurs");
+  assert.equal(conflictRoundFeedback(queue, third, { on: on("b1"), feedback: "Conflict." }).includes("keeps colliding"), false, "the 3rd conflict is not yet one that recurs");
   const fourth = { ...third, conflictRounds: { [URL_A]: 3 } } as Entry;
-  const text = conflictRoundFeedback({ ...queue, entries: [fourth, colliding, unrelated] } as Queue, fourth, { [URL_A]: { base: "b4", files: ["src/a.ts"] } }, "Conflict.");
+  const text = conflictRoundFeedback({ ...queue, entries: [fourth, colliding, unrelated] } as Queue, fourth, { on: { [URL_A]: { base: "b4", files: ["src/a.ts"] } }, feedback: "Conflict." });
   assert.match(text, /^Conflict 4 on #21:\nConflict\.\n\nThis pull request keeps colliding with A11-2 #22 \(src\/a\.ts\): it has conflicted 4 times\. Stack on the one most recently updated, A11-2 #22, or merge its branch in/);
   assert.equal(text.includes("A11-3"), false, "a pull request that shares no conflicting file is not named");
   const sent = conflictRound({ ...queue, entries: [fourth, colliding, unrelated] } as Queue, "A11-1", { feedback: "Conflict.", now: 30, on: { [URL_A]: { base: "b4", files: ["src/a.ts"] } } });

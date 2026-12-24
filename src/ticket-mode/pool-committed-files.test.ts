@@ -23,8 +23,8 @@ const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user
 /** A queue with A11-444 running (its repository known) beside A11-450 queued, and a context that reads worktrees under `root`. */
 function setup(root: string) {
   const choice = { model: "opus", effort: "high" };
-  let queue = resumeQueue(enqueue(emptyQueue(2), [ticket("A11-444"), ticket("A11-450")], choice, 1));
-  queue = markRunning(markStarting(queue, "A11-444", 2), "A11-444", "w1", "w1:p1");
+  let queue = resumeQueue(enqueue(emptyQueue(2), [ticket("A11-444"), ticket("A11-450")], { choice, now: 1 }));
+  queue = markRunning(markStarting(queue, "A11-444", { now: 2 }), "A11-444", { workspace: "w1", pane: "w1:p1" });
   queue = { ...queue, entries: queue.entries.map((entry) => ({ ...entry, projectRepo: REPO })) };
   let held = queue;
   const ctx = {

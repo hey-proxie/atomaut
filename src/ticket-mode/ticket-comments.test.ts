@@ -61,7 +61,7 @@ const merged = {
 test("every comment the board posts itself reads as bookkeeping, as each producer words it", () => {
   const posted = {
     done: doneComment({ reason: "Verified.", evidence: ["ran the check: it passed"] }),
-    afterMerge: afterMergeComment(merged, seedChecks(emptyChecks(), [merged], 1))!,
+    afterMerge: afterMergeComment(merged, seedChecks(emptyChecks(), [merged], { now: 1 }))!,
     closedWork: commentOf({ kind: "none", number: 4, url: "https://github.com/acme/web/pull/4", base: "main", branch: "abc-7", head: "f".repeat(40) }),
     closedUnique: commentOf({ kind: "unique", number: 5, url: "https://github.com/acme/web/pull/5", base: "main", branch: "abc-7", head: "e".repeat(40), commits: [{ sha: "d".repeat(40), subject: "wip" }], files: ["a.ts"], filesComplete: true }),
     putBack: earlyCompletionComment(merged),
@@ -125,9 +125,9 @@ const listedRun = (...lines: string[]) => ({ ...merged, ticket: { key: "A11-275"
 
 test("HEY-25: a line that names no owner is listed with who runs it, read from its check's record", () => {
   const run = listedRun(NO_OWNER, "A second line.", "A third line.");
-  const checks = seedChecks(emptyChecks(), [run], 9, new Map([["A11-275", [
+  const checks = seedChecks(emptyChecks(), [run], { now: 9, planned: new Map([["A11-275", [
     { line: NO_OWNER, runner: "board" as const, evidence: "x" }, { line: "A third line.", runner: "person" as const, escalation: "legal", evidence: "x" },
-  ]]]));
+  ]]]) });
   const comment = afterMergeComment(run, checks)!;
   assert.deepEqual(comment.split("\n").slice(1), [`- ${NO_OWNER} (run by the board)`, "- A second line. (run by an agent)", "- A third line. (run by the person)"]);
   assert.equal(comment.includes("owner not named"), false);
@@ -136,7 +136,7 @@ test("HEY-25: a line that names no owner is listed with who runs it, read from i
 test("HEY-121: a line stored with owner Runner says the recorded runner, whether the run entry or the record holds it", () => {
   const line = "Runner: board. Observe: the /tmp entry count.";
   const run = { ...listedRun(line), afterMerge: [{ line, owner: "Runner" }] } as unknown as Entry;
-  const checks = seedChecks(emptyChecks(), [run], 9, new Map([["A11-275", [{ line, runner: "agent" as const, evidence: "x" }]]]));
+  const checks = seedChecks(emptyChecks(), [run], { now: 9, planned: new Map([["A11-275", [{ line, runner: "agent" as const, evidence: "x" }]]]) });
   const stored = { checks: { ...checks.checks, "A11-275#1": { ...checks.checks["A11-275#1"], owner: "Runner" } } };
   assert.deepEqual(afterMergeComment(run, stored)!.split("\n").slice(1), [`- ${line} (run by an agent)`]);
 });
@@ -144,8 +144,8 @@ test("HEY-121: a line stored with owner Runner says the recorded runner, whether
 test("HEY-25: no comment is written while a line has no record of this run's, so no runner is guessed", () => {
   const run = listedRun(NO_OWNER, "A second line.");
   assert.equal(afterMergeComment(run, emptyChecks()), null);
-  assert.equal(afterMergeComment(run, seedChecks(emptyChecks(), [listedRun(NO_OWNER)], 9)), null, "one of the two is not copied yet");
-  const earlier = closeCheck(seedChecks(emptyChecks(), [{ ...run, finishedAt: 1 }], 2), "A11-275#1", { result: "passed", evidence: "seen", by: "agent" }, 3);
+  assert.equal(afterMergeComment(run, seedChecks(emptyChecks(), [listedRun(NO_OWNER)], { now: 9 })), null, "one of the two is not copied yet");
+  const earlier = closeCheck(seedChecks(emptyChecks(), [{ ...run, finishedAt: 1 }], { now: 2 }), "A11-275#1", { request: { result: "passed", evidence: "seen", by: "agent" }, now: 3 });
   assert.ok(earlier.ok);
   assert.equal(afterMergeComment(run, earlier.file), null, "the record closed before this run finished is the earlier run's");
 });

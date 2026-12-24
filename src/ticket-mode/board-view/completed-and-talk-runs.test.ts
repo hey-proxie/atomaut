@@ -79,17 +79,17 @@ test("A11-302: the After-merge checks list is the person's own: the open checks 
     { ticket: { key: "A11-146" } },
   ];
   const planned = (line: string, escalation: string) => ({ line, runner: "person" as const, escalation, evidence: "the person's word" });
-  const seeded = seedChecks(emptyChecks(), runs, 9_000, new Map([
+  const seeded = seedChecks(emptyChecks(), runs, { now: 9_000, planned: new Map([
     ["A11-150", [planned("The release manager: a live check", "outward")]],
     ["A11-145", [planned("the laptop run shows 3 of 3. The chairman, after merge.", "legal"), planned("a second check", "access")]],
-  ]));
+  ]) });
   assert.deepEqual(afterMergeChecks(seeded), [
     { id: "A11-150#1", key: "A11-150", url: null, line: "The release manager: a live check", runner: "person", listedAt: 1_000, state: "open", owner: "The release manager", followUpText: null, needsYou: "outward-facing", overdue: false },
     { id: "A11-145#1", key: "A11-145", url, line: "the laptop run shows 3 of 3. The chairman, after merge.", runner: "person", listedAt: 2_000, state: "open", owner: "The chairman", followUpText: null, needsYou: "legal or licensing", overdue: false },
     { id: "A11-145#2", key: "A11-145", url, line: "a second check", runner: "person", listedAt: 2_000, state: "open", owner: "run by the person", followUpText: null, needsYou: "money, access or security", overdue: false },
   ], "oldest first, with its runner where the line names no one; a run with none adds none");
   const close = (file: ChecksFile, id: string, result: "passed" | "failed") => {
-    const closed = closeCheck(file, id, { result, evidence: "seen on the board", by: "person" }, 10_000);
+    const closed = closeCheck(file, id, { request: { result, evidence: "seen on the board", by: "person" }, now: 10_000 });
     assert.ok(closed.ok);
     return closed.file;
   };
@@ -110,9 +110,9 @@ test("A11-302: a failure the person (or, before A11-302, their session) closed w
 
 test("A11-302: the person's list shows no board or agent check, however old, and a ticket's checks of every runner are its Run detail's", () => {
   const runs = [{ ticket: { key: "A11-145" }, finishedAt: 1_000, afterMerge: [{ line: "one", owner: null }, { line: "two", owner: null }, { line: "three", owner: null }, { line: "four", owner: "The chairman" }] }];
-  const seeded = seedChecks(emptyChecks(), runs, 9_000, new Map([["A11-145", [
+  const seeded = seedChecks(emptyChecks(), runs, { now: 9_000, planned: new Map([["A11-145", [
     { line: "one", runner: "board" as const, observe: { kind: "wake" as const }, evidence: "x" }, { line: "two", runner: "agent" as const, evidence: "x" }, { line: "three", runner: "person" as const, escalation: "legal", evidence: "x" },
-  ]]]));
+  ]]]) });
   const file: ChecksFile = { checks: { ...seeded.checks, "A11-145#5": { ...seeded.checks["A11-145#1"], id: "A11-145#5", runner: "session" } } };
   assert.deepEqual(afterMergeChecks(file).map(({ id }) => id), ["A11-145#3"], "only the one that waits on the person for an item of the list");
   assert.deepEqual(ticketChecks(file, "A11-145").map(({ id, runner, state, watching }) => [id, runner, state, watching]), [

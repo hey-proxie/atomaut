@@ -41,14 +41,20 @@ const labelsOf = (ticket: Labelled, group: string | null): string[] => (ticket.l
 const chipOrder = (a: LabelChip, b: LabelChip): number => (a.label === null ? 1 : 0) - (b.label === null ? 1 : 0) || b.count - a.count || a.text.localeCompare(b.text);
 
 /**
- * The tickets that meet the label filters chosen. The rows are made from `listed`, the tickets the page shows, and `universe`, the wider list
+ * The tickets that meet the label filters chosen. The rows are made from `options.listed`, the tickets the page shows, and `options.universe`, the wider list
  * that {@link labelRows} keeps a chosen chip for. A chosen chip with no listed ticket still applies, so the list can be empty while the chip is pressed.
  * @param tickets the tickets to filter
  * @param chosen the remembered choices, as {@link labelChoice} gives them
- * @param listed the tickets the page shows, which make the rows
- * @param universe the wider list that keeps a chosen chip
+ * @param options the tickets the rows are made from, and the wider list
+ * @param options.listed the tickets the page shows, which make the rows
+ * @param options.universe the wider list that keeps a chosen chip
  */
-export function withLabels<T extends Labelled>(tickets: readonly T[], chosen: ReadonlySet<string>, listed: readonly Labelled[] = tickets, universe: readonly Labelled[] = listed): T[] {
+export function withLabels<T extends Labelled>(
+  tickets: readonly T[],
+  chosen: ReadonlySet<string>,
+  options: { listed?: readonly Labelled[]; universe?: readonly Labelled[] } = {},
+): T[] {
+  const { listed = tickets, universe = listed } = options;
   const rows = labelRows(listed, chosen, universe);
   return tickets.filter((t) => meetsLabels(t, rows));
 }

@@ -287,7 +287,7 @@ async function open(connection: SshConnection, { runner, upMs, live, closing, ke
   const info = kept ?? await readInfo(connection, runner);
   const terminal = await terminalForward(runner, info.terminal);
   const socket = runner.privateSocket();
-  const tunnel = runner.start(tunnelArgv(connection, socket.path, info.port, terminal));
+  const tunnel = runner.start(tunnelArgv(connection, { socket: socket.path, remote: info.port, terminal }));
   live.add(tunnel);
   const ended = watchExit(tunnel, live, () => socket.remove());
   if (closing()) tunnel.stop();
@@ -371,11 +371,13 @@ function infoFailure(exit: Exit): string {
 /**
  * The argv of the tunnel: `socket` here to the remote instance, and `terminal`'s local port to its terminal service when it has one.
  * @param connection the ssh connection the tunnel goes through
- * @param socket the path of the Unix socket here that forwards to the instance
- * @param remote the port the instance serves on
- * @param terminal the local and remote ports of the terminal service, or null when it has none
+ * @param options the tunnel's sockets and ports
+ * @param options.socket the path of the Unix socket here that forwards to the instance
+ * @param options.remote the port the instance serves on
+ * @param options.terminal the local and remote ports of the terminal service, or null when it has none
  */
-export function tunnelArgv(connection: SshConnection, socket: string, remote: number, terminal: Readonly<{ local: number; remote: number }> | null): string[] {
+export function tunnelArgv(connection: SshConnection, options: Readonly<{ socket: string; remote: number; terminal: Readonly<{ local: number; remote: number }> | null }>): string[] {
+  const { socket, remote, terminal } = options;
   const forwards = [`${socket}:127.0.0.1:${remote}`, ...(terminal === null ? [] : [`127.0.0.1:${terminal.local}:127.0.0.1:${terminal.remote}`])];
   return ["ssh", ...TUNNEL_OPTIONS, ...forwards.flatMap((forward) => ["-L", forward]), "--", connection.ssh];
 }

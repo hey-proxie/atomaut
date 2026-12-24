@@ -46,7 +46,7 @@ function world(keys: readonly string[] = ["A11-900"], over: Parameters<typeof fa
   const tracker = createFakeTracker(keys.map((key) => fakeTicket(key, { status: "In Progress", statusType: "started", ...over })));
   const clock = { at: 1_000_000 };
   const served: { figures: HealthFigures | null } = { figures: figures(0) };
-  let queue: Queue = enqueue(emptyQueue(3), keys.map((key) => tracker.ticketOf(key)!), { model: "sonnet", effort: "high" }, 0);
+  let queue: Queue = enqueue(emptyQueue(3), keys.map((key) => tracker.ticketOf(key)!), { choice: { model: "sonnet", effort: "high" }, now: 0 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const ctx = { settings: { stateDir, workingState: "In Progress" }, readMs: 50, store, source: tracker, now: () => clock.at, hook: { bin: "/tool/src/bin.ts" },
     deps: { healthFigures: () => served.figures, runChoice: () => ({ model: "opus", effort: "max" }) } } as never;

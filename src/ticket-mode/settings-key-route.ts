@@ -90,12 +90,14 @@ const optionsOf = (deps: SettingsKeyDeps): EditOptions =>
  * The setting routes, or undefined for any other request: `GET /api/settings/keys?path=` reads, `POST /api/settings/set` sets. A malformed or refused set is a 400, a decision that cannot be recorded the decision route's own status.
  * A worker's run is refused both paths (`BOARD_SETTINGS_ROUTE_REFUSAL`), so it never reads or changes the host's settings through the person's key.
  * @param deps the host file, the page's view and the decision's tracker, or undefined when the board has none
- * @param method the request's HTTP method
- * @param path the request's path
- * @param body the parsed JSON body of the request
- * @param query the request's query string
+ * @param request the request, with its HTTP method, path, parsed JSON body and query string
+ * @param request.method the request's HTTP method
+ * @param request.path the request's path
+ * @param request.body the parsed JSON body of the request
+ * @param request.query the request's query string
  */
-export async function settingsKeyRoute(deps: SettingsKeyDeps | undefined, method: string, path: string, body: Body, query: URLSearchParams): Promise<Answer | undefined> {
+export async function settingsKeyRoute(deps: SettingsKeyDeps | undefined, request: Readonly<{ method: string; path: string; body: Body; query: URLSearchParams }>): Promise<Answer | undefined> {
+  const { method, path, body, query } = request;
   if (deps === undefined) return undefined;
   if (method === "GET" && path === "/api/settings/keys") {
     const named = query.get("path");
@@ -179,7 +181,7 @@ async function recordThenSave(request: Readonly<{ deps: SettingsKeyDeps; body: B
 async function saveAfterDecision(request: Readonly<{ deps: SettingsKeyDeps; change: Readonly<{ key: string; value: unknown }>; base: string; answer: Omit<KeySet, "written">; heading: string }>): Promise<Answer> {
   const { deps, change, base, answer, heading } = request;
   try {
-    const saved = await saveEdit(optionsOf(deps), "host.json", [change], { base, confirmed: [answer.key] });
+    const saved = await saveEdit(optionsOf(deps), "host.json", { changes: [change], answer: { base, confirmed: [answer.key] } });
     return [200, { ...answer, written: true, heading, backup: saved.backup } satisfies KeySet];
   } catch (err) {
     if (!(err instanceof SettingsEditRefusal)) throw err;

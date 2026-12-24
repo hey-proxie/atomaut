@@ -85,7 +85,7 @@ function groupBySession<T extends { session: string; }>(handoffs: readonly T[]):
 }
 
 function batchForSession(forSession: Parameters<typeof handoffBatches>[0][number][], { now, budget, roster }: { now: number; budget: number; roster: readonly string[]; }) {
-  const { take, held } = fitBatch(forSession, budget, now, targetLabelBytes(forSession[0].session, roster));
+  const { take, held } = fitBatch(forSession, budget, { now, labelBytes: targetLabelBytes(forSession[0].session, roster) });
   if (take.length === 1 && held.length === 0) {
     return { ...handoffOrder(take[0], now), ids: [take[0].id] };
   }
@@ -225,10 +225,12 @@ const YOU_PLACEHOLDER_BYTES = Buffer.byteLength(YOU_PLACEHOLDER, "utf8");
  *
  * @param handoffs the queued orders for one target
  * @param budget the byte budget the batch is filled within
- * @param now the time, for the "queued ... ago" each order's heading states
- * @param labelBytes the width of the name `addressed` puts in this batch's `<you>`; the default charges no expansion, for a caller with no target
+ * @param options the batch's clock, and the width of the name its `<you>` carries
+ * @param options.now the time, for the "queued ... ago" each order's heading states
+ * @param options.labelBytes the width of the name `addressed` puts in this batch's `<you>`; the default charges no expansion, for a caller with no target
  */
-export function fitBatch<T extends {prompt: string, queuedAt?: number}>(handoffs: readonly T[], budget: number, now: number = Date.now(), labelBytes: number = YOU_PLACEHOLDER_BYTES): { take: T[]; held: T[]; } {
+export function fitBatch<T extends {prompt: string, queuedAt?: number}>(handoffs: readonly T[], budget: number, options: { now?: number; labelBytes?: number } = {}): { take: T[]; held: T[]; } {
+  const { now = Date.now(), labelBytes = YOU_PLACEHOLDER_BYTES } = options;
   const queue = [...handoffs].sort(oldestFirst);
   const take = queue.slice(0, fittingCount({ queue, budget, now, labelBytes }));
   return { take, held: queue.slice(take.length) };

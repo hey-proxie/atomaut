@@ -249,7 +249,7 @@ function requeueRun(ctx: PoolContext, entry: Entry, { key, reason, recorded }: H
   const { claudeSessions, now } = ctx;
   const session = entry.workspace === undefined ? undefined : claudeSessions.get(entry.workspace);
   forgetRun(ctx, runPlace(ctx, entry).name);
-  update(ctx, (queue) => recordBudgetStep(requeueForCiHold(queue, key, reason, now(), session), key, recorded));
+  update(ctx, (queue) => recordBudgetStep(requeueForCiHold(queue, key, { reason, now: now(), session }), key, recorded));
   log(`${key}: ${reason}; its run was stopped and queued again, and resumes its session on the board's next round`);
 }
 
@@ -306,7 +306,7 @@ async function readTicket(ctx: PoolContext, entry: Entry, readBranchCi: ReadBran
   const { read, readInFull } = await readAllRepos(ctx, entry, readBranchCi);
   const record = store.get().ciSpend?.[key];
   const firstFull = readInFull && record?.historyReadAt === undefined;
-  if (firstFull || saysMore(record, read)) update(ctx, (queue) => recordRuns(queue, key, read, now(), readInFull ? began : undefined));
+  if (firstFull || saysMore(record, read)) update(ctx, (queue) => recordRuns(queue, key, { read, now: now(), fullSince: readInFull ? began : undefined }));
   if (readInFull && closingRead) update(ctx, (queue) => recordClosedRead(queue, key, began));
 }
 

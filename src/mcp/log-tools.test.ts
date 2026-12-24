@@ -42,7 +42,7 @@ async function call(args: Record<string, unknown>, read: BoardLogRead | [number,
 test("A11-478 done-when, before merge: board_log {kind: \"fill\", since: \"1h\"} goes MCP to HTTP to the board's route to the recorded journal, and answers the board's fill reasons, newest last", async () => {
   const route = async (path: string) => {
     const [bare, query = ""] = path.split("?");
-    return (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], boardLog: (ask) => readBoardLog(ask, RECORDED) }, "GET", bare, {}, new URLSearchParams(query)))
+    return (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], boardLog: (ask) => readBoardLog(ask, RECORDED) }, { method: "GET", path: bare, body: {}, query: new URLSearchParams(query) }))
       ?? [404, { error: "no route" }] as const;
   };
   const path = `/api/board-log?since=${NOW - HOUR}&kind=fill`;

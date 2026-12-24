@@ -73,7 +73,7 @@ async function assertNamesFix(made: ReturnType<typeof world>, entry: Entry, url:
  * @param watch.reds which checks are red on the default branch
  */
 async function hold(made: ReturnType<typeof world>, { entry, url, read = feedback([CHECK]), reds = redOn([CHECK]) }: Readonly<{ entry: Entry; url: string; read?: PullFeedback; reds?: ForeignReds }>): Promise<Entry> {
-  const answer = await answerChecks(made.ctx, entry, [{ url, read }], reds);
+  const answer = await answerChecks(made.ctx, entry, { open: [{ url, read }], foreign: reds });
   return { ...entry, checkHeads: answer.withoutRound } as Entry;
 }
 
@@ -176,9 +176,9 @@ test("A11-428: red again on the new head, and red nowhere else, is the pull requ
   const updated = run("A11-500", FIRST_URL, { checkHeads: { [FIRST_URL]: { head: HEAD, step: "updated", note: "A11-600 merged with the fix for checks (unit): updated from main, so the checks run again" } } });
   made.box.queue = { ...made.box.queue, entries: [fixRun("A11-600", "merged")] };
   const read = feedback([CHECK], { head: NEW_HEAD });
-  const first = await answerChecks(made.ctx, updated, [{ url: FIRST_URL, read }], redOn([]));
+  const first = await answerChecks(made.ctx, updated, { open: [{ url: FIRST_URL, read }], foreign: redOn([]) });
   assert.deepEqual([first.heads[FIRST_URL]?.step, made.host.checksAndClaims.reruns], ["rerun", [[job(1)]]], "rerun once, as A11-300 does");
-  const again = await answerChecks(made.ctx, { ...updated, checkHeads: first.withoutRound } as Entry, [{ url: FIRST_URL, read }], redOn([]));
+  const again = await answerChecks(made.ctx, { ...updated, checkHeads: first.withoutRound } as Entry, { open: [{ url: FIRST_URL, read }], foreign: redOn([]) });
   assert.equal(again.heads[FIRST_URL]?.step, "round");
   assert.ok((again.feedback ?? "").includes(`${CHECK} failed on the head commit of ${FIRST_URL}:\n  ${ERROR_LINES[0]}`), "the round has the check's log lines");
   assert.deepEqual(made.host.branchUpdates.asked, [], "and nothing is updated again");
@@ -199,10 +199,10 @@ test("A11-428: a pull request the board cannot update after the fix merged keeps
 test("A11-428: the fix after a merged fix is a new key, so a check red on main again is asked for again; a writer run that filed nothing is the same key, asked again by the sweep's own rule", () => {
   const merged = (ticket: string) => ticket === "A11-600";
   const filed: DependencyEntry = { state: "filed", ticket: "A11-600", queue: true, queued: true };
-  assert.deepEqual(currentFix({ [KEY]: filed }, REPO, CHECK, merged), { key: `${KEY} after A11-600`, entry: undefined, lastMerged: "A11-600" });
-  assert.deepEqual(currentFix({ [KEY]: filed }, REPO, CHECK, () => false), { key: KEY, entry: filed, lastMerged: null });
+  assert.deepEqual(currentFix({ [KEY]: filed }, REPO, { check: CHECK, merged }), { key: `${KEY} after A11-600`, entry: undefined, lastMerged: "A11-600" });
+  assert.deepEqual(currentFix({ [KEY]: filed }, REPO, { check: CHECK, merged: () => false }), { key: KEY, entry: filed, lastMerged: null });
   const failed: DependencyEntry = { state: "failed", attempts: 1, at: 1, reason: "the run made no ticket" };
-  assert.deepEqual(currentFix({ [KEY]: failed }, REPO, CHECK, merged), { key: KEY, entry: failed, lastMerged: null });
+  assert.deepEqual(currentFix({ [KEY]: failed }, REPO, { check: CHECK, merged }), { key: KEY, entry: failed, lastMerged: null });
 });
 
 test("A11-428: with tickets.fixRedMain off, a held check is recorded and read as it was before: no error lines, no fix, and nothing to ask for", async () => {
@@ -263,7 +263,7 @@ test("A11-428: a held pull request whose fix merged while its run holds a worksp
   made.box.queue = { ...made.box.queue, entries: [fixRun("A11-600", "merged")] };
   const stillHeld = await hold(made, { entry: held, url: FIRST_URL });
   assert.equal(stillHeld.checkHeads?.[FIRST_URL]?.note, `${CHECK} is red on main / not this run's; owned by A11-600`, "it still names the fix, and is not updated under the worker");
-  const own = await answerChecks(made.ctx, held, [{ url: FIRST_URL, read: feedback([CHECK]) }], redOn([]));
+  const own = await answerChecks(made.ctx, held, { open: [{ url: FIRST_URL, read: feedback([CHECK]) }], foreign: redOn([]) });
   assert.equal(own.heads[FIRST_URL]?.step, "rerun", "red nowhere else: the A11-300 rerun, as before");
   assert.deepEqual(made.host.branchUpdates.asked, []);
 });

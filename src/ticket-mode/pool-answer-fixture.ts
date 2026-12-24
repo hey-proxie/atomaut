@@ -39,46 +39,72 @@ export type AnswerFixtureOptions = Readonly<{
  */
 export function answerFixture({ description = "Fix the toast.", viewer = "Dana Beck", withoutUpdate = false, parent, tickets = {}, answerer }: AnswerFixtureOptions = {}) {
   const held: HeldTicket = { description, updatedAt: "2026-10-25T10:00:00.000Z" };
-  const writes: { description: string; herdrCallsBefore: number }[] = [];
+  const writes: Writes = [];
+  const control = controlOf();
+  const tracker = trackerOf({ held, writes, control, parent, viewer, withoutUpdate });
+  const made = poolFixture({ keys: ["NBF-1"], max: 1, now: () => NOON, source: tracker, descriptions: { "NBF-1": description }, tickets });
+  const pool = made.restart({ herdr: herdrOf(made, control), ...(answerer === undefined ? {} : { answerer }) });
+  control.calls = () => made.herdr.calls.length;
+  const dir = ticketDir(made.settings, "NBF-1");
+  return { ...made, pool, held, writes, control, endsOn: (outcome: Record<string, unknown>, beforeSettle?: () => void) => endsOnRun({ pool, made, dir }, outcome, beforeSettle), dir, prompts: () => promptsOf(made) };
+}
+
+type Made = ReturnType<typeof poolFixture>;
+type Writes = { description: string; herdrCallsBefore: number }[];
+type FixtureControl = ReturnType<typeof controlOf>;
+
+function controlOf() {
   const control = {
     refuseWrite: null as string | null, refuseMessage: null as string | null, refuseRead: null as string | null, missing: null as string | null, calls: () => 0,
     refuseReadsOf(key: string): void { control.refuseRead = key; },
     loseTicket(key: string): void { control.missing = key; },
   };
-  const tracker: TicketSource = {
+  return control;
+}
+
+function trackerOf({ held, writes, control, parent, viewer, withoutUpdate }: Readonly<{ held: HeldTicket; writes: Writes; control: FixtureControl; parent: AnswerFixtureOptions["parent"]; viewer: string | null; withoutUpdate: boolean }>): TicketSource {
+  return {
     assigned: base.assigned, download: base.download, keywords: base.keywords,
-    read: async (key) => (key === control.refuseRead ? Promise.reject(new Error("Linear timed out")) : key === control.missing ? null : {
-      key, title: key, description: key === parent?.key ? parent.description : held.description, updatedAt: held.updatedAt, url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF",
-      project: null, priority: 0, ...(parent === undefined || key === parent.key ? {} : { parent: parent.key }),
-    } as Ticket),
+    read: readerOf({ held, parent, control }),
     ...(viewer === null ? {} : { viewer: async () => viewer }),
-    ...(withoutUpdate ? {} : {
-      updateTicketText: async (_key, text) => {
-        if (control.refuseWrite !== null) throw new Error(control.refuseWrite);
-        writes.push({ description: text.description ?? "", herdrCallsBefore: control.calls() });
-        held.description = text.description ?? held.description;
-      },
-    }),
+    ...(withoutUpdate ? {} : writerOf({ held, writes, control })),
   };
-  const made = poolFixture({ keys: ["NBF-1"], max: 1, now: () => NOON, source: tracker, descriptions: { "NBF-1": description }, tickets });
-  const herdr: Herdr = (args) => {
+}
+
+function readerOf({ held, parent, control }: Readonly<{ held: HeldTicket; parent: AnswerFixtureOptions["parent"]; control: FixtureControl }>): TicketSource["read"] {
+  return async (key) => (key === control.refuseRead ? Promise.reject(new Error("Linear timed out")) : key === control.missing ? null : {
+    key, title: key, description: key === parent?.key ? parent.description : held.description, updatedAt: held.updatedAt, url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF",
+    project: null, priority: 0, ...(parent === undefined || key === parent.key ? {} : { parent: parent.key }),
+  } as Ticket);
+}
+
+function writerOf({ held, writes, control }: Readonly<{ held: HeldTicket; writes: Writes; control: FixtureControl }>): Pick<TicketSource, "updateTicketText"> {
+  return {
+    updateTicketText: async (_key, text) => {
+      if (control.refuseWrite !== null) throw new Error(control.refuseWrite);
+      writes.push({ description: text.description ?? "", herdrCallsBefore: control.calls() });
+      Object.assign(held, { description: text.description ?? held.description });
+    },
+  };
+}
+
+function herdrOf(made: Made, control: FixtureControl): Herdr {
+  return (args) => {
     if (control.refuseMessage !== null && args.includes("prompt")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: control.refuseMessage } }) });
     return made.herdr.run(args);
   };
-  const pool = made.restart({ herdr, ...(answerer === undefined ? {} : { answerer }) });
-  control.calls = () => made.herdr.calls.length;
-  const dir = ticketDir(made.settings, "NBF-1");
+}
 
-  async function endsOn(outcome: Record<string, unknown>, beforeSettle: () => void = () => {}): Promise<void> {
-    await pool.tick();
-    made.status.set(herdrName("NBF-1"), "working");
-    await pool.tick();
-    beforeSettle();
-    writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
-    made.status.set(herdrName("NBF-1"), "idle");
-    await pool.tick();
-  }
+async function endsOnRun({ pool, made, dir }: Readonly<{ pool: Pick<ReturnType<Made["restart"]>, "tick">; made: Made; dir: string }>, outcome: Record<string, unknown>, beforeSettle: () => void = () => {}): Promise<void> {
+  await pool.tick();
+  made.status.set(herdrName("NBF-1"), "working");
+  await pool.tick();
+  beforeSettle();
+  writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
+  made.status.set(herdrName("NBF-1"), "idle");
+  await pool.tick();
+}
 
-  const prompts = (): string[][] => made.herdr.calls.filter((args) => args.includes("agent") && args.includes("prompt"));
-  return { ...made, pool, held, writes, control, endsOn, dir, prompts };
+function promptsOf(made: Made): string[][] {
+  return made.herdr.calls.filter((args) => args.includes("agent") && args.includes("prompt"));
 }

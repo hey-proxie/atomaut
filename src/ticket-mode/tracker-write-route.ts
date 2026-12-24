@@ -66,11 +66,13 @@ const isCloneKeyOrNone = (value: unknown): boolean => value === undefined || (ty
  * The MCP server's writes come here and write through the enabled tracker's source, as the decision route does: atomaut is tracker-agnostic, and the MCP server holds no tracker key.
  * It lives under `/api/tracker/`, which the ticket hook refuses to every run (`BOARD_ROUTE_REFUSAL`): runs never write the tracker this way, and workers never call these routes, since the board files their findings through `fileWith`.
  * @param deps what the routes write through
- * @param method the request's method
- * @param path the request's path
- * @param body the request's parsed body
+ * @param request the request, with its method, path and parsed body
+ * @param request.method the request's method
+ * @param request.path the request's path
+ * @param request.body the request's parsed body
  */
-export async function trackerWriteRoute(deps: TrackerWriteDeps, method: string, path: string, body: Body): Promise<Answer | undefined> {
+export async function trackerWriteRoute(deps: TrackerWriteDeps, request: Readonly<{ method: string; path: string; body: Body }>): Promise<Answer | undefined> {
+  const { method, path, body } = request;
   if (method !== "POST" || !path.startsWith("/api/tracker/")) return undefined;
   if (path === "/api/tracker/tickets") return fileTicket(deps, body);
   const write = /^\/api\/tracker\/([A-Za-z0-9_-]+)\/(comment|state|link|unlink)$/.exec(path);

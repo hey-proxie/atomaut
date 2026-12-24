@@ -22,8 +22,8 @@ function session() {
   const queue = waitingQueue();
   const board = { stateDir, now: () => NOW, queue: () => queue };
   const client = fakeBoard({
-    "GET /api/session-asks": () => sessionAsksRoute(board, "GET", "/api/session-asks", new URLSearchParams())!,
-    [`POST /api/session-asks/${KEY}/answer`]: (body) => sessionAnswerRoute(board, "POST", `/api/session-asks/${KEY}/answer`, body)!,
+    "GET /api/session-asks": () => sessionAsksRoute(board, { method: "GET", path: "/api/session-asks", query: new URLSearchParams() })!,
+    [`POST /api/session-asks/${KEY}/answer`]: (body) => sessionAnswerRoute(board, { method: "POST", path: `/api/session-asks/${KEY}/answer`, body })!,
     "GET /api/queue": queueOf([]), "GET /api/health": healthOf(), "GET /api/board-signals": { at: NOW, signals: [] }, "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
   });
   const tools = [...readTools({ board: client, now: () => NOW }), ...actionTools({ board: client })];
@@ -36,7 +36,7 @@ function session() {
 
 /** A queue of one run that waits on each of {@link ASKS}. */
 function waitingQueue(): Queue {
-  const queued = enqueue(emptyQueue(3), [TICKET], { model: "sonnet", effort: "high" }, 0, null);
+  const queued = enqueue(emptyQueue(3), [TICKET], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null });
   const working = { reason: "waits on the session", at: NOW - 1_000, waits: ASKS.map((ask) => ({ kind: "session" as const, ask })) };
   return { ...queued, entries: queued.entries.map((entry) => ({ ...entry, working })) };
 }

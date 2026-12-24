@@ -27,19 +27,24 @@ export type CurrentFix = Readonly<{ key: string; entry: DependencyEntry | undefi
  * records there are, so a record that names itself ends it. PURE.
  * @param tickets the dependency sweep's records, by key
  * @param repository the repository, as `owner/name`
- * @param check the check's name
- * @param merged whether a ticket's pull request merged
+ * @param options the check's name, and whether a ticket's pull request merged
+ * @param options.check the check's name
+ * @param options.merged whether a ticket's pull request merged
  */
-export function currentFix(tickets: Readonly<Record<string, DependencyEntry>>, repository: string, check: string, merged: (ticket: string) => boolean): CurrentFix {
-  let key = fixKey(repository, check);
-  let lastMerged: string | null = null;
-  for (let link = 0; link <= Object.keys(tickets).length; link++) {
-    const entry = tickets[key];
-    if (entry?.state !== "filed" || !merged(entry.ticket)) return { key, entry, lastMerged };
-    lastMerged = entry.ticket;
-    key = nextKey(key, entry.ticket);
+export function currentFix(tickets: Readonly<Record<string, DependencyEntry>>, repository: string, options: { check: string; merged: (ticket: string) => boolean }): CurrentFix {
+  let fix: { key: string; lastMerged: string | null } = { key: fixKey(repository, options.check), lastMerged: null };
+  let next = nextMergedLink(tickets, fix, options.merged);
+  for (let link = 0; next !== null && link <= Object.keys(tickets).length; link++) {
+    fix = next;
+    next = nextMergedLink(tickets, fix, options.merged);
   }
-  return { key, entry: tickets[key], lastMerged };
+  return { key: fix.key, entry: tickets[fix.key], lastMerged: fix.lastMerged };
+}
+
+function nextMergedLink(tickets: Readonly<Record<string, DependencyEntry>>, fix: { key: string; lastMerged: string | null }, merged: (ticket: string) => boolean): { key: string; lastMerged: string } | null {
+  const entry = tickets[fix.key];
+  if (entry?.state !== "filed" || !merged(entry.ticket)) return null;
+  return { key: nextKey(fix.key, entry.ticket), lastMerged: entry.ticket };
 }
 
 /**

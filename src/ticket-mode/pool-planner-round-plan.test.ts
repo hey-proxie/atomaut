@@ -48,10 +48,10 @@ async function briefedRun(kind: Kind) {
   const change = async (description: string): Promise<void> => { await tracker.updateTicketText!("NBF-1", { description }); };
   const tick = async (): Promise<void> => { clock.ms += MINUTE; await run.pool.tick(); await settled(); };
   const startRound = async (): Promise<void> => {
-    if (kind === "cap") store.set(capPlannerRound(store.get(), run.entry(), "the reviewer asks again", clock.ms));
+    if (kind === "cap") store.set(capPlannerRound(store.get(), run.entry(), { feedback: "the reviewer asks again", now: clock.ms }));
     else {
       setEntry({ standoff: { url: run.url, head: "h1", review: "blocked", reasons: "blocked", reply: "no", decisions: null, stage: "open" } });
-      store.set(standoffRound(store.get(), "NBF-1", "planner", "the re-reviewer is not convinced", clock.ms));
+      store.set(standoffRound(store.get(), "NBF-1", { stage: "planner", feedback: "the re-reviewer is not convinced", now: clock.ms }));
     }
     await tick();
     assert.equal(run.entry().phase, "running", "the planner's round is prepared and started");

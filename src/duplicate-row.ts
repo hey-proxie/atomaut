@@ -100,7 +100,7 @@ function refusalFromVerdicts(input: DuplicateInput, verdicts: CandidateVerdict[]
   const same = verdicts.find(({ verdict }) => verdict.sameChange || verdict.sameDefect);
   const warnings = verdicts.filter(({ verdict }) => verdict.supersedes && !verdict.sameChange && !verdict.sameDefect).map(({ candidate }) => supersedeWarning(candidate));
   if (same === undefined) return { refusal: null, warnings };
-  recordOutcome(USE, pairId(input.title, same.candidate.number), REFUSED, { ...input.deps, ...(input.ledgerPath === undefined ? {} : { logPath: decisionLogPathFrom(input.ledgerPath) }) });
+  recordOutcome(USE, pairId(input.title, same.candidate.number), { outcome: REFUSED, deps: { ...input.deps, ...(input.ledgerPath === undefined ? {} : { logPath: decisionLogPathFrom(input.ledgerPath) }) } });
   return { refusal: refusalText({ title: input.title, found: same.candidate, verdict: same.verdict, repo: input.repo }), warnings };
 }
 
@@ -111,7 +111,7 @@ function refusalFromVerdicts(input: DuplicateInput, verdicts: CandidateVerdict[]
  */
 function recordFollowed(input: DuplicateInput, numbers: readonly number[]): void {
   if (input.host.triage?.provider !== "jev" || input.ledgerPath === undefined) return;
-  for (const n of numbers) recordOutcome(USE, pairId(input.title, n), FOLLOWED, { ...input.deps, logPath: decisionLogPathFrom(input.ledgerPath) });
+  for (const n of numbers) recordOutcome(USE, pairId(input.title, n), { outcome: FOLLOWED, deps: { ...input.deps, logPath: decisionLogPathFrom(input.ledgerPath) } });
 }
 
 /**
@@ -134,11 +134,11 @@ function askedAtAll({ host, projectDir, deps }: DuplicateInput): boolean {
  */
 async function askPair(input: DuplicateInput, candidate: RowRef & { overlap: number }): Promise<Verdict> {
   const { title, host, projectDir, ledgerPath, deps } = input;
-  const decision = await decide(USE, pairStateOf(input, candidate), QUESTIONS, {
+  const decision = await decide(USE, { state: pairStateOf(input, candidate), questions: QUESTIONS, deps: {
     ...deps, host, id: pairId(title, candidate.number),
     ...(projectDir === undefined ? {} : { switchesPath: decisionSwitchesPath(projectDir) }),
     ...(ledgerPath === undefined ? {} : { logPath: decisionLogPathFrom(ledgerPath) }),
-  });
+  } });
   return { sameChange: yes(decision.answers.sameChange), sameDefect: yes(decision.answers.sameDefect), supersedes: yes(decision.answers.supersedes) };
 }
 

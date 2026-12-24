@@ -61,8 +61,8 @@ function readsOf(state: DependencyState, queue: () => Queue): FixReads {
   const merged = (ticket: string): boolean => fixMergedOn(current, ticket);
   return {
     merged,
-    lastMerged: (repository, check) => currentFix(state.tickets, repository, check, merged).lastMerged,
-    ownerOf: (repository, check) => ownerOfEntry(currentFix(state.tickets, repository, check, merged).entry),
+    lastMerged: (repository, check) => currentFix(state.tickets, repository, { check, merged }).lastMerged,
+    ownerOf: (repository, check) => ownerOfEntry(currentFix(state.tickets, repository, { check, merged }).entry),
   };
 }
 

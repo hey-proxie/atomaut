@@ -36,7 +36,7 @@ function windowOrError(query: URLSearchParams, now: number): OutcomeWindow | str
 
 function rollupAnswer({ stateDir, hostPath, window }: { stateDir: string; hostPath: string; window: OutcomeWindow }): [number, unknown] {
   try {
-    return [200, rollupOf(latestOutcomes(readOutcomes(outcomesPath(stateDir))), window, pricesNow(hostPath), PRICED_AT)];
+    return [200, rollupOf(latestOutcomes(readOutcomes(outcomesPath(stateDir))), window, { prices: pricesNow(hostPath), pricedAt: PRICED_AT })];
   } catch (err) {
     return [500, { error: (err as Error).message }];
   }

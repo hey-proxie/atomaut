@@ -18,7 +18,7 @@ const HEADING = "## Decisions (the chairman, 2026-12-04)";
 async function unlinkedPairs(body: Record<string, unknown>, over: Parameters<typeof overTracker>[0] = () => ({})): Promise<[number, readonly (readonly [string, string])[]]> {
   const told: (readonly [string, string])[] = [];
   const { tracker } = overTracker(over);
-  const answer = await trackerWriteRoute({ source: { ...tracker, ...over(tracker) } as TicketSource, now: () => NOW, unlinked: (blocker, waiter) => void told.push([blocker, waiter]) }, "POST", "/api/tracker/A11-1/unlink", body);
+  const answer = await trackerWriteRoute({ source: { ...tracker, ...over(tracker) } as TicketSource, now: () => NOW, unlinked: (blocker, waiter) => void told.push([blocker, waiter]) }, { method: "POST", path: "/api/tracker/A11-1/unlink", body });
   return [answer![0], told];
 }
 
@@ -28,7 +28,7 @@ function overTracker(over: (tracker: ReturnType<typeof createFakeTracker>) => Pa
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
   const deps = { source: { ...tracker, ...over(tracker) } as TicketSource, now: () => NOW };
   const post = async (path: string, body: Record<string, unknown>): Promise<[number, unknown]> => {
-    const answer = await trackerWriteRoute(deps, "POST", path, body);
+    const answer = await trackerWriteRoute(deps, { method: "POST", path, body });
     assert.ok(answer, `the route answers POST ${path}`);
     return answer;
   };
@@ -110,7 +110,7 @@ test("HEY-272: a comment posted by hand is told, so the board posts on that tick
   const told: string[] = [];
   const route = (over: Partial<TicketSource>, key = "A11-1") => {
     const { tracker } = overTracker();
-    return trackerWriteRoute({ source: { ...tracker, ...over } as TicketSource, now: () => NOW, commented: (each) => void told.push(each) }, "POST", `/api/tracker/${key}/comment`, { body: "restored", confirm: true });
+    return trackerWriteRoute({ source: { ...tracker, ...over } as TicketSource, now: () => NOW, commented: (each) => void told.push(each) }, { method: "POST", path: `/api/tracker/${key}/comment`, body: { body: "restored", confirm: true } });
   };
   await route({ comment: async () => { throw new Error("Entity not found"); } });
   assert.deepEqual(told, []);
@@ -266,11 +266,11 @@ test("A11-507: a tracker that refuses after the decision was written answers 502
 test("the route answers only its own paths", async () => {
   const { tracker } = overTracker();
   const deps = { source: tracker, now: () => NOW };
-  assert.equal(await trackerWriteRoute(deps, "GET", "/api/tracker/tickets", {}), undefined);
-  assert.equal(await trackerWriteRoute(deps, "POST", "/api/tracker/A11-1/delete", { confirm: true }), undefined);
-  assert.equal(await trackerWriteRoute(deps, "POST", "/api/queue/A11-1/decision", {}), undefined);
-  assert.equal(await trackerWriteRoute(deps, "GET", "/api/tracker/A11-1/unlink", {}), undefined, "unlink is a POST");
-  assert.equal(await trackerWriteRoute(deps, "GET", "/api/tracker/A11-1/text", {}), undefined, "the text is the read route's");
+  assert.equal(await trackerWriteRoute(deps, { method: "GET", path: "/api/tracker/tickets", body: {} }), undefined);
+  assert.equal(await trackerWriteRoute(deps, { method: "POST", path: "/api/tracker/A11-1/delete", body: { confirm: true } }), undefined);
+  assert.equal(await trackerWriteRoute(deps, { method: "POST", path: "/api/queue/A11-1/decision", body: {} }), undefined);
+  assert.equal(await trackerWriteRoute(deps, { method: "GET", path: "/api/tracker/A11-1/unlink", body: {} }), undefined, "unlink is a POST");
+  assert.equal(await trackerWriteRoute(deps, { method: "GET", path: "/api/tracker/A11-1/text", body: {} }), undefined, "the text is the read route's");
 });
 
 test("A11-554: fileWith is the write file_ticket makes: the label, the Decisions entry under the filer it is given, the filed report, and a limit refusal reported", async () => {
@@ -298,7 +298,7 @@ function overMovedRepo(answer: OwnerAnswer) {
   const sent: unknown[] = [];
   const deps = { source: tracker, now: () => NOW, movedRepo: (repo: string) => (repo === "agent-org" ? { movedTo: MOVED_TO } : undefined),
     fileElsewhere: async (movedTo: string, filing: unknown) => { sent.push({ movedTo, filing }); return answer; } };
-  return { tracker, sent, post: (body: Record<string, unknown>) => trackerWriteRoute(deps, "POST", "/api/tracker/tickets", body) };
+  return { tracker, sent, post: (body: Record<string, unknown>) => trackerWriteRoute(deps, { method: "POST", path: "/api/tracker/tickets", body }) };
 }
 
 const MOVED_FILE = { title: " t ", description: "d", priority: "low", repo: "agent-org", who: "the chairman", confirm: true };

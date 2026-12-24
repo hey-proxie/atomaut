@@ -75,7 +75,7 @@ async function planning(attempt: Attempt, { keys = ["NBF-1"], batch = false, spe
   const calls: { key: string; files: string[] }[] = [];
   const source: TicketSource = { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords,
     attachPlan: async (key, files) => { calls.push({ key, files: [...files] }); attempt(calls.length, key); return null; } };
-  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map(ticket), { model: "sonnet", effort: "high" }, 0, { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch }));
+  let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch } }));
   if (spent) queue = { ...queue, entries: queue.entries.map((each) => ({ ...each, fallbacks: ["fresh-planner" as const] })) };
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();

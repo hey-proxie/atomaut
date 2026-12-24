@@ -191,10 +191,12 @@ function isUnseeded(checks: ChecksFile["checks"], run: ListedRun, listed: Listed
  * A check outlives its run: a listed line is copied once into a record of its own, which stays open until its runner closes it with one line of evidence.
  * @param file the checks on record
  * @param runs the runs whose listed lines are copied
- * @param now the time of the seeding
- * @param planned the planned checks of each ticket, by ticket key
+ * @param seeding the time of the seeding, and the planned checks
+ * @param seeding.now the time of the seeding
+ * @param seeding.planned the planned checks of each ticket, by ticket key
  */
-export function seedChecks(file: ChecksFile, runs: readonly ListedRun[], now: number, planned: ReadonlyMap<string, readonly PlannedCheck[]> = new Map()): ChecksFile {
+export function seedChecks(file: ChecksFile, runs: readonly ListedRun[], seeding: { now: number; planned?: ReadonlyMap<string, readonly PlannedCheck[]> }): ChecksFile {
+  const { now, planned = new Map() } = seeding;
   const checks: Record<string, CheckRecord> = { ...file.checks };
   for (const run of runs) {
     for (const listed of listedLines(run).filter((each) => isUnseeded(checks, run, each))) {
@@ -246,13 +248,12 @@ const CLOSER_WORDS: Readonly<Record<Closer, string>> = { board: "the board", age
  * Close an open check with its result and evidence. A check closed already is refused (409), naming how it closed, and so is a check the file does not hold (404). PURE.
  * @param file the checks on record
  * @param id the id of the check
- * @param request the close the runner asks for
- * @param request.result the result the check closes with
- * @param request.evidence the one line of evidence, or the reason when superseded
- * @param request.by who closes the check
- * @param now the time of the close
+ * @param options the close the runner asks for, and the time of it
+ * @param options.request the close the runner asks for: the result the check closes with, the one line of evidence (or the reason when superseded), and who closes the check
+ * @param options.now the time of the close
  */
-export function closeCheck(file: ChecksFile, id: string, { result, evidence, by }: CloseRequest, now: number): Transition {
+export function closeCheck(file: ChecksFile, id: string, options: { request: CloseRequest; now: number }): Transition {
+  const { request: { result, evidence, by }, now } = options;
   const check = file.checks[id];
   if (check === undefined) return refused(404, `no After-merge check ${id}`);
   if (check.state !== "open") return refused(409, `${id} is already ${check.state}, closed by ${CLOSER_WORDS[check.closedBy ?? "person"]}: ${check.result ?? ""}`);

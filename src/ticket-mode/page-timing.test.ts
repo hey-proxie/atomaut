@@ -55,7 +55,7 @@ const key = queue.entries.at(-1)!.ticket.key;
 const served = await serveBoard({ queue, ticketsMs: TRACKER_MS, tickets: 120, plugins: {
   load: async () => ({ loaded: [], unbuilt: [plugin("linear", 5_000), plugin("github", Number.POSITIVE_INFINITY)], refusals: [] }), limitMs: CHECK_LIMIT_MS } });
 const connections = tunnelTo({ key: served.key, host: served.host, address: { socket: served.socket }, terminal: () => null });
-const readOf: ReadOf = (path) => proxy(connections, PERSONAL.name, { method: "GET", path, body: null }, httpForward);
+const readOf: ReadOf = (path) => proxy(connections, PERSONAL.name, { request: { method: "GET", path, body: null }, forward: httpForward });
 const pluginsReads: number[] = [];
 const timedReads: ReadOf = async (path) => {
   const started = performance.now();

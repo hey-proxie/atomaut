@@ -267,7 +267,7 @@ async function resumeOrReseat(pr: ResumeOrReseatPr): Promise<void> {
   const { ctx, entry, place, note } = pr;
   const lost = await lostEnvironment(ctx, entry, place);
   if (!stillResumable(ctx, entry)) return;
-  if (lost.length === 0) return resumeRun(ctx, entry, place, note);
+  if (lost.length === 0) return resumeRun(ctx, entry, { place, note });
   ctx.envLost.delete(place.name);
   ctx.reseating.set(place.name, { key: entry.ticket.key, note });
   log(`${entry.batch ?? entry.ticket.key}'s pane lost ${lost.join(", ")}, so it is started again with them before it is resumed`);
@@ -280,10 +280,12 @@ type ResumeOrReseatPr = Readonly<{ ctx: PoolContext; entry: Entry; place: RunPla
  * Send a run the resume prompt and record it on its card: the time, why, and herdr's refusal when it would not take it.
  * @param ctx The pool context.
  * @param entry The run's queue entry.
- * @param place The run's place.
- * @param note The note the resume records.
+ * @param given The run's place and the note the resume records.
+ * @param given.place The run's place.
+ * @param given.note The note the resume records.
  */
-export async function resumeRun(ctx: PoolContext, entry: Entry, place: RunPlace, note: ResumeNote): Promise<void> {
+export async function resumeRun(ctx: PoolContext, entry: Entry, given: { place: RunPlace; note: ResumeNote }): Promise<void> {
+  const { place, note } = given;
   const who = entry.batch ?? entry.ticket.key;
   const refused = await sendToAgentAsync(ctx, place, resumePrompt(entry));
   updateEach(ctx, runMembers(ctx, entry), (queue, key) => recordResume(queue, key, refused === null ? note : { ...note, refused }));

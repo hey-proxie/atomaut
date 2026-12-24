@@ -39,7 +39,7 @@ export const seatOf = (cycle: WaitCycle): string => cycle.keys[0];
  */
 export function askPlanner(ctx: PoolContext, cycle: WaitCycle, sentence: string): string | null {
   const seat = seatOf(cycle);
-  update(ctx, (queue) => cycleRoundStarted(queue, seat, { id: cycle.id, sentence, edges: blockerEdgesOf(cycle) }, ctx.now()));
+  update(ctx, (queue) => cycleRoundStarted(queue, seat, { id: cycle.id, sentence, edges: blockerEdgesOf(cycle), now: ctx.now() }));
   if (ctx.store.get().entries.find(({ ticket }) => ticket.key === seat)?.cycleRound?.id !== cycle.id) return null;
   log(`${seat}: the board asked the planner to break the wait cycle ${cycle.id}, in a round on ${seat}`);
   ctx.wake.run();
@@ -67,7 +67,7 @@ export function settleCycleRound(ctx: PoolContext, entry: Entry): CycleSettled {
  * @param decided the relation the planner broke and why
  */
 export async function recordCycleDecision(ctx: PoolContext, seat: string, decided: CycleDecision): Promise<void> {
-  update(ctx, (queue) => cycleDecided(queue, seat, decided, ctx.now()));
+  update(ctx, (queue) => cycleDecided(queue, seat, { decision: decided, now: ctx.now() }));
   const body = `The planner broke this wait cycle: the board no longer waits on ${decided.blocker} for ${decided.from} (${decided.reason}). The tracker still lists ${decided.blocker} as blocking ${decided.from}.`;
   log(`${seat}: ${body}`);
   ctx.wake.run();

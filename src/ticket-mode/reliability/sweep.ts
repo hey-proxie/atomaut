@@ -95,7 +95,7 @@ async function queueReopened(ctx: PoolContext, watch: Watch): Promise<boolean> {
   if (choice === undefined) return refuse("it has no saved model to queue it on");
   const ticket = await within(ctx, `read of ${watch.key}`, ctx.source.read(watch.key));
   if (ticket === null) return refuse("the tracker has no such ticket");
-  update(ctx, (queue) => enqueue(dismiss(queue, ticket.key, ctx.now()), [ticket], choice, ctx.now()));
+  update(ctx, (queue) => enqueue(dismiss(queue, ticket.key, ctx.now()), [ticket], { choice, now: ctx.now() }));
   const entry = find(ctx.store.get(), ticket.key);
   return entry !== undefined && entry.phase !== "finished" ? true : refuse("a finished run of it is still on the queue");
 }

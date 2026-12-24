@@ -1,6 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the gate, `which` and `codex` are injected: nothing is loaded from the gate, no program runs
-//
-// THE PLUGIN AS CORE USES IT (A11-161): the registry finds it from its manifest under the name `atomic`, its doctor rows are the gate's check, Codex's and Codex's trust of the host file's repositories, and its onboard steps say what is left of Codex (asking nothing) and trust the host file's repositories (A11-221).
+/**
+ * THE PLUGIN AS CORE USES IT (A11-161): the registry finds it from its manifest under the name `atomic`, its doctor rows are the gate's check, Codex's and Codex's trust of the host file's repositories, and its onboard steps say what is left of Codex (asking nothing) and trust the host file's repositories (A11-221).
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -68,7 +70,10 @@ test("A11-500: Codex missing is left for a person as frozen, since Codex has a p
   assert.equal(working.repair, undefined);
 });
 
-/** What an onboard step is given: no prompt answers, since the step asks nothing. */
+/**
+ * What an onboard step is given: no prompt answers, since the step asks nothing.
+ * @param over the PluginDeps fields one test sets; the rest come from `depsOf`.
+ */
 function stepDeps(over: Partial<PluginDeps> = {}): OnboardStepDeps {
   const refused = async (): Promise<string> => { throw new Error("the Codex step asks nothing"); };
   return { ...depsOf(over), interactive: true, answered: false, ask: refused, askSecret: refused, writeFile: () => undefined, platform: "linux", home: "/home/me", agentOrgHome: "/home/me/.agent-org", flags: {} };

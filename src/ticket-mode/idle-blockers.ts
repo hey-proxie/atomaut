@@ -130,7 +130,7 @@ function queueOnSavedChoice(deps: IdleBlockerDeps, idle: IdleBlocker, ticket: Ti
  * @param reads.claimant the name its latest claim has, or undefined when it has none
  */
 function leftAloneReason({ deps, idle, ticket, claimant }: Readonly<{ deps: IdleBlockerDeps; idle: IdleBlocker; ticket: Ticket; claimant: string | undefined }>): string | null {
-  const taken = takenState(ticket, deps.takenStates, claimant, deps.claimant());
+  const taken = takenState(ticket, { takenStates: deps.takenStates, claimant, self: deps.claimant() });
   if (taken !== null) return `${idle.key}: it has no run here and blocks ${idle.blocks.join(", ")}, but ${claimant} claimed it and it is ${taken}, so another instance holds it and the board leaves it`;
   if (claimant === undefined) return `${idle.key}: it has no run here and blocks ${idle.blocks.join(", ")}, but no instance claimed it (it was moved to ${ticket.status} by hand, or its run was dismissed), so the board leaves it to a person`;
   if (dismissedLast(deps.store.get(), idle.key)) return `${idle.key}: it has no run here and blocks ${idle.blocks.join(", ")}, but a person dismissed its run, so the board leaves it to a person`;

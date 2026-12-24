@@ -62,43 +62,85 @@ export { ticketDir, ticketFolder } from "./ticket-paths.ts";
  * @param deps the host's seams: herdr, the code host, the source and the hook
  */
 export function createPool(store: QueueStore, deps: PoolDeps) {
+  const ctx = newBoard(store, deps);
+  return {
+    ...runStopActions(ctx),
+    ...runPaneActions(ctx),
+    ...reviewActions(ctx),
+    ...watchActions(ctx),
+    ...trackerActions(ctx),
+    ...hostSignals(ctx),
+    ...runStatusReads(ctx),
+  };
+}
+
+function newBoard(store: QueueStore, deps: PoolDeps): PoolContext {
   const ctx = newPoolContext(store, deps);
   ctx.wake.run = () => queueMicrotask(() => wakePass(ctx));
   ctx.looks.fit({ pass: ctx.tickState, look: () => quickWatch(ctx), runPass: () => wakePass(ctx), log });
+  return ctx;
+}
+
+function runStopActions(ctx: PoolContext) {
   return {
-    tick: () => tick(ctx),
     stop: (key: string) => stop(ctx, key),
     close: (key: string) => close(ctx, key),
     dismiss: (key: string) => dismiss(ctx, key),
     talk: (key: string) => talkTo(ctx, key),
     respond: (key: string) => respond(ctx, key),
     retry: (key: string) => retryRun(ctx, key),
-    cloneMissing: () => cloneMissing(ctx),
+    remove: (key: string) => remove(ctx, key),
+    holdStart: (key: string) => holdStart(ctx, key),
+  };
+}
+
+function runPaneActions(ctx: PoolContext) {
+  return {
     answer: (key: string, given: Answer) => answer(ctx, key, given),
     readPane: (key: string, lines: number) => readPaneTail(ctx, key, lines),
     typeIntoPane: (key: string, input: PaneInput) => typeIntoPane(ctx, key, input),
-    review: (url: string, how: Readonly<{ restart: boolean }>) => reviewByHand(ctx, url, how),
-    remove: (key: string) => remove(ctx, key),
-    holdStart: (key: string) => holdStart(ctx, key),
-    reconcile: () => reconcile(ctx),
-    keepRunsCapped: () => keepRunsCapped(ctx),
-    ensureSession: () => ensureSessionAndListen(ctx),
-    refreshTracker: () => refreshTracker(ctx),
-    watchFeedback: () => restackThenWatch(ctx),
-    keptWatchDone: () => ctx.keptSweep.settled(),
-    releaseReviewers: () => releaseReviewers(ctx),
-    reviewNewHeads: () => reviewNewHeads(ctx),
-    startGreenReviewers: () => startGreenReviewers(ctx),
-    hintedReads: () => hintedReadsOf(ctx),
-    recoverStalledReviewers: () => recoverStalledReviewers(ctx),
-    pullReviews: () => pullReviewsOf(ctx),
-    claimWarning: () => claimWarningOf(ctx),
-    reviewerState: () => ctx.reviewerState,
-    retargetStacked: () => retargetStacked(ctx),
-    rebaseStacked: () => rebaseStacked(ctx),
     applyEdit: (key: string) => applyEdit(ctx, key),
     discardEdit: (key: string) => discardEdit(ctx, key),
     stopWriterRun: (id: string) => stopWriterRun(ctx, id),
+  };
+}
+
+function reviewActions(ctx: PoolContext) {
+  return {
+    review: (url: string, how: Readonly<{ restart: boolean }>) => reviewByHand(ctx, url, how),
+    releaseReviewers: () => releaseReviewers(ctx),
+    reviewNewHeads: () => reviewNewHeads(ctx),
+    startGreenReviewers: () => startGreenReviewers(ctx),
+    pullReviews: () => pullReviewsOf(ctx),
+    claimWarning: () => claimWarningOf(ctx),
+    reviewerState: () => ctx.reviewerState,
+  };
+}
+
+function watchActions(ctx: PoolContext) {
+  return {
+    tick: () => tick(ctx),
+    watchFeedback: () => restackThenWatch(ctx),
+    keptWatchDone: () => ctx.keptSweep.settled(),
+    reconcile: () => reconcile(ctx),
+    keepRunsCapped: () => keepRunsCapped(ctx),
+    recoverStalledReviewers: () => recoverStalledReviewers(ctx),
+  };
+}
+
+function trackerActions(ctx: PoolContext) {
+  return {
+    refreshTracker: () => refreshTracker(ctx),
+    retargetStacked: () => retargetStacked(ctx),
+    rebaseStacked: () => rebaseStacked(ctx),
+    cloneMissing: () => cloneMissing(ctx),
+    hintedReads: () => hintedReadsOf(ctx),
+  };
+}
+
+function hostSignals(ctx: PoolContext) {
+  return {
+    ensureSession: () => ensureSessionAndListen(ctx),
     hostAlerts: () => ctx.hostAlerts.alerts,
     hostAlertsSettled: () => hostAlertsSettled(ctx),
     claudeLoginSettled: () => claudeLoginSettled(ctx),
@@ -106,18 +148,25 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
     held: () => ctx.gate.held(),
     holdsForPressure: () => ctx.deps.hostView?.().state?.state === "pressure",
     heldForFit: () => heldForFit(ctx),
+  };
+}
+
+function runStatusReads(ctx: PoolContext) {
+  return {
     reviewerRunKeys: () => ctx.fit.reviewerKeys,
     phaseOfRun: (unit: string) => phaseOfRun(ctx, unit),
     waitsOnFleetJob: (unit: string) => waitsOnFleetJob(ctx, unit),
     tellRun: (unit: string, text: string) => tellRun(ctx, unit, text),
     noteCommandStopped: (unit: string, body: CommandStoppedBody) => noteCommandStopped(ctx, unit, body),
     figures: () => poolFigures(ctx),
-    endStarts: () => {
-      ctx.looks.stop();
-      noteStopping(ctx);
-    },
+    endStarts: () => stopStartWatch(ctx),
     settleCloses: (limitMs: number) => closesSettledWithin(ctx, limitMs),
   };
+}
+
+function stopStartWatch(ctx: PoolContext): void {
+  ctx.looks.stop();
+  noteStopping(ctx);
 }
 
 /** The session's server answers ({@link ensureSession}), and from then its events are heard (HEY-281). `ctx` is the pool. */

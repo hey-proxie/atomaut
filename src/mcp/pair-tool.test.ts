@@ -17,7 +17,7 @@ const MINTED = { code: "483920", minutes: 10 };
 
 /** The board's own `/api/page-address` answer of `address`, as `mcpRoutes` serves it. */
 const addressRoute = (address: PageAddress): Routes[string] => async () =>
-  (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], pageAddress: async () => address }, "GET", "/api/page-address", {})) ?? [404, { error: "no route" }];
+  (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], pageAddress: async () => address }, { method: "GET", path: "/api/page-address", body: {} })) ?? [404, { error: "no route" }];
 
 /**
  * `pair_code` over a board that names `address` and a page on a real socket that mints {@link MINTED} for the key, or answers `mint`; the calls each was sent.

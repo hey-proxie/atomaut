@@ -34,8 +34,8 @@ test("A11-437: the rerun a reply asks for is stamped after the code host takes i
   const ctx = { codeHost: host, now: () => clock.at, flakes: { record: () => undefined, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: WORKERS } } as unknown as PoolContext;
   const entry = (checkHeads: Readonly<Record<string, CheckHead>>): Entry =>
     ({ ticket: { key: "A11-294", description: "" }, paths: [], phase: "finished", startedAt: NOW - 30 * MINUTE, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: URL_1 }] }, pullStates: { [URL_1]: "open" }, checkHeads }) as unknown as Entry;
-  const rerun = await answerChecks(ctx, entry({ [URL_1]: { head: HEAD, step: "round" } }), [{ url: URL_1, read: red() }]);
+  const rerun = await answerChecks(ctx, entry({ [URL_1]: { head: HEAD, step: "round" } }), { open: [{ url: URL_1, read: red() }] });
   assert.deepEqual([rerun.heads[URL_1]?.rerun?.for, rerun.heads[URL_1]?.rerun?.at], ["reply", NOW + RERUN_TAKES], "stamped when the host had taken it");
-  const next = await answerChecks(ctx, entry(rerun.heads), [{ url: URL_1, read: red({ failedAt: NOW + MINUTE }) }]);
+  const next = await answerChecks(ctx, entry(rerun.heads), { open: [{ url: URL_1, read: red({ failedAt: NOW + MINUTE }) }] });
   assert.deepEqual([next.heads[URL_1]?.step, host.checksAndClaims.reruns.length], ["rerun", 1]);
 });

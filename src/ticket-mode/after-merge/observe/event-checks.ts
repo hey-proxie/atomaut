@@ -231,7 +231,7 @@ function endedOn({ why, wait: declared }: WakeLogged, wait: Wait["kind"]): boole
  */
 export function closeObserved(file: ChecksFile, passes: readonly { id: string; evidence: string }[], now: number): ChecksFile {
   return passes.reduce((next, { id, evidence }) => {
-    const closed = closeCheck(next, id, { result: "passed", evidence, by: "board" }, now);
+    const closed = closeCheck(next, id, { request: { result: "passed", evidence, by: "board" }, now });
     return closed.ok ? closed.file : next;
   }, file);
 }

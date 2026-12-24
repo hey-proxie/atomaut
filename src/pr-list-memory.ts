@@ -158,25 +158,45 @@ export function narrowedPrList({ repo, memory, scopes, view }: {
   if (!memory.ok) return { mode: "whole", reason: memory.reason, detail: memory.detail };
   const namedPull = namedPullRequests(memory, repo, scopes);
   if ("whole" in namedPull) return namedPull.whole;
-  const { named } = namedPull;
+  return viewNamed({ memory, named: namedPull.named, view });
+}
+
+function viewNamed({ memory, named, view }: { memory: Extract<PrListRead, { ok: true }>; named: Set<number>; view: (number: number) => unknown; }): NarrowedPrList {
   const byNumber = new Map(memory.prs.map((pr) => [pr.number, pr]));
-  const viewed: number[] = [];
   for (const number of named) {
-    viewed.push(number);
-    let seen: any;
-    try {
-      seen = view(number);
-    } catch (error) {
-      return { mode: "whole", reason: "view-failed", detail: `view #${number} threw: ${(error as Error).message}` };
-    }
-    if (seen?.number !== number) return { mode: "whole", reason: "view-failed", detail: `view #${number} answered ${JSON.stringify(seen?.number)}` };
-    if (seen.state === "MERGED" || seen.state === "CLOSED") byNumber.delete(number);
-    else if (seen.state === "OPEN") {
-      byNumber.set(number, withoutKeys(seen, "state") as PrEntry);
-    } else return { mode: "whole", reason: "view-failed", detail: `view #${number} has state ${JSON.stringify(seen.state)}` };
+    const outcome = applyNamedView({ number, view, byNumber });
+    if (outcome !== undefined) return outcome;
   }
   const prs = [...byNumber.values()].sort((a, b) => b.number - a.number);
-  return { mode: "narrowed", prs, readAtMs: memory.readAtMs, viewed, remembered: prs.map((pr) => pr.number).filter((number) => !named.has(number)) };
+  return { mode: "narrowed", prs, readAtMs: memory.readAtMs, viewed: [...named], remembered: prs.map((pr) => pr.number).filter((number) => !named.has(number)) };
+}
+
+/**
+ * Applies one named pull request's view to the list: an `OPEN` one replaces its entry or joins the list, a `MERGED` or `CLOSED` one leaves it.
+ * Returns the whole-list verdict when the view threw or answered something else; `undefined` when the list was patched.
+ * @param given the number, the view of one pull request and the list the view patches
+ * @param given.number the pull request the view is for
+ * @param given.view answers one pull request as `pr list --json` shapes it, plus `state`
+ * @param given.byNumber the list, patched in place
+ */
+function applyNamedView({ number, view, byNumber }: { number: number; view: (number: number) => unknown; byNumber: Map<number, PrEntry>; }): NarrowedPrList | undefined {
+  const viewed = viewPullRequest(view, number);
+  if ("whole" in viewed) return viewed.whole;
+  const seen = viewed.answer;
+  if (seen?.number !== number) return { mode: "whole", reason: "view-failed", detail: `view #${number} answered ${JSON.stringify(seen?.number)}` };
+  if (seen.state === "MERGED" || seen.state === "CLOSED") byNumber.delete(number);
+  else if (seen.state === "OPEN") {
+    byNumber.set(number, withoutKeys(seen, "state") as PrEntry);
+  } else return { mode: "whole", reason: "view-failed", detail: `view #${number} has state ${JSON.stringify(seen.state)}` };
+  return undefined;
+}
+
+function viewPullRequest(view: (number: number) => unknown, number: number): { answer: any } | { whole: NarrowedPrList } {
+  try {
+    return { answer: view(number) };
+  } catch (error) {
+    return { whole: { mode: "whole", reason: "view-failed", detail: `view #${number} threw: ${(error as Error).message}` } };
+  }
 }
 
 /**

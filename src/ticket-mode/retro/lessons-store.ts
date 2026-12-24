@@ -67,10 +67,12 @@ export class LessonRefusal extends Error {}
  * A person's edit of lesson `id` of `repo`: its text becomes `text`, made one line; its runs and dates are kept. Answers the repository's lessons after it.
  * @param stateDir the board's state directory
  * @param repo the repository, as `owner/name`
- * @param id the lesson's id
- * @param text the lesson's new text, as the person typed it
+ * @param edit the lesson's id, and its new text
+ * @param edit.id the lesson's id
+ * @param edit.text the lesson's new text, as the person typed it
  */
-export function editLesson(stateDir: string, repo: string, id: string, text: string): readonly Lesson[] {
+export function editLesson(stateDir: string, repo: string, edit: { id: string; text: string }): readonly Lesson[] {
+  const { id, text } = edit;
   const line = lessonTextOf(text);
   return changeLesson({ stateDir, repo, id, change: (lesson) => ({ ...lesson, text: line }) });
 }
@@ -168,10 +170,12 @@ export function deleteLesson(stateDir: string, repo: string, id: string): readon
  * kept, the one citing more runs winning a tie. A retro drops an unconfirmed lesson even when it read nothing for the repository. PURE.
  * @param existing the repository's lessons before the retro
  * @param proposals what the retro found, each with the lesson it names or none for a new one
- * @param now the time of the retro
- * @param newId the id of the nth new lesson
+ * @param retro the time of the retro, and the id of each new lesson
+ * @param retro.now the time of the retro
+ * @param retro.newId the id of the nth new lesson
  */
-export function mergeLessons(existing: readonly Lesson[], proposals: readonly Proposal[], now: number, newId: (n: number) => string): Lesson[] {
+export function mergeLessons(existing: readonly Lesson[], proposals: readonly Proposal[], retro: { now: number; newId: (n: number) => string }): Lesson[] {
+  const { now, newId } = retro;
   const byId = new Map(existing.map((lesson) => [lesson.id, lesson]));
   const added: Lesson[] = [];
   for (const proposal of proposals) {

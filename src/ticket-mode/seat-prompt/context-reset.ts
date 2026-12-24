@@ -45,8 +45,8 @@ export function prepareContext(run: (args: string[]) => string, label: string, {
   const { action, stateRefusal } = keepsContext(label, sessions)
     ? { action: overThreshold(label, contextRoot), stateRefusal: null } : recentOrderAction(label, clock, contextRoot);
   const why = stateRefusal === null ? {} : { stateRefusal };
-  if (action === CONTEXT_ACTION.CLEARED) return { action, refusal: settleAfter(run, label, "/clear", sleep ?? sleepSync, session), ...why };
-  if (action === CONTEXT_ACTION.COMPACTED) return { action, refusal: settleAfter(run, label, "/compact", sleep ?? sleepSync, session), ...why };
+  if (action === CONTEXT_ACTION.CLEARED) return { action, refusal: settleAfter(run, label, { command: "/clear", sleep: sleep ?? sleepSync, session }), ...why };
+  if (action === CONTEXT_ACTION.COMPACTED) return { action, refusal: settleAfter(run, label, { command: "/compact", sleep: sleep ?? sleepSync, session }), ...why };
   return { action, refusal: null };
 }
 
@@ -60,7 +60,7 @@ export function prepareContext(run: (args: string[]) => string, label: string, {
  * @returns a refusal to report, or `null` when the context was reset in the org's herdr session ({@link prepareContext} resets in the seat's own through {@link settleAfter})
  */
 export function clearContext(run: (args: string[]) => string, label: string, sleep: (ms: number) => void = sleepSync): string | null {
-  return settleAfter(run, label, "/clear", sleep);
+  return settleAfter(run, label, { command: "/clear", sleep });
 }
 
 /**
@@ -72,7 +72,7 @@ export function clearContext(run: (args: string[]) => string, label: string, sle
  * @returns a refusal to report, or `null` when the command landed in the org's herdr session ({@link prepareContext} compacts in the seat's own through {@link settleAfter})
  */
 export function compactContext(run: (args: string[]) => string, label: string, sleep: (ms: number) => void = sleepSync): string | null {
-  return settleAfter(run, label, "/compact", sleep);
+  return settleAfter(run, label, { command: "/compact", sleep });
 }
 
 /**
@@ -101,12 +101,14 @@ export function settleWaitMs(ms: number, env: NodeJS.ProcessEnv = process.env) {
  * A refused command is not a refused wake: the order still goes, on a context this command would have shrunk, since expensive is strictly better than undelivered. The refusal quotes herdr's own words, not the command sent, since only they name `agent_not_found` or `agent_blocked`, which {@link contextBefore} reads.
  * @param run runs a herdr command and returns what it printed
  * @param label the seat's roster label, the agent herdr prompts
- * @param command the command to submit, `/clear` or `/compact`
- * @param sleep blocks for `ms`; real by default
- * @param session the herdr session the seat lives in, `org` by default
+ * @param settle the command to submit, and how the settle waits for it
+ * @param settle.command the command to submit, `/clear` or `/compact`
+ * @param settle.sleep blocks for `ms`; real by default
+ * @param settle.session the herdr session the seat lives in, `org` by default
  * @returns a refusal to report, or `null` when the command landed
  */
-export function settleAfter(run: (args: string[]) => string, label: string, command: string, sleep: (ms: number) => void, session: string = ORG_SESSION): string | null {
+export function settleAfter(run: (args: string[]) => string, label: string, settle: { command: string; sleep: (ms: number) => void; session?: string }): string | null {
+  const { command, sleep, session = ORG_SESSION } = settle;
   try {
     submitAndSettle({ run, label, command, sleep, session });
     return null;

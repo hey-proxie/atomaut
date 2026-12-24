@@ -48,6 +48,6 @@ test("HEY-31: a pull request of an author outside the org is left alone", async 
 });
 
 test("HEY-31: a pull request a ticket holds is not handled twice", async () => {
-  const { sweep, asked } = await loneWorld({ pull: { conflicting: true }, queue: nextStepQueued(KEY, LONE, NOW) });
+  const { sweep, asked } = await loneWorld({ pull: { conflicting: true }, queue: nextStepQueued(KEY, LONE, { now: NOW }) });
   assert.deepEqual([await sweep(), asked()], [[`${KEY}: a11ign/auth-capture-check #1 conflicts with main: merging main in`], 1]);
 });

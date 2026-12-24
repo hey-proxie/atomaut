@@ -96,10 +96,12 @@ const isKept = (known: CheckHead | undefined, read: PullFeedback): known is Chec
  * logs of the checks that failed; the record is returned, for the caller to write with the round it queues. `foreign` says which checks fail where the run's files are not (A11-179).
  * @param ctx the pool's context: the code host, the clock and the log
  * @param entry the run whose pull requests are answered
- * @param open the open pull requests, with what the board read of each
- * @param foreign the checks that fail where the run's files are not
+ * @param given the open pull requests and the checks that fail where the run's files are not
+ * @param given.open the open pull requests, with what the board read of each
+ * @param given.foreign the checks that fail where the run's files are not
  */
-export async function answerChecks(ctx: PoolContext, entry: Entry, open: readonly Readonly<{ url: string; read: PullFeedback }>[], foreign: ForeignReds = NO_FOREIGN_REDS): Promise<CheckAnswer> {
+export async function answerChecks(ctx: PoolContext, entry: Entry, given: Readonly<{ open: readonly Readonly<{ url: string; read: PullFeedback }>[]; foreign?: ForeignReds }>): Promise<CheckAnswer> {
+  const { open, foreign = NO_FOREIGN_REDS } = given;
   let answers: PassAnswers = { lines: [], heads: {}, withoutRound: {}, rounds: [] };
   for (const pull of open) answers = await addPullAnswer(answers, { ctx, entry, pull, foreign });
   return { feedback: answers.lines.length === 0 ? null : answers.lines.join("\n"), heads: answers.heads, withoutRound: answers.withoutRound, uncounted: answers.rounds.length > 0 && answers.rounds.every(({ uncounted }) => uncounted === true) };

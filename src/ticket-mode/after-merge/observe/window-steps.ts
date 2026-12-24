@@ -40,7 +40,7 @@ export function watchWindows(file: ChecksFile, facts: ObserveFacts, now: number)
     const step = watchStep(check, facts, now);
     if (step === null) return next;
     if ("close" in step) {
-      const closed = closeCheck(next, check.id, { ...step.close, by: "board" }, now);
+      const closed = closeCheck(next, check.id, { request: { ...step.close, by: "board" }, now });
       return closed.ok ? closed.file : next;
     }
     if ("handoff" in step) return { checks: { ...next.checks, [check.id]: { ...check, runner: "agent", handedOff: step.handoff } } };

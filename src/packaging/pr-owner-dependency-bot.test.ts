@@ -23,7 +23,7 @@ const dependabotPr = (over: Record<string, unknown> = {}) => ({
   number: 4470, headRefOid: "ab12cd34ef560000", isDraft: false, statusCheckRollup: RED, headRefName: "dependabot/npm_and_yarn/axe-core-4.14.0",
   author: { login: "app/dependabot", is_bot: true }, labels: [{ name: "dependencies" }, { name: "javascript" }], closingIssuesReferences: [], ...over,
 });
-const owned = (pr: Record<string, unknown>) => withPrOwners([pr], ROWS, () => null)[0];
+const owned = (pr: Record<string, unknown>) => withPrOwners([pr], ROWS, { stampOf: () => null })[0];
 
 test("a Dependabot pull request is named an owner by the ladder, and is not an owner-unresolved event", () => {
   const pr = owned(dependabotPr());

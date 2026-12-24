@@ -32,7 +32,7 @@ async function settleEntryRound(ctx: PoolContext, entry: Entry): Promise<boolean
   if (tickState.busy) return true;
   const settled = roundSettled(store.get(), key, states);
   if (settled === null) return false;
-  update(ctx, (queue) => settleRoundPulls(queue, key, states, now()));
+  update(ctx, (queue) => settleRoundPulls(queue, key, { states, now: now() }));
   const named = settled.left.map((url) => `${pullLabel(url)} ${states[url]}`).join(", ");
   log(`${key}: ${named}, so ${settled.dropped ? "its queued round was dropped and the ticket is back on the board for the next step" : "it is no longer open for the queued round, which goes on with the pull requests still open"}`);
   return false;

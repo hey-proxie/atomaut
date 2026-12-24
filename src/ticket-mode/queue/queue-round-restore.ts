@@ -44,5 +44,5 @@ export function restoreAfterRound(queue: Queue, key: string, now: number): Queue
   const rounds = entry.rounds ?? stashed.rounds;
   const conflicts = { ...(entry.conflictRounds === undefined ? {} : { conflictRounds: entry.conflictRounds }), ...(entry.conflictBase === undefined ? {} : { conflictBase: entry.conflictBase }) };
   const restored = replace(queue, key, () => ({ ...stashed, ...(rounds === undefined ? {} : { rounds }), ...conflicts, queuedAt: now }));
-  return logEvent(restored, key, now, { kind: "requeued", why: isRoundBelow(entry, stashed) ? "step-round" : "conflict-round" });
+  return logEvent(restored, key, { at: now, body: { kind: "requeued", why: isRoundBelow(entry, stashed) ? "step-round" : "conflict-round" } });
 }

@@ -84,7 +84,7 @@ function chosenConnection(wanted: string | undefined) {
  */
 async function timeThenClose(connections: ReturnType<typeof createConnections>, connection: Connection, runs: number): Promise<void> {
   try {
-    await printTiming((path) => proxy(connections, connection.name, { method: "GET", path, body: null }), connection, runs);
+    await printTiming((path) => proxy(connections, connection.name, { request: { method: "GET", path, body: null } }), connection, runs);
   } finally {
     connections.close();
   }

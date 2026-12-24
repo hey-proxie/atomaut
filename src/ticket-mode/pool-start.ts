@@ -121,7 +121,7 @@ async function chooseRuns({ ctx, load, cores, at, short }: Readonly<{ ctx: PoolC
   let unfit = short.unfit;
   const chosen = await startsAfterLoginCheck(ctx, () => {
     const gate = fitGate(ctx);
-    const next = nextStarts(withStarting(ctx.store.get(), short.deciders), load, cores, at, gate.fits);
+    const next = nextStarts(withStarting(ctx.store.get(), short.deciders), { load, cores, now: at, fits: gate.fits });
     unfit = new Map([...short.unfit, ...gate.waiting]);
     return next;
   });

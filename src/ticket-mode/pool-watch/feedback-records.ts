@@ -110,9 +110,9 @@ async function recordHeads(ctx: PoolContext, entry: Entry, readable: readonly { 
   const key = entry.ticket.key;
   followUpdatesFromMain(ctx, entry, readable);
   const reads = Object.fromEntries(unheld(ctx, readable).map(({ url, read }) => [url, read]));
-  const marked = await markedHeads(rememberedHeadsOf(ctx, readable), reads, entry.pullHeads, ctx.now(), (repository) => mergeFlowOf(ctx, repository));
+  const marked = await markedHeads(rememberedHeadsOf(ctx, readable), reads, { before: entry.pullHeads, now: ctx.now(), flowOf: (repository) => mergeFlowOf(ctx, repository) });
   const heads = stampedBlocks(withMergeableForBlocked(marked, entry), entry.pullHeads, ctx.now());
-  if (JSON.stringify(heads) !== JSON.stringify(entry.pullHeads ?? {})) update(ctx, (queue) => recordPullHeads(queue, key, heads, ctx.now()));
+  if (JSON.stringify(heads) !== JSON.stringify(entry.pullHeads ?? {})) update(ctx, (queue) => recordPullHeads(queue, key, { heads, now: ctx.now() }));
   const open = readable.filter(({ read }) => read.state === "open");
   const unrecorded = Object.fromEntries(Object.entries(headCommitsOf(open)).filter(([url]) => entry.outcomeHeads?.[url] === undefined));
   if (Object.keys(unrecorded).length > 0) update(ctx, (queue) => recordOutcomeHeads(queue, key, unrecorded));
@@ -158,7 +158,7 @@ function followUpdate(ctx: PoolContext, { entry, url, read }: { entry: Entry; ur
   const from = headUpdatedFromMain(ctx, entry, url);
   if (from === undefined || !movedFrom(from, read) || entry.outcomeHeads?.[url] !== from) return;
   const to = read.head!;
-  update(ctx, (queue) => moveOutcomeHeads(queue, entry.ticket.key, from, to));
+  update(ctx, (queue) => moveOutcomeHeads(queue, entry.ticket.key, { from, to }));
 }
 
 /** The head the board merged the base into a pull request from: the one the `updated` check record names (A11-215), or the one the board's merge of the base recorded (`merging` or `behind`, A11-286, kept in memory). Undefined when it did neither. Either record may be the earlier one, so the head the run's outcome still holds is the one the next push moves it from.

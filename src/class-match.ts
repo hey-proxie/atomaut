@@ -73,7 +73,7 @@ export async function matchFailureClass(incident: Incident, index: readonly Matc
 }
 
 async function ask({ state, instructions, criteria, fallback }: Step, deps: DecisionDeps): Promise<Settled> {
-  const decision = await decide(USE, state, { [QUESTION]: { type: "choice", instructions, criteria, fallback } }, deps);
+  const decision = await decide(USE, { state, questions: { [QUESTION]: { type: "choice", instructions, criteria, fallback } }, deps });
   const answer = decision.answers[QUESTION];
   return { value: String(answer.value), answer, via: decision.via };
 }
@@ -118,5 +118,5 @@ export function classOfKind(kind: string, index: readonly MatchableClass[]): Mat
  * @param deps the decision log's path, clock and diagnostic
  */
 export function recordLabelOutcome(incidentId: string, { labelKept }: { labelKept: boolean; }, deps: Pick<DecisionDeps, "logPath" | "now" | "diagnostic">): void {
-  recordOutcome(USE, incidentId, labelKept ? "kept" : "removed", deps);
+  recordOutcome(USE, incidentId, { outcome: labelKept ? "kept" : "removed", deps });
 }

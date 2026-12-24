@@ -201,7 +201,7 @@ async function openStateOf(ask: Ask): Promise<ReviewState> {
  */
 async function reviewedWords(ask: Ask, state: ReviewState): Promise<string | null> {
   const { ctx, url } = ask;
-  const carried = await carryEqualPatchApproval(ctx, url, state, () => rememberReviewers(ctx));
+  const carried = await carryEqualPatchApproval(ctx, url, { state, remember: () => rememberReviewers(ctx) });
   if (!carried && !reviewPostedAt(state.reviews, state.head)) return null;
   return `already reviewed at ${shortOf(state.head)}: ${reviewWordAt(state.reviews, state.head) ?? "approved at an equal patch"}, so nothing is started for ${url}`;
 }

@@ -172,9 +172,9 @@ test("#2483 clearThenPrompt CONTROL: the standing seats are still cleared first"
 
 test("#2483 clearBeforeOrder says whether a clear was sent, and passes a refusal through for a standing seat", () => {
   const recording = recorder();
-  assert.deepEqual(clearBeforeOrder(recording.run, "reviewer-2456", noSettle, NO_TRANSCRIPTS), { sent: false, refusal: null });
+  assert.deepEqual(clearBeforeOrder(recording.run, "reviewer-2456", { sleep: noSettle, contextRoot: NO_TRANSCRIPTS }), { sent: false, refusal: null });
   assert.deepEqual(recording.calls, [], "an instance is not even asked, below #2688's threshold");
-  const got = clearBeforeOrder(refusing, "orchestrator", noSettle, NO_TRANSCRIPTS);
+  const got = clearBeforeOrder(refusing, "orchestrator", { sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
   assert.equal(got.sent, true);
   assert.match(String(got.refusal), /orchestrator: \/clear refused/);
 });
@@ -276,7 +276,7 @@ test("#2688 compactContext: submits /compact, waits, and reports a refusal the s
 
 function assertCompactNotCleared(dir: string): void {
   const recording = recorder();
-  assert.deepEqual(clearBeforeOrder(recording.run, "worker-11", noSettle, dir), { sent: false, refusal: null });
+  assert.deepEqual(clearBeforeOrder(recording.run, "worker-11", { sleep: noSettle, contextRoot: dir }), { sent: false, refusal: null });
   assert.deepEqual(recording.typed(), ["worker-11: /compact"]);
   assert.deepEqual(recording.cleared(), [], "never a /clear -- #2483 stands");
 }
@@ -301,13 +301,13 @@ function assertNothingSentAtThreshold(): void {
 
 function assertNothingSentAt(dir: string): void {
   const recording = recorder();
-  assert.deepEqual(clearBeforeOrder(recording.run, "worker-11", noSettle, dir), { sent: false, refusal: null });
+  assert.deepEqual(clearBeforeOrder(recording.run, "worker-11", { sleep: noSettle, contextRoot: dir }), { sent: false, refusal: null });
   assert.deepEqual(recording.calls, [], "AT the threshold is not OVER it");
 }
 
 function assertNothingSentWithoutTranscript(): void {
   const recording = recorder();
-  assert.deepEqual(clearBeforeOrder(recording.run, "worker-11", noSettle, NO_TRANSCRIPTS), { sent: false, refusal: null });
+  assert.deepEqual(clearBeforeOrder(recording.run, "worker-11", { sleep: noSettle, contextRoot: NO_TRANSCRIPTS }), { sent: false, refusal: null });
   assert.deepEqual(recording.calls, [], "cannot tell is never assumed large enough to compact");
 }
 
@@ -317,7 +317,7 @@ test("#2688 clearBeforeOrder CONTROL: AT the threshold (not over it), and no tra
 });
 
 function assertCompactRefusalPassesThrough(dir: string): void {
-  const got = clearBeforeOrder(refusing, "worker-11", noSettle, dir);
+  const got = clearBeforeOrder(refusing, "worker-11", { sleep: noSettle, contextRoot: dir });
   assert.equal(got.sent, false);
   assert.match(String(got.refusal), /worker-11: \/compact refused/);
 }

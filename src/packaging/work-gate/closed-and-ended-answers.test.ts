@@ -158,12 +158,12 @@ test("#2609: `closedAnswerRows` runs the ended-session filter on what `readClose
  */
 const ownerAfterEndings = ({ pr, live, ended, rows = [] }: { pr: object, live: string[] | null, ended: Record<string, number> | Error, rows?: unknown[] }) => {
   const said: string[] = [];
-  const [settled] = withPrOwners([pr], rows, () => null, { agents: () => live,
+  const [settled] = withPrOwners([pr], rows, { stampOf: () => null, io: { agents: () => live,
     ended: () => {
       if (ended instanceof Error) throw ended;
       return new Map(Object.entries(ended));
     },
-    say: (line: string) => said.push(line) });
+    say: (line: string) => said.push(line) } });
   return { owner: ownerOfPr(settled), said, settled };
 };
 
@@ -202,19 +202,18 @@ test("#3093: the `engineers` pool is never ended, and a PR with no label pays ne
 });
 
 test("#3093: a caller that names no source is not answered by this host -- withPrOwners without `io` classifies nothing", () => {
-  const [pr] = withPrOwners([PR_55], [], () => null);
+  const [pr] = withPrOwners([PR_55], [], { stampOf: () => null });
   assert.equal(pr.labelEnded, undefined);
   assert.equal(ownerOfPr(pr).source, "label");
 });
 
 test("#3093: `main` hands withPrOwners the LIVE herdr and ledger readers", () => {
   const source = workGateSource();
-  assert.match(source, /withPrOwners\([^\n]*stampLookup\(\), \{ agents: liveWorkspaceLabels, ended: endedSessionLabels \}\)/);
+  assert.match(source, /withPrOwners\([^\n]*stampOf: stampLookup\(\), io: \{ agents: liveWorkspaceLabels, ended: endedSessionLabels \} \}\)/);
 });
 
 test("#3093: the order for an ended-label PR goes to ceo, and says the label names an ENDED session and asks to re-lane or close", () => {
-  const [pr] = withPrOwners([{ ...draft(55, RED), isDraft: false, labels: [{ name: "session:worker-3064" }] }], [], () => null,
-    { agents: () => ["ceo"], ended: () => new Map([["worker-3064", ENDED_AT]]) });
+  const [pr] = withPrOwners([{ ...draft(55, RED), isDraft: false, labels: [{ name: "session:worker-3064" }] }], [], { stampOf: () => null, io: { agents: () => ["ceo"], ended: () => new Map([["worker-3064", ENDED_AT]]) } });
   const [order] = decide({ prs: [pr], readyRows: [], ownerlessAsk: false });
   assert.equal(order.session, "ceo");
   for (const pattern of [/its `session:` label names `worker-3064`, which has ENDED/, /Re-lane it .*or close it/]) {

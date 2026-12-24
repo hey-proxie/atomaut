@@ -3,9 +3,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { createFakeCodeHost, type FakePull } from "../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
+import type { Pool } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, takeReviewerApp, writeReviewerMemory } from "./reviewer-port.ts";
@@ -69,46 +70,108 @@ const BLOCK = { state: "CHANGES_REQUESTED", body: "The bundle is over the plan's
  * @param given.login the account the reviewer posts as
  */
 export async function standoffRun({ plan, held = true, rounds = 0, descriptions = {}, tickets = {}, tracker, first = BLOCK, pullBody = BODY, login = REVIEWER_LOGIN }: Options = {}) {
+  const { fixture, host, reviewer, url } = await seedRun({ plan, held, rounds, descriptions, tickets, tracker, pullBody, login });
+  const { pull, ref } = await firstReview({ fixture, host, reviewer, url, first, login });
+  const pool = fixture.restart({ codeHost: host, reviewer });
+  clock.ms = 30 * MINUTE;
+  const handles = rereviewHandles({ fixture, pool, host, url, ref, reviewer, tracker });
+  handles.endRound();
+  return { fixture, host, reviewer, pool, pull, url, ref, ...handles };
+}
+
+type Fixture = ReturnType<typeof poolFixture>;
+type Host = ReturnType<typeof createFakeCodeHost>;
+type Reviewer = ReturnType<typeof createFakeReviewer>;
+type Tracker = ReturnType<typeof createFakeTracker>;
+type Seed = Readonly<{ plan?: string; held: boolean; rounds: number; descriptions: Readonly<Record<string, string>>; tickets: Record<string, unknown>; tracker?: Tracker; pullBody: string; login: string }>;
+
+async function seedRun({ plan, held, rounds, descriptions, tickets, tracker, pullBody, login }: Seed) {
   await reviewerPostsAs(login);
   clock.ms = 10 * MINUTE;
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false, ...tickets }, now: () => clock.ms, descriptions, ...(tracker === undefined ? {} : { source: tracker }) });
-  if (plan !== undefined) {
-    const paths = join(ticketDir(fixture.settings, "NBF-1"), "paths");
-    mkdirSync(paths, { recursive: true });
-    writeFileSync(join(paths, "NBF-1-0001-plan-first.md"), plan);
-  }
+  if (plan !== undefined) writePlanFile(join(ticketDir(fixture.settings, "NBF-1"), "paths"), plan);
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull(REPO, 1, { head: HEAD, body: pullBody, settled: true, trust: "inside" });
   const reviewer = createFakeReviewer();
   await reviewer.load();
+  finishRun(fixture, url, { held, rounds });
+  return { fixture, host, reviewer, url };
+}
+
+function writePlanFile(paths: string, plan: string): void {
+  mkdirSync(paths, { recursive: true });
+  writeFileSync(join(paths, "NBF-1-0001-plan-first.md"), plan);
+}
+
+function finishRun(fixture: Fixture, url: string, given: Readonly<{ held: boolean; rounds: number }>): void {
   const queue = fixture.store.get();
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
-  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * MINUTE, rounds, ...(held ? { outcome } : {}) }] });
-  let pool = fixture.restart({ codeHost: host, reviewer });
+  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * MINUTE, rounds: given.rounds, ...(given.held ? { outcome } : {}) }] });
+}
+
+async function firstReview(given: { fixture: Fixture; host: Host; reviewer: Reviewer; url: string; first: Readonly<{ state: string; body: string }>; login: string }): Promise<{ pull: FakePull; ref: { pr: string; head: string } }> {
+  const { fixture, host, reviewer, url, first, login } = given;
+  const pool = fixture.restart({ codeHost: host, reviewer });
   const pull = host.pullAt(url)!;
   const ref = { pr: url, head: HEAD };
   await pool.reviewNewHeads();
   reviewer.wrote(ref, null);
+  postFirstReview({ host, url, login, first });
+  await pool.reviewNewHeads();
+  rememberResumed(fixture.settings.stateDir, `${url}@${HEAD}`);
+  return { pull, ref };
+}
+
+function postFirstReview({ host, url, login, first }: { host: Host; url: string; login: string; first: Readonly<{ state: string; body: string }> }): void {
+  const pull = host.pullAt(url)!;
   clock.ms = 20 * MINUTE;
   pull.reviews = [{ author: login, state: first.state, commit: HEAD, at: clock.ms, body: first.body }];
   pull.view = { reviews: [{ author: { login }, state: first.state, body: first.body }] };
-  await pool.reviewNewHeads();
-  const memoryPath = reviewerMemoryPath(fixture.settings.stateDir);
+}
+
+function rememberResumed(stateDir: string, key: string): void {
+  const memoryPath = reviewerMemoryPath(stateDir);
   const { memory } = readReviewerMemory(memoryPath);
-  memory.resumed.add(`${url}@${HEAD}`);
+  memory.resumed.add(key);
   writeReviewerMemory(memoryPath, memory);
-  pool = fixture.restart({ codeHost: host, reviewer });
-  clock.ms = 30 * MINUTE;
-  const entry = () => fixture.store.get().entries[0];
-  const reply = (text: string, minute = 25) => { pull.replies = [...pull.replies, { author: "worker-bot", at: minute * MINUTE, url: `${url}#c${minute}`, text }]; };
-  const endRound = () => fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), phase: "finished", finishedAt: clock.ms }] });
-  endRound();
-  const startRereview = async (text: string) => {
+}
+
+function rereviewHandles(given: { fixture: Fixture; pool: Pool; host: Host; url: string; ref: { pr: string; head: string }; reviewer: Reviewer; tracker: Tracker | undefined }) {
+  const { fixture, pool, host, url, ref, reviewer, tracker } = given;
+  const reply = replyOn(host, url);
+  return {
+    entry: () => entryOf(fixture),
+    reply,
+    endRound: endRoundOf(fixture),
+    startRereview: startRereviewWith(pool, reply),
+    refuseRereview: refuseRereviewWith(pool, reviewer, ref),
+    decide: decideWith(fixture, pool, tracker),
+  };
+}
+
+const entryOf = (fixture: Fixture) => fixture.store.get().entries[0];
+
+function replyOn(host: Host, url: string) {
+  const pull = host.pullAt(url)!;
+  return (text: string, minute = 25): void => {
+    pull.replies = [...pull.replies, { author: "worker-bot", at: minute * MINUTE, url: `${url}#c${minute}`, text }];
+  };
+}
+
+function endRoundOf(fixture: Fixture) {
+  return (): void => fixture.store.set({ ...fixture.store.get(), entries: [{ ...entryOf(fixture), phase: "finished", finishedAt: clock.ms }] });
+}
+
+function startRereviewWith(pool: Pool, reply: ReturnType<typeof replyOn>) {
+  return async (text: string): Promise<void> => {
     reply(text);
     await pool.reviewNewHeads();
     clock.ms += MINUTE;
   };
-  const refuseRereview = async (text: string | null = refusedFile("not convinced"), name = "refused-verdict.md") => {
+}
+
+function refuseRereviewWith(pool: Pool, reviewer: Reviewer, ref: { pr: string; head: string }) {
+  return async (text: string | null = refusedFile("not convinced"), name = "refused-verdict.md"): Promise<void> => {
     let file: string | null = null;
     if (text !== null) {
       file = join(tmpDir("standoff-verdict-"), name);
@@ -117,13 +180,15 @@ export async function standoffRun({ plan, held = true, rounds = 0, descriptions 
     reviewer.wrote(ref, file);
     await pool.reviewNewHeads();
   };
-  const decide = async (description: string) => {
+}
+
+function decideWith(fixture: Fixture, pool: Pool, tracker: Tracker | undefined) {
+  return async (description: string): Promise<void> => {
     await tracker?.updateTicketText?.("NBF-1", { description });
     fixture.store.set(recordAnswer(fixture.store.get(), "NBF-1", ticketReadOf({ description }, clock.ms)));
     await pool.reviewNewHeads();
     clock.ms += MINUTE;
   };
-  return { fixture, host, reviewer, pool, pull, url, ref, reply, entry, endRound, startRereview, refuseRereview, decide };
 }
 
 /** Makes `login` the account the reviewer posts as: a declared App, or the default when `login` is it. The gate must be loaded first, since loading takes the host's own declaration. */

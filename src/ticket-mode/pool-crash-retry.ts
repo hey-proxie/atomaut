@@ -19,7 +19,7 @@ import { errorLine } from "./error-line.ts";
  */
 export function endCrashed(ctx: PoolContext, keys: readonly string[], err: unknown): void {
   const at = ctx.now();
-  update(ctx, (queue) => keys.reduce((next, key) => finishCrashed(next, key, err, at), queue));
+  update(ctx, (queue) => keys.reduce((next, key) => finishCrashed(next, key, { err, now: at }), queue));
   for (const key of keys) {
     const { crashRetry } = find(ctx.store.get(), key) ?? {};
     log(errorLine(`${key} crashed: ${messageOf(err).split("\n")[0]} (${againWords(crashRetry, at)})`, { code: "run-crashed", ticket: key }));
@@ -50,10 +50,12 @@ function againWords(crashRetry: CrashRetry | undefined, at: number): string {
  *
  * @param queue the queue the run is in
  * @param key the ticket of the run
- * @param err the error the run crashed on
- * @param now the time it crashed
+ * @param given the error the run crashed on and the time it crashed
+ * @param given.err the error the run crashed on
+ * @param given.now the time it crashed
  */
-export function finishCrashed(queue: Queue, key: string, err: unknown, now: number): Queue {
+export function finishCrashed(queue: Queue, key: string, given: { err: unknown; now: number }): Queue {
+  const { err, now } = given;
   const entry = find(queue, key);
   const next = entry?.phase === "starting" ? retryAfterCrash(entry, err, now) : undefined;
   const ended = finish(queue, key, { outcome: crashed(err), now });
@@ -117,7 +119,7 @@ export function retryCrashed(ctx: PoolContext): void {
 function requeueCrashed(queue: Queue, entry: Entry, now: number): Queue {
   const { ticket: { key }, crashRetry } = entry;
   const fallback = crashRetry?.fallback === true;
-  const queued = retry(queue, key, now, fallback ? "fallback" : "crash-retry");
+  const queued = retry(queue, key, { now, why: fallback ? "fallback" : "crash-retry" });
   return replace(queued, key, (requeued) => ({ ...(fallback ? withFallback(requeued, FAILED_RETRY) : requeued), crashRetry: { count: crashRetry?.count ?? 0 } }));
 }
 

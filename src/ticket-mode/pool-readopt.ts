@@ -118,7 +118,7 @@ function adoptRun(ctx: PoolContext, members: readonly Entry[], agent: ListedAgen
   const { now, store } = ctx;
   const seat = seatOrLog(agent, `the run of ${members.map(({ ticket }) => ticket.key).join(", ")}`);
   if (seat === null) return;
-  updateEach(ctx, members, (queue, key) => adoptStarting(queue, key, seat.workspace, seat.pane, now()));
+  updateEach(ctx, members, (queue, key) => adoptStarting(queue, key, { workspace: seat.workspace, pane: seat.pane, now: now() }));
   for (const { ticket } of members) {
     const adopted = store.get().entries.find((e) => e.ticket.key === ticket.key);
     if (adopted?.phase === "running") takeBack(ctx, adopted);
@@ -223,7 +223,7 @@ function reconcileWriter(ctx: PoolContext, run: WriterRun, { withPane, listed }:
 
 function seatStartingWriter(ctx: PoolContext, runId: string, agent: ListedAgent): void {
   const seat = seatOrLog(agent, "the new-ticket run");
-  if (seat !== null) update(ctx, (queue) => markWriterRunning(queue, runId, seat.workspace, seat.pane));
+  if (seat !== null) update(ctx, (queue) => markWriterRunning(queue, runId, { workspace: seat.workspace, pane: seat.pane }));
 }
 
 /**
@@ -241,7 +241,7 @@ function unadoptable(phase: Phase, name: string, listed: ReadonlyMap<string, Lis
 /** The new-ticket run `run` of the pool `ctx` failed in the restart, with the tickets it filed, and is queued again once when it filed none (A11-494). */
 function failWriter(ctx: PoolContext, run: WriterRun): void {
   const filed = filedOf(ctx, run);
-  update(ctx, (queue) => writerEnded(queue, run.id, { tickets: filed.tickets, failure: joined(RESTARTED, filed.problem) }, ctx.now()));
+  update(ctx, (queue) => writerEnded(queue, run.id, { ended: { tickets: filed.tickets, failure: joined(RESTARTED, filed.problem) }, now: ctx.now() }));
   retryWriterOnce(ctx, run.id, filed.problem);
 }
 
@@ -274,7 +274,7 @@ function readoptCrashedRun(ctx: PoolContext, entry: Entry, { working, taken }: {
   if (taken.has(name) || seat === null) return;
   taken.add(name);
   const members = store.get().entries.filter((e) => crashedWithoutPane(e) && runPlace(ctx, e).name === name);
-  updateEach(ctx, members, (queue, key) => adoptCrashed(queue, key, seat.workspace, seat.pane, now()));
+  updateEach(ctx, members, (queue, key) => adoptCrashed(queue, key, { workspace: seat.workspace, pane: seat.pane, now: now() }));
   log(`${members.map(({ ticket }) => ticket.key).join(", ")}: marked crashed, but its worker is working in ${name}, so the run is running again`);
   for (const member of members.filter(({ movedFrom }) => movedFrom === undefined)) takeBack(ctx, store.get().entries.find((e) => e.ticket.key === member.ticket.key) ?? member);
 }

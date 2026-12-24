@@ -18,11 +18,13 @@ export const LESSON_DELETE_PATH = "/api/lessons/delete";
 /**
  * The Lessons routes, or undefined when the request names none of them. Each change answers the list after it, and the next brief reads the file again, so it carries the edit, or no lesson.
  * @param board the state folder, and whether `tickets.lessons` is on
- * @param method the request's HTTP method
- * @param path the request's path
- * @param body the request's JSON body
+ * @param request the request's method, path and JSON body
+ * @param request.method the request's HTTP method
+ * @param request.path the request's path
+ * @param request.body the request's JSON body
  */
-export function lessonsRoute(board: LessonsBoard, method: string, path: string, body: Json): [number, unknown] | undefined {
+export function lessonsRoute(board: LessonsBoard, request: { method: string; path: string; body: Json }): [number, unknown] | undefined {
+  const { method, path, body } = request;
   if (method === "GET" && path === LESSONS_PATH) return [200, lessonsView(board)];
   if (!isLessonChangeRoute(method, path)) return undefined;
   const refusal = refusalOfLessonChange(board, path, body);
@@ -47,7 +49,7 @@ function refusalOfLessonChange(board: LessonsBoard, path: string, body: Json): L
 function applyLessonChange(board: LessonsBoard, path: string, body: Json): void {
   const repo = named(body, "repo");
   const id = named(body, "id");
-  if (path === LESSON_EDIT_PATH) editLesson(board.stateDir, repo, id, lessonTextOf({ text: body.text }));
+  if (path === LESSON_EDIT_PATH) editLesson(board.stateDir, repo, { id, text: lessonTextOf({ text: body.text }) });
   else deleteLesson(board.stateDir, repo, id);
 }
 

@@ -21,11 +21,13 @@ export type CheckAnswer = Readonly<{ check: CheckRecord; followUpText: string | 
 /**
  * The After-merge routes, or undefined when the request names none of them.
  * @param board what the routes need of the board: its state directory and its clock
- * @param method the request's HTTP method
- * @param path the request's path
- * @param body the request's parsed JSON body
+ * @param request what the request asks: its method, its path and its body
+ * @param request.method the request's HTTP method
+ * @param request.path the request's path
+ * @param request.body the request's parsed JSON body
  */
-export function afterMergeRoute(board: CheckRouteBoard, method: string, path: string, body: Json): [number, unknown] | undefined {
+export function afterMergeRoute(board: CheckRouteBoard, request: { method: string; path: string; body: Json }): [number, unknown] | undefined {
+  const { method, path, body } = request;
   if (method === "GET" && path === AUDIT_PATH) return [200, auditChecks(loadChecks(afterMergeChecksPath(board.stateDir)), board.now())];
   const named = ROUTE.exec(path);
   if (method !== "POST" || named === null) return undefined;
@@ -34,7 +36,7 @@ export function afterMergeRoute(board: CheckRouteBoard, method: string, path: st
   const file = afterMergeChecksPath(board.stateDir);
   if (followUp !== undefined) return followUpAnswer(file, id, body);
   const close = closeOf(body);
-  return answerOf(file, (checks) => closeCheck(checks, id, close, board.now()));
+  return answerOf(file, (checks) => closeCheck(checks, id, { request: close, now: board.now() }));
 }
 
 function followUpAnswer(path: string, id: string, body: Json): [number, unknown] {

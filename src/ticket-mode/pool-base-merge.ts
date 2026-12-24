@@ -176,7 +176,7 @@ function decidedRounds(ctx: PoolContext, open: readonly OpenPull[], before: Read
 function startRound(ctx: PoolContext, key: string, ready: readonly OpenPull[]): boolean {
   if (ready.length === 0) return false;
   const queue = ctx.store.get();
-  const round = ctx.tickState.busy ? queue : keptPullRound(queue, key, ready.map(({ url }) => ({ repo: parsePull(url)?.repo ?? "", url })), roundFeedback(ctx, ready), ctx.now(), Object.fromEntries(ready.map(({ url }) => [url, { base: ctx.baseMerges.get(url)?.baseSha ?? null, files: ctx.baseMerges.get(url)?.files }])));
+  const round = ctx.tickState.busy ? queue : keptPullRound(queue, key, { pulls: ready.map(({ url }) => ({ repo: parsePull(url)?.repo ?? "", url })), feedback: roundFeedback(ctx, ready), now: ctx.now(), on: Object.fromEntries(ready.map(({ url }) => [url, { base: ctx.baseMerges.get(url)?.baseSha ?? null, files: ctx.baseMerges.get(url)?.files }])) });
   if (round === queue) {
     for (const { url } of ready) ctx.baseMerges.delete(url);
     return false;
@@ -191,21 +191,23 @@ function startRound(ctx: PoolContext, key: string, ready: readonly OpenPull[]): 
  * not one of the board's own, unless its base has not moved since the last conflict round on a pull request, and logs a `round` of cause `conflict`. The queue as it was when the run cannot take one: it is gone, it holds a workspace, it is a round already, or its base did not move and the board's rounds are used up.
  * @param queue the queue to change
  * @param key the ticket's key
- * @param pulls the conflicting pull requests the round answers
- * @param feedback the lines the round is asked with
- * @param now the time the round is queued
- * @param on the base and the files of each conflicting pull request, as the listing found them
+ * @param given the conflicting pull requests the round answers, the lines it is asked with, the time it is queued, and the base and files of each
+ * @param given.pulls the conflicting pull requests the round answers
+ * @param given.feedback the lines the round is asked with
+ * @param given.now the time the round is queued
+ * @param given.on the base and the files of each conflicting pull request, as the listing found them
  */
-export function keptPullRound(queue: Queue, key: string, pulls: readonly PullRequest[], feedback: string, now: number, on: ConflictOn): Queue {
+export function keptPullRound(queue: Queue, key: string, given: Readonly<{ pulls: readonly PullRequest[]; feedback: string; now: number; on: ConflictOn }>): Queue {
+  const { pulls, feedback, now, on } = given;
   const entry = find(queue, key);
   if (entry === undefined || !takesRound(entry) || !conflictRoundLeft(entry, on)) return queue;
   const { stepBase } = entry;
   const below = stepBase !== undefined && entry.phase === "queued" && stepBase.started !== true && pulls.some(({ url }) => url === stepBase.url);
   const review = [...(entry.phase === "finished" ? openPulls(entry) : []), ...pulls].filter(({ url }, at, all) => all.findIndex((pull) => pull.url === url) === at);
-  const made: Entry = { ...reviewRound(entry, review, now), feedback: conflictRoundFeedback(queue, entry, on, feedback), ...conflictFields(entry, on), ...(entry.phase === "queued" ? { afterRound: entry } : {}) };
+  const made: Entry = { ...reviewRound(entry, review, now), feedback: conflictRoundFeedback(queue, entry, { on, feedback }), ...conflictFields(entry, on), ...(entry.phase === "queued" ? { afterRound: entry } : {}) };
   const round = below ? onStepBelow(made, stepBase) : made;
   const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), round] };
-  return logEvent(queued, key, now, { kind: "round", cause: "conflict", reason: shortReason(round.feedback ?? feedback) });
+  return logEvent(queued, key, { at: now, body: { kind: "round", cause: "conflict", reason: shortReason(round.feedback ?? feedback) } });
 }
 
 /**
@@ -345,7 +347,7 @@ function remember({ ctx, entry, url, base, next }: Readonly<{ ctx: PoolContext; 
   if (nothingNew) return;
   const logged = step as BaseMergeStep;
   log(`${entry.ticket.key}: ${baseMergeWords(url, base, logged)}`);
-  update(ctx, (queue) => logEvent(queue, entry.ticket.key, ctx.now(), { kind: "base-merge", url, base, step: logged }));
+  update(ctx, (queue) => logEvent(queue, entry.ticket.key, { at: ctx.now(), body: { kind: "base-merge", url, base, step: logged } }));
 }
 
 /**

@@ -62,7 +62,7 @@ export const keptAskSince = (look: Look | undefined): number | undefined => (loo
 type Allowance = Readonly<{ admits: (entry: Entry) => boolean; stopsAt: (entry: Entry) => boolean; record: (queue: Queue, key: string, event: Readonly<{ now: number; answered: string }>) => Queue }>;
 
 /** A re-review that is one of the run's rounds: any but the one a person's answer summons. */
-const ONE_ROUND: Allowance = { admits: (entry) => mayRereview(entry), stopsAt: (entry) => !roundsLeft(entry), record: (queue, key, { now, answered }) => countRereview(queue, key, now, answered) };
+const ONE_ROUND: Allowance = { admits: (entry) => mayRereview(entry), stopsAt: (entry) => !roundsLeft(entry), record: (queue, key, { now, answered }) => countRereview(queue, key, { now, answered }) };
 
 /** The re-review of a `needs a decision` a person has answered, which is none of the run's rounds. */
 const NO_ROUND: Allowance = { admits: (entry) => mayRereviewDecision(entry), stopsAt: () => false, record: (queue, key, event) => logRereview(queue, key, event) };
@@ -331,7 +331,7 @@ async function owedRereview(on: ReviewedHead): Promise<StartAnswer | null> {
 function unreviewedAtCap(ctx: PoolContext, held: Entry, answered: string): void {
   if (held.handedBack !== undefined) return;
   log(`${held.ticket.key}: ${answered}; it has no round left`);
-  update(ctx, (queue) => rereviewAtCap(queue, held.ticket.key, answered, ctx.now()));
+  update(ctx, (queue) => rereviewAtCap(queue, held.ticket.key, { answered, now: ctx.now() }));
 }
 
 /**

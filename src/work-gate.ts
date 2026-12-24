@@ -217,7 +217,7 @@ function decideTick(lanes: GateLanes) {
 }
 
 function withPrReads({ openPrs, allOpen, required, armingSplit }: Pick<DecideLanes, "openPrs" | "allOpen" | "required" | "armingSplit">) {
-  return endGateSpan("withStaleRefusals", withStaleRefusals(endGateSpan("withVerifyStamps", withVerifyStamps(endGateSpan("withEjections", withEjections(endGateSpan("withWaitingEdges", withWaitingEdges(endGateSpan("withPrOwners", withPrOwners(endGateSpan("withEvidenceLabelAges", withEvidenceLabelAges(endGateSpan("withPatchIds", withPatchIds(withCheckMarkers(openPrs, defaultRun, required), defaultRun, required)))), allOpen, stampLookup(), { agents: liveWorkspaceLabels, ended: endedSessionLabels })), allOpen, { dir: REVIEWER_STATE_DIR })), armingSplit?.ejections)), { checkout: verifyCheckoutOf("") })), required));
+  return endGateSpan("withStaleRefusals", withStaleRefusals(endGateSpan("withVerifyStamps", withVerifyStamps(endGateSpan("withEjections", withEjections(endGateSpan("withWaitingEdges", withWaitingEdges(endGateSpan("withPrOwners", withPrOwners(endGateSpan("withEvidenceLabelAges", withEvidenceLabelAges(endGateSpan("withPatchIds", withPatchIds(withCheckMarkers(openPrs, defaultRun, required), defaultRun, required)))), allOpen, { stampOf: stampLookup(), io: { agents: liveWorkspaceLabels, ended: endedSessionLabels } })), allOpen, { dir: REVIEWER_STATE_DIR })), armingSplit?.ejections)), { checkout: verifyCheckoutOf("") })), required));
 }
 
 function decideRowArgs(lanes: DecideLanes) {
@@ -229,7 +229,7 @@ function decideRowArgs(lanes: DecideLanes) {
 }
 
 function decideClaimArgs(lanes: DecideLanes) {
-  return { ...endGateSpan("claimStalls", withClosedClaims(claimStallsWithFacts(lanes.openRowsRead, lanes.claimedComments, lanes.prs, lanes.otherScopes, { openRowsPaced: !lanes.primaryRead }, lanes.waitReads?.facts ?? null), lanes.closedClaims)),
+  return { ...endGateSpan("claimStalls", withClosedClaims(claimStallsWithFacts(lanes.openRowsRead, lanes.claimedComments, { prs: lanes.prs, otherScopes: lanes.otherScopes, seams: { openRowsPaced: !lanes.primaryRead }, waitFacts: lanes.waitReads?.facts ?? null }), lanes.closedClaims)),
     unarmed: lanes.armingSplit === null ? null : lanes.armingSplit.unarmed, rowBranches: lanes.rowBranches, branchPrs: lanes.branchPrs,
     claimRefusals: endGateSpan("claimRefusals", offeredRefusalStreaks(lanes.rows, lanes.prFiles, { rowBranches: lanes.rowBranches, branchPrs: lanes.branchPrs, openRows: lanes.allOpen, chairmanRows: lanes.offerHierarchy.chairmanRows })),
     offerHierarchy: lanes.offerHierarchy };
@@ -238,7 +238,7 @@ function decideClaimArgs(lanes: DecideLanes) {
 function decideHostArgs(lanes: DecideLanes) {
   return { hostDrift: endGateSpan("hostDrift", readHostDrift()), closings: lanes.closings, trunkRed: endGateSpan("trunkRed", readTrunkRed()),
     offBoard: endGateSpan("settleOffBoard", settleOffBoardRows(lanes.offBoard, { openRows: lanes.allOpen, portFor: boardingPortOf })),
-    callCountSignals: endGateSpan("callCountSignals", rowCallCountSignals(lanes.allOpen, liveClaudeTurns(), lanes.claimedComments, { waitClearedAt: readWaitClearedAt })),
+    callCountSignals: endGateSpan("callCountSignals", rowCallCountSignals(lanes.allOpen, liveClaudeTurns(), { claimedComments: lanes.claimedComments, waitClearedAt: readWaitClearedAt })),
     bareAnswerLabels: endGateSpan("bareAnswerLabels", bareAnswerLabelOrders(withAnswerLabel([...lanes.allOpen, ...lanes.openPrs]), defaultRun, Date.now())),
     answerGiven: endGateSpan("answerGiven", answerGivenOrders({ openRows: lanes.allOpen })), labJobs: endGateSpan("labJobs", labJobRecordsOrSay()),
     ...endGateSpan("engineerShare", engineerShareReads(lanes.allOpen)) };
@@ -411,9 +411,13 @@ function emitOrders(tick: ReturnType<typeof readGateTick>, lanes: ReturnType<typ
 
   endGateSpan("reportWithheld", reportWithheld({ drain: tick.drain, blocked: [...shelvedHere, ...partitionFleetBatch(tick.allOpen).waiting, ...tick.others.flatMap((other) => other.blocked)] }));
 
+  exitAfterEmitting(lanes, emitted.length, performed);
+}
+
+function exitAfterEmitting(lanes: ReturnType<typeof tickLanes>, emittedCount: number, performed: number): never {
   const { unread, refused, paced } = lanes;
-  if (unread.length > 0) exitPartial({ refused, paced }, emitted.length);
-  process.exit(emitted.length > 0 || performed > 0 ? EXIT.WORK : EXIT.QUIET);
+  if (unread.length > 0) exitPartial({ refused, paced }, emittedCount);
+  process.exit(emittedCount > 0 || performed > 0 ? EXIT.WORK : EXIT.QUIET);
 }
 
 /**

@@ -90,7 +90,7 @@ const endOf = (status: ProcessStatus): TicketProcessStep | null => (status === "
 function logStep(ctx: PoolContext, record: ProcessRecord, step: TicketProcessStep): void {
   const { key, dir, spec, state } = record;
   const detail = step === "started" ? listed(portsText(spec.ports), `limit ${spec.limit}`) : endDetail(record, step);
-  update(ctx, (queue) => logEvent(queue, key, ctx.now(), { kind: "ticket-process", name: spec.name, step, detail }));
+  update(ctx, (queue) => logEvent(queue, key, { at: ctx.now(), body: { kind: "ticket-process", name: spec.name, step, detail } }));
   writeNote(dir, { begun: state.begun, step });
   log(`${key}: its process ${spec.name}: ${step}${detail === "" ? "" : ` (${detail})`}`);
 }

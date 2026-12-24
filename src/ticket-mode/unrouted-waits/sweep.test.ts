@@ -104,10 +104,10 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
   const filed = async (): Promise<void> => {
     store.set({ ...store.get(), entries: [unposted("A11-10")] });
     await fire();
-    store.set(writerEnded(store.get(), store.get().writers![0]!.id, { tickets: [{ key: "A11-700", url: "https://linear.app/x/A11-700", inPick: true }] }, clock.at));
+    store.set(writerEnded(store.get(), store.get().writers![0]!.id, { ended: { tickets: [{ key: "A11-700", url: "https://linear.app/x/A11-700", inPick: true }] }, now: clock.at }));
     await tick();
   };
-  const finish = (n: number, key: string) => store.set(writerEnded(store.get(), store.get().writers![n]!.id, { tickets: [{ key, url: `https://linear.app/x/${key}`, inPick: true }] }, clock.at));
+  const finish = (n: number, key: string) => store.set(writerEnded(store.get(), store.get().writers![n]!.id, { ended: { tickets: [{ key, url: `https://linear.app/x/${key}`, inPick: true }] }, now: clock.at }));
   const fire = async (): Promise<void> => {
     await tick();
     clock.at += FIRES_AFTER_MS;

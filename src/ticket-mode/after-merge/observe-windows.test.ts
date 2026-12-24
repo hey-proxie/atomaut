@@ -105,18 +105,18 @@ test("A11-302: run-log, present: the first matching event passes it, and a windo
   assert.match(handed.handedOff ?? "", /^the window of 2 d closed and the board did not see a needs-you event in the run log$/);
 });
 
-const removed = (url: string, head: string, removals: number, jobs: string[]) => ({ ticket: { key: "A11-320" }, queueHeads: { [url]: { head, step: "round", removals, jobs } } });
+const removed = (url: string, head: string, { removals, jobs }: { removals: number; jobs: string[] }) => ({ ticket: { key: "A11-320" }, queueHeads: { [url]: { head, step: "round", removals, jobs } } });
 const POOL = "https://github.com/a11ign/agent-org/pull/1960";
 
 test("A11-302: merge-queue, absent: removals already recorded when the window began are the baseline, and the first new one for the named job fails the check, citing it", () => {
   const check = watching(spec("merge-queue a11ign/agent-org request-thread-load", "absent", "7d"));
-  const old = facts({ queue: queueWith({}, [removed(POOL, "abc", 1, ["request-thread-load"])]) });
+  const old = facts({ queue: queueWith({}, [removed(POOL, "abc", { removals: 1, jobs: ["request-thread-load"] })]) });
   const begun = watchWindows(fileOf(check), old, BEGAN);
   assert.equal(closedBy(begun).state, "open", "the removal that stood when the window began is not a breach");
   assert.deepEqual(closedBy(begun).observe?.seen, [`${POOL}@abc#1`]);
-  const other = facts({ queue: queueWith({}, [removed(POOL, "abc", 1, ["request-thread-load"]), removed("https://github.com/a11ign/lab/pull/9", "d", 1, ["request-thread-load"]), removed("https://github.com/a11ign/agent-org/pull/1961", "e", 2, ["lint"])]) });
+  const other = facts({ queue: queueWith({}, [removed(POOL, "abc", { removals: 1, jobs: ["request-thread-load"] }), removed("https://github.com/a11ign/lab/pull/9", "d", { removals: 1, jobs: ["request-thread-load"] }), removed("https://github.com/a11ign/agent-org/pull/1961", "e", { removals: 2, jobs: ["lint"] })]) });
   assert.equal(closedBy(watchWindows(begun, other, BEGAN + DAY)).state, "open", "another repository's removal, and a removal for another job, are not it");
-  const second = facts({ queue: queueWith({}, [removed(POOL, "abc", 2, ["request-thread-load", "lint"])]) });
+  const second = facts({ queue: queueWith({}, [removed(POOL, "abc", { removals: 2, jobs: ["request-thread-load", "lint"] })]) });
   const failed = closedBy(watchWindows(begun, second, BEGAN + DAY));
   assert.equal(failed.state, "failed");
   assert.match(failed.result ?? "", /^a11ign\/agent-org #1960 removed from the merge queue \(failed: request-thread-load, lint\): a removal from a11ign\/agent-org's merge queue naming "request-thread-load" inside the 7 d window/);
@@ -124,7 +124,7 @@ test("A11-302: merge-queue, absent: removals already recorded when the window be
 
 test("A11-302: merge-queue, absent: a window that closes with no new removal passes", () => {
   const check = watching(spec("merge-queue a11ign/agent-org request-thread-load", "absent", "7d"));
-  const same = facts({ queue: queueWith({}, [removed(POOL, "abc", 1, ["request-thread-load"])]) });
+  const same = facts({ queue: queueWith({}, [removed(POOL, "abc", { removals: 1, jobs: ["request-thread-load"] })]) });
   const begun = watchWindows(fileOf(check), same, BEGAN);
   const closed = closedBy(watchWindows(begun, same, BEGAN + 7 * DAY));
   assert.equal(closed.state, "passed");

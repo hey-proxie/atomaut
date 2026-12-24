@@ -126,8 +126,11 @@ async function postCaseComment(deps: WaitSweepDeps, args: Readonly<{ kind: WaitK
 }
 
 function requestFor({ deps, kind, generation, cases, told = [] }: Readonly<{ deps: WaitSweepDeps; kind: WaitKind; generation: number; cases: readonly FiringWait[]; told?: readonly string[] }>): TicketRequest {
-  return waitTicketRequest(waitKey(kind, generation), kind, cases, deps.now, (ids) => {
-    if (recordOf(deps, kind).generation === generation) setRecord(deps, kind, { generation, reported: [...told, ...ids], told });
+  return waitTicketRequest(waitKey(kind, generation), kind, {
+    cases, now: deps.now,
+    asked: (ids) => {
+      if (recordOf(deps, kind).generation === generation) setRecord(deps, kind, { generation, reported: [...told, ...ids], told });
+    },
   });
 }
 

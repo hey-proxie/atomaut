@@ -40,7 +40,7 @@ export const settledAttempts = (queue: Queue, key: string): ReadonlyMap<number, 
  * Record `read` in `queue` as the runs of ticket `key`, merged with what is held, at `now`. `fullSince` is when the read began, given for a read every repository answered: the first of them is kept as `historyReadAt`. Written even when nothing
  * changed but the time: callers compare before they update. PURE.
  */
-export function recordRuns(queue: Queue, key: string, read: readonly BranchCiRun[], now: number, fullSince?: number): Queue {
+export function recordRuns(queue: Queue, key: string, { read, now, fullSince }: { read: readonly BranchCiRun[]; now: number; fullSince?: number }): Queue {
   const held = queue.ciSpend?.[key];
   const historyReadAt = held?.historyReadAt ?? fullSince;
   const next: TicketCi = { ...held, runs: mergedRuns(held?.runs ?? {}, read, held?.total), readAt: now, ...(historyReadAt === undefined ? {} : { historyReadAt }) };

@@ -6,8 +6,8 @@ import { join } from "node:path";
 export type Remembered = Readonly<{ value: unknown; readAt: string }>;
 
 export type LastKnown = Readonly<{
-  /** Keep `value` as the last good answer of `connection`, reached as `identity`, to `path` (its `/api` path with any query). */
-  remember: (connection: string, identity: string, path: string, value: unknown) => void;
+  /** Keep `answer.value` as the last good answer of `connection`, reached as `identity`, to `answer.path` (its `/api` path with any query). */
+  remember: (connection: string, identity: string, answer: { path: string; value: unknown }) => void;
   /** The last good answer of `connection` reached as `identity` to `path`, or undefined when none was read. */
   recall: (connection: string, identity: string, path: string) => Remembered | undefined;
 }>;
@@ -46,7 +46,7 @@ export type LastKnownOptions = Readonly<{ now?: () => number; writeGapMs?: numbe
 export function createLastKnown(dir: string, { now = Date.now, writeGapMs = WRITE_GAP_MS }: LastKnownOptions = {}): LastKnown {
   const connectionOf = connectionLookup(dir, { now, writeGapMs });
   return {
-    remember(name, identity, path, value) {
+    remember(name, identity, { path, value }) {
       connectionOf(name).remember(path, { value, readAt: new Date(now()).toISOString(), identity });
     },
     recall(name, identity, path) {

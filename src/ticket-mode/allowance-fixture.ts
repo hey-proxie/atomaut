@@ -42,7 +42,7 @@ export async function liveRun() {
   return {
     ...runs,
     name: herdrName("NBF-1"),
-    say: (role: Role, text: string, at?: number) => runs.say("NBF-1", role, text, at),
+    say: (role: Role, text: string, at?: number) => runs.say("NBF-1", role, { text, at }),
     status: (value: string) => runs.status("NBF-1", value),
     garble: (text: string) => runs.write("NBF-1", text),
   };
@@ -79,15 +79,15 @@ function transcriptsOf(root: string, now: () => number, started: readonly string
   mkdirSync(dir, { recursive: true });
   const say = transcriptSayer(dir, now);
   for (const key of started) {
-    say(key, "user", "Read the brief and follow it.");
-    say(key, "assistant", "Reading the brief.");
+    say(key, "user", { text: "Read the brief and follow it." });
+    say(key, "assistant", { text: "Reading the brief." });
   }
   return { say, write: (key: string, text: string) => writeStamped(transcriptFileOf(dir, key), text, now()) };
 }
 
 function transcriptSayer(dir: string, now: () => number) {
   const lines = new Map<string, string[]>();
-  return (key: string, role: Role, text: string, at = now()) => {
+  return (key: string, role: Role, { text, at = now() }: { text: string; at?: number }) => {
     const said = [...(lines.get(key) ?? []), line(role, text, at)];
     lines.set(key, said);
     writeStamped(transcriptFileOf(dir, key), `${said.join("\n")}\n`, at);

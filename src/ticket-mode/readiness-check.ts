@@ -100,11 +100,12 @@ const goesAgainst = (low: GroupMeans, rest: GroupMeans, measure: Measure): boole
  * The key is on by default only when the checked-in result shows a clear link: the default in `settings.ts` is tied to that result by a test, so the two cannot drift apart.
  * @param low the low tickets' means
  * @param rest the rest's means
- * @param linked the measures on which the low tickets show a link
- * @param against the measures on which the low tickets did better
+ * @param measures the measures the comparison shows, on which the low tickets show a link and on which they did better
+ * @param measures.linked the measures on which the low tickets show a link
+ * @param measures.against the measures on which the low tickets did better
  */
-export const meetsBar = (low: GroupMeans, rest: GroupMeans, linked: readonly Measure[], against: readonly Measure[]): boolean =>
-  low.tickets >= MIN_PER_GROUP && rest.tickets >= MIN_PER_GROUP && linked.length > 0 && against.length === 0;
+export const meetsBar = (low: GroupMeans, rest: GroupMeans, measures: Readonly<{ linked: readonly Measure[]; against: readonly Measure[] }>): boolean =>
+  low.tickets >= MIN_PER_GROUP && rest.tickets >= MIN_PER_GROUP && measures.linked.length > 0 && measures.against.length === 0;
 
 /**
  * The score of a checked set: the scored tickets split at {@link LOW_READINESS}, each side's means, and the bar. PURE.
@@ -116,7 +117,7 @@ export function linkOf(checked: readonly CheckedTicket[]): LinkScore {
   const rest = meansOf(scored.filter(({ score }) => score >= LOW_READINESS));
   const linked = MEASURES.filter((measure) => showsLink(low, rest, measure));
   const against = MEASURES.filter((measure) => goesAgainst(low, rest, measure));
-  return { checked: checked.length, scored: scored.length, low, rest, linked, against, meetsBar: meetsBar(low, rest, linked, against) };
+  return { checked: checked.length, scored: scored.length, low, rest, linked, against, meetsBar: meetsBar(low, rest, { linked, against }) };
 }
 
 /**

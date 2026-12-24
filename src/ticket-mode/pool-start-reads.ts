@@ -205,7 +205,7 @@ function groupedByReason(failed: ReadonlyMap<string, string>): Map<string, strin
  */
 function recordFailure(ctx: PoolContext, failure: Readonly<{ keys: readonly string[]; error: string; retryAt: number }>): void {
   const { keys, error, retryAt } = failure;
-  const recorded = attempt(() => update(ctx, (queue) => recordBlockersFailure(queue, keys, error, retryAt)));
+  const recorded = attempt(() => update(ctx, (queue) => recordBlockersFailure(queue, keys, { error, retryAt })));
   if (!recorded.ok) log(`${keys.join(", ")}: why their blockers could not be read was not recorded (${whyOf(recorded.error)})`);
 }
 

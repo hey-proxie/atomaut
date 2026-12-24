@@ -74,7 +74,7 @@ function stillRunning(ctx: PoolContext, entry: Entry): boolean {
 
 function keepMissing(ctx: PoolContext, entry: Entry, { who, place, note, why }: { who: string; place: RunPlace; note: ResumeNote; why: string }): Promise<void> {
   log(`${who} keeps the pane that lost its environment: ${why}`);
-  return resumeRun(ctx, entry, place, { ...note, environment: "missing" });
+  return resumeRun(ctx, entry, { place, note: { ...note, environment: "missing" } });
 }
 
 async function closeAndStart(ctx: PoolContext, entry: Entry, run: RestartRun): Promise<void> {

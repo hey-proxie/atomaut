@@ -41,30 +41,30 @@ test("A11-293: a real conflict on a run handed to a person is held for it: the c
   assert.deepEqual([asked(), entry().phase, entry().rounds, events()], [1, "finished", undefined, ["held"]], "no round was started for a run a person holds");
   assert.deepEqual(entry().pullHeads?.[URL]?.conflict, { base: "main" }, "the watch recorded the conflict");
   assert.equal(conflictNote(entry()), "a11ign/agent-org #7 conflicts with main", "the card says it");
-  const answered = find(respond(fixture.store.get(), KEY, NOW + 1), KEY)!;
+  const answered = find(respond(fixture.store.get(), KEY, { now: NOW + 1 }), KEY)!;
   assert.equal(answered.conflict, `${URL} conflicts with its base branch main.`, "Respond starts the round with the conflict");
   assert.equal(answered.phase, "queued");
 });
 
 test("A11-293: a conflict on a run that asked a person, at the board's cap and at the base it was last asked about, is not dropped: the card says it and Respond carries it", async () => {
-  const asking = replace(finishedWith(KEY, { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, NOW - 10), KEY, (entry) => ({ ...entry, rounds: 3, review: [{ repo: "agent-org", url: URL }] }));
+  const asking = replace(finishedWith(KEY, { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, { at: NOW - 10 }), KEY, (entry) => ({ ...entry, rounds: 3, review: [{ repo: "agent-org", url: URL }] }));
   const { host, pool, fixture, entry, events } = world({ queue: (_head, base) => replace(asking, KEY, (each) => ({ ...each, conflictBase: { [URL]: base } })) });
   host.branchUpdates.answers.set(URL, { kind: "conflict" });
   await pool.watchFeedback();
   await until(() => events().includes("capped"), "the conflict is decided");
   assert.equal(entry().phase, "finished", "no round is left to queue");
   assert.equal(conflictNote(entry()), "a11ign/agent-org #7 conflicts with main");
-  assert.equal(find(respond(fixture.store.get(), KEY, NOW + 1), KEY)!.conflict, `${URL} conflicts with its base branch main.`);
+  assert.equal(find(respond(fixture.store.get(), KEY, { now: NOW + 1 }), KEY)!.conflict, `${URL} conflicts with its base branch main.`);
 });
 
 test("A11-293: a run the tracker completed or a person stopped is left alone, and so is one whose pull request needs nothing", async () => {
   const settled = world({ queue: reviewedHandedToAPerson({ trackerState: "completed" }) });
   await settled.pool.watchFeedback();
-  const stopped = world({ queue: replace(finishedWith(KEY, { kind: "stopped" } as never, NOW - 10), KEY, (entry) => ({ ...entry, review: [{ repo: "agent-org", url: URL }] })) });
+  const stopped = world({ queue: replace(finishedWith(KEY, { kind: "stopped" } as never, { at: NOW - 10 }), KEY, (entry) => ({ ...entry, review: [{ repo: "agent-org", url: URL }] })) });
   await stopped.pool.watchFeedback();
   const clear = world({ queue: reviewedHandedToAPerson(), pull: {} });
   await clear.pool.watchFeedback();
-  const concluded = world({ queue: replace(finishedWith(KEY, { kind: "checked", reason: "nothing to change" }, NOW - 10), KEY, (entry) => ({ ...entry, review: [{ repo: "agent-org", url: URL }] })) });
+  const concluded = world({ queue: replace(finishedWith(KEY, { kind: "checked", reason: "nothing to change" }, { at: NOW - 10 }), KEY, (entry) => ({ ...entry, review: [{ repo: "agent-org", url: URL }] })) });
   await concluded.pool.watchFeedback();
   const doneEarly = world({ queue: reviewedHandedToAPerson({ trackerState: "completed", steps: [{ step: 1, of: 2, prs: [] }] as never }) });
   assert.equal(runStatus(doneEarly.entry()), "needs-you", "the case: the tracker completed it, yet it reads Needs you");

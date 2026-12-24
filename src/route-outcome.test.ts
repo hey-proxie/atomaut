@@ -120,7 +120,7 @@ test("recordClosedRow: with the provider absent the log is left as it is, and a 
   assert.equal(recordClosedRow(4999, MERGED_CLEAN, { ...none.deps, logPath: undefined }), null);
   const other = await rig();
   mkdirSync(other.dir, { recursive: true });
-  recordOutcome("wake-triage", "ready-row-unclaimed/4999", "followed", other.deps);
+  recordOutcome("wake-triage", "ready-row-unclaimed/4999", { outcome: "followed", deps: other.deps });
   const before = other.text();
   assert.equal(recordClosedRow(4999, MERGED_CLEAN, other.deps), null);
   assert.equal(other.text(), before);

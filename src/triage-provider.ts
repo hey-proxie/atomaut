@@ -253,7 +253,7 @@ export async function triageOrder(order: TriageOrder, deps: TriageDeps): Promise
   if (!hasCause(order)) return wake("none", "the order has no cause, and an order that cannot be read is never routed");
   if (order.cause === RED_MAIN_CAUSE || order.chairmanDirection === true) return wake("none", ALWAYS_WAKES);
   const state = Object.fromEntries(STATE_FIELDS.filter((field) => order[field] !== undefined).map((field) => [field, order[field]]));
-  const decision = await decide("wake-triage", state, QUESTIONS, { ...deps, switches: { "wake-triage": true, ...deps.switches } });
+  const decision = await decide("wake-triage", { state, questions: QUESTIONS, deps: { ...deps, switches: { "wake-triage": true, ...deps.switches } } });
   if (decision.via === "none") return wake("none", decision.reason ?? NO_PROVIDER);
   const probabilities = readingsOf(decision);
   const { route, reason } = compose(probabilities, order.lastDeliveredMinutesAgo);

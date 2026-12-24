@@ -106,7 +106,7 @@ function retryAttachLater(ctx: PoolContext, entry: Entry, { err, name, failures 
   const wait = ATTACH_WAITS_MS[failures - 1];
   const at = now();
   attachRetries.set(name, { failures, nextAt: at + wait });
-  updateEach(ctx, runMembers(ctx, entry), (queue, member) => noteWorking(queue, member, `attaching the plan (retry ${failures})`, at, at));
+  updateEach(ctx, runMembers(ctx, entry), (queue, member) => noteWorking(queue, member, { reason: `attaching the plan (retry ${failures})`, at, now: at }));
   log(`${entry.batch ?? entry.ticket.key}'s plan could not be attached (${messageOf(err)}): trying again in ${wait / MS_PER_SECOND} seconds, retry ${failures} of ${ATTACH_TRIES - 1}`);
 }
 

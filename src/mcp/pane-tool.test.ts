@@ -55,7 +55,7 @@ async function call(args: Record<string, unknown>, fixture: PaneFixture | null =
  */
 async function paneAnswer(path: string, tail: (key: string, lines: number) => Promise<PaneTail | null>): Promise<readonly [number, unknown]> {
   const [bare, query = ""] = path.split("?");
-  return (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], pane: tail }, "GET", bare, {}, new URLSearchParams(query)))
+  return (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], pane: tail }, { method: "GET", path: bare, body: {}, query: new URLSearchParams(query) }))
     ?? [404, { error: "no route" }];
 }
 

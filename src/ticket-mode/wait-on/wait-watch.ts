@@ -51,12 +51,14 @@ const needsReading = (note: WorkingNote): boolean => {
  *
  * @param polls the polls the board holds, by run
  * @param name the run's herdr name
- * @param note the run's working note, which declares the waits
- * @param clock the time now, in ms
- * @param seams what the reads use to read each wait
- * @param say told once of an item that cannot be read
+ * @param options the run's working note, clock, seams and say
+ * @param options.note the run's working note, which declares the waits
+ * @param options.clock the time now, in ms
+ * @param options.seams what the reads use to read each wait
+ * @param options.say told once of an item that cannot be read
  */
-export function pollWhenDue(polls: WaitPolls, name: string, note: WorkingNote, clock: () => number, seams: WaitSeams, say: SaidUnreadable = () => undefined): void {
+export function pollWhenDue(polls: WaitPolls, name: string, options: { note: WorkingNote; clock: () => number; seams: WaitSeams; say?: SaidUnreadable }): void {
+  const { note, clock, seams, say = () => undefined } = options;
   const started = startedPoll({ polls, name, note, clock });
   if (started === undefined) return;
   const { poll, waits, now } = started;

@@ -29,9 +29,9 @@ test("a writer run is queued, starts on a free slot, and holds one while it runs
   queue = markWriterStarting(queue, "w1", 2);
   assert.equal(writerToStart(queue), undefined, "its slot is held while it starts");
   assert.equal(liveRunCount(queue), 1);
-  queue = markWriterRunning(queue, "w1", "ws", "p");
+  queue = markWriterRunning(queue, "w1", { workspace: "ws", pane: "p" });
   assert.equal(writerStatus(writerOf(queue, "w1")!), "writing");
-  queue = writerEnded(queue, "w1", { tickets: [filed("NBF-1")] }, 4);
+  queue = writerEnded(queue, "w1", { ended: { tickets: [filed("NBF-1")] }, now: 4 });
   assert.equal(liveRunCount(queue), 0, "a run that has ended holds no slot");
   assert.equal(writerStatus(writerOf(queue, "w1")!), "done");
   assert.deepEqual(writerOf(queue, "w1")?.tickets, [filed("NBF-1")]);
@@ -50,12 +50,12 @@ test("a writer run records the model and effort it is queued with, and a run que
 
 test("A11-129: a grill run whose agent ends its turn on a question is Waiting, with the question and when the wait began; the same question is no change, and the answer resumes it", () => {
   const grill = { ...request, mode: "grill" as const };
-  let queue = markWriterRunning(markWriterStarting(queueWriter(emptyQueue(1), grill, 1), "w1", 2), "w1", "ws", "p");
-  queue = writerWaiting(queue, "w1", "Q1: editable or read-only?", 10);
+  let queue = markWriterRunning(markWriterStarting(queueWriter(emptyQueue(1), grill, 1), "w1", 2), "w1", { workspace: "ws", pane: "p" });
+  queue = writerWaiting(queue, "w1", { question: "Q1: editable or read-only?", now: 10 });
   assert.deepEqual([writerStatus(writerOf(queue, "w1")!), writerOf(queue, "w1")?.waiting], ["waiting", { question: "Q1: editable or read-only?", since: 10 }]);
   assert.equal(liveRunCount(queue), 1, "it holds its slot while the person answers");
-  assert.deepEqual(writerWaiting(queue, "w1", "Q1: editable or read-only?", 99), queue, "the same question keeps its time, so the board is not rewritten each pass");
-  queue = writerWaiting(queue, "w1", "Q2: which goal?", 20);
+  assert.deepEqual(writerWaiting(queue, "w1", { question: "Q1: editable or read-only?", now: 99 }), queue, "the same question keeps its time, so the board is not rewritten each pass");
+  queue = writerWaiting(queue, "w1", { question: "Q2: which goal?", now: 20 });
   assert.deepEqual(writerOf(queue, "w1")?.waiting, { question: "Q2: which goal?", since: 20 }, "a new question starts a new wait");
   queue = writerResumed(queue, "w1", 30);
   assert.equal(writerOf(queue, "w1")?.waiting, undefined, "the answer clears the wait");
@@ -65,15 +65,15 @@ test("A11-129: a grill run whose agent ends its turn on a question is Waiting, w
 });
 
 test("A11-129: a waiting run that fails or files its tickets is no longer waiting, and the run's terminal is kept on the record", () => {
-  const waiting = writerWaiting(markWriterRunning(markWriterStarting(queueWriter(emptyQueue(1), { ...request, mode: "grill" as const }, 1), "w1", 2), "w1", "ws", "p"), "w1", "a question", 3);
-  const failed = writerOf(writerFailed(waiting, "w1", "nobody answered its question for 4 hours", 4), "w1")!;
+  const waiting = writerWaiting(markWriterRunning(markWriterStarting(queueWriter(emptyQueue(1), { ...request, mode: "grill" as const }, 1), "w1", 2), "w1", { workspace: "ws", pane: "p" }), "w1", { question: "a question", now: 3 });
+  const failed = writerOf(writerFailed(waiting, "w1", { failure: "nobody answered its question for 4 hours", now: 4 }), "w1")!;
   assert.deepEqual([writerStatus(failed), failed.waiting, failed.workspace, failed.pane], ["failed", undefined, "ws", "p"], "a failed run keeps its workspace on the record");
-  const done = writerOf(writerEnded(waiting, "w1", { tickets: [filed("NBF-2")] }, 4), "w1")!;
+  const done = writerOf(writerEnded(waiting, "w1", { ended: { tickets: [filed("NBF-2")] }, now: 4 }), "w1")!;
   assert.equal(done.waiting, undefined, "a run that filed its tickets has its answer, and no question");
 });
 
 test("A11-129: a run that ends keeps the terminal it was in once its workspace and pane are cleared, so a link to that terminal can say it ended", () => {
-  const started = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A")], choice, 1), "A", 2), "A", "w1", "w1:p1");
+  const started = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A")], { choice, now: 1 }), "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
   const ended = finish(started, "A", { outcome: { kind: "done", reason: "shipped", evidence: [] }, now: 5 }).entries[0];
   assert.deepEqual([ended.workspace, ended.pane, ended.lastTerminal], [undefined, undefined, { workspace: "w1", pane: "w1:p1" }]);
   const parked = unpark(park(started, "A", { outcome: { kind: "needs-human", reason: "a question" }, now: 5 }), "A").entries[0];
@@ -93,12 +93,12 @@ test("at most three writer runs are unfinished at once, and a fourth is refused 
   let queue = emptyQueue(3);
   for (const id of ["a", "b", "c"]) queue = queueWriter(queue, { ...request, id }, 1);
   assert.throws(() => queueWriter(queue, { ...request, id: "d" }, 2), /3 new-ticket requests are unfinished already/);
-  queue = writerFailed(queue, "a", "stopped", 3);
+  queue = writerFailed(queue, "a", { failure: "stopped", now: 3 });
   assert.equal(queueWriter(queue, { ...request, id: "d" }, 4).writers?.length, 4, "a finished one does not count");
 });
 
 test("a grill run is running while it waits on the person between its questions: it holds its slot, and is not queued again", () => {
-  let queue = markWriterRunning(markWriterStarting(queueWriter(emptyQueue(1), { ...request, mode: "grill" }, 1), "w1", 2), "w1", "ws", "p");
+  let queue = markWriterRunning(markWriterStarting(queueWriter(emptyQueue(1), { ...request, mode: "grill" }, 1), "w1", 2), "w1", { workspace: "ws", pane: "p" });
   assert.equal(writerOf(queue, "w1")?.phase, "running");
   assert.equal(writerStatus(writerOf(queue, "w1")!), "writing");
   assert.equal(liveRunCount(queue), 1, "a grill run holds its slot while the person answers");
@@ -106,19 +106,19 @@ test("a grill run is running while it waits on the person between its questions:
 });
 
 test("a run that files no ticket and fails says why, and keeps any ticket it made before it stopped", () => {
-  const running = markWriterRunning(markWriterStarting(queueWriter(emptyQueue(1), request, 1), "w1", 2), "w1", "ws", "p");
-  const stopped = writerEnded(running, "w1", { tickets: [filed("NBF-4")], failure: "its attachment was refused (500)" }, 3);
+  const running = markWriterRunning(markWriterStarting(queueWriter(emptyQueue(1), request, 1), "w1", 2), "w1", { workspace: "ws", pane: "p" });
+  const stopped = writerEnded(running, "w1", { ended: { tickets: [filed("NBF-4")], failure: "its attachment was refused (500)" }, now: 3 });
   assert.deepEqual([writerStatus(writerOf(stopped, "w1")!), writerOf(stopped, "w1")?.failure], ["failed", "its attachment was refused (500)"]);
   assert.deepEqual(writerOf(stopped, "w1")?.tickets, [filed("NBF-4")], "the ticket stays made, and is shown with the failure");
-  assert.equal(writerOf(writerEnded(running, "w1", { tickets: [] }, 3), "w1")?.failure, undefined, "a run that ends with no failure is done");
+  assert.equal(writerOf(writerEnded(running, "w1", { ended: { tickets: [] }, now: 3 }), "w1")?.failure, undefined, "a run that ends with no failure is done");
 });
 
 test("a stopped run keeps the tickets it made, and a finished run dismisses once, while one still under way must be stopped first", () => {
-  let queue = markWriterRunning(markWriterStarting(queueWriter(emptyQueue(1), request, 1), "w1", 2), "w1", "ws", "p");
+  let queue = markWriterRunning(markWriterStarting(queueWriter(emptyQueue(1), request, 1), "w1", 2), "w1", { workspace: "ws", pane: "p" });
   assert.throws(() => dismissWriter(queue, "w1"), /stop the new-ticket request before you dismiss it/);
-  queue = stopWriter(queue, "w1", 4);
+  queue = stopWriter(queue, "w1", { now: 4 });
   assert.equal(writerOf(queue, "w1")?.failure, "stopped on the board");
-  queue = stopWriter(queue, "w1", 5);
+  queue = stopWriter(queue, "w1", { now: 5 });
   assert.equal(writerOf(queue, "w1")?.finishedAt, 4, "a finished run is not changed by a stop");
   queue = dismissWriter(queue, "w1");
   assert.deepEqual(queue.writers, []);
@@ -126,34 +126,33 @@ test("a stopped run keeps the tickets it made, and a finished run dismisses once
 
 test("A11-420: a run stamped queueAfter keeps its stamp, records how its queueing went as it ends, and a stopped one records that it was not queued", () => {
   const after = { model: "sonnet", effort: "high", plan: true };
-  const running = markWriterRunning(markWriterStarting(queueWriter(emptyQueue(1), { ...request, queueAfter: after }, 1), "w1", 2), "w1", "ws", "p");
+  const running = markWriterRunning(markWriterStarting(queueWriter(emptyQueue(1), { ...request, queueAfter: after }, 1), "w1", 2), "w1", { workspace: "ws", pane: "p" });
   assert.deepEqual(writerOf(running, "w1")?.queueAfter, after);
-  const ended = writerOf(writerEnded(running, "w1", { tickets: [filed("NBF-4")], afterWriting: { queued: 1 } }, 3), "w1");
+  const ended = writerOf(writerEnded(running, "w1", { ended: { tickets: [filed("NBF-4")], afterWriting: { queued: 1 } }, now: 3 }), "w1");
   assert.deepEqual([ended?.queueAfter, ended?.afterWriting], [after, { queued: 1 }]);
-  assert.deepEqual(writerOf(stopWriter(running, "w1", 4), "w1")?.afterWriting, { notQueued: "Written, but not queued: the request was stopped on the board. They are in the backlog." });
-  const plain = markWriterRunning(markWriterStarting(queueWriter(emptyQueue(1), request, 1), "w1", 2), "w1", "ws", "p");
-  assert.equal(writerOf(stopWriter(plain, "w1", 4), "w1")?.afterWriting, undefined, "a run that keeps its tickets in the backlog records nothing");
+  assert.deepEqual(writerOf(stopWriter(running, "w1", { now: 4 }), "w1")?.afterWriting, { notQueued: "Written, but not queued: the request was stopped on the board. They are in the backlog." });
+  const plain = markWriterRunning(markWriterStarting(queueWriter(emptyQueue(1), request, 1), "w1", 2), "w1", { workspace: "ws", pane: "p" });
+  assert.equal(writerOf(stopWriter(plain, "w1", { now: 4 }), "w1")?.afterWriting, undefined, "a run that keeps its tickets in the backlog records nothing");
 });
 
 test("dismissFinishedWriters removes every finished new-ticket request in one step and leaves runs under way and the board's check runs", () => {
   let queue = emptyQueue(3);
   for (const id of ["w1", "w2", "w3"]) queue = queueWriter(queue, { ...request, id }, 1);
-  queue = writerEnded(queue, "w1", { tickets: [filed("NBF-4")] }, 2);
-  queue = writerFailed(queue, "w2", "no team", 3);
+  queue = writerEnded(queue, "w1", { ended: { tickets: [filed("NBF-4")] }, now: 2 });
+  queue = writerFailed(queue, "w2", { failure: "no team", now: 3 });
   const cleared = dismissFinishedWriters(queue);
   assert.deepEqual(cleared.writers?.map((run) => [run.id, run.phase]), [["w3", "queued"]], "a queued run stays; both finished ones, Done and Failed, go");
   assert.equal(dismissFinishedWriters(cleared).writers?.length, 1, "nothing finished: nothing changes");
   assert.deepEqual(dismissFinishedWriters(queue, ["w2"]).writers?.map((run) => run.id), ["w1", "w3"], "only the finished runs named go: w1 is finished and not named, w3 is under way");
   assert.deepEqual(dismissFinishedWriters(queue, ["w3"]).writers?.map((run) => run.id), ["w1", "w2", "w3"], "a run under way is not dismissed even when it is named");
   assert.deepEqual(dismissFinishedWriters(queue, []).writers?.map((run) => run.id), ["w1", "w2", "w3"], "no ids named, none go");
-  const check = writerEnded(queueWriter(emptyQueue(1), { ...request, id: "c1", mode: "verify" as never }, 1), "c1", { tickets: [] }, 2);
+  const check = writerEnded(queueWriter(emptyQueue(1), { ...request, id: "c1", mode: "verify" as never }, 1), "c1", { ended: { tickets: [] }, now: 2 });
   assert.deepEqual(dismissFinishedWriters(check).writers?.map((run) => run.id), ["c1"], "a check run of the board is not a notification");
 });
 
 test("a writer run round-trips through the queue file with the tickets it filed", () => {
   const path = join(tmpDir("ticket-queue-writers-"), "queue.json");
-  const queue = writerEnded(markWriterRunning(markWriterStarting(queueWriter(emptyQueue(2), request, 1), "w1", 2), "w1", "ws", "p"), "w1",
-    { tickets: [filed("NBF-1")], failure: "its plan is not attached" }, 3);
+  const queue = writerEnded(markWriterRunning(markWriterStarting(queueWriter(emptyQueue(2), request, 1), "w1", 2), "w1", { workspace: "ws", pane: "p" }), "w1", { ended: { tickets: [filed("NBF-1")], failure: "its plan is not attached" }, now: 3 });
   saveQueue(path, queue);
   const loaded = loadQueue(path, 2);
   assert.deepEqual(loaded.writers?.[0].tickets, [filed("NBF-1")]);

@@ -46,10 +46,11 @@ const isAnsweringWorkerRound = (entry: Entry): boolean => (entry.feedback !== un
  *
  * @param queue the board's queue, which holds the run
  * @param key the ticket key of the run whose ticket gained Decisions
- * @param added the Decisions lines the run was not briefed with
- * @param now the board's clock, in milliseconds
+ * @param options the Decisions lines the run was not briefed with, and the board's clock
+ * @param options.added the Decisions lines the run was not briefed with
+ * @param options.now the board's clock, in milliseconds
  */
-export function decisionsRound(queue: Queue, key: string, added: readonly string[], now: number): Queue {
+export function decisionsRound(queue: Queue, key: string, { added, now }: { added: readonly string[]; now: number }): Queue {
   const entry = find(queue, key);
   if (entry === undefined) return queue;
   if (awaitsDecisionsPlace(entry)) return { ...queue, entries: withDecisionsRound(queue.entries, { ...entry, decisions: true, decisionsAsked: shortReason(added[0] ?? "") ?? "" }) };
@@ -57,7 +58,7 @@ export function decisionsRound(queue: Queue, key: string, added: readonly string
   if (roundRefusal(entry, key) !== null) return replace(queue, key, (e) => (sameLines(e.decisionsPending?.added, added) ? e : { ...e, decisionsPending: { at: e.decisionsPending?.at ?? now, added } }));
   const round: Entry = { ...reviewRound(entry, openPulls(entry), now), decisions: true, ...(entry.rounds === undefined ? {} : { rounds: entry.rounds }) };
   const queued = { ...queue, entries: withDecisionsRound(queue.entries, round) };
-  return logEvent(queued, key, now, { kind: "round", cause: "decisions", reason: shortReason(added[0] ?? "") });
+  return logEvent(queued, key, { at: now, body: { kind: "round", cause: "decisions", reason: shortReason(added[0] ?? "") } });
 }
 
 /**

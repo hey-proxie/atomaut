@@ -54,7 +54,7 @@ test("HEY-31: a ticket that comes to hold a pull request whose conflict was said
   const { sweep, host, fixture } = await loneWorld({ pull: { conflicting: true } });
   host.branchUpdates.answers.set(LONE, { kind: "conflict" });
   await sweep();
-  fixture.store.set(nextStepQueued(KEY, LONE, NOW));
+  fixture.store.set(nextStepQueued(KEY, LONE, { now: NOW }));
   await sweep();
   assert.deepEqual(find(fixture.store.get(), KEY)!.review, [{ repo: "auth-capture-check", url: LONE }]);
   await wokenPassFinished();
@@ -62,7 +62,7 @@ test("HEY-31: a ticket that comes to hold a pull request whose conflict was said
 
 test("HEY-31: a pull request a ticket holds under the repository's name before a transfer is left to the ticket", async () => {
   const moved = fakePullUrl("hey-proxie/auth-capture-check", 1);
-  const { host, sweep, asked, over } = await loneWorld({ queue: nextStepQueued(KEY, LONE, NOW) });
+  const { host, sweep, asked, over } = await loneWorld({ queue: nextStepQueued(KEY, LONE, { now: NOW }) });
   host.seedPull("hey-proxie/auth-capture-check", 1, { feedback: { behind: true } });
   host.pullAt(LONE)!.feedback = {};
   over({ ...host, openPullUrlsOf: async (repository) => (repository === LONE_REPOSITORY ? [moved] : null) });
@@ -71,7 +71,7 @@ test("HEY-31: a pull request a ticket holds under the repository's name before a
 });
 
 test("HEY-31: a pull request a running run has opened, and the watch has not put on the run yet, is not pushed to", async () => {
-  const running = markRunning(markStarting(queuedWithNoPull(), KEY, NOW - 3), KEY, "w1", "w1:p1");
+  const running = markRunning(markStarting(queuedWithNoPull(), KEY, { now: NOW - 3 }), KEY, { workspace: "w1", pane: "w1:p1" });
   const { sweep, asked, fixture } = await loneWorld({ queue: running });
   const dir = ticketDir(fixture.settings, KEY);
   mkdirSync(dir, { recursive: true });
@@ -83,7 +83,7 @@ test("HEY-31: a pull request a running run has opened, and the watch has not put
 test("HEY-31: a pull request a ticket comes to hold while it is being read is not updated", async () => {
   const { host, fixture, sweep, asked, over } = await loneWorld();
   over({ ...host, readReviewState: async (url, options) => {
-    fixture.store.set(nextStepQueued(KEY, LONE, NOW));
+    fixture.store.set(nextStepQueued(KEY, LONE, { now: NOW }));
     return host.readReviewState(url, options);
   } });
   await sweep();
@@ -91,7 +91,7 @@ test("HEY-31: a pull request a ticket comes to hold while it is being read is no
 });
 
 test("HEY-31: a pull request of a ticket the tracker settled is left alone, and not even read", async () => {
-  const { sweep, asked, host } = await loneWorld({ queue: nextStepQueued(KEY, LONE, NOW, { trackerState: "completed" }) });
+  const { sweep, asked, host } = await loneWorld({ queue: nextStepQueued(KEY, LONE, { now: NOW, more: { trackerState: "completed" } }) });
   await sweep();
   assert.deepEqual([asked(), host.calls.filter((call) => call.startsWith("readPullFeedback "))], [0, []]);
 });

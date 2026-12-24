@@ -1,6 +1,7 @@
 /**
  * #4635: review depth. A fake `fetch`, a fake `readKey` and a fake diagnostic only: no network, no real key, no corpus.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here calls `gh`; every dependency is injected
 import assert from "node:assert/strict";
 import { test } from "node:test";

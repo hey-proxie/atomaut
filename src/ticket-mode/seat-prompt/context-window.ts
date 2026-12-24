@@ -123,14 +123,17 @@ export function recentOrderAction(label: string, clock: OrderClock, contextRoot?
  * @param reader.readHead the head reads, for learning whose a file is
  */
 export function instanceCacheRead(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: { readText: (file: string) => string; readHead: (file: string) => string; } = TRANSCRIPT_READER): number | null {
-  return newestTranscriptRead(label, root, reader, (text) => claudeTurns(text, UNATTRIBUTED).filter((t) => t.session === label).at(-1)?.cacheRead ?? null);
+  return newestTranscriptRead(label, root, { reader, pick: (text) => claudeTurns(text, UNATTRIBUTED).filter((t) => t.session === label).at(-1)?.cacheRead ?? null });
 }
 
 /** The last turn of the session `label` in the newest transcript under `root` that is its own, read by `reader`: its cache read and its model; null when there is none. */
 export function instanceLastTurn(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: { readText: (file: string) => string; readHead: (file: string) => string; } = TRANSCRIPT_READER): { cacheRead: number; model: string } | null {
-  return newestTranscriptRead(label, root, reader, (text) => {
-    const turn = claudeTurns(text, UNATTRIBUTED).filter((t) => t.session === label).at(-1);
-    return turn === undefined ? null : { cacheRead: turn.cacheRead, model: turn.model };
+  return newestTranscriptRead(label, root, {
+    reader,
+    pick: (text) => {
+      const turn = claudeTurns(text, UNATTRIBUTED).filter((t) => t.session === label).at(-1);
+      return turn === undefined ? null : { cacheRead: turn.cacheRead, model: turn.model };
+    },
   });
 }
 
@@ -179,12 +182,14 @@ export function isPersistentRole(label: string, path: string | URL = sessionsFil
  *
  * @param label the session whose transcript is wanted
  * @param root the folder the transcripts are under
- * @param reader the file reads: the whole text and the head
- * @param reader.readText reads a whole file
- * @param reader.readHead reads the start of a file
- * @param pick answers what this read wants from a transcript's text, or null when it has none
+ * @param search the file reads, and what is picked from a transcript's text
+ * @param search.reader the file reads: the whole text and the head
+ * @param search.reader.readText reads a whole file
+ * @param search.reader.readHead reads the start of a file
+ * @param search.pick answers what this read wants from a transcript's text, or null when it has none
  */
-export function newestTranscriptRead<T>(label: string, root: string, reader: { readText: (file: string) => string; readHead: (file: string) => string; }, pick: (text: string) => T | null): T | null {
+export function newestTranscriptRead<T>(label: string, root: string, search: { reader: { readText: (file: string) => string; readHead: (file: string) => string; }; pick: (text: string) => T | null }): T | null {
+  const { reader, pick } = search;
   for (const { file } of newestFirst(transcriptFiles(root))) {
     const found = pickFromTranscript({ file, label, reader, pick });
     if (found !== null) return found;

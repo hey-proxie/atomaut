@@ -41,8 +41,8 @@ async function askingRun(until = "2026-10-25T14:00:00Z") {
   };
   await write({ kind: "working", reason: "needs the Mac", waitingOn: [{ session: ASK }], until });
   const board = { stateDir: made.settings.stateDir, now: () => clock, queue: made.store.get };
-  const asks = () => (sessionAsksRoute(board, "GET", "/api/session-asks", new URLSearchParams())![1] as SessionAsksView).asks;
-  const answer = (result: string) => sessionAnswerRoute(board, "POST", "/api/session-asks/NBF-1/answer", { ask: ASK, result })!;
+  const asks = () => (sessionAsksRoute(board, { method: "GET", path: "/api/session-asks", query: new URLSearchParams() })![1] as SessionAsksView).asks;
+  const answer = (result: string) => sessionAnswerRoute(board, { method: "POST", path: "/api/session-asks/NBF-1/answer", body: { ask: ASK, result } })!;
   const prompts = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1)));
   const pass = async (ms = MIN) => { clock += ms; await pool.tick(); await flush(); };
   const passes = async (count: number, ms = MIN) => { for (let i = 0; i < count; i += 1) await pass(ms); };

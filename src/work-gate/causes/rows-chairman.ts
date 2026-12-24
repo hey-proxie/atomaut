@@ -51,8 +51,7 @@ export function withChairmanEventTimes(rows: any[], run: (args: string[]) => str
   return rows.map((row) => {
     try {
       const labelledAt = readChairmanLabelledAt(Number(row.number), run);
-      if (labelledAt === null) return { ...row, chairmanReadRefused: true };
-      return { ...row, labelledAt, chairmanEventAt: readChairmanEventAt(Number(row.number), run) };
+      return labelledAt === null ? { ...row, chairmanReadRefused: true } : { ...row, labelledAt, chairmanEventAt: readChairmanEventAt(Number(row.number), run) };
     } catch {
       return { ...row, chairmanReadRefused: true };
     }
@@ -108,23 +107,31 @@ export function chairmanReadsRefused(rows: any[]): number[] {
  */
 export function chairmanAnsweredOrders(rows: any[]): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
   const answered = rows.filter((row) => Date.parse(row.chairmanEventAt) > Date.parse(row.labelledAt));
-  return answered.slice(0, MAX_ROW_ORDERS_PER_TICK).map((row) => {
-    const ref = subjectRef(row.repoKey, row.number);
-    const stamp = String(row.chairmanEventAt).replace(/[-:]/g, "");
-    return {
-      session: "ceo",
-      cause: "chairman-answered",
-      subject: `row-${ref}`,
-      discriminator: stamp,
-      prompt: `${subjectMention(row)} STILL CARRIES \`${CHAIRMAN_LABEL}\` AND THE CHAIRMAN HAS ACTED ON IT SINCE: the label was last `
+  return answered.slice(0, MAX_ROW_ORDERS_PER_TICK).map(answeredOrderOf);
+}
+
+type AnsweredRow = { repoKey: Parameters<typeof subjectRef>[0]; number: number; labelledAt: string | null; chairmanEventAt: string | null; };
+
+function answeredOrderOf(row: AnsweredRow) {
+  const ref = subjectRef(row.repoKey, row.number);
+  const stamp = String(row.chairmanEventAt).replace(/[-:]/g, "");
+  return {
+    session: "ceo",
+    cause: "chairman-answered",
+    subject: `row-${ref}`,
+    discriminator: stamp,
+    prompt: answeredPrompt(row),
+    causeKey: `ceo/chairman-answered/row-${ref}/${stamp}`,
+  };
+}
+
+function answeredPrompt(row: AnsweredRow) {
+  return `${subjectMention(row)} STILL CARRIES \`${CHAIRMAN_LABEL}\` AND THE CHAIRMAN HAS ACTED ON IT SINCE: the label was last `
         + `applied at ${row.labelledAt}, and the chairman-side event (their own comment, or the answer comment carrying the messaging `
         + `provenance line) is at ${row.chairmanEventAt}.\n`
         + `Read the row, take the label off (\`gh issue edit ${row.number} --remove-label ${CHAIRMAN_LABEL}\`), and record what you will do about it. `
         + "If something is still owed, record it as a wait the gate reads (a `Waiting-for:` or `Not-before:` line), never by applying the label again (A11-499).\n"
-        + "A stale label re-alerts the chairman and makes the count meaningless (#3228 held it for hours).",
-      causeKey: `ceo/chairman-answered/row-${ref}/${stamp}`,
-    };
-  });
+        + "A stale label re-alerts the chairman and makes the count meaningless (#3228 held it for hours).";
 }
 
 /**

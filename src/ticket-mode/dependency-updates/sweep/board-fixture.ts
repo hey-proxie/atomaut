@@ -178,7 +178,7 @@ function writersOf(deps: Deps) {
 
 function finishRun({ store, clock }: Deps, { index, keys, failure }: { index: number; keys: readonly string[]; failure?: string }): void {
   const id = store.get().writers![index]!.id;
-  store.set(writerEnded(store.get(), id, { tickets: keys.map((key) => ({ key, url: `https://linear.app/x/${key}`, inPick: true })), ...(failure === undefined ? {} : { failure }) }, clock.at));
+  store.set(writerEnded(store.get(), id, { ended: { tickets: keys.map((key) => ({ key, url: `https://linear.app/x/${key}`, inPick: true })), ...(failure === undefined ? {} : { failure }) }, now: clock.at }));
 }
 
 function pullsOf(host: Host) {

@@ -60,7 +60,7 @@ function sameLinkShape(given: URL, expected: URL): boolean {
  */
 export async function terminalRunAt(route: TerminalLookup): Promise<TerminalRun> {
   try {
-    const [status, answer] = await proxy(route.connections, route.name, { method: "POST", path: "/api/terminal-run", body: JSON.stringify({ link: route.link }) }, route.forward);
+    const [status, answer] = await proxy(route.connections, route.name, { request: { method: "POST", path: "/api/terminal-run", body: JSON.stringify({ link: route.link }) }, forward: route.forward });
     return status === 200 && isEnded(answer) ? answer : { state: "live" };
   } catch {
     return { state: "live" };

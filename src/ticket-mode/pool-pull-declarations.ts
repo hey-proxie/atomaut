@@ -28,7 +28,7 @@ async function recordDeclarationOf(ctx: PoolContext, entry: Entry, keywords: Key
   const read = codeHost.readMergedFindings === undefined ? [] : await readBodies(entry, codeHost.readMergedFindings.bind(codeHost));
   if (read === null) return;
   const declared = declare(read.map(({ url, body }): ReadDeclaration => ({ url, declaration: declarationOf(body, key, keywords) })), runPullUrls(entry).length, mergedPullSet(entry));
-  update(ctx, (queue) => recordDeclared(queue, key, declared, keywords.closing));
+  update(ctx, (queue) => recordDeclared(queue, key, { declared, closing: keywords.closing }));
   const overruled = store.get().entries.find((e) => e.ticket.key === key)?.partialOverruled;
   if (overruled !== undefined) log(`${key}: ${overruled.urls.map(pullLabel).join(", ")} said ${overruled.pull}, but its outcome said ${overruled.outcome === null ? "nothing remains" : `Partial: ${overruled.outcome}`}; the board followed the pull request`);
 }

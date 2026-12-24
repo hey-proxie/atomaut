@@ -42,6 +42,6 @@ export function recoverCrashed(ctx: PoolContext): void {
 function queueRecoveredRun(ctx: PoolContext, key: string, retries: NonNullable<Entry["crashRetry"]>): void {
   const at = ctx.now();
   const restarts = [...recentRestarts(retries.recovery, at), at];
-  update(ctx, (queue) => replace(retry(queue, key, at, "network-recovered"), key, (entry) => ({ ...entry, crashRetry: { count: retries.count, recovery: { restarts } } })));
+  update(ctx, (queue) => replace(retry(queue, key, { now: at, why: "network-recovered" }), key, (entry) => ({ ...entry, crashRetry: { count: retries.count, recovery: { restarts } } })));
   log(`${key} is queued again now its network calls succeed (restart ${restarts.length} of ${RECOVERY_RESTARTS} in 24 h)`);
 }

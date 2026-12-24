@@ -197,7 +197,7 @@ function withEnded(queue: Queue, ended: Ended): Queue {
   const state = read.state === "merged" ? "merged" : "closed";
   const recorded = replace(queue, pull.key, (entry) => ({ ...entry, pullStates: { ...entry.pullStates, [pull.url]: state } }));
   if (state === "closed" || logHas(recorded, pull.key, (event) => event.kind === "merged" && event.url === pull.url)) return recorded;
-  return logEvent(recorded, pull.key, ended.at, { kind: "merged", url: pull.url, commit: read.mergeCommit, mergedAt: read.mergedAt });
+  return logEvent(recorded, pull.key, { at: ended.at, body: { kind: "merged", url: pull.url, commit: read.mergeCommit, mergedAt: read.mergedAt } });
 }
 
 /**

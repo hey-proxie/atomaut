@@ -19,12 +19,14 @@ const refuse = (status: number, error: string): Answer => [status, { error }];
  * `GET /api/board-log`: the board's own log lines after `since`, of `kind` when named, newest last. Undefined for any other request.
  * A log that cannot be read is a 502 that names the command, never an empty log.
  * @param deps the board's clock and the log reader
- * @param method the request's method, which must be `GET`
- * @param path the request's path, which must be `/api/board-log`
- * @param _body the request's body, which this route does not read
- * @param query the request's query, with `since` and `kind`
+ * @param request the request's method, path, body and query
+ * @param request.method the request's method, which must be `GET`
+ * @param request.path the request's path, which must be `/api/board-log`
+ * @param request.body the request's body, which this route does not read
+ * @param request.query the request's query, with `since` and `kind`
  */
-export async function boardLogRoute(deps: BoardLogRouteDeps, method: string, path: string, _body: unknown, query: URLSearchParams): Promise<Answer | undefined> {
+export async function boardLogRoute(deps: BoardLogRouteDeps, request: { method: string; path: string; body: unknown; query: URLSearchParams }): Promise<Answer | undefined> {
+  const { method, path, query } = request;
   if (method !== "GET" || path !== "/api/board-log") return undefined;
   const named = logAskOf(query, deps.now());
   if ("error" in named) return refuse(400, named.error);

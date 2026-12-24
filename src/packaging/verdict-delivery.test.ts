@@ -183,12 +183,12 @@ test("#1649 (6) THE WAKE SIDE: with the flag OFF a tick records nothing and post
     if (args.includes("read")) return pane(1654, HEAD, { verdict: "convinced", bullet: true });
     throw new Error(`unexpected herdr call: ${args.join(" ")}`);
   };
-  assert.deepEqual(postOutsideVerdictsOf(registry, run, door, dir), [], "the flag is OFF: the strict reader posts nothing, and says nothing");
+  assert.deepEqual(postOutsideVerdictsOf(registry, run, { doorRun: door, dir }), [], "the flag is OFF: the strict reader posts nothing, and says nothing");
   assert.equal(calls.length, 0);
   assert.throws(() => readFileSync(join(dir, VERDICT_LEDGER_FILE), "utf8"), "the flag is OFF: no record is written");
 
   switchDeliveryOn(dir);
-  assert.deepEqual(postOutsideVerdictsOf(registry, run, door, dir), [`posted the convinced verdict for #1654 at ${SHORT_HEAD} from outside reviewer reviewer-1654`]);
+  assert.deepEqual(postOutsideVerdictsOf(registry, run, { doorRun: door, dir }), [`posted the convinced verdict for #1654 at ${SHORT_HEAD} from outside reviewer reviewer-1654`]);
   assert.equal(calls.length, 1, "ON: the bulleted block is posted through the door");
   const ledger = parseVerdictLedger(readFileSync(join(dir, VERDICT_LEDGER_FILE), "utf8"));
   assert.deepEqual(Object.keys(ledger), [`reviewer-1654@${HEAD}`], "ON: the bulleted block is recorded");
@@ -197,7 +197,7 @@ test("#1649 (6) THE WAKE SIDE: with the flag OFF a tick records nothing and post
 
   const quiet = tmpDir("verdict-wake-quiet-");
   switchDeliveryOn(quiet);
-  assert.deepEqual(postOutsideVerdictsOf(registry, () => "no verdict in this pane", door, quiet), []);
+  assert.deepEqual(postOutsideVerdictsOf(registry, () => "no verdict in this pane", { doorRun: door, dir: quiet }), []);
   assert.throws(() => readFileSync(join(quiet, VERDICT_LEDGER_FILE), "utf8"), "a pane with no block writes no record");
 });
 

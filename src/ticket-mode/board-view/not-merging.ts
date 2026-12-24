@@ -94,11 +94,13 @@ const sinceOf = (mark: HeadMark): number | undefined =>
  * read does not cover, or that is none of these, carries no mark. `armedBlockedSince` and `unarmedSince` (A11-481) are kept and dropped the same way, from {@link outOfQueueStampOf}. `flowOf` is asked only for a head that needs it, one head at a time. PURE apart from `flowOf`.
  * @param heads the heads of the run's pull requests, by address
  * @param reads the host's read of each pull request, by address
- * @param before the heads the last watch recorded, by address, if any
- * @param now the time of this watch, in milliseconds
- * @param flowOf asks the host for a repository's merge flow
+ * @param watch the last watch's heads, the time of this one, and the host's merge flow
+ * @param watch.before the heads the last watch recorded, by address, if any
+ * @param watch.now the time of this watch, in milliseconds
+ * @param watch.flowOf asks the host for a repository's merge flow
  */
-export async function markedHeads(heads: Readonly<Record<string, PullHead>>, reads: Readonly<Record<string, PullFeedback>>, before: Readonly<Record<string, PullHead>> | undefined, now: number, flowOf: FlowOf): Promise<Readonly<Record<string, PullHead>>> {
+export async function markedHeads(heads: Readonly<Record<string, PullHead>>, reads: Readonly<Record<string, PullFeedback>>, watch: { before: Readonly<Record<string, PullHead>> | undefined; now: number; flowOf: FlowOf }): Promise<Readonly<Record<string, PullHead>>> {
+  const { before, now, flowOf } = watch;
   const marked: Record<string, PullHead> = {};
   for (const [url, head] of Object.entries(heads)) {
     const read = reads[url];

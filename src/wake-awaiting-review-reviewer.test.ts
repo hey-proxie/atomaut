@@ -34,7 +34,7 @@ function assertOneReviewerOrder({ name, pr, seat }: ReturnType<typeof population
  * @param prs the pull requests the gate reads
  */
 function gateOrders(prs: Pr[]): Order[] {
-  return [...perPullRequestOrders(prs, null, null, NOW), ...reviewBlockedOrders(reviewBlocked(prs, null))] as Order[];
+  return [...perPullRequestOrders(prs, null, { baseTip: null, now: NOW }), ...reviewBlockedOrders(reviewBlocked(prs, null))] as Order[];
 }
 
 /**

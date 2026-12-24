@@ -44,17 +44,19 @@ export function startHealth(name: string, load?: Pick<BoardLoad, "endMinute" | "
   const ledger = createBlockingLedger({ name, onCall: ({ ms }) => { if (ms >= HOLD_MS) holds.add(); } });
   ledger.install();
   let githubCalls: () => GithubCallCounts | null = () => null;
-  return { view: () => ({ ...healthView({ read: monitor.read, readHour: hour }, ledger, { holds, calls: callOutcomes }, githubCalls), ...(load === undefined ? {} : { load: load.view() }) }), counting: (reader) => { githubCalls = reader; } };
+  return { view: () => ({ ...healthView({ read: monitor.read, readHour: hour }, ledger, { sources: { holds, calls: callOutcomes }, githubCalls }), ...(load === undefined ? {} : { load: load.view() }) }), counting: (reader) => { githubCalls = reader; } };
 }
 
 /**
  * The health view of a monitor, a ledger, the figures' sources and the code host's call counts.
  * @param monitor the loop monitor, which reads the board thread's loop and its hour
  * @param ledger the ledger of the call sites that held the board thread
- * @param sources the holds and the calls the rolling figures are counted from
- * @param githubCalls reads the code host's count of its calls to GitHub, null for a host that counts none
+ * @param options the figures' sources, and the code host's count of its calls
+ * @param options.sources the holds and the calls the rolling figures are counted from
+ * @param options.githubCalls reads the code host's count of its calls to GitHub, null for a host that counts none
  */
-export function healthView(monitor: Pick<LoopMonitor, "read" | "readHour">, ledger: Pick<BlockingLedger, "worst">, sources: FigureSources, githubCalls: () => GithubCallCounts | null = () => null): HealthView {
+export function healthView(monitor: Pick<LoopMonitor, "read" | "readHour">, ledger: Pick<BlockingLedger, "worst">, options: { sources: FigureSources; githubCalls?: () => GithubCallCounts | null }): HealthView {
+  const { sources, githubCalls = () => null } = options;
   const loop = monitor.read();
   return { loop: { board: loop }, blocking: ledger.worst(HEALTH_SITES), measured: { loop, hour: monitor.readHour(), holds: sources.holds.total(), calls: sources.calls.figures() }, githubCalls: githubCalls() };
 }
@@ -123,7 +125,7 @@ export function startRequestHealth({ latest, now = Date.now, err = (line) => pro
     listening: () => {
       calls.answering = true;
     },
-    view: () => requestHealthView(monitor.read(), latest(), now(), calls.syncCalls, watchdog(), callOutcomes.figures()),
+    view: () => requestHealthView(monitor.read(), latest(), { now: now(), syncCalls: calls.syncCalls, watchdog: watchdog(), pageCalls: callOutcomes.figures() }),
   };
 }
 
@@ -141,12 +143,14 @@ function countRequestSpawns(err: (line: string) => void): { answering: boolean; 
  * The health view of the request thread's reading, the latest snapshot at `now`, the request thread's synchronous spawns since it listened, and the watchdog's record. The request thread's own calls to Linear and GitHub are added to the board thread's, since both are the instance's calls. PURE.
  * @param requests the request thread's loop reading
  * @param latest the latest snapshot, and when it came
- * @param now the clock, in ms since the epoch
- * @param syncCalls the request thread's synchronous spawns since it listened
- * @param watchdog the watchdog's record, or null when it has none
- * @param pageCalls the request thread's own calls to Linear and GitHub, or null
+ * @param options the clock, the request thread's synchronous spawns, the watchdog's record and the request thread's own calls
+ * @param options.now the clock, in ms since the epoch
+ * @param options.syncCalls the request thread's synchronous spawns since it listened
+ * @param options.watchdog the watchdog's record, or null when it has none
+ * @param options.pageCalls the request thread's own calls to Linear and GitHub, or null
  */
-export function requestHealthView(requests: LoopReading, latest: LatestSnapshot, now: number, syncCalls: number, watchdog: WatchdogView | null = null, pageCalls: CallFigures | null = null): RequestHealthView {
+export function requestHealthView(requests: LoopReading, latest: LatestSnapshot, options: { now: number; syncCalls: number; watchdog?: WatchdogView | null; pageCalls?: CallFigures | null }): RequestHealthView {
+  const { now, syncCalls, watchdog = null, pageCalls = null } = options;
   const figures = latest.snapshot.figures ?? null;
   return { loop: { requests, board: latest.snapshot.loop }, boardSnapshotAgeMs: Math.max(0, now - latest.receivedAt), blocking: latest.snapshot.blocking, requestThreadSyncCalls: syncCalls,
     figures: figures === null || pageCalls === null ? figures : withCalls(figures, addCallFigures(figures.calls, pageCalls)), watchdog, githubCalls: latest.snapshot.githubCalls ?? null, load: latest.snapshot.load ?? null, eventSources: latest.snapshot.eventSources ?? null };

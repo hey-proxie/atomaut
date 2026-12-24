@@ -67,7 +67,7 @@ export function startTalkBatch({ ctx, entry, begun, opening, store }: StartTalkB
  */
 async function startTalk(ctx: PoolContext, members: readonly Entry[]): Promise<void> {
   const { now } = ctx;
-  updateEach(ctx, members, (queue, member) => markStarting(queue, member, now(), workerOf(ctx)));
+  updateEach(ctx, members, (queue, member) => markStarting(queue, member, { now: now(), worker: workerOf(ctx) }));
   noteRunStarted(ctx);
   await startTalkSession(ctx, members);
 }
@@ -97,7 +97,7 @@ async function prepareTalk(ctx: PoolContext, members: readonly Entry[]): Promise
 
 async function writeMissingRunFiles({ ctx, entry, keys, place }: Readonly<{ ctx: PoolContext; entry: Entry; keys: string[]; place: RunPlace }>): Promise<void> {
   if (entry.toolRoot !== undefined && !existsSync(entry.toolRoot)) {
-    await writeRunFiles(ctx, entry, place.folder, place.dir);
+    await writeRunFiles(ctx, entry, { folder: place.folder, dir: place.dir });
     update(ctx, (queue) => recordToolPin(queue, keys, toolPinOf(ctx)));
   }
 }
@@ -154,7 +154,7 @@ export function talkTo(ctx: PoolContext, key: string): void {
 export async function startBatch(ctx: PoolContext, queuedBatch: readonly Entry[]): Promise<void> {
   const { now } = ctx;
   const batch = await withoutSettled(ctx, queuedBatch);
-  updateEach(ctx, batch, (queue, key) => recordToolPin(markStarting(queue, key, now(), workerOf(ctx)), [key], toolPinOf(ctx)));
+  updateEach(ctx, batch, (queue, key) => recordToolPin(markStarting(queue, key, { now: now(), worker: workerOf(ctx) }), [key], toolPinOf(ctx)));
   noteRunStarted(ctx);
   await openBatchOrCrash(ctx, batch);
 }
@@ -182,7 +182,7 @@ async function openMembers(ctx: PoolContext, members: readonly Entry[]): Promise
   const { folder, dir } = await prepareBatch(ctx, members);
   const { workspace, pane } = await start(ctx, lead, { folder, dir });
   if (stoppedWhileStarting(ctx, lead.ticket.key, workspace)) return;
-  updateEach(ctx, members, (queue, key) => markRunning(queue, key, workspace, pane));
+  updateEach(ctx, members, (queue, key) => markRunning(queue, key, { workspace, pane }));
   for (const member of members) claimTicket(ctx, member.ticket.key);
   await settleStart(ctx, runPlace(ctx, lead));
 }
@@ -212,7 +212,7 @@ export async function startOne(ctx: PoolContext, queued: Entry): Promise<void> {
   if (ctx.rebasing.has(queued.ticket.key) || (await withoutSettled(ctx, [queued])).length === 0 || ctx.fillState.isStopping()) return;
   if (queued.batch !== undefined) update(ctx, (queue) => leaveBatch(queue, queued.ticket.key));
   const entry = withoutKeys(queued, "batch");
-  update(ctx, (queue) => recordToolPin(markStarting(queue, entry.ticket.key, now(), workerOf(ctx)), [entry.ticket.key], toolPinOf(ctx)));
+  update(ctx, (queue) => recordToolPin(markStarting(queue, entry.ticket.key, { now: now(), worker: workerOf(ctx) }), [entry.ticket.key], toolPinOf(ctx)));
   noteRunStarted(ctx);
   await startQueuedRun(ctx, entry);
 }
@@ -309,7 +309,7 @@ function recordPlan(ctx: PoolContext, keys: readonly string[]): void {
 async function openRun({ ctx, entry, folder, dir, resume, members = [entry] }: Readonly<{ ctx: PoolContext; entry: Entry; folder: string; dir: string; resume?: string; members?: readonly Entry[] }>): Promise<boolean> {
   const { workspace, pane } = await start(ctx, entry, { folder, dir, resume });
   if (stoppedWhileStarting(ctx, entry.ticket.key, workspace)) return false;
-  updateEach(ctx, members, (queue, key) => markRunning(queue, key, workspace, pane));
+  updateEach(ctx, members, (queue, key) => markRunning(queue, key, { workspace, pane }));
   log(`start: ${members.map(({ ticket }) => ticket.key).join(", ")} started in ${workspace}`);
   return true;
 }

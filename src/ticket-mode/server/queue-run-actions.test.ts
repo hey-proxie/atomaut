@@ -18,7 +18,7 @@ test("A11-257: /api/interventions answers the last 7 days and today's total, fro
   assert.equal(empty.today, 0);
   assert.deepEqual(empty.days.map((day: { date: string }) => day.date), ["2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25", "2026-10-26"]);
   assert.deepEqual(empty.days.map((day: { total: number }) => day.total), [0, 0, 0, 0, 0, 0, 0]);
-  served.store.set(logEvent(served.store.get(), "NBF-1", noon - 86_400_000, { kind: "needs-you", reason: "outward-facing: post the note?" }));
+  served.store.set(logEvent(served.store.get(), "NBF-1", { at: noon - 86_400_000, body: { kind: "needs-you", reason: "outward-facing: post the note?" } }));
   const [fixed, after] = await served.api("POST", "/api/interventions", { body: { what: "restarted the stuck pool by hand", key: "NBF-1" } }) as [number, any];
   assert.equal(fixed, 200);
   assert.equal(after.today, 1, "the answer to a record is the view after it");

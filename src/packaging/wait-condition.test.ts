@@ -164,7 +164,7 @@ test("setterOf: the hold's session, else the row's lane owner, else product-mana
  * @param facts the states of the items its waits name
  */
 function redReadingFor(pr: Record<string, unknown>, facts: Facts) {
-  const prs = withPrOwners([pr] as never, ROWS as never, () => null);
+  const prs = withPrOwners([pr] as never, ROWS as never, { stampOf: () => null });
   const decided = decide({ prs, readyRows: [], openRows: ROWS } as never);
   const holdStands = (p: unknown) => holdExcused(p as never, { facts, now: NOW });
   return redPrReading({ now: NOW, redPrs: redPrFacts(prs, decided, { holdStands }) as never });
@@ -193,7 +193,7 @@ test("a hold with NO reason is excused only while the PR is younger than 4 h qui
 
 test("THE DEFECT, KEPT AS A CONTROL: with no `holdStands` the label alone excuses, which is what red-pr.ts did before #2996 and what org-retro and queue-table still ask", () => {
   const pr = heldPr([marker("Waiting-for: closed #2867", NOW - 8 * HOUR_MS)]);
-  const prs = withPrOwners([pr] as never, ROWS as never, () => null);
+  const prs = withPrOwners([pr] as never, ROWS as never, { stampOf: () => null });
   assert.deepEqual(redPrFacts(prs, decide({ prs, readyRows: [], openRows: ROWS } as never)), []);
 });
 
@@ -313,7 +313,7 @@ const ISSUE_2867 = { state: "closed", closed_at: ISO(NOW - 4 * HOUR_MS), updated
  */
 function tick(prsRead: unknown[], run: (args: string[]) => string) {
   const said: string[] = [];
-  const prs = withPrOwners(prsRead as never, ROWS as never, () => null);
+  const prs = withPrOwners(prsRead as never, ROWS as never, { stampOf: () => null });
   const decideArgs = { prs, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
   const decided = decide({ prs, readyRows: [], openRows: ROWS } as never);
   const orders = orgHealthNow({ prsRead, readyRead: [], openRowsRead: [], decideArgs, decided } as never,

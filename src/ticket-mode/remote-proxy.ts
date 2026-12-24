@@ -106,11 +106,13 @@ export function forwardHeaders(target: Pick<Target, "host" | "key">, body: strin
  *
  * @param connections the page's connections, by name
  * @param name the connection the call is for
- * @param request the call to pass on
- * @param forward how the call is sent to the instance
- * @param lastKnown the last known answers kept for the page's reads, when given
+ * @param options the call to pass on, how it is sent, and the last known answers
+ * @param options.request the call to pass on
+ * @param options.forward how the call is sent to the instance
+ * @param options.lastKnown the last known answers kept for the page's reads, when given
  */
-export async function proxy(connections: Connections, name: string, request: ForwardRequest, forward: Forward = httpForward, lastKnown?: LastKnown): Promise<[number, unknown]> {
+export async function proxy(connections: Connections, name: string, options: Readonly<{ request: ForwardRequest; forward?: Forward; lastKnown?: LastKnown }>): Promise<[number, unknown]> {
+  const { request, forward = httpForward, lastKnown } = options;
   const connection = connections.get(name);
   if (connection === undefined) return [404, { error: `no connection ${name}` }];
   const refusal = refusalOf(connection, name, request);
@@ -145,7 +147,7 @@ async function answeredBy(call: Call, { answer, target }: { answer: ForwardAnswe
   const parsed = attempt<unknown>(() => JSON.parse(answer.body));
   if (!parsed.ok) return [502, { error: `${call.name}'s instance answered with something that is not JSON` }];
   const value = withTerminal({ pathname: call.request.path.split("?")[0], status: answer.status, target, value: parsed.value });
-  if (remembersOf(call) && answer.status === 200) call.lastKnown?.remember(call.name, identityOf(call.connection), call.request.path, value);
+  if (remembersOf(call) && answer.status === 200) call.lastKnown?.remember(call.name, identityOf(call.connection), { path: call.request.path, value });
   return [answer.status, value];
 }
 

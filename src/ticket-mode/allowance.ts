@@ -64,10 +64,12 @@ const memories = new WeakMap<PoolContext, TranscriptMemory>();
  *
  * @param ctx the pool's context, which reads the transcripts and the panes
  * @param entry the run's entry on the queue
- * @param place where the run's agent is in herdr
- * @param seen the agent's status as herdr reads it, such as `working`, `blocked` or `idle`
+ * @param options the run's agent and its status
+ * @param options.place where the run's agent is in herdr
+ * @param options.seen the agent's status as herdr reads it, such as `working`, `blocked` or `idle`
  */
-export async function readAllowance(ctx: PoolContext, entry: Entry, place: RunPlace, seen: string): Promise<AllowanceRead> {
+export async function readAllowance(ctx: PoolContext, entry: Entry, options: { place: RunPlace; seen: string }): Promise<AllowanceRead> {
+  const { place, seen } = options;
   if (seen === "working") return CLEAR;
   const said = await transcriptAllowance(ctx, entry);
   if (seen === "idle" || seen === "done" || saidStillSpent(said, ctx.now())) return said;
@@ -223,11 +225,14 @@ export const holdChanges = (entry: Entry, spent: SpentAllowance): boolean =>
  *
  * @param queue the board's queue, which holds the run
  * @param key the ticket key of the run to hold
- * @param spent the message and the reset the run is held until
- * @param now the clock, in milliseconds, which dates a new hold
+ * @param options the message and the reset the run is held until, and the clock
+ * @param options.spent the message and the reset the run is held until
+ * @param options.now the clock, in milliseconds, which dates a new hold
  */
-export const holdAllowance = (queue: Queue, key: string, spent: SpentAllowance, now: number): Queue =>
-  replace(queue, key, ({ prompt: _menu, ...entry }) => ({ ...entry, waiting: false, allowance: { until: spent.until, text: spent.text, since: entry.allowance?.since ?? now } }));
+export const holdAllowance = (queue: Queue, key: string, options: { spent: SpentAllowance; now: number }): Queue => {
+  const { spent, now } = options;
+  return replace(queue, key, ({ prompt: _menu, ...entry }) => ({ ...entry, waiting: false, allowance: { until: spent.until, text: spent.text, since: entry.allowance?.since ?? now } }));
+};
 
 /**
  * The run `key` is no longer out of allowance: its hold is dropped. PURE.
@@ -255,10 +260,12 @@ const resumes = new WeakMap<PoolContext, Map<string, number>>();
  *
  * @param ctx the pool's context, which sends the prompt
  * @param entry the run's entry on the queue
- * @param place where the run's agent is in herdr
- * @param seen the agent's status as herdr reads it
+ * @param options the run's agent and its status
+ * @param options.place where the run's agent is in herdr
+ * @param options.seen the agent's status as herdr reads it
  */
-export async function resumeAfterReset(ctx: PoolContext, entry: Entry, place: RunPlace, seen: string): Promise<void> {
+export async function resumeAfterReset(ctx: PoolContext, entry: Entry, options: { place: RunPlace; seen: string }): Promise<void> {
+  const { place, seen } = options;
   const now = ctx.now();
   if (entry.allowance === undefined || !dueForResume({ entry, hold: entry.allowance, seen, now, last: resumesOf(ctx).get(place.name) })) return;
   remember(resumesOf(ctx), place.name, now);

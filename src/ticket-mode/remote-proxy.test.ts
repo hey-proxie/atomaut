@@ -64,7 +64,7 @@ test("the instance is sent its own host, the key and the JSON body over the tunn
   await listenOnSocket(server, socket);
   const use = async () => {
     const { remotes } = fixed(overSsh(socket, 50002));
-    const posted = await proxy(remotes, "personal", { method: "POST", path: "/api/paused", body: JSON.stringify({ paused: false }) });
+    const posted = await proxy(remotes, "personal", { request: { method: "POST", path: "/api/paused", body: JSON.stringify({ paused: false }) } });
     assert.deepEqual(posted, [200, { entries: [], max: 2, paused: false }]);
     assert.equal(seen[0].headers.host, "127.0.0.1:4747", "the remote's DNS-rebinding guard sees its own host");
     assert.equal(seen[0].headers["x-ticket-token"], KEY);
@@ -72,9 +72,9 @@ test("the instance is sent its own host, the key and the JSON body over the tunn
     assert.equal(seen[0].headers.origin, undefined);
     assert.equal(seen[0].body, "{\"paused\":false}");
     assert.equal(seen[0].method, "POST");
-    const [, config] = await proxy(remotes, "personal", { method: "GET", path: "/api/config", body: null });
+    const [, config] = await proxy(remotes, "personal", { request: { method: "GET", path: "/api/config", body: null } });
     assert.deepEqual(config, { terminal: "http://127.0.0.1:50002/?ws={workspace}&pane={pane}&view=terminal", max: 2 }, "Open terminal goes through the tunnel too");
-    const [, queried] = await proxy(remotes, "personal", { method: "GET", path: "/api/config?x=1", body: null });
+    const [, queried] = await proxy(remotes, "personal", { request: { method: "GET", path: "/api/config?x=1", body: null } });
     assert.equal((queried as { terminal: string }).terminal, "http://127.0.0.1:50002/?ws={workspace}&pane={pane}&view=terminal", "a query does not skip the rewrite");
     assert.equal(JSON.stringify([posted, config]).includes(KEY), false, "the key is in no answer");
   };
@@ -114,9 +114,9 @@ test("only the routes the page calls are passed on, by the method it calls them 
   let sent = 0;
   const counting: Forward = async () => { sent += 1; return { status: 200, body: "{}" }; };
   const { remotes } = fixed(overSsh("/s"));
-  assert.deepEqual(await proxy(remotes, "personal", { method: "POST", path: "/api/pair-code?x=1", body: null }, counting),
+  assert.deepEqual(await proxy(remotes, "personal", { request: { method: "POST", path: "/api/pair-code?x=1", body: null }, forward: counting }),
     [403, { error: "POST /api/pair-code is not passed on to an instance" }]);
-  assert.deepEqual(await proxy(remotes, "gone", { method: "GET", path: "/api/queue", body: null }, counting), [404, { error: "no connection gone" }]);
+  assert.deepEqual(await proxy(remotes, "gone", { request: { method: "GET", path: "/api/queue", body: null }, forward: counting }), [404, { error: "no connection gone" }]);
   assert.equal(sent, 0);
 });
 
@@ -126,28 +126,28 @@ test("A11-76: Queue its children is passed on to an instance over SSH, with its 
   const sent: { method: string; path: string; body: string | null }[] = [];
   const recording: Forward = async (_target, request) => { sent.push(request); return { status: 200, body: JSON.stringify({ keys: ["A11-25"], note: null, queue: { entries: [] } }) }; };
   const body = JSON.stringify({ key: "A11-24", model: "opus", effort: "high", plan: false });
-  const answer = await proxy(fixed(overSsh("/s")).remotes, "personal", { method: "POST", path: "/api/queue-children", body }, recording);
+  const answer = await proxy(fixed(overSsh("/s")).remotes, "personal", { request: { method: "POST", path: "/api/queue-children", body }, forward: recording });
   assert.deepEqual(answer, [200, { keys: ["A11-25"], note: null, queue: { entries: [] } }]);
   assert.deepEqual(sent, [{ method: "POST", path: "/api/queue-children", body }]);
   const refused: Forward = async () => ({ status: 400, body: JSON.stringify({ error: "A11-30 has no open sub-issues: queue it as it is" }) });
-  assert.deepEqual(await proxy(fixed(overSsh("/s")).remotes, "personal", { method: "POST", path: "/api/queue-children", body }, refused),
+  assert.deepEqual(await proxy(fixed(overSsh("/s")).remotes, "personal", { request: { method: "POST", path: "/api/queue-children", body }, forward: refused }),
     [400, { error: "A11-30 has no open sub-issues: queue it as it is" }], "the instance's refusal reaches the page as it was");
 });
 
 test("an unreachable connection, an instance that does not answer and a refused key are each answered in words, and the key is read again after a refusal", async () => {
   const failing = fixed("agents: Permission denied (publickey).");
-  assert.deepEqual(await proxy(failing.remotes, "personal", { method: "GET", path: "/api/queue", body: null }), [502, { error: "cannot reach personal over SSH: agents: Permission denied (publickey)." }]);
+  assert.deepEqual(await proxy(failing.remotes, "personal", { request: { method: "GET", path: "/api/queue", body: null } }), [502, { error: "cannot reach personal over SSH: agents: Permission denied (publickey)." }]);
   const up = fixed(overSsh("/s"));
   const silent: Forward = async () => { throw new Error("socket hang up"); };
-  assert.deepEqual(await proxy(up.remotes, "personal", { method: "GET", path: "/api/queue", body: null }, silent),
+  assert.deepEqual(await proxy(up.remotes, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: silent }),
     [502, { error: "cannot reach personal's instance over SSH: socket hang up. Is atomaut ticket:serve running there?" }]);
   const refused: Forward = async () => ({ status: 401, body: "{\"error\":\"this browser is not paired\"}" });
-  const [status, value] = await proxy(up.remotes, "personal", { method: "GET", path: "/api/queue", body: null }, refused);
+  const [status, value] = await proxy(up.remotes, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: refused });
   assert.equal(status, 502);
   assert.match((value as { error: string }).error, /^cannot reach personal over SSH: its instance refused the key/);
   assert.equal(up.counts.forgot, 1);
   const garbled: Forward = async () => ({ status: 200, body: "<html>" });
-  assert.deepEqual(await proxy(up.remotes, "personal", { method: "GET", path: "/api/queue", body: null }, garbled), [502, { error: "personal's instance answered with something that is not JSON" }]);
+  assert.deepEqual(await proxy(up.remotes, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: garbled }), [502, { error: "personal's instance answered with something that is not JSON" }]);
 });
 
 test("an instance at an address is sent the address's own host and the key, and a lab that cannot be reached names its address", async () => {
@@ -157,13 +157,13 @@ test("an instance at an address is sent the address's own host and the key, and 
   const use = async () => {
     const local: Connection = { name: "work", kind: "local" };
     const target: Target = { key: KEY, host: `127.0.0.1:${port}`, address: { origin: `http://127.0.0.1:${port}` }, terminal: (template) => template };
-    assert.deepEqual(await proxy(fixed(target, local).remotes, "work", { method: "GET", path: "/api/queue", body: null }), [200, { entries: [] }]);
+    assert.deepEqual(await proxy(fixed(target, local).remotes, "work", { request: { method: "GET", path: "/api/queue", body: null } }), [200, { entries: [] }]);
     assert.equal(seen[0].host, `127.0.0.1:${port}`);
     assert.equal(seen[0]["x-ticket-token"], KEY);
   };
   await servedWhile({ server, dir: null, use });
   const lab: Connection = { name: "lab", kind: "https", origin: "https://agents.example.ts.net", keyFile: "/k" };
-  assert.deepEqual(await proxy(fixed("/k can be read by other users (mode 644): run chmod 600 on it", lab).remotes, "lab", { method: "GET", path: "/api/queue", body: null }),
+  assert.deepEqual(await proxy(fixed("/k can be read by other users (mode 644): run chmod 600 on it", lab).remotes, "lab", { request: { method: "GET", path: "/api/queue", body: null } }),
     [502, { error: "cannot reach lab at https://agents.example.ts.net: /k can be read by other users (mode 644): run chmod 600 on it" }]);
 });
 
@@ -206,12 +206,12 @@ test("A11-132: the Settings edits are passed on to the machine's own instance, a
   const target = overSsh("/unused.sock");
   const remotes: Connection[] = [PERSONAL, LAB];
   const assertEditRefused = async (remote: Connection, path: string) => {
-    const [status, body] = await proxy(fixed(target, remote).remotes, remote.name, { method: "POST", path, body: "{}" }, forward);
+    const [status, body] = await proxy(fixed(target, remote).remotes, remote.name, { request: { method: "POST", path, body: "{}" }, forward });
     assert.equal(status, 403, `${path} over ${remote.kind}`);
     assert.match((body as { error: string }).error, new RegExp(`${remote.name}'s settings are not changed from here`));
   };
   for (const path of EDITS) {
-    assert.deepEqual(await proxy(fixed(target, LOCAL).remotes, "local", { method: "POST", path, body: "{}" }, forward), [200, {}]);
+    assert.deepEqual(await proxy(fixed(target, LOCAL).remotes, "local", { request: { method: "POST", path, body: "{}" }, forward }), [200, {}]);
     for (const remote of remotes) await assertEditRefused(remote, path);
   }
   assert.equal(sent.length, EDITS.length, "only the calls to the local instance were sent");
@@ -228,7 +228,7 @@ function recordedProxy() {
   const sent: string[] = [];
   const bodies: (string | null)[] = [];
   const forward = async (_target: Target, request: { path: string; body: string | null }) => { sent.push(request.path); bodies.push(request.body); return { status: 200, body: "{}" }; };
-  const through = (remote: Connection, method: string, path: string) => proxy(fixed(overSsh("/unused.sock"), remote).remotes, remote.name, { method, path, body: method === "GET" ? null : "{}" }, forward);
+  const through = (remote: Connection, method: string, path: string) => proxy(fixed(overSsh("/unused.sock"), remote).remotes, remote.name, { request: { method, path, body: method === "GET" ? null : "{}" }, forward });
   return { sent, bodies, through };
 }
 

@@ -115,10 +115,11 @@ function finishesRun(words: string, merged: ReadonlySet<string>): boolean {
  * step, a pass of a repeating one included, or the blocker has exactly one pull request (`pullCount`); sibling pull requests that finish the ticket together, each with free words, declare `none`. PURE.
  * @param body the pull request's body
  * @param key the blocker's ticket key
- * @param pullCount how many pull requests the blocker has
- * @param keywords the closing keywords the body is read with
+ * @param options how many pull requests the blocker has, and the closing keywords the body is read with
+ * @param options.pullCount how many pull requests the blocker has
+ * @param options.keywords the closing keywords the body is read with
  */
-export function declaredByBlockerPull(body: string, key: string, pullCount: number, keywords: Keywords): BlockerPullDeclared {
+export function declaredByBlockerPull(body: string, key: string, { pullCount, keywords }: { pullCount: number; keywords: Keywords }): BlockerPullDeclared {
   const declaration = declarationOf(body, key, keywords);
   const remains = remainsOf(declaration, pullCount) ?? passOf(declaration);
   if (remains !== null) return { kind: "partial", remains };
@@ -131,10 +132,11 @@ export function declaredByBlockerPull(body: string, key: string, pullCount: numb
  * A worker can get the outcome's words wrong, as when the outcome listed what was done while the pull request said `Closes` and delivered the whole ticket.
  * @param queue the queue holding the run
  * @param key the key of the run's ticket
- * @param declared what the merged pull requests declared
- * @param closing the closing keyword the card names a `closes` declaration with
+ * @param options what the merged pull requests declared, and the closing keyword the card names a `closes` declaration with
+ * @param options.declared what the merged pull requests declared
+ * @param options.closing the closing keyword the card names a `closes` declaration with
  */
-export function recordDeclared(queue: Queue, key: string, declared: PullDeclared, closing: string): Queue {
+export function recordDeclared(queue: Queue, key: string, { declared, closing }: { declared: PullDeclared; closing: string }): Queue {
   return replace(queue, key, (entry) => {
     if (entry.phase !== "finished") return entry;
     const rest = withoutKeys(entry, "partialOverruled");

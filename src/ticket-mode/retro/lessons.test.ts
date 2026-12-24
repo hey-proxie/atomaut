@@ -98,7 +98,7 @@ function assertRefused({ dir, path, body, reason }: { dir: string; path: string;
  * @param request.body the request's JSON body, empty when there is none
  */
 function route({ dir, method, path, body = {} }: { dir: string; method: string; path: string; body?: Record<string, unknown> }): [number, unknown] {
-  const answer = lessonsRoute({ stateDir: dir, on: true }, method, path, body);
+  const answer = lessonsRoute({ stateDir: dir, on: true }, { method, path, body });
   assert.ok(answer !== undefined, `${method} ${path} is a Lessons route`);
   return answer;
 }
@@ -124,13 +124,13 @@ test("A11-432: GET /api/lessons lists every repository's lessons, says whether b
   writeLessons(dir, "agent-org", [lesson("L1", CHANGESET)]);
   writeLessons(dir, "a11ign/toolchain", [lesson("T1", "Another.")]);
   writeFileSync(lessonsPath(dir, "corpus"), "[]");
-  const [status, body] = lessonsRoute({ stateDir: dir, on: false }, "GET", LESSONS_PATH, {}) ?? [0, null];
+  const [status, body] = lessonsRoute({ stateDir: dir, on: false }, { method: "GET", path: LESSONS_PATH, body: {} }) ?? [0, null];
   const view = body as LessonsView;
   assert.equal(status, 200);
   assert.equal(view.on, false);
   assert.deepEqual(view.repos.map(({ repo, lessons }) => [repo, lessons.map(({ id }) => id)]), [["a11ign/toolchain", ["T1"]], ["agent-org", ["L1"]]]);
   assert.deepEqual(view.unreadable.map(({ repo }) => repo), ["corpus"]);
-  assert.equal(lessonsRoute({ stateDir: dir, on: false }, "GET", "/api/lessons/other", {}), undefined, "a path it does not name is another route's");
+  assert.equal(lessonsRoute({ stateDir: dir, on: false }, { method: "GET", path: "/api/lessons/other", body: {} }), undefined, "a path it does not name is another route's");
 });
 
 test("A11-432: an edit or delete naming no such lesson, no repository, an empty or overlong text, or an unreadable file is a 400 with its reason, and writes nothing", () => {

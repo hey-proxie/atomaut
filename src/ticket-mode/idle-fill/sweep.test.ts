@@ -26,7 +26,7 @@ const TEXT = (region: string): string => `## Region\n\n\`agent-org:${region}\`\n
 const ready = (key: string, over: Partial<Ticket> = {}, region = `src/${key.toLowerCase()}.ts`): Ticket =>
   fakeTicket(key, { description: TEXT(region), labels: [{ name: LABEL, group: null }], status: "Todo", statusType: "unstarted", priority: 3, createdAt: "2026-12-01T00:00:00.000Z", ...over });
 
-const running = (queue: Queue, key: string, paths: string[]): Queue => markRunning(markStarting(recordPaths(queue, new Map([[key, paths]])), key, T0), key, "w1", "w1:p1");
+const running = (queue: Queue, key: string, paths: string[]): Queue => markRunning(markStarting(recordPaths(queue, new Map([[key, paths]])), key, { now: T0 }), key, { workspace: "w1", pane: "w1:p1" });
 
 /** What a test sets of its board: the queue, the tracker's tickets, the setting, the ticket label and the host's load. */
 type WorldOptions = { queue?: Queue; tickets?: readonly Ticket[]; enabled?: boolean; perDay?: number; label?: string | null; load?: number; parked?: readonly string[] };
@@ -45,7 +45,7 @@ function world(options: WorldOptions = {}) {
     queueTickets: (tickets, choice, { plan, origin }) => {
       queued.push(tickets.map(({ key }) => key));
       assert.equal(plan, true, "the page's Queue plans first, and so does the fill");
-      state.queue = markQueuedBy(enqueue(state.queue, tickets, choice, state.at), tickets.map(({ key }) => key), origin);
+      state.queue = markQueuedBy(enqueue(state.queue, tickets, { choice, now: state.at }), tickets.map(({ key }) => key), origin);
     },
     runChoice: () => SAVED, settings: () => ({ enabled: state.enabled, perDay: options.perDay ?? 10 }), ticketLabel: () => (options.label === undefined ? LABEL : options.label), clones: () => ["agent-org"],
     takenStates: ["In Progress"], claimant: () => "me", host: () => ({ load: options.load ?? 0, cores: 8 }), held: () => state.held, now: () => state.at,
@@ -62,7 +62,7 @@ const startable = (queue: Queue): Queue => ({ ...queue, entries: queue.entries.m
 const keysOf = (queue: Queue): string[] => queue.entries.map((entry) => entry.ticket.key);
 
 test("A11-559: with 3 free slots idle for 16 minutes and 2 ready tickets whose Regions are disjoint, both are queued on the saved choice, each queued event says the board queued it, and the log says why", async () => {
-  const busy = running(running(resumeQueue(enqueue(enqueue(emptyQueue(5), [ready("A11-90")], SAVED, 1), [ready("A11-91")], SAVED, 2)), "A11-90", ["agent-org:src/busy-a.ts"]), "A11-91", ["agent-org:src/busy-b.ts"]);
+  const busy = running(running(resumeQueue(enqueue(enqueue(emptyQueue(5), [ready("A11-90")], { choice: SAVED, now: 1 }), [ready("A11-91")], { choice: SAVED, now: 2 })), "A11-90", ["agent-org:src/busy-a.ts"]), "A11-91", ["agent-org:src/busy-b.ts"]);
   const scene = world({ queue: busy, tickets: [ready("A11-1"), ready("A11-2")] });
   await scene.at(0);
   await scene.at(16);
@@ -86,7 +86,7 @@ test("A11-559: free slots idle for only 10 minutes queue nothing, and the 15 min
 });
 
 test("A11-559: slots that are full, a queue that is paused, or a host loaded past its cores are not idle, and the idle time starts again when they free", async () => {
-  const scene = world({ tickets: [ready("A11-1")], queue: running(running(running(running(running(resumeQueue(["A11-91", "A11-92", "A11-93", "A11-94", "A11-95"].reduce((queue, key, at) => enqueue(queue, [ready(key)], SAVED, at), emptyQueue(5))), "A11-91", ["agent-org:src/a1.ts"]), "A11-92", ["agent-org:src/a2.ts"]), "A11-93", ["agent-org:src/a3.ts"]), "A11-94", ["agent-org:src/a4.ts"]), "A11-95", ["agent-org:src/a5.ts"]) });
+  const scene = world({ tickets: [ready("A11-1")], queue: running(running(running(running(running(resumeQueue(["A11-91", "A11-92", "A11-93", "A11-94", "A11-95"].reduce((queue, key, at) => enqueue(queue, [ready(key)], { choice: SAVED, now: at }), emptyQueue(5))), "A11-91", ["agent-org:src/a1.ts"]), "A11-92", ["agent-org:src/a2.ts"]), "A11-93", ["agent-org:src/a3.ts"]), "A11-94", ["agent-org:src/a4.ts"]), "A11-95", ["agent-org:src/a5.ts"]) });
   await scene.at(0);
   await scene.at(30);
   assert.deepEqual(scene.queued, [], "every slot is held");
@@ -107,7 +107,7 @@ test("A11-559: slots that are full, a queue that is paused, or a host loaded pas
 });
 
 test("A11-559: a queued run that can start keeps the slots from being idle", async () => {
-  const scene = world({ tickets: [ready("A11-1")], queue: startable(recordPaths(resumeQueue(enqueue(emptyQueue(5), [ready("A11-50")], SAVED, 1)), new Map([["A11-50", ["agent-org:src/elsewhere.ts"]]]))) });
+  const scene = world({ tickets: [ready("A11-1")], queue: startable(recordPaths(resumeQueue(enqueue(emptyQueue(5), [ready("A11-50")], { choice: SAVED, now: 1 })), new Map([["A11-50", ["agent-org:src/elsewhere.ts"]]]))) });
   await scene.at(0);
   await scene.at(60);
   assert.deepEqual(scene.queued, []);
@@ -179,7 +179,7 @@ test("A11-559: of two ready tickets of priority 3 and one of priority 1, a singl
 test("A11-559: a slot with a queued run held only by a reservation is idle, and a ready ticket that overlaps the reserving run's files is placed after a disjoint one", async () => {
   const FILE_A = "agent-org:src/a.ts";
   const FILE_B = "agent-org:src/b.ts";
-  const base = running(resumeQueue([["R", [FILE_A, FILE_B]], ["T1", [FILE_A, FILE_B]], ["T2", [FILE_B]]].reduce((queue, [key, paths]) => recordPaths(enqueue(queue, [ready(key as string)], SAVED, 10), new Map([[key as string, paths as string[]]])), emptyQueue(5))), "R", [FILE_A, FILE_B]);
+  const base = running(resumeQueue([["R", [FILE_A, FILE_B]], ["T1", [FILE_A, FILE_B]], ["T2", [FILE_B]]].reduce((queue, [key, paths]) => recordPaths(enqueue(queue, [ready(key as string)], { choice: SAVED, now: 10 }), new Map([[key as string, paths as string[]]])), emptyQueue(5))), "R", [FILE_A, FILE_B]);
   const waited = [0, 40].reduce((queue, minutes) => recordReservations(queue, T0 + minutes * MINUTE, 30 * MINUTE), base);
   const reserved = { ...waited, entries: waited.entries.map((entry) => (entry.ticket.key === "R" ? { ...entry, paths: [FILE_A] } : entry)) };
   assert.ok(reserved.entries.find((entry) => entry.ticket.key === "T1")?.reservedSince !== undefined, "T1 holds a reservation");
@@ -190,7 +190,7 @@ test("A11-559: a slot with a queued run held only by a reservation is idle, and 
 });
 
 test("A11-559: a ready ticket already on the board keeps its own choice: the fill never queues it again", async () => {
-  const held = recordPathsFailure(enqueue(resumeQueue(emptyQueue(5)), [ready("A11-4")], { model: "opus", effort: "medium" }, 1), new Map([["A11-4", "the plan could not be read"]]));
+  const held = recordPathsFailure(enqueue(resumeQueue(emptyQueue(5)), [ready("A11-4")], { choice: { model: "opus", effort: "medium" }, now: 1 }), new Map([["A11-4", "the plan could not be read"]]));
   const scene = world({ queue: held, tickets: [ready("A11-4"), ready("A11-5")] });
   await scene.at(0);
   await scene.at(16);
@@ -201,7 +201,7 @@ test("A11-559: a ready ticket already on the board keeps its own choice: the fil
 });
 
 test("A11-559: a ticket whose last run on this board ended needs-human is left to the person", async () => {
-  const handed = finish(markRunning(markStarting(resumeQueue(enqueue(emptyQueue(5), [ready("A11-6")], SAVED, 1)), "A11-6", 2), "A11-6", "w1", "w1:p1"), "A11-6", { outcome: { kind: "needs-human", reason: "a message to a customer", escalation: "outward" }, now: 3 });
+  const handed = finish(markRunning(markStarting(resumeQueue(enqueue(emptyQueue(5), [ready("A11-6")], { choice: SAVED, now: 1 })), "A11-6", { now: 2 }), "A11-6", { workspace: "w1", pane: "w1:p1" }), "A11-6", { outcome: { kind: "needs-human", reason: "a message to a customer", escalation: "outward" }, now: 3 });
   const gone = { ...handed, entries: [] };
   const scene = world({ queue: gone, tickets: [ready("A11-6"), ready("A11-7")] });
   await scene.at(0);
@@ -278,7 +278,7 @@ test("A11-559: a ledger that cannot be written queues nothing, so the next pass 
 });
 
 test("A11-559: a ticket a person took off the board is not queued again, and the next ready ticket is", async () => {
-  const removed = remove(enqueue(resumeQueue(emptyQueue(5)), [ready("A11-8")], SAVED, 1), "A11-8", 2);
+  const removed = remove(enqueue(resumeQueue(emptyQueue(5)), [ready("A11-8")], { choice: SAVED, now: 1 }), "A11-8", 2);
   const scene = world({ queue: removed, tickets: [ready("A11-8"), ready("A11-9")] });
   await scene.at(0);
   await scene.at(16);
@@ -290,7 +290,7 @@ test("A11-559: a ticket a person queues while the tracker is read is neither que
   const read = scene.deps.source.labelled!.bind(scene.deps.source);
   (scene.deps.source as { labelled?: typeof read }).labelled = async (label) => {
     const found = await read(label);
-    scene.state.queue = enqueue(scene.state.queue, [ready("A11-1")], SAVED, 1);
+    scene.state.queue = enqueue(scene.state.queue, [ready("A11-1")], { choice: SAVED, now: 1 });
     return found;
   };
   await scene.at(0);

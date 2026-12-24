@@ -66,7 +66,7 @@ function blockerReleasesOf(ctx: PoolContext, entries: readonly Entry[], cycles: 
 async function settleWaits(ctx: PoolContext, plan: Readonly<{ releases: readonly BlockerRelease[]; cycles: readonly WaitCycle[]; reads: readonly Readonly<{ entry: Entry; keys: readonly string[] }>[] }>): Promise<void> {
   const released = new Set<string>();
   for (const run of plan.releases) if (await release(ctx, run)) released.add(run.entry.ticket.key);
-  await tellWaitCycles(ctx, plan.cycles, released, new Set(plan.releases.map(({ entry }) => entry.ticket.key).filter((key) => !released.has(key))));
+  await tellWaitCycles(ctx, plan.cycles, { released, unfinished: new Set(plan.releases.map(({ entry }) => entry.ticket.key).filter((key) => !released.has(key))) });
   await readUnlisted(ctx, plan.reads);
 }
 
@@ -82,7 +82,7 @@ async function readUnlisted(ctx: PoolContext, due: readonly Readonly<{ entry: En
   for (const { entry, keys } of due) {
     try {
       const states = await source.stateTypes(keys);
-      update(ctx, (queue) => recordStoppedStates(queue, entry.ticket.key, states, now()));
+      update(ctx, (queue) => recordStoppedStates(queue, entry.ticket.key, { states, now: now() }));
     } catch {
       // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // the tracker could not be asked: the next tick asks again
@@ -158,7 +158,7 @@ function queueBehind(ctx: PoolContext, run: Readonly<{ key: string; current: Ent
   const session = current.workspace === undefined ? undefined : claudeSessions.get(current.workspace);
   forgetRun(ctx, runPlace(ctx, current).name);
   const recorded = relationsMadeBy(wait.keys, current.blockers);
-  update(ctx, (queue) => requeueBehindBlocker(queue, key, { ...wait, session, recorded }, now()));
+  update(ctx, (queue) => requeueBehindBlocker(queue, key, { ...wait, session, recorded, now: now() }));
   log(`${key}: its worker waits on ${behind}, so its run was closed and queued behind ${behind}; it resumes its own session once ${wait.keys.length === 1 ? "that ticket is" : "those tickets are"} done`);
 }
 

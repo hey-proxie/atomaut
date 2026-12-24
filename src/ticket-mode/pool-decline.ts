@@ -52,10 +52,12 @@ const mayDecline = (entry: Entry): boolean => entry.talk !== true && (entry.decl
  * Only ticket runs are watched (`watchRunning`), so writer and publish runs are left as they are.
  * @param ctx the pool
  * @param entry the run whose agent is declined
- * @param place where the run's files are
- * @param prompt the safety prompt read from the pane
+ * @param given the run's files and the safety prompt read from the pane
+ * @param given.place where the run's files are
+ * @param given.prompt the safety prompt read from the pane
  */
-export async function declineSafetyPrompt(ctx: PoolContext, entry: Entry, place: RunPlace, prompt: PanePrompt): Promise<boolean> {
+export async function declineSafetyPrompt(ctx: PoolContext, entry: Entry, given: { place: RunPlace; prompt: PanePrompt }): Promise<boolean> {
+  const { place, prompt } = given;
   if (prompt.kind !== "safety" || !mayDecline(entry)) return false;
   const refusal = await sendEsc(ctx, place);
   if (refusal !== null) {
@@ -85,7 +87,7 @@ async function sendEsc(ctx: PoolContext, place: RunPlace): Promise<string | null
 function recordDecline(ctx: PoolContext, entry: Entry, prompt: Extract<PanePrompt, { kind: "safety" }>): void {
   const { now } = ctx;
   const { command, warning, agent } = prompt;
-  updateEach(ctx, runMembers(ctx, entry), (queue, key) => declinedPrompt(queue, key, { command, warning, ...(agent === undefined ? {} : { agent }) }, now()));
+  updateEach(ctx, runMembers(ctx, entry), (queue, key) => declinedPrompt(queue, key, { prompt: { command, warning, ...(agent === undefined ? {} : { agent }) }, now: now() }));
   log(`${entry.batch ?? entry.ticket.key}: declined a Claude Code safety prompt${agent === undefined ? "" : ` from the ${agent} subagent`} on \`${command}\`${warning === "" ? "" : ` ("${warning}")`}`);
 }
 
@@ -136,9 +138,10 @@ async function sendDeclineMessage({ ctx, entry, place, declined }: { ctx: PoolCo
  * before the message is not the agent's answer to it, so that pass ends nothing.
  * @param ctx the pool
  * @param entry the run
- * @param place where the run's files are
- * @param seen the agent's status as the pass read it
+ * @param given where the run's files are and the agent's status
+ * @param given.place where the run's files are
+ * @param given.seen the agent's status as the pass read it
  */
-export async function retellDeclined(ctx: PoolContext, entry: Entry, place: RunPlace, seen: string): Promise<boolean> {
-  return seen !== "blocked" && await tellDeclined(ctx, entry, place);
+export async function retellDeclined(ctx: PoolContext, entry: Entry, given: { place: RunPlace; seen: string }): Promise<boolean> {
+  return given.seen !== "blocked" && await tellDeclined(ctx, entry, given.place);
 }

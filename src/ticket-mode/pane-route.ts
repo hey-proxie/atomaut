@@ -24,12 +24,12 @@ const KEY = /^[A-Za-z0-9_-]+$/;
  * `GET /api/pane`: the last lines of a run's terminal, redacted, with the prompt it shows. Undefined for any other request. This route is read only: it types nothing, and the unredacted
  * text never leaves the board. The ticket hook refuses this path to every run (`BOARD_HOST_ROUTE_REFUSAL`).
  * @param deps the board's clock and, when its pool reads panes, the pane read
- * @param method the request's method
- * @param path the request's path
- * @param _body the request's body, which this route does not read
- * @param query the request's query string, with the run's key and line count
+ * @param request the request, whose body this route does not read
+ * @param request.method the request's method
+ * @param request.path the request's path
+ * @param request.query the request's query string, with the run's key and line count
  */
-export async function paneRoute(deps: PaneRouteDeps, method: string, path: string, _body: unknown, query: URLSearchParams): Promise<Answer | undefined> {
+export async function paneRoute(deps: PaneRouteDeps, { method, path, query }: Readonly<{ method: string; path: string; query: URLSearchParams }>): Promise<Answer | undefined> {
   if (method !== "GET" || path !== "/api/pane") return undefined;
   const asked = paneAskOf(query);
   if ("error" in asked) return refuse(400, asked.error);

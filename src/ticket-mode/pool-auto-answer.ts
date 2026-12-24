@@ -33,10 +33,12 @@ const latest = (ctx: PoolContext, entry: Entry): Entry => ctx.store.get().entrie
  * The answer is recorded with its sources, so the day's tally counts it apart from a person's answers.
  * @param ctx the pool's context
  * @param entry the run's entry in the queue
- * @param outcome the run's outcome, which holds the question it asked
- * @param park ends the run for a person, as the board always has
+ * @param given the run's outcome, which holds the question it asked, and how the run is ended for a person
+ * @param given.outcome the run's outcome, which holds the question it asked
+ * @param given.park ends the run for a person, as the board always has
  */
-export async function answerBeforeParking(ctx: PoolContext, entry: Entry, outcome: Extract<Outcome, { kind: "needs-human" }>, park: (entry: Entry) => void): Promise<void> {
+export async function answerBeforeParking(ctx: PoolContext, entry: Entry, given: { outcome: Extract<Outcome, { kind: "needs-human" }>; park: (entry: Entry) => void }): Promise<void> {
+  const { outcome, park } = given;
   const place = runPlace(ctx, entry);
   return claimRun(ctx.attaching, place.name) ? answerClaimedRun({ ctx, entry, outcome, park, place }) : undefined;
 }

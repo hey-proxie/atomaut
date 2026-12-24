@@ -160,7 +160,7 @@ const stateRecord = (pulls: readonly NamingPull[]): Record<string, NamingPull["s
  */
 const withMergedLogged = (queue: Queue, read: NamingRead): Queue =>
   read.pulls.filter(({ state, url }) => state === "merged" && !logHas(queue, read.key, (event) => event.kind === "merged" && event.url === url))
-    .reduce((logged, { url }) => logEvent(logged, read.key, read.now, { kind: "merged", url }), queue);
+    .reduce((logged, { url }) => logEvent(logged, read.key, { at: read.now, body: { kind: "merged", url } }), queue);
 
 /**
  * Close the workspace of each parked `needs-human` run, or run that stopped without an outcome, whose pull requests all merged (`isReleasable`), so the sweeps after this one queue its next step or complete its ticket.

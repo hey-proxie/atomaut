@@ -109,7 +109,7 @@ test("a person's Retry gives a run that used its retries a fresh set", async () 
   await run.tick(FIRST_WAIT);
   await run.tick(SECOND_WAIT);
   assert.equal(run.reads.count, 3);
-  run.store.set(retry(run.store.get(), KEY, run.clock.now));
+  run.store.set(retry(run.store.get(), KEY, { now: run.clock.now }));
   assert.equal(run.entry(KEY).crashRetry, undefined);
   await run.tick();
   assert.equal(run.reads.count, 4, "started by the person's retry");
@@ -163,7 +163,7 @@ test("only a run that is still starting is retried: one a person stopped, or tha
   const run = await crashing(staleSocket);
   const queued = run.store.get();
   assert.equal(queued.entries[0].phase, "queued");
-  assert.equal(finishCrashed(queued, KEY, staleSocket(), START).entries[0].crashRetry, undefined, "queued again mid-start");
+  assert.equal(finishCrashed(queued, KEY, { err: staleSocket(), now: START }).entries[0].crashRetry, undefined, "queued again mid-start");
   await run.tick();
   const crashedRun = run.store.get();
   assert.equal(crashedRun.entries[0].crashRetry?.count, 1, "the start that failed is retried");
@@ -173,7 +173,7 @@ test("a crashed run the board finds working again loses its scheduled retry", as
   const run = await crashing(staleSocket);
   await run.tick();
   assert.equal(run.entry(KEY).crashRetry?.retryAt, START + FIRST_WAIT);
-  run.store.set(adoptCrashed(run.store.get(), KEY, "w1", "w1:p1", START + 1));
+  run.store.set(adoptCrashed(run.store.get(), KEY, { workspace: "w1", pane: "w1:p1", now: START + 1 }));
   assert.equal(run.entry(KEY).crashRetry?.retryAt, undefined);
   await run.tick(HOUR);
   assert.equal(run.reads.count, 1, "not queued again under its own pane");

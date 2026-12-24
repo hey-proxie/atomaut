@@ -136,10 +136,10 @@ function fixtureCodeHost() {
 }
 
 function fixtureHold({ max, fakes, clock }: { max: number; fakes: ReturnType<typeof fixtureFakes>; clock: ReturnType<typeof fixtureClock>; }) {
-  const hold: QueueHold = { current: resumeQueue(enqueue(emptyQueue(max), fakes.queued, RUN_CHOICE, clock.time.now)) };
+  const hold: QueueHold = { current: resumeQueue(enqueue(emptyQueue(max), fakes.queued, { choice: RUN_CHOICE, now: clock.time.now })) };
   const queueFile: QueueStore = { get: () => hold.current, set: (next) => { hold.current = next; } };
   const queueTickets = (tickets: readonly Ticket[]): void => {
-    hold.current = enqueue(hold.current, tickets, RUN_CHOICE, clock.time.now);
+    hold.current = enqueue(hold.current, tickets, { choice: RUN_CHOICE, now: clock.time.now });
   };
   const entry = (key: string) => hold.current.entries.find((one) => one.ticket.key === key);
   return { hold, queueFile, queueTickets, entry };

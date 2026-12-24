@@ -61,7 +61,7 @@ const changed = (queue: Queue, key: string, over: Partial<Entry>): Queue => ({ .
 /** HEY-1, of `priority`, queued to be planned first, and HEY-2, high and queued before it, on `max` slots. Both have their blockers read. */
 function plannedFirst(priority: number, max = 1): Queue {
   const tickets = [fakeTicket(OTHER, { priority: HIGH }), fakeTicket(PLANNED, { priority })];
-  const queue = resumeQueue(enqueue(emptyQueue(max), tickets, { model: "sonnet", effort: "high" }, START, { keys: new Set([PLANNED]), choice: { model: "opus", effort: "max" }, batch: false }));
+  const queue = resumeQueue(enqueue(emptyQueue(max), tickets, { choice: { model: "sonnet", effort: "high" }, now: START, planFirst: { keys: new Set([PLANNED]), choice: { model: "opus", effort: "max" }, batch: false } }));
   return { ...queue, entries: queue.entries.map((entry) => ({ ...entry, blockers: [], blockersReadAt: START, ...(entry.plan === undefined ? { paths: [] } : {}) })) };
 }
 
@@ -118,8 +118,8 @@ testEach("HEY-276: a waiting request of a person's does not take a kept slot, an
 });
 
 /** The queue of {@link plannedFirst}, on `max` slots and with HEY-1 of `priority`, once HEY-1's planning ended: it is planned, and its plan and blockers are unread. */
-const justPlanned = (max = 1, priority = URGENT): Queue => planDone(markStarting(plannedFirst(priority, max), PLANNED, START), PLANNED, { now: START + 1 });
-const startsOf = (queue: Queue): string[] => nextStarts(queue, 0, 4, START + 2).map((entry) => entry.ticket.key);
+const justPlanned = (max = 1, priority = URGENT): Queue => planDone(markStarting(plannedFirst(priority, max), PLANNED, { now: START }), PLANNED, { now: START + 1 });
+const startsOf = (queue: Queue): string[] => nextStarts(queue, { load: 0, cores: 4, now: START + 2 }).map((entry) => entry.ticket.key);
 
 test("HEY-276: the kept slot is one slot, and another free one goes to the next run", () => {
   assert.deepEqual(startsOf(justPlanned(1)), []);
@@ -140,7 +140,7 @@ testEach("HEY-276: no slot is kept", [
   { name: "after a failed read of its plan", queue: changed(justPlanned(), PLANNED, { pathsFailure: "gone" }) },
   { name: "for a run that is not urgent", queue: justPlanned(1, HIGH) },
   { name: "once both reads have ended", queue: changed(justPlanned(), PLANNED, { blockersReadAt: START, paths: [] }) },
-  { name: "for a run queued again after it started its work", queue: changed(markRunning(markStarting(justPlanned(), PLANNED, START + 1), PLANNED, "w1", "w1:p1"), PLANNED, { phase: "queued" }) },
+  { name: "for a run queued again after it started its work", queue: changed(markRunning(markStarting(justPlanned(), PLANNED, { now: START + 1 }), PLANNED, { workspace: "w1", pane: "w1:p1" }), PLANNED, { phase: "queued" }) },
   { name: "while the Claude allowance is spent", queue: { ...justPlanned(), allowance: { text: "spent", until: START + 60_000 } } },
   { name: "while the queue is paused", queue: pauseQueue(justPlanned()) },
 ], ({ queue }) => {

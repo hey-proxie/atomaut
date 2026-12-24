@@ -88,7 +88,7 @@ test("a remote is reached by reading its port, key and terminal over ssh once, t
 });
 
 test("a remote that serves no terminal, or one off its loopback, gets the board's forward only", () => {
-  assert.deepEqual(tunnelArgv(PERSONAL, "/s/board.sock", 4747, null).filter((_, i, all) => all[i - 1] === "-L"), ["/s/board.sock:127.0.0.1:4747"]);
+  assert.deepEqual(tunnelArgv(PERSONAL, { socket: "/s/board.sock", remote: 4747, terminal: null }).filter((_, i, all) => all[i - 1] === "-L"), ["/s/board.sock:127.0.0.1:4747"]);
   assert.equal(terminalPort(null), null);
   assert.equal(terminalPort("http://desk.lan:7318/"), null);
 });

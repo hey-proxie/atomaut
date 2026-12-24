@@ -285,9 +285,9 @@ test("A11-86: with tickets.prReview set, the body must record the review in a Pr
 
 test("A11-86: the body reports are CI's own unless the machine names a pre-PR review skill, and then the review's record is one more, last", () => {
   const names = (reports: readonly { name: string }[]) => reports.map(({ name }) => name);
-  assert.deepEqual(names(ticketBodyReports(KEY, null, DEFAULT_KEYWORDS)), names(CI_BODY_REPORTS), "absent, the list is CI's, as before");
-  assert.deepEqual(names(ticketBodyReports(KEY, SKILL, DEFAULT_KEYWORDS)), [...names(CI_BODY_REPORTS), "pr-review"]);
-  const last = ticketBodyReports(KEY, SKILL, DEFAULT_KEYWORDS).at(-1)!;
+  assert.deepEqual(names(ticketBodyReports(KEY, { prReview: null, keywords: DEFAULT_KEYWORDS })), names(CI_BODY_REPORTS), "absent, the list is CI's, as before");
+  assert.deepEqual(names(ticketBodyReports(KEY, { prReview: SKILL, keywords: DEFAULT_KEYWORDS })), [...names(CI_BODY_REPORTS), "pr-review"]);
+  const last = ticketBodyReports(KEY, { prReview: SKILL, keywords: DEFAULT_KEYWORDS }).at(-1)!;
   assert.equal(last.report({ body: `Refs ${KEY}\n` } as never).ok, false, "the record is checked in the create's body");
 });
 

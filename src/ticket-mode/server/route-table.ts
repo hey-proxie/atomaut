@@ -64,11 +64,11 @@ const PLUGIN_PATHS: readonly string[] = ["/api/plugins/action", "/api/plugins/se
  */
 export async function routeApi(request: Readonly<{ board: Board; method: string; path: string; body: Json; query: URLSearchParams }>): Promise<[number, unknown]> {
   const { board, method, path, body, query } = request;
-  return (await readRoute(board, method, path, query)) ?? (await postRoute({ board, method, path, body }))
+  return (await readRoute(board, { method, path, query })) ?? (await postRoute({ board, method, path, body }))
     ?? (await writerRoute({ board, method, path, body })) ?? (await settingsEditRoute({ board, method, path, body }))
     ?? (await pluginActionRoute({ board, method, path, body })) ?? (await queueActionRoute({ board, method, path, body }))
-    ?? (await heldRepoRoutes(board, { method, path, body })) ?? (await mcpRoutes(mcpDepsOf(board), method, path, body, query))
-    ?? budgetRoute(board.deps.budget, method, path) ?? readinessAnswer(board, method, path, body)
+    ?? (await heldRepoRoutes(board, { method, path, body })) ?? (await mcpRoutes(mcpDepsOf(board), { method, path, body, query }))
+    ?? budgetRoute(board.deps.budget, method, path) ?? readinessAnswer(board, { method, path, body })
     ?? storeRoute(board, { method, path, body, query }) ?? [404, { error: `no route ${method} ${path}` }];
 }
 
@@ -83,10 +83,10 @@ function storeRoute(board: Board, request: Readonly<{ method: string; path: stri
   const { method, path, body, query } = request;
   const { stateDir } = settings;
   const asks = { stateDir, now, queue: store.get };
-  return afterMergeRoute({ stateDir, now }, method, path, body)
-    ?? lessonsRoute({ stateDir, on: settings.lessons === true }, method, path, body)
-    ?? sessionAsksRoute(asks, method, path, query)
-    ?? sessionAnswerRoute(asks, method, path, body)
+  return afterMergeRoute({ stateDir, now }, { method, path, body })
+    ?? lessonsRoute({ stateDir, on: settings.lessons === true }, { method, path, body })
+    ?? sessionAsksRoute(asks, { method, path, query })
+    ?? sessionAnswerRoute(asks, { method, path, body })
     ?? boardSignalsRoute({ stateDir, now }, method, path)
     ?? filingsRoute({ stateDir, now, onBoard: () => keysOnBoard(store.get()) }, { method, path, body, query });
 }
@@ -169,7 +169,7 @@ async function settingsEditRoute({ board, method, path, body }: RouteCall): Prom
   const changes = changesOf(body.changes);
   if (edit[1] === "preview") return [200, await previewEdit(options, file, changes)];
   const confirmed = Array.isArray(body.confirmed) ? body.confirmed.map(String) : [];
-  return [200, await saveEdit(options, file, changes, { base: String(body.base ?? ""), confirmed })];
+  return [200, await saveEdit(options, file, { changes, answer: { base: String(body.base ?? ""), confirmed } })];
 }
 
 /**

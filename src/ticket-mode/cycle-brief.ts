@@ -35,6 +35,15 @@ const ticketSection = ({ key, title, url, description }: Ticket): string => `###
 export function cycleBriefText({ seat, ticketDir, facts, notes, connectors = [] }: Readonly<{
   seat: Ticket; ticketDir: string; facts: CycleFacts; notes?: string; connectors?: readonly string[];
 }>): string {
+  return [
+    cycleHeadingText(seat, facts),
+    cycleTicketsText(facts.tickets),
+    whatToDoText(ticketDir, facts.edges),
+    rulesAndNotesText(connectors, notes) + outcomeSectionText(ticketDir),
+  ].join("");
+}
+
+function cycleHeadingText(seat: Ticket, facts: CycleFacts): string {
   const relations = facts.edges.map(({ from, to }) => `- ${to} blocks ${from}`).join("\n");
   return `# ${seat.key}: wait-cycle round (planner)
 
@@ -48,23 +57,39 @@ Its blocker relations, the only ones you may break:
 
 ${relations}
 
-## Its tickets
+`;
+}
 
-${facts.tickets.map(ticketSection).join("\n\n")}
+function cycleTicketsText(tickets: readonly Ticket[]): string {
+  return `## Its tickets
 
-## What to do
+${tickets.map(ticketSection).join("\n\n")}
+
+`;
+}
+
+function whatToDoText(ticketDir: string, edges: readonly CycleEdge[]): string {
+  return `## What to do
 
 1. Read each ticket, its \`## Decisions\` (a person's decisions, which you neither amend nor override), and what each says it needs from the others. Decide which blocker relation is the one the work can go without: the ticket that can start first and leave the other's need to a later step, or the relation that was recorded in error. Where you would have recommended an option, take it.
-2. **Break one relation.** Write \`${ticketDir}/${CYCLE_DECISION_FILE}\`: \`{ "from": "<the ticket that stops waiting>", "blocker": "<the ticket it no longer waits on>", "reason": "<one line: why this one>" }\`. It must be one of ${relationsWords(facts.edges)}. The board stops waiting on that blocker for that ticket and starts it: the tracker still lists the relation, and the board's comment says why it no longer waits on it.
+2. **Break one relation.** Write \`${ticketDir}/${CYCLE_DECISION_FILE}\`: \`{ "from": "<the ticket that stops waiting>", "blocker": "<the ticket it no longer waits on>", "reason": "<one line: why this one>" }\`. It must be one of ${relationsWords(edges)}. The board stops waiting on that blocker for that ticket and starts it: the tracker still lists the relation, and the board's comment says why it no longer waits on it.
 3. **Escalate** only when the reason is an item of the escalation list below. Do not write \`${CYCLE_DECISION_FILE}\`: stop with a \`needs-human\` outcome whose \`escalation\` names the item. A cycle that only needs an order is not one. If every relation can be broken only by contradicting a ticket's own Decisions, that is the \`contradicts\` item.
 
-${ESCALATION_RULE}
+`;
+}
+
+function rulesAndNotesText(connectors: readonly string[], notes: string | undefined): string {
+  return `${ESCALATION_RULE}
 
 ${MISSING_SKILL}
 
 ${STALLING_COMMANDS}
 ${connectorsText(connectors)}${notes?.trim() ? `\n## On this machine\n\n${notes.trim()}\n` : ""}
-## The outcome file
+`;
+}
+
+function outcomeSectionText(ticketDir: string): string {
+  return `## The outcome file
 
 Write \`${ticketDir}/${OUTCOME_FILE}\` as the last thing you do, after \`${CYCLE_DECISION_FILE}\`, with exactly one of:
 

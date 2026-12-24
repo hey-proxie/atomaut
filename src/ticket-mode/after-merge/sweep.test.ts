@@ -60,7 +60,7 @@ const merged = (key: string, lines: readonly string[]) => ({ ticket: { key, url:
  * @param result whether the check passed or failed
  */
 function closeOnFile(path: string, id: string, result: "passed" | "failed" = "passed") {
-  const answer = closeCheck(loadChecks(path), id, { result, evidence: "A11-275 woke on its fleet job", by: "person" }, 60_000);
+  const answer = closeCheck(loadChecks(path), id, { request: { result, evidence: "A11-275 woke on its fleet job", by: "person" }, now: 60_000 });
   assert.ok(answer.ok);
   saveChecks(path, answer.file);
 }

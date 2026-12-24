@@ -187,14 +187,14 @@ test("#2470 with the open ROWS or the open PULL REQUESTS unread, NOTHING is eval
   const log: string[] = [];
   const deps = { tick: (() => { calls.push("tick"); return []; }) as never, merged: (() => { calls.push("merged"); return null; }) as never,
     elsewhere: (() => { calls.push("elsewhere"); return undefined; }) as never, log: (line: string) => log.push(line) };
-  assert.deepEqual(claimStallsNow(null, [], [], deps), []);
-  assert.deepEqual(claimStallsNow([row(2407)], [], null, deps), []);
+  assert.deepEqual(claimStallsNow(null, [], { prs: [], ...deps }), []);
+  assert.deepEqual(claimStallsNow([row(2407)], [], { prs: null, ...deps }), []);
   assert.deepEqual(calls, [], "neither the tick nor the merged-PR read ran");
   assert.match(log.join(""), /open rows could not be read.*open pull requests could not be read/s);
-  claimStallsNow([row(2407)], [], [], deps);
+  claimStallsNow([row(2407)], [], { prs: [], ...deps });
   assert.deepEqual(calls, ["merged", "elsewhere", "tick"], "CONTROL: with both read, a claimed row asks for the merged list and the other repository's, and runs the tick");
   calls.length = 0;
-  claimStallsNow([{ number: 1, labels: [] }], [], [], deps);
+  claimStallsNow([{ number: 1, labels: [] }], [], { prs: [], ...deps });
   assert.deepEqual(calls, ["tick"], "and a tick with nothing claimed pays for neither the merged-PR read nor the other repository's");
 });
 

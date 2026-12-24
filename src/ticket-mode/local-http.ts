@@ -41,7 +41,7 @@ export function sameSecret(given: string, expected: string): boolean {
 /** An answer shorter than this is sent as it is: packing it saves nothing worth the time. */
 const PACK_FROM_BYTES = 4096;
 
-export function sendJson(response: ServerResponse, status: number, value: unknown, headers: Record<string, string> = {}): void {
+export function sendJson(response: ServerResponse, status: number, { value, headers = {} }: { value: unknown; headers?: Record<string, string> }): void {
   response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers });
   response.end(JSON.stringify(value));
 }

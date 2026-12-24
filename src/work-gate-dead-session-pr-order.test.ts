@@ -28,12 +28,12 @@ const prOf = (over: Record<string, unknown> = {}) => ({
   headRefName: "agent/some-slug-3057", labels: [{ name: `session:${OWNER}` }], closingIssuesReferences: [], ...over,
 });
 const redOrder = (over: Record<string, unknown> = {}): Order => {
-  const [order] = perPullRequestOrders([prOf(over)], null, null) as Order[];
+  const [order] = perPullRequestOrders([prOf(over)], null, { baseTip: null }) as Order[];
   assert.ok(order, "a red pull request must yield an order -- or every control below is vacuous");
   return order;
 };
 const POOL: Agent[] = [{ label: "product-manager", status: "idle" }, { label: "worker-3047", status: "working" }];
-const route = (order: Order, agents: Agent[]) => routeWithFallback(order, agents, ["worker-3047"]);
+const route = (order: Order, agents: Agent[]) => routeWithFallback(order, agents, { roster: ["worker-3047"] });
 
 test("positive control: a red PR whose owner session is gone is DELIVERED to product-manager, not refused (#3078)", () => {
   assert.deepEqual(route(redOrder(), POOL), { label: "product-manager" });

@@ -53,12 +53,14 @@ export const recordClosedByBoard = (queue: Queue, key: string): Queue => replace
  * A STACK IS A PRIORITY WITHIN ONE LEVEL (A11-370): a queued run whose pull request has another stacked on it ({@link keysWithStackAbove}) starts before the other queued runs of its level and model, since that run is waiting for it.
  * The chosen runs come back in queue order, since the caller starts a batch under its first member, and that is the queue's order, not the start order.
  * @param queue the board's queue of runs
- * @param load the host's load
- * @param cores the host's number of cores
- * @param now the pool's clock, when it gives one
- * @param fits whether a run fits the host, asked once for a run that everything else lets start
+ * @param given the host's load and cores, the pool's clock when it gives one, and whether a run fits the host
+ * @param given.load the host's load
+ * @param given.cores the host's number of cores
+ * @param given.now the pool's clock, when it gives one
+ * @param given.fits whether a run fits the host, asked once for a run that everything else lets start
  */
-export function nextStarts(queue: Queue, load: number, cores: number, now?: number, fits: (entry: Entry) => boolean = () => true): Entry[] {
+export function nextStarts(queue: Queue, given: { load: number; cores: number; now?: number; fits?: (entry: Entry) => boolean }): Entry[] {
+  const { load, cores, now, fits = () => true } = given;
   if (queue.paused || load > cores) return [];
   const { walked, kept, stacks } = walkStarts(queue, { free: queue.max - slotsHeld(queue), now, fits });
   const started = new Set(walked.filter((entry) => !kept.has(entry)));
@@ -368,8 +370,8 @@ export const markWriterStarting = (queue: Queue, id: string, now: number): Queue
 export const recordWriterPin = (queue: Queue, id: string, pin: ToolPin): Queue =>
   replaceWriter(queue, id, (run) => ({ ...run, toolRoot: pin.toolRoot, ...(pin.toolVersion === undefined ? {} : { toolVersion: pin.toolVersion }) }));
 
-export const markWriterRunning = (queue: Queue, id: string, workspace: string, pane: string): Queue =>
-  replaceWriter(queue, id, (run) => ({ ...run, phase: "running", workspace, pane }));
+export const markWriterRunning = (queue: Queue, id: string, given: { workspace: string; pane: string }): Queue =>
+  replaceWriter(queue, id, (run) => ({ ...run, phase: "running", workspace: given.workspace, pane: given.pane }));
 
 /**
  * The agent was seen working: a quick run is under way, so one that then goes idle with no outcome has stopped.
@@ -384,11 +386,14 @@ export const observeWriter = (queue: Queue, id: string): Queue =>
  * run already waiting keeps its question and its time: the same question is no change, so the file is not rewritten each pass. PURE.
  * @param queue the board's queue of runs
  * @param id the writer run's id
- * @param question the question the agent asks the person
- * @param now the pool's clock
+ * @param given the question the agent asks the person, and the pool's clock
+ * @param given.question the question the agent asks the person
+ * @param given.now the pool's clock
  */
-export const writerWaiting = (queue: Queue, id: string, question: string, now: number): Queue =>
-  replaceWriter(queue, id, (run) => (run.waiting?.question === question ? run : { ...run, waiting: { question, since: now } }));
+export const writerWaiting = (queue: Queue, id: string, given: { question: string; now: number }): Queue => {
+  const { question, now } = given;
+  return replaceWriter(queue, id, (run) => (run.waiting?.question === question ? run : { ...run, waiting: { question, since: now } }));
+};
 
 /**
  * The person answered a grill run's question and its agent works again: the run is no longer waiting, and its working clock starts again, so the grill
@@ -405,10 +410,12 @@ export const writerResumed = (queue: Queue, id: string, now: number): Queue =>
  * stays made and is shown with it. A run that asked for its tickets to be queued records how that went (A11-420). PURE.
  * @param queue the board's queue of runs
  * @param id the writer run's id
- * @param ended the tickets the run made, why it failed when it did, and how its tickets were queued
- * @param now the pool's clock
+ * @param given the tickets the run made, why it failed when it did, how its tickets were queued, and the pool's clock
+ * @param given.ended the tickets the run made, why it failed when it did, and how its tickets were queued
+ * @param given.now the pool's clock
  */
-export function writerEnded(queue: Queue, id: string, ended: Readonly<{ tickets: readonly WriterTicket[]; failure?: string; afterWriting?: AfterWriting }>, now: number): Queue {
+export function writerEnded(queue: Queue, id: string, given: { ended: Readonly<{ tickets: readonly WriterTicket[]; failure?: string; afterWriting?: AfterWriting }>; now: number }): Queue {
+  const { ended, now } = given;
   return replaceWriter(queue, id, (run) => ({ ...notWaiting(run), phase: "finished", finishedAt: now, tickets: ended.tickets, failure: ended.failure,
     ...(ended.afterWriting === undefined ? {} : { afterWriting: ended.afterWriting }) }));
 }
@@ -417,10 +424,12 @@ export function writerEnded(queue: Queue, id: string, ended: Readonly<{ tickets:
  * The writer run failed: it holds no slot, and the tickets it had made are kept as they are.
  * @param queue the board's queue of runs
  * @param id the writer run's id
- * @param failure why the run failed
- * @param now the pool's clock
+ * @param given why the run failed, and the pool's clock
+ * @param given.failure why the run failed
+ * @param given.now the pool's clock
  */
-export function writerFailed(queue: Queue, id: string, failure: string, now: number): Queue {
+export function writerFailed(queue: Queue, id: string, given: { failure: string; now: number }): Queue {
+  const { failure, now } = given;
   return replaceWriter(queue, id, (run) => ({ ...notWaiting(run), phase: "finished", finishedAt: now, failure }));
 }
 
@@ -439,12 +448,15 @@ export const STOPPED_ON_THE_BOARD = "stopped on the board";
  * The person stopped the writer run. Its workspace is closed by the caller, and the tickets it already made stay, unqueued (A11-420).
  * @param queue the board's queue of runs
  * @param id the writer run's id
- * @param now the pool's clock
- * @param stopped the tickets the run made, and the problem the stop met, if any
+ * @param given the pool's clock, and the tickets the run made and the problem the stop met, if any
+ * @param given.now the pool's clock
+ * @param given.stopped the tickets the run made, and the problem the stop met, if any
  */
-export const stopWriter = (queue: Queue, id: string, now: number, stopped: Readonly<{ tickets: readonly WriterTicket[]; problem: string | null }> = { tickets: [], problem: null }): Queue =>
-  replaceWriter(queue, id, (run) => (run.phase === "finished" ? run : { ...notWaiting(run), phase: "finished", finishedAt: now, tickets: stopped.tickets, failure: joined(STOPPED_ON_THE_BOARD, stopped.problem),
+export const stopWriter = (queue: Queue, id: string, given: { now: number; stopped?: Readonly<{ tickets: readonly WriterTicket[]; problem: string | null }> }): Queue => {
+  const { now, stopped = { tickets: [], problem: null } } = given;
+  return replaceWriter(queue, id, (run) => (run.phase === "finished" ? run : { ...notWaiting(run), phase: "finished", finishedAt: now, tickets: stopped.tickets, failure: joined(STOPPED_ON_THE_BOARD, stopped.problem),
     ...(run.queueAfter === undefined ? {} : { afterWriting: notQueued("the request was stopped on the board") }) }));
+};
 
 /**
  * The failure text from its parts, with the empty ones left out, or undefined when none is left. PURE.

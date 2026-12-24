@@ -178,7 +178,7 @@ function recordWrittenAnswer(ctx: PoolContext, written: Readonly<{ entry: Entry;
   const hadLatest = planReadOf(entry)?.hash === descriptionHash(fresh.description);
   const move = isPlannersRound(entry) ? movePlannerRead : moveBriefing;
   const read = ticketReadOf({ description, updatedAt: fresh.updatedAt }, at);
-  const recorded = (queue: Queue): Queue => recordPersonAfterAuto(recordAnswer(queue, key, read), key, at, overruled ? "overruled" : "closed");
+  const recorded = (queue: Queue): Queue => recordPersonAfterAuto(recordAnswer(queue, key, read), key, { now: at, how: overruled ? "overruled" : "closed" });
   update(ctx, (queue) => (hadLatest ? move(recorded(queue), key, read) : recorded(queue)));
 }
 

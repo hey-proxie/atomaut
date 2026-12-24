@@ -101,51 +101,124 @@ export const boardOperations = (world: FakeRowsWorld): Operations => ({ ...publi
  */
 function readingOperations(world: FakeRowsWorld): Pick<Operations, "issuePageOf" | "rowsListedIn" | "pullsListedIn" | "windowRowsTextOf" | "editionCommentCountOf" | "commentBodiesOfIssue" | "roadmapFactsOf" | "commentAuthorOf"
   | "headedCommentIdsText" | "orgCommentsSinceOf" | "issuesSinceOf" | "labeledEventsOfRow"> {
-  const board = world.reports.board;
-  const reach = reachOf(world);
-  const pullsOf = (repo: string): FakeRowPull[] => (isHome(world, repo) ? [...world.pulls.values()] : board.pullsByRepo.get(repo) ?? []);
   return {
-    issuePageOf: ({ repo, after }) => {
-      reach(repo);
-      const rows = rowsOf(world, repo).sort((a, b) => a.number - b.number);
-      const from = after === null ? 0 : Number(after);
-      const nodes = rows.slice(from, from + PAGE).map((row) => issueNode(world, repo, row));
-      const next = from + PAGE;
-      return { data: { repository: { issues: { totalCount: rows.length, pageInfo: { hasNextPage: next < rows.length, endCursor: next < rows.length ? String(next) : null }, nodes } } } };
-    },
-    rowsListedIn: ({ repo, state, limit, fields }) => {
-      reach(repo, `rowsListedIn ${state}`);
-      return rowsOf(world, repo).filter((row) => row.state === state.toUpperCase()).sort((a, b) => b.number - a.number).slice(0, limit).map((row) => listed(world, row, fields));
-    },
-    pullsListedIn: ({ repo, state, limit, fields }) => {
-      reach(repo, `pullsListedIn ${state}`);
-      return pullsOf(repo).filter((pull) => (state === "merged" ? pull.merged : !pull.merged && !closedUnmerged(pull))).sort((a, b) => b.number - a.number).slice(0, limit)
-        .map((pull) => Object.fromEntries(fields.split(",").map((field) => [field, ({ number: pull.number, title: pull.title, body: pull.body, mergedAt: pull.mergedAt, headRefName: pull.headRefName, labels: pull.labels.map((name) => ({ name })) } as Record<string, unknown>)[field]]).filter(([, value]) => value !== undefined)));
-    },
-    windowRowsTextOf: ({ repo, since }) => reach(repo) ?? rowsOf(world, repo).filter((row) => Date.parse(updatedOf(row)) >= Date.parse(since))
-      .map((row) => `${JSON.stringify({ number: row.number, state: row.state, createdAt: row.createdAt, closedAt: row.closedAt, labels: row.labels.map((name) => ({ name })) })}\n`).join(""),
-    editionCommentCountOf: ({ repo, issue, since, title }) => commentsOfRow(world, repo, issue).filter((c) => c.body.startsWith(title) && Date.parse(c.createdAt) >= Date.parse(since)).length,
-    commentBodiesOfIssue: ({ repo, number }) => commentsOfRow(world, repo, number).map((c) => c.body),
-    roadmapFactsOf: ({ repo, numbers }) => {
-      reach(repo);
-      const known = new Set(rowsOf(world, repo).map((row) => row.number));
-      return Object.fromEntries(numbers.filter((number) => known.has(number) || board.roadmaps.has(number)).map((number) => [`r${number}`, roadmapNode(world, number)]));
-    },
-    commentAuthorOf: ({ id }) => {
-      const found = [...world.rows.values()].flatMap((row) => row.comments).find((comment) => String(comment.id) === id);
-      if (found === undefined) throw new Error(`the fake holds no comment ${id}`);
-      return found.author ?? "";
-    },
-    headedCommentIdsText: ({ repo, row, since, heading }) => commentsOfRow(world, repo, row).filter((c) => c.body.startsWith(heading) && Date.parse(c.createdAt) >= Date.parse(since)).map((c) => `${c.id}\n`).join(""),
-    orgCommentsSinceOf: ({ repo, since, loginPrefix }) => reach(repo) ?? rowsOf(world, repo).flatMap((row) => row.comments.filter((c) => (c.author ?? "").startsWith(loginPrefix) && Date.parse(c.createdAt) >= Date.parse(since))
-      .map((c) => ({ number: row.number, author: { login: c.author }, body: c.body, createdAt: c.createdAt, url: `https://github.com/${repo}/issues/${row.number}#issuecomment-${c.id}` }))),
-    issuesSinceOf: ({ repo, since }) => reach(repo) ?? rowsOf(world, repo).filter((row) => Date.parse(updatedOf(row)) >= Date.parse(since))
-      .map((row) => ({ number: row.number, state: row.state.toLowerCase(), author: row.openedBy ?? "", createdAt: row.createdAt, text: `${row.title}\n${row.body}` })),
-    labeledEventsOfRow: ({ number }) => {
-      const events = world.gate.events.get(number) ?? [];
-      if (events instanceof Error) throw events;
-      return events.filter((event) => event.event === "labeled").map((event) => ({ number, label: event.label, actor: event.actor, createdAt: event.at }));
-    },
+    ...listingReadings(world),
+    ...rowTextReadings(world),
+    ...commentReadings(world),
+    roadmapFactsOf: roadmapFactsReading(world),
+  };
+}
+
+function listingReadings(world: FakeRowsWorld): Pick<Operations, "issuePageOf" | "rowsListedIn" | "pullsListedIn"> {
+  return {
+    issuePageOf: issuePageReading(world),
+    rowsListedIn: rowsListedReading(world),
+    pullsListedIn: pullsListedReading(world),
+  };
+}
+
+function rowTextReadings(world: FakeRowsWorld): Pick<Operations, "windowRowsTextOf" | "issuesSinceOf" | "orgCommentsSinceOf" | "labeledEventsOfRow"> {
+  return {
+    windowRowsTextOf: windowRowsTextReading(world),
+    issuesSinceOf: issuesSinceReading(world),
+    orgCommentsSinceOf: orgCommentsSinceReading(world),
+    labeledEventsOfRow: labeledEventsReading(world),
+  };
+}
+
+function commentReadings(world: FakeRowsWorld): Pick<Operations, "editionCommentCountOf" | "commentBodiesOfIssue" | "commentAuthorOf" | "headedCommentIdsText"> {
+  return {
+    editionCommentCountOf: editionCommentCountReading(world),
+    commentBodiesOfIssue: commentBodiesReading(world),
+    commentAuthorOf: commentAuthorReading(world),
+    headedCommentIdsText: headedCommentIdsReading(world),
+  };
+}
+
+function issuePageReading(world: FakeRowsWorld): Operations["issuePageOf"] {
+  const reach = reachOf(world);
+  return ({ repo, after }) => {
+    reach(repo);
+    const rows = rowsOf(world, repo).sort((a, b) => a.number - b.number);
+    const from = after === null ? 0 : Number(after);
+    const nodes = rows.slice(from, from + PAGE).map((row) => issueNode(world, repo, row));
+    const next = from + PAGE;
+    return { data: { repository: { issues: { totalCount: rows.length, pageInfo: { hasNextPage: next < rows.length, endCursor: next < rows.length ? String(next) : null }, nodes } } } };
+  };
+}
+
+function rowsListedReading(world: FakeRowsWorld): Operations["rowsListedIn"] {
+  const reach = reachOf(world);
+  return ({ repo, state, limit, fields }) => {
+    reach(repo, `rowsListedIn ${state}`);
+    return rowsOf(world, repo).filter((row) => row.state === state.toUpperCase()).sort((a, b) => b.number - a.number).slice(0, limit).map((row) => listed(world, row, fields));
+  };
+}
+
+function pullsListedReading(world: FakeRowsWorld): Operations["pullsListedIn"] {
+  const reach = reachOf(world);
+  const board = world.reports.board;
+  const pullsOf = (repo: string): FakeRowPull[] => (isHome(world, repo) ? [...world.pulls.values()] : board.pullsByRepo.get(repo) ?? []);
+  return ({ repo, state, limit, fields }) => {
+    reach(repo, `pullsListedIn ${state}`);
+    return pullsOf(repo).filter((pull) => (state === "merged" ? pull.merged : !pull.merged && !closedUnmerged(pull))).sort((a, b) => b.number - a.number).slice(0, limit)
+      .map((pull) => Object.fromEntries(fields.split(",").map((field) => [field, ({ number: pull.number, title: pull.title, body: pull.body, mergedAt: pull.mergedAt, headRefName: pull.headRefName, labels: pull.labels.map((name) => ({ name })) } as Record<string, unknown>)[field]]).filter(([, value]) => value !== undefined)));
+  };
+}
+
+function windowRowsTextReading(world: FakeRowsWorld): Operations["windowRowsTextOf"] {
+  const reach = reachOf(world);
+  return ({ repo, since }) => reach(repo) ?? rowsOf(world, repo).filter((row) => Date.parse(updatedOf(row)) >= Date.parse(since))
+    .map((row) => `${JSON.stringify({ number: row.number, state: row.state, createdAt: row.createdAt, closedAt: row.closedAt, labels: row.labels.map((name) => ({ name })) })}\n`).join("");
+}
+
+function editionCommentCountReading(world: FakeRowsWorld): Operations["editionCommentCountOf"] {
+  return ({ repo, issue, since, title }) => commentsOfRow(world, repo, issue).filter((c) => c.body.startsWith(title) && Date.parse(c.createdAt) >= Date.parse(since)).length;
+}
+
+function commentBodiesReading(world: FakeRowsWorld): Operations["commentBodiesOfIssue"] {
+  return ({ repo, number }) => commentsOfRow(world, repo, number).map((c) => c.body);
+}
+
+function roadmapFactsReading(world: FakeRowsWorld): Operations["roadmapFactsOf"] {
+  const reach = reachOf(world);
+  const board = world.reports.board;
+  return ({ repo, numbers }) => {
+    reach(repo);
+    const known = new Set(rowsOf(world, repo).map((row) => row.number));
+    return Object.fromEntries(numbers.filter((number) => known.has(number) || board.roadmaps.has(number)).map((number) => [`r${number}`, roadmapNode(world, number)]));
+  };
+}
+
+function commentAuthorReading(world: FakeRowsWorld): Operations["commentAuthorOf"] {
+  return ({ id }) => {
+    const found = [...world.rows.values()].flatMap((row) => row.comments).find((comment) => String(comment.id) === id);
+    if (found === undefined) throw new Error(`the fake holds no comment ${id}`);
+    return found.author ?? "";
+  };
+}
+
+function headedCommentIdsReading(world: FakeRowsWorld): Operations["headedCommentIdsText"] {
+  return ({ repo, row, since, heading }) => commentsOfRow(world, repo, row).filter((c) => c.body.startsWith(heading) && Date.parse(c.createdAt) >= Date.parse(since)).map((c) => `${c.id}\n`).join("");
+}
+
+function orgCommentsSinceReading(world: FakeRowsWorld): Operations["orgCommentsSinceOf"] {
+  const reach = reachOf(world);
+  return ({ repo, since, loginPrefix }) => reach(repo) ?? rowsOf(world, repo).flatMap((row) => row.comments.filter((c) => (c.author ?? "").startsWith(loginPrefix) && Date.parse(c.createdAt) >= Date.parse(since))
+    .map((c) => ({ number: row.number, author: { login: c.author }, body: c.body, createdAt: c.createdAt, url: `https://github.com/${repo}/issues/${row.number}#issuecomment-${c.id}` })));
+}
+
+function issuesSinceReading(world: FakeRowsWorld): Operations["issuesSinceOf"] {
+  const reach = reachOf(world);
+  return ({ repo, since }) => reach(repo) ?? rowsOf(world, repo).filter((row) => Date.parse(updatedOf(row)) >= Date.parse(since))
+    .map((row) => ({ number: row.number, state: row.state.toLowerCase(), author: row.openedBy ?? "", createdAt: row.createdAt, text: `${row.title}\n${row.body}` }));
+}
+
+function labeledEventsReading(world: FakeRowsWorld): Operations["labeledEventsOfRow"] {
+  return ({ number }) => {
+    const events = world.gate.events.get(number) ?? [];
+    if (events instanceof Error) throw events;
+    return events.filter((event) => event.event === "labeled").map((event) => ({ number, label: event.label, actor: event.actor, createdAt: event.at }));
   };
 }
 
@@ -183,43 +256,117 @@ function roadmapNode(world: FakeRowsWorld, number: number): Record<string, unkno
  * @param world the world a test seeds
  */
 function publishingOperations(world: FakeRowsWorld): Pick<Operations, "allMilestonesOf" | "discussionCategoriesOf" | "discussionEditionsOf" | "createDiscussion" | "updateDiscussion" | "draftReleaseOf" | "createDraftRelease" | "uploadReleaseAsset" | "workflowRunListOf" | "workflowCreatedAtOf"> {
-  const board = world.reports.board;
-  const reach = reachOf(world);
-  const discussionsOf = (owner: string, name: string) => seeded(board.discussions.get(`${owner}/${name}`), `Discussions of ${owner}/${name}`);
   return {
-    allMilestonesOf: ({ repo }) => reach(repo) ?? structuredClone(seeded(board.milestones.get(repo), `milestones of ${repo}`)),
-    discussionCategoriesOf: ({ owner, name }) => {
-      const held = discussionsOf(owner, name);
-      return { repository: { id: held.repositoryId, discussionCategories: { nodes: held.categories.map((c) => ({ ...c })) } } };
-    },
-    discussionEditionsOf: ({ owner, name }) => ({ repository: { discussions: { nodes: discussionsOf(owner, name).editions.map(({ id, title, url }) => ({ id, title, url })) } } }),
-    createDiscussion: ({ repositoryId, categoryId, title, body }) => {
-      const held = [...board.discussions.values()].find((entry) => entry.repositoryId === repositoryId);
-      if (held === undefined) throw new Error(`the fake holds no repository ${repositoryId}`);
-      const id = `D_fake_${held.editions.length + 1}`;
-      const url = `https://github.com/fake/discussions/${held.editions.length + 1}`;
-      held.editions.unshift({ id, title, url, body, categoryId });
-      return { createDiscussion: { discussion: { url } } };
-    },
-    updateDiscussion: ({ discussionId, body }) => {
-      const edition = [...board.discussions.values()].flatMap((entry) => entry.editions).find((held) => held.id === discussionId);
-      if (edition === undefined) throw new Error(`the fake holds no Discussion ${discussionId}`);
-      edition.body = body;
-      return { updateDiscussion: { discussion: { url: edition.url } } };
-    },
-    draftReleaseOf: ({ repo, tag }) => {
-      const held = board.releases.get(`${repo}@${tag}`);
-      return held === undefined ? null : { isDraft: held.isDraft };
-    },
-    createDraftRelease: ({ repo, tag, file }) => {
-      board.releases.set(`${repo}@${tag}`, { isDraft: true, assets: [file] });
-    },
-    uploadReleaseAsset: ({ repo, tag, file }) => {
-      const held = seeded(board.releases.get(`${repo}@${tag}`), `release ${repo}@${tag}`);
-      held.assets = [...held.assets.filter((asset) => asset !== file), file];
-    },
-    workflowRunListOf: ({ repo, workflow, fields, limit }) => seeded(board.workflowRuns.get(`${repo}@${workflow}`), `runs of ${repo}@${workflow}`).slice(0, limit)
-      .map((run) => Object.fromEntries(fields.split(",").filter((field) => field in run).map((field) => [field, run[field]]))),
-    workflowCreatedAtOf: ({ repo, workflow }) => seeded(board.workflowCreated.get(`${repo}@${workflow}`), `workflow ${repo}@${workflow}`),
+    ...milestoneAndEditionReadings(world),
+    ...editionWritings(world),
+    ...releaseOperations(world),
+    ...workflowReadings(world),
   };
+}
+
+function milestoneAndEditionReadings(world: FakeRowsWorld): Pick<Operations, "allMilestonesOf" | "discussionCategoriesOf" | "discussionEditionsOf"> {
+  return {
+    allMilestonesOf: allMilestonesReading(world),
+    discussionCategoriesOf: discussionCategoriesReading(world),
+    discussionEditionsOf: discussionEditionsReading(world),
+  };
+}
+
+function editionWritings(world: FakeRowsWorld): Pick<Operations, "createDiscussion" | "updateDiscussion"> {
+  return {
+    createDiscussion: createDiscussionWriting(world),
+    updateDiscussion: updateDiscussionWriting(world),
+  };
+}
+
+function releaseOperations(world: FakeRowsWorld): Pick<Operations, "draftReleaseOf" | "createDraftRelease" | "uploadReleaseAsset"> {
+  return {
+    draftReleaseOf: draftReleaseReading(world),
+    createDraftRelease: draftReleaseWriting(world),
+    uploadReleaseAsset: releaseAssetWriting(world),
+  };
+}
+
+function workflowReadings(world: FakeRowsWorld): Pick<Operations, "workflowRunListOf" | "workflowCreatedAtOf"> {
+  return {
+    workflowRunListOf: workflowRunListReading(world),
+    workflowCreatedAtOf: workflowCreatedAtReading(world),
+  };
+}
+
+function allMilestonesReading(world: FakeRowsWorld): Operations["allMilestonesOf"] {
+  const reach = reachOf(world);
+  const board = world.reports.board;
+  return ({ repo }) => reach(repo) ?? structuredClone(seeded(board.milestones.get(repo), `milestones of ${repo}`));
+}
+
+function discussionCategoriesReading(world: FakeRowsWorld): Operations["discussionCategoriesOf"] {
+  return ({ owner, name }) => {
+    const held = seededDiscussionsOf(world, owner, name);
+    return { repository: { id: held.repositoryId, discussionCategories: { nodes: held.categories.map((c) => ({ ...c })) } } };
+  };
+}
+
+function discussionEditionsReading(world: FakeRowsWorld): Operations["discussionEditionsOf"] {
+  return ({ owner, name }) => ({ repository: { discussions: { nodes: seededDiscussionsOf(world, owner, name).editions.map(({ id, title, url }) => ({ id, title, url })) } } });
+}
+
+function seededDiscussionsOf(world: FakeRowsWorld, owner: string, name: string) {
+  return seeded(world.reports.board.discussions.get(`${owner}/${name}`), `Discussions of ${owner}/${name}`);
+}
+
+function createDiscussionWriting(world: FakeRowsWorld): Operations["createDiscussion"] {
+  const board = world.reports.board;
+  return ({ repositoryId, categoryId, title, body }) => {
+    const held = [...board.discussions.values()].find((entry) => entry.repositoryId === repositoryId);
+    if (held === undefined) throw new Error(`the fake holds no repository ${repositoryId}`);
+    const id = `D_fake_${held.editions.length + 1}`;
+    const url = `https://github.com/fake/discussions/${held.editions.length + 1}`;
+    held.editions.unshift({ id, title, url, body, categoryId });
+    return { createDiscussion: { discussion: { url } } };
+  };
+}
+
+function updateDiscussionWriting(world: FakeRowsWorld): Operations["updateDiscussion"] {
+  const board = world.reports.board;
+  return ({ discussionId, body }) => {
+    const edition = [...board.discussions.values()].flatMap((entry) => entry.editions).find((held) => held.id === discussionId);
+    if (edition === undefined) throw new Error(`the fake holds no Discussion ${discussionId}`);
+    edition.body = body;
+    return { updateDiscussion: { discussion: { url: edition.url } } };
+  };
+}
+
+function draftReleaseReading(world: FakeRowsWorld): Operations["draftReleaseOf"] {
+  const board = world.reports.board;
+  return ({ repo, tag }) => {
+    const held = board.releases.get(`${repo}@${tag}`);
+    return held === undefined ? null : { isDraft: held.isDraft };
+  };
+}
+
+function draftReleaseWriting(world: FakeRowsWorld): Operations["createDraftRelease"] {
+  const board = world.reports.board;
+  return ({ repo, tag, file }) => {
+    board.releases.set(`${repo}@${tag}`, { isDraft: true, assets: [file] });
+  };
+}
+
+function releaseAssetWriting(world: FakeRowsWorld): Operations["uploadReleaseAsset"] {
+  const board = world.reports.board;
+  return ({ repo, tag, file }) => {
+    const held = seeded(board.releases.get(`${repo}@${tag}`), `release ${repo}@${tag}`);
+    held.assets = [...held.assets.filter((asset) => asset !== file), file];
+  };
+}
+
+function workflowRunListReading(world: FakeRowsWorld): Operations["workflowRunListOf"] {
+  const board = world.reports.board;
+  return ({ repo, workflow, fields, limit }) => seeded(board.workflowRuns.get(`${repo}@${workflow}`), `runs of ${repo}@${workflow}`).slice(0, limit)
+    .map((run) => Object.fromEntries(fields.split(",").filter((field) => field in run).map((field) => [field, run[field]])));
+}
+
+function workflowCreatedAtReading(world: FakeRowsWorld): Operations["workflowCreatedAtOf"] {
+  const board = world.reports.board;
+  return ({ repo, workflow }) => seeded(board.workflowCreated.get(`${repo}@${workflow}`), `workflow ${repo}@${workflow}`);
 }

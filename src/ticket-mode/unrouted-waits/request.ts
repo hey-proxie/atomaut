@@ -62,11 +62,13 @@ export function waitedFor(since: number, now: number): string {
  * The writer request of one kind, keyed by `key`, as the dependency sweep takes it. Its cause is in the tool, so no repository is named here. PURE apart from `asked`.
  * @param key the key the dependency sweep keeps the request under
  * @param kind the kind of unrouted wait
- * @param cases the cases of that kind that fired
- * @param now the clock, read when the request is built
- * @param asked called with the ids of the cases the request text names, when it is built
+ * @param options the cases that fired, the clock and the asked callback
+ * @param options.cases the cases of that kind that fired
+ * @param options.now the clock, read when the request is built
+ * @param options.asked called with the ids of the cases the request text names, when it is built
  */
-export function waitTicketRequest(key: string, kind: WaitKind, cases: readonly FiringWait[], now: () => number, asked: (ids: readonly string[]) => void): TicketRequest {
+export function waitTicketRequest(key: string, kind: WaitKind, options: { cases: readonly FiringWait[]; now: () => number; asked: (ids: readonly string[]) => void }): TicketRequest {
+  const { cases, now, asked } = options;
   return {
     key, repository: null,
     request: (team: string) => {

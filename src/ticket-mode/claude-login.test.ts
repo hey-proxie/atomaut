@@ -24,7 +24,7 @@ import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
 const fixture = (name: string): string => readFileSync(new URL(`./fixtures/claude-login/${name}`, import.meta.url), "utf8");
 const NOW = Date.UTC(2026, 11, 15, 19, 0, 0);
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
-const queued = (...keys: string[]) => ({ ...enqueue(emptyQueue(3), keys.map(ticket), { model: "sonnet", effort: "high" }, 0, null), paused: false });
+const queued = (...keys: string[]) => ({ ...enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }), paused: false });
 
 test("HEY-120: a pane showing the login-expired text is classified login-expired, and an idle prompt is not", () => {
   assert.equal(paneLoginState(fixture("login-expired.pane.txt")), "login-expired");
@@ -68,15 +68,15 @@ test("HEY-120: the sentence is the ticket's own, naming the host and the command
 
 test("HEY-120: a login hold holds every start but a talk session's, and a check or retry writer, and is kept in the queue file", () => {
   const free = queued("NBF-1", "NBF-2");
-  assert.equal(nextStarts(free, 0, 8).length, 2);
+  assert.equal(nextStarts(free, { load: 0, cores: 8 }).length, 2);
   const held = holdLogin(free, { since: NOW, via: "check", host: "agents" });
   assert.equal(loginHolds(held), true);
-  assert.deepEqual(nextStarts(held, 0, 8), [], "no run starts while the login is expired");
-  assert.deepEqual(nextStarts(held, 0, 8, NOW + 30 * 86_400_000), [], "a month later too: the login does not lapse by itself, as the allowance does");
+  assert.deepEqual(nextStarts(held, { load: 0, cores: 8 }), [], "no run starts while the login is expired");
+  assert.deepEqual(nextStarts(held, { load: 0, cores: 8, now: NOW + 30 * 86_400_000 }), [], "a month later too: the login does not lapse by itself, as the allowance does");
   const talk = { ...held, entries: held.entries.map((entry) => (entry.ticket.key === "NBF-1" ? { ...entry, talk: true } : entry)) };
-  assert.deepEqual(nextStarts(talk, 0, 8).map((entry) => entry.ticket.key), ["NBF-1"], "a person is at a talk session's terminal and sees the login screen");
+  assert.deepEqual(nextStarts(talk, { load: 0, cores: 8 }).map((entry) => entry.ticket.key), ["NBF-1"], "a person is at a talk session's terminal and sees the login screen");
   assert.equal(loginHolds(releaseLogin(held)), false);
-  assert.equal(nextStarts(releaseLogin(held), 0, 8).length, 2, "dropping the hold starts them");
+  assert.equal(nextStarts(releaseLogin(held), { load: 0, cores: 8 }).length, 2, "dropping the hold starts them");
   const path = join(tmpDir("claude-login-queue-"), "queue.json");
   saveQueue(path, held);
   assert.deepEqual(loadQueue(path, 3).claudeLogin, { since: NOW, via: "check", host: "agents" });
@@ -118,9 +118,9 @@ test("HEY-120: a run held at the login screen reads Waiting: Claude login, never
   assert.equal(back.session, "session-1", "a session that did start is resumed with its context");
   assert.equal(back.fallbacks, undefined, "not a fallback: the run did no work and was not at fault");
   assert.equal(resumesStoppedSession(back), true, "its next round resumes the session, as after an update or a blocker wait");
-  assert.equal(markStarting(resumed, "NBF-1", NOW + 700_000).entries[0].stoppedForLogin, undefined, "and the mark goes once the round starts");
+  assert.equal(markStarting(resumed, "NBF-1", { now: NOW + 700_000 }).entries[0].stoppedForLogin, undefined, "and the mark goes once the round starts");
   assert.deepEqual(resumed.runLog?.["NBF-1"]?.at(-1), { at: NOW + 600_000, kind: "requeued", why: "login-restored" });
-  assert.equal(requeueStopped(held, "NBF-1", NOW, { why: "update", record: {} }).entries[0].loginHeld, undefined);
+  assert.equal(requeueStopped(held, "NBF-1", { now: NOW, why: "update", record: {} }).entries[0].loginHeld, undefined);
 });
 
 test("HEY-120: the list view keeps loginHeld, so the board's pages and needs_attention see a held run as held", () => {

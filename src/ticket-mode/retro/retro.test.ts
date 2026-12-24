@@ -92,7 +92,7 @@ test("A11-432: a lesson nobody has re-confirmed for 30 days is gone after the da
 
 test("A11-432: a lesson found again keeps its text, which a person may have edited, gains the new runs and is confirmed now; one found in a single run is no lesson", () => {
   const existing = [lesson({ id: "L1", text: "Run the changeset check before you push.", confirmedDaysAgo: 20, runs: ["A11-1@1"] })];
-  const merged = mergeLessons(existing, [{ id: "L1", text: "reworded by the model", runs: ["A11-2@2", "A11-1@1"] }, { text: "a new one", runs: ["A11-5@5", "A11-6@6"] }], NOW, (n) => `new-${n}`);
+  const merged = mergeLessons(existing, [{ id: "L1", text: "reworded by the model", runs: ["A11-2@2", "A11-1@1"] }, { text: "a new one", runs: ["A11-5@5", "A11-6@6"] }], { now: NOW, newId: (n) => `new-${n}` });
   assert.deepEqual(merged.map(({ id, text, runs, confirmedAt }) => ({ id, text, runs, confirmedAt })), [
     { id: "L1", text: "Run the changeset check before you push.", runs: ["A11-1@1", "A11-2@2"], confirmedAt: NOW },
     { id: "new-0", text: "a new one", runs: ["A11-5@5", "A11-6@6"], confirmedAt: NOW },
@@ -213,7 +213,7 @@ test("A11-432: a stray file in the lessons folder whose name is not a repository
 });
 
 test("A11-432: a lesson nobody re-confirms is dropped at exactly 30 days", () => {
-  const merged = mergeLessons([{ ...lesson({ id: "edge", text: "edge", confirmedDaysAgo: 0 }), confirmedAt: NOW - LESSON_TTL_MS }, { ...lesson({ id: "inside", text: "inside", confirmedDaysAgo: 0 }), confirmedAt: NOW - LESSON_TTL_MS + 1 }], [], NOW, () => "x");
+  const merged = mergeLessons([{ ...lesson({ id: "edge", text: "edge", confirmedDaysAgo: 0 }), confirmedAt: NOW - LESSON_TTL_MS }, { ...lesson({ id: "inside", text: "inside", confirmedDaysAgo: 0 }), confirmedAt: NOW - LESSON_TTL_MS + 1 }], [], { now: NOW, newId: () => "x" });
   assert.deepEqual(merged.map((each) => each.id), ["inside"]);
 });
 

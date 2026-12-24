@@ -51,7 +51,7 @@ function recordWake(ctx: PoolContext, entry: Entry, sent: SentWake): void {
   const event = wakeEvent(sent);
   const marked = (queue: Queue, member: string): Queue =>
     (refusal === null ? queue : replace(queue, member, (held) => (held.working === undefined ? held : { ...held, working: wakeRefused(held.working, refusal, woke) })));
-  updateEach(ctx, members, (queue, member) => logEvent(marked(queue, member), member, at, event));
+  updateEach(ctx, members, (queue, member) => logEvent(marked(queue, member), member, { at, body: event }));
 }
 
 /** The `wake` event of a sent prompt: its `woke`, what its `note` waited on, and herdr's `refusal` of it. PURE. */

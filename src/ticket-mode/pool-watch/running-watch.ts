@@ -168,7 +168,7 @@ async function finishRunWatch(ctx: PoolContext, finish: RunFinish): Promise<void
   const current = observeRunWork(ctx, { run, seen, dialogs });
   if (stoppedWorking(seen) && outcomeWritten(run.dir)) return settleRunOutcome(ctx, { run, seen, current, outOfAllowance });
   if (outOfAllowance || run.quick) return;
-  const justTold = await retellDeclined(ctx, current, runPlace(ctx, run.entry), seen);
+  const justTold = await retellDeclined(ctx, current, { place: runPlace(ctx, run.entry), seen });
   if (!stillRunning(ctx, run.entry.ticket.key)) return;
   if (seen === "working") await watchStall(ctx, latest(), seen);
   else if (!justTold && !run.resumed.has(run.name) && stoppedWithNoOutcome(ctx, latest(), seen)) endWithNoOutcome(ctx, latest());
@@ -193,7 +193,7 @@ async function settleRunOutcome(ctx: PoolContext, after: RunSettle): Promise<voi
   if (run.quick || run.resumed.has(run.name) || outOfAllowance) return;
   if (!ctx.attachRetries.has(run.name) && !ctx.writeRetries.has(run.name)) await watchStall(ctx, current, seen);
   watchWaitedPulls(ctx, latest(), seen);
-  await retellDeclined(ctx, latest(), runPlace(ctx, run.entry), seen);
+  await retellDeclined(ctx, latest(), { place: runPlace(ctx, run.entry), seen });
   await watchIdle(ctx, latest(), seen);
 }
 
@@ -212,7 +212,7 @@ function observeRunWork(ctx: PoolContext, reads: { run: RunWatch; seen: string; 
   const promptLine = trustDefectLine(ctx, run.entry, dialogs.prompt);
   const latest = () => ctx.store.get().entries.find((e) => e.ticket.key === run.entry.ticket.key) ?? run.entry;
   logUnreadBlock(latest(), seen, dialogs.read);
-  updateEach(ctx, runMembers(ctx, run.entry), (queue, member) => observe(queue, member, seen, promptLine, ctx.now()));
+  updateEach(ctx, runMembers(ctx, run.entry), (queue, member) => observe(queue, member, { status: seen, prompt: promptLine, now: ctx.now() }));
   const current = latest();
   recordWrittenStep(ctx, current);
   return current;

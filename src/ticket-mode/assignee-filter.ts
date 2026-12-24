@@ -57,11 +57,13 @@ export function defaultScope(pickDefault: string, viewer: Viewer): string {
  * A person's id is never one of the three words, since Linear's ids are not those words.
  * @param tickets the tickets the list holds
  * @param scope the chosen scope
- * @param viewer the signed-in person, or null when the tracker could not say
- * @param held who holds the open tickets, as an instance counts them, or null when the list holds every ticket
- * @param universe the wider list of tickets, which names a chosen person who holds none listed
+ * @param options the signed-in person, the instance's count of the open tickets and the wider list
+ * @param options.viewer the signed-in person, or null when the tracker could not say
+ * @param options.held who holds the open tickets, as an instance counts them, or null when the list holds every ticket
+ * @param options.universe the wider list of tickets, which names a chosen person who holds none listed
  */
-export function scopeChips(tickets: readonly Owned[], scope: string, viewer: Viewer, held: Held | null = null, universe: readonly Owned[] = tickets): ScopeChip[] {
+export function scopeChips(tickets: readonly Owned[], scope: string, options: { viewer: Viewer; held?: Held | null; universe?: readonly Owned[] }): ScopeChip[] {
+  const { viewer, held = null, universe = tickets } = options;
   const count = (value: string) => tickets.filter((t) => inScope(t, value, viewer)).length;
   const people = held === null ? peopleOfTickets(tickets, viewer) : peopleOfHeld(held, viewer);
   const chosenPerson = universe.find((t) => t.assignee?.id === scope)?.assignee;

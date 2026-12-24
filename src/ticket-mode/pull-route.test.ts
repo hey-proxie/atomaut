@@ -31,8 +31,8 @@ function board(description = DECIDED, source: Partial<TicketSource> = {}, pull: 
   host.seedPull(REPOSITORY, 9, { files: ["src/a.ts"] });
   const deps: PullRouteDeps = { source: { ...tracker, ...source }, now: () => NOW, codeHost: host, repositories: async () => [REPOSITORY, "a11ign/agent-org"] };
   const held = async (): Promise<string> => (await tracker.read("A11-1"))?.description ?? "";
-  const close = async (body: Record<string, unknown>) => (await pullRoute(deps, "POST", "/api/pulls/close", body, new URLSearchParams()))!;
-  const read = async (pull: string) => (await pullRoute(deps, "GET", "/api/pulls/record", {}, new URLSearchParams({ pull })))!;
+  const close = async (body: Record<string, unknown>) => (await pullRoute(deps, "POST", { path: "/api/pulls/close", body, query: new URLSearchParams() }))!;
+  const read = async (pull: string) => (await pullRoute(deps, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull }) }))!;
   return { tracker, host, deps, held, close, read };
 }
 
@@ -159,9 +159,9 @@ test("A11-477: the read route answers the record, a 400 for a bad reference or a
 
 test("A11-477: any other request is not the pull route's", async () => {
   const { deps } = board();
-  assert.equal(await pullRoute(deps, "POST", "/api/pulls/record", {}, new URLSearchParams()), undefined);
-  assert.equal(await pullRoute(deps, "GET", "/api/pulls/close", {}, new URLSearchParams()), undefined);
-  assert.equal(await pullRoute(deps, "GET", "/api/pulls", {}, new URLSearchParams()), undefined);
+  assert.equal(await pullRoute(deps, "POST", { path: "/api/pulls/record", body: {}, query: new URLSearchParams() }), undefined);
+  assert.equal(await pullRoute(deps, "GET", { path: "/api/pulls/close", body: {}, query: new URLSearchParams() }), undefined);
+  assert.equal(await pullRoute(deps, "GET", { path: "/api/pulls", body: {}, query: new URLSearchParams() }), undefined);
 });
 
 const GATE_RED = { statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE" }] };

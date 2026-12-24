@@ -35,23 +35,22 @@ const VERDICTS: Record<string, string | null> = {
 
 test("#2226 (1): an IDLE engineer that B2 refuses is not the pool's pick -- the Open-check, inverted", () => {
   const idle = agents({ "worker-judge": "idle" });
-  assert.deepEqual(route("engineers", idle, ["worker-judge"]), { label: "worker-judge" },
+  assert.deepEqual(route("engineers", idle, { roster: ["worker-judge"] }), { label: "worker-judge" },
     "unchanged when nobody says otherwise -- this is the row's Open-check reading");
-  const got = route("engineers", idle, ["worker-judge"], () => "CHANGES_REQUESTED on #2213");
+  const got = route("engineers", idle, { roster: ["worker-judge"], ineligibleReason: () => "CHANGES_REQUESTED on #2213" });
   assert.ok("refusal" in (got as object), `must not return ${JSON.stringify(got)}: B2 refuses it the instant it acts`);
 });
 
 test("#2226 (2): the row is still OFFERED to an eligible engineer -- a routing fix, not a queue cut", () => {
-  const got = route("engineers", ALL_IDLE, ROSTER, (label) => VERDICTS[label]);
+  const got = route("engineers", ALL_IDLE, { roster: ROSTER, ineligibleReason: (label) => VERDICTS[label] });
   assert.deepEqual(got, { label: "worker-tooling" },
     "the first two are refused and the THIRD is not, so the row goes there rather than nowhere");
-  const second = route("engineers", agents({ "worker-capture": "idle", "worker-judge": "idle" }),
-    ["worker-judge", "worker-capture"], (label) => (label === "worker-judge" ? "holds #1 in build" : null));
+  const second = route("engineers", agents({ "worker-capture": "idle", "worker-judge": "idle" }), { roster: ["worker-judge", "worker-capture"], ineligibleReason: (label) => (label === "worker-judge" ? "holds #1 in build" : null) });
   assert.deepEqual(second, { label: "worker-capture" }, "roster order still decides among the eligible");
 });
 
 test("#2226 (3): a pool with NO eligible engineer says WHY each was skipped, both arms of B2", () => {
-  const refusal = refusalText(route("engineers", ALL_IDLE, ROSTER, (label) => VERDICTS[label] ?? "holds #9 in build"));
+  const refusal = refusalText(route("engineers", ALL_IDLE, { roster: ROSTER, ineligibleReason: (label) => VERDICTS[label] ?? "holds #9 in build" }));
   assert.match(refusal, /worker-capture=holds #1926 in build/);
   assert.match(refusal, /worker-judge=CHANGES_REQUESTED on #2213/);
   assert.doesNotMatch(refusal, /=idle/, "`worker-judge=idle` is the liveness reading this row says was not the point");
@@ -60,15 +59,13 @@ test("#2226 (3): a pool with NO eligible engineer says WHY each was skipped, bot
 
 test("#2226 (3): a busy engineer still reads as its liveness, and is never asked about eligibility", () => {
   const asked: string[] = [];
-  const refusal = refusalText(route("engineers",
-    agents({ "worker-capture": "working", "worker-judge": "idle", "worker-tooling": "blocked" }), ROSTER,
-    (label) => { asked.push(label); return "CHANGES_REQUESTED on #2213"; }));
+  const refusal = refusalText(route("engineers", agents({ "worker-capture": "working", "worker-judge": "idle", "worker-tooling": "blocked" }), { roster: ROSTER, ineligibleReason: (label) => { asked.push(label); return "CHANGES_REQUESTED on #2213"; } }));
   assert.deepEqual(asked, ["worker-judge"], "a lookup costs API calls, which a session that cannot be woken never earns");
   assert.match(refusal, /worker-capture=working, worker-judge=CHANGES_REQUESTED on #2213, worker-tooling=blocked/);
 });
 
 test("#2226: NAMED-session orders are untouched -- eligibility is a POOL question", () => {
-  const got = route("worker-judge", agents({ "worker-judge": "idle" }), ROSTER, () => "refused");
+  const got = route("worker-judge", agents({ "worker-judge": "idle" }), { roster: ROSTER, ineligibleReason: () => "refused" });
   assert.deepEqual(got, { label: "worker-judge" }, "an order addressed to one session already chose it");
 });
 
@@ -86,7 +83,7 @@ test("#2226 (4): a lookup that CANNOT ASK does not refuse -- pinned in both dire
   const cannotAsk = engineerEligibility({ lookup: () => null, warn: (line) => warned.push(line) });
   assert.equal(cannotAsk("worker-judge"), null, "B2 fails open: an outage must not stop engineers being woken");
   assert.match(warned.join(""), /could not read the rows "worker-judge" holds/, "and the quiet offer is SAID");
-  assert.deepEqual(route("engineers", agents({ "worker-judge": "idle" }), ["worker-judge"], cannotAsk),
+  assert.deepEqual(route("engineers", agents({ "worker-judge": "idle" }), { roster: ["worker-judge"], ineligibleReason: cannotAsk }),
     { label: "worker-judge" });
   const refusing = engineerEligibility({ lookup: () => [ROW_IN_BUILD], warn: () => {} });
   assert.equal(refusing("worker-judge"), "holds #1926 in build");

@@ -134,7 +134,7 @@ function refusalToContinue(entry: ViewEntry): string | null {
 export function queueContinuation(queue: Queue, queued: Readonly<{ key: string; continues: Continues; now: number; why?: RequeueWhy }>): Queue {
   const { key, continues, now, why = "continue" } = queued;
   const replaced = replace(queue, key, (entry) => (entry.phase === "finished" ? { ...nextStepRun(entry, { step: null, base: undefined }, now), continues } : entry));
-  return find(queue, key)?.phase === "finished" ? logEvent(replaced, key, now, { kind: "requeued", why }) : replaced;
+  return find(queue, key)?.phase === "finished" ? logEvent(replaced, key, { at: now, body: { kind: "requeued", why } }) : replaced;
 }
 
 /**
@@ -142,13 +142,14 @@ export function queueContinuation(queue: Queue, queued: Readonly<{ key: string; 
  * (`queue-stacked-step.ts`).
  * @param queue the queue to change
  * @param key the ticket key of the run
- * @param step the step that finished
- * @param now the time the step is queued
- * @param base the step before it, when this step is stacked on that step's open pull request
+ * @param options the step that finished, when it is queued, and the step before it when this step is stacked on that step's open pull request
+ * @param options.step the step that finished
+ * @param options.now the time the step is queued
+ * @param options.base the step before it, when this step is stacked on that step's open pull request
  */
-export function queueNextStep(queue: Queue, key: string, step: MergedStep, now: number, base?: StepBase): Queue {
+export function queueNextStep(queue: Queue, key: string, { step, now, base }: { step: MergedStep; now: number; base?: StepBase }): Queue {
   const queued = replace(queue, key, (entry) => (entry.phase === "finished" ? nextStepRun(entry, { step, base }, now) : entry));
-  return find(queue, key)?.phase === "finished" ? logEvent(queued, key, now, { kind: "requeued", why: "next-step" }) : queued;
+  return find(queue, key)?.phase === "finished" ? logEvent(queued, key, { at: now, body: { kind: "requeued", why: "next-step" } }) : queued;
 }
 
 /**

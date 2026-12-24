@@ -15,7 +15,7 @@ const choice = { model: "opus", effort: "high" };
 
 /** A queue of `plans`' tickets (key to paths), each plan read, with room for all of them. */
 const queued = (plans: Record<string, string[]>) =>
-  recordPaths(resumeQueue(enqueue(emptyQueue(Object.keys(plans).length), Object.keys(plans).map(ticket), choice, 1)), new Map(Object.entries(plans)));
+  recordPaths(resumeQueue(enqueue(emptyQueue(Object.keys(plans).length), Object.keys(plans).map(ticket), { choice, now: 1 })), new Map(Object.entries(plans)));
 
 /**
  * A run running with `paths` held, beside a queued run waiting on `waitingPaths`.
@@ -24,7 +24,7 @@ const queued = (plans: Record<string, string[]>) =>
  * @param waitingPaths the paths the queued run needs
  */
 function holderAndWaiter(holds: string[], waitingPaths: string[]) {
-  const both = markRunning(markStarting(queued({ "A11-196": holds, "A11-200": waitingPaths }), "A11-196", 2), "A11-196", "w1", "w1:p1");
+  const both = markRunning(markStarting(queued({ "A11-196": holds, "A11-200": waitingPaths }), "A11-196", { now: 2 }), "A11-196", { workspace: "w1", pane: "w1:p1" });
   return both.entries;
 }
 
@@ -33,7 +33,7 @@ const TICKETS_PAGE = ["agent-org:ui/src/pages/tickets/", "agent-org:ui/e2e/ticke
 
 test("A11-212: two plans with per-feature paths run side by side, and neither card has a wait note", () => {
   const both = queued({ "A11-196": TICKETS_PAGE, "A11-200": SETTINGS_PAGE });
-  assert.deepEqual(nextStarts(both, 0, 14).map((e) => e.ticket.key), ["A11-196", "A11-200"], "both start in one pass");
+  assert.deepEqual(nextStarts(both, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["A11-196", "A11-200"], "both start in one pass");
   assert.deepEqual(both.entries.map((e) => waitNote(e, both.entries)), [null, null]);
   const running = holderAndWaiter(TICKETS_PAGE, SETTINGS_PAGE);
   assert.equal(overlapWait(running[1], running), null, "and a run already running does not hold the other");

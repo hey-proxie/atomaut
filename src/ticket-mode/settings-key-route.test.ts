@@ -49,12 +49,12 @@ function setup() {
     view: () => readSettingsView({ hostPath, settings: parseTicketSettings(JSON.parse(readFileSync(hostPath, "utf8"))), queuePath, queueMax: 3, choicePath: join(dir, "choice.json"), pluginRecord: join(dir, "none.json") }),
   };
   const read = async (path?: string) => {
-    const answer = await settingsKeyRoute(deps, "GET", "/api/settings/keys", {}, new URLSearchParams(path === undefined ? {} : { path }));
+    const answer = await settingsKeyRoute(deps, { method: "GET", path: "/api/settings/keys", body: {}, query: new URLSearchParams(path === undefined ? {} : { path }) });
     assert.ok(answer);
     return answer as [number, KeysRead];
   };
   const set = async (body: Record<string, unknown>) => {
-    const answer = await settingsKeyRoute(deps, "POST", "/api/settings/set", body, new URLSearchParams());
+    const answer = await settingsKeyRoute(deps, { method: "POST", path: "/api/settings/set", body, query: new URLSearchParams() });
     assert.ok(answer);
     return answer as [number, KeySet | { error: string }];
   };
@@ -210,5 +210,5 @@ test("a malformed set is refused before anything is read, and a board with no se
     [{ key: LABEL, value: "x", ticket: "A11-504", who: "a\nb" }, /^who is one line/]] as const) {
     await assertMalformedSetRefused(set, body, said);
   }
-  assert.equal(await settingsKeyRoute(undefined, "GET", "/api/settings/keys", {}, new URLSearchParams()), undefined);
+  assert.equal(await settingsKeyRoute(undefined, { method: "GET", path: "/api/settings/keys", body: {}, query: new URLSearchParams() }), undefined);
 });

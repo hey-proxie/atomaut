@@ -43,9 +43,9 @@ export async function respond(ctx: PoolContext, key: string): Promise<void> {
   const found = looked?.phase === "finished" && openPulls(looked).length === 0 ? await openPullsFound(ctx, looked) : [];
   const entry = store.get().entries.find((e) => e.ticket.key === key);
   const parked = entry !== undefined && isParked(entry);
-  respondQueued(parked ? unpark(store.get(), key) : store.get(), key, now(), found);
+  respondQueued(parked ? unpark(store.get(), key) : store.get(), key, { now: now(), foundOnHost: found });
   if (parked) await close(ctx, key);
-  update(ctx, (queue) => respondQueued(queue, key, now(), found));
+  update(ctx, (queue) => respondQueued(queue, key, { now: now(), foundOnHost: found }));
 }
 
 /**
@@ -65,7 +65,7 @@ export async function retryRun(ctx: PoolContext, key: string): Promise<void> {
   const repo = await repoToRetryIn(ctx, entry, key);
   if (!stillFinishedAsBefore(ctx, key, entry)) return;
   if (parked) await close(ctx, key);
-  update(ctx, (queue) => (repo === null ? retryQueued(queue, key, now()) : placedIn(retryQueued(queue, key, now()), key, repo)));
+  update(ctx, (queue) => (repo === null ? retryQueued(queue, key, { now: now() }) : placedIn(retryQueued(queue, key, { now: now() }), key, repo)));
 }
 
 function refuseUnretryable(entry: Entry): void {
@@ -118,7 +118,7 @@ export function stopWriterRun(ctx: PoolContext, id: string): void {
   if (run.workspace) closeWorkspaceLater(ctx, run.workspace);
   forgetRun(ctx, name);
   const filed = filedOf(ctx, run);
-  update(ctx, (queue) => stopWriter(queue, id, now(), { tickets: filed.tickets, problem: filed.problem }));
+  update(ctx, (queue) => stopWriter(queue, id, { now: now(), stopped: { tickets: filed.tickets, problem: filed.problem } }));
 }
 
 /**

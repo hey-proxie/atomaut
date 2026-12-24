@@ -1,7 +1,7 @@
 /**
  * The rules (today's, from `ui.html`'s Pick tab) are imported from `board-view.ts`, `assignee-filter.ts` and `label-filters.ts`, never restated here.
  */
-import { inScope, scopeChips, scopeEmptyText, scopeToRead, scopeWord, YOU, type ScopeChip } from "../../../src/ticket-mode/assignee-filter.ts";
+import { inScope, scopeChips, scopeEmptyText, scopeToRead, scopeWord, YOU, type Held, type ScopeChip } from "../../../src/ticket-mode/assignee-filter.ts";
 import { PRIORITY_NAMES, selectable, type TicketNode, flatten, groupByStatus, parentKeys, planCounts, priorityCounts, visibleTickets, type PlanChoice } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { batchChoice, isDefaultBatch, unplannedCount } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { clearedRow, labelRows, withLabels, type LabelRow } from "../../../src/ticket-mode/label-filters.ts";
@@ -48,7 +48,7 @@ export const labelChoicesOf = (chosen: ReadonlySet<string>): Set<string> => clea
 export function shownTickets(projectTickets: readonly TicketView[], universe: readonly TicketView[], { filters, plan }: { filters: Filters; plan: RegExp | null }): TicketView[] {
   const planFilter = plan !== null && filters.plan !== null ? { pattern: plan, choice: filters.plan } : null;
   const kept = visibleTickets(ticketsOfGoal(projectTickets, filters.goal), { search: filters.search, plan: planFilter, priorities: filters.priorities });
-  return withLabels(kept, labelChoicesOf(filters.labels), projectTickets, universe);
+  return withLabels(kept, labelChoicesOf(filters.labels), { listed: projectTickets, universe });
 }
 
 /** One status of the list: its tickets as a tree, how many the filters keep and how many the project holds in the status. */
@@ -104,7 +104,7 @@ export type SegmentSource = Readonly<{
   all: readonly TicketView[];
   scope: string;
   config: ConfigView;
-  held: Parameters<typeof scopeChips>[3];
+  held: Held | null;
   scopesRead: ReadonlySet<string>;
 }>;
 
@@ -117,7 +117,7 @@ export type SegmentSource = Readonly<{
  * @param source.config the instance's config
  * @param source.held the tickets held on the instance, when it reads them
  */
-export const chipsOf = ({ ofProject, all, scope, config, held }: SegmentSource): ScopeChip[] => scopeChips(ofProject, scope, config.viewer ?? null, held, all);
+export const chipsOf = ({ ofProject, all, scope, config, held }: SegmentSource): ScopeChip[] => scopeChips(ofProject, scope, { viewer: config.viewer ?? null, held, universe: all });
 
 /**
  * Whether the page holds the tickets of `scope`: on an instance that reads scopes on demand, a scope not read yet has no count to show. PURE.

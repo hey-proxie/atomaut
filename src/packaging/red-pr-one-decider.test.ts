@@ -59,8 +59,8 @@ function isPartOf(file: string, module: string): boolean {
   return file === module || file.startsWith(`${module.replace(/\.ts$/, "")}/`);
 }
 
-/** A fixture the tests of `packaging/` share: it is test code, as the `*.test.ts` files it was moved out of are. */
-const TEST_FIXTURE = /^packaging\/.*-fixture\.ts$/;
+/** What the tests share: a fixture of `packaging/` and a `*.test.support.ts` are test code, as the `*.test.ts` files they were moved out of are. */
+const TEST_FIXTURE = /^packaging\/.*-fixture\.ts$|\.test\.support\.ts$/;
 
 /**
  * Every atomaut module outside the tests and their fixtures, with its source. A module split into a directory of its own is in the population through any of its files.

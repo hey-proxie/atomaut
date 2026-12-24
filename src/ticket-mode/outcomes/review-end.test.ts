@@ -22,10 +22,12 @@ const MIN = 60_000;
  *
  * @param dir the folder the Codex sessions are written in
  * @param name the rollout's name, after `rollout-`
- * @param cwd the folder the reviewer's session ran in
- * @param requests the requests: when each was made, and its input, cached input and output tokens
+ * @param session the reviewer's session: where it ran, and its requests
+ * @param session.cwd the folder the reviewer's session ran in
+ * @param session.requests the requests: when each was made, and its input, cached input and output tokens
  */
-function rollout(dir: string, name: string, cwd: string, requests: readonly (readonly [number, number, number, number])[]): void {
+function rollout(dir: string, name: string, session: { cwd: string; requests: readonly (readonly [number, number, number, number])[] }): void {
+  const { cwd, requests } = session;
   const folder = join(dir, dayFolders(requests[0][0], requests[0][0])[1]);
   mkdirSync(folder, { recursive: true });
   const lines = [
@@ -61,13 +63,13 @@ function heldRun(heads: ReadonlyMap<string, string>, now: { at: number }) {
 test("A11-430: a pull request the reviewer reviewed twice leaves both reviews' tokens on the run's outcome record, each turn in the review that made it", async () => {
   const now = { at: T0 + 30 * MIN };
   const run = heldRun(new Map([[LABEL, "h1"]]), now);
-  rollout(run.codexSessions, "first", `/home/agent/reviews/${LABEL}`, [[T0 + 20 * MIN, 1_000, 400, 50], [T0 + 21 * MIN, 2_000, 1_500, 60]]);
-  rollout(run.codexSessions, "other", "/home/agent/reviews/reviewer-agent-org-8", [[T0 + 20 * MIN, 9_999, 0, 9_999]]);
+  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1_000, 400, 50], [T0 + 21 * MIN, 2_000, 1_500, 60]] });
+  rollout(run.codexSessions, "other", { cwd: "/home/agent/reviews/reviewer-agent-org-8", requests: [[T0 + 20 * MIN, 9_999, 0, 9_999]] });
   await recordReview(run.ctx, { pr: PR, head: "h1", verdict: "not-convinced", posted: T0 + 22 * MIN });
   await recordReview(run.ctx, { pr: PR, head: "h1", verdict: "not-convinced", posted: T0 + 22 * MIN });
   now.at = T0 + 60 * MIN;
   (run.ctx.reviewerMemory.heads as Map<string, string>).set(LABEL, "h2");
-  rollout(run.codexSessions, "first", `/home/agent/reviews/${LABEL}`, [[T0 + 20 * MIN, 1_000, 400, 50], [T0 + 21 * MIN, 2_000, 1_500, 60], [T0 + 50 * MIN, 3_000, 2_000, 70]]);
+  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1_000, 400, 50], [T0 + 21 * MIN, 2_000, 1_500, 60], [T0 + 50 * MIN, 3_000, 2_000, 70]] });
   await recordReview(run.ctx, { pr: PR, head: "h2", verdict: "convinced", posted: T0 + 51 * MIN });
 
   const [record] = latestOutcomes(readOutcomes(outcomesPath(run.stateDir)));
@@ -96,7 +98,7 @@ test("A11-430: a review whose reviewer turns cannot be found is unread, never 0,
 
 test("A11-430: a reviewer's rollout with a broken line in its middle is unreadable, and one with a half-written last line is read", async () => {
   const dir = tmpDir("codex-broken-");
-  rollout(dir, "a", `/r/${LABEL}`, [[T0 + MIN, 10, 0, 1]]);
+  rollout(dir, "a", { cwd: `/r/${LABEL}`, requests: [[T0 + MIN, 10, 0, 1]] });
   const folder = join(dir, dayFolders(T0 + MIN, T0 + MIN)[1]);
   writeFileSync(join(folder, "rollout-a.jsonl"), `${JSON.stringify({ timestamp: new Date(T0).toISOString(), type: "session_meta", payload: { cwd: `/r/${LABEL}` } })}\n`
     + `${JSON.stringify({ timestamp: new Date(T0 + MIN).toISOString(), type: "token_usage_record", payload: { response_id: "r1", usage: { input_tokens: 10, output_tokens: 1 } } })}\n{"half`);
@@ -111,7 +113,7 @@ test("A11-430: a review appended to a batch-planned run's record keeps the batch
   const run = heldRun(new Map([[LABEL, "h1"]]), { at: T0 + 30 * MIN });
   const [entry] = run.queue().entries;
   run.ctx.store.set({ entries: [{ ...entry, outcomeRun: { ...entry.outcomeRun, batch: { id: "batch-1", share: 2, of: 3 } } }] } as unknown as Queue);
-  rollout(run.codexSessions, "first", `/home/agent/reviews/${LABEL}`, [[T0 + 20 * MIN, 1_000, 400, 50]]);
+  rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1_000, 400, 50]] });
   await recordReview(run.ctx, { pr: PR, head: "h1", verdict: "convinced", posted: T0 + 22 * MIN });
   const [record] = latestOutcomes(readOutcomes(outcomesPath(run.stateDir)));
   assert.deepEqual(record.batch, { id: "batch-1", share: 2, of: 3 });

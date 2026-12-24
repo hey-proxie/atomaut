@@ -38,17 +38,17 @@ function drawRoute(path: string): ReportRoute {
 /** A paired page's report of the update it showed (HEY-22), in the body of `request`, kept in the reports file at `path`. `response` says whether it was kept. */
 async function keepPageReport(request: IncomingMessage, response: ServerResponse, path: string): Promise<void> {
   const report = await reportOf(request, pageReportOf);
-  if (typeof report === "string") return sendJson(response, 400, { error: report });
+  if (typeof report === "string") return sendJson(response, 400, { value: { error: report } });
   savePageReport(path, report);
-  sendJson(response, 200, { stored: true });
+  sendJson(response, 200, { value: { stored: true } });
 }
 
 /** A paired page's report of how long it took to draw (HEY-30), in the body of `request`, added to the `draws` file with the time it arrived. `response` says whether it was kept: a file that cannot be written is a 500. */
 async function keepPageDraw(request: IncomingMessage, response: ServerResponse, draws: ReturnType<typeof pageDrawsFile>): Promise<void> {
   const draw = await reportOf(request, pageDrawOf);
-  if (typeof draw === "string") return sendJson(response, 400, { error: draw });
-  if (!(await draws.save(draw))) return sendJson(response, 500, { error: "the report could not be kept" });
-  sendJson(response, 200, { stored: true });
+  if (typeof draw === "string") return sendJson(response, 400, { value: { error: draw } });
+  if (!(await draws.save(draw))) return sendJson(response, 500, { value: { error: "the report could not be kept" } });
+  sendJson(response, 200, { value: { stored: true } });
 }
 
 /** The report in the body of `request` as `check` reads it, or why it is not one: a body that is too long, not JSON, or not what `check` takes. */

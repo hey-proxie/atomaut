@@ -62,7 +62,7 @@ async function amendedPlanRefusal(ctx: PoolContext, entry: Entry, attachAmended:
  * @param decided the planner's decision
  */
 export function recordCapDecision(ctx: PoolContext, key: string, decided: CapDecision): void {
-  update(ctx, (queue) => capDecided(queue, key, decided, ctx.now()));
+  update(ctx, (queue) => capDecided(queue, key, { decision: decided, now: ctx.now() }));
   log(decided.decision === "waiting" ? `${key}: the planner marked the run as waiting on ${decided.ticket}` : `${key}: the planner recorded a Decision and the board starts one more round with it`);
 }
 
@@ -117,7 +117,7 @@ async function readAndEndWaits(ctx: PoolContext, waits: ReturnType<typeof ticket
 function endWaitIfEnded(ctx: PoolContext, { key, on, since }: ReturnType<typeof ticketWaits>[number], read: Readonly<{ pulls: ReadonlyMap<string, Readonly<Record<string, string>>>; states: ReadonlyMap<string, string>; known: boolean }>): void {
   const why = endedBecause({ state: read.states.get(on), pulls: read.pulls.get(on), known: read.known, waited: ctx.now() - since });
   if (why === null) return;
-  update(ctx, (queue) => ticketWaitEnded(queue, key, why, ctx.now()));
+  update(ctx, (queue) => ticketWaitEnded(queue, key, { why, now: ctx.now() }));
   log(`${key}: ${on} ${why}, so the run's wait on it is over and a round is queued`);
 }
 

@@ -196,11 +196,12 @@ const logged = ({ decision, state, deps, at }: { decision: Decision; state: Read
  * that failed has already cost the provider its say.
  *
  * @param use the routing being decided
- * @param state the small structured state the questions are asked about
- * @param questions the questions to ask, by name
- * @param deps the caller's dependencies: the host, the switches, the log and the clock
+ * @param given the state, the questions and the caller's dependencies
+ * @param given.state the small structured state the questions are asked about
+ * @param given.questions the questions to ask, by name
+ * @param given.deps the caller's dependencies: the host, the switches, the log and the clock
  */
-export async function decide(use: DecisionUse, state: Readonly<Record<string, unknown>>, questions: Readonly<Record<string, Question>>, deps: DecisionDeps): Promise<Decision> {
+export async function decide(use: DecisionUse, { state, questions, deps }: { state: Readonly<Record<string, unknown>>; questions: Readonly<Record<string, Question>>; deps: DecisionDeps; }): Promise<Decision> {
   try {
     return await decideAsked({ use, state, questions, deps });
   } catch {
@@ -352,14 +353,30 @@ function readAnswer(question: Question, raw: unknown): { value: Value; confidenc
 function readProbabilities(question: Question, raw: unknown): Record<string, number> | undefined {
   const entries = isRecord(raw) ? Object.entries(raw) : [];
   if (entries.length === 0) return undefined;
-  const kept: Record<string, number> = {};
-  for (const [key, probability] of entries) {
-    const at = probabilityKey(question, key);
-    const isUnusable = at === undefined || typeof probability !== "number" || !(probability >= 0 && probability <= 1);
-    if (isUnusable) return undefined;
-    kept[at] = probability;
+  const kept: Array<[string, number]> = [];
+  for (const entry of entries) {
+    if (!keepIfUsable(kept, question, entry)) return undefined;
   }
-  return Object.values(kept).reduce((sum, p) => sum + p, 0) > 1 + PROBABILITY_SLACK ? undefined : kept;
+  const distribution = Object.fromEntries(kept);
+  return Object.values(distribution).reduce((sum, p) => sum + p, 0) > 1 + PROBABILITY_SLACK ? undefined : distribution;
+}
+
+/**
+ * Adds one entry under the key it is kept under, and says `false` when the question could not have it.
+ * @param kept the pairs kept so far, extended in place
+ * @param question the question the entry is for
+ * @param entry the key the provider gave and the probability it gave for it
+ */
+function keepIfUsable(kept: Array<[string, number]>, question: Question, entry: [string, unknown]): boolean {
+  const [key, probability] = entry;
+  const at = probabilityKey(question, key);
+  if (at === undefined || !isUsableProbability(probability)) return false;
+  kept.push([at, probability]);
+  return true;
+}
+
+function isUsableProbability(probability: unknown): probability is number {
+  return typeof probability === "number" && probability >= 0 && probability <= 1;
 }
 
 /**
@@ -430,11 +447,12 @@ function writeLine(path: string, line: object, diagnostic: (line: string) => voi
  *
  * @param use the routing being recorded
  * @param id the id `decide` was given in `deps.id`
- * @param outcome the caller's label for what came of the decision
- * @param deps the log path, clock and diagnostic the line is written with
- * @param reason why the outcome is not the provider's, when it is not
+ * @param given the outcome, the deps and the reason
+ * @param given.outcome the caller's label for what came of the decision
+ * @param given.deps the log path, clock and diagnostic the line is written with
+ * @param given.reason why the outcome is not the provider's, when it is not
  */
-export function recordOutcome(use: DecisionUse, id: string, outcome: string, deps: Pick<DecisionDeps, "logPath" | "now" | "diagnostic">, reason?: string): void {
+export function recordOutcome(use: DecisionUse, id: string, { outcome, deps, reason }: { outcome: string; deps: Pick<DecisionDeps, "logPath" | "now" | "diagnostic">; reason?: string; }): void {
   if (deps.logPath === undefined) return;
   writeLine(deps.logPath, { use, id, outcome, ...(reason === undefined ? {} : { reason }), at: (deps.now ?? Date.now)() }, deps.diagnostic ?? printDiagnostic);
 }

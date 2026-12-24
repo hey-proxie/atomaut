@@ -87,11 +87,26 @@ export function refreshTickSnapshot({ repos, homeRepo, configDir, nowMs = Date.n
   const root = join(configDir, "read-cache"); mkdirSync(join(root, "gen"), { recursive: true });
   const tagsPath = join(root, "etags.json"); const tags = readTags(tagsPath); const nowS = Math.floor(nowMs / MS);
   const reads = repos.map((repo) => repoReadOf(repo, { tags, root, nowS, reconcileSeconds, viaEvents, named }));
-  const drifts = reads.flatMap((r) => (r.drift === null ? [] : [r.drift])); const filed = drifts.length === 0 ? true : file(drifts);
-  const sameContent = reads.reduce((n, r) => n + r.sameContent, 0); if (sameContent > 0) countSuppressed(suppressedPath(root), nowMs, sameContent);
+  const filed = fileDriftsAndCountSuppressed(reads, { file, root, nowMs });
   const lines = []; const pass: WriteContext = { root, homeRepo, nowS, viaEvents, filed };
   for (const { repo, entry, line } of reads.map((read) => writeRepoState(read, pass))) { tags[repo] = entry; lines.push(line); }
   writeWhole(tagsPath, JSON.stringify(tags)); return lines;
+}
+
+/**
+ * Files the drifts of the pass as one incident, then counts the probes that found the same content, which are suppressed rather than filed.
+ * @param reads every repository's read of this pass
+ * @param ctx the filer, the read cache directory and the time of the pass
+ * @param ctx.file the filer that files the drifts together
+ * @param ctx.root the read cache directory the suppressions are counted in
+ * @param ctx.nowMs the time of the pass in milliseconds
+ */
+function fileDriftsAndCountSuppressed(reads: RepoRead[], ctx: { file: FileDrift; root: string; nowMs: number }): boolean {
+  const drifts = reads.flatMap((r) => (r.drift === null ? [] : [r.drift]));
+  const filed = drifts.length === 0 ? true : ctx.file(drifts);
+  const sameContent = reads.reduce((n, r) => n + r.sameContent, 0);
+  if (sameContent > 0) countSuppressed(suppressedPath(ctx.root), ctx.nowMs, sameContent);
+  return filed;
 }
 
 /**

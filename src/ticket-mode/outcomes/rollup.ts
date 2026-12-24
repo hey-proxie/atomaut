@@ -67,10 +67,12 @@ const ids = (runs: readonly OutcomeRunView[]): string[] => runs.map(({ run }) =>
  * The rollups of `records`, each run's latest, over `window`, at `prices`, labelled with what they are priced at. PURE.
  * @param records each run's latest record
  * @param window the window the runs must end in
- * @param prices the configured prices
- * @param pricedAt what the dollars are priced at, as text
+ * @param pricing the prices the turns are priced at, and what the dollars are priced at
+ * @param pricing.prices the configured prices
+ * @param pricing.pricedAt what the dollars are priced at, as text
  */
-export function rollupOf(records: readonly OutcomeRecord[], window: OutcomeWindow, prices: readonly PriceRow[], pricedAt: string): OutcomesView {
+export function rollupOf(records: readonly OutcomeRecord[], window: OutcomeWindow, pricing: { prices: readonly PriceRow[]; pricedAt: string }): OutcomesView {
+  const { prices, pricedAt } = pricing;
   const runs = records.filter(({ at }) => at >= window.from && at < window.to).map((record) => runViewOf(record, prices));
   return {
     window, pricedAt,
@@ -141,7 +143,7 @@ function priced(prices: readonly PriceRow[], tokens: ModelTokens): Dollars {
   let usd = 0;
   let floor = false;
   for (const [model, each] of Object.entries(tokens)) {
-    const cost = costAt(prices, model, each);
+    const cost = costAt(prices, model, { tokens: each });
     if (cost === null) floor = true;
     else usd += cost;
   }

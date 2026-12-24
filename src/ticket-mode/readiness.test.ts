@@ -170,7 +170,7 @@ function scorer({ reply = (): ExecResult => answered(LOW), dir = tmpDir("readine
  * @param options.on whether tickets.readiness is on
  */
 function post(readiness: ReturnType<typeof scorer>["readiness"], tickets: readonly Ticket[], { keys = tickets.map(({ key }) => key), on = true }: { keys?: readonly string[]; on?: boolean } = {}): [number, ReadinessAnswer] {
-  const answer = readinessRoute({ on, readiness, known: new Map(tickets.map((ticket) => [ticket.key, ticket])) }, "POST", "/api/readiness", { keys });
+  const answer = readinessRoute({ on, readiness, known: new Map(tickets.map((ticket) => [ticket.key, ticket])) }, { method: "POST", path: "/api/readiness", body: { keys } });
   assert.ok(answer !== undefined, "the route answers POST /api/readiness");
   return answer;
 }
@@ -275,8 +275,8 @@ test("A11-443: while tickets.readiness is off the route answers off and asks the
 test("A11-443: a ticket the page has no copy of is left out, keys that are not a list are refused, and another route is not this one's", () => {
   const { readiness } = scorer();
   assert.deepEqual(post(readiness, [], { keys: ["A11-9"] }), [200, { on: true, scores: {} }]);
-  assert.throws(() => readinessRoute({ on: true, readiness, known: new Map() }, "POST", "/api/readiness", { keys: "A11-1" }), /keys must be a list/);
-  assert.equal(readinessRoute({ on: true, readiness, known: new Map() }, "GET", "/api/readiness", {}), undefined);
+  assert.throws(() => readinessRoute({ on: true, readiness, known: new Map() }, { method: "POST", path: "/api/readiness", body: { keys: "A11-1" } }), /keys must be a list/);
+  assert.equal(readinessRoute({ on: true, readiness, known: new Map() }, { method: "GET", path: "/api/readiness", body: {} }), undefined);
 });
 
 test("A11-443: a score is a whole number from 0 to 100 with at most three one-line reasons, and a reply without one is none", () => {

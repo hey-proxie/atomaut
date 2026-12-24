@@ -30,7 +30,7 @@ const endedOwnerPr = (over: Record<string, unknown> = {}) => ({
   number: 4626, headRefOid: "cafe1234ef560000", isDraft: true, statusCheckRollup: RED, headRefName: "agent/failure-class-owner-unresolved-4624",
   author: { login: "a11ign-ai-workers" }, labels: [{ name: "session:worker-4624" }], closingIssuesReferences: [{ number: 4624 }], ...over,
 });
-const owned = (pr: Record<string, unknown>, rows: unknown[] = OPEN, io: typeof ENDED = ENDED) => withPrOwners([pr], rows as never, () => null, io)[0];
+const owned = (pr: Record<string, unknown>, rows: unknown[] = OPEN, io: typeof ENDED = ENDED) => withPrOwners([pr], rows as never, { stampOf: () => null, io })[0];
 /**
  * The `pr-checks-failing` orders the gate makes for one red pull request over these open rows.
  * @param pr the red pull request, as the gate reads it

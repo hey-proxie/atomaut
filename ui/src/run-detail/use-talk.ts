@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { type Dispatch, type SetStateAction, useState } from "react";
 import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
 import { openTerminalWhenReady, type TerminalLook } from "../tickets/terminal.ts";
 import { isBlank, lookAtRun, type ActionInputs } from "../runs/use-run-actions.ts";
 import type { RunEntry } from "../runs/runs-model.ts";
+import type { Answer } from "../api/answer.ts";
+import type { QueueView } from "../api/types.ts";
 
 /** What the banner says when herdr could not be opened, and what to do. The first is the words `board-view.ts` already uses for Grill. */
 export const NO_TERMINAL = "Talk to it needs a terminal: name tickets.terminal in the host file";
@@ -43,29 +45,43 @@ const noticingOver = (look: () => Promise<TerminalLook>, onOver: () => void) => 
 export function useTalk({ client, connection, config, refresh }: ActionInputs): Talk {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-
-  const talk = async (entry: RunEntry) => {
-    const key = entry.ticket.key;
-    const template = config?.terminal ?? null;
-    const opens = template !== null && connection !== null;
-    const tab = opens ? window.open("", terminalTab(entry)) : null;
-    if (opens && tab === null) {
-      setProblem(TAB_BLOCKED);
-      return;
-    }
-    setBusy(true);
-    const answer = await client.runAction(key, "talk");
-    setBusy(false);
-    if (!answer.ok) {
-      setProblem(answer.refusal);
-      return closeIfBlank(tab);
-    }
-    refresh();
-    setProblem(tab === null ? NO_TERMINAL : null);
-    if (tab !== null && isBlank(tab)) openTerminalWhenReady(tab, connection, noticingOver(lookAtRun(client, template, key), () => setProblem(RUN_ENDED)));
+  return {
+    busy,
+    problem,
+    clear: () => setProblem(null),
+    press: (entry) => void pressTalk({ client, connection, config, refresh, entry, setBusy, setProblem }),
   };
+}
 
-  return { busy, problem, clear: () => setProblem(null), press: (entry) => void talk(entry) };
+type TalkPress = ActionInputs & Readonly<{ entry: RunEntry; setBusy: Dispatch<SetStateAction<boolean>>; setProblem: Dispatch<SetStateAction<string | null>> }>;
+
+async function pressTalk(press: TalkPress): Promise<void> {
+  const { opens, tab } = openTalkTab(press);
+  if (opens && tab === null) {
+    press.setProblem(TAB_BLOCKED);
+    return;
+  }
+  press.setBusy(true);
+  const answer = await press.client.runAction(press.entry.ticket.key, "talk");
+  press.setBusy(false);
+  answeredTalk(press, answer, tab);
+}
+
+function openTalkTab({ config, connection, entry }: TalkPress): Readonly<{ opens: boolean; tab: Window | null }> {
+  const template = config?.terminal ?? null;
+  const opens = template !== null && connection !== null;
+  return { opens, tab: opens ? window.open("", terminalTab(entry)) : null };
+}
+
+function answeredTalk(press: TalkPress, answer: Answer<QueueView>, tab: Window | null): void {
+  const { client, connection, config, refresh, entry, setProblem } = press;
+  if (!answer.ok) {
+    setProblem(answer.refusal);
+    return closeIfBlank(tab);
+  }
+  refresh();
+  setProblem(tab === null ? NO_TERMINAL : null);
+  if (tab !== null && isBlank(tab)) openTerminalWhenReady(tab, connection, noticingOver(lookAtRun(client, config?.terminal ?? null, entry.ticket.key), () => setProblem(RUN_ENDED)));
 }
 
 /**

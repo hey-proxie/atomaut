@@ -62,7 +62,7 @@ async function markWriterOpened({ ctx, queued, place, opened }: Readonly<{ ctx: 
     closeWorkspaceLater(ctx, opened.workspace);
     return;
   }
-  update(ctx, (queue) => markWriterRunning(queue, queued.id, opened.workspace, opened.pane));
+  update(ctx, (queue) => markWriterRunning(queue, queued.id, { workspace: opened.workspace, pane: opened.pane }));
   await settleStart(ctx, place);
 }
 
@@ -100,7 +100,7 @@ const checkRunEnv = (ctx: PoolContext): Record<string, string> => (ctx.hostFile 
 /** The new-ticket run `id` of the pool `ctx` failed to start on `err`: it ends failed, saying why, and is queued again once when it was still starting (A11-494). */
 function failWriterStart(ctx: PoolContext, id: string, err: unknown): void {
   const starting = writerOf(ctx.store.get(), id)?.phase === "starting";
-  update(ctx, (queue) => writerFailed(queue, id, messageOf(err).split("\n")[0], ctx.now()));
+  update(ctx, (queue) => writerFailed(queue, id, { failure: messageOf(err).split("\n")[0], now: ctx.now() }));
   if (starting) retryWriterOnce(ctx, id, null);
 }
 

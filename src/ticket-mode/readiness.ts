@@ -356,11 +356,13 @@ const MAX_KEYS = 1000;
  * is left out. Any other route is not this one's. The feature ships off, and turns on only when the offline check shows low scores go with more rounds, re-plans or Needs-you.
  *
  * @param board whether the feature is on, the scorer, and the tickets the page has a copy of by key
- * @param method the request's HTTP method
- * @param path the request's path
- * @param body the parsed JSON body, which names the tickets as `keys`
+ * @param request the request: its HTTP method, path and parsed body
+ * @param request.method the request's HTTP method
+ * @param request.path the request's path
+ * @param request.body the parsed JSON body, which names the tickets as `keys`
  */
-export function readinessRoute(board: Readonly<{ on: boolean; readiness: Readiness; known: ReadonlyMap<string, Ticket> }>, method: string, path: string, body: Json): [number, ReadinessAnswer] | undefined {
+export function readinessRoute(board: Readonly<{ on: boolean; readiness: Readiness; known: ReadonlyMap<string, Ticket> }>, request: Readonly<{ method: string; path: string; body: Json }>): [number, ReadinessAnswer] | undefined {
+  const { method, path, body } = request;
   if (method !== "POST" || path !== "/api/readiness") return undefined;
   if (!Array.isArray(body.keys) || body.keys.length > MAX_KEYS || !body.keys.every((key) => typeof key === "string")) throw new Error(`keys must be a list of at most ${MAX_KEYS} ticket keys`);
   if (!board.on) return [200, { on: false, scores: {} }];
