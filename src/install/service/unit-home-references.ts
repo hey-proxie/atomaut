@@ -3,7 +3,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "
 import { basename, dirname, join } from "node:path";
 import { nameStamp, replaceKeepingCopy } from "../write-atomic.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { hasMoved } from "../folder-move.ts";
+import { hasMoved } from "../migration/folder-move.ts";
 import { NEW_HOME, OLD_HOME, toolHomeFolder } from "../tool-copy/tool-home-migration.ts";
 import type { ServiceDeps } from "../service.ts";
 

@@ -13,7 +13,7 @@ import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { COMMANDS } from "../commands.ts";
 import { diagnose } from "./doctor/diagnose.ts";
 import type { DoctorDeps } from "./doctor/doctor-deps.ts";
-import { planHostFix } from "./migrate-host.ts";
+import { planHostFix } from "./migration/migrate-host.ts";
 import { onboard, type OnboardDeps, type OnboardOptions } from "./onboard.ts";
 import { realShellDeps, shellContext } from "./shell-command/shell-command.ts";
 import { shimTextFor } from "./shell-command/launcher.ts";

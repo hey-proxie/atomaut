@@ -10,7 +10,7 @@ import { hostFilePath, readOrNull } from "../../paths.ts";
 import type { Repair } from "../../../plugins/manifest.ts";
 import type { ProviderBlock } from "../../../ticket-mode/providers.ts";
 import { hasTicketOnlyShape } from "../../../ticket-mode/ticket-only-shape.ts";
-import { describeMoves, writeHostFix, type HostFix, planHostFix } from "../../migrate-host.ts";
+import { describeMoves, writeHostFix, type HostFix, planHostFix } from "../../migration/migrate-host.ts";
 import { statSync } from "node:fs";
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);

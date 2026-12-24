@@ -1,7 +1,7 @@
 /**
  * Reads the host file onboard works from: its object, its tickets and clones, its text when it can be read, and the move of an old shape to the current one. Onboard refuses a file it cannot read by name, and never writes over it.
  */
-import { describeMoves, planHostFix, writeHostFix } from "../migrate-host.ts";
+import { describeMoves, planHostFix, writeHostFix } from "../migration/migrate-host.ts";
 import { inHome } from "./home-paths.ts";
 import { OnboardRefusal, type Session } from "./run-inputs.ts";
 

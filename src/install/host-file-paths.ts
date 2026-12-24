@@ -9,7 +9,7 @@
 import { accessSync, constants, lstatSync, readFileSync } from "node:fs";
 import { dirname, relative } from "node:path";
 import { attempt, messageOf } from "../lib/attempt.ts";
-import type { FolderPaths, Warn } from "./folder-move.ts";
+import type { FolderPaths, Warn } from "./migration/folder-move.ts";
 import { replaceKeepingCopy } from "./write-atomic.ts";
 
 /** A JSON string literal as it is written in the file's text. */

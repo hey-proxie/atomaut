@@ -12,8 +12,8 @@
  */
 import { lstatSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { attempt, messageOf } from "../lib/attempt.ts";
-import { nameStamp } from "./write-atomic.ts";
+import { attempt, messageOf } from "../../lib/attempt.ts";
+import { nameStamp } from "../write-atomic.ts";
 
 /** Where a line for the person goes. */
 export type Warn = (line: string) => void;

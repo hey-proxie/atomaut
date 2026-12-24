@@ -7,11 +7,11 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeMoves, migrateHost, planHostFix, writeHostFix } from "./migrate-host.ts";
-import { parseHostConfig } from "../host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
-import { parseTicketSettings } from "../ticket-mode/settings.ts";
-import { TicketSettingsRefusal } from "../ticket-mode/settings-refusal.ts";
+import { parseHostConfig } from "../../host-config.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings.ts";
+import { TicketSettingsRefusal } from "../../ticket-mode/settings-refusal.ts";
 
 const LINEAR = "^mcp__linear__(get|list|search|extract)_";
 const SAVE = "^mcp__linear__save_comment$";
@@ -189,7 +189,7 @@ test("A11-144: doctor and doctor --fix run on a ticket-only host with no primary
   const host = join(tmpDir("doctor-ticket-only-"), "host.json");
   writeFileSync(host, JSON.stringify(TICKET_ONLY_FILE, null, 2));
   const env = plainDoctorEnv(host);
-  const doctor = fileURLToPath(new URL("./doctor.ts", import.meta.url));
+  const doctor = fileURLToPath(new URL("../doctor.ts", import.meta.url));
   const fix = spawnSync(process.execPath, [doctor, "--fix", "--dry-run"], { env, encoding: "utf8" });
   assert.equal(fix.status, 0, fix.stderr);
   assert.match(fix.stdout, /would move, and nothing is written/);
@@ -200,7 +200,7 @@ test("A11-144: doctor and doctor --fix run on a ticket-only host with no primary
 });
 
 test("A11-144: doctor --fix, then doctor, on a copy of each host shape leaves no alias row, on this branch's own code", () => {
-  const doctor = fileURLToPath(new URL("./doctor.ts", import.meta.url));
+  const doctor = fileURLToPath(new URL("../doctor.ts", import.meta.url));
   for (const [name, file] of [["ticket-only", TICKET_ONLY_FILE], ["agents", AGENTS_HOST]] as const) assertFixLeavesNoAlias(doctor, name, file);
 });
 

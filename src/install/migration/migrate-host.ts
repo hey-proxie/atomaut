@@ -1,10 +1,10 @@
-import { resolveProviders, type AliasRead, type ProviderBlock } from "../ticket-mode/providers.ts";
-import { parseTicketSettings } from "../ticket-mode/settings.ts";
-import type { Catalog } from "../plugins/manifest.ts";
-import { defaultCatalog, isTrackerConnector } from "../plugins/registry.ts";
-import { writeAtomic } from "./write-atomic.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
-import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
+import { resolveProviders, type AliasRead, type ProviderBlock } from "../../ticket-mode/providers.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings.ts";
+import type { Catalog } from "../../plugins/manifest.ts";
+import { defaultCatalog, isTrackerConnector } from "../../plugins/registry.ts";
+import { writeAtomic } from "../write-atomic.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
+import { hasTicketOnlyShape } from "../../ticket-mode/ticket-only-shape.ts";
 
 type Host = Record<string, unknown>;
 
@@ -93,7 +93,7 @@ function canonicalJson(value: unknown): string {
  * @param text the host file's text
  */
 async function hostConfigOf(text: string): Promise<string> {
-  const { parseHostConfig } = await import("../host-config.ts");
+  const { parseHostConfig } = await import("../../host-config.ts");
   try {
     return canonicalJson(parseHostConfig(text));
   } catch (err) {

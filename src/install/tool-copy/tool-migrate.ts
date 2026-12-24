@@ -2,11 +2,11 @@
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { migrateRenamedUnits, hasOldUnit, oldUnitNames, prepareUnit, reloadRewrittenLaunchd, resetFailed, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER, type ServiceDeps, type ServiceName, type Unit } from "../service.ts";
-import { finishMove, isWaitingToMove, linkBackToOld, standsMoved, type MovableFolder, type Warn } from "../folder-move.ts";
+import { finishMove, isWaitingToMove, linkBackToOld, standsMoved, type MovableFolder, type Warn } from "../migration/folder-move.ts";
 import { hostFileRefusal, rewriteHostFilePaths } from "../host-file-paths.ts";
 import { readQueue } from "../instance-queue.ts";
 import { removeOldLauncher } from "../shell-command/old-launcher.ts";
-import { migrateStateDirs, stateFolders } from "../state-dir-migration.ts";
+import { migrateStateDirs, stateFolders } from "../migration/state-dir-migration.ts";
 import { envAfterHomeMove, hostFileBeforeHomeMove, migrateToolHome, pathAfterHomeMove, toolHomeFolder, toolHomePaths } from "./tool-home-migration.ts";
 import { agentOrgHome, type Env } from "../paths.ts";
 import { unitEnvironment } from "../service/unit-environment.ts";

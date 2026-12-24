@@ -17,7 +17,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, sep } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
-import { hasMoved, moveFolder, standsMoved, type MovableFolder, type Warn } from "../folder-move.ts";
+import { hasMoved, moveFolder, standsMoved, type MovableFolder, type Warn } from "../migration/folder-move.ts";
 import { shimTextFor, writeLauncher } from "../shell-command/launcher.ts";
 import { writeAtomic } from "../write-atomic.ts";
 

@@ -22,7 +22,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { attempt } from "../lib/attempt.ts";
+import { attempt } from "../../lib/attempt.ts";
 import { moveFolder, type MovableFolder, type Warn } from "./folder-move.ts";
 
 /** The entries older versions of the lab's playbook have left under the old cache directory after the move. */
