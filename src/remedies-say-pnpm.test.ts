@@ -44,7 +44,6 @@ const COPY_HEADER = /^\/\/ COPIED FROM `/m;
 
 /** Where npm is the point, by file: how many lines, and why. The count is pinned, and so is every name. */
 const EXEMPT: Record<string, { lines: number; why: string }> = {
-  "src/acceptance-commands/suite-and-checkout-commands.ts": { lines: 1, why: "recognisers: `npx atomaut <command>` is the consumer's spelling of the bin, and an acceptance still says `npx`/`npm`" },
   "src/ticket-mode/hook.ts": { lines: 2, why: "recogniser (A11-467): `npx atomaut mcp` is one way a run could start the person's MCP server, so the refusal of it names `npx` as a wrapper, in its pattern and in the comment above it" },
   "src/acceptance-commands/suite-and-checkout-commands/script-entries-and-command-table.ts": { lines: 1, why: "recognisers: `npx atomaut <command>` is the consumer's spelling of the bin, and an acceptance still says `npx`/`npm`" },
   "src/pr-open.ts": { lines: 1, why: "recogniser: a `Mutation:` line written `npm run mutate` in an older PR body still runs" },
@@ -55,7 +54,6 @@ const EXEMPT: Record<string, { lines: number; why: string }> = {
   "src/install/doctor/required-program-rows.ts": { lines: 3, why: "the pnpm row (A11-185) names the `npm exec` runner it tried and the `npm install -g corepack` fix, which a machine with no corepack needs" },
   "src/update-primary.ts": { lines: 2, why: "records: names `npm ci` as the one command the primary must never run (it deletes `node_modules` from under every worktree)" },
   "src/acceptance-commands/acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts": { lines: 1, why: "recognisers: the closure reader matches `npm test` and `npx`/`npm` as command words in an Acceptance, which it reads and never runs" },
-  "src/acceptance-commands/acceptance-report-and-closure.ts": { lines: 1, why: "recognisers: the closure reader matches `npm test` and `npx`/`npm` as command words in an Acceptance, which it reads and never runs" },
   "src/ticket-mode/reviewer-gate/review-links.ts": { lines: 2, why: "records: #2376 again -- the comment on the reviewer checkout's links, about the `npx` that died writing `~/.npm` and runs with them" },
   "src/ticket-mode/reviewer-gate/reviewer-environment.ts": { lines: 1, why: "records: #2376, a reviewer's `npx` died writing `~/.npm`; the sentence is about what npx did" },
   "src/trace/check-kind.ts": { lines: 1, why: "recogniser (HEY-134): a stored command head may run its program through `npx`, which the check-time report reads and never runs" },
@@ -119,7 +117,7 @@ test("at least 50 printed remedies are found in the real tree, so a tree whose s
   const remedies = toolFiles().filter((path) => /\.(mjs|ts)$/.test(path))
     .flatMap((path) => [...blankComments(read(path)).matchAll(/\bpnpm run [\w:-]+/g)].map((match) => `${path}: ${match[0]}`));
   assert.ok(remedies.length >= 50, `${remedies.length} printed \`pnpm run <script>\` commands found in code (comments stripped); the tree prints well over 50`);
-  assert.ok(remedies.some((remedy) => /work-gate\.ts: pnpm run host:install/.test(remedy)), "and the sample includes the remedy the gate prints");
+  assert.ok(remedies.some((remedy) => /work-gate\/host-drift-orders\.ts: pnpm run host:install/.test(remedy)), "and the sample includes the remedy the gate prints");
 });
 
 /**

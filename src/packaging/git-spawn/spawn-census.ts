@@ -126,20 +126,6 @@ export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
   "src/work-gate/reads.ts":
     '`git` is passed to an injected `run` (`run("git", [...PROJECT_GIT, ...LS_REMOTE_ARGS])`); the scrubbed default is `defaultSpawn` in `./reads/read-memo-and-exit.ts`, which spawns '
     + "with `sandboxGitEnv()`. The file's own child_process use is `systemctl` (`systemctlRun`), which is not git (a11ign#5152 split of work-gate/reads.ts)",
-  "src/prune-worktrees/dirty-recovery.ts":
-    "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
-  "src/prune-worktrees/git-activity.ts":
-    "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
-  "src/prune-worktrees/owner-holds.ts":
-    "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
-  "src/prune-worktrees/removal-and-log.ts":
-    "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
-  "src/prune-worktrees/salvage-pins.ts":
-    "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
-  "src/prune-worktrees/stranded-report.ts":
-    "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
-  "src/prune-worktrees/worktree-verdicts.ts":
-    "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
 };
 
 /**
@@ -155,7 +141,6 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/monitoring/vector.host.test.ts": "the command is the Vector binary `ATOMAUT_VECTOR_BIN` names, run as `vector test <file>`; a host test nothing runs without it",
   "src/install/shell-command.ts": "the commands are the person's login shell (`$SHELL`, run as `-lic 'type agent-org'` or `-n <file>`), which is a shell and never git",
   "src/compile-cache/nodes-in-use.ts": "`askVersion` runs `<path> --version` only on a path whose basename is `node`: a PATH or install directory joined with it, an ExecStart word of that name, or a `/proc/<pid>/exe` link that points at one; never git",
-  "src/agent-tool-update/host-seams.ts": "`run(program)` is called only with \"codex\", a file under the home's .local/bin, \"claude\", \"curl\" or \"herdr\" (hostSeams, and the tests that inject runProgram); none is git",
   "src/host-kernel.ts": "the privileged command is REBOOT_ARGV (sudo systemctl reboot), compared by value before the spawn; the other argv literals are systemctl",
   "src/host-pnpm.ts": "the command is a PATH entry joined with \"pnpm\", so its basename is always pnpm",
   "src/suite-slot-hold.ts": "`ionice` is the PATH entry `requiredTools` found by that name, and the other spawn is the literal /bin/sh; never git",
@@ -171,10 +156,11 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/ticket-mode/pool-herdr.ts": "herdrServerCommand returns only the literals herdr or systemd-run, and the other execFile is the literal herdr",
   "src/ticket-mode/ticket-process/machine.ts": "`run`'s program is typed as the literals systemctl and systemd-run; never git",
   "src/ticket-mode/ticket-process/supervise-main.ts": "a ticket process's own command, given an environment built from PATH, HOME, LANG and the names its start asked for, so no `GIT_*` reaches it unasked (HEY-261)",
-  "src/ticket-mode/remote-process-runs.ts": "the command is always ssh: both argv builders begin with \"ssh\"",
   "src/packaging/keyed-tree-pnpm-store.test.ts": "the command is node_modules/.bin/tool in a scratch tree the test writes itself, a shim script and never git",
   "src/work-tick-health.ts": "the node argument is process.execPath from work-tick's wakeCommand, its only production caller; tests pass a placeholder",
   "src/work-tick.ts": "the spawn commands are process.execPath and wakeCommand.node, which is process.execPath too",
+  "src/agent-tool-update.ts": "`run(program)` is called only with \"codex\", a file under the home's .local/bin, \"claude\", \"curl\" or \"herdr\" (hostSeams, and the tests that inject runProgram); none is git",
+  "src/ticket-mode/remote.ts": "the command is always ssh: both argv builders begin with \"ssh\"",
   "src/work-tick/unit-facts.ts": "`run` is called only with the literal \"systemctl\", to read the unit's own facts",
   "src/gh-ledger/hourly-callers.test.ts": "argv[0] is process.execPath: the argv array is built from process.execPath on the line before the spawn",
   "src/private-tmp.test.ts": "RSTEST is the node_modules/.bin/rstest that findRstest locates, never git",
