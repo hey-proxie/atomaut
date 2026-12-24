@@ -1,13 +1,13 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- GitHub is a recorded `exec` that answers the gh calls from one pull request held in memory; nothing reaches GitHub
 /** `row-mode.ts` is imported for what it does: it registers what core owns of row mode, which the contract checks ask for. */
-import { PULL_MERGE_FIELDS } from "./pull-merge.ts";
+import { PULL_MERGE_FIELDS } from "./pulls/pull-merge.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
-import { createCodeHost } from "./code-host.ts";
-import type { ListenSpawn } from "./event-listen.ts";
+import { createCodeHost } from "./code-host/code-host.ts";
+import type { ListenSpawn } from "./calls/event-listen.ts";
 import { runCodeHostConformance } from "../../src/plugins/conformance/code-host.ts";
 import { ContractError } from "../../src/plugins/conformance/suite.ts";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";

@@ -6,7 +6,7 @@ A11-282 moved the board's HTTP server off the loop the sweeps run on, but the sw
 
 The reads the sweeps make on every pass answer a promise (code host contract 1.29): `readOwnLogin`, `readPullFeedback`, `readReviewState`, `readReplies`, `readPullState`, `openPullUrlsOf`, `readBranchCi`, `openDependencyPulls` and `readMergedFindings`. The GitHub plugin runs them through `deps.execAsync`. The pool's sweeps (`watchFeedback`, `reviewNewHeads`, `startGreenReviewers`, `releaseReviewers`, `retargetStacked`) became async, and the server runs each one at a time: a sweep whose last turn has not settled is not started over itself (`startFeedbackSweeps`).
 
-The plugin reads a repository's open pull requests with one `gh pr list` and shares the answer between every pull request of it and every caller for ten seconds (`shared-reads.ts`, `reviews.ts`), where each caller read each pull request with a `gh pr view`. A pull request the list does not hold is read on its own.
+The plugin reads a repository's open pull requests with one `gh pr list` and shares the answer between every pull request of it and every caller for ten seconds (`shared-reads.ts`, `plugins/github/reviews/reviews.ts`), where each caller read each pull request with a `gh pr view`. A pull request the list does not hold is read on its own.
 
 `plugins/github/sync-gh-guard.test.ts` refuses a synchronous spawn under `plugins/`, requires the reads above to reach `deps.execAsync` and never `deps.exec`, and names every operation that still runs `gh` synchronously.
 

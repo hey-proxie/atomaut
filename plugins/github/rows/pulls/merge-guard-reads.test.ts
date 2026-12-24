@@ -2,7 +2,7 @@
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * A11-160 (step 5): THE GITHUB READS BEHIND THE MERGE GUARD AND THE MERGE QUEUE'S DISPATCHER. The RULES (what is red, what is stale, what an approval covers) are core's, pure, and tested there; what the
- * guard ASKS OF GITHUB, and how it reads the answer, is here. Moved from `merge-guard-lookups.test.ts`, `merge-guard.test.ts`, `merge-guard-checks-rule.test.ts` and `merge-queue.test.ts`, whose `gh`
+ * guard ASKS OF GITHUB, and how it reads the answer, is here. Moved from `merge-guard-lookups.test.ts`, `merge-guard.test.ts`, `merge-guard-checks-rule.test.ts` and `merge-flow/merge-queue.test.ts`, whose `gh`
  * stubs answered these reads for the guard itself. A read that could not be made THROWS here, and core's `lookup` turns the throw into `null`: "could not ask" is never an empty answer.
  */
 import { test } from "node:test";

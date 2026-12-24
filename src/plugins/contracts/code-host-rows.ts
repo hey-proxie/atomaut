@@ -214,7 +214,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   readOpenPullHeads(repo: string, run: RowsRun, limit: number): OpenPullHeads;
 
   /**
-   * The open pull requests of `repo` with their bodies, or `null` for "could not ask" (`open-pulls.ts`'s `openPullsOf`).
+   * The open pull requests of `repo` with their bodies, or `null` for "could not ask" (`plugins/github/pulls/open-pulls.ts`'s `openPullsOf`).
    * @param repo the repository, as `owner/name`
    * @param run the runner the read is made with
    */
