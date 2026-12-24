@@ -6,8 +6,8 @@ import type {
   Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ConfigView, OutcomesView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, People, PickView, ProjectView, PluginActionDone, PluginActionRequest, PluginsAnswer, SecretDone, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice,
   SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView,
 } from "./types.ts";
-import type { PageDraw } from "../../../src/ticket-mode/page-draws.ts";
-import type { PageReport } from "../../../src/ticket-mode/page-reports.ts";
+import type { PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.ts";
+import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import type { ReadinessAnswer } from "../../../src/ticket-mode/readiness.ts";
 import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.ts";
 

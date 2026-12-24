@@ -8,7 +8,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { boardKey, boardKeyPath } from "./board-key.ts";
 import { browserSessions, browserSessionsPath } from "./browser-sessions.ts";
 import { createConnections, type ConnectionsRead } from "./connections.ts";
-import { pageDrawsPath } from "./page-draws-file.ts";
+import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
 import type { Forward } from "./remote-proxy.ts";
 import { createUi } from "./ui-server.ts";
 import { listen, verdictOf } from "./ui-server-fixture.ts";

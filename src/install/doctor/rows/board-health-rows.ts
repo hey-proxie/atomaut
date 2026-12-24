@@ -13,7 +13,7 @@ import { loopRows } from "../doctor-loop.ts";
 import { textOrNull } from "./host-file-rows.ts";
 import { hostCheckHistoryPath } from "../../host/host-check-history.ts";
 import { hostHistoryRows } from "../doctor-host-history.ts";
-import { pageDrawsPath } from "../../../ticket-mode/page-draws-file.ts";
+import { pageDrawsPath } from "../../../ticket-mode/page-reports/page-draws-file.ts";
 import { drawRows } from "../doctor-draws.ts";
 import { reliabilityRows } from "../../../ticket-mode/reliability/rows.ts";
 

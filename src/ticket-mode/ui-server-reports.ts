@@ -7,10 +7,10 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { readJson, sendJson } from "./local-http.ts";
-import { pageDrawOf } from "./page-draws.ts";
-import { pageDrawsFile } from "./page-draws-file.ts";
-import { pageReportOf } from "./page-reports.ts";
-import { savePageReport } from "./page-reports-file.ts";
+import { pageDrawOf } from "./page-reports/page-draws.ts";
+import { pageDrawsFile } from "./page-reports/page-draws-file.ts";
+import { pageReportOf } from "./page-reports/page-reports.ts";
+import { savePageReport } from "./page-reports/page-reports-file.ts";
 
 /** The most a page may send in one report: a few names, versions, times and a flag. */
 const REPORT_BODY_BYTES = 2048;

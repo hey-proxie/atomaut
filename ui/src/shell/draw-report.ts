@@ -4,8 +4,8 @@
  * A RUN CANNOT TIME A PAGE OF THE REAL BOARD, since it may not pair a browser or read the key, so the page is the witness. The script in the page's head watches from before the first paint, because the island's
  * static HTML is already the page's skeleton; `use-draw-report.ts` says when the page has drawn, once it has hydrated.
  */
-import { DRAW_CAP_MS, type DrawKind, type PageDraw } from "../../../src/ticket-mode/page-draws.ts";
-import type { PageName } from "../../../src/ticket-mode/page-reports.ts";
+import { DRAW_CAP_MS, type DrawKind, type PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.ts";
+import type { PageName } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 
 /** What the script of `Shell.astro` keeps of this page load, on `window.__atomautDraw`. */
 export type DrawWatch = {

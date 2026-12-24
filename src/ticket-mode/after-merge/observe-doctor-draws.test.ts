@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { drawRows } from "../../install/doctor/doctor-draws.ts";
-import type { StoredDraw } from "../page-draws.ts";
+import type { StoredDraw } from "../page-reports/page-draws.ts";
 import { doctorLineOf } from "./host-doctor.ts";
 import { parseObserve, watchWindows, type ObserveFacts } from "./observe.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";

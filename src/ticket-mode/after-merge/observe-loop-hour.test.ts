@@ -9,7 +9,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { loopMinutesPath } from "../loop-minutes.ts";
-import { pageDrawsPath } from "../page-draws-file.ts";
+import { pageDrawsPath } from "../page-reports/page-draws-file.ts";
 import { EVIDENCE_CHARS, type CheckRecord, type ChecksFile } from "./checks.ts";
 import { describeObserve, parseObserve, watchWindows, type ObserveFacts, type ObserveSpec } from "./observe.ts";
 import { hourOf, MINUTE, NOW, readAt } from "./loop-hour-fixture.ts";

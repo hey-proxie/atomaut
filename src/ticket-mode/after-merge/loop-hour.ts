@@ -12,7 +12,7 @@
  */
 import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
 import type { LoopMinute } from "../loop-minutes.ts";
-import type { StoredDraw } from "../page-draws.ts";
+import type { StoredDraw } from "../page-reports/page-draws.ts";
 import { PAGE_OWN_READS, SIDEBAR_PAGE_READS, type SidebarPage } from "./sidebar-reads.ts";
 
 const MINUTE_MS = 60_000;

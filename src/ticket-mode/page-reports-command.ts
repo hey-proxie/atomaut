@@ -13,8 +13,8 @@ import { pathToFileURL } from "node:url";
 import { TOOL_ROOT } from "../install/paths.ts";
 import { toolVersionAt } from "../install/tool-copy/tool-versions.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import type { PageReport, ReportedUpdate } from "./page-reports.ts";
-import { pageReportsPath, readPageReports } from "./page-reports-file.ts";
+import type { PageReport, ReportedUpdate } from "./page-reports/page-reports.ts";
+import { pageReportsPath, readPageReports } from "./page-reports/page-reports-file.ts";
 import { hostSettingsOf } from "./worktree-command.ts";
 
 /** What the command answers: the version this host runs (null when unreadable), the last update with the pages that reported it (null when none did), and every update the file holds, the newest last. */

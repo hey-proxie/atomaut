@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { boardKeyPath } from "./board-key.ts";
 import { loopMinutesPath } from "./loop-minutes.ts";
-import { pageDrawsPath } from "./page-draws-file.ts";
+import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
 import { toolVerdict } from "./hook.ts";
 import type { CheckRecord } from "./after-merge/checks.ts";
 import { hourOf, NOW } from "./after-merge/loop-hour-fixture.ts";

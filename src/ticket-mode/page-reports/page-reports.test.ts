@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { EMPTY_REPORTS, pageReportOf, pageReportsFileOf, PAGE_NAMES, withReport, type PageReport, type PageReportsFile } from "./page-reports.ts";
 import { pageReportsPath, readPageReports, savePageReport } from "./page-reports-file.ts";
 

@@ -4,8 +4,8 @@
  */
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { cacheKey } from "../../src/api/session-cache.ts";
-import { pageDrawOf, type PageDraw } from "../../../src/ticket-mode/page-draws.ts";
-import { PAGE_NAMES, type PageName } from "../../../src/ticket-mode/page-reports.ts";
+import { pageDrawOf, type PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.ts";
+import { PAGE_NAMES, type PageName } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import { outcomesAnswer } from "../../../src/ticket-mode/outcomes/route.ts";
 import { NOW, outcomesFiles } from "../outcomes/outcomes-stand.ts";
 import { DETAIL_KEY, serveResponsive } from "../responsive/responsive-stand.ts";

@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The doctor's "page draws" row (HEY-30), from the draw times the board's own pages reported (`ticket-mode/page-draws.ts`). PURE over the file's text and the clock.
+ * The doctor's "page draws" row (HEY-30), from the draw times the board's own pages reported (`ticket-mode/page-reports/page-draws.ts`). PURE over the file's text and the clock.
  *
  * THE BUDGET IS A11-270'S: in the last hour every page's first loads have a p95 of 1000 ms or less, and no navigation showed a skeleton.
  *
@@ -10,8 +10,8 @@
  * A FAILING ROW SAYS WHEN ITS LATEST FAILING REPORT ARRIVED (`at`), so a window that has just begun does not fail on reports from before it.
  */
 import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
-import { parseDraws, type StoredDraw } from "../../ticket-mode/page-draws.ts";
-import type { PageName } from "../../ticket-mode/page-reports.ts";
+import { parseDraws, type StoredDraw } from "../../ticket-mode/page-reports/page-draws.ts";
+import type { PageName } from "../../ticket-mode/page-reports/page-reports.ts";
 import type { Check } from "./rows/check-row.ts";
 
 const HOUR_MS = 60 * 60_000;
