@@ -13,7 +13,7 @@ import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { lockedSlots, RUNS_LOG } from "../suite-slot-record.ts";
+import { lockFileOf, RUNS_LOG } from "../suite-slot-record.ts";
 import { NICE_LEVEL, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
@@ -43,7 +43,9 @@ const REFUSE = 'echo "stub ionice refuses" >&2; exit 1';
 const env = (dir: string, bin: string): NodeJS.ProcessEnv =>
   ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, [SLOT_DIR_ENV]: dir, PATH: `${bin}${delimiter}${process.env.PATH}` });
 
-const held = (dir: string): number => lockedSlots(dir, Array.from({ length: SLOT_COUNT }, (_, index) => index));
+const lockFiles = (dir: string): string[] => Array.from({ length: SLOT_COUNT }, (_, index) => lockFileOf(dir, index));
+/** Whether another process has `file` locked. It tries the lock, because a sandbox with its own pid namespace is shown none of them in `/proc/locks`. */
+const isLocked = (file: string): boolean => spawnSync("flock", ["--nonblock", file, "true"]).status !== 0;
 const runsLogged = (dir: string): number => (existsSync(join(dir, RUNS_LOG)) ? readFileSync(join(dir, RUNS_LOG), "utf8").split("\n").filter(Boolean).length : 0);
 
 /** Hold slot 0 of `dir` from another process, until this file ends. */
@@ -51,7 +53,7 @@ async function holdOneSlot(dir: string): Promise<void> {
   const holder = spawn("flock", [join(dir, "slot-0.lock"), "sh", "-c", "echo held; exec sleep 120"], { stdio: ["ignore", "pipe", "ignore"], detached: true });
   holders.push({ kill: () => process.kill(-holder.pid!, "SIGKILL") } as unknown as ChildProcess);
   await new Promise((done) => holder.stdout?.once("data", done));
-  assert.equal(held(dir), 1);
+  assert.deepEqual(lockFiles(dir).map(isLocked), [true, false]);
 }
 
 /** `rstest run` of one small test file of the repository, under its root config, on the slot directory `dir`. */
@@ -75,7 +77,9 @@ function inChild(dir: string, bin: string, body: string): unknown {
   writeFileSync(script, `
 import { holdSuiteSlot } from ${JSON.stringify(pathToFileURL(SELF).href)};
 import { getPriority } from "node:os";
+import { spawnSync } from "node:child_process";
 const attempt = () => holdSuiteSlot({ label: "stub", pollMs: 20 }).then(() => null, (error) => error.message);
+const held = () => ${JSON.stringify(lockFiles(dir))}.filter((file) => spawnSync("flock", ["--nonblock", file, "true"]).status !== 0).length;
 ${body}
 `);
   const { status, stdout, stderr } = spawnSync(process.execPath, [script], { env: env(dir, bin), encoding: "utf8", timeout: RUN_LIMIT_MS, killSignal: "SIGKILL" });
@@ -101,9 +105,8 @@ describe("a suite slot refused because ionice failed", () => {
   test("leaves no slot held, no slot variable and no record of a run", () => {
     const dir = fresh("slots");
     const after = inChild(dir, stubIonice(REFUSE), `
-import { lockedSlots } from ${JSON.stringify(pathToFileURL(join(REPO, "src", "suite-slot-record.ts")).href)};
 const refusal = await attempt();
-console.log(JSON.stringify({ refusal, variable: process.env.${SLOT_ENV} ?? null, locked: lockedSlots(${JSON.stringify(dir)}, [0, 1]) }));
+console.log(JSON.stringify({ refusal, variable: process.env.${SLOT_ENV} ?? null, locked: held() }));
 `) as { refusal: string; variable: string | null; locked: number };
     assert.match(after.refusal, REFUSAL);
     assert.deepEqual([after.variable, after.locked, runsLogged(dir)], [null, 0, 0]);
@@ -137,11 +140,10 @@ console.log(JSON.stringify({ first, second, variable: process.env.${SLOT_ENV} ??
     const after = inChild(dir, stubIonice("exit 0"), `
 import os from "node:os";
 import { syncBuiltinESMExports } from "node:module";
-import { lockedSlots } from ${JSON.stringify(pathToFileURL(join(REPO, "src", "suite-slot-record.ts")).href)};
 os.setPriority = () => { throw new Error("the thread has ended"); };
 syncBuiltinESMExports();
 const thrown = await attempt();
-console.log(JSON.stringify({ thrown, variable: process.env.${SLOT_ENV} ?? null, locked: lockedSlots(${JSON.stringify(dir)}, [0, 1]) }));
+console.log(JSON.stringify({ thrown, variable: process.env.${SLOT_ENV} ?? null, locked: held() }));
 `);
     assert.deepEqual(after, { thrown: "the thread has ended", variable: null, locked: 0 });
   });
