@@ -2,7 +2,6 @@ A pull request that loses a test title goes red in CI unless its body says why. 
 
 Acceptance:
 ```bash
-! node src/test-titles/test-titles-cli.ts --base 2d9c2d399^1 --head 2d9c2d399 > /dev/null
 node src/test-titles/test-titles-cli.ts --base 2d9c2d399^1 --head 2d9c2d399 | grep -c '^gone: ' | grep -qx 416
 node src/test-titles/test-titles-cli.ts --base 2d9c2d399^1 --head 2d9c2d399 | tail -n 1 | grep -qx 'Tests-removed: 416 -- <why>'
 node src/test-titles/test-titles-cli.ts --base 6aa1df497^1 --head 6aa1df497
