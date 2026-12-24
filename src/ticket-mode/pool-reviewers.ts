@@ -27,7 +27,7 @@ export { showStartRefusals, startFor, recordReview, reviewsRecorded } from "./po
 
 /**
  * The reviewer for each open pull request of a watched run, when the machine starts one (`reviewPull`): the first `not-convinced` verdict on each head asks
- * the worker to answer it (`reviewerResumed`). Returns the lines a round's brief says it answers, and none for `convinced` or a head with no verdict yet.
+ * the worker to answer it (`reviewerResumed`). Returns the reviewer's word: the lines a round's brief says it answers, none for `convinced` or a head with no verdict yet, and the heads those lines ask a fix for.
  * A reviewer that ended without its verdict on the pull request is looked at first (`unpostedVerdict`), so a reviewer started in this watch is not judged
  * before it has begun. The run records what is still not posted (`verdictNotPosted`), and that is cleared once every pull request has its verdict.
  * @param ctx the pool

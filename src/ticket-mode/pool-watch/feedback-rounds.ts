@@ -66,14 +66,14 @@ export function blocksToAskNow(ctx: PoolContext, key: string, asked: readonly st
 
 /** What one pass of the watch read that a feedback round is queued from. */
 type RoundToQueue = Readonly<{
-  lines: readonly string[]; blocks: readonly StaleBlock[]; reviewer: readonly string[]; verdicts: readonly ApprovedPull[]; checks: CheckAnswer; removals: QueueAnswer; readable: readonly { url: string; read: PullFeedback }[];
+  lines: readonly string[]; blocks: readonly StaleBlock[]; reviewer: readonly string[]; requested: readonly ApprovedPull[]; checks: CheckAnswer; removals: QueueAnswer; readable: readonly { url: string; read: PullFeedback }[];
 }>;
 
 /**
  * Queue the round that answers `lines` for the finished run of `entry`, over the pool `ctx`, and record what it answers; false when the run moved on while the findings were read, so that no block is marked as asked with no round queued.
- * `blocks` are the stale ones the board asks about itself, `reviewer` the lines its reviewer asks with and `verdicts` the heads it requested changes on in them (a round of nothing but those and stale blocks is marked for an approval to end, HEY-363); `checks`, `removals` and `readable` are what the pass read.
+ * `blocks` are the stale ones the board asks about itself, `reviewer` the lines its reviewer asks with and `requested` the heads it requested changes on in them (a round of nothing but those and stale blocks is marked for an approval to end, HEY-363); `checks`, `removals` and `readable` are what the pass read.
  */
-export async function queueFeedbackRound(ctx: PoolContext, entry: Entry, { lines, blocks, reviewer, verdicts, checks, removals, readable }: RoundToQueue): Promise<boolean> {
+export async function queueFeedbackRound(ctx: PoolContext, entry: Entry, { lines, blocks, reviewer, requested, checks, removals, readable }: RoundToQueue): Promise<boolean> {
   const findings = await standingFindings(ctx, blockedByRound(entry, reviewer, blocks));
   if (finishedNow(ctx, entry) === undefined) {
     keepPassRecord(ctx, entry, { checks, removals });
@@ -82,7 +82,7 @@ export async function queueFeedbackRound(ctx: PoolContext, entry: Entry, { lines
   recordAnswered(ctx, entry, { blocks, removals });
   const round = { key: entry.ticket.key, at: ctx.now() };
   update(ctx, (queue) => feedbackRound(queue, round.key, { feedback: lines.join("\n"), now: round.at, heads: checks.heads, options: { ...conflictAware(ctx, checksRoundOptions(checks, lines), { readable, lines }), findings, stateOnly: isNobodysWord(entry, { reviewer, blocks, readable }) } }));
-  markIfOnlyBlocks(ctx, round, { lines, answered: [...verdicts, ...blocks] });
+  markIfOnlyBlocks(ctx, round, { lines, answered: [...requested, ...blocks] });
   return true;
 }
 

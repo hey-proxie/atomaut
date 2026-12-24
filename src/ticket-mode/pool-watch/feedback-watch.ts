@@ -212,13 +212,13 @@ type CheckedRun = Readonly<{ entry: Entry; readable: readonly { url: string; rea
  */
 async function pastQueueAndReviewer(pass: ReadRunPass, checked: CheckedRun): Promise<ReviewedRun | undefined> {
   const removals = await answerQueue(pass.ctx, checked.entry, checked.open);
-  const { lines: reviewer, requested: verdicts } = await reviewerWord(pass, checked.entry);
+  const { lines: reviewer, requested } = await reviewerWord(pass, checked.entry);
   const afterReviewer = finishedNow(pass.ctx, checked.entry);
   if (afterReviewer === undefined) {
     keepPassRecord(pass.ctx, checked.entry, { checks: checked.checks, removals });
     return undefined;
   }
-  return { entry: afterReviewer, readable: checked.readable, open: checked.open, checks: checked.checks, removals, reviewer, verdicts };
+  return { entry: afterReviewer, readable: checked.readable, open: checked.open, checks: checked.checks, removals, reviewer, requested };
 }
 
 /** What the reviewer asks of the run `entry`, when the board of `ctx` watches it: a pass of one repository (a `scope`) reads its word alone. */
@@ -229,7 +229,7 @@ async function reviewerWord({ ctx, scope }: ReadRunPass, entry: Entry): Promise<
 }
 
 /** A finished run's reads as the pass answered its merge queue and its reviewer: the run as the queue holds it, its readable and open pull requests, and the three answers. */
-type ReviewedRun = Readonly<{ entry: Entry; readable: readonly { url: string; read: PullFeedback }[]; open: readonly { url: string; read: PullFeedback }[]; checks: CheckAnswer; removals: QueueAnswer; reviewer: readonly string[]; verdicts: readonly ApprovedPull[] }>;
+type ReviewedRun = Readonly<{ entry: Entry; readable: readonly { url: string; read: PullFeedback }[]; open: readonly { url: string; read: PullFeedback }[]; checks: CheckAnswer; removals: QueueAnswer; reviewer: readonly string[]; requested: readonly ApprovedPull[] }>;
 
 /**
  * The run and the stale blocks after the pass has its round in sight: the base merged into the pull requests that conflict or are behind when no other round starts in this pass (A11-286), or undefined when the run stopped after the merge (its records kept). Then the round is queued for a watched run and the run is resumed when it is not.
@@ -279,7 +279,7 @@ async function queueWatchedRound(pass: ReadRunPass, asked: BlocksToAsk): Promise
     recordWithoutRound(ctx, entry, { checks: run.checks, removals: run.removals });
     return routeStandoff(ctx, entry.ticket.key);
   }
-  return await queueFeedbackRound(ctx, entry, { lines, blocks: asked.blocks, reviewer: run.reviewer, verdicts: run.verdicts, checks: run.checks, removals: run.removals, readable: run.readable });
+  return await queueFeedbackRound(ctx, entry, { lines, blocks: asked.blocks, reviewer: run.reviewer, requested: run.requested, checks: run.checks, removals: run.removals, readable: run.readable });
 }
 
 /**
