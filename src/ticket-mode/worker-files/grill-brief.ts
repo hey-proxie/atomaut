@@ -8,7 +8,7 @@ import { MISSING_SKILL, quoted } from "../brief-common.ts";
 import { openDecisionOf, sectionsNeeded } from "../open-decisions.ts";
 import { OUTCOME_FILE } from "../outcome.ts";
 import type { Ticket } from "../source.ts";
-import { DECISIONS_FILE } from "../writer.ts";
+import { DECISIONS_FILE } from "../run-filing/writer.ts";
 
 /**
  * A Grill run's brief (A11-134): the grill of one existing ticket, which the board holds back until its open decisions are settled. The run asks the person,

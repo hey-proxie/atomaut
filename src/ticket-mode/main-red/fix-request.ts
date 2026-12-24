@@ -3,7 +3,7 @@ import type { TicketRequest } from "../dependency-updates/request.ts";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
 import { MAX_LINES, quotable } from "../dependency-updates/ticket-request.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { WRITER_REQUEST_CHARS } from "../writer-limits.ts";
+import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
 import { openPulls, type CheckHead } from "../board-view/view-types-and-filters.ts";
 import { currentFix, fixMergedOn } from "./fix-record.ts";
 

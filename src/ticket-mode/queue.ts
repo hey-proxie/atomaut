@@ -13,7 +13,7 @@ import { overlapRecordOf, overlapStackOf } from "./board-view/overlap-stack.ts";
 import { waitsOn } from "./board-view/pull-status-and-notes.ts";
 import { keysWithStackAbove } from "./board-view/stack-wait.ts";
 import { MAX_WRITER_RUNS, replace, type Entry, type Queue, type WriterPhase, type WriterRun, type WriterTicket } from "./queue/queue-entries-and-outcomes.ts";
-import { placementOf } from "./writer-placement.ts";
+import { placementOf } from "./run-filing/writer-placement.ts";
 import { notQueued, type AfterWriting } from "./queue/queue-after-writing.ts";
 import { isCheckRun } from "./after-merge/verify.ts";
 import { isCiHeld } from "./ci-spend/hold.ts";

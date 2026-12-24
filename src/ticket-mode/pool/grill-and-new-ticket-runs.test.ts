@@ -22,7 +22,7 @@ import { writerStatus } from "../queue/queue-entries-and-outcomes.ts";
 import { queueWriter } from "../queue.ts";
 import { writerFolder } from "../ticket-paths.ts";
 import type { Ticket, TicketSource } from "../source.ts";
-import { CREATED_FILE } from "../writer.ts";
+import { CREATED_FILE } from "../run-filing/writer.ts";
 import { writing, WRITER, trackerOf, writerSettled, recordFiled, leaveOutcome, workingRun, filesThenEnds, recordOf, ticketOf, WRITER_REQUEST } from "./tracker-and-writer-fixture.test.support.ts";
 import { agentIs, source, closes, setup } from "./run-setup-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";

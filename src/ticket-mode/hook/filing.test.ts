@@ -10,7 +10,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { main, toolVerdict, writerGrants } from "../hook.ts";
-import { CREATED_FILE } from "../writer.ts";
+import { CREATED_FILE } from "../run-filing/writer.ts";
 import { bash, FAKE_READS } from "./tool-call-fixture.ts";
 
 test("A11-94: a new-ticket run may read the tracker through the allowed connectors, and may create nothing, whatever its connectors allow", () => {

@@ -18,7 +18,7 @@ import { finish, markStarting } from "./queue/queue-transitions.ts";
 import { LOST_IN_RESTART, loseInRestart } from "./queue/queue-readopt.ts";
 import { logOf } from "./queue/run-log.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { CREATED_FILE } from "./writer.ts";
+import { CREATED_FILE } from "./run-filing/writer.ts";
 import { PUBLISHED_FILE } from "./worker-files.ts";
 import type { TicketSource } from "./source.ts";
 import type { DrainRecord } from "../install/update/update-drain.ts";

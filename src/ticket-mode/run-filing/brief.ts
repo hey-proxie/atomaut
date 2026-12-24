@@ -7,8 +7,8 @@ import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-common.ts";
 import { instructionText } from "../instruction-text.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.ts";
-import type { Placement } from "../writer-placement.ts";
-import { MAX_CREATED } from "../writer-limits.ts";
+import type { Placement } from "./writer-placement.ts";
+import { MAX_CREATED } from "./writer-limits.ts";
 import { formText, OUTCOME_FILE, reposText, requestQuoted } from "../worker-files.ts";
 import { ATTACH_DIR } from "./tickets.ts";
 

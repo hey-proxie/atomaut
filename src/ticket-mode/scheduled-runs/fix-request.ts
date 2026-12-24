@@ -7,7 +7,7 @@
 import type { TicketRequest } from "../dependency-updates/request.ts";
 import { quotable } from "../dependency-updates/ticket-request.ts";
 import { FIX_GOAL_LABEL } from "../main-red/fix-request.ts";
-import { WRITER_REQUEST_CHARS } from "../writer-limits.ts";
+import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
 import { loadScheduledRuns, type RedWorkflow, redWorkflows, runAddress, type ScheduledRunsRecord } from "./state.ts";
 
 /** What has been said of a record that cannot be read, so it is said once for each reason. */

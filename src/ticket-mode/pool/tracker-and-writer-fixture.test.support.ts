@@ -10,7 +10,7 @@ import { writerDir } from "../ticket-paths.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
 import { REVIEWER_LOGIN, type RepostAnswer, type ReviewerPort, type ReviewerRef, type ReviewerSettled } from "../reviewer-port.ts";
 import type { Ticket, TicketSource } from "../source.ts";
-import { CREATED_FILE } from "../writer.ts";
+import { CREATED_FILE } from "../run-filing/writer.ts";
 import { source, ticket, endedOn, at, sweptPr, setup, agentIs, approvedPr } from "./run-setup-fixture.test.support.ts";
 import { idleVerdict, idleTeardown, roundStarted } from "./pull-and-reviewer-fixture.test.support.ts";
 

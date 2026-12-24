@@ -4,12 +4,12 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
-import type { WriterMode } from "./queue/queue-entries-and-outcomes.ts";
-import { writtenTicketsOf, type WrittenTicket } from "./run-filing/tickets.ts";
-import { migrationOf, verifyOutcomeOf, type MigrationEntry, type VerifyOutcome } from "./after-merge/verify.ts";
+import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
+import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
+import { writtenTicketsOf, type WrittenTicket } from "./tickets.ts";
+import { migrationOf, verifyOutcomeOf, type MigrationEntry, type VerifyOutcome } from "../after-merge/verify.ts";
 
-export { PRIORITIES, type Priority } from "../plugins/contracts/tracker.ts";
+export { PRIORITIES, type Priority } from "../../plugins/contracts/tracker.ts";
 
 /**
  * The file beside a writer run's outcome where the PostToolUse hook records each ticket the run created, one JSON line each. Only the hook writes it. The board checks the outcome's keys against it, so the file holds what the run really made.

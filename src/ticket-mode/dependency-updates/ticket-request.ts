@@ -1,7 +1,7 @@
 // @ts-check
 /** The writer is a privileged run and a pull request's body and a job's log are outside input, so the request is built only from fields this file checks itself, and no other text of the pull request goes in. */
 
-import { WRITER_REQUEST_CHARS } from "../writer-limits.ts";
+import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
 import type { MajorUpdate } from "./classify.ts";
 
 /** The Bucket every dependency ticket carries: keeping dependencies current is keep-the-lights-on. */

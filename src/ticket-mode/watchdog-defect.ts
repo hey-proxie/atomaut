@@ -1,7 +1,7 @@
 // @ts-check
 import type { TicketRequest } from "./dependency-updates/request.ts";
 import { quotable } from "./dependency-updates/ticket-request.ts";
-import { WRITER_REQUEST_CHARS } from "./writer-limits.ts";
+import { WRITER_REQUEST_CHARS } from "./run-filing/writer-limits.ts";
 import { DAY_MS, DEFECT_RESTARTS, hourOf, restartsInHour, type WatchdogRecord, type WatchdogRestart } from "./watchdog-record.ts";
 
 /** The Bucket every watchdog defect carries: a board that has to be restarted is keep-the-lights-on work. */

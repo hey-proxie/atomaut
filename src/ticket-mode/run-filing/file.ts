@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ResolvedRunTicket, RunFiling, TicketSource } from "../../plugins/contracts/tracker.ts";
-import { CREATED_FILE, createdLine, readCreatedKeys } from "../writer.ts";
+import { CREATED_FILE, createdLine, readCreatedKeys } from "./writer.ts";
 import { ATTACH_DIR, attachmentProblem, isExistingKey, type WrittenTicket } from "./tickets.ts";
 
 /** The board's record of the ids it files a run's tickets under, beside the outcome. Only the board writes it. */

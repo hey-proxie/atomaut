@@ -9,10 +9,10 @@ import { newNamesOf, type RenamedTools } from "../../plugins/renamed-tools.ts";
 import type { Ticket } from "../source.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.ts";
-import type { Placement } from "../writer-placement.ts";
+import type { Placement } from "../run-filing/writer-placement.ts";
 import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-common.ts";
 import { OUTCOME_FILE } from "../outcome.ts";
-import { MAX_CREATED, PRIORITIES, type Priority } from "../writer.ts";
+import { MAX_CREATED, PRIORITIES, type Priority } from "../run-filing/writer.ts";
 import { reposText } from "./brief-sections.ts";
 import { instructionText } from "../instruction-text.ts";
 

@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import { main, toolVerdict, writerGrants } from "../../src/ticket-mode/hook.ts";
-import { CREATED_FILE } from "../../src/ticket-mode/writer.ts";
+import { CREATED_FILE } from "../../src/ticket-mode/run-filing/writer.ts";
 
 const bash = (command: string) => toolVerdict("Bash", { command }).code;
 const LINEAR_READS = [/^mcp__claude_ai_Linear__(get|list|search|extract)_/];

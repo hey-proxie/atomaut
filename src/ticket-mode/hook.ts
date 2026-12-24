@@ -11,7 +11,7 @@ import { checkGate } from "./check-gate.ts";
 import { ciWaitRefusal } from "./ci-wait.ts";
 import { commandBaseRefusal, defaultBranchOf } from "./pr-base-rule.ts";
 import { createdPullOf, createsPull, readOpenedRecord, recordOpenedPull, type OpenedPull } from "./opened-record.ts";
-import { readCreated, createdTicketOf } from "./writer.ts";
+import { readCreated, createdTicketOf } from "./run-filing/writer.ts";
 import { mayRun, readCommand } from "./unread-commands.ts";
 import { zshSyntaxRefusal } from "./zsh-syntax.ts";
 import { isBoardMcpTool } from "../mcp/tool-names.ts";

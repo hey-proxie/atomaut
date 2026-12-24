@@ -1,4 +1,4 @@
-import type { Placement } from "../../../src/ticket-mode/writer-placement.ts";
+import type { Placement } from "../../../src/ticket-mode/run-filing/writer-placement.ts";
 import type { NewTicketForm, Option, ManualOptions } from "./new-ticket-model.ts";
 
 const AUTO_TEXT = "The writer picks the project, repository, goal and priority from your request. You can change any of them on the ticket afterwards.";

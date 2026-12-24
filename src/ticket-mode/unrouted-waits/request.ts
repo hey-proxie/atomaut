@@ -5,7 +5,7 @@
 import { quotable } from "../dependency-updates/ticket-request.ts";
 import type { TicketRequest } from "../dependency-updates/request.ts";
 import { FIX_GOAL_LABEL } from "../main-red/fix-request.ts";
-import { WRITER_REQUEST_CHARS } from "../writer-limits.ts";
+import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
 import { KIND_WORDS, UNROUTED_WAIT_SIGNAL, WAIT_LIMIT_MS, type FiringWait, type WaitKind } from "./detect.ts";
 
 /** The most cases a request or a comment names. */
