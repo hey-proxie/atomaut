@@ -5,6 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { rmSync, writeFileSync } from "node:fs";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { AT_2328, HEAD, NEW_HEAD, push, review } from "../../holds/person-hold.fixtures.ts";
@@ -13,7 +14,7 @@ import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Hold } from "./decide.ts";
 import { askRefusal, holdNoteOf, isPersonHeld, updateRefusal, watchPersonHolds } from "./person.ts";
-import { readHolds, writeHolds } from "./store.ts";
+import { mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
 import { sweepMergeHolds } from "./sweep.ts";
 
 const REPO = "hey-proxie/atomaut";
@@ -36,6 +37,7 @@ function world(hold: Hold = HAND, first: Entry = entry("finished", "ready-pr")) 
   return {
     host, ctx, stateDir, seed,
     set: (next: Entry[]) => { entries = next; },
+    update: () => updateRefusal(ctx, URL),
     pass: async () => { await watchPersonHolds(ctx, entries.filter((each) => each.phase === "finished")); await sweepMergeHolds(ctx); return host.queues.holds.splice(0); },
   };
 }
@@ -89,4 +91,14 @@ test("HEY-368: a hold disarm made is lifted from a run's pull request that close
   board.host.pullAt(URL)!.state = "closed";
   assert.deepEqual(await board.pass(), [{ url: URL, on: false }]);
   assert.deepEqual(readHolds(board.stateDir), {});
+});
+
+test("HEY-368: a branch update is refused while the hold record cannot be read, and an absent record is no hold", async () => {
+  const board = world();
+  rmSync(mergeHoldsPath(board.stateDir));
+  assert.equal(await board.update(), null);
+  writeFileSync(mergeHoldsPath(board.stateDir), "{ torn");
+  const words = await board.update();
+  assert.ok(words?.includes(mergeHoldsPath(board.stateDir)), String(words));
+  assert.match(words, /cannot be read \(.*JSON/);
 });

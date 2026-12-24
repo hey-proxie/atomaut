@@ -10,11 +10,11 @@ import { personHoldLine, personHoldWords, type PersonHold } from "../../holds/pe
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { readEach } from "../pool-reads.ts";
-import { log } from "../pool-state.ts";
+import { log, messageOf } from "../pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { isForSomeone, type Hold, type Holds } from "./decide.ts";
 import { readPersonHold, type PersonHoldRead } from "./person-read.ts";
-import { amendHolds, recordedHolds } from "./store.ts";
+import { amendHolds, mergeHoldsPath, readHolds, recordedHolds } from "./store.ts";
 
 /** A pull request to ask about, and the ticket it is for. */
 type Watched = Readonly<{ url: string; key: string }>;
@@ -79,10 +79,14 @@ export async function updateRefusal(ctx: PoolContext, url: string): Promise<stri
   return personHoldWords(read.hold);
 }
 
-/** The hold `disarm` placed on the pull request at `url` in words, by the record in `stateDir`, or null when there is none. */
+/** The hold `disarm` placed on the pull request at `url` in words, by the record in `stateDir`, or null when there is none. A record that cannot be read is a hold not known: the words name the file and the error. */
 export function handHoldWords(stateDir: string, url: string): string | null {
-  const hold = recordedHolds(stateDir)?.[url];
-  return hold?.byHand === undefined ? null : wordsOf(hold);
+  try {
+    const hold = readHolds(stateDir)[url];
+    return hold?.byHand === undefined ? null : wordsOf(hold);
+  } catch (err) {
+    return `the record of held pull requests, ${mergeHoldsPath(stateDir)}, cannot be read (${messageOf(err)})`;
+  }
 }
 
 /** Whether a person holds the pull request at `url`, by the record in `stateDir`. */

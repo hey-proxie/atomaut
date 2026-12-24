@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { queueFailureKey } from "../../plugins/fakes/code-host.ts";
-import { writeHolds } from "../merge-holds/store.ts";
+import { mergeHoldsPath, writeHolds } from "../merge-holds/store.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port.ts";
 import { followBoard } from "./fixture.ts";
 import { RETRY_MS } from "./look.ts";
@@ -239,4 +239,13 @@ test("HEY-368: a new head of a pull request disarm holds is not queued again, an
   await run.sweep();
   assert.equal(asks(run), 1);
   assert.match(readFileSync(join(run.stateDir, FOLLOWED_FILE), "utf8"), /held by Dan \(taken out of the merge queue with disarm/);
+});
+
+test("HEY-368: the arm bot is not asked while the hold record cannot be read", async () => {
+  const run = await approved();
+  writeFileSync(mergeHoldsPath(run.stateDir), "{ torn");
+  removedBy(run, removal(1));
+  await run.sweep();
+  assert.equal(asks(run), 0);
+  assert.match(readFileSync(join(run.stateDir, FOLLOWED_FILE), "utf8"), /merge-holds\.json, cannot be read \(/);
 });
