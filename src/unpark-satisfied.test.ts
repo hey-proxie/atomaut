@@ -50,7 +50,7 @@ const ineligibilityOf = (labels: string[]): string | null => ineligibility(tickR
  * @param row the row as the tick's open-row read gives it
  * @param facts the states of the issues the row waits on, by number
  */
-const satisfied = (row: any, facts: any = factsOf({})) => readSatisfaction(row, facts, NOW);
+const satisfied = (row: any, facts: any = factsOf({})) => readSatisfaction(row, facts, { now: NOW });
 
 test("(1) a parked row whose Not-before passed, with a complete body, becomes ready with ONE comment -- the positive control", () => {
   const github = world({ rows: { 10: ["parked", "lane:any"] } });
@@ -217,7 +217,7 @@ test("the comment says why, in each shape", () => {
 
 test("pins: the parked label is the gate's, and the gate wires the pass into the wait read", () => {
   assert.equal(PARKED, PARKED_LABEL);
-  assert.match(workGateSource(), /readWaits: unparkingWaits\(\(\) => waitReads, \{ run: defaultRun \}\)/, "the call site that makes the pass run every tick");
+  assert.match(workGateSource(), /readWaits: unparkingWaits\(\(\) => tick\.waitReads, \{ run: defaultRun \}\)/, "the call site that makes the pass run every tick");
   assert.match(workGateSource(), /const waitReads = endGateSpan\("waitReads", waitReadsBeforeDecide\(/, "the one wait read, made ahead of the decision and handed to the pass (#1075)");
 });
 

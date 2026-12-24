@@ -2,7 +2,7 @@
 // no-token: gh -- recordClaimRefusal writes only the ledger file, under a temporary directory; every refusal here is a fixed text, and nothing in this file spawns gh.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CLAIM_REFUSAL_TEXTS, recordClaimRefusal } from "./row-claim.ts";
@@ -135,9 +135,11 @@ const NOT_A_CLAIM_REFUSAL = ["--answer=<session> needs a session, not an empty s
 const unclassed = (texts: string[], table: typeof CLAIM_REFUSAL_TEXTS = CLAIM_REFUSAL_TEXTS): string[] =>
   texts.filter((text) => !NOT_A_CLAIM_REFUSAL.includes(text) && !table.some(({ pattern }) => pattern.test(text)));
 
-const ROW_CLAIM_SOURCE = readFileSync(new URL("./row-claim.ts", import.meta.url), "utf8");
+const CLAIM_FOLDER_FILES = readdirSync(new URL("./row-claim/", import.meta.url)).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
+const ROW_CLAIM_SOURCE = [readFileSync(new URL("./row-claim.ts", import.meta.url), "utf8"), ...CLAIM_FOLDER_FILES.map((name) => readFileSync(new URL(`./row-claim/${name}`, import.meta.url), "utf8"))].join("\n");
 
 test("every refusal literal row-claim.ts builds is classed beside its kind, so an unlisted one is a red build", () => {
+  assert.ok(CLAIM_FOLDER_FILES.length > 0, "the folder row-claim/ was read: its modules hold the refusals the claim builds");
   const built = refusalLiterals(ROW_CLAIM_SOURCE);
   assert.ok(built.includes("issue is already claimed by X"), `the scan missed the claimed-by refusal: ${built.join(" | ")}`);
   assert.ok(built.some((text) => text.startsWith("`Waiting-for: X` is not yet true")), `the scan missed the Waiting-for refusal: ${built.join(" | ")}`);

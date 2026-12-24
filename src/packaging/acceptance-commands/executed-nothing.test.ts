@@ -1,0 +1,97 @@
+/**
+ * The report outcomes when nothing executed, and when a refused command sits beside one that ran.
+ */
+
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { acceptanceReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { startFixtureProject } from "./acceptance-commands-fixture.ts";
+
+const fixtureProject = startFixtureProject();
+after(fixtureProject.restore);
+
+/**
+ * A SYNTHETIC file this job refuses, for the tests below: a real file could stop needing a token, and the tests would then pass with nothing refused.
+ */
+function refusedFixture(): { path: string; cleanup: () => void } {
+  const dir = mkdtempSync(join(tmpdir(), "acceptance-refused-"));
+  const path = join(dir, "needs-token.test.ts");
+  writeFileSync(path, "// requires: token\n");
+  return { path, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+function assertExecutedNothingFails(path: string): void {
+  const caps = { history: false, token: false, fleet: false, corpus: false };
+  const report = acceptanceReport(`Acceptance: npx tsx --test ${path}`, () => 0, { capabilities: caps });
+  assert.equal(report.ok, false);
+  assert.ok(report.lines.some((line) => line.startsWith("ACCEPTANCE: EXECUTED NOTHING")),
+    "the verdict must be its own line, not a modifier on the refusal -- a reader scanning for a failure "
+    + "reads line starts");
+  assert.match(report.lines.join("\n"), /no token, no fleet and no corpus/,
+    "and it must say what this job cannot do, or the author reads it as the tool being broken");
+}
+
+function assertRefusedLinePassesBesideRanLine(path: string): void {
+  const caps = { history: false, token: false, fleet: false, corpus: false };
+  const mixed = acceptanceReport(
+    `Acceptance:\nnpx tsx --test ${path}\n`
+    + 'node -e "process.exit(0)"\n', () => 0, { capabilities: caps });
+  assert.ok(mixed.lines.some((line) => /REFUSED/.test(line)), "the positive control: one line really was refused");
+  assert.equal(mixed.ok, true, "one command ran, so the section examined something");
+  assert.ok(!mixed.lines.some((line) => line.startsWith("ACCEPTANCE: EXECUTED NOTHING")));
+}
+
+function assertRefutationRefusalDoesNotFail(path: string): void {
+  const caps = { history: false, token: false, fleet: false, corpus: false };
+  const report = acceptanceReport(
+    'Acceptance:\nnode -e "process.exit(0)"\n'
+    + `Refutation:\nnpx tsx --test ${path}\n`, () => 0,
+    { capabilities: caps });
+  assert.ok(report.lines.some((line) => /REFUSED/.test(line)), "the positive control: the Refutation line really was refused");
+  assert.equal(report.ok, true);
+  assert.ok(!report.lines.some((line) => /EXECUTED NOTHING/.test(line)));
+}
+
+test("EXECUTED NOTHING FAILS: every command refused and none run is the absence of an answer, not a pass", () => {
+  const fixture = refusedFixture();
+  try {
+    assertExecutedNothingFails(fixture.path);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("A REFUSED LINE PASSES ONLY BESIDE A RAN LINE -- refusing one named file while another actually "
+  + "runs is a partial answer; refusing every one is no answer at all", () => {
+  const fixture = refusedFixture();
+  try {
+    assertRefusedLinePassesBesideRanLine(fixture.path);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("CONTROL: a section with commands that all RUN is untouched, and an empty section is not this "
+  + "verdict -- MISSING and NONE are their own answers and must not be renamed", () => {
+  const caps = { history: false, token: false, fleet: false, corpus: false };
+  const ran = acceptanceReport('Acceptance: node -e "process.exit(0)"', () => 0, { capabilities: caps });
+  assert.equal(ran.ok, true);
+  assert.ok(!ran.lines.some((line) => /EXECUTED NOTHING/.test(line)));
+
+  assert.deepEqual(acceptanceReport("no sections here", () => 0, { capabilities: caps }).lines,
+    ["ACCEPTANCE: MISSING"], "MISSING is not EXECUTED NOTHING: one is a body with no declaration, the "
+    + "other a declaration this job cannot act on");
+});
+
+test("THE BOUNDARY: a REFUTATION section that executed nothing does NOT fail -- the tree tells authors "
+  + "to declare a command it refuses by design there, and refusing their body for obeying it is worse", () => {
+  const fixture = refusedFixture();
+  try {
+    assertRefutationRefusalDoesNotFail(fixture.path);
+  } finally {
+    fixture.cleanup();
+  }
+});

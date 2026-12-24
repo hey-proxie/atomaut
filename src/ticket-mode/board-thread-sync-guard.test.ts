@@ -6,8 +6,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withoutTestSupport } from "../lib/test-support-files.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCANNED = ["src/ticket-mode", "plugins"];
@@ -51,10 +52,13 @@ const ALLOWED: Readonly<Record<string, readonly Allowed[]>> = {
  */
 const commentOnly = (line: string): boolean => /^\s*(?:\/\/|\*|\/\*)/.test(line);
 
+/** The scanned files, from the checkout's root. A fixture only tests import never runs on the board thread; one a product file imports is scanned like the product. */
+const boardSources = (): string[] => withoutTestSupport(SCANNED.flatMap(sourcesUnder).map((path) => join(CHECKOUT, path))).map((path) => relative(CHECKOUT, path));
+
 /** The lines of each scanned file that make a synchronous call, by file: the line's text. */
 function hits(): Map<string, string[]> {
   const found = new Map<string, string[]>();
-  for (const file of SCANNED.flatMap(sourcesUnder)) {
+  for (const file of boardSources()) {
     const lines = readFileSync(join(CHECKOUT, file), "utf8").split("\n").filter((line) => !commentOnly(line) && SYNCHRONOUS.test(line));
     if (lines.length > 0) found.set(file, lines);
   }
