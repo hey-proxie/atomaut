@@ -7,17 +7,17 @@
  * With the flag ON, a removable tree named by an open PR is kept and the report names the PR; a listing that cannot be read keeps every
  * tree and says why. With the flag OFF (the shipped default) the prune is exactly what it was, and GitHub is not asked anything.
  *
- * Every tree is a real git worktree under one disposable base made here and removed in `after`; none of them can reach this checkout.
+ * Every tree is a folder of a primary held in memory (`worktree-git-memory.ts`); none of them can reach this checkout.
  * The host is named before `./prune-worktrees.ts` is imported, because the tool resolves its project at import, and only when the caller named none.
  * Removals write a log line, and this file points that log under its own base, never at the host's.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { testEach } from "./lib/test-each.ts";
+import { memoryRepository, type MemoryRepository } from "./prune-worktrees/worktree-git-memory.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakePull } from "./plugins/fakes/code-host-pulls.ts";
@@ -54,43 +54,39 @@ const HOST = (() => {
   return host;
 })();
 if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
-const { pruneWorktrees, formatAppliedReport, listOpenPulls, openPrHoldOn, OPEN_PR_HOLD_FLAG, PULL_LIST_LIMIT, CLOSED_ROW_RELEASE_AGE_MS } =
-  await import("./prune-worktrees.ts");
+const prune = await import("./prune-worktrees.ts");
+const { formatAppliedReport, listOpenPulls, openPrHoldOn, OPEN_PR_HOLD_FLAG, PULL_LIST_LIMIT, CLOSED_ROW_RELEASE_AGE_MS } = prune;
 const { REPO } = await import("./project/project-identity.ts");
 const { stampWorktree } = await import("./worktree/worktree-owner.ts");
 const { REMOVAL_LOG_ENV } = await import("./worktree/worktree-removal.ts");
-const { sandboxGitEnv } = await import("./lib/git-env.ts");
 
 process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");
 
-const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8" });
 const NOBODY_CLAIMS = () => ({ refused: false as const });
 type OpenPull = { number: number, headRefName: string, labels?: string[] };
 
 /** Idle past the release age, standing in for time passing: a tree this new reads as active otherwise. */
 const IDLE_PAST_AGE = () => Date.now() + CLOSED_ROW_RELEASE_AGE_MS + 60_000;
 
-let counter = 0;
+type Primary = MemoryRepository;
+
+/** A primary with `origin/main` at its one commit; its `.gitignore` is the real one's, so a stamp does not make a tree read dirty. */
+const buildPrimary = () => memoryRepository();
+
+/** The prune of `primary` with `deps`, asked of its stand-in. */
+const pruneWorktrees = (primary: Primary, deps: NonNullable<Parameters<typeof prune.pruneWorktrees>[1]>) => prune.pruneWorktrees(primary.root, { git: primary.git, ...deps });
 
 /**
  * A STAMPED tree whose own commit is on main, so `heldByOwner` lets it go -- the case the session-label hold exists for.
- * @param primary the primary checkout the tree is added to, with the commit `main` points at
- * @param primary.root the primary checkout's directory
- * @param primary.tip the commit `main` points at
+ * @param primary the primary checkout the tree is added to
  * @param name the tree's directory name, also the suffix of its branch
  * @param session the session the tree is stamped with
  */
-function deliveredStampedTree(primary: { root: string, tip: string }, name: string, session: string) {
-  const path = join(primary.root, name);
+function deliveredStampedTree(primary: Primary, name: string, session: string) {
   const branch = `agent/${name}`;
-  git(primary.root, "worktree", "add", "--quiet", "-b", branch, path, primary.tip);
-  writeFileSync(join(path, "work.txt"), `${name}\n`);
-  git(path, "add", "work.txt");
-  git(path, "commit", "-q", "-m", `work on ${name}`);
-  const tip = git(path, "rev-parse", "HEAD").trim();
-  git(primary.root, "merge", "--ff-only", "-q", branch);
-  git(primary.root, "update-ref", "refs/remotes/origin/main", tip);
-  git(primary.root, "update-ref", `refs/remotes/origin/${branch}`, tip);
+  const path = primary.addTree(name, { branch });
+  primary.write(path, "work.txt", `${name}\n`);
+  primary.setMain(primary.commit(path));
   stampWorktree(path, session);
   return { path, branch };
 }
@@ -100,40 +96,20 @@ function pruneOfPushedTree(name: string, pulls: (branch: string) => OpenPull[], 
   const primary = buildPrimary();
   const { path, branch } = pushedTree(primary, name);
   const { listed } = openPullsOf(pulls(branch));
-  const report = pruneWorktrees(primary.root, { now: IDLE_PAST_AGE(), claim: NOBODY_CLAIMS, ...(holdOpenPr === undefined ? {} : { holdOpenPr }) });
+  const report = pruneWorktrees(primary, { now: IDLE_PAST_AGE(), claim: NOBODY_CLAIMS, ...(holdOpenPr === undefined ? {} : { holdOpenPr }) });
   return { path, branch, report, listed };
 }
 
 /**
- * A clean tree on its own branch at main's tip, pushed (the origin ref is made here), NOT stamped: the prune removes it today.
- * @param primary the primary checkout the tree is added to, with the commit `main` points at
- * @param primary.root the primary checkout's directory
- * @param primary.tip the commit `main` points at
+ * A clean tree on its own branch at main's tip, NOT stamped: the prune removes it today.
+ * @param primary the primary checkout the tree is added to
  * @param name the tree's directory name, also the suffix of its branch
  */
-function pushedTree(primary: { root: string, tip: string }, name: string) {
-  const path = join(primary.root, name);
+function pushedTree(primary: Primary, name: string) {
   const branch = `agent/${name}`;
-  git(primary.root, "worktree", "add", "--quiet", "-b", branch, path, primary.tip);
-  git(primary.root, "update-ref", `refs/remotes/origin/${branch}`, primary.tip);
-  return { path, branch };
+  return { path: primary.addTree(name, { branch }), branch };
 }
 
-/** A primary with `origin/main` at its one commit; the `.gitignore` is the real one's, so a stamp does not make a tree read dirty. */
-function buildPrimary() {
-  counter += 1;
-  const root = join(BASE, `primary-${counter}`);
-  mkdirSync(root);
-  git(root, "init", "--quiet", "-b", "main");
-  git(root, "config", "user.email", "t@example.invalid");
-  git(root, "config", "user.name", "Fixture");
-  writeFileSync(join(root, ".gitignore"), "node_modules\n.a11y-owner\n");
-  git(root, "add", ".gitignore");
-  git(root, "commit", "-q", "-m", "base");
-  const tip = git(root, "rev-parse", "HEAD").trim();
-  git(root, "update-ref", "refs/remotes/origin/main", tip);
-  return { root, tip };
-}
 /**
  * The fake code host, installed, whose repository has these open pull requests (the head branch and the label names each carries), or cannot list them (`unread` is the reason it gives). `listed()` is how many
  * times the prune asked it for the listing, and `asked` is what it was asked: the repository, and the cap on the listing.
@@ -178,7 +154,6 @@ test("#1167 OFF: an explicit `holdOpenPr: false` is the same as omitting it -- r
   assert.equal(listed(), 0, "the flag is OFF, so the code host must not be asked for the open PRs");
 });
 
-type Primary = ReturnType<typeof buildPrimary>;
 type Report = ReturnType<typeof pruneWorktrees>;
 
 testEach("#1167: an open-PR listing the hold cannot use keeps the tree, and says why", [
@@ -212,7 +187,7 @@ testEach("#1167: an open-PR listing the hold cannot use keeps the tree, and says
 ], (scenario) => {
   const primary = buildPrimary();
   const path = scenario.arrange(primary);
-  const report = pruneWorktrees(primary.root, { now: IDLE_PAST_AGE(), claim: NOBODY_CLAIMS, holdOpenPr: true });
+  const report = pruneWorktrees(primary, { now: IDLE_PAST_AGE(), claim: NOBODY_CLAIMS, holdOpenPr: true });
   assert.deepEqual(report.removed, []);
   assert.deepEqual(report.held.map((r) => r.path), [path]);
   scenario.check(report, path);
@@ -231,7 +206,7 @@ test("#1167: the listing is read ONCE per run, not once per tree", () => {
   pushedTree(primary, "wt-1167-h1");
   pushedTree(primary, "wt-1167-h2");
   const { listed } = openPullsOf([]);
-  pruneWorktrees(primary.root, { now: IDLE_PAST_AGE(), claim: NOBODY_CLAIMS, holdOpenPr: true });
+  pruneWorktrees(primary, { now: IDLE_PAST_AGE(), claim: NOBODY_CLAIMS, holdOpenPr: true });
   assert.equal(listed(), 1);
 });
 

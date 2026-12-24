@@ -1,18 +1,17 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { strandedWork, formatStranded, trackedChanges } from "../../prune-worktrees.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { strandedWork, formatStranded, trackedChanges, cliWorktreeGit } from "../../prune-worktrees.ts";
+import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { withRemoved, buildStrandedFixture, statusError } from "./prune-worktrees-fixture.ts";
+import { withRemoved, buildStrandedFixture, repositoryAt } from "./prune-worktrees-fixture.ts";
 
 afterEach(() => forgetActivation());
 
 test("#933: the report names worktrees with MODIFIED TRACKED files and no others", () => {
   const root = buildStrandedFixture();
   withRemoved([root], () => {
-    const { examined, stranded } = strandedWork(root);
+    const { examined, stranded } = strandedWork(root, { git: repositoryAt(root).git });
     assert.equal(examined, 3,
       `expected the three linked worktrees and NOT the primary, examined ${examined}`);
     const named = stranded.map((w) => w.branch).sort();
@@ -24,7 +23,7 @@ test("#933: the report names worktrees with MODIFIED TRACKED files and no others
 test("#933 MUTATION TARGET: dropping the tracked-file filter floods the noise back in", () => {
   const root = buildStrandedFixture();
   withRemoved([root], () => {
-    const tracked = strandedWork(root).stranded.map((w) => w.branch).sort();
+    const tracked = strandedWork(root, { git: repositoryAt(root).git }).stranded.map((w) => w.branch).sort();
     const anyUncommitted = ["agent/live", "agent/noise", "dispatcher/retired"];
     assert.deepEqual(tracked, ["agent/live", "dispatcher/retired"]);
     assert.notDeepEqual(tracked, anyUncommitted,
@@ -35,7 +34,7 @@ test("#933 MUTATION TARGET: dropping the tracked-file filter floods the noise ba
 test("#933: each entry carries the branch, the line counts, the commits ahead, and the retired mark", () => {
   const root = buildStrandedFixture();
   withRemoved([root], () => {
-    const byBranch = new Map(strandedWork(root).stranded.map((w) => [w.branch, w]));
+    const byBranch = new Map(strandedWork(root, { git: repositoryAt(root).git }).stranded.map((w) => [w.branch, w]));
 
     const live = byBranch.get("agent/live");
     assert.ok(live);
@@ -58,7 +57,7 @@ test("#933: each entry carries the branch, the line counts, the commits ahead, a
 test("#933: the report states its EXAMINED COUNT, so a zero means something", () => {
   const root = buildStrandedFixture();
   withRemoved([root], () => {
-    const text = formatStranded(strandedWork(root));
+    const text = formatStranded(strandedWork(root, { git: repositoryAt(root).git }));
     assert.match(text, /^\d+ worktree\(s\) examined, \d+ carry uncommitted TRACKED changes/);
     assert.match(text, /NOTHING HAS BEEN REMOVED/, "and says so, because the prune beside it does remove");
     assert.match(text, /BRANCH PREFIX NAMES A RETIRED SESSION/, "the case with nobody to ask is called out");
@@ -70,14 +69,16 @@ test("#933: the report states its EXAMINED COUNT, so a zero means something", ()
 });
 
 test("#933: the report NEVER removes — asserted on the injected runner's argv", () => {
-  const root = buildStrandedFixture();
-  const spawned: string[][] = [];
-  withRemoved([root], () => {
-    const run = (cmd: string, args: string[], opts?: { cwd?: string }) => {
-      spawned.push([cmd, ...args]);
-      return execFileSync(cmd, args, { ...opts, env: sandboxGitEnv(), encoding: "utf8" });
-    };
-    strandedWork(root, { run });
+  const answers: Record<string, string> = {
+    "worktree list --porcelain": "worktree /gone/live\nbranch refs/heads/agent/live\n",
+    "status --porcelain": " M app.txt\n",
+    "diff --shortstat HEAD": " 1 file changed, 1 insertion(+)\n",
+    "rev-list --count origin/main..agent/live": "0\n",
+  };
+  const { run, asked } = fakeRunner({ prints: (command) => answers[command] });
+  withRemoved([], () => {
+    strandedWork("/gone", { git: cliWorktreeGit("/gone", run) });
+    const spawned = asked.map((line) => ["git", ...line.slice(line.indexOf(": ") + 2).split(" ")]);
     assert.ok(spawned.length > 0, "this must not pass by having spawned nothing at all");
     const destructive = spawned.filter(([, ...a]) =>
       a.includes("remove") || a.includes("prune") || a.includes("clean") || a.includes("checkout"));
@@ -90,13 +91,11 @@ test("#933: a worktree that CANNOT BE READ is counted and named, never dropped a
   const root = buildStrandedFixture();
   const gone = join(root, "wt-does-not-exist");
   withRemoved([root], () => {
-    assert.equal(trackedChanges(gone), "unknown",
+    const { git } = repositoryAt(root);
+    assert.equal(trackedChanges(gone, { git }), "unknown",
       "a path that is not a readable worktree is `unknown`, never `{ files: 0 }`");
-    const read = strandedWork(root, {
-      run: (cmd: string, args: string[], opts?: { cwd?: string }) => (args[0] === "worktree"
-        ? `${execFileSync(cmd, args, { ...opts, env: sandboxGitEnv(), encoding: "utf8" })}\nworktree ${gone}\n`
-        : execFileSync(cmd, args, { ...opts, env: sandboxGitEnv(), encoding: "utf8" })),
-    });
+    const listsGone = { ...git, worktrees: () => [...git.worktrees(), { path: gone, branch: null, detached: true }] };
+    const read = strandedWork(root, { git: listsGone });
     assert.deepEqual(read.unreadable, [gone], "named, so somebody can go and look at it");
     assert.ok(!read.stranded.some((w) => w.path === gone), "and not counted among the stranded");
     assert.match(formatStranded(read), /COULD NOT BE READ/,
@@ -107,11 +106,8 @@ test("#933: a worktree that CANNOT BE READ is counted and named, never dropped a
 test("#1058: a merge status nobody could read is NOT rendered as 'not an ancestor'", () => {
   const root = buildStrandedFixture();
   withRemoved([root], () => {
-    const run = (cmd: string, args: string[], opts?: { cwd?: string }) => {
-      if (args[0] === "merge-base") { throw statusError("cannot ask"); }
-      return execFileSync(cmd, args, { ...opts, env: sandboxGitEnv(), encoding: "utf8" });
-    };
-    const read = strandedWork(root, { run });
+    repositoryAt(root).fail("branchMergeStatus");
+    const read = strandedWork(root, { git: repositoryAt(root).git });
     assert.ok(read.stranded.length > 0, "this must not pass by having found nothing to report on");
     for (const worktree of read.stranded.filter((x) => x.branch !== null)) {
       assert.equal(worktree.onMain, "unknown",
