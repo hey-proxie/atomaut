@@ -8,8 +8,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { attempt, messageOf } from "../lib/attempt.ts";
-import type { TicketSettings } from "./settings.ts";
+import { attempt, messageOf } from "../../lib/attempt.ts";
+import type { TicketSettings } from "../settings.ts";
 
 export const BLOCK_BEGIN = "# atomaut: begin (HEY-159)";
 export const BLOCK_END = "# atomaut: end";

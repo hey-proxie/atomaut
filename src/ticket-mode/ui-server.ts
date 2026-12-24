@@ -44,7 +44,7 @@ import { createPairing, PAIR_MINUTES, type Pairing } from "./remote-access/pairi
 import { createLastKnown, lastKnownDir, type LastKnown } from "./remote-access/last-known.ts";
 import type { Forward } from "./remote-access/remote-proxy.ts";
 import { readTicketSettings, type TicketSettings } from "./settings.ts";
-import { refuseOnListenFailure, startExitCode } from "./start-exit.ts";
+import { refuseOnListenFailure, startExitCode } from "./server/start-exit.ts";
 import { isAssetPath, movedFromNext, servedCandidates } from "./ui-server/ui-build.ts";
 import { startLoopMonitor, type LoopReading } from "./loop-delay.ts";
 import { pageReportsPath } from "./page-reports/page-reports-file.ts";
