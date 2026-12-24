@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claudeLoginCheck, claudeRows, claudeTokenCheck, LOGIN_EXPIRING_WITHIN_MS } from "./doctor-claude-login.ts";
-import type { Check } from "./doctor/check-row.ts";
+import type { Check } from "./doctor/rows/check-row.ts";
 import type { DoctorDeps } from "./doctor/doctor-deps.ts";
 
 const NOW = Date.UTC(2026, 11, 15, 19, 0, 0);

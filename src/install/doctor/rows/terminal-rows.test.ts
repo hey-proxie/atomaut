@@ -3,8 +3,8 @@
  */
 
 import { test } from "node:test";
-import { byName, deps } from "./fake-machine-fixture.ts";
-import { diagnose } from "./diagnose.ts";
+import { byName, deps } from "../fake-machine-fixture.ts";
+import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
 
 test("doctor fails a missing tickets.terminal, a terminal not registered, and one that does not answer /api/health", async () => {

@@ -2,14 +2,14 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import type { DoctorDeps } from "./doctor-deps.ts";
-import { byName, deps, integrationsSaying, web, newestSeen } from "./fake-machine-fixture.ts";
-import { diagnose } from "./diagnose.ts";
+import type { DoctorDeps } from "../doctor-deps.ts";
+import { byName, deps, integrationsSaying, web, newestSeen } from "../fake-machine-fixture.ts";
+import { diagnose } from "../diagnose.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { HerdrStatusFile } from "../herdr-upkeep.ts";
-import { report } from "./report.ts";
-import { releaseLink } from "../terminal-release-fixture.ts";
+import type { HerdrStatusFile } from "../../herdr-upkeep.ts";
+import { report } from "../report.ts";
+import { releaseLink } from "../../terminal-release-fixture.ts";
 
 const MOVE = "run `atomaut start herdr --move` at a quiet moment: it stops the server that runs outside the unit and starts the unit (every pane restarts once)";
 const scopeOf = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps(over)))["herdr scope"];

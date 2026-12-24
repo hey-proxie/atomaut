@@ -3,8 +3,8 @@
  * What a doctor row is, and how one is made.
  */
 
-import type { Repair } from "../../plugins/manifest.ts";
-import { needsFix } from "../doctor-repair.ts";
+import type { Repair } from "../../../plugins/manifest.ts";
+import { needsFix } from "../../doctor-repair.ts";
 
 /**
  * One row of the report. `section` heads the rows of one atomaut plugin (A11-163): consecutive rows with the same section are printed under it, indented, so each plugin has a

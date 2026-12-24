@@ -12,7 +12,7 @@
 import { clock, counted, nearestRank } from "../lib/reading-words.ts";
 import { parseDraws, type StoredDraw } from "../ticket-mode/page-draws.ts";
 import type { PageName } from "../ticket-mode/page-reports.ts";
-import type { Check } from "./doctor/check-row.ts";
+import type { Check } from "./doctor/rows/check-row.ts";
 
 const HOUR_MS = 60 * 60_000;
 /** A page whose first loads have a p95 over this fails the row. */

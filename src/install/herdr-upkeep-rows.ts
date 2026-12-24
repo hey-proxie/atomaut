@@ -22,9 +22,9 @@ import { mkdirSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { directoryOf, replaceFile, sayCannotWrite } from "./dir-command.ts";
-import { herdrPluginRows } from "./doctor/herdr-rows.ts";
+import { herdrPluginRows } from "./doctor/rows/herdr-rows.ts";
 import { report } from "./doctor/report.ts";
-import type { Check } from "./doctor/check-row.ts";
+import type { Check } from "./doctor/rows/check-row.ts";
 import { afterRun, OLD_ID, REPO, webUi, world, type Start } from "./herdr-upkeep-fixture.ts";
 import type { HerdrStatusFile, HerdrUpkeep } from "./herdr-upkeep.ts";
 

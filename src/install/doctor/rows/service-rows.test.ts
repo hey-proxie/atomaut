@@ -3,10 +3,10 @@
  */
 
 import { test } from "node:test";
-import { byName, deps } from "./fake-machine-fixture.ts";
-import { diagnose } from "./diagnose.ts";
+import { byName, deps } from "../fake-machine-fixture.ts";
+import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
-import { report } from "./report.ts";
+import { report } from "../report.ts";
 
 test("doctor tells a running service that does not answer, and names the log to read", async () => {
   const checks = byName(await diagnose(deps({ answers: async (port) => port !== 4800 })));

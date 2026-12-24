@@ -32,7 +32,7 @@ import type { PluginProblems } from "../../ticket-mode/plugins.ts";
 import type { Providers, ProviderBlock } from "../../ticket-mode/providers.ts";
 import type { LoadResult } from "../../plugins/loader.ts";
 import type { MessagingState } from "../../plugins/view.ts";
-import type { Check } from "./check-row.ts";
+import type { Check } from "./rows/check-row.ts";
 import type { RepairSeams } from "../doctor-repair.ts";
 
 /** The board UI's build as this machine has it (A11-191): the folder `/` is served from, or null; whether the running version's release ships one; and where it is looked for. */

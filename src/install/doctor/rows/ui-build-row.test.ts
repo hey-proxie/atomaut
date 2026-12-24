@@ -2,12 +2,12 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import type { DoctorDeps } from "./doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-deps.ts";
 import { test } from "node:test";
-import { byName, deps } from "./fake-machine-fixture.ts";
-import { diagnose } from "./diagnose.ts";
+import { byName, deps } from "../fake-machine-fixture.ts";
+import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
-import { report } from "./report.ts";
+import { report } from "../report.ts";
 
 const LOOKED = "/home/me/.atomaut/tool/versions/v0.290.0/ui-build";
 const uiBuildOf = (reading: Partial<ReturnType<DoctorDeps["uiBuild"]>>): DoctorDeps["uiBuild"] => () => ({ found: null, declared: true, looked: LOOKED, version: "v0.290.0", ...reading });

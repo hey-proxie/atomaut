@@ -2,18 +2,18 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import type { DoctorDeps } from "./doctor-deps.ts";
-import { NOW, assertRow, byName, deps, HOST } from "./fake-machine-fixture.ts";
+import type { DoctorDeps } from "../doctor-deps.ts";
+import { NOW, assertRow, byName, deps, HOST } from "../fake-machine-fixture.ts";
 import { test } from "node:test";
-import { diagnose } from "./diagnose.ts";
+import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
-import { report } from "./report.ts";
-import { flakesPath, type Flake, recordFlakes } from "../../ticket-mode/flakes.ts";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { report } from "../report.ts";
+import { flakesPath, type Flake, recordFlakes } from "../../../ticket-mode/flakes.ts";
+import { tmpDirForFile } from "../../../lib/tmp-fixture.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { defaultDoctorDeps } from "./machine-deps.ts";
-import type { HealthFigures } from "../../ticket-mode/health-figures.ts";
+import { defaultDoctorDeps } from "../machine-deps.ts";
+import type { HealthFigures } from "../../../ticket-mode/health-figures.ts";
 
 const FLAKY: DoctorDeps["flakes"] = () => ({ limit: 3, days: 7, tests: [{ test: "src/packaging/region-paths-checkout.test.ts > a checkout leaves nothing behind", check: "suite (2)", count: 3, last: NOW, runs: ["https://github.com/a11ign/agent-org/actions/runs/40382975143/job/2"] }] });
 

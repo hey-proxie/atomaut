@@ -3,14 +3,14 @@
  * CHECK THE HOST FILE, AND FIX ITS OLD KEYS.
  */
 
-import { type TicketSettings, parseTicketSettings } from "../../ticket-mode/settings.ts";
-import type { DoctorDeps } from "./doctor-deps.ts";
+import { type TicketSettings, parseTicketSettings } from "../../../ticket-mode/settings.ts";
+import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, withRepair, failed, ok } from "./check-row.ts";
-import { hostFilePath, readOrNull } from "../paths.ts";
-import type { Repair } from "../../plugins/manifest.ts";
-import type { ProviderBlock } from "../../ticket-mode/providers.ts";
-import { hasTicketOnlyShape } from "../../ticket-mode/ticket-only-shape.ts";
-import { describeMoves, writeHostFix, type HostFix, planHostFix } from "../migrate-host.ts";
+import { hostFilePath, readOrNull } from "../../paths.ts";
+import type { Repair } from "../../../plugins/manifest.ts";
+import type { ProviderBlock } from "../../../ticket-mode/providers.ts";
+import { hasTicketOnlyShape } from "../../../ticket-mode/ticket-only-shape.ts";
+import { describeMoves, writeHostFix, type HostFix, planHostFix } from "../../migrate-host.ts";
 import { statSync } from "node:fs";
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);

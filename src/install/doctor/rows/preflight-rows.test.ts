@@ -2,9 +2,9 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import { HOST, byName, deps } from "./fake-machine-fixture.ts";
+import { HOST, byName, deps } from "../fake-machine-fixture.ts";
 import { test } from "node:test";
-import { diagnose } from "./diagnose.ts";
+import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
 
 const hostWithPreflight = (preflight: unknown) => JSON.stringify({ ...JSON.parse(HOST), tickets: { ...JSON.parse(HOST).tickets, preflight } });

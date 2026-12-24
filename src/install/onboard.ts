@@ -14,7 +14,7 @@ import { chromiumProblems, lacksLibraries, type ChromiumReport, PLAYWRIGHT_CLI }
 import { UPDATES_OFF_TEXT, updatesOffPath } from "./update-safety.ts";
 import { defaultServiceDeps, type UpdateChannel, updateChannelPath } from "./service.ts";
 import { hostFilePath, hostPointerPath } from "./paths.ts";
-import type { Check } from "./doctor/check-row.ts";
+import type { Check } from "./doctor/rows/check-row.ts";
 import { report } from "./doctor/report.ts";
 import { onboardOutput, type OnboardOutput } from "./onboard-output.ts";
 import { shimTextFor, writeLauncher } from "./launcher.ts";

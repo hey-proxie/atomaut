@@ -2,14 +2,14 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import { TERMINAL, byName, deps, recordingSeams, CODEX_HOME } from "./fake-machine-fixture.ts";
+import { TERMINAL, byName, deps, recordingSeams, CODEX_HOME } from "../fake-machine-fixture.ts";
 import { test } from "node:test";
-import { diagnose } from "./diagnose.ts";
+import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../../../lib/tmp-fixture.ts";
 import { join } from "node:path";
 import { writeFileSync, readFileSync } from "node:fs";
-import { repairAll } from "../doctor-repair.ts";
+import { repairAll } from "../../doctor-repair.ts";
 
 /** A host file as an install from before A11-144 wrote it: each concern's loose keys, no provider block. */
 const OLD_HOST = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { port: 4800, uiPort: 4801, linearKey: { keychain: "agent-org-linear" }, terminal: TERMINAL } });

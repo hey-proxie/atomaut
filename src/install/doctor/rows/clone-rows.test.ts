@@ -3,10 +3,10 @@
  */
 
 import { test } from "node:test";
-import { byName, deps, HOST_WITH_PROJECT, HOST, assertRow } from "./fake-machine-fixture.ts";
-import { diagnose } from "./diagnose.ts";
+import { byName, deps, HOST_WITH_PROJECT, HOST, assertRow } from "../fake-machine-fixture.ts";
+import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
-import type { DoctorDeps } from "./doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-deps.ts";
 
 test("A11-355: doctor lists every live organisation repository with no clone, as a warning that says the board clones them", async () => {
   const asked: string[][] = [];

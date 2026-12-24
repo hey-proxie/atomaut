@@ -2,7 +2,7 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import type { Check } from "./check-row.ts";
+import type { Check } from "./rows/check-row.ts";
 import { byName, deps, HOST, recordingSeams, integrationsSaying, INTEGRATIONS, web, newestSeen, hostWith, TERMINAL, hostWithProviders, HOST_WITH_PROJECT, BROWSERS_READY, OLD_ALIAS } from "./fake-machine-fixture.ts";
 import { diagnose } from "./diagnose.ts";
 import type { DoctorDeps } from "./doctor-deps.ts";
@@ -212,7 +212,7 @@ test("A11-500: a host file edit never writes a provider block with no provider: 
 });
 
 test("A11-500: the connectors are added to both lists the tracker's patterns are read from, so the two never differ", async () => {
-  const { connectorEdits } = await import("./ticket-writer-row.ts");
+  const { connectorEdits } = await import("./rows/ticket-writer-row.ts");
   const host = { tickets: { connectors: ["^a$"], providers: { tracker: { provider: "linear", connectors: ["^a$"] } } } };
   assert.deepEqual(connectorEdits(host, ["^a$", "^b$"]), [
     { path: ["tickets", "providers", "tracker", "connectors"], value: ["^a$", "^b$"] },

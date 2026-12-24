@@ -3,11 +3,11 @@
  */
 
 import { test } from "node:test";
-import type { DoctorDeps } from "./doctor-deps.ts";
-import { diagnose } from "./diagnose.ts";
-import { deps, byName, hostWith, TERMINAL, HOST, pluginsAs, loaded } from "./fake-machine-fixture.ts";
+import type { DoctorDeps } from "../doctor-deps.ts";
+import { diagnose } from "../diagnose.ts";
+import { deps, byName, hostWith, TERMINAL, HOST, pluginsAs, loaded } from "../fake-machine-fixture.ts";
 import assert from "node:assert/strict";
-import type { PluginContract } from "../../ticket-mode/plugins.ts";
+import type { PluginContract } from "../../../ticket-mode/plugins.ts";
 import type { Check } from "./check-row.ts";
 
 test("A11-94: doctor says whether the ticket writer is configured, and fails one that cannot read a Linear ticket to check for duplicates", async () => {

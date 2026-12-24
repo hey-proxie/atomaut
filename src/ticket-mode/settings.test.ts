@@ -333,7 +333,7 @@ test("A11-124: the writer's instruction may name the board's mode with {mode}, w
   const example = /Run the a11ign:create-ticket skill[^"`]*\{dir\}\./.exec(writerRun)?.[0];
   assert.ok(example, "POSITIVE CONTROL: the schema's example is found");
   assert.doesNotMatch(example, /\b(quick|grill)\b/i, "the example names no mode: the board passes it");
-  for (const file of ["../install/doctor/ticket-writer-row.test.ts", "../install/doctor/repairs.test.ts", "./worker-files.test.ts", "./server.test.ts", "./pool.test.ts", "./serve-ticket-only-host.test.ts"]) {
+  for (const file of ["../install/doctor/rows/ticket-writer-row.test.ts", "../install/doctor/repairs.test.ts", "./worker-files.test.ts", "./server.test.ts", "./pool.test.ts", "./serve-ticket-only-host.test.ts"]) {
     const text = readFileSync(new URL(file, import.meta.url), "utf8");
     for (const [, run] of text.matchAll(/run: "(Run the a11ign:create-ticket[^"]*)"/g)) assert.doesNotMatch(run, /\b(quick|grill)\b/i, `${file} names no mode`);
   }

@@ -3,10 +3,10 @@
  * CHECK THAT EACH SERVICE IS REGISTERED AND ANSWERS.
  */
 
-import type { DoctorDeps } from "./doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, ok, withRepair, warned, failed } from "./check-row.ts";
-import { startRepair } from "./atomaut-repairs.ts";
-import type { ServiceName, ServiceState } from "../service.ts";
+import { startRepair } from "../atomaut-repairs.ts";
+import type { ServiceName, ServiceState } from "../../service.ts";
 
 /**
  * The auto-update service is registered, or a person said that it is off on purpose (HEY-280): `doctor --fix` does not turn that back on.

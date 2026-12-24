@@ -2,14 +2,14 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import { HOST, byName, deps, pluginsAs, loaded } from "./fake-machine-fixture.ts";
-import type { ContractRow } from "../../ticket-mode/plugin-contract.ts";
-import type { PluginState } from "../../ticket-mode/plugins.ts";
-import type { DoctorDeps } from "./doctor-deps.ts";
-import { diagnose } from "./diagnose.ts";
+import { HOST, byName, deps, pluginsAs, loaded } from "../fake-machine-fixture.ts";
+import type { ContractRow } from "../../../ticket-mode/plugin-contract.ts";
+import type { PluginState } from "../../../ticket-mode/plugins.ts";
+import type { DoctorDeps } from "../doctor-deps.ts";
+import { diagnose } from "../diagnose.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { report } from "./report.ts";
+import { report } from "../report.ts";
 
 const PLUGINS_HOST = JSON.stringify({ ...JSON.parse(HOST), tickets: { ...JSON.parse(HOST).tickets, plugins: ["a@m", "b@m"] } });
 const WHY_NOT_INSTALLED = "a@m is not installed: install it for every folder with `claude plugin install a@m --scope user`.";

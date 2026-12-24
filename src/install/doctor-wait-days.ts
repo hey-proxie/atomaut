@@ -10,7 +10,7 @@ import { parsePull } from "../ticket-mode/board-view/pull-url.ts";
 import { messageOf } from "../lib/attempt.ts";
 import { loadWaitDays, waitDaysPath } from "../ticket-mode/wait-days/file.ts";
 import { dayOf, isBreach, waitLength, type RecordedWait, type WaitDay, type WaitDays } from "../ticket-mode/wait-days/record.ts";
-import type { Check } from "./doctor/check-row.ts";
+import type { Check } from "./doctor/rows/check-row.ts";
 import { hostSettings } from "./instance-queue.ts";
 
 const DAY_MS = 86_400_000;

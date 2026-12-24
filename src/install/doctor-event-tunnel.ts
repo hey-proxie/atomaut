@@ -2,7 +2,7 @@
 /**
  * The doctor's `event tunnel` row (HEY-340): why a tunnel the host file asks for is not installed, and what setting turns it on. It asks the rule the install asks (`templateRefusals`), so the two cannot disagree.
  */
-import { ok, type Check } from "./doctor/check-row.ts";
+import { ok, type Check } from "./doctor/rows/check-row.ts";
 
 const TUNNEL_TEMPLATE = "event-tunnel.service.in";
 

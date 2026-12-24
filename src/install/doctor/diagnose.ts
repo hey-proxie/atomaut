@@ -4,26 +4,26 @@
  */
 
 import type { DoctorDeps } from "./doctor-deps.ts";
-import { type Check, withRepair, ok } from "./check-row.ts";
-import { hostCheck, hostText, aliasChecks } from "./host-file-rows.ts";
-import { serviceChecks, autoUpdateCheck, watchdogCheck } from "./service-rows.ts";
-import { boardFiguresWhenRunning, boardHealthChecks, loopChecks, hostHistoryChecks, drawChecks, reliabilityChecks, flakyTestsCheck } from "./board-health-rows.ts";
-import { herdrPlaceOf, herdrRow, herdrUpkeepChecks, herdrScopeChecks } from "./herdr-rows.ts";
-import { pluginsOf, pluginChecks } from "./claude-plugin-rows.ts";
+import { type Check, withRepair, ok } from "./rows/check-row.ts";
+import { hostCheck, hostText, aliasChecks } from "./rows/host-file-rows.ts";
+import { serviceChecks, autoUpdateCheck, watchdogCheck } from "./rows/service-rows.ts";
+import { boardFiguresWhenRunning, boardHealthChecks, loopChecks, hostHistoryChecks, drawChecks, reliabilityChecks, flakyTestsCheck } from "./rows/board-health-rows.ts";
+import { herdrPlaceOf, herdrRow, herdrUpkeepChecks, herdrScopeChecks } from "./rows/herdr-rows.ts";
+import { pluginsOf, pluginChecks } from "./rows/claude-plugin-rows.ts";
 import { placeReading, pluginHealthOf, sectionsOf } from "./provider-sections.ts";
-import { terminalChecks } from "./terminal-rows.ts";
-import { nodeCheck, pnpmCheck, launcherCheck, chromiumChecks } from "./required-program-rows.ts";
+import { terminalChecks } from "./rows/terminal-rows.ts";
+import { nodeCheck, pnpmCheck, launcherCheck, chromiumChecks } from "./rows/required-program-rows.ts";
 import { judgeShellCommand, shellContext } from "../shell-command.ts";
 import { toolRepair } from "./atomaut-repairs.ts";
 import { uncommittedSettingsChecks, realGit } from "../settings-uncommitted.ts";
-import { repositoryCloneChecks, organisationCloneCheck, cloneKeyChecks } from "./clone-rows.ts";
+import { repositoryCloneChecks, organisationCloneCheck, cloneKeyChecks } from "./rows/clone-rows.ts";
 import { claudeRows } from "../doctor-claude-login.ts";
-import { writerCheck } from "./ticket-writer-row.ts";
-import { preflightChecks } from "./preflight-rows.ts";
-import { uiBuildCheck } from "./ui-build-row.ts";
+import { writerCheck } from "./rows/ticket-writer-row.ts";
+import { preflightChecks } from "./rows/preflight-rows.ts";
+import { uiBuildCheck } from "./rows/ui-build-row.ts";
 import { PAIRING_STEPS } from "../terminal.ts";
-import { updateLagCheck, drainChecks, runVersionChecks } from "./installed-version-rows.ts";
-import { longWaitChecks, waitDayRowsOf, spanRowsOf } from "./queue-wait-rows.ts";
+import { updateLagCheck, drainChecks, runVersionChecks } from "./rows/installed-version-rows.ts";
+import { longWaitChecks, waitDayRowsOf, spanRowsOf } from "./rows/queue-wait-rows.ts";
 import { testProgramChecks } from "../doctor-test-programs.ts";
 import { eventTunnelRows } from "../doctor-event-tunnel.ts";
 

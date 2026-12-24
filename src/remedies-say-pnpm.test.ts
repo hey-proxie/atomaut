@@ -55,7 +55,7 @@ const EXEMPT: Record<string, { lines: number; why: string }> = {
   "src/ticket-mode/dependency-updates/sweep/board-fixture.ts": { lines: 1, why: "test data: the log of a failed CI job as GitHub gives it, which the sweep reads and never runs" },
   "src/ticket-mode/pool/plan-and-ci-fixture.test.support.ts": { lines: 2, why: "test data: the logs of failed CI jobs as GitHub gives them, which the pool reads and never runs" },
   "src/ticket-mode/pool-merge-queue/merge-queue-fixture.ts": { lines: 2, why: "test data: the logs of failed CI jobs as GitHub gives them, which the watch reads and never runs" },
-  "src/install/doctor/required-program-rows.ts": { lines: 3, why: "the pnpm row (A11-185) names the `npm exec` runner it tried and the `npm install -g corepack` fix, which a machine with no corepack needs" },
+  "src/install/doctor/rows/required-program-rows.ts": { lines: 3, why: "the pnpm row (A11-185) names the `npm exec` runner it tried and the `npm install -g corepack` fix, which a machine with no corepack needs" },
   "src/update-primary.ts": { lines: 2, why: "records: names `npm ci` as the one command the primary must never run (it deletes `node_modules` from under every worktree)" },
   "src/acceptance-commands/acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts": { lines: 1, why: "recognisers: the closure reader matches `npm test` and `npx`/`npm` as command words in an Acceptance, which it reads and never runs" },
   "src/ticket-mode/reviewer-gate/review-links.ts": { lines: 2, why: "records: #2376 again -- the comment on the reviewer checkout's links, about the `npx` that died writing `~/.npm` and runs with them" },

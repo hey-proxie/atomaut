@@ -8,7 +8,7 @@
  * or invalid is "not atomaut" and never throws.
  */
 import { join } from "node:path";
-import type { Check } from "./doctor/check-row.ts";
+import type { Check } from "./doctor/rows/check-row.ts";
 import type { DoctorDeps } from "./doctor/doctor-deps.ts";
 
 const PROGRAM = "jq";

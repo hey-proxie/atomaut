@@ -1,7 +1,7 @@
 /**
  * What one onboard run is given: its options, its injected dependencies and the session its steps share, and the refusal that stops it.
  */
-import type { Check } from "../doctor/check-row.ts";
+import type { Check } from "../doctor/rows/check-row.ts";
 import type { ChromiumReport } from "../chromium.ts";
 import type { Account, ProgramRunner } from "../gh-account.ts";
 import type { Env } from "../paths.ts";

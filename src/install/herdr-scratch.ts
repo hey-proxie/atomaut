@@ -18,9 +18,9 @@ import { existsSync, mkdirSync, readdirSync, realpathSync, statSync } from "node
 import { delimiter, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { herdrRows } from "./doctor/herdr-rows.ts";
+import { herdrRows } from "./doctor/rows/herdr-rows.ts";
 import { report } from "./doctor/report.ts";
-import type { Check } from "./doctor/check-row.ts";
+import type { Check } from "./doctor/rows/check-row.ts";
 import { herdrInstallDir, installHerdr, realHerdrInstallDeps, TOOL_HERDR_VERSION, type HerdrInstallDeps } from "./herdr-install.ts";
 import { herdrVersionOf } from "./herdr-program.ts";
 import { herdrStep, whichOn } from "./onboard.ts";

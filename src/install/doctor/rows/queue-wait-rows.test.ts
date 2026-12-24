@@ -3,10 +3,10 @@
  */
 
 import { test } from "node:test";
-import { HOUR, byName, deps } from "./fake-machine-fixture.ts";
-import { diagnose } from "./diagnose.ts";
+import { HOUR, byName, deps } from "../fake-machine-fixture.ts";
+import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
-import { longWaits } from "../../ticket-mode/board-view/long-waits.ts";
+import { longWaits } from "../../../ticket-mode/board-view/long-waits.ts";
 
 const longWait = (key: string, on: string, { moves, kind = "files" }: { moves: boolean; kind?: "blocker" | "files" }) => ({ key, on, kind, since: Date.UTC(2026, 9, 25, 13, 0, 0), holder: { moves, words: `${on} is ${moves ? "In progress" : "Blocked"}, so it ${moves ? "can" : "cannot"} move by itself` } });
 

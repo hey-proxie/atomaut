@@ -3,12 +3,12 @@
  */
 
 import { test } from "node:test";
-import type { ChromiumReport } from "../chromium.ts";
-import { BROWSERS_READY, byName, deps, HOST, OLD_ALIAS } from "./fake-machine-fixture.ts";
-import { diagnose } from "./diagnose.ts";
+import type { ChromiumReport } from "../../chromium.ts";
+import { BROWSERS_READY, byName, deps, HOST, OLD_ALIAS } from "../fake-machine-fixture.ts";
+import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
-import type { ShellReading } from "../shell-command.ts";
-import type { DoctorDeps } from "./doctor-deps.ts";
+import type { ShellReading } from "../../shell-command.ts";
+import type { DoctorDeps } from "../doctor-deps.ts";
 
 test("doctor checks each Chromium build, and fails the one that lacks libraries with the install command", async () => {
   const lacking: ChromiumReport = { builds: [BROWSERS_READY.builds[0], { build: "chromium-headless-shell", binary: "/cache/shell", missing: ["libatk-1.0.so.0", "libcups.so.2"] }], unchecked: null };
