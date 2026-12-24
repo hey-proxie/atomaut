@@ -1,6 +1,6 @@
 import type { PluginDeps } from "../../../src/plugins/manifest.ts";
-import { createCallCounter, countingDeps } from "../call-counter.ts";
-import { conditionalReads } from "../conditional-reads.ts";
+import { createCallCounter, countingDeps } from "../calls/call-counter.ts";
+import { conditionalReads } from "../calls/conditional-reads.ts";
 import { createPullSnapshots } from "../pulls/pull-snapshot.ts";
 import { asyncGhRunner } from "../gh.ts";
 import { createReviewReads } from "../reviews/reviews.ts";

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { conditionalReads, parseReply } from "./conditional-reads.ts";
-import { type AsyncGh, GhFailure } from "./gh.ts";
+import { type AsyncGh, GhFailure } from "../gh.ts";
 
 const PATH = "repos/a/b/actions/runs?branch=x&per_page=100&page=1";
 

@@ -2,7 +2,7 @@
 // no-token: none -- the counter is handed a clock and an `exec` that spawns nothing
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 import { countingDeps, createCallCounter, kindOf, MINUTE_MS, SWEEP_MS } from "./call-counter.ts";
 
 const START = Date.parse("2026-10-28T00:00:00Z");

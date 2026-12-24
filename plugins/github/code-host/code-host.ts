@@ -5,7 +5,7 @@
 import { fileURLToPath } from "node:url";
 import type { ChangeRef, CodeHost, VerdictDoor } from "../../../src/plugins/contracts/code-host.ts";
 import type { PluginDeps } from "../../../src/plugins/manifest.ts";
-import { listenToPull, type ListenSpawn } from "../event-listen.ts";
+import { listenToPull, type ListenSpawn } from "../calls/event-listen.ts";
 import { ghRunner, type Gh } from "../gh.ts";
 import { createRepositories } from "../repository/repositories.ts";
 import { repoCloneArgs, repoViewArgs } from "../repository/repo-args.ts";

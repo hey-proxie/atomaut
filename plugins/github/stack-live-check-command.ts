@@ -4,7 +4,7 @@
 // command: ticket:stack-live-check -- prove the stacked-pull-request retarget on GitHub before merge: a scratch branch stands in for the default branch, A is merged into it, stacked B is retargeted by the same sweep the board runs, and B's base is read back. Removes every branch and pull request it made, even when a step fails. Run it from the branch you want proved. Its one reading of GitHub is as the workers' account, the one the board's sweep acts as.
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { commandExecAsync } from "./command-exec.ts";
+import { commandExecAsync } from "./calls/command-exec.ts";
 import { asyncGhRunner } from "./gh.ts";
 import { runLiveCheck } from "./stack/stack-live-check.ts";
 

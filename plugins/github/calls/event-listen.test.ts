@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
+import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
 import { listenToPull, type ListenedChild } from "./event-listen.ts";
 
 const URL = "https://github.com/hey-proxie/atomaut/pull/7";

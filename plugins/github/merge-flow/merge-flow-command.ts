@@ -2,7 +2,7 @@
 // command: the `merge flow` row for one organisation, from a checkout (A11-274) -- every repository of it, as `gh` acts on this machine
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { commandExecAsync } from "../command-exec.ts";
+import { commandExecAsync } from "../calls/command-exec.ts";
 import { asyncGhRunner } from "../gh.ts";
 import { mergeFlowRow, readingsOf } from "./merge-flow-checks.ts";
 
