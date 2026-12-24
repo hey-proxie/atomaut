@@ -72,7 +72,7 @@ export type ApprovedPull = Readonly<{ url: string; head: string }>;
 
 /**
  * What happened, without its time. A `planned` event's `link` is the ticket's address, where the plan is attached.
- * A `round`'s `reason` is the first line of the feedback or the conflict, or null for a round no text started. A `round-dropped` event is a queued round whose pull requests all merged or closed before it started: its `cause` and `reason` are those of the `round` event that queued it, or null when the log holds none; `merged` is the pull requests of it that had merged, by address, and `unread` those the host could not say the state of. `approved` marks a Decisions round that ended with no worker because the reviewer approved those heads after reading the decision. `stateOnly` marks a `round` that answers only red checks, a conflict or a queue removal, which a merge settles.
+ * A `round`'s `reason` is the first line of the feedback or the conflict, or null for a round no text started. A `round-dropped` event is a queued round whose pull requests all merged or closed before it started: its `cause` and `reason` are those of the `round` event that queued it, or null when the log holds none; `merged` is the pull requests of it that had merged, by address, and `unread` those the host could not say the state of. `approved` marks a queued round that ended with no worker because the reviewer approved those heads: a Decisions round's after reading the decision, or one for requested changes (HEY-363). `stateOnly` marks a `round` that answers only red checks, a conflict or a queue removal, which a merge settles. `blocks` marks a `round` that answers only the reviewer's requested changes, at those heads, which an approval ends (HEY-363).
  * A `decision-held` event says a change of the ticket's Decisions could get no round (HEY-348): `held` with the first added line and why no round started, and `cleared` when the change was taken back. `atWork` marks one held while its run was at work. A `dismissed` event's `left` is a pull request still open as the run left the board with a decision held. See `held-decisions.ts`.
  * A `rereview` event is what a re-review of a blocked head came to when the verdict door refused it for an equal patch: `not-convinced` is "rereview: still not convinced", `convinced` an approval the door refused, and `needs-decision` a decision a person owes. `reasons` is the re-reviewer's verdict file, cut to {@link REREVIEW_REASONS_MAX} characters.
  * A `standoff` event is what the board did with a stand-off: it routed it to the `planner` (the deciding agent) or the `worker`, or the deciding agent `decided` it (`detail` says how), or it was `settled` with no person: the head moved on or was approved after it. The board `contested` one itself when the worker answered a stale block with a reply and no push, and `recorded` the deciding agent's decision in the ticket's Decisions.
@@ -89,7 +89,7 @@ type EventBody =
   | Readonly<{ kind: "queued"; model: string; effort: string; planFirst: boolean; by?: QueuedOrigin["by"]; reason?: QueuedOrigin["reason"]; finding?: true }>
   | Readonly<{ kind: "planned"; link: string | null }>
   | Readonly<{ kind: "started"; model: string; effort: string; instance: string | null }>
-  | Readonly<{ kind: "round"; cause: RoundCause; reason: string | null; stateOnly?: true }>
+  | Readonly<{ kind: "round"; cause: RoundCause; reason: string | null; stateOnly?: true; blocks?: readonly ApprovedPull[] }>
   | Readonly<{ kind: "round-dropped"; cause: RoundCause | null; reason: string | null; merged?: readonly string[]; unread?: readonly string[]; approved?: readonly ApprovedPull[] }>
   | Readonly<{ kind: "decision-held"; step: "held"; reason: string | null; why: string; atWork?: true }>
   | Readonly<{ kind: "decision-held"; step: "cleared" }>
@@ -157,10 +157,27 @@ export function markQueuedBy(queue: Queue, keys: readonly string[], mark: Queued
  * @param at when the round was queued
  */
 export function markStateOnly(queue: Queue, key: string, at: number): Queue {
+  return markRound(queue, { key, at }, { stateOnly: true });
+}
+
+/**
+ * `queue` with the `round` event just logged for ticket `key`, at `at`, marked as answering only the reviewer's requested changes on `blocks` (HEY-363), as {@link markStateOnly} marks its own. PURE.
+ * @param queue the queue the round was just queued on
+ * @param round the round's ticket and when it was queued
+ * @param round.key the ticket's key
+ * @param round.at when the round was queued
+ * @param blocks the pull requests whose requested changes the round answers, with the head of each
+ */
+export function markBlocks(queue: Queue, round: Readonly<{ key: string; at: number }>, blocks: readonly ApprovedPull[]): Queue {
+  return markRound(queue, round, { blocks });
+}
+
+/** `queue` with `mark` on the `round` event that ends the log of `key` and was logged at `at`; as it is when the log does not end with one. PURE. */
+function markRound(queue: Queue, { key, at }: Readonly<{ key: string; at: number }>, mark: Readonly<{ stateOnly?: true; blocks?: readonly ApprovedPull[] }>): Queue {
   const log = logOf(queue, key);
   const last = log.at(-1);
   if (last?.kind !== "round" || last.at !== at) return queue;
-  return { ...queue, runLog: { ...queue.runLog, [key]: [...log.slice(0, -1), { ...last, stateOnly: true }] } };
+  return { ...queue, runLog: { ...queue.runLog, [key]: [...log.slice(0, -1), { ...last, ...mark }] } };
 }
 
 /**

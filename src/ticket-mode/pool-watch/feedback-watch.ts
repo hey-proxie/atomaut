@@ -9,12 +9,14 @@ import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { blockRoundLine, type StaleBlock } from "../board-view/stale-block.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { hintedReviewerLines, reviewerLines } from "../pool-reviewers.ts";
+import { hintedReviewerWord, reviewerWordOn, type ReviewerWord } from "../pool-reviewers.ts";
 import { prepareStandoff } from "../pool-deciding.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { readFeedbackOf } from "../read-feedback.ts";
 import { settleQueuedRounds } from "../pool-round-pulls.ts";
 import { settleApprovedDecisionRounds } from "../decision-rounds/settled-by-approval.ts";
+import { settleApprovedVerdictRounds } from "../decision-rounds/approved-verdict-rounds.ts";
+import type { ApprovedPull } from "../queue/run-log.ts";
 import { watchCiSpend } from "../ci-spend/watch.ts";
 import { readEach } from "../pool-reads.ts";
 import { isPullIn, isRunIn, runsComparedWith, unstackedOf } from "../change-hints/watch-scope.ts";
@@ -93,10 +95,11 @@ async function tendBoard(ctx: PoolContext): Promise<void> {
   await endSettledRounds(ctx);
 }
 
-/** Ends the queued rounds nothing is left for (A11-298, HEY-325), before the watch reads which runs are finished, so it picks them up in the same pass. `ctx` is the pool. */
+/** Ends the queued rounds nothing is left for (A11-298, HEY-325, HEY-363), before the watch reads which runs are finished, so it picks them up in the same pass. `ctx` is the pool. */
 async function endSettledRounds(ctx: PoolContext): Promise<void> {
   await settleQueuedRounds(ctx);
   await settleApprovedDecisionRounds(ctx);
+  await settleApprovedVerdictRounds(ctx);
 }
 
 /** What `ctx` notes of the pull requests of the `finished` runs before any is answered: the unread ones, and who holds which. A person's hold is read with no finished run too, as it outlives the run it was made on (HEY-305); a watch of the repository `scope` reads those of that repository alone. */
@@ -203,30 +206,30 @@ async function mergeBaseForUnwatched(pass: ReadRunPass, read: FeedbackRead): Pro
 type CheckedRun = Readonly<{ entry: Entry; readable: readonly { url: string; read: PullFeedback }[]; open: readonly { url: string; read: PullFeedback }[]; checks: CheckAnswer }>;
 
 /**
- * The run as the queue holds it after the merge queue's removals were answered and the reviewer's lines read, with both, or undefined when the run stopped (its records kept, HEY-194). A reviewer's verdict is read by `reviewerLines`, which asks for a round only on requested changes; its reviews are not feedback here.
+ * The run as the queue holds it after the merge queue's removals were answered and the reviewer's lines read, with both, or undefined when the run stopped (its records kept, HEY-194). A reviewer's verdict is read by `reviewerWordOn`, which asks for a round only on requested changes; its reviews are not feedback here.
  * @param pass what the pass reads
  * @param checked the run as the pass answered its red checks
  */
 async function pastQueueAndReviewer(pass: ReadRunPass, checked: CheckedRun): Promise<ReviewedRun | undefined> {
   const removals = await answerQueue(pass.ctx, checked.entry, checked.open);
-  const reviewer = await reviewerWord(pass, checked.entry);
+  const { lines: reviewer, requested } = await reviewerWord(pass, checked.entry);
   const afterReviewer = finishedNow(pass.ctx, checked.entry);
   if (afterReviewer === undefined) {
     keepPassRecord(pass.ctx, checked.entry, { checks: checked.checks, removals });
     return undefined;
   }
-  return { entry: afterReviewer, readable: checked.readable, open: checked.open, checks: checked.checks, removals, reviewer };
+  return { entry: afterReviewer, readable: checked.readable, open: checked.open, checks: checked.checks, removals, reviewer, requested };
 }
 
 /** What the reviewer asks of the run `entry`, when the board of `ctx` watches it: a pass of one repository (a `scope`) reads its word alone. */
-async function reviewerWord({ ctx, scope }: ReadRunPass, entry: Entry): Promise<readonly string[]> {
-  if (!isWatched(entry)) return [];
+async function reviewerWord({ ctx, scope }: ReadRunPass, entry: Entry): Promise<ReviewerWord> {
+  if (!isWatched(entry)) return { lines: [], requested: [] };
   const urls = openPulls(entry).map(({ url }) => url);
-  return scope === null ? await reviewerLines(ctx, entry, urls) : await hintedReviewerLines(ctx, urls);
+  return scope === null ? await reviewerWordOn(ctx, entry, urls) : await hintedReviewerWord(ctx, urls);
 }
 
 /** A finished run's reads as the pass answered its merge queue and its reviewer: the run as the queue holds it, its readable and open pull requests, and the three answers. */
-type ReviewedRun = Readonly<{ entry: Entry; readable: readonly { url: string; read: PullFeedback }[]; open: readonly { url: string; read: PullFeedback }[]; checks: CheckAnswer; removals: QueueAnswer; reviewer: readonly string[] }>;
+type ReviewedRun = Readonly<{ entry: Entry; readable: readonly { url: string; read: PullFeedback }[]; open: readonly { url: string; read: PullFeedback }[]; checks: CheckAnswer; removals: QueueAnswer; reviewer: readonly string[]; requested: readonly ApprovedPull[] }>;
 
 /**
  * The run and the stale blocks after the pass has its round in sight: the base merged into the pull requests that conflict or are behind when no other round starts in this pass (A11-286), or undefined when the run stopped after the merge (its records kept). Then the round is queued for a watched run and the run is resumed when it is not.
@@ -276,7 +279,7 @@ async function queueWatchedRound(pass: ReadRunPass, asked: BlocksToAsk): Promise
     recordWithoutRound(ctx, entry, { checks: run.checks, removals: run.removals });
     return routeStandoff(ctx, entry.ticket.key);
   }
-  return await queueFeedbackRound(ctx, entry, { lines, blocks: asked.blocks, reviewer: run.reviewer, checks: run.checks, removals: run.removals, readable: run.readable });
+  return await queueFeedbackRound(ctx, entry, { lines, blocks: asked.blocks, reviewer: run.reviewer, requested: run.requested, checks: run.checks, removals: run.removals, readable: run.readable });
 }
 
 /**

@@ -1,5 +1,6 @@
 // @ts-check
 import type { AfterMergeNaming } from "../../plugins/contracts/after-merge-naming.ts";
+import { partialStepOf, type PlanStep } from "../board-view/plan-steps.ts";
 import { afterMergeLines } from "../done-when.ts";
 import type { Keywords } from "../source.ts";
 import { FENCE, linesOf, sectionEnd, span, type Line } from "../ticket-decisions.ts";
@@ -29,6 +30,8 @@ const TOP_BULLET = /^[-*]\s/;
 const INDENTED = /^\s+\S/;
 const PART_HOW = /\*\*How:\*\*([\s\S]*)$/;
 const PLACEHOLDER = /^<[^<>]*>$/;
+const HTML_COMMENT = /<!--[\s\S]*?-->/g;
+const BULLET_AND_LABEL = /^(?:[-*+](?:\s+|$))?(?:\*\*(?:Who|How):\*\*)?/;
 
 /**
  * The ticket's After-merge lines, each with who runs it: the owner the line names, else the runner an attached plan gives it, else an agent. PURE.
@@ -44,13 +47,13 @@ export function afterMergeRunsOf(description: string | null | undefined, plans: 
 
 /**
  * The body as it is to be sent: every After-merge line of the ticket named. A line the body's After-merge section does not quote is added from its `After-merge-how:` line, and refused with none.
- * A ticket with no such lines leaves the body as it is. PURE.
+ * With no such lines, an After-merge section that holds nothing is refused in a partial pull request, and its heading is taken out of any other (HEY-363). PURE.
  * @param body the pull request's body
  * @param runs the ticket's After-merge lines, each with who runs it
  * @param keywords the tracker's two words
  */
 export function withAfterMergePart(body: string, runs: readonly AfterMergeRun[], keywords: Keywords): { body: string } | { refusal: string } {
-  if (runs.length === 0) return { body };
+  if (runs.length === 0) return withoutEmptySections(body);
   const lines = runs.map((run, at) => ({ ...run, number: at + 1, quoted: quotable(run.line, keywords) }));
   const quotes = (text: string, { quoted }: NumberedRun): boolean => lineKey(quotable(text, keywords)).includes(lineKey(quoted));
   const { rest, hows } = takeHows(body);
@@ -59,6 +62,38 @@ export function withAfterMergePart(body: string, runs: readonly AfterMergeRun[],
   const missing = unnamed.filter(({ number }) => !hows.has(number));
   if (missing.length > 0) return { refusal: refusalOf(missing) };
   return { body: unnamed.length === 0 ? cleared : withItems(cleared, itemsOf(unnamed, hows)) };
+}
+
+/**
+ * The body of a pull request whose ticket has no After-merge lines: every After-merge section that holds nothing is taken out, and refused when the body names the step it finishes, since a later step checks that one. PURE.
+ * @param body the pull request's body
+ */
+function withoutEmptySections(body: string): { body: string } | { refusal: string } {
+  const lines = linesOf(body);
+  const empty = afterMergeSections(lines).filter((section) => holdsNothing(joined(lines.slice(section.from + 1, section.to))));
+  if (empty.length === 0) return { body };
+  const step = partialStepOf(body);
+  if (step !== null) return { refusal: emptyRefusalOf(step) };
+  return { body: joined(lines.filter((_, at) => !empty.some(({ from, to }) => at >= from && at < to))) };
+}
+
+/**
+ * Whether the text under a heading says nothing: only blank lines, HTML comments, `<...>` placeholders, and bullets or `**Who:**` and `**How:**` labels with no words. PURE.
+ * @param text the section's text under its heading
+ */
+function holdsNothing(text: string): boolean {
+  return text.replace(HTML_COMMENT, "").split("\n").every((line) => isEmptyHow(line.trim().replace(BULLET_AND_LABEL, "")));
+}
+
+/**
+ * The refusal of a partial pull request whose After-merge section holds nothing. PURE.
+ * @param at the step the body says it finishes
+ * @param at.step its number
+ * @param at.of how many steps there are
+ */
+function emptyRefusalOf({ step, of }: PlanStep): string {
+  return `pr-open: REFUSED -- the body's "After merge: how and by whom" section is empty, and this pull request is partial (step ${step} of ${of}). `
+    + "Write under it how, and by whom, the later step checks this one. Nothing was sent to GitHub (HEY-363).";
 }
 
 /**

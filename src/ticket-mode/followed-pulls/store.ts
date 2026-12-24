@@ -18,8 +18,9 @@ export type FollowedProblem = Readonly<{ words: string; since: number }>;
 /**
  * What the last look found: the pull request's `head` and `state` in one line, the `problem` that waits on a person (null when none), the head a review was `asked` at (null before the first), and, for a start the reviewer refused, the
  * time (ms) before which it is not asked again (`retryAt`), with the `refusal`.
+ * `askedBody` is the digest of the body a re-review of a blocked head was last asked for (HEY-363); a refused re-review keeps the digest it was asked for as `refused.body`.
  */
-export type FollowedLook = Readonly<{ head: string; state: string; problem: FollowedProblem | null; asked: string | null; refused: Readonly<{ head: string; words: string; retryAt: number }> | null }>;
+export type FollowedLook = Readonly<{ head: string; state: string; problem: FollowedProblem | null; asked: string | null; askedBody?: string; refused: Readonly<{ head: string; words: string; retryAt: number; body?: string }> | null }>;
 
 /** One followed pull request: its address, since when (ms), and its last look, null before the first. */
 export type FollowedPull = Readonly<{ url: string; since: number; look: FollowedLook | null }>;

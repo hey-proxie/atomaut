@@ -10,7 +10,7 @@ import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { restartLostRereview } from "../pool-review-by-hand.ts";
-import { reviewerLines, startGreenReviewers } from "../pool-reviewers.ts";
+import { reviewerWordOn, startGreenReviewers } from "../pool-reviewers.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, type Look, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port.ts";
 import { nextStarts } from "../queue.ts";
@@ -227,7 +227,7 @@ async function workerWaitBesideALiveReviewer({ state, rereviewed = false }: Read
   await startGreenReviewers(ctx);
   if (state !== undefined) run.codeHost.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state, commit: "h1", at: 1000 }];
   if (rereviewed) ctx.reviewerRereviewed.add(`${run.url}@h1`);
-  await reviewerLines(ctx, run.entry("NBF-1"), [run.url]);
+  await reviewerWordOn(ctx, run.entry("NBF-1"), [run.url]);
   assert.equal(await run.reviewer.live({ pr: run.url, head: "h1" }), true);
   run.host.view = { ...hostWith(0.5, { at: 200_000 }), ledger: [] };
   return waitFor(ctx, "NBF-9", { role: "worker", keys: ["run:worker:a/"] })?.wait ?? null;
@@ -245,7 +245,7 @@ test("HEY-143: the wait of a replacement reviewer outlasts the look that found n
   const run = await reviewable(0.5);
   const ctx = run.context();
   ctx.reviewerReposts.set(`${run.url}@h1`, { attempts: 3, retryAt: 0, reason: "no verdict file" });
-  await reviewerLines(ctx, run.entry("NBF-1"), [run.url]);
+  await reviewerWordOn(ctx, run.entry("NBF-1"), [run.url]);
   assert.deepEqual(run.reviewer.started, []);
   assert.deepEqual([...ctx.fit.waits.keys()], ["a review of a11ign/nbl-ui-netbox #1"]);
 });
