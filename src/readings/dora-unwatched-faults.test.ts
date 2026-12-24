@@ -63,8 +63,8 @@ test("the releases are asked since exactly the window's days before now", () => 
 
 test("the deployment window is today and the days before it, the window's length in all", () => {
   const at = (back: number) => ({ ...release(`v${back}`, NOW - back * DAY, sha(1)), at: NOW - back * DAY });
-  const { value, perDay } = deploymentFrequency({ releases: [at(LOOKBACK_DAYS), at(LOOKBACK_DAYS - 1), at(0)], releasable: [], now: NOW });
-  assert.equal(value, 2);
+  const { releases, perDay } = deploymentFrequency({ releases: [at(LOOKBACK_DAYS), at(LOOKBACK_DAYS - 1), at(0)], releasable: [], now: NOW });
+  assert.deepEqual(releases.map(({ id }) => id), [`v${LOOKBACK_DAYS - 1}`, "v0"]);
   assert.equal(Object.keys(perDay).length, LOOKBACK_DAYS);
 });
 
