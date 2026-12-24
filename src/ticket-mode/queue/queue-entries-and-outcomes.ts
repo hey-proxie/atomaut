@@ -2,6 +2,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
 import type { Blocker, StateMove, Ticket } from "../source.ts";
 import { logEvent, logOf, type PlanKept, type RequeueWhy } from "./run-log.ts";
+import { heldDecisionsOf } from "./held-decisions.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
@@ -236,7 +237,7 @@ export function clearEdit(queue: Queue, key: string): Queue {
  * Take a finished run off the board: a person has read how it ended and wants it gone. Only the queue's record goes. The ticket, its branch, its
  * worktrees and its pull requests are left as they are, and the ticket can be queued again. A queued run is Remove's and a live one is Stop's, so
  * neither is touched, and nor is a parked one: its workspace is closed first (the pool's `dismiss` does both), so no herdr workspace is left open
- * with no run on the board to close it. A run the publish run under way is posting stays until it has posted.
+ * with no run on the board to close it. A run the publish run under way is posting stays until it has posted. With the run goes its chance of a round for a held decision, so the log says which pull request was still open (HEY-348).
  * @param queue the queue holding the run
  * @param key the ticket to take off the board
  * @param now the clock the removal is logged at
@@ -245,7 +246,8 @@ export function dismiss(queue: Queue, key: string, now?: number): Queue {
   const entry = find(queue, key);
   const isUnsettledEntry = entry === undefined || entry.phase !== "finished" || isParked(entry) || isBeingPublished(entry, queue.publish);
   if (isUnsettledEntry) return queue;
-  return logEvent({ ...queue, entries: queue.entries.filter((e) => e.ticket.key !== key) }, key, { at: now, body: { kind: "dismissed" } });
+  const left = heldDecisionsOf(logOf(queue, key)).open === null || SETTLED.has(entry.trackerState ?? "") ? undefined : openPulls(entry)[0]?.url;
+  return logEvent({ ...queue, entries: queue.entries.filter((e) => e.ticket.key !== key) }, key, { at: now, body: { kind: "dismissed", ...(left === undefined ? {} : { left }) } });
 }
 
 /**

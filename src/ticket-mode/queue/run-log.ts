@@ -73,7 +73,7 @@ export type ApprovedPull = Readonly<{ url: string; head: string }>;
 /**
  * What happened, without its time. A `planned` event's `link` is the ticket's address, where the plan is attached.
  * A `round`'s `reason` is the first line of the feedback or the conflict, or null for a round no text started. A `round-dropped` event is a queued round whose pull requests all merged or closed before it started: its `cause` and `reason` are those of the `round` event that queued it, or null when the log holds none; `merged` is the pull requests of it that had merged, by address, and `unread` those the host could not say the state of. `approved` marks a Decisions round that ended with no worker because the reviewer approved those heads after reading the decision. `stateOnly` marks a `round` that answers only red checks, a conflict or a queue removal, which a merge settles.
- * A `decision-held` event says a change of the ticket's Decisions could get no round (HEY-348): `held` with the first added line and why no round started, and `cleared` when the change was taken back. `atWork` marks one held while its run was at work. See `held-decisions.ts`.
+ * A `decision-held` event says a change of the ticket's Decisions could get no round (HEY-348): `held` with the first added line and why no round started, and `cleared` when the change was taken back. `atWork` marks one held while its run was at work. A `dismissed` event's `left` is a pull request still open as the run left the board with a decision held. See `held-decisions.ts`.
  * A `rereview` event is what a re-review of a blocked head came to when the verdict door refused it for an equal patch: `not-convinced` is "rereview: still not convinced", `convinced` an approval the door refused, and `needs-decision` a decision a person owes. `reasons` is the re-reviewer's verdict file, cut to {@link REREVIEW_REASONS_MAX} characters.
  * A `standoff` event is what the board did with a stand-off: it routed it to the `planner` (the deciding agent) or the `worker`, or the deciding agent `decided` it (`detail` says how), or it was `settled` with no person: the head moved on or was approved after it. The board `contested` one itself when the worker answered a stale block with a reply and no push, and `recorded` the deciding agent's decision in the ticket's Decisions.
  * A `cap` event is what the board did at the round cap: it routed the run to the `planner`, the planner `decided` to start one more round (`detail` is its Decision), it marked the run `waiting` on a ticket, or the wait `resumed` as that ticket's pull request merged.
@@ -113,7 +113,7 @@ type EventBody =
   | Readonly<{ kind: "finished"; outcome: string; reason?: string }>
   | Readonly<{ kind: "tracker-write"; step: TrackerWriteStep; failures: number; error: string }>
   | Readonly<{ kind: "outcome-unread"; reason: string }>
-  | Readonly<{ kind: "dismissed" }>
+  | Readonly<{ kind: "dismissed"; left?: string }>
   | Readonly<{ kind: "removed" }> & PlanKept
   | Readonly<{ kind: "requeued"; why: RequeueWhy; from?: EventChoice; to?: EventChoice; next?: true }>;
 

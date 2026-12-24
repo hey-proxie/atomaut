@@ -4,7 +4,7 @@
  * On 2026-12-22 #2603 merged while the round a decision had queued for it waited. The round was dropped, the ticket completed, and nothing said the decision was never met. Derived from the log's `round-dropped` and `merged` events, so a
  * restart loses nothing. A round for red checks, a conflict or the board's own planner stays silent: a merge settles it. So does a Decisions round the reviewer's approval settled (HEY-325).
  *
- * The second source (HEY-348) is a held decision, a change of the Decisions no round could start for, that a merge passed: from the log's `decision-held` and `merged` events (`../queue/held-decisions.ts`).
+ * The second source (HEY-348) is a held decision, a change of the Decisions no round could start for, that a merge passed or a dismissal left with no run: from the log's `decision-held`, `merged` and `dismissed` events (`../queue/held-decisions.ts`).
  *
  * @module
  */
@@ -60,11 +60,12 @@ function canStillAnswer(entry: Entry | undefined): boolean {
   return run?.decisionsPending !== undefined && openPulls(run).length > 0;
 }
 
-/** The signal of the `held` decision of ticket `key`, dated by the last merge it saw, or none when no pull request merged in the window before `now`. */
+/** The signal of the `held` decision of ticket `key`, dated by the last merge it saw, or else by the dismissal that left a pull request open, or none when neither is in the window before `now`. */
 function heldSignal(key: string, held: HeldDecision, now: number): BoardSignal[] {
-  const last = held.merges.at(-1);
+  const merged = held.merges.at(-1);
+  const last = merged ?? held.left;
   if (last === undefined || now - last.at >= WINDOW_MS) return [];
-  const reason = `${key}: no round could start for a change of its Decisions (${held.why}), and ${pullLabel(last.url)} merged, so what was asked ${held.atWork === true ? "may not be" : "is not"} done${quoted(held.reason)}. The whole text is in ${key}'s Decisions: ${last.url}`;
+  const reason = `${key}: no round could start for a change of its Decisions (${held.why}), and ${merged === undefined ? `its run was dismissed while ${pullLabel(last.url)} was open` : `${pullLabel(last.url)} merged`}, so what was asked ${held.atWork === true ? "may not be" : "is not"} done${quoted(held.reason)}. The whole text is in ${key}'s Decisions: ${last.url}`;
   return [notDone({ key, reason, since: last.at, target: `${last.url} decisions` })];
 }
 
