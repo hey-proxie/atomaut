@@ -59,7 +59,7 @@ function fill(text: string, values: Record<string, string>) {
   });
 }
 
-const allSuccess = { suite: "success", typecheck: "success", lint: "success", ui: "success", changeset: "success", "release-dry-run": "success", "release-age": "success" };
+const allSuccess = { suite: "success", typecheck: "success", lint: "success", ui: "success", changeset: "success", "release-dry-run": "success", "release-age": "success", "test-titles": "success" };
 
 test("a push to main does not evaluate the changeset check: the changeset job's condition is false on push and true on the other two events", () => {
   assert.equal(changesetRuns("push"), false);
@@ -68,7 +68,7 @@ test("a push to main does not evaluate the changeset check: the changeset job's 
 });
 
 test("gate needs the changeset job, so a skip on push is read by gate and not lost", () => {
-  assert.deepEqual([...ci.jobs.gate.needs].sort(), ["changeset", "lint", "release-age", "release-dry-run", "suite", "typecheck", "ui"]);
+  assert.deepEqual([...ci.jobs.gate.needs].sort(), ["changeset", "lint", "release-age", "release-dry-run", "suite", "test-titles", "typecheck", "ui"]);
 });
 
 test("gate accepts a skipped changeset on a push, and ONLY on a push", () => {
@@ -92,7 +92,7 @@ test("gate rejects a failed or cancelled changeset on every event, push included
 
 test("gate rejects a skipped, failed or cancelled suite, typecheck, lint, ui, release dry run and release-age hold on every event, push included", () => {
   for (const event of EVENTS) {
-    for (const job of ["suite", "typecheck", "lint", "ui", "release-dry-run", "release-age"]) {
+    for (const job of ["suite", "typecheck", "lint", "ui", "release-dry-run", "release-age", "test-titles"]) {
       RESULTS.filter((candidate) => candidate !== "success").forEach((result) => {
         assert.equal(gate(event, { ...allSuccess, [job]: result }).ok, false, `${event} / ${job} ${result}`);
       });

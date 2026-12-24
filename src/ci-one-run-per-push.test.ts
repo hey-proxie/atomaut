@@ -247,12 +247,24 @@ test("a ci run that failed in a test of suite (1) is not rerun: a body edit cann
   const result = runRepair({ lists: [[completed("failure")]], jobs: [...GREEN, suiteOne("The tool's suite under rstest -- this shard's share"), job("changeset / changeset-required", "success")] });
   assert.equal(result.status, 0, result.out);
   assert.equal(result.reran, false);
-  assert.match(result.out, /not in the changeset check or the Closes check/);
+  assert.match(result.out, /not in the changeset check, the test-titles check or the Closes check/);
 });
 
 test("a ci run that failed in the changeset check AND elsewhere is not rerun: --failed would repeat the real failure", { skip: NEEDS_JQ }, () => {
   const result = runRepair({ lists: [[completed("failure")]], jobs: [...GREEN.filter((j) => j.name !== "lint"), job("lint", "failure"), job("changeset / changeset-required", "failure"), job("gate", "failure")] });
   assert.equal(result.status, 0, result.out);
+  assert.equal(result.reran, false);
+  assert.match(result.out, /1 other job\(s\)/);
+});
+
+test("HEY-356: a ci run that failed only in the test-titles check is rerun, since a `Tests-removed:` line in the body turns it green", { skip: NEEDS_JQ }, () => {
+  const result = runRepair({ lists: [[completed("failure")]], jobs: [...GREEN, job("test-titles", "failure"), job("changeset / changeset-required", "success"), job("gate", "failure")] });
+  assert.equal(result.status, 0, result.out);
+  assert.equal(result.reran, true);
+});
+
+test("HEY-356: a ci run that failed in the test-titles check AND in lint is not rerun", { skip: NEEDS_JQ }, () => {
+  const result = runRepair({ lists: [[completed("failure")]], jobs: [...GREEN.filter((j) => j.name !== "lint"), job("lint", "failure"), job("test-titles", "failure")] });
   assert.equal(result.reran, false);
   assert.match(result.out, /1 other job\(s\)/);
 });
