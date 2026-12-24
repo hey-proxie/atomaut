@@ -43,7 +43,7 @@ const searched = ({ held }: World, query: string): FakeIssue[] => {
 };
 
 const listIssues = ({ held }: World, query: URLSearchParams) => [...held.values()].filter((issue) => isOwn(issue) && (query.get("state") !== "open" || issue.state === "open")
-  && (query.get("assignee") === null || issue.assignee === query.get("assignee")) && (query.get("milestone") === null || String(issue.milestone) === query.get("milestone")));
+  && (!query.has("assignee") || issue.assignee === query.get("assignee")) && (!query.has("milestone") || String(issue.milestone) === query.get("milestone")));
 
 /** A fake GitHub holding `issues` and `milestones`: its `fetch`, the requests it was sent, and its state. */
 export function fakeGitHub(issues: readonly FakeIssue[], milestones: readonly Milestone[] = []) {

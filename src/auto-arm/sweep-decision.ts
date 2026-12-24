@@ -136,5 +136,5 @@ function refusalAfterAuthorship({ number, repo, author, prBody, run, runner }: {
   const crossRed = crossRepoRedVerdict({ number, repo, prBody, run: runner });
   if (crossRed.kind !== "clear") return crossRed;
   const deliberate = deliberateRefusalVerdict({ number, repo, author, run: runner });
-  return deliberate.kind === "clear" ? deliberate : deliberate.kind === "refused" ? { kind: "deliberate", why: deliberate.why } : deliberate;
+  return deliberate.kind === "refused" ? { kind: "deliberate", why: deliberate.why } : deliberate;
 }

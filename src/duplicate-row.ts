@@ -40,7 +40,7 @@ export type DuplicateInput = {
   deps?: Omit<DecisionDeps, "host" | "id" | "logPath" | "switchesPath">;
 };
 
-const numberOf = (text: string): number | null => (/^#?(\d+)$/.exec(text.trim()) ? Number(text.trim().replace(/^#/, "")) : null);
+const numberOf = (text: string): number | null => (/^#?(\d+)$/.test(text.trim()) ? Number(text.trim().replace(/^#/, "")) : null);
 
 /**
  * The `Distinct-from:` lines that record on the new row which open rows its filer said it is not a copy of.

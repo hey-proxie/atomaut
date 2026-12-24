@@ -111,7 +111,7 @@ export function labFetchArtifacts(playbook: string): Record<string, string> {
     throw missingArtifactsMapError();
   }
   const entries = artifactEntriesAfter(lines, start);
-  return entries.reduce<Record<string, string>>((map, entry) => Object.assign(map, { [entry[1]]: entry[2].replace(/^(['"])(.*)\1$/, "$2") }), {});
+  return Object.fromEntries(entries.map((entry) => [entry[1], entry[2].replace(/^(['"])(.*)\1$/, "$2")]));
 }
 
 function missingArtifactsMapError(): Error {

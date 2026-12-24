@@ -53,7 +53,8 @@ function isNoFailure(unit: string, line: string): boolean {
 }
 
 function priorityOf(written: unknown): number {
-  const priority = Number.parseInt(String(written), 10);
+  const text = String(written);
+  const priority = Number.parseInt(text, 10);
   return Number.isNaN(priority) ? INFO_PRIORITY : priority;
 }
 

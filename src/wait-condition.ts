@@ -103,7 +103,7 @@ const openBlockerNumbersOf = (raw: any): number[] => (raw?.blockedBy?.nodes ?? [
 export function waitItemOf(raw: any, kind: "pr" | "row"): WaitItem {
   const updated = Date.parse(raw?.updatedAt ?? "");
   return {
-    kind, number: Number(raw?.number), ...(raw?.repoKey && { repoKey: String(raw.repoKey) }), ...(raw?.repoKey && raw?.repo && { repo: String(raw.repo) }),
+    kind, number: Number(raw?.number), ...(raw?.repoKey && { repoKey: String(raw.repoKey) }), ...(raw?.repoKey && raw.repo && { repo: String(raw.repo) }),
     labels: (raw?.labels ?? []).map(labelName), body: String(raw?.body ?? ""), comments: commentsOf(raw), openBlockers: openBlockersOf(raw),
     blockers: openBlockerNumbersOf(raw),
     updatedAt: Number.isFinite(updated) ? updated : null,

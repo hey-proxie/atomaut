@@ -87,7 +87,7 @@ test("HEY-171: nothing is written while a pull request of the run is still open,
   made.codeHost.seedPull(REPOSITORY, 122, { state: "merged", ended: { mergeCommit: COMMIT } });
   made.clock.now += 11 * 60_000;
   await syncPullMerges(made.ctx);
-  assert.equal(read(made.outcomePath("A-1")).merged instanceof Array && (read(made.outcomePath("A-1")).merged as unknown[]).length, 2);
+  assert.equal(Array.isArray(read(made.outcomePath("A-1")).merged) && (read(made.outcomePath("A-1")).merged as unknown[]).length, 2);
 });
 
 test("HEY-171: the rewritten file reads exact through checkOutcome, and its kind is the worker's", async () => {

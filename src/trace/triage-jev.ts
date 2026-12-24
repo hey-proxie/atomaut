@@ -214,7 +214,7 @@ function tokenCountOf(value: unknown): number | undefined {
  * @param work the run for one item
  */
 async function pooled<T, R>(items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
-  const out = new Array<R>(items.length);
+  const out: R[] = [];
   let next = 0;
   const lane = async () => {
     while (next < items.length) {

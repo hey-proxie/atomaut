@@ -34,7 +34,7 @@ export type ChainMove = { kind: "wake-holder"; wait: ChainWait; since: number } 
  * The repository an item is in, as `waitItemOf` reads it: empty for the home tracker's, whose bare `#n` carries none.
  * @param raw the item as the tick read it
  */
-const repoOf = (raw: any): string => (raw?.repoKey && raw?.repo ? String(raw.repo) : "");
+const repoOf = (raw: any): string => (raw?.repoKey && raw.repo ? String(raw.repo) : "");
 
 const refOf = (raw: any): string => `${repoOf(raw)}#${Number(raw?.number)}`;
 

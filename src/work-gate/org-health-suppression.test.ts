@@ -206,5 +206,5 @@ test("POSITIVE CONTROL for the discovery: it finds the classes it is known to ho
   assert.equal(OBSERVED_CLASSES.length, 18);
   assert.equal(new Set(OBSERVED_CLASSES).size, 18);
   assert.ok(Object.values(SIGNALS).length >= 20, "SIGNALS is not empty");
-  assert.equal(Object.values(ORG_HEALTH_CLASSES).filter((r) => r.severity === "page").length > 0 && Object.values(ORG_HEALTH_CLASSES).filter((r) => r.severity === "digest").length > 0, true);
+  assert.equal(Object.values(ORG_HEALTH_CLASSES).some((r) => r.severity === "page") && Object.values(ORG_HEALTH_CLASSES).some((r) => r.severity === "digest"), true);
 });

@@ -101,10 +101,7 @@ export function emergencyHierarchyNow(rows: any[], openRows: any[], { emergency,
  *   starts ONE fresh engineer for it above the usual pool limit when none is idle, and never more than one per such row.
  */
 export function rowOrders(unclaimed: any[], replacing: Map<number, { branch: string; head: string; prs: number[]; }[]> = new Map(), hierarchy?: OfferHierarchy) {
-  const orders = [];
-  for (const row of offerOrder(unclaimed, hierarchy).slice(0, MAX_ROW_ORDERS_PER_TICK)) {
-    orders.push(rowOrderOf({ row, branches: replacing.get(Number(row.number)), hierarchy }));
-  }
+  const orders = offerOrder(unclaimed, hierarchy).slice(0, MAX_ROW_ORDERS_PER_TICK).map((row) => rowOrderOf({ row, branches: replacing.get(Number(row.number)), hierarchy }));
 
   return orders;
 }

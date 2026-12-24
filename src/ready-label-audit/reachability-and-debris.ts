@@ -66,7 +66,7 @@ const REACHED_BY_A_CAUSE = [BACKLOG_LABEL, READY_LABEL, "epic", "meta", "parked"
 export function invisibleRows(issues: LabelledIssue[]) {
   return (issues ?? [])
     .map((i) => ({ number: Number(i.number), title: String(i.title ?? ""),
-      labels: (i.labels ?? []).map((label) => String(label)) }))
+      labels: (i.labels ?? []).map(String) }))
     .filter((r) => r.labels.length > 0)
     .filter((r) => !r.labels.includes(CLAIM_LABEL))
     .filter((r) => !r.labels.some((n) => REACHED_BY_A_CAUSE.includes(n)));

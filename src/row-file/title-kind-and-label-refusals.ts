@@ -66,7 +66,7 @@ export function withKindLabel(argv: string[]): string[] {
   if (labels.length === 0) return argv;
   const kept = argv.filter((arg, i) => arg !== KIND_FLAG && argv[i - 1] !== KIND_FLAG && !arg.startsWith(`${KIND_FLAG}=`));
   const given = labelValuesFromArgv(kept).map((label) => label.toLowerCase());
-  return [...kept, ...labels.filter((label) => !given.includes(label)).flatMap((label) => ["--label", label])];
+  return [...kept, ...labels.flatMap((label) => (given.includes(label) ? [] : ["--label", label]))];
 }
 /** The declaration `primaryMilestoneRefusal` reads: the trackers (which one has milestones) and the `code` and `dora` lists `adopterRowKind` judges a Region by */
 export type AdopterDeclaration = Parameters<typeof adopterRowKind>[1] & { tracker: Tracker[]; };
@@ -166,7 +166,7 @@ export function labelsOutOfRelease(argv: string[], outOfReleaseLabel: string = O
  */
 export function declaresRelease(argv: string[]): boolean {
   if (labelsOutOfRelease(argv)) return true;
-  return argv.some((_arg, argIndex) => Boolean(milestoneAt(argv, argIndex)));
+  return argv.some((_arg, argIndex) => milestoneAt(argv, argIndex));
 }
 
 

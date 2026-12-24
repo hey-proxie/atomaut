@@ -83,8 +83,7 @@ function remainderLinesOf(reading: WakesReport) {
 }
 
 function problemLinesOf(reading: WakesReport) {
-  const lines: string[] = [];
-  for (const entry of reading.unmeasured) lines.push(`UNMEASURED row ${rowName(entry.key ?? "", entry.row)}: ${entry.reason}`);
+  const lines: string[] = Array.from(reading.unmeasured, (entry) => `UNMEASURED row ${rowName(entry.key ?? "", entry.row)}: ${entry.reason}`);
   for (const entry of reading.unreadClaims ?? []) lines.push(`UNREAD claim records of tracker ${entry.tracker}: ${entry.reason}`);
   if (reading.unreadInstances) lines.push(`UNREADABLE spare-cycles lines: ${reading.unreadInstances} skipped, not read as instances`);
   for (const entry of reading.unreadableTranscripts) lines.push(`UNREADABLE transcript ${entry.file} (${entry.session ?? "session unknown"}): ${entry.reason}`);

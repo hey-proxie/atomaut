@@ -57,8 +57,17 @@ function notRecorded(cause: unknown, report: (line: string) => void): RecordResu
  */
 export function stalledNudgeEvents(readings: { facts: ClaimFacts; reading: Reading; }[] | undefined, now: number): FailureEvent[] {
   return (readings ?? []).flatMap(({ facts, reading }) => {
-    const unanswered = reading.kind === "release" ? (reading.why === "stalled" ? reading.nudgedAt : null)
-      : reading.kind === "nudged" && reading.idleAgain === true ? reading.nudgedAt : reading.kind === "nudge" ? (reading.unanswered ?? null) : null;
+    const unanswered = unansweredNudgeOf(reading);
     return unanswered === null ? [] : [{ classKey: CLAIMED_WORKER_STALLED, ref: `${facts.session}/#${facts.row}/${unanswered}`, at: now }];
   });
+}
+
+/**
+ * When the nudge that `reading` says went unanswered was sent, or null when it says none did.
+ * @param reading one claim's reading
+ */
+function unansweredNudgeOf(reading: Reading): number | null {
+  if (reading.kind === "release") return reading.why === "stalled" ? reading.nudgedAt : null;
+  if (reading.kind === "nudged") return reading.idleAgain === true ? reading.nudgedAt : null;
+  return reading.kind === "nudge" ? (reading.unanswered ?? null) : null;
 }

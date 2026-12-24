@@ -198,7 +198,7 @@ async function tabOntoPanelControl(page: Page): Promise<string | null> {
     const element = document.activeElement as HTMLElement;
     const inside = element.closest("[role=dialog]") !== null;
     const style = getComputedStyle(element);
-    return { inside, name: element.getAttribute("aria-label") ?? element.textContent?.trim() ?? "", ring: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0 };
+    return { inside, name: element.getAttribute("aria-label") ?? element.textContent?.trim() ?? "", ring: style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0 };
   });
   if (!state.inside) return null;
   expect(state.name).not.toBe("");
