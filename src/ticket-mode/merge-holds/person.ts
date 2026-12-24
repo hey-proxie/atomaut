@@ -12,7 +12,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { readEach } from "../pool-settle/pool-reads.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { isForSomeone, type Hold, type Holds } from "./decide.ts";
+import { isForSomeone, reviewHoldLine, type Hold, type Holds } from "./decide.ts";
 import { readPersonHold, type PersonHoldRead } from "./person-read.ts";
 import { amendHolds, mergeHoldsPath, readHolds, recordedHolds } from "./store.ts";
 
@@ -36,12 +36,21 @@ export async function watchPersonHolds(ctx: PoolContext, finished: readonly Entr
   if (JSON.stringify(after) !== JSON.stringify(before)) amendHolds(ctx.settings.stateDir, () => after);
 }
 
-/** The line a run's card shows of the person's hold on the pull request at `url`, by the record in `stateDir`, or null when no person holds it: who does, and that the code host would not hold it. */
+/** The line a run's card shows of the person's or review's hold on the pull request at `url`, by the record in `stateDir`, or null when there is none: who holds it, and that the code host would not. */
 export function holdNoteOf(stateDir: string, url: string): string | null {
   const hold = recordedHolds(stateDir)?.[url];
-  const line = hold === undefined ? null : lineOf(hold);
+  return hold === undefined ? null : noteOf(hold, lineOf(hold));
+}
+
+/** {@link holdNoteOf} of a review's hold alone (HEY-371) on the pull request at `url`, by the record in `stateDir`, whatever else holds it. */
+export function reviewNoteOf(stateDir: string, url: string): string | null {
+  const hold = recordedHolds(stateDir)?.[url];
+  return hold?.review === undefined ? null : noteOf(hold, reviewHoldLine(hold.review));
+}
+
+/** `line` with `why` the code host refused the hold it is of, or null when there is no line. PURE. */
+export function noteOf({ why }: Hold, line: string | null): string | null {
   if (line === null) return null;
-  const why = hold?.why;
   return why === undefined ? line : `${line}; could not be held from the queue (${why})`;
 }
 
@@ -53,16 +62,18 @@ export function askRefusal(stateDir: string, url: string): string | null {
   return hold === undefined ? null : wordsOf(hold);
 }
 
-/** The card's line for a hold, `byHand` before `person`, or null when the hold is nobody's. PURE. */
-function lineOf({ byHand, person }: Hold): string | null {
+/** The card's line for a hold, `byHand` before `person` before `review`, or null when the hold is a round's alone. PURE. */
+function lineOf({ byHand, person, review }: Hold): string | null {
   if (byHand !== undefined) return `Held by ${byHand.who ?? "a person"} (taken out of the merge queue with disarm at ${byHand.at.slice(11, 16)} UTC): the board leaves it until it is armed again with arm`;
-  return person === undefined ? null : personHoldLine(person);
+  if (person !== undefined) return personHoldLine(person);
+  return review === undefined ? null : reviewHoldLine(review);
 }
 
-/** A hold in words, `byHand` before `person`, for a log line or a refusal, or null when the hold is nobody's. PURE. */
-export function wordsOf({ byHand, person }: Hold): string | null {
+/** A hold in words, `byHand` before `person` before `review`, for a log line or a refusal, or null when the hold is a round's alone. PURE. */
+export function wordsOf({ byHand, person, review }: Hold): string | null {
   if (byHand !== undefined) return `held by ${byHand.who ?? "a person"} (taken out of the merge queue with disarm at ${byHand.at})`;
-  return person === undefined ? null : personHoldWords(person);
+  if (person !== undefined) return personHoldWords(person);
+  return review === undefined ? null : reviewHoldLine(review);
 }
 
 /**
