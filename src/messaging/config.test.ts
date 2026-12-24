@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { DEFAULT_SUMMARY, knownProviders, MessagingConfigRefusal, parseMessagingConfig, readMessagingConfig } from "./config.ts";
-import { runMessagingCheck } from "./check.ts";
+import { runMessagingCheck } from "./selftest/check.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-config-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

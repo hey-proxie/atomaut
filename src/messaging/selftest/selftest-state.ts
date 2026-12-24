@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { defaultLedgerPath } from "./ledger/ledger-path.ts";
+import { defaultLedgerPath } from "../ledger/ledger-path.ts";
 
 /** How long a queued entry may wait for its seat to take it; the measurement behind the number is in `selftest.ts`'s header. */
 export const TAKEN_WITHIN_MS = 10 * 60_000;

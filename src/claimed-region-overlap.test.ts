@@ -60,7 +60,7 @@ const AGENT_ORG = { key: "agent-org", repo: "a11ign/agent-org" };
 /** #3414's Region, as filed (measured 2026-10-04 off the row's body). */
 const MILESTONES_REGION = [
   "agent-org:src/messaging/sources/milestones.ts", "agent-org:src/messaging/sources/milestones.test.ts",
-  "agent-org:src/messaging/config.ts", "agent-org:src/messaging/config.test.ts", "agent-org:src/messaging/check.ts",
+  "agent-org:src/messaging/config.ts", "agent-org:src/messaging/config.test.ts", "agent-org:src/messaging/selftest/check.ts",
   "agent-org:src/messaging/watch.ts", "agent-org:src/messaging/event.ts", "agent-org:src/messaging/core.ts",
 ];
 /** #3423's Region, as filed: 17 entries. */

@@ -4,8 +4,8 @@ import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { describeError, readLedgerLines } from "./ledger/ledger.ts";
-import { defaultLedgerPath } from "./ledger/state.ts";
+import { describeError, readLedgerLines } from "../ledger/ledger.ts";
+import { defaultLedgerPath } from "../ledger/state.ts";
 
 export const EXIT = Object.freeze({ ok: 0, refused: 2 });
 const DEFAULT_WINDOW_HOURS = 24;

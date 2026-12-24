@@ -8,13 +8,13 @@ import { dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { gitIn, liveToolVersion } from "../lib/tool-version.ts";
-import { ACKNOWLEDGEMENT, FALLBACK_RECIPIENT, RECIPIENT, createConverse, realQueue } from "./converse.ts";
-import type { QueuePort } from "./converse.ts";
-import { createInbound } from "./inbound.ts";
-import { createLedger, describeError } from "./ledger/ledger.ts";
+import { gitIn, liveToolVersion } from "../../lib/tool-version.ts";
+import { ACKNOWLEDGEMENT, FALLBACK_RECIPIENT, RECIPIENT, createConverse, realQueue } from "../converse.ts";
+import type { QueuePort } from "../converse.ts";
+import { createInbound } from "../inbound.ts";
+import { createLedger, describeError } from "../ledger/ledger.ts";
 import { RETRY_AFTER_MS, SELFTEST_LEDGER_FILE, SELFTEST_STATE_FILE, TAKEN_WITHIN_MS, readState, selftestPaths, worthAChild } from "./selftest-state.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../../project-config.ts";
 
 export const EXIT = Object.freeze({ ok: 0, red: 1, refused: 2, degraded: 3 });
 const POLL_MS = 5000;
@@ -300,7 +300,7 @@ function filesChangedBetween(lastPassed: string | null, current: string | null, 
  * @param current the newer version
  */
 function repoFilesChanged(lastPassed: string, current: string): string[] | null {
-  return filesChanged(fileURLToPath(new URL("..", import.meta.url)), lastPassed, current);
+  return filesChanged(fileURLToPath(new URL("../..", import.meta.url)), lastPassed, current);
 }
 
 /**

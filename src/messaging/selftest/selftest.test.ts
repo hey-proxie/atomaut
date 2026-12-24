@@ -10,12 +10,12 @@ import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { ACKNOWLEDGEMENT, FALLBACK_RECIPIENT, PASSED_SEAT_ABSENT, RECIPIENT } from "./converse.ts";
-import { readLedgerLines } from "./ledger/ledger.ts";
+import { ACKNOWLEDGEMENT, FALLBACK_RECIPIENT, PASSED_SEAT_ABSENT, RECIPIENT } from "../converse.ts";
+import { readLedgerLines } from "../ledger/ledger.ts";
 import { measure } from "./measure.ts";
-import { defaultLedgerPath } from "./ledger/state.ts";
+import { defaultLedgerPath } from "../ledger/state.ts";
 import { RETRY_AFTER_MS, TAKEN_WITHIN_MS, createRecorder, judge, judgeWaiting, main, readState, selftestDue, selftestPaths, sendSelftest, tickSelftest, touchesMessaging, worthAChild } from "./selftest.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDir } from "../../lib/undeclared-host-fixture.ts";
 
 const START = Date.parse("2026-10-05T10:00:00Z");
 const DEEP = 10;
@@ -242,7 +242,7 @@ describe("done-when 3: it never reaches the chat, and its line is not a message"
 
   test("the source imports no provider and never calls fetch (the positive control is that it DOES import the converse module it drives)", () => {
     const source = readFileSync(fileURLToPath(new URL("./selftest.ts", import.meta.url)), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
-    assert.match(source, /from "\.\/converse\.ts"/);
+    assert.match(source, /from "\.\.\/converse\.ts"/);
     assert.doesNotMatch(source, /providers\/|\bfetch\s*\(|telegram/i);
   });
 
@@ -389,9 +389,9 @@ describe("the command", () => {
 });
 
 /** Reads the project's declaration at import, so it loads only where `ATOMAUT_HOST` finds one. */
-const wake = await import("../wake.ts").then((module) => ({ module }), (error) => ({ reason: String(error.message).split("\n")[0] }));
+const wake = await import("../../wake.ts").then((module) => ({ module }), (error) => ({ reason: String(error.message).split("\n")[0] }));
 /** The one place a report can reach `ceo`'s queue, because `src/messaging/` may not name the queue. */
-const checkChairmanPathModule = await import("../wake/release-line-and-seats.ts");
+const checkChairmanPathModule = await import("../../wake/release-line-and-seats.ts");
 /** Where wake.ts does not load, the cases below skip with the refusal as the reason, and the 'wake.ts loaded' test says which it was: a skip that fires always is a check that never runs. */
 const skipUnlessLoaded ="reason" in wake ? `wake.ts cannot load here: ${wake.reason}` : false;
 

@@ -10,7 +10,7 @@ import { after, describe, test } from "node:test";
 
 import { classifyText } from "./classify.ts";
 import { createLedger } from "./ledger/ledger.ts";
-import { formatReport, measure } from "./measure.ts";
+import { formatReport, measure } from "./selftest/measure.ts";
 import { ASK_FIELDS, createSessionQueue, defaultQueuePath, EXIT, FORME_STEP, main, readAsks, statusLine } from "./session-queue.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
 

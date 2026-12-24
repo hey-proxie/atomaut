@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { herdrReason } from "../../herdr-agents.ts";
 import { liveToolVersion } from "../../lib/tool-version.ts";
-import { readState as readSelftestState, selftestPaths, worthAChild } from "../../messaging/selftest-state.ts";
+import { readState as readSelftestState, selftestPaths, worthAChild } from "../../messaging/selftest/selftest-state.ts";
 import { commandProgram } from "../../command-program.ts";
 import { handoffQueuePath, ledgerPathFrom, queueHandoff } from "../seat-reset.ts";
 /** The most the self-test's tick call may take: it never waits for a seat (it remembers a queued entry), so this is a herdr call or two and a hung child is killed, not waited on. */
