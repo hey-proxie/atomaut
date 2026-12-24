@@ -9,14 +9,17 @@ import { shippedUnitText, shippedUnits } from "../host-units/shipped-unit-texts-
 import { withoutKeys } from "../lib/without-keys.ts";
 import { REBOOT_SERVICE, SKIP_FIXTURE, scratchDir } from "./fake-host.test.support.ts";
 
-const scratch = scratchDir();
+/** The tests' folder. None is made when they are skipped: a file that runs no test runs no `after` either, so nothing would remove it. */
+const scratch = SKIP_FIXTURE ? "" : scratchDir();
 
 describe("the scheduled reboot: the shipped unit pair (#4053)", () => {
   const SERVICE = "a11ign-kernel-reboot.service";
   const TIMER = "a11ign-kernel-reboot.timer";
   const project = join(scratch, "project");
-  mkdirSync(join(project, ".agent-org"), { recursive: true });
-  writeFileSync(join(project, ".agent-org", "project.json"), JSON.stringify({ schema: 1 }));
+  if (!SKIP_FIXTURE) {
+    mkdirSync(join(project, ".agent-org"), { recursive: true });
+    writeFileSync(join(project, ".agent-org", "project.json"), JSON.stringify({ schema: 1 }));
+  }
   const home = homeHostConfig();
   const untooled = withoutKeys((home as unknown) as Record<string, unknown>, "tool");
   const plainHost = (untooled as any);
