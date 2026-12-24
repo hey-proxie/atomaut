@@ -662,14 +662,6 @@
       "count": 1
     }
   },
-  "src/cause-declaration.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 9
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "src/cause-shape.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -1484,23 +1476,6 @@
       "count": 1
     }
   },
-  "src/host-config.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 28
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 11
-    },
-    "max-params": {
-      "count": 6
-    }
-  },
   "src/host-identity-canary.test.ts": {
     "clean-code-book/max-block-statements": {
       "count": 1
@@ -1531,54 +1506,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/host-units.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 20
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 9
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 15
-    }
-  },
-  "src/host-units/gh-wrapper-and-notes.ts": {
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "src/host-units/host-drift-findings-and-notes.ts": {
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 17
-    }
-  },
-  "src/host-units/keep-previous.test.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/host-units/keep-previous.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "src/host-units/shipped-unit-texts-and-declarations.ts": {
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 5
     }
   },
   "src/idle-with-open-rows.ts": {
@@ -2752,45 +2679,9 @@
       "count": 1
     }
   },
-  "src/project-config.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 15
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 2
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 8
-    },
-    "max-params": {
-      "count": 4
-    }
-  },
   "src/project-roles.test.ts": {
     "clean-code-book/max-block-statements": {
       "count": 1
-    }
-  },
-  "src/project-roles.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "src/project-vocabulary.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 2
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 4
     }
   },
   "src/prompt-session-caller-class.test.ts": {
