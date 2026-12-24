@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { runProviderConformance } from "../../src/messaging/provider-contract.ts";
-import { createSecret, redactingFetch } from "../../src/messaging/secret.ts";
+import { runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
+import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
 import { MAX_PARTS, REQUEST_TIMEOUT_MS, TELEGRAM_MAX_MESSAGE, TelegramSendError, createTelegramProvider as create, splitText } from "./send.ts";
 
 /**

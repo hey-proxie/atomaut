@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { createFakeProvider } from "../fake-provider.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { HOST_SOURCES, assertReadOnlyGh, createGhReader, main, runWatch } from "../watch.ts";
 import { readWaitingRows, readTrunkRuns, readLastMerge } from "./readers.ts";

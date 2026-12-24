@@ -7,9 +7,9 @@ import { after, describe, test } from "node:test";
 import { MessagingConfigRefusal, parseMessagingConfig } from "./config.ts";
 import { DEFAULT_CONFIG, createMessenger, planNotification, resolveConfig } from "./core.ts";
 import { EVENT_KINDS } from "./event.ts";
-import { createFakeProvider } from "./fake-provider.ts";
+import { createFakeProvider } from "./providers/fake-provider.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
-import { AUDIENCE, ConformanceError, runProviderConformance } from "./provider-contract.ts";
+import { AUDIENCE, ConformanceError, runProviderConformance } from "./providers/provider-contract.ts";
 import { HOST_SOURCES } from "./watch.ts";
 
 const START = Date.parse("2026-10-10T09:00:00Z");

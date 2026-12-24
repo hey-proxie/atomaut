@@ -276,7 +276,7 @@ describe("done-when 4: the trigger is a pure function", () => {
   });
   test("tag moved with none, or with only a messaging TEST: no run", () => {
     assert.equal(selftestDue({ ...base, changedFiles: ["src/work-gate.ts", "README.md"] }).run, false);
-    assert.equal(selftestDue({ ...base, changedFiles: ["src/messaging/converse.test.ts", "src/messaging/fake-provider.ts"] }).run, true, "fake-provider.ts is a .ts under messaging/ and is a shipped path");
+    assert.equal(selftestDue({ ...base, changedFiles: ["src/messaging/converse.test.ts", "src/messaging/providers/fake-provider.ts"] }).run, true, "fake-provider.ts is a .ts under messaging/ and is a shipped path");
     assert.equal(selftestDue({ ...base, changedFiles: ["src/messaging/converse.test.ts"] }).run, false);
   });
   test("first ever run (no recorded version): run, whatever changed", () => {

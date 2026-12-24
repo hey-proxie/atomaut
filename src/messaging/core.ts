@@ -6,7 +6,7 @@ import type { MessagingEvent } from "./event.ts";
 import { RELEASE_GIVE_UP, giveUp, planAbandonment, type GiveUp, type GiveUpPlan } from "./give-up.ts";
 import { STATUS, deliveredTimestamps, deliveryLine, describeError, foldLedger, applyLine } from "./ledger/ledger.ts";
 import type { KeyRecord, createLedger } from "./ledger/ledger.ts";
-import { AUDIENCE, AUDIENCES } from "./provider-contract.ts";
+import { AUDIENCE, AUDIENCES } from "./providers/provider-contract.ts";
 import { createRateLimiter, DEFAULT_RATE } from "./rate-limit.ts";
 import { inFormFor, spokenForm } from "./answers/spoken.ts";
 import { composeDigest, fit } from "./answers/digest-text.ts";

@@ -8,7 +8,7 @@ import { after, describe, test } from "node:test";
 
 import { createInbound } from "./inbound.ts";
 import { createAnswers } from "./answers.ts";
-import { createFakeProvider } from "./fake-provider.ts";
+import { createFakeProvider } from "./providers/fake-provider.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { NEEDS_CHAIRMAN, type RequestRow } from "./sources/requests.ts";
 import { runWatch } from "./watch.ts";

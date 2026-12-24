@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { settingsRootOf } from "../../lib/settings-root.ts";
 import { PROJECT_FILE } from "../config.ts";
-import { readSecretFile, secretFileProblem, SecretFileRefusal } from "../secret.ts";
+import { readSecretFile, secretFileProblem, SecretFileRefusal } from "../providers/secret.ts";
 
 export { defaultLedgerPath } from "./ledger-path.ts";
 

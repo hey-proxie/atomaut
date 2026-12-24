@@ -2,8 +2,8 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { hostFilePath } from "../install/paths.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, type MessagingSite, messagingOffPlace, messagingSiteOf } from "./config.ts";
+import { hostFilePath } from "../../install/paths.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, type MessagingSite, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import { loadMessagingModule, messagingPluginDeps } from "./plugin.ts";
 
 export const EXIT = Object.freeze({ paired: 0, notPaired: 1, refused: 2 });

@@ -5,7 +5,7 @@ import { MESSAGING_AUDIENCE_MISUSE_KIND, recordFailures, type FailureEvent } fro
 import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../../project-vocabulary.ts";
 import { DEFAULT_CONFIG } from "../core.ts";
 import { ASKS_LIST_KIND, readLedgerLines, redact, STATUS } from "./ledger.ts";
-import { AUDIENCE, AUDIENCES } from "../provider-contract.ts";
+import { AUDIENCE, AUDIENCES } from "../providers/provider-contract.ts";
 
 /** A text is an ask in an announcement's clothes when it carries any of these (case-insensitive): the project's own labels, read from its vocabulary and not spelled here. */
 export const REQUEST_MARKERS: readonly string[] = Object.freeze([NEEDS_CHAIRMAN_LABEL, ANSWER_PREFIX]);

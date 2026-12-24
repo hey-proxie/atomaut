@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, describe, test } from "node:test";
 
-import { createFakeProvider } from "../fake-provider.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
 import { READ_METHODS, type Source, assertReadOnlyGh, createGhReader, runWatch } from "../watch.ts";
 import { briefSource } from "../brief-source.test.support.ts";

@@ -1,2 +1,2 @@
 // @ts-check
-export { createFakeProvider as createFakeMessaging } from "../../messaging/fake-provider.ts";
+export { createFakeProvider as createFakeMessaging } from "../../messaging/providers/fake-provider.ts";

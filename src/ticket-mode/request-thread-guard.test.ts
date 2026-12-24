@@ -25,7 +25,7 @@ const EDGE_EXCEPTIONS: Readonly<Record<string, string>> = {
   "src/ticket-mode/request-thread.ts -> src/plugins/reviewing-gate.ts": "the reviewer gate's helpers (`gateHelpers`), handed to a reviewer plugin and called only by a review it runs, which only the board thread's pool starts; the gate's own modules load only when one is asked for",
   "src/plugins/check-child.ts -> src/plugins/reviewing-gate.ts": "the same helpers, handed to the deps of the checks the Plugins read runs in a child process; the gate's own modules load only when a reviewer asks for them, and none does on that thread",
   "src/plugins/cli.ts -> src/plugins/reviewing-gate.ts": "the same helpers, handed to the deps of the `plugin` commands, whose read loads no reviewer; the gate's own modules load only when a reviewer asks for them, and none does on that thread",
-  "src/messaging/plugin.ts -> src/plugins/reviewing-gate.ts": "the same helpers, handed to the deps of a messaging plugin, which reviews nothing; the gate's own modules load only when a reviewer asks for them, and none does on that thread",
+  "src/messaging/providers/plugin.ts -> src/plugins/reviewing-gate.ts": "the same helpers, handed to the deps of a messaging plugin, which reviews nothing; the gate's own modules load only when a reviewer asks for them, and none does on that thread",
 };
 
 /** The page service's synchronous spawns: its file, each call's text, and why it holds no request. */

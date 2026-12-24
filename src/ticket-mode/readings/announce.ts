@@ -15,8 +15,8 @@
 import { homedir } from "node:os";
 import type { MessagingOn } from "../../messaging/config.ts";
 import type { createMessenger } from "../../messaging/core.ts";
-import type { messagingProvider } from "../../messaging/plugin.ts";
-import { AUDIENCE } from "../../messaging/provider-contract.ts";
+import type { messagingProvider } from "../../messaging/providers/plugin.ts";
+import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";
 import type { Reading } from "./reading.ts";
 
 /** The existing kind the announcement rides on: `summary` is the one silent kind, is never reminded and has no hold-down. */
@@ -78,7 +78,7 @@ async function tellAll(readings: readonly Reading[], seams: AnnounceSeams): Prom
 async function loadMessaging() {
   const [config, core, ledger, plugin, secret, state] = await Promise.all([
     import("../../messaging/config.ts"), import("../../messaging/core.ts"), import("../../messaging/ledger/ledger.ts"),
-    import("../../messaging/plugin.ts"), import("../../messaging/secret.ts"), import("../../messaging/ledger/state.ts"),
+    import("../../messaging/providers/plugin.ts"), import("../../messaging/providers/secret.ts"), import("../../messaging/ledger/state.ts"),
   ]);
   return { config, core, ledger, plugin, secret, state };
 }

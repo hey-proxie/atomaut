@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { classifyText, VERDICT } from "./classify.ts";
-import type { InboundEvent } from "./provider-contract.ts";
+import type { InboundEvent } from "./providers/provider-contract.ts";
 
 const BRAND = Symbol("chairman-accepted-update");
 /** What was minted, and for whom. */

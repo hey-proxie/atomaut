@@ -8,9 +8,9 @@ import { join } from "node:path";
 import { runMessagingConformance } from "../../src/plugins/conformance/messaging.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.ts";
-import { messagingHelpers } from "../../src/messaging/plugin-helpers.ts";
+import { messagingHelpers } from "../../src/messaging/providers/plugin-helpers.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
-import { SecretFileRefusal } from "../../src/messaging/secret.ts";
+import { SecretFileRefusal } from "../../src/messaging/providers/secret.ts";
 import { create, doctorChecks, onboardSteps, pair } from "./index.ts";
 
 /**

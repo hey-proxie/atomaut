@@ -1,14 +1,14 @@
 // @ts-check
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { realPluginDeps } from "../plugins/active.ts";
-import { importPlugin } from "../plugins/loader.ts";
-import type { Catalog, CatalogPlugin, PluginDeps, PluginModule, PluginSettings } from "../plugins/manifest.ts";
-import { defaultCatalog, pluginNamed } from "../plugins/registry.ts";
-import { type MessagingOn, knownProviders } from "./config.ts";
+import { realPluginDeps } from "../../plugins/active.ts";
+import { importPlugin } from "../../plugins/loader.ts";
+import type { Catalog, CatalogPlugin, PluginDeps, PluginModule, PluginSettings } from "../../plugins/manifest.ts";
+import { defaultCatalog, pluginNamed } from "../../plugins/registry.ts";
+import { type MessagingOn, knownProviders } from "../config.ts";
 import { messagingHelpers } from "./plugin-helpers.ts";
 import type { MessagingProvider } from "./provider-contract.ts";
-import { gateHelpers } from "../plugins/reviewing-gate.ts";
+import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 
 /**
  * What a caller may inject: its `fetch`, its clock and where its lines go (the real ones when absent), and a test's own catalog and importer.

@@ -18,8 +18,8 @@ import { acquireLock, ListenerLockHeld, main, processStart, EXIT } from "../../s
 import { createInbound } from "../../src/messaging/inbound.ts";
 import { createLedger, readLedgerLines } from "../../src/messaging/ledger/ledger.ts";
 import { createOffsetStore } from "../../src/messaging/offsets.ts";
-import { runProviderConformance } from "../../src/messaging/provider-contract.ts";
-import { createSecret, redactingFetch } from "../../src/messaging/secret.ts";
+import { runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
+import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
 import {
   ALLOWED_UPDATES, BACKOFF_CEILING_MS, BACKOFF_INITIAL_MS, createTelegramPollingProvider as create, LONG_POLL_SECONDS, nextBackoff,
   nextCursor, PollConflictError, runListener,

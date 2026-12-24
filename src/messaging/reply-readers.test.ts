@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { afterEach, describe, test } from "node:test";
 
-import { createFakeProvider } from "./fake-provider.ts";
+import { createFakeProvider } from "./providers/fake-provider.ts";
 import { createLedger } from "./ledger/ledger.ts";
 import { createGhReaders } from "./placeholders.ts";
 import { createReply } from "./reply.ts";

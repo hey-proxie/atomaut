@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { isLeadSeat, sessionsFile } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { isPersistentRole } from "../ticket-mode/seat-prompt/context-window.ts";
 import { hostMessagingConfig, messagingRootOf, readMessagingConfig, TICKET_ONLY_CHECKOUT } from "./config.ts";
-import { createFakeProvider } from "./fake-provider.ts";
+import { createFakeProvider } from "./providers/fake-provider.ts";
 import { readLedgerLines } from "./ledger/ledger.ts";
 import { main as reply } from "./reply-cli.ts";
 import { SPOKEN_PERSONA } from "./answers/spoken.ts";

@@ -36,7 +36,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createMessenger } from "./messaging/core.ts";
 import { createLedger } from "./messaging/ledger/ledger.ts";
-import { AUDIENCE } from "./messaging/provider-contract.ts";
+import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
 import { CONFIDENCE_CONFIG, POST_KIND, TRACKER_EPIC, type Delivery, type PostResult } from "./decision-confidence-post.ts";
 import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent, type RecordResult } from "./failure-ledger.ts";
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
@@ -224,8 +224,8 @@ async function readConfigOrCannot(checkout: string) {
 }
 
 async function messengerDelivery({ config, now, defaultLedgerPath }: { config: MessagingOn; now: number; defaultLedgerPath: (home: string) => string }): Promise<Delivery> {
-  const { SecretFileRefusal } = await import("./messaging/secret.ts");
-  const { messagingProvider } = await import("./messaging/plugin.ts");
+  const { SecretFileRefusal } = await import("./messaging/providers/secret.ts");
+  const { messagingProvider } = await import("./messaging/providers/plugin.ts");
   try {
     const provider = await messagingProvider(config, { log: (line: string) => process.stderr.write(`${line}\n`) });
     return { via: "messenger", provider, ledger: createLedger({ path: defaultLedgerPath(homedir()), now: () => now }) };

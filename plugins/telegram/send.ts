@@ -1,11 +1,11 @@
 /**
  * The token is in the URL (`/bot<token>/`), so every `fetch` goes through `redactingFetch`, and every line this module logs or throws is scrubbed again by the secret's own value.
  */
-import type { Secret } from "../../src/messaging/secret.ts";
+import type { Secret } from "../../src/messaging/providers/secret.ts";
 import type { RedactingFetch } from "../../src/plugins/manifest.ts";
 
 /**
- * The two destinations of a message, as the messaging contract names them (`AUDIENCE` in `src/messaging/provider-contract.ts`). They are written out here because
+ * The two destinations of a message, as the messaging contract names them (`AUDIENCE` in `src/messaging/providers/provider-contract.ts`). They are written out here because
  * a plugin imports core's types only, and the contract suite sends to each audience and fails a provider that does not honour it, so the two cannot drift unseen.
  */
 const AUDIENCE = Object.freeze({ ask: "ask", announcement: "announcement" });

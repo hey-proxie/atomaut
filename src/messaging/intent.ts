@@ -1,7 +1,7 @@
 import { withinTime } from "../install/time-limit.ts";
 import { attempt, attemptAsync } from "../lib/attempt.ts";
 import { describeError } from "./ledger/ledger.ts";
-import { INTENT_KINDS, INTERRUPT_DEADLINE_MS, type Intent, type MessagingProvider } from "./provider-contract.ts";
+import { INTENT_KINDS, INTERRUPT_DEADLINE_MS, type Intent, type MessagingProvider } from "./providers/provider-contract.ts";
 
 type IntentPorts = {
   provider: Pick<MessagingProvider, "interrupt">;

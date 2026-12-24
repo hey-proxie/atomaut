@@ -9,7 +9,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { buttonOrderText, converseFor, createConverse, provenanceText, spokenProvenanceText } from "../converse.ts";
-import { createFakeProvider } from "../fake-provider.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { listenerDeps, wireListener } from "../listen.ts";

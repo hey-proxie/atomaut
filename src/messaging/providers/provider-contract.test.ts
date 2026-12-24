@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { ConformanceError, runProviderConformance } from "./provider-contract.ts";
 import { FULL_CAPABILITIES, createFakeProvider } from "./fake-provider.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
 
 /**
  * The checks of messaging contract 1.2 (HEY-68), sorted.

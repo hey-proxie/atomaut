@@ -3,7 +3,7 @@
  */
 import { join } from "node:path";
 
-import { createFakeProvider } from "./fake-provider.ts";
+import { createFakeProvider } from "./providers/fake-provider.ts";
 import { createLedger } from "./ledger/ledger.ts";
 import { createReply } from "./reply.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";

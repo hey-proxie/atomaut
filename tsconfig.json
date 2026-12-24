@@ -60,7 +60,7 @@
     "src/messaging/ledger/record.test.ts",
     "src/messaging/reply-cli.test.ts",
     "src/messaging/reply.test.ts",
-    "src/messaging/secret.test.ts",
+    "src/messaging/providers/secret.test.ts",
     "src/messaging/selftest.test.ts",
     "src/messaging/session-queue.test.ts",
     "src/messaging/sources/incidents.test.ts",

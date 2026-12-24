@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { listenUntilReplaced, NOTE_FRESH_MS, RESTART_NOTE_FILE, restartsItself } from "../messaging/release-watch.ts";
-import type { ListenOptions } from "../messaging/provider-contract.ts";
+import type { ListenOptions } from "../messaging/providers/provider-contract.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { pruneVersions } from "./tool-install.ts";
 import { versionsInUse } from "./update.ts";

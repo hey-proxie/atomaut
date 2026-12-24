@@ -10,7 +10,7 @@ import { MESSAGING_AUDIENCE_MISUSE_KIND, parseFailureLedger } from "../../failur
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { EXCERPT_LENGTH, HALF, REQUEST_MARKERS, announcementAsks, asksSomething, auditLines, auditMessaging, misuseOf } from "./audit.ts";
 import { createMessenger } from "../core.ts";
-import { createFakeProvider } from "../fake-provider.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "./ledger.ts";
 
 const START = Date.parse("2026-10-10T09:00:00Z");

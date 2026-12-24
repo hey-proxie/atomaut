@@ -8,7 +8,7 @@ import type { Publisher } from "./contracts/publisher.ts";
 import type { Reviewer } from "./contracts/reviewer.ts";
 import type { TicketSource } from "./contracts/tracker.ts";
 import { type ImportModule, loadDefault, loadEnabled } from "./loader.ts";
-import { messagingHelpers } from "../messaging/plugin-helpers.ts";
+import { messagingHelpers } from "../messaging/providers/plugin-helpers.ts";
 import { publishingHelpers } from "./publishing-helpers.ts";
 import { activatedHost, forgetSlot, lightPluginDeps, PluginActivationRefusal, setActivated, substituteHost, substitutedHost } from "./code-host-slot.ts";
 import type { Catalog, CodeHostPolicy, LoadedPlugin, PluginDeps, ReviewerHelpers } from "./manifest.ts";

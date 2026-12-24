@@ -1,5 +1,5 @@
 import { AUDIENCE, AUDIENCES, type InboundEvent, type Intent, type ListenOptions, type MessagingCapabilities } from "./provider-contract.ts";
-import { writtenFormProblems } from "./answers/spoken.ts";
+import { writtenFormProblems } from "../answers/spoken.ts";
 
 const DEFAULT_MAX_TEXT = 4096;
 

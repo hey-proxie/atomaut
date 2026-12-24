@@ -11,8 +11,8 @@ import { after, describe, test } from "node:test";
 
 import { createMessenger } from "../../src/messaging/core.ts";
 import { createLedger } from "../../src/messaging/ledger/ledger.ts";
-import { AUDIENCE, runProviderConformance } from "../../src/messaging/provider-contract.ts";
-import { createSecret, redactingFetch } from "../../src/messaging/secret.ts";
+import { AUDIENCE, runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
+import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
 import { createTelegramProvider as create } from "./send.ts";
 
 /**

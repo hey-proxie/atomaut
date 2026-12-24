@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { hostFilePath } from "../install/paths.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, type MessagingSite, messagingOffPlace, messagingSiteOf } from "./config.ts";
-import { secretFileProblem } from "./secret.ts";
+import { secretFileProblem } from "./providers/secret.ts";
 import { MilestonesRefusal, readMilestonesFile } from "./sources/milestones.ts";
 
 type Verdict = { exitCode: number; lines: string[] };

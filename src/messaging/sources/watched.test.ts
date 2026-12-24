@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { normalizeEvent } from "../event.ts";
-import { createFakeProvider } from "../fake-provider.ts";
+import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { WATCHED, runWatch } from "../watch.ts";
 import { activeWatches, createWatchList } from "../watch-list.ts";

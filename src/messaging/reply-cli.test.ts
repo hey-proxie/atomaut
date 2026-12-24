@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { completionPath, writeCompletion } from "../lib/tick-completion.ts";
 import { testEach } from "../lib/test-each.ts";
-import { createFakeProvider } from "./fake-provider.ts";
+import { createFakeProvider } from "./providers/fake-provider.ts";
 import { forgetActivation, type FakeRowsWorld } from "../plugins/fakes/messaging-world.test.support.ts";
 import { readLedgerLines } from "./ledger/ledger.ts";
 import { EXIT, assertReadOnlyGh, assertReadOnlySystemctl } from "./reply-cli.ts";
@@ -293,7 +293,7 @@ const SHARED_HELPERS = ["defaultLedgerPath", "accountIsDeclared", "trackerRepo",
 
 describe("done-when 4: the command reaches no provider but the configured one, and no reader but `createGhReaders`", () => {
   const ALLOWED_IMPORTS = new Set(["node:child_process", "node:fs", "node:os", "node:path", "node:url", "node:util", "../install/paths.ts", "../lib/tick-completion.ts", "./config.ts", "./ledger/ledger.ts", "./placeholders.ts",
-    "./plugin.ts", "./reply.ts", "./secret.ts", "./ledger/state.ts", "../plugins/contracts/code-host-rows.ts", "../plugins/contracts/code-host-rows-facts.ts", "../plugins/rows.ts"]);
+    "./providers/plugin.ts", "./reply.ts", "./providers/secret.ts", "./ledger/state.ts", "../plugins/contracts/code-host-rows.ts", "../plugins/contracts/code-host-rows-facts.ts", "../plugins/rows.ts"]);
 
   function scanProblems(source: string): string[] {
     const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]);
@@ -321,7 +321,7 @@ describe("done-when 4: the command reaches no provider but the configured one, a
   test("positive control: a source that breaks each rule is found, by that rule", () => {
     const real = readFileSync(SOURCE, "utf8");
     const mutations: [string, string, RegExp][] = [
-      ["another provider", `import { createFakeProvider } from "./fake-provider.ts";\n${real}`, /imports \.\/fake-provider\.ts/],
+      ["another provider", `import { createFakeProvider } from "./providers/fake-provider.ts";\n${real}`, /imports \.\/providers\/fake-provider\.ts/],
       ["another reader", `import { createGhReader } from "./watch.ts";\n${real}`, /imports \.\/watch\.ts/],
       ["the watcher's reader", real.replace("createGhReaders({ gh,", "createGhReader({ gh,"), /does not build its readers with createGhReaders/],
       ["a local copy of a shared helper", `${real}\nfunction trackerRepo(root) { return root; }\n`, /defines trackerRepo itself/],

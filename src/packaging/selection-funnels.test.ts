@@ -45,7 +45,7 @@ const CONTROL_EDGES = [["src/worktree-removal-log.ts", "src/ticket-mode/reviewer
   ["src/ticket-mode/declared-remains.ts", "src/ticket-mode/outcome.ts"], ["src/ticket-mode/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"],
   ["src/commands.ts", "src/command-program.ts"], ["src/plugins/contracts/versions.ts", "src/plugins/built-in.ts"], ["src/plugins/fakes/tracker-writing.ts", "src/plugins/built-in.ts"],
   ["src/plugins/fakes/tracker-writing.ts", "src/plugins/fakes/tracker.ts"], ["src/worktree-owner-file.ts", "src/worktree-removal-log.ts"], ["src/worktree-owner-file.ts", "src/worktree-owner.ts"],
-  ["src/messaging/plugin-helpers.ts", "src/plugins/active.ts"], ["src/plugins/publishing-helpers.ts", "src/plugins/active.ts"]] as const;
+  ["src/messaging/providers/plugin-helpers.ts", "src/plugins/active.ts"], ["src/plugins/publishing-helpers.ts", "src/plugins/active.ts"]] as const;
 
 type Forward = ReadonlyMap<string, string[]>;
 

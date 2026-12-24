@@ -1,5 +1,5 @@
 // @ts-check
-import { ConformanceError } from "../../messaging/provider-contract.ts";
+import { ConformanceError } from "../../messaging/providers/provider-contract.ts";
 import type { Concern } from "../concerns.ts";
 
 export type Skipped = Readonly<{ check: string; reason: string }>;

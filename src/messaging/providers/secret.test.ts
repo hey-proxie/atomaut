@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { inspect } from "node:util";
 import { after, describe, test } from "node:test";
 
-import { attempt, attemptAsync } from "../lib/attempt.ts";
+import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { SecretFileRefusal, createSecret, readSecretFile, redactingFetch, secretFileProblem } from "./secret.ts";
 
 /** The scratch directory's random name may hold digits or letters of the token, so a test takes the path out before it looks for leaks. */

@@ -11,9 +11,9 @@ import { createLedger, describeError, readLedgerLines } from "./ledger/ledger.ts
 import { createGhReaders } from "./placeholders.ts";
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
 import { rows } from "../plugins/rows.ts";
-import { isSpokenProvider, pluginProviders } from "./plugin.ts";
+import { isSpokenProvider, pluginProviders } from "./providers/plugin.ts";
 import { createReply, prepareReply } from "./reply.ts";
-import { SecretFileRefusal } from "./secret.ts";
+import { SecretFileRefusal } from "./providers/secret.ts";
 import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./ledger/state.ts";
 
 /**

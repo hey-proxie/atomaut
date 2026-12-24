@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach } from "node:test";
-import { createFakeProvider } from "../../fake-provider.ts";
+import { createFakeProvider } from "../../providers/fake-provider.ts";
 import { createLedger } from "../../ledger/ledger.ts";
 import { HOST_SOURCES, runWatch } from "../../watch.ts";
 import { COMPLETION_FILE, writeCompletion } from "../../../lib/tick-completion.ts";
