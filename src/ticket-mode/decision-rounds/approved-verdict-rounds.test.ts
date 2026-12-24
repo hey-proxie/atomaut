@@ -74,9 +74,9 @@ test("HEY-363: a round that also answers a red check is not marked", async () =>
   Object.assign(run.pull, { feedback: redGate(Date.now() + 60_000) });
   holdSlots(run);
   await watch(run);
-  const round = logOf(run.fixture.store.get(), KEY).find((event) => event.kind === "round");
-  assert.match(round?.kind === "round" ? String(run.fixture.store.get().entries[0]?.feedback) : "", /gate/);
-  assert.equal(round !== undefined && "blocks" in round, false);
+  const rounds = logOf(run.fixture.store.get(), KEY).filter((event) => event.kind === "round");
+  assert.match(String(run.fixture.store.get().entries[0]?.feedback), /gate/);
+  assert.deepEqual(rounds.map((round) => "blocks" in round), [false]);
 });
 
 const redGate = (failedAt: number) => ({ failing: ["gate"], failures: [{ name: "gate", detailsUrl: "https://github.com/a11ign/nbl-ui-netbox/actions/runs/1/job/2" }], failedAt });
