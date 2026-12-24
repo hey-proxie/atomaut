@@ -81,6 +81,12 @@ export const PROJECT_NOTE = "project.json is part of the project's checkout: thi
 
 type Editable = SchemaEntry & Readonly<{ edit: Extract<SchemaEntry["edit"], { editable: true }> }>;
 
+type Located = Readonly<{ path: string; text: string }>;
+
+type PlanRequest = Readonly<{ options: EditOptions; file: EditFile; changes: readonly Change[]; fs: FileSystem }>;
+
+type VerdictRequest = Readonly<{ file: EditFile; text: string; path: string; hostPath: string; judge?: ((text: string, path: string) => Promise<string | null>) | undefined }>;
+
 const PLACEHOLDER = /^<[a-z]+>$/;
 
 /** A plugin's block, or one of its top-level keys: `provider`, `enabled` or a setting. The only keys `atomaut plugin` may write that the page may not. */
@@ -132,7 +138,7 @@ export async function baseOf(options: EditOptions, file: EditFile): Promise<stri
  * @param file the file to locate
  * @param fs the file operations to read with
  */
-async function locate(options: EditOptions, file: EditFile, fs: FileSystem): Promise<Readonly<{ path: string; text: string }>> {
+async function locate(options: EditOptions, file: EditFile, fs: FileSystem): Promise<Located> {
   const hostPath = fs.realpath(options.hostPath);
   const hostText = fs.readFile(hostPath);
   if (file === "host.json") return { path: hostPath, text: hostText };
@@ -148,14 +154,17 @@ async function locate(options: EditOptions, file: EditFile, fs: FileSystem): Pro
  * @param what the file's name, for the refusal
  */
 function objectOfText(text: string, what: string): Json {
-  let parsed: unknown;
+  const parsed = parsedText(text, what);
+  if (!isObject(parsed)) throw new SettingsEditRefusal(`${what} is not a JSON object`);
+  return parsed;
+}
+
+function parsedText(text: string, what: string): unknown {
   try {
-    parsed = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
     throw new SettingsEditRefusal(`${what} is not valid JSON`);
   }
-  if (!isObject(parsed)) throw new SettingsEditRefusal(`${what} is not a JSON object`);
-  return parsed;
 }
 
 /**
@@ -166,7 +175,7 @@ function objectOfText(text: string, what: string): Json {
  */
 export async function previewEdit(options: EditOptions, file: EditFile, changes: readonly Change[]): Promise<Preview> {
   const fs = options.fs ?? NODE_FS;
-  const plan = await planned(options, file, changes, fs);
+  const plan = await planned({ options, file, changes, fs });
   return { file, base: plan.base, changes: plan.changes, note: file === "project.json" ? PROJECT_NOTE : null };
 }
 
@@ -174,30 +183,30 @@ export async function previewEdit(options: EditOptions, file: EditFile, changes:
  * The new text with the changes made, checked by the readers, with what each change shows. Throws the refusal the page shows.
  * The readers decide on the text that would be written: the whole new text must pass, not only the changed key, since a file already refused on another field must not become one the board cannot load.
  * A dangerous key asks for its confirmation only when its value changes, since a save that leaves it as it is changes nothing it could break.
- * @param options the file locations and the file operations
- * @param file the file to change
- * @param changes the changes to make
- * @param fs the file operations a save makes
+ * @param request the file locations, the file to change, the changes to make and the file operations a save makes
  */
-async function planned(options: EditOptions, file: EditFile, changes: readonly Change[], fs: FileSystem) {
+async function planned(request: PlanRequest) {
+  const { options, file, changes, fs } = request;
   if (changes.length === 0) throw new SettingsEditRefusal("name a change to save");
   const located = await locate(options, file, fs);
-  const base = createHash("sha256").update(located.text).digest("hex");
   const current = objectOfText(located.text, located.path);
-  const resolved = changes.map((change) => {
-    const { entry, path } = resolve(options, file, change.key);
-    const applies: Applies = entry.key === "tickets.max" && queueOwnsMax(options, fs) ? "none" : entry.edit.applies;
-    const edit: JsonEdit = "remove" in change ? { path, remove: true } : { path, value: change.value };
-    const was = valueAt(current, path);
-    const changed = "remove" in change ? was !== undefined : !isDeepStrictEqual(was, change.value);
-    const shown: ChangeShown = { key: change.key, old: wordsOf(entry, was, fs), new: "remove" in change ? removedWords(entry) : wordsOf(entry, change.value, fs),
-      changed, applies, inForce: options.plugins === true && EXPOSURE_KEY.test(change.key) ? EXPOSURE_IN_FORCE : inForceOf(entry.edit, applies), dangerous: entry.edit.dangerous ?? null };
-    return { change, edit, shown };
-  });
+  const resolved = changes.map((change) => resolvedChange(request, current, change));
   const next = spliceJson(located.text, resolved.map((r) => r.edit));
-  const refusal = await verdictOf(file, next, located.path, options.hostPath, options.plugins === true ? (file === "project.json" ? messagingRefusal : ticketHostMessagingRefusal) : undefined);
+  const refusal = await verdictOf({ file, text: next, path: located.path, hostPath: options.hostPath, judge: options.plugins === true ? (file === "project.json" ? messagingRefusal : ticketHostMessagingRefusal) : undefined });
   if (refusal !== null) throw new SettingsEditRefusal(refusal);
-  return { ...located, base, next, changes: resolved.map((r) => r.shown), dangerous: resolved.filter((r) => r.shown.dangerous !== null && r.shown.changed) };
+  return { ...located, base: createHash("sha256").update(located.text).digest("hex"), next, changes: resolved.map((r) => r.shown), dangerous: resolved.filter((r) => r.shown.dangerous !== null && r.shown.changed) };
+}
+
+function resolvedChange(request: PlanRequest, current: Json, change: Change) {
+  const { options, file, fs } = request;
+  const { entry, path } = resolve(options, file, change.key);
+  const applies: Applies = entry.key === "tickets.max" && queueOwnsMax(options, fs) ? "none" : entry.edit.applies;
+  const edit: JsonEdit = "remove" in change ? { path, remove: true } : { path, value: change.value };
+  const was = valueAt(current, path);
+  const changed = "remove" in change ? was !== undefined : !isDeepStrictEqual(was, change.value);
+  const shown: ChangeShown = { key: change.key, old: wordsOf(entry, was, fs), new: "remove" in change ? removedWords(entry) : wordsOf(entry, change.value, fs),
+    changed, applies, inForce: options.plugins === true && EXPOSURE_KEY.test(change.key) ? EXPOSURE_IN_FORCE : inForceOf(entry.edit, applies), dangerous: entry.edit.dangerous ?? null };
+  return { change, edit, shown };
 }
 
 /**
@@ -209,11 +218,7 @@ async function planned(options: EditOptions, file: EditFile, changes: readonly C
  * @param key the dotted key a change names
  */
 function resolve(options: EditOptions, file: EditFile, key: string): Readonly<{ entry: Editable; path: readonly string[] }> {
-  const matched = defaultSchema().filter((entry) => entry.file === file).flatMap((entry) => {
-    const { pattern, literal } = patternOf(entry.key);
-    const match = pattern.exec(key);
-    return match === null ? [] : [{ entry, literal, name: match[1] }];
-  }).sort((a, b) => b.literal - a.literal);
+  const matched = matchingEntries(file, key);
   const forPlugin = options.plugins === true && ((file === "host.json" && (PLUGIN_KEY.test(key) || HOST_MESSAGING_KEY.test(key))) || (file === "project.json" && MESSAGING_KEY.test(key)));
   const best = matched[0] ?? (forPlugin ? { entry: pluginEntry(key, file), literal: 0, name: "" } : undefined);
   if (best === undefined) throw new SettingsEditRefusal(`${key} is not a key this page describes in ${file}`);
@@ -221,10 +226,21 @@ function resolve(options: EditOptions, file: EditFile, key: string): Readonly<{ 
     if (!forPlugin) throw new SettingsEditRefusal(`${key} cannot be changed from this page: ${best.entry.edit.why}`);
     return { entry: { ...best.entry, edit: editOfPluginKey(key) } as Editable, path: key.split(".") };
   }
-  const segments = best.entry.key.split(".");
+  return { entry: best.entry as Editable, path: pathOf(best.entry.key, best.name, key) };
+}
+
+function matchingEntries(file: EditFile, key: string) {
+  return defaultSchema().filter((entry) => entry.file === file).flatMap((entry) => {
+    const { pattern, literal } = patternOf(entry.key);
+    const match = pattern.exec(key);
+    return match === null ? [] : [{ entry, literal, name: match[1] }];
+  }).sort((a, b) => b.literal - a.literal);
+}
+
+function pathOf(schemaKey: string, name: string, key: string): string[] {
+  const segments = schemaKey.split(".");
   const at = segments.findIndex((segment) => PLACEHOLDER.test(segment));
-  const path = at === -1 ? key.split(".") : [...segments.slice(0, at), best.name, ...segments.slice(at + 1)];
-  return { entry: best.entry as Editable, path };
+  return at === -1 ? key.split(".") : [...segments.slice(0, at), name, ...segments.slice(at + 1)];
 }
 
 /**
@@ -266,8 +282,12 @@ function removedWords(entry: SchemaEntry): string {
  */
 function queueOwnsMax(options: EditOptions, fs: FileSystem): boolean {
   if (options.queuePath === undefined || !fs.exists(options.queuePath)) return false;
+  return queueFileSetsMax(fs, options.queuePath);
+}
+
+function queueFileSetsMax(fs: FileSystem, queuePath: string): boolean {
   try {
-    return typeof objectOfText(fs.readFile(options.queuePath), "the queue").max === "number";
+    return typeof objectOfText(fs.readFile(queuePath), "the queue").max === "number";
   } catch {
     return false;
   }
@@ -276,13 +296,10 @@ function queueOwnsMax(options: EditOptions, fs: FileSystem): boolean {
 /**
  * The readers' verdict on a file's text, as the page shows it: null when they accept it. The messaging key (the project's `messaging`, or a ticket-only host's `tickets.messaging`, HEY-102) is judged only for `atomaut plugin`,
  * which writes it: the page never touched it, and a key it left alone does not refuse its other saves.
- * @param file the file the text is for
- * @param text the file's text as it would be written
- * @param path the file's path
- * @param hostPath the host file's path
- * @param judge the check for the messaging key, which returns the refusal or null when it accepts the text
+ * @param request the file the text is for, the text as it would be written, the file's path, the host file's path, and the check for the messaging key, which returns the refusal or null when it accepts the text
  */
-async function verdictOf(file: EditFile, text: string, path: string, hostPath: string, judge: (text: string, path: string) => Promise<string | null> = async () => null): Promise<string | null> {
+async function verdictOf(request: VerdictRequest): Promise<string | null> {
+  const { file, text, path, hostPath, judge = async () => null } = request;
   if (file === "project.json") return (await projectRefusal(text, path)) ?? judge(text, path);
   const host = objectOfText(text, hostPath);
   return (await hostLevelRefusal(text, hostPath, host)) ?? ticketsRefusal(host) ?? judge(text, path);
@@ -297,7 +314,7 @@ async function verdictOf(file: EditFile, text: string, path: string, hostPath: s
  */
 export async function saveEdit(options: EditOptions, file: EditFile, changes: readonly Change[], answer: Readonly<{ base: string; confirmed?: readonly string[] }>): Promise<Readonly<{ file: EditFile; changes: readonly ChangeShown[]; backup: string; note: string | null }>> {
   const fs = options.fs ?? NODE_FS;
-  const plan = await planned(options, file, changes, fs);
+  const plan = await planned({ options, file, changes, fs });
   if (answer.base !== plan.base) throw new SettingsEditRefusal("the file changed since you looked: read it again");
   const confirmed = answer.confirmed ?? [];
   for (const { shown } of plan.dangerous) {
@@ -317,7 +334,7 @@ export async function editProjectDeclaration(options: EditOptions, edits: (proje
   const wanted = edits(objectOfText(located.text, located.path));
   if (wanted.length === 0) return null;
   const next = spliceJson(located.text, wanted);
-  const refusal = await verdictOf("project.json", next, located.path, options.hostPath);
+  const refusal = await verdictOf({ file: "project.json", text: next, path: located.path, hostPath: options.hostPath });
   if (refusal !== null) throw new SettingsEditRefusal(refusal);
   return replaceWhole(fs, located.path, next);
 }
@@ -331,24 +348,44 @@ export async function editProjectDeclaration(options: EditOptions, edits: (proje
 function replaceWhole(fs: FileSystem, path: string, text: string): string {
   const mode = fs.mode(path);
   const backup = `${path}.bak`;
+  backUp(fs, path, mode);
+  writeReplacement({ fs, path, text, mode });
+  return backup;
+}
+
+type Replacement = Readonly<{ fs: FileSystem; path: string; text: string; mode: number }>;
+
+function backUp(fs: FileSystem, path: string, mode: number): void {
   try {
-    fs.copyFile(path, `${backup}.next`);
-    fs.chmod(`${backup}.next`, mode);
-    fs.rename(`${backup}.next`, backup);
+    stageBackup(fs, path, mode);
   } catch (error) {
-    fs.remove(`${backup}.next`);
+    fs.remove(`${path}.bak.next`);
     throw error;
   }
+}
+
+function stageBackup(fs: FileSystem, path: string, mode: number): void {
+  fs.copyFile(path, `${path}.bak.next`);
+  fs.chmod(`${path}.bak.next`, mode);
+  fs.rename(`${path}.bak.next`, `${path}.bak`);
+}
+
+function writeReplacement(replacement: Replacement): void {
+  const { fs, path, text, mode } = replacement;
   const temporary = `${path}.next`;
   try {
-    fs.writeFile(temporary, text, mode);
-    fs.fsync(temporary);
+    writeFlushed({ fs, path: temporary, text, mode });
     fs.rename(temporary, path);
   } catch (error) {
     fs.remove(temporary);
     throw error;
   }
-  return backup;
+}
+
+function writeFlushed(replacement: Replacement): void {
+  const { fs, path, text, mode } = replacement;
+  fs.writeFile(path, text, mode);
+  fs.fsync(path);
 }
 
 /**
@@ -359,27 +396,41 @@ function replaceWhole(fs: FileSystem, path: string, text: string): string {
 export async function restoreBackup(options: EditOptions, file: EditFile): Promise<Readonly<{ file: EditFile; changes: readonly ChangeShown[] }>> {
   const fs = options.fs ?? NODE_FS;
   const current = await locate(options, file, fs);
+  const text = await checkedBackup({ options, file, fs, current });
+  const before = objectOfText(current.text, current.path);
+  const after = objectOfText(text, `${current.path}.bak`);
+  const changes = restoredChanges({ file, before, after, fs });
+  replaceWhole(fs, current.path, text);
+  return { file, changes };
+}
+
+async function checkedBackup(request: Readonly<{ options: EditOptions; file: EditFile; fs: FileSystem; current: Located }>): Promise<string> {
+  const { options, file, fs, current } = request;
   const backup = `${current.path}.bak`;
   if (!fs.exists(backup)) throw new SettingsEditRefusal(`there is no backup of ${file} to restore`);
   const text = fs.readFile(backup);
-  const refusal = await verdictOf(file, text, current.path, options.hostPath);
+  const refusal = await verdictOf({ file, text, path: current.path, hostPath: options.hostPath });
   if (refusal !== null) throw new SettingsEditRefusal(`the backup is refused by the readers, so it is not restored: ${refusal}`);
-  const before = objectOfText(current.text, current.path);
-  const after = objectOfText(text, backup);
-  const changes = changedPaths(before, after).map((path): ChangeShown => {
-    const key = path.join(".");
-    const described = describedEntry(file, key);
-    const editable = described?.edit.editable === true ? described.edit : undefined;
-    const applies: Applies = editable?.applies ?? "board";
-    const was = valueAt(before, path);
-    const value = valueAt(after, path);
-    return { key, old: described === undefined ? (JSON.stringify(was) ?? "not set") : wordsOf(described, was, fs),
-      new: described === undefined ? (JSON.stringify(value) ?? "not set") : wordsOf(described, value, fs), applies,
-      inForce: editable === undefined ? "in force after the board restarts: ticket:serve and ticket:ui, since this page does not change the key." : inForceOf(editable, applies),
-      changed: true, dangerous: null };
-  });
-  replaceWhole(fs, current.path, text);
-  return { file, changes };
+  return text;
+}
+
+type RestoreDiff = Readonly<{ file: EditFile; before: Json; after: Json; fs: FileSystem }>;
+
+function restoredChanges(diff: RestoreDiff): ChangeShown[] {
+  return changedPaths(diff.before, diff.after).map((path) => changeOfRestore(diff, path));
+}
+
+function changeOfRestore({ file, before, after, fs }: RestoreDiff, path: string[]): ChangeShown {
+  const key = path.join(".");
+  const described = describedEntry(file, key);
+  const editable = described?.edit.editable === true ? described.edit : undefined;
+  const applies: Applies = editable?.applies ?? "board";
+  const was = valueAt(before, path);
+  const value = valueAt(after, path);
+  return { key, old: described === undefined ? (JSON.stringify(was) ?? "not set") : wordsOf(described, was, fs),
+    new: described === undefined ? (JSON.stringify(value) ?? "not set") : wordsOf(described, value, fs), applies,
+    inForce: editable === undefined ? "in force after the board restarts: ticket:serve and ticket:ui, since this page does not change the key." : inForceOf(editable, applies),
+    changed: true, dangerous: null };
 }
 
 /**

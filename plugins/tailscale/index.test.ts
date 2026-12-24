@@ -41,7 +41,7 @@ test("the plugin has no dependencies and its entry exports what the loader needs
 
 test("the loader builds the plugin's exposure for a host that names it, with the block's own ports", async () => {
   const providers = resolveProviders({ tickets: { providers: { exposure: { provider: "tailscale", tailnetPorts: { ui: 9500, terminal: 9501 } } } } });
-  const active = await loadActive(providers, defaultCatalog(), fakePluginDeps({ exec: createTailscale(freshState()), env: { USER: "agent" } }), undefined, ["exposure"]);
+  const active = await loadActive(providers, defaultCatalog(), { deps: fakePluginDeps({ exec: createTailscale(freshState()), env: { USER: "agent" } }), blocks: ["exposure"] });
   const exposure = active.exposure();
   assert.deepEqual(exposure.ports(), { ui: 9500, terminal: 9501 });
   assert.equal(await exposure.machineName(), "agents.tail1234.ts.net");

@@ -72,7 +72,7 @@ test("causeKey is byte for byte what it was: a live owner's key, and a red AND c
 const delivered = (order: Order, agents: Agent[]) => {
   const prompts: { label: string, text: string }[] = [];
   const run = (args: string[]) => { if (args.includes("prompt") && args.at(-1) !== "/clear") prompts.push({ label: args[args.indexOf("prompt") + 1], text: args.at(-1) as string }); return ""; };
-  const result = deliver([order], agents, [], { run, sleep: () => {} });
+  const result = deliver([order], { agents, roster: [] }, { run, sleep: () => {} });
   return { prompts, result };
 };
 

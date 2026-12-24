@@ -272,7 +272,7 @@ test("(6) through the gate's `orgHealthNow`: a reader that finds unset flags yie
 
 test("(6) WIRING: the gate's call site hands `orgHealthNow` the real reader, so the signal is not dead for want of a fact (#2980's lesson)", () => {
   const gate = workGateSource();
-  assert.match(gate, /readFlagSwitches: readFlagSwitchesFor\(openRowsRead\),/, "agent-org#1324: the gate hands the open rows it read to the canary half, through the helper the next test runs");
+  assert.match(gate, /readFlagSwitches: readFlagSwitchesFor\(tick\.openRowsRead\),/, "agent-org#1324: the gate hands the open rows it read to the canary half, through the helper the next test runs");
   assert.match(gate, /import \{ readFlagSwitchesFor \} from "\.\/flag-switch-ledger\.ts"/);
 });
 

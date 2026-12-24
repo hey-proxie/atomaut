@@ -199,7 +199,7 @@ test("the board serves the route under its queue actions, with no run of the tic
     refreshTracker: async () => {}, watchFeedback: noop, releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, respond: async () => {} };
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { port: 4747 } });
   const board = createBoard({ settings, source: tracker, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool, now: () => NOW, version: "v0.1.0", next: () => null });
-  assert.deepEqual(await board.api("POST", "/api/queue/A11-1/decision", { text: "Ship it behind a flag.", who: "the chairman" }), [200, { key: "A11-1", added: true, heading: "## Decisions (the chairman, 2026-12-04)" }]);
+  assert.deepEqual(await board.api("POST", "/api/queue/A11-1/decision", { body: { text: "Ship it behind a flag.", who: "the chairman" } }), [200, { key: "A11-1", added: true, heading: "## Decisions (the chairman, 2026-12-04)" }]);
   assert.equal((await tracker.read("A11-1"))?.description, `Intro.\n\n${ENTRY}`);
   assert.deepEqual(board.store.get().entries, [], "the queue is not touched");
 });

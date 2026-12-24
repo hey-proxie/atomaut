@@ -80,7 +80,7 @@ async function runWithPrimaryHost(prefix: string, code: string): Promise<{ outco
   const root = tmpDir(prefix);
   const host = await hostFile(root, primaryHost(root));
   const recorder = loadRecorder(root);
-  const outcome = await runModule(code, root, host, recorder.preload);
+  const outcome = await runModule({ code, root, host, preload: recorder.preload });
   return { outcome, recorder };
 }
 
@@ -242,12 +242,14 @@ test("ticket:serve with tickets.reviewer set on a host file with only clones and
 
 /**
  * Runs `code` as an ES module in a child with `ATOMAUT_HOST` set to `host`, after `preload` if given.
- * @param code the module's source
- * @param root the folder the child runs in
- * @param host the host file's path
- * @param preload a module loaded before the code, if any
+ * @param options what to run and where
+ * @param options.code the module's source
+ * @param options.root the folder the child runs in
+ * @param options.host the host file's path
+ * @param options.preload a module loaded before the code, if any
  */
-function runModule(code: string, root: string, host: string, preload?: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
+function runModule(options: { code: string; root: string; host: string; preload?: string; }): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  const { code, root, host, preload } = options;
   const args = [...(preload === undefined ? [] : ["--import", pathToFileURL(preload).href]), "--input-type=module", "-e", code];
   return new Promise((done) => {
     const child = spawn(process.execPath, args, { env: { ...outsideATicketRun(), ATOMAUT_HOST: host }, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
@@ -284,7 +286,7 @@ function restoreTicketKey(before: string | undefined): void {
 test("loading the gate on a ticket-only host keeps its refusal: reviewerRefusal names the project declaration it cannot read, and nothing throws", async () => {
   const root = tmpDir("serve-import-no-primary-");
   const host = await hostFile(root, {}, { reviewer: "atomic", drafts: false });
-  const outcome = await inATicketRunsShell(() => runModule(`const port = await import(${PORT_URL}); await port.loadReviewerGate(); process.stdout.write("refusal: " + port.reviewerRefusal() + "\\n");`, root, host));
+  const outcome = await inATicketRunsShell(() => runModule({ code: `const port = await import(${PORT_URL}); await port.loadReviewerGate(); process.stdout.write("refusal: " + port.reviewerRefusal() + "\\n");`, root, host }));
   assert.equal(outcome.code, 0, outcome.stderr);
   assert.match(outcome.stdout, /^refusal: .*project\.json/m);
   assert.doesNotMatch(outcome.stderr, /ProjectDeclarationRefusal/);
@@ -339,8 +341,7 @@ test("A11-282: stopping the instance stops the plugin checks it started, and the
   const pid = Number(readFileSync(pidFile, "utf8"));
   try {
     assert.equal(outcome.code, 143, outcome.stderr);
-    const alive = await awaitEnded(pid);
-    assert.equal(alive, false, "the gh a check started ended with the instance");
+    await assertCheckEnded(pid);
   } finally {
     try { process.kill(pid, "SIGKILL"); } catch {
       // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
@@ -348,6 +349,11 @@ test("A11-282: stopping the instance stops the plugin checks it started, and the
     }
   }
 });
+
+async function assertCheckEnded(pid: number): Promise<void> {
+  const alive = await awaitEnded(pid);
+  assert.equal(alive, false, "the gh a check started ended with the instance");
+}
 
 /**
  * Waits for `pid` to end, after at most 100 polls of 30ms.
@@ -414,7 +420,7 @@ test("on a ticket-only host, a new-ticket request runs the writer, which files i
   const board = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: "k".repeat(48), queuePath: join(root, "state", "tickets", "queue.json"), choicePath: join(root, "state", "tickets", "choice.json"),
     poolDeps: { herdr: herdrWith(status), wait: async () => {}, now: () => 100, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"),
       pluginRecord: join(root, "no-plugin-record.json"), hostFile: hostPath } });
-  const [, asked] = await board.api("POST", "/api/writer", { request: "Show the requests a person made" }) as [number, any];
+  const [, asked] = await board.api("POST", "/api/writer", { body: { request: "Show the requests a person made" } }) as [number, any];
   const id = asked.runs[0].id as string;
   assert.equal(asked.runs[0].status, "queued");
   await waitFor(() => board.store.get().writers?.[0].phase === "running");
@@ -428,7 +434,7 @@ test("on a ticket-only host, a new-ticket request runs the writer, which files i
   await board.pool.tick();
   await waitFor(() => board.store.get().writers?.[0].phase === "finished");
   assert.equal(board.store.get().entries.length, 0, "and queued nothing: the person queues it from Pick, if they want it queued");
-  const [, ready] = await board.api("GET", "/api/writer", {}) as [number, any];
+  const [, ready] = await board.api("GET", "/api/writer", { body: {} }) as [number, any];
   assert.deepEqual([ready.runs[0].status, ready.runs[0].tickets.map(({ key }: { key: string }) => key)], ["done", ["NBF-101"]]);
 });
 

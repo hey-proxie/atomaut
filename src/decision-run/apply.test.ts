@@ -111,19 +111,19 @@ test("empty actions post the decision and do not call changeState", () => {
 test("NEGATIVE CONTROL: a live lease for another run is held and names the holder; the lease file is the holder's", () => {
   const dir = leaseDir();
   const now = Date.parse(SINCE);
-  assert.deepEqual(leaseItem(dir, REF, "run-1", now), { held: false, leaseId: "run-1" });
-  assert.deepEqual(leaseItem(dir, REF, "run-2", now + LEASE_MS - 1), { held: true, by: "run-1" });
+  assert.deepEqual(leaseItem(dir, REF, { runId: "run-1", nowMs: now }), { held: false, leaseId: "run-1" });
+  assert.deepEqual(leaseItem(dir, REF, { runId: "run-2", nowMs: now + LEASE_MS - 1 }), { held: true, by: "run-1" });
   assert.equal(JSON.parse(readFileSync(leasePath(dir, REF), "utf8")).runId, "run-1");
 });
 
 test("a lease older than LEASE_MS is stale and is taken; an unreadable lease file is taken too", () => {
   const dir = leaseDir();
   const now = Date.parse(SINCE);
-  leaseItem(dir, REF, "run-1", now);
-  assert.deepEqual(leaseItem(dir, REF, "run-2", now + LEASE_MS), { held: false, leaseId: "run-2" });
+  leaseItem(dir, REF, { runId: "run-1", nowMs: now });
+  assert.deepEqual(leaseItem(dir, REF, { runId: "run-2", nowMs: now + LEASE_MS }), { held: false, leaseId: "run-2" });
   assert.equal(JSON.parse(readFileSync(leasePath(dir, REF), "utf8")).runId, "run-2");
   writeBroken(leasePath(dir, REF));
-  assert.deepEqual(leaseItem(dir, REF, "run-3", now), { held: false, leaseId: "run-3" });
+  assert.deepEqual(leaseItem(dir, REF, { runId: "run-3", nowMs: now }), { held: false, leaseId: "run-3" });
 });
 
 function writeBroken(path: string): void {
@@ -133,21 +133,21 @@ function writeBroken(path: string): void {
 test("NEGATIVE CONTROL: a stale lease being taken by another run (its lock is held) is not also taken; a finished take leaves no lock", () => {
   const dir = leaseDir();
   const now = Date.parse(SINCE);
-  leaseItem(dir, REF, "run-1", now);
+  leaseItem(dir, REF, { runId: "run-1", nowMs: now });
   const lock = `${leasePath(dir, REF)}.lock`;
   writeFileSync(lock, String(now + LEASE_MS));
-  const lease = leaseItem(dir, REF, "run-2", now + LEASE_MS);
+  const lease = leaseItem(dir, REF, { runId: "run-2", nowMs: now + LEASE_MS });
   assert.equal(lease.held, true);
   assert.equal(JSON.parse(readFileSync(leasePath(dir, REF), "utf8")).runId, "run-1");
   rmSync(lock);
-  assert.deepEqual(leaseItem(dir, REF, "run-2", now + LEASE_MS), { held: false, leaseId: "run-2" });
+  assert.deepEqual(leaseItem(dir, REF, { runId: "run-2", nowMs: now + LEASE_MS }), { held: false, leaseId: "run-2" });
   assert.equal(existsSync(lock), false);
-  assert.deepEqual(leaseItem(dir, REF, "run-3", now + LEASE_MS), { held: true, by: "run-2" });
+  assert.deepEqual(leaseItem(dir, REF, { runId: "run-3", nowMs: now + LEASE_MS }), { held: true, by: "run-2" });
 });
 
 test("NEGATIVE CONTROL: releaseItem while a takeover holds the lock removes nothing, and leaves no lock of its own", () => {
   const dir = leaseDir();
-  leaseItem(dir, REF, "run-1", Date.now());
+  leaseItem(dir, REF, { runId: "run-1", nowMs: Date.now() });
   const lock = `${leasePath(dir, REF)}.lock`;
   writeFileSync(lock, String(Date.now()));
   assert.equal(releaseItem(dir, REF, "run-1"), false);
@@ -159,7 +159,7 @@ test("NEGATIVE CONTROL: releaseItem while a takeover holds the lock removes noth
 
 test("releaseItem by a run that does not hold the lease removes nothing; by the holder removes it", () => {
   const dir = leaseDir();
-  leaseItem(dir, REF, "run-1", 1_000);
+  leaseItem(dir, REF, { runId: "run-1", nowMs: 1_000 });
   assert.equal(releaseItem(dir, REF, "run-2"), false);
   assert.equal(existsSync(leasePath(dir, REF)), true);
   assert.equal(releaseItem(dir, REF, "run-1"), true);

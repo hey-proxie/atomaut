@@ -97,7 +97,7 @@ export async function importPlugin(plugin: CatalogPlugin, importModule: ImportMo
  * @param plugin the bundled plugin whose contract is read
  */
 export function refusalOf(plugin: CatalogPlugin): string | null {
-  if (!readsConcernContract(plugin.concern, plugin.contract)) return unreadMajorRefusal(plugin.name, plugin.concern, plugin.contract);
+  if (!readsConcernContract(plugin.concern, plugin.contract)) return unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract });
   return null;
 }
 
@@ -109,11 +109,13 @@ export function refusalOf(plugin: CatalogPlugin): string | null {
  *
  * @param providers the host's provider blocks, with what each one enables
  * @param catalog the plugins the checkout holds
- * @param deps the runtime helpers each plugin is built with
- * @param importModule imports a module by its file URL; a test passes its own
- * @param blocks the blocks to load, all of them by default
+ * @param options what the plugins are built with, and which blocks
+ * @param options.deps the runtime helpers each plugin is built with
+ * @param options.importModule imports a module by its file URL; a test passes its own
+ * @param options.blocks the blocks to load, all of them by default
  */
-export async function loadEnabled(providers: Providers, catalog: Catalog, deps: PluginDeps, importModule: ImportModule = (url) => import(url), blocks: readonly ProviderBlock[] = PROVIDER_BLOCKS): Promise<LoadResult> {
+export async function loadEnabled(providers: Providers, catalog: Catalog, options: { deps: PluginDeps; importModule?: ImportModule; blocks?: readonly ProviderBlock[] }): Promise<LoadResult> {
+  const { deps, importModule = (url) => import(url), blocks = PROVIDER_BLOCKS } = options;
   const loading: Loading = { loaded: [], unbuilt: [], refusals: [] };
   for (const enabled of enabledBundled(providers, catalog, blocks)) await loadInto(loading, enabled, { deps, importModule });
   return loading;
@@ -160,13 +162,15 @@ export function depsFor(concern: Concern, deps: PluginDeps, client: OutsideClien
  *
  * @param block the provider block whose default is loaded
  * @param providers the host's provider blocks, with what each one enables
- * @param catalog the plugins the checkout holds
- * @param deps the runtime helpers the default is built with
- * @param importModule imports a module by its file URL; a test passes its own
+ * @param options where the default is looked up and what it is built with
+ * @param options.catalog the plugins the checkout holds
+ * @param options.deps the runtime helpers the default is built with
+ * @param options.importModule imports a module by its file URL; a test passes its own
  */
-export async function loadDefault(block: ProviderBlock, providers: Providers, catalog: Catalog, deps: PluginDeps, importModule: ImportModule = (url) => import(url)): Promise<Readonly<{
+export async function loadDefault(block: ProviderBlock, providers: Providers, options: { catalog: Catalog; deps: PluginDeps; importModule?: ImportModule }): Promise<Readonly<{
   loaded?: LoadedPlugin; refusal?: Refusal;
 }>> {
+  const { catalog, deps, importModule = (url) => import(url) } = options;
   const name = DEFAULT_PROVIDER[block];
   const plugin = pluginNamed(catalog, name);
   if (plugin === undefined || plugin.where !== "bundled") return { refusal: { plugin: name, concern: plugin?.concern ?? "exposure", why: `the default ${block} plugin ${name} is not a bundled plugin of this checkout`, final: true } };

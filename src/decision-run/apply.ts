@@ -25,10 +25,12 @@ type LeaseRecord = { runId: string; at: number };
  * is broken once it is older than LEASE_MS, the only window in which the exclusion is not exact.
  * @param stateDir the state directory that holds the lease files
  * @param ref the item whose lease is taken
- * @param runId the run asking for the lease
- * @param nowMs the current time, in milliseconds
+ * @param request who asks for the lease, and when
+ * @param request.runId the run asking for the lease
+ * @param request.nowMs the current time, in milliseconds
  */
-export function leaseItem(stateDir: string, ref: ItemRef, runId: string, nowMs: number): LeaseResult {
+export function leaseItem(stateDir: string, ref: ItemRef, request: { runId: string; nowMs: number }): LeaseResult {
+  const { runId, nowMs } = request;
   const path = leasePath(stateDir, ref);
   mkdirSync(join(stateDir, LEASE_DIR), { recursive: true });
   const body = JSON.stringify({ runId, at: nowMs } satisfies LeaseRecord);

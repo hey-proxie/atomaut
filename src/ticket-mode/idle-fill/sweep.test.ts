@@ -90,7 +90,7 @@ test("A11-559: slots that are full, a queue that is paused, or a host loaded pas
   await scene.at(0);
   await scene.at(30);
   assert.deepEqual(scene.queued, [], "every slot is held");
-  scene.state.queue = finish(scene.state.queue, "A11-95", { kind: "checked", reason: "nothing to change" }, T0 + 31 * MINUTE);
+  scene.state.queue = finish(scene.state.queue, "A11-95", { outcome: { kind: "checked", reason: "nothing to change" }, now: T0 + 31 * MINUTE });
   await scene.at(31);
   await scene.at(40);
   assert.deepEqual(scene.queued, [], "the slot has been free for 9 minutes");
@@ -201,7 +201,7 @@ test("A11-559: a ready ticket already on the board keeps its own choice: the fil
 });
 
 test("A11-559: a ticket whose last run on this board ended needs-human is left to the person", async () => {
-  const handed = finish(markRunning(markStarting(resumeQueue(enqueue(emptyQueue(5), [ready("A11-6")], SAVED, 1)), "A11-6", 2), "A11-6", "w1", "w1:p1"), "A11-6", { kind: "needs-human", reason: "a message to a customer", escalation: "outward" }, 3);
+  const handed = finish(markRunning(markStarting(resumeQueue(enqueue(emptyQueue(5), [ready("A11-6")], SAVED, 1)), "A11-6", 2), "A11-6", "w1", "w1:p1"), "A11-6", { outcome: { kind: "needs-human", reason: "a message to a customer", escalation: "outward" }, now: 3 });
   const gone = { ...handed, entries: [] };
   const scene = world({ queue: gone, tickets: [ready("A11-6"), ready("A11-7")] });
   await scene.at(0);

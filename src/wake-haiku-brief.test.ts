@@ -138,28 +138,42 @@ const HAIKU_TIER: TierProfile = { kind: "claude", model: HAIKU_MODEL_ID, effort:
 function firstOrder(tier: TierProfile | null, declaration: unknown) {
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
+  const run = startRun(calls, pane);
+  const claimer: SpawnClaimer = { claim: () => ({ row: 2131, branch: "agent/x-2131", worktree: "../wt-2131", launchDir: "/tmp/wt-2131" }), release: () => "", tier: () => tier };
+  const got = withHost(declaration, () => deliver([ROW_ORDER], { agents: [{ label: "ceo", status: "working" }], roster: ["worker-capture"] }, { run, claimer, record: () => {}, sleep: () => {} }));
+  const prompts = calls.filter((args) => args.slice(2, 4).join(" ") === "agent prompt");
+  assert.equal(prompts.length, 1, `the started seat is prompted once (sent: ${JSON.stringify(got.sent)}, refused: ${JSON.stringify(got.refused)})`);
+  return { sent: got.sent, text: prompts[0][5] };
+}
+
+function startRun(calls: string[][], pane: ReturnType<typeof startedPanes>) {
+  return (args: string[]) => {
     calls.push(args);
     const answered = pane(args);
     if (answered !== null) return answered;
     return args.join(" ").includes("workspace create") ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } }) : "{}";
   };
-  const claimer: SpawnClaimer = { claim: () => ({ row: 2131, branch: "agent/x-2131", worktree: "../wt-2131", launchDir: "/tmp/wt-2131" }), release: () => "", tier: () => tier };
-  const got = withHost(declaration, () => deliver([ROW_ORDER], [{ label: "ceo", status: "working" }], ["worker-capture"], { run, claimer, record: () => {}, sleep: () => {} }));
-  const prompts = calls.filter((args) => args.slice(2, 4).join(" ") === "agent prompt");
-  assert.equal(prompts.length, 1, `the started seat is prompted once (sent: ${JSON.stringify(got.sent)}, refused: ${JSON.stringify(got.refused)})`);
-  return { sent: got.sent, text: prompts[0][5] };
 }
+
 /**
  * Runs `body` with `$ATOMAUT_HOST` naming a host file that says `declaration` (a string is written as is, `undefined` is a path with no file).
  * @param declaration what the host file says, or `undefined` for a path with no file
  * @param body the function run while `$ATOMAUT_HOST` names the file
  */
 function withHost<T>(declaration: unknown, body: () => T): T {
+  const previous = pointHostConfigAt(declaration);
+  return runThenRestoreHostConfig(previous, body);
+}
+
+function pointHostConfigAt(declaration: unknown) {
   const previous = process.env[HOST_CONFIG_ENV];
   const path = declaration === undefined ? ABSENT_FILE : HOST_FILE;
   if (declaration !== undefined) writeFileSync(path, typeof declaration === "string" ? declaration : JSON.stringify(declaration));
   process.env[HOST_CONFIG_ENV] = path;
+  return previous;
+}
+
+function runThenRestoreHostConfig<T>(previous: string | undefined, body: () => T): T {
   try {
     return body();
   } finally {

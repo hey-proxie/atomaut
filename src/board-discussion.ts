@@ -166,29 +166,38 @@ const EXIT_OFF = 1;
  */
 function main() {
   refuseUnknownFlags(["--exists", "--outside-on"], { entry: import.meta.url, command: "node packages/agent-org/src/board-discussion.ts" });
-  if (process.argv.includes("--outside-on")) {
-    const on = outsideBoardOn();
-    console.error(`${OUTSIDE_BOARD_FLAG} is ${on ? "on" : "off"} in ${decisionSwitchesPath(HOME_SETTINGS)}`);
-    process.exit(on ? 0 : EXIT_OFF);
-  }
+  if (process.argv.includes("--outside-on")) reportOutsideBoard();
   if (!process.argv.includes("--exists")) {
     console.error("usage: node packages/agent-org/src/board-discussion.ts --exists | --outside-on");
     process.exit(EXIT_CANNOT_ASK);
   }
+  reportEdition();
+}
+
+function reportOutsideBoard() {
+  const on = outsideBoardOn();
+  console.error(`${OUTSIDE_BOARD_FLAG} is ${on ? "on" : "off"} in ${decisionSwitchesPath(HOME_SETTINGS)}`);
+  process.exit(on ? 0 : EXIT_OFF);
+}
+
+function reportEdition() {
   const day = editionDay();
-  let found;
-  try {
-    found = lookUpEdition({ day });
-  } catch (error) {
-    console.error(`CANNOT ASK whether the ${day} board edition exists: `
-      + String((error as Error)?.message ?? error));
-    process.exit(EXIT_CANNOT_ASK);
-  }
+  const found = lookUpEditionOrExit(day);
   if (!found.edition) {
     console.error(`No board edition titled "${editionTitle(day)}" in "${EDITION_CATEGORY_SLUG}".`);
     process.exit(EXIT_ABSENT);
   }
   process.stdout.write(`${found.edition.url}\n`);
+}
+
+function lookUpEditionOrExit(day: string) {
+  try {
+    return lookUpEdition({ day });
+  } catch (error) {
+    console.error(`CANNOT ASK whether the ${day} board edition exists: `
+      + String((error as Error)?.message ?? error));
+    process.exit(EXIT_CANNOT_ASK);
+  }
 }
 
 export function outsideBoardOn({ path = decisionSwitchesPath(HOME_SETTINGS), diagnostic = printDiagnostic, read = readFileSync }: { path?: string; diagnostic?: (line: string) => void; read?: typeof readFileSync; } = {}): boolean {

@@ -63,8 +63,9 @@ export const CI_RERUN_LEDGER_FILE = "ci-reruns-on-5xx";
  * The one line a rerun writes to the ledger, counted by the org health signal `required-red-on-5xx` (`checks rerun on 5xx`). The log's own error text may carry a tab, so the line is kept to one.
  * @param repo the repository as owner/name
  * @param runId the failed run's id
- * @param head8 the first eight characters of the head's commit
- * @param decision the rerun decision, whose reason is written
+ * @param options the head and the rerun decision
+ * @param options.head8 the first eight characters of the head's commit
+ * @param options.decision the rerun decision, whose reason is written
  */
-export const rerunLedgerLine = (repo: string, runId: number, head8: string, decision: Rerun5xxDecision): string =>
-  `checks rerun on 5xx: ${repo} run ${runId} head ${head8}: ${decision.reason}`.replace(/\s+/g, " ");
+export const rerunLedgerLine = (repo: string, runId: number, options: { head8: string; decision: Rerun5xxDecision; }): string =>
+  `checks rerun on 5xx: ${repo} run ${runId} head ${options.head8}: ${options.decision.reason}`.replace(/\s+/g, " ");

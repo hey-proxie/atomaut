@@ -320,7 +320,7 @@ test("a run of the whole set is stored by its set and sha, with its model, effor
   const { root, deps, entry } = world();
   let printed = "";
   assert.equal(await main(["--set", setOf(root, entry, 2)], deps, { ...DEFAULTS(root), out: (text) => (printed += text), workDir: root }), 0);
-  const path = runPath(join(root, "results"), "set", CLEAN, null);
+  const path = runPath(join(root, "results"), "set", { revision: CLEAN, key: null });
   assert.equal(path, join(root, "results", "set", `${SHA}.json`));
   assert.match(printed, new RegExp(`^stored at ${path}$`, "m"));
   const stored = readStored(path);
@@ -340,7 +340,7 @@ test("a run already stored at this sha is refused before any ticket starts, unle
   let printed = "";
   assert.equal(await main(["--set", set, "--only", "A11-2"], deps, { ...DEFAULTS(root, { revision: { sha: "b".repeat(40), dirty: true } }), out: (text) => (printed += text), workDir: root }), 0);
   assert.match(printed, /^not stored: --only runs part of the set$/m);
-  assert.equal(existsSync(runPath(join(root, "results"), "set", { sha: "b".repeat(40), dirty: true }, null)), false);
+  assert.equal(existsSync(runPath(join(root, "results"), "set", { revision: { sha: "b".repeat(40), dirty: true }, key: null })), false);
   assert.equal(await main(["--set", set, "--replace"], deps, { ...DEFAULTS(root), out: () => {}, workDir: root }), 0);
   assert.equal(calls.work.length, worked + 3, "--replace runs the set again");
 });
@@ -352,7 +352,7 @@ test("the token cap reached mid-set stops the run before the next ticket starts,
   assert.equal(calls.work.length, 2);
   assert.match(printed, /^stopped by the token cap: 2 of 4 tickets ran, 300 tokens spent of a cap of 300 \(tickets\.evalTokenCap\); not started: A11-3, A11-4$/m);
   assert.match(printed, /^total +2\/2 /m, "the totals are the tickets that ran");
-  const stored = readStored(runPath(join(root, "results"), "set", CLEAN, null));
+  const stored = readStored(runPath(join(root, "results"), "set", { revision: CLEAN, key: null }));
   assert.deepEqual(stored.stopped, { ran: 2, of: 4, tokens: 300, cap: 300, notStarted: ["A11-3", "A11-4"] });
   assert.equal(stored.results.length, 2);
 });
@@ -369,7 +369,7 @@ test("a run with a switch on or off is stored under that setting, says it in its
   let printed = "";
   assert.equal(await main(["--set", set, "--key", "tickets.drafts=on"], deps, { ...DEFAULTS(root), out: (text) => (printed += text), workDir: root }), 0);
   assert.match(printed, /^worker eval of .*set\.json \(opus, effort high, tickets\.drafts on\)$/m);
-  assert.deepEqual(readStored(runPath(join(root, "results"), "set", CLEAN, { name: "tickets.drafts", on: true })).key, { name: "tickets.drafts", on: true });
+  assert.deepEqual(readStored(runPath(join(root, "results"), "set", { revision: CLEAN, key: { name: "tickets.drafts", on: true } })).key, { name: "tickets.drafts", on: true });
   assert.equal(await main(["--set", set, "--key=tickets.drafts=off"], deps, { ...DEFAULTS(root), out: () => {}, workDir: root }), 0, "off is stored apart from on");
   let said = "";
   assert.equal(await main(["--set", set, "--key", "tickets.max=on"], deps, { ...DEFAULTS(root), out: () => {}, err: (text) => (said += text), workDir: root }), 2);
@@ -436,7 +436,7 @@ test("bar reads the stored off and on runs of tickets.localReview and the outcom
   const set = setOf(root, entry, 1);
   const resultsDir = join(root, "results");
   assert.equal(await main(["--set", set, "--key", "tickets.localReview=on"], { ...deps, host: { ...deps.host, localReview: true } }, { ...DEFAULTS(root), out: () => {}, workDir: root }), 0);
-  const on = readStored(runPath(resultsDir, "set", CLEAN, { name: "tickets.localReview", on: true }));
+  const on = readStored(runPath(resultsDir, "set", { revision: CLEAN, key: { name: "tickets.localReview", on: true } }));
   storeRun(resultsDir, { ...on, key: { name: "tickets.localReview", on: false }, results: on.results.map((result) => ({ ...result, scores: { ...result.scores, verdict: "not convinced" } })) });
   const outcomesFile = join(root, "outcomes.jsonl");
   const outcome = (cacheRead: number) => ({ v: 1, run: "A11-9@1", ticket: "A11-9", model: "opus", effort: "medium", repos: [], labels: [], prs: [], at: 1, final: "ready-pr", needsYou: 0, wallMs: 1, tokens: {},

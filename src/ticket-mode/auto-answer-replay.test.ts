@@ -82,6 +82,6 @@ test("A11-438: the key is on by default exactly when the stored replay meets the
   assert.deepEqual(stored.score, scoreOf(stored.results), "the stored score is its results' score");
   assert.ok(stored.verdict.startsWith(verdictOf(stored.score)), "the stored verdict is its score's");
   assert.equal(DEFAULT_AUTO_ANSWER, stored.score.meetsBar, "the default follows the replay");
-  assert.equal(parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" } }, "/home/me").autoAnswer?.on, stored.score.meetsBar, "a host file with no tickets.autoAnswer reads the default");
+  assert.equal(parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" } }, { home: "/home/me" }).autoAnswer?.on, stored.score.meetsBar, "a host file with no tickets.autoAnswer reads the default");
   assert.equal(SCHEMA.find(({ key }) => key === "tickets.autoAnswer")?.default, String(stored.score.meetsBar), "the Settings page shows the same default");
 });

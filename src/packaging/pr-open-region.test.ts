@@ -6,7 +6,7 @@
 import { test, afterEach, beforeEach } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { declaredRegionFiles } from "../region-paths.ts";
 import { main, checkRegion, outsideRegionDeclarations, standingAgainstRegion, REGION_EXEMPT, EXIT_NOTHING_SENT }
@@ -18,6 +18,10 @@ beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
 const PR_OPEN_SOURCE = readFileSync(fileURLToPath(new URL("../pr-open.ts", import.meta.url)), "utf8");
+const PR_OPEN_MODULES = new URL("../pr-open/", import.meta.url);
+const PR_OPEN_MODULE_SOURCES = readdirSync(PR_OPEN_MODULES).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => readFileSync(new URL(name, PR_OPEN_MODULES), "utf8"));
+/** `pr-open.ts` and every module split out of it. */
+const PR_OPEN_WHOLE_SOURCE = [PR_OPEN_SOURCE, ...PR_OPEN_MODULE_SOURCES].join("\n");
 const NO_ROOT_FILES = new Set<string>();
 const EM = "—";
 
@@ -248,8 +252,8 @@ test("#2417 done-when 5: the Region is read through `region-paths.ts`, so its fo
   const result = drive(create(prBody("Closes #9")), { rows: { 9: row },
     changed: ["scripts/git-hooks/pre-push", "packages/control/ansible/roles/x/tasks/main.yml"] });
   assert.equal(result.code, 0, result.err);
-  assert.match(PR_OPEN_SOURCE, /import \{[^}]*declaredRegionFiles[^}]*\} from "\.\/region-paths\.ts"/);
-  assert.doesNotMatch(PR_OPEN_SOURCE, /PATH_IN_PROSE|pathInProse\(|extractRegionSection/, "no second reading of a row's paths");
+  assert.match(PR_OPEN_WHOLE_SOURCE, /import \{[^}]*declaredRegionFiles[^}]*\} from "\.\.?\/region-paths\.ts"/);
+  assert.doesNotMatch(PR_OPEN_WHOLE_SOURCE, /PATH_IN_PROSE|pathInProse\(|extractRegionSection/, "no second reading of a row's paths");
 });
 
 test("#2417 decision 1: `Closes: none` has no row and so no Region: it is NOT checked, and the output says so", () => {
@@ -297,7 +301,7 @@ test("#2417 WIRING: the shipped entry hands `main` the real row reader, and `mai
   assert.match(PR_OPEN_SOURCE, /return main\(undefined, \{ rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,/,
     "without it the guard is off in the CLI, which is the only place it matters (the row seams are `runFromCli`'s, A11-74)");
   const start = PR_OPEN_SOURCE.indexOf("export function main(");
-  const before = PR_OPEN_SOURCE.indexOf("beforeBodyCheck(mode, rest, body", start);
+  const before = PR_OPEN_SOURCE.indexOf("beforeBodyCheck({ mode, rest, body", start);
   const check = PR_OPEN_SOURCE.indexOf("checkBody(body", start);
   assert.ok(before > 0 && check > before, "the checks made before the body is read precede checkBody inside main()");
   const row = PR_OPEN_SOURCE.indexOf("function beforeBodyCheck(");
@@ -345,8 +349,8 @@ test("#3083 done-when 1: a row of the home repository is read byte for byte as b
 });
 
 test("#3083 WIRING: the sentence is read by the one `statedRepository` in row-file.ts, never a second copy of its pattern in pr-open", () => {
-  assert.match(PR_OPEN_SOURCE, /statedRepository/);
-  assert.doesNotMatch(PR_OPEN_SOURCE, /repository is\\s/i, "no second reading of the sentence");
+  assert.match(PR_OPEN_WHOLE_SOURCE, /statedRepository/);
+  assert.doesNotMatch(PR_OPEN_WHOLE_SOURCE, /repository is\\s/i, "no second reading of the sentence");
 });
 
 const CLOSES_QUALIFIED_ROW = prBody("Closes a11ign/agent-org#805");

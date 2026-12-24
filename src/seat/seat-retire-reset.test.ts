@@ -104,7 +104,7 @@ test("#1392 (2): a CAPPED cause whose seat is ABSENT from the registry is STARTE
   const checkout = fakeCheckout(events);
   const counts = deliveryCounts(ledger);
 
-  const out = deliver([reviewOrder()], agents(STANDING), ROSTER, {
+  const out = deliver([reviewOrder()], { agents: agents(STANDING), roster: ROSTER }, {
     run: herdr.run, checkout: checkout.seams, counts, registry: () => ({}),
     record: (key) => events.push(`record ${key}`),
     endRun: (key) => events.push(`reset ${key}`),
@@ -125,7 +125,7 @@ test("#1392 (2 control): the SAME capped cause with a LIVE seat stays capped, an
   const counts = deliveryCounts(ledger);
   const resets: string[] = [];
 
-  const out = deliver([reviewOrder()], agents({ ...STANDING, "reviewer-2398": "idle" }), ROSTER, {
+  const out = deliver([reviewOrder()], { agents: agents({ ...STANDING, "reviewer-2398": "idle" }), roster: ROSTER }, {
     run: herdr.run, checkout: checkout.seams, counts, registry: () => ({ "reviewer-2398": { spawnedAt: 1 } }),
     endRun: (key) => resets.push(key),
   });

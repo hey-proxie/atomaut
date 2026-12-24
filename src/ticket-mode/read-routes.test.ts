@@ -30,27 +30,36 @@ const statusAsHost = (port: number, host: string) => new Promise<number>((done, 
 
 test("a request is let in only from this server's host and with the key, and its route's answer, or its route's sentence as a 400, is sent", async () => {
   const asked: string[] = [];
-  const { port, server } = await serving(async (method, path, body, query) => {
+  const { port, server } = await serving(async (method, path, { body, query = new URLSearchParams() }) => {
     asked.push(`${method} ${path} ${JSON.stringify(body)} ${query.toString()}`);
     if (path === "/api/fails") throw new Error("the route refused");
     return [201, { ok: true }];
   });
   try {
-    const call = (path: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${port}${path}`, init);
-    const ok = await call("/api/queue?x=1", { headers: { "x-ticket-token": KEY } });
-    assert.deepEqual([ok.status, await ok.json()], [201, { ok: true }]);
-    const posted = await call("/api/max", { method: "POST", headers: { "x-ticket-token": KEY }, body: JSON.stringify({ max: 3 }) });
-    assert.equal(posted.status, 201);
-    const failed = await call("/api/fails", { headers: { "x-ticket-token": KEY } });
-    assert.deepEqual([failed.status, await failed.json()], [400, { error: "the route refused" }]);
-    const keyless = await call("/api/queue");
-    assert.equal(keyless.status, 401);
-    assert.equal(await statusAsHost(port, "evil.example"), 403);
-    assert.deepEqual(asked, ["GET /api/queue {} x=1", "POST /api/max {\"max\":3} ", "GET /api/fails {} "], "no refused request reached the route table");
+    await assertRouteAnswers(port, asked);
   } finally {
     await closing(server);
   }
 });
+
+/**
+ * Asserts the answers of the keyed server on `port`, and which requests reached the route table in `asked`.
+ * @param port the port of the server that is asked
+ * @param asked the requests the route table was given, in order
+ */
+async function assertRouteAnswers(port: number, asked: string[]): Promise<void> {
+  const call = (path: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${port}${path}`, init);
+  const ok = await call("/api/queue?x=1", { headers: { "x-ticket-token": KEY } });
+  assert.deepEqual([ok.status, await ok.json()], [201, { ok: true }]);
+  const posted = await call("/api/max", { method: "POST", headers: { "x-ticket-token": KEY }, body: JSON.stringify({ max: 3 }) });
+  assert.equal(posted.status, 201);
+  const failed = await call("/api/fails", { headers: { "x-ticket-token": KEY } });
+  assert.deepEqual([failed.status, await failed.json()], [400, { error: "the route refused" }]);
+  const keyless = await call("/api/queue");
+  assert.equal(keyless.status, 401);
+  assert.equal(await statusAsHost(port, "evil.example"), 403);
+  assert.deepEqual(asked, ["GET /api/queue {} x=1", "POST /api/max {\"max\":3} ", "GET /api/fails {} "], "no refused request reached the route table");
+}
 
 test("whose key it is, is read once and kept, and a failed read is asked again", async () => {
   const me: Assignee = { id: "u1", name: "A Person" };

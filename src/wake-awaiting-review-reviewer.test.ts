@@ -23,6 +23,12 @@ const prOf = (number: number, over: Pr = {}): Pr => ({
   reviewDecision: "REVIEW_REQUIRED", ...over,
 });
 
+function assertOneReviewerOrder({ name, pr, seat }: ReturnType<typeof population>[number]): void {
+  const orders = gateOrders([pr]);
+  assert.deepEqual(orders.filter((o) => o.cause === "draft-awaiting-verdict").map((o) => o.session), [seat], `${name}: one reviewer order, to ${seat}`);
+  assert.deepEqual(orders.filter((o) => o.cause === "pr-review-blocked"), [], `${name}: nothing goes to a busy seat for it`);
+}
+
 /**
  * Every order the gate raises for these pull requests: the per-PR ones, then `pr-review-blocked`, in the order `decide` pushes them.
  * @param prs the pull requests the gate reads
@@ -53,11 +59,7 @@ test("population: the derived set holds the draft, the non-draft and a keyed-rep
 });
 
 test("every AWAITING_REVIEW pull request is ordered to its own reviewer and to nobody under `pr-review-blocked`", () => {
-  for (const { name, pr, seat } of population()) {
-    const orders = gateOrders([pr]);
-    assert.deepEqual(orders.filter((o) => o.cause === "draft-awaiting-verdict").map((o) => o.session), [seat], `${name}: one reviewer order, to ${seat}`);
-    assert.deepEqual(orders.filter((o) => o.cause === "pr-review-blocked"), [], `${name}: nothing goes to a busy seat for it`);
-  }
+  for (const member of population()) assertOneReviewerOrder(member);
 });
 
 test("the control: a REFUSED pull request still yields the `pr-review-blocked` order, labelled to its owner and unlabelled to product-manager", () => {
@@ -93,7 +95,7 @@ test("the start is a reviewer start: delivered at load 98 on 16 cores (#3560's p
     return args.includes("workspace") && args.includes("create")
       ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } }) : "{}";
   };
-  const got = deliver(orders as never, agents({ "product-manager": "working" }), [], { run, checkout, hostLoad: () => ({ load: 98, cores: 16 }) } as never);
+  const got = deliver(orders as never, { agents: agents({ "product-manager": "working" }), roster: [] }, { run, checkout, hostLoad: () => ({ load: 98, cores: 16 }) } as never);
   assert.deepEqual(got.refused, []);
   assert.equal(got.sent.length, 1);
   assert.match(got.sent[0], new RegExp(`^${seat} <- ${seat}/draft-awaiting-verdict/pr-${pr.number}/`));

@@ -552,7 +552,7 @@ function deps(over: Partial<OnboardDeps> = {}, answers: string[] = [], runOver: 
       return value.run(file, [...args]);
     },
     catalog: defaultCatalog,
-    loadPlugins: (providers, pluginDeps) => loadEnabled(providers, defaultCatalog(), pluginDeps),
+    loadPlugins: (providers, pluginDeps) => loadEnabled(providers, defaultCatalog(), { deps: pluginDeps }),
     readFile: (path) => readFileSync(path, "utf8"),
     writeFile: (path, text) => {
       written.push(path);

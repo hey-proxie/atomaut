@@ -57,7 +57,7 @@ type PrsByRepo = Record<string, { number: number; files: string[] }[] | Error>;
 afterEach(() => forgetActivation());
 
 /** A fake of the per-tick reads, deliberately partial: the real ones return more fields than these tests read. */
-type Readings = NonNullable<Parameters<typeof scopeTick>[3]>;
+type Readings = NonNullable<NonNullable<Parameters<typeof scopeTick>[1]>["readings"]>;
 const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null }),
   tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null }) } as unknown as Readings;
 
@@ -131,7 +131,7 @@ function assertUnreadableRepoFailsOpen({ rows, prs, code, index }: { rows: { num
  * @param code the declared repository whose list is unreadable
  */
 function assertRefusalNamesRepo(others: PrimaryTick["others"], code: Code): void {
-  const ticks = others.map(({ scope, read }) => scopeTick(scope, { drain: false }, read, NO_READINGS));
+  const ticks = others.map(({ scope, read }) => scopeTick(scope, { drain: false, read, readings: NO_READINGS }));
   const refused = unreadLanes({ prs: [], readyRows: [], others: ticks });
   assert.ok(refused.some((line) => line.includes(code.repo)), `and the refusal names the repository: ${JSON.stringify(refused)}`);
 }
@@ -158,7 +158,7 @@ function assertIntactRowsShelved({ tick, rows, code }: { tick: PrimaryTick["tick
 function primaryTick(run: ReturnType<typeof fakeWorld>) {
   const others = readOtherScopes(run);
   const lanes = { ...readLanes(PRIMARY_SCOPE, run), siblingPrs: pullRequestsOfOthers(others) };
-  return { tick: scopeTick(PRIMARY_SCOPE, { drain: false }, lanes, NO_READINGS), others };
+  return { tick: scopeTick(PRIMARY_SCOPE, { drain: false, read: lanes, readings: NO_READINGS }), others };
 }
 
 /**
@@ -267,7 +267,7 @@ test("the PRIMARY's own tick (`main`, which `scopeTick` does not run) reads the 
   const main = gateTickSource(source);
   assert.ok(main.length > 0, "POSITIVE CONTROL: `main` was found, so the two matches below are searches of it");
   assert.match(main, /comparablePrFiles\(\[\.\.\.openPrs, \.\.\.pullRequestsOfOthers\(otherScopes\)\]\)/, "main's B4 list holds the other repositories' pull requests");
-  assert.match(main, /otherScopeTicks\(\{ drain \}, otherScopes, openPrs, homeRowsOf\(allOpen\)\)/, "and the other scopes are ticked from the lanes it already read");
+  assert.match(main, /otherScopeTicks\(\{ drain, home: homeRowsOf\(allOpen\) \}, otherScopes, openPrs\)/, "and the other scopes are ticked from the lanes it already read");
   assert.equal((main.match(/readLanesAfterOutageCheck\(/g) ?? []).length, 1, "which are read exactly once");
   assert.doesNotMatch(main, /readOtherScopes\(/, "and not a second time on their own");
 });

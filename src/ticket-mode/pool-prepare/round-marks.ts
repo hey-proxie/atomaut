@@ -1,0 +1,58 @@
+/**
+ * The marks a run's round leaves beside its outcome file for the Stop hook to check it against: the stand-off's, the round cap's and the wait cycle's.
+ */
+import { join } from "node:path";
+import { rmSync, writeFileSync } from "node:fs";
+import { bodyHash } from "../standoff-body-hash.ts";
+import { CAP_PLANNER_FILE } from "../cap-files.ts";
+import { isCapPlanner } from "../queue/queue-cap.ts";
+import { STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE } from "../standoff-files.ts";
+import { CYCLE_PLANNER_FILE } from "../cycle-files.ts";
+import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { type PoolContext } from "../pool-context.ts";
+
+/**
+ * The marks a stand-off round is given beside its outcome file (A11-290), which no worker writes: the planner's round has `standoff-planner-run`, and the worker's `standoff-round.json`, the head and a hash of the description each of its pull requests has now, by address,
+ * which the Stop hook compares with the pull request when the round says `reviewed`. Any other run has neither (`clearRunDir` removed the earlier run's). A pull request the code host cannot read keeps the head the stand-off was about and no description.
+ * The description is read afresh, not as the sweep read it (A11-365).
+ * @param ctx The pool context.
+ * @param entry The run's queue entry.
+ * @param dir The run's folder.
+ */
+export async function writeStandoffMarks(ctx: PoolContext, entry: Entry, dir: string): Promise<void> {
+  removeStandoffMarks(dir);
+  const { standoff } = entry;
+  if (standoff === undefined || entry.review === undefined) return;
+  if (standoff.stage === "planner") return void writeFileSync(join(dir, STANDOFF_PLANNER_FILE), "\n");
+  if (standoff.stage !== "worker") return;
+  const state = await Promise.all(entry.review.map(async ({ url }) => {
+    const read = await ctx.codeHost.readReviewState(url, { fresh: true });
+    return [url, { head: read?.head ?? standoff.head, body: typeof read?.view.body === "string" ? bodyHash(read.view.body) : null }] as const;
+  }));
+  writeFileSync(join(dir, STANDOFF_ROUND_FILE), `${JSON.stringify(Object.fromEntries(state))}\n`);
+}
+
+export function removeStandoffMarks(dir: string): void {
+  rmSync(join(dir, STANDOFF_PLANNER_FILE), { force: true });
+  rmSync(join(dir, STANDOFF_ROUND_FILE), { force: true });
+}
+
+/**
+ * The mark the planner's round at the round cap is given beside its outcome file (A11-343), which no worker writes; any other run has none (`clearRunDir` removed the earlier run's).
+ * @param entry The run's queue entry.
+ * @param dir The run's folder.
+ */
+export function writeCapMark(entry: Entry, dir: string): void {
+  rmSync(join(dir, CAP_PLANNER_FILE), { force: true });
+  if (isCapPlanner(entry)) writeFileSync(join(dir, CAP_PLANNER_FILE), "\n");
+}
+
+/**
+ * The mark the planner's round for a wait cycle is given beside its outcome file (A11-497), holding the blocker relations it may break, for the Stop hook to check its decision against; any other run has none (`clearRunDir` removed the earlier run's).
+ * @param entry The run's queue entry.
+ * @param dir The run's folder.
+ */
+export function writeCycleMark(entry: Entry, dir: string): void {
+  rmSync(join(dir, CYCLE_PLANNER_FILE), { force: true });
+  if (entry.cycleRound !== undefined) writeFileSync(join(dir, CYCLE_PLANNER_FILE), `${JSON.stringify({ id: entry.cycleRound.id, edges: entry.cycleRound.edges })}\n`);
+}

@@ -1,10 +1,17 @@
 /**
- * This file is a leaf: `node:` builtins and relative imports only, and the one relative import is a type. `work-gate.ts` imports it before any `pnpm install` or build, so a package import here would break the gate on a fresh checkout.
+ * This file is a leaf: `node:` builtins and relative imports only, and the relative imports are a type and the leaves in `spec-lint/`. `work-gate.ts` imports it before any `pnpm install` or build, so a package import here would break the gate on a fresh checkout.
  */
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import type { Question } from "./decision-provider.ts";
+import type { Question, ScoreLevels } from "./decision-provider.ts";
+import { parseSpec, quoteAfter, type SpecMap, type SpecValue } from "./spec-lint/spec-block-parser.ts";
+
+export { parseSpec, type ParseResult, type SpecMap, type SpecValue } from "./spec-lint/spec-block-parser.ts";
+export {
+  SPEC_FIELDS, UNDERSPECIFIED_DAILY_LIMIT, UNNAMED_FIELD, fieldOf, underspecifiedLines, underspecifiedReading, underspecifiedStops,
+  type UnderspecifiedReading, type UnderspecifiedStop,
+} from "./spec-lint/underspecified-stops.ts";
 
 /**
  * The flag in `.agent-org/project.json`, OFF when it is absent. The caller asks the flag, and nothing in this file reads it.
@@ -25,166 +32,9 @@ export function specLintFlagOf(declarationText: string): boolean {
   }
 }
 
-export type SpecValue = string | boolean | null | SpecValue[] | { [key: string]: SpecValue };
-export type SpecMap = { [key: string]: SpecValue };
-export type ParseResult = { ok: true; value: SpecValue } | { ok: false; line: number; reason: string };
-
-type Line = { no: number; indent: number; text: string };
-
-/** Where the reader is in a block's lines. The parsers move it forward as they read, and an item's `- key: v` line is read again as a mapping's first line. */
-class Cursor {
-  private readonly lines: Line[];
-  private at = 0;
-
-  constructor(lines: Line[]) {
-    this.lines = lines;
-  }
-
-  /** The line the reader is on, or `undefined` past the last line. */
-  current(): Line | undefined {
-    return this.lines[this.at];
-  }
-
-  /** Moves the reader to the next line. */
-  advance(): void {
-    this.at += 1;
-  }
-
-  /**
-   * Puts `line` in place of the line the reader is on, so the next parser reads it instead.
-   *
-   * @param line the line that takes the reader's place
-   */
-  replaceCurrent(line: Line): void {
-    this.lines[this.at] = line;
-  }
-}
 
 const SPEC_FENCE = /^```spec[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gm;
 
-const KEY = /^([A-Za-z_][\w.-]*):(?:[ \t]+(.*))?$/;
-const isItem = (text: string): boolean => text === "-" || text.startsWith("- ");
-const DOUBLE_QUOTED = /^"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/;
-const SINGLE_QUOTED = /^'((?:[^']|'')*)'\s*(?:#.*)?$/;
-
-function flowList(text: string, no: number): SpecValue[] {
-  if (!text.endsWith("]")) refuse(no, "a `[` list that does not close on its line; write one item per `- ` line");
-  return flowItems(text.slice(1, -1)).map((item) => {
-    if (/^\s*[[{]/.test(item)) refuse(no, "a list inside a flow list; write one item per `- ` line");
-    return scalar(item, no);
-  });
-}
-
-/**
- * Splits a flow list's inside on the commas that are not inside a quote.
- *
- * @param inside the text between a flow list's brackets
- */
-function flowItems(inside: string): string[] {
-  const items: string[] = [];
-  let quote = "";
-  let current = "";
-  for (const char of inside) {
-    if (quote === "" && char === ",") {
-      items.push(current);
-      current = "";
-      continue;
-    }
-    const opensQuote = quote === "" && (char === '"' || char === "'");
-    if (opensQuote) quote = char;
-    else if (char === quote) quote = "";
-    current += char;
-  }
-  return current.trim() === "" && items.length === 0 ? [] : [...items, current];
-}
-
-/**
- * The reader refuses what it cannot read: `line` is counted from the first line of the block.
- *
- * @param line the line of the block the refusal names, counted from its first line
- * @param reason what the reader cannot read, in words a writer can act on
- */
-function refuse(line: number, reason: string): never {
-  throw Object.assign(new Error(reason), { specLine: line });
-}
-
-function underItem(cur: Cursor, indent: number): SpecValue {
-  const next = cur.current();
-  return next !== undefined && next.indent > indent ? parseNode(cur, next) : null;
-}
-
-/**
- * Under `key:` a list MAY sit at the key's own indent, which is how YAML is usually written.
- *
- * @param cur the reader, on the line after the key
- * @param indent the key's indent
- */
-function underKey(cur: Cursor, indent: number): SpecValue {
-  const next = cur.current();
-  return next !== undefined && next.indent === indent && isItem(next.text) ? parseSequence(cur, indent) : underItem(cur, indent);
-}
-
-/**
- * Reads the `- ` items at `indent`. A `- key: v` item opens a mapping whose later keys sit under `key`, so the item's line is read again as that mapping's first line.
- *
- * @param cur the reader, on the first item
- * @param indent the items' indent
- */
-function parseSequence(cur: Cursor, indent: number): SpecValue[] {
-  const items: SpecValue[] = [];
-  for (let line = cur.current(); line !== undefined && line.indent === indent && isItem(line.text); line = cur.current()) {
-    const rest = line.text.slice(1).trimStart();
-    if (rest === "") {
-      cur.advance();
-      items.push(underItem(cur, indent));
-    } else if (KEY.test(rest)) {
-      const inner = indent + (line.text.length - rest.length);
-      cur.replaceCurrent({ no: line.no, indent: inner, text: rest });
-      items.push(parseMapping(cur, inner));
-    } else {
-      cur.advance();
-      items.push(scalar(rest, line.no));
-    }
-  }
-  return items;
-}
-
-function scalar(raw: string, no: number): SpecValue {
-  const text = raw.trim();
-  if (text.startsWith("[")) return flowList(text, no);
-  if (/^["']/.test(text)) return quoted(text, no);
-  if (/^[{|>&*!%@`]/.test(text)) refuse(no, `a value starting with \`${text[0]}\`, which YAML reserves; write it as a quoted string`);
-  const plain = text.replace(/\s+#.*$/, "");
-  if (/:(\s|$)/.test(plain)) refuse(no, "a plain value containing `: `; quote it");
-  if (plain === "true" || plain === "false") return plain === "true";
-  return plain === "null" || plain === "~" ? null : plain;
-}
-
-function quoted(text: string, no: number): string {
-  const double = DOUBLE_QUOTED.exec(text);
-  if (double !== null) {
-    try {
-      return JSON.parse(`"${double[1]}"`);
-    } catch (cause) {
-      throw Object.assign(new Error("a double-quoted value with an escape this reader cannot read", { cause }), { specLine: no });
-    }
-  }
-  const single = SINGLE_QUOTED.exec(text);
-  return single === null ? refuse(no, "a quoted value that is not closed on its line") : single[1].replace(/''/g, "'");
-}
-
-function parseMapping(cur: Cursor, indent: number): SpecMap {
-  const map: SpecMap = Object.create(null);
-  for (let line = cur.current(); line !== undefined && line.indent === indent && !isItem(line.text); line = cur.current()) {
-    const match = KEY.exec(line.text);
-    if (match === null) refuse(line.no, `expected \`key: value\`, found \`${line.text}\`; quote a value that contains \`: \``);
-    const [, key, rest = ""] = match as RegExpExecArray;
-    if (Object.hasOwn(map, key)) refuse(line.no, `the key \`${key}\` appears twice`);
-    cur.advance();
-    map[key] = rest.trim() === "" || rest.trim().startsWith("#") ? underKey(cur, indent) : scalar(rest, line.no);
-  }
-  return map;
-}
 
 /** The refusals the row names, one rule each. `unreadable`, `multiple-blocks` and `missing` are the structure the lint needs before it can ask any of them. */
 export type Rule = "unreadable" | "multiple-blocks" | "missing" | "file-absent" | "no-assertion" | "run-not-executable" | "run-misses-tests"
@@ -206,8 +56,6 @@ export type LintDeps = {
 export const MAX_FILES = 6;
 export const MAX_SUBSYSTEMS = 1;
 
-/** The fields a spec block has, in the order a reader meets them; also the vocabulary an "underspecified" stop names one from. */
-export const SPEC_FIELDS = Object.freeze(["files", "tests.path", "tests.cases", "tests", "run", "out_of_scope", "errors", "examples"] as const);
 /** `errors` and `examples` are VERBATIM output, so the vague-phrase scan leaves them alone: an `etc.` inside a pasted message is the message's. */
 const VERBATIM_FIELDS = new Set(["errors", "examples"]);
 
@@ -247,11 +95,12 @@ const VAGUE_PHRASES: readonly { name: string; pattern: RegExp }[] = Object.freez
  *
  * @param body the row's body text, or null
  * @param issueNumber the row's number
- * @param deps the lint's three machine answers
- * @param options the caller's choices
+ * @param options the lint's three machine answers, and the caller's choices
+ * @param options.deps the lint's three machine answers
  * @param options.requireBlock whether a row with no `spec` block is refused
  */
-export function specLintRefusalReason(body: string | null, issueNumber: number, deps: LintDeps, { requireBlock = false }: { requireBlock?: boolean } = {}): string | null {
+export function specLintRefusalReason(body: string | null, issueNumber: number, options: { deps: LintDeps; requireBlock?: boolean }): string | null {
+  const { deps, requireBlock = false } = options;
   const result = lintRowBody(body ?? "", deps);
   if (result.status === "none") {
     return requireBlock ? `row-file: REFUSING to promote -- #${issueNumber} is a build row and carries no fenced \`spec\` block. Nothing was changed.` : null;
@@ -289,49 +138,6 @@ export function specBlocksOf(body: string): string[] {
   return [...body.matchAll(SPEC_FENCE)].map((match) => match[1]);
 }
 
-/**
- * The block's text as a value. THE SUBSET: mappings, `- ` lists, plain and quoted scalars, `true`/`false`/`null`, one-line `[a, b]` lists, `#` comment lines.
- * No block scalars (`|`, `>`), anchors, tags, flow mappings or multiple documents: each is a `reason` naming its line, never a guess, because a spec
- * read wrongly and linted as clean is the one failure this file exists to prevent. It does not use `yaml`, a devDependency that a published atomaut does not carry.
- *
- * @param text the text between a `spec` block's fences
- */
-export function parseSpec(text: string): ParseResult {
-  try {
-    const lines = linesOf(text);
-    if (lines.length === 0) return { ok: false, line: 1, reason: "the block is empty" };
-    const cur = new Cursor(lines);
-    const value = parseNode(cur, lines[0]);
-    const left = cur.current();
-    if (left !== undefined) refuse(left.no, "unexpected indentation");
-    return { ok: true, value };
-  } catch (error) {
-    const line = (error as { specLine?: unknown }).specLine;
-    if (typeof line !== "number") throw error;
-    return { ok: false, line, reason: (error as Error).message };
-  }
-}
-
-/**
- * The node whose `first` line the reader `cur` is on: a list when it is an item, else a mapping, at that line's indent.
- *
- * @param cur the reader
- * @param first the line the reader is on
- */
-function parseNode(cur: Cursor, first: Line): SpecValue {
-  return isItem(first.text) ? parseSequence(cur, first.indent) : parseMapping(cur, first.indent);
-}
-
-function linesOf(text: string): Line[] {
-  const lines: Line[] = [];
-  text.split(/\r?\n/).forEach((raw, index) => {
-    if (/^\s*(#.*)?$/.test(raw)) return;
-    const indent = raw.length - raw.trimStart().length;
-    if (raw.slice(0, indent).includes("\t")) refuse(index + 1, "a tab in the indentation; indent with spaces");
-    lines.push({ no: index + 1, indent, text: raw.trim() });
-  });
-  return lines;
-}
 
 /**
  * Lint ONE parsed spec. Pure over `deps`: the same spec and the same answers are the same findings. Sections being present is not enough: it refuses a spec whose content is vague, and names the field, because a refusal that names no field cannot be acted on.
@@ -345,6 +151,11 @@ export function lintSpec(spec: SpecValue, deps: LintDeps): LintResult {
     report.findings.push(finding("spec", "unreadable", "the block is not a mapping of fields (`files:`, `tests:`, `run:`, `out_of_scope:`)"));
     return { findings: report.findings, unchecked: report.unchecked };
   }
+  checkEveryField(spec, report);
+  return { findings: report.findings, unchecked: report.unchecked };
+}
+
+function checkEveryField(spec: SpecMap, report: Report): void {
   const listed = listedFiles(spec, report);
   checkFilesExist(listed, report);
   checkSize(listed, report);
@@ -352,7 +163,6 @@ export function lintSpec(spec: SpecValue, deps: LintDeps): LintResult {
   checkRun(spec, report);
   checkScope(spec, report);
   checkVague(spec, report);
-  return { findings: report.findings, unchecked: report.unchecked };
 }
 
 function checkScope(spec: SpecMap, report: Report): void {
@@ -389,15 +199,27 @@ function checkRun(spec: SpecMap, report: Report): void {
     report.findings.push(finding("run", "missing", "`run:` is required: the ONE command that runs the tests"));
     return;
   }
+  checkRunIsOneCommand(run, report);
+  checkExecutables(run, report);
+  checkRunNamesTests(spec, run, report);
+}
+
+function checkRunIsOneCommand(run: string, report: Report): void {
   if (run.trim().includes("\n")) report.findings.push(finding("run", "run-not-executable", "`run:` is ONE command; this one spans lines"));
   const parses = report.deps.shellParses(run);
   if (parses === false) report.findings.push(finding("run", "run-not-executable", "`run:` does not parse as a shell command"));
   else if (parses === null) report.unchecked.push(finding("run", "run-not-executable", "`run:` could not be parse-checked: no shell answered"));
+}
+
+function checkExecutables(run: string, report: Report): void {
   for (const name of new Set(executablesOf(run))) {
     const found = report.deps.onPath(name);
     if (found === false) report.findings.push(finding("run", "run-not-executable", `\`${name}\` is not an executable on this machine's PATH`));
     else if (found === null) report.unchecked.push(finding("run", "run-not-executable", `\`${name}\` could not be looked up`));
   }
+}
+
+function checkRunNamesTests(spec: SpecMap, run: string, report: Report): void {
   const tests = isMap(spec.tests) ? spec.tests.path : null;
   const named = typeof tests === "string" ? tests.replace(REPO_PREFIX, "") : "";
   if (named !== "" && !run.includes(named)) {
@@ -427,24 +249,24 @@ export function executablesOf(command: string, depth = 0): string[] {
  * @param command the command line
  */
 function segmentsOf(command: string): string[] {
-  const segments: string[] = [];
+  const pieces = [""];
   let quote = "";
-  let current = "";
   for (let index = 0; index < command.length; index += 1) {
-    const char = command[index];
-    const opensQuote = quote === "" && (char === "'" || char === '"');
-    if (opensQuote) quote = char;
-    else if (char === quote) quote = "";
-    const operator = quote === "" ? /^(?:&&|\|\||;|\||\n)/.exec(command.slice(index))?.[0] : undefined;
-    if (operator === undefined) {
-      current += char;
-    } else {
-      segments.push(current);
-      current = "";
-      index += operator.length - 1;
-    }
+    quote = quoteAfter(quote, command[index]);
+    if (quote === "" && operatorWidthAt(command, index) > 0) {
+      pieces.push("");
+      index += operatorWidthAt(command, index) - 1;
+    } else pieces[pieces.length - 1] += command[index];
   }
-  return [...segments, current].map((segment) => segment.trim()).filter((segment) => segment !== "");
+  return nonBlankTrimmed(pieces);
+}
+
+function nonBlankTrimmed(pieces: string[]): string[] {
+  return pieces.map((segment) => segment.trim()).filter((segment) => segment !== "");
+}
+
+function operatorWidthAt(command: string, index: number): number {
+  return /^(?:&&|\|\||;|\||\n)/.exec(command.slice(index))?.[0].length ?? 0;
 }
 
 function checkTests(spec: SpecMap, report: Report): void {
@@ -454,6 +276,10 @@ function checkTests(spec: SpecMap, report: Report): void {
     return;
   }
   if (isBlank(tests.path)) report.findings.push(finding("tests.path", "missing", "`tests.path:` is required: the file the worker must make pass"));
+  checkCases(tests, report);
+}
+
+function checkCases(tests: SpecMap, report: Report): void {
   if (isBlank(tests.cases) || !Array.isArray(tests.cases)) {
     report.findings.push(finding("tests.cases", "missing", "`tests.cases:` is required: at least one case with `given`, `when` and a concrete `then`"));
     return;
@@ -470,7 +296,10 @@ function checkCase(entry: SpecValue, index: number, report: Report): void {
   for (const part of ["given", "when", "then"] as const) {
     if (isBlank(entry[part])) report.findings.push(finding(`${base}.${part}`, "missing", `\`${part}:\` is required and is empty or absent`));
   }
-  const then = entry.then;
+  checkThen(entry.then, base, report);
+}
+
+function checkThen(then: SpecValue, base: string, report: Report): void {
   if (typeof then === "string" && then.trim() !== "" && !CONCRETE_VALUE.test(then)) {
     report.findings.push(finding(`${base}.then`, "no-assertion",
       "names no value, string, count or exit code a test could compare; write the exact assertion (`returns null`, `exit code 1`, a quoted message)"));
@@ -501,11 +330,14 @@ export function subsystemOf(path: string): string {
 
 function checkFilesExist(listed: Listed[], report: Report): void {
   for (const { field, path, isNew } of listed) {
-    if (isNew) continue;
-    const exists = report.deps.fileExists(path);
-    if (exists === false) report.findings.push(finding(field, "file-absent", `\`${path}\` does not exist and is not marked \`new: true\``));
-    else if (exists === null) report.unchecked.push(finding(field, "file-absent", `\`${path}\` could not be checked: no checkout of its repository was readable`));
+    if (!isNew) checkFileExists(field, path, report);
   }
+}
+
+function checkFileExists(field: string, path: string, report: Report): void {
+  const exists = report.deps.fileExists(path);
+  if (exists === false) report.findings.push(finding(field, "file-absent", `\`${path}\` does not exist and is not marked \`new: true\``));
+  else if (exists === null) report.unchecked.push(finding(field, "file-absent", `\`${path}\` could not be checked: no checkout of its repository was readable`));
 }
 
 /**
@@ -515,23 +347,37 @@ function checkFilesExist(listed: Listed[], report: Report): void {
  * @param report the findings so far, which this adds to
  */
 function listedFiles(spec: SpecMap, report: Report): Listed[] {
-  const listed: Listed[] = [];
-  if (isBlank(spec.files)) report.findings.push(finding("files", "missing", "`files:` is required: list the exact paths the worker may change"));
-  else if (Array.isArray(spec.files)) {
-    spec.files.forEach((entry, index) => {
-      const field = `files[${index}]`;
-      const one = listedFile(entry, field);
-      if (one === null) report.findings.push(finding(field, "missing", "a file is a path, or a mapping with `path:` and optionally `new: true`"));
-      else listed.push(one);
-    });
-  }
-  else report.findings.push(finding("files", "missing", "`files:` must be a list of paths"));
+  const listed = listedFileEntries(spec.files, report);
   const tests = spec.tests;
   if (isMap(tests)) {
     const path = listedFile({ path: tests.path ?? null, new: tests.new ?? null }, "tests.path");
     if (path !== null) listed.push(path);
   }
   return listed;
+}
+
+function listedFileEntries(files: SpecValue, report: Report): Listed[] {
+  if (isBlank(files)) {
+    report.findings.push(finding("files", "missing", "`files:` is required: list the exact paths the worker may change"));
+    return [];
+  }
+  if (Array.isArray(files)) return listedEntries(files, report);
+  report.findings.push(finding("files", "missing", "`files:` must be a list of paths"));
+  return [];
+}
+
+function listedEntries(files: SpecValue[], report: Report): Listed[] {
+  const listed: Listed[] = [];
+  files.forEach((entry, index) => listed.push(...listedEntry(entry, index, report)));
+  return listed;
+}
+
+function listedEntry(entry: SpecValue, index: number, report: Report): Listed[] {
+  const field = `files[${index}]`;
+  const one = listedFile(entry, field);
+  if (one !== null) return [one];
+  report.findings.push(finding(field, "missing", "a file is a path, or a mapping with `path:` and optionally `new: true`"));
+  return [];
 }
 
 function listedFile(entry: SpecValue, field: string): Listed | null {
@@ -627,6 +473,14 @@ export function specReviewVerdict(answer: { value: string | number; fellBack: bo
   return { warn: true, reason: `Jev scored the spec ${score} of 5, below ${SPEC_REVIEW_THRESHOLD}: ${SPEC_REVIEW_QUESTION}`, label: SPEC_REVIEW_LABEL, wake: SPEC_REVIEW_WAKE, score };
 }
 
+const SPEC_REVIEW_LEVELS: ScoreLevels = [
+  "No: the spec names no files, no assertion, or no command, so the builder would have to ask what is wanted.",
+  "Mostly no: one required thing is missing or vague, and a builder would have to guess it.",
+  "Partly: a builder could start, but at least one decision (a name, a value, a boundary) is left to them.",
+  "Mostly yes: a builder could finish; one detail would be worth confirming.",
+  "Yes: every file, assertion, command and exclusion is named; a builder needs to ask nothing.",
+];
+
 /**
  * The question as the provider is asked it. THE FALLBACK IS THE TOP LEVEL, on purpose: with no provider, a spec is not warned about, because a warning that
  * fires whenever Jev is down would put `spec:review` on every row and train product-manager to ignore it.
@@ -635,99 +489,7 @@ export function specReviewQuestion(): ScoreQuestion {
   return {
     type: "score",
     instructions: `${SPEC_REVIEW_QUESTION} Score the spec block you are given by position: 1 is "no, it leaves a decision to the builder in several places"; 5 is "yes, every file, assertion and exclusion is named".`,
-    levels: [
-      "No: the spec names no files, no assertion, or no command, so the builder would have to ask what is wanted.",
-      "Mostly no: one required thing is missing or vague, and a builder would have to guess it.",
-      "Partly: a builder could start, but at least one decision (a name, a value, a boundary) is left to them.",
-      "Mostly yes: a builder could finish; one detail would be worth confirming.",
-      "Yes: every file, assertion, command and exclusion is named; a builder needs to ask nothing.",
-    ],
+    levels: SPEC_REVIEW_LEVELS,
     fallback: 5,
   };
-}
-
-/** A field above this many stops in a day files a class row, to tighten the lint or the spec writer's prompt. */
-export const UNDERSPECIFIED_DAILY_LIMIT = 2;
-/** A stop that names no field in {@link SPEC_FIELDS} is counted here, never dropped: "which field" being unanswered is itself the finding. */
-export const UNNAMED_FIELD = "unnamed";
-
-export type UnderspecifiedStop = { at: number; row: number | null; field: string };
-export type UnderspecifiedReading = { status: "read"; total: number; byField: Record<string, number>; overLimit: string[] };
-
-const STOP_LINE = /^[ \t>*_-]*underspecified[*_]*[ \t]*:[*_]*[ \t]*(.*)$/i;
-
-/**
- * THE STOPS in a window, from GitHub issue comments (`created_at`, `body`, `issue_url`): a worker that stops "underspecified" writes a
- * line `Underspecified: <field>[, <field>]` in its comment on the row. Only a line that BEGINS with the word and a colon counts, so the retro's own
- * report line ("Underspecified stops by field: ...") posted on a row is not read back as stops.
- *
- * @param comments the row comments, as GitHub returns them
- * @param window the window to read
- * @param window.since the window's start, in milliseconds
- * @param window.until the window's end, in milliseconds
- */
-export function underspecifiedStops(comments: readonly unknown[], { since, until }: { since: number; until: number }): UnderspecifiedStop[] {
-  return comments.flatMap((comment) => {
-    const { body, created_at: createdAt, issue_url: issueUrl } = (comment ?? {}) as { body?: unknown; created_at?: unknown; issue_url?: unknown };
-    const at = typeof createdAt === "string" ? Date.parse(createdAt) : Number.NaN;
-    if (typeof body !== "string" || !inWindow(at, since, until)) return [];
-    const row = typeof issueUrl === "string" ? Number(issueUrl.split("/").pop()) : Number.NaN;
-    return body.split(/\r?\n/).flatMap((line) => {
-      const match = STOP_LINE.exec(line);
-      return match === null ? [] : fieldsOfLine(match[1]).map((field) => ({ at, row: Number.isInteger(row) ? row : null, field }));
-    });
-  });
-}
-
-/**
- * Whether `at` falls inside the window: at or past `since`, and before `until`. PURE.
- * @param at the comment's time, when it parsed
- * @param since the window's start
- * @param until the window's end
- * @returns whether `at` falls inside the window
- */
-function inWindow(at: number, since: number, until: number): boolean {
-  return at >= since && at < until;
-}
-
-function fieldsOfLine(rest: string): string[] {
-  const tokens = rest.split(/[,;]|\band\b/i).map((token) => token.trim()).filter((token) => token !== "");
-  return tokens.length === 0 ? [UNNAMED_FIELD] : tokens.map(fieldOf);
-}
-
-/**
- * The spec field a stop's token names: `tests.cases[2].then` is `tests.cases`, `` `Files` `` is `files`, and anything else is {@link UNNAMED_FIELD}.
- * Only emphasis markers go: an underscore inside `out_of_scope` is part of the field's name, so only the edge underscores of `_files_` are stripped.
- *
- * @param token the text of one field the stop names
- */
-export function fieldOf(token: string): string {
-  const cleaned = token.toLowerCase().replace(/[`*]/g, "").trim().replace(/^_+|_+$/g, "").replace(/\[\d+\]/g, "");
-  return SPEC_FIELDS.find((field) => cleaned === field || cleaned.startsWith(`${field}.`)) ?? UNNAMED_FIELD;
-}
-
-/**
- * The count by field, and the fields above {@link UNDERSPECIFIED_DAILY_LIMIT} (the unnamed bucket included: it says the worker was not made to name one).
- *
- * @param stops the stops in the window
- */
-export function underspecifiedReading(stops: readonly UnderspecifiedStop[]): UnderspecifiedReading {
-  const byField: Record<string, number> = {};
-  for (const { field } of stops) byField[field] = (byField[field] ?? 0) + 1;
-  const overLimit = Object.entries(byField).filter(([, count]) => count > UNDERSPECIFIED_DAILY_LIMIT).sort((a, b) => b[1] - a[1]).map(([field]) => field);
-  return { status: "read", total: stops.length, byField, overLimit };
-}
-
-/**
- * The report's lines. `null` is a read nobody made or that was refused: `unknown`, never `none`.
- *
- * @param reading the count by field, or null when it was not read
- */
-export function underspecifiedLines(reading: UnderspecifiedReading | null | undefined): string[] {
-  const label = "- Underspecified stops by field";
-  if (reading === null || reading === undefined) return [`${label}: unknown (the row comments could not be read)`];
-  if (reading.total === 0) return [`${label}: none in the 24 hours`];
-  const counts = Object.entries(reading.byField).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([field, count]) => `${field} ${count}`).join(", ");
-  const over = reading.overLimit.map((field) => `  - \`${field}\` is above ${UNDERSPECIFIED_DAILY_LIMIT} a day (${reading.byField[field]}): file a \`ready\` class row to tighten the lint or the spec writer's prompt for it`);
-  return [`${label}: ${counts} (${reading.total} in all)`, ...over];
 }

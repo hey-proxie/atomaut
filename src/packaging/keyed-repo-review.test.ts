@@ -73,7 +73,7 @@ const DECLARED = { exact: ["a11ign-ai-leads"], pattern: [] };
 const readyPr = (number: number) => ({ number, isDraft: false, headRefOid: HEAD, statusCheckRollup: GREEN, isCrossRepository: false, author: { login: "a11ign-ai-leads" },
   comments: [], labels: [], reviews: [], reviewRequests: [] });
 /** A fake of the per-tick reads, deliberately partial: the real ones return more fields than these tests read. */
-type Readings = NonNullable<Parameters<typeof scopeTick>[3]>;
+type Readings = NonNullable<NonNullable<Parameters<typeof scopeTick>[1]>["readings"]>;
 const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null }),
   tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null }) } as unknown as Readings;
 
@@ -92,7 +92,7 @@ function ordersOf(key: string, prs: unknown[]) {
     if (args[0] === "fake-open-pull-list") return JSON.stringify(prs);
     throw new Error(`the fake code host acts on its own state: no gh is run for ${args.join(" ")}`);
   };
-  const orders = scopeTick(scope, { drain: false }, readLanes(scope, run), NO_READINGS, DECLARED).orders as { session: string, cause: string, causeKey: string, prompt: string }[];
+  const orders = scopeTick(scope, { drain: false, read: readLanes(scope, run), readings: NO_READINGS, identities: DECLARED }).orders as { session: string, cause: string, causeKey: string, prompt: string }[];
   return { orders, aimedAt };
 }
 
@@ -347,7 +347,7 @@ test("(3) end to end: `deliver` makes the keyed tree from the clone, starts the 
   const pane = startedPanes();
   const registered: string[] = [];
   const order = ordersOf("agent-org", [readyPr(6)]).orders.find((o) => o.session === SESSION)!;
-  const out = deliver([order], [], [], { run: (args) => { sent.push(args); return pane(args) ?? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" },
+  const out = deliver([order], { agents: [], roster: [] }, { run: (args) => { sent.push(args); return pane(args) ?? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" },
     workspace: { workspace_id: "wB" } } }); }, checkout: git.seams, reviewerEnv: {}, registerReviewer: (s) => registered.push(s) });
   assert.deepEqual(out.refused, []);
   assert.deepEqual(registered, [SESSION], "POSITIVE CONTROL: an instance was started");

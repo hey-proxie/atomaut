@@ -17,16 +17,20 @@ const BYTES_PER_GIB = 1_073_741_824;
  */
 export function diskHeadroomTick({ read = diskHeadroom, log = (line) => process.stderr.write(line) }: { read?: typeof diskHeadroom; log?: (line: string) => void; } = {}) {
   try {
-    const { low, unreadable } = read();
-    for (const u of unreadable) {
-      log(`disk-headroom: could not read ${u.mount} (${u.reason}) -- neither reported low nor counted healthy.\n`);
-    }
-    for (const f of low) log(`DISK LOW: ${describeLow(f)}\n`);
-    return diskHeadroomOrders(low);
+    return reportDiskHeadroom({ read, log });
   } catch (err) {
     log(`disk-headroom: could not run (${String((err as any)?.message ?? err).split("\n")[0]}) -- no order this tick.\n`);
     return [];
   }
+}
+
+function reportDiskHeadroom({ read, log }: { read: typeof diskHeadroom; log: (line: string) => void; }) {
+  const { low, unreadable } = read();
+  for (const u of unreadable) {
+    log(`disk-headroom: could not read ${u.mount} (${u.reason}) -- neither reported low nor counted healthy.\n`);
+  }
+  for (const f of low) log(`DISK LOW: ${describeLow(f)}\n`);
+  return diskHeadroomOrders(low);
 }
 
 function describeLow(finding: import("../../disk-headroom.ts").LowFinding) {
@@ -50,19 +54,25 @@ export function diskHeadroomOrders(low: import("../../disk-headroom.ts").LowFind
     cause: "disk-headroom-low",
     subject: "disk-headroom",
     discriminator: key,
-    prompt: `DISK HEADROOM IS LOW on this host (a resource is low below ${MIN_FREE_FRACTION * 100}% free):\n`
-      + low.map((f) => `  ${describeLow(f)}`).join("\n") + "\n"
-      + "BYTES AND INODES ARE JUDGED SEPARATELY, and `df -h` shows only bytes. A filesystem can run out of "
-      + "INODES with bytes to spare, and every session then fails with ENOSPC. Read both: "
-      + "`df -h / /tmp` and `df -i / /tmp`.\n"
-      + "What has filled it before: `/tmp/rv-*` review clones, `/tmp/claude-1000` session scratchpads, "
-      + "`~/repos/wt-*` worktrees (each with a `node_modules`), and npm caches. `node "
-      + "packages/agent-org/src/prune-tmp.ts` classifies `/tmp` and removes NOTHING without `--apply`, and "
-      + "`--apply` waits for a named list one cycle first (#2243). `pnpm run worktrees:prune` is the worktree half.\n"
-      + "The same reading is written on the tick's stderr before `wake` runs (`journalctl --user -u "
-      + "a11ign-work-tick.service | grep 'DISK LOW'`), though that journal sits on this same filesystem.",
+    prompt: diskHeadroomPrompt(low),
     causeKey: `ceo/disk-headroom-low/${key}`,
   }];
+}
+
+const DISK_HEADROOM_ADVICE = "BYTES AND INODES ARE JUDGED SEPARATELY, and `df -h` shows only bytes. A filesystem can run out of "
+  + "INODES with bytes to spare, and every session then fails with ENOSPC. Read both: "
+  + "`df -h / /tmp` and `df -i / /tmp`.\n"
+  + "What has filled it before: `/tmp/rv-*` review clones, `/tmp/claude-1000` session scratchpads, "
+  + "`~/repos/wt-*` worktrees (each with a `node_modules`), and npm caches. `node "
+  + "packages/agent-org/src/prune-tmp.ts` classifies `/tmp` and removes NOTHING without `--apply`, and "
+  + "`--apply` waits for a named list one cycle first (#2243). `pnpm run worktrees:prune` is the worktree half.\n"
+  + "The same reading is written on the tick's stderr before `wake` runs (`journalctl --user -u "
+  + "a11ign-work-tick.service | grep 'DISK LOW'`), though that journal sits on this same filesystem.";
+
+function diskHeadroomPrompt(low: import("../../disk-headroom.ts").LowFinding[]): string {
+  return `DISK HEADROOM IS LOW on this host (a resource is low below ${MIN_FREE_FRACTION * 100}% free):\n`
+    + low.map((f) => `  ${describeLow(f)}`).join("\n") + "\n"
+    + DISK_HEADROOM_ADVICE;
 }
 
 /**
@@ -97,13 +107,15 @@ export function deadMansSwitch({ orders, drain, performed = 0, openRows, agents 
     }) {
   if (drain || orders.length > 0 || performed > 0) return [];
   const state = openRowState(openRows);
-  if (state === null) {
-    log("CANNOT ASK whether the org is stalled: the open-rows read was refused this tick. "
-      + "This silence is NOT a quiet queue, and the dead man's switch did NOT examine anything.\n");
-  }
+  if (state === null) reportCannotAsk(log);
   const leftOut = state === null ? 0 : workingClaims(openRows, agents).length;
   const stalled = stalledOrder({ orders, openRows: state === null ? null : state.reachable - leftOut, waiting: state?.waiting, leftOut });
   return stalled ? [stalled] : [];
+}
+
+function reportCannotAsk(log: (line: string) => void): void {
+  log("CANNOT ASK whether the org is stalled: the open-rows read was refused this tick. "
+    + "This silence is NOT a quiet queue, and the dead man's switch did NOT examine anything.\n");
 }
 
 /**

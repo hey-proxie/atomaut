@@ -45,10 +45,14 @@ export function newestPerName(rollup: { name?: string; conclusion?: string; comp
   const best = new Map();
   for (const check of rollup ?? []) {
     if (!check?.name) continue;
-    const seen = best.get(check.name);
-    if (!seen || isAtLeastAsNew(check, seen)) best.set(check.name, check);
+    keepIfNewest(best, check);
   }
   return [...best.values()];
+}
+
+function keepIfNewest(best: Map<string | undefined, { completedAt?: string; startedAt?: string; }>, check: { name?: string; completedAt?: string; startedAt?: string; }): void {
+  const seen = best.get(check.name);
+  if (!seen || isAtLeastAsNew(check, seen)) best.set(check.name, check);
 }
 
 /**

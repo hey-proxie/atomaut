@@ -12,7 +12,7 @@ import { CI_RERUN_LEDGER_FILE, rerunLedgerLine } from "./ci-rerun-on-5xx.ts";
 
 const NOON = Date.parse("2026-10-15T12:00:00Z");
 const YESTERDAY = Date.parse("2026-10-14T12:00:00Z");
-const line = (at: number, runId: number) => `${at}\t${rerunLedgerLine("a11ign/a11ign", runId, "abcdef12", { action: "rerun", reason: "the last error is a GitHub 5xx: HTTP 502" })}\n`;
+const line = (at: number, runId: number) => `${at}\t${rerunLedgerLine("a11ign/a11ign", runId, { head8: "abcdef12", decision: { action: "rerun", reason: "the last error is a GitHub 5xx: HTTP 502" } })}\n`;
 const text5xx = "##[error]HTTP 502: Bad Gateway";
 
 test("the ledger file name is the one the tick writes", () => {

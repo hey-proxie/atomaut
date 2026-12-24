@@ -7,14 +7,14 @@ import type { TicketSource } from "../source.ts";
 import { firingWaits, KIND_WORDS, UNROUTED_WAIT_SIGNAL, unroutedWaits, WAIT_KINDS, type FiringWait, type WaitKind } from "./detect.ts";
 import { waitedFor } from "./request.ts";
 import { firstLine, kindSettler } from "./settle.ts";
-import type { FixRunning } from "./running.ts";
+import type { FixMerge, FixRunning } from "./running.ts";
 import { loadWaitsState, saveWaitsState, type WaitsState } from "./state.ts";
 
 export type WaitSweepDeps = Readonly<{
   store: Readonly<{ get: () => Queue }>;
   source: Pick<TicketSource, "read" | "comment" | "pullStates">;
   /** Whether the version of the tool the board runs contains the merged pull request at an address (`running.ts`). */
-  fixRunning: (url: string) => Promise<FixRunning>;
+  fixRunning: (url: string, merge: FixMerge) => Promise<FixRunning>;
   /** `unrouted-waits.json`. */
   statePath: string;
   /** `dependency-tickets.json`, where the writer path records what it was asked for. */

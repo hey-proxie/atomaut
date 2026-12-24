@@ -26,6 +26,12 @@ const FLAGS_BEFORE = ["--model", "sonnet", "--effort", "medium", "--dangerously-
 
 let rosters = 0;
 
+function assertMalformedFieldRefused(fields: object, expected: RegExp) {
+  const result = startedFlags(fields);
+  assert.equal(result.starts, 0, `nothing was started for ${JSON.stringify(fields)}`);
+  assert.match(result.lines.join("\n"), expected, JSON.stringify(fields));
+}
+
 /**
  * What the start put after the prompt: the flags, the one thing these tests compare.
  *
@@ -125,9 +131,7 @@ test("a malformed field is a SEAT NOT STARTED line naming the entry and the fiel
     [{ autocompact: 1.5 }, /`autocompact`/],
   ];
   for (const [fields, expected] of cases) {
-    const result = startedFlags(fields);
-    assert.equal(result.starts, 0, `nothing was started for ${JSON.stringify(fields)}`);
-    assert.match(result.lines.join("\n"), expected, JSON.stringify(fields));
+    assertMalformedFieldRefused(fields, expected);
   }
 });
 

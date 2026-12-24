@@ -2,15 +2,19 @@
 // no-token: none -- reads source files from disk; nothing here reaches `gh`, `herdr` or `git`
 import { moduleSource } from "./source-text-reads.ts";
 
+/** The gate's one pass, top down: the entry, the lanes it reads in order, the decision, the other scopes and what it prints. */
+const TICK_FUNCTIONS = ["main", "readGateTick", "readFirstLanes", "readHomeLanes", "readWaitState", "readOpenRowsOf", "readFollowUpsOf", "readTrackerRows", "decideTick", "readOtherTicks",
+  "performTickOrders", "emitTick"];
+
 /**
- * The text of the gate's own tick in `source`: `main` and the two functions it runs, `readGateTick` and `emitTick`, each from its declaration to
+ * The text of the gate's own tick in `source`: `main` and the steps of its one pass (`TICK_FUNCTIONS`), each from its declaration to
  * its closing brace. A test that pins what the tick calls reads this, not "everything after `main`", which also holds the definitions of the
  * functions the tick calls once each function stands below its caller (clean-code-book's `stepdown-order`).
  *
  * @param source the gate's source text, as `workGateSource` returns it
  */
 export function gateTickSource(source: string = workGateSource()): string {
-  return ["main", "readGateTick", "emitTick"].map((name) => topLevelFunctionText(source, name)).join("\n");
+  return TICK_FUNCTIONS.map((name) => topLevelFunctionText(source, name)).join("\n");
 }
 
 /**

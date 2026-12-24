@@ -42,13 +42,52 @@ const ORDER = {
   prompt: `Ready row #${ROW} is unclaimed. Claim it with \`--session=<you>\`. <launch-directory>`,
 };
 
+test("the brief the pane is sent to is at its absolute path under the home project, and the fixture has none (the test's own premise)", () => {
+  assert.equal(BRIEF, join(PROJECT, ".agent-org/roles/engineer.md"));
+  assert.equal(whyNoBrief(), `the engineer brief is not at ${BRIEF}`);
+});
+
+function assertRefusedWithoutBrief(refused: ReturnType<typeof spawn>) {
+  assert.deepEqual(refused.got.sent, [], JSON.stringify(refused.got));
+  assert.match(refused.got.refused.join("\n"), new RegExp(`no spawn: the engineer brief is not at ${BRIEF.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  assert.deepEqual(refused.said("row-claim claim"), [], "refused BEFORE the claim: no row is claimed");
+  assert.deepEqual(refused.said("workspace create"), [], "and no pane is opened");
+  assert.deepEqual(refused.events, [], "nothing at all was run: no `git`, no `row-claim`, no `herdr`");
+}
+
+function assertSpawnedWithBrief() {
+  const spawned = spawn();
+  assert.deepEqual(spawned.got.sent, [`${ROLE} <- ${ORDER.causeKey} (STARTED sonnet/high)`], JSON.stringify(spawned.got));
+  assert.equal(spawned.said("row-claim claim").length, 1, "the file present, the row is claimed");
+  assert.equal(spawned.said("workspace create").length, 1, "and one pane is opened");
+  assert.equal(whyNoBrief(), null);
+}
+
 function spawn() {
   const host = fakeHost();
   const herdr = fakeHerdr(host.events);
-  const got = deliver([ORDER], [], [ROLE], { run: herdr.run, claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }),
+  const got = deliver([ORDER], { agents: [], roster: [ROLE] }, { run: herdr.run, claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }),
     registerSpawn: () => {}, record: () => {} });
   const said = (needle: string) => host.events.filter((e) => e.includes(needle));
   return { got, events: host.events, said };
+}
+
+function withBriefFile(body: () => void) {
+  try {
+    writeFileSync(BRIEF, "# engineer brief (a fixture's one line)\n");
+    body();
+  } finally {
+    rmSync(BRIEF, { force: true });
+  }
+}
+
+function withEntryAtBrief(entry: () => void, body: () => void) {
+  try {
+    entry();
+    body();
+  } finally {
+    rmSync(BRIEF, { recursive: true, force: true });
+  }
 }
 
 /**
@@ -78,9 +117,7 @@ function fakeHost() {
   const fs = new Set<string>();
   const exec = (command: string, args: string[]) => {
     if (command === "git") {
-      events.push(`git ${args.join(" ")}`);
-      if (args[0] === "worktree") fs.add(args[3]);
-      return { status: args[0] === "symbolic-ref" ? 1 : 0, output: "" };
+      return answerGit(args, events, fs);
     }
     events.push(`row-claim ${args[1]} ${args.slice(2).join(" ")}`);
     if (args[1] === "claim") fs.add(ROW_DIR);
@@ -89,29 +126,15 @@ function fakeHost() {
   return { events, exec, exists: (path: string) => fs.has(path) };
 }
 
-test("the brief the pane is sent to is at its absolute path under the home project, and the fixture has none (the test's own premise)", () => {
-  assert.equal(BRIEF, join(PROJECT, ".agent-org/roles/engineer.md"));
-  assert.equal(whyNoBrief(), `the engineer brief is not at ${BRIEF}`);
-});
+function answerGit(args: string[], events: string[], fs: Set<string>) {
+  events.push(`git ${args.join(" ")}`);
+  if (args[0] === "worktree") fs.add(args[3]);
+  return { status: args[0] === "symbolic-ref" ? 1 : 0, output: "" };
+}
 
 test("an absent brief refuses the spawn naming the path, claims no row and opens no pane; the same spawn with the file present opens one (POSITIVE CONTROL)", () => {
-  const refused = spawn();
-  assert.deepEqual(refused.got.sent, [], JSON.stringify(refused.got));
-  assert.match(refused.got.refused.join("\n"), new RegExp(`no spawn: the engineer brief is not at ${BRIEF.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
-  assert.deepEqual(refused.said("row-claim claim"), [], "refused BEFORE the claim: no row is claimed");
-  assert.deepEqual(refused.said("workspace create"), [], "and no pane is opened");
-  assert.deepEqual(refused.events, [], "nothing at all was run: no `git`, no `row-claim`, no `herdr`");
-
-  writeFileSync(BRIEF, "# engineer brief (a fixture's one line)\n");
-  try {
-    const spawned = spawn();
-    assert.deepEqual(spawned.got.sent, [`${ROLE} <- ${ORDER.causeKey} (STARTED sonnet/high)`], JSON.stringify(spawned.got));
-    assert.equal(spawned.said("row-claim claim").length, 1, "the file present, the row is claimed");
-    assert.equal(spawned.said("workspace create").length, 1, "and one pane is opened");
-    assert.equal(whyNoBrief(), null);
-  } finally {
-    rmSync(BRIEF, { force: true });
-  }
+  assertRefusedWithoutBrief(spawn());
+  withBriefFile(assertSpawnedWithBrief);
 });
 
 test("`whyNoBrief` asks the seam it is handed, naming the path it was asked about", () => {
@@ -123,18 +146,8 @@ test("`whyNoBrief` asks the seam it is handed, naming the path it was asked abou
 });
 
 test("a DIRECTORY at the brief's path is no brief: the default seam asks for a file, as `whyNoHost` does", () => {
-  mkdirSync(BRIEF);
-  try {
-    assert.equal(whyNoBrief(), `the engineer brief is not at ${BRIEF}`);
-  } finally {
-    rmSync(BRIEF, { recursive: true, force: true });
-  }
-  writeFileSync(BRIEF, "# a file\n");
-  try {
-    assert.equal(whyNoBrief(), null, "POSITIVE CONTROL: a file at the same path is a brief");
-  } finally {
-    rmSync(BRIEF, { force: true });
-  }
+  withEntryAtBrief(() => mkdirSync(BRIEF), () => assert.equal(whyNoBrief(), `the engineer brief is not at ${BRIEF}`));
+  withEntryAtBrief(() => writeFileSync(BRIEF, "# a file\n"), () => assert.equal(whyNoBrief(), null, "POSITIVE CONTROL: a file at the same path is a brief"));
 });
 
 /**

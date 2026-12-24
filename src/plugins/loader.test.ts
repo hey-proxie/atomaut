@@ -53,7 +53,7 @@ test("the loader imports only the bundled plugins a host enables, by file URL, a
   const providers = resolveProviders(host({ tracker: { provider: "my-tracker" }, publish: { provider: "none" } }), catalog);
   const created: unknown[] = [];
   const { urls, importModule } = recorder({ [urlOf("my-tracker")]: moduleOf((settings, deps) => { created.push([settings, deps]); return "the tracker"; }) });
-  const result = await loadEnabled(providers, catalog, DEPS, importModule);
+  const result = await loadEnabled(providers, catalog, { deps: DEPS, importModule });
   assert.deepEqual(urls, [urlOf("my-tracker")], "my-publisher is not enabled, so its code is not read");
   const [[settings, given]] = created as [[unknown, PluginDeps]];
   assert.deepEqual(settings, {});
@@ -67,7 +67,7 @@ test("a disabled plugin's code is never imported, though its block names it and 
   const catalog = catalogOf({ "my-publisher": "publisher" });
   const providers = resolveProviders(host({ publish: { provider: "my-publisher", enabled: false } }), catalog);
   const { urls, importModule } = recorder({});
-  const result = await loadEnabled(providers, catalog, DEPS, importModule);
+  const result = await loadEnabled(providers, catalog, { deps: DEPS, importModule });
   assert.deepEqual(urls, []);
   assert.deepEqual(result, { loaded: [], unbuilt: [], refusals: [] });
 });
@@ -76,7 +76,7 @@ test("a fake is skipped: it runs no host", async () => {
   const catalog = buildCatalog({ root: ROOT, files: checkout({}) });
   const providers = resolveProviders(host({ publish: { provider: "fake-publisher" }, reviewer: { provider: "fake-reviewer" }, exposure: { provider: "fake-exposure" } }), catalog);
   const { urls, importModule } = recorder({});
-  assert.deepEqual(await loadEnabled(providers, catalog, DEPS, importModule), { loaded: [], unbuilt: [], refusals: [] });
+  assert.deepEqual(await loadEnabled(providers, catalog, { deps: DEPS, importModule }), { loaded: [], unbuilt: [], refusals: [] });
   assert.deepEqual(urls, []);
 });
 
@@ -90,7 +90,7 @@ test("the loader refuses an unsupported contract major by name, and imports noth
   const providers = resolveProviders(host({ tracker: { provider: "my-tracker" } }), readable);
   const unread = catalogOf({ "my-tracker": "tracker" }, "2.0");
   const { urls, importModule } = recorder({ [urlOf("my-tracker")]: moduleOf() });
-  const result = await loadEnabled(providers, unread, DEPS, importModule);
+  const result = await loadEnabled(providers, unread, { deps: DEPS, importModule });
   assert.deepEqual(urls, []);
   assert.deepEqual(result.refusals, [{ plugin: "my-tracker", concern: "tracker", why: "plugin my-tracker implements tracker contract 2.0; this atomaut reads tracker 1.x: update atomaut, or use a plugin of a major it reads", final: true }]);
 });
@@ -99,7 +99,7 @@ test("a plugin whose entry lacks create, doctorChecks or onboardSteps is refused
   const catalog = catalogOf({ "bad-tracker": "tracker", "good-publisher": "publisher" });
   const providers = resolveProviders(host({ tracker: { provider: "bad-tracker" }, publish: { provider: "good-publisher" } }), catalog);
   const { importModule } = recorder({ [urlOf("bad-tracker")]: { create: () => ({}) }, [urlOf("good-publisher")]: moduleOf(() => "the publisher") });
-  const result = await loadEnabled(providers, catalog, DEPS, importModule);
+  const result = await loadEnabled(providers, catalog, { deps: DEPS, importModule });
   assert.deepEqual(result.loaded.map(({ plugin }) => plugin.name), ["good-publisher"]);
   assert.deepEqual(result.refusals, [{ plugin: "bad-tracker", concern: "tracker", why: "plugin bad-tracker: index.ts must export create, doctorChecks and onboardSteps", final: true }]);
 });
@@ -108,7 +108,7 @@ test("a plugin whose create throws is one refusal naming it", async () => {
   const catalog = catalogOf({ "my-tracker": "tracker" });
   const providers = resolveProviders(host({ tracker: { provider: "my-tracker" } }), catalog);
   const { importModule } = recorder({ [urlOf("my-tracker")]: moduleOf(() => { throw new Error("no key at /k/linear"); }) });
-  const result = await loadEnabled(providers, catalog, DEPS, importModule);
+  const result = await loadEnabled(providers, catalog, { deps: DEPS, importModule });
   assert.deepEqual(result.refusals, [{ plugin: "my-tracker", concern: "tracker", why: "no key at /k/linear" }]);
   assert.deepEqual(result.unbuilt.map(({ plugin }) => plugin.name), ["my-tracker"], "its module imported, so doctor can still run its checks, which say why create threw");
   assert.deepEqual(result.loaded, []);
@@ -154,7 +154,7 @@ test("HEY-180: only a refusal that says a restart cannot mend it is final; a rej
   const catalog = catalogOf({ "my-tracker": "tracker" });
   const providers = resolveProviders(host({ tracker: { provider: "my-tracker" } }), catalog);
   const marked = (final: unknown) => Object.assign(new Error("no key"), { final });
-  const refusalOf = async (importModule: (url: string) => Promise<unknown>) => (await loadEnabled(providers, catalog, DEPS, importModule)).refusals[0];
+  const refusalOf = async (importModule: (url: string) => Promise<unknown>) => (await loadEnabled(providers, catalog, { deps: DEPS, importModule })).refusals[0];
   const create = (throwing: () => never) => async () => moduleOf(throwing);
   assert.deepEqual(await refusalOf(async () => { throw new Error("cannot import"); }), { plugin: "my-tracker", concern: "tracker", why: "cannot import" });
   assert.deepEqual(await refusalOf(create(() => { throw new Error("no key"); })), { plugin: "my-tracker", concern: "tracker", why: "no key" });

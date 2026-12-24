@@ -33,15 +33,16 @@ export function codeRepositoryOf(key: string): string | null {
  */
 export function scopesOf(declarations: readonly { tracker: readonly { key: string; repo: string; }[]; code: readonly { key: string; repo: string; }[]; }[]): Scope[] {
   const byKey: Map<string, Scope> = new Map();
-  const declare = (key: string, part: "code" | "tracker", repo: string) => {
-    const scope = byKey.get(key) ?? { key, code: null, tracker: null };
-    if (scope[part] !== null) throw new Error(`key ${key === "" ? "(empty)" : `\`${key}\``} declares a ${part} repository twice (${scope[part].repo} and ${repo}); a key is unique across the host`);
-    scope[part] = { repo };
-    byKey.set(key, scope);
-  };
   for (const declaration of declarations) {
-    for (const entry of declaration.tracker) declare(entry.key, "tracker", entry.repo);
-    for (const entry of declaration.code) declare(entry.key, "code", entry.repo);
+    for (const entry of declaration.tracker) declarePart(byKey, "tracker", entry);
+    for (const entry of declaration.code) declarePart(byKey, "code", entry);
   }
   return [...byKey.values()].sort((a, b) => Number(b.key === "") - Number(a.key === "") || a.key.localeCompare(b.key));
+}
+
+function declarePart(byKey: Map<string, Scope>, part: "code" | "tracker", { key, repo }: { key: string; repo: string; }): void {
+  const scope = byKey.get(key) ?? { key, code: null, tracker: null };
+  if (scope[part] !== null) throw new Error(`key ${key === "" ? "(empty)" : `\`${key}\``} declares a ${part} repository twice (${scope[part].repo} and ${repo}); a key is unique across the host`);
+  scope[part] = { repo };
+  byKey.set(key, scope);
 }

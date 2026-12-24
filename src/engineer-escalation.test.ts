@@ -104,28 +104,28 @@ test("isHaiku reads the model id and the alias, and nothing else", () => {
 });
 
 const line = (entry: Record<string, unknown>) => JSON.stringify(entry);
-const arm = (session: string, row: number, model: string | null, at = 1) => line({ kind: "arm", at, session, row, ...(model === null ? {} : { model }) });
+const arm = (session: string, row: number, { model, at = 1 }: { model: string | null; at?: number; }) => line({ kind: "arm", at, session, row, ...(model === null ? {} : { model }) });
 const red = (row: number, head: string, at = 2) => line({ kind: "continuation", at, claim: `row-${row}`, cause: CI_FAILING_CAUSE, continuation: 1, causeKey: `${CI_FAILING_CAUSE}/${row}/${head}` });
 
 test("CI failures are the DISTINCT red heads since the start: a reminder of one red is not a second failure", () => {
-  const text = [arm("worker-9", 9, HAIKU), red(9, "aaa"), red(9, "aaa")].join("\n");
+  const text = [arm("worker-9", 9, { model: HAIKU }), red(9, "aaa"), red(9, "aaa")].join("\n");
   assert.equal(claimFacts(text, 9).ciFailures, 1);
   assert.equal(claimFacts([text, red(9, "bbb")].join("\n"), 9).ciFailures, 2, "a new head is a new failure");
 });
 
 test("a red another row was told of, or another cause, is not this row's", () => {
-  const text = [arm("worker-9", 9, HAIKU), red(8, "aaa"), red(8, "bbb"), line({ kind: "continuation", at: 3, claim: "row-9", cause: "something-else", causeKey: "k" })].join("\n");
+  const text = [arm("worker-9", 9, { model: HAIKU }), red(8, "aaa"), red(8, "bbb"), line({ kind: "continuation", at: 3, claim: "row-9", cause: "something-else", causeKey: "k" })].join("\n");
   assert.equal(claimFacts(text, 9).ciFailures, 0);
 });
 
 test("a new start is a fresh count: the reds a previous worker was told of are not the next one's", () => {
-  const text = [arm("worker-9", 9, SONNET), red(9, "aaa"), red(9, "bbb"), arm("worker-9", 9, HAIKU)].join("\n");
+  const text = [arm("worker-9", 9, { model: SONNET }), red(9, "aaa"), red(9, "bbb"), arm("worker-9", 9, { model: HAIKU })].join("\n");
   assert.equal(claimFacts(text, 9).ciFailures, 0);
   assert.equal(claimFacts(text, 9).model, HAIKU);
 });
 
 test("an `escalation` line is the once, and a line that is not JSON is skipped", () => {
-  const text = [arm("worker-9", 9, HAIKU), "not json at all", line({ kind: ESCALATION_KIND, at: 5, row: 9, session: "worker-9", reason: "x" })].join("\n");
+  const text = [arm("worker-9", 9, { model: HAIKU }), "not json at all", line({ kind: ESCALATION_KIND, at: 5, row: 9, session: "worker-9", reason: "x" })].join("\n");
   assert.equal(claimFacts(text, 9).escalated, true);
   assert.equal(claimFacts(text, 10).escalated, false, "NEGATIVE CONTROL: another row is not escalated by it");
   assert.equal(claimFacts("", 9).model, null);
@@ -133,8 +133,8 @@ test("an `escalation` line is the once, and a line that is not JSON is skipped",
 
 test("haikuStarts: the newest start per session, live ones only, Haiku ones only", () => {
   const text = [
-    arm("worker-1", 1, HAIKU), arm("worker-2", 2, SONNET), arm("worker-3", 3, HAIKU), arm("worker-4", 4, null),
-    arm("worker-5", 5, HAIKU), arm("worker-5", 6, SONNET),
+    arm("worker-1", 1, { model: HAIKU }), arm("worker-2", 2, { model: SONNET }), arm("worker-3", 3, { model: HAIKU }), arm("worker-4", 4, { model: null }),
+    arm("worker-5", 5, { model: HAIKU }), arm("worker-5", 6, { model: SONNET }),
   ].join("\n");
   const live = ["worker-1", "worker-2", "worker-4", "worker-5"];
   assert.deepEqual(haikuStarts(text, live), [{ session: "worker-1", row: 1 }]);
@@ -199,7 +199,7 @@ function rig(opts: { records?: string[]; closeFails?: boolean; unreadable?: bool
   const dir = tmpDir("escalation-tick-");
   const ledgerPath = join(dir, "state", "wake-ledger");
   mkdirSync(join(dir, "state"), { recursive: true });
-  writeFileSync(claimOrdersPath(ledgerPath), `${(opts.records ?? [arm(SESSION, ROW, HAIKU), red(ROW, "aaa"), red(ROW, "bbb")]).join("\n")}\n`);
+  writeFileSync(claimOrdersPath(ledgerPath), `${(opts.records ?? [arm(SESSION, ROW, { model: HAIKU }), red(ROW, "aaa"), red(ROW, "bbb")]).join("\n")}\n`);
   const herdr: string[][] = [];
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
@@ -290,7 +290,7 @@ test("SEAM: ONCE PER ROW -- the next tick finds the escalation in the record and
 });
 
 test("SEAM: a Sonnet start over every cap is left alone -- no call, no line, no record", () => {
-  const rigged = rig({ records: [arm(SESSION, ROW, SONNET), red(ROW, "a"), red(ROW, "b"), red(ROW, "c")], counts: { turns: 9999, compactions: 99 } });
+  const rigged = rig({ records: [arm(SESSION, ROW, { model: SONNET }), red(ROW, "a"), red(ROW, "b"), red(ROW, "c")], counts: { turns: 9999, compactions: 99 } });
   const got = performEscalations(rigged.live, rigged.deps);
   assert.deepEqual(got, { lines: [], busied: [] });
   assert.equal(rigged.herdr.length, 0);
@@ -299,14 +299,14 @@ test("SEAM: a Sonnet start over every cap is left alone -- no call, no line, no 
 });
 
 test("SEAM: a Haiku worker under every cap is left alone", () => {
-  const rigged = rig({ records: [arm(SESSION, ROW, HAIKU), red(ROW, "a")] });
+  const rigged = rig({ records: [arm(SESSION, ROW, { model: HAIKU }), red(ROW, "a")] });
   assert.deepEqual(performEscalations(rigged.live, rigged.deps), { lines: [], busied: [] });
   assert.equal(rigged.herdr.length, 0);
 });
 
 test("SEAM: the turn cap and the compaction cap each restart a worker with no red at all", () => {
   for (const counts of [{ turns: ESCALATE_TURNS, compactions: 0 }, { turns: 5, compactions: ESCALATE_COMPACTIONS }]) {
-    const rigged = rig({ records: [arm(SESSION, ROW, HAIKU)], counts });
+    const rigged = rig({ records: [arm(SESSION, ROW, { model: HAIKU })], counts });
     assert.match(performEscalations(rigged.live, rigged.deps).lines[0], /^ESCALATED #4999/);
   }
 });
@@ -355,14 +355,14 @@ test("SEAM: a claim record that cannot be read still records the escalation and 
 });
 
 test("SEAM: no transcript to read is a count that was not read, and it escalates nothing", () => {
-  const rigged = rig({ records: [arm(SESSION, ROW, HAIKU)], counts: null });
+  const rigged = rig({ records: [arm(SESSION, ROW, { model: HAIKU })], counts: null });
   assert.deepEqual(performEscalations(rigged.live, rigged.deps), { lines: [], busied: [] });
 });
 
 test("escalationsNow is pure: the same record and reads give the same answer, and it names the reason", () => {
-  const record = [arm(SESSION, ROW, HAIKU), red(ROW, "a"), red(ROW, "b")].join("\n");
-  const first = escalationsNow(record, [SESSION], () => null);
-  assert.deepEqual(first, escalationsNow(record, [SESSION], () => null));
+  const record = [arm(SESSION, ROW, { model: HAIKU }), red(ROW, "a"), red(ROW, "b")].join("\n");
+  const first = escalationsNow(record, [SESSION], { counts: () => null });
+  assert.deepEqual(first, escalationsNow(record, [SESSION], { counts: () => null }));
   assert.equal(first.length, 1);
   assert.match(first[0].reason, /failed CI 2 times/);
 });
@@ -404,7 +404,7 @@ test("through deliver: a Haiku start's arm line carries the model, and haikuStar
   const haiku = { kind: "claude" as const, model: HAIKU_MODEL_ID, effort: "high", why: "tier:haiku", autocompactWindow: HAIKU_AUTOCOMPACT_WINDOW_TOKENS };
   const claimer = { claim: () => ({ row: ROW, branch: BRANCH, worktree: WORKTREE, launchDir: "/l" }), release: () => "", tier: () => haiku };
   const order = { session: "engineers", cause: "ready-row-unclaimed", causeKey: `engineers/ready-row-unclaimed/${ROW}`, title: "t", prompt: "p" };
-  const got = deliver([order], [], [SESSION], { run, claimer, claimOrders: claimOrdersIn(path), now: () => 5, sleep: () => {}, contextRoot: join(dir, "none"), record: () => {} });
+  const got = deliver([order], { agents: [], roster: [SESSION] }, { run, claimer, claimOrders: claimOrdersIn(path), now: () => 5, sleep: () => {}, contextRoot: join(dir, "none"), record: () => {} });
 
   assert.deepEqual(got.refused, []);
   const lines = readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));

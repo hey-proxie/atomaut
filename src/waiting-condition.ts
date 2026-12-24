@@ -5,6 +5,7 @@
  */
 import { ANSWER_PREFIX, SESSION_PREFIX } from "./project-vocabulary.ts";
 import { nextNotBefore, readingsDeclared, roundTripsUtc } from "./reading-schedule.ts";
+import { fleetHoldUntil } from "./waiting-condition/fleet-hold-reading.ts";
 
 /**
  * The label prefix that says which session owes an answer on a row.
@@ -109,21 +110,57 @@ export const ANSWER_GIVEN_WINDOW_MS = 90 * 60 * 1000;
  */
 export function answersGiven(timeline: { event?: string; label?: { name?: string; }; actor?: string; id?: number; created_at?: string; }[] | null | undefined, claimant: string, nowMs: number = Date.now()): { answered: string; removedAt: string; removedBy: string | null; commentId: number | null; }[] {
   const events = (timeline ?? []).filter((e) => e?.created_at);
-  const claimedAt = events.filter((e) => e.event === "labeled" && e.label?.name === `${SESSION_PREFIX}${claimant}`)
-    .map((e) => String(e.created_at)).pop() ?? "";
+  const claimedAt = claimedAtOf(events, claimant);
+  const reading: ClaimReading = { claimant, claimedAt, nowMs };
   const given = [];
   for (const removal of events) {
-    const name = String(removal.label?.name ?? "");
-    if (removal.event !== "unlabeled" || !name.startsWith(ANSWER_PREFIX)) continue;
-    const removedAt = String(removal.created_at);
-    const answered = name.slice(ANSWER_PREFIX.length).trim();
-    const reapplied = events.some((e) => e.event === "labeled" && e.label?.name === name && String(e.created_at) > removedAt);
-    const inWindow = nowMs - Date.parse(removedAt) <= ANSWER_GIVEN_WINDOW_MS;
-    if (notAnAnswerToReport({ answer: answered, claimant, reapplied, inWindow, removedAt, claimedAt })) continue;
-    const comment = events.filter((e) => e.event === "commented" && e.actor === removal.actor && String(e.created_at) <= removedAt).pop();
-    given.push({ answered, removedAt, removedBy: removal.actor ?? null, commentId: comment?.id ?? null });
+    const answer = answerGivenBy(events, removal, reading);
+    if (answer !== null) given.push(answer);
   }
   return given;
+}
+
+/** One timeline event, as `answersGiven` reads it. */
+type TimelineEvent = { event?: string; label?: { name?: string; }; actor?: string; id?: number; created_at?: string; };
+
+/** The claimant, when the claim took the row, and the caller's clock. */
+type ClaimReading = { claimant: string; claimedAt: string; nowMs: number; };
+
+/** One answer the claimant is given: the session that answered, when its label came off, who took it off and the comment that carries it. */
+type AnswerGiven = { answered: string; removedAt: string; removedBy: string | null; commentId: number | null; };
+
+function claimedAtOf(events: TimelineEvent[], claimant: string): string {
+  return events.filter((e) => e.event === "labeled" && e.label?.name === `${SESSION_PREFIX}${claimant}`)
+    .map((e) => String(e.created_at)).pop() ?? "";
+}
+
+function answerGivenBy(events: TimelineEvent[], removal: TimelineEvent, reading: ClaimReading): AnswerGiven | null {
+  if (!isAnswerRemoval(removal)) return null;
+  const against = removalAgainstClaim(events, removal, reading);
+  if (notAnAnswerToReport(against)) return null;
+  return { answered: against.answer, removedAt: against.removedAt, removedBy: removal.actor ?? null, commentId: commentAnswering(events, removal) };
+}
+
+function isAnswerRemoval(removal: TimelineEvent): boolean {
+  return removal.event === "unlabeled" && String(removal.label?.name ?? "").startsWith(ANSWER_PREFIX);
+}
+
+function removalAgainstClaim(events: TimelineEvent[], removal: TimelineEvent, reading: ClaimReading): AnswerRemoval {
+  const name = String(removal.label?.name ?? "");
+  const removedAt = String(removal.created_at);
+  return {
+    answer: name.slice(ANSWER_PREFIX.length).trim(),
+    claimant: reading.claimant,
+    reapplied: events.some((e) => e.event === "labeled" && e.label?.name === name && String(e.created_at) > removedAt),
+    inWindow: reading.nowMs - Date.parse(removedAt) <= ANSWER_GIVEN_WINDOW_MS,
+    removedAt,
+    claimedAt: reading.claimedAt,
+  };
+}
+
+function commentAnswering(events: TimelineEvent[], removal: TimelineEvent): number | null {
+  const comment = events.filter((e) => e.event === "commented" && e.actor === removal.actor && String(e.created_at) <= String(removal.created_at)).pop();
+  return comment?.id ?? null;
 }
 
 /** One `answer:` removal read against the claim: the session its label names, the claimant, and the three tests of the answer-given window. */
@@ -158,36 +195,7 @@ const DATE_ONLY_LENGTH = 10;
 export const notBeforeIso = (declared: string) =>
   declared.length === DATE_ONLY_LENGTH ? `${declared}T00:00:00Z` : declared;
 
-/**
- * The workers a `Fleet-hold-until:` line names, or `[]` when it names none -- `[]` MEANS "the whole
- * fleet", the same default #928 requires of `fleetHoldUntil` itself, so a caller can treat an empty array
- * and an absent list identically without a second branch.
- *
- * A TYPO'D WORKER NAME FAILS THE WHOLE LINE, NOT JUST THE SCOPE, because `FLEET_HOLD_LINE` matches the
- * worker list or nothing at all -- there is no shape where the timestamp parses but a garbled worker list
- * is silently dropped. That matches `fleetHoldUntil`'s own rule for a bad timestamp (a malformed field is
- * not a hold; it fails OPEN) rather than inventing a second, looser failure mode for the half of the line
- * this function reads: a hold that silently reverted to fleet-wide because of a typo would strand the rest
- * of the fleet exactly the way #1839 was filed to stop.
- *
- * NO IMPORT OF THE WORKER-NAME PATTERN `fleet-playbook.mjs` OWNS (`LIMIT_PATTERN`'s atom): this package
- * has no `node_modules` (ADR 0012) and this module is meant to stay a leaf other packages can pull in
- * without dragging `control` along, so the same `a11y-worker-[0-9]{1,3}` shape is inlined here rather than
- * shared. `fleet-playbook.test.ts` pins both against real worker names so the two cannot drift silently.
- *
- * @param body the row's body text
- */
-export function fleetHoldWorkers(body: string | null | undefined): string[] {
-  const match = FLEET_HOLD_LINE.exec(String(body ?? ""));
-  if (!match || !roundTripsUtc(match[1])) return [];
-  return match[2] ? match[2].split(",") : [];
-}
-
-/**
- * `Fleet-hold-until:`'s own line, shared by `fleetHoldUntil` and `fleetHoldWorkers` so the two can never
- * read a different timestamp, or agree on a match the other refuses, from the same body.
- */
-const FLEET_HOLD_LINE = /^[ \t]*#{0,6}[ \t]*Fleet-hold-until:[ \t]*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)(?:[ \t]+(a11y-worker-[0-9]{1,3}(?:,a11y-worker-[0-9]{1,3})*))?[ \t]*$/im;
+export { fleetHoldUntil, fleetHoldWorkers } from "./waiting-condition/fleet-hold-reading.ts";
 
 /**
  * What a FLEET-GATED row is waiting on -- `waitingOn` plus the one condition only the fleet has.
@@ -222,58 +230,6 @@ export function fleetWaitingOn(row: {
   const until = fleetHoldUntil(row?.body);
   if (until !== null && Date.parse(until) > nowMs) return { kind: "fleet-hold", until };
   return null;
-}
-
-/**
- * The `Fleet-hold-until:` line, or `null` -- THE FOURTH WAITING CONDITION, AND IT LIVED SOMEWHERE ELSE.
- *
- * IT WAS DECLARED IN `packages/control/src/fleet-playbook.mjs` (#1839), whose own comment calls it "the
- * fourth" of this file's shapes while implementing it a package away. #2005 had already paid for exactly
- * that: `ANSWER_PREFIX` was spelled in `work-gate.ts`, so every OTHER reader of "is this row waiting on
- * something" answered `no` for three days about rows the gate itself was holding. A waiting condition
- * declared in the file that CONSUMES it can only ever be read by that consumer's own code paths, and this
- * module's first line promises it is the ONE reader, imported and never retyped. That promise is only
- * true of conditions declared here. `fleet-playbook.mjs` now imports and re-exports this name, so every
- * existing caller and test is untouched.
- *
- * IT SAYS TWO THINGS, AND ONLY ONE OF THEM WAS EVER WRITTEN DOWN (#2113, `orchestrator`'s reading).
- * Documented, it REFUSES `fleet:deploy`/`fleet:provision` -- a gate on two commands. Used, on five live
- * rows as of 2026-09-23 (#2114, #2160, #37, #1918, #2152), it means "MY CAPTURE SEQUENCE OWNS THE WORKERS
- * UNTIL T", which is a claim on the hardware that no command reads: `evidence:check` skips a busy worker
- * rather than queueing behind it, and nothing consults this field before dispatching into an occupied
- * fleet. Both meanings are real and a reader needs both; a session that knows only the first will read a
- * held row as dispatchable. **AND NO FIFTH FIELD IS MINTED FOR THE SECOND ONE** -- this one already
- * carries a full timestamp because a capture round's window is minutes to hours wide, so a
- * `Worker-hold-until:` beside it would state one fact twice.
- *
- * SECONDS REQUIRED, not optional -- and `Not-before:` now carries the same rule for the same reason
- * (#2113). A timestamp does not compare lexically: `T10:30Z` sorts AFTER `T10:30:15Z` (`Z` > `:`), which
- * would read a later-declared, earlier-expiring hold as still live. Callers compare PARSED time, which
- * removes the trap either way; requiring seconds means a malformed field is refused as a whole rather
- * than half-parsed.
- *
- * A MALFORMED TIMESTAMP IS NOT A HOLD -- it fails OPEN, matching `notBeforeDate`'s rule for a malformed
- * date: a typo must leave the row visible to a human, never hide a live sequence silently.
- *
- * DIGIT-SHAPED IS NOT CALENDAR-VALID -- `roundTripsUtc`, which both fields now share, records why
- * (reviewer, #1841). The direction of that error is what makes it a refusal here: a typo would silently
- * EXTEND a live sequence's window rather than failing open the way this function's own rule requires.
- *
- * NARROWED TO NAMED WORKERS SINCE `ceo`'s #928 RULING (point 2), AND STILL PARSED HERE ONLY. The line may
- * carry an optional trailing, comma-separated worker list -- `Fleet-hold-until: <timestamp>
- * a11y-worker-2,a11y-worker-3` -- read by `fleetHoldWorkers` below, this function's own sibling. A line
- * with no worker list is UNCHANGED: `fleetHoldUntil` still returns just the timestamp, and the row still
- * holds the WHOLE FLEET, which is #928's own required back-compat for every row already carrying an
- * unscoped field. The worker list is matched by THIS regex too (not left to a second, looser one), because
- * a hold whose trailing text does not fit either shape must fail exactly as open as a bad timestamp does --
- * see `fleetHoldWorkers`'s own comment for why a typo'd worker name is not read as "unscoped".
- *
- * @param body the row's body text
- */
-export function fleetHoldUntil(body: string | null | undefined): string | null {
-  const match = FLEET_HOLD_LINE.exec(String(body ?? ""));
-  if (!match) return null;
-  return roundTripsUtc(match[1]) ? match[1] : null;
 }
 
 /**
@@ -320,9 +276,12 @@ export function waitingOn(row: {
   if (open.length > 0) return { kind: "row", numbers: open.map((n) => Number(n.number)) };
   const date = declaredNotBefore(row);
   if (date !== null && notBeforeIsFuture(date, today, nowMs)) return { kind: "date", date };
+  return answerWaitOf(row);
+}
+
+function answerWaitOf(row: { labels?: ({ name?: string; } | string)[]; }): { kind: "answer"; session: string; } | null {
   const session = answerOwedBy(row ?? {});
-  if (session !== null) return { kind: "answer", session };
-  return null;
+  return session !== null ? { kind: "answer", session } : null;
 }
 
 /**
@@ -371,12 +330,15 @@ export function answerOwedBy(row: { labels?: ({ name?: string; } | string)[]; })
 export function answersOwedBy(row: { labels?: ({ name?: string; } | string)[]; }): string[] {
   const sessions = [];
   for (const label of row?.labels ?? []) {
-    const name = String((label as any)?.name ?? label);
-    if (!name.startsWith(ANSWER_PREFIX)) continue;
-    const session = name.slice(ANSWER_PREFIX.length).trim();
+    const session = answerLabelSession(label);
     if (session) sessions.push(session);
   }
   return sessions;
+}
+
+function answerLabelSession(label: { name?: string; } | string): string {
+  const name = String((label as any)?.name ?? label);
+  return name.startsWith(ANSWER_PREFIX) ? name.slice(ANSWER_PREFIX.length).trim() : "";
 }
 
 /**
@@ -517,11 +479,16 @@ export function describeWaiting(waiting: { kind: string; numbers?: number[]; dat
 export function proseBlockers(issues: { number?: number; body?: string; blockedBy?: { totalCount?: number; }; }[]): { number: number; quote: string; }[] {
   const found = [];
   for (const issue of issues ?? []) {
-    if ((issue?.blockedBy?.totalCount ?? 0) > 0) continue;
-    if (notBeforeDate(issue?.body) !== null) continue;
-    if (answerOwedBy((issue as any)) !== null) continue;
-    const match = /(?:blocked (?:by|on)|waiting (?:on|for))[^.\n]{0,80}/i.exec(String(issue?.body ?? ""));
-    if (match) found.push({ number: Number(issue.number), quote: match[0].trim() });
+    const quote = unwaitedProseQuote(issue);
+    if (quote !== null) found.push({ number: Number(issue.number), quote });
   }
   return found;
+}
+
+function unwaitedProseQuote(issue: { number?: number; body?: string; blockedBy?: { totalCount?: number; }; }): string | null {
+  if ((issue?.blockedBy?.totalCount ?? 0) > 0) return null;
+  if (notBeforeDate(issue?.body) !== null) return null;
+  if (answerOwedBy((issue as any)) !== null) return null;
+  const match = /(?:blocked (?:by|on)|waiting (?:on|for))[^.\n]{0,80}/i.exec(String(issue?.body ?? ""));
+  return match ? match[0].trim() : null;
 }

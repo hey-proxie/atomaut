@@ -40,16 +40,20 @@ export function approvedDirtyReadings({ now, enabled, prs, holds, reruns }: Appr
 export function sameWayRerunReading({ reruns }: { reruns: RerunPr[] | null; }): Reading {
   const signal = SAME_WAY_RERUN_SIGNAL;
   if (reruns === null) return unknown(signal, "the runs on the pull requests' heads could not be read");
-  const jobsKey = (jobs: string[]) => [...jobs].sort().join("\n");
-  const tripped = reruns.flatMap((pr) => {
-    const last = pr.attempts.slice(-2);
-    return last.length === 2 && last[0].length > 0 && jobsKey(last[0]) === jobsKey(last[1]) ? [{ pr, jobs: [...last[1]].sort() }] : [];
-  });
+  const tripped = rerunsThatFailedTheSameWay(reruns);
   if (tripped.length === 0) return clear(signal);
   const named = tripped.slice(0, MAX_NAMED).map(({ pr, jobs }) => `#${pr.number} (${jobs.join(", ")})`);
   const more = tripped.length > MAX_NAMED ? `, and ${tripped.length - MAX_NAMED} more` : "";
   return { signal, status: "tripped", firstTrippedAt: null, discriminator: `${signal}:${tripped.map(({ pr }) => pr.number).sort().join(",")}`,
     detail: `${tripped.length} PR(s) whose last two runs on the head failed the same jobs: ${named.join("; ")}${more}` };
+}
+
+function rerunsThatFailedTheSameWay(reruns: RerunPr[]): { pr: RerunPr; jobs: string[] }[] {
+  const jobsKey = (jobs: string[]) => [...jobs].sort().join("\n");
+  return reruns.flatMap((pr) => {
+    const last = pr.attempts.slice(-2);
+    return last.length === 2 && last[0].length > 0 && jobsKey(last[0]) === jobsKey(last[1]) ? [{ pr, jobs: [...last[1]].sort() }] : [];
+  });
 }
 
 /**
@@ -159,15 +163,17 @@ export function approvedRequiredReading({ now, prs }: { now: number; prs: Approv
   const signal = APPROVED_REQUIRED_SIGNAL;
   if (prs === null) return unknown(signal, "the open pull requests' review decisions could not be read");
   const tripped = prs.filter((pr) => heldFinding(pr, now)).sort((a, b) => (a.heldSince as number) - (b.heldSince as number));
-  if (tripped.length === 0) {
-    const undated = prs.filter((pr) => isApprovedRequired(pr) && pr.heldSince === null);
-    return undated.length === 0 ? clear(signal) : unknown(signal, `${undated.length} approved PR(s) are held at REVIEW_REQUIRED and no tick has seen when they started to be held, so how long they have been held is not known`);
-  }
+  if (tripped.length === 0) return noHeldFindingReading(prs);
   const first = (tripped[0].heldSince as number) + APPROVED_REQUIRED_WINDOW_MS;
   const named = tripped.slice(0, MAX_NAMED).map((pr) => `#${pr.number} (approved by ${pr.approvers.join(", ")}, held ${ageText(pr.heldSince as number, now)})`);
   const more = tripped.length > MAX_NAMED ? `, and ${tripped.length - MAX_NAMED} more` : "";
   return { signal, status: "tripped", firstTrippedAt: first, discriminator: `${signal}@${hourOf(first)}`,
     detail: `${tripped.length} approved PR(s) held at REVIEW_REQUIRED over ${APPROVED_REQUIRED_MINUTES} min with an approval on their head that does not count toward the merge rule: ${named.join("; ")}${more}` };
+}
+function noHeldFindingReading(prs: ApprovedRequiredPr[]): Reading {
+  const signal = APPROVED_REQUIRED_SIGNAL;
+  const undated = prs.filter((pr) => isApprovedRequired(pr) && pr.heldSince === null);
+  return undated.length === 0 ? clear(signal) : unknown(signal, `${undated.length} approved PR(s) are held at REVIEW_REQUIRED and no tick has seen when they started to be held, so how long they have been held is not known`);
 }
 /**
  * Approved on its head and held at `REVIEW_REQUIRED`: the state that is a finding once it has stood past the window. A closed or merged pull request is not held.

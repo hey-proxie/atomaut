@@ -1,13 +1,14 @@
 // @ts-check
-// module: the instance's reads (A11-282) -- its GET routes, the views they answer, and how a request is let in, over a `ReadBoard` that both of the instance's threads can make
-//
-// THE READS ARE ANSWERED ON THE REQUEST THREAD. The instance's board thread runs the pool, whose `gh`, `git` and `herdr` calls are synchronous, so a read answered there waits on
-// every one of them. The request thread (`request-thread.ts`) makes a `ReadBoard` over the latest board snapshot (`board-thread.ts`) and answers these routes itself; the board
-// thread's `createBoard` (`server.ts`) makes one over its live queue and pool, so `createBoard(...).api` answers them exactly as before.
-//
-// SO THIS MODULE IMPORTS NOTHING OF THE POOL AT RUN TIME, and nothing that spawns synchronously on a read but the exceptions `request-thread-guard.test.ts` lists, as it walks what
-// this imports. The view types keep their names, and `server.ts` exports them again, because the UI's client names them there.
-import { existsSync, readFileSync } from "node:fs";
+/**
+ * The instance's reads (A11-282): its GET routes, the views they answer, and how a request is let in, over a `ReadBoard` that both of the instance's threads can make.
+ *
+ * THE READS ARE ANSWERED ON THE REQUEST THREAD. The instance's board thread runs the pool, whose `gh`, `git` and `herdr` calls are synchronous, so a read answered there waits on
+ * every one of them. The request thread (`request-thread.ts`) makes a `ReadBoard` over the latest board snapshot (`board-thread.ts`) and answers these routes itself; the board
+ * thread's `createBoard` (`server.ts`) makes one over its live queue and pool, so `createBoard(...).api` answers them exactly as before.
+ *
+ * SO THIS MODULE IMPORTS NOTHING OF THE POOL AT RUN TIME, and nothing that spawns synchronously on a read but the exceptions `request-thread-guard.test.ts` lists, as it walks what
+ * this imports. The view types keep their names, and `server.ts` exports them again, because the UI's client names them there.
+ */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { UpdateNote } from "./board-view/update-banner.ts";
 import { publisherStateOf, reviewerStateOf } from "./concern-states.ts";
@@ -24,24 +25,19 @@ import { unroutedWaitsRoute } from "./unrouted-waits/state.ts";
 import { flakesPath, flakesViewOf } from "./flakes.ts";
 import { ciDaysPath, readCiWeeks } from "./ci-spend/ledger.ts";
 import { outcomesAnswer } from "./outcomes/route.ts";
-import { type Queue, type RunChoice, writerStatus } from "./queue/queue-entries-and-outcomes.ts";
+import { type Queue, writerStatus } from "./queue/queue-entries-and-outcomes.ts";
 import { isTicketWriter, type TicketWriterRun } from "./queue/writer-modes.ts";
 import { EFFORTS, MODELS, readSettingsView } from "./settings-read.ts";
 import { hostFilePath, type TicketSettings } from "./settings.ts";
-import type { Assignee, People, ScopePage, Ticket, TicketSource, TrackerProject } from "./source.ts";
+import type { ScopePage, Ticket, TicketSource, TrackerProject } from "./source.ts";
 import { suggestionView } from "./suggest-model.ts";
 import { type Readiness, readinessRoute } from "./readiness.ts";
 import { type TerminalRun, terminalRunOf } from "./terminal-pair.ts";
 import { PRIORITIES } from "./writer.ts";
+import { type TrackerReads, trackerReads } from "./read-routes/tracker-reads.ts";
+import { readChoice, type SavedChoice } from "./read-routes/saved-choice.ts";
 
-/** How long a reading of who holds the open tickets stands. */
-const PEOPLE_FRESH_MS = 300_000;
-
-/**
- * The settings' choices: the model and effort a ticket queued from now on runs with, those a ticket planned first is planned with, and those a
- * new-ticket request is written with. The writer's are absent until one is chosen, and the host file's are in force then.
- */
-export type SavedChoice = RunChoice & Readonly<{ planModel: string; planEffort: string; writerModel?: string; writerEffort?: string }>;
+export { readChoice, type SavedChoice, trackerReads, type TrackerReads };
 
 /** The version this instance runs, the breaking update that drains, if one does (A11-169), and the version an update is moving to while it moves (A11-217). */
 export type UpdateView = Readonly<{ version: string | null; note: UpdateNote | null; next: string | null }>;
@@ -78,81 +74,53 @@ export type ReadBoard = Readonly<{
 }> & TrackerReads;
 
 /** How an answer is made: the route table of the thread that answers, by method, path, body and query. */
-export type Api = (method: string, path: string, body: Json, query: URLSearchParams) => Promise<[number, unknown]>;
+export type Api = (method: string, path: string, given: Readonly<{ body: Json; query?: URLSearchParams }>) => Promise<[number, unknown]>;
 
 /**
  * Answers one request as the instance does on either thread: a request from another host or origin is refused, one without the key is a 401, and a route that throws is a 400 with
- * its sentence. The caller answers a 500 when this itself fails.
+ * its sentence. The caller answers a 500 when this itself fails. `request` and `response` are the request and where its answer goes, `port` is the instance's port, `key` its key, and `api` the route table.
  */
 export async function answerKeyed(request: IncomingMessage, response: ServerResponse, { port, key, api }: Readonly<{ port: number; key: string; api: Api }>): Promise<void> {
+  const denied = deniedAnswer(request, port, key);
+  if (denied !== null) return sendJson(response, denied.status, { error: denied.error });
+  return answerRoute(request, response, { port, api });
+}
+
+/** The refusal of `request` on `port`, with `key` as the instance's key: its status and its sentence, or null when the request may go on. */
+function deniedAnswer(request: IncomingMessage, port: number, key: string): Readonly<{ status: number; error: string }> | null {
   const refused = refusal(request, port);
-  if (refused !== null) return sendJson(response, 403, { error: refused });
-  if (!holdsKey(request, key)) {
-    return sendJson(response, 401, { error: "this is an atomaut instance, which serves no page and answers only to its key: open the board with atomaut ticket:ui" });
-  }
+  if (refused !== null) return { status: 403, error: refused };
+  if (!holdsKey(request, key)) return { status: 401, error: "this is an atomaut instance, which serves no page and answers only to its key: open the board with atomaut ticket:ui" };
+  return null;
+}
+
+/** The answer of a request that passed the checks: the route's answer as it gives it, or a 400 with the sentence of what threw. `request`, `response`, `port` and `api` are as `answerKeyed` takes them. */
+async function answerRoute(request: IncomingMessage, response: ServerResponse, { port, api }: Readonly<{ port: number; api: Api }>): Promise<void> {
   const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
   try {
-    const body = request.method === "POST" ? await readJson(request, API_BODY_BYTES) : {};
-    const [status, value] = await api(request.method ?? "GET", url.pathname, body, url.searchParams);
+    const [status, value] = await api(request.method ?? "GET", url.pathname, { body: await bodyOf(request), query: url.searchParams });
     sendJsonFor(request, response, { status, value });
   } catch (err) {
     sendJson(response, 400, { error: String((err as Error)?.message ?? err) });
   }
 }
 
-/** Whether the request carries the instance's key in its `x-ticket-token` header. A cookie is never read. */
+/** The body of `request`: a POST's JSON, read within the size limit, and `{}` for any other method. */
+async function bodyOf(request: IncomingMessage): Promise<Json> {
+  return request.method === "POST" ? await readJson(request, API_BODY_BYTES) : {};
+}
+
+/** Whether the request carries the instance's key in its `x-ticket-token` header, where `request` is the one read and `key` the instance's key. A cookie is never read. */
 export function holdsKey(request: Pick<IncomingMessage, "headers">, key: string): boolean {
   const header = request.headers["x-ticket-token"];
   return header !== undefined && sameSecret(String(header), key);
 }
 
-/**
- * What the tracker is asked for beyond the lists: whose key this is, who holds the open tickets, whether the Assignee row reads scopes one at a time, whether the Pick view is narrowed to
- * a project it reads on demand (A11-378), and whether a person can search the whole workspace's open tickets.
- */
-export type TrackerReads = Readonly<{ whoAmI: () => Promise<Assignee | null>; whoHolds: () => Promise<People>; scopesOnDemand: () => boolean; projectsOnDemand: () => boolean; searchable: () => boolean }>;
-
-/** The tracker's other reads over `source`, each kept as long as it stands. Made once per board. */
-export function trackerReads(source: TicketSource, settings: Pick<TicketSettings, "pick">): TrackerReads {
-  let viewer: Assignee | null = null;
-  let people: { at: number; value: People } | null = null;
-  let peopleReading: Promise<People> | null = null;
-  return {
-    /**
-     * The person whose key this is, read once and kept for the life of the instance. A failure is null and is asked again on the next config read,
-     * so a tracker that is down at start-up does not hide the Assignee filter for ever. A source without `me` has no one to name.
-     */
-    async whoAmI() {
-      if (viewer === null && source.me !== undefined) viewer = await source.me().catch(() => null);
-      return viewer;
-    },
-    /** Who holds the open tickets, read once in a while: it takes about 12 s on a workspace of 7,000 tickets. Asked again after PEOPLE_FRESH_MS, and never twice at once. */
-    async whoHolds() {
-      if (people !== null && Date.now() - people.at < PEOPLE_FRESH_MS) return people.value;
-      peopleReading ??= source.people!().then((value) => { people = { at: Date.now(), value }; return value; }).finally(() => { peopleReading = null; });
-      return peopleReading;
-    },
-    /**
-     * Whether the Assignee row can reach tickets beyond the key's own, one scope at a time: the default list is the key's own, and the source can read the rest. Never where the Pick view
-     * reads a project at a time instead (A11-378): a scope such as Anyone is every open ticket of the workspace, and the project picker is what widens the list there.
-     */
-    scopesOnDemand: () => settings.pick === "assigned" && source.people !== undefined && source.scoped !== undefined && !projectsOnDemand(source, settings),
-    /** Whether the Pick view offers the tracker's projects and reads the one picked, a page at a time (A11-378): the default list is the key's own, and the source can list and read projects. */
-    projectsOnDemand: () => projectsOnDemand(source, settings),
-    /** Whether the Pick view's search reaches the whole workspace's open tickets (A11-378). */
-    searchable: () => source.search !== undefined,
-  };
-}
-
-/** Whether the Pick view reads a project at a time (A11-378): the list is the key's own, and the source lists its projects and reads one. */
-const projectsOnDemand = (source: TicketSource, settings: Pick<TicketSettings, "pick">): boolean =>
-  settings.pick === "assigned" && source.projects !== undefined && source.projectPage !== undefined;
-
-/** Whether a board plans a ticket first: the machine names a planner, and the tracker can take the plan it writes. */
+/** Whether a board plans a ticket first: `settings` names a planner and a plan, and `source` can take the plan it writes. */
 export const plansOf = (settings: Pick<TicketSettings, "planner" | "plan">, source: Pick<TicketSource, "attachPlan">): boolean =>
   settings.planner !== null && settings.plan !== null && source.attachPlan !== undefined;
 
-/** Whether this instance's queue holds a run for the ticket, in any phase. */
+/** Whether the queue of `store` holds a run for the ticket `key`, in any phase. */
 export const holdsRun = ({ store }: Pick<ReadBoard, "store">, key: string): boolean => store.get().entries.some((entry) => entry.ticket.key === key);
 
 /** A ticket as `/api/tickets` answers it: with `taken` where it holds. The UI's client names this type, so a field renamed here fails its `tsc`. */
@@ -177,7 +145,7 @@ export type WritersView = ReturnType<typeof writersViewOf>;
 export type ConfigView = Awaited<ReturnType<typeof configView>>;
 
 /**
- * `POST /api/readiness` (A11-443), from `board`'s own copies of the page's tickets. The request thread answers it itself, so the poll never carries every listed ticket's copy to the board thread,
+ * `POST /api/readiness` (A11-443), from `board`'s own copies of the page's tickets, answered with the request's `method`, `path` and `body`. The request thread answers it itself, so the poll never carries every listed ticket's copy to the board thread,
  * whose `known` a forwarded call replaces while others are under way (`answerCall`). `undefined` for any other request, or a board with no scorer.
  */
 export function readinessAnswer(board: Pick<ReadBoard, "settings" | "known" | "readiness">, method: string, path: string, body: Json): [number, unknown] | undefined {
@@ -398,64 +366,51 @@ async function pageTailReads(seams: ReadSeams): Promise<[number, unknown] | unde
  */
 async function ledgerReads(seams: ReadSeams): Promise<[number, unknown] | undefined> {
   const { board, method, path, query } = seams;
-  const { settings, known, paths } = board;
+  const { settings, paths } = board;
   if (method === "GET" && path === "/api/flakes") return [200, flakesViewOf(flakesPath(board.settings.stateDir), (board.now ?? Date.now)())];
   if (method === "GET" && path === "/api/ci-weeks") return [200, await readCiWeeks(ciDaysPath(settings.stateDir), (board.now ?? Date.now)())];
   if (method === "GET" && path === "/api/outcomes") return outcomesAnswer({ stateDir: settings.stateDir, hostPath: paths.hostPath ?? hostFilePath(), now: (board.now ?? Date.now)() }, query);
-  if (method === "GET" && path === "/api/suggestion") {
-    const keys = (query.get("keys") ?? "").split(",").filter((key) => key !== "");
-    const tickets = keys.map((key) => known.tickets.get(key));
-    const listed = tickets.every((ticket) => ticket !== undefined) ? tickets.filter((ticket) => ticket !== undefined) : [];
-    return [200, suggestionView({ stateDir: settings.stateDir, tickets: listed, clones: Object.keys(settings.clones), minSample: settings.suggestMinSample })];
-  }
+  if (method === "GET" && path === "/api/suggestion") return suggestionRead(board, query);
   return undefined;
 }
 
+/** The queue footer's suggestion for the `keys` the page lists, from `board`'s known tickets, read from the `query`: advisory, so it changes nothing. */
+function suggestionRead(board: Pick<ReadBoard, "settings" | "known">, query: URLSearchParams): [number, unknown] {
+  const { settings, known } = board;
+  const keys = (query.get("keys") ?? "").split(",").filter((key) => key !== "");
+  const tickets = keys.map((key) => known.tickets.get(key));
+  const listed = tickets.every((ticket) => ticket !== undefined) ? tickets.filter((ticket) => ticket !== undefined) : [];
+  return [200, suggestionView({ stateDir: settings.stateDir, tickets: listed, clones: Object.keys(settings.clones), minSample: settings.suggestMinSample })];
+}
+
+/**
+ * The board's choices and capabilities, as `/api/config` answers them, for the `board` being read. `pickDefault` is the Assignee filter's first choice: the key's own tickets, or every open one.
+ * `pickOpen` is what Anyone reads as in the count. `viewer` is the key's person, or null while the tracker cannot say: an instance that sends it names assignees, one that does not is older.
+ * The Tickets page asks for readiness scores only while `tickets.readiness` is on (A11-443).
+ */
 async function configView(board: ReadBoard) {
   const { settings, store, plans, paths } = board;
   const update = board.update();
-  // `pickDefault` is the Assignee filter's first choice: the key's own tickets, or every open one. `pickOpen` is what Anyone reads as in the count.
-  // `viewer` is the key's person, or null while the tracker cannot say: an instance that sends it names assignees, one that does not is older.
   return { models: MODELS, efforts: EFFORTS, choice: readChoice(paths.choicePath), max: store.get().max, terminal: await board.terminalAddress(), plan: settings.plan, planner: plans,
     publish: settings.publish !== null, publisher: publisherStateOf(settings), reviewer: board.pool.reviewerState?.() ?? reviewerStateOf(settings, null), pick: pickLabel(settings.pick), pickDefault: settings.pick === "assigned" ? "you" : "anyone", scopes: board.scopesOnDemand(),
     pickOpen: settings.pick === "assigned" ? "open" : pickLabel(settings.pick), viewer: await board.whoAmI(), projects: board.projectsOnDemand(), search: board.searchable(),
     writer: settings.writer !== null, writerDefault: settings.writer === null ? null : { model: settings.writer.model, effort: settings.writer.effort },
     writerGrill: settings.terminal !== null, repos: Object.keys(settings.clones), priorities: PRIORITIES, version: update.version, updateNote: update.note,
-    // The Tickets page asks for readiness scores only while `tickets.readiness` is on (A11-443).
     readiness: settings.readiness === true };
 }
 
-/** The saved choice. A saved value the board no longer offers falls back, so queueing with the settings is never refused. */
-export function readChoice(path: string): SavedChoice {
-  // Planning is the harder job, so it starts on the most capable model; the person changes either in Settings.
-  const fallback: SavedChoice = { model: "opus", effort: "high", planModel: "opus", planEffort: "high" };
-  if (!existsSync(path)) return fallback;
-  try {
-    const saved = JSON.parse(readFileSync(path, "utf8")) as Partial<SavedChoice>;
-    const valid = (part: Exclude<keyof SavedChoice, "writerModel" | "writerEffort">, allowed: readonly string[]) => (allowed.includes(String(saved[part])) ? String(saved[part]) : fallback[part]);
-    // A writer part is kept only while the board offers it, and is left out when nothing is chosen, so the choice names no value of its own.
-    const writerModel = String(saved.writerModel);
-    const writerEffort = String(saved.writerEffort);
-    return { model: valid("model", MODELS), effort: valid("effort", EFFORTS), planModel: valid("planModel", MODELS), planEffort: valid("planEffort", EFFORTS),
-      ...(MODELS.includes(writerModel) ? { writerModel } : {}), ...(EFFORTS.includes(writerEffort) ? { writerEffort } : {}) };
-  } catch {
-    return fallback;
-  }
-}
-
-/** The new-ticket requests, each with its status, as the page shows them. */
+/** The new-ticket requests, each with its status, as the page shows them, read from `queue`. */
 export function writersViewOf(queue: Queue) {
   return { runs: (queue.writers ?? []).filter(isTicketWriter).map(writerViewOf) };
 }
 
-/** A new-ticket request as the page shows it: its status, and the tickets it filed, each with its key and address (A11-135). */
+/** A new-ticket request as the page shows it: its status, and the tickets it filed, each with its key and address (A11-135). `run` is the request. */
 function writerViewOf(run: TicketWriterRun) {
   return { ...shownWriter(run), status: writerStatus(run) };
 }
 
 /**
- * A ticket as the page is sent it, with `taken` where another instance holds it (A11-144, A11-168): the tracker shows it in a taken state and its latest claim, as the board
- * last read it, names another instance. A ticket this instance holds a run for is never taken. Pick shows the state and does not let the ticket be queued here.
+ * A `ticket`, as the page is sent it, with `taken` where another instance holds it (A11-144, A11-168): the tracker shows it in a taken state and its latest claim, as `board` last read it, names another instance. A ticket this instance holds a run for is never taken. Pick shows the state and does not let the ticket be queued here.
  */
 function withTaken<T extends Ticket>(board: Pick<ReadBoard, "settings" | "store" | "known" | "claimant">, ticket: T): T & Readonly<{ taken?: string }> {
   const held = holdsRun(board, ticket.key);
@@ -464,23 +419,33 @@ function withTaken<T extends Ticket>(board: Pick<ReadBoard, "settings" | "store"
 }
 
 /**
- * Read the claim of each of `tickets` a claim could matter for: in a taken state, with no run here. The answer replaces what the board kept for them. A source with no
+ * Read the claim of each of `tickets` a claim could matter for: in a taken state, with no run here. The answer replaces what `board` kept for them. A source with no
  * `claims` answers none, so none is taken; one that cannot be asked leaves none of these taken either, since a claim the board could not read is not another instance's.
  * The queue route reads again before it refuses anything.
  */
 async function readClaims(board: Pick<ReadBoard, "settings" | "source" | "store" | "known">, tickets: readonly Ticket[]): Promise<void> {
-  const { known, settings, source } = board;
-  const keys = tickets.filter((ticket) => !holdsRun(board, ticket.key) && inWork(ticket, settings.takenStates)).map((ticket) => ticket.key);
-  for (const key of keys) known.claims.delete(key);
-  if (keys.length === 0 || source.claims === undefined) return;
+  const keys = forgetClaims(board, tickets);
+  if (keys.length === 0 || board.source.claims === undefined) return;
+  await answerClaims(board, keys);
+}
+
+/** The keys of `tickets` that a claim could matter for, whose claims `board` forgets first so that they are read again. */
+function forgetClaims(board: Pick<ReadBoard, "settings" | "store" | "known">, tickets: readonly Ticket[]): string[] {
+  const keys = tickets.filter((ticket) => !holdsRun(board, ticket.key) && inWork(ticket, board.settings.takenStates)).map((ticket) => ticket.key);
+  for (const key of keys) board.known.claims.delete(key);
+  return keys;
+}
+
+/** Sets in `board`'s known claims the claimant each of `keys` has, as the tracker says; a failure is said on stderr and leaves none taken. */
+async function answerClaims(board: Pick<ReadBoard, "source" | "known">, keys: string[]): Promise<void> {
   try {
-    for (const [key, claimant] of await source.claims(keys)) known.claims.set(key, claimant);
+    for (const [key, claimant] of await board.source.claims!(keys)) board.known.claims.set(key, claimant);
   } catch (err) {
     process.stderr.write(`ticket:serve: the tracker could not say who claimed the in-work tickets, so none is shown as taken: ${String((err as Error)?.message ?? err)}\n`);
   }
 }
 
-/** A page of tickets as the page is sent it: each is known to the board, as a listed ticket is, so it can be queued, and the claim of an in-work one is read. */
+/** A page of tickets as `board`'s page is sent it: each is known to the board, as a listed ticket is, so it can be queued, and the claim of an in-work one is read. `page` is the scope's page. */
 async function pageView(board: Pick<ReadBoard, "settings" | "source" | "store" | "known" | "claimant">, page: ScopePage): Promise<TicketsPageView> {
   for (const ticket of page.tickets) board.known.tickets.set(ticket.key, ticket);
   await readClaims(board, page.tickets);
@@ -488,8 +453,8 @@ async function pageView(board: Pick<ReadBoard, "settings" | "source" | "store" |
 }
 
 /**
- * Whether the run that holds the terminal a worker link names has ended, as the board holds it (A11-129). The page's service asks this before it sends
- * a paired browser on, and a board with no terminal names none.
+ * Whether the run that holds the terminal a worker link names has ended, as `board` holds it (A11-129). The page's service asks this before it sends
+ * a paired browser on, and a board with no terminal names none. The `body` carries the worker `link`.
  */
 export async function terminalRunFor(board: Pick<ReadBoard, "terminalAddress" | "store">, body: Json): Promise<TerminalRun> {
   const template = await board.terminalAddress();

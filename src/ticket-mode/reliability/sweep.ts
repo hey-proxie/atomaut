@@ -10,7 +10,7 @@ import { log, messageOf, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { dismiss, enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../source.ts";
-import { isInstalled, mergesIn, type Merge } from "../after-merge/installed.ts";
+import { heldBySweep, isInstalled, mergesIn, type Merge } from "../after-merge/installed.ts";
 import { BACKFILLED, figureOfDescription, readFigure, RELIABILITY_LABEL } from "./figures.ts";
 import { reopenComment, readingsOf } from "./text.ts";
 import { changeWatches, loadWatches, reliabilityWatchesPath, type WatchesFile } from "./store.ts";
@@ -145,12 +145,14 @@ export async function syncReliabilityWatches(ctx: PoolContext): Promise<void> {
  */
 async function sweepWatches(ctx: PoolContext, path: string): Promise<void> {
   const enrolment = changeWatches(path, (file) => enrolled(file, ctx.store.get(), ctx.now()));
-  const completed = await completedAmong(ctx, Object.values(enrolment.watches).filter(({ state }) => state !== "held").map(({ key }) => key));
+  const keys = Object.values(enrolment.watches).filter(({ state }) => state !== "held").map(({ key }) => key);
+  const completed = await completedAmong(ctx, keys);
+  const held = await heldBySweep({ toolRoot: toolPinOf(ctx).toolRoot, merges: (key) => mergesIn(ctx.store.get().runLog?.[key]) }, keys);
   changeWatches(path, (file) => {
     const watches = Object.fromEntries(Object.entries(file.watches).map(([key, was]) => {
       const merged = notingFixRelease(ctx, was);
       const watch = completed?.get(key) === true ? notingHandFix(ctx, merged) : merged;
-      return [key, advance(watch, factsOf(ctx, watch, completed))];
+      return [key, advance(watch, factsOf(ctx, watch, { completed, held }))];
     }));
     return JSON.stringify(watches) === JSON.stringify(file.watches) ? file : { watches };
   });
@@ -189,13 +191,15 @@ async function doStep(ctx: PoolContext, path: string, key: string, step: Step): 
  * The facts of one sweep for `watch`: the clock, whether its ticket is completed and its fix installed, and the figure it names as `/api/health` serves it now.
  * @param ctx the pool whose clock and figures are read
  * @param watch the watch the facts are for
- * @param completed the tracker's completed flags for the watches' tickets, or null when it could not say
+ * @param read what the sweep read before it decides
+ * @param read.completed the tracker's completed flags for the watches' tickets, or null when it could not say
+ * @param read.held the merge commits the running version holds
  */
-function factsOf(ctx: PoolContext, watch: Watch, completed: ReadonlyMap<string, boolean> | null): Facts {
+function factsOf(ctx: PoolContext, watch: Watch, { completed, held }: Readonly<{ completed: ReadonlyMap<string, boolean> | null; held: ReadonlySet<string> }>): Facts {
   const now = ctx.now();
   const figures = ctx.deps.healthFigures?.() ?? null;
   const value = watch.spec === null || figures === null ? null : readFigure(watch.spec.figure, figures);
-  const installed = fixInstalled(ctx, watch);
+  const installed = fixInstalled(ctx, watch, held);
   const isCompleted = completed?.get(watch.key) ?? null;
   if (isCompleted === true && !installed && awaitsReleaseAfterReopen(watch)) {
     sayOnce(`${watch.key}:unwatched`, `${watch.key}: completed again after the board reopened it, but its figure is not watched yet: it waits for a fix merged since the reopen (none is on its run log) and a release installed after it, or, if none merges within ${HAND_FIX_AFTER_MS / 60_000} minutes of the close, for the next release after that`);
@@ -208,15 +212,16 @@ function factsOf(ctx: PoolContext, watch: Watch, completed: ReadonlyMap<string, 
  * first fix's acceptance file is still in the tool folder, so `isInstalled` alone would begin the window before the second fix is released. A backfilled ticket's first window needs no release (its fix was installed long before there was a watch), but once the board has reopened it, its next fix is a new one and is held to the same rule.
  * @param ctx the pool whose tool folder is checked
  * @param watch the watch whose fix is checked
+ * @param held the merge commits the running version holds
  */
-function fixInstalled(ctx: PoolContext, watch: Watch): boolean {
+function fixInstalled(ctx: PoolContext, watch: Watch, held: ReadonlySet<string>): boolean {
   if (watch.origin === "backfill" && watch.reopenedAt === undefined) return true;
   const toolRoot = toolPinOf(ctx).toolRoot;
   const merges = fixMerges(ctx, watch);
-  if (watch.reopenedAt === undefined) return isInstalled({ toolRoot, now: ctx.now, merges: () => merges }, watch.key);
+  if (watch.reopenedAt === undefined) return isInstalled({ toolRoot, now: ctx.now, merges: () => merges, held }, watch.key);
   if (watch.releaseAtFix === undefined) return false;
   const released = watch.releaseAtFix === null || releaseOf(toolRoot) !== watch.releaseAtFix;
-  return released && isInstalled({ toolRoot, now: ctx.now, merges: () => merges }, watch.key);
+  return released && isInstalled({ toolRoot, now: ctx.now, merges: () => merges, held }, watch.key);
 }
 
 /**

@@ -37,7 +37,7 @@ test("A11-286: a step's pull request is kept while the next step is queued, and 
 
 test("A11-286: a re-queue keeps the ticket's pull requests: Remove then Queue, a retry, and a run that ended needs-human", () => {
   const finished = stepOneFinished();
-  const needsHuman = finish(finished, "A11-1", { kind: "needs-human", reason: "which colour?", escalation: "reserved" }, NOW + 1);
+  const needsHuman = finish(finished, "A11-1", { outcome: { kind: "needs-human", reason: "which colour?", escalation: "reserved" }, now: NOW + 1 });
   assert.deepEqual(urls(keptPullsOf(needsHuman, "A11-1", NONE)), [STEP_ONE], "a run that ended needs-human keeps the pull request an earlier outcome opened");
   assert.deepEqual(urls(unwatchedPullsOf(needsHuman, find(needsHuman, "A11-1")!, NONE)), [STEP_ONE], "though its outcome names none, so the watch of a finished run does not read it");
 
@@ -66,7 +66,7 @@ test("A11-286: a merged event, the entry's pull request states and a read that f
 test("A11-286: each pull request is kept once, whether the entry holds it, the log opened it, or both", () => {
   const finished = stepOneFinished();
   assert.deepEqual(urls(keptPullsOf(finished, "A11-1", NONE)), [STEP_ONE], "held by the outcome and opened in the log, kept once");
-  const second = finish(finished, "A11-1", { kind: "ready-pr", prs: [{ repo: "control", url: OTHER }] }, NOW + 1);
+  const second = finish(finished, "A11-1", { outcome: { kind: "ready-pr", prs: [{ repo: "control", url: OTHER }] }, now: NOW + 1 });
   assert.deepEqual(urls(keptPullsOf(second, "A11-1", NONE)).sort(), [OTHER, STEP_ONE].sort(), "the later outcome's pull request and the earlier one both");
   assert.deepEqual(urls(unwatchedPullsOf(second, find(second, "A11-1")!, NONE)), [STEP_ONE], "the watch of a finished run reads the pull request its outcome names, and no other");
 });
@@ -74,7 +74,7 @@ test("A11-286: each pull request is kept once, whether the entry holds it, the l
 test("A11-286: the board's pulls map lists every kept pull request of every ticket on the queue, each once, and none of a ticket that is off it", () => {
   const first = queueNextStep(stepOneFinished(), "A11-1", { step: 1, of: 2, prs: [STEP_ONE] }, NOW + 1);
   const second = enqueue(first, [ticketOf("A11-2")], { model: "sonnet", effort: "high" }, NOW + 2);
-  const withOther = finish(second, "A11-2", { kind: "ready-pr", prs: [{ repo: "control", url: OTHER }] }, NOW + 3);
+  const withOther = finish(second, "A11-2", { outcome: { kind: "ready-pr", prs: [{ repo: "control", url: OTHER }] }, now: NOW + 3 });
   assert.deepEqual(urls(boardPullsOf(withOther, NONE)).sort(), [OTHER, STEP_ONE].sort());
   assert.deepEqual(urls(boardPullsOf(withOther, new Set([OTHER]))), [STEP_ONE], "a settled one is left out");
   assert.deepEqual(urls(boardPullsOf(emptyQueue(3), NONE)), []);

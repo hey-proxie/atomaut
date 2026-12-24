@@ -29,18 +29,23 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
  */
 export function pluginCopiesOf(wanted: readonly string[], folder: string, record: string = join(homedir(), ".claude", "plugins", "installed_plugins.json")): PluginCopy[] {
   if (wanted.length === 0) return [];
-  let plugins: unknown;
-  try {
-    plugins = (JSON.parse(readFileSync(record, "utf8")) as { plugins?: unknown }).plugins;
-  } catch {
-    return [];
-  }
+  const plugins = readInstalledPlugins(record);
   if (!isObject(plugins)) return [];
-  return wanted.flatMap((plugin): PluginCopy[] => {
-    const installs = plugins[plugin];
-    if (!Array.isArray(installs)) return [];
-    const found = installs.filter(isObject).find((install) => (install.scope === "user" || install.projectPath === folder) && typeof install.installPath === "string" && existsSync(install.installPath));
-    if (found === undefined) return [];
-    return [{ plugin, path: String(found.installPath), commit: typeof found.gitCommitSha === "string" ? found.gitCommitSha : null }];
-  });
+  return wanted.flatMap((plugin) => installCopyOf(plugins, plugin, folder));
+}
+
+function readInstalledPlugins(record: string): unknown {
+  try {
+    return (JSON.parse(readFileSync(record, "utf8")) as { plugins?: unknown }).plugins;
+  } catch {
+    return undefined;
+  }
+}
+
+function installCopyOf(plugins: Record<string, unknown>, plugin: string, folder: string): PluginCopy[] {
+  const installs = plugins[plugin];
+  if (!Array.isArray(installs)) return [];
+  const found = installs.filter(isObject).find((install) => (install.scope === "user" || install.projectPath === folder) && typeof install.installPath === "string" && existsSync(install.installPath));
+  if (found === undefined) return [];
+  return [{ plugin, path: String(found.installPath), commit: typeof found.gitCommitSha === "string" ? found.gitCommitSha : null }];
 }

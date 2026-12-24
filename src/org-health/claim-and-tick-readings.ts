@@ -32,13 +32,17 @@ export function claimRefusalStormReading({ now, refusals }: { now: number; refus
   const window = CLAIM_REFUSAL_STORM_MINUTES * MS_PER_MINUTE;
   const recent = refusals.filter((refusal) => now - refusal.at <= window).sort((a, b) => a.at - b.at);
   if (recent.length <= CLAIM_REFUSAL_STORM_REFUSALS) return clear(signal);
-  const counts = new Map<string, number>();
-  for (const { reason } of recent) counts.set(squashed(reason), (counts.get(squashed(reason)) ?? 0) + 1);
-  const [reason, count] = [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0];
+  const [reason, count] = mostFrequentReason(recent);
   const shown = reason.length > MAX_REASON_CHARS ? `${reason.slice(0, MAX_REASON_CHARS)}...` : reason;
   return { signal, status: "tripped", firstTrippedAt: recent[CLAIM_REFUSAL_STORM_REFUSALS].at,
     discriminator: `${signal}@${createHash("sha256").update(reason).digest("hex").slice(0, 8)}`,
     detail: `${recent.length} claims were refused in the last ${CLAIM_REFUSAL_STORM_MINUTES} min (more than ${CLAIM_REFUSAL_STORM_REFUSALS}); the most frequent reason, ${count} of them: ${JSON.stringify(shown)}` };
+}
+
+function mostFrequentReason(recent: ClaimRefusal[]): [string, number] {
+  const counts = new Map<string, number>();
+  for (const { reason } of recent) counts.set(squashed(reason), (counts.get(squashed(reason)) ?? 0) + 1);
+  return [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0];
 }
 
 /**
@@ -92,13 +96,19 @@ export function flagSwitchReading({ day, ledger }: { day: string; ledger: FlagLe
   if ("unknown" in ledger) return unknown(signal, ledger.unknown);
   const absent = ledger.canaryAbsent ?? [];
   if (ledger.unset.length === 0 && absent.length === 0) return clear(signal);
-  const line = (flag: { key: string; name: string; file: string; mergedAt: string | null; pr: number | null; }) => `- \`${flag.key}\` (${flag.name} in ${flag.file}), merged ${flag.mergedAt === null ? "on a date git did not give" : flag.mergedAt.slice(0, 10)}${flag.pr === null ? "" : ` in #${flag.pr}`}`;
-  const parts: string[] = [];
-  if (ledger.unset.length > 0) parts.push(`${ledger.unset.length} of ${ledger.shipped} flags the code ships ${ledger.unset.length === 1 ? "is" : "are"} OFF because no declaration sets ${ledger.unset.length === 1 ? "it" : "them"}:\n${ledger.unset.map(line).join("\n")}`);
-  if (absent.length > 0) parts.push(`${absent.length} ${absent.length === 1 ? "flag is" : "flags are"} merged and ABSENT from ${CANARY_STATE_FILE} for over two hours, with no open \`ready\` or \`in-progress\` row naming ${absent.length === 1 ? "it" : "them"}:\n${absent.map(line).join("\n")}`);
   return { signal, status: "tripped", firstTrippedAt: null,
     discriminator: `${signal}@${day}:${[...ledger.unset, ...absent].map((flag) => flag.key).sort().join(",")}`,
-    detail: parts.join("\n") };
+    detail: flagSwitchDetail({ unset: ledger.unset, shipped: ledger.shipped, absent }) };
+}
+
+type FlagLine = { key: string; name: string; file: string; mergedAt: string | null; pr: number | null; };
+
+function flagSwitchDetail({ unset, shipped, absent }: { unset: FlagLine[]; shipped: number; absent: FlagLine[]; }): string {
+  const line = (flag: FlagLine) => `- \`${flag.key}\` (${flag.name} in ${flag.file}), merged ${flag.mergedAt === null ? "on a date git did not give" : flag.mergedAt.slice(0, 10)}${flag.pr === null ? "" : ` in #${flag.pr}`}`;
+  const parts: string[] = [];
+  if (unset.length > 0) parts.push(`${unset.length} of ${shipped} flags the code ships ${unset.length === 1 ? "is" : "are"} OFF because no declaration sets ${unset.length === 1 ? "it" : "them"}:\n${unset.map(line).join("\n")}`);
+  if (absent.length > 0) parts.push(`${absent.length} ${absent.length === 1 ? "flag is" : "flags are"} merged and ABSENT from ${CANARY_STATE_FILE} for over two hours, with no open \`ready\` or \`in-progress\` row naming ${absent.length === 1 ? "it" : "them"}:\n${absent.map(line).join("\n")}`);
+  return parts.join("\n");
 }
 
 /**
@@ -232,14 +242,17 @@ export function manualRerunsReading({ now, seen, ledger }: { now: number; seen: 
   if (seen === null) return unknown(signal, "the reruns on the code host could not be read, so how often a person reran a 5xx by hand is not known");
   if (ledger === null) return unknown(signal, "the `checks rerun on 5xx` ledger could not be read, so a person's rerun cannot be told from the tick's");
   const day = isoOf(now).slice(0, 10);
-  const tick = new Set(ledger.map((entry) => entry.runId));
-  const ids = seen
-    .filter((rerun) => rerun.byPerson && isoOf(rerun.at).slice(0, 10) === day && !tick.has(rerun.runId))
-    .filter((rerun) => rerunOn5xx({ log: rerun.log, conclusion: "failure", rerunsOnThisHead: false }).action === "rerun")
-    .map((rerun) => rerun.runId).sort((a, b) => a - b);
+  const ids = personRerunIds({ seen, day, tick: new Set(ledger.map((entry) => entry.runId)) });
   const detail = `${ids.length} run${ids.length === 1 ? "" : "s"} whose last error was a GitHub 5xx ${ids.length === 1 ? "was" : "were"} rerun by a person on ${day}${ids.length === 0 ? "" : `: run ${ids.join(", run ")}`}`;
   if (ids.length === 0) return { signal, status: "clear", detail };
   return { signal, status: "tripped", firstTrippedAt: null, discriminator: `${signal}@${day}:${ids.join(",")}`, detail };
+}
+
+function personRerunIds({ seen, day, tick }: { seen: RerunSeen[]; day: string; tick: Set<number> }): number[] {
+  return seen
+    .filter((rerun) => rerun.byPerson && isoOf(rerun.at).slice(0, 10) === day && !tick.has(rerun.runId))
+    .filter((rerun) => rerunOn5xx({ log: rerun.log, conclusion: "failure", rerunsOnThisHead: false }).action === "rerun")
+    .map((rerun) => rerun.runId).sort((a, b) => a - b);
 }
 
 /**

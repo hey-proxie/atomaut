@@ -15,6 +15,9 @@ const LEFTOVER: ReadonlySet<string> = new Set(["idle", "done", "unknown"]);
 /** One herdr workspace and the agent in it: its id, its label, its agent's name and Claude session, and what its agent is doing. */
 type Occupant = Readonly<{ workspace: string; label: string; name: string | null; session: string | null; status: string }>;
 
+/** A workspace herdr would not close, and why. */
+type Refusal = Readonly<{ workspace: string; why: string }>;
+
 /**
  * Whether the run is one that resumes a Claude session when it starts: a review round, or a talk session.
  *
@@ -53,7 +56,7 @@ async function settleWaiting(ctx: PoolContext, waiting: readonly Entry[]): Promi
   const occupants = await readOccupants(ctx);
   if (occupants === null) return;
   for (const members of byRun(waiting)) {
-    const settled = await attemptAsync(() => settleSession(ctx, members, holdersOf(ctx, members[0], occupants), parkedWorkspaces(ctx)));
+    const settled = await attemptAsync(() => settleSession(ctx, { members, holders: holdersOf(ctx, members[0], occupants), parked: parkedWorkspaces(ctx) }));
     if (!settled.ok) log(`${members[0].ticket.key}: what holds its session could not be settled: ${messageOf(settled.error)}`);
   }
 }
@@ -76,27 +79,64 @@ function byRun(entries: readonly Entry[]): Entry[][] {
  * The queue is written only when the wait changed or something was closed, so a pass that finds the same hold does not rewrite it.
  *
  * @param ctx the board's state and clock
- * @param members the queued tickets of the run
- * @param holders the workspaces and agents that hold what the run's start needs
- * @param parked the workspaces of the runs parked on a person's answer
+ * @param run the queued run to settle
+ * @param run.members the queued tickets of the run
+ * @param run.holders the workspaces and agents that hold what the run's start needs
+ * @param run.parked the workspaces of the runs parked on a person's answer
  */
-async function settleSession(ctx: PoolContext, members: readonly Entry[], holders: readonly Occupant[], parked: ReadonlySet<string>): Promise<void> {
-  const [entry] = members;
+async function settleSession(ctx: PoolContext, run: Readonly<{ members: readonly Entry[]; holders: readonly Occupant[]; parked: ReadonlySet<string> }>): Promise<void> {
+  const [entry] = run.members;
   const what = entry.talk === true ? "this talk session" : "this round";
-  const working = holders.find((o) => !LEFTOVER.has(o.status));
-  const waitingForPerson = holders.find((o) => parked.has(o.workspace));
+  const working = run.holders.find((o) => !LEFTOVER.has(o.status));
+  const waitingForPerson = run.holders.find((o) => run.parked.has(o.workspace));
+  const leftovers = working === undefined ? run.holders.filter((o) => !run.parked.has(o.workspace)) : [];
+  const { closed, refused } = await closeLeftovers(ctx, entry, leftovers);
+  const wait = waitOf({ working, waitingForPerson, refused });
+  const note = closed.length > 0 ? `Closed the Talk session in ${closed.join(", ")} before ${what}` : undefined;
+  recordHold(ctx, { members: run.members, wait, note });
+}
+
+/**
+ * Close each leftover workspace in turn: the ones herdr closed, and the last one it refused.
+ * @param ctx the board's state and clock
+ * @param entry the run the workspaces were held for
+ * @param leftovers the workspaces and agents to close
+ */
+async function closeLeftovers(ctx: PoolContext, entry: Entry, leftovers: readonly Occupant[]): Promise<Readonly<{ closed: string[]; refused: Refusal | null }>> {
   const closed: string[] = [];
-  let refused: { workspace: string; why: string } | null = null;
-  const leftovers = working === undefined ? holders.filter((o) => !parked.has(o.workspace)) : [];
+  let refused: Refusal | null = null;
   for (const occupant of leftovers) {
     const why = await closeLeftover(ctx, entry, occupant);
     if (why === null) closed.push(occupant.workspace);
     else refused = { workspace: occupant.workspace, why };
   }
-  const wait = working !== undefined ? `Waits for the Talk session in ${working.workspace} to end`
+  return { closed, refused };
+}
+
+/**
+ * What a run's start waits for, or undefined when nothing holds it: a working agent, a person's answer, or a workspace herdr would not close.
+ * @param holding what holds the run's start
+ * @param holding.working the first holder that is not a leftover, if any
+ * @param holding.waitingForPerson the first holder whose workspace is parked on a person's answer, if any
+ * @param holding.refused the last workspace herdr would not close, if any
+ */
+function waitOf(holding: Readonly<{ working: Occupant | undefined; waitingForPerson: Occupant | undefined; refused: Refusal | null }>): string | undefined {
+  const { working, waitingForPerson, refused } = holding;
+  return working !== undefined ? `Waits for the Talk session in ${working.workspace} to end`
     : waitingForPerson !== undefined ? `Waits for the person to answer in ${waitingForPerson.workspace}`
       : refused !== null ? `Waits for the Talk session in ${refused.workspace}: herdr would not close it (${refused.why})` : undefined;
-  const note = closed.length > 0 ? `Closed the Talk session in ${closed.join(", ")} before ${what}` : undefined;
+}
+
+/**
+ * Say in the log what was closed, and record the wait on each of the run's tickets where it changed or something was closed.
+ * @param ctx the board's state and clock
+ * @param hold the run's tickets, the wait its start holds for, and what was closed
+ * @param hold.members the queued tickets of the run
+ * @param hold.wait the wait its start holds for, if any
+ * @param hold.note what was closed, if anything
+ */
+function recordHold(ctx: PoolContext, hold: Readonly<{ members: readonly Entry[]; wait: string | undefined; note: string | undefined }>): void {
+  const { members, wait, note } = hold;
   if (note !== undefined) log(`${members.map(({ ticket }) => ticket.key).join(", ")}: ${note}`);
   for (const { ticket: { key } } of members) {
     const recorded = ctx.store.get().entries.find((e) => e.ticket.key === key)?.sessionWait;
@@ -112,14 +152,24 @@ async function settleSession(ctx: PoolContext, members: readonly Entry[], holder
  * @param occupant the workspace and agent to close
  */
 async function closeLeftover(ctx: PoolContext, entry: Entry, occupant: Occupant): Promise<string | null> {
-  const { herdrCall, settings } = ctx;
   try {
-    await herdrCall(["--session", settings.herdrSession, "workspace", "close", occupant.workspace], HERDR_CALL_MS);
-    forgetRun(ctx, runPlace(ctx, entry).name);
-    return null;
+    return await closeWorkspace(ctx, entry, occupant);
   } catch (err) {
     return herdrRefusal(err);
   }
+}
+
+/**
+ * Ask herdr to close the workspace, then forget the run's live state. Throws when herdr refuses.
+ * @param ctx the board's state and clock
+ * @param entry the run the workspace was held for
+ * @param occupant the workspace and agent to close
+ */
+async function closeWorkspace(ctx: PoolContext, entry: Entry, occupant: Occupant): Promise<null> {
+  const { herdrCall, settings } = ctx;
+  await herdrCall(["--session", settings.herdrSession, "workspace", "close", occupant.workspace], HERDR_CALL_MS);
+  forgetRun(ctx, runPlace(ctx, entry).name);
+  return null;
 }
 
 /**
@@ -141,17 +191,25 @@ function holdersOf(ctx: PoolContext, entry: Entry, occupants: readonly Occupant[
  * @param ctx the board's state and clock
  */
 async function readOccupants(ctx: PoolContext): Promise<Occupant[] | null> {
-  const { herdrCall, settings } = ctx;
   try {
-    const workspaces = JSON.parse(await herdrCall(["--session", settings.herdrSession, "workspace", "list"], HERDR_CALL_MS))?.result?.workspaces;
-    const agents = JSON.parse(await herdrCall(["--session", settings.herdrSession, "agent", "list"], HERDR_CALL_MS))?.result?.agents;
-    if (!Array.isArray(workspaces) || !Array.isArray(agents)) return null;
-    const known = new Map<string, Occupant>(workspaces.filter((w) => typeof w?.workspace_id === "string").map((w) => [String(w.workspace_id), occupantOfWorkspace(w)]));
-    for (const agent of agents.filter((a) => typeof a?.workspace_id === "string")) mergeAgent(known, agent);
-    return [...known.values()];
+    return await listOccupants(ctx);
   } catch {
     return null;
   }
+}
+
+/**
+ * The workspaces and agents herdr lists, or null when herdr's answer is not a list of each.
+ * @param ctx the board's state and clock
+ */
+async function listOccupants(ctx: PoolContext): Promise<Occupant[] | null> {
+  const { herdrCall, settings } = ctx;
+  const workspaces = JSON.parse(await herdrCall(["--session", settings.herdrSession, "workspace", "list"], HERDR_CALL_MS))?.result?.workspaces;
+  const agents = JSON.parse(await herdrCall(["--session", settings.herdrSession, "agent", "list"], HERDR_CALL_MS))?.result?.agents;
+  if (!Array.isArray(workspaces) || !Array.isArray(agents)) return null;
+  const known = new Map<string, Occupant>(workspaces.filter((w) => typeof w?.workspace_id === "string").map((w) => [String(w.workspace_id), occupantOfWorkspace(w)]));
+  for (const agent of agents.filter((a) => typeof a?.workspace_id === "string")) mergeAgent(known, agent);
+  return [...known.values()];
 }
 
 /**

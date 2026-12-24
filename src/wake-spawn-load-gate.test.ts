@@ -11,8 +11,8 @@ import { testEach } from "./lib/test-each.ts";
 
 /** A test that is not about the clear's settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
-const deliver: typeof settlingDeliver = (orders, agents, roster, deps) =>
-  settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle });
+const deliver: typeof settlingDeliver = (orders, { agents, roster }, deps) =>
+  settlingDeliver(orders, { agents, roster }, { ...deps, sleep: noSettle });
 
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 const reading = (load: number, cores = 16) => () => ({ load, cores });
@@ -56,7 +56,7 @@ const BUSY = agents({ ceo: "working" });
 
 test("#3560 CONTROL: load 4 on 16 cores starts the engineer", () => {
   const herdr = recordingHerdr();
-  const got = deliver([engineerOrder], BUSY, [], { run: herdr.run, hostLoad: reading(4) });
+  const got = deliver([engineerOrder], { agents: BUSY, roster: [] }, { run: herdr.run, hostLoad: reading(4) });
 
   assert.deepEqual(got.refused, []);
   assert.equal(got.sent.length, 1);
@@ -83,13 +83,13 @@ const REFUSED_AT_LOAD_98: { name: string; check: (got: Delivery, herdr: Herdr) =
 
 testEach("#3560: load 98 on 16 cores refuses the spawn, naming both numbers, and starts nothing", REFUSED_AT_LOAD_98, (testCase) => {
   const herdr = recordingHerdr();
-  const got = deliver([engineerOrder], BUSY, [], { run: herdr.run, hostLoad: reading(98) });
+  const got = deliver([engineerOrder], { agents: BUSY, roster: [] }, { run: herdr.run, hostLoad: reading(98) });
   testCase.check(got, herdr);
 });
 
 test("#3560: it clears itself -- the same order on the next tick, with the load down, starts", () => {
-  const first = deliver([engineerOrder], BUSY, [], { run: recordingHerdr().run, hostLoad: reading(98) });
-  const next = deliver([engineerOrder], BUSY, [], { run: recordingHerdr().run, hostLoad: reading(4) });
+  const first = deliver([engineerOrder], { agents: BUSY, roster: [] }, { run: recordingHerdr().run, hostLoad: reading(98) });
+  const next = deliver([engineerOrder], { agents: BUSY, roster: [] }, { run: recordingHerdr().run, hostLoad: reading(4) });
 
   assert.equal(first.sent.length, 0);
   assert.equal(next.sent.length, 1, "no state was kept between the two");
@@ -102,13 +102,13 @@ test("#3560: a load exactly EQUAL to the cores does not refuse, and the least am
   assert.equal(hostLoadRefusal(undefined), null, "no reading is no refusal");
   assert.equal(hostLoadRefusal({ load: Number.NaN, cores: 16 }), null, "an unreadable load is not a refusal either");
 
-  const got = deliver([engineerOrder], BUSY, [], { run: recordingHerdr().run, hostLoad: reading(16) });
+  const got = deliver([engineerOrder], { agents: BUSY, roster: [] }, { run: recordingHerdr().run, hostLoad: reading(16) });
   assert.equal(got.sent.length, 1, "through `deliver` too");
 });
 
 test("#3560: a reviewer start is untouched at load 98", () => {
   const herdr = recordingHerdr();
-  const got = deliver([reviewerOrder], BUSY, [], { run: herdr.run, checkout: checkoutSeams, hostLoad: reading(98) });
+  const got = deliver([reviewerOrder], { agents: BUSY, roster: [] }, { run: herdr.run, checkout: checkoutSeams, hostLoad: reading(98) });
 
   assert.deepEqual(got.refused, []);
   assert.equal(got.sent.length, 1);
@@ -117,7 +117,7 @@ test("#3560: a reviewer start is untouched at load 98", () => {
 });
 
 test("#3560: a prompt to a live seat is untouched at load 98", () => {
-  const got = deliver([promptToCeo], agents({ ceo: "idle" }), [], { run: recordingHerdr().run, hostLoad: reading(98) });
+  const got = deliver([promptToCeo], { agents: agents({ ceo: "idle" }), roster: [] }, { run: recordingHerdr().run, hostLoad: reading(98) });
 
   assert.deepEqual(got.refused, []);
   assert.equal(got.sent.length, 1);
@@ -126,8 +126,7 @@ test("#3560: a prompt to a live seat is untouched at load 98", () => {
 
 test("#3560: a free engineer taking a row is untouched at load 98", () => {
   const herdr = recordingHerdr();
-  const got = deliver([engineerOrder], agents({ ceo: "working", "worker-1": "idle" }), ["worker-1"],
-    { run: herdr.run, hostLoad: reading(98) });
+  const got = deliver([engineerOrder], { agents: agents({ ceo: "working", "worker-1": "idle" }), roster: ["worker-1"] }, { run: herdr.run, hostLoad: reading(98) });
 
   assert.deepEqual(got.refused, []);
   assert.match(got.sent.join("\n"), /^worker-1 <- /, "the idle engineer was prompted");
@@ -141,7 +140,7 @@ test("#3560: MAX_SPAWNS_PER_TICK still reads 1", () => {
 test("#3549 THE WRAPPER DOES NOT WAIT THE SETTLE: a standing seat is still cleared, and the delivery returns in less than the settle it would have slept", () => {
   const herdr = recordingHerdr();
   const began = Date.now();
-  deliver([promptToCeo], agents({ ceo: "idle" }), [], { run: herdr.run, hostLoad: reading(98) });
+  deliver([promptToCeo], { agents: agents({ ceo: "idle" }), roster: [] }, { run: herdr.run, hostLoad: reading(98) });
   const elapsed = Date.now() - began;
   assert.equal(herdr.said("/clear").length, 1, "the order was preceded by a /clear (no clock on record: every unreadable fact is a clear), so there was a settle to skip");
   assert.ok(elapsed < CLEAR_SETTLE_MS, `the wrapper returned in ${elapsed} ms; the real settle is ${CLEAR_SETTLE_MS} ms`);

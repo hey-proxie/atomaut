@@ -7,6 +7,7 @@ import { type PlannedStep, planStepList } from "./plan-step-sections.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { planFiles, planTexts } from "./pool-ticket-text.ts";
 import { log, messageOf, update } from "./pool-state.ts";
+import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { planStepsUnread, recordPlanSteps } from "./queue/queue-next-step.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { attemptAsync } from "../lib/attempt.ts";
@@ -21,13 +22,15 @@ export async function readPlanSteps(ctx: PoolContext): Promise<void> {
   if (settings.plan === null) return;
   const pattern = new RegExp(settings.plan);
   for (const { ticket } of planStepsUnread(store.get())) {
-    const counted = await attemptAsync(async () => {
-      const files = (await planFiles(ctx, ticket)).filter((file) => pattern.test(basename(file)) && statSync(file).size <= PLAN_FILE_BYTES);
-      const count = Math.max(0, ...files.map((file) => planStepCount(readFileSync(file, "utf8"))));
-      update(ctx, (queue) => recordPlanSteps(queue, ticket.key, count));
-    });
+    const counted = await attemptAsync(() => recordPlanStepCount({ ctx, pattern, ticket }));
     if (!counted.ok) log(`${ticket.key}: its plan's steps could not be counted: ${messageOf(counted.error)}`);
   }
+}
+
+async function recordPlanStepCount({ ctx, pattern, ticket }: { ctx: PoolContext; pattern: RegExp; ticket: Entry["ticket"] }): Promise<void> {
+  const files = (await planFiles(ctx, ticket)).filter((file) => pattern.test(basename(file)) && statSync(file).size <= PLAN_FILE_BYTES);
+  const count = Math.max(0, ...files.map((file) => planStepCount(readFileSync(file, "utf8"))));
+  update(ctx, (queue) => recordPlanSteps(queue, ticket.key, count));
 }
 
 /**

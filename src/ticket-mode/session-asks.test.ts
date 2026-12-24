@@ -42,7 +42,7 @@ function board(file: ChecksFile = emptyChecks(), queue?: Queue) {
   const path = afterMergeChecksPath(dir);
   saveChecks(path, file);
   const everyAsk = async (since?: number) => {
-    const [status, view] = await made.api("GET", "/api/session-asks", {}, new URLSearchParams(since === undefined ? {} : { since: String(since) }));
+    const [status, view] = await made.api("GET", "/api/session-asks", { body: {}, query: new URLSearchParams(since === undefined ? {} : { since: String(since) }) });
     assert.equal(status, 200);
     return view as SessionAsksView;
   };
@@ -135,7 +135,7 @@ test("A11-275: a batch is one run, listed once under its first ticket; one run w
 test("A11-275: a file of answers that cannot be read makes the queue throw, not list nothing", async () => {
   const { dir, api } = board(emptyChecks(), queueOf({ "A11-1": waitingOn(ASK, 1_000) }));
   writeFileSync(sessionAnswersPath(dir), "not json");
-  await assert.rejects(async () => api("GET", "/api/session-asks", {}, new URLSearchParams()), SyntaxError);
+  await assert.rejects(async () => api("GET", "/api/session-asks", { body: {}, query: new URLSearchParams() }), SyntaxError);
 });
 
 test("A11-275: with no run waiting on the session the answers file is never read, so a bad one cannot break the queue", async () => {
@@ -146,5 +146,5 @@ test("A11-275: with no run waiting on the session the answers file is never read
 
 test("A11-277: a since that is not a time is refused with the words that say what it is", async () => {
   const { api } = board();
-  await assert.rejects(api("GET", "/api/session-asks", {}, new URLSearchParams({ since: "yesterday" })), /since must be the `at` of an earlier read/);
+  await assert.rejects(api("GET", "/api/session-asks", { body: {}, query: new URLSearchParams({ since: "yesterday" }) }), /since must be the `at` of an earlier read/);
 });

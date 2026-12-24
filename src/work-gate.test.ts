@@ -97,7 +97,7 @@ test("(1b) a FULL open list may have been cut, so nothing is made from it: the l
   const direct: string[][] = [];
   const answeringAlone = (args: string[]) => { direct.push(args); return server(args); };
   const { asked, batch } = countingBatch(server);
-  const folded = readWithFirstWaveTogether((read) => ({ promotableRows: readPromotableRows(read), chairmanBlocked: readChairmanBlocked(read), openRowsRead: readOpenRows(read) }), answeringAlone, batch);
+  const folded = readWithFirstWaveTogether((read) => ({ promotableRows: readPromotableRows(read), chairmanBlocked: readChairmanBlocked(read), openRowsRead: readOpenRows(read) }), { run: answeringAlone, batch });
   assert.deepEqual(folded, unfolded);
   assert.ok((folded.promotableRows ?? []).some((r: any) => r.number === 2000), "the backlog row beyond the 500 is in the lane");
   assert.equal(readsRowsByLabel(asked[0]), null, "the batch sent the whole list first");
@@ -116,7 +116,7 @@ test("(1c) a read that asks for a field the open list does not carry is not fold
     narrower: byLabel("number assignees", read),
     same: byLabel("number", read),
   });
-  const answered = readWithFirstWaveTogether(wave, server, batch);
+  const answered = readWithFirstWaveTogether(wave, { run: server, batch });
   assert.equal(asked.length, 2, `the open list and the read with the extra field; the read of \`number\` alone is made from the list: ${asked.map((a) => a.join(" ")).join(" | ")}`);
   assert.deepEqual(asked.map((a) => readsRowsByLabel(a) !== null), [false, true], "the one by-label read sent is the one the list could not answer");
   assert.ok((answered.narrower ?? []).length > 0 && answered.narrower!.every((r: any) => Array.isArray(r.assignees)), "POSITIVE CONTROL: the sent read has the field the list lacks");
@@ -137,7 +137,7 @@ test("(1d) each repository's tracker is folded into its OWN open list: two track
     return { readyRows: readReadyRows(aim), promotableRows: readPromotableRows(aim), chairmanBlocked: readChairmanBlocked(aim), openRows: readOpenRows(aim) };
   });
   const run = (args: string[], repo?: string) => bySide(repo)(args);
-  const folded = readWithFirstWaveTogether(lanes, run, batch);
+  const folded = readWithFirstWaveTogether(lanes, { run, batch });
   const unfolded = lanes(run);
   assert.deepEqual(folded, unfolded);
   assert.deepEqual(asked.map((c) => c.repo).sort(), ["o/a", "o/b"], "one call per repository");
@@ -189,12 +189,12 @@ const host = () => {
   };
   const calls = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
   const resources = () => (existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter(Boolean).map((line) => line.split("\t")[2]) : []);
+  const agedEntry = (path: string) => {
+    const [first, ...rest] = readFileSync(path, "utf8").split("\n");
+    writeFileSync(path, [`${Math.floor(Date.now() / 1000) - 600} ${first.split(" ")[1] ?? ""}`, ...rest].join("\n"));
+  };
   const age = () => {
-    for (const name of existsSync(join(rc, "e")) ? readdirSync(join(rc, "e")) : []) {
-      const path = join(rc, "e", name);
-      const [first, ...rest] = readFileSync(path, "utf8").split("\n");
-      writeFileSync(path, [`${Math.floor(Date.now() / 1000) - 600} ${first.split(" ")[1] ?? ""}`, ...rest].join("\n"));
-    }
+    for (const name of existsSync(join(rc, "e")) ? readdirSync(join(rc, "e")) : []) agedEntry(join(rc, "e", name));
   };
   const setVersion = (v: number) => writeFileSync(version, String(v));
   return { root, rc, call, calls, resources, age, setVersion };
@@ -250,6 +250,13 @@ test("(2c) `--jq`, `-q` and a named GET are plain reads and revalidate; the form
   assert.deepEqual(fakeGh.resources().slice(-2), ["etag", "etag"]);
 });
 
+function callTwiceAged(fakeGh: ReturnType<typeof host>, args: string[]): void {
+  fakeGh.age();
+  fakeGh.call({}, ...args);
+  fakeGh.age();
+  fakeGh.call({}, ...args);
+}
+
 test("(2d) a call whose printed bytes the wrapper could not cut a header block off is left exactly as it was: no `-i`, no condition, and a write is never conditional", () => {
   const fakeGh = host();
   const cases: string[][] = [
@@ -262,7 +269,7 @@ test("(2d) a call whose printed bytes the wrapper could not cut a header block o
     ["api", PATH, "-i"],
     ["api", "rate_limit"],
   ];
-  for (const args of cases) { fakeGh.age(); fakeGh.call({}, ...args); fakeGh.age(); fakeGh.call({}, ...args); }
+  for (const args of cases) callTwiceAged(fakeGh, args);
   const withCondition = fakeGh.calls().filter((c) => c.includes("If-None-Match"));
   assert.deepEqual(withCondition, [], "none of these asks conditionally");
   assert.ok(fakeGh.calls().every((c) => c.split(" ").filter((a) => a === "-i").length <= 1 && !/^api -i .*(--paginate|--method PATCH|graphql)/.test(c)), `no \`-i\` was added to them: ${fakeGh.calls().join(" | ")}`);

@@ -127,7 +127,7 @@ async function moveIn(home: string, one: Case, boundMs: number): Promise<Transcr
   const stand = macStandIn({ ...one.mac, home });
   const deps = one.limitMs === undefined ? stand.deps : { ...stand.deps, limitMs: one.limitMs };
   try {
-    await withinTime(boundMs, "the move", serviceMain(["start", "herdr", "--move"], stand.services, printerInto(lines), deps));
+    await withinTime(boundMs, "the move", serviceMain(["start", "herdr", "--move"], stand.services, { out: printerInto(lines), moveDeps: deps }));
     return { lines, ended: true };
   } catch (err) {
     if (!(err instanceof TimeLimitError)) throw err;

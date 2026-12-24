@@ -2,7 +2,7 @@
  * The assertions below name the rule the page states, never an incident number, a branch name or a count: pinning one would leave a guard whose subject can vanish while it stays green.
  */
 import { test } from "node:test";
-import { testEach } from "../lib/test-each.ts";
+import { testEachWith } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -85,7 +85,7 @@ test("the guidance states both rules, each with the mechanism rather than only t
  */
 const flat = () => guidance().replace(/\s+/g, " ");
 
-testEach("#1163: the acceptance rule says which POPULATION the files come from, not only that files are named", [
+testEachWith({ title: "#1163: the acceptance rule says which POPULATION the files come from, not only that files are named", skip: SKIP_FIXTURE, cases: [
   {
     name: "the wrong population is named",
     pattern: /a transcript names the files a defect is IN/i,
@@ -107,11 +107,11 @@ testEach("#1163: the acceptance rule says which POPULATION the files come from, 
     message: "a rule with no command to check it against is one nobody re-checks -- the same standard the Region "
       + "rule above is held to, which carries `declaredRegionFiles` for the reader to run",
   },
-], (c) => {
+], body: (c) => {
   assert.match(flat(), c.pattern, c.message);
-}, { skip: SKIP_FIXTURE });
+} });
 
-testEach("#1163: `out-of-release` is stated as answering ONE question, with importance said elsewhere", [
+testEachWith({ title: "#1163: `out-of-release` is stated as answering ONE question, with importance said elsewhere", skip: SKIP_FIXTURE, cases: [
   { name: "answers one question", pattern: /answers one question/i, message: "the whole point is the singular" },
   {
     name: "the question itself",
@@ -129,9 +129,9 @@ testEach("#1163: `out-of-release` is stated as answering ONE question, with impo
     pattern: /importance is said by the ready order/i,
     message: "where importance actually lives -- without this the rule only forbids and offers nothing",
   },
-], (c) => {
+], body: (c) => {
   assert.match(flat(), c.pattern, c.message);
-}, { skip: SKIP_FIXTURE });
+} });
 
 test("#1163: `out-of-release` keeps the collapsed phrase in the raw file too, so the collapse is not a weakening", { skip: SKIP_FIXTURE }, () => {
   assert.ok(/does not mean\s+unimportant/.test(guidance()) === true,

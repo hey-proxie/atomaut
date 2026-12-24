@@ -151,6 +151,29 @@ describe("the Timeline's dropped-round row", () => {
   });
 });
 
+describe("the Timeline's held-decision rows", () => {
+  it("say no round could start for a change of the Decisions, in amber, and that it no longer waits, in grey (HEY-348)", () => {
+    const rows = rowsOf([
+      { at: NOW - 3 * MINUTE, kind: "decision-held", step: "held", reason: "use a queue", why: "HEY-1's workspace is open" },
+      { at: NOW - 2 * MINUTE, kind: "decision-held", step: "held", reason: null, why: "HEY-1's workspace is open" },
+      { at: NOW - 1 * MINUTE, kind: "decision-held", step: "cleared" },
+    ]);
+    expect(rows.map(({ text, when, tone }) => [text, when, tone])).toEqual([
+      ["The change of the ticket's Decisions no longer waits for a round", "1 min ago", "grey"],
+      ["No round could start for a change of the ticket's Decisions", "HEY-1's workspace is open · 2 min ago", "amber"],
+      ["No round could start for a change of the ticket's Decisions", "HEY-1's workspace is open · use a queue · 3 min ago", "amber"],
+    ]);
+  });
+
+  it("leaves the finish before a held decision the run's newest, so a canceled ticket still says so (HEY-348)", () => {
+    const rows = rowsOf([
+      { at: NOW - 2 * MINUTE, kind: "finished", outcome: "ready-pr" },
+      { at: NOW - 1 * MINUTE, kind: "decision-held", step: "held", reason: null, why: "HEY-1's workspace is open" },
+    ], { phase: "finished", trackerState: "canceled" });
+    expect(rows.at(-1)?.text).toBe("Ticket canceled in the tracker");
+  });
+});
+
 describe("the Timeline's settled-round row", () => {
   it("says a Decisions round ended without a worker, in grey, with the pull request and head the reviewer approved (HEY-325)", () => {
     const rows = rowsOf([{ at: NOW - 3 * MINUTE, kind: "round-dropped", cause: "decisions", reason: "use a queue", approved: [{ url: PULL, head: "8b3d0ba9d1b24e3b5828da68e14db3d2540d87f3" }] }]);

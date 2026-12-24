@@ -31,8 +31,7 @@ const order = (session: any, extra = {}) => ({ session, cause: "pr-checks-failin
 function delivered(orderToSend: any, label: any, { now = () => AT } = {}) {
   const fakeHerdr = recorder();
   const recorded: any[] = [];
-  const got = deliver([orderToSend], [{ label, status: "idle" }], ROSTER,
-    { run: fakeHerdr.run, now, sleep: () => {}, contextRoot: NO_TRANSCRIPTS, record: (key, recipient, noClear, at) => recorded.push({ key, noClear, at }) });
+  const got = deliver([orderToSend], { agents: [{ label, status: "idle" }], roster: ROSTER }, { run: fakeHerdr.run, now, sleep: () => {}, contextRoot: NO_TRANSCRIPTS, record: (key, delivery) => recorded.push({ key, ...delivery }) });
   assert.deepEqual(got.refused, [], `${label}: the order was delivered`);
   const [typed] = fakeHerdr.ordered(label);
   assert.ok(typed, `${label}: the order WAS typed, so the assertions below are not about an empty run`);

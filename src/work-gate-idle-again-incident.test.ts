@@ -69,22 +69,26 @@ function run(dir: string, scenario: Scenario) {
   let ledger = "";
   const appeared: number[] = [];
   const releases: number[] = [];
-  for (let minute = 0; minute <= scenario.until; minute++) {
-    const orders = claimStallTick({ rows: keyed ? [] : [row], claimedComments: keyed ? [] : comments, openPrs: scenario.prs ?? [], mergedPrs: null, io: noGit, repo: "/repo",
+  function ordersAt(minute: number) {
+    return claimStallTick({ rows: keyed ? [] : [row], claimedComments: keyed ? [] : comments, openPrs: scenario.prs ?? [], mergedPrs: null, io: noGit, repo: "/repo",
       now: T0 + minute * MIN, restartAt: null, agents: [...STANDING, { label: SESSION, status: (scenario.status ?? (() => "idle"))(minute) }], agentSessions: null, stateDir: dir,
       ledger: () => ledger, log: () => undefined, trackers: keyed ? [tracker] : [],
       read: () => JSON.parse(JSON.stringify(memory)), write: (_path: string, state: object) => { for (const k of Object.keys(memory)) delete memory[k]; Object.assign(memory, state); },
     } as never) as unknown as Order[];
-    orders.forEach((order) => {
+  }
+  function noteAppearances(minute: number) {
+    const count = eventsOf(dir).length;
+    while (appeared.length < count) appeared.push(minute);
+  }
+  for (let minute = 0; minute <= scenario.until; minute++) {
+    ordersAt(minute).forEach((order) => {
       if (order.release !== undefined) { releases.push(minute); return; }
       if (nudgedMinute === null) {
         nudgedMinute = minute;
-        const at = T0 + (minute + (scenario.deliverAfter ?? 1)) * MIN;
-        ledger = ledgerLine(at, order.causeKey);
+        ledger = ledgerLine(T0 + (minute + (scenario.deliverAfter ?? 1)) * MIN, order.causeKey);
       }
     });
-    const count = eventsOf(dir).length;
-    while (appeared.length < count) appeared.push(minute);
+    noteAppearances(minute);
   }
   return { nudgedMinute, appeared, releases, events: eventsOf(dir) };
 }

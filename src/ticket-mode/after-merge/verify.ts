@@ -86,10 +86,18 @@ function readAgainOutcome(at: unknown, evidence: string): VerifyOutcome | string
  */
 export function verifierBriefSections(check: CheckRecord, dir: string): string {
   const spec = check.evidence ?? "one line saying what you saw, and where";
+  return verifierIntroOf(check) + checkBlockOf(check, spec) + whatToDoOf(check) + lookAroundSection() + outcomeOptionsSection() + outcomeFileHeadingOf(dir) + outcomeFileExampleSection();
+}
+
+function verifierIntroOf(check: CheckRecord): string {
   return `# Verify an After-merge check: ${check.id}
 
 You are a verifier run, started by the board. A ticket's change is in a release installed on this machine, and one of its After-merge checks is yours. The org verifies its own work: nobody will answer a question, and nobody else will run this check. Decide it yourself.
+`;
+}
 
+function checkBlockOf(check: CheckRecord, spec: string): string {
+  return `
 ## The check
 
 - **Ticket:** ${check.key}${check.url === null ? "" : ` (${check.url})`}
@@ -99,20 +107,32 @@ You are a verifier run, started by the board. A ticket's change is in a release 
 > ${check.line.split("\n").join("\n> ")}
 
 - **What would close it (the plan's \`Evidence:\`):** ${spec}${check.needs?.routedTo === undefined ? "" : `\n- **Routed to you:** an earlier run found this host lacks \`${check.needs.capability}\`; the board sent the check to ${check.needs.routedTo}, which has it.`}
+`;
+}
 
+function whatToDoOf(check: CheckRecord): string {
+  return `
 ## What to do
 
 Do what the line says, with the tools this machine gives you, and look at the real thing: run the command, read the log, open the page, read the file. You only look: change nothing, open no pull request, post nothing, and file no ticket (the board files the follow-up of a failure).
 Read the ticket (${check.key}) and its pull requests if the line refers to what they changed. A prediction is not evidence: say what you saw.
 
 To see what the board shows for a ticket's card, run \`atomaut ticket:card <KEY>\` (add \`--json\` for the fields). It is read-only: it prints the card's status and the line under it (what the run waits on, such as its review or a red check) and changes nothing, so it needs no board key. What only the running board knows is not in that line: a reviewer's live state on a pull request, an update under way, publishing switched off, CI cost. The key and the board's queue, answer and publish routes stay the person's: do not name them.
+`;
+}
 
+function lookAroundSection(): string {
+  return `
 To see how the board's own After-merge checks stand, run \`atomaut ticket:checks <KEY>\` (add \`--json\` for the fields). It is read-only and needs no board key, so do not ask \`/api/health\` for what it holds. It prints each check of the ticket with its state and the evidence it was closed with, and, for a check about the event loop and the sidebar pages' reads that this board holds no record of, the verdict over the last hour with each reading.
 
 To see which UI the board serves at \`/\`, run \`atomaut ticket:ui-served\` (add \`--json\` for the fields). It is read-only: it reads the files the board serves from, prints the build's folder, the release it came from and its root page's title and the title of the page the root sends the browser to (\`Atomaut\` in it says the build is Atomaut), says whether \`/next\` leads to \`/\`, and changes nothing, so it needs no board key. It answers for the tool folder it runs from, which a board that has not restarted since an update may not be serving yet: say in the evidence which folder it named. Without the key the board's own pages show a run only the pairing page, so do not look there.
 
 To see what a page left open on the board showed through an update, run \`atomaut ticket:page-reports\` (add \`--json\` for the fields). It is read-only and needs no board key. It prints, for the update to the version this host runs, each page that reported: its name, the versions, and when it showed Updating, Slow and Back. A page reports only once it is Back, so a page closed while Updating is not in it, and a page that says \`Back only\` did not show Updating. If it says no page reported the update, the check is not verified: end on \`cannot-run-here\` with \`needs: "open-board-page"\`, never \`passed\`.
+`;
+}
 
+function outcomeOptionsSection(): string {
+  return `
 Then end on one of five outcomes:
 
 - \`passed\`: you saw what the line says is true. The evidence is one line of at most 300 characters saying what you saw and where.
@@ -120,11 +140,19 @@ Then end on one of five outcomes:
 - \`cannot-run-here\`: the check needs something this machine does not have (the chairman's Mac, a publishing machine, the board key, ...). Name it in \`needs\`: one thing, in lower case words joined by hyphens. The board routes the check to a runner that has it, or files one ticket for that missing thing; this is not a failure and files no ticket for this check. It is not for data that is only too young: that is \`read-again\`.
 - \`read-again\`: the line can only be answered over more data than there is yet (it asks for 7 days and the log covers 3). Give \`readAgainAt\`, the ISO time by which there will be enough, and the evidence: what you saw and how much it covers. Never \`passed\` on part of the data. The board reads it again then, at least an hour and at most 7 days on, and after ${MAX_READS_AGAIN} reads again closes the check failed.
 - \`superseded\`: the check no longer applies (a machine is retired or frozen, the thing it checks was replaced). The evidence is the reason, in one line.
+`;
+}
 
+function outcomeFileHeadingOf(dir: string): string {
+  return `
 ## The outcome file
 
 Write \`${dir}/outcome.json\` as the last thing you do, with exactly one of:
+`;
+}
 
+function outcomeFileExampleSection(): string {
+  return `
 \`\`\`json
 { "kind": "passed", "evidence": "the status command shows one version on all machines (run at 14:02)" }
 { "kind": "failed", "evidence": "the doctor on the second host still reports 0.4.1, not the newest release" }
@@ -135,6 +163,7 @@ Write \`${dir}/outcome.json\` as the last thing you do, with exactly one of:
 
 The evidence is one line, with no line break.`;
 }
+
 
 /** One check the migration pass answered: rewritten as a check of the org's own (a planned check), or marked superseded with a reason. */
 export type MigrationEntry = Readonly<{ id: string } & ({ planned: PlannedCheck } | { superseded: string })>;
@@ -155,13 +184,20 @@ export const migrationRequest = (ids: readonly string[]): string => `Migrate ${i
 export function migrationOf(outcome: Readonly<Record<string, unknown>>): MigrationEntry[] | string {
   const { checks } = outcome;
   if (!Array.isArray(checks) || checks.length === 0) return "a migrated outcome lists its checks: { \"kind\": \"migrated\", \"checks\": [ { \"id\": \"A11-12#1\", \"runner\": \"board\", ... } ] }";
-  const entries: MigrationEntry[] = [];
-  for (const [index, raw] of checks.entries()) {
-    const entry = entryOf(raw, index);
-    if (typeof entry === "string") return entry;
-    entries.push(entry);
-  }
-  return entries;
+  return entriesFrom(checks, 0);
+}
+
+/**
+ * The entries of a migration pass's outcome from `index` on, in order, or the first refusal. PURE.
+ * @param checks the entries as the pass wrote them
+ * @param index the position of the first entry to read
+ */
+function entriesFrom(checks: readonly unknown[], index: number): MigrationEntry[] | string {
+  if (index === checks.length) return [];
+  const entry = entryOf(checks[index], index);
+  if (typeof entry === "string") return entry;
+  const rest = entriesFrom(checks, index + 1);
+  return typeof rest === "string" ? rest : [entry, ...rest];
 }
 
 /**
@@ -174,19 +210,45 @@ function entryOf(raw: unknown, index: number): MigrationEntry | string {
   const entry = raw as Readonly<Record<string, unknown>>;
   const id = entry.id;
   if (typeof id !== "string" || !/^[A-Za-z][A-Za-z0-9]*-\d+#[1-9]\d*$/.test(id)) return `entry ${index + 1} has no check id such as A11-12#1`;
-  if (entry.runner === "superseded") {
-    const reason = typeof entry.reason === "string" ? entry.reason : "";
-    const refusal = evidenceRefusal(reason);
-    return refusal === null ? { id, superseded: reason.trim() } : `${id} is superseded and its reason is refused: ${refusal}`;
-  }
-  const fields = new Map<string, string>();
-  for (const name of FIELD_NAMES) {
-    const value = entry[name];
-    if (value !== undefined && typeof value !== "string") return `${id}: ${name} must be a string`;
-    if (value !== undefined) fields.set(name, value);
-  }
+  if (entry.runner === "superseded") return supersededEntry(id, entry.reason);
+  const fields = fieldsOf(id, entry);
+  if (typeof fields === "string") return fields;
   const planned = plannedFrom(id, fields);
   return typeof planned === "string" ? planned : { id, planned };
+}
+
+/**
+ * A check the pass marks superseded, with its reason, or the refusal of the reason. PURE.
+ * @param id the check's id
+ * @param reason the reason as the pass wrote it
+ */
+function supersededEntry(id: string, reason: unknown): MigrationEntry | string {
+  const text = typeof reason === "string" ? reason : "";
+  const refusal = evidenceRefusal(text);
+  return refusal === null ? { id, superseded: text.trim() } : `${id} is superseded and its reason is refused: ${refusal}`;
+}
+
+/**
+ * The plan fields of an entry, each a string, or the first field that is not one. PURE.
+ * @param id the check's id
+ * @param entry the entry as the pass wrote it
+ */
+function fieldsOf(id: string, entry: Readonly<Record<string, unknown>>): Map<string, string> | string {
+  const bad = FIELD_NAMES.find((name) => entry[name] !== undefined && typeof entry[name] !== "string");
+  if (bad !== undefined) return `${id}: ${bad} must be a string`;
+  const fields = new Map<string, string>();
+  for (const name of FIELD_NAMES) setIfPresent(fields, name, entry[name]);
+  return fields;
+}
+
+/**
+ * Sets a field when the entry gives it a string.
+ * @param fields the fields being read
+ * @param name the field's name
+ * @param value the field as the entry wrote it
+ */
+function setIfPresent(fields: Map<string, string>, name: string, value: unknown): void {
+  if (typeof value === "string") fields.set(name, value);
 }
 
 /**
@@ -244,27 +306,47 @@ export const unmigratedChecks = (file: ChecksFile): CheckRecord[] => Object.valu
 export function migrationBriefSections(checks: readonly CheckRecord[], dir: string, now: number): string {
   const day = 24 * 60 * 60_000;
   const listed = checks.map((check) => `- \`${check.id}\` (${check.key}${check.url === null ? "" : `, ${check.url}`}; listed ${Math.floor((now - check.listedAt) / day)} days ago; recorded runner: ${check.runner}${check.owner === null ? ", no owner named" : `, owner: ${check.owner}`})\n  > ${check.line.split("\n").join(" ")}`).join("\n");
-  return `# Migrate ${checks.length} After-merge checks
+  return migrationHeadOf(checks.length, listed) + decideSection() + lookSection() + migrationOutcomeHeadOf(dir) + outcomeExampleSection() + evidenceNoteSection();
+}
+
+function migrationHeadOf(count: number, listed: string): string {
+  return `# Migrate ${count} After-merge checks
 
 You are the planner pass of a one-time migration. The org verifies its own work, and the person's session is no longer a runner of After-merge checks. These checks stand open on a runner that no longer exists (the session, or nobody), and some are days old. Re-read each one, and decide it yourself: nobody will answer a question.
 
 ## The checks
 
 ${listed}
+`;
+}
 
+function decideSection(): string {
+  return `
 ## What to decide for each
 
 - **\`board\`**, for a check the board can watch itself. It needs \`observe\` (one of ${OBSERVE_FORMS.map((form) => `\`${form}\``).join(", ")}), and for the windowed ones \`pass\` (\`absent\` or \`present\`) and \`window\` (\`30m\`, \`6h\`, \`7d\`). A week-long check ("for a week, no X happens") is \`board\` with \`pass: "absent"\` and \`window: "7d"\`: it passes when the window closes clean and fails on the first breach.
 - **\`agent\`**, for a check a short verifier run can do on the host once the change is installed: it reads the line and your \`evidence\`, does what it says, and records passed or failed. Make \`evidence\` say what to do and what to quote. A check that cannot be run until some time after release ("7 days after release") takes \`window\` (\`30m\`, \`6h\`, \`7d\`) and no \`observe\` or \`pass\`: the board starts its run only when the window has ended.
 - **\`person\`**, only for something only a person may do, with \`escalation\` set to an id of the escalation list (${ESCALATION_IDS.join(", ")}). Name, licence and a message to an outside organisation are the person's; a check the person would merely run is an \`agent\` check.
 - **\`superseded\`**, with a \`reason\`, when the check no longer applies: a machine is frozen by policy or no longer in use, the cutover plainly happened, the thing was replaced. Read the ticket and the code before you say so; do not supersede a check only because it is old.
+`;
+}
 
+function lookSection(): string {
+  return `
 Look at the ticket each check belongs to, in the tracker (read only), and at the repositories on this machine. Change nothing.
+`;
+}
 
+function migrationOutcomeHeadOf(dir: string): string {
+  return `
 ## The outcome file
 
 Write \`${dir}/outcome.json\` as the last thing you do, with one entry for each check above:
+`;
+}
 
+function outcomeExampleSection(): string {
+  return `
 \`\`\`json
 { "kind": "migrated", "checks": [
   { "id": "A11-12#1", "runner": "board", "observe": "run-log finished \\"lost in a restart\\"", "pass": "absent", "window": "7d", "evidence": "the run log, quoted if a run was lost" },
@@ -273,6 +355,10 @@ Write \`${dir}/outcome.json\` as the last thing you do, with one entry for each 
   { "id": "A11-15#1", "runner": "superseded", "reason": "that machine is frozen by policy, so this check cannot run" }
 ] }
 \`\`\`
+`;
+}
 
+function evidenceNoteSection(): string {
+  return `
 \`evidence\` and \`reason\` are one line each (evidence at most ${PLANNED_EVIDENCE_CHARS} characters).`;
 }

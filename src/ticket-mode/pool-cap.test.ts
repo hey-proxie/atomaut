@@ -133,17 +133,19 @@ test("A11-343, A11-490: a planner round that decides nothing gets one fresh plan
 });
 
 test("A11-343: a wait on a ticket the tracker canceled, or marked a duplicate (A11-497), ends too, so a run is never held for ever", async () => {
-  for (const [statusType, said] of [["canceled", /^NBF-2 was canceled/], ["duplicate", /^NBF-2 was marked a duplicate/]] as const) {
-    const { entry, tracker, plannerEnds, pool, reachCap } = await cappedRun();
-    await reachCap();
-    await plannerEnds({ decision: "waiting", ticket: WAITED, reason: "needs its fix" });
-    tracker.seed(fakeTicket(WAITED, { statusType }));
-    await pool.refreshTracker();
-    assert.equal(entry().waitingOnTicket, undefined, statusType);
-    assert.match(entry().feedback ?? "", said);
-    await settled();
-  }
+  for (const [statusType, said] of [["canceled", /^NBF-2 was canceled/], ["duplicate", /^NBF-2 was marked a duplicate/]] as const) await assertWaitEndsWhenTicketIs(statusType, said);
 });
+
+async function assertWaitEndsWhenTicketIs(statusType: "canceled" | "duplicate", said: RegExp): Promise<void> {
+  const { entry, tracker, plannerEnds, pool, reachCap } = await cappedRun();
+  await reachCap();
+  await plannerEnds({ decision: "waiting", ticket: WAITED, reason: "needs its fix" });
+  tracker.seed(fakeTicket(WAITED, { statusType }));
+  await pool.refreshTracker();
+  assert.equal(entry().waitingOnTicket, undefined, statusType);
+  assert.match(entry().feedback ?? "", said);
+  await settled();
+}
 
 const CAPTURE_JOB = "https://github.com/a11ign/nbl-ui-netbox/actions/runs/7/job/1";
 const DECISION_OF_THE_TICKET = "Make the pages draw their last data at once.\n\n## Decisions\n\n- `capture` is the pre-existing Auth0 failure of A11-61, unrelated to this change: this pull request does not fix it, and A11-341 unblocks it.\n";
@@ -187,9 +189,9 @@ test("A11-343: the planner is bounded: past MAX_CAP_PLANS a `round` decision is 
 });
 
 test("A11-343: uncounted rounds are bounded too: after MAX_FEEDBACK_ROUNDS of them, the next round counts and a run at its cap goes to the planner", () => {
-  const queue = finish(enqueue(emptyQueue(2), [{ key: "A", title: "A", description: "", url: "u", branch: "a", status: "Todo", statusOrder: 0, team: "T", project: null, priority: 0 } as never], { model: "opus", effort: "high" }, 1), "A", { kind: "ready-pr", prs: [{ repo: "r", url: "https://github.com/a11ign/r/pull/1" }] }, 3);
+  const queue = finish(enqueue(emptyQueue(2), [{ key: "A", title: "A", description: "", url: "u", branch: "a", status: "Todo", statusOrder: 0, team: "T", project: null, priority: 0 } as never], { model: "opus", effort: "high" }, 1), "A", { outcome: { kind: "ready-pr", prs: [{ repo: "r", url: "https://github.com/a11ign/r/pull/1" }] }, now: 3 });
   const spent = { ...queue, entries: queue.entries.map((entry) => ({ ...entry, rounds: MAX_FEEDBACK_ROUNDS, freeRounds: MAX_FEEDBACK_ROUNDS, pullStates: { "https://github.com/a11ign/r/pull/1": "open" as const } })) };
-  const routed = feedbackRound(spent, "A", "capture is red", 9, undefined, { uncounted: true });
+  const routed = feedbackRound(spent, "A", { feedback: "capture is red", now: 9, heads: undefined, options: { uncounted: true } });
   assert.equal(routed.entries[0].capRound !== undefined, true);
 });
 

@@ -25,7 +25,7 @@ export function onlyOneSentence(concern: Concern, plugin: string): string | null
  * @param plugin the catalog entry to check
  */
 export function enableRefusal(plugin: CatalogPlugin): string | null {
-  return readsConcernContract(plugin.concern, plugin.contract) ? null : unreadMajorRefusal(plugin.name, plugin.concern, plugin.contract);
+  return readsConcernContract(plugin.concern, plugin.contract) ? null : unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract });
 }
 
 /**

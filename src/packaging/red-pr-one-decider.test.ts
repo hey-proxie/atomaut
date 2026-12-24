@@ -46,16 +46,28 @@ const IMPORTS_DECIDER = /import\s*\{[^}]*\b(?:isBrokenRed|brokenChecks)\b[^}]*\}
  */
 function redOffence(file: string, source: string): string | null {
   const code = blankComments(source);
-  if (!READS_RED.test(code) || IMPORTS_DECIDER.test(code) || file in EXEMPT) return null;
+  if (!READS_RED.test(code) || IMPORTS_DECIDER.test(code) || Object.keys(EXEMPT).some((exempt) => isPartOf(file, exempt))) return null;
   return `${file} reads red state and neither imports isBrokenRed from red-pr.ts nor is exempt with a reason`;
 }
 
 /**
- * Every atomaut module outside the tests, with its source. A module split into a directory of its own is in the population through any of its files.
+ * Whether a file is the named module, or one of the files in the folder that module is split into: an exemption is of the module, however many files it is in.
+ * @param file the file's path in the tree
+ * @param module the module's path, as `EXEMPT` names it
+ */
+function isPartOf(file: string, module: string): boolean {
+  return file === module || file.startsWith(`${module.replace(/\.ts$/, "")}/`);
+}
+
+/** A fixture the tests of `packaging/` share: it is test code, as the `*.test.ts` files it was moved out of are. */
+const TEST_FIXTURE = /^packaging\/.*-fixture\.ts$/;
+
+/**
+ * Every atomaut module outside the tests and their fixtures, with its source. A module split into a directory of its own is in the population through any of its files.
  */
 function agentOrgModules(): { file: string; source: string }[] {
   const listed = readdirSync(ATOMAUT_SRC, { recursive: true, encoding: "utf8" }).filter((f) => /\.(mjs|ts)$/.test(f) && !f.includes("node_modules"));
-  return listed.filter((f) => !/\.test\.(mjs|ts)$/.test(f) && f !== SELF).map((file) => ({ file, source: readFileSync(join(ATOMAUT_SRC, file), "utf8") }));
+  return listed.filter((f) => !/\.test\.(mjs|ts)$/.test(f) && !TEST_FIXTURE.test(f) && f !== SELF).map((file) => ({ file, source: readFileSync(join(ATOMAUT_SRC, file), "utf8") }));
 }
 
 test("#2956 ONE DECIDER: every atomaut module that reads red PR state imports `isBrokenRed` or is exempt WITH A REASON; the exemptions only shrink", () => {
@@ -66,7 +78,7 @@ test("#2956 ONE DECIDER: every atomaut module that reads red PR state imports `i
     assert.ok(readers.some((file) => file === control || file.startsWith(`${stem}/`)), `POSITIVE CONTROL: ${control} must be in the scanned population (${readers.join(", ")})`);
   }
   assert.deepEqual(modules.flatMap((m) => redOffence(m.file, m.source) ?? []), []);
-  assert.deepEqual(Object.keys(EXEMPT).filter((f) => !readers.includes(f)), [], "a stale exemption: that module no longer reads red state, so remove the entry");
+  assert.deepEqual(Object.keys(EXEMPT).filter((exempt) => !readers.some((file) => isPartOf(file, exempt))), [], "a stale exemption: that module no longer reads red state, so remove the entry");
   assert.ok(Object.values(EXEMPT).every((why) => why.length > 20), "every exemption names its reason");
   assert.ok(Object.keys(EXEMPT).length <= EXEMPT_CEILING, `the exemption list may shrink, never grow: ${EXEMPT_CEILING}`);
 });

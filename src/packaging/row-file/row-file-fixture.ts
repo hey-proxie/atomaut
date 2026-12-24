@@ -1,0 +1,286 @@
+/**
+ * Shared by the row-file test files: the skips, the scratch project, the filing fakes and the captured-output helpers, so each subject file reads one set.
+ */
+import { test } from "node:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE } from "../../project-vocabulary.ts";
+import { trackedTopLevelDirs } from "../../region-paths.ts";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
+import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
+import { REPO } from "../../project-identity.ts";
+import { substituteCodeHost } from "../../plugins/active.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
+import { connectionOf, readsRowsByLabel } from "../rows-by-label-fixtures.ts";
+import { withGitSandbox } from "../../lib/git-sandbox.ts";
+import { RESOURCES } from "../../project-vocabulary.ts";
+
+/** Skipped only where the project checkout has no tracked packages/ tree. */
+export const SKIP_NO_PACKAGES = trackedTopLevelDirs().includes("packages") ? false
+  : "the project checkout has no tracked packages/ tree: this reader is agent-org's own product tree and belongs to row 5 of this series";
+
+/** Skipped only where the project declares no vocabulary.resources. */
+export const SKIP_NO_RESOURCES = RESOURCES.length === 0 ? "the project declares no vocabulary.resources, so there is no fleet/lab routing to read: this reader is agent-org's own resources list and belongs to row 5 of this series" : false;
+
+export const CLI = fileURLToPath(new URL("../../row-file.ts", import.meta.url));
+
+/**
+ * row-file refuses outside a linked worktree, and CI runs these tests in a plain clone, so the real CLI is launched with the printed override.
+ */
+export const CLI_ENV = { ...process.env, A11Y_POLICY_LAUNCH_REASON: "a test driving the real CLI from CI's plain clone" };
+
+/**
+ * Declares a test that runs `assertInProject` inside a scratch project built from `files`.
+ * @param name the test's title
+ * @param files the paths and contents of the scratch project
+ * @param assertInProject the assertions to run inside that project
+ */
+export function testInProject(name: string, files: Record<string, string>, assertInProject: () => void): void {
+  test(name, () => inScratchProject(files, () => assertInProject()));
+}
+
+/**
+ * Runs `body` inside a throwaway repository holding `files`, with the working directory moved into it.
+ * The tests read the working directory the way the tool does, so the files they name must be in the repository, not in the tool's own checkout.
+ * @param files the repository's paths mapped to their contents
+ * @param body the code to run inside that repository
+ */
+export function inScratchProject<T>(files: Record<string, string>, body: () => T): T {
+  return withGitSandbox((box) => {
+    writeScratchFiles(box.dir, files);
+    box.run(["add", "."]);
+    return runInDirectory(box.dir, body);
+  });
+}
+
+/**
+ * Writes `files` under `dir`, creating the folders they sit in.
+ * @param dir the directory the files go under
+ * @param files the paths and contents to write
+ */
+function writeScratchFiles(dir: string, files: Record<string, string>): void {
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  }
+}
+
+/**
+ * Runs `body` with the working directory moved to `dir`, and moved back afterwards.
+ * @param dir the directory to run in
+ * @param body the code to run there
+ */
+function runInDirectory<T>(dir: string, body: () => T): T {
+  const before = process.cwd();
+  try { process.chdir(dir); return body(); } finally { process.chdir(before); }
+}
+
+/**
+ * It names a product path as well as a lab one: rowTracker files a row with no product path in its Region in the org tracker, and these tests are about the project's own tracker.
+ */
+export const COMPLETE_BODY = "## Region\n\npackages/lab/src/packaging/foo.ts\npackages/cli/src/foo.ts\n\n"
+  + "## Acceptance\n\n```\nnpx tsx --test x\n```\n\n"
+  + "## Open-check\n\n```\ngh issue view 735 --json state\n```\n";
+
+export const PIPELINE_LANE = { lane: "the pipeline", owner: "dispatcher", branchPrefixes: ["dispatcher/"],
+  paths: [".github/workflows/"], why: "trunk health", except: [".github/workflows/consumer-gate.yml"] };
+
+export const DOCS_LANE = { lane: "docs", owner: "pm", branchPrefixes: ["pm/"], paths: ["docs/"], why: "docs" };
+
+export const FILED_URL = "https://github.com/a11ign/a11ign/issues/900";
+
+/** The fake code host the last {@link afterRun} made: a test reads what the filing wrote to it. */
+export let filed = afterFiling("");
+
+/**
+ * Every filing declares a release: row-file refuses a row with neither a milestone nor `out-of-release`, because the org's health check reads such a row as a finding within thirty minutes. The milestone is forwarded untouched, and `withFiledBy` appends `--body` last, so the milestone sits before it.
+ */
+export const RELEASE = ["--milestone", "CI reset"];
+
+/** The milestone reader for the refusal's suggestions, injected so no test reaches GitHub. */
+export const MILESTONES = () => ["CI reset", "Road to version one"];
+
+/** A happy-path filing through the fake code host, with `overrides` and, where `failure` names one, the operation that fails with its message: the exit code, and what was said on stderr. */
+export function filingReportingStderr(overrides: Record<string, unknown> = {}, failure?: { operation: string; message: string }) {
+  const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
+  const deps = happyDeps("worker-contracts", "backlog", overrides);
+  if (failure !== undefined) filed.world.failures.set(failure.operation, new Error(failure.message));
+  const { result: code, text: stderr } = capturingWrites("stderr", () => createIssue(argv, { ...deps, ...overrides }));
+  return { code, stderr };
+}
+
+/**
+ * The happy-path dependencies, so each test overrides only what it means to test. The empty lane list keeps these tests independent of docs/lane-ownership.json's real contents.
+ * @param session the session that files the row
+ * @param label the board label the row reads back with
+ * @param given the overrides for this filing
+ * @param given.readBackBody the body the row reads back with, when not the filed one
+ * @param given.readBackMilestone the milestone the row reads back with, when not the default
+ */
+export function happyDeps(session: string, label: string, { readBackBody, readBackMilestone, ...overrides }: Record<string, unknown> & { readBackBody?: string; readBackMilestone?: string } = {}) {
+  return {
+    spawnGh: () => FILED_URL,
+    run: filingRun({ session, overrides, readBackBody, readBackMilestone }),
+    fetchBoardStatus: () => (label === "ready" ? "Ready" : "Backlog"),
+    fetchLabels: () => ({ number: 900, title: "a real row", labels: [label, "lane:any"] }),
+    moveStatus: () => ({ moved: true as const }),
+    milestones: MILESTONES,
+    ...NO_LANE_OR_LABEL_STEPS,
+    ...overrides,
+  };
+}
+
+/** The steps a happy-path filing takes without a lane file or a label write: no lanes are configured and no label is ensured. */
+const NO_LANE_OR_LABEL_STEPS = { loadLanesConfig: () => ({ lanes: [] }), ensureLabels: () => {} };
+
+/**
+ * The `run` a happy-path filing reads back through: the override when one is given, otherwise a fake host holding the filed row.
+ * @param given the filing's session and overrides, and the body and milestone the row reads back with
+ * @param given.session the session that files the row
+ * @param given.overrides the overrides for this filing
+ * @param given.readBackBody the body the row reads back with, when not the filed one
+ * @param given.readBackMilestone the milestone the row reads back with, when not the default
+ */
+function filingRun(given: { session: string; overrides: Record<string, unknown>; readBackBody?: string; readBackMilestone?: string }): ReturnType<typeof afterRun> {
+  const { session, overrides, readBackBody, readBackMilestone } = given;
+  return ("run" in overrides ? overrides.run : afterRun(readBackBody ?? appendFiledBy(COMPLETE_BODY, session), readBackMilestone)) as ReturnType<typeof afterRun>;
+}
+
+/**
+ * The `run` of the fake code host after a filing (see {@link afterFiling}); `filed` is that host. A filing's duplicate-title read goes through it, so no test reaches a real `gh`.
+ * @param body the row body the fake host holds
+ * @param milestone the milestone the row reads back with
+ */
+export function afterRun(body: string, milestone = "CI reset") {
+  filed = afterFiling(body, milestone);
+  return filed.run;
+}
+
+/**
+ * The fake code host after a filing: row #900 carries `body` and the `milestone` it reads back as. The read-back is the evidence a filing worked, since `gh` accepting a flag does not set the field. A filing lands in the repository its Region names, so the row is #900 in each repository a test may file into. The `run` answers only the claimed rows' by-label read, which is the blast radius's (another step).
+ * @param body the row body the fake host holds
+ * @param milestone the milestone the row reads back with
+ */
+export function afterFiling(body: string, milestone = "CI reset") {
+  const host = createFakeCodeHost();
+  const world = host.rowsWorld;
+  world.repo = REPO;
+  seedFiledRow(world, body, milestone);
+  substituteCodeHost(host);
+  const log = recordWrites(host);
+  const run = (_cmd: string, args: string[]) => (readsRowsByLabel(args) !== null ? connectionOf([]) : "");
+  return { host, world, log, run };
+}
+
+/**
+ * Puts row #900 into the fake world, carrying `body` and reading back as `milestone` in each repository a filing may name, the world's own repository being already set.
+ * @param world the fake world the row goes into
+ * @param body the row body the fake host holds
+ * @param milestone the milestone the row reads back with
+ */
+function seedFiledRow(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"], body: string, milestone: string): void {
+  const row = worldRow(world, 900, { body });
+  world.rows.set(900, row);
+  for (const repo of new Set([REPO, "a11ign/a11ign", "a11ign/agent-org"])) {
+    if (repo !== world.repo) world.foreignRows.set(`${repo}#900`, row);
+    world.filing.rowMilestones.set(`${repo}#900`, milestone);
+  }
+}
+
+/**
+ * Wraps the fake host's board add and label write so each one is logged, in the order it happens, before it goes through.
+ * @param host the fake code host whose writes are logged
+ */
+function recordWrites(host: ReturnType<typeof createFakeCodeHost>) {
+  const log = { order: [] as string[], itemAdds: [] as { owner: string; number: number; url: string }[], edits: [] as string[][] };
+  const code = host.rows!;
+  const addToProject = code.addRowToProject;
+  code.addRowToProject = (request) => { log.order.push("board"); log.itemAdds.push({ owner: request.owner, number: request.projectNumber, url: request.url }); addToProject(request); };
+  const addLabels = code.addLabelsToRowIn;
+  code.addLabelsToRowIn = (request) => { log.order.push(`label:${request.labels[0]}`); log.edits.push([...request.labels]); addLabels(request); };
+  return log;
+}
+
+/**
+ * The read-back of a row filed out of release: it carries the `out-of-release` label beside the board and lane ones, because the read-back checks for it.
+ */
+export const READ_BACK_OUT_OF_RELEASE = {
+  fetchLabels: () => ({ number: 900, title: "a real row", labels: ["backlog", "lane:any", OUT_OF_RELEASE] }),
+};
+
+/** Runs `run` with the process's `stream` taking what it writes into `text`, and returns what `run` returned with that text. */
+export function capturingWrites<T>(stream: "stdout" | "stderr", run: () => T): { result: T, text: string } {
+  let text = "";
+  const result = redirectWrites(stream, (chunk) => { text += chunk; }, run);
+  return { result, text };
+}
+
+/**
+ * Runs `run` with each write to `stream` handed to `onWrite` instead, and the stream's own write restored afterwards.
+ * @param stream the stream whose writes are redirected
+ * @param onWrite what each written chunk is handed to
+ * @param run the code to run while the writes are redirected
+ */
+function redirectWrites<T>(stream: "stdout" | "stderr", onWrite: (chunk: string) => void, run: () => T): T {
+  const original = process[stream].write;
+  try {
+    process[stream].write = ((chunk: string) => { onWrite(chunk); return true; }) as typeof original;
+    return run();
+  } finally {
+    process[stream].write = original;
+  }
+}
+
+export function fileCapturingStderr(body: string, labels: string[]) {
+  const argv = ["--title", "a real row", "--body", body, "--session=worker-contracts", ...RELEASE];
+  const ensured: string[][] = [];
+  const { result: code, text: stderr } = capturingWrites("stderr", () => createIssue(argv, {
+    ...happyDeps("worker-contracts", "backlog", {
+      fetchLabels: () => ({ number: 900, title: "a real row", labels }),
+    }),
+    run: afterRun(appendFiledBy(body, "worker-contracts")),
+    ensureLabels: (requested: string[]) => { ensured.push(requested); },
+  }));
+  return { code, stderr, ensured: ensured[0]?.sort() };
+}
+
+/**
+ * @param argv the arguments of the filing command being run
+ * @param overrides further dependency overrides handed to `fileWith`
+ * @param readBackMilestone what the filed row's milestone READS BACK as. `CI reset` is what `FILER`
+ *   declares; a filing that declares `out-of-release` by label alone lands in `Out of release` instead,
+ *   because `outOfReleaseArgv` adds it -- and since #1962 the read-back expects what was FILED, not what
+ *   the filer typed, so a fixture still answering `CI reset` there describes a row that was never created.
+ */
+export function fileWatching(argv: string[], overrides: Record<string, unknown> = {},
+  readBackMilestone = "CI reset") {
+  const moved: string[] = [];
+  const { result, text: said } = capturingWrites("stderr", () => fileWith(argv, {
+    readBackMilestone,
+    moveStatus: (_n: number, status: string) => { moved.push(status); return { moved: true as const }; },
+    ...overrides,
+  }));
+  const added = filed.log.edits.flat();
+  return { code: result.code, created: result.created as string[] | null, added, moved, said };
+}
+
+/**
+ * Files with `argv`, answering every lookup from fixtures -- nothing here reaches GitHub.
+ * @param argv the arguments of the filing command
+ * @param overrides dependency overrides handed to the filing, on top of the happy path
+ */
+export function fileWith(argv: string[], overrides: Record<string, unknown> = {}) {
+  let created: string[] | null = null;
+  const code = createIssue(argv, {
+    ...happyDeps("worker-contracts", "backlog", overrides),
+    spawnGh: (a: string[]) => { created = a; return FILED_URL; },
+    ...overrides,
+  });
+  return { code, created };
+}
+
+export const FILER = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
+
+export const lanesIn = (labels: readonly string[]) => [...new Set(labels.filter((label) => label.startsWith("lane:")))];

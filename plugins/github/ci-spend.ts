@@ -13,6 +13,9 @@ const NOT_STARTED: readonly string[] = ["queued", "requested", "waiting", "pendi
 /** What the jobs of a run are asked of: the `repository`, the `settled` runs (id to the attempt held) whose jobs are not asked for, and the `gh` that asks. */
 type JobSource = { repository: string; settled: ReadonlyMap<number, number>; gh: AsyncGh };
 
+/** What {@link readBranchCi} is asked besides the repository and the branch: the runs whose jobs are not asked for, and the runner the calls go through. */
+type BranchCiReads = { settled: ReadonlyMap<number, number>; run: AsyncGh };
+
 /**
  * A job's time as the board reads it: null for one not yet set, undefined for one that is no time.
  * @param value the time as the job's answer gives it
@@ -32,13 +35,14 @@ const isTime = (value: unknown): value is string => typeof value === "string" &&
  * This file is the one place that calls GitHub on ticket mode's behalf.
  * @param repository the repository as `owner/name`
  * @param branch the branch whose runs are listed
- * @param settled the runs whose jobs are not asked for, each with the attempt held
- * @param gh the async `gh` runner the calls go through
+ * @param options the reads the runs' jobs are asked through, each named below
+ * @param options.settled the runs whose jobs are not asked for, each with the attempt held
+ * @param options.run the async runner the calls go through
  */
-export async function readBranchCi(repository: string, branch: string, settled: ReadonlyMap<number, number>, gh: AsyncGh): Promise<readonly BranchCiRun[] | null> {
+export async function readBranchCi(repository: string, branch: string, options: BranchCiReads): Promise<readonly BranchCiRun[] | null> {
   try {
-    const listed = await readBranchRuns(repository, branch, gh);
-    return listed === null ? null : await attachJobs(listed, { repository, settled, gh });
+    const listed = await readBranchRuns(repository, branch, options.run);
+    return listed === null ? null : await attachJobs(listed, { repository, settled: options.settled, gh: options.run });
   } catch (error) {
     void error;
     return null;

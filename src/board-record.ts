@@ -26,39 +26,59 @@ const ORDER_STEP = 10;
  */
 function main() {
   refuseUnknownFlags(["--from="], { entry: import.meta.url, command: "board-record" });
-  const argv = process.argv.slice(2);
-  const from = argv.find((a) => a.startsWith("--from="))?.slice("--from=".length);
-  if (!from) {
-    process.stderr.write(usage());
-    process.exitCode = 2;
+  const outcome = recordDraft(process.argv.slice(2));
+  if ("failure" in outcome) {
+    refuse(outcome.failure, outcome.exitCode);
     return;
   }
-  if (!existsSync(from)) {
-    process.stderr.write(`board:record: no such draft: ${from}\n`);
-    process.exitCode = 2;
-    return;
-  }
-  let draft: any;
-  try {
-    draft = JSON.parse(readFileSync(from, "utf8"));
-  } catch (error) {
-    process.stderr.write(`board:record: ${from} is not JSON -- ${(error as Error).message}\n`);
-    process.exitCode = 2;
-    return;
-  }
+  process.stdout.write(`board:record wrote ${path.relative(ROOT, outcome.file)} at order ${outcome.order}\n`
+    + "The body still fits with it. Commit it with the change it describes.\n");
+}
+
+function refuse(message: string, exitCode: number): void {
+  process.stderr.write(message);
+  process.exitCode = exitCode;
+}
+
+function recordDraft(argv: string[]): { file: string; order: unknown; } | { failure: string; exitCode: number; } {
+  const loaded = loadDraft(argv);
+  if ("failure" in loaded) return loaded;
   const dir = path.join(ROOT, ACHIEVEMENTS_DIR);
   const records = existingRecords(dir);
-  const refusal = refusalForDraft(draft, bodyCapRefusal,
-    { data: boardWithDraft(draft), render: (d) => document(d, { text: "placeholder for measurement" }) },
-    records);
-  if (refusal) {
-    process.stderr.write(`${refusal}\n`);
-    process.exitCode = 5;
-    return;
+  const refusal = refusalForDraft({ draft: loaded.draft, capRefusal: bodyCapRefusal, board: boardOf(loaded.draft), records });
+  if (refusal) return { failure: `${refusal}\n`, exitCode: 5 };
+  return writeRecord(loaded.draft, dir, records);
+}
+
+function boardOf(draft: unknown): RefusalInput["board"] {
+  return { data: boardWithDraft(draft), render: (d) => document(d, { text: "placeholder for measurement" }) };
+}
+
+function loadDraft(argv: string[]): { draft: unknown; } | { failure: string; exitCode: number; } {
+  const from = argv.find((a) => a.startsWith("--from="))?.slice("--from=".length);
+  if (!from) {
+    return { failure: usage(), exitCode: 2 };
   }
-  const { file, order } = writeRecord(draft, dir, records);
-  process.stdout.write(`board:record wrote ${path.relative(ROOT, file)} at order ${order}\n`
-    + "The body still fits with it. Commit it with the change it describes.\n");
+  if (!existsSync(from)) {
+    return { failure: `board:record: no such draft: ${from}\n`, exitCode: 2 };
+  }
+  return readDraft(from);
+}
+
+function readDraft(from: string): { draft: unknown; } | { failure: string; exitCode: number; } {
+  const parsed = parseDraft(from);
+  if ("error" in parsed) {
+    return { failure: `board:record: ${from} is not JSON -- ${parsed.error}\n`, exitCode: 2 };
+  }
+  return { draft: parsed.draft };
+}
+
+function parseDraft(from: string): { draft: unknown; } | { error: string; } {
+  try {
+    return { draft: JSON.parse(readFileSync(from, "utf8")) };
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
 }
 
 function usage() {
@@ -121,29 +141,41 @@ export function boardWithDraft(draft: any, { collectData = collect, reportedData
   return { ...data, ...reportedData(), achievements: [...existing, draft] };
 }
 
+type RefusalInput = {
+  draft: unknown;
+  capRefusal: (d: any, md: string) => string | null;
+  board: { data: any; render: (d: any) => string; };
+  records?: { issue: unknown; order: unknown; file: string; }[];
+};
+
 /**
  * Pure: the decision. `null` to proceed; a refusal STRING to print and stop.
  *
  * Shape first, cap second: a draft missing its `evidence` would otherwise be reported as "the body is too long", which names a real problem that is not this draft's, and sends the writer to retire somebody else's achievement over their own typo. Collisions come before the cap because the collision check reads only files on disk while the cap reads the tracker, so a duplicate is refused with no network at all. It never retires a claim: that judgement is a person's, and a tool that made it automatically would make it in the hurry the refusal exists to prevent.
  *
- * @param draft the record the writer intends to add
- * @param capRefusal the body-cap check: the board data and its rendered text in, a refusal or `null` out
- * @param board the board as it would be WITH this draft
- * @param board.data the board data with the draft in it
- * @param board.render the function that renders the body text for that data
- * @param records the records already on disk
+ * @param options the inputs to the decision
+ * @param options.draft the record the writer intends to add
+ * @param options.capRefusal the body-cap check: the board data and its rendered text in, a refusal or `null` out
+ * @param options.board the board as it would be WITH this draft: its data with the draft in it, and the function that renders the body text for that data
+ * @param options.records the records already on disk
  */
-export function refusalForDraft(draft: any, capRefusal: (d: any, md: string) => string | null, board: { data: any; render: (d: any) => string; }, records: { issue: unknown; order: unknown; file: string; }[] = []): string | null {
+export function refusalForDraft({ draft, capRefusal, board, records = [] }: RefusalInput): string | null {
   const missing = missingFields(draft);
-  if (missing.length > 0) {
-    return `board:record REFUSES — this draft is missing ${missing.join(", ")}.\n`
-      + "Nothing was written. Every achievement carries the evidence that makes it a capability claim "
-      + "rather than an assertion, and a record without it renders as a heading with no body.";
-  }
+  if (missing.length > 0) return missingFieldsRefusal(missing);
   const collision = collisionRefusal(draft, records);
   if (collision) return collision;
   const cap = capRefusal(board.data, board.render(board.data));
   if (!cap) return null;
+  return retireDecisionRefusal(cap);
+}
+
+function missingFieldsRefusal(missing: string[]): string {
+  return `board:record REFUSES — this draft is missing ${missing.join(", ")}.\n`
+    + "Nothing was written. Every achievement carries the evidence that makes it a capability claim "
+    + "rather than an assertion, and a record without it renders as a heading with no body.";
+}
+
+function retireDecisionRefusal(cap: string): string {
   return `${cap}\n\nNOTHING WAS WRITTEN. This is a person's decision, not this tool's: retiring a claim `
     + "is a judgement about which has stopped earning its place, and the list above is oldest first so "
     + "it can be made on age rather than on whoever is in the most hurry. Mark one `\"inBody\": false` "
@@ -174,15 +206,21 @@ export function missingFields(draft: any): string[] {
  */
 export function collisionRefusal(draft: any, records: { issue: unknown; order: unknown; file: string; }[]): string | null {
   const sameIssue = records.find((r) => r.issue === draft.issue);
-  if (sameIssue) {
-    return `board:record REFUSES — issue ${draft.issue} already has a record (${sameIssue.file}).\n`
-      + "Nothing was written. `board-summary-check.ts` keys achievements on `issue`, so a second record "
-      + "for one issue is two claims wearing one identity. Edit the existing file, or record this under "
-      + "the issue it is actually about.";
-  }
+  if (sameIssue) return duplicateIssueRefusal(draft, sameIssue);
   if (draft.order === undefined) return null;
   const sameOrder = records.find((r) => r.order === draft.order);
   if (!sameOrder) return null;
+  return takenOrderRefusal(draft, sameOrder, records);
+}
+
+function duplicateIssueRefusal(draft: any, sameIssue: { file: string; }): string {
+  return `board:record REFUSES — issue ${draft.issue} already has a record (${sameIssue.file}).\n`
+    + "Nothing was written. `board-summary-check.ts` keys achievements on `issue`, so a second record "
+    + "for one issue is two claims wearing one identity. Edit the existing file, or record this under "
+    + "the issue it is actually about.";
+}
+
+function takenOrderRefusal(draft: any, sameOrder: { file: string; }, records: { order: unknown; }[]): string {
   return `board:record REFUSES — order ${draft.order} is already held by ${sameOrder.file}.\n`
     + `Nothing was written. The next free order is ${nextFreeOrder(records)}; omit \`order\` entirely and `
     + "this tool assigns it. `order` decides the document's reading sequence, and two records sharing one "

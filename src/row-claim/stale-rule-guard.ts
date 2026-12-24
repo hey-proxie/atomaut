@@ -189,6 +189,13 @@ export function ruleDirOf(entry: string, repoRoot: string): string {
  */
 export function ruleFiles(entry: string, repoRoot: string, deps?: { imports?: (file: string) => string[]; }): string[] {
   const imports = deps?.imports ?? localImports;
+  return [...walkLocalImports(entry, imports)]
+    .map((file) => relative(repoRoot, file))
+    .filter((rel) => rel.startsWith(ruleDirOf(entry, repoRoot)) || rel === relative(repoRoot, entry))
+    .sort();
+}
+
+function walkLocalImports(entry: string, imports: (file: string) => string[]): Set<string> {
   const seen = new Set<string>();
   const visit = (file: string) => {
     if (seen.has(file)) return;
@@ -196,10 +203,7 @@ export function ruleFiles(entry: string, repoRoot: string, deps?: { imports?: (f
     for (const next of imports(file)) visit(next);
   };
   visit(entry);
-  return [...seen]
-    .map((file) => relative(repoRoot, file))
-    .filter((rel) => rel.startsWith(ruleDirOf(entry, repoRoot)) || rel === relative(repoRoot, entry))
-    .sort();
+  return seen;
 }
 
 /**
@@ -216,6 +220,10 @@ export function installedStaleReason({ entry, sha, packageRoot, compare }: { ent
   const result = compare(sha);
   if (result === null) return cannotAskInstalled(entry, `GitHub could not compare ${sha.slice(0, 12)} with ${REPOSITORY}'s main (offline, no \`gh\` token, or an unknown commit).`);
   if (result.status === "identical" || result.status === "behind") return null;
+  return movedRuleReason({ entry, sha, packageRoot, result });
+}
+
+function movedRuleReason({ entry, sha, packageRoot, result }: { entry: string; sha: string; packageRoot: string; result: { status: string; files: string[]; }; }): string | null {
   const spec = rulePathspec(entry, packageRoot);
   const moved = result.files.filter((file) => underPathspec(file, spec));
   if (moved.length === 0 && result.files.length < COMPARE_FILE_CAP) return null;
@@ -339,17 +347,19 @@ const logToStderr = (line: string) => { process.stderr.write(`${line}\n`); };
  */
 function withoutRelease({ root, spec, run, log }: { root: string; spec: string[]; run?: (args: string[]) => string; log: (line: string) => void; }): string | null {
   const behind = commitsBehindOn({ repoRoot: root, files: spec, run });
-  if (behind === null) {
-    return "CANNOT ASK whether this checkout's copy of the rule is current: `origin/main` is not\n"
-      + "  resolvable here and the checkout holds no release tag. A verdict computed from a rule that may\n"
-      + "  have been replaced is worse than no verdict, so this refuses rather than assuming it is up to\n"
-      + "  date. `git fetch --tags origin` and try again.";
-  }
+  if (behind === null) return cannotAskWithoutRelease();
   if (behind === 0) return null;
   const moved = movedFiles({ repoRoot: root, files: spec, run });
   log(`stale-rule-guard: this checkout holds no release tag, so origin/main's ${behind} commit(s) on the rule files (${moved.length > 0 ? moved.join(", ") : spec.join(", ")}) `
     + "cannot be told from the release; not refusing.");
   return null;
+}
+
+function cannotAskWithoutRelease(): string {
+  return "CANNOT ASK whether this checkout's copy of the rule is current: `origin/main` is not\n"
+    + "  resolvable here and the checkout holds no release tag. A verdict computed from a rule that may\n"
+    + "  have been replaced is worse than no verdict, so this refuses rather than assuming it is up to\n"
+    + "  date. `git fetch --tags origin` and try again.";
 }
 
 /**

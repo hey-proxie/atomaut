@@ -26,7 +26,7 @@ test("HEY-272: the board's comment route clears the gone-ticket record its poste
   const source = createFakeTracker([fakeTicket("NBF-9")]);
   const { api } = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool, now: () => 7 });
 
-  await api("POST", "/api/tracker/NBF-9/comment", { body: "restored", confirm: true });
+  await api("POST", "/api/tracker/NBF-9/comment", { body: { body: "restored", confirm: true } });
 
   assert.deepEqual([source.comments.length, isGone(guard, "NBF-9")], [1, false]);
 });

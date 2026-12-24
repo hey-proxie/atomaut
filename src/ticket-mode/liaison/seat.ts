@@ -223,7 +223,7 @@ class SeatKeeper {
     const launch = this.#launch();
     if (typeof launch === "string") return this.#say(`liaison: not started: ${launch}`);
     if (!(await this.#closeAll(stale, "it has no agent"))) return;
-    const opened = await openPaneAsync(this.#call, LIAISON_SEAT, liaisonPaneEnv(this.#hostFile), this.#folder, { session: this.#session, tmpBase: this.#ctx.runTmpBase });
+    const opened = await openPaneAsync(this.#call, LIAISON_SEAT, { env: liaisonPaneEnv(this.#hostFile), cwd: this.#folder, session: this.#session, tmpBase: this.#ctx.runTmpBase });
     if ("refusal" in opened) return this.#say(`liaison: not started: ${opened.refusal}`);
     await this.#launchIn(opened, launch, stale);
   }
@@ -268,7 +268,7 @@ class SeatKeeper {
    * @param stale the workspaces of a seat that died, which this replaces; none for a first start
    */
   async #launchIn(opened: OpenedPane, launch: readonly string[], stale: readonly ListedAgent[]): Promise<void> {
-    const refused = await this.#startAgent(agentStartArgs(LIAISON_SEAT, "claude", opened.pane, [...launch], { session: this.#session }));
+    const refused = await this.#startAgent(agentStartArgs(LIAISON_SEAT, "claude", { pane: opened.pane, agentTail: [...launch], session: this.#session }));
     if (refused !== null && !(await this.#listedUp())) return this.#say(`liaison: not started: herdr refused to start it (${herdrRefusal(refused)})${await closedNoteAsync(this.#call, opened.workspace, { session: this.#session })}`);
     const where = `in workspace ${opened.workspace} (session ${this.#session})`;
     this.#done(stale.length > 0 ? `liaison: started again ${where}` : `liaison: started ${where}`);

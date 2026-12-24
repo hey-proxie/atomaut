@@ -5,7 +5,7 @@ import { afterEach, test } from "node:test";
 import * as audit from "./ready-label-audit.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import { fakeRow, type FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
 import { holdRepository } from "./plugins/fakes/code-host-health.ts";
 
 const HOME = "a11ign/a11ign";
@@ -13,32 +13,52 @@ const ORG = "a11ign/agent-org";
 
 afterEach(() => forgetActivation());
 
+type FixtureRepo = { open: { number: number; title: string; labels: string[]; }[]; fail?: boolean; };
+
 /**
  * The fake code host holding `fixture`: the open rows of each repository (the home one is the world's own, the others are held beside it), and a repository marked `fail` refused (its list and its search count), as `gh` refused it.
  * @param fixture each repository's open rows, and whether its reads fail
  * @param body the audit, run while its stdout and stderr are captured
  */
-function withFakeHost(fixture: Record<string, { open: { number: number; title: string; labels: string[]; }[]; fail?: boolean; }>, body: any) {
+function withFakeHost<T>(fixture: Record<string, FixtureRepo>, body: () => T) {
+  holdFixtureRepos(fixture);
+  return captureOutput(body);
+}
+
+function holdFixtureRepos(fixture: Record<string, FixtureRepo>): void {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = HOME;
-  for (const [repo, held] of Object.entries(fixture)) {
-    const rows = held.open.map((r) => fakeRow(world, r.number, { title: r.title, labels: [...r.labels] }));
-    if (repo === HOME) rows.forEach((row) => world.rows.set(row.number, row));
-    else holdRepository(world, repo, { rows });
-    if (held.fail) ["issueListingOf", "reportedOpenIssueNumbersOf"].forEach((operation) => world.failures.set(`${operation} ${repo}`, new Error(`HTTP 502 reading ${repo}`)));
-  }
+  for (const [repo, held] of Object.entries(fixture)) holdFixtureRepo(world, repo, held);
   substituteCodeHost(host);
-  const saved = { out: process.stdout.write, err: process.stderr.write };
-  const captured = { out: "", err: "" };
-  process.stdout.write = (((text: string) => { captured.out += text; return true; }) as any);
-  process.stderr.write = (((text: string) => { captured.err += text; return true; }) as any);
+}
+
+function holdFixtureRepo(world: FakeRowsWorld, repo: string, held: FixtureRepo): void {
+  const rows = held.open.map((r) => fakeRow(world, r.number, { title: r.title, labels: [...r.labels] }));
+  if (repo === HOME) rows.forEach((row) => world.rows.set(row.number, row));
+  else holdRepository(world, repo, { rows });
+  if (held.fail) ["issueListingOf", "reportedOpenIssueNumbersOf"].forEach((operation) => world.failures.set(`${operation} ${repo}`, new Error(`HTTP 502 reading ${repo}`)));
+}
+
+function captureOutput<T>(body: () => T) {
+  const { captured, restore } = redirectOutput();
   try {
     return { result: body(), ...captured };
   } finally {
+    restore();
+  }
+}
+
+function redirectOutput() {
+  const captured = { out: "", err: "" };
+  const saved = { out: process.stdout.write, err: process.stderr.write };
+  process.stdout.write = (((text: string) => { captured.out += text; return true; }) as any);
+  process.stderr.write = (((text: string) => { captured.err += text; return true; }) as any);
+  const restore = () => {
     process.stdout.write = saved.out;
     process.stderr.write = saved.err;
-  }
+  };
+  return { captured, restore };
 }
 
 const TWO = { tracker: [{ key: "", repo: HOME, board: { owner: "a11ign", number: 1 } }, { key: "agent-org", repo: ORG, board: { owner: "a11ign", number: 3 } }],

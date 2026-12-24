@@ -89,7 +89,7 @@ test("the delivery path carries the line: what herdr is handed is the addressed 
   const held = ["worker-capture", "worker-judge", "worker-tooling"].map((label) => ({ label, status: "working" }));
   const rowOrder = { session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/2131",
     prompt: "Ready row #2131 is unclaimed." };
-  const got = deliver([rowOrder], held, ["worker-capture", "worker-judge", "worker-tooling"], { run });
+  const got = deliver([rowOrder], { agents: held, roster: ["worker-capture", "worker-judge", "worker-tooling"] }, { run });
   assert.deepEqual(got.sent, [`worker-2131 <- ${rowOrder.causeKey} (STARTED sonnet/high)`], `it was delivered: ${JSON.stringify(got)}`);
   const prompt = prompts.find((a) => a[3] === "prompt" && a[4] === "worker-2131" && a[5] !== "/clear");
   assert.match(String(prompt?.[5]), BRIEF_LINE);
@@ -99,7 +99,7 @@ test("#2538 the brief line is the FIRST order's: a follow-up to a live instance 
   const prompts: string[][] = [];
   const run = (args: string[]) => { prompts.push(args); return "{}"; };
   const engineerOrder = { session: "worker-4", causeKey: "worker-4/rework/1", prompt: "rework #1" };
-  const got = deliver([engineerOrder], [{ label: "worker-4", status: "idle" }], engineerRoles(), { run });
+  const got = deliver([engineerOrder], { agents: [{ label: "worker-4", status: "idle" }], roster: engineerRoles() }, { run });
   assert.deepEqual(got.sent, [`worker-4 <- ${engineerOrder.causeKey} (no clear)`], `it was delivered: ${JSON.stringify(got)}`);
   const prompt = prompts.find((a) => a[3] === "prompt" && a[4] === "worker-4" && a[5] !== "/clear");
   assert.ok(prompt, "the order was typed, so the absence below is not an empty run");

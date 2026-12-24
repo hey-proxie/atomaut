@@ -56,31 +56,38 @@ export type SweepOutcome = { failed: number[]; unsettled: Refusal[]; skipped: nu
  */
 function main() {
   refuseUnknownFlags(["--window"], { entry: import.meta.url, command: "node packages/agent-org/src/close-rows-sweep.ts" });
+  const repo = repoOrExit();
+  const windowMinutes = Number(flagValue(process.argv, "window") ?? DEFAULT_WINDOW_MINUTES);
+  logRateLimit("before sweep (push)");
+  const prs = mergedPrsOrExit(repo, windowMinutes);
+  if (prs.length === 0) {
+    console.log(`SWEEP: no PRs merged into main in the last ${windowMinutes}m.`);
+    exitAfterSweep(EXIT.DONE);
+  }
+  sweepPrsAndExit(prs, repo, windowMinutes);
+}
 
+function repoOrExit(): string {
   const repo = process.env.GITHUB_REPOSITORY;
   if (!repo) {
     console.error("CANNOT ASK: GITHUB_REPOSITORY is unset, so there is no repo to sweep.");
     process.exit(EXIT.CANNOT_ASK);
   }
-  const windowMinutes = Number(flagValue(process.argv, "window") ?? DEFAULT_WINDOW_MINUTES);
+  return repo;
+}
 
-  logRateLimit("before sweep (push)");
-
-  let prs;
+function mergedPrsOrExit(repo: string, windowMinutes: number): { number: number; }[] {
   try {
-    prs = retryTransientOn() ? readWithRetry(() => mergedPrsInWindow(repo, windowMinutes)) : mergedPrsInWindow(repo, windowMinutes);
+    return retryTransientOn() ? readWithRetry(() => mergedPrsInWindow(repo, windowMinutes)) : mergedPrsInWindow(repo, windowMinutes);
   } catch (cause) {
     console.error(`CANNOT ASK: listing merged PRs failed -- ${cause instanceof Error ? cause.message : cause}`);
-    exitAfterSweep(EXIT.CANNOT_ASK);
+    return exitAfterSweep(EXIT.CANNOT_ASK);
   }
+}
 
-  if (prs.length === 0) {
-    console.log(`SWEEP: no PRs merged into main in the last ${windowMinutes}m.`);
-    exitAfterSweep(EXIT.DONE);
-  }
+function sweepPrsAndExit(prs: { number: number; }[], repo: string, windowMinutes: number): void {
   console.log(`SWEEP: ${prs.length} PR(s) merged into main in the last ${windowMinutes}m: `
     + `${prs.map((p) => p.number).join(" ")}`);
-
   const outcomes = prs.map(({ number }) => closeOnePr(number, repo));
   const { code, lines } = sweepExit({
     failed: outcomes.flatMap((o) => o.failed), unsettled: outcomes.flatMap((o) => o.unsettled), lost: outcomes.flatMap((o) => o.lost ?? []) });
@@ -130,56 +137,91 @@ export function closeOnePr(number: number, repo: string, { strip = stripClaimLab
         strip?: typeof stripClaimLabels;
         settle?: (n: number) => SettleOutcome; verify?: VerifyEffects;
     } = {}): SweepOutcome {
-  let read: ReturnType<typeof readClosingRows>;
+  const read = readClosingRowsOrNull(number, repo);
+  if (read === null) return { failed: [number], unsettled: [], skipped: [] };
+  return closeReadPr({ number, repo, read, strip, settle, verify });
+}
+
+type ClosingRead = ReturnType<typeof readClosingRows>;
+type PlannedPr = { plan: ReturnType<typeof closurePlan>; unreadable: number[]; leftover: { number: number; reason: string; } | undefined; };
+type CloseReadArgs = { number: number; repo: string; read: ClosingRead; strip: typeof stripClaimLabels; settle: (n: number) => SettleOutcome; verify?: VerifyEffects; };
+type CloseRowsArgs = { number: number; repo: string; sha: string; planned: PlannedPr; strip: typeof stripClaimLabels; settle: (n: number) => SettleOutcome; unsettled: Refusal[]; };
+
+function readClosingRowsOrNull(number: number, repo: string): ClosingRead | null {
   try {
-    read = readClosingRows(number, repo);
+    return readClosingRows(number, repo);
   } catch (cause) {
     console.log(`SWEEP: #${number} CANNOT ASK -- ${cause instanceof Error ? cause.message : cause}`);
-    return { failed: [number], unsettled: [], skipped: [] };
+    return null;
   }
-  const { issues, builds, sha, prMergedAt, headRefName, prBody } = read;
+}
 
-  let { close, already, skip, none } = closurePlan(issues, { prMergedAt });
-  let leftover: { number: number; reason: string; } | undefined;
-  const unreadable: number[] = [];
-  if (none) {
-    const own = closesNoneOwnRowPlan({ number, repo, prMergedAt, headRefName, prBody }, builds);
-    if (own === null) {
-      console.log(`SWEEP: #${number} declared NO closing references.`);
-      return { failed: [], unsettled: [], skipped: [] };
-    }
-    ({ close, already, skip, none } = own.plan);
-    unreadable.push(...own.unreadable);
-    leftover = own.leftover;
-  }
-  const unsettled = settleAlreadyClosed(already, repo, { strip, settle });
+function closeReadPr({ number, repo, read, strip, settle, verify }: CloseReadArgs): SweepOutcome {
+  const planned = planOfMergedPr(number, repo, read);
+  if (planned === null) return noClosingReferencesOutcome(number);
+  const unsettled = settleAlreadyClosed(planned.plan.already, repo, { strip, settle });
+  const skipped = skippedRowsOf(planned.plan.skip, number);
+  const failed = closeRowsOfPr({ number, repo, sha: read.sha, planned, strip, settle, unsettled });
+  const lost = fileVerifyRows([...planned.plan.close.map((row) => row.number).filter((n) => !failed.includes(n)), ...planned.plan.already.map((row) => row.number)],
+    { pr: String(number), mergedAt: read.prMergedAt, builds: read.builds, effects: verify ?? liveVerifyEffects(repo), leftover: planned.leftover });
+  return { failed, unsettled, skipped, ...(lost.length ? { lost } : {}) };
+}
 
-  const skipped = skip.map(({ number: rowNumber }) => {
+function planOfMergedPr(number: number, repo: string, read: ClosingRead): PlannedPr | null {
+  const { issues, builds, prMergedAt, headRefName, prBody } = read;
+  const plan = closurePlan(issues, { prMergedAt });
+  if (!plan.none) return { plan, unreadable: [], leftover: undefined };
+  const own = closesNoneOwnRowPlan({ number, repo, prMergedAt, headRefName, prBody }, builds);
+  if (own === null) return null;
+  return { plan: own.plan, unreadable: own.unreadable, leftover: own.leftover };
+}
+
+function noClosingReferencesOutcome(number: number): SweepOutcome {
+  console.log(`SWEEP: #${number} declared NO closing references.`);
+  return { failed: [], unsettled: [], skipped: [] };
+}
+
+function skippedRowsOf(skip: { number: number; }[], number: number): number[] {
+  return skip.map(({ number: rowNumber }) => {
     console.log(`SWEEP: #${rowNumber} SKIPPED -- reopened after PR #${number} merged; left alone (#1877).`);
     return rowNumber;
   });
+}
 
-  const failed: number[] = [...unreadable];
-  for (const { number: rowNumber, labels } of close) {
-    const declaration = leftover?.number === rowNumber ? "`Closes: none` with a reason that names this row as the PR's own (a11ign/agent-org#750)" : `\`Closes #${rowNumber}\``;
-    const sentence = `Closed by the pipeline's sweep: PR #${number} merged as \`${sha}\` and declared `
-      + `${declaration}, but the immediate pull_request:closed trigger did not fire for it (#394).\n\n`
-      + `If the work did not land, reopen and say so on the row: \`git show ${sha}\` is what actually `
-      + "merged.";
-    try {
-      rows().closeCompletedRow({ repo, row: rowNumber, comment: sentence, run: gh });
-      console.log(`SWEEP: #${rowNumber} CLOSED (PR #${number}, merge ${sha}) -- the immediate trigger missed this.`);
-    } catch (cause) {
-      console.log(`SWEEP: #${rowNumber} COULD NOT CLOSE -- ${cause instanceof Error ? cause.message : cause}`);
+function closeRowsOfPr({ number, repo, sha, planned, strip, settle, unsettled }: CloseRowsArgs): number[] {
+  const failed = [...planned.unreadable];
+  for (const { number: rowNumber, labels } of planned.plan.close) {
+    if (!closeSweptRow({ number, repo, rowNumber, sha, leftover: planned.leftover })) {
       failed.push(rowNumber);
       continue;
     }
-    strip(rowNumber, labels, repo, "SWEEP");
-    unsettled.push(...settle(rowNumber).refused);
+    unsettled.push(...stripAndSettle({ rowNumber, labels, repo, strip, settle }));
   }
-  const lost = fileVerifyRows([...close.map((row) => row.number).filter((n) => !failed.includes(n)), ...already.map((row) => row.number)],
-    { pr: String(number), mergedAt: prMergedAt, builds, effects: verify ?? liveVerifyEffects(repo), leftover });
-  return { failed, unsettled, skipped, ...(lost.length ? { lost } : {}) };
+  return failed;
+}
+
+function closeSweptRow({ number, repo, rowNumber, sha, leftover }: { number: number; repo: string; rowNumber: number; sha: string; leftover: PlannedPr["leftover"]; }): boolean {
+  const sentence = closedRowComment({ number, sha, rowNumber, leftover });
+  try {
+    rows().closeCompletedRow({ repo, row: rowNumber, comment: sentence, run: gh });
+    return noteClosed(`SWEEP: #${rowNumber} CLOSED (PR #${number}, merge ${sha}) -- the immediate trigger missed this.`);
+  } catch (cause) {
+    console.log(`SWEEP: #${rowNumber} COULD NOT CLOSE -- ${cause instanceof Error ? cause.message : cause}`);
+    return false;
+  }
+}
+
+function noteClosed(line: string): true {
+  console.log(line);
+  return true;
+}
+
+function closedRowComment({ number, sha, rowNumber, leftover }: { number: number; sha: string; rowNumber: number; leftover: PlannedPr["leftover"]; }): string {
+  const declaration = leftover?.number === rowNumber ? "`Closes: none` with a reason that names this row as the PR's own (a11ign/agent-org#750)" : `\`Closes #${rowNumber}\``;
+  return `Closed by the pipeline's sweep: PR #${number} merged as \`${sha}\` and declared `
+    + `${declaration}, but the immediate pull_request:closed trigger did not fire for it (#394).\n\n`
+    + `If the work did not land, reopen and say so on the row: \`git show ${sha}\` is what actually `
+    + "merged.";
 }
 
 /**
@@ -219,30 +261,35 @@ function fileVerifyRows(closed: number[], { pr, mergedAt, builds, effects, lefto
  */
 function closesNoneOwnRowPlan({ number, repo, prMergedAt, headRefName, prBody }: { number: number; repo: string; prMergedAt: string | null; headRefName: string | null; prBody: string; },
   builds: Map<number, BuildRow | null>): { plan: ReturnType<typeof closurePlan>; leftover: { number: number; reason: string; }; unreadable: number[]; } | null {
-  const lookupRow = (rowNumber: number) => {
+  const own = planClosesNone({ prMergedAt, prBody, headRefName, prRepo: repo, rowsRepo: repo }, declaredRowLookup(repo, builds), (n) => liveIsPullRequest(n, repo));
+  if (own.kind !== "plan") return noteNoRowToClose(number, own);
+  console.log(`SWEEP: #${number} GitHub resolved NO closing reference, but its \`Closes: none\` reason names #${own.leftover.number}, the row this branch was built for.`);
+  for (const n of own.unreadable) console.log(`SWEEP: #${n} COULD NOT BE READ -- declared, not closed.`);
+  return { plan: own.plan, leftover: own.leftover, unreadable: own.unreadable };
+}
+
+function noteNoRowToClose(number: number, own: import("./close-rows-for-merged-pr.ts").ClosesNonePlan): null {
+  if (own.kind === "pull-request") console.log(pullRequestNotRowLine("SWEEP", own.number));
+  if (own.kind === "unclaimed") console.log(`SWEEP: #${number}'s \`Closes: none\` names #${own.number}, which is open and not claimed -- nobody holds it, so it is left (a11ign/agent-org#750).`);
+  return null;
+}
+
+function declaredRowLookup(repo: string, builds: Map<number, BuildRow | null>) {
+  return (rowNumber: number) => {
     try {
-      const read = rows().declaredBuildRowOf({ repo, number: rowNumber, run: gh });
-      if (read === null) return null;
-      builds.set(read.row.number, read.build);
-      return read.row;
+      return declaredRowOf(repo, rowNumber, builds);
     } catch (cause) {
       console.log(`SWEEP: could not read declared #${rowNumber} -- ${cause instanceof Error ? cause.message : cause}`);
       return null;
     }
   };
-  const own = planClosesNone({ prMergedAt, prBody, headRefName, prRepo: repo, rowsRepo: repo }, lookupRow, (n) => liveIsPullRequest(n, repo));
-  if (own.kind === "none") return null;
-  if (own.kind === "pull-request") {
-    console.log(pullRequestNotRowLine("SWEEP", own.number));
-    return null;
-  }
-  if (own.kind === "unclaimed") {
-    console.log(`SWEEP: #${number}'s \`Closes: none\` names #${own.number}, which is open and not claimed -- nobody holds it, so it is left (a11ign/agent-org#750).`);
-    return null;
-  }
-  console.log(`SWEEP: #${number} GitHub resolved NO closing reference, but its \`Closes: none\` reason names #${own.leftover.number}, the row this branch was built for.`);
-  for (const n of own.unreadable) console.log(`SWEEP: #${n} COULD NOT BE READ -- declared, not closed.`);
-  return { plan: own.plan, leftover: own.leftover, unreadable: own.unreadable };
+}
+
+function declaredRowOf(repo: string, rowNumber: number, builds: Map<number, BuildRow | null>) {
+  const read = rows().declaredBuildRowOf({ repo, number: rowNumber, run: gh });
+  if (read === null) return null;
+  builds.set(read.row.number, read.build);
+  return read.row;
 }
 
 /**
@@ -257,12 +304,18 @@ function closesNoneOwnRowPlan({ number, repo, prMergedAt, headRefName, prBody }:
  */
 function settleAlreadyClosed(already: { number: number; labels: string[]; }[], repo: string, { strip, settle }: { strip: typeof stripClaimLabels; settle: (n: number) => SettleOutcome; }): Refusal[] {
   const unsettled: Refusal[] = [];
-  for (const { number: rowNumber, labels } of already) {
-    console.log(`SWEEP: #${rowNumber} ALREADY CLOSED -- left alone.`);
-    strip(rowNumber, labels, repo, "SWEEP");
-    unsettled.push(...settle(rowNumber).refused);
-  }
+  for (const { number: rowNumber, labels } of already) unsettled.push(...settleAlreadyClosedRow({ rowNumber, labels, repo, strip, settle }));
   return unsettled;
+}
+
+function settleAlreadyClosedRow({ rowNumber, labels, repo, strip, settle }: { rowNumber: number; labels: string[]; repo: string; strip: typeof stripClaimLabels; settle: (n: number) => SettleOutcome; }): Refusal[] {
+  console.log(`SWEEP: #${rowNumber} ALREADY CLOSED -- left alone.`);
+  return stripAndSettle({ rowNumber, labels, repo, strip, settle });
+}
+
+function stripAndSettle({ rowNumber, labels, repo, strip, settle }: { rowNumber: number; labels: string[]; repo: string; strip: typeof stripClaimLabels; settle: (n: number) => SettleOutcome; }): Refusal[] {
+  strip(rowNumber, labels, { repo, logPrefix: "SWEEP" });
+  return settle(rowNumber).refused;
 }
 
 /**
@@ -273,18 +326,21 @@ function settleAlreadyClosed(already: { number: number; labels: string[]; }[], r
  * @param repo the repository as owner/name
  */
 function readClosingRows(number: number, repo: string) {
-  const builds = new Map<number, BuildRow | null>();
   const pr = rows().closingRowsOfMergedPull({ repo, number, run: gh });
-  const issues = pr.rows.map(({ number: row, state, labels, reopenedAt }) => ({ number: row, state, labels, reopenedAt }));
-  for (const row of pr.rows) builds.set(row.number, row.build);
   return {
-    issues,
-    builds,
+    issues: pr.rows.map(({ number: row, state, labels, reopenedAt }) => ({ number: row, state, labels, reopenedAt })),
+    builds: buildsOfRows(pr.rows),
     sha: pr.mergeSha ?? "unknown",
     prMergedAt: pr.mergedAt,
     headRefName: pr.headRefName,
     prBody: pr.body,
   };
+}
+
+function buildsOfRows(closingRows: { number: number; build: BuildRow | null; }[]): Map<number, BuildRow | null> {
+  const builds = new Map<number, BuildRow | null>();
+  for (const row of closingRows) builds.set(row.number, row.build);
+  return builds;
 }
 
 /**

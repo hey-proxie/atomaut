@@ -190,7 +190,7 @@ test("an EXPIRED Fleet-hold-until is a clearing too: calls made during the hold 
 
 test("the tick's own call passes `readWaitClearedAt`, because the default reads nothing", () => {
   const source = workGateSource();
-  assert.match(source, /rowCallCountSignals\(allOpen, liveClaudeTurns\(\), claimedComments, \{ waitClearedAt: readWaitClearedAt \}\)/);
+  assert.match(source, /rowCallCountSignals\(lanes\.allOpen, liveClaudeTurns\(\), lanes\.claimedComments, \{ waitClearedAt: readWaitClearedAt \}\)/);
   assert.deepEqual(rowCallCountSignals([claimedRow(1)], turnsFrom(CLAIMED_AT + 1, MANY), [claimRecord(1)]),
     [{ row: 1, session: SESSION, calls: MANY }], "positive control: called without it, the whole window from the claim counts");
 });

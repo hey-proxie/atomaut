@@ -16,16 +16,17 @@ import { rows } from "../plugins/rows.ts";
  * The result says which of the three happened, because "nothing to strip" and "could not strip" must not read the same to a caller that counts what it did.
  * @param rowNumber the row's number
  * @param labels the row's current labels
- * @param repo the tracker's repository
  * @param deps
+ *   `repo`: the tracker's repository
  *   `logPrefix`: the immediate path logs `CLOSE-ROWS:`, the sweep logs `SWEEP:`, the gate `GATE:` -- callers must stay distinguishable in the log, the same
  *   reason close-rows-sweep.ts's own header gives for never reusing `CLOSE-ROWS:` itself: which path did the work is a fact about the pipeline's health.
+ * @param deps.repo the tracker's repository
  * @param deps.gh The caller supplies the two things that differ between callers: `gh` (the close paths' own guarded spawn, or the gate's timed one) and `say` (`console.log` for a close, STDERR for the gate, whose stdout is its orders and nothing else).
  * @param deps.say The caller supplies the two things that differ between callers: `gh` (the close paths' own guarded spawn, or the gate's timed one) and `say` (`console.log` for a close, STDERR for the gate, whose stdout is its orders and nothing else).
  * @param deps.logPrefix `logPrefix`: the immediate path logs `CLOSE-ROWS:`, the sweep logs `SWEEP:`, the gate `GATE:` -- callers must stay distinguishable in the log, the same reason close-rows-sweep.ts's own header gives for never reusing `CLOSE-ROWS:` itself: which path did the work is a fact about the pipeline's health.
  * @returns
  */
-export function stripClaimLabelsVia(rowNumber: number, labels: string[], repo: string, { gh, say, logPrefix = "CLOSE-ROWS" }: { gh: (args: string[]) => unknown; say: (line: string) => void; logPrefix?: string; }): "nothing" | "stripped" | "failed" {
+export function stripClaimLabelsVia(rowNumber: number, labels: string[], { repo, gh, say, logPrefix = "CLOSE-ROWS" }: { repo: string; gh: (args: string[]) => unknown; say: (line: string) => void; logPrefix?: string; }): "nothing" | "stripped" | "failed" {
   const toStrip = labelsToStrip(labels);
   if (toStrip.length === 0) return "nothing";
   return stripRowLabels({ rowNumber, repo, toStrip, gh, say, logPrefix });

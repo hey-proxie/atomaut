@@ -13,6 +13,8 @@ import { editionDay } from "./board-discussion.ts";
 
 const ISSUE = "20";
 const REPORT_WORKFLOW = "board-report.yml";
+const SUMMARY_WORKFLOW = "board-summary-check.yml";
+const SUMMARY_DEADLINE_HOUR = 8;
 
 /**
  * THE WORKFLOWS THIS WATCHDOG GUARDS -- both of them, and this list exists because there was one.
@@ -83,45 +85,64 @@ function main() {
     { entry: import.meta.url, command: "pnpm run board:liveness" });
   const argv = process.argv.slice(2);
   const issue = argv.find((a) => a.startsWith("--issue="))?.split("=")[1] ?? ISSUE;
-
-  const neverFired = scheduleNeverFired({
-    events: workflowRunEvents(REPORT_WORKFLOW), createdAt: workflowCreatedAt(REPORT_WORKFLOW), now: new Date(),
-  });
-  if (neverFired === true) {
-    const verdict = { code: EXIT.STOPPED,
-      headline: `${REPORT_WORKFLOW}'s schedule has NEVER fired, on either daily cron`,
-      detail: `Checked directly against GitHub's own run history (\`gh run list --workflow=${REPORT_WORKFLOW} `
-        + `--json event\`), not inferred from editions -- a workflow this young has no comment/summary `
-        + "trail to read yet, which is exactly the case the inference below cannot see. "
-        + `https://github.com/${REPO}/issues/272 has the investigation.` };
-    console.error(`${verdict.headline}\n  ${verdict.detail}`);
-    if (argv.includes("--post")) postOnce(issue, verdict);
+  if (neverFiredNow()) {
+    reportNeverFired(argv, issue);
     process.exit(EXIT.STOPPED);
   }
+  reportMissedSummaryWindow(argv, issue);
+  reportEditionLiveness(argv, issue);
+}
 
-  const SUMMARY_WORKFLOW = "board-summary-check.yml";
-  const SUMMARY_DEADLINE_HOUR = 8;
+function neverFiredNow(): boolean {
+  return scheduleNeverFired({
+    events: workflowRunEvents(REPORT_WORKFLOW), createdAt: workflowCreatedAt(REPORT_WORKFLOW), now: new Date(),
+  }) === true;
+}
+
+function reportNeverFired(argv: string[], issue: string) {
+  announce({ code: EXIT.STOPPED,
+    headline: `${REPORT_WORKFLOW}'s schedule has NEVER fired, on either daily cron`,
+    detail: `Checked directly against GitHub's own run history (\`gh run list --workflow=${REPORT_WORKFLOW} `
+      + `--json event\`), not inferred from editions -- a workflow this young has no comment/summary `
+      + "trail to read yet, which is exactly the case the inference below cannot see. "
+      + `https://github.com/${REPO}/issues/272 has the investigation.` }, argv, issue);
+}
+
+function reportMissedSummaryWindow(argv: string[], issue: string) {
+  const missed = summaryMissedThisMorning();
+  if (missed === true) {
+    announce(summaryMissingVerdict(), argv, issue);
+  }
+}
+
+function announce(verdict: { code: number; headline: string; detail: string; }, argv: string[], issue: string) {
+  console.error(`${verdict.headline}\n  ${verdict.detail}`);
+  if (argv.includes("--post")) postOnce(issue, verdict);
+}
+
+function summaryMissedThisMorning(): boolean | null {
   const londonNow = new Date();
-  const missed = missedTodaysWindow({
+  return missedTodaysWindow({
     runDays: scheduledRunDays(SUMMARY_WORKFLOW),
     today: editionDay(londonNow),
     londonHour: Number(new Intl.DateTimeFormat("en-GB",
       { timeZone: "Europe/London", hour: "2-digit", hour12: false }).format(londonNow)),
     afterHour: SUMMARY_DEADLINE_HOUR,
   });
-  if (missed === true) {
-    const verdict = { code: EXIT.STOPPED,
-      headline: `${SUMMARY_WORKFLOW} did not run this morning`,
-      detail: `Its four daily crons should have produced a scheduled run before ${SUMMARY_DEADLINE_HOUR}:00 `
-        + "London and none exists for today. That check is the only thing that warns a summary is missing "
-        + "BEFORE the edition refuses -- and on 2026-09-08 it went quiet for nineteen hours, which no "
-        + "staleness threshold could have caught: its own largest legitimate gap is about 22 hours. The "
-        + `missing summary then turned main's tip red and blocked every PR in the repository. `
-        + `https://github.com/${REPO}/issues/590 has the measurement.` };
-    console.error(`${verdict.headline}\n  ${verdict.detail}`);
-    if (argv.includes("--post")) postOnce(issue, verdict);
-  }
+}
 
+function summaryMissingVerdict(): { code: number; headline: string; detail: string; } {
+  return { code: EXIT.STOPPED,
+    headline: `${SUMMARY_WORKFLOW} did not run this morning`,
+    detail: `Its four daily crons should have produced a scheduled run before ${SUMMARY_DEADLINE_HOUR}:00 `
+      + "London and none exists for today. That check is the only thing that warns a summary is missing "
+      + "BEFORE the edition refuses -- and on 2026-09-08 it went quiet for nineteen hours, which no "
+      + "staleness threshold could have caught: its own largest legitimate gap is about 22 hours. The "
+      + `missing summary then turned main's tip red and blocked every PR in the repository. `
+      + `https://github.com/${REPO}/issues/590 has the measurement.` };
+}
+
+function reportEditionLiveness(argv: string[], issue: string) {
   const bodies = commentBodies(issue);
   if (bodies === null) {
     console.error(`could not read issue ${issue} on ${REPO}. This is INCONCLUSIVE, not healthy: whether `
@@ -129,15 +150,17 @@ function main() {
       + "mean nothing. Check `gh auth status`.");
     process.exit(EXIT.CANNOT_TELL);
   }
+  const verdict = livenessVerdict({ lastDay: newestEditionDay(bodies), now: new Date(), hasSummary: summaryExists });
+  printVerdict(verdict, argv, issue);
+  process.exit(verdict.code);
+}
 
-  const verdict = livenessVerdict(
-    { lastDay: newestEditionDay(bodies), now: new Date(), hasSummary: summaryExists });
+function printVerdict(verdict: { code: number; headline: string; detail: string; }, argv: string[], issue: string) {
   const say = verdict.code === EXIT.ALIVE ? console.log : console.error;
   say(`${verdict.headline}${verdict.detail ? `\n  ${verdict.detail}` : ""}`);
   const silence = watchdogSilenceLine(hoursSincePreviousRun(gh, new Date()));
   if (silence) say(`  ${silence}`);
   if (verdict.code === EXIT.STOPPED && argv.includes("--post")) postOnce(issue, verdict);
-  process.exit(verdict.code);
 }
 
 /**
@@ -188,15 +211,28 @@ export function livenessVerdict({ lastDay, now, hasSummary }: { lastDay: string 
   if (lastDay && daysSince(lastDay, now) < STALE_AFTER_DAYS) {
     return { code: EXIT.ALIVE, headline: `the last edition is ${lastDay}`, detail: "" };
   }
-  const since = lastDay
-    ? `no board edition since ${lastDay} (${daysSince(lastDay, now)} days)`
-    : "NO board edition has ever been published to this issue";
+  const since = sinceText(lastDay, now);
   if (!withSummary.length) {
-    return { code: EXIT.ALIVE, headline: since,
-      detail: "and no summary was written for any of those days, so the 08:00 gate refused exactly as it "
-        + "is designed to. This is the pipeline working, not the schedule dying -- the missing thing is "
-        + "the summary, which `board-summary-check.ts` already warns about at 07:15 on the morning of the edition (the board moved it off 21:00 on 2026-09-08, `2a1bdd92`: a summary written the evening before is a forecast about a night that has not happened)." };
+    return pipelineRefusedVerdict(since);
   }
+  return stoppedAfterSummaryVerdict(since, withSummary);
+}
+
+function sinceText(lastDay: string | null, now: Date): string {
+  if (!lastDay) {
+    return "NO board edition has ever been published to this issue";
+  }
+  return `no board edition since ${lastDay} (${daysSince(lastDay, now)} days)`;
+}
+
+function pipelineRefusedVerdict(since: string): { code: number; headline: string; detail: string; } {
+  return { code: EXIT.ALIVE, headline: since,
+    detail: "and no summary was written for any of those days, so the 08:00 gate refused exactly as it "
+      + "is designed to. This is the pipeline working, not the schedule dying -- the missing thing is "
+      + "the summary, which `board-summary-check.ts` already warns about at 07:15 on the morning of the edition (the board moved it off 21:00 on 2026-09-08, `2a1bdd92`: a summary written the evening before is a forecast about a night that has not happened)." };
+}
+
+function stoppedAfterSummaryVerdict(since: string, withSummary: { day: string; summary: boolean; }[]): { code: number; headline: string; detail: string; } {
   return { code: EXIT.STOPPED, headline: since,
     detail: `and a summary WAS written for ${withSummary.length} of those days `
       + `(${withSummary.map((m) => m.day).join(", ")}), so the gate had no reason to refuse. Something is `
@@ -269,12 +305,14 @@ export function watchdogSilenceLine(hours: number | null, thresholdHours: number
       + "Unknown is not recent.";
   }
   const rounded = Math.round(hours);
-  if (hours >= thresholdHours) {
-    return `WARNING ABOUT THIS CHECK, NOT ABOUT THE BOARD: it last ran ${rounded}h ago. It runs on push `
-      + "to main and nothing else, so a quiet spell here means nobody pushed -- and a missing edition in "
-      + "that window would have gone unreported until now.";
-  }
+  if (hours >= thresholdHours) return watchdogWarningLine(rounded);
   return `This check last ran ${rounded}h ago.`;
+}
+
+function watchdogWarningLine(rounded: number): string {
+  return `WARNING ABOUT THIS CHECK, NOT ABOUT THE BOARD: it last ran ${rounded}h ago. It runs on push `
+    + "to main and nothing else, so a quiet spell here means nobody pushed -- and a missing edition in "
+    + "that window would have gone unreported until now.";
 }
 
 /**
@@ -307,16 +345,19 @@ export function watchdogSilenceLine(hours: number | null, thresholdHours: number
 export function hoursSincePreviousRun(run: (args: string[]) => string, now: Date, env = process.env): number | null {
   const workflow = hostWorkflowFile(env);
   if (!workflow) return null;
-  let runs: { createdAt?: string; }[];
-  try {
-    runs = rows().workflowRunListOf({ repo: REPO, workflow, fields: "createdAt", limit: 2, run });
-  } catch {
-    return null;
-  }
+  const runs = recentRunsOrNull(workflow, run);
   const previous = Array.isArray(runs) ? runs[1]?.createdAt : null;
   if (!previous) return null;
   const hours = (now.getTime() - new Date(previous).getTime()) / 3_600_000;
   return Number.isFinite(hours) ? hours : null;
+}
+
+function recentRunsOrNull(workflow: string, run: (args: string[]) => string): { createdAt?: string; }[] | null {
+  try {
+    return rows().workflowRunListOf({ repo: REPO, workflow, fields: "createdAt", limit: 2, run });
+  } catch {
+    return null;
+  }
 }
 
 /** Exit codes, and the third is the one that matters. */

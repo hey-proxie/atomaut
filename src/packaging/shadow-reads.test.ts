@@ -287,7 +287,7 @@ test("an invalid Date survives as an invalid Date, and an empty Map and Set as e
 });
 
 test("a class instance in `args`: ONE diagnostic naming its key path and constructor, no throw, and the file is still written", () => {
-  class Surprise { constructor(public value = 1) {} }
+  class Surprise { value = 1; }
   const lines: string[] = [];
   const { result, text } = tapAndRead({ ...TYPED_ARGS(), prs: [{ number: 7, extra: new Surprise() }] }, lines);
   assert.equal(result.recorded, true, "the tick carries on and the record is on disk");

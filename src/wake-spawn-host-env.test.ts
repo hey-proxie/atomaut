@@ -18,14 +18,25 @@ import { moduleSource } from "./lib/source-text-reads.ts";
  * @param body the code to run while the variable is so set
  */
 function withHostVariable<T>(value: string | undefined, body: () => T): T {
-  const had = Object.hasOwn(process.env, HOST_CONFIG_ENV);
-  const before = process.env[HOST_CONFIG_ENV];
-  if (value === undefined) delete process.env[HOST_CONFIG_ENV]; else process.env[HOST_CONFIG_ENV] = value;
+  const restore = setHostVariable(value);
   try {
     return body();
   } finally {
-    if (had) process.env[HOST_CONFIG_ENV] = before; else delete process.env[HOST_CONFIG_ENV];
+    restore();
   }
+}
+
+/**
+ * Sets `ATOMAUT_HOST` to `value`, or deletes it, and returns the function that puts the caller's own value back.
+ * @param value the host declaration's path to set, or undefined to leave the variable absent
+ */
+function setHostVariable(value: string | undefined): () => void {
+  const had = Object.hasOwn(process.env, HOST_CONFIG_ENV);
+  const before = process.env[HOST_CONFIG_ENV];
+  if (value === undefined) delete process.env[HOST_CONFIG_ENV]; else process.env[HOST_CONFIG_ENV] = value;
+  return () => {
+    if (had) process.env[HOST_CONFIG_ENV] = before; else delete process.env[HOST_CONFIG_ENV];
+  };
 }
 
 /**
@@ -71,18 +82,24 @@ test("an override of ATOMAUT_HOST wins, and an override of another key leaves it
 test("the brief sentence for the engineer and for the orchestrator names an absolute path that exists", () => {
   const root = fixtureRoot(["engineer.md", "orchestrator.md"]);
   try {
-    for (const role of ["engineer", "orchestrator"]) {
-      const named = namedPath(briefRoleSentence(role, root));
-      assert.equal(named, join(root, ".agent-org/roles", `${role}.md`), role);
-      assert.ok(isAbsolute(named) && existsSync(named), `${role}: ${named} is absolute and a file`);
-    }
-    const relative = namedPath(engineerBriefSentence(".agent-org/roles/engineer.md"));
-    assert.equal(relative, join(HOME_CHECKOUT, ".agent-org/roles/engineer.md"));
-    assert.equal(namedPath(engineerBriefSentence("/elsewhere/engineer.md")), "/elsewhere/engineer.md", "an absolute one is left as given");
+    assertBriefSentencesName(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+function assertBriefSentencesName(root: string) {
+  for (const role of ["engineer", "orchestrator"]) assertRoleSentenceNamesFile(root, role);
+  const relative = namedPath(engineerBriefSentence(".agent-org/roles/engineer.md"));
+  assert.equal(relative, join(HOME_CHECKOUT, ".agent-org/roles/engineer.md"));
+  assert.equal(namedPath(engineerBriefSentence("/elsewhere/engineer.md")), "/elsewhere/engineer.md", "an absolute one is left as given");
+}
+
+function assertRoleSentenceNamesFile(root: string, role: string) {
+  const named = namedPath(briefRoleSentence(role, root));
+  assert.equal(named, join(root, ".agent-org/roles", `${role}.md`), role);
+  assert.ok(isAbsolute(named) && existsSync(named), `${role}: ${named} is absolute and a file`);
+}
 
 test("the prompt a spawned seat is sent carries that absolute path and no bare relative one (the negative control: the relative form is what it was)", () => {
   const prompt = addressed({ session: "engineers", prompt: "claim row 850 as `<you>`", cause: "ready-row-unclaimed" }, "worker-9",
@@ -96,21 +113,29 @@ test("the prompt a spawned seat is sent carries that absolute path and no bare r
 test("a host declaration that is not a file (absent, empty or a directory) refuses the spawn, naming it; a file, and an environment that names none, do not", () => {
   const root = fixtureRoot([]);
   try {
-    const present = join(root, "host.json");
-    writeFileSync(present, "{}");
-    assert.equal(whyNoHost({ [HOST_CONFIG_ENV]: present }), null, "POSITIVE CONTROL: a file that exists is no refusal");
-    const absent = join(root, "gone.json");
-    assert.match(whyNoHost({ [HOST_CONFIG_ENV]: absent }) ?? "", new RegExp(`${HOST_CONFIG_ENV} names "${absent}", which is not a file`));
-    assert.match(whyNoHost({ [HOST_CONFIG_ENV]: "" }) ?? "", /which is not a file/, "an empty value names no file either");
-    assert.match(whyNoHost({ [HOST_CONFIG_ENV]: root }) ?? "", new RegExp(`names "${root}", which is not a file`),
-      "a DIRECTORY that exists is not a host declaration (the reviewer's reproduction was `/tmp`; `existsSync` says true for it)");
-    assert.match(whyNoHost({ [HOST_CONFIG_ENV]: tmpdir() }) ?? "", /which is not a file/, "the reviewer's own reproduction, the temp directory");
-    assert.equal(whyNoHost({}), null, "a caller's own environment that names none is its decision, as an override is");
-    assert.equal(whyNoHost({ [HOST_CONFIG_ENV]: absent }, () => true), null, "the file test is the seam's: it is read, not assumed");
+    assertPresentFileIsNoRefusal(root);
+    assertNoFileRefusals(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+function assertPresentFileIsNoRefusal(root: string) {
+  const present = join(root, "host.json");
+  writeFileSync(present, "{}");
+  assert.equal(whyNoHost({ [HOST_CONFIG_ENV]: present }), null, "POSITIVE CONTROL: a file that exists is no refusal");
+}
+
+function assertNoFileRefusals(root: string) {
+  const absent = join(root, "gone.json");
+  assert.match(whyNoHost({ [HOST_CONFIG_ENV]: absent }) ?? "", new RegExp(`${HOST_CONFIG_ENV} names "${absent}", which is not a file`));
+  assert.match(whyNoHost({ [HOST_CONFIG_ENV]: "" }) ?? "", /which is not a file/, "an empty value names no file either");
+  assert.match(whyNoHost({ [HOST_CONFIG_ENV]: root }) ?? "", new RegExp(`names "${root}", which is not a file`),
+    "a DIRECTORY that exists is not a host declaration (the reviewer's reproduction was `/tmp`; `existsSync` says true for it)");
+  assert.match(whyNoHost({ [HOST_CONFIG_ENV]: tmpdir() }) ?? "", /which is not a file/, "the reviewer's own reproduction, the temp directory");
+  assert.equal(whyNoHost({}), null, "a caller's own environment that names none is its decision, as an override is");
+  assert.equal(whyNoHost({ [HOST_CONFIG_ENV]: absent }, () => true), null, "the file test is the seam's: it is read, not assumed");
+}
 
 /**
  * What `wake.ts` must still do, read from a copy of its text; the problems found, none when it holds.

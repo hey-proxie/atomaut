@@ -17,6 +17,6 @@ type Env = Readonly<Record<string, string | undefined>>;
  */
 export async function hostExposure(env: Env = process.env, home: string = homedir()): Promise<Exposure> {
   const settings = exposureSettings((named) => readTicketSettings(named, undefined, home), env, home);
-  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["exposure"]);
+  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), blocks: ["exposure"] });
   return active.exposure();
 }

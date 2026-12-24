@@ -1,5 +1,5 @@
 /**
- * Texts in, texts out, except `closedWorkOf`, which reads the ticket's folder.
+ * Texts in, texts out, except `closedWorkOf` and `readKeptRecord`, which read the ticket's folder.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,15 +27,17 @@ export type Audience = "plan" | "pull request";
 export function closedWorkOf(ticketFolder: string): KeptClosedWork[] {
   const dir = join(ticketFolder, CLOSED_PULLS_DIR);
   const names = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".json")).sort() : [];
-  return names.flatMap((name): KeptClosedWork[] => {
-    try {
-      const record: unknown = JSON.parse(readFileSync(join(dir, name), "utf8"));
-      return isClosedWorkRecord(record) && record.kind === "unique" ? [{ file: join(dir, name.replace(/\.json$/, ".md")), record }] : [];
-    } catch (error) {
-      void error;
-      return [];
-    }
-  }).sort((a, b) => a.record.number - b.record.number);
+  return names.flatMap((name) => readKeptRecord(dir, name)).sort((a, b) => a.record.number - b.record.number);
+}
+
+function readKeptRecord(dir: string, name: string): KeptClosedWork[] {
+  try {
+    const record: unknown = JSON.parse(readFileSync(join(dir, name), "utf8"));
+    return isClosedWorkRecord(record) && record.kind === "unique" ? [{ file: join(dir, name.replace(/\.json$/, ".md")), record }] : [];
+  } catch (error) {
+    void error;
+    return [];
+  }
 }
 
 /** What a plan or pull request must account for: a commit by its SHA, a file by its path. */
@@ -93,17 +95,21 @@ function unaccounted(account: string, items: readonly Item[]): Item[] {
  * @param section the text of the section
  */
 function bulletsOf(section: string): Bullet[] {
-  const bullets: string[] = [];
-  for (const line of section.replace(/\*\*|__/g, "").split("\n")) {
-    if (/^\s*[-*]\s/.test(line)) bullets.push(line.replace(/^\s*[-*]\s+/, ""));
-    else if (bullets.length > 0 && /^\s+\S/.test(line)) bullets[bullets.length - 1] += ` ${line.trim()}`;
-  }
-  return bullets.flatMap((bullet): Bullet[] => {
+  return bulletTexts(section).flatMap((bullet): Bullet[] => {
     const at = bullet.search(VERDICT);
     if (at === -1) return [];
     const detail = bullet.slice(at).replace(VERDICT, "").replace(/^[\s:,;()\-–—]+/, "").trim();
     return /[A-Za-z0-9]/.test(detail) ? [{ subject: bullet.slice(0, at), detail }] : [];
   });
+}
+
+function bulletTexts(section: string): string[] {
+  const bullets: string[] = [];
+  for (const line of section.replace(/\*\*|__/g, "").split("\n")) {
+    if (/^\s*[-*]\s/.test(line)) bullets.push(line.replace(/^\s*[-*]\s+/, ""));
+    else if (bullets.length > 0 && /^\s+\S/.test(line)) bullets[bullets.length - 1] += ` ${line.trim()}`;
+  }
+  return bullets;
 }
 
 /**

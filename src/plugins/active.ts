@@ -50,12 +50,13 @@ let activation: Promise<Active> | null = null;
  * The loader is async and the contracts are not: `TicketSource` is used by code that already holds one (`createBoard`'s `ctx.source`), so an entry that needs a plugin awaits this once at its start. The board asks for `ticket:serve`, the tracker it reads for `pr:open`, and the code host alone for `ticket:review`.
  * @param providers the providers the host file enables
  * @param catalog the bundled plugins to choose from
- * @param deps what core gives a plugin on this machine
- * @param importModule how a plugin's entry module is imported, when a test gives one
- * @param blocks the blocks to build; every block when none is named
+ * @param options what the plugins are built with, and which blocks
+ * @param options.deps what core gives a plugin on this machine
+ * @param options.importModule how a plugin's entry module is imported, when a test gives one
+ * @param options.blocks the blocks to build; every block when none is named
  */
-export function activatePlugins(providers: Providers, catalog: Catalog, deps: PluginDeps, importModule?: ImportModule, blocks?: readonly ProviderBlock[]): Promise<Active> {
-  activation ??= loadActive(providers, catalog, deps, importModule, blocks).then((active) => { setActivated(active); return active; });
+export function activatePlugins(providers: Providers, catalog: Catalog, options: { deps: PluginDeps; importModule?: ImportModule; blocks?: readonly ProviderBlock[] }): Promise<Active> {
+  activation ??= loadActive(providers, catalog, options).then((active) => { setActivated(active); return active; });
   return activation;
 }
 
@@ -63,12 +64,14 @@ export function activatePlugins(providers: Providers, catalog: Catalog, deps: Pl
  * Loads the bundled plugins `providers` enables and answers their implementations. REFUSES, naming each plugin, any the loader refuses. Not memoized: see {@link activatePlugins}. An exposure always resolves: a block switched off runs the default, while a block on that names a plugin with no code is not defaulted, since the host file would then say one thing while core did another.
  * @param providers the providers the host file enables
  * @param catalog the bundled plugins to choose from
- * @param deps what core gives a plugin on this machine
- * @param importModule how a plugin's entry module is imported, when a test gives one
- * @param blocks the blocks to build; every block when none is named
+ * @param options what the plugins are built with, and which blocks
+ * @param options.deps what core gives a plugin on this machine
+ * @param options.importModule how a plugin's entry module is imported, when a test gives one
+ * @param options.blocks the blocks to build; every block when none is named
  */
-export async function loadActive(providers: Providers, catalog: Catalog, deps: PluginDeps, importModule?: ImportModule, blocks: readonly ProviderBlock[] = PROVIDER_BLOCKS): Promise<Active> {
-  const { loaded: enabled, refusals } = await loadEnabled(providers, catalog, deps, importModule, blocks);
+export async function loadActive(providers: Providers, catalog: Catalog, options: { deps: PluginDeps; importModule?: ImportModule; blocks?: readonly ProviderBlock[] }): Promise<Active> {
+  const { deps, importModule, blocks = PROVIDER_BLOCKS } = options;
+  const { loaded: enabled, refusals } = await loadEnabled(providers, catalog, { deps, importModule, blocks });
   if (refusals.length > 0) return refused(refusals.map(({ plugin, concern, why }) => `the ${concern} plugin ${plugin} was refused: ${why}`).join("; "), { final: refusals.every(({ final }) => final === true) });
   const loaded = await loadedWithExposureDefault({ providers, catalog, deps, importModule, blocks, enabled });
   return activeOf({ providers, loaded, blocks });
@@ -76,7 +79,7 @@ export async function loadActive(providers: Providers, catalog: Catalog, deps: P
 
 async function loadedWithExposureDefault({ providers, catalog, deps, importModule, blocks, enabled }: { providers: Providers; catalog: Catalog; deps: PluginDeps; importModule: ImportModule | undefined; blocks: readonly ProviderBlock[]; enabled: readonly LoadedPlugin[] }): Promise<readonly LoadedPlugin[]> {
   const needsDefault = blocks.includes("exposure") && !providers.blocks.exposure.enabled;
-  const fallback = needsDefault ? await loadDefault("exposure", providers, catalog, deps, importModule) : null;
+  const fallback = needsDefault ? await loadDefault("exposure", providers, { catalog, deps, importModule }) : null;
   if (fallback?.refusal !== undefined) return refused(`the exposure plugin ${fallback.refusal.plugin} was refused: ${fallback.refusal.why}`, { final: fallback.refusal.final === true });
   return fallback?.loaded === undefined ? enabled : [...enabled, fallback.loaded];
 }

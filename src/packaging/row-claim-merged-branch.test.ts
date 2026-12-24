@@ -152,8 +152,8 @@ test("#3745 THE CLAIM recreates the merged-and-free name at origin/main, keeps t
     assert.equal((claimed as { replacedTip?: string }).replacedTip, oldTip, "the old tip's sha is in the claim's output");
     assert.equal(probe.git("rev-parse", CELLS.mergedFree).trim(), main, "the name now sits at the new start point");
     probe.git("merge-base", "--is-ancestor", oldTip, "origin/main");
-    assert.match(claimLineFor("claim", ROW, "worker-9", { branch: CELLS.mergedFree, worktree, replacedTip: oldTip }), new RegExp(`old tip ${oldTip}`));
-    assert.doesNotMatch(claimLineFor("claim", ROW, "worker-9", { branch: CELLS.mergedFree, worktree }), /old tip/);
+    assert.match(claimLineFor("claim", { issueNumber: ROW, mySession: "worker-9" }, { branch: CELLS.mergedFree, worktree, replacedTip: oldTip }), new RegExp(`old tip ${oldTip}`));
+    assert.doesNotMatch(claimLineFor("claim", { issueNumber: ROW, mySession: "worker-9" }, { branch: CELLS.mergedFree, worktree }), /old tip/);
   });
 });
 

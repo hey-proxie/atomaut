@@ -62,10 +62,66 @@ const ROW_OF = () => ({ key: "agent-org", number: 832 });
  */
 const LANE = (body: string, labels: string[] = []) => ({ enabled: () => true, rowOf: ROW_OF, rootFiles: ROOT_FILES, readRow: () => ({ body, labels }) });
 
+function withScratch(body: (scratchHandle: ReturnType<typeof scratch>) => void): void {
+  const scratchHandle = scratch();
+  try {
+    body(scratchHandle);
+  } finally {
+    scratchHandle.done();
+  }
+}
+
 /** A scratch directory and its record file; removed by the caller's `finally`. */
 function scratch() {
   const dir = mkdtempSync(join(tmpdir(), "orchestrator-one-shot-"));
   return { dir, path: join(dir, "lane-stand-ins.json"), done: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+/** #1650: these subtests drive a spawn for agent-org#832 or read the vocabulary the fixture declares empty. The fixture has ONE tracker (key ""), so `worker-agent-org-832` names no spare (arm-pr.ts `familyMember`) and the spawn is refused; its `vocabulary.resources` is `[]`, so FLEET_LAB_PATTERNS is empty and `fleetOrLabAcceptance` matches nothing. a11ign's declarations carry both, and the subtests run there. */
+const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+  : "the fixture declares ONE tracker (key \"\"), so worker-agent-org-832 names no spare family member and the spawn is refused; its vocabulary.resources is [], so FLEET_LAB_PATTERNS is empty and fleetOrLabAcceptance matches no command";
+
+test("flag OFF: the order is byte-identical to the order at origin/main, and so is what deliver does with it", () => {
+  assert.ok(Buffer.byteLength(GATE_ORDER_LITERAL) > 100, "the pinned literal is not empty, so an empty order cannot pass");
+  assert.equal(JSON.stringify(GATE_ORDER), GATE_ORDER_LITERAL, "the fixture IS the literal");
+  const off = withOrchestratorOneShot([GATE_ORDER], { enabled: () => false });
+  assert.equal(JSON.stringify(off[0]), GATE_ORDER_LITERAL);
+  const orders = [GATE_ORDER];
+  assert.equal(withOrchestratorOneShot(orders, { enabled: () => false }), orders, "the very array comes back");
+  withScratch((scratchHandle) => {
+    const before = deliver([GATE_ORDER] as never, { agents: held, roster: STANDING }, { sleep: () => {}, run: herdr().run });
+    const after = drive([GATE_ORDER], { path: scratchHandle.path, enabled: false });
+    assert.deepEqual(after.got, before, "the outcome is what it was before this change");
+    assert.equal(after.calls.filter((a) => a.join(" ").includes("workspace create")).length, 0, "nothing was started");
+  });
+});
+
+test("flag ON: the order is addressed to engineers with the sibling cause and briefRole orchestrator, and the prompt names orchestrator.md and not engineer.md", { skip: SKIP_FIXTURE }, () => {
+  const on = withOrchestratorOneShot([GATE_ORDER], LANE(PLAIN_BODY))[0] as typeof GATE_ORDER & { briefRole: string };
+  assert.equal(on.session, "engineers");
+  assert.equal(on.cause, ONE_SHOT_SPAWN_CAUSES[0]);
+  assert.equal(on.briefRole, "orchestrator");
+  assert.equal(on.causeKey, KEY, "the ledger's identity and the row the claim reads are the standing order's own");
+  assert.equal(on.prompt, GATE_ORDER.prompt);
+  withScratch((scratchHandle) => {
+    const run = drive([GATE_ORDER], { path: scratchHandle.path });
+    assert.deepEqual(run.got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`], JSON.stringify(run.got));
+    const prompt = String(run.prompt(SEAT));
+    assert.match(prompt, /roles\/orchestrator\.md/);
+    assert.doesNotMatch(prompt, /engineer\.md/);
+    const engineer = drive([{ ...GATE_ORDER, session: "engineers" }], { path: scratchHandle.path });
+    const control = String(engineer.prompt(SEAT));
+    assert.match(control, /roles\/engineer\.md/);
+    assert.doesNotMatch(control, /orchestrator\.md/);
+  });
+});
+
+function assertFleetOrderKept(path: string, seatsLive: { label: string; status: string }[]): void {
+  const fleet = drive([GATE_ORDER], { path, body: FLEET_BODY, live: seatsLive });
+  assert.equal(fleet.ready[0].session, "orchestrator", "the gate's own order, not an engineers one");
+  assert.deepEqual(fleet.got.sent, []);
+  assert.equal(fleet.calls.filter((a) => a.join(" ").includes("workspace create")).length, 0, "no pane was opened");
+  assert.deepEqual(readStandIns(path).map((r) => r.seat), ["worker-agent-org-831"], "and no record was written for the row");
 }
 
 /**
@@ -90,7 +146,7 @@ function drive(orders: readonly object[], { path, body = PLAIN_BODY, live = [], 
   };
   const oneShot = createOrchestratorOneShot({ readRow: () => ({ body }), path, write });
   const ready = withOrchestratorOneShot(orders as { session: string; cause?: string }[], { enabled: () => enabled, rowOf: ROW_OF, rootFiles: ROOT_FILES, readRow: () => ({ body }) });
-  const got = deliver(ready as never, [...held, ...live], STANDING, { sleep: () => {}, run: fakeHerdr.run, claimer, oneShot, claimable: () => null });
+  const got = deliver(ready as never, { agents: [...held, ...live], roster: STANDING }, { sleep: () => {}, run: fakeHerdr.run, claimer, oneShot, claimable: () => null });
   return { ...fakeHerdr, got, ready, heldAtClaim };
 }
 
@@ -108,69 +164,15 @@ function herdr() {
   return { run, calls, prompt: (label: string) => calls.find((a) => a[3] === "prompt" && a[4] === label && a[5] !== "/clear")?.[5] };
 }
 
-/** #1650: these subtests drive a spawn for agent-org#832 or read the vocabulary the fixture declares empty. The fixture has ONE tracker (key ""), so `worker-agent-org-832` names no spare (arm-pr.ts `familyMember`) and the spawn is refused; its `vocabulary.resources` is `[]`, so FLEET_LAB_PATTERNS is empty and `fleetOrLabAcceptance` matches nothing. a11ign's declarations carry both, and the subtests run there. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
-  : "the fixture declares ONE tracker (key \"\"), so worker-agent-org-832 names no spare family member and the spawn is refused; its vocabulary.resources is [], so FLEET_LAB_PATTERNS is empty and fleetOrLabAcceptance matches no command";
-
-test("flag OFF: the order is byte-identical to the order at origin/main, and so is what deliver does with it", () => {
-  assert.ok(Buffer.byteLength(GATE_ORDER_LITERAL) > 100, "the pinned literal is not empty, so an empty order cannot pass");
-  assert.equal(JSON.stringify(GATE_ORDER), GATE_ORDER_LITERAL, "the fixture IS the literal");
-  const off = withOrchestratorOneShot([GATE_ORDER], { enabled: () => false });
-  assert.equal(JSON.stringify(off[0]), GATE_ORDER_LITERAL);
-  const orders = [GATE_ORDER];
-  assert.equal(withOrchestratorOneShot(orders, { enabled: () => false }), orders, "the very array comes back");
-  const scratchHandle = scratch();
-  try {
-    const before = deliver([GATE_ORDER] as never, held, STANDING, { sleep: () => {}, run: herdr().run });
-    const after = drive([GATE_ORDER], { path: scratchHandle.path, enabled: false });
-    assert.deepEqual(after.got, before, "the outcome is what it was before this change");
-    assert.equal(after.calls.filter((a) => a.join(" ").includes("workspace create")).length, 0, "nothing was started");
-  } finally {
-    scratchHandle.done();
-  }
-});
-
-test("flag ON: the order is addressed to engineers with the sibling cause and briefRole orchestrator, and the prompt names orchestrator.md and not engineer.md", { skip: SKIP_FIXTURE }, () => {
-  const on = withOrchestratorOneShot([GATE_ORDER], LANE(PLAIN_BODY))[0] as typeof GATE_ORDER & { briefRole: string };
-  assert.equal(on.session, "engineers");
-  assert.equal(on.cause, ONE_SHOT_SPAWN_CAUSES[0]);
-  assert.equal(on.briefRole, "orchestrator");
-  assert.equal(on.causeKey, KEY, "the ledger's identity and the row the claim reads are the standing order's own");
-  assert.equal(on.prompt, GATE_ORDER.prompt);
-  const scratchHandle = scratch();
-  try {
-    const run = drive([GATE_ORDER], { path: scratchHandle.path });
-    assert.deepEqual(run.got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`], JSON.stringify(run.got));
-    const prompt = String(run.prompt(SEAT));
-    assert.match(prompt, /roles\/orchestrator\.md/);
-    assert.doesNotMatch(prompt, /engineer\.md/);
-    const engineer = drive([{ ...GATE_ORDER, session: "engineers" }], { path: scratchHandle.path });
-    const control = String(engineer.prompt(SEAT));
-    assert.match(control, /roles\/engineer\.md/);
-    assert.doesNotMatch(control, /orchestrator\.md/);
-  } finally {
-    scratchHandle.done();
-  }
-});
-
 test("flag ON, a fleet-or-lab row is never converted, with a run live or not: its order keeps the standing orchestrator and no pane is opened", { skip: SKIP_FIXTURE }, () => {
   assert.notEqual(fleetOrLabAcceptance(FLEET_BODY), null, "premise: the fixture's Acceptance names a FLEET_LAB_PATTERNS command");
   assert.equal(fleetOrLabAcceptance(PLAIN_BODY), null, "premise: and the plain one does not");
-  const scratchHandle = scratch();
-  try {
+  withScratch((scratchHandle) => {
     writeStandIn({ seat: "worker-agent-org-831", row: 831, owner: "orchestrator" }, { path: scratchHandle.path });
     const live = [{ label: "worker-agent-org-831", status: "working" }];
-    for (const seatsLive of [live, []]) {
-      const fleet = drive([GATE_ORDER], { path: scratchHandle.path, body: FLEET_BODY, live: seatsLive });
-      assert.equal(fleet.ready[0].session, "orchestrator", "the gate's own order, not an engineers one");
-      assert.deepEqual(fleet.got.sent, []);
-      assert.equal(fleet.calls.filter((a) => a.join(" ").includes("workspace create")).length, 0, "no pane was opened");
-      assert.deepEqual(readStandIns(scratchHandle.path).map((r) => r.seat), ["worker-agent-org-831"], "and no record was written for the row");
-    }
+    for (const seatsLive of [live, []]) assertFleetOrderKept(scratchHandle.path, seatsLive);
     assert.deepEqual(drive([GATE_ORDER], { path: scratchHandle.path, body: PLAIN_BODY, live }).got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`]);
-  } finally {
-    scratchHandle.done();
-  }
+  });
 });
 
 test("flag ON, a fleet-gated row, or one whose Acceptance reaches the fleet or lab, keeps the gate's order; a plain row is converted; an unreadable row and no reader keep it too", { skip: SKIP_FIXTURE }, () => {
@@ -197,34 +199,28 @@ test("a path-less lane:orchestrator row keeps the gate's order: a Region naming 
 });
 
 test("flag ON: an IDLE standing engineer is never given the one-shot order; the row's own seat is started instead", { skip: SKIP_FIXTURE }, () => {
-  const scratchHandle = scratch();
-  try {
+  withScratch((scratchHandle) => {
     const idle = [{ label: "worker-capture", status: "idle" }];
     const fakeHerdr = herdr();
     const claimer: SpawnClaimer = { claim: () => ({ row: 832, key: "agent-org", branch: "agent/b", worktree: "/tmp/wt-agent-org-832", launchDir: "/tmp" }), release: () => "", tier: () => null };
     const oneShot = createOrchestratorOneShot({ readRow: () => ({ body: PLAIN_BODY }), path: scratchHandle.path });
     const ready = withOrchestratorOneShot([GATE_ORDER], LANE(PLAIN_BODY));
-    const got = deliver(ready as never, [{ label: "worker-capture", status: "idle" }, ...held.slice(1)], STANDING, { sleep: () => {}, run: fakeHerdr.run, claimer, oneShot, claimable: () => null });
+    const got = deliver(ready as never, { agents: [{ label: "worker-capture", status: "idle" }, ...held.slice(1)], roster: STANDING }, { sleep: () => {}, run: fakeHerdr.run, claimer, oneShot, claimable: () => null });
     assert.deepEqual(got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`], JSON.stringify(got));
     assert.equal(fakeHerdr.prompt("worker-capture"), undefined, "the idle standing seat was not typed into");
     const plain = herdr();
-    const control = deliver([{ ...GATE_ORDER, session: "engineers" }] as never, idle, STANDING, { sleep: () => {}, run: plain.run });
+    const control = deliver([{ ...GATE_ORDER, session: "engineers" }] as never, { agents: idle, roster: STANDING }, { sleep: () => {}, run: plain.run });
     assert.match(control.sent.join("\n"), /^worker-capture <- /);
-  } finally {
-    scratchHandle.done();
-  }
+  });
 });
 
 test("flag ON: a row under a future Fleet-hold-until is held; one whose hold has passed is not", { skip: SKIP_FIXTURE }, () => {
-  const scratchHandle = scratch();
-  try {
+  withScratch((scratchHandle) => {
     const future = `${PLAIN_BODY}\nFleet-hold-until: 2999-01-01T00:00:00Z\n`;
     const past = `${PLAIN_BODY}\nFleet-hold-until: 2001-01-01T00:00:00Z\n`;
     assert.match(drive([GATE_ORDER], { path: scratchHandle.path, body: future }).got.refused.join("\n"), /Fleet-hold-until: 2999-01-01T00:00:00Z/);
     assert.equal(drive([GATE_ORDER], { path: scratchHandle.path, body: past }).got.sent.length, 1);
-  } finally {
-    scratchHandle.done();
-  }
+  });
 });
 
 test("flag ON: a row that cannot be read is held, not guessed", () => {
@@ -241,17 +237,16 @@ test("SPAWN_CAUSES is still exactly [\"ready-row-unclaimed\"], and a fixture cop
   const widened = source.replace('Object.freeze(["ready-row-unclaimed"])', `Object.freeze(["ready-row-unclaimed", "${ONE_SHOT_SPAWN_CAUSES[0]}"])`);
   assert.notEqual(widened, source, "the negative control's fixture really differs");
   assert.deepEqual(problems(widened), ["SPAWN_CAUSES is not exactly [\"ready-row-unclaimed\"]"]);
-  assert.match(String((spawnableRole({ ...GATE_ORDER, cause: ONE_SHOT_SPAWN_CAUSES[0], session: "orchestrator" }, [], STANDING) as { refusal: string }).refusal), /pilot covers the engineer pool/);
-  const role = spawnableRole({ session: "engineers", causeKey: KEY, cause: ONE_SHOT_SPAWN_CAUSES[0] }, [], STANDING);
+  assert.match(String((spawnableRole({ ...GATE_ORDER, cause: ONE_SHOT_SPAWN_CAUSES[0], session: "orchestrator" }, [], { roster: STANDING }) as { refusal: string }).refusal), /pilot covers the engineer pool/);
+  const role = spawnableRole({ session: "engineers", causeKey: KEY, cause: ONE_SHOT_SPAWN_CAUSES[0] }, [], { roster: STANDING });
   assert.deepEqual(role, { role: SEAT }, "a one-shot run takes the spare named for its row even when a standing address is free");
-  assert.notDeepEqual(spawnableRole({ session: "engineers", causeKey: KEY, cause: "ready-row-unclaimed" }, [], STANDING), { role: SEAT }, "the control: an engineer order takes the free standing address");
+  assert.notDeepEqual(spawnableRole({ session: "engineers", causeKey: KEY, cause: "ready-row-unclaimed" }, [], { roster: STANDING }), { role: SEAT }, "the control: an engineer order takes the free standing address");
 });
 
 test("flag ON: the spawn path writes a record naming the seat, the row and orchestrator BEFORE the claim, and the REAL laneReason honours that record", { skip: SKIP_FIXTURE }, () => {
-  const scratchHandle = scratch();
-  const live = ["ceo", "product-manager", "orchestrator", "liaison"];
-  const labels = ["lane:orchestrator", "in-progress"];
-  try {
+  withScratch((scratchHandle) => {
+    const live = ["ceo", "product-manager", "orchestrator", "liaison"];
+    const labels = ["lane:orchestrator", "in-progress"];
     assert.equal(readStandIns(scratchHandle.path).length, 0, "premise: no record yet");
     assert.match(String(laneReason(labels, SEAT, { liveSessions: live, standIns: readStandIns(scratchHandle.path), row: 832 })), /orchestrator's lane/, "the positive control: with no record the seat is refused");
     const run = drive([GATE_ORDER], { path: scratchHandle.path });
@@ -262,26 +257,20 @@ test("flag ON: the spawn path writes a record naming the seat, the row and orche
     assert.equal(laneReason(labels, SEAT, { liveSessions: live, standIns: records, row: 832 }), null, "the seat's claim of the row is not refused");
     assert.match(String(laneReason(labels, "worker-capture", { liveSessions: live, standIns: records, row: 832 })), /orchestrator's lane/, "a standing non-orchestrator session is still refused");
     assert.match(String(laneReason(labels, SEAT, { liveSessions: live, standIns: records, row: 833 })), /orchestrator's lane/, "and the seat is refused another row");
-  } finally {
-    scratchHandle.done();
-  }
+  });
 });
 
 test("flag ON, the claim refused: the record is taken back, so none outlives a seat that never ran", { skip: SKIP_FIXTURE }, () => {
-  const scratchHandle = scratch();
-  try {
+  withScratch((scratchHandle) => {
     const run = drive([GATE_ORDER], { path: scratchHandle.path, refuseClaim: true });
     assert.equal(run.got.sent.length, 0);
     assert.equal(run.heldAtClaim[0].length, 1, "premise: it was there at the claim");
     assert.deepEqual(readStandIns(scratchHandle.path), []);
-  } finally {
-    scratchHandle.done();
-  }
+  });
 });
 
 test("flag OFF: no record is written (the writer is not called); the control that ignores the flag calls it", { skip: SKIP_FIXTURE }, () => {
-  const scratchHandle = scratch();
-  try {
+  withScratch((scratchHandle) => {
     const noRecordWhenOff = ({ enabledInTransform }: { enabledInTransform: boolean }) => {
       const calls: object[] = [];
       const write = ((record: object) => { calls.push(record); }) as unknown as typeof writeStandIn;
@@ -294,9 +283,7 @@ test("flag OFF: no record is written (the writer is not called); the control tha
       noRecordWhenOff({ enabledInTransform: true });
     }, /the writer was called with the flag off/);
     assert.deepEqual(readStandIns(scratchHandle.path), [], "and the real writer was never reached either");
-  } finally {
-    scratchHandle.done();
-  }
+  });
 });
 
 test("the flag is exactly `true` in the host declaration: absent, false, a string and an unreadable file are off", () => {

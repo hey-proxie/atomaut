@@ -103,6 +103,6 @@ test("A11-443: the key is on by default exactly when the stored check meets the 
   assert.ok(stored.verdict.startsWith(verdictOf(stored.score)), "the stored verdict is its score's");
   assert.ok(stored.tickets.length <= MAX_SET, "the set is within the grill's cap");
   assert.equal(DEFAULT_READINESS, stored.score.meetsBar, "the default follows the check");
-  assert.equal(parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" } }, "/home/me").readiness, stored.score.meetsBar, "a host file with no tickets.readiness reads the default");
+  assert.equal(parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" } }, { home: "/home/me" }).readiness, stored.score.meetsBar, "a host file with no tickets.readiness reads the default");
   assert.equal(SCHEMA.find(({ key }) => key === "tickets.readiness")?.default, String(stored.score.meetsBar), "the Settings page shows the same default");
 });

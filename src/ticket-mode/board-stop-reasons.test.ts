@@ -71,14 +71,14 @@ test("boardStopReason puts a bare reason off the list, leaves a named one, and a
 });
 
 test("the feedback cap on a run the board does not watch is off the list, on its card and in its log", () => {
-  const handed = checkRound(capped(), KEY, "test is red on abcdef0", NOW, {});
+  const handed = checkRound(capped(), KEY, { feedback: "test is red on abcdef0", now: NOW, heads: {} });
   assertOffList(handed, /keep getting feedback: the board answered 3 rounds/);
 });
 
 test("a finding that has had its rounds is off the list, on its card and in its log", () => {
   const body = "**Review of #32 at `abcdef0`: not convinced.**\n\nBlocker: the launcher is optional (`src/release.ts:16`).";
   const spent = Array.from({ length: MAX_ROUNDS_PER_FINDING }).reduce<Entry["findingRounds"]>((rounds) => countedFindings(rounds, [{ url: URL, body }]), undefined);
-  const handed = feedbackRound(reviewed({ findingRounds: spent }), KEY, "New review feedback", NOW, undefined, { findings: [{ url: URL, body }] });
+  const handed = feedbackRound(reviewed({ findingRounds: spent }), KEY, { feedback: "New review feedback", now: NOW, heads: undefined, options: { findings: [{ url: URL, body }] } });
   assertOffList(handed, /on the same finding/);
 });
 
@@ -129,13 +129,13 @@ test("a long bare reason stays one short line in the log, its item first", () =>
 test("a run's own needs-human keeps the item it named, once, on its card and in its log", () => {
   const outcome = parseOutcome(JSON.stringify({ kind: "needs-human", reason: "post the note", escalation: "outward" }));
   assert.ok(outcome.kind === "needs-human");
-  const ended = finish(running(), KEY, outcome, NOW);
+  const ended = finish(running(), KEY, { outcome, now: NOW });
   assert.equal(reasonOf(entryOf(ended)).line, "outward-facing — post the note");
   assert.deepEqual(needsYou(ended), ["outward-facing — post the note"]);
 });
 
 test("a needs-human the board makes of its own is off the list on its card and in its log", () => {
-  const ended = finish(running(), KEY, { kind: "needs-human", reason: "the planner's round for a wait cycle: no decision" }, NOW);
+  const ended = finish(running(), KEY, { outcome: { kind: "needs-human", reason: "the planner's round for a wait cycle: no decision" }, now: NOW });
   assertOffList(ended, /the planner's round for a wait cycle/);
 });
 
@@ -168,7 +168,7 @@ test("a merged step that left no next step to queue is a card off the list, its 
 test("what a talk session asked keeps the item it named once the session is over, on its card and in its log", () => {
   const outcome = parseOutcome(JSON.stringify({ kind: "needs-human", reason: "post the note", escalation: "outward" }), { talk: true });
   assert.ok(outcome.kind === "needs-human");
-  const ended = finish(running({ talk: true }), KEY, outcome, NOW);
+  const ended = finish(running({ talk: true }), KEY, { outcome, now: NOW });
   assert.equal(reasonOf(entryOf(ended)).line, "outward-facing — post the note");
   assert.deepEqual(needsYou(ended), ["outward-facing — post the note"]);
 });
@@ -176,7 +176,7 @@ test("what a talk session asked keeps the item it named once the session is over
 test("a run's reason that starts with a new line is not named twice in its log", () => {
   const outcome = parseOutcome(JSON.stringify({ kind: "needs-human", reason: "\npost the note", escalation: "outward" }));
   assert.ok(outcome.kind === "needs-human");
-  assert.deepEqual(needsYou(finish(running(), KEY, outcome, NOW)), ["outward-facing —"]);
+  assert.deepEqual(needsYou(finish(running(), KEY, { outcome, now: NOW })), ["outward-facing —"]);
 });
 
 test("a merged partial run whose declaration is not read yet is a card off the list", () => {

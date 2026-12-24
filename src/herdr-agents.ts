@@ -3,13 +3,15 @@
  * This file must import nothing that imports wake.ts, since wake.ts already imports claim-stall.ts and a cycle would follow.
  * It stays out of ./lib/, whose listing agent-org-outward-edges.test.ts pins exactly.
  */
-import { execFileSync } from "node:child_process";
 import { HERDR_AGENT_RULE, derivedName } from "./derived-name.ts";
-import type { ExecResult } from "./plugins/manifest.ts";
-import { realExecAsync } from "./plugins/real-seams.ts";
-import { countProgram, type ProgramExit } from "./ticket-mode/outside-client.ts";
+import { defaultRun, defaultRunAsync, herdrAnswer, herdrRun, herdrRunAsync, programFailure } from "./herdr-agents/herdr-runner.ts";
+import { markPaneless, markPanelessAsync, sayPaneless, type ListedAgent } from "./herdr-agents/paneless-marking.ts";
+import { herdrReason } from "./herdr-agents/herdr-refusals.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "./lib/session-bus.ts";
 import { privateTmpEnv, TMPDIR_ENV } from "./session-tmp.ts";
+
+export { herdrAnswer, herdrRun, herdrRunAsync, programFailure, type ListedAgent };
+export { firstLine, herdrReason, herdrRefusal, herdrStartRefusal, herdrStartRefusalReason, REFUSAL_EXCERPT } from "./herdr-agents/herdr-refusals.ts";
 
 /** The herdr session the org runs in, and the default of every call in this file. */
 export const ORG_SESSION = "org";
@@ -20,86 +22,12 @@ export type SessionOption = { session?: string };
 /** The options of {@link openPane}: the session, and the base the pane's private `TMPDIR` is made under (`session-tmp.ts`), when the caller gives its panes one. */
 export type PaneOption = SessionOption & { tmpBase?: string };
 
-/** The answers an ENDED seat gives a probe: the seat or its pane is gone, which every caller reads as `unknown` / `false` / gone. */
-const GONE_CODES = ["agent_not_found", "pane_not_found"];
+/** The options of {@link agentStartArgs}: the pane it starts in, what reaches the agent, and the session. */
+type AgentStartOptions = SessionOption & { pane: string; agentTail: string[]; };
 
-const defaultRun = (args: string[]) => herdrRun(args);
+/** The options of {@link openPane} and {@link openPaneAsync}: the pane's environment and directory, then {@link PaneOption}. */
+type OpenPaneOptions = PaneOption & { env: Record<string, string>; cwd?: string; };
 
-/**
- * Runs one `herdr` probe. The child's stderr is captured, not inherited: a probe of an ended seat is refused with {@link GONE_CODES} once per
- * probe per tick, and that expected answer must not reach the tick's journal. The captured stderr rides on the thrown error
- * (`err.stderr`) for the callers that read it; any other refusal is still written to this process's stderr, so it stays in the journal.
- * A herdr cut at its bound or that could not start has no status, so its reason is its code (`ETIMEDOUT`, `ENOENT`).
- *
- * @param args the arguments to herdr
- * @param timeout how long the probe may run, in milliseconds; 30 seconds by default
- */
-export function herdrRun(args: string[], timeout: number = 30_000): string {
-  try {
-    const stdout = execFileSync("herdr", args, { encoding: "utf8", timeout, stdio: ["ignore", "pipe", "pipe"] });
-    countProgram("herdr", { status: 0, stderr: "" });
-    return stdout;
-  } catch (err) {
-    const failed = (err ?? {}) as { stderr?: unknown; status?: unknown; code?: unknown };
-    const stderr = String(failed.stderr ?? "");
-    const exit: ProgramExit = { status: typeof failed.status === "number" ? failed.status : null, stderr: stderr || String(failed.code ?? "") };
-    countProgram("herdr", exit);
-    if (stderr && !GONE_CODES.some((code) => stderr.includes(code))) process.stderr.write(stderr);
-    throw typeof err === "object" && err !== null ? Object.assign(err, { exit }) : err;
-  }
-}
-
-/**
- * The default of the async reads, the way {@link defaultRun} is the default of the synchronous ones.
- *
- * @param args the arguments to herdr
- */
-const defaultRunAsync = (args: string[]) => herdrRunAsync(args);
-
-/**
- * {@link herdrRun} without holding the loop: the same program, bound and stderr rule, run through `realExecAsync` so the event loop goes on while herdr answers. It resolves stdout.
- * A non-zero exit, a timeout or a herdr that cannot start rejects with {@link herdrAnswer}'s error. It is made once and counted by `realExecAsync`, outside the board's client,
- * since the pool's own herdr calls go through that client (`ticket-mode/pool-herdr.ts`). An aborted `signal` stops the program, and the call rejects.
- *
- * @param args the arguments to herdr
- * @param timeout how long the probe may run, in milliseconds; 30 seconds by default
- * @param signal stops the program when aborted
- */
-export async function herdrRunAsync(args: string[], timeout: number = 30_000, signal?: AbortSignal): Promise<string> {
-  return herdrAnswer(args, await realExecAsync("herdr", args, { timeoutMs: timeout, signal }));
-}
-
-/**
- * herdr's stdout when `answer` succeeded; else it throws {@link programFailure}'s error carrying the `exit` the one rule classes it by (`failureKindOf`: a herdr cut at its bound is transient, a refusal
- * is herdr answering), and, when `echo` is on, writes a refusal's stderr to this process's stderr unless it holds a {@link GONE_CODES} code. `agent start`'s busy-pane retry turns the echo off: each refusal
- * it waits through is expected.
- *
- * @param args the arguments the program was run with
- * @param answer what the program answered
- * @param options whether a refusal's stderr is written out
- * @param options.echo write a refusal's stderr to this process's stderr
- */
-export function herdrAnswer(args: readonly string[], answer: ExecResult, { echo = true }: { echo?: boolean } = {}): string {
-  if (answer.status === 0) return answer.stdout;
-  const failure = Object.assign(programFailure("herdr", args, answer), { exit: { status: answer.status, stderr: answer.stderr } satisfies ProgramExit });
-  const stderr = failure.stderr ?? "";
-  if (echo && stderr && !GONE_CODES.some((code) => stderr.includes(code))) process.stderr.write(stderr);
-  throw failure;
-}
-
-/**
- * The error a program that did not succeed is rejected with, in the shape `execFileSync` throws it. A non-zero exit, or an end by a signal, is `Command failed: <argv>` and then the child's stderr, with `status`, `stdout`
- * and `stderr` on the error. A program that could not start, or was cut at its bound, has the reason ALONE as its message (`spawn herdr ETIMEDOUT`) and no `stderr` property, as the synchronous form's error has none:
- * the callers that quote a reason (`herdrReason`, `firstLine`, the door's `err.stderr ?? err.message`) then quote the reason and not the argv. PURE.
- *
- * @param file the program that was run
- * @param args the arguments it was run with
- * @param answer what the program answered
- */
-export function programFailure(file: string, args: readonly string[], answer: ExecResult): Error & { status: number | null; stdout: string; stderr?: string; } {
-  if (answer.spawnError !== undefined) return Object.assign(new Error(answer.spawnError), { status: answer.status, stdout: answer.stdout });
-  return Object.assign(new Error(`Command failed: ${file} ${args.join(" ")}\n${answer.stderr}`), { status: answer.status, stdout: answer.stdout, stderr: answer.stderr });
-}
 
 /**
  * Where the paneless line goes by default: the stderr the gate's own `GATE:` lines go to.
@@ -107,9 +35,6 @@ export function programFailure(file: string, args: readonly string[], answer: Ex
  * @param line the line to write
  */
 const defaultSay = (line: string) => process.stderr.write(`${line}\n`);
-
-/** The labels last said through each sink. `readAgents` runs many times in one tick, so the line is said once per change in the set, not per read. */
-const panelessSaid = new WeakMap<(line: string) => void, string>();
 
 /**
  * Every workspace herdr knows, as `{ label, status }`, or `null` when herdr could not be asked.
@@ -129,16 +54,11 @@ const panelessSaid = new WeakMap<(line: string) => void, string>();
  * @returns the listed workspaces, or null when herdr did not answer
  */
 export function readAgents(run: (args: string[]) => string = defaultRun, { session = ORG_SESSION, say = defaultSay }: SessionOption & { say?: (line: string) => void; } = {}): ListedAgent[] | null {
-  let raw;
-  try {
-    raw = run(listArgs(session));
-  } catch {
-    return null;
-  }
-  const listing = parseListing(raw);
+  const raw = listingAnswer(run, session);
+  const listing = raw === null ? null : parseListing(raw);
   if (listing === null) return null;
   const { agents, panes } = listing;
-  if (agents.some((a) => a.status === "unknown")) markPaneless(agents, panes, run, session);
+  if (agents.some((a) => a.status === "unknown")) markPaneless({ agents, panes, run, session });
   sayPaneless(agents.filter((a) => a.paneless === true), say);
   return agents;
 }
@@ -154,16 +74,11 @@ export function readAgents(run: (args: string[]) => string = defaultRun, { sessi
  * @returns the listed workspaces, or null when herdr did not answer
  */
 export async function readAgentsAsync(run: (args: string[]) => Promise<string> = defaultRunAsync, { session = ORG_SESSION, say = defaultSay }: SessionOption & { say?: (line: string) => void; } = {}): Promise<ListedAgent[] | null> {
-  let raw;
-  try {
-    raw = await run(listArgs(session));
-  } catch {
-    return null;
-  }
-  const listing = parseListing(raw);
+  const raw = await listingAnswerAsync(run, session);
+  const listing = raw === null ? null : parseListing(raw);
   if (listing === null) return null;
   const { agents, panes } = listing;
-  if (agents.some((a) => a.status === "unknown")) await markPanelessAsync(agents, panes, run, session);
+  if (agents.some((a) => a.status === "unknown")) await markPanelessAsync({ agents, panes, run, session });
   sayPaneless(agents.filter((a) => a.paneless === true), say);
   return agents;
 }
@@ -176,42 +91,56 @@ export async function readAgentsAsync(run: (args: string[]) => Promise<string> =
 const listArgs = (session: string) => ["--session", session, "workspace", "list"];
 
 /**
- * Herdr's `workspace list` answer as the agents it lists and each one's root pane, or `null` when it is not a listing. PURE.
+ * What herdr answered to the listing call, or `null` when the call failed.
  *
- * @param raw herdr's answer, as text
+ * @param run the herdr call
+ * @param session the herdr session to list
  */
-function parseListing(raw: string): { agents: ListedAgent[]; panes: Map<string, string> } | null {
+function listingAnswer(run: (args: string[]) => string, session: string): string | null {
   try {
-    const workspaces = JSON.parse(raw)?.result?.workspaces;
-    if (!Array.isArray(workspaces)) return null;
-    const agents = workspaces.map((w) => ({ label: String(w.label ?? ""), status: String(w.agent_status ?? "unknown"), ...(typeof w?.workspace_id === "string" ? { workspace: w.workspace_id } : {}) }));
-    const panes = new Map(workspaces.flatMap((w): [string, string][] => (typeof w?.workspace_id === "string" ? [[String(w.label ?? ""), rootPaneOf(w.workspace_id)]] : [])));
-    return { agents, panes };
+    return run(listArgs(session));
   } catch {
     return null;
   }
 }
 
 /**
- * One listed agent as {@link readAgents} reports it. `workspace` is the id herdr gives the workspace, when it gives one: a run caught starting by a restart has none on record, and is found by its label.
- * `paneless` is set only when herdr has shown its pane gone.
+ * {@link listingAnswer} over an async runner.
+ *
+ * @param run the herdr call, over an async runner
+ * @param session the herdr session to list
  */
-export type ListedAgent = { label: string; status: string; workspace?: string; paneless?: boolean; };
+async function listingAnswerAsync(run: (args: string[]) => Promise<string>, session: string): Promise<string | null> {
+  try {
+    return await run(listArgs(session));
+  } catch {
+    return null;
+  }
+}
 
 /**
- * THE ONE LINE SAYING WHAT WAS TREATED AS ENDED. `say` gets `treated N listed agents with no pane as ended: <labels>` when the set of paneless
- * labels differs from the set last said through that sink, and nothing when it is the same. An empty set clears the memory, so a set that comes back is said again,
- * and nothing is kept between runs. Labels are sorted, so the same set in another listing order is the same set.
+ * Herdr's `workspace list` answer as the agents it lists and each one's root pane, or `null` when it is not a listing. PURE.
  *
- * @param paneless the listed agents whose pane herdr no longer has
- * @param say takes the one line
+ * @param raw herdr's answer, as text
  */
-function sayPaneless(paneless: ListedAgent[], say: (line: string) => void): void {
-  if (paneless.length === 0) { panelessSaid.delete(say); return; }
-  const labels = paneless.map((a) => a.label).sort().join(", ");
-  if (panelessSaid.get(say) === labels) return;
-  panelessSaid.set(say, labels);
-  say(`treated ${paneless.length} listed agents with no pane as ended: ${labels}`);
+function parseListing(raw: string): { agents: ListedAgent[]; panes: Map<string, string> } | null {
+  try {
+    return listingOfWorkspaces(JSON.parse(raw)?.result?.workspaces);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The agents and the root panes of herdr's listed workspaces, or `null` when the workspaces are not a list. PURE.
+ *
+ * @param workspaces the `result.workspaces` of herdr's answer
+ */
+function listingOfWorkspaces(workspaces: unknown): { agents: ListedAgent[]; panes: Map<string, string> } | null {
+  if (!Array.isArray(workspaces)) return null;
+  const agents = workspaces.map((w) => ({ label: String(w.label ?? ""), status: String(w.agent_status ?? "unknown"), ...(typeof w?.workspace_id === "string" ? { workspace: w.workspace_id } : {}) }));
+  const panes = new Map(workspaces.flatMap((w): [string, string][] => (typeof w?.workspace_id === "string" ? [[String(w.label ?? ""), rootPaneOf(w.workspace_id)]] : [])));
+  return { agents, panes };
 }
 
 /**
@@ -225,88 +154,6 @@ export function rootPaneOf(workspace: string): string {
 }
 
 /**
- * A LISTED AGENT WHOSE PANE HERDR NO LONGER HAS IS ENDED, NOT LIVE. Its workspace stays in `workspace list` with status `unknown`, so
- * the status alone cannot tell it from a seat still starting; what can is its pane. `herdr pane read <pane>` answers `pane_not_found` for a pane that is
- * gone, where `pane list` still shows it.
- *
- * ONLY `pane_not_found` MARKS. Every other failure -- herdr not answering, a timeout, an answer that is not JSON -- is UNKNOWN, which is never read as ended:
- * a pane that cannot be read now may be one the org still needs. Only an `unknown` status is looked at, so a working or idle seat costs no call.
- *
- * @param agents the listed agents, marked in place
- * @param panes each listed agent's root pane, by label
- * @param run the herdr call
- * @param session the herdr session the agents are listed in
- */
-function markPaneless(agents: ListedAgent[], panes: Map<string, string>, run: (args: string[]) => string, session: string): void {
-  for (const agent of agents) {
-    const pane = panes.get(agent.label);
-    if (agent.status === "unknown" && pane !== undefined && paneNotFound(run, pane, session)) agent.paneless = true;
-  }
-}
-
-/**
- * {@link markPaneless} over an async runner: the same agents, the same rule, one read at a time.
- *
- * @param agents the listed agents, marked in place
- * @param panes each listed agent's root pane, by label
- * @param run the herdr call
- * @param session the herdr session the agents are listed in
- */
-async function markPanelessAsync(agents: ListedAgent[], panes: Map<string, string>, run: (args: string[]) => Promise<string>, session: string): Promise<void> {
-  for (const agent of agents) {
-    const pane = panes.get(agent.label);
-    if (agent.status === "unknown" && pane !== undefined && await paneNotFoundAsync(run, pane, session)) agent.paneless = true;
-  }
-}
-
-/**
- * The arguments of the one pane read that tells a pane is gone.
- *
- * @param pane the pane to read
- * @param session the herdr session the pane is in
- */
-const paneReadArgs = (pane: string, session: string) => ["--session", session, "pane", "read", pane, "--source", "visible"];
-
-/**
- * Whether `herdr pane read` says the pane does not exist. Anything else (readable, or herdr failing for another reason) is `false`.
- *
- * @param run the herdr call
- * @param pane the pane to read
- * @param session the herdr session the pane is in
- */
-function paneNotFound(run: (args: string[]) => string, pane: string, session: string): boolean {
-  try {
-    run(paneReadArgs(pane, session));
-    return false;
-  } catch (err) {
-    return refusesPane(err);
-  }
-}
-
-/**
- * {@link paneNotFound} over an async runner.
- *
- * @param run the herdr call
- * @param pane the pane to read
- * @param session the herdr session the pane is in
- */
-async function paneNotFoundAsync(run: (args: string[]) => Promise<string>, pane: string, session: string): Promise<boolean> {
-  try {
-    await run(paneReadArgs(pane, session));
-    return false;
-  } catch (err) {
-    return refusesPane(err);
-  }
-}
-
-/**
- * Whether a failed `pane read` named `pane_not_found` in its stderr, stdout or message.
- *
- * @param err the thrown failure
- */
-const refusesPane = (err: unknown): boolean => `${(err as any)?.stderr ?? ""}${(err as any)?.stdout ?? ""}${(err as any)?.message ?? ""}`.includes("pane_not_found");
-
-/**
  * Each listed agent's CLAUDE SESSION ID by name (`herdr agent list`: `name`, and `agent_session.value`, which is a new id after a restart), or `null`
  * when herdr could not be asked. A name that carries no id is absent from the map: an unknown id is never read as a changed one.
  *
@@ -317,12 +164,20 @@ const refusesPane = (err: unknown): boolean => `${(err as any)?.stderr ?? ""}${(
  */
 export function readAgentSessions(run: (args: string[]) => string = defaultRun, { session = ORG_SESSION }: SessionOption = {}): Map<string, string> | null {
   try {
-    const agents = JSON.parse(run(["--session", session, "agent", "list"]))?.result?.agents;
-    if (!Array.isArray(agents)) return null;
-    return new Map(agents.filter((a) => a?.name && a?.agent_session?.value).map((a) => [String(a.name), String(a.agent_session.value)]));
+    return sessionsOfAgents(JSON.parse(run(["--session", session, "agent", "list"]))?.result?.agents);
   } catch {
     return null;
   }
+}
+
+/**
+ * The session id of each named agent in herdr's listing, or `null` when the agents are not a list.
+ *
+ * @param agents the `result.agents` of herdr's answer
+ */
+function sessionsOfAgents(agents: unknown): Map<string, string> | null {
+  if (!Array.isArray(agents)) return null;
+  return new Map(agents.filter((a) => a?.name && a?.agent_session?.value).map((a) => [String(a.name), String(a.agent_session.value)]));
 }
 
 /** The two panes that are always running. A listing that shows neither of them is not a listing of the org. */
@@ -359,9 +214,6 @@ export function absentSeats(seats: readonly string[], agents: readonly { label: 
   return seats.filter((seat) => !listed.has(seat));
 }
 
-/** How much of a thrown thing's first line a refusal quotes -- enough to name the failure, not a stack. */
-export const REFUSAL_EXCERPT = 120;
-
 /** herdr 0.9.3's rule for an agent's name: a lowercase letter, then up to 31 lowercase letters, digits, `-` or `_`. */
 export const HERDR_AGENT_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 
@@ -372,12 +224,13 @@ export const HERDR_AGENT_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
  *
  * @param name the agent's label, which is named through {@link herdrAgentName}
  * @param kind the agent's kind
- * @param pane the existing pane to start it in
- * @param agentTail what reaches the agent, after herdr's `--`
- * @param options the session the agent is started in
+ * @param options the existing pane to start it in, what reaches the agent, and the session it is started in
+ * @param options.pane the existing pane to start it in
+ * @param options.agentTail what reaches the agent, after herdr's `--`
  * @param options.session the herdr session, the org's by default
  */
-export function agentStartArgs(name: string, kind: string, pane: string, agentTail: string[], { session = ORG_SESSION }: SessionOption = {}): string[] {
+export function agentStartArgs(name: string, kind: string, options: AgentStartOptions): string[] {
+  const { pane, agentTail, session = ORG_SESSION } = options;
   return ["--session", session, "agent", "start", herdrAgentName(name), "--kind", kind, "--pane", pane, "--", ...agentTail];
 }
 
@@ -419,21 +272,18 @@ export function herdrAgentName(full: string): string {
  *
  * @param run the herdr call, the real one unless a test hands it another
  * @param label the label the new workspace is made for
- * @param env the pane's environment, which decides who the spawn acts as
- * @param cwd the directory the pane's shell starts in
- * @param options the pane's options: the session and the private `TMPDIR` base
+ * @param options the pane's environment, the directory it starts in, and its options: the session and the private `TMPDIR` base
+ * @param options.env the pane's environment, which decides who the spawn acts as
+ * @param options.cwd the directory the pane's shell starts in
  * @param options.session the session the pane is opened under, the org's by default
  * @param options.tmpBase the base of the pane's private `TMPDIR`, when given
  */
-export function openPane(run: (args: string[]) => string, label: string, env: Record<string, string>, cwd?: string, { session = ORG_SESSION, tmpBase }: PaneOption = {}): { pane: string; workspace: string; } | { refusal: string; } {
-  const create = paneCreateArgs(label, env, cwd, { session, tmpBase });
-  let created;
-  try {
-    created = JSON.parse(run(create));
-  } catch (err) {
-    return paneRefusal(label, err);
-  }
-  const opened = openedPane(created, label);
+export function openPane(run: (args: string[]) => string, label: string, options: OpenPaneOptions): { pane: string; workspace: string; } | { refusal: string; } {
+  const { env, cwd, session = ORG_SESSION, tmpBase } = options;
+  const create = paneCreateArgs({ label, env, cwd, session, tmpBase });
+  const answer = createAnswer(run, create);
+  if (!answer.ok) return paneRefusal(label, answer.err);
+  const opened = openedPane(answer.value, label);
   if (!("refusal" in opened)) return opened;
   return { refusal: `${opened.refusal}${opened.workspace === undefined ? "" : closedNote(run, opened.workspace, { session })}` };
 }
@@ -443,36 +293,64 @@ export function openPane(run: (args: string[]) => string, label: string, env: Re
  *
  * @param run the herdr call, over an async runner
  * @param label the label the new workspace is made for
- * @param env the pane's environment, which decides who the spawn acts as
- * @param cwd the directory the pane's shell starts in
- * @param options the pane's options: the session and the private `TMPDIR` base
+ * @param options the pane's environment, the directory it starts in, and its options: the session and the private `TMPDIR` base
+ * @param options.env the pane's environment, which decides who the spawn acts as
+ * @param options.cwd the directory the pane's shell starts in
  * @param options.session the session the pane is opened under, the org's by default
  * @param options.tmpBase the base of the pane's private `TMPDIR`, when given
  */
-export async function openPaneAsync(run: (args: string[]) => Promise<string>, label: string, env: Record<string, string>, cwd?: string, { session = ORG_SESSION, tmpBase }: PaneOption = {}): Promise<{ pane: string; workspace: string; } | { refusal: string; cause?: unknown; }> {
-  const create = paneCreateArgs(label, env, cwd, { session, tmpBase });
-  let created;
-  try {
-    created = JSON.parse(await run(create));
-  } catch (err) {
-    return paneRefusal(label, err);
-  }
-  const opened = openedPane(created, label);
+export async function openPaneAsync(run: (args: string[]) => Promise<string>, label: string, options: OpenPaneOptions): Promise<{ pane: string; workspace: string; } | { refusal: string; cause?: unknown; }> {
+  const { env, cwd, session = ORG_SESSION, tmpBase } = options;
+  const create = paneCreateArgs({ label, env, cwd, session, tmpBase });
+  const answer = await createAnswerAsync(run, create);
+  if (!answer.ok) return paneRefusal(label, answer.err);
+  const opened = openedPane(answer.value, label);
   if (!("refusal" in opened)) return opened;
   return { refusal: `${opened.refusal}${opened.workspace === undefined ? "" : await closedNoteAsync(run, opened.workspace, { session })}` };
+}
+
+/** What `workspace create` answered, parsed, or the failure it was refused with. */
+type CreateAnswer = { ok: true, value: unknown } | { ok: false, err: unknown };
+
+/**
+ * The parsed answer of the `workspace create` call, or the failure it threw.
+ *
+ * @param run the herdr call
+ * @param create the `workspace create` arguments
+ */
+function createAnswer(run: (args: string[]) => string, create: string[]): CreateAnswer {
+  try {
+    return { ok: true, value: JSON.parse(run(create)) };
+  } catch (err) {
+    return { ok: false, err };
+  }
+}
+
+/**
+ * {@link createAnswer} over an async runner.
+ *
+ * @param run the herdr call, over an async runner
+ * @param create the `workspace create` arguments
+ */
+async function createAnswerAsync(run: (args: string[]) => Promise<string>, create: string[]): Promise<CreateAnswer> {
+  try {
+    return { ok: true, value: JSON.parse(await run(create)) };
+  } catch (err) {
+    return { ok: false, err };
+  }
 }
 
 /**
  * The `workspace create` call for `label`: the pane's private `TMPDIR` is made here (said on stderr when it cannot be), and named in the pane's environment, as is the switched-off session bus unless `env` names one.
  *
- * @param label the label the new workspace is made for
- * @param env the pane's environment
- * @param cwd the directory the pane's shell starts in
- * @param options the session and the private `TMPDIR` base
+ * @param options the pane to create
+ * @param options.label the label the new workspace is made for
+ * @param options.env the pane's environment
+ * @param options.cwd the directory the pane's shell starts in
  * @param options.session the herdr session
  * @param options.tmpBase the base of the pane's private `TMPDIR`, when given
  */
-function paneCreateArgs(label: string, env: Record<string, string>, cwd: string | undefined, { session, tmpBase }: { session: string; tmpBase?: string }): string[] {
+function paneCreateArgs({ label, env, cwd, session, tmpBase }: { label: string; env: Record<string, string>; cwd: string | undefined; session: string; tmpBase?: string }): string[] {
   const tmp = env[TMPDIR_ENV] === undefined ? privateTmpEnv(tmpBase, label) : { env: {} };
   if (tmp.refusal !== undefined) defaultSay(`${label} was started without a private TMPDIR: ${tmp.refusal}`);
   return ["--session", session, "workspace", "create", "--label", label, "--no-focus",
@@ -487,36 +365,6 @@ function paneCreateArgs(label: string, env: Record<string, string>, cwd: string 
  * @param err the thrown failure
  */
 const paneRefusal = (label: string, err: unknown) => ({ refusal: `herdr could not open a pane for "${label}" (${herdrReason(err)})`, cause: err });
-
-/**
- * WHY a failed `herdr` command failed: its own stderr's first non-empty line, bounded, else {@link firstLine}.
- *
- * `execFileSync` puts `Command failed: <argv>` on the first line of `err.message` and the child's stderr on
- * `err.stderr`, so {@link firstLine} alone would quote the command just sent, and the stderr is the part that says what went wrong.
- * An error with no stderr (a timeout, a spawn failure, a test's plain `Error`) falls back to its first message line, which for those is the reason.
- *
- * @param err the thrown failure
- * @param max the most characters to quote
- */
-export function herdrReason(err: unknown, max: number = REFUSAL_EXCERPT) {
-  const stderr = (err as any)?.stderr;
-  const line = (typeof stderr === "string" || Buffer.isBuffer(stderr) ? String(stderr) : "")
-    .split("\n").map((stderrLine) => stderrLine.trim()).find((stderrLine) => stderrLine !== "");
-  return line === undefined ? firstLine(err, max) : line.slice(0, max);
-}
-
-/**
- * The first line of whatever was thrown, bounded.
- *
- * herdr's failures arrive as a multi-line `execFileSync` error whose first line is the only part that says
- * what went wrong; the rest is a stack and the command's own stderr. It is the one place a refusal reads that first line.
- *
- * @param err the thrown failure
- * @param max the most characters to quote
- */
-export function firstLine(err: unknown, max: number = REFUSAL_EXCERPT) {
-  return String((err as any)?.message ?? err).split("\n")[0].slice(0, max);
-}
 
 /**
  * What `workspace create` answered: the pane and workspace, or a refusal. A WORKSPACE WITH NO PANE ID IS STILL A WORKSPACE, so the refusal names it (`workspace`) for the caller to close rather than leave behind: an
@@ -598,45 +446,3 @@ const closedClause = (workspace: string) => ` -- the workspace it opened (${work
  */
 const notClosedClause = (workspace: string, err: unknown) => ` -- AND the workspace it opened (${workspace}) could NOT be closed (${herdrReason(err)}): close `
   + "it by hand, or that role reads `unknown` to every tick and is never woken again";
-
-/** What every refusal to start an agent begins with: {@link herdrStartRefusal} writes it and {@link herdrStartRefusalReason} recognises it, so the two cannot drift apart. */
-const START_REFUSAL_PREFIX = 'herdr refused to start "';
-
-/**
- * The words a start that herdr refused is reported in: the agent's name and herdr's own reason.
- *
- * @param name the agent's name
- * @param err the thrown failure
- */
-export function herdrStartRefusal(name: string, err: unknown): string {
-  return `${START_REFUSAL_PREFIX}${name}" (${herdrRefusal(err)})`;
-}
-
-/**
- * Why herdr refused: it answers a refusal as JSON on stdout (`{"error":{"message":...}}`), which {@link herdrReason} (stderr) does not read.
- *
- * @param err the thrown failure
- */
-export function herdrRefusal(err: unknown): string {
-  try {
-    const message = JSON.parse(String((err as { stdout?: unknown })?.stdout ?? "")).error?.message;
-    if (typeof message === "string") return message;
-  } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // not herdr's JSON
-  }
-  return herdrReason(err);
-}
-
-/**
- * The part of a refusal that is herdr's: `herdr refused to start "<name>" (<reason>)` plus any note about codex, without the clause {@link closedNote} appends, which names the workspace it closed and so differs
- * each time. Null for a refusal that is not herdr refusing to start an agent (a claim another instance holds, checks not green, a head that moved): those are not what herdr said. Two starts that herdr
- * refused for the same reason read the same here.
- *
- * @param refusal the refusal text
- */
-export function herdrStartRefusalReason(refusal: string): string | null {
-  if (!refusal.startsWith(START_REFUSAL_PREFIX)) return null;
-  const closed = refusal.search(/ -- (?:AND )?the workspace it opened \(/);
-  return closed === -1 ? refusal : refusal.slice(0, closed);
-}

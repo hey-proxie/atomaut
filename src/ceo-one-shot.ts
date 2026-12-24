@@ -60,49 +60,62 @@ type ClaimerOptions = { rowOf: (order: { causeKey: string; }) => OneShotRow | nu
  * @param lane the lane's names, flag, owner, causes and brief
  */
 export function oneShotFactory(lane: OneShotLane) {
-  const { tag, owner, briefRole } = lane;
-  const field = lane.flag.replace(/^workers\./, "");
   const causes: readonly string[] = Object.freeze([...lane.causes]);
   const said = new Set<string>();
+  const enabled = (opts?: LaneFlagOptions): boolean => readLaneFlag(lane, said, opts);
+  return {
+    causes, enabled,
+    isOrder: (order: OrderLike): boolean => isLaneOrder(causes, order),
+    withOneShot: <T extends OrderLike>(orders: readonly T[], opts?: WithOneShotOptions<T>): readonly T[] => withLaneOneShot({ lane, causes }, orders, { enabled: opts?.enabled ?? enabled, admits: opts?.admits }),
+    create: (opts: CreateOptions) => createOneShot(lane, opts),
+    claimer: (inner: SpawnClaimer | undefined, oneShot: OneShot | undefined, opts: ClaimerOptions) => oneShotClaimer(lane.owner, { inner, oneShot, ...opts }),
+  };
+}
 
-  function isOrder(order: { session: string; cause?: string; }): boolean {
-    return order.session === "engineers" && causes.includes(String(order.cause));
+type OrderLike = { session: string; cause?: string; };
+type WithOneShotOptions<T> = { enabled?: () => boolean; admits?: (order: T) => boolean; };
+type LaneFlagOptions = { path?: string; read?: (path: string) => string; log?: (line: string) => void; };
+
+function isLaneOrder(causes: readonly string[], order: OrderLike): boolean {
+  return order.session === "engineers" && causes.includes(String(order.cause));
+}
+
+function withLaneOneShot<T extends OrderLike>({ lane, causes }: { lane: OneShotLane; causes: readonly string[]; }, orders: readonly T[],
+  { enabled, admits = () => true }: { enabled: () => boolean; admits?: (order: T) => boolean; }): readonly T[] {
+  const { owner, briefRole } = lane;
+  const changes = (order: T) => order.session === owner && order.cause === GATE_CAUSE;
+  if (!orders.some(changes) || !enabled()) return orders;
+  return orders.map((order) => (changes(order) && admits(order)
+    ? { ...order, session: "engineers", cause: causes[0], briefRole }
+    : order));
+}
+
+function readLaneFlag(lane: OneShotLane, said: Set<string>, { path = hostConfigPath(), read = (file: string) => readFileSync(file, "utf8"), log = (line: string) => process.stderr.write(`${line}\n`) }: LaneFlagOptions = {}): boolean {
+  const say = sayOnce(said, log);
+  const parsed = declaredOf(lane, { path, read, say });
+  if (parsed === null) return false;
+  const workers = (parsed.value as { workers?: unknown } | null)?.workers;
+  const field = lane.flag.replace(/^workers\./, "");
+  const flag = typeof workers === "object" && workers !== null ? (workers as Record<string, unknown>)[field] : undefined;
+  if (flag !== undefined && typeof flag !== "boolean") say(`${lane.tag}: ${lane.flag} in ${path} is ${JSON.stringify(flag)}, not true or false; it is off`);
+  return flag === true;
+}
+
+function declaredOf(lane: OneShotLane, { path, read, say }: { path: string; read: (path: string) => string; say: (line: string) => void; }): { value: unknown; } | null {
+  try {
+    return { value: JSON.parse(read(path)) };
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException)?.code !== "ENOENT") say(`${lane.tag}: ${path} could not be read (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}); ${lane.flag} is off`);
+    return null;
   }
+}
 
-  function withOneShot<T extends { session: string; cause?: string; }>(orders: readonly T[], { enabled: on = enabled, admits = () => true }:
-    { enabled?: () => boolean; admits?: (order: T) => boolean } = {}): readonly T[] {
-    const changes = (order: T) => order.session === owner && order.cause === GATE_CAUSE;
-    if (!orders.some(changes) || !on()) return orders;
-    return orders.map((order) => (changes(order) && admits(order)
-      ? { ...order, session: "engineers", cause: causes[0], briefRole }
-      : order));
-  }
-
-  function enabled({ path = hostConfigPath(), read = (file: string) => readFileSync(file, "utf8"), log = (line: string) => process.stderr.write(`${line}\n`) }:
-    { path?: string; read?: (path: string) => string; log?: (line: string) => void } = {}): boolean {
-    const say = (line: string) => {
-      if (said.has(line)) return;
-      said.add(line);
-      log(line);
-    };
-    let declared: unknown;
-    try {
-      declared = JSON.parse(read(path));
-    } catch (cause) {
-      if ((cause as NodeJS.ErrnoException)?.code !== "ENOENT") say(`${tag}: ${path} could not be read (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}); ${lane.flag} is off`);
-      return false;
-    }
-    const workers = (declared as { workers?: unknown } | null)?.workers;
-    const flag = typeof workers === "object" && workers !== null ? (workers as Record<string, unknown>)[field] : undefined;
-    if (flag !== undefined && typeof flag !== "boolean") say(`${tag}: ${lane.flag} in ${path} is ${JSON.stringify(flag)}, not true or false; it is off`);
-    return flag === true;
-  }
-
-  function claimer(inner: SpawnClaimer | undefined, oneShot: OneShot | undefined, opts: ClaimerOptions): SpawnClaimer | { refusal: string } {
-    return oneShotClaimer(owner, { inner, oneShot, ...opts });
-  }
-
-  return { causes, enabled, isOrder, withOneShot, create: (opts: CreateOptions) => createOneShot(lane, opts), claimer };
+function sayOnce(said: Set<string>, log: (line: string) => void): (line: string) => void {
+  return (line: string) => {
+    if (said.has(line)) return;
+    said.add(line);
+    log(line);
+  };
 }
 
 /**
@@ -122,22 +135,33 @@ function oneShotClaimer(owner: string, { inner, oneShot, rowOf, live }: ClaimerO
   if (inner === undefined || oneShot === undefined) {
     return { refusal: `a one-shot ${owner} run needs the claim and the one-at-a-time guard, and was handed ${inner === undefined ? "no claimer" : "no guard"}` };
   }
+  const guard = { owner, inner, oneShot, rowOf, live };
   return {
-    claim(order, role, env) {
-      const row = rowOf(order);
-      if (row === null) return { refusal: `a one-shot ${owner} run names no row ("${order.causeKey}"), so there is no row to hold or claim` };
-      const held = oneShot.hold(row, role, live);
-      if (held !== null) return { refusal: `held: ${held}` };
-      oneShot.stand(row, role);
-      const claimed = inner.claim(order, role, env);
-      if ("refusal" in claimed) oneShot.forget(row, role);
-      return claimed;
-    },
-    release(claimed, role, env) {
-      oneShot.forget({ key: claimed.key ?? "", number: claimed.row }, role);
-      return inner.release(claimed, role, env);
-    },
+    claim: oneShotClaim(guard),
+    release: oneShotRelease(guard),
     ...(inner.tier === undefined ? {} : { tier: inner.tier }),
+  };
+}
+
+type ClaimGuard = ClaimerOptions & { owner: string; inner: SpawnClaimer; oneShot: OneShot; };
+
+function oneShotClaim({ owner, inner, oneShot, rowOf, live }: ClaimGuard): SpawnClaimer["claim"] {
+  return (order, role, env) => {
+    const row = rowOf(order);
+    if (row === null) return { refusal: `a one-shot ${owner} run names no row ("${order.causeKey}"), so there is no row to hold or claim` };
+    const held = oneShot.hold(row, role, live);
+    if (held !== null) return { refusal: `held: ${held}` };
+    oneShot.stand(row, role);
+    const claimed = inner.claim(order, role, env);
+    if ("refusal" in claimed) oneShot.forget(row, role);
+    return claimed;
+  };
+}
+
+function oneShotRelease({ inner, oneShot }: ClaimGuard): SpawnClaimer["release"] {
+  return (claimed, role, env) => {
+    oneShot.forget({ key: claimed.key ?? "", number: claimed.row }, role);
+    return inner.release(claimed, role, env);
   };
 }
 
@@ -156,43 +180,74 @@ function oneShotClaimer(owner: string, { inner, oneShot, rowOf, live }: ClaimerO
  * @param opts.write the writer of #947 (`lane-stand-in.ts`); a parameter so a test can count its calls
  */
 function createOneShot(lane: OneShotLane, { readRow, path = standInPath(), now = Date.now, write = writeStandIn }: CreateOptions): OneShot {
-  const { owner, briefRole } = lane;
-  const mention = (row: OneShotRow) => `${row.key === "" ? "" : row.key}#${row.number}`;
+  const seams: Seams = { owner: lane.owner, briefRole: lane.briefRole, readRow, path, now, write };
   return {
-    hold(row, seat, live) {
-      try {
-        briefRoleSentence(briefRole);
-      } catch (err) {
-        return `the ${briefRole} brief cannot be named (${String((err as Error).message).split("\n")[0]})`;
-      }
-      let body: string;
-      try {
-        body = readRow(row.number, row.key).body;
-      } catch (err) {
-        return `${mention(row)} could not be read (${String((err as Error).message ?? err).split("\n")[0].slice(0, 160)}), so whether its Acceptance reaches the fleet or the lab is not known and it is held, not guessed`;
-      }
-      const until = fleetHoldUntil(body);
-      if (until !== null && Date.parse(until) > now()) return `${mention(row)} carries \`Fleet-hold-until: ${until}\``;
-      if (fleetOrLabAcceptance(body) === null) return null;
-      const present = new Set(live.map((agent) => agent.label));
-      const running = readStandIns(path).filter((r) => r.owner === owner && r.seat !== seat && present.has(r.seat)
-        && now() - r.writtenAt >= 0 && now() - r.writtenAt <= STAND_IN_MAX_AGE_MS);
-      if (running.length === 0) return null;
-      return `${mention(row)}'s Acceptance names a fleet or lab command and one ${owner} run is live (${running.map((r) => `${r.seat} for #${r.row}`).join(", ")}): `
-        + "the hardware is single-operator, so this order is held until that run ends";
-    },
-    stand(row, seat) {
-      write({ seat, row: row.number, owner }, { path, now: now() });
-    },
-    forget(row, seat) {
-      const all = readStandIns(path);
-      const kept = all.filter((r: LaneStandIn) => !(r.seat === seat && r.row === row.number && r.owner === owner));
-      if (kept.length === all.length) return;
-      const tmp = `${path}.${process.pid}.tmp`;
-      writeFileSync(tmp, `${JSON.stringify(kept, null, 2)}\n`);
-      renameSync(tmp, path);
-    },
+    hold: (row, seat, live) => holdOneShot(seams, { row, seat, live }),
+    stand: (row, seat) => standOneShot(seams, row, seat),
+    forget: (row, seat) => forgetOneShot(seams, row, seat),
   };
+}
+
+type Seams = { owner: string; briefRole: string; readRow: CreateOptions["readRow"]; path: string; now: () => number; write: typeof writeStandIn; };
+type HoldCall = { row: OneShotRow; seat: string; live: readonly { label: string; }[]; };
+type HoldReason = HoldCall & { body: string; };
+
+function holdOneShot(seams: Seams, { row, seat, live }: HoldCall): string | null {
+  const briefFault = briefFaultOf(seams.briefRole);
+  if (briefFault !== null) return briefFault;
+  const read = rowBodyOrRefusal(seams.readRow, row);
+  if ("refusal" in read) return read.refusal;
+  return holdReasonOf(seams, { row, seat, live, body: read.body });
+}
+
+function briefFaultOf(briefRole: string): string | null {
+  try {
+    briefRoleSentence(briefRole);
+    return null;
+  } catch (err) {
+    return `the ${briefRole} brief cannot be named (${String((err as Error).message).split("\n")[0]})`;
+  }
+}
+
+function rowBodyOrRefusal(readRow: CreateOptions["readRow"], row: OneShotRow): { body: string; } | { refusal: string; } {
+  try {
+    return { body: readRow(row.number, row.key).body };
+  } catch (err) {
+    return { refusal: `${rowMention(row)} could not be read (${String((err as Error).message ?? err).split("\n")[0].slice(0, 160)}), so whether its Acceptance reaches the fleet or the lab is not known and it is held, not guessed` };
+  }
+}
+
+function holdReasonOf(seams: Seams, { row, seat, live, body }: HoldReason): string | null {
+  const until = fleetHoldUntil(body);
+  if (until !== null && Date.parse(until) > seams.now()) return `${rowMention(row)} carries \`Fleet-hold-until: ${until}\``;
+  if (fleetOrLabAcceptance(body) === null) return null;
+  const running = otherLiveRuns(seams, seat, live);
+  if (running.length === 0) return null;
+  return `${rowMention(row)}'s Acceptance names a fleet or lab command and one ${seams.owner} run is live (${running.map((r) => `${r.seat} for #${r.row}`).join(", ")}): `
+    + "the hardware is single-operator, so this order is held until that run ends";
+}
+
+function otherLiveRuns({ owner, path, now }: Seams, seat: string, live: HoldCall["live"]) {
+  const present = new Set(live.map((agent) => agent.label));
+  return readStandIns(path).filter((r) => r.owner === owner && r.seat !== seat && present.has(r.seat)
+    && now() - r.writtenAt >= 0 && now() - r.writtenAt <= STAND_IN_MAX_AGE_MS);
+}
+
+function standOneShot({ owner, path, write, now }: Seams, row: OneShotRow, seat: string): void {
+  write({ seat, row: row.number, owner }, { path, now: now() });
+}
+
+function forgetOneShot({ owner, path }: Seams, row: OneShotRow, seat: string): void {
+  const all = readStandIns(path);
+  const kept = all.filter((r: LaneStandIn) => !(r.seat === seat && r.row === row.number && r.owner === owner));
+  if (kept.length === all.length) return;
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(kept, null, 2)}\n`);
+  renameSync(tmp, path);
+}
+
+function rowMention(row: OneShotRow): string {
+  return `${row.key === "" ? "" : row.key}#${row.number}`;
 }
 
 const ceo = oneShotFactory({
@@ -246,17 +301,27 @@ export function withCeoOneShot<T extends { session: string; cause?: string; }>(o
 } = {}): readonly T[] {
   return ceo.withOneShot(orders, {
     enabled,
-    admits: (order) => {
-      if (rowOf === undefined || readRow === undefined) return false;
-      const row = rowOf(order);
-      if (row === null) return false;
-      try {
-        return isPathRow(readRow(row.number, row.key).body, { rootFiles });
-      } catch {
-        return false;
-      }
-    },
+    admits: (order) => admitsPathRow(order, { rowOf, readRow, rootFiles }),
   });
+}
+
+function admitsPathRow<T>(order: T, { rowOf, readRow, rootFiles }: {
+  rowOf?: (order: T) => OneShotRow | null;
+  readRow?: (row: number, key?: string) => { body: string; };
+  rootFiles?: Set<string>;
+}): boolean {
+  if (rowOf === undefined || readRow === undefined) return false;
+  const row = rowOf(order);
+  if (row === null) return false;
+  return readsAsPathRow(readRow, row, rootFiles);
+}
+
+function readsAsPathRow(readRow: (row: number, key?: string) => { body: string; }, row: OneShotRow, rootFiles: Set<string> | undefined): boolean {
+  try {
+    return isPathRow(readRow(row.number, row.key).body, { rootFiles });
+  } catch {
+    return false;
+  }
 }
 
 /**

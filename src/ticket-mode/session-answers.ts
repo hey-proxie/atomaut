@@ -155,6 +155,10 @@ export function sessionAnswerRoute(board: SessionAnswersBoard, method: string, p
   const note = run.working;
   const ask = declaredAskOf(note, sent);
   if (note === undefined || ask === undefined) return [409, { error: `${key} is not waiting on that ask: send the ask field of its item in needs_attention (detail: true), as GET /api/session-asks lists it` }];
+  return recordAnswer({ board, key, ask, note, result });
+}
+
+function recordAnswer({ board, key, ask, note, result }: Readonly<{ board: SessionAnswersBoard; key: string; ask: string; note: WorkingNote; result: string }>): [number, unknown] {
   const file = sessionAnswersPath(board.stateDir);
   const held = loadAnswers(file);
   const earlier = resultOf(held, [key], ask, note.at);

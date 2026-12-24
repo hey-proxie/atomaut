@@ -194,8 +194,8 @@ test("a held PR at the cap stops appearing in stuck, and a real failure under th
     const orders = failingOrders(heldPr(labels, checkNames), ["gate"]);
     const counts = new Map(orders.map((o) => [o.causeKey, MAX_DELIVERIES]));
     const labelsOfRow = escalationHost();
-    const { sent, stuck } = deliver(orders, [], [], { counts, run: () => { throw new Error("nothing may be sent"); } });
-    const labelled = escalateStuck(stuck, noGhRun, () => {});
+    const { sent, stuck } = deliver(orders, { agents: [], roster: [] }, { counts, run: () => { throw new Error("nothing may be sent"); } });
+    const labelled = escalateStuck(stuck, noGhRun, { log: () => {} });
     return { orders, sent, stuck, labelled, labels: labelsOfRow() };
   };
   const held = at(HELD_RED);
@@ -214,8 +214,8 @@ test("a PR held by SOMEBODY ELSE at the cap is not stuck and gets no needs:chair
     const orders = failingOrders(heldPr(foreign, checkNames), ["gate"]);
     const counts = new Map(orders.map((o) => [o.causeKey, MAX_DELIVERIES]));
     const labelsOfRow = escalationHost();
-    const { stuck } = deliver(orders, [], [], { counts, run: () => { throw new Error("nothing may be sent"); } });
-    const labelled = escalateStuck(stuck, noGhRun, () => {});
+    const { stuck } = deliver(orders, { agents: [], roster: [] }, { counts, run: () => { throw new Error("nothing may be sent"); } });
+    const labelled = escalateStuck(stuck, noGhRun, { log: () => {} });
     return { orders, stuck, labelled, labels: labelsOfRow() };
   };
   const held = at(HELD_RED);

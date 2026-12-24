@@ -24,10 +24,10 @@ const scopes = scopesOf([{
 }]);
 const scopeOf = (key: string) => scopes.find((scope) => scope.key === key)!;
 
-type Readings = NonNullable<Parameters<typeof scopeTick>[3]>;
+type Readings = NonNullable<NonNullable<Parameters<typeof scopeTick>[1]>["readings"]>;
 
 const ordersOf = (scope: ReturnType<typeof scopeOf>, readings: ReturnType<typeof stubTracker>["readings"]) =>
-  (scopeTick(scope, { drain: false }, readLanes(scope, () => "[]"), readings).orders as { cause: string, causeKey: string, prompt: string }[])
+  (scopeTick(scope, { drain: false, read: readLanes(scope, () => "[]"), readings }).orders as { cause: string, causeKey: string, prompt: string }[])
     .filter((order) => order.cause === "answer-owed");
 
 /**

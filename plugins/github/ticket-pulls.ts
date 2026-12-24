@@ -11,15 +11,19 @@ const STATES: readonly string[] = ["open", "merged", "closed"];
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** The repository, state and title of a search result, as the search gives them. */
+type SearchedPull = { repo: unknown; state: unknown; title: unknown };
+
 /**
  * Whether a search result has the address, repository, state and title the contract's pull request is read from.
  *
  * @param url the pull request's address
- * @param repo the repository as `owner/name`
- * @param state the pull request's state: open, merged or closed
- * @param title the pull request's title
+ * @param options the search result's repository, state and title, each named below
+ * @param options.repo the repository as `owner/name`
+ * @param options.state the pull request's state: open, merged or closed
+ * @param options.title the pull request's title
  */
-const isReadable = (url: unknown, repo: unknown, state: unknown, title: unknown): boolean => typeof url === "string" && typeof repo === "string" && STATES.includes(state as string) && typeof title === "string";
+const isReadable = (url: unknown, { repo, state, title }: SearchedPull): boolean => typeof url === "string" && typeof repo === "string" && STATES.includes(state as string) && typeof title === "string";
 
 /**
  * The `gh` arguments that search `repositories` for the pull requests that mention `key`.
@@ -84,7 +88,7 @@ function namingIn(text: string, key: string): readonly NamingPull[] | null {
 function pullOf(found: any): NamingPull | null {
   const { url, state, body, title } = found ?? {};
   const repo = found?.repository?.nameWithOwner;
-  return isReadable(url, repo, state, title) ? { url, repo, state, body: typeof body === "string" ? body : "" } : null;
+  return isReadable(url, { repo, state, title }) ? { url, repo, state, body: typeof body === "string" ? body : "" } : null;
 }
 
 /**

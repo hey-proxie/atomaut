@@ -31,6 +31,21 @@ const CLAIMED_ROWS = [...OPEN_ROWS, CLAIMED];
 const has = (args: string[], ...words: string[]) => words.every((word) => args.includes(word) || args.includes(`label=${word}`));
 const refused = (): never => { throw Object.assign(new Error("Command failed: gh"), { status: 1, stderr: "HTTP 502", stdout: "" }); };
 
+function assertStandInRefusalAlone(lanes: readonly (readonly string[])[], lane: string, word: string) {
+  const together = readTrackerLanes(standInRun([], [word]) as never, standInBatch([], [word])) as Record<string, unknown>;
+  assert.equal(together[lane], null, `${lane}: refused is null, never []`);
+  for (const [other] of lanes.filter(([name]) => name !== lane)) assert.notEqual(together[other], null, `${other} keeps its answer beside ${lane}'s refusal`);
+  assert.deepEqual(together, readTrackerLanes(standInRun([], [word]) as never), `${lane}: the one-at-a-time read says the same`);
+}
+
+function assertFullPageRefusalAlone(lanes: readonly (readonly string[])[], lane: string, word: string) {
+  const options = { open: FULL_PAGE, refuse: [word] };
+  const together = readTrackerLanes(sequentialRun([], options) as never, fakeBatch([], options)) as Record<string, unknown>;
+  assert.equal(together[lane], null, `${lane}: refused is null, never []`);
+  for (const [other] of lanes.filter(([name]) => name !== lane)) assert.notEqual(together[other], null, `${other} keeps its answer beside ${lane}'s refusal`);
+  assert.deepEqual(together, readTrackerLanes(sequentialRun([], options) as never), `${lane}: the one-at-a-time read says the same`);
+}
+
 /**
  * The `run` a test hands the gate: one call at a time, noted, answering by argv.
  * @param seen the list each call is noted in, in order
@@ -129,13 +144,15 @@ function lanesWorld({ claimed = false }: { claimed?: boolean } = {}): FakeRowsWo
   const host = askingRunFirst(createFakeCodeHost(), LANE_CALLS);
   const world = host.rowsWorld;
   world.rows.set(41, fakeRow(world, 41, { title: "open row", labels: ["ready"], createdAt: "2026-10-06T05:00:00Z" }));
-  if (claimed) {
-    world.rows.set(42, fakeRow(world, 42, { title: "claimed", labels: ["in-progress", "session:worker-42"], blockedBy: [9], createdAt: "2026-10-06T05:00:00Z" }));
-    world.rows.set(9, fakeRow(world, 9, { state: "CLOSED", closedAt: "2026-10-06T04:00:00Z", labels: [] }));
-    world.labelsCreated.push("answer:product-manager");
-  }
+  if (claimed) addClaimedRowBlockedByClosedRow(world);
   substituteCodeHost(host);
   return world;
+}
+
+function addClaimedRowBlockedByClosedRow(world: FakeRowsWorld) {
+  world.rows.set(42, fakeRow(world, 42, { title: "claimed", labels: ["in-progress", "session:worker-42"], blockedBy: [9], createdAt: "2026-10-06T05:00:00Z" }));
+  world.rows.set(9, fakeRow(world, 9, { state: "CLOSED", closedAt: "2026-10-06T04:00:00Z", labels: [] }));
+  world.labelsCreated.push("answer:product-manager");
 }
 
 /**
@@ -188,34 +205,29 @@ test("wave 2 on the fake: the three lanes arrive in ONE batch and nothing is lef
 test("wave 2 on the fake: a refusal in ANY one lane is that lane's null, beside the other lanes' answers", () => {
   lanesWorld();
   const lanes = [["promotableRows", "backlog"], ["chairmanBlocked", "needs:chairman"], ["openRowsRead", "fake:openRowsOf"]] as const;
-  for (const [lane, word] of lanes) {
-    const together = readTrackerLanes(standInRun([], [word]) as never, standInBatch([], [word])) as Record<string, unknown>;
-    assert.equal(together[lane], null, `${lane}: refused is null, never []`);
-    for (const [other] of lanes.filter(([name]) => name !== lane)) assert.notEqual(together[other], null, `${other} keeps its answer beside ${lane}'s refusal`);
-    assert.deepEqual(together, readTrackerLanes(standInRun([], [word]) as never), `${lane}: the one-at-a-time read says the same`);
-  }
+  for (const [lane, word] of lanes) assertStandInRefusalAlone(lanes, lane, word);
 });
 
 test("wave 3 on the fake: a claimed row with a cleared blocker asks comments, the closed-answer label list (and the reads it leads to) and the closings, all in ONE batch", () => {
   lanesWorld({ claimed: true });
   const batches: Call[][] = [];
   const seen: Call[] = [];
-  const together = readOpenRowFollowUps(CLAIMED_ROWS, standInRun(seen) as never, standInBatch(batches));
+  const together = readOpenRowFollowUps(CLAIMED_ROWS, { run: standInRun(seen) as never, batch: standInBatch(batches) });
   assert.equal(batches.length, 1);
   assert.deepEqual(batches[0].map(named).sort(), ["fake:closedRowsCarryingLabels issues", "fake:closedRowsCarryingLabels pullRequests", "fake:labelNamesWithPrefix answer:", "fake:readRowsByLabel in-progress OPEN", "fake:recentlyClosedRowsOf"].sort());
   assert.deepEqual(together.claimedComments?.map((row: { number: number }) => row.number), [42]);
   assert.ok(together.closings instanceof Map && together.closings.get(9) !== undefined, "the closings are the closings read, keyed by row");
   assert.deepEqual(seen, [], "and nothing is left to read one at a time");
-  assert.deepEqual(together, readOpenRowFollowUps(CLAIMED_ROWS, standInRun([]) as never), "the same follow-ups");
+  assert.deepEqual(together, readOpenRowFollowUps(CLAIMED_ROWS, { run: standInRun([]) as never }), "the same follow-ups");
 });
 
 test("THE CONDITIONAL READS STAY CONDITIONAL, on the fake: a tracker with nothing claimed asks for no more than it did", () => {
   lanesWorld();
   const batches: Call[][] = [];
   const seen: Call[] = [];
-  const together = readOpenRowFollowUps(QUIET, standInRun(seen) as never, standInBatch(batches));
+  const together = readOpenRowFollowUps(QUIET, { run: standInRun(seen) as never, batch: standInBatch(batches) });
   const before: Call[] = [];
-  const oneByOne = readOpenRowFollowUps(QUIET, standInRun(before) as never);
+  const oneByOne = readOpenRowFollowUps(QUIET, { run: standInRun(before) as never });
   assert.equal(together.claimedComments, null, "not asked, as before");
   assert.equal(together.closings, null);
   assert.deepEqual(batches, [], "one call is not a batch: it costs a spawn and saves nothing");
@@ -226,10 +238,10 @@ test("THE CONDITIONAL READS STAY CONDITIONAL, on the fake: a tracker with nothin
 test("a refusal in wave 3 is that read's null, beside the others' answers, on the fake", () => {
   lanesWorld({ claimed: true });
   const batches: Call[][] = [];
-  const together = readOpenRowFollowUps(CLAIMED_ROWS, standInRun([]) as never, standInBatch(batches, ["in-progress"]));
+  const together = readOpenRowFollowUps(CLAIMED_ROWS, { run: standInRun([]) as never, batch: standInBatch(batches, ["in-progress"]) });
   assert.equal(together.claimedComments, null, "refused is null");
   assert.ok(together.closings instanceof Map, "the closings were still read");
-  assert.deepEqual(together, readOpenRowFollowUps(CLAIMED_ROWS, standInRun([], ["in-progress"]) as never));
+  assert.deepEqual(together, readOpenRowFollowUps(CLAIMED_ROWS, { run: standInRun([], ["in-progress"]) as never }));
 });
 
 test("wave 2: open arrives alone in the batch and backlog and needs:chairman are made from it; the lanes are what the one-at-a-time read returned (#4899)", () => {
@@ -273,13 +285,7 @@ testEach("a FULL open page is not folded: the two label lists are asked, togethe
 
 test("a refusal in ANY one lane is that lane's null, beside the other lanes' answers", () => {
   const lanes = [["promotableRows", "backlog"], ["chairmanBlocked", "needs:chairman"], ["openRowsRead", "500"]] as const;
-  for (const [lane, word] of lanes) {
-    const options = { open: FULL_PAGE, refuse: [word] };
-    const together = readTrackerLanes(sequentialRun([], options) as never, fakeBatch([], options)) as Record<string, unknown>;
-    assert.equal(together[lane], null, `${lane}: refused is null, never []`);
-    for (const [other] of lanes.filter(([name]) => name !== lane)) assert.notEqual(together[other], null, `${other} keeps its answer beside ${lane}'s refusal`);
-    assert.deepEqual(together, readTrackerLanes(sequentialRun([], options) as never), `${lane}: the one-at-a-time read says the same`);
-  }
+  for (const [lane, word] of lanes) assertFullPageRefusalAlone(lanes, lane, word);
 });
 
 test("#4899: a refused OPEN list is its null, and the label lanes it would have made are then asked on their own, never answered [] from nothing", () => {
@@ -316,13 +322,13 @@ test("a chairman row's events are NOT foreseen by the batch: they run one at a t
 
 test("wave 3: the closed-answer reads FOLLOW the label list when its answer is only known after the first batch, so they run one at a time while the comments, the label list and the closings go in ONE batch", () => {
   const asked = { batches: [] as Call[][], seen: [] as Call[] };
-  const together = readOpenRowFollowUps(CLAIMED_ROWS, sequentialRun(asked.seen) as never, fakeBatch(asked.batches));
+  const together = readOpenRowFollowUps(CLAIMED_ROWS, { run: sequentialRun(asked.seen) as never, batch: fakeBatch(asked.batches) });
   assert.equal(asked.batches.length, 1);
   assert.deepEqual(asked.batches[0].map(shape).sort(), ["rows labelled in-progress", "recently closed", "label list"].sort());
   assert.deepEqual(together.claimedComments, [{ number: 42, comments: [] }]);
   assert.ok(together.closings instanceof Map && together.closings.get(9) !== undefined, "the closings are the closings read, keyed by row");
   assert.deepEqual(asked.seen.map(shape), ["closed issues", "closed pullRequests"], "the closed-answer reads follow the label list, so they run one at a time, as they did");
-  assert.deepEqual(together, readOpenRowFollowUps(CLAIMED_ROWS, sequentialRun([]) as never), "the same follow-ups");
+  assert.deepEqual(together, readOpenRowFollowUps(CLAIMED_ROWS, { run: sequentialRun([]) as never }), "the same follow-ups");
 });
 
 test("THE WIRING: main reads the tracker lanes and the follow-ups through the two waves, and no longer one by one", () => {

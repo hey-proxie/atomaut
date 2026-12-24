@@ -52,15 +52,27 @@ export const redactPane = (text: string, patterns: readonly LeakPattern[]): Reda
 export function redactLeaks(text: string, patterns: readonly LeakPattern[]): Redacted {
   const redactions: Redaction[] = [];
   let out = text;
-  for (const { name, pattern } of patterns) {
-    let count = 0;
-    out = out.replace(new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`), () => {
-      count += 1;
-      return `[redacted: ${name}]`;
-    });
-    if (count > 0) redactions.push({ name, count });
+  for (const leak of patterns) {
+    out = replaceLeak(out, leak, redactions);
   }
   return { text: out, redactions };
+}
+
+/**
+ * `text` with every match of `leak` replaced. When it matched, its count is pushed onto `redactions`.
+ * @param text the text so far
+ * @param leak the pattern to replace
+ * @param redactions the redactions made so far, which gets this pattern's count when it matched
+ */
+function replaceLeak(text: string, leak: LeakPattern, redactions: Redaction[]): string {
+  const { name, pattern } = leak;
+  let count = 0;
+  const out = text.replace(new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`), () => {
+    count += 1;
+    return `[redacted: ${name}]`;
+  });
+  if (count > 0) redactions.push({ name, count });
+  return out;
 }
 
 /** `text` from a pane as the board's log may hold it: private addresses and key files redacted with the generic patterns, which need no project. PURE. */

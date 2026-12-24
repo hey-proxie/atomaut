@@ -1,6 +1,6 @@
 // @ts-check
 import { pullAnswer, type PullAnswer } from "./pull-answer.ts";
-import { awaitsNextPass, passLine, repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
+import { awaitsNextPass, partLine, passLine, repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
 import { stackDepthLine, stepPausedLine } from "./step-stack.ts";
 import { completedEarly, settledByPulls } from "./pull-settled.ts";
 import { mergeWaitLine } from "./pull-readiness.ts";
@@ -89,12 +89,20 @@ export function reasonOf(entry: ViewEntry, now?: number): Readonly<{ line: strin
   const waiting = waitingLine(entry);
   if (waiting !== null) return { line: waiting, question: null };
   const asked = namedWhenStop(entry, once(askedReason(entry, now)));
+  return reasonOfAsked({ entry, asked, once });
+}
+
+function reasonOfAsked({ entry, asked, once }: { entry: ViewEntry; asked: string | null; once: (text: string | null) => string | null }): Readonly<{ line: string | null; question: string | null }> {
   const rereviewing = rereviewingLine(entry);
   if (rereviewing !== null) return { line: rereviewing, question: asked };
   const first = needsYouFirstLine(entry, asked);
   if (first !== null) return first;
   const answer = pullAnswer(entry);
   if (answer !== null) return { line: answerLine(entry, answer), question: asked };
+  return reasonOfRest({ entry, asked, once });
+}
+
+function reasonOfRest({ entry, asked, once }: { entry: ViewEntry; asked: string | null; once: (text: string | null) => string | null }): Readonly<{ line: string | null; question: string | null }> {
   const asking = entry.handedBack !== undefined && entry.outcome?.kind === "needs-human" ? namedWhenStop(entry, once(entry.outcome.reason ?? null)) : null;
   const completed = completedLine(entry);
   if (completed !== null) return { line: ticketChangeLine(entry) ?? completed, question: asking ?? asked };
@@ -193,6 +201,9 @@ function overruledNote(entry: ViewEntry): string | null {
   return `its outcome said ${said}, but ${overruled.urls.map(pullLabel).join(", ")} said ${cutAt(overruled.pull, QUOTED_CHARS)}, so the board followed the pull request`;
 }
 
+/** What the card says of a run `entry` that stays on a step, in its `state`: a pass of a repeating step, or a further part of one; null for any other run. PURE. */
+const continuedLine = (entry: ViewEntry, state: "queued" | "running"): string | null => passLine(entry, state) ?? partLine(entry, state);
+
 /**
  * What the card says of a plan's steps, or null: that a step merged and the next is queued, or running once it started; and, on a finished run whose partial pull
  * requests merged with no next step to queue, why nothing was queued, or that they were a pass of a repeating step. The tracker's own word on the ticket comes first, as it does for the run's status.
@@ -201,8 +212,8 @@ function overruledNote(entry: ViewEntry): string | null {
  */
 function stepNote(entry: ViewEntry): string | null {
   const merged = entry.steps ?? [];
-  if (entry.phase === "queued") return stepPausedLine(entry) ?? passLine(entry, "queued") ?? stepQueuedLine(merged);
-  if (entry.phase !== "finished") return passLine(entry, "running") ?? stepRunningLine(merged);
+  if (entry.phase === "queued") return stepPausedLine(entry) ?? continuedLine(entry, "queued") ?? stepQueuedLine(merged);
+  if (entry.phase !== "finished") return continuedLine(entry, "running") ?? stepRunningLine(merged);
   if (completedEarly(entry)) return completedEarlyLine(entry);
   const settled = entry.trackerState === "completed" || entry.trackerState === "canceled" || entry.trackerState === "duplicate";
   if (entry.partial === undefined || settled || settledByPulls(entry) !== "completed") return stepPausedLine(entry) ?? stackDepthLine(entry);
@@ -238,7 +249,6 @@ function completedEarlyLine(entry: ViewEntry): string {
  * @param now the time the card is drawn at, in milliseconds, when given
  */
 function askedReason(entry: ViewEntry, now?: number): string | null {
-  const outcome = entry.outcome;
   const note = workingNote(entry, now);
   const resumed = resumeLine(entry);
   if (entry.handedBack) return entry.handedBack;
@@ -248,6 +258,10 @@ function askedReason(entry: ViewEntry, now?: number): string | null {
   if (allowance !== null) return allowance;
   if (note !== null && !note.stalled) return resumed === null ? note.text : `${resumed}; ${note.text}`;
   if (resumed !== null) return resumed;
+  return outcomeAsked(entry.outcome);
+}
+
+function outcomeAsked(outcome: ViewEntry["outcome"]): string | null {
   if (outcome === undefined) return null;
   if (outcome.kind === "wrong-repo") return `Belongs in: ${outcome.where}`;
   if (outcome.kind === "no-outcome") return "Stopped without writing an outcome";

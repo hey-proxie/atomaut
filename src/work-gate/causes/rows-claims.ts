@@ -1,20 +1,19 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { READY_LABEL, CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { waitingOn, todayIso, describeWaiting, ANSWER_PREFIX } from "../../waiting-condition.ts";
+import { waitingOn, todayIso, describeWaiting } from "../../waiting-condition.ts";
 import { conditionHolds, declaredWaitsOf, waitItemOf, type WaitFacts } from "../../wait-condition.ts";
 import { subjectIdentity, subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { declaredRegionFiles } from "../../region-paths.ts";
 import { claimedRegionOverlapReason, claimedRegionsOf, fileOverlapReason } from "../../row-claim/file-overlap-rule.ts";
 import { missingTemplateFields } from "../../row-claim/template-fields-rule.ts";
-import { isRepoWideResolutionFault, recentClosesSiblings } from "../../closes-mismatch-check.ts";
-import { extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { BLOCKED_LABEL, SESSION_PREFIX } from "../../project-vocabulary.ts";
+import { BLOCKED_LABEL } from "../../project-vocabulary.ts";
 import { KEPT_CLAIMS_FILE, readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../../claims/claim-stall.ts";
 import { worktreeOwner } from "../../worktree-owner.ts";
 import { REPO_CHECKOUT, branchesToReplace } from "../reads.ts";
-import { MAX_ROW_ORDERS_PER_TICK, REVIEWER_STATE_DIR, type Yielding, digestOf, isChairmanRow, labelsOf, laneOwnerOf, sessionOf, standingText } from "../vocabulary.ts";
+import { branchIndex, branchesText } from "../cause-parts/row-branch-orders.ts";
+import { MAX_ROW_ORDERS_PER_TICK, REVIEWER_STATE_DIR, type Yielding, digestOf, isChairmanRow, labelsOf, laneOwnerOf, sessionOf } from "../vocabulary.ts";
 
 const templateGapText = (missing: string[]): string => `its body has no ${missing.map((f) => `\`## ${f}\``).join(", ")}`;
 
@@ -137,18 +136,30 @@ export function claimRefusalStreaksNow(offerable: any[], { stateDir = REVIEWER_S
         owner?: typeof worktreeOwner;
     } = {}): Record<string, { reason: string; ticks: number; }> {
   try {
-    const path = `${stateDir}/${CLAIM_REFUSALS_FILE}`;
-    const before = readJsonObject(path);
-    const kept = readJsonObject(`${stateDir}/${KEPT_CLAIMS_FILE}`);
-    const readings: Record<string, string | null> = {};
-    for (const row of offerable) readings[subjectRef(row.repoKey, row.number)] = claimRefusalOf(row, { worktreesDir, kept, ...seams });
-    const after = nextRefusalStreaks(before, readings);
-    if (JSON.stringify(after) !== JSON.stringify(before)) writeJsonObject(path, after);
-    return after;
+    return streaksAfterTick({ offerable, stateDir, worktreesDir, seams });
   } catch (err: any) {
     log(`claim-refusals: could not run (${String(err?.message ?? err).split("\n")[0]}) -- no ready-row-unclaimable order this tick.\n`);
     return {};
   }
+}
+
+function streaksAfterTick({ offerable, stateDir, worktreesDir, seams }: {
+  offerable: ReadyRow[]; stateDir: string; worktreesDir: string; seams: { exists?: (path: string) => boolean; owner?: typeof worktreeOwner; };
+}): Record<string, { reason: string; ticks: number; }> {
+  const path = `${stateDir}/${CLAIM_REFUSALS_FILE}`;
+  const before = readJsonObject(path);
+  const kept = readJsonObject(`${stateDir}/${KEPT_CLAIMS_FILE}`);
+  const after = nextRefusalStreaks(before, readingsOf(offerable, { worktreesDir, kept, seams }));
+  if (JSON.stringify(after) !== JSON.stringify(before)) writeJsonObject(path, after);
+  return after;
+}
+
+function readingsOf(offerable: ReadyRow[], { worktreesDir, kept, seams }: {
+  worktreesDir: string; kept: Record<string, { worktree?: string; }>; seams: { exists?: (path: string) => boolean; owner?: typeof worktreeOwner; };
+}): Record<string, string | null> {
+  const readings: Record<string, string | null> = {};
+  for (const row of offerable) readings[subjectRef(row.repoKey, row.number)] = claimRefusalOf(row, { worktreesDir, kept, ...seams });
+  return readings;
 }
 
 /**
@@ -180,6 +191,10 @@ export function claimRefusalOf(row: { number: number; repoKey?: string; }, { wor
   const path = join(worktreesDir, tree);
   if (!exists(path)) return null;
   const who = owner(path);
+  return alreadyExistsReason(tree, who);
+}
+
+function alreadyExistsReason(tree: string, who: string | null): string {
   return `--worktree=../${tree} ALREADY EXISTS, ${who ? `stamped by \`${who}\`` : "UNSTAMPED (nobody recorded an owner, which is not the same as free)"}. `
     + "Refusing before any write: a claim that went on would act inside a tree it did not create.";
 }
@@ -199,6 +214,36 @@ export function nextRefusalStreaks(before: Record<string, { reason: string; tick
   }
   return after;
 }
+
+type PartitionOptions = {
+  rootFiles?: Set<string>;
+  openRows?: any[] | null;
+  rowBranches?: { branch: string; head: string; row: number; }[] | null;
+  branchPrs?: { branch: string; number: number; state: string; }[] | null;
+  clock?: { today?: string; nowMs?: number; };
+  chairmanRows?: ReadonlySet<number>;
+  waitFacts?: WaitFacts | null;
+};
+
+type PartitionFacts = {
+  today: string;
+  nowMs: number;
+  onOrigin: ReturnType<typeof branchIndex>;
+  replaceable: ReturnType<typeof branchesToReplace>;
+  waitFacts: WaitFacts | null | undefined;
+  overlap: Parameters<typeof overlapVerdict>[1];
+};
+
+type PartitionLedger = { offerable: ReadyRow[]; blocked: { number: number; owner: string | null; reason: string; }[]; yielding: Yielding[]; };
+
+type ReadyRow = {
+  number: number;
+  repoKey?: string;
+  body?: string;
+  labels?: ({ name?: string; } | string)[];
+  blockedBy?: { nodes?: { number?: number; state?: string; }[]; };
+  comments?: { body?: string; }[];
+};
 
 /**
  * The unclaimed Ready rows, split into what a session could actually claim right now and what B4 would
@@ -254,40 +299,64 @@ export function nextRefusalStreaks(before: Record<string, { reason: string; tick
  * @param options.chairmanRows the chairman's verified rows, or absent when there are none
  * @param options.waitFacts the facts the declared waits are read against, or absent
  */
-export function partitionUnclaimed(readyRows: any[], prFiles: { number: number; files: string[]; changedFiles: number; closes?: number[]; held?: boolean; }[], options?: {
-        rootFiles?: Set<string>;
-        openRows?: any[] | null;
-        rowBranches?: { branch: string; head: string; row: number; }[] | null;
-        branchPrs?: { branch: string; number: number; state: string; }[] | null;
-        clock?: { today?: string; nowMs?: number; };
-        chairmanRows?: ReadonlySet<number>;
-        waitFacts?: WaitFacts | null;
-    }): { offerable: any[]; blocked: { number: number; owner: string | null; reason: string; }[]; yielding: Yielding[]; } {
-  const offerable: any[] = [];
-  const blocked: any[] = [];
-  const yielding: Yielding[] = [];
+export function partitionUnclaimed(readyRows: any[], prFiles: { number: number; files: string[]; changedFiles: number; closes?: number[]; held?: boolean; }[],
+  options?: PartitionOptions): { offerable: any[]; blocked: { number: number; owner: string | null; reason: string; }[]; yielding: Yielding[]; } {
+  const facts = partitionFactsOf(prFiles, options);
+  const ledger: PartitionLedger = { offerable: [], blocked: [], yielding: [] };
+  for (const row of readyRows.filter((ready) => !labelsOf(ready).includes(CLAIM_LABEL))) shelveOrOffer(row, verdictOf(row, facts), ledger);
+  return ledger;
+}
+
+function partitionFactsOf(prFiles: { number: number; files: string[]; changedFiles: number; closes?: number[]; held?: boolean; }[], options: PartitionOptions | undefined): PartitionFacts {
   const { today = todayIso(), nowMs = Date.now() } = options?.clock ?? {};
   const onOrigin = branchIndex(options?.rowBranches);
   const replaceable = branchesToReplace(options?.rowBranches, options?.branchPrs);
   const blockersOf = blockersFromRows(options?.openRows);
-  const waitFacts = options?.waitFacts;
   const claimed = claimedRegionsOf(options?.openRows, options) ?? [];
-  const shelve = (row: any, reason: string): void => { blocked.push({ number: Number(row.number), ...subjectIdentity(row), owner: laneOwnerOf(row), reason }); };
-  const rowPass = (row: any): void => {
-    const missing = missingFieldsOf(row); if (missing.length > 0) { shelve(row, `${templateGapText(missing)} -- \`row-claim\` refuses it, and it clears when the section is added`); return; }
-    const pushed = onOrigin.get(Number(row.number)) ?? []; if (pushed.length > 0 && !replaceable.has(Number(row.number))) { shelve(row, branchesText(pushed)); return; }
-    const waiting = waitingOn(row, today, nowMs); if (waiting) { shelve(row, `${describeWaiting(waiting)} -- declared on the row, and it clears itself`); return; }
-    const unmet = waitFacts ? declaredWaitsOf(waitItemOf(row, "row")).waits.find((wait) => conditionHolds(wait, waitFacts) === false) : undefined; if (unmet) { shelve(row, `Waiting-for: ${unmet.text} is not true yet -- declared on the row, and it clears itself`); return; }
-    const { reason, yielded } = overlapVerdict(row, { prFiles, claimed, options: { ...options, blockersOf } });
-    if (reason) { shelve(row, reason); return; }
-    offerable.push(row);
-    if (yielded.length > 0) yielding.push({ row: Number(row.number), holders: yielded });
+  return {
+    today, nowMs, onOrigin, replaceable,
+    waitFacts: options?.waitFacts,
+    overlap: { prFiles, claimed, options: { ...options, blockersOf } },
   };
-  for (const row of readyRows) {
-    if (labelsOf(row).includes(CLAIM_LABEL)) continue;
-    rowPass(row);
+}
+
+function verdictOf(row: ReadyRow, facts: PartitionFacts): { reason: string | null; yielded: Yielding["holders"]; } {
+  const shelf = shelfReasonOf(row, facts);
+  return shelf === null ? overlapVerdict(row, facts.overlap) : { reason: shelf, yielded: [] };
+}
+
+function shelfReasonOf(row: ReadyRow, facts: PartitionFacts): string | null {
+  return missingReasonOf(row) ?? pushedReasonOf(row, facts) ?? waitReasonOf(row, facts) ?? unmetWaitReasonOf(row, facts);
+}
+
+function missingReasonOf(row: ReadyRow): string | null {
+  const missing = missingFieldsOf(row);
+  return missing.length > 0 ? `${templateGapText(missing)} -- \`row-claim\` refuses it, and it clears when the section is added` : null;
+}
+
+function pushedReasonOf(row: ReadyRow, { onOrigin, replaceable }: PartitionFacts): string | null {
+  const pushed = onOrigin.get(Number(row.number)) ?? [];
+  return pushed.length > 0 && !replaceable.has(Number(row.number)) ? branchesText(pushed) : null;
+}
+
+function waitReasonOf(row: ReadyRow, { today, nowMs }: PartitionFacts): string | null {
+  const waiting = waitingOn(row, today, nowMs);
+  return waiting ? `${describeWaiting(waiting)} -- declared on the row, and it clears itself` : null;
+}
+
+function unmetWaitReasonOf(row: ReadyRow, facts: PartitionFacts): string | null {
+  const waitFacts = facts.waitFacts;
+  const unmet = waitFacts ? declaredWaitsOf(waitItemOf(row, "row")).waits.find((wait) => conditionHolds(wait, waitFacts) === false) : undefined;
+  return unmet ? `Waiting-for: ${unmet.text} is not true yet -- declared on the row, and it clears itself` : null;
+}
+
+function shelveOrOffer(row: ReadyRow, { reason, yielded }: { reason: string | null; yielded: Yielding["holders"]; }, ledger: PartitionLedger): void {
+  if (reason) {
+    ledger.blocked.push({ number: Number(row.number), ...subjectIdentity(row), owner: laneOwnerOf(row), reason });
+    return;
   }
-  return { offerable, blocked, yielding };
+  ledger.offerable.push(row);
+  if (yielded.length > 0) ledger.yielding.push({ row: Number(row.number), holders: yielded });
 }
 
 /**
@@ -302,40 +371,6 @@ export function blockersFromRows(openRows: any[] | null | undefined): (row: numb
     const found = byNumber.get(number);
     return found ? (found.blockedBy?.nodes ?? []).map((n: any) => Number(n.number)) : null;
   };
-}
-
-/**
- * PURE. `readRowBranches`'s flat listing, indexed by row number.
- *
- * An ABSENT or `null` listing yields an EMPTY index, and every caller then behaves exactly as it did
- * before #2031 -- that is the degradation `readRowBranches`'s `null` is for, expressed once here rather
- * than as a branch at each of the two call sites.
- * @param rowBranches the branch listing, one entry per branch, or null when it was not read
- */
-function branchIndex(rowBranches: { branch: string; head: string; row: number; }[] | null | undefined): Map<number, { branch: string; head: string; }[]> {
-  const byRow: Map<number, { branch: string; head: string; }[]> = new Map();
-  for (const found of rowBranches ?? []) {
-    const list = byRow.get(found.row) ?? [];
-    list.push({ branch: found.branch, head: found.head });
-    byRow.set(found.row, list);
-  }
-  return byRow;
-}
-
-/**
- * PURE. What the tick log says about a row whose branches `origin` already holds.
- *
- * IT STATES THE BRANCH AND ITS SHA AND CONCLUDES NOTHING, which is #2031's own "what this will NOT fix":
- * a branch on `origin` for a `ready` row means only that a branch exists. Whether it is finished work
- * awaiting a pull request, or abandoned work, is a reading of the branch -- so this must not assert the
- * row is done, and the wording is the guard against a reader inferring it from a cause that fired.
- * @param pushed the branches on `origin` that carry the row's number, with their heads
- */
-function branchesText(pushed: { branch: string; head: string; }[]): string {
-  const named = pushed.map(({ branch, head }) => `\`${branch}\` at ${head.slice(0, 12)}`).join("; ");
-  return `origin already holds ${pushed.length === 1 ? "a branch" : `${pushed.length} branches`} carrying `
-    + `this row's number: ${named}. That is NOT a claim that the work is finished -- only that it EXISTS `
-    + "and nothing on the board says so";
 }
 
 /**
@@ -356,170 +391,38 @@ function missingFieldsOf(row: any): string[] {
  * `streaks` ABSENT MEANS NOT ASKED and carries no default here, for `rowBranches`'s reason: `decide` sits on its complexity limit.
  */
 export function unclaimableRowOrders(offerable: any[], streaks: Record<string, { reason: string; ticks: number; }> | undefined): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
-  return offerable.flatMap((row) => {
-    const ref = subjectRef(row.repoKey, row.number);
-    const seen = streaks?.[ref];
-    if (seen === undefined || seen.ticks < UNCLAIMABLE_AFTER_TICKS) return [];
-    const discriminator = `${ref}-${digestOf(seen.reason)}`;
-    return [{
-      session: "product-manager",
-      cause: "ready-row-unclaimable",
-      subject: `row-${ref}`,
-      discriminator,
-      prompt: `Ready row ${subjectMention(row)} CANNOT BE CLAIMED: the gate has offered it to the engineers and the claim has `
-        + `refused it on ${seen.ticks} consecutive ticks. The refusal, quoted:\n\n> ${seen.reason}\n\n`
-        + "Nobody can act on this but whoever stocks the queue, and nothing else will tell you: an offer the claim refuses is "
-        + "logged and retried, and `ready-queue-empty` stays silent while the row sits in the pool.\n"
-        + "Find out whose tree it is (`pnpm run worktree:whose <path>`) and whether that session still holds the row. A "
-        + "live holder whose row lost its claim label needs the label back; a leftover tree whose work is merged and clean "
-        + "goes with `pnpm run worktrees:prune` (never `rm -rf`), which names and leaves any dirty one; a tree with unpushed "
-        + "work is that session's to finish. If none of that fits, take the row off the shelf (`" + BLOCKED_LABEL + "`, with what would "
-        + "clear it) so the engineers stop being offered it.",
-      causeKey: `product-manager/ready-row-unclaimable/${discriminator}`,
-    }];
-  }).slice(0, MAX_ROW_ORDERS_PER_TICK);
+  return offerable.flatMap((row) => unclaimableOrderFor(row, streaks)).slice(0, MAX_ROW_ORDERS_PER_TICK);
 }
 
-/**
- * A READY ROW WHOSE WORK IS ALREADY ON `origin`, SAID OUT LOUD -- #2031.
- *
- * #2014 bought the interception at CLAIM time: a session that tries to claim such a row is refused and
- * told where the work is. IT SAYS NOTHING TO ANYONE WHO NEVER ATTEMPTS A CLAIM, and this gate -- which is
- * what actually offers rows to the org -- was one of those readers. Measured 2026-09-22 on #2000: the
- * branch was pushed at 21:02:36Z, the row read `ready` with no `session:` label until 21:22Z, and
- * `gh pr list --head <branch> --state all` returned `[]` throughout. The gate offered it as
- * `ready-row-unclaimed` every two minutes, because `ready` with no `session:` label was the entire
- * question it asked.
- *
- * IT NAMES THE BRANCH AND ITS SHA AND CONCLUDES NOTHING ELSE. A branch on `origin` whose name ends in
- * this row's number means the work EXISTS; it cannot tell finished work from abandoned work, and #2031's
- * own "what this will NOT fix" says so rather than leaving it implied. So the prompt sends the reader to
- * the branch with two commands that spend no pool, and names the three exits rather than asserting one.
- *
- * ROUTED TO THE LANE OWNER, ELSE `product-manager`. This is a QUEUE-STATE fact -- a row the board
- * advertises as startable that is not -- and `product-manager` is this org's first reader for rows, the
- * queue and holds (the chairman's 2026-09-14 routing direction). It is deliberately NOT routed to
- * `engineers`: the pool's answer to a row is to CLAIM it, which is the one action #2014 already refuses.
- *
- * A JUDGMENT CAUSE (`JUDGMENT_CAUSES`), because its answer is durable. "This branch is abandoned, leave
- * it" does not change the row, the branch or the sha, so an ACTION cause's twenty-minute expiry would
- * re-offer the identical question until the STUCK cap stopped it -- the cost `lane-backlog-unpromoted`
- * paid on #1564. The key carries the sha, so a PUSH to that branch is a new question and reaches the
- * owner immediately.
- *
- * @param readyRows the `ready` rows (`readReadyRows`)
- * @param rowBranches `readRowBranches`'s answer. `null` (the default) is "not asked or refused" and emits NOTHING:
- *        a tick that could not reach `origin` must not invent this condition, and must not report a
- *        false all-clear either -- it simply says nothing new, which is what it did before #2031.
- * @param [openPrs] the open pull requests the tick already
- *        read (#3010). A branch one of them is on is NOT unshipped, so its order names the PR and `--adopt` instead of
- *        advising "open its pull request". Absent is none, and the order is exactly what #2031 wrote.
- * @param [branchPrs] `readBranchPrs`'s answer (#3892). A row whose branches
- *        are all closed-unmerged is OFFERED by `rowOrders` and gets no order here: asking `product-manager` to read a branch that was closed on purpose is the dead end this fixes.
- * Rows are walked oldest first, since a queue that hands out its newest rows first starves its oldest, and the number is a row number, so ascending is oldest.
- * Only unclaimed rows are the population: a claimed row already has a session that knows about its own branch, and `claimed-row-amended` is the cause that speaks to a holder. `CLAIM_LABEL` goes with `session:` because `row-claim.ts` writes the two together.
- */
-export function rowBranchOrders(readyRows: any[], rowBranches: { branch: string; head: string; row: number; }[] | null = null, openPrs: { number: number; headRefName?: string; labels?: any[]; }[] = [], branchPrs: { branch: string; number: number; state: string; }[] | null = null): {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
-  if (!Array.isArray(rowBranches)) return [];
-  const byRow = branchIndex(rowBranches);
-  const replaceable = branchesToReplace(rowBranches, branchPrs);
-  const orders = [];
-  const oldestFirst = [...readyRows].sort((a, b) => Number(a.number) - Number(b.number));
-  for (const row of oldestFirst) {
-    if (sessionOf(row) || labelsOf(row).includes(CLAIM_LABEL)) continue;
-    const pushed = byRow.get(Number(row.number)) ?? [];
-    if (pushed.length === 0 || replaceable.has(Number(row.number))) continue;
-    orders.push(unshippedOrder({ row, pushed, openPr: openPrOnBranch(pushed, openPrs) }));
-    if (orders.length >= MAX_ROW_ORDERS_PER_TICK) break;
-  }
-  return orders;
+function unclaimableOrderFor(row: ReadyRow, streaks: Record<string, { reason: string; ticks: number; }> | undefined) {
+  const ref = subjectRef(row.repoKey, row.number);
+  const seen = streaks?.[ref];
+  if (seen === undefined || seen.ticks < UNCLAIMABLE_AFTER_TICKS) return [];
+  return [unclaimableOrder(row, ref, seen)];
 }
 
-/**
- * #3010: THE OPEN PULL REQUEST, IF ANY, THAT ONE OF THESE BRANCHES IS ON. Read off the `pr list` the tick already made,
- * so it spends no pool -- `readRowBranches` is API-free on purpose and a per-row `gh pr list --head` would undo that.
- * @param pushed the branches on `origin` that carry the row's number
- * @param openPrs the open pull requests the tick already read, or null when none were
- */
-function openPrOnBranch(pushed: { branch: string; head: string; }[], openPrs: { number: number; headRefName?: string; labels?: any[]; }[] | null | undefined): { number: number; branch: string; holder: string | null; } | null {
-  for (const pr of Array.isArray(openPrs) ? openPrs : []) {
-    const found = pushed.find(({ branch }) => branch === pr.headRefName);
-    if (found) return { number: pr.number, branch: found.branch, holder: sessionOf(pr) };
-  }
-  return null;
-}
-
-/**
- * The order itself, split out so `rowBranchOrders` stays a walk over rows (the Stepdown Rule, and the
- * same seam `claimedRowAmendedOrders`/`amendedOrder` already use).
- * The PR is part of the key, so an order already spent for the bare branch does not suppress the one that says a PR exists.
- * @param args what the order is about
- * @param args.row the ready row
- * @param args.pushed the branches on `origin` that carry its number
- * @param args.openPr the open pull request on one of those branches, or null
- *
- * INCIDENT BEHIND THE ORDER'S TEXT (moved out of it, #3444: the agent reading the order cannot use it):
- * measured 2026-09-22 on #2000: its branch sat pushed for 20 minutes while the row read `ready`, and a second session was routed into the
- * same three Region paths.
- */
-function unshippedOrder({ row, pushed, openPr }: { row: any; pushed: { branch: string; head: string; }[]; openPr: { number: number; branch: string; holder: string | null; } | null; }) {
-  const owner = laneOwnerOf(row) ?? "product-manager";
-  const key = pushed.map(({ branch, head }) => `${branch}@${head}`).sort().join("+") + (openPr ? `#pr${openPr.number}` : "");
-  const first = pushed[0].branch;
+function unclaimableOrder(row: ReadyRow, ref: string, seen: { reason: string; ticks: number; }) {
+  const discriminator = `${ref}-${digestOf(seen.reason)}`;
   return {
-    session: owner,
-    cause: "row-branch-unshipped",
-    subject: `row-${subjectRef(row.repoKey, row.number)}`,
-    discriminator: key,
-    prompt: `Row ${subjectMention(row)} reads \`${READY_LABEL}\` and unclaimed, but ${branchesText(pushed)}.\n`
-      + "THE BOARD IS SAYING SOMETHING THAT IS NOT TRUE, and until this is settled the gate has STOPPED "
-      + `offering ${subjectMention(row)} as a fresh start -- so nobody will be routed into work that may already exist.\n`
-      + (openPr ? openPrSentence({ row, openPr }) : unpushedSentence(first))
-      + "IF IT NEEDS A WAIT INSTEAD, that goes in a FIELD and not a comment: `Not-before: YYYY-MM-DD` in "
-      + `the body, \`gh issue edit ${row.number} --add-blocked-by <n>\`, or \`${ANSWER_PREFIX}<session>\`. `
-      + "Each clears itself.",
-    causeKey: `${owner}/row-branch-unshipped/row-${subjectRef(row.repoKey, row.number)}/${key}`,
+    session: "product-manager",
+    cause: "ready-row-unclaimable",
+    subject: `row-${ref}`,
+    discriminator,
+    prompt: unclaimablePrompt(row, seen),
+    causeKey: `product-manager/ready-row-unclaimable/${discriminator}`,
   };
 }
 
-/**
- * The #2031 body of the order, for a branch with NO pull request: read it, then one of three exits.
- * @param first the name of the first branch on `origin` that carries the row's number
- */
-function unpushedSentence(first: string) {
-  return "READ THE BRANCH FIRST. Both of these spend NO API pool: "
-    + `\`git fetch origin && git log --oneline origin/main..origin/${first}\` and `
-    + `\`git diff origin/main...origin/${first}\`.\n`
-    + "THEN ONE OF THREE, and this gate deliberately does not guess which: if the work is FINISHED, "
-    + "open its pull request (that is the act that makes the row look claimed, and it is what was "
-    + "missing); if it is ABANDONED, delete the branch on `origin` and the row goes back on offer "
-    + "unchanged; if the trailing number is a COINCIDENCE rather than this row's work, rename or "
-    + "delete that branch -- the match is on the name, which is all `ls-remote` can see.\n";
-}
-
-/**
- * #3010: the body of the order when the branch ALREADY HAS an open pull request. "Open its pull request" is wrong advice
- * there and "delete the branch" is worse -- it closes the PR. Measured on #2981: PR #2987 was open for 4h while the row
- * was re-offered the three exits above, and the only way to finish it, `claim --adopt`, was named nowhere.
- * `claim`'s own refusal (#2014) is unchanged: it still refuses a row whose branch is on `origin`, and `--adopt` is the exit it leaves.
- * @param args what the sentence is about
- * @param args.row the ready row
- * @param args.openPr the open pull request on its branch
- * @param args.openPr.number the pull request's number
- * @param args.openPr.branch the branch it is open from
- * @param args.openPr.holder the session that holds it, or null
- */
-function openPrSentence({ row, openPr }: { row: any; openPr: { number: number; branch: string; holder: string | null; }; }) {
-  const holder = openPr.holder ?? `<the session on the PR's \`${SESSION_PREFIX}\` label>`;
-  return `THE WORK IS NOT UNSHIPPED: \`${openPr.branch}\` already has OPEN pull request #${openPr.number}. `
-    + "DO NOT delete the branch (that closes the PR) and do not open another.\n"
-    + `TO FINISH IT, take the previous holder's worktree in place, from inside it: \`pnpm run row-claim claim ${row.number} `
-    + `--session=<you> --branch=${openPr.branch} --worktree=<that worktree> --adopt=${holder}\`. `
-    + "A plain claim is refused for as long as the branch is on `origin` (#2014), and that refusal is right: `--adopt` is the one "
-    + "claim that resumes a tree and its pull request rather than starting over.\n";
+function unclaimablePrompt(row: ReadyRow, seen: { reason: string; ticks: number; }): string {
+  return `Ready row ${subjectMention(row)} CANNOT BE CLAIMED: the gate has offered it to the engineers and the claim has `
+    + `refused it on ${seen.ticks} consecutive ticks. The refusal, quoted:\n\n> ${seen.reason}\n\n`
+    + "Nobody can act on this but whoever stocks the queue, and nothing else will tell you: an offer the claim refuses is "
+    + "logged and retried, and `ready-queue-empty` stays silent while the row sits in the pool.\n"
+    + "Find out whose tree it is (`pnpm run worktree:whose <path>`) and whether that session still holds the row. A "
+    + "live holder whose row lost its claim label needs the label back; a leftover tree whose work is merged and clean "
+    + "goes with `pnpm run worktrees:prune` (never `rm -rf`), which names and leaves any dirty one; a tree with unpushed "
+    + "work is that session's to finish. If none of that fits, take the row off the shelf (`" + BLOCKED_LABEL + "`, with what would "
+    + "clear it) so the engineers stop being offered it.";
 }
 
 /**
@@ -547,86 +450,40 @@ export function incompleteRowOrders(readyRows: any[]): {
   const orders = [];
   const oldestFirst = [...readyRows].sort((a, b) => Number(a.number) - Number(b.number));
   for (const row of oldestFirst) {
-    if (sessionOf(row) || labelsOf(row).includes(CLAIM_LABEL)) continue;
-    const missing = missingFieldsOf(row);
-    if (missing.length === 0) continue;
-    const owner = laneOwnerOf(row) ?? "product-manager";
-    const subject = `row-${subjectRef(row.repoKey, row.number)}`;
-    orders.push({
-      session: owner,
-      cause: "ready-row-incomplete",
-      subject,
-      discriminator: missing.join("+"),
-      prompt: `Row ${subjectMention(row)} reads \`${READY_LABEL}\` and unclaimed, but ${templateGapText(missing)}, `
-        + "so `row-claim` REFUSES every claim on it (`NOT CLAIMED: ... is missing <section>`). The gate has "
-        + "STOPPED offering it and no longer counts it as Ready stock, so a row stuck behind this "
-        + "refusal cannot make the queue read as stocked.\n"
-        + "ADD THE SECTION, or take the label off: a `## <Field>` heading with real content under it "
-        + "(`Region`, `Acceptance`, `Open-check`). This order stops by itself once the body is complete.",
-      causeKey: `${owner}/ready-row-incomplete/${subject}/${missing.join("+")}`,
-    });
+    orders.push(...incompleteOrderFor(row));
     if (orders.length >= MAX_ROW_ORDERS_PER_TICK) break;
   }
   return orders;
 }
 
-/**
- * ONE order, to `product-manager`, while GitHub resolves no closing reference for the open pull requests that declare one
- * (#2823). `closes-mismatch-check.ts` used to print "Tell `product-manager`" into a CI log for this and nothing reads a
- * CI log for an instruction: all 8 open PRs failed `gate` for ~2h on 2026-09-30 before the chairman noticed idle agents.
- * It now PASSES with a warning (#2822), which is quieter still, so the gate says it. NOT `pr-checks-failing`: that tells an
- * AUTHOR to fix a branch, and this fault is on no branch.
- *
- * KEYED ON THE SET OF PULL REQUESTS, so it is asked once per condition and stops the moment a PR resolves (the rule then
- * no longer holds). JUDGMENT: the answer is durable, and an action cause's expiry would re-ask an unchanged set.
- * @param prs the open pull requests, or null when they were not read
- * @param now the current time in milliseconds, for how long the oldest has stood
- */
-export function closesUnresolvedOrders(prs: any[] | null, now: number = Date.now()): {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
-  const held = closesUnresolvedPrs(prs);
-  if (held.length === 0) return [];
-  const numbers = held.map((pr) => Number(pr.number)).sort((a, b) => a - b);
-  const oldestMs = Math.min(...held.map((pr) => Date.parse(pr.createdAt)).filter((t) => Number.isFinite(t)));
-  const standing = Number.isFinite(oldestMs) ? `, the oldest open ${standingText(now - oldestMs)}` : "";
-  const discriminator = numbers.join("+");
-  return [{
-    session: "product-manager",
-    cause: "closes-unresolved-repo-wide",
-    subject: "closes-resolution",
-    discriminator,
-    prompt: `GitHub resolves NO closing reference for ${numbers.length} open pull requests that each declare a \`Closes\` `
-      + `row (${held.map((pr) => subjectMention(pr)).join(", ")}${standing}). `
-      + "GitHub resolved nothing for these, nor for the three newest siblings of each, so the fault is GitHub's or the "
-      + "repo's and is on no branch -- do NOT send their authors to fix a body.\n"
-      + "`closes-mismatch-check.ts` PASSES them with a warning and the post-merge closer closes the declared rows from "
-      + "the body, so nothing is blocked; the reader is needed for the rest: check whether GitHub is degraded, that the "
-      + "closer ran for each merge since, and file a row if it persists. This order stops by itself when any of them "
-      + "resolves.",
-    causeKey: `product-manager/closes-unresolved-repo-wide/${discriminator}`,
-  }];
+function incompleteOrderFor(row: ReadyRow) {
+  if (sessionOf(row) || labelsOf(row).includes(CLAIM_LABEL)) return [];
+  const missing = missingFieldsOf(row);
+  if (missing.length === 0) return [];
+  return [incompleteOrder(row, missing)];
 }
 
-/**
- * The open pull requests that declare a `Closes` number and that GitHub resolved NOTHING for -- but only while that is
- * REPO-WIDE, by `isRepoWideResolutionFault`'s own three-sibling rule (#2823). `[]` when the condition does not hold,
- * and a PR whose `closingIssuesReferences` was not read (a fixture, a refused field) is neither declared-and-unresolved
- * nor a sibling: an absent field is "not asked", never "resolved nothing".
- * @param prs the open pull requests, or null when they were not read
- */
-export function closesUnresolvedPrs(prs: any[] | null): any[] {
-  const candidates = (prs ?? [])
-    .filter((pr) => Array.isArray(pr.closingIssuesReferences) && typeof pr.body === "string")
-    .map((pr) => ({ pr, declaration: extractClosesDeclaration(pr.body) }))
-    .flatMap(({ pr, declaration }) => declaration.kind === "closes" && declaration.numbers.length > 0
-      ? [{ pr, declared: declaration.numbers,
-        resolved: pr.closingIssuesReferences.map((issue: { number: number; }) => Number(issue.number)) }]
-      : []);
-  const newestFirst = [...candidates].sort((a, b) => Number(b.pr.number) - Number(a.pr.number));
-  const asLookup = newestFirst.map(({ pr, resolved }) => ({ number: Number(pr.number), body: pr.body, resolved }));
-  const held = newestFirst.filter(({ pr, declared, resolved }) =>
-    isRepoWideResolutionFault({ declared, resolved }, recentClosesSiblings(asLookup, Number(pr.number))));
-  return held.map(({ pr }) => pr).sort((a, b) => Number(a.number) - Number(b.number));
+function incompleteOrder(row: ReadyRow, missing: string[]) {
+  const owner = laneOwnerOf(row) ?? "product-manager";
+  const subject = `row-${subjectRef(row.repoKey, row.number)}`;
+  return {
+    session: owner,
+    cause: "ready-row-incomplete",
+    subject,
+    discriminator: missing.join("+"),
+    prompt: incompletePrompt(row, missing),
+    causeKey: `${owner}/ready-row-incomplete/${subject}/${missing.join("+")}`,
+  };
 }
+
+function incompletePrompt(row: ReadyRow, missing: string[]): string {
+  return `Row ${subjectMention(row)} reads \`${READY_LABEL}\` and unclaimed, but ${templateGapText(missing)}, `
+    + "so `row-claim` REFUSES every claim on it (`NOT CLAIMED: ... is missing <section>`). The gate has "
+    + "STOPPED offering it and no longer counts it as Ready stock, so a row stuck behind this "
+    + "refusal cannot make the queue read as stocked.\n"
+    + "ADD THE SECTION, or take the label off: a `## <Field>` heading with real content under it "
+    + "(`Region`, `Acceptance`, `Open-check`). This order stops by itself once the body is complete.";
+}
+
+export { rowBranchOrders } from "../cause-parts/row-branch-orders.ts";
+export { closesUnresolvedOrders, closesUnresolvedPrs } from "../cause-parts/closes-unresolved-orders.ts";

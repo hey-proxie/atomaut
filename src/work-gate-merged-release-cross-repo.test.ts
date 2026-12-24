@@ -90,11 +90,7 @@ function releaseHost(world: World, { spare = true } = {}) {
   };
   const exec = (_cmd: string, rawArgs: string[], opts: { cwd: string }) => {
     const args = rawArgs;
-    if (/row-claim\.ts$/.test(args[0] ?? "") && args[1] === "decline") {
-      trace.push("decline");
-      execs.push({ args, cwd: opts.cwd });
-      return { status: 0, output: "DECLINED -- #3390 is unclaimed again and labelled `answer:product-manager` (NOT returned to `ready`)\n" };
-    }
+    if (/row-claim\.ts$/.test(args[0] ?? "") && args[1] === "decline") return declineOutcome({ trace, execs, args, cwd: opts.cwd });
     return { status: 0, output: "" };
   };
   const gh = (args: string[]) => {
@@ -105,6 +101,12 @@ function releaseHost(world: World, { spare = true } = {}) {
     host: { worktreesDir: "/home/agent/repos", primary: REPO, exists: () => true }, env: {}, warn: () => {}, gh,
     cycle: () => {}, dropInstance: () => ({ spawnedAt: 1, rows: [3390] }), remember: () => {} } as unknown as Parameters<typeof performRelease>[1];
   return { deps, trace, decline: () => execs[0], fakeHost };
+}
+
+function declineOutcome({ trace, execs, args, cwd }: { trace: string[]; execs: { args: string[]; cwd: string }[]; args: string[]; cwd: string }) {
+  trace.push("decline");
+  execs.push({ args, cwd });
+  return { status: 0, output: "DECLINED -- #3390 is unclaimed again and labelled `answer:product-manager` (NOT returned to `ready`)\n" };
 }
 
 /**

@@ -23,7 +23,10 @@ export const caseTitle = (title: string, c: { name: string }): string => `${titl
 
 type Register = (name: string, options: { skip: boolean | string }, run: () => void | Promise<void>) => void;
 
-export function testEach<C extends { name: string }>(title: string, cases: readonly C[], body: (c: C) => void | Promise<void>,
-  { skip = false, register = test }: { skip?: boolean | string; register?: Register } = {}): void {
+export function testEach<C extends { name: string }>(title: string, cases: readonly C[], body: (c: C) => void | Promise<void>): void {
+  testEachWith({ title, cases, body });
+}
+
+export function testEachWith<C extends { name: string }>({ title, cases, body, skip = false, register = test }: { title: string; cases: readonly C[]; body: (c: C) => void | Promise<void>; skip?: boolean | string; register?: Register }): void {
   for (const c of cases) register(caseTitle(title, c), { skip }, () => body(c));
 }

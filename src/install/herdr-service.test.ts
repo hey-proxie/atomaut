@@ -249,11 +249,11 @@ test("the start command takes --move for herdr only, and a start of herdr says s
   const { deps } = mover({ kind: "none" });
   const out: string[] = [];
   const io = { log: (line: string) => out.push(line), error: (line: string) => out.push(line) };
-  assert.equal(await main(["start", "herdr"], deps.services, io, deps), 0);
+  assert.equal(await main(["start", "herdr"], deps.services, { out: io, moveDeps: deps }), 0);
   assert.ok(out.some((line) => line.startsWith("started the herdr service (systemd atomaut-herdr.service)")));
-  assert.equal(await main(["start", "herdr", "--move"], deps.services, io, deps), 0);
+  assert.equal(await main(["start", "herdr", "--move"], deps.services, { out: io, moveDeps: deps }), 0);
   assert.ok(out.at(-1)?.startsWith("moved herdr into its service"), "--move ends on its own result line");
-  assert.equal(await main(["start", "ui", "--move"], deps.services, io, deps), 2);
+  assert.equal(await main(["start", "ui", "--move"], deps.services, { out: io, moveDeps: deps }), 2);
   assert.ok(out.some((line) => line.includes("--move is for `atomaut start herdr`")));
 });
 
@@ -263,10 +263,10 @@ test("stopping herdr says it ends every pane and agent, and stopping the instanc
   const io = { log: (line: string) => out.push(line), error: (line: string) => out.push(line) };
   files.set(unitFor("herdr", services).path, "registered");
   files.set(unitFor("instance", services).path, "registered");
-  assert.equal(await main(["stop", "herdr"], services, io), 0);
+  assert.equal(await main(["stop", "herdr"], services, { out: io }), 0);
   assert.ok(calls.some((call) => call.endsWith("disable --now atomaut-herdr.service")));
   assert.match(out.at(-1) ?? "", /^stopped the herdr service; every pane and agent it held ended; it will not start at login until `atomaut start herdr`$/);
-  assert.equal(await main(["stop", "instance"], services, io), 0);
+  assert.equal(await main(["stop", "instance"], services, { out: io }), 0);
   assert.doesNotMatch(out.at(-1) ?? "", /every pane/);
 });
 

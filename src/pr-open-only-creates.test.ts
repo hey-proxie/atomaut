@@ -25,6 +25,13 @@ const WRAPPER = (() => {
   return rendered;
 })();
 
+function inHost(check: (sandbox: ReturnType<typeof host>) => void): void {
+  const sandbox = host();
+  try {
+    check(sandbox);
+  } finally { rmSync(sandbox.root, { recursive: true, force: true }); }
+}
+
 /** A host whose `gh-real` leaves `reached` behind and exits `STUB_EXIT`. */
 const host = () => {
   const root = mkdtempSync(join(tmpdir(), "pr-open-only-creates-4397-"));
@@ -44,80 +51,88 @@ const host = () => {
 };
 
 test("#4397: `gh pr create` without A11Y_PR_OPEN exits non-zero, names `pnpm run pr:open`, and never reaches gh-real or the ledger", () => {
-  const sandbox = host();
-  try {
+  inHost((sandbox) => {
     const outcome = sandbox.run({}, "pr", "create", "--title", "x");
     assert.equal(outcome.status, 1);
     assert.match(outcome.stderr, /pnpm run pr:open/);
     assert.equal(outcome.reached, null, "gh-real must not have run");
     assert.equal(sandbox.ledgerExists(), false, "a refusal writes no ledger line");
-  } finally { rmSync(sandbox.root, { recursive: true, force: true }); }
+  });
 });
 
 test("#4397: POSITIVE CONTROL -- the same call WITH A11Y_PR_OPEN reaches gh-real and returns its status", () => {
-  const sandbox = host();
-  try {
+  inHost((sandbox) => {
     const outcome = sandbox.run({ [PR_OPEN_ENV]: "1" }, "pr", "create", "--title", "x");
     assert.equal(outcome.status, STUB_EXIT, "the stub's own status came back");
     assert.equal(outcome.reached, "pr create --title x");
-  } finally { rmSync(sandbox.root, { recursive: true, force: true }); }
+  });
 });
 
 test("#4397: an empty A11Y_PR_OPEN is absent, and the refusal holds for another repository (-R) too", () => {
-  const sandbox = host();
-  try {
+  inHost((sandbox) => {
     const outcome = sandbox.run({ [PR_OPEN_ENV]: "" }, "pr", "create", "-R", "a11ign/agent-org");
     assert.equal(outcome.status, 1);
     assert.equal(outcome.reached, null);
-  } finally { rmSync(sandbox.root, { recursive: true, force: true }); }
+  });
 });
 
 test("#4397: `pr list`, `pr view`, `pr edit` and `pr merge` are untouched without the variable", () => {
   for (const verb of ["list", "view", "edit", "merge"]) {
-    const sandbox = host();
-    try {
+    inHost((sandbox) => {
       const outcome = sandbox.run({}, "pr", verb, "12");
       assert.equal(outcome.status, STUB_EXIT, `pr ${verb} must reach gh-real`);
       assert.equal(outcome.reached, `pr ${verb} 12`);
-    } finally { rmSync(sandbox.root, { recursive: true, force: true }); }
+    });
   }
 });
 
 test("#4397: `defaultGh` (pr:open's own child) asks the code host for the one variable the wrapper reads, on the child alone", async () => {
   const { defaultGh } = await import("./pr-open.ts");
-  const asked: { request: any; args: readonly string[] }[] = [];
-  const base = createFakeCodeHost();
-  substituteCodeHost({ ...base, rows: { ...base.rows!, runnerWith: (request: any) => (args: readonly string[]) => { asked.push({ request, args }); return ""; } } });
-  const { [PR_OPEN_ENV]: before } = process.env;
-  try {
-    delete process.env[PR_OPEN_ENV];
+  const asked = recordedAsks();
+  withPrOpenUnset(() => {
     defaultGh(["pr", "create"]);
     assert.equal(asked.length, 1);
     assert.deepEqual(asked[0].args, ["pr", "create"]);
     assert.equal(asked[0].request.env[PR_OPEN_ENV], "1");
     assert.equal(asked[0].request.inherit, true);
     assert.equal(process.env[PR_OPEN_ENV], undefined, "the variable is on the child only, so the row's Acceptance command never inherits it");
+  });
+});
+
+type Ask = { request: any; args: readonly string[] };
+
+/** Points the code host at one that records each `defaultGh` ask, and returns the list the asks go into. */
+function recordedAsks(): Ask[] {
+  const asked: Ask[] = [];
+  const base = createFakeCodeHost();
+  substituteCodeHost({ ...base, rows: { ...base.rows!, runnerWith: (request: any) => (args: readonly string[]) => { asked.push({ request, args }); return ""; } } });
+  return asked;
+}
+
+function withPrOpenUnset(check: () => void): void {
+  const { [PR_OPEN_ENV]: before } = process.env;
+  try {
+    delete process.env[PR_OPEN_ENV];
+    check();
   } finally {
     if (before !== undefined) process.env[PR_OPEN_ENV] = before;
     forgetActivation();
   }
-});
+}
 
 test("A11-75: a ticket-mode worker (ATOMAUT_TICKET set) may `gh pr create`: its own ticket hook decides, and the create reaches gh-real", () => {
-  const sandbox = host();
-  try {
+  inHost((sandbox) => {
     const outcome = sandbox.run({ ATOMAUT_TICKET: "A11-31" }, "pr", "create", "--title", "x");
     assert.equal(outcome.status, STUB_EXIT, "the stub's own status came back");
     assert.equal(outcome.reached, "pr create --title x");
-  } finally { rmSync(sandbox.root, { recursive: true, force: true }); }
+  });
 });
 
 test("A11-75: an EMPTY ATOMAUT_TICKET is absent, so an org workspace is still refused", () => {
-  const sandbox = host();
-  try {
+  inHost((sandbox) => {
     const outcome = sandbox.run({ ATOMAUT_TICKET: "" }, "pr", "create", "--title", "x");
     assert.equal(outcome.status, 1);
     assert.match(outcome.stderr, /pnpm run pr:open/);
     assert.equal(outcome.reached, null);
-  } finally { rmSync(sandbox.root, { recursive: true, force: true }); }
+  });
 });

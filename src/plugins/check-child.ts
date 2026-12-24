@@ -162,7 +162,7 @@ async function checksOfRequest(plugin: string, request: CheckRequest): Promise<r
   const catalog = defaultCatalog();
   const providers = providersOfText(readText(request.hostPath), catalog);
   const deps = pageDeps(request);
-  const load = await loadEnabled(providers, catalog, deps);
+  const load = await loadEnabled(providers, catalog, { deps });
   const found = [...load.loaded, ...load.unbuilt].find((candidate) => candidate.plugin.name === plugin);
   const block = found === undefined ? null : blockOf(found.plugin.concern);
   if (found === undefined || block === null) return [];

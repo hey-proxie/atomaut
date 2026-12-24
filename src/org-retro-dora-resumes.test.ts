@@ -109,15 +109,17 @@ test("at least one repository is read per call whatever the budget, so a budget 
 });
 
 test("a cache from the old shape, `{ date, report }`, or one that is not JSON, is a miss and never an error", () => {
-  for (const content of [JSON.stringify({ date: "2026-10-06", report: { date: "2026-10-06", now: NOW, repositories: [] } }), "{ not json", JSON.stringify({ date: "2026-10-06", now: NOW, readings: null })]) {
-    const dir = tmp();
-    writeFileSync(join(dir, retro_0.DORA_CACHE_FILE), content);
-    const seams = counting();
-    const progress = retro_0.resumableDora({ stateDir: dir, now: NOW, ...seams.dora });
-    assert.equal(progress.complete, false);
-    assert.deepEqual(seams.asked.map((a) => a.repo), [FIRST, HUNG, THIRD], `${content.slice(0, 30)} was read as a miss: the read started at the first repository`);
-  }
+  for (const content of [JSON.stringify({ date: "2026-10-06", report: { date: "2026-10-06", now: NOW, repositories: [] } }), "{ not json", JSON.stringify({ date: "2026-10-06", now: NOW, readings: null })]) assertReadAsMiss(content);
 });
+
+function assertReadAsMiss(content: string): void {
+  const dir = tmp();
+  writeFileSync(join(dir, retro_0.DORA_CACHE_FILE), content);
+  const seams = counting();
+  const progress = retro_0.resumableDora({ stateDir: dir, now: NOW, ...seams.dora });
+  assert.equal(progress.complete, false);
+  assert.deepEqual(seams.asked.map((a) => a.repo), [FIRST, HUNG, THIRD], `${content.slice(0, 30)} was read as a miss: the read started at the first repository`);
+}
 
 test("yesterday's readings are not today's: a new UTC date reads from the start", () => {
   const dir = tmp();

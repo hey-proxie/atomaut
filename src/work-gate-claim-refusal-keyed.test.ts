@@ -15,6 +15,14 @@ const KEYED = { number: 724, repoKey: "agent-org" };
 const UNKEYED = { number: 724 };
 const only = (name: string) => (p: string) => p === `/w/${name}`;
 
+function keyedTreeRefusalAndTargetReason(key: string) {
+  const { worktree } = claimNames({ key, number: 724 });
+  const ours = claimRefusalOf({ number: 724, repoKey: key }, { worktreesDir: "/w", exists: only(worktree), owner: () => "worker-x" });
+  const theirs = worktreeTargetReason({ branch: "agent/t-724", worktree: `../${worktree}`, issueNumber: 724 },
+    { exists: () => true, owner: () => "worker-x", run: () => "" });
+  return { key, ours, theirs };
+}
+
 test("#819 a keyed row whose wt-<key>-<n> exists and is stamped is REFUSED, naming the stamping session", () => {
   const got = claimRefusalOf(KEYED, { worktreesDir: "/w", exists: only("wt-agent-org-724"), owner: () => "worker-agent-org-724" });
   assert.ok(got !== null);
@@ -26,19 +34,17 @@ test("#819 the same keyed row with only the UNKEYED wt-<n> present is NOT refuse
 });
 
 test("#819 an unkeyed row (no key, or the empty one) is unchanged: wt-<n> refuses, wt-<key>-<n> does not", () => {
-  for (const row of [UNKEYED, { number: 724, repoKey: "" }]) {
-    const got = claimRefusalOf(row, { worktreesDir: "/w", exists: only("wt-724"), owner: () => "worker-724" });
+  const rows = [UNKEYED, { number: 724, repoKey: "" }];
+  for (const got of rows.map((row) => claimRefusalOf(row, { worktreesDir: "/w", exists: only("wt-724"), owner: () => "worker-724" }))) {
     assert.ok(got !== null && got.includes("--worktree=../wt-724 ALREADY EXISTS"));
-    assert.equal(claimRefusalOf(row, { worktreesDir: "/w", exists: only("wt-agent-org-724") }), null);
+  }
+  for (const got of rows.map((row) => claimRefusalOf(row, { worktreesDir: "/w", exists: only("wt-agent-org-724") }))) {
+    assert.equal(got, null);
   }
 });
 
 test("#819 the directory name and the words are row-claim's own, keyed and unkeyed", () => {
-  for (const key of ["", "agent-org"]) {
-    const { worktree } = claimNames({ key, number: 724 });
-    const ours = claimRefusalOf({ number: 724, repoKey: key }, { worktreesDir: "/w", exists: only(worktree), owner: () => "worker-x" });
-    const theirs = worktreeTargetReason({ branch: "agent/t-724", worktree: `../${worktree}`, issueNumber: 724 },
-      { exists: () => true, owner: () => "worker-x", run: () => "" });
+  for (const { key, ours, theirs } of ["", "agent-org"].map(keyedTreeRefusalAndTargetReason)) {
     assert.equal(ours, theirs, `key "${key}"`);
   }
 });

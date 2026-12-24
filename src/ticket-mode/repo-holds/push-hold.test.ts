@@ -182,14 +182,14 @@ test("HEY-109: a hold is kept on the queue file, so a restart still holds the re
 });
 
 test("HEY-109: POST /api/repo-holds/<clone>/release releases a push hold, and only that repository's", async () => {
-  const [status, answer] = await boardHolding(HELD).api("POST", `/api/repo-holds/${CLONE}/release`, {}) as [number, { repoHolds?: Record<string, unknown> }];
+  const [status, answer] = await boardHolding(HELD).api("POST", `/api/repo-holds/${CLONE}/release`, { body: {} }) as [number, { repoHolds?: Record<string, unknown> }];
   await settled();
   assert.equal(status, 200);
   assert.deepEqual(Object.keys(answer.repoHolds ?? {}), [OTHER], "the other repository stays held");
 });
 
 test("HEY-109: releasing a repository the board does not hold is a 404 that says so", async () => {
-  const [status, answer] = await boardHolding(HELD).api("POST", "/api/repo-holds/never-held/release", {}) as [number, { error: string }];
+  const [status, answer] = await boardHolding(HELD).api("POST", "/api/repo-holds/never-held/release", { body: {} }) as [number, { error: string }];
   assert.deepEqual([status, answer.error], [404, "never-held is not held"]);
 });
 

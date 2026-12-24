@@ -31,17 +31,17 @@ const NO_TRANSCRIPTS = join(tmpdir(), "a11y-2538-no-transcripts");
 const FAKE_HEAD = "d".repeat(40);
 const FAKE_CHECKOUT = { git: () => `${FAKE_HEAD}\n`, exists: () => true, link: () => null, root: "/fake-reviews", repoRoot: "/fake-primary" };
 type DeliverCall = {
-  orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1];
-  roster: Parameters<typeof settlingDeliver>[2]; deps: Parameters<typeof settlingDeliver>[3];
+  orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1]["agents"];
+  roster: Parameters<typeof settlingDeliver>[1]["roster"]; deps: Parameters<typeof settlingDeliver>[2];
 };
 type ClearThenPromptCall = {
-  run: Parameters<typeof settlingClearThenPrompt>[0]; label: Parameters<typeof settlingClearThenPrompt>[1];
-  text: Parameters<typeof settlingClearThenPrompt>[2]; options: Parameters<typeof settlingClearThenPrompt>[3];
+  run: Parameters<typeof settlingClearThenPrompt>[0]; label: Parameters<typeof settlingClearThenPrompt>[1]["label"];
+  text: Parameters<typeof settlingClearThenPrompt>[1]["text"]; options: Parameters<typeof settlingClearThenPrompt>[2];
 };
 const deliver = (call: DeliverCall) =>
-  settlingDeliver(call.orders, call.agents, call.roster, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...call.deps, sleep: noSettle });
+  settlingDeliver(call.orders, { agents: call.agents, roster: call.roster }, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...call.deps, sleep: noSettle });
 const clearThenPrompt = (call: ClearThenPromptCall) =>
-  settlingClearThenPrompt(call.run, call.label, call.text, { contextRoot: NO_TRANSCRIPTS, ...call.options, sleep: noSettle });
+  settlingClearThenPrompt(call.run, { label: call.label, text: call.text }, { contextRoot: NO_TRANSCRIPTS, ...call.options, sleep: noSettle });
 
 const PREAMBLE_PHRASES = ["Before you start", "Work autonomously", "ENDING YOUR TURN"];
 const ROSTER = ["worker-capture", "worker-judge", "worker-tooling"];
@@ -138,8 +138,8 @@ test("#2538 a process this tick STARTED for a resume is NEW, and is briefed in f
 });
 
 test("#2538 token-audit still attributes a transcript that opens on a follow-up to its session", () => {
-  const header = deliveredText("worker-2443", ORDER_TEXT, null, { followUp: true });
-  const full = deliveredText("worker-2443", ORDER_TEXT, null);
+  const header = deliveredText({ label: "worker-2443", text: ORDER_TEXT, sender: null }, { followUp: true });
+  const full = deliveredText({ label: "worker-2443", text: ORDER_TEXT, sender: null });
   assert.equal(sessionOf(header), "worker-2443", "the header names the session in the words `sessionOf` reads");
   assert.equal(sessionOf(full), "worker-2443", "and the full form is unchanged");
   assert.equal(sessionOf(ORDER_TEXT), null, "CONTROL: an order with no name is NOT attributed, so the two above prove the header");
@@ -161,6 +161,6 @@ test("#2538 clearThenPrompt: an instance gets the header; a standing seat, clear
 });
 
 test("#2538 deliveredText defaults to the FULL form: a caller that says nothing about the window briefs in full", () => {
-  assert.deepEqual(counts(deliveredText("worker-tooling", "hello", null)).slice(1), [1, 1]);
-  assert.deepEqual(counts(deliveredText("worker-2443", "hello", null, { followUp: true })), [0, 0, 0]);
+  assert.deepEqual(counts(deliveredText({ label: "worker-tooling", text: "hello", sender: null })).slice(1), [1, 1]);
+  assert.deepEqual(counts(deliveredText({ label: "worker-2443", text: "hello", sender: null }, { followUp: true })), [0, 0, 0]);
 });

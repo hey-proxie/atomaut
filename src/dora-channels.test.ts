@@ -41,7 +41,7 @@ const WORLD = {
 };
 
 const measure = (promotions: unknown, repository: Any = WIDGETS, extra: { releases?: unknown[]; calls?: string[] } = {}) =>
-  measureRepository(repository, readersOf({ promotions, ...extra }), NOW) as Any;
+  measureRepository(repository, readersOf({ promotions, ...extra }), { now: NOW }) as Any;
 function readersOf(options: { releases?: unknown[]; promotions?: unknown; calls?: string[] }) {
   return {
     releases: () => options.releases ?? VERSIONS,
@@ -97,6 +97,17 @@ test("(3) the targets print beside the numbers, from the one table: next under 3
   assert.equal(lines.filter((line) => line.includes("(target under")).length, 2, "only the two the chairman set");
 });
 
+function assertChannelsUnknown(name: string, promotions: unknown): void {
+  const reading = measure(promotions);
+  assert.equal(reading.promotionLeadTime, null, name);
+  assert.equal(reading.qualified, null, name);
+  const state = metricState(reading, DORA_METRICS.find((metric) => metric.id === "qualifiedSharePercent") as Any);
+  assert.equal(state.state, "unknown", name);
+  const numbers = doraNumbers({ date: "2026-10-06", now: NOW, repositories: [reading] });
+  assert.equal(numbers["dora:acme/widgets:qualifiedSharePercent"], null, name);
+  assert.equal(numbers["dora:acme/widgets:promotionLeadTimeMedianMinutes"], null, name);
+}
+
 test("(4) a record that cannot be read is `unknown`, never 0 and never the readable versions alone", () => {
   const cases: Record<string, unknown> = {
     "a version with no Release": { ...WORLD, notes: { "1.0.0": WORLD.notes["1.0.0"], "1.1.0": WORLD.notes["1.1.0"] } },
@@ -106,20 +117,13 @@ test("(4) a record that cannot be read is `unknown`, never 0 and never the reada
     "a promotions reader that throws": new Error("gh: HTTP 502"),
   };
   for (const [name, promotions] of Object.entries(cases)) {
-    const reading = measure(promotions);
-    assert.equal(reading.promotionLeadTime, null, name);
-    assert.equal(reading.qualified, null, name);
-    const state = metricState(reading, DORA_METRICS.find((metric) => metric.id === "qualifiedSharePercent") as Any);
-    assert.equal(state.state, "unknown", name);
-    const numbers = doraNumbers({ date: "2026-10-06", now: NOW, repositories: [reading] });
-    assert.equal(numbers["dora:acme/widgets:qualifiedSharePercent"], null, name);
-    assert.equal(numbers["dora:acme/widgets:promotionLeadTimeMedianMinutes"], null, name);
+    assertChannelsUnknown(name, promotions);
   }
   assert.match(measure(cases["a version with no Release"]).reasons.qualified, /the promotion record of 1\.2\.0 cannot be read \(it has no GitHub Release/);
 });
 
 test("(4b) a reader with no `promotions` leaves the channels `unknown` and costs the rest of the reading nothing", () => {
-  const reading = measureRepository(WIDGETS as Any, readersOf({}), NOW) as Any;
+  const reading = measureRepository(WIDGETS as Any, readersOf({}), { now: NOW }) as Any;
   assert.equal(reading.qualified, null);
   assert.equal(reading.reasons.qualified, "its promotion records could not be read");
   assert.equal(reading.deploymentFrequency.value, 3, "the unrelated metrics are still read");

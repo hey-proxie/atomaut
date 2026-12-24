@@ -1,7 +1,7 @@
 // @ts-check
 
 import { type PublishRun, type WriterRun, type WriterTicket } from "./queue/queue-entries-and-outcomes.ts";
-import { notQueued, type AfterWriting } from "./queue/queue-after-writing.ts";
+import { notQueued, type AfterWriting, type QueueAfter } from "./queue/queue-after-writing.ts";
 import { type RunPlace } from "./pool-paths.ts";
 import { CREATED_FILE, DECISIONS_FILE, parseWriterOutcome, readCreatedKeys } from "./writer.ts";
 import { fileRunTickets, FILING_FILE } from "./run-filing/file.ts";
@@ -15,7 +15,7 @@ import { writerEnded, writerFiled, writerWaiting } from "./queue.ts";
 import { QUESTION_CHARS } from "./pool-outcome.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { publishDone, publishFailed } from "./queue/queue-transitions.ts";
-import { type PoolContext } from "./pool-context.ts";
+import { type PoolContext, type PoolDeps } from "./pool-context.ts";
 import { hasPlan } from "./board-view/view-types-and-filters.ts";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -36,20 +36,44 @@ import { errorLine } from "./error-line.ts";
 export async function finishWriter(ctx: PoolContext, run: WriterRun, place: RunPlace, text: string): Promise<void> {
   const { finishing } = ctx;
   finishing.add(run.id);
+  await settleOutcome(ctx, { run, place, text });
+}
+
+/**
+ * Settle a run whose outcome was read: a failure of the settling ends the run with its message, and the run is no longer finishing once it is settled.
+ * @param ctx the pool
+ * @param settling the run whose agent went idle, its folder and the outcome it wrote
+ * @param settling.run the run whose agent went idle
+ * @param settling.place the run's folder and its other paths
+ * @param settling.text the outcome the run's agent wrote, as read
+ */
+async function settleOutcome(ctx: PoolContext, { run, place, text }: Readonly<{ run: WriterRun; place: RunPlace; text: string }>): Promise<void> {
   try {
-    const outcome = parseWriterOutcome(text);
-    if (typeof outcome === "string") return endWriter(ctx, run, outcome);
-    if (outcome.kind === "decided") return await settleGrill(ctx, run, place, outcome.ticket);
-    if (outcome.kind === "needs-human" && run.mode === "grill" && outcome.created.length === 0) return askPerson(ctx, run, place, outcome.reason);
-    if (outcome.kind === "tickets") return await fileAndEnd(ctx, run, { dir: place.dir, tickets: outcome.tickets });
-    const made = await ticketsMade(ctx, place, outcome.created);
-    const reason = outcome.kind === "needs-human" ? outcome.reason.slice(0, QUESTION_CHARS) : undefined;
-    await endWithTickets(ctx, run, { made, reason });
+    await applyOutcome(ctx, { run, place, text });
   } catch (err) {
     endWriter(ctx, run, messageOf(err).split("\n")[0]);
   } finally {
-    finishing.delete(run.id);
+    ctx.finishing.delete(run.id);
   }
+}
+
+/**
+ * Act on the outcome a run's agent wrote: end it, settle a Grill, wait for the person, file its tickets, or end it with the tickets it made.
+ * @param ctx the pool
+ * @param applying the run whose agent went idle, its folder and the outcome it wrote
+ * @param applying.run the run whose agent went idle
+ * @param applying.place the run's folder and its other paths
+ * @param applying.text the outcome the run's agent wrote, as read
+ */
+async function applyOutcome(ctx: PoolContext, { run, place, text }: Readonly<{ run: WriterRun; place: RunPlace; text: string }>): Promise<void> {
+  const outcome = parseWriterOutcome(text);
+  if (typeof outcome === "string") return endWriter(ctx, run, outcome);
+  if (outcome.kind === "decided") return await settleGrill(ctx, { run, place, key: outcome.ticket });
+  if (outcome.kind === "needs-human" && run.mode === "grill" && outcome.created.length === 0) return askPerson(ctx, { run, place, reason: outcome.reason });
+  if (outcome.kind === "tickets") return await fileAndEnd(ctx, run, { dir: place.dir, tickets: outcome.tickets });
+  const made = await ticketsMade(ctx, place, outcome.created);
+  const reason = outcome.kind === "needs-human" ? outcome.reason.slice(0, QUESTION_CHARS) : undefined;
+  await endWithTickets(ctx, run, { made, reason });
 }
 
 /**
@@ -91,7 +115,7 @@ function countFiled(stateDir: string, keys: readonly string[]): void {
  */
 async function endWithTickets(ctx: PoolContext, run: WriterRun, { made, reason }: Readonly<{ made: Made; reason: string | undefined }>): Promise<void> {
   const failure = [reason, ...made.problems].filter((part): part is string => part !== undefined).join("; ");
-  const afterWriting = await queueAfterWriting(ctx, run, made.tickets, failure);
+  const afterWriting = await queueAfterWriting(ctx, { run, tickets: made.tickets, failure });
   if (!writerAgentRunning(ctx, run.id)) return;
   closeWriter(ctx, run);
   update(ctx, (queue) => writerEnded(queue, run.id, { tickets: made.tickets, failure: failure === "" ? undefined : failure, afterWriting }, ctx.now()));
@@ -104,23 +128,48 @@ async function endWithTickets(ctx: PoolContext, run: WriterRun, { made, reason }
  * for a run whose request did not ask, which keeps its tickets in the backlog, and for one stopped already, whose stop recorded it. `tickets` are in the order the run made them. A
  * stop that arrives while the tracker is read is asked again just before the add, so a stopped run queues none.
  * @param ctx the pool
- * @param run the run that ended
- * @param tickets the tickets it made, in the order it made them
- * @param failure why the run failed, or an empty string when it did not
+ * @param ending the run that ended, the tickets it made and why it failed
+ * @param ending.run the run that ended
+ * @param ending.tickets the tickets it made, in the order it made them
+ * @param ending.failure why the run failed, or an empty string when it did not
  */
-async function queueAfterWriting(ctx: PoolContext, run: WriterRun, tickets: readonly WriterTicket[], failure: string): Promise<AfterWriting | undefined> {
+async function queueAfterWriting(ctx: PoolContext, { run, tickets, failure }: Readonly<{ run: WriterRun; tickets: readonly WriterTicket[]; failure: string }>): Promise<AfterWriting | undefined> {
   const after = run.queueAfter;
   if (after === undefined) return undefined;
   if (failure !== "") return notQueued(`the run ended with a problem (${failure})`);
   const unread = tickets.find(({ url }) => url === null);
   if (unread !== undefined) return notQueued(`${unread.key} could not be read back from the tracker`);
   if (tickets.length === 0) return { queued: 0 };
+  return addTickets(ctx, { run, keys: tickets.map(({ key }) => key), after });
+}
+
+/**
+ * Add the keys of a run's tickets to the queue, when the run is still running and the board can queue them.
+ * @param ctx the pool
+ * @param adding the run, the ticket keys and the queueing it asks for
+ * @param adding.run the run that ended
+ * @param adding.keys the keys of its tickets, in the order it made them
+ * @param adding.after how the tickets are queued
+ */
+async function addTickets(ctx: PoolContext, { run, keys, after }: Readonly<{ run: WriterRun; keys: readonly string[]; after: QueueAfter }>): Promise<AfterWriting | undefined> {
   const { queueWritten } = ctx.deps;
   if (queueWritten === undefined) return notQueued("this board cannot queue a request's tickets");
   const stillRunning = (): boolean => writerAgentRunning(ctx, run.id);
   if (!stillRunning()) return undefined;
+  return queueKeys(queueWritten, { keys, after, stillRunning });
+}
+
+/**
+ * The queue's answer to the add of `keys`: how many it queued, or why it did not. A throw is said the same way.
+ * @param queueWritten the board's way to queue written tickets
+ * @param adding the keys, the queueing and the check that the run is still running
+ * @param adding.keys the keys of the tickets to queue
+ * @param adding.after how the tickets are queued
+ * @param adding.stillRunning asked again by the queue before it adds them
+ */
+async function queueKeys(queueWritten: NonNullable<PoolDeps["queueWritten"]>, { keys, after, stillRunning }: Readonly<{ keys: readonly string[]; after: QueueAfter; stillRunning: () => boolean }>): Promise<AfterWriting> {
   try {
-    const result = await queueWritten(tickets.map(({ key }) => key), after, stillRunning);
+    const result = await queueWritten(keys, after, stillRunning);
     return "refused" in result ? notQueued(result.refused) : { queued: result.queued };
   } catch (err) {
     return notQueued(`could not add them to the queue: ${messageOf(err).split("\n")[0]}`);
@@ -158,17 +207,27 @@ export const READ_BACK_BACKOFF_MS: readonly number[] = [1_000, 4_000, 15_000];
 async function madeTicket(ctx: PoolContext, key: string): Promise<Readonly<{ ticket: WriterTicket; problem: string | null }>> {
   const { settings } = ctx;
   const unread: WriterTicket = { key, url: null, inPick: false };
-  let found;
-  try {
-    found = await readBack(ctx, key);
-  } catch (err) {
-    log(`${key}: the writer reported it filed, and it could not be read back from the tracker, so its card shows the key alone: ${messageOf(err).split("\n")[0]}`);
-    return { ticket: unread, problem: null };
-  }
-  if (found === null) return { ticket: unread, problem: `${key} is not in the tracker` };
+  const read = await readBackLogged(ctx, key);
+  if (read === null) return { ticket: unread, problem: null };
+  if (read.found === null) return { ticket: unread, problem: `${key} is not in the tracker` };
+  const found = read.found;
   const ticket: WriterTicket = { key, url: found.url, inPick: inPickScope(settings.pick, found), title: found.title, priority: found.priority, project: found.project };
   if (settings.plan !== null && !hasPlan(found, new RegExp(settings.plan))) return { ticket, problem: `${key} has no plan attached` };
   return { ticket, problem: null };
+}
+
+/**
+ * The ticket read back by {@link readBack}, or null when every try threw: that is logged, and the ticket's card shows the key alone.
+ * @param ctx the pool
+ * @param key the ticket's key
+ */
+async function readBackLogged(ctx: PoolContext, key: string): Promise<Readonly<{ found: Ticket | null }> | null> {
+  try {
+    return { found: await readBack(ctx, key) };
+  } catch (err) {
+    log(`${key}: the writer reported it filed, and it could not be read back from the tracker, so its card shows the key alone: ${messageOf(err).split("\n")[0]}`);
+    return null;
+  }
 }
 
 /**
@@ -195,28 +254,60 @@ async function readBack({ source, wait }: PoolContext, key: string): Promise<Tic
  * from: otherwise nothing is written and the run fails with that reason. The answers go under the old text, with the marker of each section they answer, so the
  * ticket can then be queued. The run files no ticket, so it ends with none. Settled already, by an edit made while the Grill ran: nothing is left to write, and the run ends with none.
  * @param ctx the pool
- * @param run the Grill run
- * @param place the run's folder and its other paths
- * @param key the ticket the Grill started from
+ * @param grill the Grill run, its folder and the ticket it started from
+ * @param grill.run the Grill run
+ * @param grill.place the run's folder and its other paths
+ * @param grill.key the ticket the Grill started from
  */
-async function settleGrill(ctx: PoolContext, run: WriterRun, place: RunPlace, key: string): Promise<void> {
-  const { now, source } = ctx;
+async function settleGrill(ctx: PoolContext, { run, place, key }: Readonly<{ run: WriterRun; place: RunPlace; key: string }>): Promise<void> {
   if (run.ticket !== key) return endWriter(ctx, run, `the outcome names ${key}, which is not the ticket this run grills (${run.ticket ?? "none"})`);
   const answersPath = join(place.dir, DECISIONS_FILE);
   const answers = existsSync(answersPath) ? readFileSync(answersPath, "utf8") : "";
-  let fresh: Ticket | null;
-  try {
-    fresh = await source.read(key);
-  } catch (err) {
-    return endWriter(ctx, run, `${key} could not be read from the tracker: ${messageOf(err).split("\n")[0]}`);
-  }
+  const fresh = await readFreshTicket(ctx, key);
+  if (typeof fresh === "string") return endWriter(ctx, run, fresh);
   if (fresh === null) return endWriter(ctx, run, `${key} is not in the tracker`);
   const needed = sectionsNeeded(fresh);
-  if (needed.length === 0) {
-    if (!writerAgentRunning(ctx, run.id)) return;
-    closeWriter(ctx, run);
-    return update(ctx, (queue) => writerEnded(queue, run.id, { tickets: [] }, now()));
+  if (needed.length === 0) return endGrillSettled(ctx, run);
+  return writeGrillAnswers(ctx, run, { key, fresh, needed, answers });
+}
+
+/**
+ * The ticket as the tracker holds it now: its value, null when it does not hold it, or the sentence that says why it cannot be read.
+ * @param ctx the pool
+ * @param key the ticket's key
+ */
+async function readFreshTicket(ctx: PoolContext, key: string): Promise<Ticket | string | null> {
+  try {
+    return await ctx.source.read(key);
+  } catch (err) {
+    return `${key} could not be read from the tracker: ${messageOf(err).split("\n")[0]}`;
   }
+}
+
+/**
+ * Ends a Grill whose ticket needs no answer: the run ends with no tickets, and nothing is written.
+ * @param ctx the pool
+ * @param run the Grill run
+ */
+function endGrillSettled(ctx: PoolContext, run: WriterRun): void {
+  const { now } = ctx;
+  if (!writerAgentRunning(ctx, run.id)) return;
+  closeWriter(ctx, run);
+  update(ctx, (queue) => writerEnded(queue, run.id, { tickets: [] }, now()));
+}
+
+/**
+ * Writes the Grill's answers under the ticket's old text, once the answers and the ticket are checked, and ends the run with no tickets.
+ * @param ctx the pool
+ * @param run the Grill run
+ * @param writing the ticket, what it still needs and the answers written
+ * @param writing.key the ticket the Grill started from
+ * @param writing.fresh the ticket as the tracker holds it now
+ * @param writing.needed the sections the ticket still needs
+ * @param writing.answers the Grill's answers, as read
+ */
+async function writeGrillAnswers(ctx: PoolContext, run: WriterRun, { key, fresh, needed, answers }: Readonly<{ key: string; fresh: Ticket; needed: readonly string[]; answers: string }>): Promise<void> {
+  const { now, source } = ctx;
   const missing = needed.filter((section) => !new RegExp(`^## ${section}\\s*$`, "m").test(answers));
   if (missing.length > 0) return endWriter(ctx, run, `${DECISIONS_FILE} has no ${missing.map((section) => `## ${section}`).join(" or ")} section, which ${key} still needs`);
   if (run.startedFrom === undefined || fresh.description !== run.startedFrom) return endWriter(ctx, run, `${key} changed while it was grilled, so nothing was written: Grill it again`);
@@ -232,11 +323,12 @@ async function settleGrill(ctx: PoolContext, run: WriterRun, place: RunPlace, ke
  * question. The question is written beside the outcome and the outcome moved aside, so the answer is not met by the same outcome read again. The move
  * waits while a stop hook reads the outcome (A11-152), and the next pass asks again.
  * @param ctx the pool
- * @param run the grill run that asked
- * @param place the run's folder and its other paths
- * @param reason the run's `needs-human` reason, which is the question
+ * @param asked the grill run that asked, its folder and its `needs-human` reason
+ * @param asked.run the grill run that asked
+ * @param asked.place the run's folder and its other paths
+ * @param asked.reason the run's `needs-human` reason, which is the question
  */
-function askPerson(ctx: PoolContext, run: WriterRun, place: RunPlace, reason: string): void {
+function askPerson(ctx: PoolContext, { run, place, reason }: Readonly<{ run: WriterRun; place: RunPlace; reason: string }>): void {
   const { now } = ctx;
   if (!writerAgentRunning(ctx, run.id)) return;
   if (stopHookRunning(place.dir, now())) return;
@@ -254,13 +346,21 @@ function askPerson(ctx: PoolContext, run: WriterRun, place: RunPlace, reason: st
  * @param now the time now, in milliseconds
  */
 function stopHookRunning(dir: string, now: number): boolean {
-  let began: number;
-  try {
-    began = Number.parseFloat(readFileSync(join(dir, STOP_ACTIVE_FILE), "utf8"));
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code !== "ENOENT";
-  }
+  const began = stopMarkTime(dir);
+  if (began === undefined) return false;
   return !Number.isFinite(began) || now - began < STOP_ACTIVE_MS;
+}
+
+/**
+ * The time the stop mark beside `dir` holds: NaN when the mark is there but cannot be read or holds no time, undefined when there is no mark.
+ * @param dir the run's folder, where the mark is
+ */
+function stopMarkTime(dir: string): number | undefined {
+  try {
+    return Number.parseFloat(readFileSync(join(dir, STOP_ACTIVE_FILE), "utf8"));
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "ENOENT" ? undefined : Number.NaN;
+  }
 }
 
 /**
