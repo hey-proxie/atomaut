@@ -3,7 +3,12 @@
  * otherwise read its own start and leave a run waiting on a shell the boot killed. The record's reads and writes are `restart-reading.ts`; here is who is owed and when that ends. PURE.
  */
 import { type Entry, type ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
-import { type Restart, type RestartRead } from "./restart-reading.ts";
+
+/** Why this pass is a restart: the host booted, herdr's service started again, or this instance started. */
+export type Restart = "boot" | "herdr" | "instance";
+
+/** What a pass reads: which restart it comes after, or none, and the runs a restart still owes a resume (HEY-357), this pass's included even when the record could not be written. */
+export type RestartRead = Readonly<{ restart: Restart | null; owed: OwedRuns }>;
 
 /** One owed run: the restart that owes it, and when the board read it. */
 export type OwedRun = Readonly<{ restart: "boot" | "herdr"; at: number }>;
@@ -54,7 +59,7 @@ export const refusedSince = (resume: ResumeNote | undefined, owed: OwedRun): boo
  * @param before The owed runs as the record held them.
  * @param read The restart this pass read, the queue's entries and the pass's clock.
  */
-export function owedAfter(before: OwedRuns, read: Readonly<{ restart: "boot" | "herdr" | "instance" | null; entries: readonly Entry[]; at: number }>): OwedRuns {
+export function owedAfter(before: OwedRuns, read: Readonly<{ restart: Restart | null; entries: readonly Entry[]; at: number }>): OwedRuns {
   const { restart, entries, at } = read;
   if (restart !== "boot" && restart !== "herdr") return before;
   const owes = (key: string): OwedRun => ({ restart: before[key]?.restart === "boot" ? "boot" : restart, at });

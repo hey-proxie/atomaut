@@ -1,5 +1,5 @@
 /**
- * The restart the board reads: this boot's id and herdr's service start, against the record `restarts.json` in the state folder.
+ * The restart the board reads: this boot's id and herdr's service start, against the record `restarts.json` in the state folder, which also keeps the runs a restart still owes a resume until each is settled.
  */
 import { readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -11,7 +11,7 @@ import { log, runMembers } from "../pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { writeFileAtomic } from "../../crash-recover.ts";
-import { owedAfter, refusedSince, without, type OwedRuns } from "./owed-runs.ts";
+import { owedAfter, refusedSince, without, type OwedRuns, type Restart, type RestartRead } from "./owed-runs.ts";
 
 /** The file in the state folder that holds what the board last read of a restart. */
 export const RESTARTS_FILE = "restarts.json";
@@ -22,11 +22,7 @@ export type RestartReads = Readonly<{ bootId: () => string | null | Promise<stri
 /** What `restarts.json` holds. */
 type RestartRecord = Readonly<{ bootId: string | null; herdrStartedAt: string | null; owed?: OwedRuns }>;
 
-/** Why this pass is a restart: the host booted, herdr's service started again, or this instance started. */
-export type Restart = "boot" | "herdr" | "instance";
-
-/** What a pass reads: which restart it comes after, or none, and the runs a restart still owes a resume (HEY-357), this pass's included even when the record could not be written. */
-export type RestartRead = Readonly<{ restart: Restart | null; owed: OwedRuns }>;
+export { type Restart, type RestartRead };
 
 /**
  * When `atomaut-herdr.service` last started, on the monotonic clock of this boot; null when it is not running under systemd, or the service manager cannot be asked. It is asked on every watch pass, and a
@@ -58,7 +54,7 @@ export function readRestart(ctx: PoolContext): Restart | null | Promise<Restart 
 /**
  * Whether this pass comes after a restart, and which: the boot id or herdr's start differs from the record, or this is the instance's first pass. The record is written whenever it changes, so each
  * restart is seen once, and the runs a boot or a herdr start owes a resume are written with it, in one write (HEY-357). A value that cannot be read this pass (the service manager timed out) keeps the one on record,
- * so the next good read is no restart. A record that cannot be written is said, and the next pass reads the restart again. A read that answers at once (the kernel's boot id, a test's) is worked on in this turn,
+ * so the next good read is no restart, except herdr's start on a new boot ({@link valuesNow}). A record that cannot be written is said, and the next pass reads the restart again. A read that answers at once (the kernel's boot id, a test's) is worked on in this turn,
  * as it was before the service manager was asked beside the loop: the pass adds no turn for it (A11-282).
  * @param ctx The pool context.
  */

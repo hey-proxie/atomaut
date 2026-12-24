@@ -122,7 +122,6 @@ function afterRestart(ctx: PoolContext, status: ReadonlyMap<string, string>, rea
   return promptAfter(ctx, status, read);
 }
 
-
 /**
  * Prompts each resumable run in turn, after the owed runs that may no longer be resumed are taken off the record. A run held on the spent allowance is not prompted: the allowance watch tells it to carry on once
  * its reset has passed (A11-434), and a prompt before then is refused again, one after it would be a second.
