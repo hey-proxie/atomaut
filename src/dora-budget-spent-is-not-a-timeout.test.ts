@@ -66,8 +66,16 @@ git(cloneDir, "config", "user.email", "t@example.invalid");
 git(cloneDir, "config", "user.name", "t");
 const chain: string[] = [];
 for (let index = 0; index < TAGS; index += 1) {
+  chain.push(commitEmpty(index));
+  tagCommit(index);
+}
+
+function commitEmpty(index: number): string {
   git(cloneDir, "commit", "-q", "--allow-empty", "-m", `c${index}`);
-  chain.push(git(cloneDir, "rev-parse", "HEAD"));
+  return git(cloneDir, "rev-parse", "HEAD");
+}
+
+function tagCommit(index: number): void {
   if (index % 2 === 0) git(cloneDir, "tag", `v${index}`);
   else git(cloneDir, "tag", "-a", "-m", `v${index}`, `v${index}`);
 }

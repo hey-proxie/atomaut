@@ -93,7 +93,7 @@ test("A11-213: the stamp is set when a head is first read blocked, kept across r
  */
 const finishedQueue = (outcome: Entry["outcome"] = { kind: "reviewed", prs: PRS }): Queue => {
   const queue = enqueue(emptyQueue(1), [{ key: "A11-203", title: "t", description: "", url: "u", branch: "b", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket], { model: "sonnet", effort: "high" }, 0);
-  return finish(queue, "A11-203", outcome!, 100);
+  return finish(queue, "A11-203", { outcome: outcome!, now: 100 });
 };
 const handedBackOf = (queue: Queue): string | undefined => queue.entries[0].handedBack;
 
@@ -122,6 +122,14 @@ test("A11-213: a run that already reads Needs you for its own reason keeps its w
   assert.equal(handedBackOf(recordStaleBlock(published, "A11-203", NOTE)), NOTE, "a published run waits on a merge, and is flagged");
 });
 
+async function assertFlagClearedWhen(settled: Readonly<{ pullStates?: Readonly<Record<string, string>>; trackerState?: string }>): Promise<void> {
+  const { pool, entry, store } = await flaggedPool();
+  assert.equal(entry().handedBack, NOTE);
+  store.set({ ...store.get(), entries: store.get().entries.map((e) => ({ ...e, ...settled })) } as Queue);
+  await pool.watchFeedback();
+  assert.equal(entry().handedBack, undefined, JSON.stringify(settled));
+}
+
 /** The blocked pool of a draft, watched at the first read and again at 31 minutes, when the pull request is flagged: the board cannot start a round for a draft. */
 async function flaggedPool() {
   const made = blockedPool();
@@ -143,7 +151,7 @@ function blockedPool(outcome: Entry["outcome"] = DRAFT, { paused = false }: { pa
   const host = createFakeCodeHost("worker-bot");
   host.seedPull("a11ign/control", 132, { head: "abcd1234ef56", feedback: { reviewDecision: "changes-requested", verdictAtHead: "changes-requested" } });
   const fixture = poolFixture({ keys: ["A11-203"], now: () => clock.now });
-  fixture.store.set({ ...finish(fixture.store.get(), "A11-203", outcome!, NOW - 5 * MINUTE), paused });
+  fixture.store.set({ ...finish(fixture.store.get(), "A11-203", { outcome: outcome!, now: NOW - 5 * MINUTE }), paused });
   const pool = fixture.restart({ codeHost: host });
   const entry = () => fixture.entry("A11-203") as Entry & ViewEntry;
   return { clock, host, pool, entry, store: fixture.store };
@@ -211,11 +219,7 @@ test("A11-213: the flag goes when the reviewer approves the same head, and a pul
 
 test("A11-213: a flag set on a run whose pull request then merges or whose ticket the tracker settles is cleared, so the card does not quote a block that is gone", async () => {
   for (const settled of [{ pullStates: { [PR]: "merged" } }, { pullStates: { [PR]: "closed" } }, { trackerState: "completed" }, { trackerState: "canceled" }]) {
-    const { pool, entry, store } = await flaggedPool();
-    assert.equal(entry().handedBack, NOTE);
-    store.set({ ...store.get(), entries: store.get().entries.map((e) => ({ ...e, ...settled })) } as Queue);
-    await pool.watchFeedback();
-    assert.equal(entry().handedBack, undefined, JSON.stringify(settled));
+    await assertFlagClearedWhen(settled);
   }
 });
 
@@ -312,7 +316,7 @@ test("A11-352: the board asks for each head once: a worker that answers without 
   await pool.watchFeedback();
   assert.deepEqual([entry().phase, entry().rounds, entry().blockAsked], ["queued", 1, { [PR]: BLOCKED.head }]);
   await roundStarted();
-  store.set(finish(store.get(), "A11-203", REVIEWED, clock.now));
+  store.set(finish(store.get(), "A11-203", { outcome: REVIEWED, now: clock.now }));
   await pool.watchFeedback();
   clock.now += 31 * MINUTE;
   await pool.watchFeedback();

@@ -89,7 +89,7 @@ const HEAD = "abc12345deadbeefcafe000011112222";
 const readyPr = (number: number) => ({ number, isDraft: false, headRefOid: HEAD, statusCheckRollup: GREEN, author: { login: "a11ign-ai-leads" },
   comments: [], labels: [], reviews: [], reviewRequests: [] });
 /** A fake of the per-tick reads, deliberately partial: the real ones return more fields than these tests read. */
-type Readings = NonNullable<Parameters<typeof scopeTick>[3]>;
+type Readings = NonNullable<NonNullable<Parameters<typeof scopeTick>[1]>["readings"]>;
 const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null }),
   tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null }) } as unknown as Readings;
 
@@ -102,7 +102,7 @@ const NOT_READY = 'agent_not_ready: agent "reviewer-agent-org-6" is blocked duri
  * @param key the scope key of the reviewer order, `agent-org` by default
  */
 function refusedWith(stderr: string, config: string | null, key = "agent-org"): string {
-  const out = deliver([reviewerOrder(key)], [], [], { run: herdrRefusing(stderr), checkout: fakeGit(), reviewerEnv: {}, codexConfig: () => config });
+  const out = deliver([reviewerOrder(key)], { agents: [], roster: [] }, { run: herdrRefusing(stderr), checkout: fakeGit(), reviewerEnv: {}, codexConfig: () => config });
   assert.equal(out.refused.length, 1, "the order was refused (a delivery here would make every assertion below vacuous)");
   return JSON.stringify(out.refused);
 }
@@ -142,7 +142,7 @@ function reviewerOrder(key: string) {
     if (args[0] === "fake-open-pull-list") return JSON.stringify([readyPr(6)]);
     throw new Error(`the fake code host acts on its own state: no gh is run for ${args.join(" ")}`);
   };
-  const orders = scopeTick(scope, { drain: false }, readLanes(scope, run), NO_READINGS).orders as { session: string, cause: string, causeKey: string, prompt: string }[];
+  const orders = scopeTick(scope, { drain: false, read: readLanes(scope, run), readings: NO_READINGS }).orders as { session: string, cause: string, causeKey: string, prompt: string }[];
   return orders.find((o) => o.cause === "draft-awaiting-verdict")!;
 }
 

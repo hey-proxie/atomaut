@@ -32,11 +32,19 @@ export function refreshLiveReviewerTokens(
 ): string[] {
   const failures: string[] = [];
   for (const label of liveReviewers(agents)) {
-    if (registry[label]?.trust === OUTSIDE || !exists(tree(label))) continue;
-    const why = mint(tree(label));
-    if (why !== null) failures.push(`${label}: ${why}`);
+    const failure = tokenRefreshFailure({ label, registry, mint, tree, exists });
+    if (failure !== null) failures.push(failure);
   }
   return failures;
+}
+
+function tokenRefreshFailure({ label, registry, mint, tree, exists }: {
+  label: string; registry: Record<string, ReviewerEntry>; mint: (tree: string) => string | null;
+  tree: (label: string) => string; exists: (path: string) => boolean;
+}): string | null {
+  if (registry[label]?.trust === OUTSIDE || !exists(tree(label))) return null;
+  const why = mint(tree(label));
+  return why === null ? null : `${label}: ${why}`;
 }
 
 /**
@@ -104,26 +112,47 @@ export function reviewerTarget(order: { session: string; cause?: string; causeKe
     label: string; profile?: { kind: string; model: string; effort: string; }; reviewer: true;
     order: { prompt: string; }; workspace?: string;
 } | { refusal: string; } {
-  if (order.trust !== INSIDE && order.trust !== OUTSIDE) return { refusal: `no reviewer for "${order.session}": the order does not say whether its pull request is inside the org` };
-  const wrong = reviewerMismatch(order, order.session);
-  if (wrong !== null) return { refusal: wrong };
-  const withoutTree = noReviewCheckoutFor(order.session);
-  if (withoutTree !== null) return { refusal: withoutTree };
+  const early = reviewerRefusalBeforeRoute(order);
+  if (early !== null) return { refusal: early };
   const routed = route(order.session, live, []);
+  const refusal = routeRefusal({ order, live, routed, deps });
+  if (refusal !== null) return { refusal };
+  return placeReviewer({ order, live, routed, deps });
+}
+
+function reviewerRefusalBeforeRoute(order: { session: string; trust?: ReviewTrust; causeKey?: string; }): string | null {
+  if (order.trust !== INSIDE && order.trust !== OUTSIDE) return `no reviewer for "${order.session}": the order does not say whether its pull request is inside the org`;
+  const wrong = reviewerMismatch(order, order.session);
+  if (wrong !== null) return wrong;
+  return noReviewCheckoutFor(order.session);
+}
+
+type ReviewerPlacement = { order: Parameters<typeof reviewerTarget>[0]; live: Parameters<typeof reviewerTarget>[1]; routed: ReturnType<typeof route>; deps: ReviewerDeps; };
+
+function routeRefusal({ order, live, routed, deps }: ReviewerPlacement): string | null {
   const mismatch = trustMismatchRefusal(order, routed, deps);
-  if (mismatch !== null) return { refusal: mismatch };
-  if ("refusal" in routed) {
-    const block = spawnBlockSuffix(order, live, deps);
-    if (block !== null) return { refusal: `${routed.refusal}; ${block}` };
-  }
+  if (mismatch !== null) return mismatch;
+  if (!("refusal" in routed)) return null;
+  const block = spawnBlockSuffix(order, live, deps);
+  return block === null ? null : `${routed.refusal}; ${block}`;
+}
+
+function placeReviewer({ order, live, routed, deps }: ReviewerPlacement): ReturnType<typeof reviewerTarget> {
   const pr = Number(orderPullRequestRef(order)?.number);
   const checkout = prepareReviewCheckout({ pr, session: order.session, trust: order.trust, ...deps.checkout });
   if ("refusal" in checkout) return checkout;
   const carried = withReviewCheckout(order, checkout, pr);
   if (!("refusal" in routed)) return { label: routed.label, reviewer: true, order: carried };
-  const spawn = spawnReviewer(order, live, { run: deps.run, env: deps.reviewerEnv, cwd: checkout.path,
+  return startReviewer({ order, live, refusal: routed.refusal, carried, cwd: checkout.path, deps });
+}
+
+function startReviewer({ order, live, refusal, carried, cwd, deps }: {
+  order: Parameters<typeof reviewerTarget>[0]; live: Parameters<typeof reviewerTarget>[1]; refusal: string;
+  carried: ReturnType<typeof withReviewCheckout>; cwd: string; deps: ReviewerDeps;
+}): ReturnType<typeof reviewerTarget> {
+  const spawn = spawnReviewer(order, live, { run: deps.run, env: deps.reviewerEnv, cwd,
     registry: deps.registry?.(), codexConfig: deps.codexConfig, token: deps.reviewerToken });
-  if ("refusal" in spawn) return { refusal: `${routed.refusal}; ${spawn.refusal}` };
+  if ("refusal" in spawn) return { refusal: `${refusal}; ${spawn.refusal}` };
   deps.registerReviewer?.(spawn.label, order.trust);
   return { label: spawn.label, profile: spawn.profile, reviewer: true, order: carried, workspace: spawn.workspace };
 }
@@ -201,7 +230,11 @@ export function withReviewCheckout(order: { prompt: string; session: string; tru
   if (order.trust === OUTSIDE) return { ...order, prompt: `${order.prompt}\n\nYour checkout of #${pr} is \`${checkout.path}\`, detached at the pull `
     + `request's head \`${checkout.head.slice(0, 8)}\`. Your sandbox is read-only: review from this path and do not make another checkout. `
     + `${checkout.note ?? OUTSIDE_CHECKOUT_NOTE}` };
-  return { ...order, prompt: `${order.prompt}\n\nYour checkout of #${pr} is \`${checkout.path}\`, detached at the pull `
+  return { ...order, prompt: insideCheckoutPrompt(order, checkout, pr) };
+}
+
+function insideCheckoutPrompt(order: { prompt: string; session: string; }, checkout: { path: string; head: string; note?: string; }, pr: number): string {
+  return `${order.prompt}\n\nYour checkout of #${pr} is \`${checkout.path}\`, detached at the pull `
     + `request's current head \`${checkout.head.slice(0, 8)}\`. It was prepared for you and is re-pointed on every push. Your `
     + "sandbox cannot write `.git`, so `git checkout`, `git fetch` and `git worktree` are refused there: review from "
     + "this path and do not make another checkout.\n\n"
@@ -210,7 +243,7 @@ export function withReviewCheckout(order: { prompt: string; session: string; tru
     + ` Your npm cache is \`${checkout.path}/node_modules/.cache/npm\`, the one place npm can write: set \`npm_config_cache\` to it if your pane does not.\n\n`
     + `SIGN AS \`${order.session}\`: your pane may not hold \`A11Y_REVIEWER_SESSION\` (one started outside the tick does not), so `
     + `post the verdict as \`${doorEnvironment(order.session)} ${REVIEWER_DOOR} <n> <convinced|not-convinced> <file>\` `
-    + "and the verdict line's `by` names you." + doorRepositoryNote(order.session) };
+    + "and the verdict line's `by` names you." + doorRepositoryNote(order.session);
 }
 
 /**

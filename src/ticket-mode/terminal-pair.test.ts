@@ -16,6 +16,13 @@ import { mintTerminalCode, pluginToken, runOfTerminalLink, terminalRunOf, type M
 const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
 const START = "http://127.0.0.1:7318/api/devices/pair/start";
 
+async function assertNoCodeMinted(answer: Parameters<typeof terminal>[0]): Promise<void> {
+  const world = deps({}, { request: terminal(answer).request });
+  const minted = await mintTerminalCode(machine(), 7318, world.mint);
+  assert.equal(minted.code, null, JSON.stringify(answer));
+  assert.match(minted.note ?? "", /worker terminal/);
+}
+
 /** Settings with `terminal` on this machine's loopback, or none, and a state directory of their own. */
 function machine(terminal: string | null = TERMINAL): TicketSettings {
   return parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: tmpDir("ticket-terminal-pair-"), tickets: terminal === null ? {} : { terminal } });
@@ -74,10 +81,7 @@ test("pluginToken reads the token as the plugin does, and an empty one is no tok
 
 test("a terminal that refuses the request, answers something else, or names no six-digit code gives a note and no code", async () => {
   for (const answer of [{ status: 401, body: "{}" }, { status: 403, body: "{}" }, { body: "<html>not json</html>" }, { body: JSON.stringify({ code: "12 34 56" }) }, { body: JSON.stringify({ expires_at: "x" }) }]) {
-    const world = deps({}, { request: terminal(answer).request });
-    const minted = await mintTerminalCode(machine(), 7318, world.mint);
-    assert.equal(minted.code, null, JSON.stringify(answer));
-    assert.match(minted.note ?? "", /worker terminal/);
+    await assertNoCodeMinted(answer);
   }
 });
 
@@ -130,7 +134,7 @@ const linkTo = (workspace: string, pane: string) => terminalLink(TERMINAL, { tic
 test("A11-129: a terminal a run holds is live; a run that has ended says how and why, for a ticket, a new-ticket request or a publish; and a link no run holds is unknown", () => {
   let queue = markRunning(markStarting(enqueue(emptyQueue(3), [ticketOf("NBF-1")], choice, 1), "NBF-1", 2), "NBF-1", "w1", "w1:p1");
   assert.deepEqual(terminalRunOf(queue, TERMINAL, linkTo("w1", "w1:p1")), { state: "live" });
-  queue = finish(queue, "NBF-1", { kind: "crashed", reason: "its herdr workspace is gone" }, 5);
+  queue = finish(queue, "NBF-1", { outcome: { kind: "crashed", reason: "its herdr workspace is gone" }, now: 5 });
   assert.deepEqual(terminalRunOf(queue, TERMINAL, linkTo("w1", "w1:p1")), { state: "ended", outcome: "failed", run: "NBF-1", kind: "ticket", reason: "its herdr workspace is gone" });
   assert.deepEqual(terminalRunOf(queue, TERMINAL, linkTo("w9", "w9:p1")), { state: "unknown" }, "a terminal no run holds");
   assert.deepEqual(terminalRunOf(queue, TERMINAL, "http://elsewhere.example/?ws=w1&pane=w1%3Ap1&view=terminal"), { state: "unknown" }, "not this machine's terminal");

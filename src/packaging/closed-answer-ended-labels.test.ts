@@ -125,12 +125,12 @@ test("#1636: the follow-ups ask for the closed answers by the herdr listing they
   const { run, asked } = fakeRun([]);
   let listings = 0;
   const listing = () => { listings++; return [{ label: "ceo", status: "idle" }, { label: "worker-8", status: "idle" }, { label: "reviewer-1", status: "idle" }]; };
-  readOpenRowFollowUps([], run, undefined, listing, () => new Map([["worker-8", 1], ["worker-9", 1]]));
+  readOpenRowFollowUps([], { run, listWorkspaces: listing, ended: () => new Map([["worker-8", 1], ["worker-9", 1]]) });
   assert.equal(listings, 1);
   const labels = new Set(asked.flatMap((read) => read.names));
   assert.ok(labels.has("answer:worker-8"), "a listed session is live whatever the ledger says");
   assert.ok(!labels.has("answer:worker-9"), "an unlisted ended session is not asked for");
   const none = fakeRun([]);
-  readOpenRowFollowUps([], none.run, undefined, () => null, () => new Map([["worker-9", 1]]));
+  readOpenRowFollowUps([], { run: none.run, listWorkspaces: () => null, ended: () => new Map([["worker-9", 1]]) });
   assert.ok(new Set(none.asked.flatMap((read) => read.names)).has("answer:worker-9"));
 });

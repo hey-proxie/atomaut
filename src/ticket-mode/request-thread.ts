@@ -15,7 +15,7 @@ import { startRequestHealth, type RequestHealthDeps } from "./health-route.ts";
 import { createLoopRecorder, loopMinutesPath, timedAs, type LoopRecorder } from "./loop-minutes.ts";
 import { isLive } from "./queue/queue-entries-and-outcomes.ts";
 import { cachedWatchdogView, watchdogPath } from "./watchdog-record.ts";
-import { sendJson, type Json } from "./local-http.ts";
+import { sendJson } from "./local-http.ts";
 import { pluginsApi } from "./plugins-api.ts";
 import type { ProblemOptions } from "./plugins.ts";
 import { type Api, answerKeyed, plansOf, type ReadBoard, readinessAnswer, readRoute, terminalRunFor, trackerReads } from "./read-routes.ts";
@@ -40,15 +40,17 @@ const problemsOf = (data: RequestThreadData): ProblemOptions => ({ agentOrgVersi
 export function onPathOf(path: string | undefined): (command: string) => boolean {
   return (command) => {
     const files = command.includes("/") ? [command] : (path ?? "").split(delimiter).filter(Boolean).map((dir) => join(dir, command));
-    return files.some((file) => {
-      try {
-        accessSync(file, constants.X_OK);
-        return statSync(file).isFile();
-      } catch {
-        return false;
-      }
-    });
+    return files.some((file) => isExecutableFile(file));
   };
+}
+
+function isExecutableFile(file: string): boolean {
+  try {
+    accessSync(file, constants.X_OK);
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -64,35 +66,52 @@ export function onPathOf(path: string | undefined): (command: string) => boolean
  */
 export async function serveRequests(data: RequestThreadData, port: BoardPort, { every }: Pick<RequestHealthDeps, "every"> = {}): Promise<Server> {
   let latest = { snapshot: data.snapshot, receivedAt: Date.now() };
-  const recorder = createLoopRecorder({
-    path: loopMinutesPath(data.settings.stateDir),
-    live: () => latest.snapshot.queue.entries.filter(isLive).length,
-    boardHourP99Ms: () => latest.snapshot.figures?.loop.lastHour.p99Ms ?? null,
-  });
+  const recorder = loopRecorderOf(data, () => latest);
   const health = startRequestHealth({ latest: () => latest, watchdog: cachedWatchdogView(watchdogPath(data.settings.stateDir)), every, onWindow: (reading) => void recorder.minute(reading) });
   const plugins = pluginsApi({ hostPath: data.paths.hostPath ?? hostFilePath(), settings: data.settings, seam: { version: data.toolVersion, claude: problemsOf(data) }, warm: true });
   const board = readBoardOf(data, { source: await trackerOf(data.settings), plugins, latest: () => latest.snapshot, health: health.view, terminalRead: () => port.postMessage({ kind: "terminal" }) });
   const routes = routesOf(board, port, (snapshot) => { latest = { snapshot: { ...snapshot, queue: snapshot.queue ?? latest.snapshot.queue }, receivedAt: Date.now() }; });
+  const server = serverOf(data, routes, recorder);
+  listenAndAnnounce({ server, boardPort: port, portNumber: data.settings.port, listening: health.listening });
+  return server;
+}
+
+function loopRecorderOf(data: RequestThreadData, latest: () => { snapshot: BoardSnapshot }): LoopRecorder {
+  return createLoopRecorder({
+    path: loopMinutesPath(data.settings.stateDir),
+    live: () => latest().snapshot.queue.entries.filter(isLive).length,
+    boardHourP99Ms: () => latest().snapshot.figures?.loop.lastHour.p99Ms ?? null,
+  });
+}
+
+function serverOf(data: RequestThreadData, routes: Routes, recorder: LoopRecorder): Server {
   const server = createServer((request, response) => {
-    answerTimed(request, response, { port: data.settings.port, key: data.key, routes, recorder }).catch((err: unknown) => {
-      process.stderr.write(`ticket:serve: ${request.method} ${request.url?.split("?")[0]}: ${String((err as Error)?.message ?? err)}\n`);
-      if (response.headersSent) response.destroy();
-      else sendJson(response, 500, { error: "the instance failed to answer" });
-    });
+    answerTimed(request, response, { port: data.settings.port, key: data.key, routes, recorder }).catch((err: unknown) => answerFailed(request, response, err));
   });
   onListenFailure(server, (err) => {
     process.stderr.write(`ticket:serve: the request thread cannot listen on 127.0.0.1:${data.settings.port}: ${err.message}\n`);
     process.exit(LISTEN_FAILED);
   });
-  server.listen(data.settings.port, "127.0.0.1", () => {
-    health.listening();
-    port.postMessage({ kind: "listening", port: data.settings.port });
-  });
   return server;
+}
+
+function answerFailed(request: IncomingMessage, response: ServerResponse, err: unknown): void {
+  process.stderr.write(`ticket:serve: ${request.method} ${request.url?.split("?")[0]}: ${String((err as Error)?.message ?? err)}\n`);
+  if (response.headersSent) response.destroy();
+  else sendJson(response, 500, { error: "the instance failed to answer" });
+}
+
+function listenAndAnnounce({ server, boardPort, portNumber, listening }: { server: Server; boardPort: BoardPort; portNumber: number; listening: () => void }): void {
+  server.listen(portNumber, "127.0.0.1", () => {
+    listening();
+    boardPort.postMessage({ kind: "listening", port: portNumber });
+  });
 }
 
 /** The route table of this thread in two parts: its own routes, which answer `undefined` for a request that is not theirs, and the board thread's, which every other request is forwarded to. */
 type Routes = Readonly<{ local: (...call: Parameters<Api>) => Promise<[number, unknown] | undefined>; forward: Api }>;
+
+type Sender = (...call: Parameters<Api>) => Promise<[number, unknown]>;
 
 /** A page read under way: the name it is timed under, and which of the recorder's two counts it goes in. */
 type PageRead = Readonly<{ name: string; by: "read" | "forwarded" }>;
@@ -116,7 +135,7 @@ async function answerTimed(request: IncomingMessage, response: ServerResponse,
  */
 function notingPageRead(routes: Routes, noted: (read: PageRead) => void): Api {
   return async (...call) => {
-    const [method, path, , query] = call;
+    const [method, path, { query = new URLSearchParams() }] = call;
     const isPageRead = method === "GET" && path !== "/api/health";
     const name = timedAs(path, query);
     if (isPageRead) noted({ name, by: "read" });
@@ -133,8 +152,25 @@ function notingPageRead(routes: Routes, noted: (read: PageRead) => void): Api {
  * A plugin action the board thread took changes what the checks find, and the Plugins section is read here: its checks are asked for again, as the action asked on one thread.
  */
 function routesOf(board: ReadBoard, port: BoardPort, onSnapshot: (snapshot: SnapshotPost) => void): Routes {
-  const waiting = new Map<number, (answer: [number, unknown]) => void>();
+  const send = sendOver(board, port, onSnapshot);
+  return {
+    local: (...call) => localRoute(board, ...call),
+    forward: (...call) => forwardedCall(board, send, call),
+  };
+}
+
+function sendOver(board: ReadBoard, port: BoardPort, onSnapshot: (snapshot: SnapshotPost) => void): Sender {
+  const waiting = answersWaitingOn(board, port, onSnapshot);
   let calls = 0;
+  return (method, path, { body, query = new URLSearchParams() }) => new Promise<[number, unknown]>((done) => {
+    calls += 1;
+    waiting.set(calls, done);
+    port.postMessage({ kind: "call", id: calls, method, path, body, query: query.toString(), known: copiesOf(board.known, namedKeys(body, board.known)) });
+  });
+}
+
+function answersWaitingOn(board: ReadBoard, port: BoardPort, onSnapshot: (snapshot: SnapshotPost) => void): Map<number, (answer: [number, unknown]) => void> {
+  const waiting = new Map<number, (answer: [number, unknown]) => void>();
   port.on("message", (message) => {
     if (message.kind === "snapshot") return onSnapshot(message.snapshot);
     if (message.kind === "stop") process.exit(0);
@@ -142,32 +178,24 @@ function routesOf(board: ReadBoard, port: BoardPort, onSnapshot: (snapshot: Snap
     waiting.get(message.id)?.([message.status, message.value]);
     waiting.delete(message.id);
   });
-  const send = (...[method, path, body, query]: Parameters<Api>) => new Promise<[number, unknown]>((done) => {
-    calls += 1;
-    waiting.set(calls, done);
-    port.postMessage({ kind: "call", id: calls, method, path, body, query: query.toString(), known: copiesOf(board.known, namedKeys(body, board.known)) });
-  });
-  return {
-    local: (...call) => localRoute(board, ...call),
-    forward: async (...call) => {
-      const [method, path] = call;
-      const answer = await send(...call);
-      if (method === "POST" && path === "/api/plugins/action" && answer[0] === 200) void board.plugins.read({ check: true }).catch(() => undefined);
-      return answer;
-    },
-  };
+  return waiting;
+}
+
+async function forwardedCall(board: ReadBoard, send: Sender, call: Parameters<Api>): Promise<[number, unknown]> {
+  const [method, path] = call;
+  const answer = await send(...call);
+  if (method === "POST" && path === "/api/plugins/action" && answer[0] === 200) void board.plugins.read({ check: true }).catch(() => undefined);
+  return answer;
 }
 
 /**
  * The requests this thread answers itself: the GET routes of `read-routes.ts` and `POST /api/terminal-run`, which reads only the queue and the terminal address. `undefined` for the rest.
  *
  * @param board the board the requests are answered from
- * @param method the request's method
- * @param path the request's path
- * @param body the request's body, read for the terminal run
- * @param query the request's query string
+ * @param call the request: its method, its path, and its body and query string
  */
-export async function localRoute(board: ReadBoard, method: string, path: string, body: Json, query: URLSearchParams): Promise<[number, unknown] | undefined> {
+export async function localRoute(board: ReadBoard, ...call: Parameters<Api>): Promise<[number, unknown] | undefined> {
+  const [method, path, { body, query = new URLSearchParams() }] = call;
   if (method === "POST" && path === "/api/terminal-run") return [200, await terminalRunFor(board, body)];
   const readiness = readinessAnswer(board, method, path, body);
   if (readiness !== undefined) return readiness;
@@ -185,21 +213,31 @@ export async function localRoute(board: ReadBoard, method: string, path: string,
 export function readBoardOf(data: RequestThreadData, parts: Readonly<{ source: TicketSource; plugins: ReadBoard["plugins"]; latest: () => BoardSnapshot; health: () => unknown;
   terminalRead: () => void; }>): ReadBoard {
   const { settings } = data;
-  const { source, latest } = parts;
+  const { source } = parts;
   return {
     settings, source, plugins: parts.plugins, problems: problemsOf(data), health: parts.health, paths: data.paths,
-    store: { get: () => latest().queue },
-    pool: { held: () => latest().held, pullReviews: () => latest().pullReviews, claimWarning: () => latest().claimWarning, hostAlerts: () => latest().hostAlerts, reviewerState: () => latest().reviewerState ?? reviewerStateOf(settings, null) },
-    known: { tickets: new Map(), claims: new Map() },
-    readiness: instanceReadiness(settings.stateDir),
-    claimant: () => data.claimant,
-    plans: plansOf(settings, source),
-    update: () => latest().update,
-    terminalAddress: async () => {
-      parts.terminalRead();
-      return latest().terminal;
-    },
+    ...latestReadsOf(data, parts),
     ...trackerReads(source, settings),
+  };
+}
+
+function latestReadsOf(data: RequestThreadData, parts: { source: TicketSource; latest: () => BoardSnapshot; terminalRead: () => void }): Pick<ReadBoard, "store" | "pool" | "known" | "readiness" | "claimant" | "plans" | "update" | "terminalAddress"> {
+  return {
+    store: { get: () => parts.latest().queue },
+    pool: { held: () => parts.latest().held, pullReviews: () => parts.latest().pullReviews, claimWarning: () => parts.latest().claimWarning, hostAlerts: () => parts.latest().hostAlerts, reviewerState: () => parts.latest().reviewerState ?? reviewerStateOf(data.settings, null) },
+    known: { tickets: new Map(), claims: new Map() },
+    readiness: instanceReadiness(data.settings.stateDir),
+    claimant: () => data.claimant,
+    plans: plansOf(data.settings, parts.source),
+    update: () => parts.latest().update,
+    terminalAddress: terminalAddressOf(parts),
+  };
+}
+
+function terminalAddressOf(parts: { latest: () => BoardSnapshot; terminalRead: () => void }): () => Promise<BoardSnapshot["terminal"]> {
+  return async () => {
+    parts.terminalRead();
+    return parts.latest().terminal;
   };
 }
 
@@ -210,7 +248,7 @@ export function readBoardOf(data: RequestThreadData, parts: Readonly<{ source: T
  */
 async function trackerOf(settings: TicketSettings): Promise<TicketSource> {
   const deps = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones });
-  return (await loadActive(settings.providers, defaultCatalog(), deps, undefined, ["tracker"])).tracker();
+  return (await loadActive(settings.providers, defaultCatalog(), { deps, blocks: ["tracker"] })).tracker();
 }
 
 if (!isMainThread && parentPort !== null && (workerData as Partial<RequestThreadData> | null)?.role === REQUEST_THREAD) {

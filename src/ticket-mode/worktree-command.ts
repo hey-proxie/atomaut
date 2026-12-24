@@ -37,7 +37,7 @@ const BRANCH = /^[\w.][\w./-]*$/;
  * @param seams.install installs the dependencies of a made worktree
  */
 export async function main(argv: string[], env: Record<string, string | undefined>,
-  { settings = () => hostSettingsOf(env), install = installDependencies }: Seams = {}): Promise<{ code: number; out: string }> {
+  { settings = () => hostSettingsOf(env), install = installDependencies }: Seams = {}): Promise<CommandResult> {
   const [repo, ...rest] = argv;
   const key = env[TICKET_ENV.key];
   const own = env[TICKET_ENV.branch];
@@ -46,17 +46,31 @@ export async function main(argv: string[], env: Record<string, string | undefine
     return { code: 2, out: "usage: ticket:worktree <repo> [--from <branch> [--step <n>]]" };
   }
   if (!key || !own) return { code: 2, out: `ticket:worktree: ${TICKET_ENV.key} and ${TICKET_ENV.branch} are unset; it runs inside a ticket-mode worker` };
-  const { from, step } = options;
-  const branch = workBranchOf(own, step);
+  return reportWorktree({ settings, install, repo, key, own, options });
+}
+
+/** The result of the command: the exit code and the line the worker reads. */
+type CommandResult = { code: number; out: string };
+
+/** What a worker's worktree run needs: the host's seams, the repository, the ticket's key and branch, and the options. */
+type WorktreeRun = Required<Seams> & { repo: string; key: string; own: string; options: TicketOptions };
+
+async function reportWorktree(run: WorktreeRun): Promise<CommandResult> {
+  const branch = workBranchOf(run.own, run.options.step);
   try {
-    const current = settings();
-    const made = await makeWorktree(repo, { settings: current, key, branch, ...(from ? { from } : {}) });
-    if (from !== undefined && made.sha !== undefined) writeStackBase(stackBaseFile(current, key), { repo, branch: from, sha: made.sha });
-    const installed = await install(made.path);
-    return { code: 0, out: [reportOf(made, branch), ...(installed === null ? [] : [installed])].join("\n") };
+    return await makeInstallReport(run, branch);
   } catch (err) {
     return { code: 1, out: `ticket:worktree: ${String((err as Error)?.message ?? err).split("\n")[0]}` };
   }
+}
+
+async function makeInstallReport({ settings, install, repo, key, options }: WorktreeRun, branch: string): Promise<CommandResult> {
+  const { from } = options;
+  const current = settings();
+  const made = await makeWorktree(repo, { settings: current, key, branch, ...(from ? { from } : {}) });
+  if (from !== undefined && made.sha !== undefined) writeStackBase(stackBaseFile(current, key), { repo, branch: from, sha: made.sha });
+  const installed = await install(made.path);
+  return { code: 0, out: [reportOf(made, branch), ...(installed === null ? [] : [installed])].join("\n") };
 }
 
 /**

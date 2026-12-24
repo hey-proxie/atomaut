@@ -27,7 +27,7 @@ export async function feedbackRun(options: Parameters<typeof standoffRun>[0] = {
   const run = await standoffRun(options);
   block(run, HEAD);
   clock.ms = 40 * MINUTE;
-  run.fixture.store.set(feedbackRound(run.fixture.store.get(), "NBF-1", `reviewer requested changes on ${run.url} at ${HEAD}`, clock.ms));
+  run.fixture.store.set(feedbackRound(run.fixture.store.get(), "NBF-1", { feedback: `reviewer requested changes on ${run.url} at ${HEAD}`, now: clock.ms }));
   await startQueuedRound(run);
   clock.ms += MINUTE;
   return run;

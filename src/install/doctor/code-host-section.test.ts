@@ -137,7 +137,7 @@ test("A11-291: doctor finds a repository with no merge flow: the merge flow row 
 test("A11-172: doctor hands the code host the review claim's identities (reviewer writes, scheduler reads) only on a machine that starts a reviewer", async () => {
   const claimed = async (host: string) => {
     let seen: unknown = "never asked";
-    const plugins = fakeAgentOrgPlugins({ load: (providers, catalog, pluginDeps, blocks) => { seen = pluginDeps.policy.claimIdentities.map(({ role, access }) => `${role}:${access}`); return loadEnabled(providers, catalog, pluginDeps, undefined, blocks); } });
+    const plugins = fakeAgentOrgPlugins({ load: (providers, catalog, pluginDeps, blocks) => { seen = pluginDeps.policy.claimIdentities.map(({ role, access }) => `${role}:${access}`); return loadEnabled(providers, catalog, { deps: pluginDeps, blocks }); } });
     await diagnose(deps({ readFile: () => host, agentOrgPlugins: plugins }));
     return seen;
   };

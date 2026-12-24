@@ -13,7 +13,7 @@ import { tokenIsStale, mintEnvironment, mintRefusal, tokenCacheRefusal, TREE_INS
 import { mkdirSync, mkdtempSync, renameSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
-import { type TreeInstall, clearedBeforeInstall, installArgs, installFailed, installFinished } from "../ticket-mode/reviewer-gate/review-install.ts";
+import { type TreeInstall, type TreeInstallFacts, clearedBeforeInstall, installArgs, installFailed, installFinished } from "../ticket-mode/reviewer-gate/review-install.ts";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { recordRemoval } from "../worktree-removal-log.ts";
 import { type CheckoutDeps, reviewRepoRootOf, reviewRefsOf, reviewTreeLocation } from "../ticket-mode/reviewer-gate/review-checkout.ts";
@@ -26,7 +26,10 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { reviewerInstance } from "../review/review-attribution.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 
-/** The mint for a reviewer's token in `tree`: {@link ensureReviewerToken}, or the reason it cannot be asked when the app is unknown. */
+/**
+ * The mint for a reviewer's token in `tree`: {@link ensureReviewerToken}, or the reason it cannot be asked when the app is unknown.
+ * @param app the reviewer's app, or the reason it is unknown
+ */
 export function reviewerTokenMinter(app: ReviewerApp): (tree: string) => string | null {
   return (tree) => ("unknown" in app ? app.unknown : ensureReviewerToken(tree, app.app));
 }
@@ -36,33 +39,50 @@ export function reviewerTokenMinter(app: ReviewerApp): (tree: string) => string 
  * SCRATCH directory that is renamed over the token only when it succeeds, so a failed refresh keeps the token there is. Its key is passed to the
  * minter's environment and to nothing else: the reviewer's environment names the token directory and never the key.
  * A filesystem failure in the cache (a checkout that is a file, a read-only disk) is a named reason too, not a throw: the tick must not die on it.
+ * @param tree the tree whose token is checked
+ * @param app the app the token is minted for, or `null` when there is none to mint for
+ * @param options the time the token's age is measured at, and the minter script
+ * @param options.now the time the token's age is measured at, in milliseconds
+ * @param options.script the minter script the token is minted by
  * @returns `null` when the token is good (or there is no app to mint for), else the reason it is not, for the caller to say.
  */
 export function ensureReviewerToken(tree: string, app: AppIdentity | null, { now = Date.now(), script = APP_TOKEN_SCRIPT }: { now?: number, script?: string } = {}): string | null {
   if (app === null) return null;
+  return mintIfStaleOrRefuse({ tree, app, now, script });
+}
+
+function mintIfStaleOrRefuse({ tree, app, now, script }: { tree: string; app: AppIdentity; now: number; script: string; }): string | null {
   const dir = reviewerTokenDir(tree);
   try {
-    if (!tokenIsStale(dir, now)) return null;
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const scratch = mkdtempSync(join(dir, "mint-"));
-    return mintInScratch({ app, dir, scratch, script });
+    return mintIfStale({ app, dir, now, script });
   } catch (cause) {
     return tokenCacheRefusal(dir, cause);
   }
 }
 
+function mintIfStale({ app, dir, now, script }: { app: AppIdentity; dir: string; now: number; script: string; }): string | null {
+  if (!tokenIsStale(dir, now)) return null;
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const scratch = mkdtempSync(join(dir, "mint-"));
+  return mintInScratch({ app, dir, scratch, script });
+}
+
 function mintInScratch({ app, dir, scratch, script }: { app: AppIdentity; dir: string; scratch: string; script: string; }): string | null {
   try {
-    const minted = spawnSync(process.execPath, [script, "reviewer"], { encoding: "utf8", timeout: APP_TOKEN_MINT_TIMEOUT_MS, stdio: ["ignore", "ignore", "pipe"], env: mintEnvironment(app, scratch) });
-    if (minted.status !== 0) return mintRefusal(minted.stderr || minted.error);
-    renameSync(join(scratch, "reviewer.token"), join(dir, "reviewer.token"));
-    return null;
+    return writeMintedToken({ app, dir, scratch, script });
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
 }
 
-/** The one real install: `pnpm` in `cwd`, which throws on a non-zero exit with the child's stderr on the error. */
+function writeMintedToken({ app, dir, scratch, script }: { app: AppIdentity; dir: string; scratch: string; script: string; }): string | null {
+  const minted = spawnSync(process.execPath, [script, "reviewer"], { encoding: "utf8", timeout: APP_TOKEN_MINT_TIMEOUT_MS, stdio: ["ignore", "ignore", "pipe"], env: mintEnvironment(app, scratch) });
+  if (minted.status !== 0) return mintRefusal(minted.stderr || minted.error);
+  renameSync(join(scratch, "reviewer.token"), join(dir, "reviewer.token"));
+  return null;
+}
+
+/** The one real install: `pnpm` with `args` in `cwd`, which throws on a non-zero exit with the child's stderr on the error. */
 const defaultInstall: TreeInstall = ({ cwd, args }) => {
   const pnpm = pnpmCliInvocation(args);
   execFileSync(pnpm.command, pnpm.args, { cwd, encoding: "utf8", stdio: "pipe", timeout: TREE_INSTALL_TIMEOUT_MS });
@@ -73,22 +93,43 @@ const defaultInstall: TreeInstall = ({ cwd, args }) => {
  * The counterpart of {@link prepareReviewCheckout}, called when the instance is ended (#2401, Done-when 7): a tree
  * that outlives its pull request is the leak #2163 measured, and this row must not add instances of it.
  * A tree that is already gone is done, not an error.
+ * A keyed tree (#2969) is a worktree of its CLONE, so it is removed from there: the primary's `git worktree remove` would not know it.
+ * @param options the instance to remove, and the dependencies the removal runs with
+ * @param options.pr the pull request whose private refs are dropped
+ * @param options.session the reviewer instance whose tree is removed
+ * @param options.key the declared key of a keyed instance, `""` when there is none
+ * @param options.git runs a git command, and throws when it fails
+ * @param options.exists whether a path is there
+ * @param options.root the directory the review checkouts are made in
+ * @param options.repoRoot the repository root to remove from, when the caller names one
+ * @param options.record writes a line to the removal log
  */
 export function removeReviewCheckout({ pr, session, key = "", git = defaultGit, exists = existsSync,
   root = REVIEW_CHECKOUT_ROOT, repoRoot: given, record = recordRemoval }: { pr: number; session: string; key?: string; } & CheckoutDeps): string | null {
   const path = reviewCheckoutPath(session, root);
-  // #2969: a keyed tree is a worktree of its CLONE, so it is removed from there; the primary's `git worktree remove` would not know it.
   const where = given === undefined ? reviewRepoRootOf(session) : { repoRoot: given };
   if ("refusal" in where) return `could not remove ${path} (${where.refusal})`;
-  const { repoRoot } = where;
+  return removeOrRefuse({ path, session, pr, key, git, exists, repoRoot: where.repoRoot, record });
+}
+
+type RemoveFacts = {
+  path: string; session: string; pr: number; key: string; git: NonNullable<CheckoutDeps["git"]>;
+  exists: NonNullable<CheckoutDeps["exists"]>; repoRoot: string; record: typeof recordRemoval;
+};
+
+function removeOrRefuse(facts: RemoveFacts): string | null {
   try {
-    if (exists(path)) removeLoggedCheckout({ path, session, git, repoRoot, record });
-    if (exists(path)) return `${path} is still there after \`git worktree remove\``;
-    for (const ref of reviewRefsOf(pr, key)) git("git", ["-C", repoRoot, ...REVIEW_GIT.dropRef(ref)]);
-    return null;
+    return removeTreeAndRefs(facts);
   } catch (err) {
-    return `could not remove ${path} (${firstLine(err)})`;
+    return `could not remove ${facts.path} (${firstLine(err)})`;
   }
+}
+
+function removeTreeAndRefs({ path, session, pr, key, git, exists, repoRoot, record }: RemoveFacts): string | null {
+  if (exists(path)) removeLoggedCheckout({ path, session, git, repoRoot, record });
+  if (exists(path)) return `${path} is still there after \`git worktree remove\``;
+  for (const ref of reviewRefsOf(pr, key)) git("git", ["-C", repoRoot, ...REVIEW_GIT.dropRef(ref)]);
+  return null;
 }
 
 /**
@@ -98,6 +139,12 @@ export function removeReviewCheckout({ pr, session, key = "", git = defaultGit, 
  *
  * NO `claimRefusal`, on purpose: a review checkout lives under {@link REVIEW_CHECKOUT_ROOT} and is named for a `reviewer-<n>`
  * instance, which no row claims, so it is never a claimed row's tree and the row's `session:` label has nothing to say here.
+ * @param options the tree being removed, and the git and log it is removed with
+ * @param options.path the tree being removed
+ * @param options.session the reviewer instance whose tree it is
+ * @param options.git runs the git command, and throws when it fails
+ * @param options.repoRoot the repository the tree is a worktree of
+ * @param options.record writes a line to the removal log
  */
 function removeLoggedCheckout({ path, session, git, repoRoot, record }: {
         path: string; session: string; git: NonNullable<CheckoutDeps["git"]>; repoRoot: string;
@@ -105,13 +152,20 @@ function removeLoggedCheckout({ path, session, git, repoRoot, record }: {
     }) {
   const line = removalLine(path, session);
   record({ ...line, event: "removing" });
+  removeTreeOrRecord({ path, repoRoot, git, record, line });
+  record({ ...line, event: "removed" });
+}
+
+function removeTreeOrRecord({ path, repoRoot, git, record, line }: {
+  path: string; repoRoot: string; git: NonNullable<CheckoutDeps["git"]>; record: typeof recordRemoval;
+  line: ReturnType<typeof removalLine>;
+}) {
   try {
     git("git", ["-C", repoRoot, ...REVIEW_GIT.remove(path)]);
   } catch (cause) {
     record({ ...line, event: "failed", detail: firstLine(cause) });
     throw cause;
   }
-  record({ ...line, event: "removed" });
 }
 
 /**
@@ -132,6 +186,10 @@ function removeLoggedCheckout({ path, session, git, repoRoot, record }: {
  * makes a stale tree look fine. A session that is no instance of a repository the project DECLARES is returned unchanged: nothing
  * is fetched for it, because no tree of it was ever made (#2991: a KEYED instance of a declared key IS re-pointed, from its clone
  * into its keyed ref, and a declared key whose clone the host does not name gets the refusal text, not silence).
+ * @param order the session and the prompt of the delivery
+ * @param order.session the session the delivery is for
+ * @param order.prompt the text being delivered
+ * @param checkout the review checkout's dependencies, each defaulted
  */
 export function repointedForReviewer(order: { session: string; prompt: string; }, checkout: CheckoutDeps = {}): { prompt: string; } {
   const instance = reviewerInstance(order.session);
@@ -174,6 +232,18 @@ function notRepointedFor(instance: { key: string; number: number; } | null): ins
  * #2969: FOR A KEYED INSTANCE the repository is its declared CLONE, `reviewCloneOf`'s in `review-checkout.ts`, so `origin` is THAT repository's and the ref
  * is the keyed one `reviewRef` names. A keyed instance with no declared clone is a refusal, never the primary's tree. An explicit
  * `repoRoot` wins, as it always did, so a test names its own.
+ * `worktree add` makes the missing parents of `path`, so the first tree needs no directory made for it.
+ * #1311: AN OUTSIDE TREE GETS NO DEPENDENCIES. `linkDependencies` puts the host's `node_modules` under the tree, and a stranger's pull request
+ * has no business being run against them: the outside reviewer reads the text and runs nothing, so nothing here is linked for it.
+ * @param options the pull request, the reviewer's session, and the dependencies the checkout is made with
+ * @param options.pr the pull request whose head the tree is pointed at
+ * @param options.session the reviewer's session, whose tree this prepares
+ * @param options.trust whether the pull request is inside the org; an outside one gets no dependencies
+ * @param options.git runs a git command, and throws when it fails
+ * @param options.exists whether a path is there
+ * @param options.root the directory the review checkouts are made in
+ * @param options.repoRoot the repository root to use, in place of the session's own
+ * @param options.link the dependency step to run, in place of the one the tree's shape picks
  */
 export function prepareReviewCheckout({ pr, session, trust = INSIDE, git = defaultGit, exists = existsSync, root = REVIEW_CHECKOUT_ROOT,
   repoRoot: given, link }: { pr: number; session: string; trust?: ReviewTrust; } & CheckoutDeps): { path: string; head: string; note?: string; } | { refusal: string; } {
@@ -182,28 +252,53 @@ export function prepareReviewCheckout({ pr, session, trust = INSIDE, git = defau
   if ("refusal" in where) return where;
   const { repoRoot, ref: refOf, linkDependencies } = where;
   const ref = refOf(pr);
+  return checkoutOrRefuse({ pr, path, repoRoot, ref, trust, git, exists, linkDependencies });
+}
+
+type CheckoutFacts = {
+  pr: number; path: string; repoRoot: string; ref: string; trust: ReviewTrust;
+  git: NonNullable<CheckoutDeps["git"]>; exists: NonNullable<CheckoutDeps["exists"]>;
+  linkDependencies: NonNullable<CheckoutDeps["link"]>;
+};
+
+function checkoutOrRefuse(facts: CheckoutFacts): { path: string; head: string; note?: string; } | { refusal: string; } {
   try {
-    git("git", ["-C", repoRoot, ...REVIEW_GIT.fetch(pr, ref)]);
-    const head = git("git", ["-C", repoRoot, ...REVIEW_GIT.head(ref)]).trim();
-    if (exists(path)) git("git", ["-C", path, ...REVIEW_GIT.detach(head)]);
-    // `worktree add` makes the missing parents of `path`, so the first tree needs no directory made for it.
-    else git("git", ["-C", repoRoot, ...REVIEW_GIT.add(path, head)]);
-    const at = git("git", ["-C", path, ...REVIEW_GIT.at()]).trim();
-    const moved = checkoutMismatch({ pr, path, head, at, present: () => exists(path) });
-    if (moved !== null) return moved;
-    // #1311: AN OUTSIDE TREE GETS NO DEPENDENCIES. `linkDependencies` puts the host's `node_modules` under the tree, and a stranger's pull request
-    // has no business being run against them: the outside reviewer reads the text and runs nothing, so nothing here is linked for it.
-    if (trust === OUTSIDE) return { path, head, note: OUTSIDE_CHECKOUT_NOTE };
-    return linkedCheckout({ pr, path, head }, linkDependencies({ path, repoRoot }));
+    return prepareCheckout(facts);
   } catch (err) {
-    return checkoutRefusal(pr, path, err);
+    return checkoutRefusal(facts.pr, facts.path, err);
   }
+}
+
+function prepareCheckout(facts: CheckoutFacts): { path: string; head: string; note?: string; } | { refusal: string; } {
+  const head = fetchPullHead(facts);
+  placeTreeAt(facts, head);
+  const moved = checkoutMismatch({ pr: facts.pr, path: facts.path, head, at: currentHead(facts), present: () => facts.exists(facts.path) });
+  if (moved !== null) return moved;
+  if (facts.trust === OUTSIDE) return { path: facts.path, head, note: OUTSIDE_CHECKOUT_NOTE };
+  return linkedCheckout({ pr: facts.pr, path: facts.path, head }, facts.linkDependencies({ path: facts.path, repoRoot: facts.repoRoot }));
+}
+
+function fetchPullHead({ pr, repoRoot, ref, git }: CheckoutFacts): string {
+  git("git", ["-C", repoRoot, ...REVIEW_GIT.fetch(pr, ref)]);
+  return git("git", ["-C", repoRoot, ...REVIEW_GIT.head(ref)]).trim();
+}
+
+function placeTreeAt({ path, repoRoot, exists, git }: CheckoutFacts, head: string): void {
+  if (exists(path)) git("git", ["-C", path, ...REVIEW_GIT.detach(head)]);
+  else git("git", ["-C", repoRoot, ...REVIEW_GIT.add(path, head)]);
+}
+
+function currentHead({ path, git }: CheckoutFacts): string {
+  return git("git", ["-C", path, ...REVIEW_GIT.at()]).trim();
 }
 
 /**
  * WHERE `session`'s tree comes from and how it is made ready: the repository root (an explicit one wins, as it always did), the private
  * ref a pull request's head is fetched into (keyed for a keyed instance), and the dependency step, which follows the tree's shape and
  * not the key -- or why no tree can be made.
+ * @param session the reviewer's session, whose tree is located
+ * @param given the repository root to use, when the caller names one
+ * @param link the dependency step a caller supplies, in place of the one the tree's shape picks
  */
 function reviewTreeSource(session: string, given: string | undefined, link: CheckoutDeps["link"]): { repoRoot: string; ref: (pr: number) => string; linkDependencies: NonNullable<CheckoutDeps["link"]>; } | { refusal: string; } {
   const where = reviewTreeLocation(session, given);
@@ -228,6 +323,11 @@ export function linkShapedDependencies(where: TreeAndClone): LinkResult {
  * such change cost a reviewer until a person repaired it). The tree's manifest and not the clone's, because the tree is the pull request's head:
  * a pull request that adds a dependency is the one a clone from before it cannot review. A repository that declares nothing needs no `node_modules`.
  * THE CLONE IS NEVER WRITTEN: the objection to the tick fetching from a registry was to a clone every reviewer shares, and the tree is not one.
+ * @param options the tree, its repository, and the file system and install step, which default to the real ones
+ * @param options.path the tree the dependencies are linked into
+ * @param options.repoRoot the repository whose clone supplies them
+ * @param options.fs the file system the links are made with
+ * @param options.install installs the tree's own packages, when the clone lacks some
  */
 export function linkKeyedDependencies({ path, repoRoot, fs = REAL_LINK_FS, install = defaultInstall }: { path: string; repoRoot: string; fs?: LinkFs; install?: TreeInstall; }): LinkResult {
   const plan = keyedPlan(fs, path, repoRoot);
@@ -241,17 +341,30 @@ export function linkKeyedDependencies({ path, repoRoot, fs = REAL_LINK_FS, insta
  * refusal naming the first line of why it could not, with the hand remedy `review-install.ts` words. The tree is private to one review and is
  * removed with it (`git worktree remove --force`), so nothing a reviewer shares is written and the clone is left as it was. Not a silent
  * link of a partial tree: after the install every declared package must be at `<tree>/node_modules/<name>`.
+ * @param options the tree, its repository, the packages it declares and lacks, and the file system and install step
+ * @param options.fs the file system the install is checked with
+ * @param options.path the tree the packages are installed into
+ * @param options.repoRoot the repository the tree is a worktree of
+ * @param options.declared the packages the tree declares
+ * @param options.missing the declared packages the clone lacks
+ * @param options.install runs the install in the tree
  */
 function installIntoTree({ fs, path, repoRoot, declared, missing, install }: { fs: LinkFs; path: string; repoRoot: string; declared: string[]; missing: string[]; install: TreeInstall; }): LinkResult {
   const facts = { fs, path, repoRoot, declared, missing };
   const cleared = clearedBeforeInstall(fs, path);
   if (cleared !== null) return cleared;
-  try {
-    install({ cwd: path, args: installArgs(fs, path) });
-  } catch (err) {
-    return installFailed(facts, err);
-  }
+  const outcome = runTreeInstall(facts, install);
+  if (outcome.failed) return installFailed(facts, outcome.error);
   return installFinished(facts);
+}
+
+function runTreeInstall(facts: TreeInstallFacts, install: TreeInstall): { failed: false } | { failed: true; error: unknown } {
+  try {
+    install({ cwd: facts.path, args: installArgs(facts.fs, facts.path) });
+    return { failed: false };
+  } catch (error) {
+    return { failed: true, error };
+  }
 }
 
 /**
@@ -265,6 +378,8 @@ function installIntoTree({ fs, path, repoRoot, declared, missing, install }: { f
  *
  * A11-303: A REVIEWER IS GIVEN A PRIVATE `TMPDIR` WHEN THE BOARD GIVES IT A BASE (`tmpBase`, `openPane`). Its acceptance and mutation runs wrote into the host's `/tmp` (884 entries in two hours); the directory is
  * `<tmpBase>/run-t-<session>`, which the board's sweep removes once herdr no longer lists the reviewer. The sandbox lets a codex reviewer write to the directory its `TMPDIR` names, so no `writable_roots` entry is needed.
+ *
+ * A11-1348: THE TOKEN IS IN THE TREE BEFORE THE PANE OPENS, so the reviewer reads it and never the key. An outside reviewer has no app.
  *
  * @param order the reviewer's order: its session, its cause, and the review's depth and trust
  * @param order.session the reviewer's session, the workspace labelled with that name
@@ -289,21 +404,48 @@ export function spawnReviewer(order: { session: string; cause?: string; causeKey
 { refusal: string; } {
   const start = reviewerToStart(order, agents, registry);
   if ("refusal" in start) return start;
-  const reviewer = start;
-  const outside = order.trust === OUTSIDE;
-  // agent-org#1348: THE TOKEN IS IN THE TREE BEFORE THE PANE OPENS, so the reviewer reads it and never the key. An outside reviewer has no app.
-  const minted = outside || token === undefined ? null : token(cwd);
-  if (minted !== null) return mintedRefusal(reviewer.session, minted);
-  const pane = openPane(run, reviewer.session, paneEnvironment(reviewer.session, order.trust, env, cwd), cwd, { tmpBase });
+  const minted = mintForOrder({ trust: order.trust, token, cwd });
+  if (minted !== null) return mintedRefusal(start.session, minted);
+  return openAndStart({ order, session: start.session, run, env, cwd, tmpBase, codexConfig });
+}
+
+type SpawnOutcome = { label: string; workspace: string; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; };
+
+type SpawnOrder = { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; trust?: ReviewTrust; };
+
+function mintForOrder({ trust, token, cwd }: { trust?: ReviewTrust; token?: (tree: string) => string | null; cwd: string; }): string | null {
+  return trust === OUTSIDE || token === undefined ? null : token(cwd);
+}
+
+function openAndStart({ order, session, run, env, cwd, tmpBase, codexConfig }: {
+  order: SpawnOrder; session: string; run: (args: string[]) => string; env?: Record<string, string>; cwd: string;
+  tmpBase?: string; codexConfig?: () => string | null;
+}): SpawnOutcome {
+  const pane = openPane(run, session, { env: paneEnvironment(session, order.trust, { env, cwd }), cwd: cwd, tmpBase });
   if ("refusal" in pane) return pane;
-  const invocation = startInvocation(order, reviewer.session, pane.pane);
-  if ("refusal" in invocation) return { refusal: `${invocation.refusal}${closedNote(run, pane.workspace)}` };
+  return startInPane({ order, run, codexConfig, session, paneId: pane.pane, workspace: pane.workspace });
+}
+
+function startInPane({ order, run, codexConfig, session, paneId, workspace }: {
+  order: SpawnOrder; run: (args: string[]) => string; codexConfig?: () => string | null;
+  session: string; paneId: string; workspace: string;
+}): SpawnOutcome {
+  const invocation = startInvocation(order, session, paneId);
+  if ("refusal" in invocation) return { refusal: `${invocation.refusal}${closedNote(run, workspace)}` };
+  const refusal = runInvocation({ run, args: invocation.args, session, codexConfig, workspace });
+  if (refusal !== null) return { refusal };
+  return { label: session, workspace, profile: invocation.profile };
+}
+
+function runInvocation({ run, args, session, codexConfig, workspace }: {
+  run: (args: string[]) => string; args: string[]; session: string; codexConfig?: () => string | null; workspace: string;
+}): string | null {
   try {
-    run(invocation.args);
+    run(args);
+    return null;
   } catch (err) {
-    return { refusal: `${startRefusal(reviewer.session, err, codexConfig)}${closedNote(run, pane.workspace)}` };
+    return `${startRefusal(session, err, codexConfig)}${closedNote(run, workspace)}`;
   }
-  return { label: reviewer.session, workspace: pane.workspace, profile: invocation.profile };
 }
 
 export const defaultGit = (cmd: string, args: string[], opts?: object) =>
@@ -312,6 +454,8 @@ export const defaultGit = (cmd: string, args: string[], opts?: object) =>
 /**
  * The paths a review checkout has uncommitted changes in, as `git status --porcelain` names them: the tree's own changes, and each untracked path it holds.
  * It throws when git cannot read the tree, so a caller that removes a tree never removes one it could not inspect.
+ * @param path the review checkout to inspect
+ * @param git runs a git command, defaulting to the real one
  */
 export function uncommittedPathsOf(path: string, git: (cmd: string, args: string[], opts?: object) => string = defaultGit): string[] {
   return uncommittedPathsIn(git("git", ["-C", path, ...UNCOMMITTED_STATUS]));

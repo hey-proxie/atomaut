@@ -119,7 +119,7 @@ test("#2508 (3a): BELOW the floor the order is refused `no spawn:` naming MemAva
   const herdr = recordingHerdr();
   const claimer = recordingClaimer();
   const asked: string[] = [];
-  const out = deliver([ROW_ORDER], agents({}), [], {
+  const out = deliver([ROW_ORDER], { agents: agents({}), roster: [] }, {
     run: herdr.run, claimer: claimer.claimer, claimable: (o) => { asked.push(o.causeKey); return null; },
     memory: spawnMemoryGate({ read: () => meminfo(RUNAWAY_KB), warn: () => assert.fail("a readable file warns of nothing") }),
   });
@@ -137,7 +137,7 @@ test("#2508 (3b): AT the floor the order spawns exactly as it did -- a pane, a c
   const herdr = recordingHerdr();
   const claimer = recordingClaimer();
   const recorded: string[] = [];
-  const out = deliver([ROW_ORDER], agents({}), [], {
+  const out = deliver([ROW_ORDER], { agents: agents({}), roster: [] }, {
     run: herdr.run, claimer: claimer.claimer, record: (k) => recorded.push(k),
     memory: spawnMemoryGate({ read: () => meminfo(FLOOR_KB) }),
   });
@@ -151,7 +151,7 @@ test("#2508 (3b): AT the floor the order spawns exactly as it did -- a pane, a c
 
 test("#2508 (3c): a `deliver` given NO gate spawns as it did before -- the seam's absence is not a hold", () => {
   const herdr = recordingHerdr();
-  const out = deliver([ROW_ORDER], agents({}), [], { run: herdr.run, claimer: recordingClaimer().claimer });
+  const out = deliver([ROW_ORDER], { agents: agents({}), roster: [] }, { run: herdr.run, claimer: recordingClaimer().claimer });
   assert.match(out.sent[0] ?? "", /STARTED/, `${out.refused.join(" | ")}`);
 });
 
@@ -159,7 +159,7 @@ test("#2508 (4): an unreadable /proc/meminfo spawns as today AND says the readin
   + "(no file, no line) are told apart", () => {
   const warned: string[] = [];
   const herdr = recordingHerdr();
-  const out = deliver([ROW_ORDER], agents({}), [], {
+  const out = deliver([ROW_ORDER], { agents: agents({}), roster: [] }, {
     run: herdr.run, claimer: recordingClaimer().claimer,
     memory: spawnMemoryGate({ read: () => { throw new Error("ENOENT: no such file or directory, open '/proc/meminfo'\nat x"); },
       warn: (line) => warned.push(line) }),
@@ -186,13 +186,13 @@ test("#2508 (5): a held order is NOT consumed -- tick one is below the floor and
   const recorded: string[] = [];
   const deps = { run: herdr.run, claimer: claimer.claimer, memory, record: (k: string) => recorded.push(k) };
 
-  const first = deliver([ROW_ORDER], agents({}), [], deps);
+  const first = deliver([ROW_ORDER], { agents: agents({}), roster: [] }, deps);
   assert.equal(first.refused.length, 1, "tick one refuses the order by name");
   assert.deepEqual(recorded, [], "and writes NOTHING to the ledger, which is what lets tick two see it again");
   assert.equal(claimer.asked.length, 0);
 
   reading = IDLE_HOST_KB;
-  const second = deliver([ROW_ORDER], agents({}), [], deps);
+  const second = deliver([ROW_ORDER], { agents: agents({}), roster: [] }, deps);
   assert.deepEqual(second.refused, []);
   assert.equal(second.sent.length, 1, "tick two spawns");
   assert.equal(claimer.asked.length, 1, "exactly once");
@@ -207,17 +207,32 @@ test("#2508 (reviewer): a NEW `reviewer-<n>` is held below the floor BEFORE its 
     exists: () => true, root: "/reviews-root", repoRoot: "/primary" };
   const memory = spawnMemoryGate({ read: () => meminfo(RUNAWAY_KB) });
 
-  const held = deliver([reviewOrder(2398)], agents({ ceo: "working" }), [], { run: herdr.run, checkout, memory });
+  const held = deliver([reviewOrder(2398)], { agents: agents({ ceo: "working" }), roster: [] }, { run: herdr.run, checkout, memory });
   assert.deepEqual(held.sent, []);
   assert.match(held.refused[0], /no spawn: held for memory: the host's MemAvailable is 351 MB/);
   assert.deepEqual(herdr.calls, [], "no pane");
   assert.deepEqual(git, [], "and no fetch or worktree: the checkout is the first thing a reviewer would have cost");
 
-  const live = deliver([reviewOrder(2398)], agents({ "reviewer-2398": "idle" }), [], { run: herdr.run, checkout: { ...checkout,
+  const live = deliver([reviewOrder(2398)], { agents: agents({ "reviewer-2398": "idle" }), roster: [] }, { run: herdr.run, checkout: { ...checkout,
     git: (_c: string, a: string[]) => (a.join(" ").includes("rev-parse") ? `${"a".repeat(40)}\n` : "") }, memory });
   assert.deepEqual(live.refused, [], live.refused.join(" | "));
   assert.equal(live.sent.length, 1);
 });
+
+function assertHeldBelowFloor(dir: string) {
+  const low = tick(dir, meminfo(RUNAWAY_KB));
+  assert.match(low.ran.stderr, /UNDELIVERED engineers\/ready-row-unclaimed\/2131: .*no spawn: held for memory: the host's MemAvailable is 351 MB/, low.ran.stderr);
+  assert.doesNotMatch(low.calls, /workspace create/, "no pane was opened");
+  assert.equal(existsSync(join(dir, "wake-ledger")) ? /ready-row-unclaimed/.test(readFileSync(join(dir, "wake-ledger"), "utf8")) : false, false,
+    "and the ledger holds nothing of the order, so the next tick offers it again");
+}
+
+function assertWarnsWhenReadingBlind(dir: string) {
+  const none = tick(dir, null);
+  assert.match(none.ran.stderr, /memory reading unavailable/, none.ran.stderr);
+  assert.doesNotMatch(none.ran.stderr, /held for memory/, "unreadable is not a hold");
+  assert.match(none.ran.stderr, /no spawn: git fetch origin failed/, "the spawner went on to the claim, as before");
+}
 
 /**
  * Run `wake.ts` with one order on stdin and `herdr`/`gh` as stubs; returns what the tick said and what herdr saw.
@@ -252,16 +267,8 @@ test("#2508 THE WAKE ENTRY: below the floor the tick log says `UNDELIVERED ... h
   const held = mkdtempSync(join(tmpdir(), "wake-mem-held-"));
   const blind = mkdtempSync(join(tmpdir(), "wake-mem-blind-"));
   try {
-    const low = tick(held, meminfo(RUNAWAY_KB));
-    assert.match(low.ran.stderr, /UNDELIVERED engineers\/ready-row-unclaimed\/2131: .*no spawn: held for memory: the host's MemAvailable is 351 MB/, low.ran.stderr);
-    assert.doesNotMatch(low.calls, /workspace create/, "no pane was opened");
-    assert.equal(existsSync(join(held, "wake-ledger")) ? /ready-row-unclaimed/.test(readFileSync(join(held, "wake-ledger"), "utf8")) : false, false,
-      "and the ledger holds nothing of the order, so the next tick offers it again");
-
-    const none = tick(blind, null);
-    assert.match(none.ran.stderr, /memory reading unavailable/, none.ran.stderr);
-    assert.doesNotMatch(none.ran.stderr, /held for memory/, "unreadable is not a hold");
-    assert.match(none.ran.stderr, /no spawn: git fetch origin failed/, "the spawner went on to the claim, as before");
+    assertHeldBelowFloor(held);
+    assertWarnsWhenReadingBlind(blind);
   } finally {
     rmSync(held, { recursive: true, force: true });
     rmSync(blind, { recursive: true, force: true });

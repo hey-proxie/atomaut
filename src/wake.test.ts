@@ -9,8 +9,8 @@ import { startedPanes } from "./packaging/started-pane.ts";
 
 /** Tests that are not about the clear's five-second settle skip it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
-const deliver: typeof settlingDeliver = (orders, agents, roster, deps) =>
-  settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle });
+const deliver: typeof settlingDeliver = (orders, { agents, roster }, deps) =>
+  settlingDeliver(orders, { agents, roster }, { ...deps, sleep: noSettle });
 
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 const reading = (load: number, cores = 16) => () => ({ load, cores });
@@ -49,7 +49,7 @@ function recordingHerdr() {
 
 test("#1520 CONTROL: a red pull request with no row starts one engineer, named for the pull request", () => {
   const herdr = recordingHerdr();
-  const got = deliver([redPullRequest], IDLE_POOL, POOL, { run: herdr.run, hostLoad: reading(4), ineligibleReason: everyoneHeldARow });
+  const got = deliver([redPullRequest], { agents: IDLE_POOL, roster: POOL }, { run: herdr.run, hostLoad: reading(4), ineligibleReason: everyoneHeldARow });
 
   assert.deepEqual(got.refused, []);
   assert.equal(got.sent.length, 1, got.refused.join("\n"));
@@ -60,7 +60,7 @@ test("#1520 CONTROL: a red pull request with no row starts one engineer, named f
 test("#1520: the same pull request on the next tick, its engineer already running, starts nothing", () => {
   const herdr = recordingHerdr();
   const next = agents({ "worker-1": "idle", "worker-2": "idle", ceo: "working", "worker-5528": "working" });
-  const got = deliver([redPullRequest], next, POOL, { run: herdr.run, hostLoad: reading(4), ineligibleReason: everyoneHeldARow });
+  const got = deliver([redPullRequest], { agents: next, roster: POOL }, { run: herdr.run, hostLoad: reading(4), ineligibleReason: everyoneHeldARow });
 
   assert.deepEqual(herdr.started(), [], "no second process under the same address");
   assert.deepEqual(got.sent.filter((s) => s.includes("STARTED")), []);
@@ -68,7 +68,7 @@ test("#1520: the same pull request on the next tick, its engineer already runnin
 
 test("#1520: two red pull requests in one tick start one process, the pace limit holding the other", () => {
   const herdr = recordingHerdr();
-  const got = deliver([redPullRequest, otherRedPullRequest], IDLE_POOL, POOL, { run: herdr.run, hostLoad: reading(4), ineligibleReason: everyoneHeldARow });
+  const got = deliver([redPullRequest, otherRedPullRequest], { agents: IDLE_POOL, roster: POOL }, { run: herdr.run, hostLoad: reading(4), ineligibleReason: everyoneHeldARow });
 
   assert.equal(herdr.started().length, MAX_SPAWNS_PER_TICK);
   assert.equal(got.sent.length, 1);
@@ -78,7 +78,7 @@ test("#1520: two red pull requests in one tick start one process, the pace limit
 
 test("#1520: a red pull request over the host's load starts nothing, naming the load", () => {
   const herdr = recordingHerdr();
-  const got = deliver([redPullRequest], IDLE_POOL, POOL, { run: herdr.run, hostLoad: reading(98), ineligibleReason: everyoneHeldARow });
+  const got = deliver([redPullRequest], { agents: IDLE_POOL, roster: POOL }, { run: herdr.run, hostLoad: reading(98), ineligibleReason: everyoneHeldARow });
 
   assert.deepEqual(herdr.started(), []);
   assert.deepEqual(got.sent, []);
@@ -89,7 +89,7 @@ test("#1520: a row-less pull request is never asked about a claim, since it has 
   const herdr = recordingHerdr();
   let asked = 0;
   const claimable = () => { asked += 1; return "cannot tell which row this is about"; };
-  const got = deliver([redPullRequest], IDLE_POOL, POOL, { run: herdr.run, hostLoad: reading(4), ineligibleReason: everyoneHeldARow, claimable });
+  const got = deliver([redPullRequest], { agents: IDLE_POOL, roster: POOL }, { run: herdr.run, hostLoad: reading(4), ineligibleReason: everyoneHeldARow, claimable });
 
   assert.equal(asked, 0, "claimable was not consulted");
   assert.equal(got.sent.length, 1, got.refused.join("\n"));

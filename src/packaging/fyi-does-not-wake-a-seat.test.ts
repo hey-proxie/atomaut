@@ -189,7 +189,7 @@ test("#3562 ridingGateOrders: the FYI is added to the order for ITS seat only, a
 
   const retired = (ids: string[] | undefined, recipient: string | undefined): string[][] => {
     const calls: string[][] = [];
-    retireRiddenFyis(ids, recipient, "q", (_path, dropping) => { calls.push([...dropping]); });
+    retireRiddenFyis(ids, recipient, { queuePath: "q", drop: (_path, dropping) => { calls.push([...dropping]); } });
     return calls;
   };
   assert.deepEqual(retired(rides.get("ceo/k"), "worker-3"), [], "re-routed to ANOTHER seat: the addressed seat never received it, so it stays held");

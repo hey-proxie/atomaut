@@ -153,36 +153,44 @@ test("NEGATIVE CONTROL: the class on `seat` is byte-identical to the delivery wi
   assert.ok(Buffer.byteLength(ORDER_TEXT, "utf8") > 100, "the pinned order is longer than 100 bytes");
   assert.ok(before.typed[0].includes(ORDER_TEXT), "the order text is typed whole");
   for (const [name, seats] of [["seat", JSON.stringify({ "answer-owed": "seat" })], ["no file", null], ["malformed", "{ not json"], ["empty", "{}"]] as const) {
-    const ticked = await tick({ seats });
-    assert.equal(ticked.served.size, 0, name);
-    assert.equal(ticked.log.posts.length + ticked.log.changes.length, 0, `${name}: nothing was written`);
-    assert.deepEqual(ticked.rec.calls, before.calls, `${name}: every herdr call is the one the seam-less delivery makes`);
-    assert.deepEqual(ticked.rec.ordered("ceo"), before.typed, name);
-    assert.deepEqual(ticked.recorded, before.recorded, name);
-    assert.deepEqual(ticked.result.sent, before.sent, name);
-    assert.equal(Buffer.byteLength(ticked.rec.ordered("ceo")[0], "utf8"), Buffer.byteLength(before.typed[0], "utf8"), `${name}: the flag-off order's byte length`);
-    assert.equal(existsSync(servedByRunPathFrom(ticked.ledgerPath)), false, `${name}: no served-by-run line`);
+    await assertSeatLeavesDeliveryUnchanged({ name, seats, before });
   }
 });
+
+async function assertSeatLeavesDeliveryUnchanged({ name, seats, before }: { name: string; seats: string | null; before: ReturnType<typeof baseline> }) {
+  const ticked = await tick({ seats });
+  assert.equal(ticked.served.size, 0, name);
+  assert.equal(ticked.log.posts.length + ticked.log.changes.length, 0, `${name}: nothing was written`);
+  assert.deepEqual(ticked.rec.calls, before.calls, `${name}: every herdr call is the one the seam-less delivery makes`);
+  assert.deepEqual(ticked.rec.ordered("ceo"), before.typed, name);
+  assert.deepEqual(ticked.recorded, before.recorded, name);
+  assert.deepEqual(ticked.result.sent, before.sent, name);
+  assert.equal(Buffer.byteLength(ticked.rec.ordered("ceo")[0], "utf8"), Buffer.byteLength(before.typed[0], "utf8"), `${name}: the flag-off order's byte length`);
+  assert.equal(existsSync(servedByRunPathFrom(ticked.ledgerPath)), false, `${name}: no served-by-run line`);
+}
 
 test("NEGATIVE CONTROL: serveByRun itself reads `seat` for a class the file does not set to `run`, before it leases, reads or runs anything", async () => {
   const classes = await loadClasses(classesDir());
   for (const [name, seats] of [["seat", JSON.stringify({ "answer-owed": "seat" })], ["other value", JSON.stringify({ "answer-owed": "sometimes" })], ["not named", "{}"]] as const) {
-    const dir = fresh();
-    const stateDir = fresh();
-    writeFileSync(join(dir, "seats.json"), seats);
-    const { port, log } = stubPort();
-    const replying = execReplying(RUN_REPLY);
-    const result = await serveByRun(ORDER, {
-      classes, seats: { path: join(dir, "seats.json"), diagnostic: () => {} }, itemOf: () => REF, port: () => port, run: { exec: replying.exec, cwd: dir },
-      stateDir, roleExcerpt: () => "# ceo", now: () => NOW,
-    });
-    assert.deepEqual(result, { outcome: "fallback", reason: "seat-mode" }, name);
-    assert.equal(replying.calls.length, 0, `${name}: no run was started`);
-    assert.equal(existsSync(leasePath(stateDir, REF)), false, `${name}: no lease was taken`);
-    assert.deepEqual(log, { posts: [], changes: [] }, name);
+    await assertRunRefusesSeatMode({ name, seats, classes });
   }
 });
+
+async function assertRunRefusesSeatMode({ name, seats, classes }: { name: string; seats: string; classes: Awaited<ReturnType<typeof loadClasses>> }) {
+  const dir = fresh();
+  const stateDir = fresh();
+  writeFileSync(join(dir, "seats.json"), seats);
+  const { port, log } = stubPort();
+  const replying = execReplying(RUN_REPLY);
+  const result = await serveByRun(ORDER, {
+    classes, seats: { path: join(dir, "seats.json"), diagnostic: () => {} }, itemOf: () => REF, port: () => port, run: { exec: replying.exec, cwd: dir },
+    stateDir, roleExcerpt: () => "# ceo", now: () => NOW,
+  });
+  assert.deepEqual(result, { outcome: "fallback", reason: "seat-mode" }, name);
+  assert.equal(replying.calls.length, 0, `${name}: no run was started`);
+  assert.equal(existsSync(leasePath(stateDir, REF)), false, `${name}: no lease was taken`);
+  assert.deepEqual(log, { posts: [], changes: [] }, name);
+}
 
 test("NEGATIVE CONTROL: a `serve` that is absent and one that answers null are the same delivery", () => {
   const without = recorder();
@@ -220,9 +228,8 @@ function baseline() {
   const result = deliverWith([ORDER], { run: rec.run, record: (key) => recorded.push(key) });
   return { typed: rec.ordered("ceo"), calls: rec.calls, recorded, sent: result.sent };
 }
-function deliverWith(orders: ServeOrder[], deps: Partial<Parameters<typeof settlingDeliver>[3]>) {
-  return settlingDeliver(orders as never, [{ label: "ceo", status: "idle" }], ["ceo"],
-    { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, now: () => DELIVERED_AT, ...deps, sleep: noSettle });
+function deliverWith(orders: ServeOrder[], deps: Partial<Parameters<typeof settlingDeliver>[2]>) {
+  return settlingDeliver(orders as never, { agents: [{ label: "ceo", status: "idle" }], roster: ["ceo"] }, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, now: () => DELIVERED_AT, ...deps, sleep: noSettle });
 }
 
 function recorder() {
@@ -248,7 +255,7 @@ async function tick(scenario: Scenario = {}, orders: ServeOrder[] = [ORDER]) {
     mkdirSync(join(projectDir, ".agent-org"));
     writeFileSync(join(projectDir, ".agent-org", "seats.json"), scenario.seats ?? JSON.stringify({ "answer-owed": "run" }));
   }
-  if (scenario.heldBy !== undefined) leaseItem(stateDir, REF, scenario.heldBy, NOW);
+  if (scenario.heldBy !== undefined) leaseItem(stateDir, REF, { runId: scenario.heldBy, nowMs: NOW });
   const { port, log } = stubPort(scenario.item === undefined ? ITEM : scenario.item);
   const replying = execReplying(RUN_REPLY);
   const said: string[] = [];

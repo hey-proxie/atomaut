@@ -113,7 +113,7 @@ test("the pull request of a plan step already merged is listed by the steps sect
  */
 async function crashedWithNothingOnRecord(made: Fixture): Promise<void> {
   await made.pool.tick();
-  made.store.set(finish(made.store.get(), "NBF-1", CRASHED, 50));
+  made.store.set(finish(made.store.get(), "NBF-1", { outcome: CRASHED, now: 50 }));
 }
 
 test("Respond on a crashed run with nothing on record, whose ticket has an open pull request on the code host, queues a review round on it", async () => {
@@ -145,7 +145,7 @@ test("Respond on a run with a pull request on record answers the record's, and d
   host.seedPull(repo, 140, { body: "Refs NBF-1" });
   await made.pool.tick();
   const recorded = { repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/1" };
-  made.store.set(finish(made.store.get(), "NBF-1", { kind: "ready-pr", prs: [recorded] }, 50));
+  made.store.set(finish(made.store.get(), "NBF-1", { outcome: { kind: "ready-pr", prs: [recorded] }, now: 50 }));
   host.calls.length = 0;
   await made.restart({ codeHost: host }).respond("NBF-1");
   assert.deepEqual(made.entry("NBF-1").review, [recorded]);
@@ -156,7 +156,7 @@ test("Respond on a run that ended on drafts with none open on record is refused 
   const made = poolFixture();
   const host = await hostWithOpenPull(made);
   await made.pool.tick();
-  made.store.set(finish(made.store.get(), "NBF-1", { kind: "draft-pr", prs: [{ repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/1" }] }, 50));
+  made.store.set(finish(made.store.get(), "NBF-1", { outcome: { kind: "draft-pr", prs: [{ repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/1" }] }, now: 50 }));
   made.store.set(replace(made.store.get(), "NBF-1", (entry) => ({ ...entry, pullStates: { "https://github.com/x/nbl-ui-netbox/pull/1": "merged" } })));
   await assert.rejects(() => made.restart({ codeHost: host }).respond("NBF-1"), /NBF-1 has no pull request open, so there is no feedback to answer/);
   assert.equal(made.entry("NBF-1").phase, "finished");

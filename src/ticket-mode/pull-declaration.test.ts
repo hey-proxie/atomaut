@@ -81,14 +81,22 @@ function finishedOn({ store, tracker }: World, { urls = [PR], partial, state = "
 /** Run `act` with the board's log captured, and return the lines it wrote. */
 async function captureStderr(act: () => Promise<void>): Promise<string[]> {
   const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  await runThenRestore(act, redirectStderr(written));
+  return written;
+}
+
+async function runThenRestore(act: () => Promise<void>, restore: () => void): Promise<void> {
   try {
     await act();
   } finally {
-    process.stderr.write = write;
+    restore();
   }
-  return written;
+}
+
+function redirectStderr(written: string[]): () => void {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
 }
 
 const run = ({ store }: World): Entry => store.get().entries[0];
@@ -294,7 +302,7 @@ test("A11-181: what a declaration does to a run's partial, and when it is a disa
 
 test("A11-181: what the merged pull requests declared goes with the partial it decided: a round that ends on reviewed keeps both, and a new pull request outcome or a done sets them afresh", () => {
   const held = queueOf({ partial: undefined, declared: { kind: "closes", urls: [PR] }, partialOverruled: { outcome: "all of it", pull: "Closes NBF-1", urls: [PR] } });
-  const ended = (outcome: Outcome) => finish(held, "NBF-1", outcome, 20).entries[0];
+  const ended = (outcome: Outcome) => finish(held, "NBF-1", { outcome, now: 20 }).entries[0];
   assert.deepEqual([ended({ kind: "reviewed", prs: [{ repo: "r", url: PR }] }).declared?.kind, ended({ kind: "reviewed", prs: [{ repo: "r", url: PR }] }).partialOverruled?.pull], ["closes", "Closes NBF-1"]);
   for (const outcome of [{ kind: "ready-pr", prs: [{ repo: "r", url: PR }] }, { kind: "done", reason: "nothing to build", evidence: ["e"] }] as Outcome[]) {
     assert.deepEqual([ended(outcome).declared, ended(outcome).partialOverruled], [undefined, undefined], outcome.kind);

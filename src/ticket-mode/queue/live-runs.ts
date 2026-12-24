@@ -1,5 +1,5 @@
 // @ts-check
-import { isLive, LIVE, type Phase, type Queue, writerLive, type WriterPhase } from "./queue-entries-and-outcomes.ts";
+import { type Entry, isLive, LIVE, type Phase, type Queue, writerLive, type WriterPhase } from "./queue-entries-and-outcomes.ts";
 
 /** A live run, named for a person: a ticket's key (a batch by its tickets' keys), the publish run, or a writer run by its id, with its phase. */
 export type LiveRun = Readonly<{ run: string; phase: Phase | WriterPhase }>;
@@ -18,13 +18,20 @@ export const liveRunCount = (queue: Queue): number => liveRunsOf(queue).length;
  * @param queue the board's queue, whose entries, publish run and writer runs are counted
  */
 export function liveRunsOf(queue: Queue): LiveRun[] {
-  const tickets = new Map<string, LiveRun>();
-  for (const entry of queue.entries.filter(isLive)) {
-    const id = entry.batch === undefined ? `ticket:${entry.ticket.key}` : `batch:${entry.batch}`;
-    const held = tickets.get(id);
-    tickets.set(id, { run: held === undefined ? entry.ticket.key : `${held.run}+${entry.ticket.key}`, phase: held?.phase ?? entry.phase });
-  }
+  const tickets = liveTicketRunsOf(queue);
   const publish = queue.publish !== undefined && LIVE.has(queue.publish.phase) ? [{ run: `publish ${queue.publish.id}`, phase: queue.publish.phase }] : [];
   const writers = (queue.writers ?? []).filter(writerLive).map((writer) => ({ run: `writer ${writer.id}`, phase: writer.phase }));
   return [...tickets.values(), ...publish, ...writers];
+}
+
+function liveTicketRunsOf(queue: Queue): Map<string, LiveRun> {
+  const tickets = new Map<string, LiveRun>();
+  for (const entry of queue.entries.filter(isLive)) addTicketRun(tickets, entry);
+  return tickets;
+}
+
+function addTicketRun(tickets: Map<string, LiveRun>, entry: Entry): void {
+  const id = entry.batch === undefined ? `ticket:${entry.ticket.key}` : `batch:${entry.batch}`;
+  const held = tickets.get(id);
+  tickets.set(id, { run: held === undefined ? entry.ticket.key : `${held.run}+${entry.ticket.key}`, phase: held?.phase ?? entry.phase });
 }

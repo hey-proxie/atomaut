@@ -1,6 +1,6 @@
 // @ts-check
 
-import { open, readdir, readFile } from "node:fs/promises";
+import { open, readdir, readFile, type FileHandle } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { eventsOfCodexSession } from "./codex-turns.ts";
@@ -32,16 +32,20 @@ export type ReviewerSessions = Readonly<{ dir: string; label: string; after: num
  */
 export async function reviewerTurns({ dir, label, after, now }: ReviewerSessions): Promise<TranscriptRead> {
   const turns: Turn[] = [];
-  try {
-    const unreadable = await foldersRead({ dir, label, after, now, turns });
-    if (unreadable !== null) return { unreadable };
-  } catch (err) {
-    return { unreadable: `the reviewer's Codex sessions under ${dir} could not be read (${(err as Error).message})` };
-  }
+  const unreadable = await foldersReadOrReason({ dir, label, after, now, turns });
+  if (unreadable !== null) return { unreadable };
   return turns.length === 0 ? { unreadable: `no Codex turn of ${label} was found under ${dir} after ${new Date(after).toISOString()}` } : { turns };
 }
 
 type ReadFoldersPr = ReviewerSessions & { turns: Turn[] };
+
+async function foldersReadOrReason({ dir, label, after, now, turns }: ReadFoldersPr): Promise<string | null> {
+  try {
+    return await foldersRead({ dir, label, after, now, turns });
+  } catch (err) {
+    return `the reviewer's Codex sessions under ${dir} could not be read (${(err as Error).message})`;
+  }
+}
 
 async function foldersRead({ dir, label, after, now, turns }: ReadFoldersPr): Promise<string | null> {
   for (const folder of dayFolders(after, now)) {
@@ -55,10 +59,18 @@ type ReadFolderPr = ReviewerSessions & { folder: string; turns: Turn[] };
 
 async function readFolder({ dir, folder, label, after, now, turns }: ReadFolderPr): Promise<string | null> {
   for (const file of await rolloutsIn(join(dir, folder))) {
-    const read = await turnsOfFile({ file, label, after, now });
-    if (typeof read === "string") return read;
-    turns.push(...read);
+    const reason = await addRolloutTurns({ file, label, after, now, turns });
+    if (reason !== null) return reason;
   }
+  return null;
+}
+
+type AddRolloutTurnsPr = Readonly<{ file: string; label: string; after: number; now: number; turns: Turn[] }>;
+
+async function addRolloutTurns({ file, label, after, now, turns }: AddRolloutTurnsPr): Promise<string | null> {
+  const read = await turnsOfFile({ file, label, after, now });
+  if (typeof read === "string") return read;
+  turns.push(...read);
   return null;
 }
 
@@ -103,16 +115,23 @@ async function rolloutsIn(dir: string): Promise<string[]> {
 async function sessionFolderOf(file: string): Promise<string | null> {
   const handle = await open(file, "r");
   try {
-    const buffer = Buffer.alloc(HEAD_BYTES);
-    const { bytesRead } = await handle.read(buffer, 0, HEAD_BYTES, 0);
-    const first = buffer.subarray(0, bytesRead).toString("utf8").split("\n", 1)[0];
-    const record = JSON.parse(first) as { type?: string; payload?: { cwd?: unknown } };
-    return record.type === "session_meta" && typeof record.payload?.cwd === "string" ? basename(record.payload.cwd) : null;
+    return folderOfFirstRecord(await readHead(handle));
   } catch {
     return null;
   } finally {
     await handle.close();
   }
+}
+
+async function readHead(handle: FileHandle): Promise<string> {
+  const buffer = Buffer.alloc(HEAD_BYTES);
+  const { bytesRead } = await handle.read(buffer, 0, HEAD_BYTES, 0);
+  return buffer.subarray(0, bytesRead).toString("utf8").split("\n", 1)[0];
+}
+
+function folderOfFirstRecord(first: string): string | null {
+  const record = JSON.parse(first) as { type?: string; payload?: { cwd?: unknown } };
+  return record.type === "session_meta" && typeof record.payload?.cwd === "string" ? basename(record.payload.cwd) : null;
 }
 
 /** The date folders, `YYYY/MM/DD` in local time as Codex names them, from the day before `after` to the day after `now`, so a session that crossed midnight in any zone is in one. PURE. */

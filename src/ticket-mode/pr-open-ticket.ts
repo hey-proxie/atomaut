@@ -11,17 +11,17 @@ import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingA
 import { declaredRegionFiles, splitRegionEntry } from "../region-paths.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { afterMergeRunsOf, type AfterMergeRun } from "./after-merge/body-part.ts";
 import { pathsAsRegion } from "./overlap.ts";
 import { refuse, ticketClosesReport } from "./ticket-references.ts";
 import type { TicketSettings } from "./settings.ts";
-import { DEFAULT_KEYWORDS, type Keywords, type TicketSource } from "./source.ts";
+import { DEFAULT_KEYWORDS, type Keywords, type Ticket, type TicketSource } from "./source.ts";
 import { ticketDir, ticketFolder } from "./ticket-paths.ts";
 import { READY_FILE } from "./worker-files.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, readLocalReviews, type LocalReviewRecord } from "./local-review-record.ts";
 import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
 import { baseRefusal, defaultBranchOf, namedBaseOf } from "./pr-base-rule.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
+import { afterMergeRunsOf, type AfterMergeRun } from "./after-merge/body-part.ts";
 
 /**
  * A ticket-mode run's facts, read once before anything is checked: the ticket, the tree `pr:open` runs in, and the machine's drafts setting. Plain
@@ -94,38 +94,57 @@ export async function readTicketContext(env: TicketEnv, { settings = () => hostS
   const tracker = await source(host);
   const ticket = await tracker.read(key);
   if (ticket === null) throw new Error(`the tracker has no ticket ${key}`);
-  const plan = host.plan;
+  const region = await regionOf(tracker, ticket, host.plan);
+  const tree = gitOrNull(git, ["rev-parse", "--show-toplevel"]);
+  return contextOf({ key, branch, host, tracker, region, tree, exists, read });
+}
+
+/** What the ticket and its plan say of a run's Region, and the After-merge lines they name. */
+type TicketRegion = Pick<TicketContext, "regionText" | "regionFrom" | "afterMerge">;
+
+async function regionOf(tracker: TicketSource, ticket: Ticket, plan: string | null): Promise<TicketRegion> {
   const dir = mkdtempSync(join(tmpdir(), "pr-open-ticket-"));
-  let regionText: string;
-  let regionFrom: string;
-  let afterMerge: AfterMergeRun[];
   try {
-    const files = await tracker.download(ticket, dir);
-    const plans = files.filter((file) => plan !== null && new RegExp(plan).test(titleOf(file)));
-    const texts = plans.map((file) => readFileSync(file, "utf8"));
-    const derived = texts.map(pathsAsRegion).filter((region) => region !== null);
-    regionText = [...derived, ticket.description, ...texts].join("\n\n");
-    regionFrom = derived.length > 0 ? "the plan's `## Paths`" : "the ticket's `## Region`";
-    afterMerge = afterMergeRunsOf(ticket.description, texts);
+    return await regionFilesOf({ tracker, ticket, plan, dir });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  const tree = gitOrNull(git, ["rev-parse", "--show-toplevel"]);
+}
+
+async function regionFilesOf({ tracker, ticket, plan, dir }: { tracker: TicketSource; ticket: Ticket; plan: string | null; dir: string }): Promise<TicketRegion> {
+  const files = await tracker.download(ticket, dir);
+  const plans = files.filter((file) => plan !== null && new RegExp(plan).test(titleOf(file)));
+  const texts = plans.map((file) => readFileSync(file, "utf8"));
+  const derived = texts.map(pathsAsRegion).filter((region) => region !== null);
+  return {
+    regionText: [...derived, ticket.description, ...texts].join("\n\n"),
+    regionFrom: derived.length > 0 ? "the plan's `## Paths`" : "the ticket's `## Region`",
+    afterMerge: afterMergeRunsOf(ticket.description, texts),
+  };
+}
+
+function contextOf({ key, branch, host, tracker, region, tree, exists, read }: { key: string; branch: string; host: TicketSettings; tracker: TicketSource; region: TicketRegion; tree: string | null; exists: (path: string) => boolean; read?: (path: string) => string }): TicketContext {
   const runDir = ticketDir(host, key);
   const localReview = exists(join(runDir, LOCAL_REVIEW_FILE)) ? { localReview: { record: tree === null ? null : readLocalReviews(join(runDir, LOCAL_REVIEW_RECORD_FILE), read)[tree] ?? null } } : {};
+  return {
+    ...ticketPlaceOf({ key, branch, host, tree, region }),
+    readyRun: exists(join(runDir, READY_FILE)),
+    hasChangesets: tree !== null && exists(join(tree, ".changeset", "config.json")),
+    keywords: tracker.keywords ?? DEFAULT_KEYWORDS,
+    ...localReview,
+    afterMerge: region.afterMerge,
+  };
+}
+
+function ticketPlaceOf({ key, branch, host, tree, region }: { key: string; branch: string; host: TicketSettings; tree: string | null; region: TicketRegion }) {
   return {
     key,
     branch,
     folder: ticketFolder(host, key),
     treeKey: tree === null ? null : treeKeyUnder(ticketFolder(host, key), tree),
-    regionText,
-    regionFrom,
-    readyRun: exists(join(runDir, READY_FILE)),
+    regionText: region.regionText,
+    regionFrom: region.regionFrom,
     prReview: host.prReview,
-    hasChangesets: tree !== null && exists(join(tree, ".changeset", "config.json")),
-    keywords: tracker.keywords ?? DEFAULT_KEYWORDS,
-    ...localReview,
-    afterMerge,
   };
 }
 
@@ -134,7 +153,7 @@ export async function readTicketContext(env: TicketEnv, { settings = () => hostS
  * @param host the host settings the run reads
  */
 const trackerOf = async (host: TicketSettings): Promise<TicketSource> =>
-  (await activatePlugins(host.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: host.stateDir, pick: host.pick }), undefined, ["tracker"])).tracker();
+  (await activatePlugins(host.providers, defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: host.stateDir, pick: host.pick }), blocks: ["tracker"] })).tracker();
 
 /**
  * A downloaded file's name without the `attachment-<n>-` the download puts before the title the file was uploaded under.
@@ -203,22 +222,36 @@ export type TicketChecks = { refusal: string | null; notes: string[] };
  */
 export function ticketChecks(mode: string, rest: string[], body: string, ticket: TicketContext,
   { git, base, diff, rootFiles }: { git: (args: string[]) => string; base: string; diff: DiffReading; rootFiles?: Set<string>; }): TicketChecks {
-  const owner = ownerRefusal(ticket, git);
-  if (owner !== null) return { refusal: owner, notes: [] };
-  const draft = ticketDraftRefusal(mode, rest, ticket);
-  if (draft !== null) return { refusal: draft, notes: [] };
-  const stacked = ticketBaseRefusal(mode, rest, git);
-  if (stacked !== null) return { refusal: stacked, notes: [] };
+  const early = ownerRefusal(ticket, git) ?? ticketDraftRefusal(mode, rest, ticket) ?? ticketBaseRefusal(mode, rest, git);
+  if (early !== null) return { refusal: early, notes: [] };
+  return firstRefusal([
+    () => localReviewStep({ mode, body, ticket, git, base }),
+    () => regionCheck(body, ticket, { git, base, rootFiles }),
+    () => changesetCheck(body, diff, { hasChangesets: ticket.hasChangesets }),
+  ]);
+}
+
+/**
+ * Run the checks in order, each only when the ones before it passed: the first refusal stops them, and the notes of every check run so far are kept.
+ * @param steps the checks, each made when its turn comes
+ */
+function firstRefusal(steps: readonly (() => StepVerdict)[]): TicketChecks {
   const notes: string[] = [];
-  const reviewed = localReviewStep(mode, body, ticket, { git, base });
-  if (reviewed.note !== null) notes.push(reviewed.note);
-  if (reviewed.refusal !== null) return { refusal: reviewed.refusal, notes };
-  const region = regionCheck(body, ticket, { git, base, rootFiles });
-  if (region.note !== null) notes.push(region.note);
-  if (region.refusal !== null) return { refusal: region.refusal, notes };
-  const changeset = changesetCheck(body, diff, { hasChangesets: ticket.hasChangesets });
-  if (changeset.note !== null) notes.push(changeset.note);
-  return { refusal: changeset.refusal, notes };
+  for (const step of steps) {
+    const verdict = noteOf(notes, step());
+    if (verdict.refusal !== null) return { refusal: verdict.refusal, notes };
+  }
+  return { refusal: null, notes };
+}
+
+/**
+ * Add a check's note to `notes`, when it has one, and give the check's verdict back.
+ * @param notes the notes said so far
+ * @param verdict the check's verdict
+ */
+function noteOf(notes: string[], verdict: StepVerdict): StepVerdict {
+  if (verdict.note !== null) notes.push(verdict.note);
+  return verdict;
 }
 
 /**
@@ -252,14 +285,14 @@ export function ticketBaseRefusal(mode: string, rest: string[], git: (args: stri
 /**
  * THE REVIEW OF THE LOCAL DIFF (A11-440), on a run the pool marked with `tickets.localReview` on: a create needs a review of this tree at its current commit (`localReviewCheck`). Only
  * `create` is asked: an `edit` opens nothing, and the board's own review reads each new head.
- * @param mode the `gh pr` subcommand the create runs
- * @param body the ticket run's body
- * @param ticket the ticket run's context
- * @param deps the git reads the review uses
- * @param deps.git runs `git` in the tree
- * @param deps.base `base` is the `origin/<base>` the create's diff is read against
+ * @param options the review's inputs
+ * @param options.mode the `gh pr` subcommand the create runs
+ * @param options.body the ticket run's body
+ * @param options.ticket the ticket run's context
+ * @param options.git runs `git` in the tree
+ * @param options.base `base` is the `origin/<base>` the create's diff is read against
  */
-function localReviewStep(mode: string, body: string, ticket: TicketContext, { git, base }: { git: (args: string[]) => string; base: string }): StepVerdict {
+function localReviewStep({ mode, body, ticket, git, base }: { mode: string; body: string; ticket: TicketContext; git: (args: string[]) => string; base: string }): StepVerdict {
   if (mode !== "create" || ticket.localReview === undefined) return { refusal: null, note: null };
   return localReviewCheck({ record: ticket.localReview.record, head: gitOrNull(git, ["rev-parse", "HEAD"]), base, body, key: ticket.key });
 }
@@ -298,6 +331,14 @@ export function ticketDraftRefusal(mode: string, rest: string[], ticket: TicketC
 function regionCheck(body: string, ticket: TicketContext, { git, base, rootFiles }: { git: (args: string[]) => string; base: string; rootFiles?: Set<string>; }): StepVerdict {
   const declared = declaredRegionFiles(ticket.regionText, rootFiles ? { rootFiles } : undefined);
   if (declared === null) return { refusal: null, note: "REGION: not checked -- the ticket has no Region section" };
+  const scope = regionScopeOf(ticket, declared, body);
+  const diff = readDiffNames(git, base);
+  if (!diff.ok) return { refusal: `pr-open: REFUSED -- could not read the diff ${base}...HEAD (${diff.why}), so ${ticket.key}'s Region cannot be checked. `
+      + "Nothing was sent to GitHub (A11-74).", note: null };
+  return regionVerdict({ ticket, base, declared, scope, changed: diff.files });
+}
+
+function regionScopeOf(ticket: TicketContext, declared: string[], body: string) {
   const tree = ticket.treeKey ?? "";
   const region = declared.map((entry) => (splitRegionEntry(entry).key === "" ? `${tree}:${entry}` : entry));
   const escapes = outsideRegionDeclarations(body);
@@ -305,17 +346,22 @@ function regionCheck(body: string, ticket: TicketContext, { git, base, rootFiles
     .map(({ path }) => splitRegionEntry(path))
     .filter(({ key }) => key === "" || key === tree)
     .map(({ path }) => ({ path }));
-  let changed: string[];
+  return { tree, region, escaped, malformed: escapes.malformed };
+}
+
+function readDiffNames(git: (args: string[]) => string, base: string): { ok: true; files: string[] } | { ok: false; why: string } {
   try {
-    changed = git(["diff", "--name-only", "--no-renames", "-z", `${base}...HEAD`]).split("\0").filter(Boolean);
+    return { ok: true, files: git(["diff", "--name-only", "--no-renames", "-z", `${base}...HEAD`]).split("\0").filter(Boolean) };
   } catch (error) {
-    return { refusal: `pr-open: REFUSED -- could not read the diff ${base}...HEAD (${firstLine(error)}), so ${ticket.key}'s Region cannot be checked. `
-      + "Nothing was sent to GitHub (A11-74).", note: null };
+    return { ok: false, why: firstLine(error) };
   }
-  const standing = changed.map((file) => standingAgainstRegion(file, { region, declared: escaped, treeKey: tree }));
+}
+
+function regionVerdict({ ticket, base, declared, scope, changed }: { ticket: TicketContext; base: string; declared: string[]; scope: ReturnType<typeof regionScopeOf>; changed: string[] }): StepVerdict {
+  const standing = changed.map((file) => standingAgainstRegion(file, { region: scope.region, declared: scope.escaped, treeKey: scope.tree }));
   const outside = changed.filter((_file, index) => standing[index] === "outside");
   if (outside.length > 0) {
-    return { refusal: regionRefusalText({ rows: ticket.key, outside, region: declared, base, malformed: escapes.malformed }), note: null };
+    return { refusal: regionRefusalText({ rows: ticket.key, outside, region: declared, base, malformed: scope.malformed }), note: null };
   }
   return { refusal: null, note: `${regionPassLine({ rows: ticket.key, changed, standing, base })} The Region is read from ${ticket.regionFrom}.` };
 }

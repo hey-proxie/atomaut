@@ -6,18 +6,22 @@
  * A decision is written only when `applyDecision` reports `applied`.
  */
 import { spawn } from "node:child_process";
+import type { ChildProcessByStdio } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { decide as decideDefault, decisionLogPathFrom, decisionsIn, type DecisionDeps, type Question } from "./decision-provider.ts";
-import { applyDecision, leaseItem, releaseItem, type ApplyResult } from "./decision-run/apply.ts";
-import { BriefTooLargeError, BriefUnreadableItemError, buildBrief, type BriefQuestion } from "./decision-run/brief.ts";
-import { DecisionClassError, loadClasses, type DecisionAction, type DecisionClass, type DecisionOrder } from "./decision-run/registry.ts";
-import { runDecision, type DecisionRunDeps, type ExecOptions, type ExecResult } from "./decision-run/run.ts";
+import { decide as decideDefault, decisionLogPathFrom, decisionsIn, type DecisionDeps } from "./decision-provider.ts";
+import { applyDecision, leaseItem, releaseItem, type ApplyResult, type LeaseResult } from "./decision-run/apply.ts";
+import { BriefTooLargeError, BriefUnreadableItemError, buildBrief, type Brief } from "./decision-run/brief.ts";
+import { DecisionClassError, loadClasses, type DecisionClass, type DecisionOrder } from "./decision-run/registry.ts";
+import { runDecision, type DecisionRunDeps, type DecisionRunResult, type ExecOptions, type ExecResult } from "./decision-run/run.ts";
 import { seatModeOf, seatsPath } from "./seat/seat-mode.ts";
 import type { AccountLimit } from "./account-limit.ts";
 import { githubTicketAdapter } from "./ticket-port/github-adapter.ts";
-import type { ItemRef, StateChange, TicketPort } from "./ticket-port/port.ts";
+import type { ItemRef, TicketPort } from "./ticket-port/port.ts";
+import { tierFor } from "./serve-by-run-tier.ts";
+import { applicable, type RowPlan } from "./serve-by-run/row-plans.ts";
 
 /** The tiers a run is started at: model aliases `claude --model` reads. A run is NEVER a standing seat, so there is no tier above Sonnet here. */
 export const TIER_HAIKU = "haiku";
@@ -120,11 +124,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
  */
 export const causeOfOrder = (order: Pick<DecisionOrder, "causeKey" | "cause">): string => order.cause ?? order.causeKey.split("/")[1] ?? "";
 
-/** One row's decision: its post, and the change to that row's own state (`{}` for none). What `applyDecision` takes, once per row. */
-type RowPlan = Readonly<{ item: ItemRef; kind: string; text: string; change: StateChange }>;
-
-const sameItem = (a: ItemRef, b: ItemRef): boolean => a.tracker === b.tracker && a.scope === b.scope && a.id === b.id;
-
 /**
  * The `served-by-run` record beside the wake ledger, the way the digest and the decision log sit beside it.
  * @param ledgerPath the wake ledger's path
@@ -171,71 +170,121 @@ export type ServeOrdersOptions = Readonly<{
 export async function serveOrdersByRun(orders: readonly ServeOrder[], options: ServeOrdersOptions): Promise<ReadonlyMap<string, ServedRecord>> {
   const served = new Map<string, ServedRecord>();
   if (orders.length === 0 || options.accountPause) return served;
-  const say = options.diagnostic ?? ((line: string) => { process.stderr.write(`${line}\n`); });
-  let classes: ReadonlyMap<string, DecisionClass>;
+  const say = diagnosticOf(options);
+  const classes = await registryOrNull(options.classesDir ?? CLASSES_DIR, say);
+  if (classes === null || classes.size === 0) return served;
+  const seats: Seats = { path: seatsPath(options.projectDir), diagnostic: say };
+  const wanted = wantedOrders(orders, classes, seats);
+  if (wanted.length === 0) return served;
+  await serveInOrder({ wanted, deps: serveDepsOf(options, classes, seats), cap: options.maxRuns ?? MAX_RUNS_PER_TICK, say, served });
+  return served;
+}
+
+type Say = (line: string) => void;
+type Seats = Readonly<{ path: string; diagnostic: Say }>;
+
+function diagnosticOf(options: ServeOrdersOptions): Say {
+  return options.diagnostic ?? ((line: string) => {
+    process.stderr.write(`${line}\n`);
+  });
+}
+
+async function registryOrNull(classesDir: string, say: Say): Promise<ReadonlyMap<string, DecisionClass> | null> {
   try {
-    classes = await loadClasses(options.classesDir ?? CLASSES_DIR);
+    return await loadClasses(classesDir);
   } catch (err) {
     say(`atomaut: serve-by-run: no class is served by a run this tick: ${err instanceof DecisionClassError ? err.message : "the registry could not be read"}`);
-    return served;
+    return null;
   }
-  if (classes.size === 0) return served;
-  const seats = { path: seatsPath(options.projectDir), diagnostic: say };
-  const wanted = orders.filter((order) => {
+}
+
+function wantedOrders(orders: readonly ServeOrder[], classes: ReadonlyMap<string, DecisionClass>, seats: Seats): ServeOrder[] {
+  return orders.filter((order) => {
     const cause = causeOfOrder(order);
     return classes.has(cause) && seatModeOf(cause, { ...seats, known: classes }) === "run";
   });
-  if (wanted.length === 0) return served;
+}
 
+function serveDepsOf(options: ServeOrdersOptions, classes: ReadonlyMap<string, DecisionClass>, seats: Seats): ServeByRunDeps {
   const stateDir = dirname(options.ledgerPath);
-  const ports = new Map<string, TicketPort>();
-  const deps: ServeByRunDeps = {
-    classes, seats,
-    itemOf: (order) => itemOfKey(order, options.scopeOf),
-    port: (ref) => {
-      if (options.port !== undefined) return options.port(ref);
-      const held = ports.get(ref.scope);
-      if (held !== undefined) return held;
-      const made = githubTicketAdapter({ run: options.gh, scope: ref.scope });
-      ports.set(ref.scope, made);
-      return made;
-    },
+  return {
+    ...serveHooksOf(options),
+    classes, seats, stateDir,
     run: { exec: options.exec ?? claudeExec, cwd: stateDir },
-    stateDir,
-    roleExcerpt: (session) => {
-      const text = options.roleBrief(session);
-      return text === null ? null : Buffer.from(text, "utf8").subarray(0, ROLE_EXCERPT_BYTES).toString("utf8");
-    },
-    loggedLines: () => {
-      try {
-        return readFileSync(decisionLogPathFrom(options.ledgerPath), "utf8").split("\n").flatMap((line) => {
-          try { return [JSON.parse(line) as unknown]; } catch { return []; }
-        });
-      } catch {
-        return [];
-      }
-    },
     decide: options.decide, decisionDeps: options.decisionDeps,
     apply: options.apply, now: options.now,
-    recordServed: (record) => {
-      const path = servedByRunPathFrom(options.ledgerPath);
-      mkdirSync(dirname(path), { recursive: true });
-      appendFileSync(path, `${JSON.stringify(record)}\n`);
-    },
   };
-  const cap = options.maxRuns ?? MAX_RUNS_PER_TICK;
-  let started = 0;
-  for (const order of wanted) {
-    if (started >= cap) {
-      say(`atomaut: serve-by-run: ${order.causeKey} falls back to its seat (run-cap: ${cap} runs this tick)`);
+}
+
+function serveHooksOf(options: ServeOrdersOptions): Pick<ServeByRunDeps, "itemOf" | "port" | "roleExcerpt" | "loggedLines" | "recordServed"> {
+  return {
+    itemOf: (order) => itemOfKey(order, options.scopeOf),
+    port: portOf(options),
+    roleExcerpt: roleExcerptOf(options),
+    loggedLines: loggedLinesOf(options),
+    recordServed: recordServedOf(options),
+  };
+}
+
+function portOf(options: ServeOrdersOptions): (ref: ItemRef) => TicketPort {
+  const ports = new Map<string, TicketPort>();
+  return (ref) => {
+    if (options.port !== undefined) return options.port(ref);
+    const held = ports.get(ref.scope);
+    if (held !== undefined) return held;
+    const made = githubTicketAdapter({ run: options.gh, scope: ref.scope });
+    ports.set(ref.scope, made);
+    return made;
+  };
+}
+
+function roleExcerptOf(options: ServeOrdersOptions): (session: string) => string | null {
+  return (session) => {
+    const text = options.roleBrief(session);
+    return text === null ? null : Buffer.from(text, "utf8").subarray(0, ROLE_EXCERPT_BYTES).toString("utf8");
+  };
+}
+
+function loggedLinesOf(options: ServeOrdersOptions): () => readonly unknown[] {
+  return () => {
+    try {
+      return readFileSync(decisionLogPathFrom(options.ledgerPath), "utf8").split("\n").flatMap(parseLogLine);
+    } catch {
+      return [];
+    }
+  };
+}
+
+function parseLogLine(line: string): unknown[] {
+  try {
+    return [JSON.parse(line) as unknown];
+  } catch {
+    return [];
+  }
+}
+
+function recordServedOf(options: ServeOrdersOptions): (record: ServedRecord) => void {
+  return (record) => {
+    const path = servedByRunPathFrom(options.ledgerPath);
+    mkdirSync(dirname(path), { recursive: true });
+    appendFileSync(path, `${JSON.stringify(record)}\n`);
+  };
+}
+
+async function serveInOrder(input: Readonly<{ wanted: readonly ServeOrder[]; deps: ServeByRunDeps; cap: number; say: Say; served: Map<string, ServedRecord> }>): Promise<void> {
+  for (const [index, order] of input.wanted.entries()) {
+    if (index >= input.cap) {
+      input.say(`atomaut: serve-by-run: ${order.causeKey} falls back to its seat (run-cap: ${input.cap} runs this tick)`);
       continue;
     }
-    started += 1;
-    const result = await serveByRun(order, deps);
-    if (result.outcome === "served") served.set(order.causeKey, result.record);
-    else say(`atomaut: serve-by-run: ${order.causeKey} falls back to its seat (${result.reason})`);
+    await serveOne({ order, deps: input.deps, say: input.say, served: input.served });
   }
-  return served;
+}
+
+async function serveOne(input: Readonly<{ order: ServeOrder; deps: ServeByRunDeps; say: Say; served: Map<string, ServedRecord> }>): Promise<void> {
+  const result = await serveByRun(input.order, input.deps);
+  if (result.outcome === "served") input.served.set(input.order.causeKey, result.record);
+  else input.say(`atomaut: serve-by-run: ${input.order.causeKey} falls back to its seat (${result.reason})`);
 }
 
 /**
@@ -247,16 +296,38 @@ export async function serveOrdersByRun(orders: readonly ServeOrder[], options: S
 export function claudeExec(argv: readonly string[], options: ExecOptions): Promise<ExecResult> {
   return new Promise((resolve, reject) => {
     const child = spawn("claude", [...argv], { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: ["pipe", "pipe", "ignore"] });
-    let stdout = "";
-    let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, options.timeoutMs);
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => { stdout += chunk; });
-    child.on("error", (err) => { clearTimeout(timer); reject(err); });
-    child.on("close", (code) => { clearTimeout(timer); resolve({ exitCode: code ?? 1, stdout, timedOut }); });
-    child.stdin.on("error", () => {});
-    child.stdin.end(options.stdin);
+    watchChild({ child, options, resolve, reject });
   });
+}
+
+function watchChild({ child, options, resolve, reject }: Readonly<{ child: ChildProcessByStdio<Writable, Readable, null>; options: ExecOptions; resolve: (result: ExecResult) => void; reject: (err: unknown) => void }>): void {
+  const watch = watchOutput(child, options.timeoutMs);
+  child.on("error", (err) => {
+    watch.clear();
+    reject(err);
+  });
+  child.on("close", (code) => {
+    watch.clear();
+    resolve({ exitCode: code ?? 1, stdout: watch.text(), timedOut: watch.timedOut() });
+  });
+  endStdin(child, options.stdin);
+}
+
+function watchOutput(child: ChildProcessByStdio<Writable, Readable, null>, timeoutMs: number): { text: () => string; timedOut: () => boolean; clear: () => void } {
+  let stdout = "";
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    child.kill("SIGKILL");
+  }, timeoutMs);
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (chunk: string) => (stdout += chunk));
+  return { text: () => stdout, timedOut: () => timedOut, clear: () => clearTimeout(timer) };
+}
+
+function endStdin(child: ChildProcessByStdio<Writable, Readable, null>, stdin: ExecOptions["stdin"]): void {
+  child.stdin.on("error", () => {});
+  child.stdin.end(stdin);
 }
 
 /**
@@ -266,80 +337,125 @@ export function claudeExec(argv: readonly string[], options: ExecOptions): Promi
  */
 export async function serveByRun(order: ServeOrder, deps: ServeByRunDeps): Promise<ServeResult> {
   try {
-    const cause = causeOfOrder(order);
-    const cls = deps.classes.get(cause);
-    if (cls === undefined) return fallback("no-class");
-    if (seatModeOf(cause, { ...deps.seats, known: deps.classes }) !== "run") return fallback("seat-mode");
-    const ref = deps.itemOf(order);
-    if (ref === null) return fallback("no-item");
-    const now = deps.now ?? Date.now;
-    const leaseId = `serve:${order.causeKey}:${now()}`;
-    let leased: ReturnType<typeof leaseItem>;
-    try {
-      leased = leaseItem(deps.stateDir, ref, leaseId, now());
-    } catch {
-      return fallback("lease-error");
-    }
-    if (leased.held) return fallback("lease-held");
-    try {
-      return await serveLeased(order, cls, ref, deps);
-    } finally {
-      releaseItem(deps.stateDir, ref, leaseId);
-    }
+    return await serveOrder(order, deps);
   } catch {
     return fallback("error");
+  }
+}
+
+async function serveOrder(order: ServeOrder, deps: ServeByRunDeps): Promise<ServeResult> {
+  const cause = causeOfOrder(order);
+  const cls = deps.classes.get(cause);
+  if (cls === undefined) return fallback("no-class");
+  if (seatModeOf(cause, { ...deps.seats, known: deps.classes }) !== "run") return fallback("seat-mode");
+  const ref = deps.itemOf(order);
+  if (ref === null) return fallback("no-item");
+  return serveUnderLease({ order, cls, ref, deps });
+}
+
+type LeasedInput = Readonly<{ order: ServeOrder; cls: DecisionClass; ref: ItemRef; deps: ServeByRunDeps }>;
+type Decided = Readonly<{ runId: string; answer: string; plans: RowPlan[]; tier: string }>;
+
+async function serveUnderLease(input: LeasedInput): Promise<ServeResult> {
+  const now = input.deps.now ?? Date.now;
+  const leaseId = `serve:${input.order.causeKey}:${now()}`;
+  const leased = leaseOrNull({ stateDir: input.deps.stateDir, ref: input.ref, leaseId, now });
+  if (leased === null) return fallback("lease-error");
+  if (leased.held) return fallback("lease-held");
+  return serveWhileLeased({ ...input, leaseId });
+}
+
+async function serveWhileLeased(input: LeasedInput & Readonly<{ leaseId: string }>): Promise<ServeResult> {
+  try {
+    return await serveLeased(input);
+  } finally {
+    releaseItem(input.deps.stateDir, input.ref, input.leaseId);
+  }
+}
+
+function leaseOrNull(input: Readonly<{ stateDir: string; ref: ItemRef; leaseId: string; now: () => number }>): LeaseResult | null {
+  try {
+    return leaseItem(input.stateDir, input.ref, { runId: input.leaseId, nowMs: input.now() });
+  } catch {
+    return null;
   }
 }
 
 /**
  * The apply measures staleness from the instant taken before the item is read, so an event between the two reads counts as newer, never as older.
  * A fallback part-way through the rows has already written the rows before it, which the reason counts.
- * @param order the order being served
- * @param cls the class of its cause
- * @param ref the item the order is about
- * @param deps the seams of the serve
+ * @param input the order being served, the class of its cause, the item it is about and the seams of the serve
  */
-async function serveLeased(order: ServeOrder, cls: DecisionClass, ref: ItemRef, deps: ServeByRunDeps): Promise<ServeResult> {
-  const port = deps.port(ref);
-  const now = deps.now ?? Date.now;
-  const sinceAt = new Date(now()).toISOString();
-  const item = port.readItem(ref);
-  if (item === null) return fallback("unreadable");
-  const role = deps.roleExcerpt(order.session);
-  if (role === null) return fallback("no-brief-parts");
-  const built = buildBriefFor({ order, cls, ref, port, deps, role, item, sinceAt });
-  if ("served" in built) return built.served;
-  const runFor = async (): Promise<{ runId: string; answer: string; plans: RowPlan[]; tier: string } | { served: ServeResult }> => {
-    const tier = await tierFor(cls, order, port, deps);
-    const caps = deps.caps ?? { maxTurns: RUN_MAX_TURNS, maxBudgetUsd: RUN_MAX_BUDGET_USD, timeoutMs: RUN_TIMEOUT_MS };
-    const ran = await runDecision({ brief: built.brief, schema: cls.schema, tier, ...caps }, deps.run);
-    if (!ran.ok) return { served: fallback(`run:${ran.reason}`) };
-    if (ran.runId === "") return { served: fallback("no-run-id") };
-    const answer = isRecord(ran.decision) ? ran.decision.answer : undefined; if (typeof answer !== "string") return { served: fallback("no-answer") };
-    const named = [ref, ...(deps.namedItems?.(order, ran.decision) ?? [])];
-    const plans = applicable(cls.actionsFor(ran.decision, order), named);
-    if (plans === null) return { served: fallback("no-action") };
-    return { runId: ran.runId, answer, plans, tier };
-  };
-  const decided = await runFor();
+async function serveLeased(input: LeasedInput): Promise<ServeResult> {
+  const prepared = prepareRun(input);
+  if ("served" in prepared) return prepared.served;
+  const decided = await decideFor({ ...input, port: prepared.port, brief: prepared.brief });
   if ("served" in decided) return decided.served;
-  let written = 0;
-  for (const plan of decided.plans) {
-    const applied = (deps.apply ?? applyDecision)(deps.port(plan.item), {
-      ref: plan.item, sinceAt, allowed: cls.allowed, role: order.session, runId: decided.runId,
-      decision: { answer: decided.answer, text: plan.text, kind: plan.kind }, actions: plan.change,
+  const failed = applyPlans({ ...input, sinceAt: prepared.sinceAt, decided });
+  if (failed !== null) return failed;
+  return finishServed({ ...input, decided });
+}
+
+function prepareRun(input: LeasedInput): Readonly<{ port: TicketPort; sinceAt: string; brief: Brief }> | Readonly<{ served: ServeResult }> {
+  const port = input.deps.port(input.ref);
+  const sinceAt = new Date((input.deps.now ?? Date.now)()).toISOString();
+  const item = port.readItem(input.ref);
+  if (item === null) return { served: fallback("unreadable") };
+  const role = input.deps.roleExcerpt(input.order.session);
+  if (role === null) return { served: fallback("no-brief-parts") };
+  const built = buildBriefFor({ order: input.order, cls: input.cls, ref: input.ref, port, deps: input.deps, role, item, sinceAt });
+  if ("served" in built) return built;
+  return { port, sinceAt, brief: built.brief };
+}
+
+async function decideFor(input: LeasedInput & Readonly<{ port: TicketPort; brief: Brief }>): Promise<Decided | Readonly<{ served: ServeResult }>> {
+  const sonnet = await tierFor({ cls: input.cls, order: input.order, port: input.port, decide: input.deps.decide, decisionDeps: input.deps.decisionDeps });
+  const tier = sonnet ? TIER_SONNET : TIER_HAIKU;
+  const ran = await runDecision({ brief: input.brief, schema: input.cls.schema, tier, ...capsOf(input.deps) }, input.deps.run);
+  if (!ran.ok) return { served: fallback(`run:${ran.reason}`) };
+  return plansFor({ ...input, ran, tier });
+}
+
+function capsOf(deps: ServeByRunDeps): NonNullable<ServeByRunDeps["caps"]> {
+  return deps.caps ?? { maxTurns: RUN_MAX_TURNS, maxBudgetUsd: RUN_MAX_BUDGET_USD, timeoutMs: RUN_TIMEOUT_MS };
+}
+
+function plansFor(input: LeasedInput & Readonly<{ ran: Extract<DecisionRunResult, { ok: true }>; tier: string }>): Decided | Readonly<{ served: ServeResult }> {
+  const { ran } = input;
+  if (ran.runId === "") return { served: fallback("no-run-id") };
+  const answer = isRecord(ran.decision) ? ran.decision.answer : undefined;
+  if (typeof answer !== "string") return { served: fallback("no-answer") };
+  const named = [input.ref, ...(input.deps.namedItems?.(input.order, ran.decision) ?? [])];
+  const plans = applicable(input.cls.actionsFor(ran.decision, input.order), named);
+  if (plans === null) return { served: fallback("no-action") };
+  return { runId: ran.runId, answer, plans, tier: input.tier };
+}
+
+function applyPlans(input: LeasedInput & Readonly<{ sinceAt: string; decided: Decided }>): ServeResult | null {
+  for (const [index, plan] of input.decided.plans.entries()) {
+    const applied = (input.deps.apply ?? applyDecision)(input.deps.port(plan.item), {
+      ref: plan.item, sinceAt: input.sinceAt, allowed: input.cls.allowed, role: input.order.session, runId: input.decided.runId,
+      decision: { answer: input.decided.answer, text: plan.text, kind: plan.kind }, actions: plan.change,
     });
-    if (applied.outcome !== "applied") return fallback(`apply:${applied.outcome}, ${written} of ${decided.plans.length} written`);
-    written += 1;
+    if (applied.outcome !== "applied") return fallback(`apply:${applied.outcome}, ${index} of ${input.decided.plans.length} written`);
   }
-  const record: ServedRecord = { servedBy: "run", at: now(), session: order.session, cause: cls.cause, causeKey: order.causeKey, runId: decided.runId, tier: decided.tier, outcome: "wrote" };
+  return null;
+}
+
+function finishServed(input: LeasedInput & Readonly<{ decided: Decided }>): ServeResult {
+  const now = input.deps.now ?? Date.now;
+  const record: ServedRecord = { servedBy: "run", at: now(), session: input.order.session, cause: input.cls.cause, causeKey: input.order.causeKey, runId: input.decided.runId, tier: input.decided.tier, outcome: "wrote" };
+  tellRecorded(input.deps, record);
+  return { outcome: "served", runId: input.decided.runId, tier: input.decided.tier, record };
+}
+
+function tellRecorded(deps: ServeByRunDeps, record: ServedRecord): void {
   try {
     deps.recordServed?.(record);
   } catch {
     // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // The decision IS written. A record that could not be appended costs the trace a line and must not send the order to a seat that would decide it a second time.
   }
-  return { outcome: "served", runId: decided.runId, tier: decided.tier, record };
 }
 
 type BriefBound = Readonly<{ order: ServeOrder; cls: DecisionClass; ref: ItemRef; port: TicketPort; deps: ServeByRunDeps; role: string; item: NonNullable<ReturnType<TicketPort["readItem"]>>; sinceAt: string; }>;
@@ -352,57 +468,6 @@ function buildBriefFor(bound: BriefBound): { brief: ReturnType<typeof buildBrief
     if (err instanceof BriefUnreadableItemError || err instanceof BriefTooLargeError) return { served: fallback("brief") };
     throw err;
   }
-}
-
-/**
- * The tier to start the run at: Haiku, unless the class's tier question picked Sonnet or the provider answered it under its floor (low confidence is "ask the larger model").
- * An answer the floor replaced counts as unsure, since a provider that was never reached has no `asked`.
- * @param cls the class of the order's cause
- * @param order the order being served
- * @param port the ticket port of the item
- * @param deps the seams of the serve
- */
-async function tierFor(cls: DecisionClass, order: ServeOrder, port: TicketPort, deps: ServeByRunDeps): Promise<string> {
-  if (cls.tierQuestion === undefined) return TIER_HAIKU;
-  try {
-    const asked: BriefQuestion = cls.tierQuestion(order, port);
-    const question: Question = {
-      type: "choice",
-      instructions: asked.text,
-      criteria: Object.fromEntries(asked.allowed.map((value) => [value, value])),
-      fallback: asked.default,
-    };
-    const decision = await (deps.decide ?? decideDefault)("model-routing", { cause: cls.cause, causeKey: order.causeKey }, { tier: question },
-      { ...(deps.decisionDeps ?? { host: {} }), id: order.causeKey });
-    const answer = decision.answers.tier;
-    if (answer === undefined) return TIER_HAIKU;
-    const picked = /sonnet/i.test(String(answer.value));
-    const unsure = answer.fellBack && answer.asked !== undefined;
-    return picked || unsure ? TIER_SONNET : TIER_HAIKU;
-  } catch {
-    return TIER_HAIKU;
-  }
-}
-
-/**
- * One post per row and at most one change on it, every row among `named`: what `applyDecision` takes, row by row. It is checked whole, before the first row is applied, so a
- * refusal writes nothing. Anything else is `null`, and the order is the seat's: no post, two posts on one row, a change on a row with no post, or a row the class did not name.
- * @param actions the actions the class's answer turned into
- * @param named the rows the class named, the served item among them
- */
-function applicable(actions: readonly DecisionAction[], named: readonly ItemRef[]): RowPlan[] | null {
-  const posts = actions.filter((action): action is Extract<DecisionAction, { type: "post" }> => action.type === "post");
-  const changes = actions.filter((action): action is Extract<DecisionAction, { type: "change" }> => action.type === "change");
-  if (posts.length === 0 || posts.length + changes.length !== actions.length) return null;
-  const plans: RowPlan[] = [];
-  for (const post of posts) {
-    if (!named.some((item) => sameItem(item, post.item)) || plans.some((plan) => sameItem(plan.item, post.item))) return null;
-    const own = changes.filter((action) => sameItem(action.item, post.item));
-    if (own.length > 1) return null;
-    plans.push({ item: post.item, kind: post.kind, text: post.text, change: own[0]?.change ?? {} });
-  }
-  if (changes.some((action) => !plans.some((plan) => sameItem(plan.item, action.item)))) return null;
-  return plans;
 }
 
 /**

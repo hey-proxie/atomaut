@@ -365,7 +365,7 @@ test("A11-86: a run starts with its earlier pre-PR review log cleared, since a n
   const dir = ticketDir(settings, "NBF-1");
   writeFileSync(join(dir, "pr-review-log"), "review\n");
   status.set(herdrName("NBF-1"), "idle");
-  store.set(retry(finish(store.get(), "NBF-1", { kind: "crashed", reason: "x" }, 300), "NBF-1", 301));
+  store.set(retry(finish(store.get(), "NBF-1", { outcome: { kind: "crashed", reason: "x" }, now: 300 }), "NBF-1", 301));
   status.delete(herdrName("NBF-1"));
   await pool.tick();
   assert.equal(existsSync(join(dir, "pr-review-log")), false, "the next run's log starts empty");
@@ -385,7 +385,7 @@ test("a review run ends Ready to merge with the pull requests the person approve
   await pool.tick();
   assert.deepEqual(entry("NBF-1").outcome, { kind: "reviewed", prs: [approvedPr] });
   assert.equal(runStatus(entry("NBF-1")), "awaiting-review", "reviewed says the round ended: no watch has read the pull requests yet");
-  store.set(retry(finish(store.get(), "NBF-1", { kind: "crashed", reason: "x" }, 300), "NBF-1", 301));
+  store.set(retry(finish(store.get(), "NBF-1", { outcome: { kind: "crashed", reason: "x" }, now: 300 }), "NBF-1", 301));
   status.delete(herdrName("NBF-1"));
   const plain = { ...entry("NBF-1"), review: undefined };
   store.set({ ...store.get(), entries: [plain] });
@@ -879,7 +879,7 @@ test("the tracker is asked about finished runs only, its answer is recorded, and
   const tracker: TicketSource = { ...source, stateTypes: async (keys) => { asked.push([...keys]); if (answer instanceof Error) throw answer; return answer; } };
   const root = tmpDir("ticket-pool-tracker-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state") });
-  let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1"), ticket("NBF-2")], { model: "sonnet", effort: "high" }, 0), "NBF-1", { kind: "draft-pr", prs: [] }, 5);
+  let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1"), ticket("NBF-2")], { model: "sonnet", effort: "high" }, 0), "NBF-1", { outcome: { kind: "draft-pr", prs: [] }, now: 5 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
   await pool.refreshTracker();
@@ -887,7 +887,7 @@ test("the tracker is asked about finished runs only, its answer is recorded, and
   assert.equal(queue.entries.find((e) => e.ticket.key === "NBF-1")!.trackerState, "completed");
   await pool.refreshTracker();
   assert.equal(asked.length, 1, "a completed ticket is not asked about again");
-  queue = finish(queue, "NBF-2", { kind: "crashed", reason: "r" }, 6);
+  queue = finish(queue, "NBF-2", { outcome: { kind: "crashed", reason: "r" }, now: 6 });
   answer = new Error("Linear answered 500");
   await pool.refreshTracker();
   assert.equal(queue.entries.find((e) => e.ticket.key === "NBF-2")!.trackerState, undefined);
@@ -903,7 +903,7 @@ test("a run whose pull request merged reads as completed while its ticket is sti
   };
   const root = tmpDir("ticket-pool-pulls-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state") });
-  let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1")], { model: "sonnet", effort: "high" }, 0), "NBF-1", { kind: "draft-pr", prs: [{ repo: "r", url }] }, 5);
+  let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1")], { model: "sonnet", effort: "high" }, 0), "NBF-1", { outcome: { kind: "draft-pr", prs: [{ repo: "r", url }] }, now: 5 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
   await pool.refreshTracker();
@@ -968,7 +968,7 @@ function completing(outcome: Outcome, { state = "started", pull = "merged", refu
     if (refused < refuseComments) { refused += 1; throw new Error("Linear answered 500"); }
     comments.push({ key, body });
   };
-  let queue: Queue = finish(enqueue(emptyQueue(2), [{ ...ticket("NBF-1"), description }], { model: "sonnet", effort: "high" }, 0), "NBF-1", outcome, 5);
+  let queue: Queue = finish(enqueue(emptyQueue(2), [{ ...ticket("NBF-1"), description }], { model: "sonnet", effort: "high" }, 0), "NBF-1", { outcome, now: 5 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
   return { pool, calls, reads, entry: () => queue.entries[0], checksPath: afterMergeChecksPath(settings.stateDir) };
@@ -1061,22 +1061,22 @@ test("A11-92: a completion Linear refuses is logged and tried again at the next 
 
 test("A11-92: a pull request outcome sets its run's partial declaration, a crash keeps it, and a retry starts a fresh worker without it", () => {
   const pr = { repo: "r", url: MERGED_PR };
-  let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1")], { model: "sonnet", effort: "high" }, 0), "NBF-1", { kind: "ready-pr", prs: [pr], partial: "the settings page" }, 5);
+  let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1")], { model: "sonnet", effort: "high" }, 0), "NBF-1", { outcome: { kind: "ready-pr", prs: [pr], partial: "the settings page" }, now: 5 });
   assert.equal(queue.entries[0].partial, "the settings page");
-  queue = finish(queue, "NBF-1", { kind: "crashed", reason: "r" }, 6);
+  queue = finish(queue, "NBF-1", { outcome: { kind: "crashed", reason: "r" }, now: 6 });
   assert.equal(queue.entries[0].partial, "the settings page", "a crash says nothing of it, so the run keeps it");
   queue = retry(queue, "NBF-1", 7);
   assert.equal(queue.entries[0].partial, undefined, "a retry is a fresh worker");
-  queue = finish(queue, "NBF-1", { kind: "ready-pr", prs: [pr] }, 8);
+  queue = finish(queue, "NBF-1", { outcome: { kind: "ready-pr", prs: [pr] }, now: 8 });
   assert.equal(queue.entries[0].partial, undefined, "an outcome with no declaration says the pull request completes the ticket");
 });
 
 test("A11-92: a review round keeps its run's partial declaration, so its own merge does not complete the ticket", () => {
   const pr = { repo: "r", url: MERGED_PR };
-  let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1")], { model: "sonnet", effort: "high" }, 0), "NBF-1", { kind: "draft-pr", prs: [pr], partial: "the settings page" }, 5);
+  let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1")], { model: "sonnet", effort: "high" }, 0), "NBF-1", { outcome: { kind: "draft-pr", prs: [pr], partial: "the settings page" }, now: 5 });
   queue = approve(queue, "NBF-1", 6);
   assert.equal(queue.entries[0].partial, "the settings page", "the review round carries it");
-  queue = finish(queue, "NBF-1", { kind: "reviewed", prs: [pr] }, 7);
+  queue = finish(queue, "NBF-1", { outcome: { kind: "reviewed", prs: [pr] }, now: 7 });
   assert.equal(queue.entries[0].partial, "the settings page", "a reviewed outcome does not say it, so the run keeps it");
   assert.deepEqual(completableRuns({ ...queue, entries: queue.entries.map((e) => ({ ...e, pullStates: { [MERGED_PR]: "merged" as const }, trackerState: "started" })) }), []);
 });
@@ -1151,7 +1151,7 @@ test("a run that waited names its blockers and their pull requests in its brief"
 test("a source that cannot read states never marks a run completed", async () => {
   const root = tmpDir("ticket-pool-nostates-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state") });
-  let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1")], { model: "sonnet", effort: "high" }, 0), "NBF-1", { kind: "draft-pr", prs: [] }, 5);
+  let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1")], { model: "sonnet", effort: "high" }, 0), "NBF-1", { outcome: { kind: "draft-pr", prs: [] }, now: 5 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const pool = createSettledPool(store, { settings, source, codeHost: createFakeCodeHost(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
   await pool.refreshTracker();
@@ -2635,7 +2635,7 @@ test("A11-118: a parked run whose outcome file was unreadable, with its agent id
 test("A11-118: a finished run with no workspace whose outcome file was unreadable is read again when the file changes; a file that is still wrong changes nothing", async () => {
   const ctx = setup(1, ["NBF-1"], { drafts: false }, { gh: ghFor({ 1: feedbackPull({}) }) });
   const unreadable: Outcome = { kind: "needs-human", reason: "the worker's outcome file is not valid: ready-pr prs[0] needs url: a string, you wrote link", unreadable: true };
-  ctx.store.set(finish(ctx.store.get(), "NBF-1", unreadable, 100));
+  ctx.store.set(finish(ctx.store.get(), "NBF-1", { outcome: unreadable, now: 100 }));
   const file = join(ticketDir(ctx.settings, "NBF-1"), "outcome.json");
   mkdirSync(ticketDir(ctx.settings, "NBF-1"), { recursive: true });
   writeFileSync(file, JSON.stringify({ kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", link: approvedPr.url }], reason: "x" }));
@@ -3088,7 +3088,7 @@ test("A11-82: a finished run's open pull request holds the files the watch read 
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "one slot: NBF-2 waits for it");
   status.delete(herdrName("NBF-1"));
-  store.set(finish(store.get(), "NBF-1", { kind: "draft-pr", prs: [approvedPr] }, 150));
+  store.set(finish(store.get(), "NBF-1", { outcome: { kind: "draft-pr", prs: [approvedPr] }, now: 150 }));
   await pool.watchFeedback();
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "NBF-1's pull request changes the file NBF-2 changes, so NBF-2 is held");
@@ -3182,7 +3182,7 @@ test("A11-117: a pull request whose file list was cut short holds only the files
     }) });
     await pool.tick();
     status.delete(herdrName("NBF-1"));
-    store.set(finish(store.get(), "NBF-1", { kind: "draft-pr", prs: [approvedPr] }, 150));
+    store.set(finish(store.get(), "NBF-1", { outcome: { kind: "draft-pr", prs: [approvedPr] }, now: 150 }));
     await captureStderr(async () => { await pool.watchFeedback(); });
     await pool.tick();
     assert.equal(entry("NBF-2").phase, phase, why);
@@ -3240,7 +3240,7 @@ const PUBLISH = { publish: { run: "Run the post-pr-to-slack skill on these pull 
 async function publishing() {
   const ctx = await readyRun(ghFor({}), PUBLISH);
   const { pool, store, settings } = ctx;
-  store.set(pauseQueue(queuePublish(readRatherReady(store.get()), ["NBF-1"], 300)));
+  store.set(pauseQueue(queuePublish(readRatherReady(store.get()), ["NBF-1"], { now: 300 })));
   ctx.fakeHerdr.calls.length = 0;
   await pool.tick();
   const publish = store.get().publish!;
@@ -3389,7 +3389,7 @@ test("a drafts-off run's ticket dir carries the ready mark and a brief that open
 test("with no tickets.publish, Publish starts no run and posts nothing: the request fails saying so, and the runs stay Ready to merge", async () => {
   const gh = ghFor({});
   const ctx = await readyRun(gh);
-  const queued = pauseQueue(queuePublish(readRatherReady(ctx.store.get()), ["NBF-1"], 300));
+  const queued = pauseQueue(queuePublish(readRatherReady(ctx.store.get()), ["NBF-1"], { now: 300 }));
   ctx.store.set({ ...queued, publish: { ...queued.publish!, ...RETRY_SPENT } });
   ctx.fakeHerdr.calls.length = 0;
   gh.host.calls.length = 0;
@@ -4934,7 +4934,7 @@ function recordedBeforeA11_485(ctx: Awaited<ReturnType<typeof readyRun>>, old: R
   const { memory } = readReviewerMemory(path);
   memory.reposts.set(`${approvedPr.url}@h1`, old);
   writeReviewerMemory(path, memory);
-  ctx.store.set(recordVerdictNotPosted(ctx.store.get(), "NBF-1", `${NOT_POSTED}: ${old.reason}`));
+  ctx.store.set(recordVerdictNotPosted(ctx.store.get(), "NBF-1", { reason: `${NOT_POSTED}: ${old.reason}` }));
 }
 
 for (const [shape, old] of BEFORE_A11_485) {
@@ -6522,7 +6522,7 @@ async function twoRunsHeldOnMain() {
   ci.host.seedDefaultBranch(MAIN, ["ui"], { passing: ["typecheck"], pending: [] });
   const ctx = setup(2, ["NBF-1", "NBF-2"], {}, { gh: ci });
   await ctx.pool.tick();
-  ctx.store.set(finish(finish(ctx.store.get(), "NBF-1", { kind: "reviewed", prs: [approvedPr] }, 100), "NBF-2", { kind: "reviewed", prs: [PR_2] }, 100));
+  ctx.store.set(finish(finish(ctx.store.get(), "NBF-1", { outcome: { kind: "reviewed", prs: [approvedPr] }, now: 100 }), "NBF-2", { outcome: { kind: "reviewed", prs: [PR_2] }, now: 100 }));
   await watchRound(ctx.pool);
   for (const [key, pr, head] of [["NBF-1", approvedPr, FIRST_HEAD], ["NBF-2", PR_2, SECOND_HEAD]] as const) {
     assert.deepEqual(ctx.entry(key).checkHeads, { [pr.url]: { head, step: "not-ours", note: HELD_NOTE, notOurs: { ui: null }, waitingOnMain: ["ui"], unowned: { ui: ["not ok 3 - git spawn classification", "AssertionError: expected 1 to equal 2"] } } }, `${key} is held as red on main, and records which check it waits on, and, with no owner named, its error lines for a fix ticket (A11-428)`);
@@ -8027,9 +8027,9 @@ test("a parked talk session keeps the run it replaced, so ending again on a pull
   const first = enqueue(emptyQueue(1), [ticket("NBF-1")], { model: "sonnet", effort: "high" }, 0, null).entries[0];
   const round = { ...first, phase: "finished" as const, review: [approvedPr], outcome: { kind: "reviewed", prs: [approvedPr] } as Outcome };
   const talking = { ...talkRound(round, 5), phase: "running" as const, workspace: "w1", pane: "w1:p1" };
-  const waiting = park({ ...emptyQueue(1), entries: [talking] }, "NBF-1", { kind: "needs-human", reason: "waiting for the person in the terminal" }, 9);
+  const waiting = park({ ...emptyQueue(1), entries: [talking] }, "NBF-1", { outcome: { kind: "needs-human", reason: "waiting for the person in the terminal" }, now: 9 });
   assert.deepEqual([waiting.entries[0].talk, waiting.entries[0].talkFrom?.review], [true, [approvedPr]], "it waits, still a talk session, with the run it replaced");
-  const ended = finish(markResumed(waiting, "NBF-1"), "NBF-1", { kind: "ready-pr", prs: [approvedPr] }, 10);
+  const ended = finish(markResumed(waiting, "NBF-1"), "NBF-1", { outcome: { kind: "ready-pr", prs: [approvedPr] }, now: 10 });
   assert.deepEqual([ended.entries[0].talk, ended.entries[0].review], [undefined, [approvedPr]], "the round's own list is kept");
 });
 

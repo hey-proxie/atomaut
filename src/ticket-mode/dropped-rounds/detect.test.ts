@@ -59,7 +59,7 @@ test("HEY-305: a checks round, a conflict round and a round dropped by a close g
 
 test("HEY-305: a round `feedbackRound` queues for checks or a conflict alone gives none, and one for a review gives an item", () => {
   const finished = finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "atomaut", url: PULL }] }, QUEUED - 1000);
-  const queuedBy = (options: Readonly<{ stateOnly: boolean }>): Queue => feedbackRound({ ...finished, entries: finished.entries.map((entry) => ({ ...entry, watched: true })) }, KEY, "the gate is red", QUEUED, undefined, options);
+  const queuedBy = (options: Readonly<{ stateOnly: boolean }>): Queue => feedbackRound({ ...finished, entries: finished.entries.map((entry) => ({ ...entry, watched: true })) }, KEY, { feedback: "the gate is red", now: QUEUED, heads: undefined, options });
   assert.equal(signalsOf(dropped(queuedBy({ stateOnly: true }))).length, 0);
   assert.equal(signalsOf(dropped(queuedBy({ stateOnly: false }))).length, 1);
 });

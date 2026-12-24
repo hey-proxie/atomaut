@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- queues built with the board's own transitions
 import { emptyQueue } from "./queue.ts";
-import { enqueue, find, replace, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { enqueue, find, replace, type Entry, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "./queue/queue-next-step.ts";
 import { finish, markRunning, markStarting } from "./queue/queue-transitions.ts";
 import type { Ticket } from "./source.ts";
@@ -32,9 +32,9 @@ export function nextStepQueued(key: string, url: string, now: number, more: Part
  * @param at the time the run ends, in milliseconds
  * @param queue the queue the run is added to
  */
-export function finishedWith(key: string, outcome: Parameters<typeof finish>[2], at: number, queue: Queue = emptyQueue(3)): Queue {
+export function finishedWith(key: string, outcome: Outcome, at: number, queue: Queue = emptyQueue(3)): Queue {
   const queued = enqueue(queue, [ticketOf(key)], { model: "sonnet", effort: "high" }, 0);
-  return finish(markRunning(markStarting(queued, key, 1), key, "w1", "w1:p1"), key, outcome, at);
+  return finish(markRunning(markStarting(queued, key, 1), key, "w1", "w1:p1"), key, { outcome, now: at });
 }
 
 /**

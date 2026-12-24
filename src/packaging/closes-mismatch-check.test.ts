@@ -64,7 +64,7 @@ function assertReasonsNameBothNumbers(reasons: string[]): void {
 test("#549 FIXTURE 1: declared none + resolved [492,494] -> REFUSED, naming both", () => {
   const body = "Closes: none — cleanup only.\n\nThe wiring PR (#530) closes #494.\n"
     + "A closed row whose acceptance now says it closes #492.";
-  const report = closesMismatchReport(NONE, [492, 494], body);
+  const report = closesMismatchReport(NONE, [492, 494], { body: body });
   assert.equal(report.ok, false);
   if (report.ok === false) assertReasonsNameBothNumbers(report.reasons);
 });
@@ -76,29 +76,29 @@ function assertSoleReasonNamesUnresolvable(reasons: string[]): void {
 }
 
 test("#549 FIXTURE 2: declared [487] + resolved [] -> REFUSED, naming 487 as declared-but-unresolvable", () => {
-  const report = closesMismatchReport(CLOSES([487]), [], "Closes #487\n\nSome description.");
+  const report = closesMismatchReport(CLOSES([487]), [], { body: "Closes #487\n\nSome description." });
   assert.equal(report.ok, false);
   if (report.ok === false) assertSoleReasonNamesUnresolvable(report.reasons);
 });
 
 test("#549 FIXTURE 3: declared [510,497] + resolved [510,497] -> allowed", () => {
-  const report = closesMismatchReport(CLOSES([510, 497]), [510, 497], "Closes #510, #497");
+  const report = closesMismatchReport(CLOSES([510, 497]), [510, 497], { body: "Closes #510, #497" });
   assert.deepEqual(report, { ok: true });
 });
 
 test("#549 FIXTURE 4: declared none + resolved [] -> allowed", () => {
-  const report = closesMismatchReport(NONE, [], "Closes: none — docs only.");
+  const report = closesMismatchReport(NONE, [], { body: "Closes: none — docs only." });
   assert.deepEqual(report, { ok: true });
 });
 
 
 test("resolved order is irrelevant -- this is a SET comparison, not a sequence one", () => {
-  const report = closesMismatchReport(CLOSES([497, 510]), [510, 497], "Closes #497, #510");
+  const report = closesMismatchReport(CLOSES([497, 510]), [510, 497], { body: "Closes #497, #510" });
   assert.deepEqual(report, { ok: true });
 });
 
 test("resolved: null (the lookup failed) is CANNOT ASK, never treated as a clean/empty match", () => {
-  const report = closesMismatchReport(NONE, null, "Closes: none — reason");
+  const report = closesMismatchReport(NONE, null, { body: "Closes: none — reason" });
   assert.equal(report.ok, null);
   if (report.ok === null) {
     assert.match(report.reason, /closingIssuesReferences/);
@@ -107,29 +107,29 @@ test("resolved: null (the lookup failed) is CANNOT ASK, never treated as a clean
 
 
 test("a MISSING declaration is treated as declaring nothing, for this comparison only", () => {
-  const report = closesMismatchReport({ kind: "missing" }, [], "no closes line at all");
+  const report = closesMismatchReport({ kind: "missing" }, [], { body: "no closes line at all" });
   assert.deepEqual(report, { ok: true });
 });
 
 test("a MISSING declaration with a real resolved closure is still reported, same as `none`", () => {
-  const report = closesMismatchReport({ kind: "missing" }, [494], "the wiring PR closes #494");
+  const report = closesMismatchReport({ kind: "missing" }, [494], { body: "the wiring PR closes #494" });
   assert.equal(report.ok, false);
 });
 
 test("a MALFORMED declaration is treated as declaring nothing, for this comparison only", () => {
-  const report = closesMismatchReport({ kind: "malformed", detail: "no #<number>" }, [], "Closes: something");
+  const report = closesMismatchReport({ kind: "malformed", detail: "no #<number>" }, [], { body: "Closes: something" });
   assert.deepEqual(report, { ok: true });
 });
 
 
 test("#549 MUTATION TARGET: an accidental closure with NO declared numbers at all is still caught -- not "
   + "only when some numbers were declared", () => {
-  const report = closesMismatchReport(CLOSES([]), [999], "no closing phrase written deliberately");
+  const report = closesMismatchReport(CLOSES([]), [999], { body: "no closing phrase written deliberately" });
   assert.equal(report.ok, false);
 });
 
 test("#549 MUTATION TARGET: extra undeclared closures alongside correctly-declared ones are still named", () => {
-  const report = closesMismatchReport(CLOSES([510]), [510, 999], "Closes #510");
+  const report = closesMismatchReport(CLOSES([510]), [510, 999], { body: "Closes #510" });
   assert.equal(report.ok, false);
   if (report.ok === false) {
     assert.equal(report.reasons.length, 1);
@@ -147,7 +147,7 @@ test("#549 MUTATION TARGET: a genuinely clean PR (declared matches resolved, sev
     [CLOSES([1]), [1]],
   ] as const;
   for (const [declaration, resolved] of clean) {
-    const report = closesMismatchReport(declaration, [...resolved], "irrelevant body for this check");
+    const report = closesMismatchReport(declaration, [...resolved], { body: "irrelevant body for this check" });
     assert.deepEqual(report, { ok: true },
       `expected a clean match to be allowed: declared ${JSON.stringify(declaration)}, resolved ${JSON.stringify(resolved)}`);
   }
@@ -185,7 +185,7 @@ test("#2810 siblings: the 3 newest OTHER open PRs declaring a non-empty Closes, 
   assert.equal(recentClosesSiblings(null, 10), null, "could not ask stays null, never []");
 });
 
-const OPEN_REFUSAL = closesMismatchReport(CLOSES([2810]), [], "Closes #2810") as { ok: false; reasons: string[] };
+const OPEN_REFUSAL = closesMismatchReport(CLOSES([2810]), [], { body: "Closes #2810" }) as { ok: false; reasons: string[] };
 const LONE_WORDS = [
   "CLOSES MISMATCH: REFUSED -- what you declared and what GitHub will actually close disagree:",
   "  you declared #2810, but GitHub will NOT close it -- the declaration did not produce a real closing "
@@ -217,8 +217,8 @@ function assertKeepsExitOne({ name, report, underTest, siblings }: {
 }
 
 test("#2822 DONE-WHEN 2 POSITIVE CONTROLS: every other mismatch keeps exit 1 and today's words, byte for byte", () => {
-  const partial = closesMismatchReport(CLOSES([2810, 2811]), [2810], "Closes #2810, #2811") as { ok: false; reasons: string[] };
-  const accidental = closesMismatchReport(CLOSES([2810]), [55], "Closes #2810\nCloses #55") as { ok: false; reasons: string[] };
+  const partial = closesMismatchReport(CLOSES([2810, 2811]), [2810], { body: "Closes #2810, #2811" }) as { ok: false; reasons: string[] };
+  const accidental = closesMismatchReport(CLOSES([2810]), [55], { body: "Closes #2810\nCloses #55" }) as { ok: false; reasons: string[] };
   const cases: [string, { ok: false; reasons: string[] }, { declared: number[]; resolved: number[] }, ReturnType<typeof recentClosesSiblings>][] = [
     ["a lone mismatch (one sibling resolved a number)", OPEN_REFUSAL, LONE, [sibling(1), sibling(2, [77]), sibling(3)]],
     ["fewer than 3 siblings", OPEN_REFUSAL, LONE, [sibling(1), sibling(2)]],
@@ -312,7 +312,7 @@ const STUCK_WINDOW = (mergedResolved: number[]) => [
   openPr(2821, "Closes #2782", mergedResolved), openPr(2805, "Closes #2790", [2790]),
 ];
 const STUCK_UNDER_TEST = { declared: [2783], resolved: [] as number[] };
-const STUCK_REPORT = closesMismatchReport(CLOSES([2783]), [], "Closes #2783") as { ok: false; reasons: string[] };
+const STUCK_REPORT = closesMismatchReport(CLOSES([2783]), [], { body: "Closes #2783" }) as { ok: false; reasons: string[] };
 
 test("#2830 DONE-WHEN 2: an older open resolving PR, two open dead siblings and a MERGED dead one is repo-wide", () => {
   const siblings = recentClosesSiblings(STUCK_WINDOW([]), 2826);

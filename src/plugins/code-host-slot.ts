@@ -144,7 +144,7 @@ export const NO_PUBLISHING_HELPERS: PublishingHelpers = { briefText: refusedHelp
 export function loadedCodeHost(env: NodeJS.ProcessEnv = process.env): CodeHost {
   if (substitute !== null) return substitute;
   if (activated !== null && activated.loaded.some(({ plugin }) => plugin.concern === "codeHost")) return activated.codeHost();
-  loadedForRows ??= loadCodeHostSync(hostFileReader(env), env, (own) => ({ ...lightPluginDeps({ env: own, stateDir: "", pick: "assigned" }), reviewing: NO_REVIEWER_HELPERS, messaging: NO_MESSAGING_HELPERS, publishing: NO_PUBLISHING_HELPERS }));
+  loadedForRows ??= loadCodeHostSync(hostFileReader(env), { env, depsFor: (own) => ({ ...lightPluginDeps({ env: own, stateDir: "", pick: "assigned" }), reviewing: NO_REVIEWER_HELPERS, messaging: NO_MESSAGING_HELPERS, publishing: NO_PUBLISHING_HELPERS }) });
   return loadedForRows;
 }
 

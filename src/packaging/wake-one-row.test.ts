@@ -120,11 +120,11 @@ test("#2407 (2) an order that NAMES the spent spare is still delivered; the pool
     }
     return "{}";
   };
-  const got = deliver([named], live, roster, { run, ineligibleReason, drained: STANDING });
+  const got = deliver([named], { agents: live, roster }, { run, ineligibleReason, drained: STANDING });
   assert.deepEqual(got.sent, ["worker-4 <- worker-4/changes-requested/pr-2380/abc (no clear)"],
     "the same idle spare that is skipped for a pool order is woken for an order about its own row");
 
-  const pool = deliver([ROW_ORDER], agents({ "worker-4": "idle" }), roster, { run, ineligibleReason, drained: STANDING });
+  const pool = deliver([ROW_ORDER], { agents: agents({ "worker-4": "idle" }), roster }, { run, ineligibleReason, drained: STANDING });
   assert.equal(pool.sent.length, 1);
   assert.match(pool.sent[0], /^worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(STARTED/,
     "the spent instance is skipped and the ROW's own address is started (#2469): a new row always gets a new instance");

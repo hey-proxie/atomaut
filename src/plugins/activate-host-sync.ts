@@ -25,11 +25,13 @@ const runsOnAHost = (plugin: CatalogPlugin): plugin is HostPlugin => plugin.wher
  * It imports neither the host file's reader nor the project's declaration, since those refuse a host with no project.
  * A program that already awaited `activatePlugins` gets its host from `activeCodeHost()` in `active.ts`, not from this load.
  * @param hostFileText the host file's text, or null when it does not read, which names the defaults as `activate-host.ts` does
- * @param env the process environment, given to `depsFor`
- * @param depsFor makes the plugin's deps from the environment
- * @param catalog the plugins this checkout holds, read once per process by default
+ * @param options where the plugin's deps and its catalog come from
+ * @param options.env the process environment, given to `depsFor`
+ * @param options.depsFor makes the plugin's deps from the environment
+ * @param options.catalog the plugins this checkout holds, read once per process by default
  */
-export function loadCodeHostSync(hostFileText: string | null, env: NodeJS.ProcessEnv, depsFor: (env: NodeJS.ProcessEnv) => PluginDeps, catalog: Catalog = defaultCatalog()): CodeHost {
+export function loadCodeHostSync(hostFileText: string | null, options: { env: NodeJS.ProcessEnv; depsFor: (env: NodeJS.ProcessEnv) => PluginDeps; catalog?: Catalog }): CodeHost {
+  const { env, depsFor, catalog = defaultCatalog() } = options;
   const providers = providersOfText(hostFileText, catalog);
   const report = providers.blocks.codeHost;
   const plugin = pluginNamed(catalog, report.provider);

@@ -14,6 +14,13 @@ import { type SecretDeps, SecretRefusal, secretRequestOf, storeSecret } from "./
 const TOKEN = "lin_api_9f8e7d6c5b4a3210SECRET";
 const GITHUB = { provider: "github", enabled: true };
 
+async function assertRefusedPlace(path: string, why: RegExp): Promise<void> {
+  const { hostPath, deps } = machine({ key: { path } });
+  const before = readFileSync(hostPath, "utf8");
+  assert.match((await refusalOf(storeSecret(requestOf({}), deps))).message, why, path);
+  assert.equal(readFileSync(hostPath, "utf8"), before, `${path}: the host file is untouched`);
+}
+
 /**
  * A scratch home with the atomaut home in it and a host file whose tracker block is `tracker`; the Keychain is a stand-in that records what it was given.
  * @param tracker the tracker block of the host file, beside its provider and enabled flag
@@ -40,13 +47,21 @@ const modeOf = (path: string) => (lstatSync(path).mode & 0o777).toString(8);
 const textOf = (value: unknown) => (value instanceof Error ? `${value.message} ${String(value)}` : JSON.stringify(value));
 
 async function refusalOf(work: Promise<unknown>): Promise<SecretRefusal> {
+  const thrown = await thrownBy(work);
+  if (thrown === STORED) return assert.fail("it was stored");
+  assert.ok(thrown instanceof SecretRefusal, `refused as a secret is: ${String(thrown)}`);
+  return thrown;
+}
+
+const STORED = Symbol("stored");
+
+async function thrownBy(work: Promise<unknown>): Promise<unknown> {
   try {
     await work;
+    return STORED;
   } catch (error) {
-    assert.ok(error instanceof SecretRefusal, `refused as a secret is: ${String(error)}`);
     return error;
   }
-  return assert.fail("it was stored");
 }
 
 test("A11-445: a token is written to the file the setting holds, as a mode-600 file holding only it, and the answer names the file and never the token", async () => {
@@ -92,10 +107,7 @@ test("A11-445: the page writes only a secret-named file directly in the secret f
     "~/.atomaut/../.atomaut/../linear.key": /is not directly in/,
   };
   for (const [path, why] of Object.entries(cases)) {
-    const { hostPath, deps } = machine({ key: { path } });
-    const before = readFileSync(hostPath, "utf8");
-    assert.match((await refusalOf(storeSecret(requestOf({}), deps))).message, why, path);
-    assert.equal(readFileSync(hostPath, "utf8"), before, `${path}: the host file is untouched`);
+    await assertRefusedPlace(path, why);
   }
   assert.deepEqual(readdirSync(outside), [], "nothing was written outside");
 });
@@ -166,11 +178,11 @@ test("A11-445: the place is the plugin's: a request never names a path, and the 
   const catalog = defaultCatalog();
   const linear = catalog.plugins.find(({ name }) => name === "linear")!;
   const report = resolveProviders({ tickets: { providers: { tracker: { provider: "linear", key: { keychain: "x" } }, codeHost: GITHUB } } }, catalog).blocks.tracker;
-  assert.deepEqual(secretPlace(linear, "key.path", report, "darwin"), { why: "linear reads its secret from key.keychain, not key.path" });
-  assert.deepEqual(secretPlace(linear, "key.keychain", report, "darwin"), { kind: "keychain", place: "x", held: true });
-  assert.deepEqual(secretPlace(linear, "workingState", report, "darwin"), { why: "linear has no secret named workingState" });
+  assert.deepEqual(secretPlace(linear, "key.path", { report, platform: "darwin" }), { why: "linear reads its secret from key.keychain, not key.path" });
+  assert.deepEqual(secretPlace(linear, "key.keychain", { report, platform: "darwin" }), { kind: "keychain", place: "x", held: true });
+  assert.deepEqual(secretPlace(linear, "workingState", { report, platform: "darwin" }), { why: "linear has no secret named workingState" });
   const telegram = catalog.plugins.find(({ name }) => name === "telegram")!;
-  assert.match((secretPlace(telegram, "chairmanFile", report, "linux") as { why: string }).why, /^chairmanFile of telegram is not typed on this page: set it with `atomaut messaging:pair`$/);
+  assert.match((secretPlace(telegram, "chairmanFile", { report, platform: "linux" }) as { why: string }).why, /^chairmanFile of telegram is not typed on this page: set it with `atomaut messaging:pair`$/);
 });
 
 test("A11-445: a store whose setting cannot then be pointed at the place says the secret is stored and the setting is not", async () => {

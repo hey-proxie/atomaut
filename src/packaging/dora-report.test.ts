@@ -135,7 +135,7 @@ test("ancestry is asked once per RELEASE, never once per change (a call per chan
   const heads: string[] = [];
   const base = readersOf(WORLDS);
   const counting = { ...base, range: (repository: Any, query: Any) => { heads.push(query.head); return base.range(repository, query); } };
-  const measured = measureRepository(WIDGETS as Any, counting as Any, NOW);
+  const measured = measureRepository(WIDGETS as Any, counting as Any, { now: NOW });
   assert.equal(measured.leadTime.changes, 7);
   assert.ok(heads.length > 0 && heads.length <= 6, `${heads.length} range calls for 6 releases and 7 changes`);
   assert.equal(new Set(heads).size, heads.length, "no release was asked twice");
@@ -148,7 +148,7 @@ test("MUTATION CONTROL: a change the only (older-commit) release does not contai
     prs: [pr({ number: 15, mergedAt: "09-30T08:00", mergeCommit: "m6", paths: ["src/e.ts"] })],
     regressions: [],
   };
-  const lead = measureRepository(WIDGETS as Any, readersOf({ "acme/widgets": onlyTheBackport }) as Any, NOW).leadTime as Any;
+  const lead = measureRepository(WIDGETS as Any, readersOf({ "acme/widgets": onlyTheBackport }) as Any, { now: NOW }).leadTime as Any;
   assert.equal(lead.unreleased, 1, "the only release is older than the change in the history, so the change is UNRELEASED");
   assert.equal(lead.medianMinutes, (NOW - Date.parse(at("09-30T08:00"))) / 60_000, "its current age (3d04h = 4560 minutes), not the 240 a time-only reading gives");
 });
@@ -201,7 +201,7 @@ test("an unreadable registry is `unknown` and never 0, and one refused source do
   assert.equal(down.repositories[0].status, "unknown");
   assert.ok(Object.values(doraNumbers(down)).length === DORA_METRICS.length && Object.values(doraNumbers(down)).every((n) => n === null), "no number at all, not zeros");
   assert.match(renderDora(down).join("\n"), /acme\/widgets: unknown -- its releases could not be read\. Not 0: nothing was measured\./);
-  const noRegressions = measureRepository(WIDGETS as Any, readersOf({ "acme/widgets": { ...WIDGETS_WORLD, regressions: null } }) as Any, NOW);
+  const noRegressions = measureRepository(WIDGETS as Any, readersOf({ "acme/widgets": { ...WIDGETS_WORLD, regressions: null } }) as Any, { now: NOW });
   assert.equal(noRegressions.deploymentFrequency?.value, 6, "the registry was read");
   assert.equal(noRegressions.changeFailure, null, "a rate without the regression list would undercount failures, so it is unknown");
   assert.equal(noRegressions.restore, null);
@@ -211,7 +211,7 @@ test("an unreadable registry is `unknown` and never 0, and one refused source do
 
 test("an unreadable ancestry is `unknown`, never `unreleased`", () => {
   const readers = { ...readersOf(WORLDS), range: () => null };
-  const measured = measureRepository(WIDGETS as Any, readers as Any, NOW);
+  const measured = measureRepository(WIDGETS as Any, readers as Any, { now: NOW });
   assert.equal(measured.leadTime, null);
   assert.match(measured.reasons.leadTime, /ancestry of #\d+ could not be read/);
   assert.equal(measured.deploymentFrequency?.value, 6, "and deployment frequency, which needs no ancestry, is still read");

@@ -2,7 +2,7 @@
 import { WAITS_ON_REVIEW, workStatus } from "../board-view/pull-status-and-notes.ts";
 import { isStaleBlockNote } from "../board-view/stale-block.ts";
 import type { PullHead } from "../board-view/view-types-and-filters.ts";
-import { find, replace, type Queue } from "./queue-entries-and-outcomes.ts";
+import { find, replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent, logOf, shortReason, type RunEvent } from "./run-log.ts";
 import { settleStandoff } from "./queue-standoff.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
@@ -103,27 +103,28 @@ export const recordStaleBlock = (queue: Queue, key: string, note: string | null,
  * @param now the time of the pass, when known
  */
 export function recordHandedBackNote(queue: Queue, key: string, note: string | null, isOwn: (text: string | undefined) => boolean, now?: number): Queue {
-  const noted = withNote(queue, key, note, isOwn);
+  const noted = withNote({ queue, key, note, isOwn });
   return note !== null && find(noted, key)?.handedBack === note && find(queue, key)?.handedBack !== note ? logEvent(noted, key, now, { kind: "needs-you", reason: shortReason(note) ?? note }) : noted;
 }
 
+type NoteWrite = Readonly<{ queue: Queue; key: string; note: string | null; isOwn: (text: string | undefined) => boolean }>;
+
 /**
  * The queue with the `note` written over the run, or cleared by `null`: see {@link recordHandedBackNote}. PURE.
- * @param queue the queue holding the run
- * @param key the ticket key of the run
- * @param note the board's note, or null to clear the one it wrote
- * @param isOwn whether a `handedBack` text is a note of this kind
+ * @param input the queue holding the run, the ticket key of the run, the board's note or null, and whether a `handedBack` text is a note of this kind
  */
-function withNote(queue: Queue, key: string, note: string | null, isOwn: (text: string | undefined) => boolean): Queue {
-  return replace(queue, key, (entry) => {
-    if (entry.phase !== "finished") return entry;
-    if (note === null) {
-      const rest = withoutKeys(entry, "handedBack");
-      return isOwn(entry.handedBack) ? rest : entry;
-    }
-    const other = entry.handedBack !== undefined && !isOwn(entry.handedBack);
-    const without = withoutKeys(entry, "handedBack");
-    if (other || !WAITS_ON_REVIEW.has(workStatus(without))) return entry;
-    return { ...entry, handedBack: note };
-  });
+function withNote(input: NoteWrite): Queue {
+  return replace(input.queue, input.key, (entry) => noteOnEntry(entry, input));
+}
+
+function noteOnEntry(entry: Entry, { note, isOwn }: NoteWrite): Entry {
+  if (entry.phase !== "finished") return entry;
+  if (note === null) {
+    const rest = withoutKeys(entry, "handedBack");
+    return isOwn(entry.handedBack) ? rest : entry;
+  }
+  const other = entry.handedBack !== undefined && !isOwn(entry.handedBack);
+  const without = withoutKeys(entry, "handedBack");
+  if (other || !WAITS_ON_REVIEW.has(workStatus(without))) return entry;
+  return { ...entry, handedBack: note };
 }

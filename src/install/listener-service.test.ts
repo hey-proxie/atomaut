@@ -101,7 +101,7 @@ test("it is refused on Linux, where the chairman-listen host unit is the listene
 for (const action of ["start", "stop", "status"]) {
   test(`on Linux, \`atomaut ${action} listener\` refuses, as the services guide says`, async () => {
     const errors: string[] = [];
-    const code = await main([action, "listener"], mac({ platform: "linux" }).services, { log: () => {}, error: (line: string) => { errors.push(line); } });
+    const code = await main([action, "listener"], mac({ platform: "linux" }).services, { out: { log: () => {}, error: (line: string) => { errors.push(line); } } });
     assert.equal(code, 2);
     assert.match(errors.join("\n"), /the listener service runs on macOS/);
   });

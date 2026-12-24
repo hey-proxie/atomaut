@@ -72,19 +72,21 @@ function headingSections(markdown: string): StepSection[] {
   const all = markdown.split(/\r?\n/);
   const lines = unfenced(markdown);
   const sections = new Map<number, StepSection>();
-  lines.forEach(({ index, line }, at) => {
-    const heading = stepHeadingOf(line);
-    if (heading === null) return;
-    const { step } = heading;
-    const next = lines.slice(at + 1).find((later) => {
-      const after = headingOf(later.line);
-      return after !== null && after.level <= heading.level;
-    });
-    const end = next?.index ?? all.length;
-    const listed = lines.filter((inside) => inside.index > index && inside.index < end).map((inside) => inside.line);
-    if (!sections.has(step)) sections.set(step, { step, title: headingTitleOf(line), text: all.slice(index, end).join("\n").trimEnd(), paths: bulletPaths(listed) });
+  lines.forEach((entry, at) => {
+    const heading = stepHeadingOf(entry.line);
+    if (heading !== null && !sections.has(heading.step)) sections.set(heading.step, sectionAt({ all, lines, at, entry, heading }));
   });
   return [...sections.values()];
+}
+
+function sectionAt({ all, lines, at, entry, heading }: { all: string[]; lines: PlanLine[]; at: number; entry: PlanLine; heading: { level: number; step: number } }): StepSection {
+  const next = lines.slice(at + 1).find((later) => {
+    const after = headingOf(later.line);
+    return after !== null && after.level <= heading.level;
+  });
+  const end = next?.index ?? all.length;
+  const listed = lines.filter((inside) => inside.index > entry.index && inside.index < end).map((inside) => inside.line);
+  return { step: heading.step, title: headingTitleOf(entry.line), text: all.slice(entry.index, end).join("\n").trimEnd(), paths: bulletPaths(listed) };
 }
 
 /**
@@ -120,21 +122,21 @@ function unfenced(markdown: string): PlanLine[] {
  */
 function rowSections(markdown: string): StepSection[] {
   const sections = new Map<number, StepSection>();
-  let under = false;
-  let header: string[] = [];
-  for (const { line } of unfenced(markdown)) {
-    const heading = headingOf(line);
-    if (heading !== null) {
-      under = STEPS_SECTION.test(heading.text);
-      header = [];
-      continue;
-    }
-    if (!under || !line.trimStart().startsWith("|")) continue;
-    const step = rowStepOf(line);
-    if (header.length < 2) header.push(line);
-    else if (step !== null && !sections.has(step)) sections.set(step, { step, title: rowTitleOf(line), text: [...header, line].join("\n"), paths: [] });
-  }
+  let scan: RowScan = { under: false, header: [] };
+  for (const { line } of unfenced(markdown)) scan = noteRowLine(line, scan, sections);
   return [...sections.values()];
+}
+
+type RowScan = { under: boolean; header: string[] };
+
+function noteRowLine(line: string, scan: RowScan, sections: Map<number, StepSection>): RowScan {
+  const heading = headingOf(line);
+  if (heading !== null) return { under: STEPS_SECTION.test(heading.text), header: [] };
+  if (!scan.under || !line.trimStart().startsWith("|")) return scan;
+  if (scan.header.length < 2) return { ...scan, header: [...scan.header, line] };
+  const step = rowStepOf(line);
+  if (step !== null && !sections.has(step)) sections.set(step, { step, title: rowTitleOf(line), text: [...scan.header, line].join("\n"), paths: [] });
+  return scan;
 }
 
 /**

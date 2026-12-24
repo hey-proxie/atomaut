@@ -1,4 +1,4 @@
-import type { CodeHostWrapper, HostPlace, WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
+import type { CodeHostWrapper, HostPlace, RoleIdentity, WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import type { CodeHostPolicy, ExecResult, PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import { GH_TIMEOUT_MS } from "./gh.ts";
 import { githubRepoOf } from "./stack-extension.ts";
@@ -46,7 +46,7 @@ export async function wrapperChecks(settings: PluginSettings, deps: PluginDeps):
   if (reading.kind === "unreadable") return [failed("gh wrapper", `cannot be checked: ${reading.reason}`, FROM_THE_TOOLS_CHECKOUT)];
   if (reading.kind === "no-project") {
     return [ok("gh wrapper", "not applicable: host.json declares no project, so this machine installs no wrapper"),
-      ...appsOfSettings(settings).map(({ role, app }) => mintRow(role, probeMint(deps, MINTER, role, app)))];
+      ...appsOfSettings(settings).map(({ role, app }) => mintRow(role, probeMint(deps, MINTER, { role, app })))];
   }
   return installedWrapperRows(settings, deps, reading.place);
 }
@@ -110,9 +110,9 @@ function claimStatusChecks(settings: PluginSettings, deps: PluginDeps, script: (
  * @param input.claim the identity the review claim uses
  * @param input.app the App the role is declared as
  */
-function appStatusRow({ deps, script, claim: { role, access }, app }: { deps: PluginDeps; script: string | undefined; claim: ClaimIdentity; app: Parameters<typeof probePermissions>[3] }): PluginCheck {
+function appStatusRow({ deps, script, claim: { role, access }, app }: { deps: PluginDeps; script: string | undefined; claim: ClaimIdentity; app: Extract<RoleIdentity, { mode: "github-apps" }> }): PluginCheck {
   const name = `commit statuses ${role}`;
-  const said = script === undefined ? { failure: "the wrapper names no minter, so the installation cannot be read" } : probePermissions(deps, script, role, app);
+  const said = script === undefined ? { failure: "the wrapper names no minter, so the installation cannot be read" } : probePermissions(deps, script, { role, app });
   if ("failure" in said) {
     return failed(name, `the ${role} App's installation permissions could not be read: ${said.failure}`, `fix the key or the App host.json declares for ${role} (see the app token ${role} row), then run \`atomaut doctor\``);
   }

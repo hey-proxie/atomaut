@@ -281,7 +281,7 @@ function refusalOf(plan: () => Plan): string | null {
 }
 
 function failureOf(plugin: CatalogPlugin, input: HealthInput, checks: readonly PluginCheck[]): Failure | null {
-  if (!readsConcernContract(plugin.concern, plugin.contract)) return { why: unreadMajorRefusal(plugin.name, plugin.concern, plugin.contract), fix: UNREAD_FIX };
+  if (!readsConcernContract(plugin.concern, plugin.contract)) return { why: unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract }), fix: UNREAD_FIX };
   const refusal = input.load.refusals.find((candidate) => candidate.plugin === plugin.name);
   return refusal === undefined ? null : loaderFailure(refusal.why, checks);
 }
@@ -324,7 +324,7 @@ export function fillCommand(template: string, value: unknown): string {
  * @param options.host the machine's platform and the place its messaging keys are read at
  */
 function fieldOf({ plugin, setting, report, host }: Readonly<{ plugin: CatalogPlugin; setting: string; report: BlockReport; host: SecretHost }>): SecretField | null {
-  const found = secretPlace(plugin, setting, report, host.platform);
+  const found = secretPlace(plugin, setting, { report, platform: host.platform });
   if (!isPlace(found)) return null;
   const place = found.kind === "path" ? `the file ${found.place}` : `the Keychain service ${found.place}`;
   return { place, sets: found.held ? null : messagingKeyAt(pointerOf(plugin, setting, found.place).key, host.place) };

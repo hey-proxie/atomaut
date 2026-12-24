@@ -25,55 +25,79 @@ export type Turn = { session: string, model: string, day: string, at: number, fr
  * Codex rollouts carry no org session name, since they are the reviewers and their prompt comes through herdr rather than `addressed()`, so they are named `codex-reviewers`.
  */
 function main() {
-  refuseUnknownFlags(["--claude-root", "--codex-root", "--since"], {
-    entry: import.meta.url, command: "node packages/agent-org/src/token-audit.ts",
-  });
-  const home = process.env.HOME ?? "";
-  const claudeRoot = flagValue(process.argv, "claude-root") ?? join(home, ".claude", "projects");
-  const codexRoot = flagValue(process.argv, "codex-root") ?? join(home, ".codex", "sessions");
+  refuseUnknownFlags(["--claude-root", "--codex-root", "--since"], { entry: import.meta.url, command: "node packages/agent-org/src/token-audit.ts" });
+  const roots = rootsOf(process.argv);
   const since = flagValue(process.argv, "since");
-
-  const turns: Turn[] = [];
-  for (const file of transcriptFiles(claudeRoot)) {
-    try { turns.push(...claudeTurns(readFileSync(file, "utf8"))); } catch {
-      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-      // unreadable: counted below
-    }
-  }
-  for (const file of transcriptFiles(codexRoot)) {
-    try { turns.push(...codexTurns(readFileSync(file, "utf8"), "codex-reviewers")); } catch {
-      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-      // unreadable: counted below
-    }
-  }
-
-  if (turns.length === 0) {
-    process.stderr.write(`CANNOT ASK: no usage found under ${claudeRoot} or ${codexRoot}. `
-      + "That is a failed read, NOT an org that spent nothing.\n");
-    process.exit(EXIT.CANNOT_ASK);
-  }
-
+  const turns = turnsOfRoots(roots);
+  if (turns.length === 0) exitCannotRead(roots);
   const kept = since ? turns.filter((t) => t.day >= since) : turns;
-  if (kept.length === 0) {
-    process.stderr.write(`CANNOT ASK: ${turns.length} turn(s) found but none on or after ${since}.\n`);
-    process.exit(EXIT.CANNOT_ASK);
+  if (kept.length === 0) exitNoneSince(turns.length, since);
+  process.stdout.write(`${reportOf(kept, roots, since)}\n`);
+  process.exit(EXIT.REPORTED);
+}
+
+/** Where the transcripts are read from: the Claude projects folder and the Codex sessions folder. */
+type Roots = Readonly<{ claudeRoot: string; codexRoot: string }>;
+
+function rootsOf(argv: string[]): Roots {
+  const home = process.env.HOME ?? "";
+  return {
+    claudeRoot: flagValue(argv, "claude-root") ?? join(home, ".claude", "projects"),
+    codexRoot: flagValue(argv, "codex-root") ?? join(home, ".codex", "sessions"),
+  };
+}
+
+function turnsOfRoots(roots: Roots): Turn[] {
+  return [
+    ...turnsUnder(roots.claudeRoot, (text) => claudeTurns(text)),
+    ...turnsUnder(roots.codexRoot, (text) => codexTurns(text, "codex-reviewers")),
+  ];
+}
+
+function turnsUnder(root: string, turnsOfText: (text: string) => Turn[]): Turn[] {
+  return transcriptFiles(root).flatMap((file) => turnsIn(file, turnsOfText));
+}
+
+function turnsIn(file: string, turnsOfText: (text: string) => Turn[]): Turn[] {
+  try {
+    return turnsOfText(readFileSync(file, "utf8"));
+  } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // unreadable: counted below
+    return [];
   }
+}
 
-  const out = [];
-  out.push(`# Token audit${since ? ` (from ${since})` : ""}`, "",
-    `${kept.length} turns across ${transcriptFiles(claudeRoot).length} claude transcript(s) and `
-    + `${transcriptFiles(codexRoot).length} codex rollout(s).`, "",
-    "## By day", "", table(summarise(kept, (t) => t.day), "day"), "",
+function exitCannotRead(roots: Roots) {
+  process.stderr.write(`CANNOT ASK: no usage found under ${roots.claudeRoot} or ${roots.codexRoot}. `
+    + "That is a failed read, NOT an org that spent nothing.\n");
+  process.exit(EXIT.CANNOT_ASK);
+}
+
+function exitNoneSince(count: number, since: string | undefined) {
+  process.stderr.write(`CANNOT ASK: ${count} turn(s) found but none on or after ${since}.\n`);
+  process.exit(EXIT.CANNOT_ASK);
+}
+
+function reportOf(kept: Turn[], roots: Roots, since: string | undefined): string {
+  const header = `# Token audit${since ? ` (from ${since})` : ""}`;
+  const count = `${kept.length} turns across ${transcriptFiles(roots.claudeRoot).length} claude transcript(s) and `
+    + `${transcriptFiles(roots.codexRoot).length} codex rollout(s).`;
+  return [header, "", count, "", ...breakdownLines(kept), cacheRateLine(kept)].join("\n");
+}
+
+function breakdownLines(kept: Turn[]): string[] {
+  return ["## By day", "", table(summarise(kept, (t) => t.day), "day"), "",
     "## By model", "", table(summarise(kept, (t) => t.model), "model"), "",
-    "## By session", "", table(summarise(kept, (t) => t.session), "session"), "");
+    "## By session", "", table(summarise(kept, (t) => t.session), "session"), ""];
+}
 
+function cacheRateLine(kept: Turn[]): string {
   const totalIn = kept.reduce((n, t) => n + t.fresh + t.cacheRead, 0);
   const cached = kept.reduce((n, t) => n + t.cacheRead, 0);
-  out.push(`Cache read rate: **${totalIn === 0 ? "n/a" : `${Math.round((cached / totalIn) * 100)}%`}** `
+  return `Cache read rate: **${totalIn === 0 ? "n/a" : `${Math.round((cached / totalIn) * 100)}%`}** `
     + `of input tokens (${human(cached)} of ${human(totalIn)}). A low rate here means the tick's cadence `
-    + "is not keeping prefixes warm, which is the property the whole design rests on.");
-  process.stdout.write(`${out.join("\n")}\n`);
-  process.exit(EXIT.REPORTED);
+    + "is not keeping prefixes warm, which is the property the whole design rests on.";
 }
 
 /**
@@ -114,19 +138,20 @@ export function table(rows: Map<string, { turns: number; fresh: number; cacheRea
  */
 export function summarise(turns: Turn[], by: (t: Turn) => string) {
   const rows: Map<string, { turns: number; fresh: number; cacheRead: number; cacheWrite: number; output: number; thinking: number; }> = new Map();
-  for (const turn of turns) {
-    const key = by(turn);
-    const row = rows.get(key)
-      ?? { turns: 0, fresh: 0, cacheRead: 0, cacheWrite: 0, output: 0, thinking: 0 };
-    row.turns += 1;
-    row.fresh += turn.fresh;
-    row.cacheRead += turn.cacheRead;
-    row.cacheWrite += turn.cacheWrite;
-    row.output += turn.output;
-    row.thinking += turn.thinking;
-    rows.set(key, row);
-  }
+  for (const turn of turns) addTurnTo(rows, by(turn), turn);
   return rows;
+}
+
+function addTurnTo(rows: Map<string, { turns: number; fresh: number; cacheRead: number; cacheWrite: number; output: number; thinking: number; }>, key: string, turn: Turn) {
+  const row = rows.get(key)
+    ?? { turns: 0, fresh: 0, cacheRead: 0, cacheWrite: 0, output: 0, thinking: 0 };
+  row.turns += 1;
+  row.fresh += turn.fresh;
+  row.cacheRead += turn.cacheRead;
+  row.cacheWrite += turn.cacheWrite;
+  row.output += turn.output;
+  row.thinking += turn.thinking;
+  rows.set(key, row);
 }
 
 /**
@@ -134,14 +159,20 @@ export function summarise(turns: Turn[], by: (t: Turn) => string) {
  */
 export function transcriptFiles(root: string) {
   const found: string[] = [];
-  let entries;
-  try { entries = readdirSync(root, { withFileTypes: true }); } catch { return found; }
-  for (const entry of entries) {
+  for (const entry of entriesOf(root)) {
     const path = join(root, entry.name);
     if (entry.isDirectory()) found.push(...transcriptFiles(path));
     else if (entry.name.endsWith(".jsonl")) found.push(path);
   }
   return found;
+}
+
+function entriesOf(root: string) {
+  try {
+    return readdirSync(root, { withFileTypes: true });
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -174,15 +205,9 @@ function codexTurn(record: any, session: string, seen: Set<string>): Turn | null
   const usage = payload.usage ?? {};
   const cached = num(usage, "cached_input_tokens");
   return {
-    session,
-    model: "codex",
-    day: String(record.timestamp ?? "").slice(0, 10) || "unknown",
-    at: instantOf(record.timestamp),
-    fresh: Math.max(0, num(usage, "input_tokens") - cached),
-    cacheRead: cached,
-    cacheWrite: num(usage, "cache_write_input_tokens"),
-    output: num(usage, "output_tokens"),
-    thinking: num(usage, "reasoning_output_tokens"),
+    session, model: "codex", day: String(record.timestamp ?? "").slice(0, 10) || "unknown", at: instantOf(record.timestamp),
+    fresh: Math.max(0, num(usage, "input_tokens") - cached), cacheRead: cached, cacheWrite: num(usage, "cache_write_input_tokens"),
+    output: num(usage, "output_tokens"), thinking: num(usage, "reasoning_output_tokens"),
   };
 }
 
@@ -297,15 +322,9 @@ function claudeTurn(record: any, session: string, seen: Set<string>): Turn | nul
   if (alreadyCounted(seen, String(message?.id ?? record?.requestId ?? ""))) return null;
   const timestamp = record?.timestamp;
   return {
-    session,
-    model: String(message?.model ?? "unknown"),
-    day: String(timestamp ?? "").slice(0, 10) || "unknown",
-    at: instantOf(timestamp),
-    fresh: num(usage, "input_tokens"),
-    cacheRead: num(usage, "cache_read_input_tokens"),
-    cacheWrite: num(usage, "cache_creation_input_tokens"),
-    output: num(usage, "output_tokens"),
-    thinking: num(usage.output_tokens_details, "thinking_tokens"),
+    session, model: String(message?.model ?? "unknown"), day: String(timestamp ?? "").slice(0, 10) || "unknown", at: instantOf(timestamp),
+    fresh: num(usage, "input_tokens"), cacheRead: num(usage, "cache_read_input_tokens"), cacheWrite: num(usage, "cache_creation_input_tokens"),
+    output: num(usage, "output_tokens"), thinking: num(usage.output_tokens_details, "thinking_tokens"),
   };
 }
 

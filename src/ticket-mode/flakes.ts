@@ -72,12 +72,19 @@ export function recordFlakes(path: string, found: readonly Flake[], now: number)
 
 /** The log at `path`: no file is no flakes; a file that cannot be read, is not JSON, or holds anything but a list of flakes is `unreadable`, with the reason. */
 export function readFlakes(path: string): FlakeRead {
-  let text: string;
+  const text = readLogText(path);
+  return typeof text === "string" ? parseFlakeLog(path, text) : text;
+}
+
+function readLogText(path: string): string | FlakeRead {
   try {
-    text = readFileSync(path, "utf8");
+    return readFileSync(path, "utf8");
   } catch (err) {
     return (err as NodeJS.ErrnoException)?.code === "ENOENT" ? { flakes: [] } : { unreadable: `${path} cannot be read (${firstLine(err)})` };
   }
+}
+
+function parseFlakeLog(path: string, text: string): FlakeRead {
   try {
     const parsed: unknown = JSON.parse(text);
     return Array.isArray(parsed) && parsed.every(isFlake) ? { flakes: parsed } : { unreadable: `${path} does not hold a list of flakes` };

@@ -1,20 +1,15 @@
 import { join } from "node:path";
-import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
+import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { todayIso } from "../waiting-condition.ts";
 import { subjectRef } from "../review/review-attribution.ts";
-import { REPEAT_TICKS, normaliseLine, type RepeatingGroup } from "../repeating-lines.ts";
 import { redSinceOf } from "../org-health/overdue-readings.ts";
 import { ghQueueTick } from "../gh-ledger/queue-tick.ts";
 import { isBrokenRed } from "../red-pr.ts";
 import { holdersOf } from "../pr-hold-state.ts";
 import { REPO } from "../project-identity.ts";
 import { homeProjectDeclaration } from "../project-config.ts";
-import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../project-vocabulary.ts";
-import { PROJECT_NUMBER, PROJECT_OWNER } from "../board-snapshot-scope.ts";
-import { withBoardSnapshot } from "../board-snapshot.ts";
-import type { TicketPort, TicketState } from "../ticket-port/port.ts";
+import type { TicketPort } from "../ticket-port/port.ts";
 import { githubTicketAdapter, TRACKER } from "../ticket-port/github-adapter.ts";
-import { rows } from "../plugins/rows.ts";
 import { recordIgnoredChairmanLabels } from "../failure-recorders.ts";
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../claims/claim-stall.ts";
@@ -27,8 +22,6 @@ import { defaultRun, holdTickBudget, isGateProcess, readWithFirstWaveTogether, r
 import { readClaimedRowComments, readElsewherePrs, readOpenRows, readPromotableRows } from "./reads.ts";
 import { readChairmanBlocked } from "./causes/rows-chairman.ts";
 import { type KeyedClosedClaimedRow, readClosedClaimedRows } from "./causes/rows-claims-closed.ts";
-import { EPIC_LABEL } from "./causes/rows-epics.ts";
-import { type BoardFacts, rowsOffBoard } from "./causes/rows-off-board.ts";
 import { type EmergencyPriorityOption, type OfferHierarchy, emergencyHierarchyNow, readChairmanPriority, readEmergencyPriorityOption } from "./causes/rows-offer.ts";
 import { readOtherScopes } from "../work-gate.ts";
 import { REVIEWER_STATE_DIR, labelsOf } from "./vocabulary.ts";
@@ -58,7 +51,7 @@ holdBudgetForThisTick();
  * @param options.claimFacts the open claims' facts, `undefined` when the tick never reported them
  */
 export function reportClearingDrops({ openRows, prs, closings, claimFacts }: Parameters<typeof decide>[0]) {
-  process.stderr.write(blockerClearedReading((openRows as any[]), todayIso(), Date.now(), { openPrs: prs, closings, claimFacts }).log.join(""));
+  process.stderr.write(blockerClearedReading((openRows as any[]), { today: todayIso(), nowMs: Date.now(), openPrs: prs, closings, claimFacts }).log.join(""));
 }
 
 /**
@@ -120,13 +113,15 @@ export function otherTrackerClaims(otherScopes: ReturnType<typeof readOtherScope
 function splitClosedClaimsByTracker(read: ReturnType<typeof closedClaimsWhenWorkerListed>): { home: ReturnType<typeof closedClaimsWhenWorkerListed>; keyed: Map<string, { repo: string; rows: KeyedClosedClaimedRow[]; agents: { label: string; status: string; }[] | null; }>; } {
   const keyed = new Map<string, { repo: string; rows: KeyedClosedClaimedRow[]; agents: { label: string; status: string; }[] | null; }>();
   if (read === null || read.rows === null) return { home: read, keyed };
-  for (const row of read.rows) {
-    if (row.tracker === undefined) continue;
-    const entry = keyed.get(row.tracker.key) ?? { repo: row.tracker.repo, rows: [], agents: read.agents };
-    entry.rows.push(row);
-    keyed.set(row.tracker.key, entry);
-  }
+  for (const row of read.rows) addKeyedRow(keyed, row, read.agents);
   return { home: { ...read, rows: read.rows.filter((row) => row.tracker === undefined) }, keyed };
+}
+
+function addKeyedRow(keyed: Map<string, { repo: string; rows: KeyedClosedClaimedRow[]; agents: { label: string; status: string; }[] | null; }>, row: KeyedClosedClaimedRow, agents: { label: string; status: string; }[] | null): void {
+  if (row.tracker === undefined) return;
+  const entry = keyed.get(row.tracker.key) ?? { repo: row.tracker.repo, rows: [], agents };
+  entry.rows.push(row);
+  keyed.set(row.tracker.key, entry);
 }
 
 /**
@@ -194,7 +189,7 @@ export function readTrackerLanes(run: (args: string[], repo?: string) => string 
     promotableRows: readPromotableRows(read),
     chairmanBlocked: readChairmanBlocked(read),
     openRowsRead: readOpenRows(read),
-  }), run, batch);
+  }), { run, batch });
 }
 
 /**
@@ -213,15 +208,16 @@ export function closedClaimsWhenWorkerListed(agents: { label: string; status: st
   if (agents === null) return { rows: null, agents };
   const asked = askedTrackersOf(agents, log);
   if (asked.size === 0) return null;
-  const rows: KeyedClosedClaimedRow[] = [];
-  let answered = 0;
+  return { rows: closedRowsOfEachTracker(asked, run, log), agents };
+}
+
+function closedRowsOfEachTracker(asked: Map<string, number[]>, run: (args: string[], repo?: string) => string, log: (line: string) => void): KeyedClosedClaimedRow[] | null {
+  const answeredRows: KeyedClosedClaimedRow[][] = [];
   for (const [key, numbers] of asked) {
     const read = closedRowsOf({ key, numbers, many: asked.size > 1, run, log });
-    if (read === null) continue;
-    answered++;
-    rows.push(...read);
+    if (read !== null) answeredRows.push(read);
   }
-  return { rows: answered === 0 ? null : rows, agents };
+  return answeredRows.length === 0 ? null : answeredRows.flat();
 }
 
 /**
@@ -236,10 +232,14 @@ function askedTrackersOf(agents: readonly { label: string; status: string; }[], 
   const asked = new Map<string, number[]>();
   for (const { label } of agents) {
     const member = familyMember(label);
-    if (member === null) { sayUndeclaredFamily(label, log); continue; }
-    asked.set(member.key, [...(asked.get(member.key) ?? []), member.number]);
+    if (member === null) sayUndeclaredFamily(label, log);
+    else addAskedRow(asked, member);
   }
   return asked;
+}
+
+function addAskedRow(asked: Map<string, number[]>, member: { key: string; number: number; }): void {
+  asked.set(member.key, [...(asked.get(member.key) ?? []), member.number]);
 }
 
 /**
@@ -270,11 +270,15 @@ function closedRowsOf({ key, numbers, many, run, log }: { key: string; numbers: 
   const tracker = key === "" ? undefined : homeProjectDeclaration().tracker.find((t) => t.key === key);
   const read = tracker === undefined && key !== "" ? null : readClosedClaimedRows(numbers, run, tracker, log);
   if (read === null) {
-    const named = key === "" ? repoNow() : tracker?.repo;
-    if (many) log(`closed-claim: the closed rows of ${key === "" ? "the home tracker" : `tracker \`${key}\``} were NOT read this tick (UNREAD, which is not "no closed claim"${named === undefined ? "" : `; the cause is the \`closed-claim: the read of ${named}\` line`}).\n`);
+    sayUnreadTracker({ key, tracker, many, log });
     return null;
   }
   return read;
+}
+
+function sayUnreadTracker({ key, tracker, many, log }: { key: string; tracker: { repo: string; } | undefined; many: boolean; log: (line: string) => void; }): void {
+  const named = key === "" ? repoNow() : tracker?.repo;
+  if (many) log(`closed-claim: the closed rows of ${key === "" ? "the home tracker" : `tracker \`${key}\``} were NOT read this tick (UNREAD, which is not "no closed claim"${named === undefined ? "" : `; the cause is the \`closed-claim: the read of ${named}\` line`}).\n`);
 }
 
 /**
@@ -310,116 +314,9 @@ export function readChairmanPriorityOfOffer(rows: any[], openRows: any[] = [], r
   return run === undefined ? readChairmanPriority([...rows, ...claimedRows]) : readChairmanPriority([...rows, ...claimedRows], run);
 }
 
-/**
- * agent-org#492 (Phase 1 of a11ign/a11ign#4505): A REPEATING LOG LINE THAT AN OPEN ROW ALREADY CITES DOES NOT WAKE `orchestrator` AGAIN.
- *
- * The detector (`repeating-lines.ts`) offers a line to `orchestrator` to fix, file `ready` or allowlist; once it is FILED, the same line kept waking
- * the seat each time its key window expired, with nothing left to decide. MEASURED 2026-10-10 on the trace store's `repeating-log-line` wakes of the 7
- * days before (the delivered order's first quoted line, normalised as below, against the bodies of the rows open at the wake): 10 of the 56 wakes whose
- * order could be read named a line a row open at that moment cited, 4 of them in this tracker and 6 in `a11ign/agent-org`'s.
- *
- * WHAT "CITES" MEANS: the first `CITE_PREFIX_CHARS` of the line, normalised by `normaliseLine` (numbers, shas and times are one line), occurs in the
- * row's normalised title and body. The prompt cuts a line at 300 characters and a row rarely quotes it whole, so a prefix is the match; a line whose
- * normalised prefix is under `CITE_MIN_CHARS` is never matched, because a short needle cites anything and the failure to avoid is a fault nobody is told
- * about. Every doubt is a wake, as today: an unreadable row, a closed one and a body that no longer carries the line are all "not cited".
- *
- * THE ROWS IN HAND ARE THE CANDIDATES AND THE PORT IS THE ASK. `openRows` were read this tick for the other causes (bodies included), so narrowing
- * costs no call; each candidate is then re-read through the ticket port (`readItem`, level-triggered: act only if it still holds) and a cite counts only
- * when THAT answer is open and still carries the line. One read per cited line per tick, at most `CITE_VERIFY_MAX` for a line. NO ROW IS ASKED PER OPEN
- * ROW: `readOpenItems` carries no body, and `readItem` for each of about 100 rows would be a call apiece on every tick a fault lasts. THE ROWS IN HAND
- * ARE THE PRIMARY'S AND EVERY SCOPE'S THAT DECLARES A TRACKER; `a11ign/agent-org` declares none here, so its rows (6 of the 10 above) are not seen
- * and that line still wakes the seat.
- *
- * THE ROW WRITE is one `postDecision` carrying the count, at the ticks where the run is 30, 60, 120, 240 ... long (`isCountMilestone`): the count moves
- * by one a tick, so the doubling is a schedule that needs no state file, and a day-long fault is five comments and not seven hundred.
- *
- * THE SWITCH: `A11IGN_REPEATING_LINE_SUPPRESSION=off` in the tick's environment restores every order, as `A11IGN_ORG_HEALTH_SUPPRESSION=off` does for its
- * detector. The one-line revert in code is the call site in `main`: `repeatingLinesTick({ settle: ... })` back to `repeatingLinesTick()`.
- */
-export const REPEATING_LINE_SWITCH_ENV = "A11IGN_REPEATING_LINE_SUPPRESSION";
-
-/** How much of a normalised line is the needle: 80 of the 300 the prompt quotes, which found the same ten wakes as the whole line over the measured week. */
-export const CITE_PREFIX_CHARS = 80;
-
-/** A needle shorter than this matches nothing (see above); `github-status: operational (call N ms).`, 39, is the shortest line the week cited. */
-export const CITE_MIN_CHARS = 30;
-
-/** The candidates one line may cost a read for: a line cited by four rows needs one that holds, not all four. */
-export const CITE_VERIFY_MAX = 3;
-
-/**
- * Where the count is written: a run whose length is the threshold times a power of two, so it is written once as it grows.
- *
- * @param count the number of ticks the run has lasted
- */
-export const isCountMilestone = (count: number): boolean => count >= REPEAT_TICKS && Number.isInteger(Math.log2(count / REPEAT_TICKS));
-
-/**
- * The text a line is searched for in, normalised the way the line is.
- *
- * @param item the row whose title and body are searched
- * @param item.title the row's title
- * @param item.body the row's body
- */
-const citeText = (item: { title?: string; body?: string; }): string => normaliseLine(`${item.title ?? ""}\n${item.body ?? ""}`);
-
-/**
- * The groups that STILL need `orchestrator`: those no open row cites. A cited group is said on stderr (`repeating-lines:` is the detector's own prefix, which it
- * does not count) and, at a milestone, written to the row. A port that cannot answer is "not cited", and a write that fails is said and the suppression
- * stands: the cite was verified, and a failed comment is not a reason to wake a seat for a line a row already holds.
- *
- * @param groups the repeating-line groups to settle, each naming the line it repeats
- * @param seams the rows to search, the port that re-reads them, and the switch, log and clock
- * @param seams.openRows the rows open this tick, whose titles and bodies are searched for the cited line
- * @param seams.portFor the ticket port of one tracker, by `owner/name`: the only way this function reaches a tracker
- * @param seams.env the environment the switch is read from
- * @param seams.log where a group the tick did not suppress is said
- * @param seams.now the clock the count comment's run id is stamped with
- */
-export function settleCitedRepeatingLines(groups: RepeatingGroup[], { openRows, portFor, env = process.env, log = (line) => process.stderr.write(line), now = Date.now() }: {
-  openRows: { number: number; title?: string; body?: string; repo?: string; }[]; portFor: (scope: string) => TicketPort;
-  env?: Record<string, string | undefined>; log?: (line: string) => void; now?: number;
-}): RepeatingGroup[] {
-  if (env[REPEATING_LINE_SWITCH_ENV] === "off") return groups;
-  const searchable = openRows.map((row) => ({ row, text: citeText(row) }));
-  return groups.filter((group) => {
-    const headline = group.lines[0];
-    const needle = citeNeedle(headline);
-    if (needle === null) return true;
-    const candidates = searchable.filter(({ text }) => text.includes(needle)).map(({ row }) => row).sort((a, b) => a.number - b.number).slice(0, CITE_VERIFY_MAX);
-    for (const row of candidates) {
-      const ref = { tracker: TRACKER, scope: row.repo ?? repoNow(), id: row.number };
-      const port = portFor(ref.scope);
-      const item = port.readItem(ref);
-      if (item === null || item.state === "done" || !citeText(item).includes(needle)) continue;
-      const wrote = isCountMilestone(group.count) ? writeCount({ group, headline, now, port, ref }) : "";
-      log(`repeating-lines: ${group.count} ticks, cited by open row ${ref.scope}#${ref.id} -- no order${wrote}: ${headline.slice(0, 100)}\n`);
-      return false;
-    }
-    return true;
-  });
-}
-
-function writeCount({ group, headline, now, port, ref }: { group: RepeatingGroup; headline: string; now: number; port: TicketPort; ref: { tracker: string; scope: string; id: number; }; }): string {
-  const quoted = headline.slice(0, 300).replaceAll("```", "'''");
-  const text = `**work-gate, repeating-log-line:** a line this row cites has repeated ${group.atLeast ? "at least " : ""}${group.count} consecutive ticks, first seen ${group.since}:\n\n` + "```\n" + quoted + "\n```\n\n" + "Because this row is open and cites it, the gate does not wake `orchestrator` for it again (agent-org#492). This is the count at this tick; the next comment is at twice it. If the fault is fixed the line stops repeating; if this row closes first, the line is offered again.";
-  try {
-    port.postDecision(ref, { role: "work-gate", runId: `tick-${now}`, kind: "repeating-line-count", text });
-    return ", count written to the row";
-  } catch (err) {
-    return `, COULD NOT WRITE THE COUNT (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)})`;
-  }
-}
-
-/**
- * The needle a headline is searched for by, or `null` when it is too short to cite anything.
- *
- * @param headline the first line of the repeating group
- */
-export function citeNeedle(headline: string): string | null {
-  const needle = normaliseLine(headline).trim().slice(0, CITE_PREFIX_CHARS).trim();
-  return needle.length >= CITE_MIN_CHARS ? needle : null;
-}
+export {
+  CITE_MIN_CHARS, CITE_PREFIX_CHARS, CITE_VERIFY_MAX, REPEATING_LINE_SWITCH_ENV, citeNeedle, isCountMilestone, settleCitedRepeatingLines,
+} from "./repeating-line-citations.ts";
 
 /** The ticket port of the repository `scope` names, through the gate's own `gh`. */
 export const portOf = (scope: string): TicketPort => githubTicketAdapter({ run: defaultRun, scope });
@@ -482,205 +379,47 @@ export function settleOverdueLists(orders: any[], { portFor, dir = REVIEWER_STAT
   if (env[OVERDUE_LIST_SWITCH_ENV] === "off") return orders;
   const lists = orders.filter((order) => overdueKeyOf(order) !== null);
   if (lists.length === 0) return orders;
-  const path = join(dir, OVERDUE_LAST_WRITTEN_FILE);
+  const kept = writeChangedLists({ lists, path: join(dir, OVERDUE_LAST_WRITTEN_FILE), portFor, scope, now, log });
+  return orders.filter((order) => overdueKeyOf(order) === null || kept.has(order));
+}
+
+function writeChangedLists({ lists, path, portFor, scope, now, log }: { lists: any[]; path: string; portFor: (scope: string) => TicketPort; scope: string; now: number; log: (line: string) => void; }): Set<any> {
   const kept = new Set<any>();
   let last: unknown = readJsonObject(path).key;
   for (const order of lists) {
     const key = overdueKeyOf(order) as string;
-    if (key === last) continue;
-    try {
-      const members = key.split(",").filter((member) => member !== "");
-      const shown = members.slice(0, OVERDUE_MEMBERS_SHOWN).join(", ") + (members.length > OVERDUE_MEMBERS_SHOWN ? `, and ${members.length - OVERDUE_MEMBERS_SHOWN} more` : "");
-      const detail = String(order.prompt ?? "").split("\n")[0].replace(/^ORG HEALTH: `overdue` HAS TRIPPED\. /, "");
-      portFor(scope).postDecision({ tracker: TRACKER, scope, id: Number(STANDING_ROW) }, { role: "work-gate", runId: `tick-${now}`, kind: "overdue-list", text:
-        `**work-gate, org-health \`overdue\`:** the list changed at ${new Date(now).toISOString()}. It is recorded here and woke nobody (agent-org#491); the stuck-link numbers still do.\n\n`
-        + `${detail}\n\nAll ${members.length}: ${shown}` });
-      writeJsonObject(path, { key });
-      last = key;
-      log(`org-health: overdue list changed (${members.length} item(s)) -- written to #${STANDING_ROW}, no order.\n`);
-    } catch (err) {
-      kept.add(order);
-      log(`org-health: COULD NOT WRITE the overdue list to #${STANDING_ROW} (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)}) -- the order stands this tick.\n`);
-    }
+    if (key !== last) last = writeOverdueListOrKeep({ order, key, last, kept, path, portFor, scope, now, log });
   }
-  return orders.filter((order) => overdueKeyOf(order) === null || kept.has(order));
+  return kept;
 }
 
-/** agent-org#490: where the switch for `settleOffBoardRows` is read; `off` restores the order as it was. */
-export const ROW_OFF_BOARD_SWITCH_ENV = "A11IGN_ROW_OFF_BOARD_BY_GATE";
-
-/** The state each Status-naming label stands for, and the Status the board shows for it (`ticket-port/github-adapter.ts`'s `STATUS_OF`, which this must agree with). */
-type BoardedState = { state: TicketState; status: string; };
-
-/**
- * The port's state is the label's name for these three, so the state is read from the vocabulary and not spelled again here.
- */
-const BOARDED_STATE_OF_LABEL: Readonly<Record<string, BoardedState>> = Object.freeze({
-  [READY_LABEL]: { state: READY_LABEL as TicketState, status: "Ready" },
-  [BACKLOG_LABEL]: { state: BACKLOG_LABEL as TicketState, status: "Backlog" },
-  [CLAIM_LABEL]: { state: CLAIM_LABEL as TicketState, status: "In progress" },
-});
-
-/** The port's own state labels (`ready`, `backlog`, `in-progress`, `parked`): a row carrying two of them is one the port would strip a label from. */
-const PORT_STATE_LABELS: readonly string[] = [READY_LABEL, BACKLOG_LABEL, CLAIM_LABEL, "parked"];
-
-/**
- * A row's release declaration, by `row-file`'s rule: a milestone, or the `out-of-release` label.
- *
- * @param row the open row
- */
-const declaresRelease = (row: any): boolean => Boolean(row?.milestone) || labelsOf(row).includes(OUT_OF_RELEASE_LABEL);
-
-/**
- * agent-org#490 (Phase 1 of a11ign/a11ign#4505): A ROW OFF PROJECT 1 WHOSE LABEL NAMES A STATUS IS BOARDED BY THE GATE, AND A MANAGER IS WOKEN ONLY FOR THE REST.
- *
- * The cause's own declaration says the gate has already read each row's Project membership and named the absent ones; what was left for `product-manager` was boarding
- * each at the Status its label says (`ready` -> Ready, `backlog` -> Backlog, `in-progress` -> In progress). That is a lookup, so the gate does it, through the ticket
- * port's `changeState` -- the one call that sets the state and the board Status -- and says so on the row with one `postDecision`, so who boarded it is on its timeline.
- *
- * WHAT IS BOARDED, AND WHAT IS NOT. A row is boarded only when it is provably off the board and past the grace (`rowsOffBoard`), was read in this tick's open rows, and
- * carries EXACTLY ONE of the port's state labels, which is one of those three. Everything else is left in the facts and so in the order, as today: a row with no label
- * that names a Status, one with two (the port would remove one of them: that is a decision about the row and not a lookup), an `epic` (boarded by `row-file --board`,
- * at Backlog, #4456), and one whose write failed. EVERY DOUBT IS A WAKE, as #491 did it.
- *
- * NO RELEASE IS DECLARED BY THE GATE. Which release a row belongs to is the filer's choice between a milestone and `out-of-release`, and the port has no milestone write,
- * so no rule here is mechanical. A row the gate boarded that still declares none comes back marked `boardedAs`: it is on the board now, and the order asks for the
- * declaration only, once (next tick the row is not off the board, so the set has changed and nothing returns).
- *
- * THE SWITCH: `A11IGN_ROW_OFF_BOARD_BY_GATE=off` in the tick's environment returns the facts untouched, with no write and no port asked, and the order is today's.
- * The one-line revert in code is the call site in `main`: `offBoard: settleOffBoardRows(offBoard, ...)` back to `offBoard,` in `decideArgs`. Live cutover, no shadow phase.
- *
- * @param facts `readRowsOffBoard`'s result; `null` (could not ask) is returned as it is
- * @param seams the rows open this tick, the environment, the log, the clock and the port the boarding is made through
- * @param seams.openRows the rows open this tick, whose labels a boarded row's state is read from
- * @param seams.portFor the ticket port of one tracker, by `owner/name`, whose `changeState` ADDS a row that is not
- *   on the board: the only way this function reaches a tracker
- * @param seams.env the environment the switch is read from
- * @param seams.log where each boarding, or a write that failed, is said
- * @param seams.now the clock the record's run id is stamped with
- * @param seams.scope the tracker scope the port and the record are asked for
- * @returns the facts the order is made from: every one not boarded, and each boarded row that declares no release
- */
-export function settleOffBoardRows(facts: BoardFacts[] | null, { openRows, portFor, env = process.env, log = (line) => process.stderr.write(line), now = Date.now(), scope = repoNow() }: {
-  openRows: any[]; portFor: (scope: string) => TicketPort; env?: Record<string, string | undefined>; log?: (line: string) => void; now?: number; scope?: string;
-}): BoardFacts[] | null {
-  if (facts === null || env[ROW_OFF_BOARD_SWITCH_ENV] === "off") return facts;
-  const absent = new Set(rowsOffBoard(facts, now).map((row) => row.number));
-  if (absent.size === 0) return facts;
-  const rows = new Map(openRows.map((row) => [Number(row.number), row]));
-  const left: BoardFacts[] = [];
-  for (const fact of facts) {
-    const row = absent.has(fact.number) ? rows.get(fact.number) : undefined;
-    const named = row === undefined ? null : statusNamedBy(row);
-    if (row === undefined || named === null) { left.push(fact); continue; }
-    left.push(...boardedOrLeft({ fact, row, named, portFor, scope, log, now }));
-  }
-  return left;
-}
-
-/**
- * ONE FACT'S BOARDING, the write first and the record after: a comment for a row that was not boarded would say what is not so. A refused write is said and the fact stays in the
- * order; a boarded row that declares no release stays in the order with its boarding, and one that declares one leaves it.
- *
- * @param seams the fact, its row and the boarding's readings
- * @param seams.fact the fact being boarded
- * @param seams.row the open row the fact names
- * @param seams.named the state and Status the row's labels name
- * @param seams.portFor the ticket port of the tracker the boarding is made through
- * @param seams.scope the tracker scope the port is asked for
- * @param seams.log where a refusal or a boarding is said
- * @param seams.now the clock the record's run id is stamped with
- * @returns the fact(s) that stay in the order: the fact when the write was refused, the boarded fact when no release is declared, and none otherwise
- */
-function boardedOrLeft({ fact, row, named, portFor, scope, log, now }: { fact: BoardFacts; row: any; named: BoardedState; portFor: (scope: string) => TicketPort; scope: string; log: (line: string) => void; now: number; }): BoardFacts[] {
-  const ref = { tracker: TRACKER, scope, id: fact.number };
-  const boarded = boardWrite({ ref, named, portFor, scope });
-  if (boarded.refused) {
-    const { err } = boarded;
-    log(`row-off-board: COULD NOT BOARD #${fact.number} at ${named.status} (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 160)}) -- it stays in the order.\n`);
-    return [fact];
-  }
-  const recorded = recordBoarding({ row, ref, status: named.status, portFor, scope, now });
-  log(`row-off-board: boarded #${fact.number} at ${named.status}${recorded}${declaresRelease(row) ? " -- no order" : " -- no release declared, the order asks for it"}.\n`);
-  return declaresRelease(row) ? [] : [{ ...fact, boardedAs: named.status }];
-}
-
-/**
- * The write that boards the row: the row's state is set through the port, which adds it to the project first.
- * THE WRITE FIRST, THE RECORD AFTER: a comment for a row that was not boarded would say what is not so.
- *
- * @param seams the row's reference, the state it is boarded at and the port the write is made through
- * @param seams.ref the row's reference on the project
- * @param seams.ref.tracker the tracker the reference names
- * @param seams.ref.scope the tracker scope the reference names
- * @param seams.ref.id the row's number on the project
- * @param seams.named the state and Status the row's labels name
- * @param seams.portFor the ticket port of the tracker the write is made through
- * @param seams.scope the tracker scope the port is asked for
- * @returns whether the write was refused, and the refusal when it was
- */
-function boardWrite({ ref, named, portFor, scope }: { ref: { tracker: string; scope: string; id: number; }; named: BoardedState; portFor: (scope: string) => TicketPort; scope: string; }): { refused: false; } | { refused: true; err: unknown; } {
+function writeOverdueListOrKeep({ order, key, last, kept, path, portFor, scope, now, log }: { order: any; key: string; last: unknown; kept: Set<any>; path: string; portFor: (scope: string) => TicketPort; scope: string; now: number; log: (line: string) => void; }): unknown {
   try {
-    portFor(scope).changeState(ref, { state: named.state });
-    return { refused: false };
+    writeOverdueList({ order, key, path, portFor, scope, now, log });
+    return key;
   } catch (err) {
-    return { refused: true, err };
+    return keepRefusedOverdueOrder({ order, err, kept, last, log });
   }
 }
 
-/**
- * The record comment of a boarded row: what the row had no item for and where it was added, and what is said when the comment could not be written.
- *
- * @param seams the row, its reference and the port the comment is posted through
- * @param seams.row the open row the fact names
- * @param seams.ref the row's reference on the project
- * @param seams.ref.tracker the tracker the reference names
- * @param seams.ref.scope the tracker scope the reference names
- * @param seams.ref.id the row's number on the project
- * @param seams.status the Status the row was added at
- * @param seams.portFor the ticket port of the tracker the comment is posted through
- * @param seams.scope the tracker scope the port is asked for
- * @param seams.now the clock the record's run id is stamped with
- * @returns what is said after the Status on the boarded line, empty when the record was written
- */
-function recordBoarding({ row, ref, status, portFor, scope, now }: { row: any; ref: { tracker: string; scope: string; id: number; }; status: string; portFor: (scope: string) => TicketPort; scope: string; now: number; }): string {
-  try {
-    portFor(scope).postDecision(ref, { role: "work-gate", runId: `tick-${now}`, kind: "row-off-board", text:
-      `**work-gate, row-off-board:** this row had no item on Project ${PROJECT_NUMBER}. It was added at **${status}**, the Status its state label says (agent-org#490). `
-      + "The gate declares no release: " + (declaresRelease(row) ? "this row already declares one." : "this row declares none, and `product-manager` is asked for it.") });
-    return "";
-  } catch (err) {
-    return `, COULD NOT RECORD IT ON THE ROW (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)})`;
-  }
+function keepRefusedOverdueOrder({ order, err, kept, last, log }: { order: any; err: unknown; kept: Set<any>; last: unknown; log: (line: string) => void; }): unknown {
+  kept.add(order);
+  log(`org-health: COULD NOT WRITE the overdue list to #${STANDING_ROW} (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)}) -- the order stands this tick.\n`);
+  return last;
 }
 
-/**
- * @param row the open row
- * @returns the state and Status a row's labels name, or `null` for a row that is not a lookup: none, two, `parked` beside one, or an `epic`
- */
-function statusNamedBy(row: any): BoardedState | null {
-  const labels = labelsOf(row);
-  if (labels.includes(EPIC_LABEL)) return null;
-  const states = PORT_STATE_LABELS.filter((label) => labels.includes(label));
-  return states.length === 1 ? BOARDED_STATE_OF_LABEL[states[0]] ?? null : null;
+function writeOverdueList({ order, key, path, portFor, scope, now, log }: { order: any; key: string; path: string; portFor: (scope: string) => TicketPort; scope: string; now: number; log: (line: string) => void; }): void {
+  const members = key.split(",").filter((member) => member !== "");
+  const shown = members.slice(0, OVERDUE_MEMBERS_SHOWN).join(", ") + (members.length > OVERDUE_MEMBERS_SHOWN ? `, and ${members.length - OVERDUE_MEMBERS_SHOWN} more` : "");
+  const detail = String(order.prompt ?? "").split("\n")[0].replace(/^ORG HEALTH: `overdue` HAS TRIPPED\. /, "");
+  portFor(scope).postDecision({ tracker: TRACKER, scope, id: Number(STANDING_ROW) }, { role: "work-gate", runId: `tick-${now}`, kind: "overdue-list", text:
+    `**work-gate, org-health \`overdue\`:** the list changed at ${new Date(now).toISOString()}. It is recorded here and woke nobody (agent-org#491); the stuck-link numbers still do.\n\n`
+    + `${detail}\n\nAll ${members.length}: ${shown}` });
+  writeJsonObject(path, { key });
+  log(`org-health: overdue list changed (${members.length} item(s)) -- written to #${STANDING_ROW}, no order.\n`);
 }
 
-/**
- * The ticket port of the repository `scope` names, for a write that BOARDS: the adapter's own `changeState` sets the Status with `project item-edit`, which refuses a row that
- * is not an item of the project, so this one adds the item first (`row-file`'s order: `item-add`, then the Status). The Status move keeps the board snapshot guard
- * (#399, #1275) scoped to the one row, as `moveProjectStatus` does for a claim, so a refused snapshot refuses the move and the add before it.
- */
-export const boardingPortOf = (scope: string): TicketPort => githubTicketAdapter({ run: defaultRun, scope, moveStatus: (id, statusName) => {
-  const url = `https://github.com/${scope}/issues/${id}`;
-  withBoardSnapshot(() => {
-    rows().addRowToProject({ owner: PROJECT_OWNER, projectNumber: PROJECT_NUMBER, url, run: defaultRun });
-    try {
-      rows().setProjectStatus({ owner: PROJECT_OWNER, projectNumber: PROJECT_NUMBER, url, status: statusName, run: defaultRun });
-    } catch (err) {
-      throw new Error(`the row was ADDED to Project ${PROJECT_NUMBER} but its Status could not be set (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)}); it is on the board with no Status`, { cause: err });
-    }
-  }, { run: defaultRun, log: (line) => process.stderr.write(`${line}\n`), excludeIssueNumber: id, touches: id });
-} });
+export { boardingPortOf, ROW_OFF_BOARD_SWITCH_ENV, settleOffBoardRows } from "./off-board-row-boarding.ts";
 
 /**
  * (#4898) THE REFUSED-CALL QUEUE'S TICK, said on stderr where the tick log reads it. A write GitHub refused for a rate limit was held by `plugins/github/wrapper/gh`; the

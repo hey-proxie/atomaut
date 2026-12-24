@@ -87,11 +87,11 @@ test("#3029: a key is aged from the tick that FIRST deferred it, survives across
   inTmp((dir) => {
     const path = join(dir, "state", "wake-deferred");
     const T0 = 1_000_000_000_000;
-    assert.deepEqual([...deferralAges(path, ["a", "b"], T0)], [["a", 0], ["b", 0]], "no file is no history, not an error");
-    assert.deepEqual([...deferralAges(path, ["a", "b"], T0 + 2 * MINUTE)], [["a", 2 * MINUTE], ["b", 2 * MINUTE]]);
-    assert.deepEqual([...deferralAges(path, ["a"], T0 + 4 * MINUTE)], [["a", 4 * MINUTE]], "b was delivered this tick");
-    assert.deepEqual([...deferralAges(path, ["a", "b"], T0 + 6 * MINUTE)], [["a", 6 * MINUTE], ["b", 0]], "b is a NEW wait, not the old one resumed");
-    assert.deepEqual([...deferralAges(path, [], T0 + 8 * MINUTE)], []);
+    assert.deepEqual([...deferralAges(path, { keys: ["a", "b"], now: T0 })], [["a", 0], ["b", 0]], "no file is no history, not an error");
+    assert.deepEqual([...deferralAges(path, { keys: ["a", "b"], now: T0 + 2 * MINUTE })], [["a", 2 * MINUTE], ["b", 2 * MINUTE]]);
+    assert.deepEqual([...deferralAges(path, { keys: ["a"], now: T0 + 4 * MINUTE })], [["a", 4 * MINUTE]], "b was delivered this tick");
+    assert.deepEqual([...deferralAges(path, { keys: ["a", "b"], now: T0 + 6 * MINUTE })], [["a", 6 * MINUTE], ["b", 0]], "b is a NEW wait, not the old one resumed");
+    assert.deepEqual([...deferralAges(path, { keys: [], now: T0 + 8 * MINUTE })], []);
     assert.equal(readFileSync(path, "utf8"), "", "nothing deferred leaves nothing remembered");
   });
 });
@@ -100,7 +100,7 @@ test("#3029: a malformed state file is an error, never a quiet reset to age 0 th
   inTmp((dir) => {
     const path = join(dir, "wake-deferred");
     writeFileSync(path, "a\tyesterday\n");
-    assert.throws(() => deferralAges(path, ["a"], Date.now()), /not "<causeKey>\\t<ms>"/);
+    assert.throws(() => deferralAges(path, { keys: ["a"], now: Date.now() }), /not "<causeKey>\\t<ms>"/);
   });
 });
 

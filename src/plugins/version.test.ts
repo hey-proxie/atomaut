@@ -30,12 +30,12 @@ test("A11-379, A11-395: a reviewer plugin of contract 1.x, whose calls answer th
   assert.equal(readsConcernContract("codeHost", "2.1"), false);
   assert.equal(readsConcernContract("codeHost", "3.0"), false);
   assert.equal(readsConcernContract("codeHost", "4.0"), true);
-  assert.equal(unreadMajorRefusal("atomic", "reviewer", "1.11"), "plugin atomic implements reviewer contract 1.11; this atomaut reads reviewer 2.x: update atomaut, or use a plugin of a major it reads");
+  assert.equal(unreadMajorRefusal("atomic", "reviewer", { version: "1.11" }), "plugin atomic implements reviewer contract 1.11; this atomaut reads reviewer 2.x: update atomaut, or use a plugin of a major it reads");
 });
 
 test("the refusal names the plugin, the concern, the version it declares, what is read and the fix", () => {
-  assert.equal(unreadMajorRefusal("fake-tracker", "tracker", "2.0"), "plugin fake-tracker implements tracker contract 2.0; this atomaut reads tracker 1.x: update atomaut, or use a plugin of a major it reads");
-  assert.match(unreadMajorRefusal("p", "codeHost", "3.1", [1, 2]), /reads codeHost 1\.x and 2\.x/);
+  assert.equal(unreadMajorRefusal("fake-tracker", "tracker", { version: "2.0" }), "plugin fake-tracker implements tracker contract 2.0; this atomaut reads tracker 1.x: update atomaut, or use a plugin of a major it reads");
+  assert.match(unreadMajorRefusal("p", "codeHost", { version: "3.1", reads: [1, 2] }), /reads codeHost 1\.x and 2\.x/);
 });
 
 test("the Claude plugin contract's rule is this one: its reader shares the parser", () => {

@@ -39,8 +39,8 @@ const noSettle = () => {};
  * @param call.text the order's text
  * @param call.options the sender of the order, and any other settings
  */
-const clearThenPrompt = ({ run, label, text, options }: { run: (args: string[]) => string; label: string; text: string; options?: Parameters<typeof settlingClearThenPrompt>[3] }) =>
-  settlingClearThenPrompt(run, label, text, { ...options, sleep: noSettle });
+const clearThenPrompt = ({ run, label, text, options }: { run: (args: string[]) => string; label: string; text: string; options?: Parameters<typeof settlingClearThenPrompt>[2] }) =>
+  settlingClearThenPrompt(run, { label, text }, { ...options, sleep: noSettle });
 
 
 const agents = [{ label: "reviewer", status: "idle" }, { label: "reviewer-2", status: "working" },
@@ -112,7 +112,7 @@ test("THE CLEAR COMES FIRST, and the order of the two calls is the whole point",
     options: { sender: "worker-5" } }), null);
   const verbs = calls.map((a) => a.slice(2).join(" "));
   assert.equal(verbs[0], "agent prompt reviewer /clear", "the clear must be the FIRST thing sent");
-  assert.equal(verbs.at(-1), `agent prompt reviewer ${deliveredText("reviewer", "Draft #1 …", "worker-5")}`,
+  assert.equal(verbs.at(-1), `agent prompt reviewer ${deliveredText({ label: "reviewer", text: "Draft #1 …", sender: "worker-5" })}`,
     "and the order the last");
   assert.ok(verbs.some((v) => v.startsWith("agent wait")), "with the settle between them");
 });

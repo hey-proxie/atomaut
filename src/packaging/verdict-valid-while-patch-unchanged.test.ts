@@ -150,9 +150,9 @@ function replayTicks(dir: string, steps: { pr: Pr, seed: Seed }[]): Delivery {
 
 function replayStep({ pull, seed, at, ledger, emitted }: { pull: Pr; seed: Seed; at: number; ledger: string; emitted: string }) {
   const orders = awaiting(ordersOf(pull, seed));
-  const todo = undelivered(orders, readLedger(ledger, readFileSync, at));
+  const todo = undelivered(orders, readLedger(ledger, { read: readFileSync, now: at }));
   for (const key of endedRuns(orders.map((o) => o.causeKey), emitted)) appendFileSync(ledger, `${at}\t${RESET}\t${key}\n`);
-  for (const o of todo) appendFileSync(ledger, ledgerLine(at, o.causeKey, o.session));
+  for (const o of todo) appendFileSync(ledger, ledgerLine(at, o.causeKey, { recipient: o.session }));
 }
 
 function deliveryOf(text: string): Delivery {

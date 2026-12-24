@@ -100,7 +100,7 @@ function boardOver(tracker: ReturnType<typeof flakyTracker>, dir: string = tmpDi
   const board = createBoard({ settings, source: tracker.source, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool,
     writeLimits: { waitsMs: [waitMs], searchPauseMs: waitMs } });
   const post = (path: string, body: Record<string, unknown>, within: number | null = WITHIN_MS) =>
-    board.api("POST", path, body, new URLSearchParams(within === null ? {} : { answerWithin: String(within) }));
+    board.api("POST", path, { body, query: new URLSearchParams(within === null ? {} : { answerWithin: String(within) }) });
   return { board, post, dir };
 }
 

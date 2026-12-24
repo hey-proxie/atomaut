@@ -343,16 +343,23 @@ async function placeHoldAsync(repo: string, number: number, gh: AsyncGh): Promis
  * @param url the address of the pull request to release
  * @param gh runs a `gh` call and returns its text
  */
-export const releasePullRequest = (url: string, gh: Gh): boolean => changedHold(url, (repo, number) => liftHold(repo, number, gh), isLifted, gh);
+export const releasePullRequest = (url: string, gh: Gh): boolean => changedHold(url, { change: (repo, number) => liftHold(repo, number, gh), asked: isLifted, gh });
+
+/** What {@link changedHold} is asked besides the address: the change, the check of the labels it leaves and the runner. */
+type HoldChange = { change: (repo: string, number: number) => void; asked: (labels: readonly string[]) => boolean; gh: Gh };
+
+/** What {@link changedHoldAsync} is asked besides the address: the change, the check of the labels it leaves and the async runner. */
+type AsyncHoldChange = { change: (repo: string, number: number) => Promise<void>; asked: (labels: readonly string[]) => boolean; gh: AsyncGh };
 
 /**
  * Runs `change` on the labels of the pull request at `url`, then reads them back: true when `asked` says they are as the change meant. THROWS, in GitHub's own first line, for a call GitHub refuses. The release uses it.
  * @param url the address of the pull request
- * @param change makes the change to the pull request's labels
- * @param asked says whether the labels read back are as the change meant
- * @param gh runs a `gh` call and returns its text
+ * @param options the change, the check of its result and the runner, each named below
+ * @param options.change makes the change to the pull request's labels
+ * @param options.asked says whether the labels read back are as the change meant
+ * @param options.gh runs a `gh` call and returns its text
  */
-function changedHold(url: string, change: (repo: string, number: number) => void, asked: (labels: readonly string[]) => boolean, gh: Gh): boolean {
+function changedHold(url: string, { change, asked, gh }: HoldChange): boolean {
   const { repo, number } = changeOf(url);
   try {
     change(repo, number);
@@ -390,16 +397,17 @@ function isNotThere(err: unknown): boolean {
  * @param url the address of the pull request to release
  * @param gh runs a `gh` call and resolves to its text
  */
-export const releasePullRequestAsync = (url: string, gh: AsyncGh): Promise<boolean> => changedHoldAsync(url, (repo, number) => liftHoldAsync(repo, number, gh), isLifted, gh);
+export const releasePullRequestAsync = (url: string, gh: AsyncGh): Promise<boolean> => changedHoldAsync(url, { change: (repo, number) => liftHoldAsync(repo, number, gh), asked: isLifted, gh });
 
 /**
  * {@link changedHold} without holding the process still.
  * @param url the address of the pull request
- * @param change makes the change to the pull request's labels
- * @param asked says whether the labels read back are as the change meant
- * @param gh runs a `gh` call and resolves to its text
+ * @param options the change, the check of its result and the runner, each named below
+ * @param options.change makes the change to the pull request's labels
+ * @param options.asked says whether the labels read back are as the change meant
+ * @param options.gh runs a `gh` call and resolves to its text
  */
-async function changedHoldAsync(url: string, change: (repo: string, number: number) => Promise<void>, asked: (labels: readonly string[]) => boolean, gh: AsyncGh): Promise<boolean> {
+async function changedHoldAsync(url: string, { change, asked, gh }: AsyncHoldChange): Promise<boolean> {
   const { repo, number } = changeOf(url);
   try {
     await change(repo, number);

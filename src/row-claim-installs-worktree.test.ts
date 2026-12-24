@@ -75,6 +75,15 @@ function repository({ lockfile = true }: { lockfile?: boolean } = {}) {
   return { dir, checkout, tree: resolve(dir, "wt-871") };
 }
 
+function withRepository(options: Parameters<typeof repository>[0], check: (fx: ReturnType<typeof repository>) => void): void {
+  const fx = repository(options);
+  try {
+    check(fx);
+  } finally {
+    rmSync(fx.dir, { recursive: true, force: true });
+  }
+}
+
 /**
  * A fake `exec`: the install is the call whose argv names `install`, the probe is the one that runs `node --test`. A successful install makes
  * `node_modules/.bin/rstest` in the tree (as the real one does) unless `bin` is false; the probe's `node` is never really run.
@@ -98,8 +107,7 @@ const recorder = (calls: { cmd: string; args: string[]; cwd: string }[], order: 
   };
 
 test("POSITIVE CONTROL: a claim that makes a worktree of a repository with a lockfile runs `pnpm install --frozen-lockfile --ignore-scripts` IN that tree, after the claim, probes it and says `installed`", () => {
-  const fx = repository();
-  try {
+  withRepository({}, (fx) => {
     const calls: Parameters<typeof recorder>[0] = [];
     const order: string[] = [];
     const result = claimIn(fx, { exec: recorder(calls, order), order });
@@ -113,44 +121,35 @@ test("POSITIVE CONTROL: a claim that makes a worktree of a repository with a loc
     assert.deepEqual(order, ["claim", "install", "probe"], "the install is after the claim, so a failure of it can never take the row back");
     assert.match(git(fx.checkout, "worktree", "list", "--porcelain"), new RegExp(`worktree ${fx.tree}\\n`), "the tree it ran in is the worktree the claim made");
     assert.equal((result as { install?: string }).install, "installed");
-    const line = claimLineFor("claim", ROW, SESSION, { branch: BRANCH, worktree: fx.tree, install: (result as { install?: string }).install });
+    const line = claimLineFor("claim", { issueNumber: ROW, mySession: SESSION }, { branch: BRANCH, worktree: fx.tree, install: (result as { install?: string }).install });
     assert.match(line, / \/ worktree .* \/ installed$/, "and the claim's own line says so");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("a repository with no lockfile is claimed exactly as before: no install, nothing on the result, the line unchanged", () => {
-  const fx = repository({ lockfile: false });
-  try {
+  withRepository({ lockfile: false }, (fx) => {
     const calls: Parameters<typeof recorder>[0] = [];
     const result = claimIn(fx, { exec: recorder(calls) });
     assert.equal(result.claimed, true);
     assert.deepEqual(calls, []);
     assert.equal("install" in result, false);
-    assert.equal(claimLineFor("claim", ROW, SESSION, { branch: BRANCH, worktree: fx.tree }), claimLineFor("claim", ROW, SESSION, { branch: BRANCH, worktree: fx.tree, install: undefined }));
-    assert.doesNotMatch(claimLineFor("claim", ROW, SESSION, { branch: BRANCH, worktree: fx.tree }), / \/ install(ed| failed)/);
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
+    assert.equal(claimLineFor("claim", { issueNumber: ROW, mySession: SESSION }, { branch: BRANCH, worktree: fx.tree }), claimLineFor("claim", { issueNumber: ROW, mySession: SESSION }, { branch: BRANCH, worktree: fx.tree, install: undefined }));
+    assert.doesNotMatch(claimLineFor("claim", { issueNumber: ROW, mySession: SESSION }, { branch: BRANCH, worktree: fx.tree }), / \/ install(ed| failed)/);
+  });
 });
 
 test("a tree that already has `node_modules` is not installed over, ", () => {
-  const fx = repository();
-  try {
+  withRepository({}, (fx) => {
     const calls: Parameters<typeof recorder>[0] = [];
     const result = claimIn(fx, { exec: recorder(calls), stamp: (worktree) => mkdirSync(resolve(worktree, "node_modules")) });
     assert.equal(result.claimed, true);
     assert.deepEqual(calls, []);
     assert.equal("install" in result, false);
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("a FAILING install leaves the claim made and says so, with the first error line, in the claim's line", () => {
-  const fx = repository();
-  try {
+  withRepository({}, (fx) => {
     const failure = Object.assign(new Error("Command failed: pnpm install --frozen-lockfile --ignore-scripts"), {
       stderr: "WARN deprecated thing@1.0.0: old\n ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with \"frozen-lockfile\"\n",
     });
@@ -158,26 +157,20 @@ test("a FAILING install leaves the claim made and says so, with the first error 
     assert.equal(result.claimed, true, "the row is still the worker's");
     const install = (result as { install?: string }).install;
     assert.equal(install, "install failed: ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with \"frozen-lockfile\"", "the first ERROR line, not the warning before it");
-    const line = claimLineFor("claim", ROW, SESSION, { branch: BRANCH, worktree: fx.tree, install });
+    const line = claimLineFor("claim", { issueNumber: ROW, mySession: SESSION }, { branch: BRANCH, worktree: fx.tree, install });
     assert.match(line, /^STARTED -- #871 is now in-progress \/ session:worker-agent-org-871 \/ started .* \/ install failed: ERR_PNPM_OUTDATED_LOCKFILE .*$/);
     assert.equal(line.split("\n").length, 1, "one line");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("an install that leaves no `rstest` binary is `not ready:` and names it; a probe that fails says so; the claim stands either way", () => {
-  const fx = repository();
-  try {
+  withRepository({}, (fx) => {
     const result = claimIn(fx, { exec: recorder([], [], { bin: false }) });
     assert.equal(result.claimed, true, "the row is still the worker's");
     assert.equal((result as { install?: string }).install, "not ready: node_modules/.bin/rstest is missing");
-    assert.match(claimLineFor("claim", ROW, SESSION, { branch: BRANCH, worktree: fx.tree, install: "not ready: node_modules/.bin/rstest is missing" }), / \/ not ready: node_modules\/\.bin\/rstest is missing$/);
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
-  const broken = repository();
-  try {
+    assert.match(claimLineFor("claim", { issueNumber: ROW, mySession: SESSION }, { branch: BRANCH, worktree: fx.tree, install: "not ready: node_modules/.bin/rstest is missing" }), / \/ not ready: node_modules\/\.bin\/rstest is missing$/);
+  });
+  withRepository({}, (broken) => {
     const base = recorder([], []);
     const exec: Exec = (cmd, args, where) => {
       base(cmd, args, where);
@@ -188,47 +181,36 @@ test("an install that leaves no `rstest` binary is `not ready:` and names it; a 
     assert.equal(result.claimed, true);
     assert.equal((result as { install?: string }).install, "not ready: `node --test` did not run: SyntaxError: boom");
     assert.deepEqual(readdirSync(broken.tree).includes("ready.test.mjs"), false, "the probe file is never left in the tree");
-  } finally {
-    rmSync(broken.dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("a failure with no stderr (a timeout, `pnpm` missing) is still a line: the message's first line", () => {
-  const fx = repository();
-  try {
+  withRepository({}, (fx) => {
     const result = claimIn(fx, { exec: recorder([], [], { fail: Object.assign(new Error("spawnSync pnpm ENOENT"), { code: "ENOENT" }) }) });
     assert.equal(result.claimed, true);
     assert.equal((result as { install?: string }).install, "install failed: spawnSync pnpm ENOENT");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("a claim that is REFUSED installs nothing, and an ADOPTED tree (somebody's work) is not installed in", () => {
-  const fx = repository();
-  try {
+  withRepository({}, (fx) => {
     const calls: Parameters<typeof recorder>[0] = [];
     const refused = claimIn(fx, { exec: recorder(calls), claimed: false });
     assert.equal(refused.claimed, false);
     assert.deepEqual(calls, [], "the tree was removed with the refusal; there is nothing to install in");
-  } finally {
-    rmSync(fx.dir, { recursive: true, force: true });
-  }
-  const adopted = repository();
-  try {
+  });
+  withRepository({}, (adopted) => {
     const calls: Parameters<typeof recorder>[0] = [];
     git(adopted.checkout, "worktree", "add", "--quiet", "-b", BRANCH, adopted.tree, "origin/main");
     writeFileSync(resolve(adopted.tree, ".claim-owner"), "worker-agent-org-850\n");
     claimWithWorktree(ROW, SESSION, { branch: BRANCH, worktree: adopted.tree, adopt: "worker-agent-org-850", clone: adopted.checkout,
       claim: (() => ({ claimed: true, statusMoved: true })) as never, stamp: () => {}, owner: () => "worker-agent-org-850", exec: recorder(calls) });
     assert.deepEqual(calls, []);
-  } finally {
-    rmSync(adopted.dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("the CLI hands the claim's `install` to `claimLineFor`, so the word reaches the worker", () => {
-  const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "row-claim.ts"), "utf8");
-  const call = source.match(/claimLineFor\(mode, issueNumber, mySession, \{[\s\S]*?\}\);/)?.[0] ?? "";
+  const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "row-claim/claim-cli-commands.ts"), "utf8");
+  const call = source.match(/claimLineFor\(mode, \{ issueNumber, mySession \}, \{[\s\S]*?\}\);/)?.[0] ?? "";
   assert.ok(/install: \(result as \{ install\?: string \}\)\.install/.test(call), `claimLineFor's call in the CLI hands it the result's install: ${call.slice(0, 300)}`);
 });

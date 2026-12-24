@@ -18,7 +18,6 @@ import { CLAIM_LABEL } from "./claims/claim-labels.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { deliberateRefusalVerdict } from "./deliberate-refusal.ts";
 import { homeProjectDeclaration } from "./project-config.ts";
 import { claimRecordComment } from "./row-claim.ts";
 import { REPO } from "./project-identity.ts";
@@ -47,7 +46,7 @@ const head = (branch: string, { fork = false }: { fork?: boolean } = {}): PrHead
 const ROWS = [row(4770, [comment("an ordinary comment"), claim(BRANCH)]), row(4800, [claim("agent/something-else-4800", "worker-4800")])];
 
 test("#4770: `Closes: none` on a claimed row's own branch is REFUSED, naming the row and the split instruction", () => {
-  const report = claimedBranchReport(NONE, head(BRANCH), ROWS);
+  const report = claimedBranchReport(NONE, head(BRANCH), { rows: ROWS });
   assert.equal(report.ok, false);
   const text = report.ok === false ? report.reasons.join("\n") : "";
   assert.match(text, /claimed branch of open row #4770/);
@@ -56,13 +55,13 @@ test("#4770: `Closes: none` on a claimed row's own branch is REFUSED, naming the
 });
 
 test("#4770: the same PR declaring `Closes #n` passes, and the direction has nothing to say", () => {
-  const report = claimedBranchReport(CLOSES, head(BRANCH), ROWS);
+  const report = claimedBranchReport(CLOSES, head(BRANCH), { rows: ROWS });
   assert.deepEqual(report, { ok: true, note: null });
   assert.equal(claimedBranchVerdict(report), null);
 });
 
 test("#4770: a PR on a branch no row claimed passes with `Closes: none`, and says why", () => {
-  const report = claimedBranchReport(NONE, head("dependabot/npm_and_yarn/left-pad-1.3.1"), ROWS);
+  const report = claimedBranchReport(NONE, head("dependabot/npm_and_yarn/left-pad-1.3.1"), { rows: ROWS });
   assert.equal(report.ok, true);
   const verdict = claimedBranchVerdict(report);
   assert.equal(verdict?.exit, 0);
@@ -70,36 +69,36 @@ test("#4770: a PR on a branch no row claimed passes with `Closes: none`, and say
 });
 
 test("#4770: the comparison is by REF -- a PR number equal to a row's number is not a match", () => {
-  const report = claimedBranchReport(NONE, head("agent/an-unrelated-change-4770"), ROWS);
+  const report = claimedBranchReport(NONE, head("agent/an-unrelated-change-4770"), { rows: ROWS });
   assert.equal(report.ok, true);
 });
 
 test("#4770: a RELEASED claim no longer holds its old branch (newest record wins)", () => {
   const released = [row(4770, [claim(BRANCH), release()])];
-  assert.equal(claimedBranchReport(NONE, head(BRANCH), released).ok, true);
+  assert.equal(claimedBranchReport(NONE, head(BRANCH), { rows: released }).ok, true);
   const reclaimed = [row(4770, [claim(BRANCH), release(), claim(BRANCH)])];
-  assert.equal(claimedBranchReport(NONE, head(BRANCH), reclaimed).ok, false);
+  assert.equal(claimedBranchReport(NONE, head(BRANCH), { rows: reclaimed }).ok, false);
 });
 
 test("#4770: the row named is the tracker's, in full form when the PR is in another repository", () => {
-  const report = claimedBranchReport(NONE, head(BRANCH), ROWS, "a11ign/agent-org");
+  const report = claimedBranchReport(NONE, head(BRANCH), { rows: ROWS, prRepo: "a11ign/agent-org" });
   const text = report.ok === false ? report.reasons.join("\n") : "";
   assert.match(text, new RegExp(`open row ${REPO.replace(/[./]/g, "\\$&")}#4770`));
   assert.match(text, new RegExp(`declare \`Closes ${REPO.replace(/[./]/g, "\\$&")}#4770\``));
 });
 
 test("#4770: a fork's branch is nobody's claim, even under a claimed name", () => {
-  assert.equal(claimedBranchReport(NONE, head(BRANCH, { fork: true }), ROWS).ok, true);
+  assert.equal(claimedBranchReport(NONE, head(BRANCH, { fork: true }), { rows: ROWS }).ok, true);
 });
 
 test("#4770: an unreadable head, an unreadable row list and a row whose record lies beyond the window are SKIPPED with the reason, never passed as clean", () => {
-  const noHead = claimedBranchReport(NONE, null, ROWS);
+  const noHead = claimedBranchReport(NONE, null, { rows: ROWS });
   assert.equal(noHead.ok, null);
   assert.match(noHead.ok === null ? noHead.reason : "", /head branch/);
-  const noRows = claimedBranchReport(NONE, head(BRANCH), null);
+  const noRows = claimedBranchReport(NONE, head(BRANCH), { rows: null });
   assert.equal(noRows.ok, null);
   assert.match(noRows.ok === null ? noRows.reason : "", /claim records/);
-  const partial = claimedBranchReport(NONE, head(BRANCH), [row(4001, [comment("late")], { unreadable: true })]);
+  const partial = claimedBranchReport(NONE, head(BRANCH), { rows: [row(4001, [comment("late")], { unreadable: true })] });
   assert.equal(partial.ok, null);
   assert.match(partial.ok === null ? partial.reason : "", /#4001 lies beyond the comments read/);
   const verdict = claimedBranchVerdict(partial);
@@ -108,12 +107,12 @@ test("#4770: an unreadable head, an unreadable row list and a row whose record l
 });
 
 test("#4770: a row that does name the branch is refused even when ANOTHER row's record is unreadable", () => {
-  const report = claimedBranchReport(NONE, head(BRANCH), [row(4001, [], { unreadable: true }), ...ROWS]);
+  const report = claimedBranchReport(NONE, head(BRANCH), { rows: [row(4001, [], { unreadable: true }), ...ROWS] });
   assert.equal(report.ok, false, "a positive match decides; only the absence of one is unprovable");
 });
 
 test("#744: `Closes: none` on a branch a claim record of the OTHER tracker names is REFUSED, the row named in full and the split instruction given", () => {
-  const report = claimedBranchReport(NONE, head(OTHER_BRANCH), { rows: [...ROWS, ...OTHER_ROWS], unreadTrackers: [] });
+  const report = claimedBranchReport(NONE, head(OTHER_BRANCH), { rows: { rows: [...ROWS, ...OTHER_ROWS], unreadTrackers: [] } });
   assert.equal(report.ok, false);
   const text = report.ok === false ? report.reasons.join("\n") : "";
   assert.ok(text.includes(`claimed branch of open row ${OTHER}#744`), text);
@@ -122,17 +121,17 @@ test("#744: `Closes: none` on a branch a claim record of the OTHER tracker names
 });
 
 test("#744: the same holds for a PR of that tracker's own repository, which still names the row in full", () => {
-  const report = claimedBranchReport(NONE, head(OTHER_BRANCH), OTHER_ROWS, OTHER);
+  const report = claimedBranchReport(NONE, head(OTHER_BRANCH), { rows: OTHER_ROWS, prRepo: OTHER });
   assert.ok(report.ok === false && report.reasons[1].includes(`declare \`Closes ${OTHER}#744\``));
 });
 
 test("#744: a branch no tracker's claim names passes `Closes: none -- <reason>`, with both trackers read", () => {
-  const report = claimedBranchReport(NONE, head("agent/an-unrelated-change-9"), { rows: [...ROWS, ...OTHER_ROWS], unreadTrackers: [] });
+  const report = claimedBranchReport(NONE, head("agent/an-unrelated-change-9"), { rows: { rows: [...ROWS, ...OTHER_ROWS], unreadTrackers: [] } });
   assert.deepEqual(report, { ok: true, note: "agent/an-unrelated-change-9 is no open row's claimed branch" });
 });
 
 test("#744: an unreadable tracker is `could not tell`, named, and never `no claim`", () => {
-  const report = claimedBranchReport(NONE, head("agent/an-unrelated-change-9"), { rows: ROWS, unreadTrackers: [OTHER] });
+  const report = claimedBranchReport(NONE, head("agent/an-unrelated-change-9"), { rows: { rows: ROWS, unreadTrackers: [OTHER] } });
   assert.equal(report.ok, null);
   assert.ok(report.ok === null && report.reason.includes(`could not read the open claimed rows of ${OTHER}`), JSON.stringify(report));
   const verdict = claimedBranchVerdict(report);
@@ -140,7 +139,7 @@ test("#744: an unreadable tracker is `could not tell`, named, and never `no clai
 });
 
 test("#744: a match in a readable tracker refuses even when another tracker could not be read", () => {
-  const report = claimedBranchReport(NONE, head(BRANCH), { rows: ROWS, unreadTrackers: [OTHER] });
+  const report = claimedBranchReport(NONE, head(BRANCH), { rows: { rows: ROWS, unreadTrackers: [OTHER] } });
   assert.equal(report.ok, false, "a positive match decides; only the absence of one is unprovable");
 });
 
@@ -274,21 +273,21 @@ const FIXTURE_DECLARATION = {
 const linesOf = (verdict: { lines: string[] }) => verdict.lines.join("\n");
 
 test("#4770 comparison on the code host: `Closes: none` on a claimed row's own branch exits 1 and prints the refusal", () => {
-  const verdict = comparedOn(claimedWorld(), BRANCH, "Closes: none -- the rest is a later step");
+  const verdict = comparedOn(claimedWorld(), { branch: BRANCH, body: "Closes: none -- the rest is a later step" });
   assert.equal(verdict.exit, 1);
   assert.match(verdict.lines[0], /^CLOSES MISMATCH: REFUSED -- a claimed row's own pull request cannot keep the row open:/);
   assert.match(linesOf(verdict), /claimed branch of open row #4770/);
 });
 
 test("#4770 comparison on the code host: the same branch declaring `Closes #4770` goes on to the existing comparison and passes", () => {
-  const agreed = comparedOn(claimedWorld(), BRANCH, "Closes #4770", { closes: [{ number: 4770, labels: [] }] });
+  const agreed = comparedOn(claimedWorld(), { branch: BRANCH, body: "Closes #4770", closes: [{ number: 4770, labels: [] }] });
   assert.equal(agreed.exit, 0);
   assert.match(linesOf(agreed), /declared and resolved agree/);
-  assert.equal(comparedOn(claimedWorld(), BRANCH, "Closes #4770").exit, 1, "CONTROL: the same declaration that GitHub does not resolve is not agreement");
+  assert.equal(comparedOn(claimedWorld(), { branch: BRANCH, body: "Closes #4770" }).exit, 1, "CONTROL: the same declaration that GitHub does not resolve is not agreement");
 });
 
 test("#4770 comparison on the code host: a branch no row claimed passes with `Closes: none`", () => {
-  const verdict = comparedOn(claimedWorld(), "dependabot/pnpm/yaml-2.8.0", "Closes: none -- dependency update");
+  const verdict = comparedOn(claimedWorld(), { branch: "dependabot/pnpm/yaml-2.8.0", body: "Closes: none -- dependency update" });
   assert.equal(verdict.exit, 0);
   assert.match(linesOf(verdict), /claimed branch ok -- dependabot\/pnpm\/yaml-2\.8\.0 is no open row's claimed branch/);
   assert.match(linesOf(verdict), /declared and resolved agree/);
@@ -297,7 +296,7 @@ test("#4770 comparison on the code host: a branch no row claimed passes with `Cl
 test("#4770 comparison on the code host: an unreadable claim record is skipped with its reason, and the other directions still run", () => {
   const setup = claimedWorld();
   setup.world.failures.set("claimedRowsWithComments", new Error("HTTP 502"));
-  const verdict = comparedOn(setup, BRANCH, "Closes: none -- the rest is a later step");
+  const verdict = comparedOn(setup, { branch: BRANCH, body: "Closes: none -- the rest is a later step" });
   assert.equal(verdict.exit, 0);
   assert.match(linesOf(verdict), /skipped the claimed-branch comparison -- could not read the open claimed rows/);
   assert.match(linesOf(verdict), /declared and resolved agree/);
@@ -319,9 +318,9 @@ function cliVerdict(body: string, { prRepo = REPO, declaration = homeProjectDecl
     consumerFile: lookupConsumerFile,
     recent: () => lookupRecentClosesPrs(),
   };
-  return closesVerdictOf(body, 4800, prRepo, facts);
+  return closesVerdictOf(body, 4800, { prRepo: prRepo, facts: facts });
 }
-const onTwoTrackers = (setup: ReturnType<typeof twoTrackerWorld>, branch: string, body: string) => comparedOn(setup, branch, body, { ask: twoTrackerVerdict });
+const onTwoTrackers = (setup: ReturnType<typeof twoTrackerWorld>, branch: string, body: string) => comparedOn(setup, { branch, body, ask: twoTrackerVerdict });
 /**
  * A project of nobody's, with a default tracker and a second one; the second tracker's rows are the world's foreign rows.
  */
@@ -349,13 +348,13 @@ function claimedWorld(rows: ClaimedRow[] = ROWS) {
 /**
  * Pull request #4800 on `branch` (with the rows GitHub resolves it as closing, `closes`) in the world of `setup`, compared as `main` does for `body`.
  * @param setup the fake world the pull request is set in
- * @param branch the pull request's head branch
- * @param body the pull request's body
- * @param options the rows GitHub resolves the pull request as closing, and the comparison to ask
+ * @param options the pull request's head branch and body, the rows GitHub resolves it as closing, and the comparison to ask
+ * @param options.branch the pull request's head branch
+ * @param options.body the pull request's body
  * @param options.closes the rows GitHub resolves the pull request as closing
  * @param options.ask the comparison to ask, `cliVerdict` by default
  */
-function comparedOn(setup: Pick<ReturnType<typeof claimedWorld>, "pull">, branch: string, body: string, { closes = [], ask = cliVerdict }: { closes?: { number: number; labels: string[] }[]; ask?: typeof cliVerdict } = {}) {
+function comparedOn(setup: Pick<ReturnType<typeof claimedWorld>, "pull">, { branch, body, closes = [], ask = cliVerdict }: { branch: string; body: string; closes?: { number: number; labels: string[] }[]; ask?: typeof cliVerdict }) {
   setup.pull(4800, branch, { closes });
   return ask(body);
 }
@@ -462,113 +461,4 @@ test("#744 CLI: `Closes: none` on a branch the OTHER tracker's claim record name
   assert.equal(status, 1);
   assert.match(out, /^CLOSES MISMATCH: REFUSED -- a claimed row's own pull request cannot keep the row open:/);
   assert.ok(out.includes(`claimed branch of open row ${FIXTURE.other}#744`), out);
-});
-
-const HEAD = "a".repeat(40);
-const OTHER_TIP = "b".repeat(40);
-const AGENT = "a11ign-ai-workers";
-
-const whyOf = (verdict: ReturnType<typeof deliberateRefusalVerdict>): string => (verdict.kind === "clear" ? "" : verdict.why);
-
-type Host = {
-  author?: string; state?: string; headSha?: string; headRef?: string; headRepo?: string; baseRepo?: string; labels?: string[]; body?: string;
-  tip?: string | null; resolved?: number[] | null; pull?: "unreadable" | "ok";
-};
-
-function host(fact: Host = {}) {
-  const pullFacts = { author: AGENT, state: "open", headSha: HEAD, headRef: "agent/a-row-1501", headRepo: REPO, baseRepo: REPO, labels: [] as string[],
-    body: "Closes #1", tip: HEAD as string | null, resolved: [1] as number[] | null, pull: "ok", ...fact };
-  const asked: string[][] = [];
-  const run = (args: string[]): string => {
-    asked.push(args);
-    const path = args[0] === "api" ? args[args.length > 1 && args[1] === "--paginate" ? 2 : 1] : "";
-    if (path === `repos/${REPO}/pulls/7`) {
-      if (pullFacts.pull === "unreadable") throw new Error("HTTP 502");
-      return JSON.stringify({ state: pullFacts.state, user: { login: pullFacts.author }, labels: pullFacts.labels.map((name) => ({ name })), body: pullFacts.body,
-        head: { sha: pullFacts.headSha, ref: pullFacts.headRef, repo: { full_name: pullFacts.headRepo } }, base: { repo: { full_name: pullFacts.baseRepo } } });
-    }
-    if (path === `repos/${REPO}/git/ref/heads/${pullFacts.headRef}`) {
-      if (pullFacts.tip === null) throw new Error("HTTP 404");
-      return JSON.stringify({ object: { sha: pullFacts.tip } });
-    }
-    if (args.some((arg) => arg.includes("closingIssuesReferences"))) {
-      if (pullFacts.resolved === null) throw new Error("HTTP 502");
-      return JSON.stringify({ data: { repository: { pullRequest: { closingIssuesReferences: { nodes: pullFacts.resolved.map((number) => (
-        { number, title: "a row", repository: { nameWithOwner: REPO }, labels: { nodes: [] } })) } } } } });
-    }
-    if (path === `repos/${REPO}/issues/1`) return JSON.stringify({ body: "a row naming no test" });
-    return "";
-  };
-  return { run, asked, verdict: (reads = {}) => deliberateRefusalVerdict({ number: 7, repo: REPO, run, reads }) };
-}
-
-test("#1501: a clean agent pull request -- head is the tip, no hold, a Closes GitHub honours -- is clear", () => {
-  const out = host().verdict();
-  assert.deepEqual(out, { kind: "clear" }, JSON.stringify(out));
-});
-
-test("#1501: a head that is not the branch's tip is REFUSED with the reason the job gave (#294), not cannot-ask", () => {
-  const out = host({ tip: OTHER_TIP }).verdict();
-  assert.equal(out.kind, "refused");
-  assert.match(whyOf(out), /GITHUB'S HEAD IS NOT THE BRANCH TIP/);
-});
-
-test("#1501: a `hold:` label is REFUSED and names the hold", () => {
-  const out = host({ labels: ["hold:ceo"] }).verdict();
-  assert.equal(out.kind, "refused");
-  assert.match(whyOf(out), /IS HELD/);
-});
-
-test("#1501: a `Closes` GitHub will not honour -- declared #1, resolved none -- is REFUSED, and so is the reverse `Closes: none` with a closure", () => {
-  const unhonoured = host({ resolved: [] }).verdict();
-  assert.equal(unhonoured.kind, "refused");
-  assert.match(whyOf(unhonoured), /CLOSES MISMATCH: REFUSED/);
-  const accidental = host({ body: "Closes: none -- the follow-up is another row", resolved: [1] }).verdict();
-  assert.equal(accidental.kind, "refused");
-  assert.match(whyOf(accidental), /CLOSES MISMATCH: REFUSED/);
-});
-
-test("#1501: a read that failed is CANNOT-ASK, never clear -- the pull, the branch tip, and GitHub's closing references", () => {
-  for (const fact of [{ pull: "unreadable" }, { tip: null }, { resolved: null }] as Host[]) {
-    const out = host(fact).verdict();
-    assert.equal(out.kind, "cannot-ask", `${JSON.stringify(fact)} -> ${JSON.stringify(out)}`);
-  }
-});
-
-test("#1501: a fork's head, and a pull request by no org identity, are met by NEITHER refusal even with a held label and a head that is not the tip", () => {
-  const broken = { tip: OTHER_TIP, labels: ["hold:ceo"], resolved: [] as number[] };
-  assert.deepEqual(host({ ...broken, headRepo: "someone/a-fork" }).verdict(), { kind: "clear" });
-  assert.deepEqual(host({ ...broken, author: "an-outside-contributor" }).verdict(), { kind: "clear" });
-  assert.deepEqual(host({ ...broken, author: "an-outside-contributor", headRef: "agent/looks-like-ours-1" }).verdict(), { kind: "clear" });
-});
-
-test("#1501: a caller that already holds a non-org author asks GitHub NOTHING -- the outside pull request pays no read", () => {
-  const movedTip = host({ tip: OTHER_TIP });
-  const out = deliberateRefusalVerdict({ number: 7, repo: REPO, run: movedTip.run, author: "an-outside-contributor" });
-  assert.deepEqual(out, { kind: "clear" });
-  assert.equal(movedTip.asked.length, 0);
-});
-
-test("#1501: every spelling of the org's logins is an org identity, so each is refused on the same stale head", () => {
-  for (const author of ["a11ign-ai-workers", "a11ign-workers[bot]", "app/a11ign-workers"]) {
-    const out = host({ author, tip: OTHER_TIP }).verdict();
-    assert.equal(out.kind, "refused", `${author}: ${JSON.stringify(out)}`);
-  }
-});
-
-test("#1501: a pull request that is no longer open asks nothing and is clear", () => {
-  assert.deepEqual(host({ state: "closed", tip: OTHER_TIP }).verdict(), { kind: "clear" });
-});
-
-test("#1501: the verdict is the CLI's own -- `closesVerdictOf` prints exactly the lines `closes-mismatch-check` would, and exits as it would", () => {
-  const facts = (resolved: number[] | null) => ({
-    resolved: () => resolved, claimed: { head: () => ({ branch: BRANCH, fork: false }), rows: () => [] }, acceptance: () => ({ text: "", named: "the body" }),
-    consumerFile: () => null, recent: () => null,
-  });
-  assert.deepEqual(closesVerdictOf("Closes #1", 7, REPO, facts([1])), { exit: 0, lines: ["CLOSES MISMATCH: ok -- declared and resolved agree"] });
-  const refused = closesVerdictOf("Closes #1", 7, REPO, facts([]));
-  assert.equal(refused.exit, 1);
-  assert.equal(closesVerdictOf("Closes #1", 7, REPO, facts(null)).exit, 2);
-  const viaHost = host({ resolved: [] }).verdict();
-  assert.equal(whyOf(viaHost).split("\n")[0], refused.lines[0]);
 });

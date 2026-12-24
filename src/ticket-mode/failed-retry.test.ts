@@ -93,7 +93,7 @@ test("A11-494: a reseat whose Claude could not start again, on an error that is 
 
 /** The retries of NBF-1, crashed and then given what a reseat whose Claude would not start again gives it (`retryClosedRun`) at 7, having taken `fallbacks`. */
 function reseatFailed(fallbacks: readonly "failed-retry"[] | undefined): Queue["entries"][number]["crashRetry"] {
-  const ended = finish(starting(), KEY, { kind: "crashed", reason: "no claude" }, 5);
+  const ended = finish(starting(), KEY, { outcome: { kind: "crashed", reason: "no claude" }, now: 5 });
   let queue = fallbacks === undefined ? ended : replace(ended, KEY, (entry) => ({ ...entry, fallbacks }));
   const ctx = { now: () => 7, store: { get: () => queue, set: (next: Queue) => { queue = next; } } } as unknown as PoolContext;
   retryClosedRun(ctx, [KEY], new Error("claude: command not found"));

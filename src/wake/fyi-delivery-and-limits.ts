@@ -71,27 +71,26 @@ export type HostLoad = {load: number, cores: number};
  * @param roster the roles that may be spawned
  * @param deps the tick's seams, as {@link TargetDeps} describes them
  */
-export function targetFor(order: SpawnOrder, live: { label: string; status: string; }[], roster: string[], deps: TargetDeps): {
-    label: string; profile?: { kind: string; model: string; effort: string; }; claimed?: ClaimedRow;
-    workspace?: string; reviewer?: true; order?: { prompt: string; };
-} | { refusal: string; } {
+export function targetFor(order: SpawnOrder, live: { label: string; status: string; }[], roster: string[], deps: TargetDeps): TargetOutcome {
   if (isReviewerOrder(order)) return reviewerTarget(order, live, deps);
   if (deps.accountPause) return { refusal: pauseRefusal(deps.accountPause) };
   const routed = routeWithFallback(order, live, withSpareInstances(roster, live), ownRowOnly(order, deps.ineligibleReason));
-  if (!("refusal" in routed)) {
-      if (routed.label === order.fallback && typeof order.fallbackPrompt === "string") {
-      return { label: routed.label, order: { prompt: order.fallbackPrompt } };
-    }
-      const wrong = reviewerMismatch(order, routed.label);
-    if (wrong !== null) return { refusal: wrong };
-      return reviewerInstance(routed.label) === null ? { label: routed.label }
-      : { label: routed.label, order: repointedForReviewer({ session: routed.label, prompt: order.prompt }, deps.checkout) };
-  }
+  if (!("refusal" in routed)) return labelTarget(order, routed.label, deps);
   const relaned = relaneTarget(order, { deferredSince: undefined, now: Date.now(), ...deps.relane, live, roster, ineligibleReason: deps.ineligibleReason, goneSeats: deps.goneSeats });
   if (relaned !== null) return "label" in relaned ? relaned : { refusal: `${routed.refusal}; not re-laned: ${relaned.refusal}` };
   const gates = spawnGatesRefuse(order, routed.refusal, deps);
   if (gates !== null) return gates;
   return spawnFor({ order, refusal: routed.refusal, live, roster, deps });
+}
+
+function labelTarget(order: SpawnOrder, label: string, deps: TargetDeps) {
+  if (label === order.fallback && typeof order.fallbackPrompt === "string") {
+    return { label, order: { prompt: order.fallbackPrompt } };
+  }
+  const wrong = reviewerMismatch(order, label);
+  if (wrong !== null) return { refusal: wrong };
+  return reviewerInstance(label) === null ? { label }
+    : { label, order: repointedForReviewer({ session: label, prompt: order.prompt }, deps.checkout) };
 }
 
 /** The order a target is placed for: the session and cause it names, the prompt typed to the receiver, and where a fallback routes it. */
@@ -114,6 +113,11 @@ type TargetDeps = {
 
 /** A placed target: the label it takes, the profile it runs under, the row it claimed, and the workspace it works in. */
 type PlacedTarget = { label: string; profile?: { kind: string; model: string; effort: string; }; claimed?: ClaimedRow; workspace?: string; };
+
+type TargetOutcome = {
+  label: string; profile?: { kind: string; model: string; effort: string; }; claimed?: ClaimedRow;
+  workspace?: string; reviewer?: true; order?: { prompt: string; };
+} | { refusal: string; };
 
 /** The pieces a spawn needs: the order, the routed refusal its own refusal is appended to, the live seats, the roster, and the tick's seams. */
 type SpawnForArgs = { order: SpawnOrder; refusal: string; live: { label: string; status: string; }[]; roster: string[]; deps: TargetDeps; };
@@ -157,7 +161,7 @@ function spawnFor({ order, refusal, live, roster, deps }: SpawnForArgs): PlacedT
   const pullRequest = isPullRequestSpawnOrder(order);
   const claimer = pullRequest ? undefined : isOneShotOrder(order) ? standInClaimer(deps.claimer, deps.oneShot, { rowOf: rowRefOfOrder, live }) : isCeoOneShotOrder(order) ? standInClaimer(deps.claimer, deps.ceoOneShot, { rowOf: rowRefOfOrder, live }) : deps.claimer;
   if (claimer !== undefined && "refusal" in claimer) return { refusal: `${refusal}; no spawn: ${claimer.refusal}` };
-  const spawn = spawnWorker(order, live, roster, { run: deps.run, env: deps.env, drained: deps.drained, claimable: pullRequest ? undefined : deps.claimable, claimer, memory: deps.memory, claimRefused: deps.claimRefused, toolchain: deps.toolchain });
+  const spawn = spawnWorker(order, { agents: live, roster: roster, run: deps.run, env: deps.env, drained: deps.drained, claimable: pullRequest ? undefined : deps.claimable, claimer, memory: deps.memory, claimRefused: deps.claimRefused, toolchain: deps.toolchain });
   if ("refusal" in spawn) return { refusal: `${refusal}; ${spawn.refusal}` };
   deps.registerSpawn?.(spawn.label);
   return { label: spawn.label, profile: spawn.profile, claimed: spawn.claimed, workspace: spawn.workspace };
@@ -389,25 +393,37 @@ export function appendSpareCycle(path: string, cycle: SpareCycle) {
  * @param dir the reviewers' state directory
  */
 export function postOutsideVerdictsOf(registry: Record<string, ReviewerEntry>, run: (args: string[]) => string, doorRun?: DoorRun, dir: string = REVIEWER_STATE_DIR): string[] {
-  const outside = Object.entries(registry).flatMap(([session, entry]) => {
+  const outside = outsideReviewersOf(registry);
+  if (outside.length === 0) return [];
+  const read = memoizedPaneReader(run);
+  const delivery = machineryFlagOn(readReenqueueState(dir), VERDICT_DELIVERY_FLAG);
+  const written = delivery ? writtenVerdicts(outside, read) : [];
+  const recorded = delivery ? recordWrittenVerdicts({ dir, written, now: Date.now() }) : null;
+  const lines = postOutsideVerdicts({ outside, read, env: (session) => reviewerEnvironment(session), door: reviewerDoorPath(), run: doorRun, delivery });
+  return recorded === null ? lines : [recorded, ...lines];
+}
+
+function outsideReviewersOf(registry: Record<string, ReviewerEntry>) {
+  return Object.entries(registry).flatMap(([session, entry]) => {
     if (entry.trust !== OUTSIDE) return [];
     const pr = reviewerInstance(session)?.number ?? null;
     return pr === null ? [] : [{ session, pr }];
   });
-  if (outside.length === 0) return [];
+}
+
+function writtenVerdicts(outside: ReturnType<typeof outsideReviewersOf>, read: (session: string) => string | null) {
+  return outside.flatMap(({ session, pr }) => {
+    const verdict = outsideVerdictBlock(read(session), pr, { bulleted: true });
+    return verdict === null ? [] : [{ session, pr, head: verdict.head, verdict: verdict.verdict }];
+  });
+}
+
+function memoizedPaneReader(run: (args: string[]) => string): (session: string) => string | null {
   const panes = new Map<string, string | null>();
-  const read = (session: string): string | null => {
+  return (session) => {
     if (!panes.has(session)) panes.set(session, outsidePaneReader(run)(session));
     return panes.get(session) ?? null;
   };
-  const delivery = machineryFlagOn(readReenqueueState(dir), VERDICT_DELIVERY_FLAG);
-  const written = delivery ? outside.flatMap(({ session, pr }) => {
-    const verdict = outsideVerdictBlock(read(session), pr, { bulleted: true });
-    return verdict === null ? [] : [{ session, pr, head: verdict.head, verdict: verdict.verdict }];
-  }) : [];
-  const recorded = delivery ? recordWrittenVerdicts({ dir, written, now: Date.now() }) : null;
-  const lines = postOutsideVerdicts({ outside, read, env: (session) => reviewerEnvironment(session), door: reviewerDoorPath(), run: doorRun, delivery });
-  return recorded === null ? lines : [recorded, ...lines];
 }
 
 /**

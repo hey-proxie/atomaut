@@ -70,6 +70,25 @@ test("A11-217: the tool folder's reads: the lock's process, the .partial folders
 });
 
 /**
+ * Points the board's home at `dir`, and returns the home it had before, for `restoreHome`.
+ * @param dir the folder to use as the home
+ */
+function useHome(dir: string): string | undefined {
+  const kept = process.env.ATOMAUT_HOME;
+  process.env.ATOMAUT_HOME = dir;
+  return kept;
+}
+
+/**
+ * Puts back the home that `useHome` replaced.
+ * @param kept the home before `useHome`, undefined when there was none
+ */
+function restoreHome(kept: string | undefined): void {
+  if (kept === undefined) delete process.env.ATOMAUT_HOME;
+  else process.env.ATOMAUT_HOME = kept;
+}
+
+/**
  * A board over a throwaway state folder, told the version it runs and, through `next`, where an update is moving it.
  * @param next where an update is moving the instance: the version it names, none, or a read that throws
  */
@@ -84,29 +103,27 @@ function boardWith(next: (() => string | null) | undefined) {
 test("A11-217: /api/queue tells the page the version an update is moving to, beside the version the instance runs, and null when none is", async () => {
   let moving: string | null = null;
   const { api } = boardWith(() => moving);
-  const [, calm] = await api("GET", "/api/queue", {}) as [number, any];
+  const [, calm] = await api("GET", "/api/queue", { body: {} }) as [number, any];
   assert.deepEqual(calm.update, { version: "v0.273.0", note: null, next: null });
   moving = "v0.280.0";
-  const [, building] = await api("GET", "/api/queue", {}) as [number, any];
+  const [, building] = await api("GET", "/api/queue", { body: {} }) as [number, any];
   assert.deepEqual(building.update, { version: "v0.273.0", note: null, next: "v0.280.0" }, "a normal update leaves no drain note, and the page learns its target from next");
 });
 
 test("A11-217: a tool folder that cannot be read leaves /api/queue answering, with no target", async () => {
   const { api } = boardWith(() => { throw new Error("EACCES: versions/ cannot be read"); });
-  const [status, queue] = await api("GET", "/api/queue", {}) as [number, any];
+  const [status, queue] = await api("GET", "/api/queue", { body: {} }) as [number, any];
   assert.equal(status, 200);
   assert.equal(queue.update.next, null);
 });
 
 test("A11-217: with no seam, the board reads the tool folder of its own home, and a home with no tool folder (a checkout install) names no target", async () => {
-  const kept = process.env.ATOMAUT_HOME;
-  process.env.ATOMAUT_HOME = tmpDir("ticket-next-home-");
+  const kept = useHome(tmpDir("ticket-next-home-"));
+  const { api } = boardWith(undefined);
   try {
-    const { api } = boardWith(undefined);
-    const [, queue] = await api("GET", "/api/queue", {}) as [number, any];
+    const [, queue] = await api("GET", "/api/queue", { body: {} }) as [number, any];
     assert.equal(queue.update.next, null);
   } finally {
-    if (kept === undefined) delete process.env.ATOMAUT_HOME;
-    else process.env.ATOMAUT_HOME = kept;
+    restoreHome(kept);
   }
 });

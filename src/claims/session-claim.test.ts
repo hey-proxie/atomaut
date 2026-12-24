@@ -47,7 +47,7 @@ test("A11-464: pr:open takes the interactive owner and labels the pull request w
   assert.equal(unstampableRefusal("create", INTERACTIVE_SESSION), null);
   assert.match(unstampableRefusal("create", null)!, /REFUSED -- no session could be named as its owner/);
   assert.match(unstampableRefusal("create", "worker-0")!, /not a live session/);
-  const args = labelAfterCreate("create", ["--head", "x"], INTERACTIVE_SESSION, "x");
+  const args = labelAfterCreate("create", ["--head", "x"], { owner: INTERACTIVE_SESSION, branch: "x" });
   assert.ok(args.flat().includes(`session:${INTERACTIVE_SESSION}`));
 });
 

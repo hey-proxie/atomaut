@@ -47,10 +47,11 @@ export const runFileName = ({ sha, dirty }: Revision, key: KeySetting | null): s
  *
  * @param resultsDir the folder that holds every stored run
  * @param set the set the run was of, by name or by path
- * @param revision the commit the run came from, and whether its checkout was dirty
- * @param key the config key setting the run set, or null
+ * @param options what the run was of
+ * @param options.revision the commit the run came from, and whether its checkout was dirty
+ * @param options.key the config key setting the run set, or null
  */
-export const runPath = (resultsDir: string, set: string, revision: Revision, key: KeySetting | null): string => join(resultsDir, setNameOf(set), runFileName(revision, key));
+export const runPath = (resultsDir: string, set: string, options: { revision: Revision; key: KeySetting | null }): string => join(resultsDir, setNameOf(set), runFileName(options.revision, options.key));
 
 /**
  * Store `run`, replacing a run stored under the same name. Returns the path written. The file is written whole, then moved into place, so a reader never sees half of it.
@@ -59,7 +60,7 @@ export const runPath = (resultsDir: string, set: string, revision: Revision, key
  * @param run the run to store, with its set, revision and key
  */
 export function storeRun(resultsDir: string, run: StoredRun): string {
-  const path = runPath(resultsDir, run.set, run, run.key);
+  const path = runPath(resultsDir, run.set, { revision: run, key: run.key });
   mkdirSync(join(resultsDir, setNameOf(run.set)), { recursive: true });
   writeFileSync(`${path}.partial`, `${JSON.stringify(run, null, 2)}\n`);
   renameSync(`${path}.partial`, path);
@@ -78,13 +79,17 @@ export function loadRun(resultsDir: string, set: string, ref: string): StoredRun
   if (parsed === null) throw new Error(`${ref} is not a run: give a sha or its start, then -dirty for a run with uncommitted changes, then @<key>=on or @<key>=off for a run that set a key`);
   const folder = join(resultsDir, setNameOf(set));
   const stored = existsSync(folder) ? readdirSync(folder).filter((file) => file.endsWith(".json")) : [];
-  const matches = stored.filter((file) => {
-    const name = parseRef(file.slice(0, -".json".length));
-    return name !== null && name.sha.startsWith(parsed.sha) && name.dirty === parsed.dirty && name.key === parsed.key;
-  });
+  const matches = storedFilesMatching(stored, parsed);
   if (matches.length === 0) throw new Error(`no stored run of ${setNameOf(set)} is ${ref} (stored: ${stored.length === 0 ? "none" : stored.map((file) => file.slice(0, -".json".length)).join(", ")})`);
   if (matches.length > 1) throw new Error(`${ref} names ${matches.length} stored runs of ${setNameOf(set)}: ${matches.join(", ")}; give more of the sha`);
   return JSON.parse(readFileSync(join(folder, matches[0]), "utf8")) as StoredRun;
+}
+
+function storedFilesMatching(stored: readonly string[], parsed: NonNullable<ReturnType<typeof parseRef>>): string[] {
+  return stored.filter((file) => {
+    const name = parseRef(file.slice(0, -".json".length));
+    return name !== null && name.sha.startsWith(parsed.sha) && name.dirty === parsed.dirty && name.key === parsed.key;
+  });
 }
 
 /** A ref or a stored file's name, read: a sha or its start, whether it is a dirty run, and the key setting after `@`, or null. Null when it is not that shape. PURE.

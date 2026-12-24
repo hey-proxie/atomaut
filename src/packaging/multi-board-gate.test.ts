@@ -64,7 +64,7 @@ const OTHER_DECLARATION = { tracker: [{ key: "other", repo: "acme/other" }], cod
 afterEach(() => forgetActivation());
 
 /** A fake of the per-tick reads, deliberately partial: the real ones return more fields than these tests read. */
-type Readings = NonNullable<Parameters<typeof scopeTick>[3]>;
+type Readings = NonNullable<NonNullable<Parameters<typeof scopeTick>[1]>["readings"]>;
 const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null }),
   tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null }) } as unknown as Readings;
 
@@ -76,7 +76,7 @@ const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip:
 function ordersOf(scope: ReturnType<typeof scopesOf>[number], gh: ReturnType<typeof fakeWorlds>) {
   gh.activate(scope);
   const lanes = readLanes(scope, gh.run);
-  return { lanes, tick: scopeTick(scope, { drain: false }, lanes, NO_READINGS, DECLARED) };
+  return { lanes, tick: scopeTick(scope, { drain: false, read: lanes, readings: NO_READINGS, identities: DECLARED }) };
 }
 
 type RepoAnswers = { prs?: unknown[] | Error, ready?: { number: number; title: string }[], open?: { number: number; title: string }[] };
@@ -221,22 +221,22 @@ test("DONE-WHEN 4: today's ledger lines are READ by the new code unchanged, and 
   assert.deepEqual(deliveries.map((d) => d.key), ["engineers/ready-row-unclaimed/2620", "ceo/answer-owed/row-2649", "product-manager/pr-review-blocked/2630:REFUSED",
     "worker-2667/pr-checks-failing/pr-2669/ed8208fe", "product-manager/unclaimed-blocker-cleared/row-2620/2616.2658"]);
   assert.equal(deliveries[0].session, "worker-2620", "a recipient is read as before");
-  assert.equal(ledgerLine(1790426322840, "engineers/ready-row-unclaimed/2620", "worker-2620"), LEDGER_SAMPLE[0]);
+  assert.equal(ledgerLine(1790426322840, "engineers/ready-row-unclaimed/2620", { recipient: "worker-2620" }), LEDGER_SAMPLE[0]);
   assert.equal(ledgerLine(1790426673219, "ceo/answer-owed/row-2649"), LEDGER_SAMPLE[1]);
   assert.equal(ledgerLine(1790410549749, "product-manager/pr-review-blocked/2630:REFUSED"), LEDGER_SAMPLE[2]);
-  assert.equal(ledgerLine(1790425919681, "worker-2667/pr-checks-failing/pr-2669/ed8208fe", undefined, { noClear: true }), LEDGER_SAMPLE[3]);
+  assert.equal(ledgerLine(1790425919681, "worker-2667/pr-checks-failing/pr-2669/ed8208fe", { noClear: true }), LEDGER_SAMPLE[3]);
   const keyed = "engineers/ready-row-unclaimed/other#2620";
-  assert.equal(ledgerLine(5, keyed, "worker-other-2620"), `5\t${keyed}\tworker-other-2620\n`);
+  assert.equal(ledgerLine(5, keyed, { recipient: "worker-other-2620" }), `5\t${keyed}\tworker-other-2620\n`);
   assert.deepEqual(readLedgerDeliveries("l", reads(`5\t${keyed}\tworker-other-2620\n5\tRESET\t${keyed}\n`)).map((d) => d.key), [keyed]);
-  assert.equal(readLedger("l", () => ledgerLine(Date.now(), keyed), Date.now()).has(keyed), true);
-  assert.equal(readLedger("l", () => `${ledgerLine(Date.now(), keyed)}${ledgerLine(Date.now(), "engineers/ready-row-unclaimed/2620")}`, Date.now()).size, 2,
+  assert.equal(readLedger("l", { read: () => ledgerLine(Date.now(), keyed), now: Date.now() }).has(keyed), true);
+  assert.equal(readLedger("l", { read: () => `${ledgerLine(Date.now(), keyed)}${ledgerLine(Date.now(), "engineers/ready-row-unclaimed/2620")}`, now: Date.now() }).size, 2,
     "the primary's row 2620 and the other's are TWO live keys, so neither's delivery silences the other");
 });
 
 function assertDeliveryLineKept(line: string): boolean {
   const [at, first, second] = line.trimEnd().split("\t");
   if (first === "RESET" || first === "ESCALATED") return false;
-  assert.ok(readLedger("ledger", () => line, Number(at) + 1000).has(first), `the ledger reader keeps \`${first}\` exactly as written (${second ?? "no recipient"})`);
+  assert.ok(readLedger("ledger", { read: () => line, now: Number(at) + 1000 }).has(first), `the ledger reader keeps \`${first}\` exactly as written (${second ?? "no recipient"})`);
   return true;
 }
 
@@ -365,7 +365,7 @@ test("the per-tick tracker readings are TAGGED by the scope, so an epic or a clo
       epics: [{ number: 601, title: "an epic", subIssuesSummary: { total: 0, completed: 0 } }],
       closedRows: [{ number: 302, title: "closed", state: "CLOSED", labels: [{ name: "answer:ceo" }] }] }) } as unknown as Readings;
   gh.activate(other);
-  const keys = asOrders(scopeTick(other, { drain: false }, readLanes(other, gh.run), untagged).orders).map((o) => o.causeKey);
+  const keys = asOrders(scopeTick(other, { drain: false, read: readLanes(other, gh.run), readings: untagged }).orders).map((o) => o.causeKey);
   assert.ok(keys.includes("product-manager/epic-unfiled/epic-other#601"), `POSITIVE CONTROL: the epic order exists, keyed (${keys.join(", ")})`);
   assert.ok(keys.includes("ceo/answer-owed/row-other#302"), "and so does the closed row's answer-owed order");
   assert.deepEqual(keys.filter((k) => /(?:epic|row)-\d+/.test(k)), [], "and NO order of the other repository carries a bare number that the primary's could equal");

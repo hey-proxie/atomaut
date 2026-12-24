@@ -53,18 +53,28 @@ export function withOrchestratorOneShot<T extends { session: string; cause?: str
 } = {}): readonly T[] {
   return orchestrator.withOneShot(orders, {
     enabled: enabled ?? orchestratorOneShotEnabled,
-    admits: (order) => {
-      if (rowOf === undefined || readRow === undefined) return false;
-      const row = rowOf(order);
-      if (row === null) return false;
-      try {
-        const { body, labels = [] } = readRow(row.number, row.key);
-        return !labels.includes("fleet-gated") && fleetOrLabAcceptance(body) === null && isPathRow(body, { rootFiles });
-      } catch {
-        return false;
-      }
-    },
+    admits: (order) => rowAdmittedAsOneShot(order, { rowOf, readRow, rootFiles }),
   });
+}
+
+function rowAdmittedAsOneShot<T>(order: T, { rowOf, readRow, rootFiles }: {
+  rowOf?: (order: T) => OneShotRow | null;
+  readRow?: (row: number, key?: string) => { body: string; labels?: readonly string[]; };
+  rootFiles?: Set<string>;
+}): boolean {
+  if (rowOf === undefined || readRow === undefined) return false;
+  const row = rowOf(order);
+  if (row === null) return false;
+  return readRowAdmitted(row, readRow, rootFiles);
+}
+
+function readRowAdmitted(row: OneShotRow, readRow: (row: number, key?: string) => { body: string; labels?: readonly string[]; }, rootFiles?: Set<string>): boolean {
+  try {
+    const { body, labels = [] } = readRow(row.number, row.key);
+    return !labels.includes("fleet-gated") && fleetOrLabAcceptance(body) === null && isPathRow(body, { rootFiles });
+  } catch {
+    return false;
+  }
 }
 
 /** A row and the tracker it is in, as `wake.ts`'s `RowRef`: `key` is `""` for the first tracker. */

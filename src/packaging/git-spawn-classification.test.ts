@@ -162,10 +162,28 @@ const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
   "src/work-gate/causes/pr-reviews.ts":
     '`readWorktreeStamps(run = defaultSpawn)` passes `"git"` to an INJECTED `run`; the default is `defaultSpawn` from `../reads.ts`, which spawns with `sandboxGitEnv()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (a11ign#5152, split out of work-gate.ts together with the helper it was classified through)",
+  "src/row-claim/claim-worktree-creation.ts":
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
+  "src/row-claim/claim-worktree-removal.ts":
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
+  "src/row-claim/worktree-git-readings.ts":
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
   "src/wake-review-recheckout.test.ts":
     'its `git` is an injected fake seam (`checkout: { git, exists, link, root, repoRoot }`) that records each call '
     + "and answers from a map of tree heads -- the file imports node:test, node:assert/strict, node:fs/os/path and "
     + "the modules under test, and has no node:child_process import, so nothing here can spawn (#2771)",
+  "src/wake/ci-class-and-spares/spare-teardown.ts":
+    '`git` is passed to an injected `run` (`parseWorktreeList(run("git", ...))`, `git("git", ...)`); the scrubbed default is `defaultSpawn` in `../../work-gate/reads/read-memo-and-exit.ts`, '
+    + "which spawns with `sandboxGitEnv()`. The module's own child_process use is `systemctl` (the herdr restart time) in `interrupted-work-recovery.ts`, which is not git (a11ign#5152 split of wake.ts)",
+  "src/wake/release-line-and-seats/claim-launch-and-release.ts":
+    '`git` is passed to an injected `exec` (`exec("git", args, { cwd, env: {} })` in `launchWorktree`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnv()`; '
+    + "the file imports no node:child_process, so nothing here can spawn (a11ign#5152 split of release-line-and-seats.ts)",
+  "src/wake/release-line-and-seats/kept-trees-and-claim-target.ts":
+    '`git` is passed to an injected `exec` (`exec("git", ...)` in `treeOfClosedPrBranch` and `settleGoneKept`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnv()`; '
+    + "the file imports no node:child_process, so nothing here can spawn (a11ign#5152 split of release-line-and-seats.ts)",
 };
 
 /**
@@ -201,6 +219,7 @@ const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/suite-slot-hold.ts": "`ionice` is the PATH entry `requiredTools` found by that name, and the other spawn is the literal /bin/sh; never git",
   "src/plugins/real-seams.ts": "`realExec` (moved out of `active.ts` in A11-160) runs the program a bundled plugin asks for through its deps: the Linear plugin's `security` (the Keychain) and `claude` (its MCP); never git",
   "src/install/plugin-install.ts": "`runProgram` is called only with the literals \"claude\" (plugin marketplace and install) and \"gh\" (repo view): every deps.run call in plugin-install.ts names one of them",
+  "src/install/service/command-runs.ts": "the seam's default is only called with the literals launchctl, systemctl, systemd-analyze or tailscale",
   "src/install/service.ts": "the seam's default is only called with the literals launchctl, systemctl, systemd-analyze or tailscale",
   "src/messaging/ask-ceo.ts": "pnpmCliInvocation returns process.execPath, a PATH file named pnpm, or corepack, and throws otherwise; never git",
   "src/node-strips-types.ts": "every binary is a PATH entry or an Exec program whose basename is node",

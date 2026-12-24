@@ -57,6 +57,14 @@ let fakeMs = 0;
 const realNow = Date.now;
 afterEach(() => { Date.now = realNow; fakeMs = 0; });
 
+function assertUnreleasedAtItsAge(refused: Set<string>): void {
+  const { readers, heads } = fixtureReaders({ refused, merged: [change(10), change(140), { number: 900, mergedAt: new Date(NOW - 60 * MS_PER_MINUTE).toISOString(), mergeCommit: sha(RELEASES + 5), paths: ["src/c.mjs"] }] });
+  const reading = read(readers);
+  assert.equal(reading.leadTime.unreleased, 1);
+  assert.equal(reading.leadTime.oldestUnreleasedMinutes, 60);
+  assert.ok(heads.length <= bound(3) + 1);
+}
+
 /**
  * Readers over the linear chain whose `range` costs `COMPARE_MS` of the fake clock and counts the heads it was asked for. `refused` heads answer `null`, as a failed `compare` does.
  * @param options the fixture's inputs, each defaulting to the whole chain
@@ -183,10 +191,6 @@ test("a backport published after a newer release, cut from older history, does n
 
 test("a change no release contains is unreleased at its age, whichever mechanism answers", () => {
   for (const refused of [new Set<string>(), new Set([NEWEST])]) {
-    const { readers, heads } = fixtureReaders({ refused, merged: [change(10), change(140), { number: 900, mergedAt: new Date(NOW - 60 * MS_PER_MINUTE).toISOString(), mergeCommit: sha(RELEASES + 5), paths: ["src/c.mjs"] }] });
-    const reading = read(readers);
-    assert.equal(reading.leadTime.unreleased, 1);
-    assert.equal(reading.leadTime.oldestUnreleasedMinutes, 60);
-    assert.ok(heads.length <= bound(3) + 1);
+    assertUnreleasedAtItsAge(refused);
   }
 });

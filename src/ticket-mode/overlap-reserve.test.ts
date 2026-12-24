@@ -52,7 +52,7 @@ function queued(plans: Record<string, string[]>): Queue {
 const DONE = { kind: "checked", reason: "nothing to change" } as const;
 
 /** `queue` after R, which finished and holds nothing. */
-const afterR = (queue: Queue): Queue => finish(queue, "R", DONE, T0 + 41 * MINUTE);
+const afterR = (queue: Queue): Queue => finish(queue, "R", { outcome: DONE, now: T0 + 41 * MINUTE });
 
 /** The ticket keys of `entries`, in order. */
 const keys = (entries: readonly Entry[]): string[] => entries.map((entry) => entry.ticket.key);
@@ -94,7 +94,7 @@ test("A11-556: a reservation holds back a newer run before its holder finishes t
 
 test("A11-556: a run's wait keeps its start when the run it waits on changes (R ends, and R2, which it also overlaps, starts), and it holds a reservation X after that first start", () => {
   const first = passAt(running(queued({ R: [FILE_A], R2: [FILE_B], T1: [FILE_A, FILE_B] }), "R"), 0);
-  const second = passAt(finish(running(first, "R2"), "R", { kind: "checked", reason: "nothing to change" }, T0 + 20 * MINUTE), 20);
+  const second = passAt(finish(running(first, "R2"), "R", { outcome: { kind: "checked", reason: "nothing to change" }, now: T0 + 20 * MINUTE }), 20);
   assert.equal(entryOf(second, "T1").overlapSince, T0, "the first start is kept although the holder changed");
   assert.equal(entryOf(second, "T1").reservedSince, undefined, "20 minutes is below X");
   const third = passAt(second, 30);
@@ -238,7 +238,7 @@ test("HEY-297: the oldest run gets all its files although newer runs keep arrivi
   assert.deepEqual(entryOf(grown, "T1").waitedPaths, [FILE_A, FILE_B], "the file T2 took is now one T1 waits on");
   assert.equal(waitNote(entryOf(grown, "T4"), grown.entries), "Waits on T2: both touch src/b.ts");
   assert.equal(reservedBy(entryOf(grown, "T4"), grown.entries)?.key, "T1", "no newer run takes it from T1 again");
-  const ended = passAt(finish(finish(grown, "R", DONE, T0 + 42 * MINUTE), "T2", DONE, T0 + 43 * MINUTE), 43);
+  const ended = passAt(finish(finish(grown, "R", { outcome: DONE, now: T0 + 42 * MINUTE }), "T2", { outcome: DONE, now: T0 + 43 * MINUTE }), 43);
   assert.deepEqual(keys(nextStarts(ended, 0, 14)), ["T1", "T3"], "T1 starts, and T4 does not");
 });
 

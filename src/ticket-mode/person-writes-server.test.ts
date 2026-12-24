@@ -18,7 +18,7 @@ test("HEY-272: the board's own queue route runs as a person's write, so the trac
   const pool = { tick: async () => { ticks.push(boardWrites.ahead()); }, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {},
     watchFeedback: noop, releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop, answer: async () => ({ written: true as const, delivered: false }) };
   const { api, wake } = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool, now: () => 7 });
-  await api("POST", "/api/queue", { keys: ["NBF-9"], model: "sonnet", effort: "high" }).catch(() => undefined);
+  await api("POST", "/api/queue", { body: { keys: ["NBF-9"], model: "sonnet", effort: "high" } }).catch(() => undefined);
   assert.deepEqual(seen, [true]);
   await boardWrites.during({ method: "POST", path: "/api/queue" }, async () => wake());
   assert.deepEqual(ticks, [false], "the refresh a write wakes is background work");

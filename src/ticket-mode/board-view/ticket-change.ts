@@ -66,28 +66,38 @@ export type DiffLine = Readonly<{ kind: "same" | "removed" | "added"; text: stri
  * @param after the description after the change
  */
 export function diffLines(before: string, after: string): DiffLine[] {
-  const old = before.replace(/\r\n/g, "\n").split("\n").map((line) => line.trimEnd());
-  const next = after.replace(/\r\n/g, "\n").split("\n").map((line) => line.trimEnd());
+  const old = linesOf(before);
+  const next = linesOf(after);
+  const common = commonRuns(old, next);
+  let walk: DiffWalk = { lines: [], oldAt: 0, nextAt: 0 };
+  while (walk.oldAt < old.length && walk.nextAt < next.length) {
+    walk = stepWalk({ walk, old, next, common });
+  }
+  walk.lines.push(...old.slice(walk.oldAt).map((text): DiffLine => ({ kind: "removed", text })), ...next.slice(walk.nextAt).map((text): DiffLine => ({ kind: "added", text })));
+  return walk.lines;
+}
+
+type DiffWalk = { lines: DiffLine[]; oldAt: number; nextAt: number };
+
+function linesOf(text: string): string[] {
+  return text.replace(/\r\n/g, "\n").split("\n").map((line) => line.trimEnd());
+}
+
+function commonRuns(old: readonly string[], next: readonly string[]): number[][] {
   const common = Array.from({ length: old.length + 1 }, () => new Array<number>(next.length + 1).fill(0));
   for (let oldAt = old.length - 1; oldAt >= 0; oldAt -= 1) {
     for (let nextAt = next.length - 1; nextAt >= 0; nextAt -= 1) common[oldAt][nextAt] = old[oldAt] === next[nextAt] ? common[oldAt + 1][nextAt + 1] + 1 : Math.max(common[oldAt + 1][nextAt], common[oldAt][nextAt + 1]);
   }
-  const lines: DiffLine[] = [];
-  let oldAt = 0;
-  let nextAt = 0;
-  while (oldAt < old.length && nextAt < next.length) {
-    if (old[oldAt] === next[nextAt]) {
-      lines.push({ kind: "same", text: old[oldAt] });
-      oldAt += 1;
-      nextAt += 1;
-    } else if (common[oldAt + 1][nextAt] >= common[oldAt][nextAt + 1]) {
-      lines.push({ kind: "removed", text: old[oldAt] });
-      oldAt += 1;
-    } else {
-      lines.push({ kind: "added", text: next[nextAt] });
-      nextAt += 1;
-    }
-  }
-  lines.push(...old.slice(oldAt).map((text): DiffLine => ({ kind: "removed", text })), ...next.slice(nextAt).map((text): DiffLine => ({ kind: "added", text })));
-  return lines;
+  return common;
+}
+
+function stepWalk({ walk, old, next, common }: { walk: DiffWalk; old: readonly string[]; next: readonly string[]; common: readonly (readonly number[])[] }): DiffWalk {
+  const kind = stepKind({ walk, old, next, common });
+  walk.lines.push({ kind, text: kind === "added" ? next[walk.nextAt] : old[walk.oldAt] });
+  return { lines: walk.lines, oldAt: walk.oldAt + (kind === "added" ? 0 : 1), nextAt: walk.nextAt + (kind === "removed" ? 0 : 1) };
+}
+
+function stepKind({ walk, old, next, common }: { walk: DiffWalk; old: readonly string[]; next: readonly string[]; common: readonly (readonly number[])[] }): DiffLine["kind"] {
+  if (old[walk.oldAt] === next[walk.nextAt]) return "same";
+  return common[walk.oldAt + 1][walk.nextAt] >= common[walk.oldAt][walk.nextAt + 1] ? "removed" : "added";
 }

@@ -51,7 +51,7 @@ test("#3031 deliverHandoffs: a handoff to an IDLE reviewer lands, re-points its 
   const run = (args: string[]) => { typed.push(args[args.length - 1]); return "{}"; };
   const co = fakeCheckout();
   const handoffs = [{ id: handoffId("reviewer-3013", "Pushed a fix."), session: "reviewer-3013", prompt: "Pushed a fix.", queuedAt: Date.now() }];
-  const out = deliverHandoffs(handoffs, agents({ "reviewer-3013": "idle" }), [], { run, sleep: () => {}, checkout: co.seams });
+  const out = deliverHandoffs(handoffs, { agents: agents({ "reviewer-3013": "idle" }), roster: [] }, { run, sleep: () => {}, checkout: co.seams });
   assert.deepEqual(out.refused, [], `delivered: ${JSON.stringify(out)}`);
   assert.deepEqual(out.ids, [handoffs[0].id], "and it is retired from the queue");
   assert.ok(typed.some((t) => t.includes("Pushed a fix.")), "the author's words were typed");
@@ -61,15 +61,14 @@ test("#3031 deliverHandoffs: a handoff to an IDLE reviewer lands, re-points its 
 test("#3031 deliverHandoffs: POSITIVE CONTROL -- a handoff whose key is for ANOTHER reviewer is refused and touches no tree", () => {
   const co = fakeCheckout();
   const stray = { id: "h1", session: "reviewer-3013", prompt: "x", queuedAt: Date.now() };
-  const out = deliver([{ session: "reviewer-3013", causeKey: handoffId("reviewer-3028", "x"), prompt: stray.prompt }],
-    agents({ "reviewer-3013": "idle" }), [], { run: () => "{}", sleep: () => {}, checkout: co.seams });
+  const out = deliver([{ session: "reviewer-3013", causeKey: handoffId("reviewer-3028", "x"), prompt: stray.prompt }], { agents: agents({ "reviewer-3013": "idle" }), roster: [] }, { run: () => "{}", sleep: () => {}, checkout: co.seams });
   assert.match(out.refused.join(), /reviews PR #3013 and nothing else, and this order is about no pull request/);
   assert.deepEqual([...co.trees.keys()], []);
 });
 
 test("#3031 deliverHandoffs: a handoff to a reviewer that is MID-TURN still waits (the existing deferral), not refused as no-PR", () => {
   const handoffs = [{ id: handoffId("reviewer-3013", "x"), session: "reviewer-3013", prompt: "x", queuedAt: Date.now() }];
-  const out = deliverHandoffs(handoffs, agents({ "reviewer-3013": "working" }), [], { run: () => "{}" });
+  const out = deliverHandoffs(handoffs, { agents: agents({ "reviewer-3013": "working" }), roster: [] }, { run: () => "{}" });
   assert.deepEqual(out.ids, []);
   assert.doesNotMatch(out.refused.join(), /about no pull request/);
 });

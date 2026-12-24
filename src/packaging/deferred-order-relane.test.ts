@@ -40,9 +40,9 @@ const noSettle = () => {};
 function tick(order: Record<string, unknown>, spec: Record<string, string>, minutes: number | null) {
   const prompts: { to: string; text: string }[] = [];
   const recorded: { key: string; recipient?: string }[] = [];
-  const result = settlingDeliver([order as never], agents(spec), ROSTER, {
+  const result = settlingDeliver([order as never], { agents: agents(spec), roster: ROSTER }, {
     run: (args: string[]) => { if (args[3] === "prompt" && args[4] !== undefined && !args.includes("/clear")) prompts.push({ to: args[4], text: String(args[5] ?? "") }); return ""; },
-    record: (key: string, recipient?: string) => { recorded.push({ key, recipient }); },
+    record: (key: string, { recipient }: { recipient?: string; } = {}) => { recorded.push({ key, recipient }); },
     sleep: noSettle, relane: minutes === null ? undefined : since(minutes) });
   return { ...result, prompts, recorded };
 }
@@ -83,7 +83,7 @@ test("#3465: a declared order with NO free engineer stays queued, SAYS SO, and k
 });
 
 test("#3465: what is not re-laned -- an engineer the tick may not offer the order, an order not deferred, and no record at all", () => {
-  const ineligible = settlingDeliver([DECLARED as never], agents(BUSY_PM), ROSTER, {
+  const ineligible = settlingDeliver([DECLARED as never], { agents: agents(BUSY_PM), roster: ROSTER }, {
     run: () => "", sleep: noSettle, relane: since(16), ineligibleReason: (label: string) => (label === "worker-capture" ? "holds its one row (#2407)" : null) });
   assert.deepEqual(ineligible.sent, [], "an engineer the roster would refuse is not a free instance");
   assert.match(ineligible.refused[0], /not re-laned: no engineer is idle and allowed to claim \(worker-capture=holds its one row \(#2407\)/);

@@ -74,7 +74,7 @@ testEach("#2546 (2) THROUGH deliver: /clear, wait, sleep(CLEAR_SETTLE_MS), and o
 ], (scenario) => {
   withTranscriptRoot(scenario.label, scenario.cacheRead, (dir) => {
     const recording = recorder();
-    const got = deliver([order(scenario.label)], agents([scenario.label]), ROSTER, { run: recording.run, sleep: recording.sleep, record: () => {}, contextRoot: dir });
+    const got = deliver([order(scenario.label)], { agents: agents([scenario.label]), roster: ROSTER }, { run: recording.run, sleep: recording.sleep, record: () => {}, contextRoot: dir });
     assert.deepEqual(got.refused, [], `delivered: ${JSON.stringify(got)}`);
     assert.equal(recording.log.length, 4, `exactly four events, in order: ${JSON.stringify(recording.log)}`);
     assert.deepEqual(recording.log.slice(0, 3), [`prompt:${scenario.command}`, "wait", `sleep:${CLEAR_SETTLE_MS}`], scenario.between);
@@ -90,13 +90,12 @@ testEach("#2546 (2) the same seam reaches deliverHandoffs and clearThenPrompt, e
   withTranscriptRoot(scenario.handoffLabel, scenario.cacheRead, (handoffDir) => {
     withTranscriptRoot(scenario.directLabel, scenario.cacheRead, (directDir) => {
       const handed = recorder();
-      const out = deliverHandoffs([{ id: "h1", session: scenario.handoffLabel, prompt: ORDER_TEXT, queuedAt: Date.now() }],
-        agents([scenario.handoffLabel]), ROSTER, { run: handed.run, sleep: handed.sleep, contextRoot: handoffDir });
+      const out = deliverHandoffs([{ id: "h1", session: scenario.handoffLabel, prompt: ORDER_TEXT, queuedAt: Date.now() }], { agents: agents([scenario.handoffLabel]), roster: ROSTER }, { run: handed.run, sleep: handed.sleep, contextRoot: handoffDir });
       assert.deepEqual(out.refused, [], `delivered: ${JSON.stringify(out)}`);
       assert.deepEqual(handed.log.filter((e) => e.startsWith("sleep")), [`sleep:${CLEAR_SETTLE_MS}`]);
 
       const direct = recorder();
-      assert.equal(clearThenPrompt(direct.run, scenario.directLabel, ORDER_TEXT, { sleep: direct.sleep, contextRoot: directDir }), null);
+      assert.equal(clearThenPrompt(direct.run, { label: scenario.directLabel, text: ORDER_TEXT }, { sleep: direct.sleep, contextRoot: directDir }), null);
       assert.deepEqual(direct.log.slice(0, 3), [`prompt:${scenario.command}`, "wait", `sleep:${CLEAR_SETTLE_MS}`]);
     });
   });
@@ -110,8 +109,7 @@ testEach("#2546 (2) CONTROL: a per-row instance is not cleared, so it does not s
 ], (scenario) => {
   withTranscriptRoot("reviewer-2546", scenario.cacheRead, (dir) => {
     const recording = recorder();
-    deliver([order("reviewer-2546")], agents(["reviewer-2546"]), ROSTER,
-      { run: recording.run, sleep: recording.sleep, record: () => {}, contextRoot: dir });
+    deliver([order("reviewer-2546")], { agents: agents(["reviewer-2546"]), roster: ROSTER }, { run: recording.run, sleep: recording.sleep, record: () => {}, contextRoot: dir });
     assert.deepEqual(recording.log.filter((e) => e.startsWith("sleep") || e === "wait"), [], scenario.msg);
     assert.equal(recording.log.length, 1, "one event: the order itself");
   });
@@ -124,7 +122,7 @@ testEach("#2546 (3) THE DEFAULT IS REAL: deliver with no sleep dependency waits 
   withTranscriptRoot(scenario.label, scenario.cacheRead, (dir) => {
     const recording = recorder();
     const started = process.hrtime.bigint();
-    const got = deliver([order(scenario.label)], agents([scenario.label]), ROSTER, { run: recording.run, record: () => {}, contextRoot: dir });
+    const got = deliver([order(scenario.label)], { agents: agents([scenario.label]), roster: ROSTER }, { run: recording.run, record: () => {}, contextRoot: dir });
     const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
     assert.deepEqual(got.refused, [], `delivered: ${JSON.stringify(got)}`);
     assert.ok(elapsedMs >= CLEAR_SETTLE_MS,

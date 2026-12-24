@@ -112,7 +112,7 @@ function parsedHostCheck(deps: DoctorDeps, path: string, text: string): HostRead
 }
 
 function acceptedHost(deps: DoctorDeps, path: string, parsed: unknown): HostReading {
-  const settings = parseTicketSettings(parsed, deps.home, undefined, deps.agentOrgPlugins.catalog());
+  const settings = parseTicketSettings(parsed, { home: deps.home, machine: undefined, catalog: deps.agentOrgPlugins.catalog() });
   return { check: ok("host file", `${path}: ${Object.keys(settings.clones).length} repositories`), settings, noProject: hasTicketOnlyShape(parsed) };
 }
 
@@ -134,7 +134,7 @@ async function fixHostFile(path: string, { dryRun, now }: { dryRun: boolean; now
   if (fix.kind === "refused") return { lines: [`${path}: ${fix.reason}`], refused: true };
   const moves = describeMoves(fix.moves).map((line) => `  ${line}`);
   if (dryRun) return { lines: [`${path}: would move, and nothing is written:`, ...moves, "diff:", ...fix.lines], refused: false };
-  const backup = writeHostFix(path, text, fix.text, statSync(path).mode & 0o777, now);
+  const backup = writeHostFix(path, text, { after: fix.text, mode: statSync(path).mode & 0o777, now });
   return { lines: [`${path}: moved, and the old file is kept at ${backup}:`, ...moves], refused: false };
 }
 

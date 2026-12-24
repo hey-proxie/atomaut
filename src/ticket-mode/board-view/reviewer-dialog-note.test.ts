@@ -52,7 +52,7 @@ test("A11-221: the pull request's review line says the reviewer is stopped, ahea
  */
 const finishedQueue = (outcome: Entry["outcome"] = { kind: "reviewed", prs: PRS }): Queue => {
   const queue = enqueue(emptyQueue(1), [{ key: "A11-203", title: "t", description: "", url: "u", branch: "b", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket], { model: "sonnet", effort: "high" }, 0);
-  return finish(queue, "A11-203", outcome!, 100);
+  return finish(queue, "A11-203", { outcome: outcome!, now: 100 });
 };
 const handedBackOf = (queue: Queue): string | undefined => queue.entries[0].handedBack;
 
