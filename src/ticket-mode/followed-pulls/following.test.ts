@@ -127,6 +127,9 @@ test("the board files no ticket and writes no ticketless item for a followed pul
   const ctx = { settings: { stateDir: run.stateDir, filing: { dailyCap: 10 } }, source, deps: {}, reviewer: run.reviewer, codeHost: run.host, store: run.fixture.store, now: () => 10_000_000 } as never;
   await syncTicketlessPulls(ctx, async () => [run.repo]);
   assert.deepEqual([calls, run.items().map(({ kind }) => kind)], [[], ["followed-pull"]]);
+  writeFileSync(join(run.stateDir, FOLLOWED_FILE), "{}");
+  await syncTicketlessPulls(ctx, async () => [run.repo]);
+  assert.deepEqual(calls, [], "a record that cannot be read files no ticket either");
 });
 
 test("a pull request of a run of the board is refused, saying the board follows it, and a run that takes one ends its following", async () => {

@@ -1,5 +1,6 @@
 // @ts-check
 /** A person's start and end of the board's following of a pull request no run opened (`follow_pr`), and the list of what is followed. */
+import { attempt } from "../../lib/attempt.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { samePull } from "../board-view/pull-url.ts";
 import type { PoolContext } from "../pool-context.ts";
@@ -69,14 +70,11 @@ const followedLines = (ctx: PoolContext): readonly FollowedLine[] =>
   loadFollowed(ctx.settings.stateDir).map(({ url, since, look }) => ({ url, since, head: look?.head ?? null, state: look?.state ?? UNREAD }));
 
 /**
- * Whether a person has the pull request at `url` in hand, from the record on disk: one that cannot be read says no, and the sweeps treat the pull request as they did before.
+ * Whether a person has the pull request at `url` in hand, from the record on disk; `"unknown"` for a record that cannot be read, which never counts as no.
  * @param ctx the board
  * @param url the pull request's address
  */
-export function isInPersonsHands(ctx: PoolContext, url: string): boolean {
-  try {
-    return isFollowedPull(ctx.settings.stateDir, url);
-  } catch {
-    return false;
-  }
+export function isInPersonsHands(ctx: PoolContext, url: string): boolean | "unknown" {
+  const read = attempt(() => isFollowedPull(ctx.settings.stateDir, url));
+  return read.ok ? read.value : "unknown";
 }
