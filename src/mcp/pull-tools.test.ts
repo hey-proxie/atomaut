@@ -7,7 +7,7 @@ import { testEach } from "../lib/test-each.ts";
 import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { mcpRoutes } from "../ticket-mode/mcp-routes.ts";
+import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { boardClientOf, CALL_MS } from "./board-client.ts";
 import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import { type Call, fakeBoard, type Routes, serveFakeBoard } from "./fake-board.test.support.ts";

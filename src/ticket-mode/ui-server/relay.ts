@@ -4,7 +4,7 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Connections } from "../remote-access/connections.ts";
-import { API_BODY_BYTES, readJson, sendJson } from "../local-http.ts";
+import { API_BODY_BYTES, readJson, sendJson } from "../board-routes/local-http.ts";
 import type { LastKnown } from "../remote-access/last-known.ts";
 import { proxy, type Forward } from "../remote-access/remote-proxy.ts";
 import { endedPage, type EndedRun } from "./pages.ts";

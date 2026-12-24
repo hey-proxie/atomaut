@@ -4,9 +4,9 @@
  *
  * READ ONLY, AND KEYED like every board route, so a run cannot call it: a run asks the jobserver's socket with `atomaut budget`. The figures are what a person's shell would be given now.
  */
-import type { Budget } from "./jobserver/budget.ts";
-import type { Lease } from "./jobserver/ledger.ts";
-import type { WaitingAsk } from "./jobserver/waiting.ts";
+import type { Budget } from "../jobserver/budget.ts";
+import type { Lease } from "../jobserver/ledger.ts";
+import type { WaitingAsk } from "../jobserver/waiting.ts";
 
 /** A lease as the route names it. One that holds far less than the host could give says how long it has been held and what it could hold (HEY-291). */
 export type LeaseRead = Readonly<Pick<Lease, "id" | "unit" | "service" | "name" | "jobs" | "memoryBytes" | "at"> & { heldMinutes?: number; couldHold?: number }>;

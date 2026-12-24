@@ -39,7 +39,7 @@ import { createConnections, readConnections, type Connections, type ConnectionsR
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import type { Exposure } from "../plugins/contracts/exposure.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { readJson, refusal, sameSecret, sendJson, type Json, type Served } from "./local-http.ts";
+import { readJson, refusal, sameSecret, sendJson, type Json, type Served } from "./board-routes/local-http.ts";
 import { createPairing, PAIR_MINUTES, type Pairing } from "./remote-access/pairing.ts";
 import { createLastKnown, lastKnownDir, type LastKnown } from "./remote-access/last-known.ts";
 import type { Forward } from "./remote-access/remote-proxy.ts";
@@ -49,7 +49,7 @@ import { isAssetPath, movedFromNext, servedCandidates } from "./ui-server/ui-bui
 import { startLoopMonitor, type LoopReading } from "./instance-health/loop-delay.ts";
 import { pageReportsPath } from "./page-reports/page-reports-file.ts";
 import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
-import { reportRoutes } from "./ui-server-reports.ts";
+import { reportRoutes } from "./board-routes/ui-server-reports.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { healBuildOf, noBuildOf, PAGE_CSP, redirect, sendBuild } from "./ui-server/build-serving.ts";
 import { proxyConnection, workerLink, type Exchange } from "./ui-server/relay.ts";

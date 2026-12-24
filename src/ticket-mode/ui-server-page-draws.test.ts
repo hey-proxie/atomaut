@@ -11,7 +11,7 @@ import { createConnections, type ConnectionsRead } from "./remote-access/connect
 import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
 import type { Forward } from "./remote-access/remote-proxy.ts";
 import { createUi } from "./ui-server.ts";
-import { listen, verdictOf } from "./ui-server-fixture.ts";
+import { listen, verdictOf } from "./board-routes/ui-server-fixture.ts";
 
 const draw = { page: "Plugins", kind: "first-load", ms: 640, skeleton: true };
 

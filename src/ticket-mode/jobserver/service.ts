@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { OwnResource } from "../board-load/share.ts";
-import type { BudgetView } from "../budget-route.ts";
+import type { BudgetView } from "../board-routes/budget-route.ts";
 import type { HostView } from "../host-pressure/admission.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { commandKey, loadPeaks, type Peak, peakLearner, type Peaks, savePeaks, withPeak } from "../host-pressure/peaks.ts";

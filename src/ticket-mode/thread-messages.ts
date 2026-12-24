@@ -4,7 +4,7 @@ import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
 import type { BoardLoadView } from "./board-load/board-load.ts";
 import type { BlockingSite } from "./instance-health/blocking-ledger.ts";
 import type { EventSourceRow } from "./change-hints/event-source.ts";
-import type { Json } from "./local-http.ts";
+import type { Json } from "./board-routes/local-http.ts";
 import type { HealthFigures } from "./instance-health/health-figures.ts";
 import type { LoopReading } from "./instance-health/loop-delay.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";

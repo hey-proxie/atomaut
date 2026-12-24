@@ -7,7 +7,7 @@
  */
 import { type HandReview, HandReviewRefusal } from "./pool-review-by-hand.ts";
 import type { PullRef } from "./pull-route.ts";
-import { commonRefusal } from "./tracker-write-route.ts";
+import { commonRefusal } from "./board-routes/tracker-write-route.ts";
 
 /** The pool's start, or restart, of a pull request's reviewer. */
 export type ReviewByHand = (url: string, how: Readonly<{ restart: boolean }>) => Promise<HandReview>;

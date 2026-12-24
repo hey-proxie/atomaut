@@ -6,7 +6,7 @@ import { testEach } from "../../lib/test-each.ts";
 import type { BoardLogAsk, BoardLogRead } from "./board-log.ts";
 import { LogReadFailure } from "./board-log.ts";
 import { boardLogRoute, MAX_BACK_MS } from "./board-log-route.ts";
-import { mcpRoutes } from "../mcp-routes.ts";
+import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 
 const NOW = Date.UTC(2026, 11, 4, 21, 1, 10);
 const EMPTY: BoardLogRead = { lines: [], unknownTimes: 0, source: "journalctl …", cut: null };

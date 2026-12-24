@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ExecResult } from "../../plugins/manifest.ts";
-import type { Json } from "../local-http.ts";
+import type { Json } from "../board-routes/local-http.ts";
 import { objectIn, replyOf } from "../retro/retro-prompt.ts";
 import { askHeadless, type ClaudeBounds } from "./headless-claude.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";

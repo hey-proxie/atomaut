@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { allowClearing, readCompileCache, statusPath } from "../compile-cache/status.ts";
-import { SERVICE_NAMES, type ServiceName } from "../install/service.ts";
-import { readUpdateStatus } from "../install/update/update-safety.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { allowClearing, readCompileCache, statusPath } from "../../compile-cache/status.ts";
+import { SERVICE_NAMES, type ServiceName } from "../../install/service.ts";
+import { readUpdateStatus } from "../../install/update/update-safety.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { type HostDeps, hostRoute, pressureRead, readHost } from "./host-route.ts";
-import { GB, hostSample } from "./host-pressure/samples.test.support.ts";
+import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { mcpRoutes } from "./mcp-routes.ts";
 
 const PRESSURE = { unavailable: "no PSI", held: [], frozen: [] };

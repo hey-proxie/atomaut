@@ -8,7 +8,7 @@
 import type { PullRerunRequest } from "../pull-rerun-route.ts";
 import { type PullRef, type PullRouteDeps, resolved } from "../pull-route.ts";
 import { HandReviewRefusal } from "../pool-review-by-hand.ts";
-import { commonRefusal } from "../tracker-write-route.ts";
+import { commonRefusal } from "../board-routes/tracker-write-route.ts";
 import type { Following } from "./following.ts";
 
 type Answer = [number, unknown];

@@ -10,8 +10,8 @@
  *
  * IT LIVES IN `MCP_ROUTES`. It only reads, so the ticket hook lets it through, unlike the tracker writes beside it; a run reaches it only through the person's key, which the hook refuses.
  */
-import { firstLine } from "./decisions/decision-route.ts";
-import type { Ticket, TicketComment, TicketSource } from "./ticket-source/source.ts";
+import { firstLine } from "../decisions/decision-route.ts";
+import type { Ticket, TicketComment, TicketSource } from "../ticket-source/source.ts";
 
 /** What the route reads through: the enabled tracker's source. */
 export type TrackerReadDeps = Readonly<{ source: TicketSource }>;

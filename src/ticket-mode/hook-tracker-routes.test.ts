@@ -39,6 +39,6 @@ test("another server's comment tool stays the connector allow-list's to decide",
 test("a command that only reads a board route, or names the tracker routes' source file, is let through", () => {
   assert.deepEqual(toolVerdict("Bash", { command: "curl -s http://127.0.0.1:7317/api/search?q=x" }), { code: 0, say: [] });
   assert.deepEqual(toolVerdict("Bash", { command: "curl -s http://127.0.0.1:7317/api/tracker/A11-1/text" }), { code: 0, say: [] }, "the read of a ticket's text writes nothing (A11-507)");
-  assert.deepEqual(toolVerdict("Bash", { command: "git add src/ticket-mode/tracker-write-route.ts" }), { code: 0, say: [] });
+  assert.deepEqual(toolVerdict("Bash", { command: "git add src/ticket-mode/board-routes/tracker-write-route.ts" }), { code: 0, say: [] });
   assert.deepEqual(toolVerdict("Bash", { command: "cat web/app/api/tracker/route.ts" }), { code: 0, say: [] }, "a repository's own api/tracker folder is not the board's route");
 });

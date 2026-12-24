@@ -11,8 +11,8 @@
  *
  * IT LIVES IN `MCP_ROUTES`, AND THE TICKET HOOK REFUSES IT TO EVERY RUN (`BOARD_REPO_FILE_ROUTE_REFUSAL`).
  */
-import type { CodeHost } from "../plugins/contracts/code-host.ts";
-import type { RepoPathRead } from "../plugins/contracts/code-host-repo-path.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { RepoPathRead } from "../../plugins/contracts/code-host-repo-path.ts";
 
 /** What the route reads through: the board's code host, and the repositories (`owner/name`) it works in. */
 export type RepoFileRouteDeps = Readonly<{ codeHost: CodeHost; repositories: () => Promise<readonly string[]> }>;

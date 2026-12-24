@@ -2,14 +2,14 @@
 // no-token: none -- the tracker is the fake in memory; nothing is spawned and no network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { testEach } from "../lib/test-each.ts";
-import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { holdDecisions, releaseDecisions } from "./decisions/decisions-lock.ts";
-import type { OwnerAnswer } from "./repo-holds/owning-board.ts";
-import type { TicketSource } from "./ticket-source/source.ts";
-import { decisionsOf } from "./decisions/ticket-decisions.ts";
+import { testEach } from "../../lib/test-each.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
+import type { OwnerAnswer } from "../repo-holds/owning-board.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { fileWith, trackerWriteRoute } from "./tracker-write-route.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
 
 const NOW = new Date(2026, 11, 4, 12).getTime();
 const HEADING = "## Decisions (the chairman, 2026-12-04)";

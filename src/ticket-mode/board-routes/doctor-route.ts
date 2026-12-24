@@ -1,7 +1,7 @@
 // @ts-check
-import { realExecAsync } from "../plugins/real-seams.ts";
-import { hostDoctorLines } from "./after-merge/host-doctor.ts";
-import type { DoctorLine } from "./after-merge/observe.ts";
+import { realExecAsync } from "../../plugins/real-seams.ts";
+import { hostDoctorLines } from "../after-merge/host-doctor.ts";
+import type { DoctorLine } from "../after-merge/observe.ts";
 
 /** What the doctor answers: its lines, or why it has none. */
 export type DoctorRead = Awaited<ReturnType<typeof hostDoctorLines>>;

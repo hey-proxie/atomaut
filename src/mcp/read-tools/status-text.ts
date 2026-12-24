@@ -3,7 +3,7 @@
  */
 
 import { idleFillText } from "../../ticket-mode/board-view/idle-fill-text.ts";
-import type { HostRead } from "../../ticket-mode/host-route.ts";
+import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
 import type { RunFigures } from "../../ticket-mode/instance-health/health-figures.ts";
 import type { BoardSignal } from "../../ticket-mode/board-signals/store.ts";
 import { minuteText } from "../../ticket-mode/board-load/words.ts";

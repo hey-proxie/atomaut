@@ -3,7 +3,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { refusal } from "../local-http.ts";
+import { refusal } from "../board-routes/local-http.ts";
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
 import { board, sayingOnStderr } from "./board-fixture.ts";
 

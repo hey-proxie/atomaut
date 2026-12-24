@@ -19,7 +19,7 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
-import { trackerWriteRoute } from "../tracker-write-route.ts";
+import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
 import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
 
 const T0 = Date.UTC(2026, 11, 16, 8);

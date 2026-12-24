@@ -15,7 +15,7 @@ import { startRequestHealth, type RequestHealthDeps } from "./health-route.ts";
 import { createLoopRecorder, loopMinutesPath, timedAs, type LoopRecorder } from "./instance-health/loop-minutes.ts";
 import { isLive } from "./queue/queue-entries-and-outcomes.ts";
 import { cachedWatchdogView, watchdogPath } from "./instance-health/watchdog-record.ts";
-import { sendJson } from "./local-http.ts";
+import { sendJson } from "./board-routes/local-http.ts";
 import { pluginsApi } from "./plugin-settings/plugins-api.ts";
 import type { ProblemOptions } from "./plugin-settings/plugins.ts";
 import { type Api, answerKeyed, plansOf, type ReadBoard, readinessAnswer, readRoute, terminalRunFor, trackerReads } from "./read-routes.ts";

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import type { HostRead } from "../../ticket-mode/host-route.ts";
+import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
 import { A11_232, A11_256_ASK, healthOf, MINUTE, NOW, queueOf, REAL_CASES } from "../board-cases.test.support.ts";
 import type { BoardClient } from "../board-client.ts";
 import { fakeBoard, type Routes } from "../fake-board.test.support.ts";

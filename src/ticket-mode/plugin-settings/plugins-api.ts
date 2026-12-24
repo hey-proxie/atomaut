@@ -23,7 +23,7 @@ import { sayRowChanges } from "./plugin-row-changes.ts";
 import { pluginProblems, type PluginProblems, type ProblemOptions } from "./plugins.ts";
 import { PROVIDER_BLOCKS, type Providers, providersOfText, resolveProviders } from "../providers/providers.ts";
 import { baseOf, type EditFile } from "../settings-view/settings-edit.ts";
-import type { Json } from "../local-http.ts";
+import type { Json } from "../board-routes/local-http.ts";
 import { parseTicketSettings, type TicketSettings } from "../settings/settings.ts";
 import { ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { type SecretDeps, SecretRefusal, type SecretRequest, secretRequestOf, type Stored, storeSecret, withoutValue } from "../settings-view/secrets.ts";

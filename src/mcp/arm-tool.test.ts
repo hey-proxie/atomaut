@@ -10,7 +10,7 @@ import { testEach } from "../lib/test-each.ts";
 import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
 import { createFakeCodeHost, type FakePull } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { mcpRoutes } from "../ticket-mode/mcp-routes.ts";
+import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { REVIEWER_LOGIN } from "../ticket-mode/reviewer-port/reviewer-port.ts";
 import { armTools, POLL_EVERY_MS, POLLS } from "./arm-tool.ts";
 import { boardClientOf } from "./board-client.ts";

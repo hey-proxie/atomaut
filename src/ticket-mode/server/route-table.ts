@@ -1,7 +1,7 @@
 /**
  * The route table: each request is answered by the first route group that names its method and path, and a path none names is a 404.
  */
-import { mcpRoutes } from "../mcp-routes.ts";
+import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { repoHoldRoute } from "../repo-holds/release-route.ts";
 import { moveRoute, type MoveRequest } from "../repo-holds/move-route.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
@@ -10,8 +10,8 @@ import { type Change, type EditFile, previewEdit, restoreBackup, saveEdit } from
 import { PluginCommandRefusal } from "../../plugins/manage.ts";
 import { SecretRefusal } from "../settings-view/secrets.ts";
 import { isObject } from "../settings-view/json-value.ts";
-import type { Json } from "../local-http.ts";
-import { budgetRoute } from "../budget-route.ts";
+import type { Json } from "../board-routes/local-http.ts";
+import { budgetRoute } from "../board-routes/budget-route.ts";
 import { lessonsRoute } from "../retro/lessons-route.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";
 import { sessionAnswerRoute } from "../session-asks/session-answers.ts";

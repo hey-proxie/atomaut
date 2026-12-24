@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { PullRecordCheck } from "../../plugins/contracts/code-host-pull-record.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { mcpRoutes } from "../mcp-routes.ts";
+import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { type CheckFailure, checkFailuresOf, MAX_LOGS } from "./read-failures.ts";
 
 const job = (at: number): string => `https://github.com/o/r/actions/runs/1/job/${at}`;

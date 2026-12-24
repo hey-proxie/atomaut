@@ -1,21 +1,21 @@
 // @ts-check
-import type { CodeHost } from "../plugins/contracts/code-host.ts";
-import type { BoardLogAsk, BoardLogRead } from "./board-log/board-log.ts";
-import { boardLogRoute } from "./board-log/board-log-route.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { BoardLogAsk, BoardLogRead } from "../board-log/board-log.ts";
+import { boardLogRoute } from "../board-log/board-log-route.ts";
 import { defaultDoctor, type DoctorRead, doctorRoute } from "./doctor-route.ts";
 import { errorsRoute } from "./errors-route.ts";
-import { type FollowRouteDeps, followRoute } from "./followed-pulls/route.ts";
+import { type FollowRouteDeps, followRoute } from "../followed-pulls/route.ts";
 import { type HostRead, hostRoute } from "./host-route.ts";
 import { type PageAddress, pageAddressRoute } from "./page-address-route.ts";
-import { paneRoute } from "./pane-screen/pane-route.ts";
-import type { PaneTail } from "./pane-screen/pool-pane-read.ts";
-import { pullArmRoute } from "./pull-arm-route.ts";
-import { pullRerunRoute } from "./pull-rerun-route.ts";
-import { type PullRouteDeps, pullRoute } from "./pull-route.ts";
+import { paneRoute } from "../pane-screen/pane-route.ts";
+import type { PaneTail } from "../pane-screen/pool-pane-read.ts";
+import { pullArmRoute } from "../pull-arm-route.ts";
+import { pullRerunRoute } from "../pull-rerun-route.ts";
+import { type PullRouteDeps, pullRoute } from "../pull-route.ts";
 import { repoFileRoute } from "./repo-file-route.ts";
 import { type RunChangesDeps, runChangesRoute } from "./run-changes-route.ts";
-import { type SettingsKeyDeps, settingsKeyRoute } from "./settings-view/settings-key-route.ts";
-import type { TicketSource } from "./ticket-source/source.ts";
+import { type SettingsKeyDeps, settingsKeyRoute } from "../settings-view/settings-key-route.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { trackerReadRoute } from "./tracker-read-route.ts";
 import { type TrackerWriteDeps, trackerWriteRoute } from "./tracker-write-route.ts";
 

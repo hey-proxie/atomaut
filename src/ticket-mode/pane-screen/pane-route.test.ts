@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { PANE_FIXTURES, type PaneFixture, paneFixture, PRIVATE_ADDRESS } from "../fixtures/pane/pane-fixtures.ts";
-import { mcpRoutes } from "../mcp-routes.ts";
+import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { type PaneRead, type PaneRouteDeps, paneRoute } from "./pane-route.ts";
 import { type PaneTail, PaneReadFailure } from "./pool-pane-read.ts";
 

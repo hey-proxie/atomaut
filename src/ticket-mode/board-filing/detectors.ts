@@ -12,7 +12,7 @@
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
 import type { BoardSignal, BoardSignalKind } from "../board-signals/store.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
-import { TITLE_CHARS } from "../tracker-write-route.ts";
+import { TITLE_CHARS } from "../board-routes/tracker-write-route.ts";
 import { detectorId } from "./ledger.ts";
 
 /** The kinds of signal the board files a ticket for. */

@@ -1,17 +1,17 @@
 // @ts-check
 import { execFile } from "node:child_process";
 import { availableParallelism, homedir, loadavg } from "node:os";
-import { type CompileCacheRead, readCompileCache } from "../compile-cache/status.ts";
-import { defaultServiceDeps, type RunResult, SERVICE_NAMES, type ServiceName, type ServiceState, serviceStateAsync } from "../install/service.ts";
-import { readUpdateStatus, type StatusFile, updateStatusPath } from "../install/update/update-safety.ts";
-import type { BoardShare } from "./board-load/share.ts";
-import type { Psi } from "./host-pressure/psi.ts";
-import type { HostSample, Resource, Sample } from "./host-pressure/sample.ts";
-import { heavyServices, serviceTokens, unleasedServices } from "./host-pressure/services.ts";
-import { reserveOf, type Reserve } from "./jobserver/budget.ts";
-import { freeTokens, type Ledger } from "./jobserver/ledger.ts";
-import type { Pressure, PressureState, SetAside } from "./host-pressure/state.ts";
-import { runLabel } from "./host-memory/words.ts";
+import { type CompileCacheRead, readCompileCache } from "../../compile-cache/status.ts";
+import { defaultServiceDeps, type RunResult, SERVICE_NAMES, type ServiceName, type ServiceState, serviceStateAsync } from "../../install/service.ts";
+import { readUpdateStatus, type StatusFile, updateStatusPath } from "../../install/update/update-safety.ts";
+import type { BoardShare } from "../board-load/share.ts";
+import type { Psi } from "../host-pressure/psi.ts";
+import type { HostSample, Resource, Sample } from "../host-pressure/sample.ts";
+import { heavyServices, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
+import { reserveOf, type Reserve } from "../jobserver/budget.ts";
+import { freeTokens, type Ledger } from "../jobserver/ledger.ts";
+import type { Pressure, PressureState, SetAside } from "../host-pressure/state.ts";
+import { runLabel } from "../host-memory/words.ts";
 
 /** One service: its state, or `unknown` with why. */
 export type ServiceRow = Readonly<{ name: ServiceName; state: ServiceState | "unknown"; why?: string }>;

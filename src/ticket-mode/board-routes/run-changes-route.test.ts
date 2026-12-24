@@ -3,8 +3,8 @@
 /** `GET /api/run-changes`: the news of every run since a time, and when each live run last did something. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { testEach } from "../lib/test-each.ts";
-import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { testEach } from "../../lib/test-each.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { CHANGES_MAX, type RunChangesRead, runChangesRoute } from "./run-changes-route.ts";
 
 const NOW = Date.UTC(2026, 11, 4, 18);

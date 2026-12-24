@@ -5,7 +5,7 @@ import { AnswerNotDelivered } from "../pool.ts";
 import { decisionWritingRoute, writesDecisions } from "../decisions/decision-writing-route.ts";
 import { amend } from "../queue/queue-entries-and-outcomes.ts";
 import { approve, startAnyway } from "../queue/queue-transitions.ts";
-import type { Json } from "../local-http.ts";
+import type { Json } from "../board-routes/local-http.ts";
 import { paneInputRoute } from "../pane-screen/pane-input-route.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import type { Board } from "./board-types.ts";

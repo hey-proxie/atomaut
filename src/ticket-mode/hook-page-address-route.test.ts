@@ -19,7 +19,7 @@ testEach("a run may not call the page address or pairing code route from Bash", 
 testEach("a repository's own api/pair-code file, and a command that only names the route, are let through", [
   { name: "api/pair-code.ts", command: "cat src/api/pair-code.ts" },
   { name: "an api/page-addresses folder", command: "ls web/api/page-addresses/" },
-  { name: "this repository's own route module", command: "git add src/ticket-mode/page-address-route.ts" },
+  { name: "this repository's own route module", command: "git add src/ticket-mode/board-routes/page-address-route.ts" },
   { name: "a commit message that names the routes", command: "git commit -m \"feat(mcp): pair_code reads GET /api/page-address, then POST /api/pair-code\"" },
 ], ({ command }) => {
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });

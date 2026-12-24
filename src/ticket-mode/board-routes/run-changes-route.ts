@@ -4,9 +4,9 @@
  * The ticket hook refuses it to every run (`BOARD_HOST_ROUTE_REFUSAL`), as it does every route in `mcp-routes.ts`.
  * @module
  */
-import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
-import type { RunEvent, RunEventKind } from "./queue/run-log.ts";
-import { type LastEvent, runLastEvent } from "./stalls/detect.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { RunEvent, RunEventKind } from "../queue/run-log.ts";
+import { type LastEvent, runLastEvent } from "../stalls/detect.ts";
 
 /** What the route reads through: the board's clock, and its queue (absent on a board that serves none). */
 export type RunChangesDeps = Readonly<{ now: () => number; queue?: () => Queue }>;

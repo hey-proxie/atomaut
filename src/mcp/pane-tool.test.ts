@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { type PaneFixture, paneFixture, PRIVATE_ADDRESS } from "../ticket-mode/fixtures/pane/pane-fixtures.ts";
-import { mcpRoutes } from "../ticket-mode/mcp-routes.ts";
+import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import type { PaneRead } from "../ticket-mode/pane-screen/pane-route.ts";
 import type { PaneTail } from "../ticket-mode/pane-screen/pool-pane-read.ts";
 import { queueOf } from "./board-cases.test.support.ts";

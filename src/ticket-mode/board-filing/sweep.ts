@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * The board-filing source of the board's signals (A11-554): the board files a ticket for what it would otherwise leave until a person notices. Each tracker refresh, after the other sources have written their signals, it runs
- * one pass over two kinds of candidate and files each through `fileWith`, the write `file_ticket` makes (`../tracker-write-route.ts`): the ticket label, the Decisions line naming the filer and the tracker-full report come with it.
+ * one pass over two kinds of candidate and files each through `fileWith`, the write `file_ticket` makes (`../board-routes/tracker-write-route.ts`): the ticket label, the Decisions line naming the filer and the tracker-full report come with it.
  *
  * 1. THE BOARD'S DETECTORS. A `workflow-not-starting`, `ticketless-pull` or `stalled` signal (`detectors.ts`) that a pass has seen for longer than `tickets.filing.afterHours` (6 by default), with no ticket naming its target, is filed
  *    once. "No ticket" is the ledger (`ledger.ts`: not filed here in the last 7 days), then the tracker's open tickets that name the target, then its tickets closed in the last 7 days that name it. A search that fails is an

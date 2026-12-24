@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { CODE_KIND, errorsText, readErrors } from "../ticket-mode/failure-alerts/errors.ts";
-import { errorsRoute } from "../ticket-mode/errors-route.ts";
+import { errorsRoute } from "../ticket-mode/board-routes/errors-route.ts";
 import { journalReader, type OwnJournal } from "../monitoring/own-journal/reader.ts";
 import { BoardRefusal, type BoardClient } from "./board-client.ts";
 import { errorsAnswer, failureText } from "./errors-command.ts";

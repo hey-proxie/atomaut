@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { procPortHost } from "../../install/terminal-holder/proc-host.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { liveHostAlertReads } from "../run-environment/host-alerts.ts";
-import { stateCall } from "../host-route.ts";
+import { stateCall } from "../board-routes/host-route.ts";
 import { log } from "../pool-state.ts";
 import type { UnitsDownSeams } from "./own-host.ts";
 

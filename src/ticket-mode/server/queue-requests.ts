@@ -3,7 +3,7 @@
  */
 import { type QueuedOrigin } from "../queue/run-log.ts";
 import { childOrder, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Json } from "../local-http.ts";
+import type { Json } from "../board-routes/local-http.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { queueView, type QueueView } from "../queue-view/queue-view.ts";
 import type { Board } from "./board-types.ts";

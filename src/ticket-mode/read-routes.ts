@@ -12,7 +12,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { UpdateNote } from "./board-view/update-banner.ts";
 import { publisherStateOf, reviewerStateOf } from "./reviewer-port/concern-states.ts";
-import { API_BODY_BYTES, readJson, refusal, sameSecret, sendJson, sendJsonFor, type Json } from "./local-http.ts";
+import { API_BODY_BYTES, readJson, refusal, sameSecret, sendJson, sendJsonFor, type Json } from "./board-routes/local-http.ts";
 import { pickEmptyText, pickLabel } from "./ticket-picking/pick-scope.ts";
 import type { Pool } from "./pool.ts";
 import { inWork, takenState } from "./ticket-picking/pick-taken.ts";
