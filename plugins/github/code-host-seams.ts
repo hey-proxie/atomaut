@@ -3,7 +3,7 @@ import { createCallCounter, countingDeps } from "./call-counter.ts";
 import { conditionalReads } from "./conditional-reads.ts";
 import { createPullSnapshots } from "./pulls/pull-snapshot.ts";
 import { asyncGhRunner } from "./gh.ts";
-import { createReviewReads } from "./reviews.ts";
+import { createReviewReads } from "./reviews/reviews.ts";
 
 /** What the operations of the GitHub code host share. The synchronous runner is not among them: `armMerge` alone makes one of its own, and `sync-gh-guard.test.ts` holds every other operation to that. */
 export type HostSeams = ReturnType<typeof hostSeamsOf>;

@@ -4,10 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { REVIEW_CLAIM_CONTEXT as CORE_CONTEXT } from "../../src/ticket-port/review-claim.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import { create } from "./index.ts";
-import { GhFailure } from "./gh.ts";
+import { REVIEW_CLAIM_CONTEXT as CORE_CONTEXT } from "../../../src/ticket-port/review-claim.ts";
+import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { create } from "../index.ts";
+import { GhFailure } from "../gh.ts";
 import { REVIEW_CLAIM_CONTEXT, readReviewClaims, reasonOf, writeReviewClaim } from "./review-claims.ts";
 
 const refused = (args: string[]) => new GhFailure(args, { status: 1, stdout: "", stderr: "gh: Resource not accessible by integration (HTTP 403)\n{\"message\":\"Resource not accessible by integration\"}\n" });
@@ -58,6 +58,6 @@ test("a write GitHub refuses through the code host is answered as its reason, an
 
 test("the context is one spelling with core's protocol and with the verdict door, which writes the verdict over the claim", () => {
   assert.equal(REVIEW_CLAIM_CONTEXT, CORE_CONTEXT);
-  const door = readFileSync(fileURLToPath(new URL("./reviewer/pr-review-verdict.sh", import.meta.url)), "utf8");
+  const door = readFileSync(fileURLToPath(new URL("../reviewer/pr-review-verdict.sh", import.meta.url)), "utf8");
   assert.match(door, new RegExp(`^CLAIM_CONTEXT=${REVIEW_CLAIM_CONTEXT}$`, "m"));
 });

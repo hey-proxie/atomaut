@@ -63,7 +63,7 @@ test("A11-365: each module named as allowed still reads a pull request that way,
 });
 
 test("A11-365: the readers of a pull request are the snapshot's: each takes `PullSnapshots` and none asks `gh` for a pull request", () => {
-  for (const file of ["reviews.ts", "pulls/pull-feedback.ts", "replies.ts", "pulls/open-pulls.ts", "pulls/dependency-pulls.ts", "pulls/merged-findings.ts"]) {
+  for (const file of ["reviews/reviews.ts", "pulls/pull-feedback.ts", "reviews/replies.ts", "pulls/open-pulls.ts", "pulls/dependency-pulls.ts", "pulls/merged-findings.ts"]) {
     assert.match(textOf(file), /PullSnapshots/, `${file} reads from the snapshots`);
     assert.doesNotMatch(textOf(file), /readHeadHoldsMergeBot/, `${file} asks the head's file through the snapshots, which ask it once`);
   }

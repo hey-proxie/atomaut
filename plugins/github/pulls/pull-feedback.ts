@@ -103,7 +103,7 @@ export function pullOf(url: string): { owner: string; repo: string; number: numb
 
 /**
  * The checks the repository's flow requires where GitHub names none: `gate` in a merge-bot repository, the pull request that adds the bot included, else none. A rollup of more than one page is not read in full, so `gate` could be on a page not read and
- * every check past it would stop counting: it is read as one without the flow, which counts the checks seen, as `reviews.ts` does. Where GitHub names a required check the flow is not asked at all: the required checks decide, and the head's file is not read.
+ * every check past it would stop counting: it is read as one without the flow, which counts the checks seen, as `reviews/reviews.ts` does. Where GitHub names a required check the flow is not asked at all: the required checks decide, and the head's file is not read.
  * @param reading what is read: the snapshots, the repository, the pull request's node and the repository's flow
  * @param reading.snapshots the snapshots of the repositories
  * @param reading.repository the repository, as `owner/name`

@@ -2,7 +2,7 @@
 // no-token: gh -- `readReplies` is handed snapshots that answer from a table; nothing here spawns `gh` or needs a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { snapshotsHolding, snapshotsOf } from "./pulls/pull-snapshot-fixture.ts";
+import { snapshotsHolding, snapshotsOf } from "../pulls/pull-snapshot-fixture.ts";
 import { readReplies } from "./replies.ts";
 
 const URL = "https://github.com/netboxlabs/nbl-ui-netbox/pull/806";

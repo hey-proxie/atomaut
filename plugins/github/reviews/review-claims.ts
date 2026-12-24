@@ -1,6 +1,6 @@
-import type { ReviewClaimRead, ReviewClaimWrite } from "../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh } from "./gh.ts";
-import { GhFailure } from "./gh.ts";
+import type { ReviewClaimRead, ReviewClaimWrite } from "../../../src/plugins/contracts/code-host.ts";
+import type { AsyncGh } from "../gh.ts";
+import { GhFailure } from "../gh.ts";
 
 /** The commit status context a claim is written under, and the one the door writes the verdict to. The verdict script spells it the same way, and a test holds the two spellings to one. */
 export const REVIEW_CLAIM_CONTEXT = "agent-org/review";

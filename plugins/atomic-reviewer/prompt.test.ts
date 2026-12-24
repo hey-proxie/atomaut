@@ -133,7 +133,7 @@ test("A11-156: a re-review without a ticket says so, and a long reply is cut wit
   assert.ok(!words.includes("x".repeat(4001)), "no more than the limit is quoted");
 });
 
-const SECTION = "### Step 3 of 9: Reviews, checks and the verdict door\n\nMove the reviewer's GitHub calls into `plugins/github`.\n\n- `atomaut:plugins/github/reviews.ts`";
+const SECTION = "### Step 3 of 9: Reviews, checks and the verdict door\n\nMove the reviewer's GitHub calls into `plugins/github`.\n\n- `atomaut:plugins/github/reviews/reviews.ts`";
 
 test("A11-175: the prompt names the unrequired red checks and says they did not hold the review, in a first review, a reprompt and a re-review", () => {
   const first = reviewWords(GATE, { doneWhen: DONE_WHEN }, ["checks (cross-repo)", "lint"]);

@@ -6,7 +6,7 @@ import { asyncGhRunner } from "./gh.ts";
 import { pullOf as pullAt } from "./pulls/pull-feedback.ts";
 import { holdPullRequestAsync, releasePullRequestAsync } from "./merge-flow/merge-queue.ts";
 import { rerunRunsAsync } from "./workflow-runs/rerun-runs.ts";
-import { readReviewClaims, writeReviewClaim } from "./review-claims.ts";
+import { readReviewClaims, writeReviewClaim } from "./reviews/review-claims.ts";
 import { requestStackMergeAsync } from "./stack/stack-merge.ts";
 import { sweepRetargetsAsync } from "./stack/stack-retarget.ts";
 import { updateBranchAsync } from "./merge-flow/update-branch.ts";

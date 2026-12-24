@@ -14,7 +14,7 @@ import { readMergeFlowAsync } from "./merge-flow/merge-flow.ts";
 import { readQueueFailureAsync } from "./merge-flow/merge-queue.ts";
 import { readMergedFindings } from "./pulls/merged-findings.ts";
 import { runsInProgressAsync } from "./workflow-runs/rerun-runs.ts";
-import { readReplies } from "./replies.ts";
+import { readReplies } from "./reviews/replies.ts";
 import { pullsNamingAsync } from "./pulls/ticket-pulls.ts";
 import { currentRepositoryName } from "./repository-name.ts";
 import { openDependencyPulls } from "./pulls/dependency-pulls.ts";

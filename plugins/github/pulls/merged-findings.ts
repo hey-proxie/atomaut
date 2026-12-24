@@ -1,6 +1,6 @@
 import type { MergedFindings, FindingsSection } from "../../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh } from "../gh.ts";
-import { pullOf } from "../reviews.ts";
+import { pullOf } from "../reviews/reviews.ts";
 import type { PullSnapshots } from "./pull-snapshot.ts";
 
 /** The most characters one section's text keeps: a write-up's section is a few paragraphs, and a section past this is cut, with the cut said. */

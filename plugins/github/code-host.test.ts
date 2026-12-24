@@ -7,7 +7,7 @@ import type { PluginDeps } from "../../src/plugins/manifest.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import { REVIEW_PULL_FIELDS, settledGreenOf, unrequiredRedOf } from "../../src/ticket-mode/reviewer-gate/verdict-orders.ts";
 import { createCodeHost } from "./code-host.ts";
-import { VIEW_FIELDS } from "./reviews.ts";
+import { VIEW_FIELDS } from "./reviews/reviews.ts";
 
 /**
  * Plugin deps whose scripted `exec` also answers `execAsync`, which the reads the board's sweeps make run through (A11-356).

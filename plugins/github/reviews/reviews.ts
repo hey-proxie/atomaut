@@ -1,6 +1,6 @@
-import type { Review, ReviewState } from "../../src/plugins/contracts/code-host.ts";
-import type { CodeHostPolicy } from "../../src/plugins/manifest.ts";
-import { flowGateOf, rollupOf, type PullNode, type PullRead, type PullSnapshots, type RepoFlow } from "./pulls/pull-snapshot.ts";
+import type { Review, ReviewState } from "../../../src/plugins/contracts/code-host.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
+import { flowGateOf, rollupOf, type PullNode, type PullRead, type PullSnapshots, type RepoFlow } from "../pulls/pull-snapshot.ts";
 
 /** The fields of `gh pr view --json` that {@link ghViewOf} supplies: the policy may name no other (a field it names that is not here THROWS the read, which a test of the real policy holds to). */
 export const VIEW_FIELDS: readonly string[] = ["headRefOid", "reviews", "author", "isCrossRepository", "isDraft", "statusCheckRollup", "body", "state", "number", "baseRefName", "headRefName", "title", "url", "updatedAt", "checkEvents"];
@@ -85,7 +85,7 @@ export function createReviewReads({ snapshots, now = Date.now }: Readonly<{ snap
 async function stateRead({ snapshots, url, policy, options, remember }: { snapshots: PullSnapshots; url: string; policy: CodeHostPolicy; options: Readonly<{ fresh?: boolean }> | undefined; remember: (url: string, state: ReviewState) => void }): Promise<ReviewState | null> {
   const judge = policy.review();
   const unheld = judge.fields.split(",").map((field) => field.trim()).filter((field) => field !== "" && !VIEW_FIELDS.includes(field));
-  if (unheld.length > 0) throw new Error(`the reviewer's policy reads ${unheld.join(", ")} of a pull request, which the snapshot of its repository does not hold (plugins/github/reviews.ts VIEW_FIELDS)`);
+  if (unheld.length > 0) throw new Error(`the reviewer's policy reads ${unheld.join(", ")} of a pull request, which the snapshot of its repository does not hold (plugins/github/reviews/reviews.ts VIEW_FIELDS)`);
   const pull = pullOf(url);
   if (pull === null) return null;
   if (options?.fresh === true) snapshots.invalidate(pull.repository);
