@@ -59,7 +59,7 @@ const ANSWER_TIMEOUT_MS = 2000;
 export function defaultDoctorDeps(): DoctorDeps {
   const services = defaultServiceDeps();
   return {
-    ...machineReadings(), ...serviceReadings(services), ...terminalReadings(), ...installReadings(),
+    ...machineReadings(), ...serviceReadings(services), ...terminalReadings(), ...folderReadings(), ...installReadings(),
     ...boardReadings(), ...repositoryReadings(), ...pluginReadings(), ...agentOrgPluginReadings(),
     repairs: realRepairSeams({ env: process.env, home: homedir(), platform: process.platform, arch: process.arch }),
   };
@@ -84,12 +84,13 @@ function serviceReadings(services: ServiceDeps): Pick<DoctorDeps, "serviceState"
 /** The pairs of folders under `home` that the host file at `hostPath` leaves both standing. */
 const standingFoldersOf = (home: string, hostPath: string) => [...stateFolders({ home, hostPath }), toolHomeFolder(home)].filter(isStandingPair);
 
-function terminalReadings(): Pick<DoctorDeps, "herdrIntegrations" | "herdrVersion" | "herdrPlugins" | "herdrPluginCopies" | "herdrStatus" | "standingFolders" | "shellCommand"> {
+const folderReadings = (): Pick<DoctorDeps, "standingFolders"> => ({ standingFolders: () => standingFoldersOf(homedir(), hostFilePath(process.env, homedir(), readOrNull)) });
+
+function terminalReadings(): Pick<DoctorDeps, "herdrIntegrations" | "herdrVersion" | "herdrPlugins" | "herdrPluginCopies" | "herdrStatus" | "shellCommand"> {
   return {
     herdrIntegrations: () => runHerdr(["integration", "status"]), herdrVersion: herdrVersionReading,
     herdrPlugins: () => readOrNull(join(herdrConfigDir(process.env, homedir()), "plugins.json")), herdrPluginCopies: herdrPluginCopiesReading,
     herdrStatus: () => readHerdrStatus(herdrStatusPath(process.env, homedir())),
-    standingFolders: () => standingFoldersOf(homedir(), hostFilePath(process.env, homedir(), readOrNull)),
     shellCommand: () => readShellCommand(realShellDeps(process.env, homedir(), toolDir(process.env, homedir()))),
   };
 }

@@ -48,7 +48,7 @@ export function shapeOf(entry: Record<string, unknown>, line: string): Shaped {
 
 type Line = Readonly<{ unit: string; line: string; event: string; priority: number }>;
 
-/** The level of the `line` that `unit` wrote, with its `event` and `priority`. A unit's failure and a priority of error are errors whatever the line states; else a stated level is believed, and only a line that states none is judged by its words. */
+/** The level of the `line` that `unit` wrote, with its `event` and `priority`. The missing link of an ended container is info at any priority. For every other line, a unit's failure and a priority of error are errors whatever the line states; else a stated level is believed, and only a line that states none is judged by its words. */
 function levelOf({ unit, line, event, priority }: Line): "info" | "error" {
   if (unit === "networkd-dispatcher.service" && SHAPE_RULES.containerLink.test(line)) return "info";
   const isFailure = event === "failed" || priority <= ERROR_PRIORITY;

@@ -118,9 +118,9 @@ transforms:
         level = "info"
         if event == "failed" || priority <= 3 { level = "error" }
       }
-      # Tests make these units fail on purpose: neither a failure nor an error.
       # The bridge or veth of a container that ended is gone before networkd-dispatcher asks for it, which it says at a priority of error.
       if name == "networkd-dispatcher.service" && match(line, r'^(Interface "(br-|veth)[0-9a-f]+" not found\.|ERROR:Failed to get interface "(br-|veth)[0-9a-f]+" status:)') { level = "info" }
+      # Tests make these units fail on purpose: neither a failure nor an error.
       # A run's own programs are not the board's errors (HEY-364): the run's record says when it failed.
       if match(name, r'-frozen-pages-test-\d+') || match(name, r'^agent-org-run-.*\.scope$') {
         event = "log"
