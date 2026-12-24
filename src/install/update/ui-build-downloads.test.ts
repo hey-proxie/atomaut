@@ -2,14 +2,14 @@
 // no-token: none -- git runs in a remote this file builds; the dependency installs and the services are stand-ins (`update-fixture.ts`)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { update, UpdateRefusal } from "../update.ts";
 import { currentVersionName } from "../tool-copy/tool-install.ts";
 import { updateFixture } from "./update-fixture.ts";
-import { bsdtarLikeExec, publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
+import { bsdtarLikeExec } from "../fixtures/release-server.ts";
+import { publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
 import { swapCurrent, uiBuildReleased } from "../tool-copy/tool-install.ts";
 
 /** A release that ships its UI build: update fetches it, verifies it and unpacks it into the version folder before the version becomes current. */
@@ -77,9 +77,9 @@ function shipRelease({ rig, attach }: Pick<Awaited<ReturnType<typeof shipping>>,
  */
 async function shipping(states: Parameters<typeof updateFixture>[0] = { states: { instance: "running" } }) {
   const rig = updateFixture(states);
-  const server = await startReleaseServer(join(rig.root, "releases"));
+  const server = await startMemoryReleaseServer(join(rig.root, "releases"));
   rig.fetchUiFrom(server.url);
-  const attach = (tag: string) => publishUiAsset(server.root, tag, distFor(rig.root, tag));
+  const attach = (tag: string) => publishMemoryUiAsset(server.root, tag, distFor(rig.root, tag));
   return { rig, server, attach };
 }
 
@@ -174,7 +174,7 @@ test("A11-284: an installed version that is not one of the tags is not walked: t
 
 test("A11-284: a version folder that already holds its build is released whatever the release answers now", async () => {
   const { rig, server } = await shippingInstalledAt("0.1.0", { ships: true });
-  const ui = { releases: () => server.url, exec: execFileSync };
+  const ui = { releases: () => server.url, exec: rig.world.exec };
   assert.equal(uiBuildReleased({ tool: rig.tool, tag: "v0.1.0", ui }), "attached");
   rmSync(join(server.root, "v0.1.0"), { recursive: true });
   assert.equal(uiBuildReleased({ tool: rig.tool, tag: "v0.1.0", ui }), "attached", "the asset is gone, the folder has its build");
@@ -300,7 +300,7 @@ test("A11-266: a swap that is refused fails the update as a refusal that says cu
 
 test("A11-266: on macOS (launchd services, bsdtar), an update installs ui-build/ before current moves, and prints the line for it with its file count", async () => {
   const { rig, server, attach } = await shipping({ states: { instance: "running", ui: "running" }, platform: "darwin" });
-  rig.fetchUiFrom(server.url, bsdtarLikeExec());
+  rig.fetchUiFrom(server.url, bsdtarLikeExec([], rig.world.exec));
   rig.release("0.1.0");
   update({ version: undefined, channel: "release" }, rig.deps());
   rig.runFromVersion("v0.1.0");

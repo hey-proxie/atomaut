@@ -75,6 +75,14 @@ test("HEY-297: a second decision beside it plans the run again", async () => {
   assert.notEqual(run.entry(KEY).plan, undefined);
 });
 
+test("HEY-365: a run with no merged step keeps its plan when the only new decision records a link", async () => {
+  const run = await queuedRun(withDecision(BODY, "Linked: NBF-1 blocks NBF-2: NBF-2 needs the route"), []);
+  await run.pool.refreshTracker();
+  assert.equal(run.entry(KEY).ticketChange, undefined, "no stale mark");
+  await run.pool.tick();
+  assert.equal(run.entry(KEY).plan, undefined, "it is not planned again");
+});
+
 test("HEY-248: a decision asks for a re-plan only when its own words start with Re-plan, after its list mark and label", () => {
   assert.equal(asksForReplan(["* **Decision:** Re-plan: drop step 3"]), true);
   assert.equal(asksForReplan(["- replan, the premise is false"]), true);
