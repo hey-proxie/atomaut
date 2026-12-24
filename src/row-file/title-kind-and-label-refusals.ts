@@ -5,7 +5,7 @@ import { flagValue } from "../lib/cli-flags.ts";
 import { filedByLine } from "../row-claim.ts";
 import { PROJECT_NUMBER } from "../board/board-snapshot.ts";
 import { REPO } from "../project/project-identity.ts";
-import { DEFECT_LABEL } from "../defect-class-line.ts";
+import { DEFECT_LABEL } from "../failures/defect-class-line.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { boardItemOf } from "../ticket-port/project-membership.ts";
 import { adopterRowKind } from "../work-gate/org-health.ts";

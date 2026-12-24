@@ -10,7 +10,7 @@ import { REPO } from "../project/project-identity.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import type { TicketPort } from "../ticket-port/port.ts";
 import { githubTicketAdapter, TRACKER } from "../ticket-port/github-adapter.ts";
-import { recordIgnoredChairmanLabels } from "../failure-recorders.ts";
+import { recordIgnoredChairmanLabels } from "../failures/failure-recorders.ts";
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../claims/claim-stall.ts";
 import { ownerOfPr } from "./pr-orders/pr-gate-readings.ts";

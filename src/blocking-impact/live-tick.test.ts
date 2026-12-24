@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { advance, BLOCKING_FILE, blockingImpactTick, escalationText, type BlockingRecord, type Holding, holdingsOf, type Incident, LOCK_GRIDLOCK_KIND, parseRecord } from "../blocking-impact.ts";
-import { FAILURE_LEDGER_FILE, parseFailureLedger, repeatsIn } from "../failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, parseFailureLedger, repeatsIn } from "../failures/failure-ledger.ts";
 import { behind, escalationAnHourLater, inScratch, keyedResolver, ledgerOf, MINUTE, resolve, T0, tickAt, tickThrough } from "./blocking-impact-fixture.ts";
 
 test("the live tick records the incident once, comments on the held row for the incident and for its escalation, wakes the holder once, escalates once, and prints each holder's count", () => {

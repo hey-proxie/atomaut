@@ -31,7 +31,7 @@ import { attributionOf, failingTestsFromJobLog, newestVerdictRun, PRIMARY_TRUNK,
   trunkRedOrders, RED_TRUNK_POLICY, RECHECK_JOB, RECHECK_ANNOTATION_TITLE }
   from "../trunk/trunk-red.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
-import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../cause-declaration.ts";
+import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../failures/cause-declaration.ts";
 import { routeWithFallback } from "../wake/exit-and-limits.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

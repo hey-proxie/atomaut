@@ -16,7 +16,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import {
   UNREAD_SHARE_BOUND, assertBaseIsLive, gatherChanges, ledgerLine, readLedger,
-} from "../hand-fix-ledger.ts";
+} from "../failures/hand-fix-ledger.ts";
 import { buildReport, readingNumbers } from "../org-retro/journal-stats-and-verdicts.ts";
 import { compareReadings } from "../org-retro.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

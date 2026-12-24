@@ -4,7 +4,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
 import { blockingImpactTick, resolverOf, type Held, type Ref, type Shelved } from "../blocking-impact.ts";
 
 export const T0 = Date.parse("2026-10-09T10:00:00Z");

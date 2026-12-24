@@ -8,7 +8,7 @@
 import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent, type RecordResult } from "../failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent, type RecordResult } from "../failures/failure-ledger.ts";
 import { SMOKES, TOOLS, describe, hostSeams, type SmokeKind, type SmokeRaw, type Tool, type Versions } from "../agent-tool-update/host-seams.ts";
 import { awaitIdleSeats } from "../agent-tool-update/seat-holds.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";

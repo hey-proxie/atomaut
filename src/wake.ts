@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { haikuDefaultOn, type Routed } from "./routes/engineer-route.ts";
 import { decisionLogPathFrom, decisionSwitchesPath } from "./decisions/decision-provider.ts";
-import { JUDGMENT_CAUSES } from "./cause-declaration.ts";
+import { JUDGMENT_CAUSES } from "./failures/cause-declaration.ts";
 import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-auth.ts";
 import { REPO } from "./project/project-identity.ts";
 import { roleBriefPath } from "./project/project-roles.ts";

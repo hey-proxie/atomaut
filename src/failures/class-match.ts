@@ -1,7 +1,7 @@
 /**
  * This module adds no client, key read or switch of its own.
  */
-import { decide, recordOutcome, type Answer, type DecisionDeps } from "./decisions/decision-provider.ts";
+import { decide, recordOutcome, type Answer, type DecisionDeps } from "../decisions/decision-provider.ts";
 
 /** The answer that names no class. */
 export const NONE_OF_THESE = "none-of-these";

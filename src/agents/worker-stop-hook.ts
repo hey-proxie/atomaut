@@ -4,7 +4,7 @@
 // command: worker:stop-hook -- the `Stop` hook every claimed worker is started with: it will not let a turn end on no open pull request and no declared state
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { FAILURE_LEDGER_FILE, recordFailure } from "../failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, recordFailure } from "../failures/failure-ledger.ts";
 import type { Gh } from "./worker-state.ts";
 import { DEFAULT_ANSWERER, WORKER_STATE_DIR, ghRowLook, isWorkerSession, lastDeliveredTo, readDeclarations } from "./worker-state.ts";
 import { MAX_REFUSALS, declareAtBound } from "../worker-stop-hook/worker-stop-hook-bound.ts";

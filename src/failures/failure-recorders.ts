@@ -6,9 +6,9 @@ import { homedir } from "node:os";
 
 import { CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND, FAILURE_LEDGER_FILE, mainRedEpisodesPath, readMainRedReadings, recordFailures, type TrunkReading } from "./failure-ledger.ts";
 import { recordHandReroutes } from "./hand-fix-ledger.ts";
-import { auditMessaging } from "./messaging/ledger/audit.ts";
-import { defaultLedgerPath } from "./messaging/ledger/state.ts";
-import { unresolvedOwnerEvents } from "./pulls/pr-ownership.ts";
+import { auditMessaging } from "../messaging/ledger/audit.ts";
+import { defaultLedgerPath } from "../messaging/ledger/state.ts";
+import { unresolvedOwnerEvents } from "../pulls/pr-ownership.ts";
 
 /** Where the messaging audit's cursor (how many ledger lines it has read) lives, beside `failure-ledger`: each tick is a fresh process. */
 export const MESSAGING_AUDIT_CURSOR_FILE = "messaging-audit-cursor";

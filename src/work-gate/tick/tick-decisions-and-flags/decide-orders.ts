@@ -5,7 +5,7 @@
 import { todayIso } from "../../../waiting-condition.ts";
 import { subjectRef } from "../../../review/review-attribution.ts";
 import { REPO } from "../../../project/project-identity.ts";
-import { START_CAUSES } from "../../../cause-declaration.ts";
+import { START_CAUSES } from "../../../failures/cause-declaration.ts";
 import { readTrunkRed, trunkRedOrders } from "../../../trunk/trunk-red.ts";
 import { greenUnarmedOrders, type UnarmedFacts, reviewBlockedOrders, stalledPrOrders, STALL_REASONS_WITHOUT_A_CAUSE } from "../../pr-orders/pr-gate-readings.ts";
 import { perPullRequestOrders, ownerlessAsks, ownerlessUnarmedOrders, withholdOutsideFollowUps, routeDeadOwnerRefusals, reviewOnlyRefs } from "../../pr-orders.ts";

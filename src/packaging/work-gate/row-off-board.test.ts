@@ -5,7 +5,7 @@ import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { forgetActivation } from "../../plugins/active.ts";
 import { rowsOffBoardOrSay } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../cause-declaration.ts";
+import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { readRowsOffBoard, rowsOffBoard, rowOffBoardOrders, ROW_OFF_BOARD_GRACE_MS } from "../../work-gate/causes/rows-off-board.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { decide } from "./gate-builders-fixture.ts";

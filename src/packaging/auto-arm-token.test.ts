@@ -21,7 +21,7 @@ import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
 import { shouldBeMerging } from "../work-gate/causes/pr-checks.ts";
 import { readUnarmed } from "../work-gate/reads.ts";
 import { greenUnarmedOrders } from "../work-gate/pr-orders/pr-gate-readings.ts";
-import { CAUSES } from "../cause-declaration.ts";
+import { CAUSES } from "../failures/cause-declaration.ts";
 
 const WORKFLOWS = join(HOME_CHECKOUT, ".github/workflows");
 const WORKFLOW = join(WORKFLOWS, "auto-arm.yml");

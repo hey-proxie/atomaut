@@ -46,7 +46,7 @@ export type OrgHealthIo = {
   raiseReleaseIncidents?: (reads: import("../../org-health/sweep-readings.ts").ReleaseFailureRead[]) => void;
   readFleetBuildIncident?: () => import("../../org-health/fleet-build-readings.ts").FleetBuildIncident[] | null | undefined;
   readReleaseBehind?: () => import("../../trunk/release-behind-main.ts").RepoFact[] | null | undefined;
-  readClassRepeat?: () => import("../../class-repeat.ts").ClassRepeatFact | null | undefined;
+  readClassRepeat?: () => import("../../failures/class-repeat.ts").ClassRepeatFact | null | undefined;
   teamAccess?: () => import("../../org-health/board-truth-and-access-readings.ts").TeamAccessFact | undefined;
   readBoardTruth?: (input: BoardTruthInput) => ReturnType<typeof boardTruthAudit> | null | undefined;
   /** agent-org#1135: the flags the code ships against the declarations; OMITTED is "does not ask", so only the live gate (`work-gate.ts`) reads the project's files */

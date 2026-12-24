@@ -14,7 +14,7 @@ import { buildReport, ledgerEntries, ledgerStats, idleStats, journalLines, relea
 import { renderReport, retrospectiveDue, retrospectiveOrder, retrospectiveKey, retrospectiveTick, CLASS_FIX_INSTRUCTION, PAUSED_NUMBER_INSTRUCTION, RETRO_DESTINATION, compareReadings, recordReading } from "../org-retro.ts";
 import { mergedStats, RETRO_CAUSE, UNKNOWN, utcDate } from "../org-retro/retro-window-and-journal-patterns.ts";
 import { isBrokenRed, isHeldRed, HOLD_OWN_JOBS } from "../pulls/red-pr.ts";
-import { readLedger as readHandFixLedger, ledgerLine as handFixLine } from "../hand-fix-ledger.ts";
+import { readLedger as readHandFixLedger, ledgerLine as handFixLine } from "../failures/hand-fix-ledger.ts";
 import { HOLD_RED_JOBS } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";

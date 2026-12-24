@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { diskHeadroom, lowResources, readFilesystems, MIN_FREE_FRACTION, WATCHED_MOUNTS } from "./disk-headroom.ts";
-import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "./cause-declaration.ts";
+import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "./failures/cause-declaration.ts";
 import { diskHeadroomOrders, diskHeadroomTick } from "./work-gate/causes/org-health-host.ts";
 import { profileFor } from "./worker-profile.ts";
 

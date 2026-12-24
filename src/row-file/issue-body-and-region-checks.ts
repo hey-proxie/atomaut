@@ -3,7 +3,7 @@ import { acceptancePathsReason, extractAcceptanceSection, handRunAcceptanceReaso
 import { existsSync, readFileSync } from "node:fs";
 import { leakRefusalReason } from "../lib/leak-patterns.ts";
 import { bareRstestRunReason, missingTemplateFields, wholeSuiteAcceptanceReason } from "../row-claim/template-fields-rule.ts";
-import { DEFECT_LABEL } from "../defect-class-line.ts";
+import { DEFECT_LABEL } from "../failures/defect-class-line.ts";
 import { declaredRegionFiles, declaresNoCommit, regionPathTokens, splitRegionEntry } from "../region-paths.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../project/project-config.ts";
 import { cloneOfKey } from "../claim-stall/stall-causes-and-claim-readings.ts";

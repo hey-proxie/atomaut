@@ -38,7 +38,7 @@ import { createMessenger } from "../messaging/core.ts";
 import { createLedger } from "../messaging/ledger/ledger.ts";
 import { AUDIENCE } from "../messaging/providers/provider-contract.ts";
 import { CONFIDENCE_CONFIG, POST_KIND, TRACKER_EPIC, type Delivery, type PostResult } from "../decision-confidence-post.ts";
-import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent, type RecordResult } from "../failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent, type RecordResult } from "../failures/failure-ledger.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { parseWindow } from "../decisions/provider-confidence.ts";
 import { rows } from "../plugins/rows.ts";

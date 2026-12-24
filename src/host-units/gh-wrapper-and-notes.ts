@@ -8,7 +8,7 @@ import { wrapperInputsOf } from "../plugins/host-place.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
 import { agreementReport } from "../lib/tool-version-agreement.ts";
 import { appRoleSilent, appRoleSilentEvents, type LedgerSource, type MintFailure, type SilentRole } from "../gh/app-role-silent.ts";
-import { FAILURE_LEDGER_FILE, recordFailures } from "../failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
 import { readAgents } from "../agents/herdr-agents.ts";
 import { persistentRoles } from "../project/project-roles.ts";
 import { kernelNotes } from "../host-kernel.ts";

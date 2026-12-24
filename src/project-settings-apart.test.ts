@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { projectCauseDeclarations } from "./cause-declaration.ts";
+import { projectCauseDeclarations } from "./failures/cause-declaration.ts";
 import { HostConfigRefusal, parseHostConfig, primarySettingsOf, settingsOf } from "./host-config.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { isSettingsPath, settingsRootOf } from "./lib/settings-root.ts";

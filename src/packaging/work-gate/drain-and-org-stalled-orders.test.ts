@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { homeHostConfig } from "../../host-config.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { draining, DRAIN_MARKER } from "../../work-gate/reads/read-memo-and-exit.ts";
-import { CAUSES, START_CAUSES } from "../../cause-declaration.ts";
+import { CAUSES, START_CAUSES } from "../../failures/cause-declaration.ts";
 import { stalledOrder } from "../../work-gate/orders.ts";
 import { blockerClearedOrders } from "../../work-gate.ts";
 import { unclaimedBlockerClearedOrders } from "../../work-gate/causes/rows-blocker-cleared.ts";

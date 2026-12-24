@@ -122,7 +122,7 @@ export const COMMANDS = {
   "close-rows-sweep": "close-rows-sweep.ts",
   "closes-mismatch-check": "closes-mismatch-check.ts",
   "gate-snapshot-read": "gate-snapshot-read.ts",
-  "hand-fix-ledger": "hand-fix-ledger.ts",
+  "hand-fix-ledger": "failures/hand-fix-ledger.ts",
   "merge-guard": "pulls/merge-guard.ts",
   "merge-queue": "pulls/merge-queue.ts",
   "org-retro": "org-retro.ts",

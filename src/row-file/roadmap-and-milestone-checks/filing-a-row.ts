@@ -3,7 +3,7 @@
  */
 import { attempt } from "../../lib/attempt.ts";
 import { flagValue } from "../../lib/cli-flags.ts";
-import { DEFECT_LABEL } from "../../defect-class-line.ts";
+import { DEFECT_LABEL } from "../../failures/defect-class-line.ts";
 import { declaredRegionFiles } from "../../region-paths.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { rows } from "../../plugins/rows.ts";

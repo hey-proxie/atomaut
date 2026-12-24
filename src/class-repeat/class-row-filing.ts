@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { CLAIM_GUARD_HELD_KIND, SWEEP_WINDOW_RELEASED_KIND, UNCLASSIFIED_KIND, UNIDENTIFIED_CALLER_KIND } from "../failure-ledger.ts";
+import { CLAIM_GUARD_HELD_KIND, SWEEP_WINDOW_RELEASED_KIND, UNCLASSIFIED_KIND, UNIDENTIFIED_CALLER_KIND } from "../failures/failure-ledger.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
 import { attempt } from "../lib/attempt.ts";

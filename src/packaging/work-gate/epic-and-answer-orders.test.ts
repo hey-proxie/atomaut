@@ -7,7 +7,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { MAX_ROW_ORDERS_PER_TICK } from "../../work-gate/vocabulary.ts";
 import { readOpenRows } from "../../work-gate/reads.ts";
-import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../cause-declaration.ts";
+import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { unfiledEpics, epicOrders, epicRowsOf } from "../../work-gate/causes/rows-epics.ts";
 import { answersOwed, answerOrders, withAnswerLabel, bareAnswerLabelOrders, readRowTimeline } from "../../work-gate/causes/rows-answers.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";

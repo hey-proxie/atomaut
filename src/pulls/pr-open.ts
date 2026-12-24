@@ -23,7 +23,7 @@ import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.t
 import { REPO } from "../project/project-identity.ts";
 import { launchGate } from "../board/board-snapshot-scope.ts";
 import { INTERACTIVE_SESSION } from "../worktree/worktree-owner.ts";
-import { declarationRefusal } from "../hand-fix-ledger.ts";
+import { declarationRefusal } from "../failures/hand-fix-ledger.ts";
 import { openPullsOf } from "../ticket-port/open-pulls.ts";
 import { gh as ghRead } from "../board/board-data.ts";
 import { lookupClaimedRowsOfTrackers, trackerReposFor, type ClaimedRow, type ClaimedRows } from "../closes-mismatch-check.ts";

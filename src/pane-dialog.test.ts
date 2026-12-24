@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { TOOL_DRIFT_KIND } from "./agents/agent-tool-update.ts";
-import { parseFailureLedger, repeatsIn } from "./failure-ledger.ts";
+import { parseFailureLedger, repeatsIn } from "./failures/failure-ledger.ts";
 import { dialogOrder, dialogOwner, dialogSignature, raisePaneDialogs, readDialog, readRaised, writeRaised, type Memory } from "./pane-dialog.ts";
 import { STANCE, EXIT, failureLedgerPath, orderClass, promptOrQueue } from "./prompt-session.ts";
 import { isLimitMenu } from "./agents/worker-state.ts";

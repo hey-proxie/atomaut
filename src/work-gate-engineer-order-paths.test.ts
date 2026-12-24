@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { LAUNCH_PLACEHOLDER } from "./work-gate/vocabulary.ts";
-import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "./cause-declaration.ts";
+import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "./failures/cause-declaration.ts";
 import { UNCLAIMABLE_AFTER_TICKS, claimRefusalOf, claimRefusalStreaksNow, nextRefusalStreaks, unclaimableRowOrders } from "./work-gate/causes/rows-claims.ts";
 import { profileFor } from "./worker-profile.ts";
 import { worktreeTargetReason } from "./row-claim.ts";

@@ -4,7 +4,7 @@
  */
 import { parseLine, type LedgerEntry } from "../gh-ledger/parse-ledger.ts";
 import type { GithubRole } from "../host-config.ts";
-import type { FailureEvent } from "../failure-ledger.ts";
+import type { FailureEvent } from "../failures/failure-ledger.ts";
 
 /** The failure-ledger class key, an event kind like `main-red` (the ledger's keys are event kinds, not `failure-classes.json`'s row-defect ids). */
 export const APP_ROLE_SILENT = "app-role-silent";

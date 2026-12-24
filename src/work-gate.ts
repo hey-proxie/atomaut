@@ -21,7 +21,7 @@ import { TICK_RECORD_FILE, readTickRecordState } from "./work-tick-health.ts";
 import { tickHealthNow } from "./work-gate/tick-health-reading.ts";
 import { readFlagSwitchesFor } from "./flag-switch-ledger.ts";
 import { readNodeStrips } from "./node-strips-types.ts";
-import { liveClassRepeatIo, readClassRepeat } from "./class-repeat.ts";
+import { liveClassRepeatIo, readClassRepeat } from "./failures/class-repeat.ts";
 
 import { tapShadowReads } from "./shadow-reads.ts";
 import { holdersOf } from "./pulls/pr-hold-state.ts";

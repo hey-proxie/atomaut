@@ -8,7 +8,7 @@ import { REPO_CHECKOUT, readMergedPrs, readElsewherePrs } from "./reads.ts";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { gitRun, STALL_STATE_FILE, readLabelEvents } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { pathExists, statMtime, readStallState, writeStallState, nextStallState, claimStalledOrders, nudgeDeliveredAt, restartNotices, recordStalledNudges, AGENT_SESSIONS_FILE } from "../claims/claim-stall.ts";
-import { FAILURE_LEDGER_FILE } from "../failure-ledger.ts";
+import { FAILURE_LEDGER_FILE } from "../failures/failure-ledger.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { type WaitFacts } from "../wait-condition.ts";
 import { WORKER_STATE_DIR, readDeclarations } from "../agents/worker-state.ts";

@@ -18,8 +18,8 @@ import { parseEmergencyPriorityOption, readEmergencyPriorityOption, EMERGENCY_PR
 import { CHAIRMAN_PRIORITY_LABEL as CHAIRMAN_LABEL } from "../work-gate/vocabulary.ts";
 import {
   EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND, recordEmergencyPriority,
-} from "../failure-recorders.ts";
-import { CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, FAILURE_LEDGER_FILE, parseFailureLedger } from "../failure-ledger.ts";
+} from "../failures/failure-recorders.ts";
+import { CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
 import { REPO } from "../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

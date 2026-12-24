@@ -24,7 +24,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
-import { assertBaseIsLive, gatherChanges } from "../hand-fix-ledger.ts";
+import { assertBaseIsLive, gatherChanges } from "../failures/hand-fix-ledger.ts";
 import { REPO } from "../project/project-identity.ts";
 import { toolSources, type ToolFile } from "./tool-source.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
@@ -200,7 +200,7 @@ const defaultGit = (args) =>
 `;
 
 test("#3363 (4) CONTROL: the parser finds the pre-#3363 \`defaultGit\` and reports it as naming no checkout", () => {
-  const found = gitCallSites({ path: "src/hand-fix-ledger.ts", text: OLD_DEFAULT_GIT });
+  const found = gitCallSites({ path: "src/failures/hand-fix-ledger.ts", text: OLD_DEFAULT_GIT });
   assert.equal(found.length, 1);
   assert.equal(namesItsCheckout(found[0]), false);
 });
@@ -215,7 +215,7 @@ test("#3363 (4) CONTROL: a call wrapped over several lines is one call, and its 
 });
 
 test("#3363 (2) the module this row fixes is IN the population and its call names the checkout (the marker notices the remedy)", () => {
-  const own = sites.filter((s) => s.file === "src/hand-fix-ledger.ts");
+  const own = sites.filter((s) => s.file === "src/failures/hand-fix-ledger.ts");
   assert.ok(own.length >= 1, "the parser sees hand-fix-ledger.ts");
   assert.deepEqual(own.filter((s) => !namesItsCheckout(s)), []);
 });

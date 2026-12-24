@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, test } from "node:test";
-import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
 import { forgetActivation, seeded as seededIn, type Seed } from "../plugins/fakes/approved-unqueued-world.test.support.ts";
 import {
   APPROVED_UNQUEUED_KIND, MERGED_WINDOW, P90_TARGET_MINUTES, PERSIST_DAYS, READING_ROW, UNQUEUED_MINUTES, approvalToQueueMinutes, approvedSince, countOf, failingCheck, incidentEvents,

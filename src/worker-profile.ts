@@ -9,7 +9,7 @@ import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.
 import { extractRegionSection } from "./region-paths.ts";
 import { extractAcceptanceSection } from "./acceptance-commands/suite-and-checkout-commands.ts";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { PROFILES } from "./cause-declaration.ts";
+import { PROFILES } from "./failures/cause-declaration.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 
 /** The effort levels the `claude` CLI accepts. A value outside this set is a typo, not a preference. */

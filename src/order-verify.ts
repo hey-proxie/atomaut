@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 import { decisionSwitchesPath, readSwitches, type DecisionUse } from "./decisions/decision-provider.ts";
 import { HOME_SETTINGS } from "./project/project-config.ts";
-import { FAILURE_LEDGER_FILE, recordFailures } from "./failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, recordFailures } from "./failures/failure-ledger.ts";
 import { stateEntryPath } from "./host-config.ts";
 import { processState, printDiagnostic } from "./routes/triage-provider.ts";
 

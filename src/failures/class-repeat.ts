@@ -10,22 +10,22 @@ import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, repeatsIn } from "./failure-ledger.ts";
-import { decisionLogPathFrom, decisionSwitchesPath, readSwitches, type DecisionDeps } from "./decisions/decision-provider.ts";
+import { decisionLogPathFrom, decisionSwitchesPath, readSwitches, type DecisionDeps } from "../decisions/decision-provider.ts";
 import { matchFailureClass, recordLabelOutcome, type ClassMatch, type Incident } from "./class-match.ts";
-import { homeHostConfig, stateEntryPath, type HostConfig } from "./host-config.ts";
-import { processState } from "./routes/triage-provider.ts";
-import { HOME_SETTINGS, homeProjectDeclaration } from "./project/project-config.ts";
-import type { ClosedClassRowRead, ClosedRowTitled } from "./plugins/contracts/code-host-rows-classes.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import { rows } from "./plugins/rows.ts";
-import { attempt } from "./lib/attempt.ts";
+import { homeHostConfig, stateEntryPath, type HostConfig } from "../host-config.ts";
+import { processState } from "../routes/triage-provider.ts";
+import { HOME_SETTINGS, homeProjectDeclaration } from "../project/project-config.ts";
+import type { ClosedClassRowRead, ClosedRowTitled } from "../plugins/contracts/code-host-rows-classes.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import { rows } from "../plugins/rows.ts";
+import { attempt } from "../lib/attempt.ts";
 
-export { CLASS_LABEL_PREFIX, FAILURE_CLASSES_PATH, parseFailureClasses } from "./class-repeat/failure-class-index.ts";
-export type { FailureClass } from "./class-repeat/failure-class-index.ts";
-import { CLASS_LABEL_PREFIX, FAILURE_CLASSES_PATH, parseFailureClasses, type FailureClass } from "./class-repeat/failure-class-index.ts";
-export { CLASS_REPEAT_WINDOW_MS, CLASS_ROW_MILESTONE, classRowArgv, classRowBody, fileClassRepeats, groupByClass, guardChangedCommand, newestOccurrence, occurrencesOf } from "./class-repeat/class-row-filing.ts";
-export type { ClassGroup, ClassRepeatFact, ClassRow, Filing, LedgerRepeat } from "./class-repeat/class-row-filing.ts";
-import { CLASS_REPEAT_WINDOW_MS, CLASS_LABEL_DESCRIPTION, fileClassRepeats, firstLine, isClassRowTitle, readRemembered, writeRemembered, type ClassRow, type LedgerRepeat, type ClassRepeatFact } from "./class-repeat/class-row-filing.ts";
+export { CLASS_LABEL_PREFIX, FAILURE_CLASSES_PATH, parseFailureClasses } from "../class-repeat/failure-class-index.ts";
+export type { FailureClass } from "../class-repeat/failure-class-index.ts";
+import { CLASS_LABEL_PREFIX, FAILURE_CLASSES_PATH, parseFailureClasses, type FailureClass } from "../class-repeat/failure-class-index.ts";
+export { CLASS_REPEAT_WINDOW_MS, CLASS_ROW_MILESTONE, classRowArgv, classRowBody, fileClassRepeats, groupByClass, guardChangedCommand, newestOccurrence, occurrencesOf } from "../class-repeat/class-row-filing.ts";
+export type { ClassGroup, ClassRepeatFact, ClassRow, Filing, LedgerRepeat } from "../class-repeat/class-row-filing.ts";
+import { CLASS_REPEAT_WINDOW_MS, CLASS_LABEL_DESCRIPTION, fileClassRepeats, firstLine, isClassRowTitle, readRemembered, writeRemembered, type ClassRow, type LedgerRepeat, type ClassRepeatFact } from "../class-repeat/class-row-filing.ts";
 
 const RECENT_CLOSED_WINDOW = 100;
 
@@ -199,7 +199,7 @@ export function liveClassRepeatIo(): ClassRepeatIo {
  * @param argv the arguments for `row-file`, without its program path
  */
 export function runRowFile(argv: string[]): string {
-  const program = fileURLToPath(new URL("./row-file.ts", import.meta.url));
+  const program = fileURLToPath(new URL("../row-file.ts", import.meta.url));
   return execFileSync(process.execPath, [program, ...argv], { encoding: "utf8", env: { ...process.env, A11Y_POLICY_LAUNCH_REASON: LAUNCH_REASON }, stdio: ["ignore", "pipe", "pipe"] });
 }
 

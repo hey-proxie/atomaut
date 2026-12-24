@@ -10,12 +10,12 @@ import {
   CLASS_REPEAT_WINDOW_MS, CLASS_ROW_MILESTONE, FAILURE_CLASSES_PATH, classRowArgv, groupByClass, guardChangedCommand, liveClassRepeatIo, readClassRepeat,
   type ClassRepeatFact,
 } from "./class-repeat.ts";
-import { orgHealthOrders, classRepeatReadings } from "./org-health/fleet-build-readings.ts";
-import { bodyFromArgv, fileRefusalReason } from "./row-file/issue-body-and-region-checks.ts";
-import { kindRefusal } from "./row-file/title-kind-and-label-refusals.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRow } from "./plugins/fakes/code-host-rows.ts";
+import { orgHealthOrders, classRepeatReadings } from "../org-health/fleet-build-readings.ts";
+import { bodyFromArgv, fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
+import { kindRefusal } from "../row-file/title-kind-and-label-refusals.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow, type FakeRow } from "../plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
 

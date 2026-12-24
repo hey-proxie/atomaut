@@ -38,7 +38,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 const { recordClaimRefusal } = await import("./row-claim.ts");
 const { readClaimRefusals, claimRefusalStormReading } = await import("./org-health/claim-and-tick-readings.ts");
-const { CLAIM_REFUSED_KIND, parseFailureLedger } = await import("./failure-ledger.ts");
+const { CLAIM_REFUSED_KIND, parseFailureLedger } = await import("./failures/failure-ledger.ts");
 
 const NOW = Date.UTC(2026, 9, 11, 9, 0);
 const MINUTE = 60_000;

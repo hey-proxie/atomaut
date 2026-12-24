@@ -13,7 +13,7 @@ import { TOOL_ROOT, copyToolAndProject, importClosure, toolFile } from "../copie
 import { judgePin, type Declaration } from "../../lib/pin-ratchet.ts";
 import { deriveClosureRequirements, createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../cause-declaration.ts";
+import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { hostDriftOrders } from "../../work-gate.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
@@ -204,7 +204,7 @@ test("#2174: work-gate.ts loads in a tree with NO node_modules, host-units edge 
   assert.ok(!existsSync(join(root, "node_modules")), "the tree really has none -- the premise");
   const run = spawnSync(process.execPath, ["--input-type=module", "-e",
     `import(${JSON.stringify(pathToFileURL(copy.entry).href)})`
-    + `.then(() => import(${JSON.stringify(pathToFileURL(join(dirname(copy.entry), "cause-declaration.ts")).href)})).then(m => { if (!m.CAUSES.includes('host-units-stale')) throw new Error('cause missing'); })`],
+    + `.then(() => import(${JSON.stringify(pathToFileURL(join(dirname(copy.entry), "failures/cause-declaration.ts")).href)})).then(m => { if (!m.CAUSES.includes('host-units-stale')) throw new Error('cause missing'); })`],
   { encoding: "utf8", cwd: root, env: { ...process.env, ...copy.env } });
   assert.equal(run.status, 0,
     `the gate must load with no node_modules anywhere above it: ${run.stderr}`);

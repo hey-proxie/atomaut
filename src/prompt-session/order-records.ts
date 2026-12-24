@@ -4,7 +4,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname } from "node:path";
-import { FAILURE_LEDGER_FILE, UNCLASSIFIED_KIND, UNIDENTIFIED_CALLER_KIND, recordFailure } from "../failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, UNCLASSIFIED_KIND, UNIDENTIFIED_CALLER_KIND, recordFailure } from "../failures/failure-ledger.ts";
 
 /** The record of what was DELIVERED, beside {@link queueHandoff}'s record of what is WAITING (#2500). */
 export const DIRECT_RECORD_FILE = "prompt-session-direct";

@@ -7,12 +7,12 @@ import { afterEach, test } from "node:test";
 import {
   CLASS_REPEAT_WINDOW_MS, FAILURE_CLASSES_PATH, groupByClass, parseFailureClasses, readClassRepeat, type ClassRepeatFact,
 } from "./class-repeat.ts";
-import { SIGNALS } from "./org-health/thresholds.ts";
-import { classRepeatReadings, orgHealthOrders, orgHealthReadings, orgHealthTick } from "./org-health/fleet-build-readings.ts";
-import { HOME_CHECKOUT } from "./project/project-config.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRow } from "./plugins/fakes/code-host-rows.ts";
+import { SIGNALS } from "../org-health/thresholds.ts";
+import { classRepeatReadings, orgHealthOrders, orgHealthReadings, orgHealthTick } from "../org-health/fleet-build-readings.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow, type FakeRow } from "../plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
 

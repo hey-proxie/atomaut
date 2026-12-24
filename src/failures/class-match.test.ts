@@ -7,13 +7,13 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { classifyChildArgv, classifyIncident, labelUnclassedRows, liveClassRepeatIo, liveMatchIo, parseClassifyArgv, parseFailureClasses, readClassRepeat, type FailureClass, type MatchIo, type UnclassedRow } from "./class-repeat.ts";
 import { classOfKind, FLAT_CLASS_LIMIT, incidentState, matchFailureClass, NONE_OF_THESE, NO_GUARD, recordLabelOutcome, type Incident } from "./class-match.ts";
-import { decisionLogPathFrom, type DecisionDeps } from "./decisions/decision-provider.ts";
-import { parseHostConfig } from "./host-config.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
-import { freshState } from "./routes/triage-provider.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
+import { decisionLogPathFrom, type DecisionDeps } from "../decisions/decision-provider.ts";
+import { parseHostConfig } from "../host-config.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { freshState } from "../routes/triage-provider.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
 

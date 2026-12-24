@@ -10,7 +10,7 @@
  *
  * NOT A RUNG: the body's prose. #134's body names the row in a sentence after `Closes: none`, and a sentence is not a field.
  */
-import type { FailureEvent } from "../failure-ledger.ts";
+import type { FailureEvent } from "../failures/failure-ledger.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 
 /** The rungs, in the order they are tried; `ownsPr` returns the first that matched. */

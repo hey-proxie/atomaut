@@ -8,7 +8,7 @@ import { afterEach, test } from "node:test";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { offerHierarchyNow } from "./work-gate/tick.ts";
 import { CHAIRMAN_PRIORITY_LABEL as LABEL } from "./work-gate/vocabulary.ts";
-import { CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, FAILURE_LEDGER_FILE, parseFailureLedger, repeatsIn } from "./failure-ledger.ts";
+import { CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, FAILURE_LEDGER_FILE, parseFailureLedger, repeatsIn } from "./failures/failure-ledger.ts";
 import { REPO } from "./project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";

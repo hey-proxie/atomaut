@@ -3,7 +3,7 @@
  * It never re-parses the acceptance text or reads prose: it reads the grammar through the consumer-declaration parser. It is pure: the consumer's
  * file is read only through the injected reader. A file or key that could not be read is UNKNOWN: never an incident, never a pass.
  */
-import { parseConsumerDeclarations, valueAtKey, valueMatches, type ConsumerDeclaration } from "./project/consumer-declaration.ts";
+import { parseConsumerDeclarations, valueAtKey, valueMatches, type ConsumerDeclaration } from "../project/consumer-declaration.ts";
 import type { FailureEvent } from "./failure-ledger.ts";
 
 const MINUTE_MS = 60_000;

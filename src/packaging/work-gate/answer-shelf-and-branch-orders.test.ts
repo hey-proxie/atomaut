@@ -8,7 +8,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 import { readWorktreeStamps } from "../../work-gate/causes/pr-reviews.ts";
 import { GH_READS, GIT_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { readPromotableRows, readRowBranches } from "../../work-gate/reads.ts";
-import { CAUSES } from "../../cause-declaration.ts";
+import { CAUSES } from "../../failures/cause-declaration.ts";
 import { stalledOrder, openRowState, waitingBreakdown } from "../../work-gate/orders.ts";
 import { partitionUnclaimed, rowBranchOrders } from "../../work-gate/causes/rows-claims.ts";
 import { answersOwed, answerOrders, withAnswerLabel } from "../../work-gate/causes/rows-answers.ts";

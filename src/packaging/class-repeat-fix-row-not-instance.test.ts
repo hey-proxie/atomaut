@@ -2,7 +2,7 @@
 // no-token: gh -- every `gh` call in this file is an injected fake tracker; nothing is read or filed (a11ign/agent-org#570)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CLASS_ROW_MILESTONE, groupByClass, classRowArgv, readClassRepeat, type ClassGroup, type ClassRepeatFact } from "../class-repeat.ts";
+import { CLASS_ROW_MILESTONE, groupByClass, classRowArgv, readClassRepeat, type ClassGroup, type ClassRepeatFact } from "../failures/class-repeat.ts";
 import { classRepeatReadings } from "../org-health/fleet-build-readings.ts";
 
 const NOW = Date.parse("2026-10-09T23:00:00Z");

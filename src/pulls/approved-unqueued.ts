@@ -2,7 +2,7 @@
 /** Never use a top-level `await` here: main imports work-gate.ts, which imports this module, and a module awaiting its own importer never settles. */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "../failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "../failures/failure-ledger.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { holdersOf } from "./pr-hold-state.ts";
 import { armedFromApi, armedQueryArgs } from "./pr-armed-state.ts";

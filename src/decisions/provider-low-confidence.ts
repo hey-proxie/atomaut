@@ -44,7 +44,7 @@ export type QuestionVerdict = "settled" | "still-low" | "too-few" | "not-asked";
 /** The module that asks each use's questions, so the row's Region names the file whose criteria the work changes. A use not listed gets the shared adapter alone. */
 const MODULE_OF_USE: Readonly<Record<string, string>> = {
   "model-routing": "routes/engineer-route", "wake-triage": "routes/triage-provider", "ci-failure-class": "ci/ci-failure-class",
-  "failure-class-match": "class-match", "duplicate-row": "duplicate-row", "review-depth": "review/review-depth",
+  "failure-class-match": "failures/class-match", "duplicate-row": "duplicate-row", "review-depth": "review/review-depth",
 };
 const ADAPTER = "decisions/decision-provider";
 
@@ -183,7 +183,7 @@ export function lowConfidenceQuestions(reading: ConfidenceReading, { minDecision
 async function fileMode(argv: readonly string[], reading: ConfidenceReading, io: Pick<FilingIo, "uses" | "run" | "repo">): Promise<void> {
   const session = flagValue(argv, "session");
   if (session === undefined) cannotAsk("--file takes --session=<you>: a row filed as nobody has no owner to ask.");
-  const { runRowFile } = await import("../class-repeat.ts");
+  const { runRowFile } = await import("../failures/class-repeat.ts");
   process.stdout.write(`${JSON.stringify(fileLowConfidence(reading, { ...io, fileRow: runRowFile, session }), null, 2)}\n`);
 }
 

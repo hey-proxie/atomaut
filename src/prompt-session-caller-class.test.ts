@@ -13,7 +13,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promptOrQueue, orderClass, failureLedgerPath, STANCE, EXIT } from "./prompt-session.ts";
-import { parseFailureLedger } from "./failure-ledger.ts";
+import { parseFailureLedger } from "./failures/failure-ledger.ts";
 
 const NOW = Date.UTC(2026, 9, 9, 12);
 const agents = (status: string) => [{ label: "worker-4452", status }];

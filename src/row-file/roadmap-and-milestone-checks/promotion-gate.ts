@@ -13,7 +13,7 @@ import { CLAIM_LABEL, READY_LABEL } from "../../claims/claim-labels.ts";
 import { testsFirstOf } from "../../pulls/merge-guard.ts";
 import { regionPathTokens, splitRegionEntry } from "../../region-paths.ts";
 import { stateEntryPath } from "../../host-config.ts";
-import { FAILURE_LEDGER_FILE, SPEC_LINT_REFUSED_KIND, recordFailure } from "../../failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, SPEC_LINT_REFUSED_KIND, recordFailure } from "../../failures/failure-ledger.ts";
 import { lintRowBody, machineDeps, specLintFlagOf, specLintRefusalReason, type LintDeps } from "../../spec-lint.ts";
 import { absentRegionTopDirReason, checkoutOfKey, defaultRun, fileRefusalReason, repoHasTopLevelDir } from "../issue-body-and-region-checks.ts";
 

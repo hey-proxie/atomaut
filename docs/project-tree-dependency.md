@@ -86,7 +86,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/pr-open-requires-verify-stamp.test.ts` | 3 / 9 | `<roster/order fields>` | declaration |
 | `src/packaging/ready-flip-on-green-checks.test.ts` | 3 / 5 | `<roster/order fields>` | declaration |
 | `src/work-gate-other-scopes-concurrent.test.ts` | 3 / 12 | not identified | unresolved (read the test body) |
-| `src/defect-class-line.test.ts` | 2 / 10 | not identified | unresolved (read the test body) |
+| `src/failures/defect-class-line.test.ts` | 2 / 10 | not identified | unresolved (read the test body) |
 | `src/dora-direct-to-latest-has-no-channels.test.ts` | 2 / 8 | not identified | unresolved (read the test body) |
 | `src/host-check-home-specifier.test.ts` | 2 / 5 | `.agent-org/project.json` | declaration |
 | `src/packaging/live-tree-independence.test.ts` | 2 / 4 | `<runtime>` | needs the real project/runtime |
@@ -215,7 +215,7 @@ The fixture run after the change is `VERDICT pass: 442 tests in 5 files`: the 47
 | prFiles omitted means every row is offered | 976 | same | same | git index | Moved |
 | the empty-shelf order says WHY the pool is empty | 982 | same | same | git index | Moved |
 | #2493 product-manager's brief says `SOLE HOLDER IS A HELD PR` | 943 | `.agent-org/roles/product-manager.md`, the bullet's text | The fixture brief is a stub without that bullet | project content | Moved; the brief is a11ign's text and is not copied into the fixture |
-| every cause is classified as START or FINISH | 1064 | `START_CAUSES` (`src/cause-declaration.ts:734`) | On the fixture host `fleet-batch-due` is not in the START list the test pins | host configuration, not traced further | Moved |
+| every cause is classified as START or FINISH | 1064 | `START_CAUSES` (`src/failures/cause-declaration.ts:734`) | On the fixture host `fleet-batch-due` is not in the START list the test pins | host configuration, not traced further | Moved |
 | a red check that CAN block the merge still wakes its session | 1310 | `decide`'s owner routing for `session:worker-capture` | The fixture roster (`roles/sessions.json`) holds `worker-<n>` from 4 and no `worker-capture`; the order routes elsewhere, so none is returned to the test | session roster | Moved |
 | #2538 the pr-checks-failing order keeps its (a)/(b)/(c) triage | 1322 | same | same | session roster | Moved |
 | an UNREADABLE required set counts every check | 1334 | same, with the required set | same | session roster | Moved |
@@ -388,7 +388,7 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/ci/ci-health-liveness.test.ts` | `scripts/ci-health.ts` (3 tests) | project-content | Skips on the fixture; runs under `ATOMAUT_TEST_PROJECT_TREE` and in `project-tree-tests.yml` (HEY-76) |
 | `src/event-tunnel.test.ts` | live-host test, already guarded | declaration, pure | Live test already guarded |
 | `src/work-gate-truncated-pr-files.test.ts` | `docs/messaging.md` Region | project-content | Not guarded; open |
-| `src/defect-class-line.test.ts` | `packages/` Region at 163 | project-content | Not guarded; open |
+| `src/failures/defect-class-line.test.ts` | `packages/` Region at 163 | project-content | Not guarded; open |
 | `src/unsplit-done-when.test.ts` | `packages/` Region at 18 (`createIssue` at 87) | project-content, pure | Not guarded; open |
 | `src/unsplit-done-when-post-merge.test.ts` | `packages/` Region at 18 (`createIssue` at 133) | project-content, pure | Not guarded; open |
 | `src/packaging/row-file-refuses-unreadable-wait.test.ts` | `COMPLETE_BODY` Region | project-content | Not guarded; open |

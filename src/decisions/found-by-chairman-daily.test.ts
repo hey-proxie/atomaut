@@ -2,7 +2,7 @@
 // no-token: CORRECTION_KIND -- every read here is an injected ledger; the live line is the next daily retrospective, quoted on the row a11ign/a11ign#4453: chairman corrections per UTC day beside the spend pace (epic #4437's headline metric).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { FailureEntry } from "../failure-ledger.ts";
+import type { FailureEntry } from "../failures/failure-ledger.ts";
 import { CORRECTION_KIND, correctionsLine, correctionsPerDay } from "./found-by-chairman.ts";
 import { buildReport } from "../org-retro/journal-stats-and-verdicts.ts";
 import { renderReport } from "../org-retro.ts";
