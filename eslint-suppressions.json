@@ -1516,13 +1516,13 @@
   },
   "src/host-kernel.ts": {
     "clean-code-book/error-handling-is-one-thing": {
-      "count": 25
+      "count": 16
     },
     "clean-code-book/max-block-statements": {
-      "count": 5
+      "count": 4
     },
     "max-lines-per-function": {
-      "count": 6
+      "count": 4
     }
   },
   "src/host-pnpm.ts": {
@@ -5705,7 +5705,7 @@
       "count": 32
     },
     "clean-code-book/max-block-statements": {
-      "count": 16
+      "count": 15
     },
     "max-lines": {
       "count": 1

@@ -129,6 +129,16 @@ Node never removes an entry of its compile cache (`~/.cache/node-compile-cache`)
 
 Each run writes `compile-cache-status.json` in the atomaut home. `board_status` says it in one line, `Compile cache: ...` (`not read yet` before the first run, `unknown (<why>)` for a file it cannot read), and the "Compile cache entries left" panel of the "Hosts and failures" dashboard shows each host's figure from its last complete pass of the past 30 days, so it stands still while a long clearing is under way. Entries that wait for permission are not counted in it. The drained kernel reboot does not wait for a run of this unit.
 
+## Kernel reboot
+
+The `<prefix>kernel-reboot.timer` unit (in both host modes) runs `node src/host-kernel.ts --reboot` at 05:30 London. When a newer kernel than the running one is installed, it reboots the host once nothing is mid-turn:
+
+- **Held or stopped first.** On a host that serves tickets the board starts no run, round, publish run or new-ticket run; queued runs stay Queued and the board's health figures say why. The hold ends by itself after 35 minutes or at the next boot. On a host in org mode the tick timer is stopped.
+- **What holds the reboot.** A live run of the board (starting or running, a parked wait included), an agent that is working in the tickets herdr session (a reviewer too), on an org-mode host a seat mid-turn, and a `<prefix>*.service` or the updater still starting. A service waiting for systemd to restart it does not. A queue or listing that cannot be read holds it too. A host that serves tickets has to read clear twice, 30 seconds apart.
+- **Deferral.** After 30 minutes the reboot waits for the next night: what was stopped or held is put back, and `journalctl --user -u <prefix>kernel-reboot` names what held it. No run is ever stopped for a reboot.
+
+The reboot itself is the one privileged command the host grants; a host without that grant logs the failure and puts everything back.
+
 ## Memory
 
 No run's scope and no slice has a memory cap. HEY-143 supersedes HEY-141's caps of 60% for a run, 80% for all runs and 25% for a heavy command: the board is the host's jobserver, admits by fit and freezes under pressure, as below. The one thing capped is a command a run starts with `atomaut budget run`, at what it leased and some headroom (HEY-294). On Linux:

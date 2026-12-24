@@ -6,7 +6,7 @@ import { availableParallelism, hostname, loadavg } from "node:os";
 import { sendSamples } from "../failure-alerts/remote-write.ts";
 import { reviewersUnderWay } from "../host-pressure/pool-fit.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { isDraining } from "../pool-drain.ts";
+import { isDraining, isRebootHeld } from "../pool-drain.ts";
 import { PREFLIGHT_FAILING } from "../pool-start.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { boardFigures, type FigureReads } from "./figures.ts";
@@ -34,6 +34,6 @@ async function trySend(ctx: PoolContext, metrics: string): Promise<void> {
 /** What the figures of the board of `ctx` are read from now. The load is the one `fill` judges by. */
 function readsOf(ctx: PoolContext): FigureReads {
   const { load, cores } = ctx.deps.load?.() ?? { load: loadavg()[0]!, cores: availableParallelism() };
-  const isStartShut = isDraining(ctx) || ctx.fillState.holdReason() === PREFLIGHT_FAILING;
+  const isStartShut = isDraining(ctx) || isRebootHeld(ctx) || ctx.fillState.holdReason() === PREFLIGHT_FAILING;
   return { queue: ctx.store.get(), now: ctx.now(), load, cores, reviewing: reviewersUnderWay(ctx), isStartShut };
 }
