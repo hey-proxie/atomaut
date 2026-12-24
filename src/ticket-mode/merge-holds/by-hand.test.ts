@@ -100,5 +100,5 @@ test("HEY-368: a branch update is refused while the hold record cannot be read, 
   writeFileSync(mergeHoldsPath(board.stateDir), "{ torn");
   const words = await board.update();
   assert.ok(words?.includes(mergeHoldsPath(board.stateDir)), String(words));
-  assert.match(words, /cannot be read \(.*JSON/);
+  assert.match(String(words), /cannot be read \(.*JSON/);
 });
