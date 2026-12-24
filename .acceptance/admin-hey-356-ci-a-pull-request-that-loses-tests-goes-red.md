@@ -6,5 +6,5 @@ node src/test-titles/test-titles-cli.ts --base 2d9c2d399^1 --head 2d9c2d399 | gr
 node src/test-titles/test-titles-cli.ts --base 2d9c2d399^1 --head 2d9c2d399 | tail -n 1 | grep -qx 'Tests-removed: 416 -- <why>'
 node src/test-titles/test-titles-cli.ts --base 6aa1df497^1 --head 6aa1df497
 node src/test-titles/test-titles-cli.ts --base 8e627bb9e^1 --head 8e627bb9e
-npx rstest run --config scripts/rstest/rstest.config.ts src/test-titles src/ci-changeset-on-push.test.ts src/ci-one-run-per-push.test.ts plugins/atomic-reviewer/tests-kept-rule.test.ts plugins/atomic-reviewer/prompt.test.ts plugins/atomic-reviewer/port/start-prompt.test.ts
+A11Y_PRIVATE_TMP_BASE=/tmp/ao-private-tmp npx rstest run --config scripts/rstest/rstest.config.ts src/test-titles src/ci-changeset-on-push.test.ts src/ci-one-run-per-push.test.ts plugins/atomic-reviewer/tests-kept-rule.test.ts plugins/atomic-reviewer/prompt.test.ts plugins/atomic-reviewer/port/start-prompt.test.ts
 ```
