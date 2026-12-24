@@ -7,9 +7,9 @@ import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { onboardOutput } from "./onboard-output.ts";
+import { onboardOutput } from "./onboard/onboard-output.ts";
 import { Screen } from "./screen-fixture.ts";
-import { pickRepositories } from "./onboard-repos.ts";
+import { pickRepositories } from "./onboard/onboard-repos.ts";
 import { clackPrompts, PromptCancelled, type Prompts } from "./prompts.ts";
 
 const DOWN = "\x1b[B";

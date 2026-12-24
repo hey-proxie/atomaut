@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { Catalog, CatalogPlugin } from "../plugins/manifest.ts";
-import { defaultCatalog } from "../plugins/registry.ts";
+import type { Catalog, CatalogPlugin } from "../../plugins/manifest.ts";
+import { defaultCatalog } from "../../plugins/registry.ts";
 import { askProfile, parseProfile, profilePathOf, profileText, ProfileRefusal, providerBlocksOf } from "./onboard-profile.ts";
 
 /** A complete profile with invented names, as the README's example shows one. */
@@ -70,7 +70,7 @@ test("the questions take their defaults on an empty answer, and a publisher othe
 });
 
 test("the example profile committed for the live check parses, and names no secret", () => {
-  const text = readFileSync(new URL("./fixtures/onboard-profile.example.json", import.meta.url), "utf8");
+  const text = readFileSync(new URL("../fixtures/onboard-profile.example.json", import.meta.url), "utf8");
   assert.equal(parseProfile(text).conventions?.plugin, "example@example-marketplace");
   assert.ok(!/key|token|secret|\.pem/i.test(text), "no secret field or key path is named");
 });
@@ -101,7 +101,7 @@ test("A11-163: a profile that names a fake, a plugin of another concern or an un
 });
 
 test("A11-163: a profile saved before this release still reads, with its schema and block shape unchanged", () => {
-  const saved = readFileSync(new URL("./fixtures/onboard-profile.example.json", import.meta.url), "utf8");
+  const saved = readFileSync(new URL("../fixtures/onboard-profile.example.json", import.meta.url), "utf8");
   const profile = parseProfile(saved);
   assert.equal(profile.schema, 1);
   assert.deepEqual([profile.tracker.provider, profile.codeHost.provider, profile.publish.provider, profile.reviewer.provider, profile.exposure.provider], ["linear", "github", "none", "atomic", "local"]);

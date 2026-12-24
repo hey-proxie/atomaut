@@ -7,10 +7,10 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { FAKE_KEY, isTranscriptFailure, main, transcriptOf, writeWithin } from "./onboard-transcript.ts";
 
-const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
+const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 const MACHINE_WIDE = ["tailscale", "systemctl", "launchctl", "herdr", "security"] as const;
 const KEYCHAIN_LINE = "atomaut keeps your Linear key in the macOS Keychain.";
 const PRIVATE_FILE_LINE = "atomaut keeps your Linear key in a private file, ~/.atomaut/linear.key, readable only by you.";

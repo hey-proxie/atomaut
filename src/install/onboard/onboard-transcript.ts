@@ -18,16 +18,16 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { loadEnabled } from "../plugins/loader.ts";
-import { defaultCatalog } from "../plugins/registry.ts";
-import type { ChromiumReport } from "./chromium.ts";
-import type { ProgramRunner } from "./gh-account.ts";
-import type { onboard as Onboard, OnboardDeps, OnboardOptions } from "./onboard.ts";
-import type { clackPrompts as ClackPrompts, Prompts } from "./prompts.ts";
-import { Screen } from "./screen-fixture.ts";
-import type { RunResult } from "./service.ts";
+import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { loadEnabled } from "../../plugins/loader.ts";
+import { defaultCatalog } from "../../plugins/registry.ts";
+import type { ChromiumReport } from "../chromium.ts";
+import type { ProgramRunner } from "../gh-account.ts";
+import type { onboard as Onboard, OnboardDeps, OnboardOptions } from "../onboard.ts";
+import type { clackPrompts as ClackPrompts, Prompts } from "../prompts.ts";
+import { Screen } from "../screen-fixture.ts";
+import type { RunResult } from "../service.ts";
 
 /** The key the transcripts' Linear accepts: a fixed string that is visibly fake, so a check can search a transcript for it. */
 export const FAKE_KEY = "lin_api_TRANSCRIPT_FAKE_KEY";
@@ -158,7 +158,7 @@ async function loadFlow(): Promise<FlowParts> {
   const saved = process.env.TERM;
   try {
     process.env.TERM = "xterm-256color";
-    return { onboard: (await import("./onboard.ts")).onboard, clackPrompts: (await import("./prompts.ts")).clackPrompts };
+    return { onboard: (await import("../onboard.ts")).onboard, clackPrompts: (await import("../prompts.ts")).clackPrompts };
   } finally {
     if (saved === undefined) delete process.env.TERM;
     else process.env.TERM = saved;

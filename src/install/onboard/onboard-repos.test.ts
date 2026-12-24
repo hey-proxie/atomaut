@@ -4,11 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { onboardOutput } from "./onboard-output.ts";
 import { pickRepositories, type PickerDeps } from "./onboard-repos.ts";
-import { PromptCancelled, type Prompts } from "./prompts.ts";
+import { PromptCancelled, type Prompts } from "../prompts.ts";
 
 type Question = { kind: "pickMany" | "confirm" | "text"; message: string; choices: readonly { value: string; label: string; hint?: string }[]; ticked: readonly string[]; filter: boolean; required: boolean; initial: string | boolean };
 /** What a scripted answer is given: the question, and the values it offers. */

@@ -5,7 +5,7 @@ import { delimiter, dirname, join } from "node:path";
 import { handInstallCommand, HerdrInstallRefusal, herdrInstallDir, TOOL_HERDR_VERSION } from "../herdr/herdr-install.ts";
 import { type HerdrIntegration, integrationInstallCommand } from "../herdr-upkeep.ts";
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
-import { onboardOutput } from "../onboard-output.ts";
+import { onboardOutput } from "./onboard-output.ts";
 import { pluginRoot, TERMINAL_PLUGIN } from "../terminal.ts";
 import { firstLine } from "./program-lines.ts";
 import { type HerdrStepDeps, type OnboardDeps, OnboardRefusal, type Session } from "./run-inputs.ts";

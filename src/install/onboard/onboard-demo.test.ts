@@ -7,14 +7,14 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { parseTicketSettings } from "../ticket-mode/settings.ts";
-import { createBoard, type BoardDeps } from "../ticket-mode/server.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import type { PluginsAnswer } from "../ticket-mode/plugins-api.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings.ts";
+import { createBoard, type BoardDeps } from "../../ticket-mode/server.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import type { PluginsAnswer } from "../../ticket-mode/plugins-api.ts";
 
-const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
+const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 const KEY = "lin_api_DEMOKEYDEMOKEYDEMO";
 const TOKEN = "d".repeat(48);
 

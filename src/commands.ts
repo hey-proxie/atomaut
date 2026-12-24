@@ -53,7 +53,7 @@ export const COMMANDS = {
   "messaging:watch": "messaging/watch.ts",
   "onboard": "install/onboard.ts",
   "onboard:herdr-check": "install/herdr/herdr-scratch.ts",
-  "onboard:transcript": "install/onboard-transcript.ts",
+  "onboard:transcript": "install/onboard/onboard-transcript.ts",
   "order:verify": "order-verify.ts",
   "plugin": "plugins/cli.ts",
   "pr:edit": "pr-open.ts",

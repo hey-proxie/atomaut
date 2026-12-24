@@ -1,8 +1,8 @@
 import { basename, isAbsolute, join, resolve } from "node:path";
-import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../plugins/contracts/code-host.ts";
+import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../plugins/contracts/code-host.ts";
 import type { OnboardOutput } from "./onboard-output.ts";
 import { surroundingsOf, type Checkout, type Surroundings } from "./onboard-surroundings.ts";
-import type { Choice, Prompts } from "./prompts.ts";
+import type { Choice, Prompts } from "../prompts.ts";
 
 export type PickerDeps = Readonly<{
   /** The folder onboard runs in. */

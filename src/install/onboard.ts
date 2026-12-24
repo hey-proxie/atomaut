@@ -16,13 +16,13 @@ import { defaultServiceDeps, type UpdateChannel, updateChannelPath } from "./ser
 import { hostFilePath, hostPointerPath } from "./paths.ts";
 import type { Check } from "./doctor/rows/check-row.ts";
 import { report } from "./doctor/report.ts";
-import { onboardOutput, type OnboardOutput } from "./onboard-output.ts";
+import { onboardOutput, type OnboardOutput } from "./onboard/onboard-output.ts";
 import { shimTextFor, writeLauncher } from "./launcher.ts";
 import { checkCommand, fixDepsFor } from "./shell-command-cli.ts";
 import { COMMAND_CHECK_NAME, shellContext, type ShellContext } from "./shell-command.ts";
 import { currentLink } from "./tool-versions.ts";
 import { houseNotes, type HouseNotes } from "./house-notes.ts";
-import { askProfile, parseProfile, profilePathOf, type Profile, type ProfileRepo, ProfileRefusal, profileText, providerBlocksOf } from "./onboard-profile.ts";
+import { askProfile, parseProfile, profilePathOf, type Profile, type ProfileRepo, ProfileRefusal, profileText, providerBlocksOf } from "./onboard/onboard-profile.ts";
 import type { ConventionsStep } from "./plugin-install.ts";
 import { OnboardRefusal, type OnboardDeps, type OnboardOptions, type Session } from "./onboard/run-inputs.ts";
 import { ensureHerdr, refuseWithoutHerdr, setUpHerdrIntegrations, setUpTerminal } from "./onboard/herdr-setup.ts";
