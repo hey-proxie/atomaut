@@ -3,9 +3,9 @@
  * module only reads versions and never runs `herdr update`.
  */
 import { spawnSync } from "node:child_process";
-import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
-import type { Env } from "./paths.ts";
-import type { RunResult } from "./service.ts";
+import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
+import type { Env } from "../paths.ts";
+import type { RunResult } from "../service.ts";
 
 /** Where herdr publishes its newest version, by channel (`herdr channel show`). */
 const LATEST_URL: Readonly<Record<string, string>> = { stable: "https://herdr.dev/latest.json", preview: "https://herdr.dev/preview.json" };

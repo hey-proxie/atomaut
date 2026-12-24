@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { readFileSync, statSync, existsSync, existsSync as pathExists } from "node:fs";
 import { realExec, realExecAsync, realProbe, realPlace } from "../../plugins/active.ts";
-import { hostHerdrPlace } from "../herdr-place.ts";
+import { hostHerdrPlace } from "../herdr/herdr-place.ts";
 import { readUpdateStatus, updateStatusPath } from "../update-safety.ts";
 import { runHerdr, readHerdrStatus, herdrStatusPath } from "../herdr-upkeep.ts";
 import { readShellCommand, realShellDeps } from "../shell-command.ts";
@@ -17,7 +17,7 @@ import { toolDir, versionNameOf, runningToolVersion } from "../tool-versions.ts"
 import { readOrNull, TOOL_ROOT, hostFilePath, type Env } from "../paths.ts";
 import { join, delimiter } from "node:path";
 import { herdrConfigDir } from "../terminal.ts";
-import { readHerdrCopies } from "../herdr-copies.ts";
+import { readHerdrCopies } from "../herdr/herdr-copies.ts";
 import { readDrain, drainPath } from "../update-drain.ts";
 import { readQueue } from "../instance-queue.ts";
 import { runVersions } from "../../ticket-mode/queue/queue-pins.ts";

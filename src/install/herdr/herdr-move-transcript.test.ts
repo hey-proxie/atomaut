@@ -7,12 +7,12 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tree, writeSpy } from "../lib/spy-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { toolVerdict } from "../ticket-mode/hook.ts";
+import { tree, writeSpy } from "../../lib/spy-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { toolVerdict } from "../../ticket-mode/hook.ts";
 import { main, writeHerdrMoveTranscripts } from "./herdr-move-transcript.ts";
 
-const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
+const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 const SUCCESS = "herdr-move-macos.txt";
 const NEVER_ANSWERS = "herdr-move-macos-server-never-answers.txt";
 const NEVER_SETTLES = "herdr-move-macos-start-never-settles.txt";

@@ -6,7 +6,7 @@
 import type { RunResult, ServiceState } from "./service.ts";
 import type { HerdrIntegration, HerdrNewest, HerdrStatus, HerdrStatusFile, HerdrUpkeepDeps } from "./herdr-upkeep.ts";
 import { herdrUpkeep } from "./herdr-upkeep.ts";
-import { wantedIntegrations } from "./herdr-integrations-wanted.ts";
+import { wantedIntegrations } from "./herdr/herdr-integrations-wanted.ts";
 import { releaseLink } from "./terminal-release-fixture.ts";
 
 export const REPO = "devswha/herdr-web-ui";

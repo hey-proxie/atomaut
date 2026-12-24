@@ -9,7 +9,7 @@ import type { DoctorDeps } from "./doctor-deps.ts";
 import { type RepairContext, repairAll } from "./doctor-repair.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { HerdrPlace } from "../herdr-place.ts";
+import type { HerdrPlace } from "../herdr/herdr-place.ts";
 import type { StatusFile } from "../update-safety.ts";
 import type { ChromiumReport } from "../chromium.ts";
 import type { ServiceName, ServiceState } from "../service.ts";

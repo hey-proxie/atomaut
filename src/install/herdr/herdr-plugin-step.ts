@@ -6,8 +6,8 @@
 import { join } from "node:path";
 import type { HerdrRun, PluginActionRun } from "./herdr-program.ts";
 import type { PluginFailure } from "./herdr-status.ts";
-import type { Env } from "./paths.ts";
-import type { RunResult } from "./service.ts";
+import type { Env } from "../paths.ts";
+import type { RunResult } from "../service.ts";
 
 /** The web UI's own install step, as its `herdr-plugin.toml` runs it: it downloads the signed release into the plugin's folder, and leaves no new copy of the plugin. */
 const PLUGIN_ACTION_ARGS = ["scripts/with-bun.sh", "scripts/plugin-launch.ts", "install"] as const;

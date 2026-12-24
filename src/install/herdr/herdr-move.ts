@@ -1,9 +1,9 @@
 // @ts-check
 import { dirname } from "node:path";
 import { hostHerdrPlace, type HerdrPlace } from "./herdr-place.ts";
-import { defaultServiceDeps, herdrSessionOfHost, ServiceRefusal, startService, unitFor, type Started, type ServiceDeps, type Unit } from "./service.ts";
-import { readLiveRuns } from "./instance-queue.ts";
-import { MS_PER_SECOND, TimeLimitError, withinTime } from "./time-limit.ts";
+import { defaultServiceDeps, herdrSessionOfHost, ServiceRefusal, startService, unitFor, type Started, type ServiceDeps, type Unit } from "../service.ts";
+import { readLiveRuns } from "../instance-queue.ts";
+import { MS_PER_SECOND, TimeLimitError, withinTime } from "../time-limit.ts";
 
 export type MoveDeps = Readonly<{
   services: ServiceDeps;

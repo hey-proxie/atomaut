@@ -1,8 +1,8 @@
 // @ts-check
 import { readdirSync } from "node:fs";
 import { basename } from "node:path";
-import { readOrNull } from "./paths.ts";
-import type { Run, ServiceDeps } from "./service.ts";
+import { readOrNull } from "../paths.ts";
+import type { Run, ServiceDeps } from "../service.ts";
 
 /**
  * Where the server of a session runs. `where` names the cgroup or process group, so a failing row can say it.

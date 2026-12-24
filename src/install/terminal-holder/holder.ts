@@ -7,7 +7,7 @@
  * Anything else, or anything that cannot be read, is never signalled: one line says the pid, its program's folder and the condition that failed. No value of its environment is printed.
  * @module
  */
-import { within } from "../herdr-place.ts";
+import { within } from "../herdr/herdr-place.ts";
 import type { Run } from "../service.ts";
 
 /** The variables a server must share with the unit, and the only ones read from its environment. */

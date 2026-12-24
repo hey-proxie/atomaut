@@ -2,7 +2,7 @@
 /** What each service runs, as a program: its command line, environment and folder, which a unit file is then written from. */
 import { join } from "node:path";
 import { findBun } from "../bun.ts";
-import { TOOL_HERDR_VERSION } from "../herdr-install.ts";
+import { TOOL_HERDR_VERSION } from "../herdr/herdr-install.ts";
 import { stableNode } from "../listener-service.ts";
 import { agentOrgHome, hostFilePath, hostGhConfigDir, type Env } from "../paths.ts";
 import { ServiceRefusal } from "../service-refusal.ts";

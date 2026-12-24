@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { type Folders, formatBytes, type HerdrCopies, type HerdrCopiesDeps, herdrCopiesChecks, readHerdrCopies, realHerdrCopiesDeps } from "./herdr-copies.ts";
 
 const PLUGIN = "devswha.ovis";

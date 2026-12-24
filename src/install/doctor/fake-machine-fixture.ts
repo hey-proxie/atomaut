@@ -4,7 +4,7 @@
  * THE FAKE MACHINE the doctor's tests read: every dependency of `diagnose` answered in memory, as a working install answers it.
  */
 
-import type { HerdrPlace } from "../herdr-place.ts";
+import type { HerdrPlace } from "../herdr/herdr-place.ts";
 import type { ReviewerHelpers } from "../../plugins/manifest.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import type { DoctorDeps } from "./doctor-deps.ts";

@@ -3,17 +3,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { COMMANDS } from "../commands.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { createPool } from "../ticket-mode/pool.ts";
-import { herdrServerCommand, herdrServiceOf } from "../ticket-mode/pool-herdr.ts";
-import { emptyQueue } from "../ticket-mode/queue.ts";
-import { parseTicketSettings } from "../ticket-mode/settings.ts";
+import { COMMANDS } from "../../commands.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { createPool } from "../../ticket-mode/pool.ts";
+import { herdrServerCommand, herdrServiceOf } from "../../ticket-mode/pool-herdr.ts";
+import { emptyQueue } from "../../ticket-mode/queue.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings.ts";
 import { cgroupPath, type HerdrPlace, herdrPlace, isHerdrServer, type PlaceReads } from "./herdr-place.ts";
 import { startHerdr, type MoveDeps } from "./herdr-move.ts";
-import { main, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDeps } from "./service.ts";
+import { main, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDeps } from "../service.ts";
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 

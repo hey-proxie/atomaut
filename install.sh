@@ -31,7 +31,7 @@ MIN_NODE_MAJOR=24
 # holds the same value and the same order: the corepack beside node, then a corepack on PATH, then `npm exec`, which every npm has (A11-185). A test holds the
 # version, release.yml and CI to one value.
 PNPM_VERSION=10.34.5
-# The herdr that `atomaut onboard` installs when the machine has none (A11-223): the version the agents host runs, the same on every machine of this release. `src/install/herdr-install.ts`
+# The herdr that `atomaut onboard` installs when the machine has none (A11-223): the version the agents host runs, the same on every machine of this release. `src/install/herdr/herdr-install.ts`
 # holds the same value, and a test holds the two to one. herdr is not needed to install atomaut, so install.sh only says onboard installs it.
 HERDR_VERSION=0.9.3
 REPO_URL="${ATOMAUT_REPO:-https://github.com/hey-proxie/atomaut.git}"

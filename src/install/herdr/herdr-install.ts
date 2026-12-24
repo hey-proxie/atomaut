@@ -2,10 +2,10 @@
 import { createHash } from "node:crypto";
 import { renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { herdrVersionOf } from "./herdr-upkeep.ts";
-import type { Env } from "./paths.ts";
-import { runProgram } from "./plugin-install.ts";
-import { writeAtomic } from "./write-atomic.ts";
+import { herdrVersionOf } from "../herdr-upkeep.ts";
+import type { Env } from "../paths.ts";
+import { runProgram } from "../plugin-install.ts";
+import { writeAtomic } from "../write-atomic.ts";
 
 /**
  * The herdr version every machine on this release runs: what `herdr --version` prints on the agents host (read 2026-10-24).

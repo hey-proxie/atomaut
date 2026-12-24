@@ -1,8 +1,8 @@
 /**
  * The seams a run of herdr's upkeep is given, and the record of the lines a run says: the types the upkeep modules share, with nothing that runs.
  */
-import type { HerdrNewest, HerdrRun, PluginActionRun } from "../herdr-program.ts";
-import type { HerdrStatus, HerdrStatusFile } from "../herdr-status.ts";
+import type { HerdrNewest, HerdrRun, PluginActionRun } from "../herdr/herdr-program.ts";
+import type { HerdrStatus, HerdrStatusFile } from "../herdr/herdr-status.ts";
 import type { HerdrIntegration } from "../herdr-upkeep.ts";
 import type { ServiceState } from "../service.ts";
 import type { PluginFiles } from "../terminal-release.ts";

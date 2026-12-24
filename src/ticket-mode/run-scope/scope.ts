@@ -6,7 +6,7 @@
  * THE SHELL IS MOVED, THE AGENT COMMAND IS NOT WRAPPED, because herdr's `agent start --kind claude` runs a fixed executable. A process born after the move is born in the scope and inherits
  * its scope and its score. One born before it is moved by itself, each before its children are listed, so no child can slip past between the listing and the move.
  */
-import { HERDR_UNIT } from "../../install/herdr-place.ts";
+import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { RUNS_SLICE } from "../../install/service-memory.ts";
 import type { UnitSeams } from "../ticket-process/machine.ts";
 

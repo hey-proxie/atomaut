@@ -27,27 +27,27 @@ import { randomUUID } from "node:crypto";
 import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { readAgentsAsync } from "../herdr-agents.ts";
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.ts";
-import { hostExposure } from "../plugins/host-exposure.ts";
-import { resumeLine } from "../ticket-mode/board-view/run-reason.ts";
-import { newPoolContext, type PoolContext, type PoolDeps } from "../ticket-mode/pool-context.ts";
-import { HERDR_CALL_MS } from "../ticket-mode/pool-herdr.ts";
-import { LIVE_RESTART_READS, readRestart, readScreen, RESTARTS_FILE, RESUME_PROMPT, resumeAfterRestart } from "../ticket-mode/pool-resume.ts";
-import { runPlace } from "../ticket-mode/pool-state.ts";
-import { emptyQueue } from "../ticket-mode/queue.ts";
-import { enqueue, replace, type Entry, type Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
-import { livePaneEnv, runEnvOf } from "../ticket-mode/run-env.ts";
-import { parseTicketSettings } from "../ticket-mode/settings.ts";
-import type { Ticket } from "../ticket-mode/source.ts";
-import { directoryOf, replaceFile } from "./dir-command.ts";
+import { readAgentsAsync } from "../../herdr-agents.ts";
+import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
+import type { Exposure, ServedPorts } from "../../plugins/contracts/exposure.ts";
+import { hostExposure } from "../../plugins/host-exposure.ts";
+import { resumeLine } from "../../ticket-mode/board-view/run-reason.ts";
+import { newPoolContext, type PoolContext, type PoolDeps } from "../../ticket-mode/pool-context.ts";
+import { HERDR_CALL_MS } from "../../ticket-mode/pool-herdr.ts";
+import { LIVE_RESTART_READS, readRestart, readScreen, RESTARTS_FILE, RESUME_PROMPT, resumeAfterRestart } from "../../ticket-mode/pool-resume.ts";
+import { runPlace } from "../../ticket-mode/pool-state.ts";
+import { emptyQueue } from "../../ticket-mode/queue.ts";
+import { enqueue, replace, type Entry, type Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
+import { livePaneEnv, runEnvOf } from "../../ticket-mode/run-env.ts";
+import { parseTicketSettings } from "../../ticket-mode/settings.ts";
+import type { Ticket } from "../../ticket-mode/source.ts";
+import { directoryOf, replaceFile } from "../dir-command.ts";
 import {
   asked, awaitAnswer, CheckFailed, lookFor, LOOK_MS, poolHerdr, refusalFrom, restartUnit, runProgram, scratchIn, STARTED, startUnit, stopUnit, unitStart, prepare, reasonOf,
   type RestartCheckSeams, type Scratch,
 } from "./herdr-restart-scratch.ts";
 import type { ScratchResult } from "./herdr-scratch.ts";
-import { whichOn } from "./onboard.ts";
+import { whichOn } from "../onboard.ts";
 
 /** An agent as `agent list` gives it: only the workspace is read, the rest is written to the evidence as it came. */
 type AgentRow = Readonly<{ workspace_id?: string }>;

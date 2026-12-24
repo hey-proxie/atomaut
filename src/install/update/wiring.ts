@@ -26,8 +26,8 @@ import { isAlive, listenerRelease, restartsItself } from "../../messaging/releas
 import { defaultLedgerPath } from "../../messaging/state.ts";
 import { findBun } from "../bun.ts";
 import { gitRemoteTags, herdrStatusPath, herdrUpkeep, readHerdrStatus, runHerdr, writeHerdrStatus, type HerdrNewest, type HerdrRun, type PluginReinstallDeps } from "../herdr-upkeep.ts";
-import { wantedIntegrations } from "../herdr-integrations-wanted.ts";
-import { runPluginAction, type PluginActionRun } from "../herdr-program.ts";
+import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
+import { runPluginAction, type PluginActionRun } from "../herdr/herdr-program.ts";
 import { herdrConfigDir } from "../terminal.ts";
 import { hostInstallUpkeep } from "../host-install.ts";
 import { hostCheckHistoryPath, recordHostCheck } from "../host-check-history.ts";

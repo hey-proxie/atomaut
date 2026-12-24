@@ -6,10 +6,10 @@
  * It writes nothing outside its own file map, except the log folder `installLaunchd` makes with a real `mkdirSync` under `home`: the caller gives it a `home` it owns.
  */
 import { join } from "node:path";
-import { COMMANDS } from "../commands.ts";
+import { COMMANDS } from "../../commands.ts";
 import type { MoveDeps } from "./herdr-move.ts";
 import type { HerdrPlace } from "./herdr-place.ts";
-import { unitFor, type Run, type RunResult, type ServiceDeps } from "./service.ts";
+import { unitFor, type Run, type RunResult, type ServiceDeps } from "../service.ts";
 
 export const IN_UNIT = { kind: "unit", where: "process group of io.github.atomaut.herdr" } as const satisfies HerdrPlace;
 

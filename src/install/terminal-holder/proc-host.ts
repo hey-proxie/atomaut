@@ -4,7 +4,7 @@
  */
 import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { cgroupPath } from "../herdr-place.ts";
+import { cgroupPath } from "../herdr/herdr-place.ts";
 import { SAME_AS_UNIT, type Listener, type PortHost, type ProcessFacts } from "./holder.ts";
 
 /** A listening socket in `/proc/net/tcp` and `tcp6`. */

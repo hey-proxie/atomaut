@@ -1,6 +1,6 @@
 // @ts-check
 import { isAbsolute } from "node:path";
-import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
+import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
 
 /** What herdr's `plugins.json` says of one installed copy of a plugin. */
 export type InstalledPlugin = Readonly<{

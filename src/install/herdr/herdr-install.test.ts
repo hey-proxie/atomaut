@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { handInstallCommand, HERDR_MANIFEST_URL, herdrAsset, herdrInstallDir, HerdrInstallRefusal, installHerdr, TOOL_HERDR_VERSION, type HerdrInstallDeps } from "./herdr-install.ts";
 
-const ROOT = join(import.meta.dirname, "..", "..");
+const ROOT = join(import.meta.dirname, "..", "..", "..");
 const PINNED_URL = (asset: string) => `https://github.com/herdrdev/herdr/releases/download/v0.9.3/herdr-${asset}`;
 const NEWEST_URL = (asset: string) => `https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-${asset}`;
 const BINARY = Buffer.from("the pinned herdr");
