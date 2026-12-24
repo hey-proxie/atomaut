@@ -34,10 +34,11 @@ async function stderrDuring(work: () => Promise<void>): Promise<string[]> {
   return said;
 }
 
-/** What the sweep says of a clone whose fetch fails, on a board that `isStopping` answers for. */
-async function saidOfAFailedFetch(isStopping: () => boolean): Promise<string[]> {
+/** What the sweep says of a clone whose fetch fails with its git ended by `signal`, or by none, on a board that `isStopping` answers for. */
+async function saidOfAFailedFetch(isStopping: () => boolean, signal: string | null = "SIGTERM"): Promise<string[]> {
   const said: string[] = [];
-  await cloneInstallSweep({ clones: () => ({ down: "/r/down" }), refresh: fake([]), projectCheckouts: noProjectCheckouts, say: (line) => said.push(line), isStopping, settle: async () => {} })();
+  const git = async (): Promise<string> => { throw Object.assign(new Error("could not resolve host"), { signal }); };
+  await cloneInstallSweep({ clones: () => ({ down: "/r/down" }), refresh: { ...fake([]), git }, projectCheckouts: noProjectCheckouts, say: (line) => said.push(line), isStopping, settle: async () => {} })();
   return said;
 }
 
@@ -96,4 +97,5 @@ test("HEY-247: the project-checkout pass runs before the clones, and a pass that
 test("HEY-364: a fetch the board's own stop ended is no failure, and the same line at any other time stays as it was", async () => {
   assert.deepEqual(await saidOfAFailedFetch(() => true), ["clone-install: down: failed: could not resolve host (cut off by the board's stop) level=info"]);
   assert.deepEqual(await saidOfAFailedFetch(() => false), ["clone-install: down: failed: could not resolve host"]);
+  assert.deepEqual(await saidOfAFailedFetch(() => true, null), ["clone-install: down: failed: could not resolve host"], "a fetch that failed of itself during a stop");
 });

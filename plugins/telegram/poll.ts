@@ -210,7 +210,7 @@ function partsFor({ provider, inbound, chairman, onForward, log }: { provider: P
   return { inbound, answer: answererFor({ provider, chairman, log }), perform: performerFor({ provider, chairman, onForward, log }) };
 }
 
-async function listenLoop({ polling, cursor, log, sleep, hearing }: { polling: Polling; cursor: Parameters<typeof pollAndHandle>[1]; log: (line: string) => void; sleep: ListenOptions["sleep"]; hearing: Hearing; }): Promise<void> {
+async function listenLoop({ polling, cursor, log, sleep, hearing }: { polling: Polling; cursor: Cursor; log: (line: string) => void; sleep: ListenOptions["sleep"]; hearing: Hearing; }): Promise<void> {
   let current = cursor;
   let waited: number | null = null;
   while (polling.signal?.aborted !== true) {
@@ -223,12 +223,25 @@ async function listenLoop({ polling, cursor, log, sleep, hearing }: { polling: P
   }
 }
 
-/** One poll from `cursor` through `polling`, which `hearing` is told of when it succeeds. */
-async function heardPoll(polling: Polling, cursor: Parameters<typeof pollAndHandle>[1], hearing: Hearing): ReturnType<typeof pollAndHandle> {
-  const next = await pollAndHandle(polling, cursor);
+/** A poll that got no answer, apart from a failure to handle the batch of one that did. */
+type LostPoll = Error & { isLostPoll: true };
+
+const lostPoll = (cause: unknown): LostPoll => Object.assign(new Error("the poll got no answer", { cause }), { isLostPoll: true as const });
+
+const isLostPoll = (error: unknown): error is LostPoll => (error as Partial<LostPoll> | null)?.isLostPoll === true;
+
+/** One poll from `cursor` through `polling`, which `hearing` is told of when it answers, and its batch handled. A conflict is thrown as it is. */
+async function heardPoll(polling: Polling, cursor: Cursor, hearing: Hearing): Promise<Cursor> {
+  const batch = await polling.provider.poll(cursor, polling.signal).catch((error: unknown) => { throw error instanceof PollConflictError ? error : lostPoll(error); });
   hearing.good();
-  return next;
+  return handleAndKeep(polling, cursor, batch);
 }
+
+/** The offset a poll asks from. */
+type Cursor = ReturnType<ListenOptions["offsets"]["read"]>;
+
+/** What one poll answers. */
+type Batch = Awaited<ReturnType<PollingProvider["poll"]>>;
 
 /** What the loop is told of each poll. */
 type Hearing = { good: () => void; failed: (reason: string) => void };
@@ -271,42 +284,44 @@ const deafLine = (ms: number, reason: string): string => `no good poll for ${min
 type Polling = { provider: PollingProvider; offsets: ListenOptions["offsets"]; parts: Parameters<typeof handleBatch>[1]; signal: ListenOptions["signal"] };
 
 /**
- * One poll of the loop's `provider` from `cursor`, with its `signal`; the batch is handled by `parts` and its offset kept in `offsets`: returns the cursor to ask from next.
+ * The `batch` polled from `cursor`, handled by `parts` and its offset kept in `offsets`: returns the cursor to ask from next.
  * The offset is written after the batch, never before: a crash in between re-asks for the same updates, and the core's dedupe turns that replay into `replayed`, which does nothing.
  * The offset is only the optimisation; the ledger is the memory.
- * @param given the loop's state: the provider, the offset file, the batch's handlers and the signal
- * @param given.provider the provider the batch is polled from
+ * @param given the loop's state: the offset file and the batch's handlers
  * @param given.offsets where the offset is kept
  * @param given.parts the handlers each update goes through
- * @param given.signal aborts the poll
- * @param cursor the offset to ask from
+ * @param cursor the offset the batch was asked from
+ * @param batch the polled batch
  */
-async function pollAndHandle({ provider, offsets, parts, signal }: Polling, cursor: ReturnType<ListenOptions["offsets"]["read"]>): Promise<ReturnType<ListenOptions["offsets"]["read"]>> {
-  const batch = await provider.poll(cursor, signal);
+async function handleAndKeep({ offsets, parts }: Polling, cursor: Cursor, batch: Batch): Promise<Cursor> {
   await handleBatch(batch.updates, parts);
   if (batch.cursor !== undefined && batch.cursor !== cursor) offsets.write(batch.cursor);
   return batch.cursor;
 }
 
 /**
- * Waits out the `error` of a failed poll, longer after each: returns the wait it took, after `previousMs`. Says so with `log` and waits with `sleep`. A conflict is thrown on, since no wait gets past it.
+ * Waits out the `error` of a failed turn, longer after each: returns the wait it took, after `previousMs`. Says so with `log` and waits with `sleep`. A conflict is thrown on, since no wait gets past it.
  * A 409 is fatal, not retryable: two pollers on one bot each steal the other's updates, and retrying makes this listener one of them forever.
  * @param error the failure of the poll
  * @param previousMs the last wait, or null when the last call succeeded
  * @param given the log and the wait seam
  * @param given.log where log lines go
  * @param given.sleep the wait seam
- * @param given.hearing told of the failure, to say when none has succeeded for long
+ * @param given.hearing told of a lost poll, to say when none has succeeded for long; a batch that could not be handled is not one, and stays an error
  */
 async function backOff(error: unknown, previousMs: number | null, { log, sleep, hearing }: { log: (line: string) => void; sleep: ListenOptions["sleep"]; hearing: Hearing }): Promise<number> {
   if (error instanceof PollConflictError) throw error;
   const waited = nextBackoff(previousMs);
-  const reason = (error instanceof Error ? error.message : String(error)).replaceAll(/\s*\n\s*/g, " ");
-  log(`poll failed (${reason}); retrying in ${waited / MS_PER_SECOND}s level=info`);
-  hearing.failed(reason);
+  const isLost = isLostPoll(error);
+  const reason = reasonOf(isLost ? error.cause : error);
+  log(`poll failed (${reason}); retrying in ${waited / MS_PER_SECOND}s${isLost ? " level=info" : ""}`);
+  if (isLost) hearing.failed(reason);
   await sleep(waited);
   return waited;
 }
+
+/** The words of `error`, on one line. */
+const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replaceAll(/\s*\n\s*/g, " ");
 
 /**
  * The next wait after a failure: 1, 2, 4 ... seconds up to the ceiling. PURE.

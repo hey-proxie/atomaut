@@ -50,21 +50,25 @@ test("a terminal failure is an error of its own only when no recovery of its epi
   const added = said.filter((line) => line.level === "error");
   assert.deepEqual(added.map((line) => line.message), [`machine.local.failed with no recovery within a minute: ${failed("lost")}`]);
   assert.equal(said.filter((line) => line.level === "info").length, 4, "every line is stored as it came");
+  const stopped = linesOfTerminal([failed("lost")], 60_000, 1000);
+  assert.deepEqual(stopped.filter((line) => line.level === "error"), [], "a Vector that ends before the minute is over judges nothing");
 });
 
-/** What the rendered transforms make of the terminal's `lines`, with the minute of an episode cut to `windowMs`. */
-function linesOfTerminal(lines: readonly string[], windowMs: number): { message: string; level: string }[] {
+/** What the rendered transforms make of the terminal's `lines`, with the minute of an episode cut to `windowMs`, its input held open for `openMs`. */
+function linesOfTerminal(lines: readonly string[], windowMs: number, openMs = windowMs + 3000): { message: string; level: string }[] {
   const directory = tmpDir("vector-terminal-");
   const { transforms } = numbersConfig(directory);
   const episodes = { ...(transforms.terminal_episodes as object), expire_after_ms: windowMs, end_every_period_ms: windowMs };
+  const judged = transforms.terminal_unrecovered as { source: string };
+  const unrecovered = { ...judged, source: judged.source.replace("< 60000", `< ${windowMs}`) };
   const source = { type: "remap", inputs: ["stand_in"], source: '._SYSTEMD_USER_UNIT = "atomaut-terminal.service"' };
   const shape = { ...(transforms.shape as object), inputs: ["as_journal"] };
   const config = join(directory, "vector.yaml");
   writeFileSync(config, stringify({ data_dir: directory, sources: { stand_in: { type: "stdin" } },
-    transforms: { as_journal: source, shape, terminal_events: transforms.terminal_events, terminal_episodes: episodes, terminal_unrecovered: transforms.terminal_unrecovered },
+    transforms: { as_journal: source, shape, terminal_events: transforms.terminal_events, terminal_episodes: episodes, terminal_unrecovered: unrecovered },
     sinks: { out: { type: "console", inputs: ["shape", "terminal_unrecovered"], encoding: { codec: "json" } } } }));
   const input = `${lines.join("\n")}\n`;
-  const run = spawnSync("sh", ["-c", `(cat; sleep ${Math.ceil(windowMs / 1000) + 3}) | "$1" --quiet --config "$2"`, "sh", binary ?? "", config], { input, encoding: "utf8", timeout: 60_000 });
+  const run = spawnSync("sh", ["-c", `(cat; sleep ${Math.ceil(openMs / 1000)}) | "$1" --quiet --config "$2"`, "sh", binary ?? "", config], { input, encoding: "utf8", timeout: 60_000 });
   assert.equal(run.status, 0, run.stderr);
   return run.stdout.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as { message: string; level: string });
 }

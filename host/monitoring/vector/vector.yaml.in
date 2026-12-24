@@ -111,7 +111,7 @@ transforms:
       if match(line, r' level=error$') { level = "error" }
       # Docker states its level in a field of its own.
       if name == "docker.service" && match(line, r'^time="[^"]*" level=(error|fatal|panic) ') { level = "error" }
-      stated_info = match(line, r' level=info$') || (name == "docker.service" && match(line, r'^time="[^"]*" level=(debug|info|warning) '))
+      stated_info = !match(line, r' level=error$') && (match(line, r' level=info$') || (name == "docker.service" && match(line, r'^time="[^"]*" level=(debug|info|warning) ')))
       # Each event of a terminal's episode is kept as it is: the pair is judged below, after a minute.
       episode = name == "atomaut-terminal.service" && match(line, r'"event":"machine\.local\.(failed|recovered)"')
       if stated_info || episode {
@@ -148,12 +148,14 @@ transforms:
     end_every_period_ms: 60000
     merge_strategies:
       recovered: max
-      message: retain
+      message: discard
   terminal_unrecovered:
     type: remap
     inputs: [terminal_episodes]
     source: |-
       if .recovered == 1 { abort }
+      # A shutdown flushes an open episode before its minute is over, when its recovery can still come.
+      if to_unix_timestamp(now(), unit: "milliseconds") - to_unix_timestamp(timestamp!(.timestamp), unit: "milliseconds") < 60000 { abort }
       failure = string(.message) ?? ""
       . = { "timestamp": .timestamp, "message": "machine.local.failed with no recovery within a minute: " + failure, "host": .host, "unit": .unit, "event": "log", "level": "error" }
   dropped_secrets:

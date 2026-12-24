@@ -50,7 +50,7 @@ export function cloneInstallSweep({ clones, refresh = liveRefresh(), projectChec
   const sayOnce = onceSaid(say);
   const stop: BoardStop = { isStopping, settle };
   return async () => {
-    sayOnce("(project checkouts)", await projectCheckouts().then(() => null, (error: unknown) => failureLine(stop, `clone-install: the project checkouts could not be moved: ${messageOf(error).split("\n")[0]}`)));
+    sayOnce("(project checkouts)", await projectCheckouts().then(() => null, (error: unknown) => failureLine(stop, error, `clone-install: the project checkouts could not be moved: ${messageOf(error).split("\n")[0]}`)));
     for (const [repo, clone] of Object.entries(clones())) sayOnce(repo, await lineOf({ repo, clone, refresh, stop }));
   };
 }
@@ -64,12 +64,13 @@ export function cloneInstallSweep({ clones, refresh = liveRefresh(), projectChec
  * @param sweeping.stop whether the board is stopping
  */
 async function lineOf({ repo, clone, refresh, stop }: Readonly<{ repo: string; clone: string; refresh: RefreshDeps; stop: BoardStop }>): Promise<string | null> {
-  const done = await refreshClone(repo, clone, refresh).catch(async (error: unknown) => ({ kind: "failed" as const, line: await failureLine(stop, `clone-install: ${repo}: failed: ${messageOf(error).split("\n")[0]}`) }));
+  const done = await refreshClone(repo, clone, refresh).catch(async (error: unknown) => ({ kind: "failed" as const, line: await failureLine(stop, error, `clone-install: ${repo}: failed: ${messageOf(error).split("\n")[0]}`) }));
   return done.kind === "current" ? null : done.line;
 }
 
-/** The `line` of a failure as it is, or as info when `isStopping` says, once `settle` has waited, that the board's own stop ended what failed (HEY-364). */
-async function failureLine({ isStopping, settle }: BoardStop, line: string): Promise<string> {
+/** The `line` of the failure `error` as it is, or as info when a signal ended its child and `isStopping` says, once `settle` has waited, that it was the board's own stop (HEY-364). */
+async function failureLine({ isStopping, settle }: BoardStop, error: unknown, line: string): Promise<string> {
+  if (typeof (error as { signal?: unknown } | null)?.signal !== "string") return line;
   await settle();
   return isStopping() ? levelLine(`${line} (cut off by the board's stop)`, "info") : line;
 }
