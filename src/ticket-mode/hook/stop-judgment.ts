@@ -13,6 +13,7 @@ import { STALE_OUTCOME_FILE, WORKING_STOP_FILE, WRITER_FILE } from "../worker-fi
 import { ALLOW, type HookResult } from "./refusal.ts";
 import { cycleStop, standoffStop } from "./decision-stops.ts";
 import { offListStop } from "./escalation-stops.ts";
+import { paperworkStop } from "./paperwork-stop.ts";
 import { claimsRetry, findingsRetry } from "./plan-retry-stops.ts";
 import type { Judgment, OutcomeRead, StopAsk, StopIo, StopSubject } from "./stop-types.ts";
 
@@ -28,7 +29,7 @@ export const NOTHING_WAKES = "nothing is running that will wake you; wait in the
 export function stopJudgment(ask: StopAsk): Judgment {
   const { ticketDir, outcome, found, io, lastMessage, transcriptPath, read } = ask;
   if (found === null) return { ask: `write ${outcome} before you stop, with one of the outcomes your brief lists, such as { "kind": "needs-human", "reason": "..." }.`, stuck: `without ${outcome}, so this one is allowed and the board records no outcome` };
-  return offListStop(ticketDir, found, io) ?? cycleStop(ticketDir, found, io) ?? standoffStop(ticketDir, found, io) ?? decisionsRoundStop({ ticketDir, read: found, io, said: questionAsked(lastMessage, transcriptPath, read) }) ?? judgeOutcome({ outcome, stamp: join(ticketDir, WORKING_STOP_FILE), transcriptPath, writer: writerModeOf(ticketDir, io) }, found, io);
+  return offListStop(ticketDir, found, io) ?? cycleStop(ticketDir, found, io) ?? standoffStop(ticketDir, found, io) ?? decisionsRoundStop({ ticketDir, read: found, io, said: questionAsked(lastMessage, transcriptPath, read) }) ?? paperworkStop(found, io) ?? judgeOutcome({ outcome, stamp: join(ticketDir, WORKING_STOP_FILE), transcriptPath, writer: writerModeOf(ticketDir, io) }, found, io);
 }
 
 /**

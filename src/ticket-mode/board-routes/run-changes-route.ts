@@ -7,15 +7,20 @@
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent, RunEventKind } from "../queue/run-log.ts";
 import { type LastEvent, runLastEvent } from "../stalls/detect.ts";
+import { countSendBacks, loadSendBacks, type SendBackCounts } from "../paperwork/send-backs.ts";
 
 /** What the route reads through: the board's clock, and its queue (absent on a board that serves none). */
-export type RunChangesDeps = Readonly<{ now: () => number; queue?: () => Queue }>;
+export type RunChangesDeps = Readonly<{ now: () => number; queue?: () => Queue; stateDir?: string }>;
 
 /** One event of a run's log, with the key of the run's ticket. */
 export type RunChange = RunEvent & Readonly<{ key: string }>;
 
 /** What the route answers: the changes, oldest first, and by ticket key the newest thing each starting or running run did. */
-export type RunChangesRead = Readonly<{ changes: readonly RunChange[]; latest: Readonly<Record<string, LastEvent>> }>;
+export type RunChangesRead = Readonly<{
+  changes: readonly RunChange[]; latest: Readonly<Record<string, LastEvent>>;
+  /** The send-backs by kind and the heads held back since `since` (HEY-375), null when their record cannot be read, absent on a board that keeps none. */
+  sendBacks?: SendBackCounts | null;
+}>;
 
 /** The kinds of event that are news at a check-in: a run started or ended, a pull request merged, a run handed to a person. */
 const NEWS: ReadonlySet<RunEventKind> = new Set<RunEventKind>(["started", "finished", "merged", "needs-you"]);
@@ -39,8 +44,20 @@ export function runChangesRoute(deps: RunChangesDeps, { method, path, query }: R
   const since = Number(query.get("since") ?? Number.NaN);
   if (!Number.isFinite(since)) return [400, { error: "since must be a time in milliseconds since the epoch" }];
   const queue = deps.queue();
-  const read: RunChangesRead = { changes: changesAfter(queue, since), latest: latestOf(queue, deps.now()) };
+  const read: RunChangesRead = { changes: changesAfter(queue, since), latest: latestOf(queue, deps.now()), ...sendBacksOf(deps.stateDir, since) };
   return [200, read];
+}
+
+/** The `sendBacks` part of the answer since `since`, for a board with a `stateDir`. */
+const sendBacksOf = (stateDir: string | undefined, since: number): Pick<RunChangesRead, "sendBacks"> => (stateDir === undefined ? {} : { sendBacks: countedSendBacks(stateDir, since) });
+
+/** The counts since `since` of the record under `stateDir`, or null when it cannot be read. */
+function countedSendBacks(stateDir: string, since: number): SendBackCounts | null {
+  try {
+    return countSendBacks(loadSendBacks(stateDir), since);
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -4,6 +4,7 @@
  */
 import type { ReviewBlock } from "../../plugins/contracts/reviewer.ts";
 import { redactForLog, stripAnsi } from "../pane-screen/pane-redact.ts";
+import { missList } from "../paperwork/list.ts";
 import type { Blocked } from "../reviewer-port/reviewer-port.ts";
 
 /** How every line about a blocked review starts on a run: the signal for a wait nobody answers leaves such a line out, since the block is routed by itself. */
@@ -23,7 +24,7 @@ function said(text: string, limit: number): string {
 }
 
 /** What the reviewer of a `blocked` review could not do, and why. PURE. */
-export const couldNotRun = (blocked: Blocked): string => `the reviewer could not run \`${blocked.command}\`: ${blocked.reason}`;
+export const couldNotRun = (blocked: Blocked): string => (blocked.misses === undefined ? `the reviewer could not run \`${blocked.command}\`: ${blocked.reason}` : `no reviewer started, with ${blocked.reason}`);
 
 /** Who moves a blocked review on, by whose fault it is. */
 const NEXT: Readonly<Record<Blocked["fault"], string>> = {
@@ -32,8 +33,9 @@ const NEXT: Readonly<Record<Blocked["fault"], string>> = {
 };
 
 /** The line the run's card shows for a `blocked` review: what could not run, why, and what happens next. PURE. */
-export const blockedLine = (blocked: Blocked): string => `${REVIEW_BLOCKED_PREFIX}${couldNotRun(blocked)}; ${NEXT[blocked.fault]}`;
+export const blockedLine = (blocked: Blocked): string => `${REVIEW_BLOCKED_PREFIX}${couldNotRun(blocked)}; ${blocked.misses === undefined ? NEXT[blocked.fault] : "the worker is asked to add it"}`;
 
 /** What the worker's round is asked for the pull request at `url`, whose acceptance stops its review, as `blocked` says. PURE. */
-export const acceptanceRoundLine = (url: string, blocked: Blocked): string =>
-  `The review of ${url} could not be done: ${couldNotRun(blocked)}. Change the acceptance so that it runs in a review checkout, then push.`;
+export const acceptanceRoundLine = (url: string, blocked: Blocked): string => (blocked.misses !== undefined
+  ? `No reviewer started. ${missList(url, blocked.misses)}\nAdd all of it: edit the description, and push only for what is in a file. The review starts by itself.`
+  : `The review of ${url} could not be done: ${couldNotRun(blocked)}. Change the acceptance so that it runs in a review checkout, then push.`);

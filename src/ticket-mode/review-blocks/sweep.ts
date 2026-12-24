@@ -5,6 +5,7 @@
  *
  * It reads the reviewers' memory, which a restart keeps, and runs nothing. The pool drops a block when its head moves, its review is posted or its reviewer is restarted, and the signal goes with it.
  */
+import { missList } from "../paperwork/list.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
@@ -63,7 +64,8 @@ function signalOf(pull: Readonly<{ url: string; head: string; ticket: string | n
   const { url, head, ticket } = pull;
   return {
     kind: KIND, key: ticket, target: url, since: blocked.at,
-    reason: `${pullLabel(url)} is not reviewed at ${head.slice(0, 8)}: ${couldNotRun(blocked)} (${why})`,
-    act: `mend what the reason names, then call review(pull: "${url}", restart: true, confirm: true); a new commit starts a review by itself`,
+    reason: `${pullLabel(url)} is not reviewed at ${head.slice(0, 8)}: ${blocked.misses === undefined ? couldNotRun(blocked) : `its paperwork is incomplete.\n${missList(url, blocked.misses)}`} (${why})`,
+    act: blocked.misses === undefined ? `mend what the reason names, then call review(pull: "${url}", restart: true, confirm: true); a new commit starts a review by itself`
+      : `add what the reason lists to ${url}; the review starts by itself after the edit`,
   };
 }

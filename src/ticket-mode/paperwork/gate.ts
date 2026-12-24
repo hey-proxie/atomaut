@@ -1,0 +1,129 @@
+/**
+ * The board's look at a pull request's paperwork before a reviewer of it starts (HEY-375). A miss is kept as a blocked review (HEY-275), with the body it was read from, so the head gets no reviewer, its worker one round and a session an item until the head or the body changes.
+ * What cannot be read never blocks.
+ */
+import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+import { attempt } from "../../lib/attempt.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import { bodyDigest } from "../pool-reviewers/body-digest.ts";
+import { isReviewerAuthor, type Blocked } from "../reviewer-port/reviewer-port.ts";
+import type { PaperworkAnswer } from "./command-read.ts";
+import { missEntries, missList } from "./list.ts";
+import { appendSendBack, kindOfReview, loadSendBacks, sendBackKey, type SendBack } from "./send-backs.ts";
+
+/** What a gate look works from. */
+type Look = Readonly<{ ctx: PoolContext; url: string; state: ReviewState; remember: () => void }>;
+
+const CLEARED = new WeakMap<PoolContext, Set<string>>();
+const KEPT = new WeakMap<PoolContext, Set<string>>();
+
+const digestOf = (state: ReviewState): string => bodyDigest(String(state.view.body ?? ""));
+
+/** Whether `blocked` is a paperwork block read from a body the pull request of `state` no longer has, so the head is to be checked again. PURE but for the digest. */
+export const isStaleHold = (blocked: Blocked, state: ReviewState): boolean => blocked.misses !== undefined && blocked.body !== digestOf(state);
+
+/**
+ * The list of what the pull request's paperwork is missing at this head, which holds its reviewer back, or null when nothing holds it. An unchanged head and body are read once.
+ * @param look the pool, the pull request, its state at the head, and how the pool writes its reviewer memory
+ */
+export async function paperworkHold(look: Look): Promise<string | null> {
+  const { ctx, url, state } = look;
+  const key = `${url}@${state.head}`;
+  const blocked = ctx.reviewerReposts.get(key)?.blocked;
+  if (blocked !== undefined && !isStaleHold(blocked, state)) return standingHold(url, blocked);
+  const cleared = clearedOf(ctx);
+  const read = `${key} ${digestOf(state)}`;
+  if (ctx.deps.paperwork === undefined || cleared.has(read)) return lift(look, key);
+  return judge(look, await answerOf(look), { key, read, cleared });
+}
+
+/** The list a standing block of `url` holds in its `misses`, null for a block the reviewer wrote itself. PURE. */
+const standingHold = (url: string, { misses }: Blocked): string | null => (misses === undefined ? null : missList(url, misses));
+
+/** The head and body pairs of `ctx` found with nothing missing. */
+function clearedOf(ctx: PoolContext): Set<string> {
+  const cleared = CLEARED.get(ctx) ?? new Set<string>();
+  CLEARED.set(ctx, cleared);
+  return cleared;
+}
+
+async function answerOf({ ctx, url }: Look): Promise<PaperworkAnswer> {
+  try {
+    return await ctx.deps.paperwork!(url, heldBy(ctx, url)?.ticket.key ?? null);
+  } catch (error) {
+    return { unread: messageOf(error) };
+  }
+}
+
+/** What the `answer` of a read makes of the head `key` of `look`: held for its misses, else let go, and `read` added to `cleared` when nothing is missing. */
+function judge(look: Look, answer: PaperworkAnswer, { key, read, cleared }: Readonly<{ key: string; read: string; cleared: Set<string> }>): string | null {
+  if ("unread" in answer) return unreadHead(look, key, answer.unread);
+  if (answer.head !== look.state.head) return lift(look, key);
+  if (answer.misses.length > 0) return hold(look, key, missEntries(answer.misses));
+  cleared.add(read);
+  return lift(look, key);
+}
+
+/** Says `why` the paperwork of `look` was not read, and holds nothing at the head `key`. */
+function unreadHead(look: Look, key: string, why: string): null {
+  log(`${look.url}: its paperwork could not be read (${why}), so its reviewer is not held back`);
+  return lift(look, key);
+}
+
+/** Takes an earlier paperwork block of `look` off the head `key`. The time its worker was asked stays, so a head asks for one round. */
+function lift(look: Look, key: string): null {
+  const { ctx, remember } = look;
+  const repost = ctx.reviewerReposts.get(key);
+  if (repost?.blocked?.misses === undefined) return null;
+  const { blocked, ...rest } = repost;
+  ctx.reviewerReposts.set(key, blocked.asked === undefined ? rest : { ...rest, asked: blocked.asked });
+  remember();
+  return null;
+}
+
+/** Keeps `misses` as the block of the head `key` of `look`, records that the head was held, and answers the list. */
+function hold(look: Look, key: string, misses: string[]): string {
+  const { ctx, url, state, remember } = look;
+  const repost = ctx.reviewerReposts.get(key) ?? { attempts: 0 };
+  ctx.reviewerReposts.set(key, { ...repost, blocked: blockOf(look, misses, repost.blocked?.asked ?? repost.asked) });
+  remember();
+  keep(ctx, { at: ctx.now(), url, head: state.head, kind: "held" });
+  const list = missList(url, misses);
+  log(`no reviewer started at ${state.head.slice(0, 8)}: ${list}`);
+  return list;
+}
+
+/** The blocked review a head with `misses` is kept as: the time of `ctx`, the digest of the body of `state`, and when its worker was `asked` if it was. */
+function blockOf({ ctx, state }: Look, misses: string[], asked: number | undefined): Blocked {
+  const reason = `${misses.length} piece${misses.length === 1 ? "" : "s"} of paperwork missing`;
+  return { fault: "acceptance", command: "ticket:paperwork", reason, at: ctx.now(), misses, body: digestOf(state), ...(asked === undefined ? {} : { asked }) };
+}
+
+/** Keeps `record` once, however often the sweep of `ctx` sees it, a restart of the board included. A failure to write is logged, since counting never stops a review. */
+function keep(ctx: PoolContext, record: SendBack): void {
+  const kept = attempt(() => keepOnce(ctx, record));
+  if (!kept.ok) log(`${record.url}: its send-back could not be recorded (${messageOf(kept.error)})`);
+}
+
+function keepOnce(ctx: PoolContext, record: SendBack): void {
+  const kept = KEPT.get(ctx) ?? new Set(loadSendBacks(ctx.settings.stateDir).map(sendBackKey));
+  KEPT.set(ctx, kept);
+  if (kept.has(sendBackKey(record))) return;
+  appendSendBack(ctx.settings.stateDir, record);
+  kept.add(sendBackKey(record));
+}
+
+/**
+ * Records each review of the reviewer's that asks for changes, with the kind its body names.
+ * @param ctx the pool
+ * @param url the pull request's address
+ * @param reviews the reviews on it
+ */
+export function recordSendBacks(ctx: PoolContext, url: string, reviews: ReviewState["reviews"]): void {
+  for (const review of reviews) {
+    if (review.state !== "CHANGES_REQUESTED" || !isReviewerAuthor(review.author)) continue;
+    keep(ctx, { at: review.at, url, head: review.commit, ...kindOfReview(review.body ?? "") });
+  }
+}

@@ -26,6 +26,7 @@ import { FILE_TOOLS, fileVerdict, skillVerdict, type ToolVerdictOptions } from "
 import { mcpToolCallVerdict } from "./hook/mcp-tool-verdicts.ts";
 import { appendCreated, trackerWritings, unreadCreation, writerGrants } from "./hook/created-tickets.ts";
 import { approvedPulls, machineConnectors, machineRefusals, protectedFiles, publishConnectors, resolveWritePath } from "./hook/ticket-folder-settings.ts";
+import { HOOK_READ_MS, PAPERWORK_COMMAND, type PaperworkAnswer, paperworkAnswerOf, unreadOf } from "./paperwork/command-read.ts";
 import { markStopActive, readOutcomeFile, stopOutcome } from "./hook/stop-run.ts";
 import { planFileNames } from "./hook/plan-retry-stops.ts";
 import { ALLOW, errLine, firstLine, refuse, refuses, type HookResult, type Refusal } from "./hook/refusal.ts";
@@ -110,7 +111,7 @@ function usageAllowed(): HookResult {
 
 function eventVerdict(stdin: string, event: string, ticketDir: string): HookResult {
   try {
-    return event === "stop" ? stopVerdict(ticketDir, stopPayload(stdin)) : toolEventVerdict(stdin, event, ticketDir);
+    return event === "stop" ? stopVerdict(ticketDir, { ...stopPayload(stdin), paperwork: paperworkNow }) : toolEventVerdict(stdin, event, ticketDir);
   } catch (err) {
     return { code: 0, say: [`ticket:hook: could not read the ${event} payload (${errLine(err)}), so it is ALLOWED.`] };
   }
@@ -211,18 +212,31 @@ function stopFields(payload: { transcript_path?: unknown; last_assistant_message
  * @param options.readOutcome the outcome file at a path, or null when there is none
  * @param options.planNames the names of the plan files in a plan folder, as the board takes them
  * @param options.pull the head and the description a pull request has now, or null when they cannot be read
+ * @param options.paperwork what a pull request\'s paperwork is missing; absent, a stop asks nothing of it
  * @param options.transcriptPath the session's transcript, which may show live background work
  * @param options.lastMessage the message the agent ended its turn with
  */
 export function stopVerdict(ticketDir: string, { exists = existsSync, read = (p: string) => readFileSync(p, "utf8"), write = (p: string, t: string) => writeFileSync(p, t),
-  readOutcome = readOutcomeFile, planNames = planFileNames, pull = pullNowViaCommand, transcriptPath, lastMessage }: StopOptions = {}): HookResult {
+  readOutcome = readOutcomeFile, planNames = planFileNames, pull = pullNowViaCommand, paperwork, transcriptPath, lastMessage }: StopOptions = {}): HookResult {
   const outcome = join(ticketDir, OUTCOME_FILE);
   const counter = join(ticketDir, STOP_COUNT_FILE);
-  const io = markStopActive(ticketDir, { exists, read, write, planNames, pull });
+  const io = markStopActive(ticketDir, { exists, read, write, planNames, pull, paperwork });
   try {
     return stopOutcome({ ticketDir, outcome, counter, io, readOutcome, lastMessage, transcriptPath });
   } finally {
     rmSync(join(ticketDir, STOP_ACTIVE_FILE), { force: true });
+  }
+}
+
+/**
+ * What the paperwork of the pull request at `url` is missing, read by `ticket:paperwork` under the run's own environment and waited for.
+ * @param url the pull request's address
+ */
+function paperworkNow(url: string): PaperworkAnswer {
+  try {
+    return paperworkAnswerOf(execFileSync(process.execPath, [PAPERWORK_COMMAND, url], { encoding: "utf8", timeout: HOOK_READ_MS, stdio: ["ignore", "pipe", "pipe"] }));
+  } catch (error) {
+    return unreadOf(error);
   }
 }
 

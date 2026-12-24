@@ -2,6 +2,7 @@
  * The pool's injected dependencies: the seams a host passes to `newPoolContext`, the machine's own and a test's, with the value types they name.
  */
 
+import type { PaperworkReader } from "../paperwork/command-read.ts";
 import { type CallLedger } from "../outside-calls/call-outcomes.ts";
 import { type DrainStore } from "../pool-start/pool-drain.ts";
 import { type Git } from "../worktree-ready/worktree.ts";
@@ -46,6 +47,8 @@ export type PoolDeps = Readonly<{
   /** The code host: the enabled code host plugin's, which every read of a pull request goes through (A11-160). */
   codeHost: CodeHost;
   hook: HookCommand;
+  /** Reads what a pull request's paperwork is missing before its reviewer starts (HEY-375). Absent, nothing is held back: only the live board is given one. */
+  paperwork?: PaperworkReader;
   herdr?: Herdr;
   /** `agent start`; when absent it is `herdr` itself if that was given, so a test that injects one injects both. */
   herdrAsync?: HerdrAsync;

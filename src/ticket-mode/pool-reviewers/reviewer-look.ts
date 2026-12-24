@@ -16,8 +16,10 @@ import { decisionAskedOf, heldBy, recordRefusedRereview } from "../pool/standoff
 import { unpostedRereviewOf } from "./pool-rereview-unposted.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import type { ReviewerDialog, ReviewerRef } from "../../plugins/contracts/reviewer.ts";
+import { recordSendBacks } from "../paperwork/gate.ts";
+import { missList } from "../paperwork/list.ts";
 import { REVIEW_BLOCKED_PREFIX } from "../review-blocks/block.ts";
-import { restartRefusalsOf, type ReviewedHead, reviewLabel, rememberReviewers, type StartAnswer, decisionsChangeSince, startWith, firstReviewKind, reviewerWait, startAgain } from "./reviewer-start-attempts.ts";
+import { restartRefusalsOf, type ReviewedHead, reviewLabel, rememberReviewers, type StartAnswer, decisionsChangeSince, startWith, firstReviewKind, reviewerWait, startAgain, stillBlockedAt } from "./reviewer-start-attempts.ts";
 import { repliesAfter, startedOf, isAnswered, sayOnce } from "./rereview-starts.ts";
 import { unpostedOf, keepRefusedAsk, closeEndedReviewer, keptAskAnswer, awaitsAnswer } from "./unposted-verdicts.ts";
 import { recordReviewBeside } from "./review-token-record.ts";
@@ -53,6 +55,7 @@ export async function lookAt({ ctx, reviewer, url, given }: LookRequest): Promis
   restartRefusalsOf(ctx).delete(url);
   const state = await readForLook({ ctx, reviewer, url, given: given.state });
   if (state === null) return null;
+  recordSendBacks(ctx, url, state.reviews);
   const on: ReviewedHead = { ctx, reviewer, url, state };
   const { carried, posted, unposted, started } = await lookStartsOf(on, given);
   await settleLook(on, { carried, posted, unposted, started });
@@ -74,7 +77,7 @@ async function lookStartsOf(on: ReviewedHead, given: Readonly<{ early?: boolean 
 
 async function startableOf({ ctx, url, state }: ReviewedHead, { posted }: Readonly<{ posted: boolean }>): Promise<boolean> {
   const key = `${url}@${state.head}`;
-  return !posted && !ctx.reviewerStarted.has(key) && (state.settled || await onlyApprovalRed(ctx, state));
+  return !posted && !ctx.reviewerStarted.has(key) && !stillBlockedAt(ctx, url, state) && (state.settled || await onlyApprovalRed(ctx, state));
 }
 
 async function closeOwedOf(on: ReviewedHead): Promise<void> {
@@ -193,7 +196,7 @@ function whyUnreviewed(on: ReviewedHead, refused: string | null): Pick<PullRead,
   const { ctx, url, state } = on;
   const blocked = ctx.reviewerReposts.get(`${url}@${state.head}`)?.blocked;
   if (blocked === undefined) return { earlier: earlierReviewWord(state.reviews, state.head), refusal: refused };
-  return { earlier: null, refusal: refused ?? `${REVIEW_BLOCKED_PREFIX}${blocked.reason}` };
+  return { earlier: null, refusal: refused ?? (blocked.misses === undefined ? `${REVIEW_BLOCKED_PREFIX}${blocked.reason}` : `no reviewer started: ${missList(url, blocked.misses)}`) };
 }
 
 /**
@@ -298,7 +301,7 @@ function forgetGreen(ctx: PoolContext, url: string, kept: string | null): void {
  */
 export async function startFor(ctx: PoolContext, reviewer: ReviewerPort, { url, state, how = {} }: Readonly<{ url: string; state: ReviewState; how?: Readonly<{ restarts?: true }> }>): Promise<StartAnswer> {
   if (await waitsForRoom({ ctx, reviewer, url, state })) return NO_ROOM;
-  return startWith({ ctx, reviewer, url, head: state.head, kind: { ...await firstReviewKind(ctx, url, state), ...how, counts: true } });
+  return startWith({ ctx, reviewer, url, state, kind: { ...await firstReviewKind(ctx, url, state), ...how, counts: true } });
 }
 
 /** What a start the host has no room for answers. */
@@ -319,7 +322,7 @@ async function waitsForRoom({ ctx, reviewer, url, state: { head } }: ReviewedHea
  */
 async function startEarlyFor({ ctx, reviewer, url, state }: ReviewedHead): Promise<StartAnswer> {
   if (await waitsForRoom({ ctx, reviewer, url, state })) return NO_ROOM;
-  return startWith({ ctx, reviewer, url, head: state.head, kind: { ...await firstReviewKind(ctx, url, state), counts: false } });
+  return startWith({ ctx, reviewer, url, state, kind: { ...await firstReviewKind(ctx, url, state), counts: false } });
 }
 
 /**

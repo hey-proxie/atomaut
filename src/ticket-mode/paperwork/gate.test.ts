@@ -1,0 +1,141 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the code host, the reviewer, the paperwork read and the clock are all injected fakes; nothing is spawned
+/** HEY-375: the board starts no reviewer for a head whose paperwork is incomplete. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+import { loadSignals } from "../board-signals/store.ts";
+import { addFollowed } from "../followed-pulls/store.ts";
+import { lookAtFollowed } from "../followed-pulls/look.ts";
+import { newPoolContext, type PoolContext } from "../pool/pool-context.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
+import { reviewerWordOn, reviewNewHeads } from "../pool-reviewers/pool-reviewers.ts";
+import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
+import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
+import type { PaperworkAnswer } from "./command-read.ts";
+
+const HEAD = "a".repeat(40);
+const START = 100 * 60_000;
+const LINE = "Outside-Region: src/a.ts — <reason>";
+
+test("a run's pull request with a miss gets no reviewer, and its worker one round with the whole list", async () => {
+  const run = await board();
+  const asked = await run.look();
+  assert.equal(run.reviewer.started.length, 0);
+  assert.equal(asked.length, 1);
+  assert.ok(asked[0].includes(`${run.url} is missing 1 piece of paperwork:`) && asked[0].includes(LINE), asked[0]);
+  assert.deepEqual(await run.look(), [], "one round, however often the board looks");
+  run.reload();
+  assert.deepEqual(await run.look(), [], "nor after a restart");
+  assert.equal(run.reviewer.started.length, 0);
+});
+
+test("an unchanged head and body are read once, and after an edit alone the same head is read again and its reviewer starts", async () => {
+  const run = await board();
+  await run.look();
+  await run.look();
+  assert.equal(run.asked.length, 1);
+  edit(run);
+  await run.look();
+  assert.equal(run.asked.length, 2);
+  assert.equal(run.reviewer.started.length, 1);
+});
+
+test("a followed pull request with a miss gets no reviewer and is listed for a person, and starts after the edit without waiting out the retry", async () => {
+  const run = await board({ held: false });
+  await run.look();
+  assert.equal(run.reviewer.started.length, 0);
+  run.clock.ms += UNMENDED_MS;
+  const [item] = run.signals();
+  assert.ok(item.reason.includes("its paperwork is incomplete") && item.reason.includes(LINE), item.reason);
+  assert.match(item.act, /the review starts by itself after the edit/);
+  edit(run);
+  await run.look();
+  assert.equal(run.reviewer.started.length, 1);
+});
+
+test("a review by hand of a head with a miss is refused with the list, with restart as without", async () => {
+  const run = await board();
+  for (const restart of [false, true]) {
+    await assert.rejects(reviewByHand(run.live.ctx, run.url, { restart }), (error: unknown) => error instanceof HandReviewRefusal && error.status === 409 && error.message.includes(LINE));
+  }
+  assert.equal(run.reviewer.started.length, 0);
+});
+
+test("a re-review of a new head with a miss starts no reviewer", async () => {
+  const run = await board();
+  edit(run);
+  await run.look();
+  assert.equal(run.reviewer.started.length, 1);
+  run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: START, body: "Review\nSend-back: paperwork" }];
+  run.pull.head = "b".repeat(40);
+  run.pull.body = "nothing declared";
+  run.clock.ms += 60_000;
+  await run.look();
+  assert.equal(run.reviewer.started.length, 1);
+});
+
+test("facts that cannot be read hold nothing back, and the log says so", async () => {
+  const run = await board();
+  run.facts.broken = true;
+  const said = await stderrOf(run.look);
+  assert.equal(run.reviewer.started.length, 1);
+  assert.match(said, /its paperwork could not be read \(gh is down\)/);
+});
+
+/** A board whose finished run NBF-1 holds pull request 1, or with `held` false a followed one no run holds; its paperwork is missing while the body lacks `Outside-Region:`, and unreadable while `broken`. */
+async function board({ held = true } = {}) {
+  await loadReviewerGate();
+  const clock = { ms: START };
+  const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
+  const host = createFakeCodeHost("worker-bot");
+  const { url } = host.seedPull("a11ign/nbl-ui-netbox", 1, { head: HEAD, settled: true, trust: "inside" });
+  const pull = host.pullAt(url)!;
+  const reviewer = createFakeReviewer();
+  await reviewer.load();
+  const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
+  const queue = fixture.store.get();
+  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: START, ...(held ? { outcome, pullStates: { [url]: "open" as const } } : {}) }] });
+  const asked: string[] = [];
+  const facts = { broken: false };
+  const paperwork = async (address: string): Promise<PaperworkAnswer> => {
+    asked.push(address);
+    if (facts.broken) return { unread: "gh is down" };
+    const body = String((await host.readReviewState(address))!.view.body ?? "");
+    const misses = body.includes("Outside-Region:") ? [] : [{ kind: "region" as const, what: "src/a.ts is outside the Region and no line says why", add: LINE }];
+    return { head: pull.head, misses, unchecked: [] };
+  };
+  const live = { ctx: undefined as unknown as PoolContext };
+  const reload = () => { live.ctx = newPoolContext(fixture.store, fixture.deps({ codeHost: host, reviewer, paperwork })); };
+  reload();
+  if (!held) addFollowed(fixture.settings.stateDir, { url, since: clock.ms });
+  const entry = () => fixture.entry("NBF-1");
+  const look = async (): Promise<string[]> => {
+    if (!held) {
+      await lookAtFollowed(live.ctx);
+      return [];
+    }
+    await reviewNewHeads(live.ctx);
+    return (await reviewerWordOn(live.ctx, entry(), [url])).lines;
+  };
+  const signals = () => { syncReviewBlocks(live.ctx); return loadSignals(fixture.settings.stateDir); };
+  return { clock, url, pull, host, reviewer, fixture, live, reload, look, signals, asked, facts, entry };
+}
+
+/** What `work` wrote to standard error, which is where the board logs. */
+async function stderrOf(work: () => Promise<unknown>): Promise<string> {
+  const said: string[] = [];
+  const { write } = process.stderr;
+  process.stderr.write = ((line: string) => said.push(line) > 0) as typeof write;
+  await work().finally(() => { process.stderr.write = write; });
+  return said.join("");
+}
+
+/** `run`'s pull request with the line its miss asks for added to its description. */
+function edit(run: Readonly<{ pull: { body?: string } }>): void {
+  const { pull } = run;
+  pull.body = `${pull.body ?? ""}\nOutside-Region: src/a.ts — the check needs it`;
+}

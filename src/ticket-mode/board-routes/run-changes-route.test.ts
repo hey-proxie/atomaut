@@ -2,7 +2,10 @@
 // no-token: none -- the route is pure over a queue in memory
 /** `GET /api/run-changes`: the news of every run since a time, and when each live run last did something. */
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { CHANGES_MAX, type RunChangesRead, runChangesRoute } from "./run-changes-route.ts";
@@ -56,4 +59,13 @@ testEach("any other request is not this route's", [{ name: "a POST", method: "PO
 
 test("a board that serves no queue serves no changes", () => {
   assert.equal(runChangesRoute({ now: () => NOW }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: "0" }) }), undefined);
+});
+
+test("HEY-375: the send-backs since `since` are counted by kind, with the heads held back beside them, whether or not a run holds the pull request", () => {
+  const stateDir = tmpDir("run-changes-send-backs-");
+  mkdirSync(join(stateDir, "tickets"), { recursive: true });
+  const record = (kind: string, minutes: number, unnamed?: true) => JSON.stringify({ at: NOW - minutes * MINUTE, url: `https://github.com/o/r/pull/${minutes}`, head: "h", kind, unnamed });
+  writeFileSync(join(stateDir, "tickets", "send-backs.jsonl"), `${[record("code", 1), record("code", 2, true), record("paperwork", 3), record("held", 4), record("held", 90), "half a li"].join("\n")}\n`);
+  const [, read] = runChangesRoute({ now: () => NOW, queue: () => QUEUE, stateDir }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW - 30 * MINUTE) }) })!;
+  assert.deepEqual((read as RunChangesRead).sendBacks, { code: 2, paperwork: 1, unnamed: 1, held: 1 });
 });

@@ -1,6 +1,7 @@
 /**
  * What `ticket:serve` makes before it starts anything: the plugins, the pressure guard and the board.
  */
+import { paperworkViaCommand } from "../paperwork/command-read.ts";
 import { availableParallelism, loadavg } from "node:os";
 import { join } from "node:path";
 import { activatePlugins, realPluginDeps } from "../../plugins/active.ts";
@@ -133,7 +134,7 @@ type PoolInputs = Readonly<{ jobserver: Jobserver; around: Around; choicePath: s
 function poolDepsOf({ publisher, reviewer, reviewerHeads, reviewerSeen }: Plugins, inputs: PoolInputs): NonNullable<BoardDeps["poolDeps"]> {
   return {
     ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen,
-    ...hostSeams(),
+    paperwork: paperworkViaCommand, ...hostSeams(),
     ...hostReadings(inputs),
   };
 }

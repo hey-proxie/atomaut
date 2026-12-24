@@ -187,3 +187,11 @@ test("the tool is read only, takes no confirm and says it is the first call of a
   assert.deepEqual(Object.keys(tool.inputSchema.properties as object), ["since", "detail"]);
   assert.match(tool.description, /first call of a check-in/);
 });
+
+test("HEY-375: the check-in says how many reviews sent a pull request back for code and for paperwork, and how many heads were held back before one", async () => {
+  const counted = (sendBacks: unknown) => textOf({ ...ROUTES, [`GET /api/run-changes?since=${SINCE}`]: { ...CHANGES, sendBacks } });
+  assert.match(await counted({ code: 3, paperwork: 1, unnamed: 0, held: 4 }), /^Sent back: 3 for code, 1 for paperwork\. Held back before a review: 4\.$/m);
+  assert.match(await counted({ code: 2, paperwork: 0, unnamed: 2, held: 0 }), /^Sent back: 2 for code, 0 for paperwork \(2 with no Send-back: line, counted as code\)\.$/m);
+  assert.match(await counted({ code: 0, paperwork: 0, unnamed: 0, held: 0 }), /^Sent back: none\.$/m);
+  assert.match(await counted(null), /^Sent back: could not be read$/m);
+});

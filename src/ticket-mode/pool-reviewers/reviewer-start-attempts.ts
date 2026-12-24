@@ -25,6 +25,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { startsOnFallback } from "../reviewer-stall/record.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
+import { isStaleHold, paperworkHold } from "../paperwork/gate.ts";
 import { bodyOf, briefOf } from "./review-brief.ts";
 
 export { bodyOf, briefOf } from "./review-brief.ts";
@@ -61,7 +62,7 @@ export type StartAnswer = Readonly<{ refusal: string | null; tookOver: string | 
  * Why a fresh reviewer was not started after all (A11-519), read again right before the start: its reviewer is `working` again, the pull request could not be read afresh (`unread`), its head `moved`, a review at the head
  * was `posted` meanwhile, or, for a caller that asks, the reviewer's verdict `file` is there now. Nothing is owed a fresh reviewer in any of them, now. `review-blocked` is a head whose reviewer said it can give no verdict (HEY-275): only a restart asked for, or a new commit, starts another. `fit` is the one refusal of any start, not only a fresh one: the host has no room for a reviewer now (HEY-143), and a later look asks again.
  */
-type NoRestart = "working" | "unread" | "moved" | "posted" | "file" | "fit" | "review-blocked";
+type NoRestart = "working" | "unread" | "moved" | "posted" | "file" | "fit" | "review-blocked" | "paperwork";
 
 /** How a start is recorded: the set that holds its `url@head` before the start, the key `reviewerDropped` keeps it under when it is un-recorded, what it is called in a log line, the pull request body it starts with (its look, A11-235), and whether a refusal of herdr's is counted toward asking a person: the sweep that only starts first reviews early (A11-306) does not count, so the count stays the one per full sweep it was (A11-241). */
 type StartKind = Readonly<{ recorded: Set<string>; droppedKey: (key: string) => string; says: string; brief: ReviewBrief; adopts: boolean; body: string; counts: boolean; restarts?: true; standsIn?: true }>;
@@ -100,6 +101,7 @@ export type Answers = AnsweredBy & Readonly<{ replies: readonly ReviewerReply[];
 /** Whether the reviewer of the pull request at `url` said it can give no verdict on `head`, in the pool `ctx`, and nothing has ended that since (HEY-275). */
 export const isReviewBlocked = (ctx: PoolContext, url: string, head: string): boolean => ctx.reviewerReposts.get(`${url}@${head}`)?.blocked !== undefined;
 
+
 /**
  * Starts a new reviewer for a head whose reviewer has ended; `counts` says whether herdr's refusal of it counts toward the head's refusal note (A11-241). It does not adopt a pane herdr still lists for the head: that is the reviewer that ended, and the port closes it before it starts the new one. The memory is written by the start.
  * It is the one path of every fresh start (A11-459, A11-485 and A11-496), and it LOOKS AGAIN FIRST (A11-519): a start closes the reviewer before it, so one that was still working, or whose review landed after the sweep read the pull request, would be cut
@@ -113,7 +115,7 @@ export async function startAgain({ ctx, port, url, state, counts, stillOwed, stu
   return startOnLookingAgain({ ctx, reviewer: port, url, state }, { posted, stillOwed, stuck }, async () => {
     const briefed = rereview === undefined ? first.brief : { ...first.brief, rereview };
     const brief = answers === undefined ? briefed : rereviewBrief(first.brief, heldBy(ctx, url), { ...answers, decided: decisionsChangeSince(ctx.reviewerMemory.looks.get(`${url}@${state.head}`), heldBy(ctx, url)) });
-    return startWith({ ctx, reviewer: port, url, head: state.head, kind: { ...first, brief, adopts: false, counts, restarts: true } });
+    return startWith({ ctx, reviewer: port, url, state, kind: { ...first, brief, adopts: false, counts, restarts: true } });
   });
 }
 
@@ -143,7 +145,7 @@ export const restartRefusalsOf = (ctx: PoolContext): Map<string, string> => {
  * @param start starts the reviewer, once the look finds it owed
  */
 export async function startOnLookingAgain({ ctx, reviewer, url, state }: ReviewedHead, { posted, stillOwed, stuck }: FreshLook, start: () => Promise<StartAnswer>): Promise<StartAnswer> {
-  if (isReviewBlocked(ctx, url, state.head)) return { refusal: null, tookOver: null, skipped: "review-blocked" };
+  if (stillBlockedAt(ctx, url, state)) return { refusal: null, tookOver: null, skipped: "review-blocked" };
   const skipped = await noRestartFor(ctx, reviewer, { ref: { pr: url, head: state.head }, posted, stuck }) ?? (stillOwed?.() === false ? "file" : null);
   if (skipped === "posted") forgetPostedHead(ctx, url, state.head);
   if (skipped !== null) return { refusal: null, tookOver: null, skipped };
@@ -176,13 +178,14 @@ async function noRestartFor(ctx: PoolContext, port: ReviewerPort, { ref, posted,
  * this instance first (A11-149), so a head another instance holds is refused here. A refusal is said once per `url@head`, so a sweep every few minutes does
  * not repeat it for a pull request that stays red. Each start that went ahead is counted for the restart figure, a restart when `kind` says so (A11-519), and written with the memory, so a restart of the board keeps the hour's count.
  * A reviewer herdr already lists for the head is adopted, and takes nothing more of the host; one to be started waits until it fits it, and is then not recorded as started (HEY-143). `ctx` is the pool and `reviewer` the port it starts it for.
- * A refusal is counted before the memory is written, so a restart keeps the count.
+ * A refusal is counted before the memory is written, so a restart keeps the count. `state` gives the head, and a head whose paperwork is incomplete starts none (HEY-375).
  */
-export async function startWith({ ctx, reviewer, url, head, kind }: StartWithRequest): Promise<StartAnswer> {
-  const key = `${url}@${head}`;
+export async function startWith({ ctx, reviewer, url, state, kind }: StartWithRequest): Promise<StartAnswer> {
+  const [{ head }, key] = [state, `${url}@${state.head}`];
   const dropped = kind.droppedKey(key);
   const adopted = kind.adopts && await reviewer.live({ pr: url, head });
-  if (!adopted && reviewerWait(ctx, url, head) !== null) return { refusal: null, tookOver: null, skipped: "fit" };
+  const skipped = adopted ? null : await startSkipOf(ctx, url, state);
+  if (skipped !== null) return { refusal: null, tookOver: null, skipped };
   const { recordedBefore, earlierLook } = recordedStartOf(ctx, { url, head, kind, adopted });
   ctx.reviewerDropped.delete(dropped);
   rememberReviewers(ctx);
@@ -190,8 +193,14 @@ export async function startWith({ ctx, reviewer, url, head, kind }: StartWithReq
   return answerOfStart(ctx, { url, head, kind, started, recordedBefore, earlierLook });
 }
 
-/** What a start of the head `head` of `url` is made with: the pool, the reviewer port, and what the start is (`kind`). */
-type StartWithRequest = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; head: string; kind: StartKind }>;
+/** Why no reviewer is to be started on `ctx` for the head of `state` of `url`: its paperwork is incomplete, or it does not fit the host yet; null when one is. */
+async function startSkipOf(ctx: PoolContext, url: string, state: ReviewState): Promise<NoRestart | null> {
+  if (await paperworkHoldOf(ctx, url, state) !== null) return "paperwork";
+  return reviewerWait(ctx, url, state.head) === null ? null : "fit";
+}
+
+/** What a start of the head of `state` of `url` is made with: the pool, the reviewer port, and what the start is (`kind`). */
+type StartWithRequest = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState; kind: StartKind }>;
 
 /** What the port answered a start, or null when it started none. */
 type PortStart = Awaited<ReturnType<ReviewerPort["start"]>> | null;
@@ -432,3 +441,12 @@ function adoptUnclaimed(ctx: PoolContext, memory: ReviewerMemory): void {
   const { reviewerStarted, reviewerMemory } = ctx;
   for (const [key, reason] of memory.unclaimed) if (reviewerStarted.has(key) && !reviewerMemory.unclaimed.has(key)) reviewerMemory.unclaimed.set(key, reason);
 }
+
+/** {@link isReviewBlocked} on `ctx` at the head of `state` of `url`, less a paperwork block the description has changed since (HEY-375): that head is checked again. */
+export function stillBlockedAt(ctx: PoolContext, url: string, state: ReviewState): boolean {
+  const blocked = ctx.reviewerReposts.get(`${url}@${state.head}`)?.blocked;
+  return blocked !== undefined && !isStaleHold(blocked, state);
+}
+
+/** The list that holds the reviewer of the head of `state` of `url` back for its paperwork on `ctx` (HEY-375), or null. */
+export const paperworkHoldOf = (ctx: PoolContext, url: string, state: ReviewState): Promise<string | null> => paperworkHold({ ctx, url, state, remember: () => rememberReviewers(ctx) });
