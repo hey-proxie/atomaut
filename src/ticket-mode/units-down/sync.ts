@@ -83,12 +83,12 @@ async function readOwnItems(sweep: Sweep): Promise<BoardSignal[]> {
 
 /** `own` as it is listed and sent, the port's holder looked up through `seams` when the item is new in `memory` and then at most every {@link AGAIN_MS} of `ctx`'s clock. */
 function downOf(own: OwnUnit, { ctx, seams, memory }: Sweep): DownUnit {
-  const { unit, since } = own;
+  const { unit, since, timer } = own;
   const id = `${unit} ${since}`;
   const last = memory.holders.get(id);
   const kept = last !== undefined && ctx.now() - last.at < AGAIN_MS ? last : { held: holderOf(own, seams), at: ctx.now() };
   memory.holders.set(id, kept);
-  return { unit, since, ...kept.held };
+  return { unit, since, ...(timer === undefined ? {} : { timer }), ...kept.held };
 }
 
 /** Say `units` through `seams` in the board's log at the first refresh, at each change from what `memory` holds and every {@link AGAIN_MS} of `ctx`'s clock. */

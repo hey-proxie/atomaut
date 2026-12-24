@@ -143,6 +143,42 @@ test("with no ticket folder to tell by, unread code that names a board file is r
   assert.equal(toolVerdict("Bash", { command: "python3 -c 'open(\"ready-run\",\"w\")'" }).code, 2);
 });
 
+const DATABASE = "/state/tickets/board.db";
+const hooked = (command: string, cwd = PLACE.cwd): number => toolVerdict("Bash", { command }, { ticketDir: PLACE.ticketDir, cwd }).code;
+
+testEach("a write to the board's database is refused by its path", named([
+  `sqlite3 ${DATABASE} "DELETE FROM operator_runs"`,
+  `node -e 'new (require("node:sqlite").DatabaseSync)("${DATABASE}").exec("DELETE FROM meta")'`,
+  `python3 -c 'import sqlite3; sqlite3.connect("${DATABASE}").execute("delete from meta")'`,
+  `rm -f ${DATABASE}-wal`,
+  `rm ${DATABASE}*`,
+  `echo x > ${DATABASE}`,
+  `echo x | tee ${DATABASE}`,
+  `cp other.db ${DATABASE}`,
+  "cd /state/tickets && sqlite3 board.db .dump",
+  "sqlite3 ../../../board.db .dump",
+  `F=${DATABASE}; sqlite3 $F .dump`,
+  "D=/state/tickets; sqlite3 $D/board.db .dump",
+  `sqlite3 -readonly ${DATABASE} ".shell rm x"`,
+]), ({ command }) => assert.equal(hooked(command), 2));
+
+testEach("the board's database is let be read, and another board.db is nobody's", named([
+  `cat ${DATABASE} | wc -c`,
+  `ls -l ${DATABASE} && stat ${DATABASE}`,
+  `sqlite3 -readonly ${DATABASE} "select value from operator_runs"`,
+  'sqlite3 board.db "DELETE FROM mine"',
+  "rm -f board.db board.db-wal",
+  "python3 -c 'open(\"board.db\",\"w\")'",
+  "echo x > fixtures/board.db",
+]), ({ command }) => assert.equal(hooked(command), 0));
+
+test("a file tool may not write the board's database, and may write another", () => {
+  const verdict = (file: string): number => toolVerdict("Write", { file_path: file }, { ticketDir: PLACE.ticketDir }).code;
+  assert.equal(verdict(DATABASE), 2);
+  assert.equal(verdict(`${DATABASE}-wal`), 2);
+  assert.equal(verdict(`${PLACE.cwd}/board.db`), 0);
+});
+
 test("every board file is refused a write, and let be read", () => {
   const listed = /(?:refused, because )?(review-run, .+?) are the board's to write/.exec(toolVerdict("Bash", { command: "touch ready-run" }).say.join(""));
   const files = (listed?.[1] ?? "").split(", ");
