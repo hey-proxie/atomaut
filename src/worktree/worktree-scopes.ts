@@ -1,6 +1,6 @@
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { worktreeResolution, resolutionLine, RESOLUTION } from "./lib/worktree-resolution.ts";
+import { worktreeResolution, resolutionLine, RESOLUTION } from "../lib/worktree-resolution.ts";
 
 /** The scope this repo's own tree is classified under when the tree shows none. */
 const DEFAULT_SCOPE = "@hey-proxie";

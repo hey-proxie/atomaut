@@ -4,9 +4,9 @@ import { rmSync, mkdtempSync, mkdirSync, writeFileSync, existsSync, realpathSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pruneWorktrees as pruneWorktreesWithClaims, ACTIVITY_WINDOW_MS } from "../../prune-worktrees.ts";
-import { stampWorktree } from "../../worktree-owner.ts";
+import { stampWorktree } from "../../worktree/worktree-owner.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
-import { REMOVAL_LOG_ENV } from "../../worktree-removal.ts";
+import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
 import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";

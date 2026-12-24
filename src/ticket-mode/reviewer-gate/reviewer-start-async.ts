@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs"
 import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, type ReviewerApp, APP_TOKEN_SCRIPT, reviewerTokenDir, APP_TOKEN_MINT_TIMEOUT_MS } from "./reviewer-environment.ts";
 import { clearedBeforeInstall, installArgs, installFailed, installFinished, type TreeInstallAsync, type TreeInstallFacts, uiSteps, uiStepFailed } from "./review-install.ts";
 import type { ReviewDiff } from "./review-diff.ts";
-import { recordRemoval } from "../../worktree-removal-log.ts";
+import { recordRemoval } from "../../worktree/worktree-removal-log.ts";
 import type { Depth } from "../../review/review-depth.ts";
 import { type ReviewerEntry, reviewerToStart, paneEnvironment, startInvocation, startRefusal } from "./reviewer-invocation.ts";
 import type { AppIdentity } from "../../host-config.ts";

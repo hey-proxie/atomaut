@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync, copyFileSync, chmodSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { ownerOf, stashLines } from "../stash-whose.ts";
+import { ownerOf, stashLines } from "../worktree/stash-whose.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { testEach } from "../lib/test-each.ts";
 import { HOME_CHECKOUT } from "../project-config.ts";

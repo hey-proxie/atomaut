@@ -59,7 +59,7 @@ export const {
 } = await import("../../prune-tmp.ts");
 export const { installTmpfiles } = await import("../../host-units.ts");
 export const { toolForm } = await import("../../host-units/shipped-unit-texts-and-declarations.ts");
-export const { REMOVAL_LOG_ENV } = await import("../../worktree-removal.ts");
+export const { REMOVAL_LOG_ENV } = await import("../../worktree/worktree-removal.ts");
 
 process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");
 

@@ -8,7 +8,7 @@ import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.t
 import { writeJsonObject } from "../claims/claim-stall.ts";
 import { primaryWorktreeOf } from "../lib/worktree-git.ts";
 import { unverifiedRecords } from "../lib/worktree-records.ts";
-import { claimRefusal, recordRemoval } from "../worktree-removal.ts";
+import { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
 import { CALLER, defaultRun, PREDECESSOR_GONE_FILE } from "./claim-runners-and-vocabulary.ts";
 import { worktreeStatus } from "./worktree-git-readings.ts";
 

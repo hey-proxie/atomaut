@@ -47,8 +47,8 @@ const HOST = (() => {
 if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
 const { pruneWorktrees, formatAppliedReport, CLOSED_ROW_RELEASE_AGE_MS, ACTIVITY_WINDOW_MS, MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS } =
   await import("./prune-worktrees.ts");
-const { stampWorktree } = await import("./worktree-owner.ts");
-const { REMOVAL_LOG_ENV } = await import("./worktree-removal.ts");
+const { stampWorktree } = await import("./worktree/worktree-owner.ts");
+const { REMOVAL_LOG_ENV } = await import("./worktree/worktree-removal.ts");
 const { sandboxGitEnv } = await import("./lib/git-env.ts");
 
 process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");

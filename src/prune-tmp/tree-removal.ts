@@ -3,8 +3,8 @@
  */
 import { lstatSync, readdirSync, renameSync, rmdirSync, unlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { worktreeOwner } from "../worktree-owner.ts";
-import { claimRefusal, nestedWorktrees, recordRemoval, worktreeBranch } from "../worktree-removal.ts";
+import { worktreeOwner } from "../worktree/worktree-owner.ts";
+import { claimRefusal, nestedWorktrees, recordRemoval, worktreeBranch } from "../worktree/worktree-removal.ts";
 import { DOOMED_PREFIX, relativeUnder, type Family } from "./family-names.ts";
 import { PAUSE_BETWEEN_REMOVALS_MS, RemovalBudget } from "./run-options.ts";
 

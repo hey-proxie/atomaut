@@ -41,10 +41,10 @@ const ROWS_FILES = ["src/claim-stall/", "src/plugins/rows.ts"] as const;
 const QUEUE_FILES = ["src/ticket-mode/queue/queue-entries-and-outcomes.ts", "src/ticket-mode/queue/run-log.ts"] as const;
 
 /** One edge that must be there, as `[imported, importer]`: with none, a graph that read nothing would pass every case. */
-const CONTROL_EDGES = [["src/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree-removal.ts"],
+const CONTROL_EDGES = [["src/worktree/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree/worktree-removal.ts"],
   ["src/ticket-mode/declared-remains.ts", "src/ticket-mode/outcome.ts"], ["src/ticket-mode/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"],
   ["src/commands.ts", "src/command-program.ts"], ["src/plugins/contracts/versions.ts", "src/plugins/built-in.ts"], ["src/plugins/fakes/tracker-writing.ts", "src/plugins/built-in.ts"],
-  ["src/plugins/fakes/tracker-writing.ts", "src/plugins/fakes/tracker.ts"], ["src/worktree-owner-file.ts", "src/worktree-removal-log.ts"], ["src/worktree-owner-file.ts", "src/worktree-owner.ts"],
+  ["src/plugins/fakes/tracker-writing.ts", "src/plugins/fakes/tracker.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-removal-log.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-owner.ts"],
   ["src/messaging/providers/plugin-helpers.ts", "src/plugins/active.ts"], ["src/plugins/publishing-helpers.ts", "src/plugins/active.ts"]] as const;
 
 type Forward = ReadonlyMap<string, string[]>;
@@ -109,6 +109,6 @@ test("the registry reaches no contract file but the versions, and not the fake t
 });
 
 test("the removal log reaches neither the `worktree:whose` command nor the scope check", () => {
-  const chains = chainsFrom(forward, ["src/worktree-removal-log.ts"], (path) => path === "src/worktree-owner.ts" || path === "src/worktree-scopes.ts");
+  const chains = chainsFrom(forward, ["src/worktree/worktree-removal-log.ts"], (path) => path === "src/worktree/worktree-owner.ts" || path === "src/worktree/worktree-scopes.ts");
   assert.deepEqual(chains, [], `these chains bring the worktree commands into the reviewer gate:\n${chains.join("\n")}`);
 });

@@ -2,7 +2,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { claimRefusal, nestedWorktrees, recordRemoval, removalLogPath, REMOVAL_LOG_ENV, rowCandidates, rowsClosed, worktreeBranch } from "../../worktree-removal.ts";
+import { claimRefusal, nestedWorktrees, recordRemoval, removalLogPath, REMOVAL_LOG_ENV, rowCandidates, rowsClosed, worktreeBranch } from "../../worktree/worktree-removal.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { withRemoved, pruneWorktrees, LONG_AFTER, buildHeldFixture, seededRows, logLines, scratchDir, git } from "./prune-worktrees-fixture.ts";
 

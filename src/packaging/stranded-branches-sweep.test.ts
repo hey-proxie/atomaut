@@ -7,14 +7,14 @@ import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { decideForPR, staleClosureComment, sweepPullRequests, prForDecision, EXIT, main as strandedMain } from "../stranded-branches.ts";
+import { decideForPR, staleClosureComment, sweepPullRequests, prForDecision, EXIT, main as strandedMain } from "../worktree/stranded-branches.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { resetHost, seedStale, SWEEP_NOW, world } from "./stranded-branches-fixture.ts";
 
 beforeEach(resetHost);
 afterEach(() => forgetActivation());
 
-const SCRIPT = fileURLToPath(new URL("../stranded-branches.ts", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("../worktree/stranded-branches.ts", import.meta.url));
 
 test("THE BOUNDARY: 3h59m is spared and 4h01m is closed — the row's own mutation", () => {
   const spared = decideForPR({ number: 1, ageHours: 3 + 59 / 60 }, { maxAgeHours: 4 });

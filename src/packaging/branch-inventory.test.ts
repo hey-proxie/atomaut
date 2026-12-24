@@ -11,8 +11,8 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { rowNumberFromBranch, sessionFromLabels, sessionFromTimeline, ownerOfBranch, branchFacts,
-  reconcile, groupByOwner, renderInventory } from "../branch-inventory.ts";
-import { branchesWithTips, inventory } from "../branch-inventory-report.ts";
+  reconcile, groupByOwner, renderInventory } from "../worktree/branch-inventory.ts";
+import { branchesWithTips, inventory } from "../worktree/branch-inventory-report.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

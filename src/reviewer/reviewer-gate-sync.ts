@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
 import { type TreeInstall, type TreeInstallFacts, clearedBeforeInstall, installArgs, installFailed, installFinished } from "../ticket-mode/reviewer-gate/review-install.ts";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
-import { recordRemoval } from "../worktree-removal-log.ts";
+import { recordRemoval } from "../worktree/worktree-removal-log.ts";
 import { type CheckoutDeps, reviewRepoRootOf, reviewRefsOf, reviewTreeLocation } from "../ticket-mode/reviewer-gate/review-checkout.ts";
 import { firstLine, openPane, closedNote, herdrRun } from "../herdr-agents.ts";
 import { INSIDE, type ReviewTrust, OUTSIDE } from "../review/review-trust.ts";

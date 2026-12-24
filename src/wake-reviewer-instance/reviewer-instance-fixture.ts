@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, chmodSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { INSIDE } from "../review/review-trust.ts";
-import { REMOVAL_LOG_ENV } from "../worktree-removal.ts";
+import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 

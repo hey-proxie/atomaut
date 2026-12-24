@@ -8,7 +8,7 @@ import { writeFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { OWNER_FILE, worktreeOwner } from "./worktree-owner-file.ts";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { resolutionLines } from "./worktree-scopes.ts";
 
 export { OWNER_FILE, worktreeOwner };

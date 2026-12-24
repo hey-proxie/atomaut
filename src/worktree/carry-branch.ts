@@ -13,15 +13,15 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { REPO } from "./project-identity.ts";
-import { parseWorktreeList } from "./lib/worktree-git.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { REPO } from "../project-identity.ts";
+import { parseWorktreeList } from "../lib/worktree-git.ts";
 import { stampWorktree } from "./worktree-owner.ts";
 import { recordRemoval } from "./worktree-removal-log.ts";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { assertNoLeakInArgv } from "./lib/leak-patterns.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import { rows } from "./plugins/rows.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import { rows } from "../plugins/rows.ts";
 
 /**
  * Runs a program behind the leak guard. The guard sits in the spawn helper, not at each call site, so no call can skip it.
@@ -67,7 +67,7 @@ const writeErr = (text: string) => { process.stderr.write(text); };
 
 function main() {
   refuseUnknownFlags(["--carrier=", "--reason=", "--repo-root="],
-    { entry: import.meta.url, command: "node packages/agent-org/src/carry-branch.ts" });
+    { entry: import.meta.url, command: "node packages/agent-org/src/worktree/carry-branch.ts" });
   process.exitCode = carryMain(process.argv.slice(2));
 }
 
@@ -315,7 +315,7 @@ function postCarryNote(note: { prNumber: number; branch: string; body: string; g
 
 function usage() {
   return "Usage:\n"
-    + "  node packages/agent-org/src/carry-branch.ts <branch> --carrier=<session> --reason=<text> [--repo-root=<dir>]\n";
+    + "  node packages/agent-org/src/worktree/carry-branch.ts <branch> --carrier=<session> --reason=<text> [--repo-root=<dir>]\n";
 }
 
 /**

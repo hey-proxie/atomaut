@@ -21,7 +21,7 @@ import { REPOSITORY as INSTALLED_RULE_REPOSITORY, staleRuleReason } from "./row-
 
 import { CLAIM_LABEL, STARTED_LABEL } from "./claims/claim-labels.ts";
 import { SESSION_PREFIX } from "./project-vocabulary.ts";
-import { worktreeOwner, stampWorktree } from "./worktree-owner.ts";
+import { worktreeOwner, stampWorktree } from "./worktree/worktree-owner.ts";
 import { launchGate } from "./board/board-snapshot-scope.ts";
 import { assertNoLeakInArgv } from "./lib/leak-patterns.ts";
 import { rows } from "./plugins/rows.ts";

@@ -22,7 +22,7 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { TEST_STATE_DIR_ENV } from "../lib/test-run-state.ts";
 import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH } from "../project-config.ts";
-import { REMOVAL_LOG_ENV, removalLogPath } from "../worktree-removal.ts";
+import { REMOVAL_LOG_ENV, removalLogPath } from "../worktree/worktree-removal.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SRC = join(ROOT, "src");
@@ -79,7 +79,7 @@ type Defaults = Record<keyof typeof ENTRIES, string>;
 const moduleAt = (file: string) => JSON.stringify(join(SRC, file));
 const READER = `
   const lab = await import(${moduleAt("work-gate/lab-job-orders.ts")});
-  const removal = await import(${moduleAt("worktree-removal.ts")});
+  const removal = await import(${moduleAt("worktree/worktree-removal.ts")});
   const receiver = await import(${moduleAt("trace/otel-receiver.ts")});
   const publish = await import(${moduleAt("trace/publish.ts")});
   process.stdout.write(JSON.stringify({ labJobRecordDir: lab.labJobRecordDir(), defaultRemovalLog: removal.defaultRemovalLog(),
@@ -125,7 +125,7 @@ function projectWithoutHostFile(): string {
 
 test("HEY-127: a project with no `host.json` at all keeps the default paths, so a removal can still be logged", () => {
   const script = `
-    const removal = await import(${moduleAt("worktree-removal.ts")});
+    const removal = await import(${moduleAt("worktree/worktree-removal.ts")});
     const receiver = await import(${moduleAt("trace/otel-receiver.ts")});
     const publish = await import(${moduleAt("trace/publish.ts")});
     process.stdout.write(JSON.stringify([removal.removalLogPath({}), receiver.defaultStore(), publish.defaultOut()]));`;

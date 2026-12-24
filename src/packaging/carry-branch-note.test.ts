@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { carryMain, EXIT, noteCarryOnPr } from "../carry-branch.ts";
+import { carryMain, EXIT, noteCarryOnPr } from "../worktree/carry-branch.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";

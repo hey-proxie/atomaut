@@ -193,7 +193,7 @@ Pull request 10 onwards (lines, commits in the three months to 2026-12-23):
 72. `src/work-gate/causes/rows-answers.ts` (598, 12)
 73. `src/blocking-impact.ts` (532, 13)
 74. `src/org-health/sweep-readings.ts` (632, 10)
-75. `src/stranded-branches.ts` (522, 12)
+75. `src/worktree/stranded-branches.ts` (522, 12)
 76. `src/shadow-window.ts` (517, 12)
 77. `src/org-retro/retro-window-and-journal-patterns.ts` (672, 9)
 78. `src/row-file/title-kind-and-label-refusals.ts` (603, 10)

@@ -4,8 +4,8 @@
 import { REPO } from "../project-identity.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
 import { readOpenPullHeads } from "../ticket-port/open-pull-heads.ts";
-import { worktreeOwner } from "../worktree-owner.ts";
-import { defaultGh, type Gh } from "../worktree-removal.ts";
+import { worktreeOwner } from "../worktree/worktree-owner.ts";
+import { defaultGh, type Gh } from "../worktree/worktree-removal.ts";
 import type { WorktreeEntry } from "../lib/worktree-git.ts";
 import { PULL_LIST_LIMIT } from "./prune-limits.ts";
 import type { OpenPullHead } from "../ticket-port/open-pull-heads.ts";

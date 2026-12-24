@@ -4,13 +4,13 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
-import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { REPO } from "./project-identity.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { assertNoLeakInArgv } from "./lib/leak-patterns.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import { rows } from "./plugins/rows.ts";
-import { BLOCKED_LABEL } from "./project-vocabulary.ts";
+import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
+import { REPO } from "../project-identity.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
+import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import { rows } from "../plugins/rows.ts";
+import { BLOCKED_LABEL } from "../project-vocabulary.ts";
 
 /**
  * The exit codes. Candidates are reported rather than blocked, as in this repo's other audits.
@@ -61,7 +61,7 @@ export const MAX_PR_PAGES = 100;
  */
 export function main(argv: string[] = process.argv.slice(2), { run = defaultRun, gh, out = writeOut, err = writeErr }: { run?: typeof defaultRun; gh?: RowsRun; out?: (line: string) => void; err?: (line: string) => void; } = {}): number {
   refuseUnknownFlags(["--dry-run", "--close", "--max-age-hours="],
-    { entry: import.meta.url, argv, command: "node packages/agent-org/src/stranded-branches.ts" });
+    { entry: import.meta.url, argv, command: "node packages/agent-org/src/worktree/stranded-branches.ts" });
   if (argv.includes("--dry-run") || argv.includes("--close")) return sweepCommand(argv, { gh, err });
   const listed = listPushedAndPRs({ run, gh, err });
   if (listed === undefined) return EXIT.CANNOT_ASK;

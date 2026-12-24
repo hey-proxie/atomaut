@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { presentScopes } from "../worktree-scopes.ts";
+import { presentScopes } from "../worktree/worktree-scopes.ts";
 
 const scratch: string[] = [];
 afterEach(() => {
@@ -48,7 +48,7 @@ function link(tree: string, packageName: string, target: string) {
  * @returns its exit status, output and resolution lines
  */
 function whose(tree: string) {
-  const result = spawnSync(process.execPath, [fileURLToPath(new URL("../worktree-owner.ts", import.meta.url)), tree],
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("../worktree/worktree-owner.ts", import.meta.url)), tree],
     { encoding: "utf8", env: { ...process.env, ...sandboxGitEnv(), A11Y_SESSION: "worker-capture" } });
   return { status: result.status, out: result.stdout, err: result.stderr, lines: result.stdout.split("\n").filter((line) => line.includes("resolve")) };
 }

@@ -8,7 +8,7 @@
  */
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { stateEntryPath } from "./host-config.ts";
+import { stateEntryPath } from "../host-config.ts";
 import { worktreeOwner } from "./worktree-owner-file.ts";
 
 /** Overrides the log's path: a test must not write the host's real record. */

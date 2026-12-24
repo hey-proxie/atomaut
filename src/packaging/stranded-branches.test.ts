@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync as rawExecFileSync } from "node:child_process";
 import {
   fetchPushedBranches, fetchAllPRHeadRefs, fetchOpenPRs, branchesWithNoPR, aheadCount, strandedCandidates,
-  PR_LIST_LIMIT, PR_PAGE_SIZE, MAX_PR_PAGES } from "../stranded-branches.ts";
+  PR_LIST_LIMIT, PR_PAGE_SIZE, MAX_PR_PAGES } from "../worktree/stranded-branches.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
