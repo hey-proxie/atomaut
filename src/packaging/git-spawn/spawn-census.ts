@@ -179,7 +179,7 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/gh-ledger/hourly-callers.test.ts": "argv[0] is process.execPath: the argv array is built from process.execPath on the line before the spawn",
   "src/private-tmp.test.ts": "RSTEST is the node_modules/.bin/rstest that findRstest locates, never git",
   "src/decision-run/brief.test.ts": "the match is spawn-shaped text inside a fixture string of the source check, not a call",
-  "src/lib/walk-scope.ts": "the match is the word spawn inside a string literal describing ChildProcess, not a call",
+  "src/lib/walk-scope/allowlists-and-refusal.ts": "the match is the word spawn inside a string literal describing ChildProcess, not a call",
   "src/packaging/live-default-seams.test.ts": "the match is inside the FIXTURE_SCRIPT template string, not a call",
   "src/packaging/no-npm-spawn.test.ts": "the matches are spawn-shaped text inside fixture strings, not calls",
   "src/ticket-port/ticket-port.test.ts": "the matches are inside a fixture template string, not calls",

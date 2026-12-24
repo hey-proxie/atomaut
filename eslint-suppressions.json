@@ -52,20 +52,6 @@
       "count": 1
     }
   },
-  "src/lib/walk-scope.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 117
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 26
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 6
-    }
-  },
   "src/plugins/fakes/doctor-seam.ts": {
     "max-params": {
       "count": 1
