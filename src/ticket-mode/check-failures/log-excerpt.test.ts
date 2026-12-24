@@ -26,6 +26,12 @@ test("rstest's FAIL lines give the file and test, with the lines that follow as 
   assert.doesNotMatch(said, /\bat src|\u001b/);
 });
 
+test("a run whose tests all passed, red for what a test file left behind, names that file before anything else", () => {
+  const said = excerpt(stamped("private-tmp: 1 test file(s) left something in their private TMPDIR (removed with the run):", "  src/a.test.ts left 1 in its TMPDIR: made-aLgV23; made-aLgV23: directory of 1 entry",
+    "Error during global teardown: Error: private-tmp: 1 test file(s) left something in their private TMPDIR", "    at finishRun (src/private-tmp.ts:116:51)", "##[error]Process completed with exit code 1."));
+  assert.match(said, /^private-tmp: 1 test file\(s\) left something.*\n {2}src\/a\.test\.ts left 1 in its TMPDIR: made-aLgV23/);
+});
+
 test("any other log gives its ::error lines and the last lines before the step failed, and none after", () => {
   const said = excerpt(stamped(...Array.from({ length: 60 }, (_, at) => `line ${at}`), "::error file=a.ts::bad thing", "##[error]Process completed with exit code 2.", "Post job cleanup."));
   assert.match(said, /::error file=a\.ts::bad thing/);
