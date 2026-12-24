@@ -1,7 +1,8 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the gate runs as a process with a stub `gh` on PATH under a scratch HOME; nothing here reaches the real one
+// no-token: gh -- one case runs the gate as a process with a stub `gh` on PATH under a scratch HOME, the rest hand the reads a stand-in `gh`; nothing here reaches the real one
 /**
  * The host file is set first and the tool imported after it; org-health.test.ts explains the recorded project this runs against.
+ * ONE CASE RUNS THE GATE AS A PROCESS, so the wiring from its claimed-rows read to its order is run on the real thing. The others call the same three steps in this process.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -27,6 +28,9 @@ process.chdir(PROJECT);
 
 const { SIGNALS } = await import("../org-health/thresholds.ts");
 const { claimRecordComment } = await import("../row-claim.ts");
+const { readOpenRowFollowUps } = await import("../work-gate/row-follow-up-reads.ts");
+const { claimedCommentsForClock } = await import("../work-gate/reads.ts");
+const { orgHealthNow } = await import("../work-gate/org-health.ts");
 
 const GATE_ENTRY = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
 const STUB_MODE = 0o755;
@@ -87,14 +91,56 @@ function writeGateStub(dir: string, { prs, rows, claimed }: { prs: Record<string
 function runGate(dir: string): { clock: Order[]; stderr: string } {
   const ran = spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8", env: { ...process.env, A11IGN_ORG_HEALTH_SUPPRESSION: "off", HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}` } });
   const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Order);
-  return { clock: orders.filter((o) => o.cause === "org-health" && o.subject === SIGNALS.OVERDUE), stderr: ran.stderr };
+  return { clock: overdueOf(orders), stderr: ran.stderr };
 }
+
+/**
+ * The gate's steps from its claimed-rows read to its overdue orders, in this process: the follow-up reads, what the clock is handed of them, and org-health.
+ * @param options what `gh` answers
+ * @param options.rows the open rows
+ * @param options.claimed the claimed rows with their comments, or "refused"
+ */
+function tick({ rows, claimed = [] }: { rows: Row[]; claimed?: Record<string, unknown>[] | "refused" }) {
+  const said: string[] = [];
+  const asked: string[] = [];
+  const run = (args: string[]) => { asked.push(args.join(" ")); return answerAsGh(args, claimed); };
+  const claimedComments = claimedCommentsForClock(rows, readOpenRowFollowUps(rows, { run }).claimedComments);
+  const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+  const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: rows, claimedComments, decideArgs, decided: [] } as never, quietSeams(said)) as Order[];
+  return { clock: overdueOf(orders), stderr: said.join(""), asked };
+}
+
+/**
+ * What the stub `gh` of {@link writeGateStub} answers to the follow-up reads, without a process.
+ * @param args the arguments `gh` is given
+ * @param claimed the claimed rows with their comments, or "refused"
+ */
+function answerAsGh(args: string[], claimed: Record<string, unknown>[] | "refused"): string {
+  const asked = args.join(" ");
+  if (asked.includes("states:OPEN,labels:[$label]") && asked.includes("label=in-progress")) return claimedAnswer(claimed);
+  if (asked.includes("labels:[$label]")) return connectionOf([]);
+  throw new Error(`the stand-in gh does not answer ${asked}`);
+}
+
+function claimedAnswer(claimed: Record<string, unknown>[] | "refused"): string {
+  if (claimed === "refused") throw new Error("HTTP 403: API rate limit exceeded");
+  return connectionOf(claimed as FakeRow[]);
+}
+
+/**
+ * Every other read of the tick answered with nothing, so only the clock speaks.
+ * @param said what the tick logs, collected
+ */
+const quietSeams = (said: string[]) => ({ now: Date.now(), lastMergedAt: () => Date.now() - 60 * MINUTE_MS, log: (line: string) => void said.push(line), readCaptures: (() => undefined) as never,
+  readWaits: (() => null) as never, release: (() => false) as never, readHolderAgents: (() => null) as never });
+
+const overdueOf = (orders: Order[]): Order[] => orders.filter((o) => o.cause === "org-health" && o.subject === SIGNALS.OVERDUE);
 
 const UNREAD = /org-health: overdue UNKNOWN -- the claimed rows' comments could not be read/;
 
 test("(1) A CLAIMED ROW PAST THE BOUND IS NAMED by the gate's own tick, its claim comment carried in `claimedComments`, the claimant commenting all the while", () => {
   const now = Date.now();
-  const { clock, stderr } = gate({ rows: [claimedRow(3465)],
+  const { clock, stderr } = tick({ rows: [claimedRow(3465)],
     claimed: [{ number: 3465, comments: [claimComment("worker-3465", now - OVER_ROW_BOUND_MS), { body: "still on it", createdAt: iso(now - MINUTE_MS), author: BOT }] }] });
   assert.equal(clock.length, 1, stderr);
   assert.equal(clock[0].session, "ceo");
@@ -104,21 +150,22 @@ test("(1) A CLAIMED ROW PAST THE BOUND IS NAMED by the gate's own tick, its clai
 
 test("(2) THE SAME ROW JUST UNDER THE BOUND IS NOT NAMED, and the read that said so was not a refusal (the control: (1) is the same row two minutes older)", () => {
   const now = Date.now();
-  const { clock, stderr } = gate({ rows: [claimedRow(3465)], claimed: [{ number: 3465, comments: [claimComment("worker-3465", now - UNDER_ROW_BOUND_MS)] }] });
+  const { clock, stderr } = tick({ rows: [claimedRow(3465)], claimed: [{ number: 3465, comments: [claimComment("worker-3465", now - UNDER_ROW_BOUND_MS)] }] });
   assert.deepEqual(clock, []);
   assert.doesNotMatch(stderr, UNREAD, "a row that is young is clear, not unknown");
 });
 
 test("(3) A REFUSED READ OF THE CLAIMED ROWS' COMMENTS IS REPORTED AS UNREAD, never as nothing overdue and never as a trip", () => {
-  const { clock, stderr } = gate({ rows: [claimedRow(3465)], claimed: "refused" });
+  const { clock, stderr } = tick({ rows: [claimedRow(3465)], claimed: "refused" });
   assert.deepEqual(clock, [], "nothing can be named from a read that did not happen");
   assert.match(stderr, UNREAD, "the clock says it did not look, which is what keeps the refusal from reading as 'nothing overdue'");
 });
 
 test("NO ROW IS CLAIMED: the claimed rows' comments are not asked for, and that is NOT reported as unread (null for 'not asked' is not null for 'refused')", () => {
-  const { clock, stderr } = gate({ rows: [{ number: 7, labels: label("ready") }] });
+  const { clock, stderr, asked } = tick({ rows: [{ number: 7, labels: label("ready") }] });
   assert.deepEqual(clock, []);
   assert.doesNotMatch(stderr, UNREAD);
+  assert.equal(asked.some((call) => call.includes("label=in-progress")), false);
 });
 
 test("A CLAIMED ROW IS CLOCKED WHILE A PR IS TOO: the one order names both, the PR from `pr list` and the row from the claim comment", () => {

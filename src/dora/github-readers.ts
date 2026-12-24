@@ -281,6 +281,14 @@ export const githubReaders: Readers = {
   },
 };
 
+/** A pull request GitHub names as closing a regression row, with the repository it is in when GitHub names one. */
+type ClosingReference = { number: number; repository?: { name: string; owner: { login: string; }; }; };
+
+/** The merge of the pull request `number` of `repo`, as GitHub gives it. */
+type MergeReader = (repo: string, number: number) => { mergeCommit?: { oid?: string } | null; mergedAt?: string | null } | null;
+
+const mergeFromGithub: MergeReader = (repo, number) => rows().pullMergeOf({ repo, number, run: ghText });
+
 /**
  * The pull request IN THIS REPOSITORY that closed a regression row: its merge commit and when it merged. The row's own `closedAt` is NOT the merge time, and
  * the window test and the base of every range are measured from the commit, so it is read from the pull request. A row can be closed by a pull request in
@@ -288,13 +296,11 @@ export const githubReaders: Readers = {
  * closed with no release to measure to (`unattributed`). A row closed with no merged pull request behind it has none either.
  * @param repo the repository the row is in
  * @param references the pull requests that closed the row, as GitHub names them
+ * @param mergeOf reads the merge of a pull request of `repo`, from GitHub by default
  */
-/** A pull request GitHub names as closing a regression row, with the repository it is in when GitHub names one. */
-type ClosingReference = { number: number; repository?: { name: string; owner: { login: string; }; }; };
-
-function fixOf(repo: string, references: ClosingReference[]): { fixCommit: string | null; fixMergedAt: string | null; } {
+export function fixOf(repo: string, references: ClosingReference[], mergeOf: MergeReader = mergeFromGithub): { fixCommit: string | null; fixMergedAt: string | null; } {
   for (const reference of references) {
-    const fix = fixByReference({ repo, reference });
+    const fix = fixByReference({ repo, reference, mergeOf });
     if (fix !== null) return fix;
   }
   return { fixCommit: null, fixMergedAt: null };
@@ -305,9 +311,10 @@ function fixOf(repo: string, references: ClosingReference[]): { fixCommit: strin
  * @param options the repository and the pull request GitHub names as closing the row
  * @param options.repo the repository the row is in
  * @param options.reference the pull request that closed the row
+ * @param options.mergeOf reads the merge of a pull request of `repo`
  */
-function fixByReference({ repo, reference }: { repo: string; reference: ClosingReference; }): { fixCommit: string; fixMergedAt: string | null; } | null {
+function fixByReference({ repo, reference, mergeOf }: { repo: string; reference: ClosingReference; mergeOf: MergeReader; }): { fixCommit: string; fixMergedAt: string | null; } | null {
   if (reference.repository === undefined || `${reference.repository.owner.login}/${reference.repository.name}` !== repo) return null;
-  const merged = attempt(() => rows().pullMergeOf({ repo, number: reference.number, run: ghText }));
+  const merged = attempt(() => mergeOf(repo, reference.number));
   return merged?.mergeCommit?.oid ? { fixCommit: merged.mergeCommit.oid, fixMergedAt: merged.mergedAt ?? null } : null;
 }
