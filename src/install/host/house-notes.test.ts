@@ -2,8 +2,8 @@
 // no-token: none -- the files and the keys are in-memory; nothing is read from or written to disk
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { END_AT_PUSH } from "../ticket-mode/ci-wait.ts";
-import { escalationList } from "../ticket-mode/escalation.ts";
+import { END_AT_PUSH } from "../../ticket-mode/ci-wait.ts";
+import { escalationList } from "../../ticket-mode/escalation.ts";
 import { houseNotes, REVIEW_NOTES, WORKER_NOTES } from "./house-notes.ts";
 
 const HOME = "/home/me";

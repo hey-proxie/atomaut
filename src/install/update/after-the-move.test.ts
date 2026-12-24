@@ -16,7 +16,7 @@ import { herdrConfigDir } from "../terminal.ts";
 import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
 import { statusText } from "../herdr-upkeep/herdr-upkeep-fixture.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import { parseHistory, recordHostCheck } from "../host-check-history.ts";
+import { parseHistory, recordHostCheck } from "../host/host-check-history.ts";
 import { hostHistoryRows } from "../doctor/doctor-host-history.ts";
 import { installed } from "./installed-rig-fixture.ts";
 

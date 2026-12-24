@@ -29,8 +29,8 @@ import { gitRemoteTags, herdrStatusPath, herdrUpkeep, readHerdrStatus, runHerdr,
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
 import { runPluginAction, type PluginActionRun } from "../herdr/herdr-program.ts";
 import { herdrConfigDir } from "../terminal.ts";
-import { hostInstallUpkeep } from "../host-install.ts";
-import { hostCheckHistoryPath, recordHostCheck } from "../host-check-history.ts";
+import { hostInstallUpkeep } from "../host/host-install.ts";
+import { hostCheckHistoryPath, recordHostCheck } from "../host/host-check-history.ts";
 import { messageOf } from "../doctor/doctor-repair.ts";
 import { UpdateRefusal, type Channel, type UpdateDeps } from "./deps.ts";
 

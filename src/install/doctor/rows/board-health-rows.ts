@@ -11,7 +11,7 @@ import { healthFlags, CALL_FAILURES_WARN_PER_100, type HealthFlag } from "../../
 import { loopMinutesPath } from "../../../ticket-mode/loop-minutes.ts";
 import { loopRows } from "../doctor-loop.ts";
 import { textOrNull } from "./host-file-rows.ts";
-import { hostCheckHistoryPath } from "../../host-check-history.ts";
+import { hostCheckHistoryPath } from "../../host/host-check-history.ts";
 import { hostHistoryRows } from "../doctor-host-history.ts";
 import { pageDrawsPath } from "../../../ticket-mode/page-draws-file.ts";
 import { drawRows } from "../doctor-draws.ts";
