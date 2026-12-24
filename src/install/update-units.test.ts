@@ -115,3 +115,10 @@ test("HEY-179: the program exits 1 with the reason on stderr when it is not told
   assert.equal(main([], { log: () => undefined, error: (line: string) => err.push(line) }), 1);
   assert.match(err[0] ?? "", /--from/);
 });
+
+test("HEY-364: a warning of the unit migration reaches warn as the line alone, so that the journal holds it once", () => {
+  const said: unknown[][] = [];
+  const line = "atomaut update: /h/.local/state/agent-org and /h/.local/state/atomaut are both there, so the state directory was not moved level=info";
+  migrateThroughCurrent({ tool: TOOL, oldRoot: OLD_ROOT, inProcess: () => [], node: "/opt/node", env: {}, run: () => ok("", `${line}\nboom\n`), exists: () => true, warn: (...args: unknown[]) => { said.push(args); } });
+  assert.deepEqual(said, [[line], ["boom"]]);
+});

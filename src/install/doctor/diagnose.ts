@@ -8,6 +8,7 @@ import { type Check, withRepair, ok } from "./rows/check-row.ts";
 import { hostCheck, hostText, aliasChecks } from "./rows/host-file-rows.ts";
 import { serviceChecks, autoUpdateCheck, watchdogCheck } from "./rows/service-rows.ts";
 import { boardFiguresWhenRunning, boardHealthChecks, loopChecks, hostHistoryChecks, drawChecks, reliabilityChecks, flakyTestsCheck } from "./rows/board-health-rows.ts";
+import { standingFolderChecks } from "./rows/folder-rows.ts";
 import { herdrPlaceOf, herdrRow, herdrUpkeepChecks, herdrScopeChecks } from "./rows/herdr-rows.ts";
 import { pluginsOf, pluginChecks } from "./rows/claude-plugin-rows.ts";
 import { placeReading, pluginHealthOf, sectionsOf } from "./provider-sections.ts";
@@ -76,6 +77,7 @@ async function hostRows({ host, settings, launcher }: Services, deps: DoctorDeps
     host,
     ...await uncommittedSettingsChecks(hostText(deps), deps.git ?? realGit),
     ...aliasChecks(settings, deps),
+    ...standingFolderChecks(deps),
   ];
 }
 

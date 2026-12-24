@@ -15,6 +15,9 @@ const MS_PER_SECOND = 1000;
 export const BACKOFF_INITIAL_MS = 1000;
 /** The ceiling a run of failures backs off to: a listener whose network is down should come back within a minute of it returning. */
 export const BACKOFF_CEILING_MS = 60_000;
+/** How long without one good poll before the listener says it hears nothing (HEY-364). One lost poll is made good within seconds. */
+const DEAF_AFTER_MS = 5 * 60_000;
+const MS_PER_MINUTE = 60_000;
 const CONFLICT = 409;
 const GROUP_CHAT_TYPES = new Set(["group", "supergroup", "channel"]);
 /**
@@ -196,27 +199,59 @@ export type PollingProvider = ReturnType<typeof createTelegramPollingProvider>;
  * @param given.sleep the wait used between retries
  * @param given.signal aborts the loop
  * @param given.log where log lines go
+ * @param given.now the clock the time without a good poll is measured on
  */
-export async function runListener({ provider, inbound, offsets, chairman, onForward = () => {}, sleep, signal, log = () => {} }: ListenOptions & { provider: PollingProvider; }): Promise<void> {
+export async function runListener({ provider, inbound, offsets, chairman, onForward = () => {}, sleep, signal, log = () => {}, now = Date.now }: ListenOptions & { provider: PollingProvider; now?: () => number; }): Promise<void> {
   const polling: Polling = { provider, offsets, parts: partsFor({ provider, inbound, chairman, onForward, log }), signal };
-  await listenLoop({ polling, cursor: offsets.read(), log, sleep });
+  await listenLoop({ polling, cursor: offsets.read(), log, sleep, hearing: hearingOn(now, log) });
 }
 
 function partsFor({ provider, inbound, chairman, onForward, log }: { provider: PollingProvider; inbound: Polling["parts"]["inbound"]; chairman: { userId: number; chatId: number; }; onForward: (accepted: Readonly<Record<string, any>>) => Promise<void> | void; log: (line: string) => void; }): Polling["parts"] {
   return { inbound, answer: answererFor({ provider, chairman, log }), perform: performerFor({ provider, chairman, onForward, log }) };
 }
 
-async function listenLoop({ polling, cursor, log, sleep }: { polling: Polling; cursor: Parameters<typeof pollAndHandle>[1]; log: (line: string) => void; sleep: ListenOptions["sleep"]; }): Promise<void> {
+async function listenLoop({ polling, cursor, log, sleep, hearing }: { polling: Polling; cursor: Parameters<typeof pollAndHandle>[1]; log: (line: string) => void; sleep: ListenOptions["sleep"]; hearing: Hearing; }): Promise<void> {
   let current = cursor;
   let waited: number | null = null;
   while (polling.signal?.aborted !== true) {
     try {
-      current = await pollAndHandle(polling, current);
+      current = await heardPoll(polling, current, hearing);
       waited = null;
     } catch (error) {
-      waited = await backOff(error, waited, { log, sleep });
+      waited = await backOff(error, waited, { log, sleep, hearing });
     }
   }
+}
+
+/** One poll from `cursor` through `polling`, which `hearing` is told of when it succeeds. */
+async function heardPoll(polling: Polling, cursor: Parameters<typeof pollAndHandle>[1], hearing: Hearing): ReturnType<typeof pollAndHandle> {
+  const next = await pollAndHandle(polling, cursor);
+  hearing.good();
+  return next;
+}
+
+/** What the loop is told of each poll. */
+type Hearing = { good: () => void; failed: (reason: string) => void };
+
+/**
+ * Keeps when the last good poll was, from now, and says with `log` once when there has been none for {@link DEAF_AFTER_MS}, and once when polls work again.
+ * @param now the clock
+ * @param log where log lines go
+ */
+function hearingOn(now: () => number, log: (line: string) => void): Hearing {
+  const heard = { goodAt: now(), isSaid: false };
+  const minutes = (): number => Math.floor((now() - heard.goodAt) / MS_PER_MINUTE);
+  return {
+    good: () => {
+      if (heard.isSaid) log(`polls work again, after ${minutes()} minutes without a good one level=info`);
+      Object.assign(heard, { goodAt: now(), isSaid: false });
+    },
+    failed: (reason) => {
+      if (heard.isSaid || now() - heard.goodAt < DEAF_AFTER_MS) return;
+      heard.isSaid = true;
+      log(`no good poll for ${minutes()} minutes, so messages are not heard: ${reason} level=error`);
+    },
+  };
 }
 
 /** What each turn of the listener's loop works with. */
@@ -248,11 +283,14 @@ async function pollAndHandle({ provider, offsets, parts, signal }: Polling, curs
  * @param given the log and the wait seam
  * @param given.log where log lines go
  * @param given.sleep the wait seam
+ * @param given.hearing told of the failure, to say when none has succeeded for long
  */
-async function backOff(error: unknown, previousMs: number | null, { log, sleep }: { log: (line: string) => void; sleep: ListenOptions["sleep"] }): Promise<number> {
+async function backOff(error: unknown, previousMs: number | null, { log, sleep, hearing }: { log: (line: string) => void; sleep: ListenOptions["sleep"]; hearing: Hearing }): Promise<number> {
   if (error instanceof PollConflictError) throw error;
   const waited = nextBackoff(previousMs);
-  log(`poll failed (${error instanceof Error ? error.message : String(error)}); retrying in ${waited / MS_PER_SECOND}s`);
+  const reason = (error instanceof Error ? error.message : String(error)).replaceAll(/\s*\n\s*/g, " ");
+  log(`poll failed (${reason}); retrying in ${waited / MS_PER_SECOND}s level=info`);
+  hearing.failed(reason);
   await sleep(waited);
   return waited;
 }

@@ -26,6 +26,7 @@ import { isAlive, listenerRelease, restartsItself } from "../../messaging/watch/
 import { defaultLedgerPath } from "../../messaging/ledger/state.ts";
 import { findBun } from "../programs/bun.ts";
 import { gitRemoteTags, herdrStatusPath, herdrUpkeep, readHerdrStatus, runHerdr, writeHerdrStatus, type HerdrNewest, type HerdrRun, type PluginReinstallDeps } from "../herdr-upkeep.ts";
+import { standingFacts, standingFactsPath } from "../migration/standing-facts.ts";
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
 import { runPluginAction, type PluginActionRun } from "../herdr/herdr-program.ts";
 import { herdrConfigDir } from "../terminal.ts";
@@ -217,12 +218,18 @@ export function herdrWiring(newestHerdr: HerdrNewest, services: ServiceDeps, sea
     herdr: () => herdrUpkeep({
       ...herdrPluginWiring(services, seams),
       integrations: () => wantedIntegrations(services),
-      lastStatus: () => readHerdrStatus(herdrStatusPath(env, home)),
+      ...herdrRecordWiring(env, home),
       newestHerdr,
-      writeStatus: (status) => writeHerdrStatus(herdrStatusPath(env, home), status),
     }),
   };
 }
+
+/** What herdr's upkeep keeps between updates under `home`: its status file, and what it has said once; `env` may name the tool home. */
+const herdrRecordWiring = (env: Env, home: string) => ({
+  standing: standingFacts(standingFactsPath(home)),
+  lastStatus: () => readHerdrStatus(herdrStatusPath(env, home)),
+  writeStatus: (status: Parameters<typeof writeHerdrStatus>[1]) => writeHerdrStatus(herdrStatusPath(env, home), status),
+});
 
 /** The stand-ins a test hands the herdr wiring: herdr itself, git's tag listing and a plugin's own step. */
 type HerdrSeams = Readonly<{ herdr?: HerdrRun; remoteTags?: (repo: string) => string; pluginAction?: PluginActionRun }>;

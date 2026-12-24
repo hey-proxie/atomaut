@@ -146,3 +146,28 @@ test("HEY-143: the sweep lifts the caps of a scope an earlier release made", asy
   await made.capped().keepRunsCapped();
   assert.deepEqual(made.host.calls, [liftCapsArgs(scope)]);
 });
+
+/** What the board says of a run whose pane herdr refuses to describe with `code`. */
+async function saidWhenHerdrRefuses(code: string): Promise<string[]> {
+  const made = poolFixture();
+  const stderr = `{"error":{"code":"${code}","message":"pane w6DK:p1 not found"}}\n`;
+  const herdr = (args: string[]): string => {
+    if (args.includes("process-info")) throw Object.assign(new Error(`Command failed: herdr ${args.join(" ")}\n${stderr}`), { stderr });
+    return made.herdr.run(args);
+  };
+  const pool = made.restart({ herdr, runScopes: fakeHost({}).seams });
+  return (await logged(() => pool.tick())).filter((line) => line.includes("run scope not made"));
+}
+
+test("HEY-364: a pane that closed before its scope was made is one info line, without herdr's own JSON", async () => {
+  const said = await saidWhenHerdrRefuses("pane_not_found");
+  assert.equal(said.length, 1, said.join(""));
+  assert.match(said[0]!, /NBF-1: run scope not made \(its pane closed first\); there is nothing to put in a scope level=info\n$/);
+  assert.doesNotMatch(said[0]!, /"error"/);
+});
+
+test("HEY-364: a scope that cannot be made for a pane that is there stays an error, on one line", async () => {
+  const said = await saidWhenHerdrRefuses("pane_busy");
+  assert.match(said.join(""), /NBF-1: run scope not made \(Command failed: herdr .*pane_busy.*\); the run is not in a scope level=error\n$/);
+  assert.equal(said.join("").trimEnd().split("\n").length, 1);
+});

@@ -8,6 +8,40 @@ const TMP_PRUNE = "a11ign-tmp-prune.service";
 const access = (rest: string) => `192.0.2.2 - - [22/Dec/2026 21:21:26] ${rest}`;
 const denied = (profile: string) => `audit: type=1400 audit(1.2:3): apparmor="DENIED" operation="open" profile="${profile}" name="/etc/passwd" comm="${profile}"`;
 
+const RUN_SCOPE = "agent-org-run-t-HEY-361-worker.scope";
+const INSTANCE = "agent-org-instance.service";
+const TERMINAL = "atomaut-terminal.service";
+/** The terminal's two events of one episode, as Ovis writes them. */
+export const TERMINAL_FAILED = '{"time":"2026-12-24T15:54:17.288Z","event":"machine.local.failed","episode_id":"739d1fe5-6ecf-489e-b15c-f0bba275823b","operation":"snapshot","code":"refresh_failed","failures":1}';
+export const TERMINAL_RECOVERED = '{"time":"2026-12-24T15:54:17.439Z","event":"machine.local.recovered","episode_id":"739d1fe5-6ecf-489e-b15c-f0bba275823b"}';
+
+/** The real lines of HEY-364 that filled the error panels and are no error. */
+const QUIET: readonly [string, string][] = [
+  [RUN_SCOPE, "Creating Scriptblock text (1 of 1): Set-StrictMode -Version Latest; throw 'failed'"],
+  [RUN_SCOPE, "NamedPipeIPC_ServerListenerError: an error has occurred in the named pipe listener"],
+  [INSTANCE, "change hints: GitHub event subscriptions are not enabled for this account (HTTP 403), so hey-proxie/atomaut is polled, and asked again once a day level=info"],
+  [INSTANCE, "fill: 1 queued that the host cannot take now: A11-933 (needs 0.4 GB) level=info"],
+  ["a11ign-chairman-listen.service", "poll failed (TypeError: fetch failed <- AggregateError: ); retrying in 1s level=info"],
+  ["trace-ingest.service", "ingest: 4 transcripts read, 720 unchanged, 887 events added, 0 failed, 17 messages held back (written in the last 5 minutes) level=info"],
+  [INSTANCE, "operator: run ended: 1 actions, 20 routed, 0 refused, $0.0010 on haiku (ok) level=info"],
+  [INSTANCE, "HEY-349: ejected from the merge queue: ui, retrying (https://github.com/hey-proxie/atomaut/pull/2705): the failed jobs of its merge group were rerun before a worker is asked level=info"],
+  ["atomaut-auto-update.service", "atomaut update: /home/u/.local/state/agent-org and /home/u/.local/state/atomaut are both there, so the state directory was not moved level=info"],
+  ["atomaut-auto-update.service", "herdr's opencode integration is not installed: this host has no opencode level=info"],
+  [TERMINAL, TERMINAL_FAILED],
+  [TERMINAL, TERMINAL_RECOVERED],
+  [INSTANCE, "ticket:serve: the reviewer: run scope not made (its pane closed first); there is nothing to put in a scope level=info"],
+];
+
+/** What the same programs still say as errors. */
+const LOUD: readonly [string, string][] = [
+  [INSTANCE, "HEY-349: ejected from the merge queue: ui: the rerun did not pass (https://github.com/hey-proxie/atomaut/pull/2705) level=error"],
+  ["a11ign-chairman-listen.service", "no good poll for 5 minutes, so messages are not heard: TypeError: fetch failed level=error"],
+  [INSTANCE, "operator: run ended: 0 actions, 3 routed, 0 refused, $0.0000 on haiku (exit-nonzero) level=error"],
+  ["monitoring-vector.service", "Retrying after error. error=HTTP request failed: client error (SendRequest) retry_attempt=1"],
+  ["some-other.service", TERMINAL_FAILED],
+  [INSTANCE, "ticket:serve: the reviewer: run scope not made (herdr names no shell for the pane); the run is not in a scope level=error"],
+];
+
 /** Lines that say "error" or "denied" and are no failure, as `[unit, line]`. */
 export const NOT_ERRORS: readonly [string, string][] = [
   [PAGES, access('"POST /api/log-route-error HTTP/1.1" 404 -')],
@@ -19,6 +53,7 @@ export const NOT_ERRORS: readonly [string, string][] = [
   [TMP_PRUNE, "refused 12 path(s), each with its reason -- nothing here was removed:"],
   [TMP_PRUNE, "  /tmp/x  [aged] -- its owner could not be read"],
   ["atomaut-worktree-prune.service", "refused 1 HELD worktree(s) -- each line says what holds it; nothing removed:"],
+  ...QUIET,
 ];
 
 /** Their nearest neighbours that are failures. */
@@ -31,6 +66,7 @@ export const STILL_ERRORS: readonly [string, string][] = [
   [TMP_PRUNE, "  [cause]: Error: ENOENT: no such file or directory"],
   ["a.service", "request refused 3 times"],
   ["a.service", "  at connect: connection refused"],
+  ...LOUD,
 ];
 
 const FAILED_ID = "d9b373ed55a64feb8242e02dbe79a49c";
@@ -41,5 +77,9 @@ export const EVENT_CASES: readonly Readonly<{ name: string; fields: Record<strin
   { name: "a unit's failure", fields: { message: "x", MESSAGE_ID: FAILED_ID, USER_UNIT: "b.service", _SYSTEMD_UNIT: "user@1000.service", _CMDLINE: "secret" }, event: "failed", level: "error", unit: "b.service" },
   { name: "a restart", fields: { message: "x", MESSAGE_ID: "5eb03494b6584870a536b337290809b3", UNIT: "c.service" }, event: "restart", level: "info", unit: "c.service" },
   { name: "a success", fields: { message: "x", MESSAGE_ID: "39f53479d3a045ac8e11786248231fbf", SYSLOG_IDENTIFIER: "d" }, event: "started", level: "info", unit: "d" },
+  { name: "a run scope's failure", fields: { message: `${RUN_SCOPE}: Failed with result 'oom-kill'.`, MESSAGE_ID: FAILED_ID, PRIORITY: "3", USER_UNIT: RUN_SCOPE }, event: "log", level: "info", unit: RUN_SCOPE },
+  { name: "a unit's failure that states info", fields: { message: "it failed level=info", MESSAGE_ID: FAILED_ID, USER_UNIT: "b.service" }, event: "failed", level: "error", unit: "b.service" },
+  { name: "a priority of error that states info", fields: { message: "x level=info", PRIORITY: "3", _SYSTEMD_USER_UNIT: "e.service" }, event: "log", level: "error", unit: "e.service" },
+  { name: "a terminal failure at a priority of error", fields: { message: TERMINAL_FAILED, PRIORITY: "3", _SYSTEMD_USER_UNIT: TERMINAL }, event: "log", level: "error", unit: TERMINAL },
   { name: "a priority of error", fields: { message: "x", PRIORITY: "3", _SYSTEMD_USER_UNIT: "e.service" }, event: "log", level: "error", unit: "e.service" },
 ];

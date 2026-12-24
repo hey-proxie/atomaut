@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { parse, stringify } from "yaml";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { secretPatterns } from "./journal.ts";
-import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS } from "./line-cases.test.support.ts";
+import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED } from "./line-cases.test.support.ts";
 import { vectorConfig } from "./render.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, ORDINARY_LINES } from "./secrets.test.support.ts";
 
@@ -34,11 +34,40 @@ test("vector test: a line with a secret of each pattern reaches no output, and o
   const kept = ORDINARY_LINES.map((line, index) => outputOf(`ordinary ${index}`, { message: line, _SYSTEMD_USER_UNIT: "a.service" }, `.message == ${JSON.stringify(line)} && .unit == "a.service"`));
   const events = EVENT_CASES.map(({ name, fields, event, level, unit }) =>
     outputOf(name, fields, `.event == "${event}" && .level == "${level}" && .unit == "${unit}" && !exists(._CMDLINE)`));
+  const unchanged = [NOT_ERRORS, STILL_ERRORS].flat().map(([unit, line], index) =>
+    outputOf(`unchanged ${index}`, { message: line, _SYSTEMD_USER_UNIT: unit }, `.message == ${JSON.stringify(line)} && .unit == ${JSON.stringify(unit)}`));
   const config = join(directory, "vector.yaml");
-  writeFileSync(config, `${vectorConfig(directory, secretPatterns())}\n${stringify({ tests: [...dropped, ...kept, ...events, ...NOT_ERRORS.map(levelOf("info")), ...STILL_ERRORS.map(levelOf("error"))] })}`);
+  writeFileSync(config, `${vectorConfig(directory, secretPatterns())}\n${stringify({ tests: [...unchanged, ...dropped, ...kept, ...events, ...NOT_ERRORS.map(levelOf("info")), ...STILL_ERRORS.map(levelOf("error"))] })}`);
   const run = spawnSync(binary ?? "", ["test", config], { encoding: "utf8" });
   assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
 });
+
+test("a terminal failure is an error of its own only when no recovery of its episode follows within the window", { skip }, () => {
+  const windowMs = 3000;
+  const failed = (episode: string) => TERMINAL_FAILED.replace(/739d1fe5[0-9a-f-]+/, episode);
+  const recovered = TERMINAL_RECOVERED.replace(/739d1fe5[0-9a-f-]+/, "recovers");
+  const said = linesOfTerminal([failed("recovers"), recovered, failed("lost"), "a later line"], windowMs);
+  const added = said.filter((line) => line.level === "error");
+  assert.deepEqual(added.map((line) => line.message), [`machine.local.failed with no recovery within a minute: ${failed("lost")}`]);
+  assert.equal(said.filter((line) => line.level === "info").length, 4, "every line is stored as it came");
+});
+
+/** What the rendered transforms make of the terminal's `lines`, with the minute of an episode cut to `windowMs`. */
+function linesOfTerminal(lines: readonly string[], windowMs: number): { message: string; level: string }[] {
+  const directory = tmpDir("vector-terminal-");
+  const { transforms } = numbersConfig(directory);
+  const episodes = { ...(transforms.terminal_episodes as object), expire_after_ms: windowMs, end_every_period_ms: windowMs };
+  const source = { type: "remap", inputs: ["stand_in"], source: '._SYSTEMD_USER_UNIT = "atomaut-terminal.service"' };
+  const shape = { ...(transforms.shape as object), inputs: ["as_journal"] };
+  const config = join(directory, "vector.yaml");
+  writeFileSync(config, stringify({ data_dir: directory, sources: { stand_in: { type: "stdin" } },
+    transforms: { as_journal: source, shape, terminal_events: transforms.terminal_events, terminal_episodes: episodes, terminal_unrecovered: transforms.terminal_unrecovered },
+    sinks: { out: { type: "console", inputs: ["shape", "terminal_unrecovered"], encoding: { codec: "json" } } } }));
+  const input = `${lines.join("\n")}\n`;
+  const run = spawnSync("sh", ["-c", `(cat; sleep ${Math.ceil(windowMs / 1000) + 3}) | "$1" --quiet --config "$2"`, "sh", binary ?? "", config], { input, encoding: "utf8", timeout: 60_000 });
+  assert.equal(run.status, 0, run.stderr);
+  return run.stdout.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as { message: string; level: string });
+}
 
 test("vector validate: the configuration is accepted where journalctl is of systemd 255", { skip }, () => {
   const directory = tmpDir("vector-validate-");

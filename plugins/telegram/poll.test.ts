@@ -448,3 +448,34 @@ describe("main", () => {
     assert.equal(harness.telegram.requests.length, 0);
   });
 });
+
+describe("polls that fail (HEY-364)", () => {
+  const LOST = () => new TypeError("fetch failed");
+
+  /** What the listener says over a run whose first `lost` polls fail, `apartMs` apart on its clock, and whose next one succeeds. */
+  async function saidOver(lost: number, apartMs: number): Promise<string[]> {
+    const telegram = fakeTelegram({ script: Array.from({ length: lost }, LOST), stopAfter: lost + 2 });
+    const logs: string[] = [];
+    let now = 0;
+    const provider = createTelegramPollingProvider({ token: createSecret(TOKEN), chatId: CHAIRMAN.chatId, fetch: telegram.fetch, sleep: async () => {} });
+    const directory = freshDirectory();
+    await runListener({
+      provider, inbound: createInbound({ ledger: createLedger({ path: join(directory, "ledger.jsonl"), now: Date.now }), chairman: CHAIRMAN }),
+      offsets: createOffsetStore(join(directory, "offset.json")), chairman: CHAIRMAN, sleep: async () => { now += apartMs; }, signal: telegram.signal, log: (line) => logs.push(line), now: () => now,
+    });
+    return logs;
+  }
+
+  test("one lost poll that the next one makes good is info", async () => {
+    assert.deepEqual(await saidOver(1, 1000), ["poll failed (TypeError: fetch failed); retrying in 1s level=info"]);
+  });
+
+  test("past 5 minutes without a good poll one error is said, and one line when polls work again", async () => {
+    const said = await saidOver(8, 60_000);
+    assert.deepEqual(said.filter((line) => !line.startsWith("poll failed")), [
+      "no good poll for 5 minutes, so messages are not heard: TypeError: fetch failed level=error",
+      "polls work again, after 8 minutes without a good one level=info",
+    ]);
+    assert.ok(said.filter((line) => line.startsWith("poll failed")).every((line) => line.endsWith(" level=info")));
+  });
+});

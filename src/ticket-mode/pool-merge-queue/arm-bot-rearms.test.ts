@@ -26,7 +26,7 @@ test("A11-295: an ETARGET install failure behind a removal puts the approved pul
   const log = await watchedWithLog(run);
   assert.deepEqual(run.host.stackMerges.requests, [ARMED], "the arm workflow is dispatched once for the pull request");
   noRound(run);
-  assert.match(log, /NBF-1: https:\/\/github\.com\/a11ign\/announcement-emulator\/pull\/18 was removed from the merge queue: middleware failed for an infrastructure reason \(the package registry did not serve a version the install asked for\); the arm bot was asked to arm it again \(1 of 2\)/, "the removal and the re-arm are logged");
+  assert.match(log, /NBF-1: https:\/\/github\.com\/a11ign\/announcement-emulator\/pull\/18 was removed from the merge queue: middleware failed for an infrastructure reason \(the package registry did not serve a version the install asked for\); the arm bot was asked to arm it again \(1 of 2\) level=info$/m, "the removal and the re-arm are logged");
   assert.deepEqual(run.entry().queueHeads?.[URL], { head: HEAD, step: "rearmed", removals: 1, jobs: ["middleware"], rearms: 1, rearmAskedAt: NOW,
     note: "removed from the merge queue: middleware failed for an infrastructure reason (the package registry did not serve a version the install asked for); the arm bot was asked to arm it again (1 of 2)" });
   await watching(run.pool);

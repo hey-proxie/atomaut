@@ -11,6 +11,9 @@ import { readFileSync, statSync, existsSync, existsSync as pathExists } from "no
 import { realExec, realExecAsync, realProbe, realPlace } from "../../plugins/active.ts";
 import { hostHerdrPlace } from "../herdr/herdr-place.ts";
 import { readUpdateStatus, updateStatusPath } from "../update/update-safety.ts";
+import { isStandingPair } from "../migration/folder-move.ts";
+import { stateFolders } from "../migration/state-dir-migration.ts";
+import { toolHomeFolder } from "../tool-copy/tool-home-migration.ts";
 import { runHerdr, readHerdrStatus, herdrStatusPath } from "../herdr-upkeep.ts";
 import { readShellCommand, realShellDeps } from "../shell-command/shell-command.ts";
 import { toolDir, versionNameOf, runningToolVersion } from "../tool-copy/tool-versions.ts";
@@ -78,11 +81,15 @@ function serviceReadings(services: ServiceDeps): Pick<DoctorDeps, "serviceState"
   };
 }
 
-function terminalReadings(): Pick<DoctorDeps, "herdrIntegrations" | "herdrVersion" | "herdrPlugins" | "herdrPluginCopies" | "herdrStatus" | "shellCommand"> {
+/** The pairs of folders under `home` that the host file at `hostPath` leaves both standing. */
+const standingFoldersOf = (home: string, hostPath: string) => [...stateFolders({ home, hostPath }), toolHomeFolder(home)].filter(isStandingPair);
+
+function terminalReadings(): Pick<DoctorDeps, "herdrIntegrations" | "herdrVersion" | "herdrPlugins" | "herdrPluginCopies" | "herdrStatus" | "standingFolders" | "shellCommand"> {
   return {
     herdrIntegrations: () => runHerdr(["integration", "status"]), herdrVersion: herdrVersionReading,
     herdrPlugins: () => readOrNull(join(herdrConfigDir(process.env, homedir()), "plugins.json")), herdrPluginCopies: herdrPluginCopiesReading,
     herdrStatus: () => readHerdrStatus(herdrStatusPath(process.env, homedir())),
+    standingFolders: () => standingFoldersOf(homedir(), hostFilePath(process.env, homedir(), readOrNull)),
     shellCommand: () => readShellCommand(realShellDeps(process.env, homedir(), toolDir(process.env, homedir()))),
   };
 }

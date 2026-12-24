@@ -2,6 +2,7 @@
 # EVERY PORT IS PUBLISHED ON 127.0.0.1 ONLY. The memory limits and Vector's 128 MB add up to 1.25 GB (HEY-289, HEY-322). If one is not enough, report the measured need.
 # VictoriaLogs does not count all the memory a query takes, so it also runs two queries at a time with four readers each: with more memory alone, ten `atomaut errors` at once got it killed.
 # Change its memory and these two flags together, and run `src/monitoring/log-store-memory.host.test.ts`.
+# Both stores keep an idle connection for 3 minutes (`-http.idleConnTimeout`, 1 minute by default). It must stay above the 90 s Vector keeps one, or a store closes it just as Vector writes on it again and the send is retried (HEY-364).
 # Container logs use the `local` driver, so the stack's own lines never go back into the journal it reads.
 name: atomaut-monitoring
 
@@ -59,6 +60,7 @@ services:
       - -memory.allowedBytes=256MiB
       - -search.maxConcurrentRequests=2
       - -defaultParallelReaders=4
+      - -http.idleConnTimeout=3m
     volumes:
       - logs-data:/data
 
@@ -73,6 +75,7 @@ services:
       - -storageDataPath=/data
       - -retentionPeriod=30d
       - -memory.allowedBytes=48MiB
+      - -http.idleConnTimeout=3m
     volumes:
       - metrics-data:/data
 

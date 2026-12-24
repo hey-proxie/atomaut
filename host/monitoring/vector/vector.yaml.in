@@ -107,12 +107,51 @@ transforms:
       # A prune job's report of what it kept. A line that says a path "could NOT be removed" is not one of these.
       if match(line, r'^refused \d+ (path\(s\), each with its reason|HELD worktree)') { level = "info" }
       if match(name, r'-(tmp|worktree)-prune\.service$') && match(line, r'^  (/|\.\.\.and \d)') { level = "info" }
+      # A program states its own level at the end of its line (HEY-364), which is believed over its words. A failure of a unit and a priority of error stay errors.
+      if match(line, r' level=error$') { level = "error" }
+      stated_info = match(line, r' level=info$')
+      # Each event of a terminal's episode is kept as it is: the pair is judged below, after a minute.
+      episode = name == "atomaut-terminal.service" && match(line, r'"event":"machine\.local\.(failed|recovered)"')
+      if stated_info || episode {
+        level = "info"
+        if event == "failed" || priority <= 3 { level = "error" }
+      }
       # Tests make these units fail on purpose: neither a failure nor an error.
-      if match(name, r'-frozen-pages-test-\d+') {
+      # A run's own programs are not the board's errors (HEY-364): the run's record says when it failed.
+      if match(name, r'-frozen-pages-test-\d+') || match(name, r'^agent-org-run-.*\.scope$') {
         event = "log"
         level = "info"
       }
       . = { "timestamp": .timestamp, "message": line, "host": .host, "unit": unit, "event": event, "level": level }
+  # A terminal's `machine.local.failed` is an error only when no `machine.local.recovered` of its episode follows within a minute (HEY-364). The line itself is stored at once; this adds one more for a failure that lasts.
+  terminal_events:
+    type: remap
+    inputs: [shape]
+    source: |-
+      if .unit != "atomaut-terminal.service" || .level != "info" { abort }
+      written, error = parse_json(string(.message) ?? "")
+      if error != null { abort }
+      if written.event != "machine.local.failed" && written.event != "machine.local.recovered" { abort }
+      .episode_id = written.episode_id
+      .recovered = 0
+      if written.event == "machine.local.recovered" { .recovered = 1 }
+  # `end_every_period_ms` counts from the first failure, so one that repeats is still said; `expire_after_ms` alone counts from the last one.
+  terminal_episodes:
+    type: reduce
+    inputs: [terminal_events]
+    group_by: [host, unit, episode_id]
+    expire_after_ms: 60000
+    end_every_period_ms: 60000
+    merge_strategies:
+      recovered: max
+      message: retain
+  terminal_unrecovered:
+    type: remap
+    inputs: [terminal_episodes]
+    source: |-
+      if .recovered == 1 { abort }
+      failure = string(.message) ?? ""
+      . = { "timestamp": .timestamp, "message": "machine.local.failed with no recovery within a minute: " + failure, "host": .host, "unit": .unit, "event": "log", "level": "error" }
   dropped_secrets:
     type: filter
     inputs: [internal]
@@ -126,7 +165,7 @@ transforms:
 sinks:
   logs:
     type: http
-    inputs: [shape]
+    inputs: [shape, terminal_unrecovered]
     uri: "http://127.0.0.1:@LOGS_PORT@/insert/jsonline?_stream_fields=host,unit&_msg_field=message&_time_field=timestamp"
     encoding:
       codec: json
