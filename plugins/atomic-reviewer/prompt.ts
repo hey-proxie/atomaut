@@ -6,6 +6,7 @@ import type { ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerReply, ReviewS
 import { BLOCKED_FILE } from "./blocked-file.ts";
 import { CI_COST_RULE } from "./ci-rule.ts";
 import { DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
+import { TESTS_KEPT_RULE } from "./tests-kept-rule.ts";
 import { SEARCH_RULE } from "./search-rule.ts";
 
 /** What ends the sentence that gives the closing word (HEY-140): the word is worked out by the board, and a person's or the plan's decision on it outranks it. */
@@ -366,7 +367,7 @@ export function unrequiredRedWords(names: readonly string[] | undefined): string
  */
 export function reviewWords(gateWords: string, brief: ReviewBrief | undefined, unrequiredRed?: readonly string[]): string {
   const closed = closedWorkWords(brief?.closedWork);
-  return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...(brief?.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief?.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief?.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief?.step === undefined ? {} : { step: brief.step }), ...(brief?.closing === undefined ? {} : { closing: brief.closing }) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`;
+  return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...(brief?.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief?.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief?.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief?.step === undefined ? {} : { step: brief.step }), ...(brief?.closing === undefined ? {} : { closing: brief.closing }) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`;
 }
 
 /**
@@ -433,7 +434,7 @@ export function rereviewWords({ number, head, standingAt, pr, roleFile, replies,
     ...diffWordsOf(diff), ...checkoutNoteWords(checkoutNote), ...changedWords({ body, decided, planChanged, replies }),
     ...(unsupportedWords(unsupported) === "" ? [] : [unsupportedWords(unsupported)]),
     afterGateWords({ doneWhen, ...gateSpares({ decisions, planDecisions, escalation, step, closing }) }, unrequiredRed),
-    SEARCH_RULE, INSTALL_LINE_RULE, BLOCKED_RULE, DECLARED_GAP_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, POST_MERGE_RULE,
+    SEARCH_RULE, INSTALL_LINE_RULE, BLOCKED_RULE, DECLARED_GAP_RULE, TESTS_KEPT_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, POST_MERGE_RULE,
     askedDecision ? answeredAskWords(roleFile) : answeredBlockWords(roleFile, standing),
   ].join("\n\n");
 }
