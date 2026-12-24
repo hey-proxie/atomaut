@@ -150,8 +150,14 @@ async function withPartTimeDue<T>(work: () => Promise<T>): Promise<{ result: T; 
   const real = globalThis.setTimeout;
   let timers = 0;
   globalThis.setTimeout = ((done: () => void, ms: number) => real(done, ms === PART_MS && ++timers ? 0 : ms)) as typeof setTimeout;
+  const result = await thenRestore(work, real);
+  return { result, timers };
+}
+
+/** `work`, with `real` put back as the global `setTimeout` however it ends. */
+async function thenRestore<T>(work: () => Promise<T>, real: typeof setTimeout): Promise<T> {
   try {
-    return { result: await work(), timers };
+    return await work();
   } finally {
     globalThis.setTimeout = real;
   }
