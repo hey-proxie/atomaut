@@ -22,19 +22,22 @@ export function defaultBranchFrom(originHead: string | null): string {
 }
 
 /**
- * THE RULE AS THE HOOK ASKS IT, of a whole Bash `command`: a pull request create or edit whose `--base`/`-B` is not `defaultBranch` is refused, with the reason, and
- * every other command is let through. A create with no `--base` is allowed, because GitHub uses the default branch. PURE.
+ * THE RULE AS THE HOOK ASKS IT, of a whole Bash `command`: a pull request create or edit whose `--base`/`-B` is not the default branch is refused, with the reason, and
+ * every other command is let through. A create with no `--base` is allowed, because GitHub uses the default branch.
+ * @param command the Bash command
+ * @param defaultBranch reads the default branch, which starts a `git`: asked only once a pull request command names a base, and not for a `-B` in some path
  */
-export function commandBaseRefusal(command: string, defaultBranch: string): string | null {
+export function commandBaseRefusal(command: string, defaultBranch: () => string): string | null {
   const refusals = simpleCommandsOf(command).map((words) => refusalOfWords(words, defaultBranch));
   return refusals.find((refusal) => refusal !== null) ?? null;
 }
 
-/** The refusal of one simple command's `words`, when it is a pull request create or edit based on a branch other than `defaultBranch`, else null. PURE. */
-function refusalOfWords(words: readonly string[], defaultBranch: string): string | null {
+/** The refusal of one simple command's `words`, when it is a pull request create or edit based on a branch other than the one `defaultBranch` reads, else null. */
+function refusalOfWords(words: readonly string[], defaultBranch: () => string): string | null {
   const gh = words.findIndex((word) => /^gh$/.test(word));
   const at = gh < 0 ? -1 : words.findIndex((word, index) => index > gh && word === "pr" && ["create", "edit"].includes(words[index + 1]));
-  return at < 0 ? null : baseRefusal(namedBaseOf(words.slice(at + 2)), defaultBranch);
+  const named = at < 0 ? null : namedBaseOf(words.slice(at + 2));
+  return named === null ? null : baseRefusal(named, defaultBranch());
 }
 
 /**
