@@ -4,11 +4,11 @@
 
 import assert from "node:assert/strict";
 import type { Answered } from "./answers.ts";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { CHAIRMAN, checkMessage, core, createConverse, createFakeProvider, createIntentHandler, createInbound, env, github, mint, messageUpdate, notReached, pressUpdate, recordingQueue, REQUEST_MESSAGE, scratch, TICKET_ONLY_CHECKOUT, verifyApproval, clearKeyboardOf, createForwarder, EXIT, main, tellingWhenUndelivered, USAGE, verifyingReaders, requiredReaders, nextDirectory } from "./listen/listen-fixture.test.support.ts";
+import { CHAIRMAN, checkMessage, core, createConverse, createFakeProvider, createIntentHandler, createInbound, env, github, mint, messageUpdate, notReached, pressUpdate, recordingQueue, REQUEST_MESSAGE, scratch, TICKET_ONLY_CHECKOUT, verifyApproval, clearKeyboardOf, createForwarder, EXIT, main, tellingWhenUndelivered, USAGE, verifyingReaders, requiredReaders, nextDirectory, directoryWithoutProject } from "./listen/listen-fixture.test.support.ts";
 
 const SOURCE = readFileSync(fileURLToPath(new URL("./listen.ts", import.meta.url)), "utf8");
 const UNIT = readFileSync(fileURLToPath(new URL("../../host/chairman-listen.service.in", import.meta.url)), "utf8");
@@ -273,7 +273,7 @@ describe("(#3646) the walk-through's readers are handed the fleet-watch files an
   });
 
   test("CONTROL: a project checkout with no project.json still says on the journal that walk-throughs are off", async () => {
-    const root = mkdtempSync(join(scratch, "no-project-"));
+    const root = directoryWithoutProject();
     const lines: string[] = [];
     assert.equal(await verifyingReaders({ root, now: Date.now, err: (line) => lines.push(line) }), undefined);
     assert.equal(lines.length, 1);

@@ -1,7 +1,7 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { createFakeProvider } from "../fake-provider.ts";
@@ -10,7 +10,7 @@ import { HOST_SOURCES, assertReadOnlyGh, createGhReader, main, runWatch } from "
 import { readWaitingRows, readTrunkRuns, readLastMerge } from "./readers.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { REPO, MINUTE, NOW, iso, scratch, freshDirectory, fakeGithub, failingGithub, PULLS, TRUNK_RUNS, WAITING, closedPulls, trunkRun, waitingRow, stateFileAged, linesLoggedByWatch, healthy, readersFor } from "./readers/readers-fixture.test.support.ts";
+import { REPO, MINUTE, NOW, iso, freshDirectory, fakeGithub, failingGithub, PULLS, TRUNK_RUNS, WAITING, closedPulls, trunkRun, waitingRow, stateFileAged, linesLoggedByWatch, healthy, readersFor } from "./readers/readers-fixture.test.support.ts";
 
 describe("readLastMerge", () => {
   test("is the newest merged_at, ignoring a closed-unmerged pull request that was updated more recently", async () => {
@@ -162,7 +162,7 @@ describe("what one run costs and what `main` does with the readers", () => {
   });
 
   test("`main` hands a real host's readers to the run only when it builds its own reader, so an injected one never reaches systemd or herdr", async () => {
-    const root = mkdtempSync(join(scratch, "root-"));
+    const root = freshDirectory();
     mkdirSync(join(root, ".agent-org"));
     writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({
       tracker: [{ key: "", repo: REPO }], messaging: { provider: "telegram", tokenFile: "~/.config/agent-org/t", chairmanFile: "~/.config/agent-org/c" },

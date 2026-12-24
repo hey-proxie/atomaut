@@ -39,6 +39,9 @@ export const REQUEST_MESSAGE = 501;
 
 export const scratch = mkdtempSync(join(tmpdir(), "messaging-listen-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
+
+/** A new empty directory that holds no project; it goes with `scratch` when the file ends. */
+export const directoryWithoutProject = () => mkdtempSync(join(scratch, "no-project-"));
 let nextDir = 0;
 
 /**
