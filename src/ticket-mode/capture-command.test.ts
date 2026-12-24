@@ -2,13 +2,15 @@
 // no-token: none -- the children, the browser, the ports and the pairing are stand-ins; the throwaway directory, host file and output are real, in temporary folders
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { chromiumProblems, type ChromiumReport } from "../install/chromium.ts";
 import { boardKey, boardKeyPath } from "./board-key.ts";
 import { CaptureRefusal } from "./capture.ts";
-import { type CaptureDeps, type CaptureRequest, type Running, type Shot, captureFile, captureRoute, copyQueue } from "./capture-command.ts";
+import { type CaptureDeps, type CaptureRequest, type Running, type Shot, captureFile, captureRoute, checkoutAround, copyQueue } from "./capture-command.ts";
 import { emptyQueue, loadQueue } from "./queue.ts";
 import { openQueueFiles } from "./queue-store/files.ts";
 
@@ -31,6 +33,14 @@ const board: typeof fetch = (async (url: string | URL | Request) => {
 type Spawned = { file: string; args: string[]; env: Record<string, string> };
 type Harness = Readonly<{ deps: CaptureDeps; dir: string; outDir: string; spawned: Spawned[]; children: Child[]; shots: Shot[]; copies: [string, string][]; hosts: string[]; request: CaptureRequest }>;
 
+/** Asserts that a capture by the `running` checkout, asked for from `working`, writes the file and names `running`. */
+async function assertCaptures(running: string, working: string | null): Promise<void> {
+  const notes: string[] = [];
+  const rig = harness({ checkout: running, workingCheckout: () => working, note: (line) => notes.push(line) });
+  assert.equal(await captureRoute(rig.request, rig.deps), join(rig.outDir, "settings-1280x800.png"));
+  assert.deepEqual(notes, [`captured the board of ${running}`]);
+}
+
 /**
  * The capture's dependencies. The throwaway directory is a fresh temporary folder, which the capture removes; the board's key is written where the UI would
  * write it, so the pairing reads it. `start` makes each child, and `over` replaces any dependency.
@@ -51,6 +61,8 @@ function harness(over: Partial<CaptureDeps> = {}, start: () => Child = () => chi
   let clock = 0;
   const deps: CaptureDeps = {
     checkout: "/work/agent-org",
+    workingCheckout: () => null,
+    note: () => {},
     env: { HOME: "/home/me", PATH: "/usr/bin:/bin" },
     chromium: () => READY,
     build: () => "/work/agent-org/ui/dist",
@@ -184,4 +196,60 @@ test("captureFile names a file inside a folder, and keeps a file's own name", ()
   assert.equal(captureFile("/shots", "settings-1280x800.png", isDirectory), "/shots/settings-1280x800.png");
   assert.equal(captureFile("/new/", "settings-1280x800.png", () => false), "/new/settings-1280x800.png", "a trailing slash names a folder that is yet to be made");
   assert.equal(captureFile("/shots/a.png", "settings-1280x800.png", isDirectory), "/shots/a.png");
+});
+
+/** A folder, `root` or a new temporary one, laid out as a checkout: the capture command's source, and a `package.json` of `name`. */
+function checkoutFolder(name = "atomaut", root = tmpDir("capture-checkout-")): string {
+  mkdirSync(join(root, "src", "ticket-mode"), { recursive: true });
+  writeFileSync(join(root, "src", "ticket-mode", "capture-command.ts"), "");
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name }));
+  return root;
+}
+
+test("HEY-349: a capture run in another checkout is refused before anything starts, and names both checkouts and the command to run", async () => {
+  const [running, working] = [checkoutFolder(), checkoutFolder()];
+  const rig = harness({ checkout: running, workingCheckout: () => working, chromium: () => assert.fail("the refusal comes before the Chromium check") });
+  await assert.rejects(captureRoute(rig.request, rig.deps), (err: Error) => err instanceof CaptureRefusal
+    && err.message.includes(`this would capture ${running}, not ${working}`) && err.message.includes(`From ${working}, run "pnpm ui:build && node src/bin.ts ticket:capture /settings"`));
+  assert.equal(rig.spawned.length, 0, "no child starts");
+  assert.equal(rig.shots.length, 0, "no PNG");
+});
+
+test("HEY-349: a capture run in its own checkout, through a symlink too, or outside any checkout, goes ahead and says which checkout it captured", async () => {
+  const running = checkoutFolder();
+  const link = join(tmpDir("capture-link-"), "current");
+  symlinkSync(running, link);
+  for (const working of [running, link, null]) await assertCaptures(running, working);
+});
+
+test("HEY-349: a capture that wrote nothing names no checkout", async () => {
+  const rig = harness({ shoot: async () => { throw new Error("the browser could not start"); }, note: () => assert.fail("nothing was captured") });
+  await assert.rejects(captureRoute(rig.request, rig.deps), /the browser could not start/);
+});
+
+test("HEY-349: the checkout around a folder is found from a nested one, past a package.json of another name, and is null outside one", () => {
+  const root = checkoutFolder();
+  const nested = join(root, "ui", "src");
+  mkdirSync(nested, { recursive: true });
+  writeFileSync(join(root, "ui", "package.json"), JSON.stringify({ name: "atomaut-ui" }));
+  assert.equal(checkoutAround(root), root);
+  assert.equal(checkoutAround(nested), root);
+  const other = checkoutFolder("something-else", join(root, "vendor", "other"));
+  assert.equal(checkoutAround(other), root, "a folder with the source and another name is passed over");
+  assert.equal(checkoutAround(tmpDir("capture-outside-")), null);
+});
+
+test("HEY-349: a checkout whose package.json cannot be parsed is an error, never passed over", () => {
+  const root = checkoutFolder();
+  writeFileSync(join(root, "package.json"), "<<<<<<< HEAD\n");
+  assert.throws(() => checkoutAround(root), SyntaxError);
+});
+
+test("HEY-349: the real command, run from inside another checkout, exits 1 and names both checkouts", () => {
+  const bin = fileURLToPath(new URL("../bin.ts", import.meta.url));
+  const working = checkoutFolder();
+  const said = spawnSync(process.execPath, [bin, "ticket:capture", "/settings"], { cwd: working, encoding: "utf8" });
+  assert.equal(said.status, 1, said.stderr);
+  assert.ok(said.stderr.includes(`this would capture ${fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "")}, not ${working}`), said.stderr);
+  assert.equal(said.stdout, "");
 });
