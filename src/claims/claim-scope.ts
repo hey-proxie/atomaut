@@ -4,7 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { CLAIM_RECORD_MARKER } from "./claim-labels.ts";
-import { extractLabeledSection } from "../region-paths.ts";
+import { extractLabeledSection } from "../specs/region-paths.ts";
 
 /** The claim record's line that names the scope the holder agreed to (#4739). */
 export const CLAIM_RECORD_SCOPE = "Claimed-scope:";

@@ -56,7 +56,7 @@ export function refusalScopeFor({ number, failure, run }: { number: string; fail
  * @param args.poolRefused whether the read failure looks like the credential's pool
  * @param args.pool the pool's reading, or null when it was not read
  */
-export function refusalScope({ number, poolRefused, pool }: { number: string; poolRefused: boolean; pool: import("../api-pool.ts").Pool | null; }): string {
+export function refusalScope({ number, poolRefused, pool }: { number: string; poolRefused: boolean; pool: import("../gh/api-pool.ts").Pool | null; }): string {
   if (!poolRefused) {
     return `arm-pr: SCOPE -- this is about #${number} alone. That one read failed and nothing here says `
       + "anything about the arming credential or about any other open PR; re-running this arms #"
@@ -74,7 +74,7 @@ export function refusalScope({ number, poolRefused, pool }: { number: string; po
  * The probe may have been refused with no headers, or may never have reached GitHub at all, and either way the minute is unknown.
  * @param pool the pool the probe read, or null when it read none
  */
-function returnPhrase(pool: import("../api-pool.ts").Pool | null) {
+function returnPhrase(pool: import("../gh/api-pool.ts").Pool | null) {
   const resetAt = pool?.resetAt ?? null;
   if (resetAt === null) {
     return "for a period this run could NOT read (no X-Ratelimit-Reset came back), so the return time is "

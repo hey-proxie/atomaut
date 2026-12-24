@@ -2,7 +2,7 @@
  * The holds a stamped tree is kept by (#2020, #2149, #3850): whether its branch has delivered a commit of its own, whether it has a branch at all, and whether a closed row has released it.
  */
 import type { WorktreeEntry } from "../lib/worktree-git.ts";
-import { worktreeOwner } from "../worktree-owner.ts";
+import { worktreeOwner } from "../worktree/worktree-owner.ts";
 import { recentGitActivity } from "./git-activity.ts";
 import { defaultRun } from "../lib/worktree-git.ts";
 import { CLOSED_ROW_RELEASE_AGE_MS } from "./prune-limits.ts";

@@ -1,7 +1,7 @@
 /**
  * The keys of stuck causes and the subjects they name, the escalation label, and the small facts an escalation keys its comments and memory by.
  */
-import { ANSWER_PREFIX } from "../../waiting-condition.ts";
+import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 
 /**
  * A TRIPPED BREAKER MUST REACH A SESSION, NOT A JOURNAL.

@@ -18,9 +18,9 @@
  *
  * This module imports no module of the reviewer's gate (`reviewer-port.ts` loads those on demand): a board with no reviewer loads it all the same.
  */
-import { ZERO_DATE, newestPerName, normaliseConclusion } from "../newest-check-run.ts";
-import { withoutColour, LOG_TIMESTAMP } from "../ci-log-lines.ts";
-import { HOLD_OWN_JOBS, brokenChecks } from "../red-pr.ts";
+import { ZERO_DATE, newestPerName, normaliseConclusion } from "../ci/newest-check-run.ts";
+import { withoutColour, LOG_TIMESTAMP } from "../ci/ci-log-lines.ts";
+import { HOLD_OWN_JOBS, brokenChecks } from "../pulls/red-pr.ts";
 import { reasonKind } from "../merge-guard/reason-kind.ts";
 import { STUCK_MINUTES } from "../mcp/needs-attention.ts";
 import type { Review, ReviewState } from "../plugins/contracts/code-host.ts";

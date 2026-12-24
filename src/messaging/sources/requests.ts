@@ -1,5 +1,5 @@
 import { parsePlaceholders } from "../placeholders.ts";
-import { homeProjectDeclaration } from "../../project-config.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
 
 export const NEEDS_CHAIRMAN = "needs:chairman";
 

@@ -27,7 +27,7 @@ const DOOR = fileURLToPath(new URL("../../plugins/github/reviewer/pr-review-verd
 /**
  * The declaration the door reads its repository from when `GH_REPO` is unset: each mutant's copy links it beside itself, so a case fails on its mutation and not on a missing declaration.
  */
-const PROJECT_CONFIG = fileURLToPath(new URL("../project-config.ts", import.meta.url));
+const PROJECT_CONFIG = fileURLToPath(new URL("../project/project-config.ts", import.meta.url));
 const PROJECT_LIB = fileURLToPath(new URL("../lib", import.meta.url));
 
 const EXIT_MALFORMED = 2;

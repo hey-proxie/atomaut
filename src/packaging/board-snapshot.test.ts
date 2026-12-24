@@ -6,7 +6,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchBoardItems, PROJECT_NUMBER, PROJECT_OWNER, SNAPSHOT_DIR, snapshotStamp, withBoardSnapshot, writeBoardSnapshot } from "../board-snapshot.ts";
+import { fetchBoardItems, PROJECT_NUMBER, PROJECT_OWNER, SNAPSHOT_DIR, snapshotStamp, withBoardSnapshot, writeBoardSnapshot } from "../board/board-snapshot.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { board, boardOfPages, failedProcess, onBoard } from "./board-snapshot/board-snapshot-fixture.ts";
 

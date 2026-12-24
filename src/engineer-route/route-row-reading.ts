@@ -2,7 +2,7 @@
  * Reading a route's row from its body: the Region's files, the Acceptance command, the Done-when items, the test-file check, and what the provider is shown of the row. Pure over the body.
  */
 import { extractAcceptanceSection } from "../acceptance-commands/suite-and-checkout-commands.ts";
-import { extractLabeledSection, extractRegionSection, splitRegionEntry } from "../region-paths.ts";
+import { extractLabeledSection, extractRegionSection, splitRegionEntry } from "../specs/region-paths.ts";
 import type { Route, RouteRow } from "./route-shapes.ts";
 
 /** The Region's largest size that is still "a small row" (the row's own number). */

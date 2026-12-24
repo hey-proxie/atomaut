@@ -4,9 +4,9 @@ import type { TraceEvent } from "./store.ts";
 import { eventsForRow, readStore, repriceEvents } from "./store.ts";
 import { defaultStore } from "./otel-receiver.ts";
 import { HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../worker-profile.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { asListJson, readRowsSince, sincePageSize, type SinceRead } from "../ticket-port/rows-since.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
 
 export const MIN_RATE_ROWS = 8;

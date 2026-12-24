@@ -2,7 +2,7 @@
  * The two refusals a pane must pass before it exists: its host declaration and its engineer brief, both files the pane is sent to read.
  */
 import { statSync } from "node:fs";
-import { HOST_CONFIG_ENV } from "../../host-config.ts";
+import { HOST_CONFIG_ENV } from "../../host/host-config.ts";
 import { engineerBriefAbsolute } from "../../ticket-mode/seat-prompt/delivered-text.ts";
 
 /**

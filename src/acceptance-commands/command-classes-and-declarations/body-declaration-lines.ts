@@ -1,7 +1,7 @@
 /**
  * The `History:` and `Hand-run:` declarations a body makes, the pasted `Hand-run output` evidence under its heading, and the section header lines that end a block.
  */
-import { ACCEPTANCE_FIELD } from "../../project-vocabulary.ts";
+import { ACCEPTANCE_FIELD } from "../../project/project-vocabulary.ts";
 
 /**
  * A bare line that tells this PR's checkout to deepen before anything else runs. Bold is accepted, as it is for the other field markers, since a bold `**History: full**` would otherwise be taken as a command. It is anchored at both ends, so a command such as `node scripts/x.mjs --History: full-run` stays a command.

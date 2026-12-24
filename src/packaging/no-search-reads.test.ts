@@ -17,7 +17,7 @@ import { readClosedAnswerRows } from "../work-gate/causes/rows-answers.ts";
 import { readClosedClaimLabelRows } from "../work-gate/causes/rows-claims-closed.ts";
 import { readRecentlyClosed } from "../work-gate/causes/rows-blocker-cleared.ts";
 import { readTrackerLanes } from "../work-gate/tick.ts";
-import { fetchReadyIssueNumbers } from "../board-snapshot.ts";
+import { fetchReadyIssueNumbers } from "../board/board-snapshot.ts";
 import { ghReadyReader } from "../untiered-ready-rows.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
@@ -31,6 +31,14 @@ import { connectionOf, readsRowsByLabel } from "./rows-by-label-fixtures.ts";
 
 const TRACKER = "a11ign/a11ign";
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
+/** A module's text, and for a module that a move left beside its folder (`src/dora/` stayed at `src/` when `dora.ts` moved), that folder's text too. */
+const SIBLING_FOLDERS: Record<string, string> = { "readings/dora.ts": "dora", "queue/ready-label-audit.ts": "ready-label-audit" };
+const sourceOf = (file: string): string => {
+  const folder = SIBLING_FOLDERS[file];
+  if (folder === undefined) return moduleSource(file);
+  const siblings = readdirSync(join(SRC, folder), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).sort();
+  return [moduleSource(file), ...siblings.map((f) => readFileSync(join(SRC, folder, f), "utf8"))].join("\n");
+};
 const LIMIT_TEXT = "GraphQL: API rate limit already exceeded for installation ID 170075049";
 
 /**
@@ -50,11 +58,11 @@ const ROOT = new Set(["src"]);
 afterEach(() => forgetActivation());
 
 test("POSITIVE CONTROL: the claim reads who holds what from the code host's rows -- the file each holds and what blocks it (that the read is no search is the plugin's: rows-by-label.test.ts)", () => {
-  trackerHolding({ number: 5032, file: "src/work-gate.ts" }, { number: 948, file: "src/queue-table.ts" }, { number: 77, file: "src/other.ts", labels: ["ready"] });
+  trackerHolding({ number: 5032, file: "src/work-gate.ts" }, { number: 948, file: "src/queue/queue-table.ts" }, { number: 77, file: "src/other.ts", labels: ["ready"] });
   const regions = lookupClaimedRegions({ repo: TRACKER, rootFiles: ROOT });
   assert.deepEqual(regions, [
     { number: 5032, files: ["src/work-gate.ts"], blockedBy: [5033] },
-    { number: 948, files: ["src/queue-table.ts"], blockedBy: [949] },
+    { number: 948, files: ["src/queue/queue-table.ts"], blockedBy: [949] },
   ], "the rows that hold a claim, and not the one that is only ready");
 });
 
@@ -80,11 +88,11 @@ const SEARCH_FLAGS = new Set(["--label", "-l", "--search", "-S", "--author", "-A
  * `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not listed here.
  */
 const COVERED = [
-  "row-claim.ts", "sweep-window.ts", "ci-failure-class.ts",
-  "work-gate.ts", "queue-table.ts", "work-tick.ts",
+  "row-claim.ts", "readings/sweep-window.ts", "ci/ci-failure-class.ts",
+  "work-gate.ts", "queue/queue-table.ts", "work-tick.ts",
   "wake.ts", "row-file.ts",
-  "ready-label-audit.ts", "untiered-ready-rows.ts", "board-snapshot.ts", "board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "hand-fix-ledger.ts", "dora.ts",
-  "org-retro.ts", "provider-low-confidence.ts", "messaging/watch.ts", "messaging/replies/gh-reader.ts", "trace/haiku-tier-report.ts",
+  "queue/ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "failures/hand-fix-ledger.ts", "readings/dora.ts",
+  "org-retro.ts", "decisions/provider-low-confidence.ts", "messaging/watch.ts", "messaging/replies/gh-reader.ts", "trace/haiku-tier-report.ts",
   ...readdirSync(join(SRC, "work-gate"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `work-gate/${f}`),
   ...readdirSync(join(SRC, "row-claim"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `row-claim/${f}`),
   ...readdirSync(join(SRC, "ready-label-audit"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `ready-label-audit/${f}`),
@@ -95,8 +103,8 @@ const COVERED = [
 test("NEGATIVE CONTROL (source): no file the claim or the gate reads through builds a list argv carrying `--label` or `--search`", () => {
   assert.ok(COVERED.includes("row-claim/file-overlap-rule.ts") && COVERED.includes("ticket-port/rows-by-label.ts"),
     "the walk sees the files this row converted: an empty walk would pass for the wrong reason");
-  assert.ok(["work-gate.ts", "queue-table.ts", "work-tick.ts", "work-gate/org-health.ts"].every((file) => COVERED.includes(file)), "and the gate's own files (#5050)");
-  for (const file of COVERED) assert.deepEqual(searchBackedLists(moduleSource(file)), [], `${file} lists rows through a SEARCH`);
+  assert.ok(["work-gate.ts", "queue/queue-table.ts", "work-tick.ts", "work-gate/org-health.ts"].every((file) => COVERED.includes(file)), "and the gate's own files (#5050)");
+  for (const file of COVERED) assert.deepEqual(searchBackedLists(sourceOf(file)), [], `${file} lists rows through a SEARCH`);
 });
 
 /** The GitHub plugin's rows hold the argv the walk above cannot see, since `ticket-port/` delegates to them. */
@@ -115,7 +123,7 @@ test("POSITIVE CONTROL (source, #5074): `wake.ts` and `row-file.ts` are walked, 
     "row-file/issue-body-and-region-checks.ts": { by: "newestOpenRowsText", call: /newestOpenRowsText\(/, in: "row-lifecycle/filing-rows.ts" },
   };
   for (const [file, { by, call, in: plugin }] of Object.entries(asked)) {
-    assert.match(moduleSource(file), call, `${file} asks the code host for its list by name (${by})`);
+    assert.match(sourceOf(file), call, `${file} asks the code host for its list by name (${by})`);
     assert.match(readFileSync(join(PLUGIN_ROWS, plugin), "utf8"), /\["issue", "list", /, `${plugin} still names an \`issue list\`, so the guard is looking at a file that lists`);
   }
 });
@@ -239,8 +247,8 @@ test("a label with MORE rows than one page of the connection is NOT answered fro
 /**
  * The files that read rows outside the gate, other than `wake.ts` and `row-file.ts`. `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not here.
  */
-const TWELVE = ["ready-label-audit.ts", "untiered-ready-rows.ts", "board-snapshot.ts", "board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "hand-fix-ledger.ts",
-  "dora.ts", "org-retro.ts", "provider-low-confidence.ts", "messaging/replies/gh-reader.ts", "trace/haiku-tier-report.ts"];
+const TWELVE = ["queue/ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "failures/hand-fix-ledger.ts",
+  "readings/dora.ts", "org-retro.ts", "decisions/provider-low-confidence.ts", "messaging/replies/gh-reader.ts", "trace/haiku-tier-report.ts"];
 
 /**
  * A file reads through the connection readers when it imports them, or when it asks the code host's rows, whose reads by label and by window are those readers.
@@ -253,7 +261,7 @@ const readsThroughConnections = (source: string): boolean => CONNECTION_IMPORT.t
  * @param file the file of the twelve to check
  */
 function assertLabelListIsSeen(file: string): void {
-  const source = moduleSource(file);
+  const source = sourceOf(file);
   assert.deepEqual(searchBackedLists(source), [], `${file} lists nothing through a search today`);
   const mutated = `${source}\nexport const regress = (run) => run(["issue", "list", "--repo", r, "--state", "open", "--label", "ready", "--json", "number"]);\n`;
   assert.equal(searchBackedLists(mutated).length, 1, `${file} with a \`--label\` list appended turns the guard red`);
@@ -299,7 +307,7 @@ function literalText(node: ts.Node | undefined): string | null {
  * @param file the file of the twelve to check
  */
 function assertReadsThroughConnection(file: string): void {
-  const source = moduleSource(file);
+  const source = sourceOf(file);
   assert.ok(readsThroughConnections(source), `${file} reads through ticket-port/rows-by-label.ts or rows-since.ts, or asks the code host's rows`);
   const without = source.replace(/^import .*(?:ticket-port\/rows-(?:by-label|since)|plugins\/rows)\.ts.*$/gm, "");
   assert.equal(readsThroughConnections(without), false, `the marker notices the import gone from ${file}: it is not a marker that passes whatever is there`);

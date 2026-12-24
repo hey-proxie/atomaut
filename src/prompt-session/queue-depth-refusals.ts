@@ -2,7 +2,7 @@
  * How deep a target's queue is, and the refusal and the note that depend on it: an order that would join a pile too deep is refused unless it declares a decision.
  */
 import { handoffBacklog, waitedFor, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
-import { ANSWER_PREFIX } from "../project-vocabulary.ts";
+import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { DECISION_FLAG, NEEDS_DECISION_FLAG } from "./stance-declaration.ts";
 
 /**

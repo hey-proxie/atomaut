@@ -9,10 +9,10 @@ import { claimFactsFrom, readClaim, Unreadable } from "../../claim-stall/stall-c
 import { nudgeDeliveredAt, nudgeKey } from "../../claims/claim-stall.ts";
 import { subjectMention } from "../../review/review-attribution.ts";
 import { type VerifiedCloseOrder } from "../../claims/idle-claimant.ts";
-import { SESSION_PREFIX } from "../../project-vocabulary.ts";
-import { answersOwedBy } from "../../waiting-condition.ts";
-import { type WaitFacts } from "../../wait-condition.ts";
-import { readDeclarations, lastDeliveredTo, declarationReading } from "../../worker-state.ts";
+import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
+import { answersOwedBy } from "../../holds/waiting-condition.ts";
+import { type WaitFacts } from "../../holds/wait-condition.ts";
+import { readDeclarations, lastDeliveredTo, declarationReading } from "../../agents/worker-state.ts";
 import { declaredWaitOf, declaredWait } from "../claim-stall-tick/declared-waits.ts";
 import { verifiedCloseOrderOf, verifiedCloseOf } from "../claim-stall-tick/verified-close-orders.ts";
 import { scopedCauseKey } from "../claim-stall-tick/tracker-scopes.ts";

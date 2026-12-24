@@ -84,7 +84,7 @@ const guardedGh: AsyncRowsRun = (argv) => rows().asyncRunnerWith({ timeoutMs: EX
 export async function hostFiles({ root, err }: { root: string; err: (line: string) => void; }): Promise<{ fleet: { statePath: string; capturesPath: string; }; gateRecordPath?: string; }> {
   const fleet = { statePath: join(root, "runs", "fleet-watch-state.json"), capturesPath: join(root, "runs", "fleet-captures-state.json") };
   try {
-    const { stateEntryPath } = await import("../../host-config.ts");
+    const { stateEntryPath } = await import("../../host/host-config.ts");
     return { fleet, gateRecordPath: completionPath(stateEntryPath("wake-ledger")) };
   } catch (error) {
     err(`this host could not name the work-tick completion record, so {{gate.*}} will refuse: ${describeError(error)}`);

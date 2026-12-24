@@ -3,7 +3,7 @@
  * Pure, and a leaf (`idle-claimant.ts`, `failure-ledger.ts` and the vocabulary only): claims, pull requests, the herdr listing and the clock in, events out.
  */
 import { type Agent, type IdlePr, idleClaimantReading } from "./idle-claimant.ts";
-import type { FailureEvent } from "../failure-ledger.ts";
+import type { FailureEvent } from "../failures/failure-ledger.ts";
 
 /** The failure-ledger class key, an event kind like `main-red` (the ledger's keys are event kinds, not `failure-classes.json`'s row-defect ids). */
 export const ROW_NOT_FINISHABLE = "row-not-finishable";

@@ -3,7 +3,7 @@
  */
 import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.ts";
 import { rows } from "../../plugins/rows.ts";
-import { isBrokenRed } from "../../red-pr.ts";
+import { isBrokenRed } from "../../pulls/red-pr.ts";
 import { sincePageSize, type SinceRead } from "../../ticket-port/rows-since.ts";
 import { assertReadOnlyGh } from "./gh-read-only-guard.ts";
 

@@ -1,11 +1,11 @@
 /**
  * Removes one worktree the prune has decided to take: clears the ignored paths git would refuse, deletes the tree, and writes its removal-log lines before and after (#2782).
  */
-import { claimRefusal, recordRemoval } from "../worktree-removal.ts";
+import { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
 import { defaultRun } from "../lib/worktree-git.ts";
 import { discardPinnedEdits, salvageTracked } from "./salvage-pins.ts";
 import type { Recovery, ReportedWorktree } from "./prune-types.ts";
-import type { RemovalRecord } from "../worktree-removal-log.ts";
+import type { RemovalRecord } from "../worktree/worktree-removal-log.ts";
 
 /** What the removal log names as the asker: this file's own CLI, run hourly by `a11ign-worktree-prune.service`. */
 const CALLER = "prune-worktrees.ts";

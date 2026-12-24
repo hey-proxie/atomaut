@@ -8,16 +8,16 @@ import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { declaredRegionFiles } from "../region-paths.ts";
+import { declaredRegionFiles } from "../specs/region-paths.ts";
 import { main, checkRegion, outsideRegionDeclarations, standingAgainstRegion, REGION_EXEMPT, EXIT_NOTHING_SENT }
-  from "../pr-open.ts";
+  from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
-const PR_OPEN_SOURCE = readFileSync(fileURLToPath(new URL("../pr-open.ts", import.meta.url)), "utf8");
+const PR_OPEN_SOURCE = readFileSync(fileURLToPath(new URL("../pulls/pr-open.ts", import.meta.url)), "utf8");
 const PR_OPEN_MODULES = new URL("../pr-open/", import.meta.url);
 const PR_OPEN_MODULE_SOURCES = readdirSync(PR_OPEN_MODULES).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => readFileSync(new URL(name, PR_OPEN_MODULES), "utf8"));
 /** `pr-open.ts` and every module split out of it. */
@@ -94,7 +94,7 @@ function drive(argv: string[], { rows, changed, rowBody, origin }: { rows?: Reco
 const create = (body: string) => ["create", "--draft", "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`];
 const CREATE_ONLY = (sent: string[][]) => sent.map((args) => args.slice(0, 2));
 
-const IN_REGION = ["packages/agent-org/src/pr-open.ts", "packages/lab/src/packaging/pr-open-region.test.ts"];
+const IN_REGION = ["packages/agent-org/src/pulls/pr-open.ts", "packages/lab/src/packaging/pr-open-region.test.ts"];
 const ROW = { 2417: regionBody(IN_REGION) };
 
 test("#2417 done-when 1: a path outside the Region is REFUSED, naming the path, the Region, the escape's exact spelling "
@@ -104,7 +104,7 @@ test("#2417 done-when 1: a path outside the Region is REFUSED, naming the path, 
   assert.deepEqual(result.sent, [], "nothing was sent to GitHub");
   assert.equal(result.acceptance, 0, "refused BEFORE the Acceptance ran, as #1344's head refusal is");
   assert.match(result.err, /docs\/operational-lessons\.md/, "the path is named");
-  assert.doesNotMatch(result.err, /^ {2}packages\/agent-org\/src\/pr-open\.ts$/m, "an in-Region path is not listed as an offender");
+  assert.doesNotMatch(result.err, /^ {2}packages\/agent-org\/src\/pulls\/pr-open\.ts$/m, "an in-Region path is not listed as an offender");
   assert.ok(result.err.includes(IN_REGION.join(", ")), "the Region it was read against is printed");
   assert.ok(result.err.includes(`Outside-Region: <path> ${EM} <reason>`), "the escape's exact spelling is printed");
   for (const { entry, reason } of REGION_EXEMPT) {
@@ -194,10 +194,10 @@ test("#2417 done-when 4: the exempt set is ONE named constant and every entry ca
 /**
  * The Region as it stood when the refusal happened: the row's Region was amended later to add a fourth path, so this states the three it had.
  */
-const ROW_2167_WHEN_REFUSED = regionBody([".claude/rules/agent-practices.md", "packages/agent-org/src/prompt-session.ts",
+const ROW_2167_WHEN_REFUSED = regionBody([".claude/rules/agent-practices.md", "packages/agent-org/src/sessions/prompt-session.ts",
   "packages/lab/src/packaging/prompt-session.test.ts"]);
 const PR_2253_AT_A308B8B6 = [".claude/rules/agent-practices.md", "docs/operational-lessons.md",
-  "packages/agent-org/src/prompt-session.ts", "packages/lab/src/packaging/prompt-session.test.ts"];
+  "packages/agent-org/src/sessions/prompt-session.ts", "packages/lab/src/packaging/prompt-session.test.ts"];
 
 const WAKE_ENGINEER_ROW = regionBody(["packages/agent-org/docs/roles/engineer.md", "packages/agent-org/docs/roles/sessions.json",
   "packages/agent-org/src/wake.ts", "packages/lab/src/packaging/wake-engineer-brief.test.ts",
@@ -252,7 +252,7 @@ test("#2417 done-when 5: the Region is read through `region-paths.ts`, so its fo
   const result = drive(create(prBody("Closes #9")), { rows: { 9: row },
     changed: ["scripts/git-hooks/pre-push", "packages/control/ansible/roles/x/tasks/main.yml"] });
   assert.equal(result.code, 0, result.err);
-  assert.match(PR_OPEN_WHOLE_SOURCE, /import \{[^}]*declaredRegionFiles[^}]*\} from "\.\.?\/region-paths\.ts"/);
+  assert.match(PR_OPEN_WHOLE_SOURCE, /import \{[^}]*declaredRegionFiles[^}]*\} from "\.\.\/specs\/region-paths\.ts"/);
   assert.doesNotMatch(PR_OPEN_WHOLE_SOURCE, /PATH_IN_PROSE|pathInProse\(|extractRegionSection/, "no second reading of a row's paths");
 });
 

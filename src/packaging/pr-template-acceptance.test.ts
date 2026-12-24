@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { extractAcceptanceSection } from "../acceptance-commands/suite-and-checkout-commands.ts";
 import { acceptanceReport } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 /**
  * This guard reads only `scripts`, `.github/PULL_REQUEST_TEMPLATE.md` and `.agent-org`, so a diff that cannot reach them need not run this file.

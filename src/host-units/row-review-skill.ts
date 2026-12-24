@@ -3,7 +3,7 @@
  */
 import { readFileSync, mkdirSync, writeFileSync, renameSync, chmodSync } from "node:fs";
 import { join } from "node:path";
-import { homeHostConfig } from "../host-config.ts";
+import { homeHostConfig } from "../host/host-config.ts";
 import { textOf, type ShippedDeps } from "./shipped-unit-texts-and-declarations.ts";
 import { keepPrevious, textIfThere } from "./keep-previous.ts";
 import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE, writeOwnedFile } from "./gh-wrapper-and-notes.ts";

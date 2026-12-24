@@ -93,7 +93,7 @@ function canonicalJson(value: unknown): string {
  * @param text the host file's text
  */
 async function hostConfigOf(text: string): Promise<string> {
-  const { parseHostConfig } = await import("../../host-config.ts");
+  const { parseHostConfig } = await import("../../host/host-config.ts");
   try {
     return canonicalJson(parseHostConfig(text));
   } catch (err) {

@@ -9,10 +9,10 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { lastSaidIn, spentIn } from "../../account-limit-message.ts";
-import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, type AccountLimit, pauseRecorded, UNREADABLE_RECORD } from "../../account-limit-record.ts";
-import { tickAccountLimit } from "../../account-limit.ts";
-import { firstLine, herdrAgentName, ORG_SESSION, type SessionOption } from "../../herdr-agents.ts";
+import { lastSaidIn, spentIn } from "../../accounts/account-limit-message.ts";
+import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, type AccountLimit, pauseRecorded, UNREADABLE_RECORD } from "../../accounts/account-limit-record.ts";
+import { tickAccountLimit } from "../../accounts/account-limit.ts";
+import { firstLine, herdrAgentName, ORG_SESSION, type SessionOption } from "../../agents/herdr-agents.ts";
 import { reviewerInstance } from "../../review/review-attribution.ts";
 import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
 import { type CanaryState, machineryFlagOn } from "./canary-state.ts";

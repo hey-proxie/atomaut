@@ -17,7 +17,7 @@ const MODULE_EXCEPTIONS: Readonly<Record<string, string>> = {
   "plugins/linear/key.ts": "the Linear key is read once, as the tracker is activated, before the request thread listens",
   "src/ticket-mode/plugin-contract.ts": "`onPathDefault` runs `sh -c command -v` and `agentOrgVersionDefault` runs `git`: the request thread hands the Plugins and Settings reads its own, which read the disk and the release the board thread read at start",
   "src/lib/tool-version.ts": "`gitIn` runs `git` for the tool's version: the request thread hands the Plugins read the version the board thread read at start",
-  "src/project-config.ts": "its `git rev-parse` runs when it is first imported, which the Settings read does once, on a host with a project; it is not imported at start, since an instance that starts no reviewer loads none of the reviewer gate's modules",
+  "src/project/project-config.ts": "its `git rev-parse` runs when it is first imported, which the Settings read does once, on a host with a project; it is not imported at start, since an instance that starts no reviewer loads none of the reviewer gate's modules",
 };
 
 /** The import edges the walk does not follow, `from -> to`, each with why nothing past it runs on the request thread. */

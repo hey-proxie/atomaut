@@ -18,7 +18,7 @@
  * A LEAF: `node:` modules only, and it is run as a program (`node app-token.ts <role>`), so it imports nothing of core. The app's id and key path come from the wrapper's
  * environment, rendered into it from the host file at install time, because importing the host file's reader resolves the project's checkout from
  * the working directory at import, and a minter that refused from `/tmp` would fall back to the shared account for a reason that has
- * nothing to do with the app. Core keeps a reader of the cache this file writes (`src/app-token-cache.ts`: wake refreshes the reviewer's token before it dies) until the reviewer's
+ * nothing to do with the app. Core keeps a reader of the cache this file writes (`src/gh/app-token-cache.ts`: wake refreshes the reviewer's token before it dies) until the reviewer's
  * identity moves in here too (A11-160, step 3); `app-token-cache.test.ts` holds the two to one format.
  *
  * NO TOP-LEVEL `await`: a module graph that has one cannot be `require`d, and this file is in the code host plugin's, which core loads synchronously for row mode (`src/plugins/activate-host-sync.ts`).

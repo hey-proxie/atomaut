@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { route, WAKEABLE, EXIT } from "../wake/exit-and-limits.ts";
 import { undelivered, parseOrders } from "../wake/seat-reset.ts";
 import { readLedger } from "../wake/session-endings.ts";
-import { readAgents } from "../herdr-agents.ts";
+import { readAgents } from "../agents/herdr-agents.ts";
 import { addressed } from "../wake/fyi-queue.ts";
 import { CLEAR_TIMEOUT_MS } from "../wake/fyi-delivery-and-limits.ts";
 import { forgetActivation } from "../plugins/active.ts";

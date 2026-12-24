@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { perPullRequestOrders } from "../work-gate/pr-orders.ts";
 
 const NOW = Date.parse("2026-10-12T10:20:00Z");

@@ -80,7 +80,7 @@ export function liveRefresh(): RefreshDeps {
  */
 async function declaredBeforeTick(clone: string): Promise<string | null> {
   try {
-    return declaredIn(await import("../../host-config.ts"), clone);
+    return declaredIn(await import("../../host/host-config.ts"), clone);
   } catch (error) {
     return `(unreadable: ${messageOf(error).split("\n")[0]})`;
   }
@@ -91,7 +91,7 @@ async function declaredBeforeTick(clone: string): Promise<string | null> {
  * @param config the `host-config.ts` module: its `readHostConfig`, `readBeforeTick` and `settingsOf`
  * @param clone the clone's folder
  */
-function declaredIn(config: typeof import("../../host-config.ts"), clone: string): string | null {
+function declaredIn(config: typeof import("../../host/host-config.ts"), clone: string): string | null {
   const { readHostConfig, readBeforeTick, settingsOf } = config;
   const project = readHostConfig().projects.find(({ checkout }) => realLocation(checkout) === realLocation(clone));
   return project === undefined ? null : readBeforeTick(settingsOf(project));

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { CHILD_QUESTIONS, boardTruthAudit, boardTruthTable, type Finding, readBoardFacts } from "../board-truth-audit.ts";
+import { CHILD_QUESTIONS, boardTruthAudit, boardTruthTable, type Finding, readBoardFacts } from "../board/board-truth-audit.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { DAY, HOME_TRACKER, NOW, ORG_SEATS, facts, held, requestsOf, row, tracker } from "./board-truth.test.support.ts";
 
@@ -32,7 +32,7 @@ const COMMENT_881 = (id: number) => `https://github.com/a/b/issues/${id}#issueco
 const childFacts881 = (children: any[], rulings: Record<string, string | null> = {}, epic = EPIC_881) =>
   facts({ openRows: [epic], epicChildren: { byEpic: { [epic.number]: children }, rulings } });
 
-const outcomesOf881 = (over: Partial<import("../board-truth-audit.ts").BoardFacts>) => boardTruthAudit(facts(over)).findings.filter((f) => f.question === CHILD_QUESTIONS.OUTCOME_CLOSED);
+const outcomesOf881 = (over: Partial<import("../board/board-truth-audit.ts").BoardFacts>) => boardTruthAudit(facts(over)).findings.filter((f) => f.question === CHILD_QUESTIONS.OUTCOME_CLOSED);
 
 test("#881 (1) POSITIVE CONTROL: a SPIKE child and a docs-Region child, each with no ruling line, yield one finding each, on the epic, with the brief for the chairman", () => {
   const found = outcomesOf881(childFacts881([SPIKE_881, DOCS_881]));

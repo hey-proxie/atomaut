@@ -3,15 +3,15 @@
  */
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { HOME_CHECKOUT } from "../../project-config.ts";
-import { SESSION_PREFIX } from "../../project-vocabulary.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
+import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { readClaimedRows } from "../../ticket-port/rows-by-label.ts";
 import { lookupOtherHeldIssues } from "../../row-claim/own-pr-health-rule.ts";
 import { isPrimaryWorktree } from "../../lib/primary-worktree.ts";
 import { parseWorktreeList, isWorkingTreeClean, mergeStatus, detachedMergeStatus } from "../../lib/worktree-git.ts";
-import { worktreeOwner } from "../../worktree-owner.ts";
-import { familyMember } from "../../arm-pr.ts";
-import { listingIsComplete, firstLine, herdrReason } from "../../herdr-agents.ts";
+import { worktreeOwner } from "../../worktree/worktree-owner.ts";
+import { familyMember } from "../../pulls/arm-pr.ts";
+import { listingIsComplete, firstLine, herdrReason } from "../../agents/herdr-agents.ts";
 import { defaultGh, type SpareInstance } from "../exit-and-limits.ts";
 import { keyedClone } from "../release-line-and-seats/kept-trees-and-claim-target.ts";
 import { trackerRepositoryOf } from "../fyi-queue.ts";

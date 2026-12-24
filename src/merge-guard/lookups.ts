@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 import { execFileSync } from "node:child_process";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { delegates, rows } from "../plugins/rows.ts";

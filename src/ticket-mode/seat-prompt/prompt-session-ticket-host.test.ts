@@ -4,7 +4,7 @@
  * HEY-153: `prompt:session` RUNS ON A TICKET-ONLY HOST.
  *
  * `handoff-queue.ts` once evaluated `SESSIONS_FILE = roleBriefPath("sessions.json").absolute` when it was imported. That reads
- * `<root>/.agent-org/project.json`, and a ticket-only host's checkout root is blank, so `node src/prompt-session.ts liaison hello`
+ * `<root>/.agent-org/project.json`, and a ticket-only host's checkout root is blank, so `node src/sessions/prompt-session.ts liaison hello`
  * died with `ProjectDeclarationRefusal` before it reached herdr. `sessionsFile()` (HEY-104) resolves the roster per call and answers a
  * ticket-only host with the one the tool ships.
  *
@@ -24,7 +24,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const PROMPT_SESSION = fileURLToPath(new URL("../../prompt-session.ts", import.meta.url));
+const PROMPT_SESSION = fileURLToPath(new URL("../../sessions/prompt-session.ts", import.meta.url));
 const SESSION = "board-x";
 const CALL_END = "\n--end of call--\n";
 const HELD = 2;

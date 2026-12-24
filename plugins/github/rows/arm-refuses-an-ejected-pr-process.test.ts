@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SWEEP_WAIT_ENV } from "../../../src/auto-arm-sweep.ts";
+import { SWEEP_WAIT_ENV } from "../../../src/pulls/auto-arm-sweep.ts";
 
 const COMMIT = { __typename: "PullRequestCommit" };
 const added = (createdAt: string) => ({ __typename: "AddedToMergeQueueEvent", createdAt });
@@ -34,7 +34,7 @@ const CONTROLS: Record<string, unknown> = {
 
 const REPO = "a11ign/a11ign";
 
-const SWEEP = fileURLToPath(new URL("../../../src/auto-arm-sweep.ts", import.meta.url));
+const SWEEP = fileURLToPath(new URL("../../../src/pulls/auto-arm-sweep.ts", import.meta.url));
 
 function assertSweepArms(name: string, fixture: unknown) {
   const out = driveSweep(fixture);

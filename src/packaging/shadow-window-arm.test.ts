@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HARD_STOP_MS, WINDOW_TICKS, armWindow, readRecordRows, readWindowMarker, ticksRecorded, windowTick } from "../shadow-window.ts";
-import { SHADOW_WINDOW_MARKER, tapShadowReads } from "../shadow-reads.ts";
+import { SHADOW_WINDOW_MARKER, tapShadowReads } from "../readings/shadow-reads.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 
 const RUNNER = fileURLToPath(new URL("../shadow-window.ts", import.meta.url));
@@ -387,7 +387,7 @@ test("the command line: --arm over the REAL gate's closure prints T0, T-end, the
     const gate = join(tool, "src", "work-gate.ts");
     const armCli = () => spawnSync(process.execPath, [RUNNER, "--arm", `--live-dir=${fixture.live}`, `--copy-dir=${fixture.copy}`, `--record=${fixture.record}`, `--candidate=${gate}`, `--window-timer=${TIMER}`],
       { encoding: "utf8" });
-    const shared = join(tool, "src", "host-config.ts");
+    const shared = join(tool, "src", "host/host-config.ts");
     const original = readFileSync(shared, "utf8");
     writeFileSync(shared, `${original}\n// drifted\n`);
     const refused = armCli();

@@ -2,7 +2,7 @@
  * The edition's first body sections: the release date, version one, what was demonstrable, and the decisions asked.
  * The fixed lists they count (`DECISIONS`, `STAGES`, `RISKS`) live here too, so each sentence that counts them reads the same list.
  */
-import { MILESTONE, HOURS_MS } from "../board-data.ts";
+import { MILESTONE, HOURS_MS } from "../board/board-data.ts";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
   "October", "November", "December"];

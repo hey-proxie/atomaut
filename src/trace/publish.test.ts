@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { CLOSED_ROWS_MAX_PAGES, conditionalReader, DEFAULT_MAX_AGE_MINUTES, indexPage, MAP_PAGE, pageStillHolds, parseArgs, parseReply, publish, readStamp, readValidators, recentClosedRows, ROW_PAGE_MAX_AGE_MS, runPublisher, saveValidators, Stamp, STAMP_FILE, VALIDATORS_FILE, WantedRow, whyRun } from "./publish.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 
 const MINUTE = 60 * 1000;
 const T0 = Date.parse("2026-10-05T12:00:00Z");

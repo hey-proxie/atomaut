@@ -5,12 +5,12 @@ import { fileOverlapReason, lookupOpenPrFiles, unreached, openPull, oneRepositor
 
 test("lookupOpenPrFiles reads every open PR's files AND their count in one read, and pages nothing when lists are complete", () => {
   const world = fakeWorld();
-  openPull({ world, number: 406, files: ["packages/agent-org/src/merge-guard.ts", "CLAUDE.md"] });
+  openPull({ world, number: 406, files: ["packages/agent-org/src/pulls/merge-guard.ts", "CLAUDE.md"] });
   openPull({ world, number: 472, files: ["packages/lab/src/gates/corpus-snapshot-scope.test.ts"] });
   const files = lookupOpenPrFiles({ run: unreached, log: () => {}, repos: oneRepository(world), trackerRepo: world.repo });
   assert.deepEqual(world.calls, [`openPullsWithFilesOf ${world.repo}`], "one bulk read, and no REST page for a complete list");
   assert.deepEqual(files, [
-    { ...pr(406, ["packages/agent-org/src/merge-guard.ts", "CLAUDE.md"]), closes: [], held: false },
+    { ...pr(406, ["packages/agent-org/src/pulls/merge-guard.ts", "CLAUDE.md"]), closes: [], held: false },
     { ...pr(472, ["packages/lab/src/gates/corpus-snapshot-scope.test.ts"]), closes: [], held: false },
   ]);
 });

@@ -1,7 +1,7 @@
 # project-tree-tests -- the tests that need a real project tree, run against a checkout of the project (HEY-76)
 #
-# The test runner serves its own fixture project whatever the shell names (src/test-host.ts, HEY-74), so these tests always skip in `ci.yml`. Here the
-# project is checked out and named in `ATOMAUT_TEST_PROJECT_TREE`: the runner tests a clone of it (src/test-host-project-tree.ts). A meta test in each
+# The test runner serves its own fixture project whatever the shell names (src/test-host/test-host.ts, HEY-74), so these tests always skip in `ci.yml`. Here the
+# project is checked out and named in `ATOMAUT_TEST_PROJECT_TREE`: the runner tests a clone of it (src/test-host/test-host-project-tree.ts). A meta test in each
 # file fails the run when the tests would have skipped anyway.
 #
 # NOT PART OF `gate`, AND NOT REQUIRED: these read the project's `main`, so a change there could otherwise block every pull request here. It runs weekly,
@@ -19,11 +19,11 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - src/packaging/work-gate-a11ign-readers.test.ts
-      - src/ci-health-liveness.test.ts
-      - src/test-host.ts
-      - src/test-host-setup.ts
-      - src/test-host-project-tree.ts
-      - src/test-host-project-tree.test.ts
+      - src/ci/ci-health-liveness.test.ts
+      - src/test-host/test-host.ts
+      - src/test-host/test-host-setup.ts
+      - src/test-host/test-host-project-tree.ts
+      - src/test-host/test-host-project-tree.test.ts
       - src/lib/settings-root.ts
       - .github/workflows/project-tree-tests.yml
 
@@ -60,4 +60,4 @@ jobs:
       - name: Install the tool
         run: npx pnpm@10.34.5 install --frozen-lockfile --ignore-scripts
       - name: The project-tree tests, against the project's checkout
-        run: ATOMAUT_TEST_PROJECT_TREE="$GITHUB_WORKSPACE/project" node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/packaging/work-gate-a11ign-readers.test.ts src/ci-health-liveness.test.ts
+        run: ATOMAUT_TEST_PROJECT_TREE="$GITHUB_WORKSPACE/project" node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/packaging/work-gate-a11ign-readers.test.ts src/ci/ci-health-liveness.test.ts

@@ -67,7 +67,7 @@ const DEFAULT_DEPS = () => ({
  * @param options.env the environment variables
  */
 async function hostWakeLedgerPath({ home, env }: { home: string; env: Record<string, string | undefined>; }): Promise<string> {
-  const { stateEntryPath } = await import("../../host-config.ts");
+  const { stateEntryPath } = await import("../../host/host-config.ts");
   return stateEntryPath("wake-ledger", { home, env });
 }
 

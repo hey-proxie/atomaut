@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
 

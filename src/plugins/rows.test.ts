@@ -80,7 +80,7 @@ test("a code host with no rows refuses a row-mode program by name, and the real 
   forgetActivation();
 });
 
-const PROJECT_FILES = ["project-config.ts", "board-snapshot-scope.ts", "project-vocabulary.ts", "wait-condition.ts"];
+const PROJECT_FILES = ["project/project-config.ts", "board/board-snapshot-scope.ts", "project/project-vocabulary.ts", "holds/wait-condition.ts"];
 
 /**
  * A module run as an ES module in a child with `ATOMAUT_HOST` set to `host`, after a preload that records the project's files it resolves.
@@ -138,5 +138,5 @@ test("a delegate whose operation reads the project is given its vocabulary: the 
     process.stdout.write(String(adapter.readItem({ tracker: "github", scope: "a/b", id: 5 })?.state));`, root, host);
   assert.equal(outcome.code, 0, outcome.stderr);
   assert.equal(outcome.stdout, "ready");
-  assert.ok(outcome.loads.includes("project-config.ts") && outcome.loads.includes("project-vocabulary.ts"), "and it is the project's own vocabulary it read");
+  assert.ok(outcome.loads.includes("project/project-config.ts") && outcome.loads.includes("project/project-vocabulary.ts"), "and it is the project's own vocabulary it read");
 });

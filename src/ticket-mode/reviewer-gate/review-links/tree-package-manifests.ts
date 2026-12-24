@@ -3,7 +3,7 @@
  * declares (`declaredPackages`, `declaredLinks`, `workspacePackages`).
  */
 
-import { firstLine } from "../../../herdr-agents.ts";
+import { firstLine } from "../../../agents/herdr-agents.ts";
 
 /**
  * The filesystem calls {@link linkReviewDependencies} makes, so a test can hand it a fake; the default is the real one.

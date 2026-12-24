@@ -17,7 +17,7 @@ import { CLOSED_UNDER_HALF_FILE, CLOSED_UNDER_HALF_FLAG, closedUnderHalfOrders, 
 import { REENQUEUE_EJECTED_FLAG, failedEntriesSincePush, jobFailuresOf, mergeGroupGreenSince, ownershipOfFailure, requeueEjected, type EjectionEvidence } from "../work-gate/causes/pr-ejected.ts";
 import { readArmingOf } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { type ArmingPort } from "../work-gate/vocabulary.ts";
-import { CAUSES, JUDGMENT_CAUSES } from "../cause-declaration.ts";
+import { CAUSES, JUDGMENT_CAUSES } from "../failures/cause-declaration.ts";
 import { stalledPrOrders } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import type { Decision, ItemRef } from "../ticket-port/port.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

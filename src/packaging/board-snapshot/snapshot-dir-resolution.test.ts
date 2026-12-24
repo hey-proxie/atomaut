@@ -4,10 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { dirname as dirOf, join as joinPath } from "node:path";
-import { SNAPSHOT_DIR } from "../../board-snapshot.ts";
-import { commonGitDirOf, snapshotDirFor } from "../../board-snapshot-scope.ts";
+import { SNAPSHOT_DIR } from "../../board/board-snapshot.ts";
+import { commonGitDirOf, snapshotDirFor } from "../../board/board-snapshot-scope.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
-import { HOME_CHECKOUT } from "../../project-config.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { fakeGitFs, REPO_WITH_WORKTREES } from "./board-snapshot-fixture.ts";
 
 test("#1352 DONE-WHEN 2: the snapshot directory is IDENTICAL from two different worktrees, and it is the primary's", () => {

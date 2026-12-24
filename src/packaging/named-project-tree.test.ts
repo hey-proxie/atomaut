@@ -2,7 +2,7 @@
  * no-token: none -- runs rstest and `node --test` in temporary directories against a checkout made there; nothing here reaches `gh` or `herdr`
  *
  * HEY-76: A TEST RUN READS A CHECKOUT NAMED ON PURPOSE, AND CANNOT WRITE IT. `ATOMAUT_TEST_PROJECT_TREE` names one, and the run is given a clone
- * of it (`src/test-host-project-tree.ts`). Each case here names a checkout made for it, runs a canary test under the real config's `globalSetup` and
+ * of it (`src/test-host/test-host-project-tree.ts`). Each case here names a checkout made for it, runs a canary test under the real config's `globalSetup` and
  * `setupFiles` (or the `node --test` preload), and reads what the canary saw and what the run said of the checkout. The writer that goes round the
  * clone is the control: a sentinel that never fires would pass every other case. The last cases run the two real test files that need such a checkout.
  */
@@ -14,7 +14,7 @@ import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canaryUnderNodeTest, canaryUnderRootRunner, NO_ROOT_CONFIG, PRELOAD, runNode, type ChildRun } from "../lib/canary-run-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { PROJECT_TREE_ENV } from "../test-host-project-tree.ts";
+import { PROJECT_TREE_ENV } from "../test-host/test-host-project-tree.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE = join(REPO, "src", "packaging", "fixtures", "project-tree");
@@ -32,9 +32,9 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 /** Prints what the run serves as the project, to the file `HEY76_OUT` names. */
 const READER = `const { existsSync, writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
-  const { HOME_CHECKOUT } = await import(${JSON.stringify(join(REPO, "src/project-config.ts"))});
-  const { homeHostConfig } = await import(${JSON.stringify(join(REPO, "src/host-config.ts"))});
-  const { trackedTopLevelDirs } = await import(${JSON.stringify(join(REPO, "src/region-paths.ts"))});
+  const { HOME_CHECKOUT } = await import(${JSON.stringify(join(REPO, "src/project/project-config.ts"))});
+  const { homeHostConfig } = await import(${JSON.stringify(join(REPO, "src/host/host-config.ts"))});
+  const { trackedTopLevelDirs } = await import(${JSON.stringify(join(REPO, "src/specs/region-paths.ts"))});
   const host = homeHostConfig();
   writeFileSync(process.env.HEY76_OUT, JSON.stringify({
     checkouts: [HOME_CHECKOUT, host.projects.find((project) => project.id === host.primary).checkout],
@@ -45,7 +45,7 @@ const READER = `const { existsSync, writeFileSync } = await import("node:fs");
 /** A test that writes the declaration of the project it is served, the way the HEY-74 incident did. */
 const WRITER = `const { writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
-  const { resolveHomeProject } = await import(${JSON.stringify(join(REPO, "src/project-config.ts"))});
+  const { resolveHomeProject } = await import(${JSON.stringify(join(REPO, "src/project/project-config.ts"))});
   const declaration = join(resolveHomeProject().settings, ".agent-org", "project.json");
   writeFileSync(declaration, "{}");
   writeFileSync(process.env.HEY76_OUT, JSON.stringify({ declaration }));`;
@@ -156,7 +156,7 @@ function shellNaming(label: string, tree?: string) {
 
 /** The meta tests of the two real files that need a named checkout, and the pin, as `shell` runs them. */
 function runRealFiles(shell: Shell): ChildRun {
-  const files = ["src/ci-health-liveness.test.ts", "src/packaging/work-gate-a11ign-readers.test.ts"];
+  const files = ["src/ci/ci-health-liveness.test.ts", "src/packaging/work-gate-a11ign-readers.test.ts"];
   return runNode(shell, REPO, ["--import", PRELOAD, "--test", "--test-reporter=spec", "--test-name-pattern=RAN|still the script's", ...files]);
 }
 

@@ -1,7 +1,7 @@
 /**
  * The sender's declaration of an order (a decision, an FYI, or none): the flags that say it, what each means, and the note that tells the author what was recorded.
  */
-import { ANSWER_PREFIX } from "../project-vocabulary.ts";
+import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 
 /**
  * THE SENDER'S DECLARATION, AND THE ONLY PLACE IT CAN COME FROM (#2222). Whether an order asks its reader

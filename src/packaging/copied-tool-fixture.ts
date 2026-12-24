@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { localImports } from "../lib/local-import-closure.ts";
-import { HOME_CHECKOUT, HOME_SETTINGS, HOST_ENV } from "../project-config.ts";
+import { HOME_CHECKOUT, HOME_SETTINGS, HOST_ENV } from "../project/project-config.ts";
 import { withoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 /** This checkout: the tool is its own tree, so `src/packaging` up two is a place the tool owns, not a project file. */

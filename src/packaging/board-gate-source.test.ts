@@ -16,8 +16,8 @@ import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOME_CHECKOUT } from "../project-config.ts";
-import { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from "../board-gates.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from "../board/board-gates.ts";
 
 type Gate = { command: string; at: string; output: string; reportedBy?: string };
 const GATES = join(HOME_CHECKOUT, "docs/board/reported/gates");

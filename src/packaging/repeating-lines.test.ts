@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` and `journalctl` here is a stub on PATH or an injected seam; nothing imported reaches the real one
 /**
- * `packages/agent-org/src/repeating-lines.ts` and its wiring in `work-gate.ts`, #2848: A LOG LINE THAT REPEATS ABOUT A FAULT IS A DEFECT,
+ * `packages/agent-org/src/ticks/repeating-lines.ts` and its wiring in `work-gate.ts`, #2848: A LOG LINE THAT REPEATS ABOUT A FAULT IS A DEFECT,
  * AND THE GATE NOW COUNTS THEM.
  *
  * THE POSITIVE CONTROL IS THE TWO LINES THE ROW WAS FILED ABOUT -- `NOT RELEASED decline of N ...` and `UNDELIVERED claim release not done --
@@ -21,9 +21,9 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { REPEAT_TICKS, normaliseLine, parseTicks, parseAllowlist, loadAllowlist, repeatingLines, repeatingLineOrders,
-  repeatingLinesTick } from "../repeating-lines.ts";
+  repeatingLinesTick } from "../ticks/repeating-lines.ts";
 import { refusalReport } from "../wake/merge-queue-wait.ts";
-import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../cause-declaration.ts";
+import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../failures/cause-declaration.ts";
 import { AGED_BACKLOG_MS, agedBacklogOrders } from "../work-gate/causes/rows-backlog.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { readPromotableRows } from "../work-gate/reads.ts";

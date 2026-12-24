@@ -10,8 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { confirmArmed, mergedMeanwhile, waitBetweenReads, SWEEP_WAIT_ENV, CONFIRM_ARMED_READS, CONFIRM_ARMED_WAIT_MS,
-  MERGED_MEANWHILE_READS, MERGED_MEANWHILE_WAIT_MS } from "../auto-arm-sweep.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+  MERGED_MEANWHILE_READS, MERGED_MEANWHILE_WAIT_MS } from "../pulls/auto-arm-sweep.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 const SRC = fileURLToPath(new URL("../", import.meta.url));
 /** Read from the paths, not through `host-units.ts`, which wants git history that the acceptance job does not have. */
@@ -91,7 +91,7 @@ const namingTheOverride = (files: string[]) => files.filter((file) => {
 });
 
 const isTest = (file: string) => /\.test\.(ts|mjs)$/.test(file);
-const OWNER = join(SRC, "auto-arm-sweep.ts");
+const OWNER = join(SRC, "pulls/auto-arm-sweep.ts");
 
 test("nothing sets the override but the tests: no shipped unit, project unit, workflow or non-test source names it", () => {
   const units = [...filesUnder(SHIPPED_DIR), ...filesUnder(PROJECT_UNITS_DIR), ...filesUnder(WORKFLOWS)];
@@ -120,6 +120,6 @@ test("CONTROL: the scan notices the variable in a unit, and in a source, when on
 
 test("the owner and this file name it, and every other file that does is a test: the discovery is real, not vacuous", () => {
   const named = namingTheOverride(filesUnder(SRC)).map((file) => file.slice(SRC.length)).sort();
-  assert.ok(named.includes("auto-arm-sweep.ts") && named.includes("packaging/sweep-wait-override.test.ts"), "the owner and this file are found, so the walk reaches what it should");
-  assert.deepEqual(named.filter((file) => file !== "auto-arm-sweep.ts" && !isTest(file)), [], "nothing else but a test names it");
+  assert.ok(named.includes("pulls/auto-arm-sweep.ts") && named.includes("packaging/sweep-wait-override.test.ts"), "the owner and this file are found, so the walk reaches what it should");
+  assert.deepEqual(named.filter((file) => file !== "pulls/auto-arm-sweep.ts" && !isTest(file)), [], "nothing else but a test names it");
 });

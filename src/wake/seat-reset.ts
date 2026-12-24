@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
 import { rows } from "../plugins/rows.ts";
-import { firstLine } from "../herdr-agents.ts";
+import { firstLine } from "../agents/herdr-agents.ts";
 import { seatRunKeys } from "../seat/seat-retire-reset.ts";
 import { reviewerPathsFrom } from "./reviewer-tokens-and-checkouts.ts";
 import { defaultGh } from "./exit-and-limits.ts";

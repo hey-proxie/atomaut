@@ -6,7 +6,7 @@
 
 import { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync } from "node:fs";
 import { join, relative, dirname } from "node:path";
-import { firstLine } from "../../herdr-agents.ts";
+import { firstLine } from "../../agents/herdr-agents.ts";
 import { type LinkFs, declaredLinks, declaredPackages, manifestName, workspacePackages } from "./review-links/tree-package-manifests.ts";
 import { PNPM_STORE, isLinkableEntry, ensureRealDir, linkTarget, pointsIntoPackages, relink } from "./review-links/tree-symlinks.ts";
 export { PNPM_STORE, unlinkIfLink } from "./review-links/tree-symlinks.ts";

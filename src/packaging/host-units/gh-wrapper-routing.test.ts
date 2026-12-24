@@ -14,7 +14,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { wrapperInputsOf } from "../../plugins/host-place.ts";
 import { renderWrapper } from "../../../plugins/github/wrapper.ts";
 import { SHIPPED_DIR, leadsListText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
-import { homeHostConfig } from "../../host-config.ts";
+import { homeHostConfig } from "../../host/host-config.ts";
 import { tmpDir, tmpDirForFile } from "../../lib/tmp-fixture.ts";
 
 /** The wrapper as it installs, rendered once into a temp directory so that it can be run. */

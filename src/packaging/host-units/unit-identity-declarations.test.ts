@@ -103,7 +103,7 @@ test("#1974: the `npm run` edge inside CODE is followed -- an import walk alone 
   assert.ok(hit, "the nightly reaches a `gh` spawn");
   assert.match(String(hit), /release\.ts$/,
     "through the script it SPAWNS, which no import of its own names");
-  assert.equal(ghSpawnReachedFrom(join(TOOL_ROOT, "src/worktree-owner.ts")), null,
+  assert.equal(ghSpawnReachedFrom(join(TOOL_ROOT, "src/worktree/worktree-owner.ts")), null,
     "POSITIVE CONTROL: a unit entry point that does NOT touch `gh` is not charged for one");
 });
 

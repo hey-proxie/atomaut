@@ -1,6 +1,6 @@
 /** The reading of a claim whose holder's session is gone from herdr's own listing: vacating, then released, and held for product-manager when it has an open pull request. */
 
-import { listingIsComplete } from "../../herdr-agents.ts";
+import { listingIsComplete } from "../../agents/herdr-agents.ts";
 import { GONE_CONFIRM_MS } from "./stall-constants.ts";
 import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.ts";
 

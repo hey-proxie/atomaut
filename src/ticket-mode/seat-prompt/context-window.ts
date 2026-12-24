@@ -8,11 +8,11 @@
 
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { familyMember } from "../../arm-pr.ts";
+import { familyMember } from "../../pulls/arm-pr.ts";
 import { statMtime } from "../../claims/claim-stall.ts";
-import { persistentRoles } from "../../project-roles.ts";
+import { persistentRoles } from "../../project/project-roles.ts";
 import { reviewerInstance } from "../../review/review-attribution.ts";
-import { claudeTurns, sessionOf, transcriptFiles } from "../../token-audit.ts";
+import { claudeTurns, sessionOf, transcriptFiles } from "../../accounts/token-audit.ts";
 import { sessionsFile } from "./handoff-queue.ts";
 import type { OrderClock } from "./order-clock.ts";
 import { compactThresholdFor } from "./compact-threshold.ts";

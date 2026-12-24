@@ -2,8 +2,8 @@
  * The window's verdicts and report: the `window too small` line written to the decision log, the route's outcome line, and the report that reads the log's routes and windows and joins what the trace store measured.
  */
 import { readFileSync } from "node:fs";
-import { decisionLogPathFrom, recordOutcome, type DecisionDeps } from "../decision-provider.ts";
-import { stateEntryPath } from "../host-config.ts";
+import { decisionLogPathFrom, recordOutcome, type DecisionDeps } from "../decisions/decision-provider.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import type { measuresOf } from "../trace/haiku-tier-report.ts";
 import type { TraceEvent } from "../trace/store/event-types.ts";
 import type { eventsForRow } from "../trace/store.ts";
@@ -26,9 +26,9 @@ export type WindowFacts = { compactions: number; costUsd: number };
 export const isWindowTooSmall = (facts: WindowFacts | undefined): boolean => facts !== undefined && facts.compactions > WINDOW_TOO_SMALL_COMPACTIONS;
 
 /**
- * The `node src/engineer-route.ts` report: one line per route and window. The compactions, cost and pull request are measured in the trace store and joined here at read time, not
+ * The `node src/routes/engineer-route.ts` report: one line per route and window. The compactions, cost and pull request are measured in the trace store and joined here at read time, not
  * copied into a second log that could then disagree. The trace store is imported here, not at the top, so the work tick that imports this module does not load it for a report it never
- * prints. Run `node src/engineer-route.ts [--log <decisions>] [--store <events.ndjson>] [--record]` to print it.
+ * prints. Run `node src/routes/engineer-route.ts [--log <decisions>] [--store <events.ndjson>] [--record]` to print it.
  * @param argv the command-line arguments after the script
  */
 export async function windowReportMain(argv: readonly string[]): Promise<void> {

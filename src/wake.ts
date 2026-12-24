@@ -4,30 +4,30 @@
 /**
  * No session may keep its own cron that wakes a model: a session that can wake itself will, and nothing in the repository would see it.
  */
-import { homeHostConfig } from "./host-config.ts";
-import { carriedKeys, digestDue, digestPathFrom, flushOrders, namesRedMain, readDigest, ridingDigest, routeOrders, settleRidden } from "./triage-route.ts";
+import { homeHostConfig } from "./host/host-config.ts";
+import { carriedKeys, digestDue, digestPathFrom, flushOrders, namesRedMain, readDigest, ridingDigest, routeOrders, settleRidden } from "./routes/triage-route.ts";
 import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { haikuDefaultOn, type Routed } from "./engineer-route.ts";
-import { decisionLogPathFrom, decisionSwitchesPath } from "./decision-provider.ts";
-import { JUDGMENT_CAUSES } from "./cause-declaration.ts";
+import { haikuDefaultOn, type Routed } from "./routes/engineer-route.ts";
+import { decisionLogPathFrom, decisionSwitchesPath } from "./decisions/decision-provider.ts";
+import { JUDGMENT_CAUSES } from "./failures/cause-declaration.ts";
 import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-auth.ts";
-import { REPO } from "./project-identity.ts";
-import { roleBriefPath } from "./project-roles.ts";
-import { serveOrdersByRun } from "./serve-by-run.ts";
-import type { AccountLimit } from "./account-limit.ts";
-import { createOrchestratorOneShot } from "./orchestrator-one-shot.ts";
-import { createCeoOneShot } from "./ceo-one-shot.ts";
-import { spawnMemoryGate } from "./spawn-memory-floor.ts";
-import { readAgents, firstLine } from "./herdr-agents.ts";
+import { REPO } from "./project/project-identity.ts";
+import { roleBriefPath } from "./project/project-roles.ts";
+import { serveOrdersByRun } from "./readings/serve-by-run.ts";
+import type { AccountLimit } from "./accounts/account-limit.ts";
+import { createOrchestratorOneShot } from "./sessions/orchestrator-one-shot.ts";
+import { createCeoOneShot } from "./sessions/ceo-one-shot.ts";
+import { spawnMemoryGate } from "./host/spawn-memory-floor.ts";
+import { readAgents, firstLine } from "./agents/herdr-agents.ts";
 import { drainNow, escalationMemory, exitCannotAsk, keptClaimsPath, memoised, performReleases, poolEligibility, poolEngineerReason, printCycles, pruneGoneKeptClaims, readKeptClaims, settleEndedOrders, withCiFailureClass, withReviewDepth, writeKeptClaims } from "./wake/ci-class-and-spares.ts";
 import { MAX_DELIVERIES, registerSpawn, settleAbsentInstance } from "./wake/fyi-delivery-and-limits.ts";
 import { claimOrdersIn, claimOrdersPath, deferralAges, escalateStuck, orderClockIn, readDeferralHistory, readHostLoad, readLedgerDeliveries, readTextOrNull, refusalReport, startBudgetDeferrals } from "./wake/merge-queue-wait.ts";
 import { START_BUDGET_MS, reviewerAppOf, rosterFrom, type ReviewerEntry } from "./wake/pull-request-spawn-orders.ts";
 import { EXIT, defaultGh, defaultRun, guardedGh, limitMenuTick, allowanceRefusal } from "./wake/exit-and-limits.ts";
-import { HOME_SETTINGS } from "./project-config.ts";
+import { HOME_SETTINGS } from "./project/project-config.ts";
 import { HOST_REPOS, backlogReport, deliver, dropExpiredFyis, foldFyis, handoffBacklog, retireRiddenFyis, ridingGateOrders, staleReport, trackerRepositoryOf } from "./wake/fyi-queue.ts";
 import { layoutUnder, readRowForTier, rebuildCheckOn, routesForStarts, sayClaimRefusal, sayToolchainRefusal, spawnClaimability, spawnClaimer, type RouteKey, withOneShotLanes, worktreeToolchainReason } from "./wake/release-line-and-seats.ts";
 import { RESET, VOIDED, deliveryCounts, handoffQueuePath, isLeadSeat, ledgerPathFrom, nothingToDeliver, parseOrders, readHandoffs, undelivered } from "./wake/seat-reset.ts";

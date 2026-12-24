@@ -2,7 +2,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { forgetActivation } from "../../plugins/active.ts";
-import { renderBudget, render, apiBudget, ghHeaders } from "../../queue-table.ts";
+import { renderBudget, render, apiBudget, ghHeaders } from "../../queue/queue-table.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { HOST_OK, NOW, tableWorld } from "./queue-table-fixture.ts";
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
@@ -97,7 +97,7 @@ test("#1405 render() draws the budget it is HANDED, and says it could not read o
 });
 
 test("#1405 wiring: collect() reads the budget LAST through the live runner, and render() reads none", () => {
-  const source = readFileSync(new URL("../../queue-table.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../../queue/queue-table.ts", import.meta.url), "utf8");
   const body = (name: string) => {
     const start = source.indexOf(`function ${name}(`);
     assert.ok(start >= 0, `function ${name} is in the script`);

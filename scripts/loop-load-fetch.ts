@@ -4,7 +4,7 @@
 import http from "node:http";
 import https from "node:https";
 import { syncBuiltinESMExports } from "node:module";
-import { offlineFetch } from "../src/offline-fetch.ts";
+import { offlineFetch } from "../src/test-host/offline-fetch.ts";
 
 /**
  * The answer to every request that would leave the machine. A refusal is also the right answer for the retry: the tracker tries a dropped connection three times, waiting 200, 800 and 2 000 ms, and a refusal it never tries again.

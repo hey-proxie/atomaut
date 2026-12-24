@@ -16,8 +16,8 @@ import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deliver as settlingDeliver } from "../wake/fyi-queue.ts";
-import { clearThenPrompt as settlingClearThenPrompt, deliveredText } from "../prompt-session.ts";
-import { sessionOf } from "../token-audit.ts";
+import { clearThenPrompt as settlingClearThenPrompt, deliveredText } from "../sessions/prompt-session.ts";
+import { sessionOf } from "../accounts/token-audit.ts";
 import { startedPanes } from "./started-pane.ts";
 
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */

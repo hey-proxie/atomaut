@@ -3,8 +3,8 @@
  * repository), the `--until` condition it may carry, and the usage text printed when the line names no pull request.
  */
 import { flagValue } from "../lib/cli-flags.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
-import { parseWaits } from "../wait-condition.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
+import { parseWaits } from "../holds/wait-condition.ts";
 import type { HeldPr } from "./host-reads.ts";
 
 export const EXIT = { DONE: 0, REFUSED: 1, CANNOT_ASK: 2, DISPLACED_NOT_HELD: 3 };

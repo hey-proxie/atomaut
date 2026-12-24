@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { STALL_STATE_FILE } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { FAILURE_LEDGER_FILE, recordFailures, parseFailureLedger, repeatsIn } from "../failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, recordFailures, parseFailureLedger, repeatsIn } from "../failures/failure-ledger.ts";
 import { IDLE_CLAIMANT_MINUTES, WAIT_FIELDS } from "./idle-claimant.ts";
 import { buildReport } from "../org-retro/journal-stats-and-verdicts.ts";
 import { readIdleClaims } from "../org-retro/retro-window-and-journal-patterns.ts";

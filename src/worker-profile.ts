@@ -4,13 +4,13 @@
 // command: worker-profile -- which model and effort a wake order's CAUSE deserves. Data, not judgment.
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { realpathSync, readFileSync } from "node:fs";
-import { codexArgs, modelRefusal, OPENCODE_EFFORTS, opencodeArgs } from "./agent-kinds.ts";
-import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project-vocabulary.ts";
-import { extractRegionSection } from "./region-paths.ts";
+import { codexArgs, modelRefusal, OPENCODE_EFFORTS, opencodeArgs } from "./agents/agent-kinds.ts";
+import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
+import { extractRegionSection } from "./specs/region-paths.ts";
 import { extractAcceptanceSection } from "./acceptance-commands/suite-and-checkout-commands.ts";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { PROFILES } from "./cause-declaration.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
+import { PROFILES } from "./failures/cause-declaration.ts";
+import { homeProjectDeclaration } from "./project/project-config.ts";
 
 /** The effort levels the `claude` CLI accepts. A value outside this set is a typo, not a preference. */
 export const CLAUDE_EFFORTS = Object.freeze(["low", "medium", "high", "xhigh", "max"]);

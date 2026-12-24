@@ -5,9 +5,9 @@
 // no-token: gh -- nothing here calls `gh`; every dependency is injected
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseHostConfig } from "../host-config.ts";
+import { parseHostConfig } from "../host/host-config.ts";
 import { depthLine, fullByCode, raiseDepth, reviewDepth, type DepthState } from "./review-depth.ts";
-import { freshState } from "../triage-provider.ts";
+import { freshState } from "../routes/triage-provider.ts";
 
 const HOST = JSON.stringify({
   schema: 1, home: "/h", binDir: "/h/bin", primary: "a", projects: [{ id: "a", checkout: "/h/a" }],

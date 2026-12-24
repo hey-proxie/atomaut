@@ -1,11 +1,11 @@
 /**
  * The model each live session and each persistent seat is expected to run, and the findings for one that runs another model, or a seat that is not running.
  */
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { DECLARED_CLAUDE_MODELS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../worker-profile.ts";
-import { REPO } from "../project-identity.ts";
-import { absentSeats } from "../herdr-agents.ts";
-import { persistentEntries } from "../project-roles.ts";
+import { REPO } from "../project/project-identity.ts";
+import { absentSeats } from "../agents/herdr-agents.ts";
+import { persistentEntries } from "../project/project-roles.ts";
 import { rows } from "../plugins/rows.ts";
 import { readSeats, readSessionModels, type SeatDeps, type SessionModelDeps } from "./gh-wrapper-and-notes.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";

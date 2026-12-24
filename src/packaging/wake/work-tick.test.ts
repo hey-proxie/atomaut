@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, chmodSync 
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { HOME_CHECKOUT } from "../../project-config.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { copyToolAndProject, importClosure } from "../copied-tool-fixture.ts";
 import { afterGate, GATE, EXIT as TICK_EXIT } from "../../work-tick.ts";
 import { SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";

@@ -24,7 +24,7 @@ import { join } from "node:path";
 import { testEach } from "./lib/test-each.ts";
 import type { PruneReport } from "./prune-worktrees.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
-import { ACTIVITY_WINDOW_MS, BASE, OPEN, PRUNE_CLI, QUIET, REMOVE_BY_REF, UNWRITABLE_LOG, buildPrimary, committedTree, editedTree, formatDryRunReport, formatAppliedReport, git, intentToAddTree, pruneWorktrees, realRun, salvageRefs, sha, stampWorktree, tree, type Primary } from "./prune-worktrees-fixture.ts";
+import { ACTIVITY_WINDOW_MS, BASE, OPEN, PRUNE_CLI, QUIET, REMOVE_BY_REF, UNWRITABLE_LOG, buildPrimary, committedTree, editedTree, formatDryRunReport, formatAppliedReport, git, intentToAddTree, pruneWorktrees, realRun, salvageRefs, sha, stampWorktree, tree, type Primary } from "./prune-worktrees/prune-worktrees-fixture.ts";
 
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
 

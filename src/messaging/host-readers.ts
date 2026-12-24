@@ -4,8 +4,8 @@
 import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { FAILURE_LEDGER_FILE } from "../failure-ledger.ts";
-import { readUnitsDeclaration, stateEntryPath } from "../host-config.ts";
+import { FAILURE_LEDGER_FILE } from "../failures/failure-ledger.ts";
+import { readUnitsDeclaration, stateEntryPath } from "../host/host-config.ts";
 import { completionPath } from "../lib/tick-completion.ts";
 import { settingsRootOf } from "../lib/settings-root.ts";
 import { GH_TIMEOUT_MS } from "./replies/gh-reader.ts";

@@ -4,12 +4,12 @@
  */
 import { REVIEWER_STATE_DIR } from "./vocabulary.ts";
 import { defaultRun, repoNow, readWithFirstWaveTogether } from "./reads/read-memo-and-exit.ts";
-import { readAgents } from "../herdr-agents.ts";
+import { readAgents } from "../agents/herdr-agents.ts";
 import { readLatestMerge, readTeamAccess, readReleaseRuns, readReleaseFailures } from "../org-health/sweep-readings.ts";
 import { readFleetBuildIncidents } from "../org-health/fleet-build-readings.ts";
-import { readRulings, unreadableLine, rulingTick } from "../ruling-record.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
-import { waitItemOf, parseWaits, isItemWait } from "../wait-condition.ts";
+import { readRulings, unreadableLine, rulingTick } from "../decisions/ruling-record.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
+import { waitItemOf, parseWaits, isItemWait } from "../holds/wait-condition.ts";
 import { rows } from "../plugins/rows.ts";
 import { mergeRepositories } from "./org-health/tick-read-scope.ts";
 import { type BoardTruthInput, boardTruthEffect, readBoardGh } from "./org-health/board-truth-step.ts";

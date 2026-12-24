@@ -15,7 +15,7 @@ import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { ACTIVITY_WINDOW_MS, formatAppliedReport, pruneWorktrees, ticketHoldFrom } from "./prune-worktrees.ts";
 import { isLive, SETTLED, type Entry } from "./ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { ticketWorktreeHold } from "./ticket-mode/worktree-hold.ts";
-import { REMOVAL_LOG_ENV } from "./worktree-removal.ts";
+import { REMOVAL_LOG_ENV } from "./worktree/worktree-removal.ts";
 
 const BASE = realpathSync(tmpDirForFile("prune-ticket-hold-"));
 process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");

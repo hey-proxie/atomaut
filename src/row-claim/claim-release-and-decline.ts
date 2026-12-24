@@ -1,13 +1,13 @@
 /**
  * Writes what a release or a decline changes on a row: its labels, its status, its record comment, and the worktree it keeps or removes.
  */
-import { REPO } from "../project-identity.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
-import { READY_LABEL, WAS_READY_LABEL } from "../ready-label-audit.ts";
+import { REPO } from "../project/project-identity.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
+import { READY_LABEL, WAS_READY_LABEL } from "../queue/ready-label-audit.ts";
 import { runBatch } from "../work-gate/reads/read-memo-and-exit.ts";
 import { CLAIM_RECORD_SCOPE } from "../claims/claim-scope.ts";
 import { CLAIM_LABEL, STARTED_LABEL, CLAIM_RECORD_MARKER, STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
-import { BLOCKED_LABEL, BACKLOG_LABEL, SESSION_PREFIX } from "../project-vocabulary.ts";
+import { BLOCKED_LABEL, BACKLOG_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { rows } from "../plugins/rows.ts";
 import { PluginActivationRefusal } from "../plugins/code-host-slot.ts";

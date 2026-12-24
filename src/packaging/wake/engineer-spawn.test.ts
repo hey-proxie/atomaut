@@ -6,14 +6,14 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
-import { HOME_CHECKOUT } from "../../project-config.ts";
-import { trackedTopLevelDirs } from "../../region-paths.ts";
-import { isLiveSession } from "../../arm-pr.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
+import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
+import { isLiveSession } from "../../pulls/arm-pr.ts";
 import { spawnInvocation, spawnableRole, isPilotOrder, MAX_SPAWNS_PER_TICK, engineerRoles, rosterFrom } from "../../wake/pull-request-spawn-orders.ts";
 import { CLEAR_SETTLE_MS } from "../../wake/fyi-queue.ts";
 import { SPAWN_CAUSES } from "../../wake/exit-and-limits.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, PER_ROW_DISALLOWED_TOOLS, WORKER_SETTINGS_PATH } from "../../worker-profile.ts";
-import { hostConfigPath } from "../../host-config.ts";
+import { hostConfigPath } from "../../host/host-config.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { deliver, agents, ROSTER, refusalText, recordingHerdr, ROW_ORDER } from "./stand-ins-fixture.ts";
 

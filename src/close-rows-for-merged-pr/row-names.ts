@@ -1,4 +1,4 @@
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 
 /**
  * A pull request of another repository arrives named `owner/repo#N`, and so does the row it closes, since a bare `#N` reads as this repository's.

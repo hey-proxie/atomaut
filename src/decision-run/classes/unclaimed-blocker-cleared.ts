@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a class file: it builds a question and maps an answer to port changes; it spawns nothing and reaches no tracker.
-import { homeProjectDeclaration } from "../../project-config.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
 import type { ItemRef, TicketItem } from "../../ticket-port/port.ts";
 import type { BriefQuestion } from "../brief.ts";
 import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";

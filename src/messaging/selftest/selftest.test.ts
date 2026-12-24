@@ -272,7 +272,7 @@ describe("done-when 4: the trigger is a pure function", () => {
     assert.equal(selftestDue({ ...base, current: "v0.49.1", changedFiles: ["src/messaging/converse.ts"] }).run, false);
   });
   test("tag moved with a messaging change: run", () => {
-    for (const file of ["src/messaging/converse.ts", "src/prompt-session.ts", "src/wake.ts", "src/herdr-agents.ts", "src/project-roles.ts"]) assert.equal(selftestDue({ ...base, changedFiles: [file, "README.md"] }).run, true, file);
+    for (const file of ["src/messaging/converse.ts", "src/sessions/prompt-session.ts", "src/wake.ts", "src/agents/herdr-agents.ts", "src/project/project-roles.ts"]) assert.equal(selftestDue({ ...base, changedFiles: [file, "README.md"] }).run, true, file);
   });
   test("tag moved with none, or with only a messaging TEST: no run", () => {
     assert.equal(selftestDue({ ...base, changedFiles: ["src/work-gate.ts", "README.md"] }).run, false);

@@ -18,10 +18,10 @@ import { observeReleases, seenKeys } from "./sources/releases.ts";
 import { observeWatched } from "./sources/watched.ts";
 import { observeSummary } from "./sources/summary.ts";
 import { createWatchReaders, hostFiles } from "./watch/watch-list.ts";
-import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "../failure-ledger.ts";
-import { stateEntryPath } from "../host-config.ts";
+import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "../failures/failure-ledger.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { CANARY_STATE_FILE, machineryFlagOn, parseCanaryState } from "../ticket-mode/seat-prompt/canary-state.ts";
-import { HOME_CHECKOUT, homeProjectDeclaration, TICKET_ONLY_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT, homeProjectDeclaration, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { settingsRootOf } from "../lib/settings-root.ts";
 import { hostReaders } from "./host-readers.ts";
 

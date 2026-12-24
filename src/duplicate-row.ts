@@ -1,10 +1,10 @@
-import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome, type DecisionDeps, type Question } from "./decision-provider.ts";
-import { printDiagnostic, processState } from "./triage-provider.ts";
+import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome, type DecisionDeps, type Question } from "./decisions/decision-provider.ts";
+import { printDiagnostic, processState } from "./routes/triage-provider.ts";
 import { readFileSync } from "node:fs";
-import { DUPLICATE_SIMILARITY, namesDifferentRepos, similarity, wordsOf } from "./board-truth-audit.ts";
+import { DUPLICATE_SIMILARITY, namesDifferentRepos, similarity, wordsOf } from "./board/board-truth-audit.ts";
 import { rows } from "./plugins/rows.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import { extractRegionSection, regionPathsFromBody } from "./region-paths.ts";
+import { extractRegionSection, regionPathsFromBody } from "./specs/region-paths.ts";
 
 export const DISTINCT_FROM_FLAG = "--distinct-from=";
 /** At most this many candidates are asked about: each costs three questions and a row read. */

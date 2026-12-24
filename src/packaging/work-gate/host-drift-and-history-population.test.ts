@@ -8,12 +8,12 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { HOME_CHECKOUT } from "../../project-config.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { TOOL_ROOT, copyToolAndProject, importClosure, toolFile } from "../copied-tool-fixture.ts";
 import { judgePin, type Declaration } from "../../lib/pin-ratchet.ts";
 import { deriveClosureRequirements, createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../cause-declaration.ts";
+import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { hostDriftOrders } from "../../work-gate.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
@@ -108,7 +108,7 @@ test("#2174: the gate does NOT import host-units.ts -- the spawn is the fence, n
   assert.ok(!importClosure(join(SRC, "work-gate.ts")).has(join(SRC, "host-units.ts")),
     "importing it drags `git log --all` into the gate's capability closure and taxes 24 unrelated test "
     + "files with `History: full`; the gate runs `host-units.ts --json` as a child process instead");
-  assert.ok([...importClosure(join(SRC, "host-units.ts"))].some((file) => file.startsWith(join(SRC, "acceptance-commands"))),
+  assert.ok([...importClosure(join(SRC, "host-units.ts"))].some((file) => file.startsWith(join(SRC, "acceptance-commands")) || file.startsWith(join(SRC, "specs", "acceptance-commands"))),
     "the same walker DOES find host-units.ts's own edges (into acceptance-commands, which it was split into)");
 });
 
@@ -193,7 +193,7 @@ function assertCarriedAnswers(dir: string, memo: ReturnType<typeof createClosure
 test("#2174: work-gate.ts loads in a tree with NO node_modules, host-units edge included", () => {
   const entry = toolFile("src/work-gate.ts");
   const closure = importClosure(entry);
-  assert.ok(closure.size > 10 && closure.has(toolFile("src/waiting-condition.ts")),
+  assert.ok(closure.size > 10 && closure.has(toolFile("src/holds/waiting-condition.ts")),
     `the control: the closure must really be the gate's, got ${closure.size} file(s)`);
   const root = realpathSync(tmpDir("a11y-work-gate-no-modules-"));
   cpSync(join(HOME_CHECKOUT, ".agent-org"), join(root, ".agent-org"), { recursive: true });
@@ -204,7 +204,7 @@ test("#2174: work-gate.ts loads in a tree with NO node_modules, host-units edge 
   assert.ok(!existsSync(join(root, "node_modules")), "the tree really has none -- the premise");
   const run = spawnSync(process.execPath, ["--input-type=module", "-e",
     `import(${JSON.stringify(pathToFileURL(copy.entry).href)})`
-    + `.then(() => import(${JSON.stringify(pathToFileURL(join(dirname(copy.entry), "cause-declaration.ts")).href)})).then(m => { if (!m.CAUSES.includes('host-units-stale')) throw new Error('cause missing'); })`],
+    + `.then(() => import(${JSON.stringify(pathToFileURL(join(dirname(copy.entry), "failures/cause-declaration.ts")).href)})).then(m => { if (!m.CAUSES.includes('host-units-stale')) throw new Error('cause missing'); })`],
   { encoding: "utf8", cwd: root, env: { ...process.env, ...copy.env } });
   assert.equal(run.status, 0,
     `the gate must load with no node_modules anywhere above it: ${run.stderr}`);

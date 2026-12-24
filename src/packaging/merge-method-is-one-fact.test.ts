@@ -94,7 +94,7 @@ test("--disable-auto is exempt, and deliberately so -- it names no method becaus
 });
 
 const PLANTED = [
-  { path: "src/arm-pr.ts", text: 'gh(["pr", "merge", "--auto", "--merge", number, "--repo", repo], run);' },
+  { path: "src/pulls/arm-pr.ts", text: 'gh(["pr", "merge", "--auto", "--merge", number, "--repo", repo], run);' },
   { path: "plugins/github/rows/pulls/arming.ts", text: 'run(["pr", "merge", "--auto", "--merge", String(number), "--repo", repo]);' },
   { path: "plugins/github/rows/squashes.ts", text: 'run(["pr", "merge", "--auto", "--squash", String(number)]);' },
   { path: "src/squashes.mjs", text: 'gh(["pr", "merge", "--auto", "--squash", String(number)]);' },

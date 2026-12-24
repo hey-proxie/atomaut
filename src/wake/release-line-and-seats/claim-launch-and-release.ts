@@ -2,7 +2,7 @@
  * The linked worktree a claim is launched from, the directory layout under a root, the release of a claim this call could not use, and the reading of the install a claim reported.
  */
 import { basename, join } from "node:path";
-import { REFUSAL_EXCERPT } from "../../herdr-agents.ts";
+import { REFUSAL_EXCERPT } from "../../agents/herdr-agents.ts";
 import { PRIMARY_CHECKOUT } from "../fyi-queue.ts";
 import type { Exec } from "./claim-spawner.ts";
 /**

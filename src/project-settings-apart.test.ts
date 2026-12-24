@@ -4,15 +4,15 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { projectCauseDeclarations } from "./cause-declaration.ts";
-import { HostConfigRefusal, parseHostConfig, primarySettingsOf, settingsOf } from "./host-config.ts";
+import { projectCauseDeclarations } from "./failures/cause-declaration.ts";
+import { HostConfigRefusal, parseHostConfig, primarySettingsOf, settingsOf } from "./host/host-config.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { isSettingsPath, settingsRootOf } from "./lib/settings-root.ts";
 import { readMessagingConfig } from "./messaging/config.ts";
 import { trackerRepo } from "./messaging/ledger/state.ts";
 import { readTeamAccess } from "./org-health/sweep-readings.ts";
-import { ProjectDeclarationRefusal, oneFolder, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "./project-config.ts";
-import { homeRolesDir, roleBriefPath } from "./project-roles.ts";
+import { ProjectDeclarationRefusal, oneFolder, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "./project/project-config.ts";
+import { homeRolesDir, roleBriefPath } from "./project/project-roles.ts";
 import { updatePrimary } from "./update-primary.ts";
 
 const made: string[] = [];

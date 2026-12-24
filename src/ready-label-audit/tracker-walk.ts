@@ -1,7 +1,7 @@
 /**
  * How the audit reads its tracker: the scope its checks run in, the walk that asks GitHub for every page, and the open-row reads that every check starts from.
  */
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
 import type { ListedIssue, ListedIssueField, ListedPullField } from "../plugins/contracts/code-host-rows-audit.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";

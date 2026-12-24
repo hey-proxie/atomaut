@@ -10,7 +10,7 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { agentArgs, profileFor } from "../worker-profile.ts";
 import { addressed } from "../wake/fyi-queue.ts";
 import {

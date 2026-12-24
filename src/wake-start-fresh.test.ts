@@ -15,7 +15,7 @@ import { testEach } from "./lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull, type FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
+import { homeProjectDeclaration } from "./project/project-config.ts";
 
 afterEach(() => forgetActivation());
 
@@ -174,7 +174,7 @@ const WAKE_PR: OpenPr = { number: 545, repo: "a11ign/agent-org", files: ["src/wa
 const asChairman = orderFor(CHAIRMAN_ROW, { startFresh: true });
 
 test("#4524 MIXED BATCH: a chairman row B4 refuses is NOT skipped silently -- its refusal names the PR and is written on the row; the plain rows are untouched", () => {
-  const gh = github({ prs: [WAKE_PR], regions: { [CHAIRMAN_ROW]: [WAKE_TS], 4563: ["agent-org:src/wakes-per-row.ts"], 4443: ["agent-org:src/work-gate.ts"], 4644: ["agent-org:src/herdr-agents.ts"], 4570: [WAKE_TS] } });
+  const gh = github({ prs: [WAKE_PR], regions: { [CHAIRMAN_ROW]: [WAKE_TS], 4563: ["agent-org:src/readings/wakes-per-row.ts"], 4443: ["agent-org:src/work-gate.ts"], 4644: ["agent-org:src/agents/herdr-agents.ts"], 4570: [WAKE_TS] } });
   const herdr = recordingHerdr();
   const batch = [asChairman, orderFor(4570), orderFor(4563), orderFor(4443), orderFor(4644)];
   const got = deliver(batch, { agents: BUSY, roster: [] }, { run: herdr.run, claimable: claimable() });
@@ -252,7 +252,7 @@ test("#4524: a row write that fails is SAID and does not change the claim's answ
   assert.match(said.join("\n"), /could not write #4524's claim refusal on the row \(HTTP 502\)/);
 });
 
-const HELD_BY_4738 = "NOT CLAIMED: overlaps the Region of #4738, a row already claimed (`in-progress`) that has no open pull request declaring `Closes #4738` yet, and which declares: agent-org:src/engineer-route.ts";
+const HELD_BY_4738 = "NOT CLAIMED: overlaps the Region of #4738, a row already claimed (`in-progress`) that has no open pull request declaring `Closes #4738` yet, and which declares: agent-org:src/routes/engineer-route.ts";
 /**
  * The claim's own refusal of a row, B4's second half: no open pull request carries it, so `spawnClaimability` could not say it.
  * @param why the claim's own words for the overlap, such as the Region it overlaps
@@ -274,7 +274,7 @@ test("#4524 MIXED BATCH, EVERY ENGINEER HOLDING A ROW: the chairman row is the f
 });
 
 test("#4524: a chairman row the CLAIM refuses is written on the row, once -- the refusal names the row it overlaps", () => {
-  const gh = github({ prs: [], regions: { 4764: ["agent-org:src/engineer-route.ts"] } });
+  const gh = github({ prs: [], regions: { 4764: ["agent-org:src/routes/engineer-route.ts"] } });
   const claimRefused = sayClaimRefusal({ warn: () => {} });
   let got = deliver([row4764], { agents: BUSY, roster: [] }, { run: recordingHerdr().run, claimable: claimable(), claimer: claimRefusing(HELD_BY_4738), claimRefused });
   for (let tick = 0; tick < 2; tick++) got = deliver([row4764], { agents: BUSY, roster: [] }, { run: recordingHerdr().run, claimable: claimable(), claimer: claimRefusing(HELD_BY_4738), claimRefused });

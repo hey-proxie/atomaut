@@ -2,7 +2,7 @@
  * Reads the `Fleet-hold-until:` line of a row body: the instant a capture sequence holds the fleet, and the named workers the hold is scoped to.
  * `waiting-condition.ts` re-exports both, so every importer is unchanged.
  */
-import { roundTripsUtc } from "../reading-schedule.ts";
+import { roundTripsUtc } from "../readings/reading-schedule.ts";
 
 /**
  * The workers a `Fleet-hold-until:` line names, or `[]` when it names none -- `[]` MEANS "the whole

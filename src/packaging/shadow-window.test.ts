@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { shadowTick, gapBetween, COPY_MARKER, READS_DIR } from "../shadow-window.ts";
-import { encodeShadowValue } from "../shadow-reads.ts";
+import { encodeShadowValue } from "../readings/shadow-reads.ts";
 
 const RUNNER = fileURLToPath(new URL("../shadow-window.ts", import.meta.url));
 

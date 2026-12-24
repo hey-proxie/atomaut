@@ -23,7 +23,7 @@ import type { SpansRead } from "./doctor-spans.ts";
 import type { HealthFigures } from "../../ticket-mode/health-figures.ts";
 import type { Watch } from "../../ticket-mode/reliability/watch.ts";
 import type { WatchdogView } from "../../ticket-mode/watchdog-record.ts";
-import type { DeclaredRepository } from "../../declared-clone.ts";
+import type { DeclaredRepository } from "../../project/declared-clone.ts";
 import type { FlakesView } from "../../ticket-mode/flakes.ts";
 import type { ChromiumReport } from "../programs/chromium.ts";
 import type { EventTunnelReading } from "./doctor-event-tunnel.ts";

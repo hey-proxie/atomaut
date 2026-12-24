@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { shippedScriptText } from "./shipped-unit-texts-and-declarations.ts";
 import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
-import { parseHostConfig } from "../host-config.ts";
+import { parseHostConfig } from "../host/host-config.ts";
 import { shimTextFor } from "../install/shell-command/launcher.ts";
 import { judgeShellCommand, readShellCommand, realShellDeps, shellContext } from "../install/shell-command/shell-command.ts";
 import { currentLink } from "../install/tool-copy/tool-versions.ts";

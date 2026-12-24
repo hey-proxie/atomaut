@@ -17,12 +17,12 @@ import { userInfo } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { recoveryStateDir } from "../crash-recover.ts";
-import { homeHostConfig, stateEntryPath } from "../host-config.ts";
+import { homeHostConfig, stateEntryPath } from "../host/host-config.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { TEST_STATE_DIR_ENV } from "../lib/test-run-state.ts";
-import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH } from "../project-config.ts";
-import { REMOVAL_LOG_ENV, removalLogPath } from "../worktree-removal.ts";
+import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
+import { REMOVAL_LOG_ENV, removalLogPath } from "../worktree/worktree-removal.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SRC = join(ROOT, "src");
@@ -35,9 +35,9 @@ const SPELLING = /\.cache\/(?:a11ign|atomaut)|["']\.cache["'],\s*["'](?:a11ign|a
 
 /** The files that may spell it, each with why. An entry that no longer spells it fails below, so the list cannot outlive its reasons. */
 const ALLOWED: Record<string, string> = {
-  "src/host-config.ts": "`UNDECLARED_STATE_DIR`, the one spelling of the default",
-  "src/private-tmp.ts": "the base of the temporary files, not state: #3849's tmpfiles rule ages it out by this name",
-  "src/test-host.ts": "`KEPT_UNDER_MACHINE_HOME`, which keeps that temporary base under the machine's home in a test run",
+  "src/host/host-config.ts": "`UNDECLARED_STATE_DIR`, the one spelling of the default",
+  "src/test-host/private-tmp.ts": "the base of the temporary files, not state: #3849's tmpfiles rule ages it out by this name",
+  "src/test-host/test-host.ts": "`KEPT_UNDER_MACHINE_HOME`, which keeps that temporary base under the machine's home in a test run",
   "src/ticket-mode/config-schema.ts": "the text the settings page shows for `stateDir`",
   "src/install/migration/state-dir-migration.ts": "the state-dir migration, whose work is the move itself: it names the directory it moves out of and the one it moves into",
   "src/install/update/update-cut-short-fixture.ts": "the host of 2026-12-19 the update tests lay, whose state is under the old name",
@@ -61,7 +61,7 @@ test("HEY-127: no source line under `src/` or `plugins/` spells the state direct
   assert.ok(files.includes("plugins/github/host/manager-spend-post.sh") && files.includes("src/trace/trace.ts"), "POSITIVE CONTROL: the scan reaches both trees and both kinds of source");
   const offenders = files.filter((file) => !Object.hasOwn(ALLOWED, file))
     .flatMap((file) => spellingLines(readFileSync(join(ROOT, file), "utf8")).map((line) => `${file}:${line}`));
-  assert.deepEqual(offenders, [], "these spell the state directory, so a host's `stateDir` does not move them: use `stateEntryPath` (`src/host-config.ts`)");
+  assert.deepEqual(offenders, [], "these spell the state directory, so a host's `stateDir` does not move them: use `stateEntryPath` (`src/host/host-config.ts`)");
 });
 
 test("HEY-127: each allowed file still spells it, so no entry outlives its reason", () => {
@@ -79,7 +79,7 @@ type Defaults = Record<keyof typeof ENTRIES, string>;
 const moduleAt = (file: string) => JSON.stringify(join(SRC, file));
 const READER = `
   const lab = await import(${moduleAt("work-gate/lab-job-orders.ts")});
-  const removal = await import(${moduleAt("worktree-removal.ts")});
+  const removal = await import(${moduleAt("worktree/worktree-removal.ts")});
   const receiver = await import(${moduleAt("trace/otel-receiver.ts")});
   const publish = await import(${moduleAt("trace/publish.ts")});
   process.stdout.write(JSON.stringify({ labJobRecordDir: lab.labJobRecordDir(), defaultRemovalLog: removal.defaultRemovalLog(),
@@ -125,7 +125,7 @@ function projectWithoutHostFile(): string {
 
 test("HEY-127: a project with no `host.json` at all keeps the default paths, so a removal can still be logged", () => {
   const script = `
-    const removal = await import(${moduleAt("worktree-removal.ts")});
+    const removal = await import(${moduleAt("worktree/worktree-removal.ts")});
     const receiver = await import(${moduleAt("trace/otel-receiver.ts")});
     const publish = await import(${moduleAt("trace/publish.ts")});
     process.stdout.write(JSON.stringify([removal.removalLogPath({}), receiver.defaultStore(), publish.defaultOut()]));`;
@@ -146,11 +146,11 @@ test("HEY-127: the crash recovery's state directory follows the `stateDir` of th
 test("HEY-127: importing the crash recovery or the wake parsers reads no declaration", () => {
   const unreadable = join(tmpDir("state-dir-spelled-cut-"), "host.json");
   writeFileSync(unreadable, "");
-  const script = `await import(${moduleAt("crash-recover.ts")}); await import(${moduleAt("wakes-per-row.ts")}); process.stdout.write("imported");`;
+  const script = `await import(${moduleAt("crash-recover.ts")}); await import(${moduleAt("readings/wakes-per-row.ts")}); process.stdout.write("imported");`;
   assert.equal(child(script, { ATOMAUT_HOST: unreadable, HOME: FIXTURE_HOME }), "imported");
 });
 
-const DIRECTORY = `const { stateEntryPath } = await import(${moduleAt("host-config.ts")}); process.stdout.write(stateEntryPath(""));`;
+const DIRECTORY = `const { stateEntryPath } = await import(${moduleAt("host/host-config.ts")}); process.stdout.write(stateEntryPath(""));`;
 
 test("HEY-127: with `HOME` unset, a host with no `stateDir` resolves under the run's state directory in a test run", () => {
   const { stateDir } = homeHostConfig();

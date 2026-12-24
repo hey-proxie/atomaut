@@ -7,9 +7,9 @@ import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { settleBoardRows, settleClosedStatus, boardReadRefusal, shortReadRefusal, floorReadRefusal } from "./settle-closed-status.ts";
 import { rows } from "./plugins/rows.ts";
-import { REPO } from "./project-identity.ts";
-import { fetchBoardItems, PROJECT_NUMBER } from "./board-snapshot.ts";
-import type { BoardItem } from "./board-snapshot.ts";
+import { REPO } from "./project/project-identity.ts";
+import { fetchBoardItems, PROJECT_NUMBER } from "./board/board-snapshot.ts";
+import type { BoardItem } from "./board/board-snapshot.ts";
 import { closeRowsExit, EXIT, LIVE_SETTLE_DEPS } from "./close-rows-for-merged-pr.ts";
 
 export const LOG_PREFIX = "SETTLE-BOARD";

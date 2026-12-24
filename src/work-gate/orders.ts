@@ -1,11 +1,11 @@
-import { waitingOn, todayIso, describeWaiting } from "../waiting-condition.ts";
+import { waitingOn, todayIso, describeWaiting } from "../holds/waiting-condition.ts";
 import { subjectMention } from "../review/review-attribution.ts";
-import { START_CAUSES } from "../cause-declaration.ts";
-import { BLOCKED_LABEL, SESSION_PREFIX } from "../project-vocabulary.ts";
+import { START_CAUSES } from "../failures/cause-declaration.ts";
+import { BLOCKED_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { DRAIN_MARKER, defaultRun, repoNow } from "./reads/read-memo-and-exit.ts";
 import { labelsOf } from "./vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
-import { personHoldVerdict } from "../pr-armed-state.ts";
+import { personHoldVerdict } from "../pulls/pr-armed-state.ts";
 
 /**
  * How many open rows COULD move, and what is stopping the rest -- derived from the rows THE TICK ALREADY

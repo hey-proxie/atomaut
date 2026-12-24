@@ -11,7 +11,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { WAIT_MARKER } from "../wait-condition.ts";
+import { WAIT_MARKER } from "../holds/wait-condition.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { withPrOwners } from "../work-gate/pr-owners.ts";
 import { waitTickFacts, orgHealthNow } from "../work-gate/org-health.ts";

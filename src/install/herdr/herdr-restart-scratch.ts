@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { herdrAnswer } from "../../herdr-agents.ts";
+import { herdrAnswer } from "../../agents/herdr-agents.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";

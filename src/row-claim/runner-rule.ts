@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // @ts-check
-import { LIVE_SESSIONS, isLiveSession } from "../arm-pr.ts";
+import { LIVE_SESSIONS, isLiveSession } from "../pulls/arm-pr.ts";
 import { ROUTED_TO } from "../work-gate/vocabulary.ts";
-import { LANE_PREFIX } from "../project-vocabulary.ts";
+import { LANE_PREFIX } from "../project/project-vocabulary.ts";
 import { standsIn, type LaneStandIn } from "./lane-stand-in.ts";
 
 /**

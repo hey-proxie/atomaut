@@ -6,24 +6,24 @@ import { fileOverlapReason, declaredRegionFiles, pr } from "./row-claim-file-ove
 
 test("#462's own acceptance shape: a CONSTRUCTED overlap refuses, naming the other PR and the files", () => {
   const { reason } = fileOverlapReason(
-    ["packages/agent-org/src/merge-guard.ts"],
-    [pr(406, ["packages/agent-org/src/merge-guard.ts", "packages/worker-fleet/src/cli-flags.test.ts"])],
+    ["packages/agent-org/src/pulls/merge-guard.ts"],
+    [pr(406, ["packages/agent-org/src/pulls/merge-guard.ts", "packages/worker-fleet/src/cli-flags.test.ts"])],
   );
   assert.ok(reason);
   assert.match(reason as string, /#406/);
-  assert.match(reason as string, /packages\/agent-org\/src\/merge-guard\.ts/);
+  assert.match(reason as string, /packages\/agent-org\/src\/pulls\/merge-guard\.ts/);
 });
 
 test("#462's own POSITIVE CONTROL: remove the overlap and it goes quiet", () => {
   const { reason } = fileOverlapReason(
     ["packages/agent-org/src/row-claim.ts"],
-    [pr(406, ["packages/agent-org/src/merge-guard.ts"])],
+    [pr(406, ["packages/agent-org/src/pulls/merge-guard.ts"])],
   );
   assert.equal(reason, null);
 });
 
 test("an empty MY-files list is never folded into a false overlap -- nothing to compare, not a collision", () => {
-  const { reason } = fileOverlapReason([], [pr(406, ["packages/agent-org/src/merge-guard.ts"])]);
+  const { reason } = fileOverlapReason([], [pr(406, ["packages/agent-org/src/pulls/merge-guard.ts"])]);
   assert.equal(reason, null);
 });
 
@@ -71,7 +71,7 @@ test("a zero-file PR does not hide a REAL overlap with a different PR examined a
 test("MUTATION target: the overlap check compares actual paths, not merely counts", () => {
   const { reason } = fileOverlapReason(
     ["packages/agent-org/src/row-claim.ts"],
-    [pr(406, ["packages/agent-org/src/merge-guard.ts"])],
+    [pr(406, ["packages/agent-org/src/pulls/merge-guard.ts"])],
   );
   assert.equal(reason, null);
 });

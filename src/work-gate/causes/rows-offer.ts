@@ -1,7 +1,7 @@
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
-import { REPO } from "../../project-identity.ts";
-import { SESSION_PREFIX } from "../../project-vocabulary.ts";
-import { recordEmergencyPriority } from "../../failure-recorders.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
+import { recordEmergencyPriority } from "../../failures/failure-recorders.ts";
 import { defaultRun } from "../reads/read-memo-and-exit.ts";
 import { CHAIRMAN_LOGINS, CHAIRMAN_PRIORITY_LABEL, LAUNCH_PLACEHOLDER, MAX_ROW_ORDERS_PER_TICK, PRIORITY_LABEL, type Yielding,
   isChairmanRow, labelsOf, laneOwnerOf, sessionOf } from "../vocabulary.ts";

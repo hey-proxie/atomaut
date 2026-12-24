@@ -7,7 +7,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeMoves, migrateHost, planHostFix, writeHostFix } from "./migrate-host.ts";
-import { parseHostConfig } from "../../host-config.ts";
+import { parseHostConfig } from "../../host/host-config.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings.ts";

@@ -25,7 +25,7 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 const { deliver, HOST_REPOS } = await import("./wake/fyi-queue.ts");
 const { spawnClaimer } = await import("./wake/release-line-and-seats.ts");
 const { whyNoBrief } = await import("./wake/pull-request-spawn-orders.ts");
-const { roleBriefPath } = await import("./project-roles.ts");
+const { roleBriefPath } = await import("./project/project-roles.ts");
 const { startedPanes } = await import("./packaging/started-pane.ts");
 /** The row the tier check reads: an ordinary one, so the claim never reaches the real `gh` for its labels (`readRowForTier`'s default). */
 const ORDINARY_ROW = () => ({ labels: [], body: "", title: "" });

@@ -7,7 +7,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 import { MAX_ROW_ORDERS_PER_TICK } from "../../work-gate/vocabulary.ts";
 import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { readClaimedRowComments } from "../../work-gate/reads.ts";
-import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../cause-declaration.ts";
+import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { claimedRowAmendedOrders, constraintsAfterClaim, amendmentsOn, CONSTRAINT_COMMENT_MARKER, CONSTRAINT_BODY_PREFIX } from "../../work-gate/causes/rows-amended.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { readLedger, WAKE_TTL_MS } from "../../wake/session-endings.ts";

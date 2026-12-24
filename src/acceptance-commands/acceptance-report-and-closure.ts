@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { defectClassReport } from "../defect-class-line.ts";
-import { resolveAcceptanceSource, sectionsTextOf, sourceLine, type AcceptanceSource } from "../acceptance-file.ts";
+import { defectClassReport } from "../failures/defect-class-line.ts";
+import { resolveAcceptanceSource, sectionsTextOf, sourceLine, type AcceptanceSource } from "../specs/acceptance-file.ts";
 import { deriveClosureRequirements, handRunDeclaration, handRunEvidence, hasFullHistoryDeclaration, isFile, jobCapabilities, needsToken, testFileRequirements, type Classification, type ClosesReference, type JobCapabilities, type Section } from "./command-classes-and-declarations.ts";
 import { extractAcceptanceSection, extractSection, namedTestFiles, primaryCheckoutCdReason, runAcceptanceCommand, runsTheWholeSuite, stripTrailingCommentary, tsxAcceptanceReason } from "./suite-and-checkout-commands.ts";
 import { classifyCommand, testFileArgumentsResolve } from "./acceptance-report-and-closure/command-line-checks.ts";

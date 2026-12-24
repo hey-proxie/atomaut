@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parseHostConfig } from "../host-config.ts";
-import { freshState, JEV_MODEL, JEV_URL } from "../triage-provider.ts";
+import { parseHostConfig } from "../host/host-config.ts";
+import { freshState, JEV_MODEL, JEV_URL } from "../routes/triage-provider.ts";
 import { MAX_IN_FLIGHT, parseArgs, parseThreshold, renderRun, scoreSheet, thresholdFor, type Reading } from "./triage-jev.ts";
 import { LABELS, loadLabels, scoreTriage } from "./triage-sample.ts";
 

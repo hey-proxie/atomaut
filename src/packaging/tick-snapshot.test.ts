@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAX_UNCHANGED_SECONDS, probeOnce, probePaths, refreshTickSnapshot, slugOf } from "../tick-snapshot.ts";
+import { MAX_UNCHANGED_SECONDS, probeOnce, probePaths, refreshTickSnapshot, slugOf } from "../ticks/tick-snapshot.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { ProbeReading } from "../plugins/contracts/code-host-rows-readouts.ts";

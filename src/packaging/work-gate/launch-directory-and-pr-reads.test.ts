@@ -8,7 +8,7 @@ import { comparablePrFiles } from "../../work-gate/vocabulary.ts";
 import { readPrs, OPEN_PRS_FIRST_PAGE, OPEN_PRS_LIMIT, GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { blockersFromRows } from "../../work-gate/causes/rows-claims.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { primaryLaunchRefusal, launchCheckoutOf } from "../../board-snapshot-scope.ts";
+import { primaryLaunchRefusal, launchCheckoutOf } from "../../board/board-snapshot-scope.ts";
 import { addressed } from "../../wake/fyi-queue.ts";
 import { decide } from "./gate-builders-fixture.ts";
 

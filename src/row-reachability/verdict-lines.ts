@@ -2,7 +2,7 @@
 /**
  * The wording of the verdicts `row-reachability` prints, one function per case it answers, and the exit codes they carry.
  */
-import { BLOCKED_LABEL } from "../project-vocabulary.ts";
+import { BLOCKED_LABEL } from "../project/project-vocabulary.ts";
 
 /**
  * The exit codes. BLOCKED names what blocks the row, because "wait" and "wait for X" are different instructions. CANNOT_ASK is INCONCLUSIVE and never startable: reporting an unaskable question as clear is how a worker loses an evening at step 1.

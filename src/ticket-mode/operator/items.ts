@@ -9,7 +9,7 @@
  *
  * `leave` is allowed on every offered item: it takes no action, and names where the item goes (the deciding agent for a judgment call, the chairman for an item of the escalation list the sort missed, the filer for a defect that needs a ticket).
  */
-import { DEPENDENCY_BOT_LOGIN } from "../../dependency-bot-login.ts";
+import { DEPENDENCY_BOT_LOGIN } from "../../pulls/dependency-bot-login.ts";
 import type { AttentionItem, AttentionKind } from "../../mcp/needs-attention.ts";
 import { DEAD_BLOCKER_TARGET } from "../dead-blockers/detect.ts";
 import { actingsOn, type ItemRef, type OperatorLedger, type Routed } from "./ledger.ts";

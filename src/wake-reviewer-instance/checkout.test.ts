@@ -10,7 +10,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { deliver } from "../wake/fyi-queue.ts";
 import { reviewCheckoutPath } from "../wake/pull-request-spawn-orders.ts";
 import { prepareReviewCheckout, removeReviewCheckout, withReviewCheckout } from "../wake/reviewer-tokens-and-checkouts.ts";
-import { REMOVAL_LOG_ENV } from "../worktree-removal.ts";
+import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 import { agents, ROSTER, reviewOrder, world, REVIEW_ROOT, headOf, fakeCheckout } from "./reviewer-instance-fixture.ts";
 import type { Events } from "./reviewer-instance-fixture.ts";
 

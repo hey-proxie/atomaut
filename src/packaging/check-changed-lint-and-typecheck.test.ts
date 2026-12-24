@@ -160,7 +160,7 @@ function typecheckFlags(): string[] {
 function typecheckScript(): { launcher: string; flags: string[] } {
   const script = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts.typecheck;
   const cut = script.indexOf(" tsc ");
-  assert.ok(script.startsWith("node src/suite-slot-hold.ts low -- ") && cut !== -1, script);
+  assert.ok(script.startsWith("node src/suite-slots/suite-slot-hold.ts low -- ") && cut !== -1, script);
   return { launcher: script.slice(0, cut), flags: script.slice(cut + " tsc ".length).split(" ") };
 }
 

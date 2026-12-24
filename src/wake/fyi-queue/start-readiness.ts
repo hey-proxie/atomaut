@@ -1,7 +1,7 @@
 /**
  * How a started agent is waited on before an order is typed into it: the readiness and submit bounds, reading an agent's state, and the Enter that is sent when a prompt was not taken.
  */
-import { herdrAgentName, herdrReason } from "../../herdr-agents.ts";
+import { herdrAgentName, herdrReason } from "../../agents/herdr-agents.ts";
 
 /**
  * How long a process this tick STARTED may take to report `interactive_ready` before its order is held back, and how long after the

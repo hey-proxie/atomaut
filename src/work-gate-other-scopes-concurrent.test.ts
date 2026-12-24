@@ -19,9 +19,9 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV, stateEntryPath } from "./host-config.ts";
+import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV, stateEntryPath } from "./host/host-config.ts";
 import { tmpDirForFile } from "./lib/tmp-fixture.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
+import { homeProjectDeclaration } from "./project/project-config.ts";
 import { BATCH_MAX_CALLS, readWithFirstWaveTogether, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
 import { readElsewherePrs } from "./work-gate/reads.ts";
 import { readOtherScopes } from "./work-gate.ts";
@@ -31,7 +31,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { askingRunFirst, standIn } from "./plugins/fakes/waves.test.support.ts";
 import { trunkRunsKey } from "./plugins/fakes/code-host-queue.ts";
-import { trunkOfCodeRepository } from "./trunk-red.ts";
+import { trunkOfCodeRepository } from "./trunk/trunk-red.ts";
 
 /**
  * The fake code host the reads are served by. A repository whose workflow the world does not hold answers 404 and is then never asked again, so each one is given a workflow with no run yet.

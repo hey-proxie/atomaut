@@ -11,8 +11,8 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, sym
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOME_CHECKOUT } from "../project-config.ts";
-import { hostConfigPath } from "../host-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { hostConfigPath } from "../host/host-config.ts";
 
 const MARKER = "https://scratch-project.example/marker";
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -64,8 +64,8 @@ function inChild(hostFile: string, expression: string): unknown {
  * @param marker the text the rendered document must contain
  */
 const renderedDocumentHas = (marker: string) => `(async () => {
-  const { document } = await import(${JSON.stringify(`${SRC}/board-document.ts`)});
-  const { foundByChairman } = await import(${JSON.stringify(`${SRC}/found-by-chairman.ts`)});
+  const { document } = await import(${JSON.stringify(`${SRC}/board/board-document.ts`)});
+  const { foundByChairman } = await import(${JSON.stringify(`${SRC}/decisions/found-by-chairman.ts`)});
   return document({ since: "2026-01-01T00:00:00Z", all: [], open: [], closed: [], milestones: [], release: null, merges: [], unpushed: 0, strays: [],
     latestGate: null, gateIsFresh: false, foundByChairman: foundByChairman([], new Date()),
     fleetHours: { status: "not instrumented", note: "no total exists." }, achievements: [] }, { text: "x" }).includes(${JSON.stringify(marker)});
@@ -83,7 +83,7 @@ test("walk-scope's REPO_ROOT is the PROJECT's checkout, the tree every declared 
 
 test("ready-label-audit reads the PROJECT's docs/row-filing.md, the guidance a filer reads", () => {
   const { hostFile } = scratchProject();
-  assert.equal(inChild(hostFile, `import(${JSON.stringify(`${SRC}/ready-label-audit.ts`)}).then((m) => m.readRowFilingDoc())`), `${MARKER}\n`);
+  assert.equal(inChild(hostFile, `import(${JSON.stringify(`${SRC}/queue/ready-label-audit.ts`)}).then((m) => m.readRowFilingDoc())`), `${MARKER}\n`);
 });
 
 test("POSITIVE CONTROL: a project that lacks the file makes the module FAIL naming it, so the three readings above are the project's and not a default", () => {

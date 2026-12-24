@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { hostPrimaryCheckout, primaryToUpdate } from "./primary-to-update.ts";
+import { hostPrimaryCheckout, primaryToUpdate } from "./checkout/primary-to-update.ts";
 import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
 import { changedFiles } from "./lib/changed-files.ts";
 import { projectRootOrRefuse } from "./lib/settings-root.ts";

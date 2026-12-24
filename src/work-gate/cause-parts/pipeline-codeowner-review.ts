@@ -2,8 +2,8 @@
  * The pipeline lane's code-owner review cause: the open pull requests under `.github/workflows/` that the code owner has not yet reviewed at their current head, and the one order that asks the code owner for those reviews.
  */
 import { subjectIdentity, subjectMention, subjectRef } from "../../review/review-attribution.ts";
-import { loadLanes, inLane, MANAGERS_APP_LOGINS } from "../../lane-ownership.ts";
-import { decidedBy } from "../../decided-by.ts";
+import { loadLanes, inLane, MANAGERS_APP_LOGINS } from "../../ownership/lane-ownership.ts";
+import { decidedBy } from "../../decisions/decided-by.ts";
 import { sessionOf } from "../vocabulary.ts";
 
 /**

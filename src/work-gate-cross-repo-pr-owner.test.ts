@@ -9,7 +9,7 @@ import { scopesOf } from "./work-gate/vocabulary.ts";
 import { scopeTick } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { withScopedPrOwners, resolverDefectOf } from "./work-gate/pr-owners.ts";
 import { fileResolverDefects } from "./work-gate/causes/org-health-resolver-defects.ts";
-import { sendToGitHub, unstampableRefusal, main as prOpen, EXIT_NOTHING_SENT } from "./pr-open.ts";
+import { sendToGitHub, unstampableRefusal, main as prOpen, EXIT_NOTHING_SENT } from "./pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";

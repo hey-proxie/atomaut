@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { REPO } from "../../../src/project-identity.ts";
+import { REPO } from "../../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port.ts";
 import { PR_URL, verdictFileIn, H1, H2, verdictLine, verdictPort, verdictTree } from "./port-fixture.ts";
 

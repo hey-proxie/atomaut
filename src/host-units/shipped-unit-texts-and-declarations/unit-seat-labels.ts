@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { ProjectDeclarationRefusal } from "../../project-config.ts";
-import { roleBriefPath } from "../../project-roles.ts";
+import { ProjectDeclarationRefusal } from "../../project/project-config.ts";
+import { roleBriefPath } from "../../project/project-roles.ts";
 import type { ShippedDeps } from "./unit-declaration-types.ts";
 
 /**

@@ -4,11 +4,11 @@
  * and `wake.ts` can both import it without one importing the other.
  */
 import { resolve } from "node:path";
-import { ANSWER_PREFIX, SESSION_PREFIX } from "../project-vocabulary.ts";
+import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { idleLimitMs, idleNudgePrompt, stoppedNudgePrompt, declareNudgePrompt, isStoppedHolder, redOwnPrs, redCheckNudgePrompt, unansweredNudgeNote } from "./idle-claimant.ts";
-import { herdrAgentName } from "../herdr-agents.ts";
-import { ownsPr, type Claim } from "../pr-ownership.ts";
-import { pausedNow } from "../account-limit.ts";
+import { herdrAgentName } from "../agents/herdr-agents.ts";
+import { ownsPr, type Claim } from "../pulls/pr-ownership.ts";
+import { pausedNow } from "../accounts/account-limit.ts";
 import { claimRecordOf, type RowComment } from "./claim-record.ts";
 import { CLAIM_STALLED, MINUTE_MS, STALL_INTERVAL_MS, prMention, type ClaimFacts, type Reading, withRedChecks } from "../claim-stall/stall-causes-and-claim-readings.ts";
 export { killedDeliveries, paneInterrupted, paneThrashed, pathExists, readHerdrRestart, statMtime } from "./pane-and-restart-reads.ts";

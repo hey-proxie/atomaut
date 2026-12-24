@@ -13,8 +13,8 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { sessionEligibilityReason, claimRow, CLAIM_LABEL } from "../row-claim.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
-import { REPO } from "../project-identity.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { REPO } from "../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -71,13 +71,13 @@ test("#476's own acceptance shape: the same session with that PR MERGED is allow
 });
 
 test("#462's own acceptance shape: a CONSTRUCTED region overlap refuses, end to end", { skip: SKIP_NO_PACKAGES }, () => {
-  const reason = scene({ claimedBody: "Region: `packages/agent-org/src/merge-guard.ts`.", pulls: [{ number: 406, files: ["packages/agent-org/src/merge-guard.ts"] }] }).reason();
+  const reason = scene({ claimedBody: "Region: `packages/agent-org/src/pulls/merge-guard.ts`.", pulls: [{ number: 406, files: ["packages/agent-org/src/pulls/merge-guard.ts"] }] }).reason();
   assert.ok(reason);
   assert.match(reason as string, /#406/);
 });
 
 test("#462's own POSITIVE CONTROL: remove the overlap, end to end, and it goes quiet", () => {
-  assert.equal(scene({ claimedBody: "Region: `packages/agent-org/src/row-claim.ts`.", pulls: [{ number: 406, files: ["packages/agent-org/src/merge-guard.ts"] }] }).reason(), null);
+  assert.equal(scene({ claimedBody: "Region: `packages/agent-org/src/row-claim.ts`.", pulls: [{ number: 406, files: ["packages/agent-org/src/pulls/merge-guard.ts"] }] }).reason(), null);
 });
 
 test("B2 is checked BEFORE B4 -- a row IN BUILD is reported without even asking about files", () => {
@@ -195,9 +195,9 @@ test("#989: --blocked-by cannot excuse a row IN BUILD, and says why rather than 
 
 test("MUTATION TARGET: --blocked-by given while the refusal is B4 (file overlap), not B2, must not apply "
   + "-- the override is specific to the claimant's own PR being unhealthy", { skip: SKIP_NO_PACKAGES }, () => {
-  const body = "## Region\n\n`packages/agent-org/src/merge-guard.ts`.\n\n## Acceptance\n\nSomething checkable.\n\n"
+  const body = "## Region\n\n`packages/agent-org/src/pulls/merge-guard.ts`.\n\n## Acceptance\n\nSomething checkable.\n\n"
     + "## Open-check\n\nSomething runnable.\n";
-  claimWorld({ rows: [{ number: 700, body }], pulls: [{ number: 406, files: ["packages/agent-org/src/merge-guard.ts"] }] });
+  claimWorld({ rows: [{ number: 700, body }], pulls: [{ number: 406, files: ["packages/agent-org/src/pulls/merge-guard.ts"] }] });
   const result = claimRow(700, "worker-judge", { run: noGh as never, moveStatus: () => ({ moved: true }), blockedBy: "#731" });
   assert.equal(result.claimed, false);
   assert.match((result as { reason: string }).reason, /#406/);

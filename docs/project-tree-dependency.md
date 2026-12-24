@@ -23,7 +23,7 @@ The failing-subtest list comes from rstest's JSON report, `node_modules/.cache/r
 
 | Configuration | Test files | Files failing | Tests | Tests failing | Notes |
 |---|---|---|---|---|---|
-| 1. No project | 720 | 514 at import, 9 per test | 3167 | 19 | 347 "REFUSED: it is unset" (`src/project-config.ts` `resolveHomeCheckout`), 167 TDZ on `homeProject` / `ANSWER_PREFIX` as a consequence. 197 pass. |
+| 1. No project | 720 | 514 at import, 9 per test | 3167 | 19 | 347 "REFUSED: it is unset" (`src/project/project-config.ts` `resolveHomeCheckout`), 167 TDZ on `homeProject` / `ANSWER_PREFIX` as a consequence. 197 pass. |
 | 2. Fixture project | 720 | 105 (98 per test, 7 at file level) | 11885 | 469 | Dominant: `.agent-org/roles/*.md` (brief) missing, `project.json` `units` missing, and paths the suite reads from the project tree. |
 | 3. Fixture plus role briefs | 98 (re-run) | 76 | 2363 | 378 | 22 of the 98 files pass once the briefs exist. |
 
@@ -55,10 +55,10 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/work-gate.test.ts` | 47 / 416 | `<roster/order fields>`, `.github/workflows/ci.yml`, `<redOrder undefined>`, `.agent-org/project.json` | declaration + project content |
 | `src/packaging/public-claim.test.ts` | 12 / 27 | `README.md`, `docs/try-it.md`, `docs` | project content |
 | `src/packaging/primary-checkout-guard.test.ts` | 11 / 13 | `scripts/git-hooks/pre-commit`, `scripts/git-hooks/post-checkout` | project content |
-| `src/orchestrator-one-shot.test.ts` | 10 / 13 | not identified | unresolved (read the test body) |
+| `src/sessions/orchestrator-one-shot.test.ts` | 10 / 13 | not identified | unresolved (read the test body) |
 | `src/packaging/shared-stash-guard.test.ts` | 10 / 12 | `scripts/git-hooks/reference-transaction` | project content |
 | `src/work-gate-unlabelled-pr-owner.test.ts` | 10 / 10 | `<roster/order fields>` | declaration |
-| `src/ceo-one-shot.test.ts` | 9 / 15 | not identified | unresolved (read the test body) |
+| `src/sessions/ceo-one-shot.test.ts` | 9 / 15 | not identified | unresolved (read the test body) |
 | `src/packaging/auto-arm-token.test.ts` | 9 / 22 | `.github/workflows/auto-arm.yml`, `.github/workflows/trunk.yml` | project content |
 | `src/packaging/spec-block-refusal.test.ts` | 9 / 10 | not identified | unresolved (read the test body) |
 | `src/packaging/acceptance-commands.test.ts` | 8 / 307 | `<runtime>` | needs the real project/runtime |
@@ -70,7 +70,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/cross-repo-red-disarms.test.ts` | 6 / 8 | not identified | unresolved (read the test body) |
 | `src/packaging/row-file-refuses-duplicate-title.test.ts` | 6 / 9 | not identified | unresolved (read the test body) |
 | `src/packaging/wake-engineer-brief.test.ts` | 6 / 16 | `packages/lab/CLAUDE.md`, `packages/judge/CLAUDE.md` | tests the project |
-| `src/dora-release-commit.test.ts` | 5 / 10 | `<roster/order fields>` | declaration |
+| `src/readings/dora-release-commit.test.ts` | 5 / 10 | `<roster/order fields>` | declaration |
 | `src/packaging/project-roles.test.ts` | 5 / 19 | not identified | unresolved (read the test body) |
 | `src/work-gate-runner-start-red.test.ts` | 5 / 6 | not identified | unresolved (read the test body) |
 | `src/decision-run/classes/answer-owed.test.ts` | 4 / 8 | not identified | unresolved (read the test body) |
@@ -86,8 +86,8 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/pr-open-requires-verify-stamp.test.ts` | 3 / 9 | `<roster/order fields>` | declaration |
 | `src/packaging/ready-flip-on-green-checks.test.ts` | 3 / 5 | `<roster/order fields>` | declaration |
 | `src/work-gate-other-scopes-concurrent.test.ts` | 3 / 12 | not identified | unresolved (read the test body) |
-| `src/defect-class-line.test.ts` | 2 / 10 | not identified | unresolved (read the test body) |
-| `src/dora-direct-to-latest-has-no-channels.test.ts` | 2 / 8 | not identified | unresolved (read the test body) |
+| `src/failures/defect-class-line.test.ts` | 2 / 10 | not identified | unresolved (read the test body) |
+| `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | 2 / 8 | not identified | unresolved (read the test body) |
 | `src/host-check-home-specifier.test.ts` | 2 / 5 | `.agent-org/project.json` | declaration |
 | `src/packaging/live-tree-independence.test.ts` | 2 / 4 | `<runtime>` | needs the real project/runtime |
 | `src/packaging/project-vocabulary.test.ts` | 2 / 17 | not identified | unresolved (read the test body) |
@@ -98,7 +98,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/tracker-leak-refusal.test.ts` | 2 / 14 | `<runtime>` | needs the real project/runtime |
 | `src/packaging/work-gate-awaiting-evidence.test.ts` | 2 / 13 | `.claude/rules/org-routing-and-timers.md` | project content |
 | `src/work-gate-unordered-review-pr.test.ts` | 2 / 12 | not identified | unresolved (read the test body) |
-| `src/ci-health-liveness.test.ts` | 1 / 30 | not identified | unresolved (read the test body) |
+| `src/ci/ci-health-liveness.test.ts` | 1 / 30 | not identified | unresolved (read the test body) |
 | `src/duplicate-row.test.ts` | 1 / 16 | not identified | unresolved (read the test body) |
 | `src/event-tunnel.test.ts` | 1 / 18 | not identified | unresolved (read the test body) |
 | `src/packaging/acceptance-exit-code.test.ts` | 1 / 23 | not identified | unresolved (read the test body) |
@@ -119,8 +119,8 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/pr-approved-not-counted-cause.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
 | `src/reviewer/reviewer-setup.test.ts` | 1 / 8 | `docs/known-gaps.md` | project content |
 | `src/tmp-fixtures-are-removed.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
-| `src/unsplit-done-when-post-merge.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
-| `src/unsplit-done-when.test.ts` | 1 / 10 | not identified | unresolved (read the test body) |
+| `src/specs/unsplit-done-when-post-merge.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
+| `src/specs/unsplit-done-when.test.ts` | 1 / 10 | not identified | unresolved (read the test body) |
 | `src/wake-reviewer-instance.test.ts` | 1 / 63 | `node_modules`, `<runtime>` | needs the real project/runtime |
 | `src/work-gate-checkless-pr.test.ts` | 1 / 12 | not identified | unresolved (read the test body) |
 | `src/work-gate-one-wave.test.ts` | 1 / 6 | not identified | unresolved (read the test body) |
@@ -194,14 +194,14 @@ After the change the fixture run is `VERDICT pass: 28 tests in 3 files`: the 33 
 Acceptance run on the row's branch with the fixture copy, before the change: `VERDICT fail: 71 of 470 tests failed in 5 files` (work-gate 48, awaiting-evidence 1, cross-repo-pr-owner 8, cross-repo-red-refusal 8, cross-repo-red-disarms 6). Three causes were fixed in the tests or the fixture, and the rest moved:
 
 - **Test data, not the fixture.** The tests' pull-request literals lacked `isCrossRepository`, which `decide` reads as "outside" unless it is `false` (`src/review/review-trust.ts:111`). Production `readPrs` always supplies it, so the literals now do too. The tests pin `decide`'s identities to a test-owned list (#1311), as `work-gate-cross-repo-pr-owner.test.ts` does with `DECLARED`.
-- **Fixture declaration.** `.agent-org/project.json` declares `lab` (`a11ign/lab`) under `code`. `legSourceOf` (`src/cross-repo-red.ts:98`) reads it, and every cross-repo-red test needed it. This is the only fixture file the row changes.
+- **Fixture declaration.** `.agent-org/project.json` declares `lab` (`a11ign/lab`) under `code`. `legSourceOf` (`src/pulls/cross-repo-red.ts:98`) reads it, and every cross-repo-red test needed it. This is the only fixture file the row changes.
 - **Moved, byte for byte.** Twenty-eight top-level subtests read a fact the fixture tree cannot supply. They are in `src/packaging/work-gate-a11ign-readers.test.ts`, which runs in the default suite against a11ign's checkout. Nothing is skipped or weakened. (Since HEY-74 the default suite serves the fixture, so they run only as "Running the project-tree tests on purpose" below says.) Each subtest's reader is named below.
 
 The fixture run after the change is `VERDICT pass: 442 tests in 5 files`: the 470 less the 28 that moved. `work-gate-a11ign-readers.test.ts` is declared in `DECLARED_HISTORY_POPULATION` (`work-gate.test.ts`), because it imports the same `host-units.ts` edge as the other entries there.
 
 | Subtest | Original line | Reader | What the fixture lacks | Class | Resolution |
 |---|---|---|---|---|---|
-| #2296 a shelved `priority` row stays shelved | 265 | `declaredRegionFiles` (`src/region-paths.ts`) reads `git ls-files` in the project | Acceptance copies the tree and runs `git init` but stages nothing, so no top-level directory is tracked and `.github/workflows/release.yml` declares nothing | git index | Moved |
+| #2296 a shelved `priority` row stays shelved | 265 | `declaredRegionFiles` (`src/specs/region-paths.ts`) reads `git ls-files` in the project | Acceptance copies the tree and runs `git init` but stages nothing, so no top-level directory is tracked and `.github/workflows/release.yml` declares nothing | git index | Moved |
 | a row whose Region overlaps an open PR is NOT offered | 655 | same | same | git index | Moved |
 | the SAME row IS offered when no open PR touches its Region (positive control) | 667 | same | same | git index | Moved, with its negatives |
 | NO REGION is cannot-ask, not no-overlap | 743 | same | same | git index | Moved |
@@ -215,7 +215,7 @@ The fixture run after the change is `VERDICT pass: 442 tests in 5 files`: the 47
 | prFiles omitted means every row is offered | 976 | same | same | git index | Moved |
 | the empty-shelf order says WHY the pool is empty | 982 | same | same | git index | Moved |
 | #2493 product-manager's brief says `SOLE HOLDER IS A HELD PR` | 943 | `.agent-org/roles/product-manager.md`, the bullet's text | The fixture brief is a stub without that bullet | project content | Moved; the brief is a11ign's text and is not copied into the fixture |
-| every cause is classified as START or FINISH | 1064 | `START_CAUSES` (`src/cause-declaration.ts:734`) | On the fixture host `fleet-batch-due` is not in the START list the test pins | host configuration, not traced further | Moved |
+| every cause is classified as START or FINISH | 1064 | `START_CAUSES` (`src/failures/cause-declaration.ts:734`) | On the fixture host `fleet-batch-due` is not in the START list the test pins | host configuration, not traced further | Moved |
 | a red check that CAN block the merge still wakes its session | 1310 | `decide`'s owner routing for `session:worker-capture` | The fixture roster (`roles/sessions.json`) holds `worker-<n>` from 4 and no `worker-capture`; the order routes elsewhere, so none is returned to the test | session roster | Moved |
 | #2538 the pr-checks-failing order keeps its (a)/(b)/(c) triage | 1322 | same | same | session roster | Moved |
 | an UNREADABLE required set counts every check | 1334 | same, with the required set | same | session roster | Moved |
@@ -280,21 +280,21 @@ Results:
 | `src/packaging/row-file.test.ts` | #1158: the warning reaches the author, and is a warning rather than a refusal | tracked top-level dir `docs/` of the project checkout (git ls-files in HOME_CHECKOUT) | project-content | Not skipped: reads the fixture's `docs/`; passes once the Acceptance copy is committed (see above) |
 | `src/packaging/row-file.test.ts` | #1174 clause 1: an Open-check asserting an output with NO transcript is refused | tracked top-level dir `docs/` of the project checkout (git ls-files in HOME_CHECKOUT) | project-content | Not skipped: reads the fixture's `docs/`; passes once the Acceptance copy is committed (see above) |
 | `src/packaging/row-file.test.ts` | #1174 clause 2: a transcript present but NON-ADJACENT is refused | tracked top-level dir `docs/` of the project checkout (git ls-files in HOME_CHECKOUT) | project-content | Not skipped: reads the fixture's `docs/`; passes once the Acceptance copy is committed (see above) |
-| `src/packaging/row-file.test.ts` | #1241: a pathless row whose acceptance reaches the fleet gets lane:orchestrator | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #1241: the lab is its own reason, and an ordinary row gets neither | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #1241: it reads the COMMANDS list, and a prose line IS one of those | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #1241: the two rows this was filed on are both routed | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #1241: a clause below the first line is still read | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #1912: #1911's Acceptance -- the Proxmox key named only in a bullet -- derives n | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #1912: the same name in a fence or a numbered clause still routes | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #1912: an INVOCATION in a bullet still routes -- only named things are read as a | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #1914: a WRAPPED bullet is prose on every line -- its continuation does not rout | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #1914: a bullet item ENDS at a numbered clause, a heading, or a blank line then  | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #1914: a fence ENDS the bullet item -- an unindented sentence after the closing  | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #1241: a pathless row whose acceptance reaches the fleet gets lane:orchestrator | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #1241: the lab is its own reason, and an ordinary row gets neither | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #1241: it reads the COMMANDS list, and a prose line IS one of those | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #1241: the two rows this was filed on are both routed | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #1241: a clause below the first line is still read | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #1912: #1911's Acceptance -- the Proxmox key named only in a bullet -- derives n | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #1912: the same name in a fence or a numbered clause still routes | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #1912: an INVOCATION in a bullet still routes -- only named things are read as a | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #1914: a WRAPPED bullet is prose on every line -- its continuation does not rout | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #1914: a bullet item ENDS at a numbered clause, a heading, or a blank line then  | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #1914: a fence ENDS the bullet item -- an unindented sentence after the closing  | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
 | `src/packaging/row-file.test.ts` | #1912: createIssue files a fleet-Acceptance row with lane:orchestrator and witho | tracked top-level dir `packages/` of the project checkout; secondary: .agent-org/project.json vocabulary.resources | tests-project | Skipped: `SKIP_NO_PACKAGES` |
-| `src/packaging/row-file.test.ts` | #1988: a NAMED pattern only in the scope-disclaiming paragraph does not route th | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #1988: a Done-when clause naming hardware still routes, before or after the same | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #1988: an INVOCATION in the disclaimer still routes -- only NAMED things are tri | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #1988: a NAMED pattern only in the scope-disclaiming paragraph does not route th | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #1988: a Done-when clause naming hardware still routes, before or after the same | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #1988: an INVOCATION in the disclaimer still routes -- only NAMED things are tri | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
 | `src/packaging/row-file.test.ts` | #1988: createIssue on a disclaimer-only systemd mention files lane:any and NAMES | tracked top-level dir `packages/` of the project checkout (git ls-files in HOME_CHECKOUT = $ATOMAUT_HOST primary checkout); fixture has no packages/ | tests-project | Skipped: `SKIP_NO_PACKAGES` |
 | `src/packaging/row-file.test.ts` | #1914: createIssue on a bullet-only Proxmox mention files lane:any and WARNS on  | tracked top-level dir `packages/` of the project checkout; secondary: .agent-org/project.json vocabulary.resources | tests-project | Skipped: `SKIP_NO_PACKAGES` |
 | `src/packaging/row-file.test.ts` | #1322 ACCEPTANCE (case 1): an explicit lane that DIFFERS from the derived one re | tracked top-level dir `packages/` of the project checkout (git ls-files in HOME_CHECKOUT = $ATOMAUT_HOST primary checkout); fixture has no packages/ | tests-project | Skipped: `SKIP_NO_PACKAGES` |
@@ -326,11 +326,11 @@ Results:
 | `src/packaging/row-file.test.ts` | #2111 ACCEPTANCE, MUTATION TARGET: a well-formed row is NOT refused -- the contr | tracked top-level dir `packages/` of the project checkout (git ls-files in HOME_CHECKOUT = $ATOMAUT_HOST primary checkout); fixture has no packages/ | tests-project | Skipped: `SKIP_NO_PACKAGES` |
 | `src/packaging/row-file.test.ts` | #2111: the claimability refusal is the SAME rule the claim side enforces, named  | tracked top-level dir `packages/` of the project checkout (git ls-files in HOME_CHECKOUT = $ATOMAUT_HOST primary checkout); fixture has no packages/ | tests-project | Skipped: `SKIP_NO_PACKAGES` |
 | `src/packaging/row-file.test.ts` | #2111 ACCEPTANCE: the read-back refuses to report success when `backlog` is stil | tracked top-level dir `packages/` of the project checkout (git ls-files in HOME_CHECKOUT = $ATOMAUT_HOST primary checkout); fixture has no packages/ | tests-project | Skipped: `SKIP_NO_PACKAGES` |
-| `src/packaging/row-file.test.ts` | #2175: a row answering No is NOT routed by a named pattern in a numbered clause  | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #2175: a row answering Yes IS routed even when no pattern matches anywhere in it | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #2175: a body with no answer, or one that is not an unambiguous No or Yes, deriv | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #2175: an INVOCATION under a No still routes -- the declaration outranks only th | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
-| `src/packaging/row-file.test.ts` | #2175: a disagreement between the declaration and the patterns is NAMED, whichev | .agent-org/project.json vocabulary.resources (RESOURCES, src/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #2175: a row answering No is NOT routed by a named pattern in a numbered clause  | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #2175: a row answering Yes IS routed even when no pattern matches anywhere in it | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #2175: a body with no answer, or one that is not an unambiguous No or Yes, deriv | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #2175: an INVOCATION under a No still routes -- the declaration outranks only th | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
+| `src/packaging/row-file.test.ts` | #2175: a disagreement between the declaration and the patterns is NAMED, whichev | .agent-org/project.json vocabulary.resources (RESOURCES, src/project/project-vocabulary.ts:163 -> FLEET_LAB_PATTERNS, src/specs/acceptance-commands.ts:113-120) | declaration | Skipped: `SKIP_NO_RESOURCES` |
 | `src/packaging/row-file.test.ts` | #2175: createIssue on #2174's shape files lane:any and SAYS the declaration deci | tracked top-level dir `packages/` of the project checkout; secondary: .agent-org/project.json vocabulary.resources | tests-project | Skipped: `SKIP_NO_PACKAGES` |
 | `src/packaging/row-file.test.ts` | #2175: createIssue on a Yes with no pattern files lane:orchestrator, without lan | tracked top-level dir `packages/` of the project checkout; secondary: .agent-org/project.json vocabulary.resources | tests-project | Skipped: `SKIP_NO_PACKAGES` |
 | `src/packaging/row-file.test.ts` | #2175: createIssue on a No that still runs an invocation routes it AND prints th | tracked top-level dir `packages/` of the project checkout; secondary: .agent-org/project.json vocabulary.resources | tests-project | Skipped: `SKIP_NO_PACKAGES` |
@@ -373,8 +373,8 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | File | Reader | Class | Action |
 |---|---|---|---|
 | `src/packaging/row-file.test.ts` | `SKIP_NO_PACKAGES`, `SKIP_NO_RESOURCES` (1603); `declaredRegionFiles`; tool-source reads | tests-project, declaration, pure | Guarded (1603) |
-| `src/orchestrator-one-shot.test.ts` | `RESOURCES` hash pin | declaration | Not skipped; unverified on the fixture |
-| `src/ceo-one-shot.test.ts` | `RESOURCES` hash pin | declaration | Not skipped; unverified on the fixture |
+| `src/sessions/orchestrator-one-shot.test.ts` | `RESOURCES` hash pin | declaration | Not skipped; unverified on the fixture |
+| `src/sessions/ceo-one-shot.test.ts` | `RESOURCES` hash pin | declaration | Not skipped; unverified on the fixture |
 | `src/packaging/spec-block-refusal.test.ts` | `packages/lab/...` Region | tests-project | Guarded (1603) |
 | `src/packaging/row-file-refuses-duplicate-title.test.ts` | `packages/` Region | tests-project | Guarded (1603) |
 | `src/packaging/row-claim-session-eligibility.test.ts` | `packages/` Region at 155, 467 (guarded), and `SPLIT_REGION_FILE` at 659 | tests-project (3), pure (rest) | 659 group not guarded; open |
@@ -382,15 +382,15 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/cross-repo-red-disarms.test.ts` | the default in `cross-repo-red.ts:132` | declaration | Not skipped; unverified |
 | `src/work-gate-one-wave.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
 | `src/work-gate-other-scopes-concurrent.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
-| `src/dora-direct-to-latest-has-no-channels.test.ts` | `homeProjectDeclaration().dora` | declaration | Not skipped; unverified |
+| `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | `homeProjectDeclaration().dora` | declaration | Not skipped; unverified |
 | `src/packaging/project-roles.test.ts` | roles, causes, profiles; absence check on `packages/agent-org/docs/roles` | declaration, pure | Not skipped; the absence check passes on the fixture |
 | `src/packaging/project-vocabulary.test.ts` | `.agent-org/project.json`; `RESOURCES.length === 15` and `named === 5` | declaration | Not skipped; the pins are a11ign's numbers |
-| `src/ci-health-liveness.test.ts` | `scripts/ci-health.ts` (3 tests) | project-content | Skips on the fixture; runs under `ATOMAUT_TEST_PROJECT_TREE` and in `project-tree-tests.yml` (HEY-76) |
+| `src/ci/ci-health-liveness.test.ts` | `scripts/ci-health.ts` (3 tests) | project-content | Skips on the fixture; runs under `ATOMAUT_TEST_PROJECT_TREE` and in `project-tree-tests.yml` (HEY-76) |
 | `src/event-tunnel.test.ts` | live-host test, already guarded | declaration, pure | Live test already guarded |
 | `src/work-gate-truncated-pr-files.test.ts` | `docs/messaging.md` Region | project-content | Not guarded; open |
-| `src/defect-class-line.test.ts` | `packages/` Region at 163 | project-content | Not guarded; open |
-| `src/unsplit-done-when.test.ts` | `packages/` Region at 18 (`createIssue` at 87) | project-content, pure | Not guarded; open |
-| `src/unsplit-done-when-post-merge.test.ts` | `packages/` Region at 18 (`createIssue` at 133) | project-content, pure | Not guarded; open |
+| `src/failures/defect-class-line.test.ts` | `packages/` Region at 163 | project-content | Not guarded; open |
+| `src/specs/unsplit-done-when.test.ts` | `packages/` Region at 18 (`createIssue` at 87) | project-content, pure | Not guarded; open |
+| `src/specs/unsplit-done-when-post-merge.test.ts` | `packages/` Region at 18 (`createIssue` at 133) | project-content, pure | Not guarded; open |
 | `src/packaging/row-file-refuses-unreadable-wait.test.ts` | `COMPLETE_BODY` Region | project-content | Not guarded; open |
 | `src/packaging/board-appendix-gate-record.test.ts` | `docs/board/reported` gate records | project-content | Not guarded; open |
 | `src/packaging/persistent-seat-running.test.ts` | a persistent seat named `RECIPIENT` in the roster (test at 261) | declaration, pure | Skipped in agent-org#1650 (the fixture's liaison is not `persistent`) |
@@ -438,12 +438,12 @@ Every skip is a subtest, guarded `{ skip: SKIP_FIXTURE }` where `SKIP_FIXTURE = 
 
 | File | Skipped | Why the fixture cannot pass it (reason in the file) |
 |---|---|---|
-| `src/ceo-one-shot.test.ts` | 9 | The fixture's `project.json` has one tracker key (`""`), so a spare named `worker-agent-org-914` names no spare; `vocabulary.resources` is `[]`, so `FLEET_LAB_PATTERNS` is empty. |
-| `src/orchestrator-one-shot.test.ts` | 10 | The same two declarations, for the same reason (agent-org#832). |
-| `src/ci-health-liveness.test.ts` | 1 | The pin and the pipeline test run `scripts/ci-health.ts`, which the fixture does not ship. A meta test skips with them until `ATOMAUT_TEST_PROJECT_TREE` names a checkout, and then fails if they skipped; `project-tree-tests.yml` runs both (HEY-76). |
+| `src/sessions/ceo-one-shot.test.ts` | 9 | The fixture's `project.json` has one tracker key (`""`), so a spare named `worker-agent-org-914` names no spare; `vocabulary.resources` is `[]`, so `FLEET_LAB_PATTERNS` is empty. |
+| `src/sessions/orchestrator-one-shot.test.ts` | 10 | The same two declarations, for the same reason (agent-org#832). |
+| `src/ci/ci-health-liveness.test.ts` | 1 | The pin and the pipeline test run `scripts/ci-health.ts`, which the fixture does not ship. A meta test skips with them until `ATOMAUT_TEST_PROJECT_TREE` names a checkout, and then fails if they skipped; `project-tree-tests.yml` runs both (HEY-76). |
 | `src/event-tunnel.test.ts` | 1 | The #5197 test reads `events.tunnel` from the host `ATOMAUT_HOST` names. The fixture's `host.json` declares no `events`. It skips only when the named host declares no funnel; a host that does still runs it. |
-| `src/dora-release-commit.test.ts` | 5 | The fixture's `project.json` has `dora: []`, so there is no repository population to read. |
-| `src/dora-direct-to-latest-has-no-channels.test.ts` | 2 | The same `dora: []`. |
+| `src/readings/dora-release-commit.test.ts` | 5 | The fixture's `project.json` has `dora: []`, so there is no repository population to read. |
+| `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | 2 | The same `dora: []`. |
 | `src/host-kernel.test.ts` | 4 | The fixture ships `fixture-kernel-reboot.*` units (`units.prefix` is `fixture-`); these assert `a11ign-kernel-reboot.*`. |
 | `src/packaging/host-tool-install.test.ts` | 3 | The same `units.prefix`: no `a11ign-*` unit is shipped, so the render is empty. |
 | `src/packaging/org-retro.test.ts` | 3 | The fixture's `ci.yml` has no `deliberateRefusals` job, and its `ceo.md` has no "The daily retrospective" section. |
@@ -480,13 +480,13 @@ The runner serves the fixture project whatever `ATOMAUT_HOST` names (HEY-74), so
 ```
 git clone --depth 1 https://github.com/a11ign/a11ign <dir>
 ATOMAUT_TEST_PROJECT_TREE=<dir> node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts \
-  src/packaging/work-gate-a11ign-readers.test.ts src/ci-health-liveness.test.ts
+  src/packaging/work-gate-a11ign-readers.test.ts src/ci/ci-health-liveness.test.ts
 ```
 
 Or one file under `node --test`, which also prints why a test skipped (rstest lists a skipped test by name only):
 
 ```
-ATOMAUT_TEST_PROJECT_TREE=<dir> node --import ./src/test-host-setup.ts --test src/ci-health-liveness.test.ts
+ATOMAUT_TEST_PROJECT_TREE=<dir> node --import ./src/test-host/test-host-setup.ts --test src/ci/ci-health-liveness.test.ts
 ```
 
 - The runner tests a clone of the checkout's committed `HEAD`, in the run's own temporary directory, and changes nothing in the checkout. Uncommitted changes are not seen, and the run is told the clone's path, not the checkout's.
@@ -495,7 +495,7 @@ ATOMAUT_TEST_PROJECT_TREE=<dir> node --import ./src/test-host-setup.ts --test sr
 - A value that is not the top of a git checkout with a commit fails the run. It does not fall back to the fixture.
 - With the variable set, a meta test in each of the two files fails if the tests would still skip.
 
-The workflow `.github/workflows/project-tree-tests.yml` runs the command above against a11ign's `main` every Monday, on request, and on a pull request that touches the two test files, `src/test-host.ts`, `src/test-host-setup.ts`, `src/test-host-project-tree.ts` or its test, `src/lib/settings-root.ts` or the workflow. A change to the code those tests exercise is seen on the next Monday's run. It is not part of `gate`, so a change on a11ign's `main` blocks no pull request here.
+The workflow `.github/workflows/project-tree-tests.yml` runs the command above against a11ign's `main` every Monday, on request, and on a pull request that touches the two test files, `src/test-host/test-host.ts`, `src/test-host/test-host-setup.ts`, `src/test-host/test-host-project-tree.ts` or its test, `src/lib/settings-root.ts` or the workflow. A change to the code those tests exercise is seen on the next Monday's run. It is not part of `gate`, so a change on a11ign's `main` blocks no pull request here.
 
 ## Open
 

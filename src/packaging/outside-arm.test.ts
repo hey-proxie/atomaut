@@ -18,14 +18,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { parse as parseYaml } from "yaml";
-import { OUTSIDE_ARM_FLAG, outsideArmOn } from "../arm-pr.ts";
-import { outsideArmPass, outsideArmVerdict, type OutsideArmPr } from "../auto-arm-sweep.ts";
+import { OUTSIDE_ARM_FLAG, outsideArmOn } from "../pulls/arm-pr.ts";
+import { outsideArmPass, outsideArmVerdict, type OutsideArmPr } from "../pulls/auto-arm-sweep.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
 import { settleOutsideArm } from "../work-gate/pr-orders/pr-gate-readings.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
-import { loadLanes, ownsReviewOnlyLane, type Lane } from "../lane-ownership.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { loadLanes, ownsReviewOnlyLane, type Lane } from "../ownership/lane-ownership.ts";
 
 const REPO = "a11ign/a11ign";
 const dir = mkdtempSync(join(tmpdir(), "outside-arm-"));
@@ -211,8 +211,8 @@ function assertOffSaysSoForScript(script: string): void {
 }
 
 test("the sweep and the stalled report, given an OFF declaration, say so and run nothing (no `gh` is on the PATH, so any read would fail the run)", () => {
-  for (const script of ["auto-arm-sweep.ts", "queue-stalled.ts"]) assertOffSaysSoForScript(script);
-  const ranOn = spawnSync(process.execPath, [fileURLToPath(new URL("../auto-arm-sweep.ts", import.meta.url)), `--outside-switches=${on}`], {
+  for (const script of ["pulls/auto-arm-sweep.ts", "queue/queue-stalled.ts"]) assertOffSaysSoForScript(script);
+  const ranOn = spawnSync(process.execPath, [fileURLToPath(new URL("../pulls/auto-arm-sweep.ts", import.meta.url)), `--outside-switches=${on}`], {
     cwd: HOME_CHECKOUT, encoding: "utf8", env: { ...process.env, GITHUB_REPOSITORY: REPO, PATH: "/nonexistent" },
   });
   assert.equal(ranOn.status, 2, "CANNOT_ASK: it tried to list pull requests");
@@ -234,7 +234,7 @@ test("the workflow: the schedule reaches only the two outside jobs, and every jo
 test("the workflow reads the flag BEFORE it mints, mints only when it is on, scopes the mint to a11ign and has no fallback to `github.token` for the arming step", () => {
   const sweep = doc.jobs["outside-sweep"].steps;
   const index = (pick: (s: Job["steps"][number]) => boolean) => sweep.findIndex(pick);
-  const flag = index((s) => s.id === "flag"), mint = index((s) => s.id === "octo-sts"), arm = index((s) => (s.run ?? "").includes("auto-arm-sweep.ts"));
+  const flag = index((s) => s.id === "flag"), mint = index((s) => s.id === "octo-sts"), arm = index((s) => (s.run ?? "").includes("pulls/auto-arm-sweep.ts"));
   assert.ok(flag >= 0 && flag < mint && mint < arm, "flag, then mint, then arm");
   assert.match(sweep[flag].run ?? "", /arm-pr\.ts --outside-arm-state=\.agent-org\/decisions\.json/);
   assert.equal(sweep[mint].if, "steps.flag.outputs.on == 'true'");
@@ -246,12 +246,12 @@ test("the workflow reads the flag BEFORE it mints, mints only when it is on, sco
   assert.equal(doc.jobs["outside-sweep"].permissions?.["id-token"], "write");
   const stalled = doc.jobs["outside-stalled"];
   assert.equal(stalled.permissions?.["id-token"], "write");
-  const stalledMint = stalled.steps.findIndex((s) => s.id === "octo-sts"), stalledRun = stalled.steps.findIndex((s) => (s.run ?? "").includes("queue-stalled.ts"));
+  const stalledMint = stalled.steps.findIndex((s) => s.id === "octo-sts"), stalledRun = stalled.steps.findIndex((s) => (s.run ?? "").includes("queue/queue-stalled.ts"));
   assert.ok(stalled.steps.findIndex((s) => s.id === "flag") < stalledMint && stalledMint < stalledRun, "flag, then mint, then report");
   assert.equal(stalled.steps[stalledMint].if, "steps.flag.outputs.on == 'true'");
   assert.equal(stalled.steps[stalledMint].with?.identity, "outside-arm");
   assert.equal(stalled.steps[stalledRun].env?.GH_TOKEN, "${{ steps.octo-sts.outputs.token }}", "the report holds the minted token, never `github.token`");
-  assert.ok(stalled.steps.some((s) => s.id === "flag") && stalled.steps.filter((s) => (s.run ?? "").includes("queue-stalled.ts")).every((s) => s.if === "steps.flag.outputs.on == 'true'"));
+  assert.ok(stalled.steps.some((s) => s.id === "flag") && stalled.steps.filter((s) => (s.run ?? "").includes("queue/queue-stalled.ts")).every((s) => s.if === "steps.flag.outputs.on == 'true'"));
   assert.ok(doc.jobs["arm-approved"].steps.some((s) => s.id === "octo-sts") && !doc.jobs["arm-approved"].steps.some((s) => s.id === "flag"));
 });
 

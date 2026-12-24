@@ -3,10 +3,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OUTSIDE_ACCEPTANCE_FLAG, outsideAcceptanceOn, orgSideAcceptanceEligibility, shadowAcceptanceVerdict, type OrgSideVerdict } from "../acceptance-commands.ts";
+import { OUTSIDE_ACCEPTANCE_FLAG, outsideAcceptanceOn, orgSideAcceptanceEligibility, shadowAcceptanceVerdict, type OrgSideVerdict } from "../specs/acceptance-commands.ts";
 import { ACCEPTANCE_GATE_SWITCH_ENV, TREE_WIDE_GUARDS_SWITCH_ENV, acceptanceJobOf, gateUnarmedOnAcceptance } from "./tick/tick-decisions-and-flags.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { newestPerName } from "../newest-check-run.ts";
+import { newestPerName } from "../ci/newest-check-run.ts";
 
 const HEAD = "1111111111111111111111111111111111111111";
 const BASE = "a11ign/a11ign";

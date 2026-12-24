@@ -3,9 +3,9 @@
  */
 
 import { CLAIM_LABEL, READY_LABEL } from "../../claims/claim-labels.ts";
-import { ANSWER_PREFIX } from "../../waiting-condition.ts";
+import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
-import { SESSION_PREFIX } from "../../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { branchesToReplace } from "../reads.ts";
 import { MAX_ROW_ORDERS_PER_TICK, labelsOf, laneOwnerOf, sessionOf } from "../vocabulary.ts";
 

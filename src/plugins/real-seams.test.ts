@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { RUN_ROOT_ENV } from "../private-tmp.ts";
+import { RUN_ROOT_ENV } from "../test-host/private-tmp.ts";
 import { callOutcomes } from "../ticket-mode/call-outcomes.ts";
 import { realExec, realExecAsync, refuseUnderTests, TAILSCALE_OPT_IN_ENV, TAILSCALE_UNDER_TESTS } from "./real-seams.ts";
 

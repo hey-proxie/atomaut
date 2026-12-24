@@ -4,8 +4,8 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { advanceDeadlocks, deadlockKey, deadlockLine, deadlocksOf, type BrokenDeadlock, type Deadlock, type DeadlockEpisode, type DeadlockMove, type Shelving, type Sighting } from "./b4-cycle.ts";
-import { FAILURE_LEDGER_FILE, recordFailure } from "./failure-ledger.ts";
+import { advanceDeadlocks, deadlockKey, deadlockLine, deadlocksOf, type BrokenDeadlock, type Deadlock, type DeadlockEpisode, type DeadlockMove, type Shelving, type Sighting } from "./readings/b4-cycle.ts";
+import { FAILURE_LEDGER_FILE, recordFailure } from "./failures/failure-ledger.ts";
 import { attempt } from "./lib/attempt.ts";
 import { refOfShelving, rowKey, TOUCHED_FILES, type Held, type Ref, type Resolver, type Shelved, type Waits } from "./blocking-impact/shelving-references.ts";
 import { BLOCKING_MIN_MINUTES, deadlockRowComment, escalationRowComment, rowComment, rowList, type Incident, type PullRequestState } from "./blocking-impact/gate-messages.ts";

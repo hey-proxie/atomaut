@@ -2,13 +2,13 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { needsGateSweep, sweepTrunk, EXIT } from "../trunk-sweep.ts";
+import { needsGateSweep, sweepTrunk, EXIT } from "../trunk/trunk-sweep.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 afterEach(() => forgetActivation());
 
-const SCRIPT = fileURLToPath(new URL("../trunk-sweep.ts", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("../trunk/trunk-sweep.ts", import.meta.url));
 
 function failureOf(run: () => void): { threw: boolean; status?: number; stderr?: string } {
   try {

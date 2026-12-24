@@ -23,7 +23,7 @@ import { claimStallTick } from "./work-gate/claim-stall-tick.ts";
 
 
 
-import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "./cause-declaration.ts";
+import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "./failures/cause-declaration.ts";
 
 
 
@@ -71,7 +71,7 @@ import { claimRecordOf } from "./claims/claim-record.ts";
 
 
 
-import { decidedBy } from "./decided-by.ts";
+import { decidedBy } from "./decisions/decided-by.ts";
 
 
 

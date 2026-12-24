@@ -108,7 +108,7 @@ function boardReadings(): Pick<DoctorDeps, "runs" | "longWaits" | "waitDays" | "
 function repositoryReadings(): Pick<DoctorDeps, "unclonedRepositories" | "currentRepositoryName" | "declaredRepositories" | "cloneRemotes" | "declaredProject"> {
   return {
     unclonedRepositories: unclonedRepositoriesOf, currentRepositoryName: (repository) => currentNameOf(repository),
-    declaredRepositories: async () => (await import("../../project-config.ts")).homeProjectDeclaration().code, cloneRemotes: (clones) => warmOrigins(clones),
+    declaredRepositories: async () => (await import("../../project/project-config.ts")).homeProjectDeclaration().code, cloneRemotes: (clones) => warmOrigins(clones),
     declaredProject: readDeclarationNow,
   };
 }
@@ -185,7 +185,7 @@ async function currentNameOf(repository: string): Promise<string | null | undefi
 
 /** The project's declaration, read now and not by `homeProjectDeclaration`, which reads it once: the diagnosis after a repair must see the board number it wrote (HEY-8). */
 async function readDeclarationNow(): Promise<DeclaredProject> {
-  const { HOME_SETTINGS, readProjectDeclaration } = await import("../../project-config.ts");
+  const { HOME_SETTINGS, readProjectDeclaration } = await import("../../project/project-config.ts");
   return readProjectDeclaration(HOME_SETTINGS);
 }
 

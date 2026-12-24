@@ -39,7 +39,7 @@ const PROBE_ARGV = ["--version", "--body", `the box at ${PRIVATE_LAN} answered`]
 
 test("#1053: each of the FIVE spawn helpers refuses a leaking argv, at the helper and not the call site", async () => {
   const helpers: [string, (args: string[]) => unknown][] = [
-    ["board-data.ts gh", (await import("../board-data.ts")).gh],
+    ["board-data.ts gh", (await import("../board/board-data.ts")).gh],
     ["merge-guard/lookups.ts gh", (await import("../merge-guard/lookups.ts")).gh],
   ];
   for (const [name, spawn] of helpers) {
@@ -48,7 +48,7 @@ test("#1053: each of the FIVE spawn helpers refuses a leaking argv, at the helpe
 });
 
 test("#1053 (A11-160, step 8): board-data.ts's `gh` hands the code host's runner the leak guard, for any code host: refusing the probe, passing a clean argv", async () => {
-  const { gh, ROOT } = await import("../board-data.ts");
+  const { gh, ROOT } = await import("../board/board-data.ts");
   const host = createFakeCodeHost();
   const asked: NonNullable<Parameters<NonNullable<typeof host.rows>["runnerWith"]>[0]>[] = [];
   const ran: string[][] = [];

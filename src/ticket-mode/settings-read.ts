@@ -33,7 +33,7 @@ export type SettingsReadOptions = Readonly<{
   loadProject?: () => Promise<ProjectConfig>;
 }>;
 
-export type ProjectConfig = typeof import("../project-config.ts");
+export type ProjectConfig = typeof import("../project/project-config.ts");
 type Sections = Readonly<{ host: Section; tickets: Section; project: Section; notes: readonly string[]; hostWriter: Readonly<{ writerModel?: string; writerEffort?: string }>; hostRaw: Readonly<Record<string, unknown>> | null }>;
 
 /** The note a machine that names no primary gets: it is a board-only machine, and not an error. */
@@ -43,7 +43,7 @@ const NO_PROJECT = "This machine declares no project: its host file names no pri
  * `project-config.ts`, loaded now. Its import resolves the project of this process, and a machine whose project cannot be resolved refuses here.
  * The import is lazy because it resolves a project when imported, and a ticket-only machine has none, so it is imported only where the host file is not ticket-only.
  */
-const loadProjectConfigModule = (): Promise<ProjectConfig> => import("../project-config.ts");
+const loadProjectConfigModule = (): Promise<ProjectConfig> => import("../project/project-config.ts");
 
 /**
  * The Settings page's view, read now from the files it describes. A refused file is a refusal in the view, and the rest of the view still draws. The host file's refusal stands for the tickets block too: with no file there are no ticket keys to draw.

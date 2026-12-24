@@ -22,7 +22,7 @@ import { attempt } from "../lib/attempt.ts";
 import { messagingChecksOfFile, messagingStateOf, messagingStateOfFile } from "../plugins/messaging-state.ts";
 import { runPlugin } from "../plugins/cli.ts";
 import { buildCatalog } from "../plugins/registry.ts";
-import { TICKET_ONLY_CHECKOUT } from "../project-config.ts";
+import { TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { parseTicketSettings } from "../ticket-mode/settings.ts";
 import { ticketHostMessagingRefusal } from "../ticket-mode/settings-verdict.ts";
 import { recordMicrophoneState } from "../../plugins/voice/microphone-state.ts";

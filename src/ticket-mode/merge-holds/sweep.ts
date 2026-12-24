@@ -4,7 +4,7 @@
  * @module
  */
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { PersonHold } from "../../person-hold.ts";
+import type { PersonHold } from "../../holds/person-hold.ts";
 import { log, messageOf } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { joinRunning } from "../pool-reads.ts";

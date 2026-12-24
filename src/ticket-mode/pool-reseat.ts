@@ -1,5 +1,5 @@
 // @ts-check
-import { readAgentsAsync } from "../herdr-agents.ts";
+import { readAgentsAsync } from "../agents/herdr-agents.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { type RunPlace } from "./pool-paths.ts";

@@ -3,7 +3,7 @@
  */
 
 import { CLAIM_LABEL, CLAIM_RECORD_MARKER, STARTED_LABEL } from "../claims/claim-labels.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { CLAIM_FRESH_MS, NO_CODE_LEFT_LABEL, QUESTIONS, type BoardFacts, type BoardRow, type Finding } from "./board-truth-shapes.ts";
 import { finding, labelsOf, ownerOf } from "./row-readings.ts";
 

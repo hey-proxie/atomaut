@@ -3,12 +3,12 @@
  */
 import { attempt } from "../../lib/attempt.ts";
 import { flagValue } from "../../lib/cli-flags.ts";
-import { loadLanes } from "../../lane-ownership.ts";
-import { PROJECT_NUMBER } from "../../board-snapshot.ts";
+import { loadLanes } from "../../ownership/lane-ownership.ts";
+import { PROJECT_NUMBER } from "../../board/board-snapshot.ts";
 import { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
-import { REPO } from "../../project-identity.ts";
+import { REPO } from "../../project/project-identity.ts";
 import { READY_LABEL } from "../../claims/claim-labels.ts";
-import { LANE_PREFIX, LANES_FILE_PATH } from "../../project-vocabulary.ts";
+import { LANE_PREFIX, LANES_FILE_PATH } from "../../project/project-vocabulary.ts";
 import { defaultRun } from "../issue-body-and-region-checks.ts";
 import { BACKLOG_STATUS, EPIC_LABEL, READY_STATUS, fetchIssueBoardStatus } from "../title-kind-and-label-refusals.ts";
 import { ensureLabelsOn, moveTrackerStatus } from "./board-writes.ts";

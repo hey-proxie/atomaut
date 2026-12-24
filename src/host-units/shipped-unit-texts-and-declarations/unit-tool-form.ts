@@ -1,5 +1,5 @@
 import { COMMANDS, FIXED_ARGS } from "../../commands.ts";
-import { HostConfigRefusal } from "../../host-config.ts";
+import { HostConfigRefusal } from "../../host/host-config.ts";
 import type { BeforeTick } from "./unit-declaration-types.ts";
 
 /**

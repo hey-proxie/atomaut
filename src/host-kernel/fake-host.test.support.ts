@@ -6,13 +6,13 @@ import { after } from "node:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, kernelNotes, rebootUnits, type HostReads, type RebootHost } from "../host-kernel.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { ticketHolds, type TicketReads } from "../install/ticket-drain.ts";
 import { emptyQueue } from "../ticket-mode/queue.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 
 /** The text of the module and of the hang-settings code it re-exports: the source-scanning guards cover both, since the sudo texts and the file's path live in the second. */
-export const hostKernelSource = (): string => ["../host-kernel.ts", "../hang-settings.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
+export const hostKernelSource = (): string => ["../host-kernel.ts", "../host/hang-settings.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
 
 export const NOW = Date.parse("2026-10-08T12:00:00Z");
 export const HOUR = 3_600_000;
@@ -100,7 +100,7 @@ export const idleReads = (over: Partial<TicketReads> = {}): TicketReads => ({ qu
  * @param over.failHold whether the hold on the board's starts cannot be written
  */
 export function host(over: {
-    running?: string; boot?: string[]; agents?: ReturnType<typeof import("../herdr-agents.ts").readAgents> | (() => ReturnType<typeof import("../herdr-agents.ts").readAgents>);
+    running?: string; boot?: string[]; agents?: ReturnType<typeof import("../agents/herdr-agents.ts").readAgents> | (() => ReturnType<typeof import("../agents/herdr-agents.ts").readAgents>);
     jobs?: string; record?: any; failReboot?: boolean; failStop?: boolean; unreadableRecord?: boolean; ignoreSeats?: string[];
     facts?: RebootHost | (() => RebootHost); tickets?: TicketReads; failHold?: boolean;
 } = {}) {

@@ -7,9 +7,9 @@ import assert from "node:assert/strict";
 import {
   lateEditionRefusal, minutesOfDay, document,
   LATE_EDITION_EARLIEST, LATE_EDITION_CUTOFF,
-} from "../board-document.ts";
-import { foundByChairman } from "../found-by-chairman.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+} from "../board/board-document.ts";
+import { foundByChairman } from "../decisions/found-by-chairman.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 
 /** The renderer reads `packages/cli/package.json` for a11ign's CLI version, which the fixture project does not have, so the subtest skips there. */
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false

@@ -9,7 +9,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { CiFailure } from "./ci-failure-class.ts";
+import type { CiFailure } from "./ci/ci-failure-class.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-same-head-refail-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -22,7 +22,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 const { undelivered } = await import("./wake/seat-reset.ts");
 const { withCiFailureClass } = await import("./wake/ci-class-and-spares.ts");
-const { classifyCiFailure } = await import("./ci-failure-class.ts");
+const { classifyCiFailure } = await import("./ci/ci-failure-class.ts");
 
 const FIRST = { session: "worker-7", cause: "pr-checks-failing", causeKey: "worker-7/pr-checks-failing/pr-77/abcdef12", prompt: "PR 77 has FAILING checks." };
 const AGAIN = { ...FIRST, causeKey: `${FIRST.causeKey}/refail-1`, prompt: "PR 77 FAILED AGAIN at this same head." };

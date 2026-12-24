@@ -1,6 +1,6 @@
 /** The store's count of each row's wakes, set against wakes-per-row's count, and the reason each count that differs is different. */
 import type { TraceEvent } from "../store.ts";
-import { type PullRequest, reviewerTarget, type RowReading } from "../../wakes-per-row.ts";
+import { type PullRequest, reviewerTarget, type RowReading } from "../../readings/wakes-per-row.ts";
 import { type Keys, subjectsOfEvent } from "./pull-keys.ts";
 import type { MergedRow } from "./report-types.ts";
 

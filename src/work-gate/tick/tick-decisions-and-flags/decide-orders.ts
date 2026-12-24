@@ -2,11 +2,11 @@
  * The orders of one tick, decided from its readings: the held rows and pull requests first, then the offer, the backlog and the epics, then the
  * routing and the drain, the last of which withholds the orders that start work.
  */
-import { todayIso } from "../../../waiting-condition.ts";
+import { todayIso } from "../../../holds/waiting-condition.ts";
 import { subjectRef } from "../../../review/review-attribution.ts";
-import { REPO } from "../../../project-identity.ts";
-import { START_CAUSES } from "../../../cause-declaration.ts";
-import { readTrunkRed, trunkRedOrders } from "../../../trunk-red.ts";
+import { REPO } from "../../../project/project-identity.ts";
+import { START_CAUSES } from "../../../failures/cause-declaration.ts";
+import { readTrunkRed, trunkRedOrders } from "../../../trunk/trunk-red.ts";
 import { greenUnarmedOrders, type UnarmedFacts, reviewBlockedOrders, stalledPrOrders, STALL_REASONS_WITHOUT_A_CAUSE } from "../../pr-orders/pr-gate-readings.ts";
 import { perPullRequestOrders, ownerlessAsks, ownerlessUnarmedOrders, withholdOutsideFollowUps, routeDeadOwnerRefusals, reviewOnlyRefs } from "../../pr-orders.ts";
 import { sessionPrVerdictWakes } from "../../outside-session-pr.ts";
@@ -51,7 +51,7 @@ type DecideInput = {
         claimRefusals?: Record<string, { reason: string; ticks: number; }>;
         engineerStarts?: { at: number; kind: string; }[]; projectDeclaration?: Parameters<typeof productRegionsOf>[0]; shareLog?: (line: string) => void; shareMemory?: { stateDir: string; now?: number; };
         offerHierarchy?: OfferHierarchy;
-        waitFacts?: import("../../../wait-condition.ts").WaitFacts | null;
+        waitFacts?: import("../../../holds/wait-condition.ts").WaitFacts | null;
         identities?: DeclaredIdentities;
 };
 

@@ -1,7 +1,7 @@
 /**
  * The run's agent reached by its pane: the herdr target it is asked at, a read of its screen, and the prompt the board sends it.
  */
-import { herdrReason, readAgentsAsync, rootPaneOf, type ListedAgent } from "../../herdr-agents.ts";
+import { herdrReason, readAgentsAsync, rootPaneOf, type ListedAgent } from "../../agents/herdr-agents.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { type RunPlace } from "../pool-paths.ts";
 

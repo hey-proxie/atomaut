@@ -1,8 +1,8 @@
 /**
  * Where the edition goes once it is rendered: its Discussion, its draft release, and the stamp a read set that is not main's must carry.
  */
-import { readSetIsNotMain, REPO } from "../board-data.ts";
-import { editionDay, publishEdition } from "../board-discussion.ts";
+import { readSetIsNotMain, REPO } from "../board/board-data.ts";
+import { editionDay, publishEdition } from "../board/board-discussion.ts";
 import { rows } from "../plugins/rows.ts";
 
 type DraftRun = ReturnType<ReturnType<typeof rows>["runnerWith"]>;

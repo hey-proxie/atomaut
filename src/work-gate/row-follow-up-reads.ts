@@ -11,7 +11,7 @@ import { epicRowsOf } from "./causes/rows-epics.ts";
 import { closedAnswerRows, endedAnswerSessionTest, endedSessionLabels, readClosedAnswerRows } from "./causes/rows-answers.ts";
 import { closedClaimsWhenWorkerListed, readChairmanPriorityOfOffer } from "./tick.ts";
 import { closedClaimLabelsWhenListed } from "./causes/rows-claims-closed.ts";
-import { readAgents } from "../herdr-agents.ts";
+import { readAgents } from "../agents/herdr-agents.ts";
 
 
 /**

@@ -7,8 +7,8 @@
  * only, ADR 0001). The reviewer's judging needs the gate's modules, which load only on an instance that starts reviewers, so `review` is the caller's to give: `reviewer-port.ts`
  * builds it over the gate, and a caller with no gate (doctor, onboard) gets one that refuses by name when asked.
  */
-import { isAtLeastAsNew } from "../newest-check-run.ts";
-import { brokenChecks } from "../red-pr.ts";
+import { isAtLeastAsNew } from "../ci/newest-check-run.ts";
+import { brokenChecks } from "../pulls/red-pr.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-dir.ts";
 import { startsReviewers } from "../ticket-mode/concern-states.ts";
 import type { TicketSettings } from "../ticket-mode/settings.ts";

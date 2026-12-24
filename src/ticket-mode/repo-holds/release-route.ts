@@ -6,7 +6,7 @@
  * refused (409) while the clone's origin still names the repository GitHub moved: the next hourly check (`transfer-check.ts`) would hold it again, and a release over a hold that comes straight back would mislead. A `push` hold is released as
  * asked: a person who has fixed the account's access knows more than the board, and a push that is refused again holds the repository again.
  */
-import { repositoryOfRemoteUrl } from "../../declared-clone.ts";
+import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
 import type { Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port.ts";
 import { releaseRepo } from "./holds.ts";

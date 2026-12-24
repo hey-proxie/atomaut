@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 
 /**
  * The switch: the key of the canary state's flags. While it is on, a write whose App token cannot be minted is refused, not authored as the shared account that every session uses; reads still fall back to the account.
- * Core's `src/gh-author-fallback.ts` uses the same name, and `wrapper.test.ts` holds the two to one.
+ * Core's `src/gh/gh-author-fallback.ts` uses the same name, and `wrapper.test.ts` holds the two to one.
  */
 export const REFUSE_AUTHOR_FALLBACK_FLAG = "gh.refuseFallbackAuthor";
 

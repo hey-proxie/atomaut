@@ -1,6 +1,6 @@
 name: outside-trunk
 
-# THE OUTSIDE HOME OF A PROJECT'S TRUNK JOBS (agent-org#1576, epic "agent-org stands alone", a11ign/a11ign#928). `src/outside-trunk.ts` has the header: it runs the project's `closeRows`,
+# THE OUTSIDE HOME OF A PROJECT'S TRUNK JOBS (agent-org#1576, epic "agent-org stands alone", a11ign/a11ign#928). `src/outside/outside-trunk.ts` has the header: it runs the project's `closeRows`,
 # revert guard and liveness checks from here, behind `outside.trunk` in the PROJECT's `.agent-org/decisions.json`, and does nothing while that key is absent. The scheduled
 # half of the home; the host gate is the other (`recordRouteOutcomesOnHost` calls it paced).
 #

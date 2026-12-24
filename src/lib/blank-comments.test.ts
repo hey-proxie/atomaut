@@ -207,7 +207,7 @@ function disagreesWithOracle(path: string, blank: (text: string) => string): boo
 
 test("HEY-81: the code after a /* in a string of wake-reviewer-instance.test.ts is read", () => {
   const text = readFileSync(REAL_FILES[0], "utf8");
-  const reference = "new URL(\"./herdr-agents.ts\", import.meta.url)";
+  const reference = "new URL(\"./agents/herdr-agents.ts\", import.meta.url)";
   assert.ok(text.includes(reference), "the file no longer holds the case this test is about");
   assert.ok(!REPLACED_BLANKERS["the copy's stripComments"](text).includes(reference), "the case no longer defeats the replaced blanker");
   assert.ok(blankComments(text).includes(reference));

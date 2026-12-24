@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { escalateStuck, ESCALATION_LABEL, REASK_AFTER_MS } from "./wake/merge-queue-wait.ts";
 import { MAX_DELIVERIES } from "./wake/fyi-delivery-and-limits.ts";
-import { PARKED_LABEL } from "./wait-condition.ts";
+import { PARKED_LABEL } from "./holds/wait-condition.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";

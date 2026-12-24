@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // @ts-check
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
-import { declaredRegionFiles, hasTemplateField, regionCoversIn, splitRegionEntry } from "../region-paths.ts";
+import { declaredRegionFiles, hasTemplateField, regionCoversIn, splitRegionEntry } from "../specs/region-paths.ts";
 import { extractAcceptanceSection, runsTheWholeSuite } from "../acceptance-commands/suite-and-checkout-commands.ts";
 
 /** The three fields the issue template requires, in the order they appear in the form. */

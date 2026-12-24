@@ -3,12 +3,12 @@
 import { CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";
 import type { ClaimRecord, RowComment } from "../../claims/claim-record.ts";
 import type { LabelEvent } from "../../claims/claim-provenance.ts";
-import { decidedBy } from "../../decided-by.ts";
-import { SESSION_PREFIX } from "../../project-vocabulary.ts";
+import { decidedBy } from "../../decisions/decided-by.ts";
+import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { subjectMention } from "../../review/review-attribution.ts";
 import { PluginActivationRefusal } from "../../plugins/code-host-slot.ts";
 import { rows } from "../../plugins/rows.ts";
-import { ownsPr } from "../../pr-ownership.ts";
+import { ownsPr } from "../../pulls/pr-ownership.ts";
 import type { ClaimInput, MergedPr } from "./claim-types.ts";
 import type { HostReads } from "./git-reads.ts";
 import { STALL_INTERVAL_MS } from "./stall-constants.ts";
@@ -66,7 +66,7 @@ function isHolderProse(comment: RowComment, record: ClaimRecord, session: string
  * @param given.io the host reads
  * @param given.labelledAt the reader of when the session label was added, or null when it cannot be read
  */
-export function landedWork({ merged, claimant, record, io, labelledAt: labelledAtOf }: { merged: (MergedPr & { repoKey?: string; })[]; claimant: import("../../pr-ownership.ts").Claim; record: ClaimRecord; io: HostReads; labelledAt: () => number | null; }): { merged: ReturnType<typeof newestMergedAfter>; held: string | null; } {
+export function landedWork({ merged, claimant, record, io, labelledAt: labelledAtOf }: { merged: (MergedPr & { repoKey?: string; })[]; claimant: import("../../pulls/pr-ownership.ts").Claim; record: ClaimRecord; io: HostReads; labelledAt: () => number | null; }): { merged: ReturnType<typeof newestMergedAfter>; held: string | null; } {
   const fromRecord = newestMergedAfter(merged, claimant, record.at);
   if (fromRecord === null || io.labelEvents === undefined) return { merged: fromRecord, held: null };
   const labelledAt = labelledAtOf();
@@ -142,7 +142,7 @@ export function readLabelEvents(row: number, repo: string, run?: (args: string[]
  * @param claimant the claim whose ownership a pull request must match
  * @param since the time after which a merge counts
  */
-function newestMergedAfter(merged: (MergedPr & { repoKey?: string; })[], claimant: import("../../pr-ownership.ts").Claim, since: number): { number: number; mergedAt: string; repoKey?: string; headRefName?: string; } | null {
+function newestMergedAfter(merged: (MergedPr & { repoKey?: string; })[], claimant: import("../../pulls/pr-ownership.ts").Claim, since: number): { number: number; mergedAt: string; repoKey?: string; headRefName?: string; } | null {
   const after = merged.filter((p) => ownsPr(claimant, p) !== null && Date.parse(String(p.mergedAt ?? "")) > since);
   const [newest] = after.sort((a, b) => Date.parse(String(b.mergedAt)) - Date.parse(String(a.mergedAt)));
   return newest === undefined ? null : { number: newest.number, mergedAt: String(newest.mergedAt), repoKey: newest.repoKey, headRefName: newest.headRefName };

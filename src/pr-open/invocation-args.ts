@@ -37,6 +37,6 @@ export function bodyFromArgs(args: readonly string[]): string | null {
 
 export function usage() {
   return "Usage:\n"
-    + "  node packages/agent-org/src/pr-open.ts create <gh pr create args...>   (checks --body/--body-file first)\n"
-    + "  node packages/agent-org/src/pr-open.ts edit <pr-number> <gh pr edit args...>   (same check, same refusal)\n";
+    + "  node packages/agent-org/src/pulls/pr-open.ts create <gh pr create args...>   (checks --body/--body-file first)\n"
+    + "  node packages/agent-org/src/pulls/pr-open.ts edit <pr-number> <gh pr edit args...>   (same check, same refusal)\n";
 }

@@ -1,6 +1,6 @@
 # Why each cause has its model, effort and group
 
-`src/cause-declaration.ts` declares, for each cause the gate can raise, the group that sets how often it is offered again and the model and effort that answer it. This page keeps the reasons, as they were recorded when each was chosen. Read a cause's entry before you change its profile, and add your reason here when you do.
+`src/failures/cause-declaration.ts` declares, for each cause the gate can raise, the group that sets how often it is offered again and the model and effort that answer it. This page keeps the reasons, as they were recorded when each was chosen. Read a cause's entry before you change its profile, and add your reason here when you do.
 
 ## `draft-awaiting-verdict`
 

@@ -1,8 +1,8 @@
 /**
  * The conflict command's decline output and the release flags a decline reads, beside the conflict run that prints them.
  */
-import { READY_LABEL } from "../ready-label-audit.ts";
-import { BLOCKED_LABEL, ANSWER_PREFIX } from "../project-vocabulary.ts";
+import { READY_LABEL } from "../queue/ready-label-audit.ts";
+import { BLOCKED_LABEL, ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { declineRow } from "./claim-release-and-decline.ts";
 import { checkLogPath, recordConflict, latestCheckFor } from "./claim-refusal-and-check-logs.ts";
 import { usage } from "./claim-cli-usage.ts";

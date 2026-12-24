@@ -4,7 +4,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentOrgCommand } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { COMMANDS } from "../../commands.ts";
-import { HOME_CHECKOUT } from "../../project-config.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { logicalLines } from "./unit-environment-reading.ts";
 
 /**

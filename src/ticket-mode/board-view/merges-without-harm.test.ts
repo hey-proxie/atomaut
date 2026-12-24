@@ -11,5 +11,5 @@ testEach("HEY-297: docs, markdown and tests merge without harm", [
 ].map((name) => ({ name })), ({ name }) => assert.equal(mergesWithoutHarm(name), true));
 
 testEach("HEY-297: every other path is contested", [
-  "src/queue.ts", "src/", "src/test-host.ts", "src/testing/a.ts", "site/docs/index.astro", "lab/fixtures/a.json", "test", "src/attest.py", "src/latest_test.ts", "src/contest.py",
+  "src/queue.ts", "src/", "src/test-host/test-host.ts", "src/testing/a.ts", "site/docs/index.astro", "lab/fixtures/a.json", "test", "src/attest.py", "src/latest_test.ts", "src/contest.py",
 ].map((name) => ({ name })), ({ name }) => assert.equal(mergesWithoutHarm(name), false));

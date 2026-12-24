@@ -26,7 +26,7 @@ import { readSpareCycles, sparePathsFrom } from "../wake/session-endings.ts";
 import { registerSpawn } from "../wake/fyi-delivery-and-limits.ts";
 import { PRIMARY_CHECKOUT } from "../wake/fyi-queue.ts";
 import { startedPanes, STUB_STARTED_PANE } from "./started-pane.ts";
-import { hostConfigPath } from "../host-config.ts";
+import { hostConfigPath } from "../host/host-config.ts";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};

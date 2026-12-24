@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { setImmediate as turn } from "node:timers/promises";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
-import { REPO } from "../../src/project-identity.ts";
+import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../../src/ticket-mode/reviewer-port.ts";
 import { newPoolContext } from "../../src/ticket-mode/pool-context.ts";
 import { oneLookAtATime, rereviewOnAsk, reviewNewHeads, startGreenReviewers, startGreenReviewersOf } from "../../src/ticket-mode/pool-reviewers.ts";

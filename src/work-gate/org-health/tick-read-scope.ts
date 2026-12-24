@@ -3,7 +3,7 @@
  */
 import { scopesOf } from "../vocabulary.ts";
 import { repoNow } from "../reads/read-memo-and-exit.ts";
-import { homeProjectDeclaration } from "../../project-config.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
 
 export const epochOrNull = (iso: unknown): number | null => {
   const at = Date.parse(String(iso ?? ""));

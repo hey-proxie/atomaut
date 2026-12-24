@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { blankComments } from "./blank-comments.ts";
 import { sandboxGitEnv } from "./git-env.ts";
 import { pnpmCliInvocation } from "./npm-cli-executable.ts";
-import { isBrokenRed } from "../red-pr.ts";
+import { isBrokenRed } from "../pulls/red-pr.ts";
 
 /** The marker's specifiers: the toolchain's, and the tool's own declared export a travelling guard may still import. Read off COMMENT-STRIPPED source, so a
  *  specifier spelled in a comment is not a declaration. */
@@ -163,7 +163,7 @@ export function namedJobOf(rollup: { name?: string; conclusion?: string | null; 
   return String(run.conclusion ?? "").toUpperCase() === "SUCCESS" ? "pass" : null;
 }
 
-type GuardVerdict = import("../acceptance-commands.ts").OrgSideVerdict;
+type GuardVerdict = import("../specs/acceptance-commands.ts").OrgSideVerdict;
 
 /** `agree`: the same pass or fail as the job. `disagree`: the two differ, which the canary counts. `not-compared`: the home did not run to an end, or the job's verdict was not read. */
 export type ShadowGuards =

@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { herdrAgentName, readAgents } from "../herdr-agents.ts";
+import { herdrAgentName, readAgents } from "../agents/herdr-agents.ts";
 
 export const TOOLS = ["codex-cli", "codex-daemon", "claude-code"] as const;
 export type Tool = (typeof TOOLS)[number];

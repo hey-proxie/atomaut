@@ -56,7 +56,7 @@ function writeRoster(root: string, roster: object) {
 
 function importCheckedGateClosure(entry: string) {
   const closure = importClosure(entry);
-  assert.ok(closure.size > 10 && closure.has(toolFile("src/waiting-condition.ts")),
+  assert.ok(closure.size > 10 && closure.has(toolFile("src/holds/waiting-condition.ts")),
     `the control: the closure must really be the gate's, got ${closure.size} file(s)`);
   return closure;
 }

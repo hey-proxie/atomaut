@@ -26,7 +26,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
 const run = promisify(execFile);
@@ -72,7 +72,7 @@ const UNCONVERTED_CONTROL = {
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 test("the trunk workflow runs the close-rows sweep from the monorepo path", () => {
   const text = readFileSync(join(HOME_CHECKOUT, ".github/workflows/trunk.yml"), "utf8");

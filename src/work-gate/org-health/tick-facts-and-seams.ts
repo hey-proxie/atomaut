@@ -10,21 +10,21 @@ import { redPrFacts } from "../tick.ts";
 import { partitionUnclaimed } from "../causes/rows-claims.ts";
 import { redSinceOf } from "../../org-health/overdue-readings.ts";
 import { READY_LABEL } from "../../claims/claim-labels.ts";
-import { readAgents } from "../../herdr-agents.ts";
-import { boardTruthAudit } from "../../board-truth-audit.ts";
+import { readAgents } from "../../agents/herdr-agents.ts";
+import { boardTruthAudit } from "../../board/board-truth-audit.ts";
 import { readLatestMerge, primaryStandingSince, readTeamAccess, type SweepFact } from "../../org-health/sweep-readings.ts";
 import { orgHealthTick } from "../../org-health/fleet-build-readings.ts";
-import { holdersOf } from "../../pr-hold-state.ts";
-import { withoutHold } from "../../red-pr.ts";
+import { holdersOf } from "../../pulls/pr-hold-state.ts";
+import { withoutHold } from "../../pulls/red-pr.ts";
 import { subjectRef } from "../../review/review-attribution.ts";
-import { homeProjectDeclaration } from "../../project-config.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { splitHeldOnSatisfied, heldOnSatisfiedOrders, umbrellaEdgeOrders } from "../held-on-satisfied-orders.ts";
 import { reviewGateOf } from "../pr-orders/pr-gate-readings.ts";
 import { reviewHeadsOf } from "../pr-orders.ts";
 import { claimedScopesOf, scopeAddedReadings, scopeAddedOrders } from "../scope-added-orders.ts";
 import { idleHoldIncidents, idleHoldOrders } from "../idle-hold-incidents.ts";
 import { GRAPHQL_SWEEP_MINUTES, OTHER_SCOPES_MEMORY, readOtherScopesMemory } from "../pacing.ts";
-import { stateEntryPath } from "../../host-config.ts";
+import { stateEntryPath } from "../../host/host-config.ts";
 import { mergeRepositories } from "./tick-read-scope.ts";
 import { type BoardTruthInput, boardTruthFact } from "./board-truth-step.ts";
 import { exactMilestoneClock, readMilestoneMoves } from "./milestone-clock.ts";
@@ -37,7 +37,7 @@ import { readFleetCaptures, fleetWaitingFacts, shelvingListOf, idleFact, shelved
 export type OrgHealthIo = {
   now?: number; lastMergedAt?: () => number | { at: number; repo: string; } | null; readCaptures?: (now: number) => ReturnType<typeof readFleetCaptures>;
   log?: (line: string) => void; readCopies?: () => null; readRefusals?: () => import("../../org-health/claim-and-tick-readings.ts").ClaimRefusal[] | null; readLabJobs?: () => string[] | null; readWaits?: typeof waitTickFacts;
-  release?: typeof releaseHoldViaModule; readHolderAgents?: typeof readAgents; readToolAgreement?: typeof import("../../org-health/board-truth-and-access-readings.ts").readToolAgreement; readNodeStrips?: typeof import("../../node-strips-types.ts").readNodeStrips;
+  release?: typeof releaseHoldViaModule; readHolderAgents?: typeof readAgents; readToolAgreement?: typeof import("../../org-health/board-truth-and-access-readings.ts").readToolAgreement; readNodeStrips?: typeof import("../../host/node-strips-types.ts").readNodeStrips;
   readMilestoneMoves?: typeof readMilestoneMoves;
   /** a11ign#5681: the board offers this tick made, handed to the canary (`orgHealthTick`); OMITTED is "does not ask" */
   onBoardTruthOffers?: (count: number | null) => void;
@@ -45,16 +45,16 @@ export type OrgHealthIo = {
   readReleaseFailures?: () => import("../../org-health/sweep-readings.ts").ReleaseFailureRead[] | null | undefined;
   raiseReleaseIncidents?: (reads: import("../../org-health/sweep-readings.ts").ReleaseFailureRead[]) => void;
   readFleetBuildIncident?: () => import("../../org-health/fleet-build-readings.ts").FleetBuildIncident[] | null | undefined;
-  readReleaseBehind?: () => import("../../release-behind-main.ts").RepoFact[] | null | undefined;
-  readClassRepeat?: () => import("../../class-repeat.ts").ClassRepeatFact | null | undefined;
+  readReleaseBehind?: () => import("../../trunk/release-behind-main.ts").RepoFact[] | null | undefined;
+  readClassRepeat?: () => import("../../failures/class-repeat.ts").ClassRepeatFact | null | undefined;
   teamAccess?: () => import("../../org-health/board-truth-and-access-readings.ts").TeamAccessFact | undefined;
   readBoardTruth?: (input: BoardTruthInput) => ReturnType<typeof boardTruthAudit> | null | undefined;
   /** agent-org#1135: the flags the code ships against the declarations; OMITTED is "does not ask", so only the live gate (`work-gate.ts`) reads the project's files */
-  readFlagSwitches?: () => import("../../flag-switch-ledger.ts").FlagLedger | null | undefined;
+  readFlagSwitches?: () => import("../../flags/flag-switch-ledger.ts").FlagLedger | null | undefined;
   /** agent-org#1208: the tick's own record state; OMITTED is "does not ask", so only the live gate (`work-gate.ts`) reads it */
-  readTickRecord?: () => import("../../work-tick-health.ts").TickRecordState | undefined;
+  readTickRecord?: () => import("../../ticks/work-tick-health.ts").TickRecordState | undefined;
   /** agent-org#1208: the tick wall p50/p95 and the `tick-overran` wakes per day; `null` is a refused read, OMITTED is "does not ask" */
-  readTickHealth?: () => import("../../work-tick-health.ts").TickHealth | null | undefined;
+  readTickHealth?: () => import("../../ticks/work-tick-health.ts").TickHealth | null | undefined;
   /** agent-org#1418: each declared repository's last whole read; OMITTED is "does not ask", and only the live gate (`work-gate.ts`) asks, on a webhook host */
   readSweeps?: () => SweepFact | undefined;
   /** agent-org#1667: the named classed-OUTSIDE pull requests for the `session-pr-classed-outside` reading; OMITTED is "does not ask", and only the live gate (`work-gate.ts`) hands it over */
@@ -112,7 +112,7 @@ type HealthSeams = ReturnType<typeof ioSeamsOf>;
 /** The landed facts' readings: the reads, the decision's args, and the waits' standing. */
 type LandedFactsSeams = Readonly<{
   prs: any[]; prsRead: any[] | null; readyRead: any[] | null; openRowsRead: any[] | null; claimedComments: any[] | null | undefined; decideArgs: any; decided: any[];
-  held: { subject: string; }[] | undefined; holdStands: ((pr: any) => boolean) | undefined; stale: import("../../wait-condition.ts").StaleWait[];
+  held: { subject: string; }[] | undefined; holdStands: ((pr: any) => boolean) | undefined; stale: import("../../holds/wait-condition.ts").StaleWait[];
   required: any; claimFacts: any; readHolderAgents: typeof readAgents; now: number; primaryDrift: any; claimRefusals: any;
 }>;
 
@@ -138,7 +138,7 @@ type TickIoSeams = Readonly<Pick<HealthSeams, "log" | "readCopies" | "readRefusa
 
 /** The readings, the waits and the rows `ordersOf` turns into the tick's orders. */
 type OrdersSeams = Readonly<{
-  readings: ReturnType<typeof exactMilestoneClock>; stale: import("../../wait-condition.ts").StaleWait[]; waits: ReturnType<typeof liftedWaits>;
+  readings: ReturnType<typeof exactMilestoneClock>; stale: import("../../holds/wait-condition.ts").StaleWait[]; waits: ReturnType<typeof liftedWaits>;
   openRowsRead: any[] | null; claimedComments: any[] | null | undefined; prsRead: any[] | null; keyedPrsRead: any[]; now: number;
 }>;
 
@@ -367,7 +367,7 @@ const factOrNothing = <K extends string, T>(key: K, read: T | undefined): Partia
  * @param opts.holdStands whether a hold still excuses a pull request
  * @param opts.stale the waits that stand although their condition is true
  */
-function workThatCouldLand({ prs, required, readyRows, prFiles, rowBranches, openRows }: any, { holdStands, stale }: { holdStands?: (pr: any) => boolean; stale: import("../../wait-condition.ts").StaleWait[]; }): { greenPrs: number; claimableRows: number; } {
+function workThatCouldLand({ prs, required, readyRows, prFiles, rowBranches, openRows }: any, { holdStands, stale }: { holdStands?: (pr: any) => boolean; stale: import("../../holds/wait-condition.ts").StaleWait[]; }): { greenPrs: number; claimableRows: number; } {
   const staleReadyRows = stale.filter((s) => s.item.kind === "row" && s.item.labels.includes(READY_LABEL)).length;
   return {
     greenPrs: holdStands ? greenCountWithLapsedHoldsLifted(prs, required, holdStands) : shouldBeMerging(prs, required).length,

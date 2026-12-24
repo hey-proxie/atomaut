@@ -1,11 +1,11 @@
 /**
  * The queue-flow readings: the open rows, the rows touched in the window and the label events, read from GitHub and turned into the figures the flow section prints. Nothing here prints; `queue-flow-section.ts` does.
  */
-import { REPO, HOURS_MS, gh, countable } from "../board-data.ts";
-import { editionDay } from "../board-discussion.ts";
+import { REPO, HOURS_MS, gh, countable } from "../board/board-data.ts";
+import { editionDay } from "../board/board-discussion.ts";
 import { claimsFromEvents, labelEventsByIssue, parseEventLines, type LabelEvent } from "../claims/claim-provenance.ts";
 import { rows } from "../plugins/rows.ts";
-import { BACKLOG_LABEL, READY_LABEL } from "../project-vocabulary.ts";
+import { BACKLOG_LABEL, READY_LABEL } from "../project/project-vocabulary.ts";
 
 export const FLOW_DAYS = 14;
 /** The listing's cap. A listing of exactly this many rows may be TRUNCATED, and is printed as a floor. */

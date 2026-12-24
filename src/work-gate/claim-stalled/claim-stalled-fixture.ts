@@ -85,7 +85,7 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 
 
 
-import { REPO as TRACKER_REPO } from "../../project-identity.ts";import { INTERRUPTED_TEXT } from "../../claim-stall/stall-causes-and-claim-readings.ts";
+import { REPO as TRACKER_REPO } from "../../project/project-identity.ts";import { INTERRUPTED_TEXT } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 
 
 

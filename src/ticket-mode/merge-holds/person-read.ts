@@ -3,7 +3,7 @@
  *
  * @module
  */
-import { personHoldOf, type PersonHold } from "../../person-hold.ts";
+import { personHoldOf, type PersonHold } from "../../holds/person-hold.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.ts";
 import type { PoolContext } from "../pool-context.ts";
 
@@ -28,6 +28,6 @@ export async function readPersonHold(ctx: PoolContext, url: string): Promise<Per
  */
 async function ownAccounts(ctx: PoolContext): Promise<string[]> {
   const self = ctx.ownLogin.value;
-  const declared = await import("../../board-accounts.ts").then((accounts) => accounts.boardAccounts(), () => []);
+  const declared = await import("../../board/board-accounts.ts").then((accounts) => accounts.boardAccounts(), () => []);
   return self === null ? declared : [self, ...declared];
 }

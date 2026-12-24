@@ -1,7 +1,7 @@
 /**
  * This file reads and writes one small JSON file in the state directory it is handed, and nothing else: no `gh` call.
  */
-import { openBlockersOf } from "../arm-pr.ts";
+import { openBlockersOf } from "../pulls/arm-pr.ts";
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../claims/claim-stall.ts";
 import { type RepoKey, subjectRef } from "../review/review-attribution.ts";

@@ -11,10 +11,10 @@ import { join } from "node:path";
 import { perPullRequestOrders } from "../work-gate/pr-orders.ts";
 import { ROW_REVIEW_SKILL_FLAG } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { decide, rowReviewSkillFlagOn } from "../work-gate/tick/tick-decisions-and-flags.ts";
-import { FLAG_REGISTRY } from "../machinery-flag.ts";
+import { FLAG_REGISTRY } from "../flags/machinery-flag.ts";
 import { emptyCanaryState } from "../org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "../org-health.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 const NOW = Date.parse("2026-10-13T10:20:00Z");
 const HEAD = "1268face1268face1268face1268face1268face";

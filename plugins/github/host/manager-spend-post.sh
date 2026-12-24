@@ -34,7 +34,7 @@ STATE_DIR="$(node --input-type=module -e '
   const { pathToFileURL } = await import("node:url");
   const { stateEntryPath } = await import(pathToFileURL(process.argv[1]).href);
   console.log(stateEntryPath(""));
-' "${TOOL_ROOT}/src/host-config.ts")" || fail "the state directory cannot be resolved"
+' "${TOOL_ROOT}/src/host/host-config.ts")" || fail "the state directory cannot be resolved"
 
 # THE STORE is the trace's own, at the path `defaultStore()` names. It is passed to `trace` explicitly, so this script and the reading read one file.
 STORE="${STATE_DIR}/trace/events.ndjson"

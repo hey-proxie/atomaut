@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { declaredRegionFiles, trackedTopLevelDirs } from "../region-paths.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { declaredRegionFiles, trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 const GUIDANCE = join(HOME_CHECKOUT, "docs/row-filing.md");
 const guidance = () => readFileSync(GUIDANCE, "utf8");
@@ -26,7 +26,7 @@ const BODY_WITH_AN_EXCLUSION_IN_ITS_REGION = [
   "## Region",
   "",
   "```",
-  "packages/agent-org/src/ready-label-audit.ts",
+  "packages/agent-org/src/queue/ready-label-audit.ts",
   "```",
   "",
   `**\`${EXCLUDED}\` is NOT in this region** -- the triggers are somebody else's half.`,
@@ -40,7 +40,7 @@ test("an exclusion sentence inside a Region DECLARES the path it denies", () => 
   const declared = declaredRegionFiles(BODY_WITH_AN_EXCLUSION_IN_ITS_REGION);
 
   assert.ok(declared, "the fixture must have a Region section at all, not CANNOT_ASK");
-  assert.ok(declared.includes("packages/agent-org/src/ready-label-audit.ts"),
+  assert.ok(declared.includes("packages/agent-org/src/queue/ready-label-audit.ts"),
     "the fixture's Region must genuinely declare its own path, or this assertion is vacuous");
 
   assert.ok(declared.includes(EXCLUDED),
@@ -54,7 +54,7 @@ test("moving the exclusion under its own heading is what actually removes the de
     "## Not in scope\n\n**The workflow file** -- the triggers are somebody else's half.");
 
   const declared = declaredRegionFiles(repaired) ?? [];
-  assert.deepEqual(declared, ["packages/agent-org/src/ready-label-audit.ts"],
+  assert.deepEqual(declared, ["packages/agent-org/src/queue/ready-label-audit.ts"],
     "the Region declares only what the change touches once the exclusion is a section of its own");
 });
 

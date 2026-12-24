@@ -13,9 +13,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { narrowedPrList, readPrList, writePrList, type PrEntry, type PrListRead } from "../pr-list-memory.ts";
-import { readTickScopes, writeTickScopes } from "../tick-scopes.ts";
-import type { Scope } from "../event-queue.ts";
+import { narrowedPrList, readPrList, writePrList, type PrEntry, type PrListRead } from "../pulls/pr-list-memory.ts";
+import { readTickScopes, writeTickScopes } from "../ticks/tick-scopes.ts";
+import type { Scope } from "../events/event-queue.ts";
 
 const REPO = "a11ign/agent-org";
 const OTHER = "a11ign/a11y-witness";

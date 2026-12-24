@@ -3,20 +3,20 @@
  */
 import { attempt } from "../../lib/attempt.ts";
 import { flagValue } from "../../lib/cli-flags.ts";
-import { DEFECT_LABEL } from "../../defect-class-line.ts";
-import { declaredRegionFiles } from "../../region-paths.ts";
-import { homeProjectDeclaration } from "../../project-config.ts";
+import { DEFECT_LABEL } from "../../failures/defect-class-line.ts";
+import { declaredRegionFiles } from "../../specs/region-paths.ts";
+import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { rows } from "../../plugins/rows.ts";
 import { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
 import { rowTracker, trackerNamed } from "../../row-tracker.ts";
-import { loadLanes } from "../../lane-ownership.ts";
-import { unsplitDoneWhenRefusal } from "../../unsplit-done-when.ts";
-import { sweepFilingAtFiling } from "../../sweep-window.ts";
+import { loadLanes } from "../../ownership/lane-ownership.ts";
+import { unsplitDoneWhenRefusal } from "../../specs/unsplit-done-when.ts";
+import { sweepFilingAtFiling } from "../../readings/sweep-window.ts";
 import { appendDistinctFrom } from "../../duplicate-row.ts";
-import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE } from "../../project-vocabulary.ts";
+import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE } from "../../project/project-vocabulary.ts";
 import { absentRegionTopDirReason, blockedByNumbers, blockedByRefusal, bodyFromArgv, defaultRun, fileRefusalReason, filingWarnings, readBlocker, ROADMAP_FIELD, sessionFromArgv, TRACKER_FLAG, type Tracker, withFiledBy } from "../issue-body-and-region-checks.ts";
 import { BOARD_LABELS, boardingFor, declaresRelease, duplicateTitleRefusal, fetchIssueBoardStatus, issueNumberFromUrl, kindLabelOf, kindRefusal, labelValuesFromArgv, labelsOutOfRelease, openMilestones, outOfReleaseArgv, releaseExpectation, roadmapFieldOf, roadmapItemsOf, withKindLabel, withoutLabels } from "../title-kind-and-label-refusals.ts";
-import type { BlastVerdict } from "../../blast-radius.ts";
+import type { BlastVerdict } from "../../trunk/blast-radius.ts";
 import { blastRadiusOf, laneLabelsOrRefusal, primaryMilestoneRefusal, primaryMilestoneTitles, undeclaredReleaseRefusal, usesMilestones } from "./filing-refusals.ts";
 import { roadmapPlan, roadmapWithoutParentRefusal, setRoadmapValue, type RoadmapSet } from "./roadmap-value.ts";
 import { ensureLabelsOn, moveTrackerStatus } from "./board-writes.ts";

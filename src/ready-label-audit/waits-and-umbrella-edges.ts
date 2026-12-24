@@ -1,8 +1,8 @@
 /**
  * The checks for waits stated in prose, and for edges onto multi-done-when rows that were added after the filing tool began to refuse them.
  */
-import { proseBlockers } from "../waiting-condition.ts";
-import { umbrellaEdge } from "../wait-condition.ts";
+import { proseBlockers } from "../holds/waiting-condition.ts";
+import { umbrellaEdge } from "../holds/wait-condition.ts";
 import { rows as hostRows } from "../plugins/rows.ts";
 import { READY_LABEL } from "../claims/claim-labels.ts";
 import { ghRun, issuePages, listUntilShort, rowName, trackerRepo } from "./tracker-walk.ts";

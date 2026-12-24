@@ -7,7 +7,7 @@ import { buildMap, LOOPS, MAP_DEFINITIONS, PHASES, processMap, renderMap } from 
 import type { MapFilter } from "./map.ts";
 import { repriceEvents } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
-import type { PullRequest } from "../wakes-per-row.ts";
+import type { PullRequest } from "../readings/wakes-per-row.ts";
 import { testEach } from "../lib/test-each.ts";
 
 const ROW_REPO = "a11ign/a11ign";

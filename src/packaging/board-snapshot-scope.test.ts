@@ -29,10 +29,10 @@ import {
   scopedStatusOf,
   withScopedSnapshot,
   writeScopedSnapshot,
-} from "../board-snapshot-scope.ts";
+} from "../board/board-snapshot-scope.ts";
 import { refusalCause, PROJECT_UNREADABLE, settleClosedStatus } from "../settle-closed-status.ts";
 import { closureRequirementMessage, deriveClosureRequirements } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { forgetSlot, substituteHost } from "../plugins/code-host-slot.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -46,7 +46,7 @@ afterEach(() => forgetSlot());
  * A typed path that names no file makes `deriveClosureRequirements` answer `[]`, a clean reading of nothing.
  */
 const THIS_FILE = fileURLToPath(import.meta.url);
-const SNAPSHOT_SCRIPT = fileURLToPath(new URL("../board-snapshot.ts", import.meta.url));
+const SNAPSHOT_SCRIPT = fileURLToPath(new URL("../board/board-snapshot.ts", import.meta.url));
 
 /**
  * Captured LIVE 2026-09-18 against the ORG board: #1452, on `a11ign/projects/1` at "Ready".
@@ -107,7 +107,7 @@ const AT = new Date("2026-09-13T19:00:00.000Z");
 test("#1275: this file imports NOTHING from board-snapshot.ts -- the import that refused the row's acceptance", () => {
   const source = readFileSync(new URL(import.meta.url), "utf8");
   const specifiers = [...source.matchAll(/^(?:import\s[^;]*?|\}\s*)from\s+"([^"]+)";/gm)].map((match) => match[1]);
-  assert.ok(specifiers.includes("../board-snapshot-scope.ts"),
+  assert.ok(specifiers.includes("../board/board-snapshot-scope.ts"),
     "CONTROL: the reader finds this file's real imports, so an empty list cannot pass for a clean one");
   assert.deepEqual(specifiers.filter((specifier) => /(^|\/)board-snapshot\.ts$/.test(specifier)), []);
 });

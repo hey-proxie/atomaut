@@ -1,7 +1,7 @@
 /**
  * Decides whether a claim may go past the rows and holders already taken (the B4 yield), and the reason it gives when it may not.
  */
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { readChairmanPriority, EMERGENCY_PRIORITY_LABEL, readEmergencyPriority, readEmergencyPriorityOption } from "../work-gate/causes/rows-offer.ts";
 import { CHAIRMAN_PRIORITY_LABEL } from "../work-gate/vocabulary.ts";
 import { lookup } from "../merge-guard/lookups.ts";
@@ -9,7 +9,7 @@ import { inBuildReason, lookupHeldRows } from "./own-pr-health-rule.ts";
 import { blockedByEdgeReason, lookupBlockedByEdge } from "./blocked-by-edge-rule.ts";
 import { claimedRegionOverlapReason, fileOverlapReason, lookupClaimedRegions, lookupMyRegionFiles, lookupOpenPrFiles } from "./file-overlap-rule.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
-import { sweepFreezeAtClaim } from "../sweep-window.ts";
+import { sweepFreezeAtClaim } from "../readings/sweep-window.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { claimGh } from "./claim-runners-and-vocabulary.ts";
 

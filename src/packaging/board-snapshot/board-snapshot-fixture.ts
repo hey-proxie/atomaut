@@ -1,4 +1,4 @@
-import { forgetProcessSnapshot, withBoardSnapshot } from "../../board-snapshot.ts";
+import { forgetProcessSnapshot, withBoardSnapshot } from "../../board/board-snapshot.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRow, type FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";

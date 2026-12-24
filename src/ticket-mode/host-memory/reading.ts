@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { RUNS_SLICE } from "../../install/service/service-memory.ts";
-import { MEMINFO_ENV, MEMINFO_PATH } from "../../spawn-memory-floor.ts";
+import { MEMINFO_ENV, MEMINFO_PATH } from "../../host/spawn-memory-floor.ts";
 
 /** A test may name the runs' cgroup directory here, which lets it read one without a slice. The host never sets it. */
 export const RUNS_CGROUP_ENV = "ATOMAUT_RUNS_CGROUP";

@@ -11,7 +11,7 @@ import { partitionUnclaimed } from "../../work-gate/causes/rows-claims.ts";
 import { deadMansSwitch } from "../../work-gate/causes/org-health-host.ts";
 import { unfiledEpics, epicOrders } from "../../work-gate/causes/rows-epics.ts";
 import { blockedWithoutReferent, blockedReferentOrders } from "../../work-gate/causes/rows-answers.ts";
-import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project-vocabulary.ts";
+import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";

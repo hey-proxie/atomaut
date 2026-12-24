@@ -2,9 +2,9 @@
  * The spare engineer roles: which the roster marks spare, which instances exist, whether a spare is ended this tick, and whether a finished cycle was clean.
  */
 import { readFileSync } from "node:fs";
-import { roleBriefPath } from "../../project-roles.ts";
-import { familyMember } from "../../arm-pr.ts";
-import { SESSION_PREFIX } from "../../project-vocabulary.ts";
+import { roleBriefPath } from "../../project/project-roles.ts";
+import { familyMember } from "../../pulls/arm-pr.ts";
+import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { WAKEABLE, type SpareInstance } from "../exit-and-limits.ts";
 
 /**

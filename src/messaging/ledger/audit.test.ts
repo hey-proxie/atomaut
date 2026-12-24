@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { MESSAGING_AUDIENCE_MISUSE_KIND, parseFailureLedger } from "../../failure-ledger.ts";
+import { MESSAGING_AUDIENCE_MISUSE_KIND, parseFailureLedger } from "../../failures/failure-ledger.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { EXCERPT_LENGTH, HALF, REQUEST_MARKERS, announcementAsks, asksSomething, auditLines, auditMessaging, misuseOf } from "./audit.ts";
 import { createMessenger } from "../core.ts";

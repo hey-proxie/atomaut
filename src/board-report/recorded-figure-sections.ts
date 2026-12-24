@@ -1,7 +1,7 @@
 /**
  * The sections of the report that state a figure read from the record: the last conformance gate, the fleet hours and the conflict metrics, each with its refusal when it cannot be read. They read nothing themselves; the figures come in through `factSet`.
  */
-import type { conflictMetrics } from "../board-data.ts";
+import type { conflictMetrics } from "../board/board-data.ts";
 
 type Conflict = ReturnType<typeof conflictMetrics>;
 type GateReading = { command: string; reportedBy: string; at: string; output: unknown };

@@ -8,7 +8,7 @@ import { asListJson } from "./ticket-port/rows-since.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
 import { HOLD_LABEL_PREFIX } from "./claims/idle-claimant.ts";
-import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project-vocabulary.ts";
+import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import { HAIKU_TIER_LABEL } from "./worker-profile.ts";
 
 /** The `lane:` labels whose rows the Haiku rule excludes (`engineer-route.ts` refuses `lane:ceo` and `needs:chairman`; the orchestrator's rows reach the fleet). */

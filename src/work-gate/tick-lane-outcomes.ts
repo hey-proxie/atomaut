@@ -4,7 +4,7 @@
 import { EXIT, defaultRun } from "./reads/read-memo-and-exit.ts";
 import { cannotAskReport } from "./causes/org-health-host.ts";
 import { machineryCanaryNow } from "./causes/org-health-github-incident.ts";
-import { declaredGhAccount } from "../gh-identity.ts";
+import { declaredGhAccount } from "../gh/gh-identity.ts";
 import { unreadLanes } from "./tick/tick-decisions-and-flags.ts";
 
 

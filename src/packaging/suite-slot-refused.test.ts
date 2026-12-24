@@ -13,11 +13,11 @@ import { delimiter, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { lockFileOf, RUNS_LOG } from "../suite-slot-record.ts";
-import { NICE_LEVEL, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots.ts";
+import { lockFileOf, RUNS_LOG } from "../suite-slots/suite-slot-record.ts";
+import { NICE_LEVEL, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
-const SELF = join(REPO, "src", "suite-slot-hold.ts");
+const SELF = join(REPO, "src", "suite-slots/suite-slot-hold.ts");
 const RSTEST = join(REPO, "node_modules", "@rstest", "core", "bin", "rstest.js");
 const RUN_LIMIT_MS = 60_000;
 const MAX_NICE = 19;

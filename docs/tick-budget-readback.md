@@ -1,6 +1,6 @@
 # Tick wall read back after the tick-budget cut
 
-Reading taken at `2026-10-13T16:30:00Z` for agent-org#1210 (parent a11ign#4437), from `~/.cache/a11ign/tick-cost.jsonl` on the host that runs the tick. Unit wall is `wallMs + prestartMs`, the same figure `src/work-tick-health.ts` judges against 180 s, and percentiles are nearest rank.
+Reading taken at `2026-10-13T16:30:00Z` for agent-org#1210 (parent a11ign#4437), from `~/.cache/a11ign/tick-cost.jsonl` on the host that runs the tick. Unit wall is `wallMs + prestartMs`, the same figure `src/ticks/work-tick-health.ts` judges against 180 s, and percentiles are nearest rank.
 
 ## Result
 

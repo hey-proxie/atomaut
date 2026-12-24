@@ -1,7 +1,7 @@
 /**
  * What every retro read goes through: the one `gh` read and its tally, the window those reads cover, and the memory and budget one tick keeps of them.
  */
-import { READ_TIMEOUT_MS } from "../dora.ts";
+import { READ_TIMEOUT_MS } from "../readings/dora.ts";
 import { rows } from "../plugins/rows.ts";
 
 /** The window every number covers. */

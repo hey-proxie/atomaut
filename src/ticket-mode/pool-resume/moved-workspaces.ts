@@ -1,7 +1,7 @@
 /**
  * The re-seat of a run whose herdr workspace came back under another id: the run takes the one workspace listed under its label.
  */
-import { rootPaneOf, type ListedAgent } from "../../herdr-agents.ts";
+import { rootPaneOf, type ListedAgent } from "../../agents/herdr-agents.ts";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool-state.ts";

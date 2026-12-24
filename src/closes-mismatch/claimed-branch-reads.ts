@@ -6,8 +6,8 @@
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { claimRecordOf, type RowComment } from "../claims/claim-record.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
-import { REPO } from "../project-identity.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
+import { REPO } from "../project/project-identity.ts";
 import { rows } from "../plugins/rows.ts";
 
 /** What the PR's head says: its branch, and whether it comes from a fork (a fork's branch name is nobody's claim). */

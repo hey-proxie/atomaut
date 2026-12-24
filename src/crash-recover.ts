@@ -19,8 +19,8 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { recordFailures } from "./failure-ledger.ts";
-import { herdrRun } from "./herdr-agents.ts";
+import { recordFailures } from "./failures/failure-ledger.ts";
+import { herdrRun } from "./agents/herdr-agents.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { attempt, attemptAsync } from "./lib/attempt.ts";
 import { importLaunchModules, launchFlags, type LaunchModules } from "./crash-recover/launch-flags.ts";
@@ -80,7 +80,7 @@ export type HostFile = { tool?: string; stateDir?: string; projects?: { checkout
  */
 export async function main(): Promise<number> {
   const home = homedir();
-  const { HOST_DECLARATION, resolveHomeCheckout } = await import("./project-config.ts");
+  const { HOST_DECLARATION, resolveHomeCheckout } = await import("./project/project-config.ts");
   const host = readJson<HostFile>(process.env.ATOMAUT_HOST ?? join(resolveHomeCheckout(), HOST_DECLARATION), {});
   if (!crashRecoverEnabled(host)) { process.stderr.write("crash-recover: host.crashRecover is false; nothing done\n"); return 0; }
   const ports = await realPorts(host, home);
@@ -235,7 +235,7 @@ function fileCrashIncident(stateDir: string, title: string, body: string): void 
  * Imported when called, for the reason `main` gives. `home` is where a host with no `stateDir` keeps it.
  */
 export async function recoveryStateDir(host: HostFile, home: string): Promise<string> {
-  const { stateEntryPath } = await import("./host-config.ts");
+  const { stateEntryPath } = await import("./host/host-config.ts");
   return stateEntryPath("", { host, home });
 }
 

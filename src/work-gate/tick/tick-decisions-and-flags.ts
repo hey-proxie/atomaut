@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { todayIso } from "../../waiting-condition.ts";
+import { todayIso } from "../../holds/waiting-condition.ts";
 import { ownerlessRedPrs } from "../pr-orders.ts";
 import { readLabJobRecords, readDispatchedLabJobs } from "../lab-job-orders.ts";
 import { declaresReadyWhenUnblocked, githubReadyIo, promoteReadyWhenUnblocked, reportReadyWhenUnblocked } from "../ready-when-unblocked.ts";
 import { EXIT, defaultRun } from "../reads/read-memo-and-exit.ts";
-import { type Budget, budgetLine } from "../../gh-conditional.ts";
+import { type Budget, budgetLine } from "../../gh/gh-conditional.ts";
 import { holderWaitingOn, unclaimedClearings } from "../causes/rows-blocker-cleared.ts";
 import { readRowsOffBoard } from "../causes/rows-off-board.ts";
 import { NOT_STARTABLE, declaredBlockers, labelsOf, sessionOf } from "../vocabulary.ts";

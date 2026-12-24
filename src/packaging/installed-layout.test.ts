@@ -145,7 +145,7 @@ if (process.env[HOST_ENV] === undefined || process.env[HOST_ENV] === "") process
  * `project-config.ts` resolves its checkout when it is imported, so a tree with no project cannot import it; the host seeded above is for this import alone.
  * The seeding must stay above any `test(` call: a top-level `await` after one lets the first tests finish, and `test.after` deletes the seeded host mid-import.
  */
-const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../project-config.ts");
+const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../project/project-config.ts");
 
 const installed = installedProject({ withTypescript: true });
 const toolDir = (project: string) => join(project, "node_modules", "atomaut");

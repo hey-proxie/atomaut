@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
-import { herdrStartRefusalReason } from "../herdr-agents.ts";
+import { herdrStartRefusalReason } from "../agents/herdr-agents.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { poolFixture } from "./pool-fixture.ts";

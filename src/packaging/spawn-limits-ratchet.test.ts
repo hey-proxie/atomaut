@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
-import { SPAWN_LIST_FILE, TEST_SPAWN_LIMIT, withMargin } from "../test-spawn-limit.ts";
+import { SPAWN_LIST_FILE, TEST_SPAWN_LIMIT, withMargin } from "../test-host/test-spawn-limit.ts";
 import { grownEntries, renamedSince } from "./moved-entries-fixture.ts";
 import { branchOffList, ROOT, textAtBase } from "./shrinking-list-fixture.ts";
 

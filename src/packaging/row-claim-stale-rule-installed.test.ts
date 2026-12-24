@@ -65,7 +65,7 @@ test("#3188: the installed layout names the install and never answers 'matches n
 test("#3188: POSITIVE CONTROL -- an installed pin BEHIND main on a rule file is REFUSED as stale, naming the file and the commit", async () => {
   const { root, guard } = await guardInstalled();
   removingAfter(root, () => {
-    const reason = guard.staleRuleReason({ compare: () => ({ status: "ahead", files: [RULE, "src/dora.ts"] }) });
+    const reason = guard.staleRuleReason({ compare: () => ({ status: "ahead", files: [RULE, "src/readings/dora.ts"] }) });
     assert.ok(reason, "a pin behind main on a rule module must not produce a verdict");
     assert.match(reason, /INSTALLED COPY OF THE RULE/);
     assert.match(reason, new RegExp(SHA.slice(0, 12)));
@@ -77,7 +77,7 @@ test("#3188: POSITIVE CONTROL -- an installed pin BEHIND main on a rule file is 
 test("#3188: an installed pin behind main on UNRELATED files is current -- not a blanket refusal", async () => {
   const { root, guard } = await guardInstalled();
   removingAfter(root, () => {
-    assert.equal(guard.staleRuleReason({ compare: () => ({ status: "ahead", files: ["src/dora.ts", "README.md"] }) }), null);
+    assert.equal(guard.staleRuleReason({ compare: () => ({ status: "ahead", files: ["src/readings/dora.ts", "README.md"] }) }), null);
     assert.equal(guard.staleRuleReason({ compare: () => ({ status: "behind", files: [] }) }), null, "an install AHEAD of main is not stale");
     assert.ok(guard.staleRuleReason({ compare: () => ({ status: "ahead", files: ["src/row-claim.ts"] }) }), "the entry file itself is a rule file");
   });

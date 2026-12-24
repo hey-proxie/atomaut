@@ -2,9 +2,9 @@
  * What a claimed row declares it is waiting on, as the stall tick reads it: a wait the row names, a condition its body waits on, or a machinery flag the canary is still watching. A holder that is quiet for one of these reasons is not nudged.
  */
 import { labelsOf } from "../vocabulary.ts";
-import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project-vocabulary.ts";
-import { waitingOn, fleetWaitingOn, describeWaiting } from "../../waiting-condition.ts";
-import { declaredWaitsOf, waitItemOf, conditionHolds, type WaitFacts } from "../../wait-condition.ts";
+import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
+import { waitingOn, fleetWaitingOn, describeWaiting } from "../../holds/waiting-condition.ts";
+import { declaredWaitsOf, waitItemOf, conditionHolds, type WaitFacts } from "../../holds/wait-condition.ts";
 import { CANARY_STATE_FILE } from "../../org-health/claim-and-tick-readings.ts";
 import { DEFAULT_CANARY_OPTIONS } from "../../org-health.ts";
 import { machineryFlagOn, parseCanaryState, type CanaryState } from "../../org-health/fleet-build-readings.ts";

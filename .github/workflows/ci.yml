@@ -166,7 +166,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ strategy.job-total }}
-          # A test file starts at most 50 programs, or its number in `spawn-limits.baseline.json`; this run counts them and fails over it (`src/test-spawn-limit.ts`).
+          # A test file starts at most 50 programs, or its number in `spawn-limits.baseline.json`; this run counts them and fails over it (`src/test-host/test-spawn-limit.ts`).
           ATOMAUT_SPAWN_LIMIT: "1"
         run: node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts --trace --shard "$SHARD/$SHARDS"
       # A CACHE THAT IS NEVER WRITTEN RESTORES NOTHING AND STILL READS GREEN (a11ign/a11ign#1319): the build cache is on, so the directory must now hold files, or the HIT or MISS line above describes
@@ -211,11 +211,11 @@ jobs:
       - name: tsc --noEmit over tsconfig.json
         run: npm run typecheck
       # THE LAYOUT CHECK (a11ign/a11ign#4211, ADR 0043 Decision 7; the check is a11ign/a11ign#4210, published in `@hey-proxie/toolchain`). This repository is the standard's model -- one package at the root, one
-      # README, no workspace that lists packages (`src/layout-check.ts` wraps the toolchain's check and reads a root-only `pnpm-workspace.yaml` as settings, ADR 0023) -- so the step is the negative control that lives in a real repository: it must PASS here, and a change that makes this a monorepo would turn `gate` red. It runs in this job
+      # README, no workspace that lists packages (`src/project/layout-check.ts` wraps the toolchain's check and reads a root-only `pnpm-workspace.yaml` as settings, ADR 0023) -- so the step is the negative control that lives in a real repository: it must PASS here, and a change that makes this a monorepo would turn `gate` red. It runs in this job
       # because `gate` waits for it and the install above already holds the pinned `@hey-proxie/toolchain`. At 0.11.0 `dist/layout-check.mjs` begins `#!/usr/bin/env node`, so the published one-liner
       # (`npx --package @hey-proxie/toolchain layout-check`) can run it; this step still calls it by path, which needs no `npx` resolution and fires the same file's main guard.
       - name: The layout check -- a single-package repository has its package at the root, with no workspace that lists packages
-        run: node src/layout-check.ts
+        run: node src/project/layout-check.ts
       # THE PROGRAM MUST NOT SHRINK QUIETLY: a typecheck that passes because `exclude` grew, or `include` stopped matching, is a check that checks nothing. 429 files were in the
       # program when this job was added (201 of the 227 `*.test.ts`, 195 of the 219 `@ts-check` `.mjs`) and 473 once the burn-down of a11ign/a11ign#3571 left four files in `exclude`; the
       # floor is below that so a deletion does not trip it, and an `exclude` that swallows a hundred files does. Raise it as the list shrinks.

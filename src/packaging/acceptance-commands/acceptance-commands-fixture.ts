@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { sandboxGitEnv } from "../../lib/git-sandbox.ts";
-import { trackedTopLevelDirs } from "../../region-paths.ts";
+import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
 
 /** #1604: these subtests read a11ign's own resource and corpus ban (the `RESOURCES` declaration in `.agent-org/project.json`), its tracked `packages/` tree and its `REAL_FILE` twin (docs/project-tree-dependency.md, row 1604). The fixture declares a different list and has no `packages/` tree, so they skip there and run wherever the tracked `packages/` tree is present. */
 export const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
@@ -42,7 +42,7 @@ export const WITH_TOKEN = { history: true, token: true, fleet: true, corpus: tru
  * hold the file's line count to keep them true. `null` when the shape is not there, which fails the tests
  * rather than guessing a line.
  */
-export const BOARD_DOCUMENT = "packages/agent-org/src/board-document.ts";
+export const BOARD_DOCUMENT = "packages/agent-org/src/board/board-document.ts";
 
 export const SETTLE_SCRIPT = "packages/agent-org/src/settle-closed-rows.ts";
 
@@ -156,7 +156,7 @@ export function boardFixtureFiles(): Record<string, string> {
     [BOARD_DOCUMENT]: syntheticBoardDocument(),
     [SETTLE_SCRIPT]: `import { execFileSync } from "node:child_process";\nexecFileSync("${spell("g", "h")}", ["issue", "list"]);\n`,
     [BOARD_STYLE_FIXTURE]: [`import { test } from "node:test";`,
-      spell("import { resolveChromeBinary } fr", `om "../../../agent-org/src/board-document.ts";`),
+      spell("import { resolveChromeBinary } fr", `om "../../../agent-org/src/board/board-document.ts";`),
       `test("finds a browser", () => { resolveChromeBinary(); });`, ""].join("\n"),
   };
 }

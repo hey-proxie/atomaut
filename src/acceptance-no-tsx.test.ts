@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { acceptancePathsReason, loadsTypeScriptThroughTsx, tsxAcceptanceReason } from "./acceptance-commands/suite-and-checkout-commands.ts";
-import { checkBody } from "./pr-open.ts";
+import { checkBody } from "./pulls/pr-open.ts";
 
 /** What the row names, and the spellings the 37 shipped files and the failed #844 carry. */
 const REFUSED = [

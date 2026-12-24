@@ -7,7 +7,7 @@ import { defaultRun } from "./exit-and-limits.ts";
 import { orgHealthOrders } from "../org-health/fleet-build-readings.ts";
 import { SIGNALS } from "../org-health/thresholds.ts";
 import { orderStallReading, panePromptReading } from "../org-health/overdue-readings.ts";
-import { persistentRoles } from "../project-roles.ts";
+import { persistentRoles } from "../project/project-roles.ts";
 import { handoffBacklog } from "./fyi-queue.ts";
 import { readDeferralHistory, stalledOrdersOf } from "./merge-queue-wait.ts";
 

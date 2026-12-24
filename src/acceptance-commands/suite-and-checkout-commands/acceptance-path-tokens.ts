@@ -1,7 +1,7 @@
 /**
  * Pulls the repo-relative file paths out of an Acceptance command line, keeping only those whose first segment is a real top-level directory.
  */
-import { trackedTopLevelDirs } from "../../region-paths.ts";
+import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
 
 /**
  * A whole TOKEN that is shaped like a repo-relative path -- glob metacharacters INCLUDED, deliberately.

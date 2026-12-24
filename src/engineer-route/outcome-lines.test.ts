@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { recordRouteOutcome, routeEngineer, type RouteRow } from "../engineer-route.ts";
+import { recordRouteOutcome, routeEngineer, type RouteRow } from "../routes/engineer-route.ts";
 import { spawnClaimer } from "../wake/release-line-and-seats.ts";
 import { JEV, ON, bodyOf, isOutcomeLine, outcomeOf, reply, rig, rowOf, withoutProbabilities } from "./engineer-route-fixture.ts";
 

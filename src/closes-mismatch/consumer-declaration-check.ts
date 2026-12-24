@@ -4,7 +4,7 @@
  * hold the value those lines declare. Each file is read through the code host, and each line that does not hold is named.
  */
 import { closesReferences } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { parseConsumerDeclarations, valueAtKey, valueMatches, CONSUMER_DECLARATION_KEYWORD, type ConsumerDeclaration, type ConsumerDeclarationError } from "../consumer-declaration.ts";
+import { parseConsumerDeclarations, valueAtKey, valueMatches, CONSUMER_DECLARATION_KEYWORD, type ConsumerDeclaration, type ConsumerDeclarationError } from "../project/consumer-declaration.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
 

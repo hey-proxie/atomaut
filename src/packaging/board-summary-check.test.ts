@@ -7,8 +7,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { statedWritingTime } from "../board-summary-check.ts";
-import { requireSummaryIsFresh } from "../board-document.ts";
+import { statedWritingTime } from "../board/board-summary-check.ts";
+import { requireSummaryIsFresh } from "../board/board-document.ts";
 
 test("#1345 ACCEPTANCE: written at 23:50 on 13 September and read at 00:30 London on the 14th is 40 minutes old", () => {
   assert.deepEqual(statedWritingTime("Written at 23:50 on 13 September.", new Date("2026-09-13T23:30:00Z")),

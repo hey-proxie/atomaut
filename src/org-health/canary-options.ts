@@ -1,6 +1,6 @@
 /** The canary's options, as the host file's `machineryCanary` block sets them, and the reader that says what is wrong with a block. */
 import { readFileSync } from "node:fs";
-import { hostConfigPath } from "../host-config.ts";
+import { hostConfigPath } from "../host/host-config.ts";
 import { MAX_REASON_CHARS } from "./thresholds.ts";
 
 /** The key of `host.json` that carries the options; read as raw JSON so a host that never set it is unchanged. */

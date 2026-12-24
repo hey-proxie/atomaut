@@ -13,7 +13,7 @@ const CONFIG_PATH = join(REPO, "scripts", "rstest", "rstest.config.ts");
 /** The root suite's own config, or `undefined` in a layout that holds no `scripts/`. */
 const rootEntries: RunnerEntries | undefined = existsSync(CONFIG_PATH) ? (await import(pathToFileURL(CONFIG_PATH).href)).default : undefined;
 /** The `node --import` entry of the runner. */
-export const PRELOAD = pathToFileURL(join(REPO, "src", "test-host-setup.ts")).href;
+export const PRELOAD = pathToFileURL(join(REPO, "src", "test-host/test-host-setup.ts")).href;
 /** Why a case that needs the root suite's config is skipped, or `undefined` when the config is there. */
 export const NO_ROOT_CONFIG = rootEntries === undefined ? "scripts/rstest/rstest.config.ts is not laid out beside this file (ci.yml's agentOrg job copies no scripts/)" : undefined;
 
@@ -40,7 +40,7 @@ export function canaryUnderRstest(shell: CanaryShell, body: string, settings: st
   return runNode(shell, shell.dir, [rstestEntry(REPO), "run", "--config", join(shell.dir, "rstest.config.ts")]);
 }
 
-/** `body` as the one test of `node --import ./src/test-host-setup.ts --test <file>` in `shell`. */
+/** `body` as the one test of `node --import ./src/test-host/test-host-setup.ts --test <file>` in `shell`. */
 export function canaryUnderNodeTest(shell: CanaryShell, body: string): ChildRun {
   const canary = join(shell.dir, "canary.test.ts");
   writeFileSync(canary, `import { test } from "node:test";\ntest("canary", async () => { ${body} });`);

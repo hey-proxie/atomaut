@@ -22,7 +22,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { SIGNALS } = await import("../org-health/thresholds.ts");
-const { CLAIM_REFUSED_KIND } = await import("../failure-ledger.ts");
+const { CLAIM_REFUSED_KIND } = await import("../failures/failure-ledger.ts");
 const { claimRefusalStormReading, readClaimRefusals } = await import("../org-health/claim-and-tick-readings.ts");
 const { orgHealthReadings, orgHealthOrders, orgHealthTick } = await import("../org-health/fleet-build-readings.ts");
 

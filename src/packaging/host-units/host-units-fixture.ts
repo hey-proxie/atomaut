@@ -13,7 +13,7 @@ import { unitState } from "../../host-units/host-drift-findings-and-notes.ts";
 import { rowReviewSkillInstall } from "../../host-units.ts";
 import { hostIdentityInstall, reviewerDoorInstall } from "../../host-units/gh-wrapper-and-notes.ts";
 import { DECLARED_CLAUDE_MODELS } from "../../worker-profile.ts";
-import { homeHostConfig, parseHostConfig } from "../../host-config.ts";
+import { homeHostConfig, parseHostConfig } from "../../host/host-config.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 
 /**

@@ -2,7 +2,7 @@
  * Which reviewer instances the tick ends, and what each ending writes: an instance ends when its pull request has merged or closed, and one whose pull request is
  * still open is reconciled against the listing before anything is ended.
  */
-import { listingIsComplete } from "../herdr-agents.ts";
+import { listingIsComplete } from "../agents/herdr-agents.ts";
 import { reviewerInstance, subjectMention } from "../review/review-attribution.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { hasNoAgent, REVIEWER_DEAD_AFTER_TICKS } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";

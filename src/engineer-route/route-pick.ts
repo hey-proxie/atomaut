@@ -2,9 +2,9 @@
  * The route the provider picks, read against the fallback: the one route question and its guidance, the Tests-first default and its veto, the threshold a pick must reach, the project's `routing` block, and the bracket the pick writes on the route's line.
  */
 import { readFileSync } from "node:fs";
-import { readSwitches, type Answer, type Question } from "../decision-provider.ts";
-import { ABSENT_ROUTING, homeProjectDeclaration, type RoutingDeclaration } from "../project-config.ts";
-import { printDiagnostic, processState } from "../triage-provider.ts";
+import { readSwitches, type Answer, type Question } from "../decisions/decision-provider.ts";
+import { ABSENT_ROUTING, homeProjectDeclaration, type RoutingDeclaration } from "../project/project-config.ts";
+import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 import { ROUTE_DATA } from "./route-criteria.ts";
 import { ROUTE_COST } from "./route-costs.ts";
 import { PROBABILITY_PLACES, showProbability } from "./route-probabilities.ts";

@@ -21,7 +21,7 @@ import { resolve } from "node:path";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { testEach } from "./lib/test-each.ts";
 import { claimRecordComment } from "./row-claim.ts";
-import { REPO } from "./project-identity.ts";
+import { REPO } from "./project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";

@@ -3,7 +3,7 @@
  *
  * It is one question among three. `OPTIONAL_UNITS` asks the project's declaration and `HOST_OPTIONAL_UNITS` the host's `events`; a unit ships only when every rule that names it says yes.
  */
-import type { HostMode } from "../host-config.ts";
+import type { HostMode } from "../host/host-config.ts";
 
 const ORG_ONLY: readonly HostMode[] = ["org"];
 const EVERY_MODE: readonly HostMode[] = ["org", "tickets"];

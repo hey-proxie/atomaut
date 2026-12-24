@@ -12,8 +12,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { layFixtureProject } from "../test-host.ts";
-import { PROJECT_TREE_ENV } from "../test-host-project-tree.ts";
+import { layFixtureProject } from "../test-host/test-host.ts";
+import { PROJECT_TREE_ENV } from "../test-host/test-host-project-tree.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const RSTEST = join(ROOT, "node_modules", "@rstest", "core", "bin", "rstest.js");

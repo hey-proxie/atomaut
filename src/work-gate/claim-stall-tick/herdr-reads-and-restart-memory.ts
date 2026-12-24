@@ -4,7 +4,7 @@
  */
 import { systemctlRun } from "../reads.ts";
 import { readHerdrRestart } from "../../claims/claim-stall.ts";
-import { readAgents, readAgentSessions } from "../../herdr-agents.ts";
+import { readAgents, readAgentSessions } from "../../agents/herdr-agents.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { attempt } from "../../lib/attempt.ts";
 

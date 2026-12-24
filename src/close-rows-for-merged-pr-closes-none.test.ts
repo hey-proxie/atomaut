@@ -30,7 +30,7 @@ const BODY_716 = [
   "Acceptance: see `.acceptance/agent~the-hand-fix-ledger-agent-org-560.md` (ADR 0044).",
   "",
 ].join("\n");
-const ROW_560_BODY = "## What it is\n\n**The hand-fix ledger counts every Dependabot pull request as a HAND FIX.**\n\n## Region\n\n```\natomaut:src/hand-fix-ledger.ts\n```\n\n"
+const ROW_560_BODY = "## What it is\n\n**The hand-fix ledger counts every Dependabot pull request as a HAND FIX.**\n\n## Region\n\n```\natomaut:src/failures/hand-fix-ledger.ts\n```\n\n"
   + "## Done-when\n\n1. The Acceptance passes and the pull request is merged.\n2. `a11ign#4623` is told on its row that the fix is in force, with the merge commit.\n\n## Tier\n\nSonnet.\n";
 const ROW_560 = { number: 560, title: "The hand-fix ledger counts Dependabot pull requests as hand fixes", body: ROW_560_BODY, labels: ["in-progress", "lane:any", "out-of-release", "priority"] as string[] };
 

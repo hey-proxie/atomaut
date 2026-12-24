@@ -16,8 +16,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
-import { regionPathsFromBody, trackedTopLevelDirs } from "../region-paths.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { regionPathsFromBody, trackedTopLevelDirs } from "../specs/region-paths.ts";
 
 /**
  * #1400: this file's git sandboxes are made in a directory of its own, and the `after` removes it. The run's private TMPDIR (`private-tmp.ts`) is

@@ -1,7 +1,7 @@
 /**
  * The Acceptance refusals for a `cd` into a checkout, for a `tsx` loader, and for a command that needs a credential the job does not have.
  */
-import { HostConfigRefusal, homeHostConfig } from "../../host-config.ts";
+import { HostConfigRefusal, homeHostConfig } from "../../host/host-config.ts";
 import { handRunDeclaration, needsToken } from "../command-classes-and-declarations.ts";
 import { extractAcceptanceSection, stripTrailingCommentary } from "./pr-body-section-reading.ts";
 

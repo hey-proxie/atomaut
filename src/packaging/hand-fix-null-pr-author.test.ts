@@ -2,7 +2,7 @@
 // no-token: gh -- `gatherChanges` takes `git` as a seam and reads the fake code host (A11-160, step 9), so nothing here reaches the real `gh`.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { buildLedger, gatherChanges, judgeChange } from "../hand-fix-ledger.ts";
+import { buildLedger, gatherChanges, judgeChange } from "../failures/hand-fix-ledger.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";

@@ -12,7 +12,7 @@ import * as orgRetro from "./org-retro.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { holdRepository, withRepositoryReads } from "./plugins/fakes/code-host-health.ts";
-import { parseProjectDeclaration } from "./project-config.ts";
+import { parseProjectDeclaration } from "./project/project-config.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 
 afterEach(() => forgetActivation());

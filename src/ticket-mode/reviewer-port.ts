@@ -10,7 +10,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { repositoryOfClone } from "../declared-clone.ts";
+import { repositoryOfClone } from "../project/declared-clone.ts";
 import { reviewVerdict as verdictOfBody, type Verdict } from "../review/review-verdict.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
@@ -33,8 +33,8 @@ export type { Blocked, Carried, Look, Repost, ReviewerMemory, StartRefusal } fro
  */
 type ReviewerGate = {
   wake: typeof import("../reviewer/reviewer-gate-sync.ts") & typeof import("./reviewer-gate/reviewer-start-async.ts") & typeof import("./reviewer-gate/reviewer-environment.ts") & typeof import("./reviewer-gate/reviewer-workspaces.ts");
-  trust: typeof import("../review/review-trust.ts") & Pick<typeof import("./reviewer-gate/reviewer-start-async.ts"), "runDoorAsync">; config: typeof import("../project-config.ts");
-  identity: typeof import("../project-identity.ts"); orders: typeof import("./reviewer-gate/verdict-orders.ts"); doorPath: typeof import("../reviewer/reviewer-door-path.ts"); host: typeof import("../host-config.ts");
+  trust: typeof import("../review/review-trust.ts") & Pick<typeof import("./reviewer-gate/reviewer-start-async.ts"), "runDoorAsync">; config: typeof import("../project/project-config.ts");
+  identity: typeof import("../project/project-identity.ts"); orders: typeof import("./reviewer-gate/verdict-orders.ts"); doorPath: typeof import("../reviewer/reviewer-door-path.ts"); host: typeof import("../host/host-config.ts");
 };
 
 /** What `loadReviewerGate` found: the modules, or the refusal that keeps them from loading on this host. Null until it has run. */
@@ -64,7 +64,7 @@ export async function loadReviewerGate(): Promise<void> {
 async function importReviewerGate(): Promise<ReviewerGate> {
   const [[sync, startAsync, environment, workspaces], [trust, config, identity, orders, doorPath], declarations] = await Promise.all([importSteps(), importReadings(), import("./reviewer-gate/gate-declarations.ts")]);
   declarations.refuseUnreadableRoles();
-  return { wake: { ...sync, ...startAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../host-config.ts") };
+  return { wake: { ...sync, ...startAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../host/host-config.ts") };
 }
 
 /** The modules of a reviewer's start and end, which `ReviewerGate.wake` is made of. */
@@ -81,8 +81,8 @@ function importSteps() {
 function importReadings() {
   return Promise.all([
     import("../review/review-trust.ts"),
-    import("../project-config.ts"),
-    import("../project-identity.ts"),
+    import("../project/project-config.ts"),
+    import("../project/project-identity.ts"),
     import("./reviewer-gate/verdict-orders.ts"),
     import("../reviewer/reviewer-door-path.ts"),
   ]);

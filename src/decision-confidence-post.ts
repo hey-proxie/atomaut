@@ -6,7 +6,7 @@ import { createMessenger } from "./messaging/core.ts";
 import type { MessagingOff, MessagingOn } from "./messaging/config.ts";
 import { createLedger } from "./messaging/ledger/ledger.ts";
 import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
-import { confidenceReading, DEFAULT_WINDOW_MS, type ConfidenceReading } from "./provider-confidence.ts";
+import { confidenceReading, DEFAULT_WINDOW_MS, type ConfidenceReading } from "./decisions/provider-confidence.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
 
@@ -70,7 +70,7 @@ async function main(): Promise<void> {
  */
 export async function deliveryFromHost(now: number, checkout?: string): Promise<Delivery> {
   const { TICKET_HOST_NO_TRACKER_TO_POST, TICKET_ONLY_CHECKOUT } = await import("./messaging/config.ts");
-  const hostCheckout = checkout ?? (await import("./project-config.ts")).HOME_CHECKOUT;
+  const hostCheckout = checkout ?? (await import("./project/project-config.ts")).HOME_CHECKOUT;
   return hostCheckout === TICKET_ONLY_CHECKOUT ? cannotPost(TICKET_HOST_NO_TRACKER_TO_POST) : projectDelivery(now, hostCheckout);
 }
 
@@ -130,8 +130,8 @@ async function providerOrRefuse(plugin: typeof import("./messaging/providers/plu
 async function logPath(): Promise<string> {
   const given = flagValue(process.argv, "log");
   if (given !== undefined) return given;
-  const { stateEntryPath } = await import("./host-config.ts");
-  const { decisionLogPathFrom } = await import("./decision-provider.ts");
+  const { stateEntryPath } = await import("./host/host-config.ts");
+  const { decisionLogPathFrom } = await import("./decisions/decision-provider.ts");
   return decisionLogPathFrom(stateEntryPath("wake-ledger"));
 }
 
@@ -140,7 +140,7 @@ async function logPath(): Promise<string> {
  */
 async function providerIsDeclared(): Promise<boolean> {
   try {
-    return (await import("./host-config.ts")).homeHostConfig().triage?.provider === "jev";
+    return (await import("./host/host-config.ts")).homeHostConfig().triage?.provider === "jev";
   } catch (error) {
     return cannotPost(`the host declaration could not be read (${(error as Error)?.name ?? "unknown error"}), so whether a provider is declared is not known and nothing was posted.`);
   }

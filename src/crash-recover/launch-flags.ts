@@ -20,7 +20,7 @@ export async function importLaunchModules(modules: LaunchModules, tool: string):
   await load("src/wake.ts");
   Object.assign(modules, { release: await load("src/wake/release-line-and-seats.ts") });
   Object.assign(modules, { profile: await load("src/worker-profile.ts") });
-  Object.assign(modules, { hostConfig: await load("src/host-config.ts") });
+  Object.assign(modules, { hostConfig: await load("src/host/host-config.ts") });
 }
 
 /**

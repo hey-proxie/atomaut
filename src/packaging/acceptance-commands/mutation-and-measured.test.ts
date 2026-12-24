@@ -134,7 +134,7 @@ test("#2305: `main()` is WIRED -- a missing record is PRINTED and exits 0 (a11ig
     const job = (body: string) => {
       writeFileSync(join(dir, acceptanceFile), body);
       return spawnSync("node",
-        [new URL("../../acceptance-commands.ts", import.meta.url).pathname],
+        [new URL("../../specs/acceptance-commands.ts", import.meta.url).pathname],
         { cwd: dir, encoding: "utf8", env: sandboxGitEnv({ PR_BODY: body }) });
     };
     const base = "Acceptance: none \u2014 the test is the check\n\nCloses: none \u2014 test\n";
@@ -210,7 +210,7 @@ test("#2308: two `## Measured` sections fail rather than pick one", () => {
 });
 
 test("#2308: the CLI reads the verdict -- a malformed section exits 1 and prints its line", () => {
-  const run = (body: string) => spawnSync(process.execPath, [join(TOOL_SRC, "acceptance-commands.ts")],
+  const run = (body: string) => spawnSync(process.execPath, [join(TOOL_SRC, "specs/acceptance-commands.ts")],
     { encoding: "utf8", env: { ...process.env, PR_BODY: body } });
   const bad = run(`Closes #1\n\nAcceptance: none \u2014 nothing to run\n\n${measuredBody("$ git ls-files | wc -l")}`);
   assert.match(bad.stdout, /MEASURED: MALFORMED/);

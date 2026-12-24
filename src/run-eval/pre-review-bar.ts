@@ -1,6 +1,6 @@
 // @ts-check
 import { type OutcomeRecord } from "../ticket-mode/outcomes/outcome-record.ts";
-import { type TicketResult } from "../run-eval.ts";
+import { type TicketResult } from "../readings/run-eval.ts";
 import { type StoredRun } from "./store.ts";
 import { layOut } from "./table.ts";
 

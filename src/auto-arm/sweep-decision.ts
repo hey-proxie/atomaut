@@ -1,15 +1,15 @@
 /**
  * The arm decision the auto-arm sweep makes for one open pull request: the pure rule over its labels and check runs, and the API refusals asked before it arms.
  */
-import { armabilityOf, HOLD_PREFIX } from "../pr-hold-state.ts";
-import { authorshipVerdict } from "../lane-ownership.ts";
+import { armabilityOf, HOLD_PREFIX } from "../pulls/pr-hold-state.ts";
+import { authorshipVerdict } from "../ownership/lane-ownership.ts";
 import { PARITY } from "../review/review-attribution.ts";
-import { SESSION_PREFIX, BLOCKED_LABEL } from "../project-vocabulary.ts";
-import { ejectionVerdict } from "../pr-armed-state.ts";
-import { announceBlocked, blockerVerdict } from "../arm-pr.ts";
+import { SESSION_PREFIX, BLOCKED_LABEL } from "../project/project-vocabulary.ts";
+import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
+import { announceBlocked, blockerVerdict } from "../pulls/arm-pr.ts";
 import { runOrOwn } from "../plugins/rows.ts";
-import { crossRepoRedVerdict } from "../cross-repo-red.ts";
-import { deliberateRefusalVerdict } from "../deliberate-refusal.ts";
+import { crossRepoRedVerdict } from "../pulls/cross-repo-red.ts";
+import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 
 /**
  * The decision for one pull request, with a warning printed for each hold lookalike first. The warnings never change the answer: this returns `sweepDecision`'s own result, so a lookalike on a green, unheld pull request still arms.

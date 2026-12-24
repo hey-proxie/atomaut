@@ -30,8 +30,8 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
  */
 const RESOLVER = `const { writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
-  const { hostConfigPath } = await import(${JSON.stringify(join(REPO, "src/host-config.ts"))});
-  const { resolveHomeProject } = await import(${JSON.stringify(join(REPO, "src/project-config.ts"))});
+  const { hostConfigPath } = await import(${JSON.stringify(join(REPO, "src/host/host-config.ts"))});
+  const { resolveHomeProject } = await import(${JSON.stringify(join(REPO, "src/project/project-config.ts"))});
   const { hostFilePath } = await import(${JSON.stringify(join(REPO, "src/install/paths.ts"))});
   writeFileSync(process.env.HEY74_OUT, JSON.stringify({
     hosts: [hostConfigPath(), hostFilePath(), hostFilePath({ ...process.env, ATOMAUT_HOST: undefined })],
@@ -124,7 +124,7 @@ test("under `node --test` with the preload, a run that changes the live host's f
 
 test("every project of the UI's runner starts with the two entries the root suite runs", { skip: skipUi }, () => {
   const named = (uiProjects ?? []).map(({ name, globalSetup, setupFiles }) => [name, resolve(UI, globalSetup?.[0] ?? ""), resolve(UI, setupFiles?.[0] ?? "")]);
-  const wanted = [join(REPO, "src", "test-host.ts"), join(REPO, "src", "test-host-setup.ts")];
+  const wanted = [join(REPO, "src", "test-host/test-host.ts"), join(REPO, "src", "test-host/test-host-setup.ts")];
   assert.deepEqual(named, ["components", "node", "pages"].map((name) => [name, ...wanted]));
 });
 

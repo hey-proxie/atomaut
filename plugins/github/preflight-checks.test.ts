@@ -15,7 +15,7 @@ import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
 import type { ExecOptions, ExecResult, PluginDeps, PluginRepairs } from "../../src/plugins/manifest.ts";
-import { parseProjectDeclaration } from "../../src/project-config.ts";
+import { parseProjectDeclaration } from "../../src/project/project-config.ts";
 import { editProjectDeclaration } from "../../src/ticket-mode/settings-edit.ts";
 import { preflightChecks } from "./preflight-checks.ts";
 

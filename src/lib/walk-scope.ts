@@ -16,7 +16,7 @@ import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { inScope, parseWalkScope } from "@hey-proxie/toolchain/lib/walk-scope-declaration";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { projectRootOrRefuse } from "./settings-root.ts";
 import { gitInvocation, gitPathspecs } from "./walk-scope/git-command-line.ts";
 import { DECLARER_BUILTINS, ESM_UNSYNCED, NOT_WRAPPED, WHOLE_REPOSITORY, isUnboundedRead, namedSample, remedyFor } from "./walk-scope/allowlists-and-refusal.ts";

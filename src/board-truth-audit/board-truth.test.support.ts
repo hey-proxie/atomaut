@@ -1,6 +1,6 @@
 /** Shared fixtures of the board-truth audit tests: the rows, facts, clock and trackers the test files build on. */
 
-import { boardTruthAudit } from "../board-truth-audit.ts";
+import { boardTruthAudit } from "../board/board-truth-audit.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRow, type FakeRowPull, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
@@ -58,14 +58,14 @@ export const claimRecord = (number: number, minutesAgo: number) => ({ body: `<!-
  * @param over the facts to set over an empty board
  * @returns the board facts the audit reads
  */
-export const facts = (over: Partial<import("../board-truth-audit.ts").BoardFacts>): import("../board-truth-audit.ts").BoardFacts => ({ now: NOW, openRows: [], closedRows: [], mergedPrs: [], liveSessions: [], waitFacts: { items: {} }, ...over });
+export const facts = (over: Partial<import("../board/board-truth-audit.ts").BoardFacts>): import("../board/board-truth-audit.ts").BoardFacts => ({ now: NOW, openRows: [], closedRows: [], mergedPrs: [], liveSessions: [], waitFacts: { items: {} }, ...over });
 
 /**
  * @param over the facts to set over an empty board
  * @param question the question to report on
  * @returns the rows found for one question
  */
-export const found = (over: Partial<import("../board-truth-audit.ts").BoardFacts>, question: string): number[] => boardTruthAudit(facts(over)).findings.filter((f) => f.question === question).map((f) => f.number);
+export const found = (over: Partial<import("../board/board-truth-audit.ts").BoardFacts>, question: string): number[] => boardTruthAudit(facts(over)).findings.filter((f) => f.question === question).map((f) => f.number);
 
 export const BOARD = {
   openRows: [

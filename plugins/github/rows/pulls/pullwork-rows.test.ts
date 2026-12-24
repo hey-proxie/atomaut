@@ -3,7 +3,7 @@
 /**
  * A11-160, step 9: WHAT `pr-open`, `pr-hold`, `carry-branch`, `stranded-branches` AND THE WORKER'S `Stop` HOOK ASK OF GITHUB, in GitHub's own words. Each caller DECIDES (which body to refuse, who holds a
  * pull request, which branch is stranded, what a refusal exits with); its tests run on the fake code host's rows. What the argument lists say, which flags select what, and how a raw answer is read are the operations'
- * (`src/pr-open.test.ts`, `src/pr-hold.test.ts`, `src/packaging/stranded-branches.test.ts`, ... held them over a stubbed `gh` before). The cases were moved out of those core tests, each with
+ * (`src/pulls/pr-open.test.ts`, `src/pulls/pr-hold.test.ts`, `src/packaging/stranded-branches.test.ts`, ... held them over a stubbed `gh` before). The cases were moved out of those core tests, each with
  * the assertion it had; the argument lists are copied from the callers they were moved from.
  */
 import { test } from "node:test";

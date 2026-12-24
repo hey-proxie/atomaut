@@ -17,7 +17,7 @@ import {
   classifyEntry, familyOf, formatDryRunReport, formatAppliedReport, heldEntries, newestMtimeMs, openPullRequests,
   processStrings, removePath, selfSessions, sweepablePaths,
 } from "../prune-tmp.ts";
-import { REMOVAL_LOG_ENV } from "../worktree-removal.ts";
+import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTmp, rootWithDeadScratchpad, scratchpad } from "./fixtures/prune-tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

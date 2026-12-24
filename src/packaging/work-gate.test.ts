@@ -16,7 +16,7 @@ import { refusedReadCount, SHARED_OUTAGE_READS, sharedReadOutage, markOutageRead
 import { checksSettledGreen } from "../work-gate/pr-state.ts";
 import { readPrs, EXIT } from "../work-gate/reads/read-memo-and-exit.ts";
 import { readReadyRows } from "../work-gate/reads.ts";
-import { CAUSES } from "../cause-declaration.ts";
+import { CAUSES } from "../failures/cause-declaration.ts";
 import { forgetRefusedReads } from "../ticket-port/rows-by-label.ts";
 import { deliver } from "../wake/fyi-queue.ts";
 import { MAX_DELIVERIES } from "../wake/fyi-delivery-and-limits.ts";

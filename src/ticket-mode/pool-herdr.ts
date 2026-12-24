@@ -1,6 +1,6 @@
 // @ts-check
 
-import { herdrAgentName, herdrAnswer, herdrRefusal, herdrRun } from "../herdr-agents.ts";
+import { herdrAgentName, herdrAnswer, herdrRefusal, herdrRun } from "../agents/herdr-agents.ts";
 import { spawn } from "node:child_process";
 import { hasOldUnit, oldUnitNames, serviceState, unitFor, type ServiceDeps, type Unit } from "../install/service.ts";
 import type { ExecOptions, ExecResult } from "../plugins/manifest.ts";

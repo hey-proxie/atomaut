@@ -10,10 +10,10 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOME_CHECKOUT, HOST_ENV } from "../project-config.ts";
+import { HOME_CHECKOUT, HOST_ENV } from "../project/project-config.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { linkToolchain } from "./copied-tool-fixture.ts";
-import { snapshotDirFor } from "../board-snapshot-scope.ts";
+import { snapshotDirFor } from "../board/board-snapshot-scope.ts";
 
 /** The PROJECT's checkout, which the fixtures copy from. */
 const REPO = HOME_CHECKOUT;
@@ -22,25 +22,29 @@ const SRC =fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 const CHILD_TIMEOUT_MS = 60_000;
 
 /** The one file allowed to spell it: `resolveHomeCheckout`'s `beside`, the in-tree answer when `$ATOMAUT_HOST` is unset. */
-const SELF = { file: "project-config.ts", reason: "it IS the one place the tool finds itself: `beside` is HOME_CHECKOUT's in-tree default" };
+const SELF = { file: "project/project-config.ts", reason: "it IS the one place the tool finds itself: `beside` is HOME_CHECKOUT's in-tree default" };
 
 /**
  * `import.meta.url` resolved three levels up: `resolve(dirname(fileURLToPath(import.meta.url)), "../../..")`, `new URL("../../..", import.meta.url)`
  * or the same with a trailing slash, `new URL("../../../", import.meta.url)` (#2879).
  */
-const UP_THREE_FROM_URL = /\bimport\.meta\.url\)\s*\)?,\s*"\.\.\/\.\.\/\.\."|\bnew URL\(\s*"\.\.\/\.\.\/\.\.\/?"\s*,\s*import\.meta\.url/;
+const UP_THREE_FROM_URL = /\bimport\.meta\.url\)\s*\)?,\s*"\.\.\/\.\.\/\.\.(\/\.\.)?"|\bnew URL\(\s*"\.\.\/\.\.\/\.\.(\/\.\.)?\/?"\s*,\s*import\.meta\.url/;
 
 function upThreeSpellings(source: string): boolean {
   return UP_THREE_FROM_URL.test(source);
 }
 
 /**
- * Non-test `.mjs` and `.ts` under `src` AND `src/lib`, as paths relative to `src`. A file placed in `lib/` is read for the three-up spelling like any other, and none needs an exemption.
+ * Non-test `.mjs` and `.ts` under `src`, folders and `src/lib` included, as paths relative to `src`. A file placed in `lib/` is read for the three-up spelling like any other, and none needs an exemption.
  */
-const nonTestModules = (): string[] =>
-  [".", "lib"].flatMap((dir) => readdirSync(join(SRC, dir))
-    .filter((name) => /\.(mjs|ts)$/.test(name) && !/\.test\./.test(name))
-    .map((name) => join(dir, name)));
+/** The folders the layout refactor made from loose files of src: their modules were top-level modules, so they are read as those were, with their paths under the folder. */
+const MOVED_FOLDERS = ["board", "pulls", "suite-slots", "test-host", "worktree", "ci", "gh", "project", "accounts", "agents", "outside", "trunk", "routes", "decisions", "failures", "holds", "sessions", "specs", "events", "host", "ticks", "readings", "checkout", "queue", "ownership", "prune-worktrees", "flags"];
+const isModule = (name: string): boolean => /\.(mjs|ts)$/.test(name) && !/\.test\./.test(name);
+const nonTestModules = (): string[] => [
+  ...readdirSync(SRC).filter(isModule),
+  ...readdirSync(join(SRC, "lib")).filter(isModule).map((name) => join("lib", name)),
+  ...MOVED_FOLDERS.flatMap((dir) => readdirSync(join(SRC, dir), { recursive: true, encoding: "utf8" }).filter(isModule).map((name) => join(dir, name))),
+];
 
 test("POSITIVE CONTROL: the scan flags a fixture string of each of the three shapes", () => {
   assert.equal(upThreeSpellings('const R = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");'), true);
@@ -154,19 +158,19 @@ const TREE_FACTS = join(REPO, "docs/owned-path-facts.json");
 const TREE_OWNED = existsSync(TREE_FACTS) ? JSON.parse(readFileSync(TREE_FACTS, "utf8")).owned : null;
 
 const MODULES: Module[] = [
-  { name: "board-data ROOT", file: "board-data.ts", answer: "m.ROOT",
+  { name: "board-data ROOT", file: "board/board-data.ts", answer: "m.ROOT",
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },
-  { name: "lane-ownership loadLanes()", file: "lane-ownership.ts", answer: "m.loadLanes()?.lanes.map((l) => l.lane)",
+  { name: "lane-ownership loadLanes()", file: "ownership/lane-ownership.ts", answer: "m.loadLanes()?.lanes.map((l) => l.lane)",
     expectedInFixture: () => ["fixture-lane"], expectedInTree: JSON.parse(readFileSync(join(REPO, "docs/lane-ownership.json"), "utf8")).lanes.map((entry: { lane: string }) => entry.lane) },
-  { name: "owned-path-signoff loadFacts()", file: "owned-path-signoff.ts", answer: "m.loadFacts()?.owned ?? null",
+  { name: "owned-path-signoff loadFacts()", file: "ownership/owned-path-signoff.ts", answer: "m.loadFacts()?.owned ?? null",
     expectedInFixture: () => FIXTURE_FACTS.owned, expectedInTree: TREE_OWNED },
-  { name: "region-paths rootFilesOnMain()", file: "region-paths.ts", answer: `m.rootFilesOnMain().files.has(${JSON.stringify(FIXTURE_ROOT_FILE)})`,
+  { name: "region-paths rootFilesOnMain()", file: "specs/region-paths.ts", answer: `m.rootFilesOnMain().files.has(${JSON.stringify(FIXTURE_ROOT_FILE)})`,
     expectedInFixture: () => true, expectedInTree: false },
   { name: "wake REPO_ROOT", file: "wake/reviewer-tokens-and-checkouts.ts", answer: "m.REPO_ROOT",
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },
   { name: "work-gate REPO_CHECKOUT", file: "work-gate/reads.ts", answer: "m.REPO_CHECKOUT",
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },
-  { name: "board-snapshot-scope SNAPSHOT_DIR", file: "board-snapshot-scope.ts", answer: "m.SNAPSHOT_DIR",
+  { name: "board-snapshot-scope SNAPSHOT_DIR", file: "board/board-snapshot-scope.ts", answer: "m.SNAPSHOT_DIR",
     expectedInFixture: (checkout) => join(checkout, "runs", "board-snapshots"), expectedInTree: snapshotDirFor(REPO) },
   { name: "host-units REPO_ROOT", file: "host-units/shipped-unit-texts-and-declarations.ts", answer: "m.REPO_ROOT",
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },

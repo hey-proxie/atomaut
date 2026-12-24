@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT, homeProjectDeclaration } from "../project-config.ts";
-import { roleBriefPath } from "../project-roles.ts";
+import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT, homeProjectDeclaration } from "../project/project-config.ts";
+import { roleBriefPath } from "../project/project-roles.ts";
 
 /**
  * Pure: given the `session:*` labels of every row this PR closes (one label-array per row, in

@@ -33,7 +33,7 @@ import { SHIPPED_DIR, shippedScriptText, shippedUnitText } from "./shipped-unit-
 import { hostInstallPending, hostInstallUnattended, hostUnitsInstall, hostUnitsUpkeep, missingUnitPrograms } from "../host-units.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
-import { parseHostConfig } from "../host-config.ts";
+import { parseHostConfig } from "../host/host-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
 import { update } from "../install/update.ts";

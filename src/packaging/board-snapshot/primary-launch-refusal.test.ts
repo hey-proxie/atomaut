@@ -10,7 +10,7 @@ import { chmodSync, mkdtempSync, mkdirSync as mkdirOnDisk, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
 import { fileURLToPath as pathOf } from "node:url";
-import { launchCheckoutOf, launchGate, POLICY_LAUNCH_REASON_ENV, PRIMARY_MARK_KEY, primaryLaunchDecision, primaryLaunchRefusal } from "../../board-snapshot-scope.ts";
+import { launchCheckoutOf, launchGate, POLICY_LAUNCH_REASON_ENV, PRIMARY_MARK_KEY, primaryLaunchDecision, primaryLaunchRefusal } from "../../board/board-snapshot-scope.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { fakeGitFs, REPO_WITH_WORKTREES } from "./board-snapshot-fixture.ts";
 
@@ -79,7 +79,7 @@ function assertBlankReasonDoesNotCount(plain: ReturnType<typeof fakeGitFs>, blan
 
 function assertEachPolicyScriptGates(scripts: string, root: string) {
   const checkouts = policyCheckouts(root);
-  for (const [script, code] of [["row-claim.ts", 2], ["row-file.ts", 1], ["pr-open.ts", 1]] as const) {
+  for (const [script, code] of [["row-claim.ts", 2], ["row-file.ts", 1], ["pulls/pr-open.ts", 1]] as const) {
     assertPolicyScriptGates({ ...checkouts, scripts, script, code });
   }
 }

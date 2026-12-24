@@ -197,7 +197,7 @@ function causesOf(root: string, files: Record<string, FileEntry>): Record<string
   for (const { cause, group } of declared) {
     causes[cause] = {
       group,
-      namedIn: Object.keys(files).filter((file) => file !== "src/cause-declaration.ts" && literals.get(file)?.has(cause)),
+      namedIn: Object.keys(files).filter((file) => file !== "src/failures/cause-declaration.ts" && literals.get(file)?.has(cause)),
     };
   }
   return causes;
@@ -382,11 +382,11 @@ function parse(root: string, file: string): ts.SourceFile {
 }
 
 /**
- * The causes `src/cause-declaration.ts` declares, by name and group, read off its `declareCause("name", GROUPS.X, ...)` calls rather than by importing
+ * The causes `src/failures/cause-declaration.ts` declares, by name and group, read off its `declareCause("name", GROUPS.X, ...)` calls rather than by importing
  * it: that module reads `.agent-org/project.json` and loads a plugin when it is evaluated, which a scan must not do. A declaration carries no event
  * field, so the lookup is the files that name the cause.
  *
- * @param root the tree whose `src/cause-declaration.ts` is read
+ * @param root the tree whose `src/failures/cause-declaration.ts` is read
  */
 function declaredCauses(root: string): { cause: string; group: string }[] {
   const source = causeDeclarationSource(root);
@@ -406,7 +406,7 @@ function collectDeclaredCauses(node: ts.Node, found: { cause: string; group: str
 
 function causeDeclarationSource(root: string): ts.SourceFile | null {
   try {
-    return parse(root, "src/cause-declaration.ts");
+    return parse(root, "src/failures/cause-declaration.ts");
   } catch {
     return null;
   }

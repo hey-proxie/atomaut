@@ -12,7 +12,7 @@ import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { hierarchyOrders, milestoneRank, readChairmanPriority } from "./work-gate/causes/rows-offer.ts";
 import { partitionUnclaimed } from "./work-gate/causes/rows-claims.ts";
 import { CHAIRMAN_PRIORITY_LABEL } from "./work-gate/vocabulary.ts";
-import { parseProjectDeclaration } from "./project-config.ts";
+import { parseProjectDeclaration } from "./project/project-config.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { seedLabelHistory } from "./plugins/fakes/code-host-gate.ts";

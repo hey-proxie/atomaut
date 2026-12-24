@@ -8,7 +8,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { forgetActivation } from "../../plugins/active.ts";
 import { readPrs } from "../../work-gate/reads/read-memo-and-exit.ts";
-import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../cause-declaration.ts";
+import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { closesUnresolvedOrders, closesUnresolvedPrs } from "../../work-gate/causes/rows-claims.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { primaryStaleOrders, withStalePrimaryNotice } from "../../work-gate/causes/org-health-host-drift.ts";

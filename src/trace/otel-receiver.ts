@@ -4,7 +4,7 @@ import type { IncomingMessage, Server } from "node:http";
 import { dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { messageOf } from "../lib/attempt.ts";
 
 /**

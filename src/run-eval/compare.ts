@@ -1,7 +1,7 @@
 // @ts-check
 import { type StoredRun } from "./store.ts";
 import { COLUMNS, layOut } from "./table.ts";
-import { type TicketResult } from "../run-eval.ts";
+import { type TicketResult } from "../readings/run-eval.ts";
 
 type Scores = TicketResult["scores"];
 

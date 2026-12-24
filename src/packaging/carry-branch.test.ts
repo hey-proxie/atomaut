@@ -1,5 +1,5 @@
 /**
- * `packages/agent-org/src/carry-branch.ts` — #656, ceo's own mechanism: a detached worktree merges `origin/main` into
+ * `packages/agent-org/src/worktree/carry-branch.ts` — #656, ceo's own mechanism: a detached worktree merges `origin/main` into
  * a branch and pushes, without ever checking that branch NAME out locally, so it cannot collide with
  * wherever its owner already has it. See that file's own header for the incident (#614) and the
  * three limits ceo stated as the point rather than caveats.
@@ -23,9 +23,9 @@ import { mkdtempSync, rmSync, realpathSync, existsSync, readFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { carryBranch, branchCheckedOutLocally } from "../carry-branch.ts";
+import { carryBranch, branchCheckedOutLocally } from "../worktree/carry-branch.ts";
 import { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";
-import { REMOVAL_LOG_ENV } from "../worktree-removal.ts";
+import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("carry-removal-log-"), "worktree-removals");

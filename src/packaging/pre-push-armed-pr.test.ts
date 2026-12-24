@@ -27,7 +27,7 @@
 // no-token: gh
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { racesAnArmedMerge, lookupArmedPrStatus } from "../merge-guard.ts";
+import { racesAnArmedMerge, lookupArmedPrStatus } from "../pulls/merge-guard.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { FakeRowPull } from "../plugins/fakes/code-host-rows.ts";

@@ -45,9 +45,9 @@ const { spawnableRole, spareLabelForRow, rowRefOfOrder, WORKERS_GH_CONFIG_DIR } 
 const { withSpareInstances } = await import("./wake/exit-and-limits.ts");
 const { isSpareRole, spareInstances } = await import("./wake/merge-queue-wait.ts");
 const { endFinishedSpares } = await import("./wake/ci-class-and-spares.ts");
-const { familyMember, isLiveSession } = await import("./arm-pr.ts");
+const { familyMember, isLiveSession } = await import("./pulls/arm-pr.ts");
 const { claimNames } = await import("./row-claim.ts");
-const { homeProjectDeclaration } = await import("./project-config.ts");
+const { homeProjectDeclaration } = await import("./project/project-config.ts");
 const { startedPanes } = await import("./packaging/started-pane.ts");
 const { createFakeCodeHost } = await import("./plugins/fakes/code-host.ts");
 const { fakeRow } = await import("./plugins/fakes/code-host-rows.ts");

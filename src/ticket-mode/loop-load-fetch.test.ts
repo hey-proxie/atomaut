@@ -11,7 +11,7 @@ const PRELOAD = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scrip
 /** What the child prints: the status and body of the tracker's own transport, of the global `fetch`, and of a loopback server the preload must leave alone. */
 const PROGRAM = `
 import { createServer } from "node:http";
-import { freshFetch } from ${JSON.stringify(new URL("../fresh-fetch.ts", import.meta.url).href)};
+import { freshFetch } from ${JSON.stringify(new URL("../checkout/fresh-fetch.ts", import.meta.url).href)};
 const local = createServer((_request, response) => { response.end("loopback"); }).listen(0, "127.0.0.1");
 await new Promise((done) => local.once("listening", done));
 const started = performance.now();

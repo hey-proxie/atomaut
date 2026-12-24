@@ -3,7 +3,7 @@
 /**
  * #3867: THE ARMING STEP MUST NOT ARM A PULL REQUEST THAT CARRIES A `hold:` LABEL.
  *
- * `auto-arm-sweep.ts` and `arm-pr.ts` both read `armabilityOf` (src/pr-hold-state.ts) and refuse a held PR. The workflow's arming step, the path that
+ * `auto-arm-sweep.ts` and `arm-pr.ts` both read `armabilityOf` (src/pulls/pr-hold-state.ts) and refuse a held PR. The workflow's arming step, the path that
  * fires first, once ran `gh pr merge --auto` on the event alone (measured on a11ign/agent-org#311: armed eight seconds after `ready_for_review`, hold on).
  * Since 2026-12-05 the one arming step is `arm-approved`'s (every pull-request event reaches it through `relay`), and it reads the labels from the pull
  * request itself, never from the event, so a hold lifted after the event is seen as lifted and one added after it is seen as held.
@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { parse as parseYaml } from "yaml";
 import { fileURLToPath } from "node:url";
-import { HOLD_PREFIX } from "../pr-hold-state.ts";
+import { HOLD_PREFIX } from "../pulls/pr-hold-state.ts";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "auto-arm.yml's arming step runs it");
@@ -124,7 +124,7 @@ test("a label name is data, never shell: a hostile hold: label neither runs nor 
 
 test("DRIFT: the workflow's prefix IS HOLD_PREFIX, and the labels are read from the pull request, not pasted from the event", () => {
   const step = armStep();
-  assert.equal(step.env?.HOLD_PREFIX, HOLD_PREFIX, "auto-arm.yml's HOLD_PREFIX must equal src/pr-hold-state.ts's");
+  assert.equal(step.env?.HOLD_PREFIX, HOLD_PREFIX, "auto-arm.yml's HOLD_PREFIX must equal src/pulls/pr-hold-state.ts's");
   assert.match(step.run ?? "", /gh pr view "\$PULL_REQUEST" .*--json [^\n]*labels/, "the labels come from the pull request as it is now");
   assert.ok(!(step.run ?? "").includes("${{"), "`${{ }}` inside run: is pasted into the shell as text; route it through env:");
 });

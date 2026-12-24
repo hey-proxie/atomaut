@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
-import { declaredRegionFiles, regionCovers } from "../../region-paths.ts";
+import { declaredRegionFiles, regionCovers } from "../../specs/region-paths.ts";
 import { acceptancePathTokens } from "./acceptance-path-tokens.ts";
 import { primaryCheckoutCdReason, tsxAcceptanceReason } from "./checkout-tsx-and-token-refusals.ts";
 import { extractAcceptanceSection } from "./pr-body-section-reading.ts";

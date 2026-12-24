@@ -1,15 +1,15 @@
 /**
  * The worker profile of a claimed row (its agent label, its route or the Haiku trial), the routes resolved for the rows a tick may start, and the one-shot lanes' wrappers.
  */
-import { routeEngineer, type Routed } from "../../engineer-route.ts";
-import { decisionLogPathFrom, decisionSwitchesPath } from "../../decision-provider.ts";
-import { agentTierProfile, namesAgent } from "../../agent-label.ts";
+import { routeEngineer, type Routed } from "../../routes/engineer-route.ts";
+import { decisionLogPathFrom, decisionSwitchesPath } from "../../decisions/decision-provider.ts";
+import { agentTierProfile, namesAgent } from "../../agents/agent-label.ts";
 import { haikuTierProfile, type TierProfile } from "../../worker-profile.ts";
-import { HOME_SETTINGS } from "../../project-config.ts";
-import { REPO } from "../../project-identity.ts";
-import { withOrchestratorOneShot } from "../../orchestrator-one-shot.ts";
-import { withCeoOneShot } from "../../ceo-one-shot.ts";
-import { firstLine } from "../../herdr-agents.ts";
+import { HOME_SETTINGS } from "../../project/project-config.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { withOrchestratorOneShot } from "../../sessions/orchestrator-one-shot.ts";
+import { withCeoOneShot } from "../../sessions/ceo-one-shot.ts";
+import { firstLine } from "../../agents/herdr-agents.ts";
 import { rows } from "../../plugins/rows.ts";
 import { defaultGh, rowMention, type RowRef } from "../exit-and-limits.ts";
 import { rowRefOfOrder } from "../pull-request-spawn-orders.ts";

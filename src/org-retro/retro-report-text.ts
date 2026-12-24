@@ -2,18 +2,18 @@
  * The text of the daily retrospective: each number and each line the report prints, with its verdict against the previous reading.
  * It reads a built report and writes nothing, so the gate's offer and `org-retro`'s own print say the same words.
  */
-import { ACCOUNT_LIMIT_LOG } from "../account-limit.ts";
-import { ledgerLine as handFixLine } from "../hand-fix-ledger.ts";
-import { correctionsLine } from "../found-by-chairman.ts";
+import { ACCOUNT_LIMIT_LOG } from "../accounts/account-limit.ts";
+import { ledgerLine as handFixLine } from "../failures/hand-fix-ledger.ts";
+import { correctionsLine } from "../decisions/found-by-chairman.ts";
 import { BLOCKING_FILE } from "../blocking-impact.ts";
-import { renderDora, doraDeclarations } from "../dora.ts";
+import { renderDora, doraDeclarations } from "../readings/dora.ts";
 import { unwaitedLines } from "../unwaited-stock-rows.ts";
 import { untieredLines } from "../untiered-ready-rows.ts";
-import { underspecifiedLines } from "../spec-lint.ts";
+import { underspecifiedLines } from "../specs/spec-lint.ts";
 import { IDLE_CLAIM_INCIDENT_MINUTES, incidentSummary } from "../claims/idle-claim-incident.ts";
-import { MERGED_ROW_OPEN_MINUTES, mergedRowOpenSummary } from "../merged-row-open-incident.ts";
-import { INERT_OPTION_MINUTES, inertOptionSummary } from "../inert-option-incident.ts";
-import { safetyCheckDenialSummary } from "../safety-check-denial-incident.ts";
+import { MERGED_ROW_OPEN_MINUTES, mergedRowOpenSummary } from "../failures/merged-row-open-incident.ts";
+import { INERT_OPTION_MINUTES, inertOptionSummary } from "../failures/inert-option-incident.ts";
+import { safetyCheckDenialSummary } from "../failures/safety-check-denial-incident.ts";
 import { NUMBERS, PAUSED_SHARE, READINGS_FILE, buildReport, counted, emergencyPriorityLines, previousReading, redPrStats, specLintRefusedLines, verdictFor, type SharedFailures } from "./journal-stats-and-verdicts.ts";
 import { MERGED_READ_LIMIT, MS_PER_SECOND, RETRO_TALLY, TICK_MINUTES, UNKNOWN, duration, type IdleClaimedHours, type PauseReading, type ReadClass, type RetroReads } from "./retro-window-and-journal-patterns.ts";
 

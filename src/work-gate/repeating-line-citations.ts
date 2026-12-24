@@ -1,7 +1,7 @@
 /**
  * The repeating log lines an open row already cites: the gate does not wake `orchestrator` for them again, and says so on the row at the counts that are doubled.
  */
-import { REPEAT_TICKS, normaliseLine, type RepeatingGroup } from "../repeating-lines.ts";
+import { REPEAT_TICKS, normaliseLine, type RepeatingGroup } from "../ticks/repeating-lines.ts";
 import type { TicketPort } from "../ticket-port/port.ts";
 import { TRACKER } from "../ticket-port/github-adapter.ts";
 import { repoNow } from "./reads/read-memo-and-exit.ts";

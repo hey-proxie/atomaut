@@ -15,9 +15,9 @@ import { COMPACT_THRESHOLD_TOKENS, isPersistentRole, keepsContext } from "./wake
 import { CONTEXT_ACTION, overThreshold } from "./ticket-mode/seat-prompt/context-window.ts";
 import { DRAINED_SEEN, PERSISTENT_SEEN, engineerEligibility, route } from "./wake/exit-and-limits.ts";
 import { clearBeforeOrder } from "./wake/merge-queue-wait.ts";
-import { persistentRoles } from "./project-roles.ts";
-import { REPO } from "./project-identity.ts";
-import { clearThenPrompt } from "./prompt-session.ts";
+import { persistentRoles } from "./project/project-roles.ts";
+import { REPO } from "./project/project-identity.ts";
+import { clearThenPrompt } from "./sessions/prompt-session.ts";
 import { claimRow, persistentReason } from "./row-claim.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";

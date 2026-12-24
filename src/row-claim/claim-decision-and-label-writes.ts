@@ -1,9 +1,9 @@
 /**
  * Decides whether a claim may proceed, runs the checks before its first write, and writes the claim labels and the record comment that follow.
  */
-import { REPO } from "../project-identity.ts";
-import { READY_LABEL, WAS_READY_LABEL } from "../ready-label-audit.ts";
-import { testsFirstOf } from "../merge-guard.ts";
+import { REPO } from "../project/project-identity.ts";
+import { READY_LABEL, WAS_READY_LABEL } from "../queue/ready-label-audit.ts";
+import { testsFirstOf } from "../pulls/merge-guard.ts";
 import { runnerReason, laneReason, drainReason, oneRowReason } from "./runner-rule.ts";
 import { readStandIns, type LaneStandIn } from "./lane-stand-in.ts";
 import { readWaitRef } from "../work-gate/org-health.ts";
@@ -15,11 +15,11 @@ import { inBuildReason, lookupHeldRows } from "./own-pr-health-rule.ts";
 import { resolveBlockedByOverride, blockedByExceptionNote } from "./blocked-by-rule.ts";
 import { blockedByEdgeReason, lookupBlockedByEdge } from "./blocked-by-edge-rule.ts";
 import { isRowsByLabelRead } from "../ticket-port/rows-by-label.ts";
-import { recordOverrunRefusal } from "../sweep-window.ts";
+import { recordOverrunRefusal } from "../readings/sweep-window.ts";
 import { templateFieldsReason, lookupIssueBody } from "./template-fields-rule.ts";
 import { scopeHash } from "../claims/claim-scope.ts";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
-import { BACKLOG_LABEL, SESSION_PREFIX } from "../project-vocabulary.ts";
+import { BACKLOG_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { NOTHING_REASON, claimGh, type IssueClaim } from "./claim-runners-and-vocabulary.ts";

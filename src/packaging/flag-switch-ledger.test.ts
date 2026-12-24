@@ -48,13 +48,13 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const ledger = await import("../flag-switch-ledger.ts");
+const ledger = await import("../flags/flag-switch-ledger.ts");
 const { discoverFlags, declaresKey, unsetFlags, mergeOf, readFlagLedger, readFlagSwitchesFor, readCanaryState, canaryAbsentFlags, otherTrackerRepos, owedRowsOf, CANARY_ABSENT_MS, FLAGS_WITH_ANOTHER_HOME } = ledger;
 const { SIGNALS } = await import("../org-health/thresholds.ts");
 const { CANARY_STATE_FILE, flagSwitchReading } = await import("../org-health/claim-and-tick-readings.ts");
 const { emptyCanaryState, orgHealthOrders, orgHealthReadings } = await import("../org-health/fleet-build-readings.ts");
 const { withMachineryFlag } = await import("../org-health.ts");
-const { FLAG_REGISTRY } = await import("../machinery-flag.ts");
+const { FLAG_REGISTRY } = await import("../flags/machinery-flag.ts");
 const { ORG_HEALTH_CLASSES } = await import("../work-gate/org-health-suppression.ts");
 const { orgHealthNow } = await import("../work-gate/org-health.ts");
 
@@ -68,7 +68,7 @@ test("(1) POSITIVE CONTROL: the registry finds the nine keys of the rows' open-c
     assert.ok(keys.includes(key), `${key} is found (found: ${keys.join(", ")})`);
   }
   assert.equal(found.find((flag) => flag.key === "rows.autoUnpark")?.name, "AUTO_UNPARK_FLAG");
-  assert.equal(found.find((flag) => flag.key === "rows.autoUnpark")?.file, "src/unpark-satisfied.ts");
+  assert.equal(found.find((flag) => flag.key === "rows.autoUnpark")?.file, "src/queue/unpark-satisfied.ts");
   assert.equal(found.find((flag) => flag.key === "holds.recheck")?.name, "RECHECK_FLAG", "agent-org#1187: the flag the digest listed as flag-without-a-switch is found by its constant");
   assert.equal(found.find((flag) => flag.key === "prune.holdOpenPr")?.name, "OPEN_PR_HOLD_FLAG", "agent-org#1221: the flag the digest listed as flag-without-a-switch is found by its constant");
   assert.ok(!keys.some((key) => key.startsWith("--")), "a CLI flag constant (`--decision`) is not a switch");
@@ -200,8 +200,8 @@ test("(4) the merge date is the first-parent merge that added the key, with its 
 
 const FACTS = { now: Date.parse("2026-10-12T09:30:00Z"), lastMergedAt: Date.parse("2026-10-12T09:00:00Z"), work: null, redPrs: [], refusals: {}, drift: null, primarySince: null };
 const UNSET = { shipped: 8, unset: [
-  { name: "AUTO_UNPARK_FLAG", key: "rows.autoUnpark", file: "src/unpark-satisfied.ts", mergedAt: "2026-10-12T08:01:58+00:00", pr: 1118 },
-  { name: "HAIKU_BRIEF_FLAG", key: "workers.haikuBrief", file: "src/haiku-brief.ts", mergedAt: null, pr: null },
+  { name: "AUTO_UNPARK_FLAG", key: "rows.autoUnpark", file: "src/queue/unpark-satisfied.ts", mergedAt: "2026-10-12T08:01:58+00:00", pr: 1118 },
+  { name: "HAIKU_BRIEF_FLAG", key: "workers.haikuBrief", file: "src/sessions/haiku-brief.ts", mergedAt: null, pr: null },
 ] };
 
 test("(5) the reading: unknown is never clear, a decided set is clear, and an undecided one is tripped with each key, its merge and its pull request", () => {
@@ -215,8 +215,8 @@ test("(5) the reading: unknown is never clear, a decided set is clear, and an un
   const tripped = flagSwitchReading({ day: "2026-10-12", ledger: UNSET });
   assert.equal(tripped.status, "tripped");
   assert.match(tripped.detail, /^2 of 8 flags the code ships are OFF because no declaration sets them:/);
-  assert.match(tripped.detail, /`rows\.autoUnpark` \(AUTO_UNPARK_FLAG in src\/unpark-satisfied\.ts\), merged 2026-10-12 in #1118/);
-  assert.match(tripped.detail, /`workers\.haikuBrief` \(HAIKU_BRIEF_FLAG in src\/haiku-brief\.ts\), merged on a date git did not give\n?/, "a date git could not give is said, not invented");
+  assert.match(tripped.detail, /`rows\.autoUnpark` \(AUTO_UNPARK_FLAG in src\/queue\/unpark-satisfied\.ts\), merged 2026-10-12 in #1118/);
+  assert.match(tripped.detail, /`workers\.haikuBrief` \(HAIKU_BRIEF_FLAG in src\/sessions\/haiku-brief\.ts\), merged on a date git did not give\n?/, "a date git could not give is said, not invented");
   assert.equal(tripped.discriminator, `${signal}@2026-10-12:rows.autoUnpark,workers.haikuBrief`);
 });
 
@@ -273,7 +273,7 @@ test("(6) through the gate's `orgHealthNow`: a reader that finds unset flags yie
 test("(6) WIRING: the gate's call site hands `orgHealthNow` the real reader, so the signal is not dead for want of a fact (#2980's lesson)", () => {
   const gate = workGateSource();
   assert.match(gate, /readFlagSwitches: readFlagSwitchesFor\(tick\.openRowsRead\),/, "agent-org#1324: the gate hands the open rows it read to the canary half, through the helper the next test runs");
-  assert.match(gate, /import \{ readFlagSwitchesFor \} from "\.\/flag-switch-ledger\.ts"/);
+  assert.match(gate, /import \{ readFlagSwitchesFor \} from "\.\/flags\/flag-switch-ledger\.ts"/);
 });
 
 const PACING_TREE = tree("canary", { "src/g.ts": 'export const PACING_FLAG = "gate.graphqlPacing";\n' });

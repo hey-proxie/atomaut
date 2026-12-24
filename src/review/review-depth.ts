@@ -11,10 +11,10 @@
  * THE CALLER IS `wake.ts` (#4888), where a reviewer's order is delivered and its instance started: {@link readDepthState} reads the diff there (REST, the core pool), and {@link depthEffort}
  * is the effort the reviewer is started with. The gate is synchronous and a provider call is not, so the gate cannot be the caller.
  */
-import { decide, recordOutcome, type DecisionDeps, type Question } from "../decision-provider.ts";
-import { regionEntries } from "../engineer-route.ts";
-import { splitRegionEntry } from "../region-paths.ts";
-import type { Gh } from "../ci-failure-class.ts";
+import { decide, recordOutcome, type DecisionDeps, type Question } from "../decisions/decision-provider.ts";
+import { regionEntries } from "../routes/engineer-route.ts";
+import { splitRegionEntry } from "../specs/region-paths.ts";
+import type { Gh } from "../ci/ci-failure-class.ts";
 import { rows } from "../plugins/rows.ts";
 export { depthEffort } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 

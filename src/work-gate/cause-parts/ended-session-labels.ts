@@ -1,6 +1,6 @@
 /** Which `answer:<session>` labels on closed rows name a session that has ended, read from herdr's live workspaces and the teardown ledgers. */
 import { readFileSync } from "node:fs";
-import { ANSWER_PREFIX } from "../../waiting-condition.ts";
+import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { herdrRun } from "../reads.ts";
 import { REVIEWER_REGISTRY_FILE, REVIEWER_STATE_DIR, labelsOf } from "../vocabulary.ts";
 

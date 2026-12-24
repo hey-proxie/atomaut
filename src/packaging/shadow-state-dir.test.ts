@@ -12,8 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COPY_MARKER, READS_DIR, STATE_DIR_ENV, shadowTick } from "../shadow-window.ts";
-import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host-config.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 const SRC = fileURLToPath(new URL("../", import.meta.url));
 const FIXTURE_HOME = "/home/fixture";
@@ -27,7 +27,7 @@ const PRIMARY_CHECKOUT = HOME_CHECKOUT;
 const READER = `
   const gate = await import(${JSON.stringify(`${SRC}work-gate/reads/read-memo-and-exit.ts`)});
   const vocabulary = await import(${JSON.stringify(`${SRC}work-gate/vocabulary.ts`)});
-  const shadow = await import(${JSON.stringify(`${SRC}shadow-gate.ts`)});
+  const shadow = await import(${JSON.stringify(`${SRC}readings/shadow-gate.ts`)});
   const wake = await import(${JSON.stringify(`${SRC}wake/seat-reset.ts`)});
   process.stdout.write(JSON.stringify({ DRAIN_MARKER: gate.DRAIN_MARKER, REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR,
     LIVE_STATE_DIR: shadow.LIVE_STATE_DIR, ledger: wake.ledgerPathFrom([]) }));`;

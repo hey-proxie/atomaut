@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { deliver } from "../wake/fyi-queue.ts";
 import { REVIEWER_TOKEN_REFRESH_SECONDS, reviewerAppOf } from "../wake/pull-request-spawn-orders.ts";
 import { ensureReviewerToken, refreshLiveReviewerTokens, reviewerTokenMinter } from "../wake/reviewer-tokens-and-checkouts.ts";
-import type { homeHostConfig } from "../host-config.ts";
+import type { homeHostConfig } from "../host/host-config.ts";
 import { OUTSIDE } from "../review/review-trust.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { agents, ROSTER, reviewOrder, world, REVIEW_ROOT } from "./reviewer-instance-fixture.ts";

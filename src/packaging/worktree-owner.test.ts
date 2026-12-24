@@ -17,8 +17,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
-import { stampWorktree, worktreeOwner, whoseWorktree, OWNER_FILE } from "../worktree-owner.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { stampWorktree, worktreeOwner, whoseWorktree, OWNER_FILE } from "../worktree/worktree-owner.ts";
 
 /**
  * The project's checkout, whose worktrees the tests make.
@@ -141,7 +141,7 @@ function assertStampLeavesWorktreeClean(worktree: string) {
  * @param env the environment variables the process is given, on top of the test's own
  */
 function cli(args: string[], env: Record<string, string | undefined>) {
-  const result = spawnSync(process.execPath, [fileURLToPath(new URL("../worktree-owner.ts", import.meta.url)), ...args],
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("../worktree/worktree-owner.ts", import.meta.url)), ...args],
     { encoding: "utf8", env: { ...process.env, ...sandboxGitEnv(), ...env } });
   return { status: result.status, out: result.stdout, err: result.stderr };
 }

@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SWEEP_WAIT_ENV } from "../../../src/auto-arm-sweep.ts";
+import { SWEEP_WAIT_ENV } from "../../../src/pulls/auto-arm-sweep.ts";
 
 const REPO = "a11ign/a11ign";
 const node = (number: number, state: string) => ({ number, state, title: `row ${number}`, url: `https://github.com/${REPO}/issues/${number}` });
@@ -26,7 +26,7 @@ const CLEARED_3422 = edges(node(3509, "CLOSED"), node(3414, "CLOSED"));
 const UNBLOCKED = edges();
 const BODY = "Closes #3422\n\nAcceptance:\n```bash\npnpm test\n```";
 
-const SWEEP = fileURLToPath(new URL("../../../src/auto-arm-sweep.ts", import.meta.url));
+const SWEEP = fileURLToPath(new URL("../../../src/pulls/auto-arm-sweep.ts", import.meta.url));
 
 function assertSweepArms(name: string, fixture: Parameters<typeof driveSweep>[0]) {
   const out = driveSweep(fixture);

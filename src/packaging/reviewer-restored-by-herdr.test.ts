@@ -14,7 +14,7 @@ import { reviewerPathsFrom } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { promptOnScreen, readPromptPanes, panePromptOrdersNow, PROMPT_SCREENS } from "../wake.ts";
 import { panePromptReading } from "../org-health/overdue-readings.ts";
 import { PANE_PROMPT_MINUTES, SIGNALS } from "../org-health/thresholds.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 
 const T0 = 1_791_000_000_000;
 const STUB_MODE = 0o755;

@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { homeProjectDeclaration } from "./project-config.ts";
+import { homeProjectDeclaration } from "./project/project-config.ts";
 import { readLanesAfterOutageCheck, readOtherScopes } from "./work-gate.ts";
 import { readTrackerLanes } from "./work-gate/tick.ts";
 import { scopesOf } from "./work-gate/vocabulary.ts";

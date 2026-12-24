@@ -30,7 +30,7 @@ It takes every `gh` argument list and every parse of GitHub's answer out of five
 
 - `atomaut:plugins/github/rows/`
 - `atomaut:src/plugins/`
-- `atomaut:src/arm-pr.ts`
-- `atomaut:src/auto-arm-sweep.ts`
-- `atomaut:src/merge-guard.ts`
-- `atomaut:src/merge-queue.ts`
+- `atomaut:src/pulls/arm-pr.ts`
+- `atomaut:src/pulls/auto-arm-sweep.ts`
+- `atomaut:src/pulls/merge-guard.ts`
+- `atomaut:src/pulls/merge-queue.ts`

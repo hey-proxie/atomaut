@@ -32,7 +32,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 import { type Held, leaseTrace, type PutOff } from "./memory-share.ts";
 import { esc } from "./swimlane.ts";
 import { type Ask, conditionalReader, GH_MAX_BUFFER, ghAsk, headReader, readValidators, saveValidators } from "./conditional-github-reads.ts";
@@ -99,7 +99,7 @@ export const traceRenderer = ({ calls, now }: { calls: number; now: number; }) =
 
 async function main() {
   const { out, maxAgeMs, recent, rows, calls } = parseArgs(process.argv.slice(2));
-  const { homeProjectDeclaration } = await import("../project-config.ts");
+  const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const declaration = homeProjectDeclaration();
   const repos = [...new Set(declaration.code.map((entry: { repo: string; }) => entry.repo))];
   const now = Date.now();

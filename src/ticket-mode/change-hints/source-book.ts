@@ -4,7 +4,7 @@
  */
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { repositoryOfClone, type DeclaredRepository } from "../../declared-clone.ts";
+import { repositoryOfClone, type DeclaredRepository } from "../../project/declared-clone.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { OriginReader } from "../reviewer-port.ts";
 import { eventSourceRow, type EventSourceRow, type EventSourceSetting, type Listening, type ReceiverState, type SourceFacts } from "./event-source.ts";

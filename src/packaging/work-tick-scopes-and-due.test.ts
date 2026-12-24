@@ -6,13 +6,13 @@ import assert from "node:assert/strict";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { probePaths, refreshTickSnapshot, slugOf } from "../tick-snapshot.ts";
+import { probePaths, refreshTickSnapshot, slugOf } from "../ticks/tick-snapshot.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { EVENT_QUEUE_ENTRY, parseHostConfig, type HostConfig } from "../host-config.ts";
+import { EVENT_QUEUE_ENTRY, parseHostConfig, type HostConfig } from "../host/host-config.ts";
 import type { QueueLine } from "../event-receiver.ts";
-import { readTickScopes } from "../tick-scopes.ts";
-import { writeDueIndex, type DueEntry } from "../due-index.ts";
+import { readTickScopes } from "../ticks/tick-scopes.ts";
+import { writeDueIndex, type DueEntry } from "../readings/due-index.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { HandedVars } from "../handed-env.test.support.ts";
 

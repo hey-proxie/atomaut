@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { BASE, QUIET, REMOVE_BY_REF, buildPrimary, git, intentToAddTree, pruneWorktrees, realRun, salvageRefs, sha } from "./prune-worktrees-fixture.ts";
+import { BASE, QUIET, REMOVE_BY_REF, buildPrimary, git, intentToAddTree, pruneWorktrees, realRun, salvageRefs, sha } from "./prune-worktrees/prune-worktrees-fixture.ts";
 
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
 

@@ -7,7 +7,7 @@
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { CI_BODY_REPORTS, FIRST_FLOW_FILE, FIRST_FLOW_FILES, firstMergeFlowReport } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { checkBody } from "../pr-open.ts";
+import { checkBody } from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 

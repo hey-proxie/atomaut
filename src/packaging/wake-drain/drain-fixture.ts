@@ -43,7 +43,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: FIXTURE_DIR, binDir: 
   gh: { workers: join(FIXTURE_DIR, "workers"), leads: join(FIXTURE_DIR, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-export const { homeProjectDeclaration } = await import("../../project-config.ts");
+export const { homeProjectDeclaration } = await import("../../project/project-config.ts");
 export const { copyToolAndProject, importClosure, toolFile } = await import("../copied-tool-fixture.ts");
 const { deliver: settlingDeliver } = await import("../../wake/fyi-queue.ts");
 export const { route, withSpareInstances, engineerEligibility, EXIT, DRAINED_SEEN } = await import("../../wake/exit-and-limits.ts");
@@ -53,7 +53,7 @@ export const { readSpareCycles, sparePathsFrom } = await import("../../wake/sess
 export const { spareRoles } = await import("../../wake/merge-queue-wait.ts");
 export const { drainReason } = await import("../../row-claim/runner-rule.ts");
 export const { claimRow } = await import("../../row-claim.ts");
-export const { REPO } = await import("../../project-identity.ts");
+export const { REPO } = await import("../../project/project-identity.ts");
 export const { createFakeCodeHost } = await import("../../plugins/fakes/code-host.ts");
 export const { fakeRow } = await import("../../plugins/fakes/code-host-rows.ts");
 export const { fakePull } = await import("../../plugins/fakes/code-host-pulls.ts");

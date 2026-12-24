@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { freshFetchWith } from "../../../src/fresh-fetch.ts";
+import { freshFetchWith } from "../../../src/checkout/fresh-fetch.ts";
 import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
 import type { Ticket } from "../../../src/plugins/contracts/tracker.ts";
 import { depsFor } from "../../../src/plugins/loader.ts";

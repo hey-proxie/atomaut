@@ -31,7 +31,7 @@ const { hostIdentityDrift, ownedIdentityFiles } = await import("../host-units/ho
 const { hostIdentityInstall } = await import("../host-units/gh-wrapper-and-notes.ts");
 const { hostUnitDrift } = await import("../host-units.ts");
 const { shippedScriptText } = await import("../host-units/shipped-unit-texts-and-declarations.ts");
-const { homeHostConfig } = await import("../host-config.ts");
+const { homeHostConfig } = await import("../host/host-config.ts");
 
 const HOST_ENV = "ATOMAUT_HOST";
 const NO_SYSTEMD_USER_LINES = "LANG=C\n";
@@ -155,7 +155,7 @@ const PROBE = `import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 const program = process.argv[1] ?? "";
 if (!program.endsWith("bin.ts")) {
-  const config = pathToFileURL(program.slice(0, program.lastIndexOf("/src/") + "/src/".length) + "project-config.ts").href;
+  const config = pathToFileURL(program.slice(0, program.lastIndexOf("/src/") + "/src/".length) + "project/project-config.ts").href;
   let line;
   try { line = "ROOT " + (await import(config)).HOME_CHECKOUT; } catch (cause) { line = "REFUSED " + cause.name; }
   appendFileSync(process.env.PROBE_OUT, line + "\\n");

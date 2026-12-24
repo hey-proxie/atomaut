@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Answer } from "../decision-provider.ts";
-import { routeCostReading, routeEngineer, acceptPick, pickedOf, ROUTE_DATA, routeQuestion, type Route, type RouteRow } from "../engineer-route.ts";
-import { ABSENT_ROUTING, type RoutingDeclaration } from "../project-config.ts";
+import { type Answer } from "../decisions/decision-provider.ts";
+import { routeCostReading, routeEngineer, acceptPick, pickedOf, ROUTE_DATA, routeQuestion, type Route, type RouteRow } from "../routes/engineer-route.ts";
+import { ABSENT_ROUTING, type RoutingDeclaration } from "../project/project-config.ts";
 import { HAIKU_MODEL_ID } from "../worker-profile.ts";
 import { CHOICE, JEV, ON, at, bodyOf, choice, outcomeOf, reply, rig, routeReply, rowOf } from "./engineer-route-fixture.ts";
 

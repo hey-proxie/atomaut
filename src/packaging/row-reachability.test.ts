@@ -25,7 +25,7 @@ import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
 import { startability, subjectAndRegionFacts, heldRefsSummary } from "../row-reachability.ts";
-import { declaresNoCommit } from "../region-paths.ts";
+import { declaresNoCommit } from "../specs/region-paths.ts";
 export { remoteRefsBesidesMain, defaultRemoteBranchListing, refPopulationVerdict, refFloorSkipped } from "./row-reachability/ref-floor.ts";
 
 const examined = { paths: 3, symbols: 2, region: 3 };

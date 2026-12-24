@@ -8,7 +8,7 @@
  */
 import { fileURLToPath } from "node:url";
 import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
-import { holdSuiteSlot } from "../../src/suite-slot-hold.ts";
+import { holdSuiteSlot } from "../../src/suite-slots/suite-slot-hold.ts";
 
 process.env.ATOMAUT_UNDER_TEST ??= "1";
 
@@ -27,8 +27,8 @@ export default {
   }),
   testTimeout: TEST_LIMIT_MS,
   hookTimeout: TEST_LIMIT_MS,
-  /** Every run has a private TMPDIR: the first globalSetup entry makes it, each test file's worker points TMPDIR at its own directory inside it, and the teardown removes the run. NO RUN SEES THE MACHINE'S LIVE HOST (HEY-74, `src/test-host.ts`): the second globalSetup lays a fixture host and names it in `ATOMAUT_HOST`, whatever the caller had. THE THIRD PUTS A REFUSING `gh` SHIM FIRST ON `PATH` (HEY-178, `src/test-run-gh.ts`; each worker's `test-host-setup.ts` loads `test-run-gh-setup.ts`). THE FOURTH, WHERE `ATOMAUT_SPAWN_LIMIT=1`, HOLDS EACH TEST FILE TO A NUMBER OF PROGRAMS STARTED (`src/test-spawn-limit.ts`; its count is made by the first setup file). */
-  globalSetup: ["src/private-tmp.ts", "src/test-host.ts", "src/test-run-gh.ts", "src/test-spawn-limit.ts"],
-  /** Every test is off the network, through `src/offline-fetch.ts`, after its TMPDIR is set; the second entry takes the live host out before anything of a test loads. The first patches the spawns and must stay first: a bundled import of `child_process` before it would be a copy nothing counts. */
-  setupFiles: ["src/test-spawn-count-setup.ts", "src/test-host-setup.ts", "src/private-tmp-setup.ts", "src/offline-setup.ts"],
+  /** Every run has a private TMPDIR: the first globalSetup entry makes it, each test file's worker points TMPDIR at its own directory inside it, and the teardown removes the run. NO RUN SEES THE MACHINE'S LIVE HOST (HEY-74, `src/test-host/test-host.ts`): the second globalSetup lays a fixture host and names it in `ATOMAUT_HOST`, whatever the caller had. THE THIRD PUTS A REFUSING `gh` SHIM FIRST ON `PATH` (HEY-178, `src/test-host/test-run-gh.ts`; each worker's `test-host-setup.ts` loads `test-run-gh-setup.ts`). THE FOURTH, WHERE `ATOMAUT_SPAWN_LIMIT=1`, HOLDS EACH TEST FILE TO A NUMBER OF PROGRAMS STARTED (`src/test-host/test-spawn-limit.ts`; its count is made by the first setup file). */
+  globalSetup: ["src/test-host/private-tmp.ts", "src/test-host/test-host.ts", "src/test-host/test-run-gh.ts", "src/test-host/test-spawn-limit.ts"],
+  /** Every test is off the network, through `src/test-host/offline-fetch.ts`, after its TMPDIR is set; the second entry takes the live host out before anything of a test loads. The first patches the spawns and must stay first: a bundled import of `child_process` before it would be a copy nothing counts. */
+  setupFiles: ["src/test-host/test-spawn-count-setup.ts", "src/test-host/test-host-setup.ts", "src/test-host/private-tmp-setup.ts", "src/test-host/offline-setup.ts"],
 };

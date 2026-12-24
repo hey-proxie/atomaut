@@ -12,7 +12,7 @@ import "../host-units-project.ts";
 import { SHIPPED_DIR, shippedScriptText, TOOL_ENTRIES, autoMemorySeatLabels } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { hostIdentityDrift, ownedIdentityFiles, seatWrapperNotes } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
-import { homeHostConfig } from "../../host-config.ts";
+import { homeHostConfig } from "../../host/host-config.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 
 test("#4823: the seats are the roster's standing entries minus ceo: not spare, not a family, and a name herdr could label", () => {

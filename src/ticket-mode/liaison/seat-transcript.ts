@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { claudeTurns } from "../../token-audit.ts";
+import { claudeTurns } from "../../accounts/token-audit.ts";
 
 /**
  * How long the seat is seen idle before the board compacts it: two sweeps, so a seat between the replies of one conversation is not compacted under the

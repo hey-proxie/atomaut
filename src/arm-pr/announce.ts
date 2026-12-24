@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { crossRepoRedMarker } from "../cross-repo-red.ts";
+import { crossRepoRedMarker } from "../pulls/cross-repo-red.ts";
 import { reads, type Run } from "./code-host-reads.ts";
 
 /**

@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CLAIM_REFUSAL_TEXTS, recordClaimRefusal } from "./row-claim.ts";
 import { readClaimRefusals } from "./org-health/claim-and-tick-readings.ts";
-import { groupByClass } from "./class-repeat.ts";
-import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND } from "./failure-ledger.ts";
+import { groupByClass } from "./failures/class-repeat.ts";
+import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND } from "./failures/failure-ledger.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-refusal-kind-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));

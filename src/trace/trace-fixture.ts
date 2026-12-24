@@ -1,4 +1,4 @@
-import { parseLedger } from "../wakes-per-row.ts";
+import { parseLedger } from "../readings/wakes-per-row.ts";
 import { type TraceEvent, eventsOfTranscript } from "./store.ts";
 
 export const ROW_REPO = "a11ign/a11ign";

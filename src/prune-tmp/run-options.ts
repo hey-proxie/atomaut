@@ -5,7 +5,7 @@
 import type { defaultRun } from "./open-pull-requests.ts";
 import type { PathStatus } from "./entry-age-and-owner.ts";
 import type { Family } from "./family-names.ts";
-import type { claimRefusal, recordRemoval } from "../worktree-removal.ts";
+import type { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
 
 /**
  * How long after its newest write a path stops counting as somebody's current work.

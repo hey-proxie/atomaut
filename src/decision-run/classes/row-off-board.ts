@@ -198,14 +198,14 @@ async function declaredScopeOf(): Promise<(key: string) => string | null> {
 
 async function readScopeOf(): Promise<(key: string) => string | null> {
   try {
-    const { homeProjectDeclaration } = await import("../../project-config.ts");
+    const { homeProjectDeclaration } = await import("../../project/project-config.ts");
     return scopeIn(homeProjectDeclaration());
   } catch {
     return () => null;
   }
 }
 
-function scopeIn(project: ReturnType<typeof import("../../project-config.ts").homeProjectDeclaration>): (key: string) => string | null {
+function scopeIn(project: ReturnType<typeof import("../../project/project-config.ts").homeProjectDeclaration>): (key: string) => string | null {
   return (key) => (key === "" ? project.repo : project.tracker.find((tracker) => tracker.key === key)?.repo ?? null);
 }
 

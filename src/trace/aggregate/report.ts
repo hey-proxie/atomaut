@@ -1,6 +1,6 @@
 /** The aggregate report: the store's events read for each week, from its rows, spend, repeats, phases, wakes and moves, and the comparison of the complete weeks. */
 import { eventsForRow, repriceEvents, type TraceEvent } from "../store.ts";
-import { mergedRows, type PullRequest, type RowReading } from "../../wakes-per-row.ts";
+import { mergedRows, type PullRequest, type RowReading } from "../../readings/wakes-per-row.ts";
 import { waterfall } from "../waterfall.ts";
 import { WEEK_MS } from "./constants.ts";
 import { inWeek, weekStart } from "./tallies.ts";

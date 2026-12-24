@@ -2,9 +2,9 @@
  * The remedy line of each org-health signal: the order for a tripped signal says what its reader does first, and this table holds that text for every signal.
  */
 import { READY_LABEL, STATE_LABELS } from "../claims/claim-labels.ts";
-import { ANSWER_PREFIX, BACKLOG_LABEL } from "../project-vocabulary.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
-import { CLASS_LABEL_PREFIX, FAILURE_CLASSES_PATH } from "../class-repeat.ts";
+import { ANSWER_PREFIX, BACKLOG_LABEL } from "../project/project-vocabulary.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
+import { CLASS_LABEL_PREFIX, FAILURE_CLASSES_PATH } from "../failures/class-repeat.ts";
 import { FLEET_BUILD_INCIDENT_LINE, FLEET_BUILD_MIXED_HOURS, SIGNALS } from "./thresholds.ts";
 import { CLAIM_REFUSAL_STORM_MINUTES, CLAIM_REFUSAL_STORM_REFUSALS } from "./overdue-readings.ts";
 import { APPROVED_DIRTY_MINUTES, APPROVED_DIRTY_SIGNAL, HOLDS_PER_PR, HOLDS_PER_PR_SIGNAL, SAME_WAY_RERUN_SIGNAL } from "./claim-and-tick-readings.ts";

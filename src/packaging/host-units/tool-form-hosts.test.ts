@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
 import { hostWith, plainHost3443, hasLine } from "./host-units-fixture.ts";
 import { SHIPPED_DIR, execCommands, shippedUnitText, workTickToolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
-import { HostConfigRefusal, parseBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../../host-config.ts";
+import { HostConfigRefusal, parseBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../../host/host-config.ts";
 
 const TOOL_3443 = "/srv/tools/agent-org";
 const thrownBy = (extra: Record<string, unknown>): { error: unknown } | null => {

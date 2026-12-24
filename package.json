@@ -15,15 +15,15 @@
     "shipsUiBuild": true
   },
   "exports": {
-    "./acceptance-commands": "./src/acceptance-commands.ts",
-    "./acceptance-file": "./src/acceptance-file.ts",
-    "./board-data": "./src/board-data.ts",
-    "./board-document": "./src/board-document.ts",
+    "./acceptance-commands": "./src/specs/acceptance-commands.ts",
+    "./acceptance-file": "./src/specs/acceptance-file.ts",
+    "./board-data": "./src/board/board-data.ts",
+    "./board-document": "./src/board/board-document.ts",
     "./leak-patterns": "./src/lib/leak-patterns.ts",
     "./merge-guard-lookups": "./src/merge-guard/lookups.ts",
-    "./newest-check-run": "./src/newest-check-run.ts",
-    "./pr-open": "./src/pr-open.ts",
-    "./project-config": "./src/project-config.ts",
+    "./newest-check-run": "./src/ci/newest-check-run.ts",
+    "./pr-open": "./src/pulls/pr-open.ts",
+    "./project-config": "./src/project/project-config.ts",
     "./tree-wide-guard": "./src/lib/tree-wide-guard.ts",
     "./package.json": "./package.json"
   },
@@ -59,7 +59,7 @@
     "typescript": "^6.0.3"
   },
   "scripts": {
-    "typecheck": "node src/suite-slot-hold.ts low -- env NODE_OPTIONS=\"--max-old-space-size=4096 $NODE_OPTIONS\" tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/typecheck.tsbuildinfo",
+    "typecheck": "node src/suite-slots/suite-slot-hold.ts low -- env NODE_OPTIONS=\"--max-old-space-size=4096 $NODE_OPTIONS\" tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/typecheck.tsbuildinfo",
     "check:changed": "node scripts/check-changed.ts",
     "lint": "node scripts/lint.ts",
     "lint:report": "node scripts/lint-report.ts",
@@ -73,7 +73,7 @@
     "messaging:chats": "node src/messaging/chats.ts",
     "messaging:watch": "node src/messaging/watch.ts",
     "messaging:pair": "node src/messaging/providers/pair.ts",
-    "ruling:record": "node src/ruling-record.ts",
+    "ruling:record": "node src/decisions/ruling-record.ts",
     "messaging:measure": "node src/messaging/selftest/measure.ts",
     "chairman:reply": "node src/messaging/replies/reply-cli.ts",
     "chairman:record": "node src/messaging/ledger/record.ts",
@@ -81,7 +81,7 @@
     "chairman:ask-ceo": "node src/messaging/asks/ask-ceo.ts",
     "chairman:watch": "node src/messaging/watch/watch-list.ts",
     "chairman:queue": "node src/messaging/session-queue.ts",
-    "interrupt:session": "node src/interrupt-session.ts"
+    "interrupt:session": "node src/sessions/interrupt-session.ts"
   },
   "files": [
     "src",

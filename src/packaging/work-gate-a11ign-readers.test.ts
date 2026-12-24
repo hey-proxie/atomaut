@@ -9,7 +9,7 @@
  * or the text of a role brief. Each is moved here whole, byte-for-byte, with the reader named in
  * `docs/project-tree-dependency.md`. Against a11ign's checkout they run; against the fixture each one skips with
  * the reason `SKIP_FIXTURE` names (#1651), and nothing is weakened. The runner serves the fixture whatever `ATOMAUT_HOST` names (HEY-74,
- * `src/test-host.ts`), so they run only when `ATOMAUT_TEST_PROJECT_TREE` names a11ign's checkout (HEY-76). The imports after the tests run nothing on import, so the `no-token` promise holds, and the `beforeEach` clears the process-wide refusal a rate-limit fake would leave behind.
+ * `src/test-host/test-host.ts`), so they run only when `ATOMAUT_TEST_PROJECT_TREE` names a11ign's checkout (HEY-76). The imports after the tests run nothing on import, so the `no-token` promise holds, and the `beforeEach` clears the process-wide refusal a rate-limit fake would leave behind.
  */
 /**
  * #912: THE TICK IS A SCRIPT, AND THESE ARE THE ANSWERS IT MUST NOT GET WRONG.
@@ -32,15 +32,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { shippedUnits } from "../host-units/shipped-unit-texts-and-declarations.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { decide, SKIP_FIXTURE, NOT_A11IGN } from "./work-gate-readers/work-gate-readers-fixture.ts";
-import { CAUSES, START_CAUSES } from "../cause-declaration.ts";
+import { CAUSES, START_CAUSES } from "../failures/cause-declaration.ts";
 import { comparablePrFiles } from "../work-gate/vocabulary.ts";
 import { partitionUnclaimed } from "../work-gate/causes/rows-claims.ts";
 import { forgetRefusedReads } from "../ticket-port/rows-by-label.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { PROJECT_TREE_ENV } from "../test-host-project-tree.ts";
+import { PROJECT_TREE_ENV } from "../test-host/test-host-project-tree.ts";
 beforeEach(() => forgetRefusedReads());
 afterEach(() => forgetActivation());
 

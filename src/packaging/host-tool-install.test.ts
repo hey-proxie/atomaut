@@ -15,14 +15,14 @@ import { join } from "node:path";
 import { REPO_ROOT, SHIPPED_DIR, TOOL_UPDATE_EXEC, shippedUnitText, workTickToolForm } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { identityDrift, unitsSpendingGh } from "../host-units/host-drift-findings-and-notes.ts";
 import { HostConfigRefusal, homeHostConfig, parseBeforeTick, parseHostConfig, renderTemplate, stateEntryPath, stateFilePath, templateValues }
-  from "../host-config.ts";
+  from "../host/host-config.ts";
 import { handoffQueuePath, ledgerPathFrom } from "../wake/seat-reset.ts";
 import { keptClaimsPath } from "../wake/ci-class-and-spares.ts";
 import { reviewerPathsFrom } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
 import { updateTool } from "../update-tool.ts";
 import { sandboxGitEnv, withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 

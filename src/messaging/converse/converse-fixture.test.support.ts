@@ -40,17 +40,17 @@ export type Send = (message: { text: string; replyTo?: string; }) => Promise<{ m
 export type RunOptions = { queue?: QueuePort; roster?: Roster; send?: Send; live?: readonly string[]; until?: AbortSignal; };
 export type Rig = ReturnType<typeof harness>;
 export type PromptOrder = Parameters<QueuePort["promptOrQueue"]>[0];
-type QueueOrder = Parameters<typeof import("../../prompt-session.ts").queueOrLose>[0];
+type QueueOrder = Parameters<typeof import("../../sessions/prompt-session.ts").queueOrLose>[0];
 type Converse = ReturnType<typeof createConverse>;
 type Accepted = Extract<Handled, { action: "forward" }>["accepted"];
-export type RealModules = { session: typeof import("../../prompt-session.ts"); wake: typeof import("../../ticket-mode/seat-prompt/handoff-queue.ts"); };
+export type RealModules = { session: typeof import("../../sessions/prompt-session.ts"); wake: typeof import("../../ticket-mode/seat-prompt/handoff-queue.ts"); };
 
 /**
  * The real queue's modules, or why they would not load here. A skip that fires always would be a check that never runs.
  */
 async function loadReal(): Promise<{ port: RealModules; } | { reason: string; }> {
   try {
-    const [session, wake] = await Promise.all([import("../../prompt-session.ts"), import("../../ticket-mode/seat-prompt/handoff-queue.ts")]);
+    const [session, wake] = await Promise.all([import("../../sessions/prompt-session.ts"), import("../../ticket-mode/seat-prompt/handoff-queue.ts")]);
     return { port: { session, wake } };
   } catch (error) {
     return { reason: `the real queue cannot load here: ${messageOf(error).split("\n")[0]}` };

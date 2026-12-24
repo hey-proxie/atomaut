@@ -1,14 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { familyMember, SPARE_FAMILIES } from "../../arm-pr.ts";
-import { blastTail } from "../../blast-tail.ts";
+import { familyMember, SPARE_FAMILIES } from "../../pulls/arm-pr.ts";
+import { blastTail } from "../../trunk/blast-tail.ts";
 import type { BlockingRecord } from "../../blocking-impact.ts";
-import { escalationNote } from "../../engineer-escalation.ts";
-import { haikuBriefTail } from "../../haiku-brief.ts";
-import { HOME_CHECKOUT, homeProjectDeclaration } from "../../project-config.ts";
-import { roleBriefPath } from "../../project-roles.ts";
-import { ANSWER_PREFIX } from "../../project-vocabulary.ts";
-import { briefRoleSentence, engineerBriefSentence } from "../../spawn-role-brief.ts";
+import { escalationNote } from "../../routes/engineer-escalation.ts";
+import { haikuBriefTail } from "../../sessions/haiku-brief.ts";
+import { HOME_CHECKOUT, homeProjectDeclaration } from "../../project/project-config.ts";
+import { roleBriefPath } from "../../project/project-roles.ts";
+import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
+import { briefRoleSentence, engineerBriefSentence } from "../../sessions/spawn-role-brief.ts";
 import { ARM, armOf, CALM_FINISH_PARAGRAPH, ROUND_TRIPS_PARAGRAPH, TRIPS_ARM, tripsArmOf } from "../../worker-profile.ts";
 import { isReviewerOrder } from "../reviewer-gate/reviewer-invocation.ts";
 import { CONTEXT_ACTION, isPerRowInstance } from "./context-window.ts";
@@ -83,7 +83,7 @@ export const REVIEWER_CLAIMS_NO_ROW = "You claim no row, and the author's claim 
 
 type AddressedOptions = LaunchFacts & {
   spawned?: ClaimedRow; followUp?: boolean; context?: string; orderId?: string; engineers?: string[]; blocking?: BlockingRecord | null; now?: number; model?: string;
-  families?: readonly import("../../arm-pr.ts").SpareFamily[]; briefRole?: string;
+  families?: readonly import("../../pulls/arm-pr.ts").SpareFamily[]; briefRole?: string;
 };
 
 /**
@@ -246,7 +246,7 @@ export function contextSentence(context: string | undefined) {
  * @param engineers the engineer roles
  * @param families the spare-instance families
  */
-export function engineerBriefLine(label: string, engineers: string[], families: readonly import("../../arm-pr.ts").SpareFamily[]) {
+export function engineerBriefLine(label: string, engineers: string[], families: readonly import("../../pulls/arm-pr.ts").SpareFamily[]) {
   if (!engineers.includes(label) && familyMember(label, families) === null) return "";
   return `${engineerBriefSentenceOfHome()}\n\n`;
 }

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
-import { freshFetch } from "../fresh-fetch.ts";
+import { freshFetch } from "../checkout/fresh-fetch.ts";
 import { LINEAR_API, linearSource } from "../../plugins/linear/linear.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { createCallLedger } from "./call-outcomes.ts";

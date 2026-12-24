@@ -112,7 +112,7 @@ test("the call site is the first frame outside Node, the ledger and the seams th
 test("herdr's own runners are seams too, so a herdr call is the code that asked for it and not herdr-agents.ts (A11-282)", () => {
   const stack = stackOf(
     "execFileSync (node:child_process:870:11)",
-    `herdrRun (${CHECKOUT}/src/herdr-agents.ts:46:12)`,
+    `herdrRun (${CHECKOUT}/src/agents/herdr-agents.ts:46:12)`,
     `defaultHerdr (${CHECKOUT}/src/ticket-mode/pool-herdr.ts:10:62)`,
     `readSessionIds (${CHECKOUT}/src/ticket-mode/pool-watch.ts:98:30)`,
   );

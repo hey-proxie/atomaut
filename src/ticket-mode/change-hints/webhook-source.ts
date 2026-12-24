@@ -5,8 +5,8 @@
  * A RECEIVER THAT IS DOWN CHANGES NO TIMER: the source says so once, and the board polls as it does on any host. Deliveries it stored before it went down are still read, since a hint does no harm.
  */
 import type { QueueLine } from "../../event-receiver.ts";
-import { HEARTBEAT_MAX_AGE_SECONDS, readHeartbeatAgeSeconds } from "../../event-heartbeat.ts";
-import { parseEvent } from "../../event-queue.ts";
+import { HEARTBEAT_MAX_AGE_SECONDS, readHeartbeatAgeSeconds } from "../../events/event-heartbeat.ts";
+import { parseEvent } from "../../events/event-queue.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { hintOf, type ChangeHint, type ChangeHintSource } from "./hint.ts";
 import { readTail } from "./queue-tail.ts";

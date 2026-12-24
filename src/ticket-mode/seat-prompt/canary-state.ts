@@ -6,7 +6,7 @@
  * @module
  */
 
-import { CANARY_STATE_NAME } from "../../host-config.ts";
+import { CANARY_STATE_NAME } from "../../host/host-config.ts";
 
 export const CANARY_STATE_FILE = CANARY_STATE_NAME;
 

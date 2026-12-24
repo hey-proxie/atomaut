@@ -1,6 +1,6 @@
 // @ts-check
 import { readFileSync } from "node:fs";
-import { hostConfigPath } from "../host-config.ts";
+import { hostConfigPath } from "../host/host-config.ts";
 import { registerHostFileReader, registerRowsProjectHelpers } from "./code-host-slot.ts";
 import { rowsProjectHelpers } from "./rows-helpers.ts";
 

@@ -12,10 +12,10 @@ export const MACHINERY_PATHS: readonly RegExp[] = Object.freeze([
   /^src\/work-gate(\.ts|\/)/, /^src\/row-claim(\.ts|\/)/, /^src\/claim-[^/]+\.ts$/,
   /^src\/work-tick[^/]*\.ts$/, /^host\/work-tick\./,
   /^src\/(wake|wakes-per-row|prompt-session)\.ts$/,
-  /^src\/(arm-pr|auto-arm-sweep|pr-armed-state|pr-hold|pr-hold-state|merge-queue|merge-guard)\.ts$/, /^src\/merge-guard\//, /^\.github\/workflows\/auto-arm\.yml$/,
+  /^src\/pulls\/(arm-pr|auto-arm-sweep|pr-armed-state|pr-hold|pr-hold-state|merge-queue|merge-guard)\.ts$/, /^src\/merge-guard\//, /^\.github\/workflows\/auto-arm\.yml$/,
   /^src\/release-[^/]+\.ts$/, /^src\/update-tool\.ts$/, /^\.github\/workflows\/release\.yml$/,
-  /^src\/host-config\.ts$/, /^host\/gh$/,
-  /^src\/(org-health|pr-open|lib\/diff-base)\.ts$/,
+  /^src\/host\/host-config\.ts$/, /^host\/gh$/,
+  /^src\/(org-health|pulls\/pr-open|lib\/diff-base)\.ts$/,
 ]);
 
 const MACHINERY_EXEMPT = /\.test\.[cm]?[jt]sx?$|\.md$|^docs\/|^\.acceptance\/|^\.changeset\//;

@@ -1,6 +1,6 @@
 // @ts-check
 import { readFileSync } from "node:fs";
-import { freshFetch } from "../fresh-fetch.ts";
+import { freshFetch } from "../checkout/fresh-fetch.ts";
 import { attempt } from "../lib/attempt.ts";
 import type { PickScope } from "../ticket-mode/settings.ts";
 import { loadCodeHostSync } from "./activate-host-sync.ts";

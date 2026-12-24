@@ -1,7 +1,7 @@
 /** Builds one claimed row's facts from its claim record, its pull requests and the git and label reads it can make, each read made at most once. */
 
 import { resolve } from "node:path";
-import { ownsPr, type Claim } from "../../pr-ownership.ts";
+import { ownsPr, type Claim } from "../../pulls/pr-ownership.ts";
 import { claimRecordOf, type ClaimRecord } from "../../claims/claim-record.ts";
 import { claimClock, commentMove, landedWork, sessionLabelAddedAt } from "./claim-dating.ts";
 import { holderWorkAtRisk } from "./holder-work-at-risk.ts";

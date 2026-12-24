@@ -10,7 +10,7 @@ import { untieredReadyRows, untieredLines, ghReadyReader, hasTierDecision, ROW_L
 import { buildReport } from "./org-retro/journal-stats-and-verdicts.ts";
 import { renderReport, retrospectiveTick, untieredSweepOrder } from "./org-retro.ts";
 import { PROFILES } from "./worker-profile.ts";
-import { JUDGMENT_CAUSES, START_CAUSES } from "./cause-declaration.ts";
+import { JUDGMENT_CAUSES, START_CAUSES } from "./failures/cause-declaration.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";

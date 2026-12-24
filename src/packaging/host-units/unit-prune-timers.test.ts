@@ -56,7 +56,7 @@ test("#1067: `--force` is in neither pass, in either form", () => {
 
 test("#2782: the prune's API spend is ONE claim read per removable tree, declared under the workers' account, and READ rather than assumed", () => {
   const entry = join(TOOL_ROOT, "src/prune-worktrees.ts");
-  assert.equal(ghSpawnReachedFrom(join(TOOL_ROOT, "src/worktree-owner.ts")), null,
+  assert.equal(ghSpawnReachedFrom(join(TOOL_ROOT, "src/worktree/worktree-owner.ts")), null,
     "control: the import walk answers null for a closure that is clean, so the answer below is a reading");
   assert.match(String(ghSpawnReachedFrom(entry)), /(?:worktree-removal|ticket-port\/open-pull-heads)\.ts$/,
     "the spend is in the files the prune asks the code host in, so it is a single, nameable read rather than a scatter of `gh` calls");

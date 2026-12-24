@@ -15,8 +15,8 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import * as armPr from "../arm-pr.ts";
-import { refusalBeforeArming } from "../auto-arm-sweep.ts";
+import * as armPr from "../pulls/arm-pr.ts";
+import { refusalBeforeArming } from "../pulls/auto-arm-sweep.ts";
 import { testEach } from "../lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

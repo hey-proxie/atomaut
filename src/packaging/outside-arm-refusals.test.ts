@@ -27,11 +27,11 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { outsideArmPass, type OutsideArmPr } from "../auto-arm-sweep.ts";
+import { outsideArmPass, type OutsideArmPr } from "../pulls/auto-arm-sweep.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
-import type { Lane } from "../lane-ownership.ts";
+import type { Lane } from "../ownership/lane-ownership.ts";
 
 const REPO = "a11ign/a11ign";
 const LEADS = "a11ign-ai-leads";

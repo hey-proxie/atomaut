@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { declaredRegionFiles } from "../region-paths.ts";
+import { declaredRegionFiles } from "../specs/region-paths.ts";
 import { parsePaths, pathsAsRegion } from "./overlap.ts";
 
 test("A11-82: a plan's ## Paths section lists its repository-prefixed paths, bullets only, in order, each once", () => {

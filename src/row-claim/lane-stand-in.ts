@@ -1,6 +1,6 @@
 // @ts-check
 import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
-import { stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host/host-config.ts";
 
 export type LaneStandIn = { seat: string; row: number; owner: string; writtenAt: number };
 

@@ -11,7 +11,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "typecheck": "node ../src/suite-slot-hold.ts low -- sh -c 'astro check && tsc --noEmit -p tsconfig.json'",
+    "typecheck": "node ../src/suite-slots/suite-slot-hold.ts low -- sh -c 'astro check && tsc --noEmit -p tsconfig.json'",
     "test": "rstest run --config rstest.config.ts"
   },
   "dependencies": {

@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { withPrOwners } from "../work-gate/pr-owners.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { ownerOfPr } from "../work-gate/pr-orders/pr-gate-readings.ts";
-import { unresolvedOwnerEvents } from "../pr-ownership.ts";
+import { unresolvedOwnerEvents } from "../pulls/pr-ownership.ts";
 import { testEach } from "../lib/test-each.ts";
 
 const row = (number: number, ...labels: string[]) => ({ number, labels: labels.map((name) => ({ name })) });

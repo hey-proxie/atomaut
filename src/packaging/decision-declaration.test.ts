@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { queueOrLose, deepQueueRefusal, DEEP_QUEUE, DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE,
-  parseStance, stanceNote, EXIT, attributed } from "../prompt-session.ts";
+  parseStance, stanceNote, EXIT, attributed } from "../sessions/prompt-session.ts";
 import { handoffId, readHandoffs, queueHandoff, declaresDecision } from "../wake/seat-reset.ts";
 import { handoffOrder, handoffBatches, decisionHeader, MAX_LISTED_DECISIONS, PROMPT_ARG_MAX, HANDOFF_BATCH_BYTES } from "../wake/session-endings.ts";
 import { handoffBacklog, backlogReport, addressed } from "../wake/fyi-queue.ts";
@@ -154,7 +154,7 @@ test("the deep-queue refusal names the flag that is now the canonical spelling",
 test("END TO END: the real command records --decision on the queue and strips it from the text", () => {
   inTempDir((dir) => {
     const run = (...args: string[]) => spawnSync(process.execPath,
-      [fileURLToPath(new URL("../prompt-session.ts", import.meta.url)),
+      [fileURLToPath(new URL("../sessions/prompt-session.ts", import.meta.url)),
         `--ledger=${join(dir, "wake-ledger")}`, ...args],
       { encoding: "utf8", env: { ...process.env, PATH: dir }, timeout: 30_000 });
     const asked = run("ceo", "Ratify", "64", "KiB?", DECISION_FLAG);

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
-import { REPO } from "../../src/project-identity.ts";
+import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port.ts";
 import { atomicReviewerPort, REVIEWER_ENDED_CONFIRM_MS } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";

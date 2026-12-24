@@ -2,7 +2,7 @@
  * Opening a run's herdr workspace and starting Claude in its pane, and making sure the session's herdr server answers before a start.
  */
 import { closesOut, closesSettled } from "../pool-close.ts";
-import { agentStartArgs, closedNoteAsync, openPaneAsync, readAgentsAsync } from "../../herdr-agents.ts";
+import { agentStartArgs, closedNoteAsync, openPaneAsync, readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { defaultStartServer, herdrRefusal, herdrServiceOf } from "../pool-herdr.ts";
 import { defaultServiceDeps } from "../../install/service.ts";
 import { refuseUnreadableHostFile } from "../host-file-check.ts";

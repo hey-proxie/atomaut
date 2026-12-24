@@ -14,7 +14,7 @@ import { claimWithWorktree, claimLineFor, worktreeTargetReason } from "../row-cl
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 
 const ROW = 9;
 

@@ -1,23 +1,23 @@
 import { join } from "node:path";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
-import { todayIso } from "../waiting-condition.ts";
+import { todayIso } from "../holds/waiting-condition.ts";
 import { subjectRef } from "../review/review-attribution.ts";
 import { redSinceOf } from "../org-health/overdue-readings.ts";
 import { ghQueueTick } from "../gh-ledger/queue-tick.ts";
-import { isBrokenRed } from "../red-pr.ts";
-import { holdersOf } from "../pr-hold-state.ts";
-import { REPO } from "../project-identity.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { isBrokenRed } from "../pulls/red-pr.ts";
+import { holdersOf } from "../pulls/pr-hold-state.ts";
+import { REPO } from "../project/project-identity.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import type { TicketPort } from "../ticket-port/port.ts";
 import { githubTicketAdapter, TRACKER } from "../ticket-port/github-adapter.ts";
-import { recordIgnoredChairmanLabels } from "../failure-recorders.ts";
+import { recordIgnoredChairmanLabels } from "../failures/failure-recorders.ts";
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../claims/claim-stall.ts";
 import { ownerOfPr } from "./pr-orders/pr-gate-readings.ts";
 import { classAndKeyOf as orgHealthClassAndKey } from "./org-health-suppression.ts";
-import { TABLE_ROW as STANDING_ROW } from "../board-truth-audit.ts";
+import { TABLE_ROW as STANDING_ROW } from "../board/board-truth-audit.ts";
 import { claimStallsNow, closedClaimsNow } from "./claim-stall-tick.ts";
-import { familyMember, undeclaredFamilyKey } from "../arm-pr.ts";
+import { familyMember, undeclaredFamilyKey } from "../pulls/arm-pr.ts";
 import { defaultRun, holdTickBudget, isGateProcess, readWithFirstWaveTogether, repoNow, restReadsOfTick, runBatch } from "./reads/read-memo-and-exit.ts";
 import { readClaimedRowComments, readElsewherePrs, readOpenRows, readPromotableRows } from "./reads.ts";
 import { readChairmanBlocked } from "./causes/rows-chairman.ts";
@@ -26,7 +26,7 @@ import { type EmergencyPriorityOption, type OfferHierarchy, emergencyHierarchyNo
 import { readOtherScopes } from "../work-gate.ts";
 import { REVIEWER_STATE_DIR, labelsOf } from "./vocabulary.ts";
 import { blockerClearedReading, cutBackFirst, decide, tickReadingLines } from "./tick/tick-decisions-and-flags.ts";
-import { restConditionalOn, tickBudget } from "../gh-conditional.ts";
+import { restConditionalOn, tickBudget } from "../gh/gh-conditional.ts";
 import { attempt } from "../lib/attempt.ts";
 
 /**
@@ -81,7 +81,7 @@ export function withClosedClaims(stalls: ReturnType<typeof claimStallsWithFacts>
 export function claimStallsWithFacts(rows: Parameters<typeof claimStallsNow>[0], claimedComments: Parameters<typeof claimStallsNow>[1],
   { prs, otherScopes, seams = {}, waitFacts = null }: { prs: Parameters<typeof claimStallsNow>[2]["prs"]; otherScopes: ReturnType<typeof readOtherScopes>;
     seams?: Pick<NonNullable<Parameters<typeof claimStallsNow>[2]>, "tick" | "merged" | "elsewhere" | "log"> &{ run?: (args: string[], repo?: string) => string; openRowsPaced?: boolean; };
-    waitFacts?: import("../wait-condition.ts").WaitFacts | null; }): { claimStalls: ReturnType<typeof claimStallsNow>; claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined; } {
+    waitFacts?: import("../holds/wait-condition.ts").WaitFacts | null; }): { claimStalls: ReturnType<typeof claimStallsNow>; claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined; } {
   let claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined;
   const { run, openRowsPaced = false, ...stubs } = seams;
   const claimStalls = claimStallsNow(rows, claimedComments, { prs, onFacts: (facts) => { claimFacts = facts; }, openRowsPaced,

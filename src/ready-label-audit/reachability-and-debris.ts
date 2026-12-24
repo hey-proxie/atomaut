@@ -3,7 +3,7 @@
  */
 import { labelsToStrip } from "../close-rows-for-merged-pr.ts";
 import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
-import { BACKLOG_LABEL, SESSION_PREFIX } from "../project-vocabulary.ts";
+import { BACKLOG_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { fetchAllIssues, fetchOpenIssuesChecked, rowName } from "./tracker-walk.ts";
 import type { LabelledIssue } from "./tracker-walk.ts";
 

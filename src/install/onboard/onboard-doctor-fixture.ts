@@ -7,7 +7,7 @@ import { type DoctorDeps } from "../doctor/doctor-deps.ts";
 import { type ShellReading } from "../shell-command/shell-command.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import { editHostFile, type RepairSeams } from "../doctor/doctor-repair.ts";
-import { parseProjectDeclaration } from "../../project-config.ts";
+import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { editProjectDeclaration } from "../../ticket-mode/settings-edit.ts";
 import { newTeam, stubLinear } from "../../../plugins/linear/stub.ts";
 import { type ExecResult } from "../../plugins/manifest.ts";

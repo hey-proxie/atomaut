@@ -1,6 +1,6 @@
 // @ts-check
 
-import { readAgentsAsync, rootPaneOf, type ListedAgent } from "../herdr-agents.ts";
+import { readAgentsAsync, rootPaneOf, type ListedAgent } from "../agents/herdr-agents.ts";
 import { publishBoardFigures } from "./board-figures/publish.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { type PoolContext } from "./pool-context.ts";

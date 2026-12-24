@@ -9,7 +9,7 @@ import { ownerOfTree } from "./pr-owner.ts";
 import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import { attachFollowUps } from "../gh-ledger/retry-queue.ts";
 

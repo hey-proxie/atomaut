@@ -12,7 +12,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { herdrAgentName } from "../herdr-agents.ts";
+import { herdrAgentName } from "../agents/herdr-agents.ts";
 import { queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { deliverToSeat } from "../ticket-mode/seat-prompt/seat-delivery.ts";
 import { deliverHandoffs } from "./session-endings.ts";

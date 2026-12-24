@@ -1,9 +1,9 @@
 /**
  * The engineer role an order is spawned into: the first absent standing role, else a spare seat named for its row or pull request, and the refusal that says why neither.
  */
-import { ONE_SHOT_SPAWN_CAUSES } from "../../orchestrator-one-shot.ts";
-import { CEO_ONE_SHOT_SPAWN_CAUSES } from "../../ceo-one-shot.ts";
-import { SPARE_FAMILIES, familyMember } from "../../arm-pr.ts";
+import { ONE_SHOT_SPAWN_CAUSES } from "../../sessions/orchestrator-one-shot.ts";
+import { CEO_ONE_SHOT_SPAWN_CAUSES } from "../../sessions/ceo-one-shot.ts";
+import { SPARE_FAMILIES, familyMember } from "../../pulls/arm-pr.ts";
 import { PULL_REQUEST_SPAWN_CAUSES, SPAWN_CAUSES, pullRequestOfOrder, rowMention, type RowRef } from "../exit-and-limits.ts";
 import { rowRefOfOrder } from "./order-row-ref.ts";
 

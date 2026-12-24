@@ -12,13 +12,13 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { allSlotsHeld, holdSuiteSlot, runLow, slotReport } from "../suite-slot-hold.ts";
-import { HOLDER_NAME, labelWithTicket, OVERRUNS_LOG, RUNS_LOG, runsOutsideSlot, WAITS_LOG } from "../suite-slot-record.ts";
-import { describeSlot, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, SuiteSlotRefusal } from "../suite-slots.ts";
+import { allSlotsHeld, holdSuiteSlot, runLow, slotReport } from "../suite-slots/suite-slot-hold.ts";
+import { HOLDER_NAME, labelWithTicket, OVERRUNS_LOG, RUNS_LOG, runsOutsideSlot, WAITS_LOG } from "../suite-slots/suite-slot-record.ts";
+import { describeSlot, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, SuiteSlotRefusal } from "../suite-slots/suite-slots.ts";
 import { whileStopped } from "./suite-slot-hold-stopped.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
-const SELF = join(REPO, "src", "suite-slot-hold.ts");
+const SELF = join(REPO, "src", "suite-slots/suite-slot-hold.ts");
 const CONFIGS = ["scripts/rstest/rstest.config.ts", "ui/rstest.config.ts"];
 const MAX_NICE = 19;
 const RELEASE_LIMIT_MS = 3000;
@@ -302,8 +302,8 @@ describe("the typecheck runs at low priority and takes no slot", () => {
 
   test("both `typecheck` scripts go through `suite-slot-hold.ts low`", () => {
     const script = (manifest: string): string => JSON.parse(readFileSync(join(REPO, manifest), "utf8")).scripts.typecheck;
-    assert.match(script("package.json"), /^node src\/suite-slot-hold\.ts low -- env NODE_OPTIONS="[^"]*" tsc --noEmit /);
-    if (existsSync(join(REPO, "ui/package.json"))) assert.match(script("ui/package.json"), /^node \.\.\/src\/suite-slot-hold\.ts low -- sh -c 'astro check && tsc --noEmit /);
+    assert.match(script("package.json"), /^node src\/suite-slots\/suite-slot-hold\.ts low -- env NODE_OPTIONS="[^"]*" tsc --noEmit /);
+    if (existsSync(join(REPO, "ui/package.json"))) assert.match(script("ui/package.json"), /^node \.\.\/src\/suite-slots\/suite-slot-hold\.ts low -- sh -c 'astro check && tsc --noEmit /);
   });
 
   test("its command runs niced and in the idle I/O class, in no slot, and its status comes back", () => {
@@ -387,13 +387,13 @@ describe("every acquire is recorded, and `report` reads it", () => {
     const link = join(fresh("linked-tool"), "current");
     symlinkSync(REPO, link);
     const through = (script: string, ...args: string[]) => spawnSync(process.execPath, [join(link, "src", script), ...args], { env: env(dir), encoding: "utf8" });
-    assert.match(through("suite-slot-hold.ts", "report", "--hours", "1").stdout, /slotted runs: 0\nmost slots held at one moment: 0\n/);
-    assert.match(through("suite-slots.ts").stderr, /usage:/);
+    assert.match(through("suite-slots/suite-slot-hold.ts", "report", "--hours", "1").stdout, /slotted runs: 0\nmost slots held at one moment: 0\n/);
+    assert.match(through("suite-slots/suite-slots.ts").stderr, /usage:/);
     const imported = (script: string): number | null => {
       const code = `await import(${JSON.stringify(pathToFileURL(join(REPO, "src", script)).href)});`;
       return spawnSync(process.execPath, ["--input-type=module", "-e", code, "no-such-file"], { env: env(dir) }).status;
     };
-    assert.deepEqual(["suite-slot-hold.ts", "suite-slots.ts"].map(imported), [0, 0], "an argv[1] that is no file starts no command line and throws nothing");
+    assert.deepEqual(["suite-slots/suite-slot-hold.ts", "suite-slots/suite-slots.ts"].map(imported), [0, 0], "an argv[1] that is no file starts no command line and throws nothing");
   });
 });
 

@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { RESTART_STATE_FILE, RESTART_RESEND_WINDOW_MS, readJsonObject, INTERRUPTED_TEXT, INTERRUPTED_SETTLE_MS, THRASH_TEXT } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { readHerdrRestart, paneInterrupted, paneThrashed, killedDeliveries, writeJsonObject } from "../../claims/claim-stall.ts";
-import { firstLine, herdrAgentName } from "../../herdr-agents.ts";
+import { firstLine, herdrAgentName } from "../../agents/herdr-agents.ts";
 import { SESSION_ID, WAKEABLE, paneReader, transcriptOf } from "../exit-and-limits.ts";
 import { VOIDED, declaresDecision, deliveredId, handoffQueuePath, queueHandoff } from "../seat-reset.ts";
 import { readLedgerDeliveries, readTextOrNull } from "../merge-queue-wait.ts";

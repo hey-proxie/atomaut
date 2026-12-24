@@ -2,11 +2,11 @@
  * What the event queue says this tick, for a host whose events come from a webhook: the events read, whether the receiver is alive, and the repositories whose dated wait came due.
  */
 import { readFileSync } from "node:fs";
-import { EVENT_QUEUE_ENTRY, stateEntryPath, type HostConfig } from "../host-config.ts";
-import { ackThrough, changedRepos, readNewEvents, scopesOf, type ReadResult, type Scope } from "../event-queue.ts";
-import { dueRepos, readDueIndex } from "../due-index.ts";
-import { HEARTBEAT_MAX_AGE_SECONDS, heartbeatAgeSeconds } from "../event-heartbeat.ts";
-import type { TickEvents } from "../tick-snapshot.ts";
+import { EVENT_QUEUE_ENTRY, stateEntryPath, type HostConfig } from "../host/host-config.ts";
+import { ackThrough, changedRepos, readNewEvents, scopesOf, type ReadResult, type Scope } from "../events/event-queue.ts";
+import { dueRepos, readDueIndex } from "../readings/due-index.ts";
+import { HEARTBEAT_MAX_AGE_SECONDS, heartbeatAgeSeconds } from "../events/event-heartbeat.ts";
+import type { TickEvents } from "../ticks/tick-snapshot.ts";
 import { whatGhSaid } from "./tick-error-text.ts";
 
 /** The due-index the gate writes (`due-index.ts`), and beside it the time the last webhook tick looked at it, in ms. */

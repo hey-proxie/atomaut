@@ -13,11 +13,11 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
-import { OVERRUNS_LOG } from "../suite-slot-record.ts";
-import { END_GRACE_MS, MAX_HOLD_MS, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, WATCH_SCRIPT, watchArguments } from "../suite-slots.ts";
+import { OVERRUNS_LOG } from "../suite-slots/suite-slot-record.ts";
+import { END_GRACE_MS, MAX_HOLD_MS, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, WATCH_SCRIPT, watchArguments } from "../suite-slots/suite-slots.ts";
 
-const HOLD = fileURLToPath(new URL("../suite-slot-hold.ts", import.meta.url));
-const SLOTS = fileURLToPath(new URL("../suite-slots.ts", import.meta.url));
+const HOLD = fileURLToPath(new URL("../suite-slots/suite-slot-hold.ts", import.meta.url));
+const SLOTS = fileURLToPath(new URL("../suite-slots/suite-slots.ts", import.meta.url));
 /** How long a case waits for what should happen. */
 const LIMIT_MS = 10_000;
 /** A grace period longer than a case waits: what is gone sooner was not left for the timer, which a CLI that exits with the command's status never reaches. */

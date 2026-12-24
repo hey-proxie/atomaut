@@ -12,10 +12,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { outsideArmPass, openPullRequestsQueryArgs, type OutsideArmPr } from "../../../src/auto-arm-sweep.ts";
-import { armedQueryArgs } from "../../../src/pr-armed-state.ts";
+import { outsideArmPass, openPullRequestsQueryArgs, type OutsideArmPr } from "../../../src/pulls/auto-arm-sweep.ts";
+import { armedQueryArgs } from "../../../src/pulls/pr-armed-state.ts";
 import { outsideArmListArgs } from "../../../src/ticket-port/outside-arm-calls.ts";
-import type { Lane } from "../../../src/lane-ownership.ts";
+import type { Lane } from "../../../src/ownership/lane-ownership.ts";
 
 const REPO = "a11ign/a11ign";
 const LAB = "a11ign/lab";

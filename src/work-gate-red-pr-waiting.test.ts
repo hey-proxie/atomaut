@@ -12,7 +12,7 @@ import { perPullRequestOrders } from "./work-gate/pr-orders.ts";
 import { claimStallTick } from "./work-gate/claim-stall-tick.ts";
 import { claimRecordComment } from "./row-claim.ts";
 import { withWaitingEdges, PR_WAITS_FILE } from "./work-gate/pr-waits.ts";
-import { isWaitingRed } from "./red-pr.ts";
+import { isWaitingRed } from "./pulls/red-pr.ts";
 import { endedRuns } from "./wake/session-endings.ts";
 
 const HOME_REPO = "a11ign/a11ign";

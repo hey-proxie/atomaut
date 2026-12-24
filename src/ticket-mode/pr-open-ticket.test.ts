@@ -4,14 +4,14 @@ import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { KEY, BRANCH, FOLDER, TREE, CHANGED, ACCEPTANCE_FILE, ACCEPTANCE, BODY, ticket, gitFor, open } from "./pr-open-ticket-fixture.ts";
 import { QUEUED_EXIT as EXIT_QUEUED } from "../gh-ledger/retry-queue.ts";
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { parseTicketSettings } from "./settings.ts";
 import { DEFAULT_KEYWORDS, type TicketSource } from "./source.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { preReviewReport, readTicketContext, ticketBodyReports, ticketClosesReport, treeKeyUnder } from "./pr-open-ticket.ts";
 import { declarationOf } from "./ticket-references.ts";
 import { CI_BODY_REPORTS } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { main, runFromCli, EXIT_NOTHING_SENT, sendToGitHub } from "../pr-open.ts";
+import { main, runFromCli, EXIT_NOTHING_SENT, sendToGitHub } from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 

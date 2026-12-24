@@ -38,7 +38,7 @@ export function main(argv: string[], deps: Partial<Parameters<typeof runCommand>
 
 /** The gate's own parser: imported when asked, as `correct.mjs` does the vocabulary, so this file loads outside a configured host */
 async function gateParser(): Promise<ParseWaits> {
-  return (await import("../../wait-condition.ts")).parseWaits;
+  return (await import("../../holds/wait-condition.ts")).parseWaits;
 }
 
 /**

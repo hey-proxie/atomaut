@@ -11,12 +11,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decide as decideOnHost } from "../work-gate/tick/tick-decisions-and-flags.ts";
-import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../cause-declaration.ts";
+import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../failures/cause-declaration.ts";
 import { GH_READS } from "../work-gate/reads/read-memo-and-exit.ts";
 import { withPatchIds, reviewBlocked, readEvidenceLabelledAt, withEvidenceLabelAges, AWAITING_EVIDENCE_LABEL, AWAITING_EVIDENCE_QUIET_MS } from "../work-gate/causes/pr-reviews.ts";
 import { awaitingEvidenceStaleOrders } from "../work-gate/pr-orders.ts";
 import { PROFILES } from "../worker-profile.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 

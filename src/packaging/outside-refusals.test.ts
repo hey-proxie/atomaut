@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { OUTSIDE_REFUSALS_FLAG, outsideRefusalsOn, type DeliberateRefusal } from "../deliberate-refusal.ts";
+import { OUTSIDE_REFUSALS_FLAG, outsideRefusalsOn, type DeliberateRefusal } from "../decisions/deliberate-refusal.ts";
 import { MAX_REFUSAL_SHADOWS_PER_TICK, REFUSALS_JOB, REFUSALS_SHADOW_FILE, refusalsJobVerdict, settleOutsideRefusals } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { ORG_LOGINS } from "../messaging/sources/readers.ts";
 import { readArmingOf } from "../work-gate/tick/tick-decisions-and-flags.ts";

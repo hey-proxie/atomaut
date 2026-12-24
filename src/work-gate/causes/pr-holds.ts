@@ -1,8 +1,8 @@
-import { holdersOf, holderOrdersOf } from "../../pr-hold-state.ts";
+import { holdersOf, holderOrdersOf } from "../../pulls/pr-hold-state.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../../claims/claim-stall.ts";
-import { WORKER_STATE_DIR, readDeclarations } from "../../worker-state.ts";
-import { readAgents } from "../../herdr-agents.ts";
+import { WORKER_STATE_DIR, readDeclarations } from "../../agents/worker-state.ts";
+import { readAgents } from "../../agents/herdr-agents.ts";
 import { REVIEWER_STATE_DIR, labelsOf } from "../vocabulary.ts";
 
 /** Where the hold-holder check (#4970) remembers, per hold, when its holder was first read idle and when it was woken and asked about. Beside the stall memory. */

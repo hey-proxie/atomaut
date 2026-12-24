@@ -2,12 +2,12 @@
  * The `pr-checks-failing` order: one order for a red pull request nobody is answering, its prompt, the key a re-fail at the same head adds to,
  * and the holds and waits that answer a red instead.
  */
-import { newestPerName } from "../../../newest-check-run.ts";
+import { newestPerName } from "../../../ci/newest-check-run.ts";
 import { blockingChecks, checksSettledGreen, conclusionOf } from "../../../ticket-mode/reviewer-gate/verdict-orders.ts";
-import { isHeldRed, isWaitingRed } from "../../../red-pr.ts";
+import { isHeldRed, isWaitingRed } from "../../../pulls/red-pr.ts";
 import { CONFLICT_STATE, conflictStateOf } from "../../pr-state.ts";
 import { subjectMention, subjectRef } from "../../../review/review-attribution.ts";
-import { SESSION_PREFIX } from "../../../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
 import { DEAD_OWNER_FALLBACK, capitalised, deadOwnerBasis, nobodyBasis, ownerOfPr, type PrOwner } from "./pr-owner-ladder.ts";
 import { MS_PER_MINUTE, failingRunStartedAt, redOnlyBySupersededRun, reviewGateOf } from "./pr-check-readings.ts";
 

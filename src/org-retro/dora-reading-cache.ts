@@ -4,8 +4,8 @@
  */
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readDora, readRepository, doraReport, type Repository } from "../dora.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { readDora, readRepository, doraReport, type Repository } from "../readings/dora.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { attemptDora, readDeclaredDora, utcDate } from "./retro-window-and-journal-patterns.ts";
 
 /** The day's DORA reading, kept so that a retrospective offered tick after tick (until the wake delivers it) reads the registry and GitHub ONCE. */

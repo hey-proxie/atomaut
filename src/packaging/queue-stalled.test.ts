@@ -18,8 +18,8 @@ import { dirname, resolve } from "node:path";
 import {
   stalledVerdict, mergeTreeConflict, DEFAULT_STALL_THRESHOLD_MS,
   behindByCount, supersedingGateVerdict, supersededLine, examinePr,
-  neverScheduledVerdict, neverScheduledLine, DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, headCommittedAt } from "../queue-stalled.ts";
-import { newestConclusion } from "../newest-check-run.ts";
+  neverScheduledVerdict, neverScheduledLine, DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, headCommittedAt } from "../queue/queue-stalled.ts";
+import { newestConclusion } from "../ci/newest-check-run.ts";
 
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { thrownBy } from "../lib/thrown-by.ts";
@@ -27,7 +27,7 @@ import { forgetActivation } from "../plugins/active.ts";
 
 afterEach(() => forgetActivation());
 
-const SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "../queue-stalled.ts");
+const SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "../queue/queue-stalled.ts");
 
 test("#1100: BOTH of gh's spellings reach the same verdict, in this file's predicates too", () => {
   for (const [upper, lower] of [["SUCCESS", "success"], ["FAILURE", "failure"], ["CANCELLED", "cancelled"]]) {
@@ -109,24 +109,24 @@ test("mergeTreeConflict: MUTATION TARGET -- real captured conflict output (PR #2
   + "every conflicting file and none of the trailer noise", () => {
   const stdout = [
     "43bb45c033083196df4059b2d6b668f60c140698",
-    "packages/agent-org/src/board-data.ts",
-    "packages/agent-org/src/board-document.ts",
+    "packages/agent-org/src/board/board-data.ts",
+    "packages/agent-org/src/board/board-document.ts",
     "scripts/board-only-check.mjs",
-    "packages/agent-org/src/board-report.ts",
+    "packages/agent-org/src/board/board-report.ts",
     "scripts/ci-changed.ts",
     "packages/guards/src/isolation-gate.ts",
     "",
-    "Auto-merging packages/agent-org/src/board-data.ts",
-    "CONFLICT (content): Merge conflict in packages/agent-org/src/board-data.ts",
-    "Auto-merging packages/agent-org/src/board-document.ts",
-    "CONFLICT (content): Merge conflict in packages/agent-org/src/board-document.ts",
+    "Auto-merging packages/agent-org/src/board/board-data.ts",
+    "CONFLICT (content): Merge conflict in packages/agent-org/src/board/board-data.ts",
+    "Auto-merging packages/agent-org/src/board/board-document.ts",
+    "CONFLICT (content): Merge conflict in packages/agent-org/src/board/board-document.ts",
     "",
   ].join("\n");
   const result = mergeTreeConflict("origin/main", "deadbeef", () => ({ status: 1, stdout }));
   assert.equal(result.conflict, true);
   assert.deepEqual(result.files, [
-    "packages/agent-org/src/board-data.ts", "packages/agent-org/src/board-document.ts", "scripts/board-only-check.mjs",
-    "packages/agent-org/src/board-report.ts", "scripts/ci-changed.ts", "packages/guards/src/isolation-gate.ts",
+    "packages/agent-org/src/board/board-data.ts", "packages/agent-org/src/board/board-document.ts", "scripts/board-only-check.mjs",
+    "packages/agent-org/src/board/board-report.ts", "scripts/ci-changed.ts", "packages/guards/src/isolation-gate.ts",
   ]);
 });
 

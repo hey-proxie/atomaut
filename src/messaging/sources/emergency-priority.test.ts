@@ -15,8 +15,8 @@ import { createMessenger } from "../core.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { EMERGENCY_PRIORITY } from "../watch.ts";
-import { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, FAILURE_LEDGER_FILE } from "../../failure-ledger.ts";
-import { recordEmergencyPriority } from "../../failure-recorders.ts";
+import { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, FAILURE_LEDGER_FILE } from "../../failures/failure-ledger.ts";
+import { recordEmergencyPriority } from "../../failures/failure-recorders.ts";
 import { observeEmergencyUses, usesIn } from "./emergency-priority.ts";
 
 const T0 = Date.parse("2026-10-11T15:00:00Z");

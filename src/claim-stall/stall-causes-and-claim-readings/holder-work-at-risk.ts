@@ -1,7 +1,7 @@
 /** Whether a claim's holder holds work that exists nowhere else: its worktree, its branch, and the clone worktrees of a merged pull request in another tracked repository. */
 
-import { cloneOfKey } from "../../clone-of-key.ts";
-import { ownsPr } from "../../pr-ownership.ts";
+import { cloneOfKey } from "../../project/clone-of-key.ts";
+import { ownsPr } from "../../pulls/pr-ownership.ts";
 import { Unreadable, mustGit, type HostReads } from "./git-reads.ts";
 
 /**
@@ -20,7 +20,7 @@ import { Unreadable, mustGit, type HostReads } from "./git-reads.ts";
  */
 export function holderWorkAtRisk(io: HostReads, { merged, ...home }: {
         worktree: string | null; branch: string | null; repo: string;
-        merged?: { repoKey: string; head?: string; claimant: import("../../pr-ownership.ts").Claim; };
+        merged?: { repoKey: string; head?: string; claimant: import("../../pulls/pr-ownership.ts").Claim; };
     }): ReturnType<typeof workAtRisk> {
   const here = workAtRisk(io, home);
   if (merged === undefined) return here;
@@ -104,7 +104,7 @@ function combined(readings: ReturnType<typeof workAtRisk>[], trees: string[] = [
  * @param given.head the pull request's head branch, if known
  * @param given.claimant the claim the pull request is read against
  */
-export function workAtRiskInPrRepo(io: HostReads, { repoKey, head, claimant }: { repoKey: string; head?: string; claimant: import("../../pr-ownership.ts").Claim; }): ReturnType<typeof workAtRisk> {
+export function workAtRiskInPrRepo(io: HostReads, { repoKey, head, claimant }: { repoKey: string; head?: string; claimant: import("../../pulls/pr-ownership.ts").Claim; }): ReturnType<typeof workAtRisk> {
   const found = (io.cloneOf ?? cloneOfKey)(repoKey);
   if ("refusal" in found) return { state: "unknown", dirty: 0, unpushed: 0, why: `no clone of \`${repoKey}\` to read (${found.refusal})`, trees: [] };
   const listed = io.git(found.clone, ["worktree", "list", "--porcelain"]);

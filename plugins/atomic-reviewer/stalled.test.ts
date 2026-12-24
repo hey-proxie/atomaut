@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
-import { REPO } from "../../src/project-identity.ts";
+import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port.ts";
 import { atomicReviewerPort, CONTINUE_WORDS, type ReviewerSettings, type Seams } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";

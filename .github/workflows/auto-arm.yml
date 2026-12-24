@@ -128,7 +128,7 @@ jobs:
           # How long the stack merge is followed before the job stops watching: the board sees the queue seat or the merge on its next read.
           POLL_SECONDS: "5"
           POLL_ATTEMPTS: "12"
-          # MIRRORS `HOLD_PREFIX` in src/pr-hold-state.ts; `auto-arm-workflow-honours-hold.test.ts` fails if the two drift.
+          # MIRRORS `HOLD_PREFIX` in src/pulls/pr-hold-state.ts; `auto-arm-workflow-honours-hold.test.ts` fails if the two drift.
           HOLD_PREFIX: "hold:"
           # THE BOARD'S OWN ACCOUNTS (HEY-305): the App slugs of this repository's board. A draft or a dequeue by any other actor is a person's hold. This job has no host declaration to read them from.
           BOARD_ACCOUNTS: "atomaut-scheduler atomaut-workers atomaut-managers atomaut-reviewer"
@@ -154,7 +154,7 @@ jobs:
             skip:*) leave "${verdict#skip: }";;
           esac
           # A PERSON'S HOLD (HEY-305): a draft or a manual dequeue by a person stays until a person marks it ready or queues it, or a new commit is reviewed. The label comes later than the act, and this job can wait minutes for a runner,
-          # so the timeline is read here. MIRRORS `personHoldOf` (src/person-hold.ts): one table of cases is run against both (`auto-arm-person-hold.test.ts`). A read that fails arms nothing.
+          # so the timeline is read here. MIRRORS `personHoldOf` (src/holds/person-hold.ts): one table of cases is run against both (`auto-arm-person-hold.test.ts`). A read that fails arms nothing.
           read_timeline=no
           for attempt in 1 2 3; do
             if timeline=$(gh api graphql -F owner="${REPOSITORY%/*}" -F name="${REPOSITORY#*/}" -F number="$PULL_REQUEST" -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){headRefOid timelineItems(last:100,itemTypes:[CONVERT_TO_DRAFT_EVENT,READY_FOR_REVIEW_EVENT,ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,PULL_REQUEST_COMMIT,HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_REVIEW]){nodes{__typename ... on ConvertToDraftEvent{actor{login}} ... on ReadyForReviewEvent{actor{login}} ... on AddedToMergeQueueEvent{actor{login}} ... on RemovedFromMergeQueueEvent{reason actor{login}} ... on PullRequestReview{state commit{oid}}}}}}}'); then
@@ -312,7 +312,7 @@ jobs:
       - name: Is `outside.arm` on in a11ign's decisions.json? (the tool's own reader; absent is off)
         id: flag
         working-directory: project
-        run: echo "on=$(node ../tool/src/arm-pr.ts --outside-arm-state=.agent-org/decisions.json)" >> "$GITHUB_OUTPUT"
+        run: echo "on=$(node ../tool/src/pulls/arm-pr.ts --outside-arm-state=.agent-org/decisions.json)" >> "$GITHUB_OUTPUT"
       - name: Mint the arming token for a11ign (Octo STS, a11ign's `outside-arm.sts.yaml`) -- the token is minted, never borrowed (agent-org#1573)
         if: steps.flag.outputs.on == 'true'
         id: octo-sts
@@ -328,7 +328,7 @@ jobs:
           GITHUB_REPOSITORY: a11ign/a11ign
         run: |
           status=0
-          node ../tool/src/auto-arm-sweep.ts --outside-switches=.agent-org/decisions.json || status=$?
+          node ../tool/src/pulls/auto-arm-sweep.ts --outside-switches=.agent-org/decisions.json || status=$?
           if [ "$status" -eq 2 ]; then
             echo "::error::CANNOT_ASK (exit 2): the outside sweep could not LIST a11ign's open pull requests, so it examined none. The standing queue is UNKNOWN, not drained."
           fi
@@ -362,7 +362,7 @@ jobs:
       - name: Is `outside.arm` on in a11ign's decisions.json? (the tool's own reader; absent is off)
         id: flag
         working-directory: project
-        run: echo "on=$(node ../tool/src/arm-pr.ts --outside-arm-state=.agent-org/decisions.json)" >> "$GITHUB_OUTPUT"
+        run: echo "on=$(node ../tool/src/pulls/arm-pr.ts --outside-arm-state=.agent-org/decisions.json)" >> "$GITHUB_OUTPUT"
       # The report only READS, but `auto-arm-octo-sts.test.ts` (a11ign/a11ign#4199) allows `github.token` in no job here but `relay`, so it holds the same minted token as the sweep, after the same flag.
       - name: Mint the token for a11ign (Octo STS, a11ign's `outside-arm` policy) -- the token is minted, never borrowed (agent-org#1573)
         if: steps.flag.outputs.on == 'true'
@@ -377,4 +377,4 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.octo-sts.outputs.token }}
           GITHUB_REPOSITORY: a11ign/a11ign
-        run: node ../tool/src/queue-stalled.ts --outside-switches=.agent-org/decisions.json
+        run: node ../tool/src/queue/queue-stalled.ts --outside-switches=.agent-org/decisions.json

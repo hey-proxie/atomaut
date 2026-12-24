@@ -4,19 +4,19 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt } from "../lib/attempt.ts";
-import { HAIKU_DEFAULT_CI_FAILURES, type Routed } from "../engineer-route.ts";
-import { type Caps, DEFAULT_CAPS, ESCALATION_KIND, ESCALATION_USE, claimFacts, escalationLogLine, haikuStarts, isHaiku, shouldEscalate } from "../engineer-escalation.ts";
-import { decisionLogPathFrom } from "../decision-provider.ts";
-import { REPO } from "../project-identity.ts";
+import { HAIKU_DEFAULT_CI_FAILURES, type Routed } from "../routes/engineer-route.ts";
+import { type Caps, DEFAULT_CAPS, ESCALATION_KIND, ESCALATION_USE, claimFacts, escalationLogLine, haikuStarts, isHaiku, shouldEscalate } from "../routes/engineer-escalation.ts";
+import { decisionLogPathFrom } from "../decisions/decision-provider.ts";
+import { REPO } from "../project/project-identity.ts";
 import { rows } from "../plugins/rows.ts";
 import { claimRecordOf } from "../claims/claim-record.ts";
-import { firstLine } from "../herdr-agents.ts";
+import { firstLine } from "../agents/herdr-agents.ts";
 import { type Escalation, workspaceIdOf } from "./ci-class-and-spares.ts";
 import { CONTEXT_ACTION, TRANSCRIPT_READER, newestTranscriptRead, type LaunchFacts } from "./fyi-delivery-and-limits.ts";
 import { claimOrdersPath, instanceCounts } from "./merge-queue-wait.ts";
 import { type ClaimedRow, type SpawnClaimer, spawnEnvironment, spawnWorker } from "./pull-request-spawn-orders.ts";
 import { SPAWN_CAUSES } from "./exit-and-limits.ts";
-import type { AccountLimit } from "../account-limit.ts";
+import type { AccountLimit } from "../accounts/account-limit.ts";
 import { promptTarget, wakeIdOf } from "./fyi-queue.ts";
 import type { RouteKey } from "./release-line-and-seats.ts";
 /** The evidence a Haiku-default start moves up on beyond the caps: the flag, and whether a session's transcript ends in a refusal. */

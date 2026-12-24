@@ -88,7 +88,7 @@ process.stdout.write(toolForm(name + ".service.in", renderTemplate(template, val
  * @returns the rendered unit text
  */
 function renderedToolForm(name: string, host: Scratch, tool: string): string {
-  const modules = ["host-units/shipped-unit-texts-and-declarations.ts", "host-config.ts"].map((file) => pathToFileURL(join(SRC, file)).href);
+  const modules = ["host-units/shipped-unit-texts-and-declarations.ts", "host/host-config.ts"].map((file) => pathToFileURL(join(SRC, file)).href);
   const script = join(dirname(host.project), "render.mjs");
   writeFileSync(script, RENDER);
   const run = spawnSync(process.execPath, [script, ...modules, name, host.hostFile, host.project, tool],

@@ -3,16 +3,16 @@
 /** Rows shelved for an answer label, and the orders for a branch on origin that no row claims. */
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { HOME_CHECKOUT } from "../../project-config.ts";
+import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { readWorktreeStamps } from "../../work-gate/causes/pr-reviews.ts";
 import { GH_READS, GIT_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { readPromotableRows, readRowBranches } from "../../work-gate/reads.ts";
-import { CAUSES } from "../../cause-declaration.ts";
+import { CAUSES } from "../../failures/cause-declaration.ts";
 import { stalledOrder, openRowState, waitingBreakdown } from "../../work-gate/orders.ts";
 import { partitionUnclaimed, rowBranchOrders } from "../../work-gate/causes/rows-claims.ts";
 import { answersOwed, answerOrders, withAnswerLabel } from "../../work-gate/causes/rows-answers.ts";
-import { ANSWER_PREFIX } from "../../waiting-condition.ts";
+import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
 import { connectionOf } from "../rows-by-label-fixtures.ts";

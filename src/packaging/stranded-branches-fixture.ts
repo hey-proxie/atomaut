@@ -5,7 +5,7 @@ import { execFileSync, execFileSync as rawExecFileSync } from "node:child_proces
 import { mkdtempSync, writeFileSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { main as strandedMain } from "../stranded-branches.ts";
+import { main as strandedMain } from "../worktree/stranded-branches.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

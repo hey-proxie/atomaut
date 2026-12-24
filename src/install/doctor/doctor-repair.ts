@@ -1,7 +1,7 @@
 // @ts-check
 import { readFileSync, realpathSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { RUN_ROOT_ENV } from "../../private-tmp.ts";
+import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import type { ExecResult, Repair, RepairResult, RepairRuns } from "../../plugins/manifest.ts";
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";

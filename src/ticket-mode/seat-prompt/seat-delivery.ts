@@ -9,9 +9,9 @@
  * @module
  */
 
-import { readBlockingRecord } from "../../blast-tail.ts";
-import { firstLine, herdrAgentName, ORG_SESSION } from "../../herdr-agents.ts";
-import { stateEntryPath } from "../../host-config.ts";
+import { readBlockingRecord } from "../../trunk/blast-tail.ts";
+import { firstLine, herdrAgentName, ORG_SESSION } from "../../agents/herdr-agents.ts";
+import { stateEntryPath } from "../../host/host-config.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
 import { prepareContext } from "./context-reset.ts";

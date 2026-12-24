@@ -1,4 +1,4 @@
-# pnpm settings only (HEY-208). `packages: ['.']` lists the root alone: it makes no workspace, and `src/layout-check.ts` reads it as settings only. A file with no `packages:` list
+# pnpm settings only (HEY-208). `packages: ['.']` lists the root alone: it makes no workspace, and `src/project/layout-check.ts` reads it as settings only. A file with no `packages:` list
 # fails the toolchain's layout check, and `packages: []` makes changesets read a monorepo of no packages (ADR 0023).
 # Our own `@hey-proxie/*` scope is exempt from the release-age window: only our own release workflows publish it, through npm trusted publishing with provenance. CI's `release-age` hold reads this list too.
 packages:

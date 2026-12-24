@@ -1,8 +1,8 @@
 /**
  * Moves a row to a Status on its tracker's board. It is a leaf module, so the claim module can load it before any module that loops back to the claim.
  */
-import { REPO } from "../project-identity.ts";
-import { withBoardSnapshot, PROJECT_OWNER, PROJECT_NUMBER } from "../board-snapshot.ts";
+import { REPO } from "../project/project-identity.ts";
+import { withBoardSnapshot, PROJECT_OWNER, PROJECT_NUMBER } from "../board/board-snapshot.ts";
 import { rows } from "../plugins/rows.ts";
 import { claimGh, type Tracker } from "./claim-runners-and-vocabulary.ts";
 

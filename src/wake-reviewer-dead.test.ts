@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnableReviewer, reviewerPathsFrom, REVIEWER_DEAD_AFTER_TICKS } from "./wake/reviewer-tokens-and-checkouts.ts";
 import { endFinishedReviewers, observeOpenReviewer } from "./wake/seat-reset.ts";
-import { listingIsComplete } from "./herdr-agents.ts";
+import { listingIsComplete } from "./agents/herdr-agents.ts";
 import { SETTLE_TEST_CLOCK_ENV } from "./wake/fyi-delivery-and-limits.ts";
 import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-auth.ts";
 import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";

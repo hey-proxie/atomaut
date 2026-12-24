@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { notBeforeDate } from "../waiting-condition.ts";
+import { notBeforeDate } from "../holds/waiting-condition.ts";
 
 /**
  * The three named waiting-language patterns, case-insensitive, illustrative wording rather than a required exact

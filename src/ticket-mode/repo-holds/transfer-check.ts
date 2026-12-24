@@ -12,7 +12,7 @@
  * would never teach it, so each repository that a pull request held on the queue names, and that no clone's origin names, is asked about too, at most once an hour. It records a move and holds nothing, for no clone stands behind it.
  * Once the answers are recorded, `applyMoves` (`repo-moves/apply.ts`) rewrites the old addresses the board still keeps.
  */
-import { repositoryOfRemoteUrl } from "../../declared-clone.ts";
+import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
 import { log, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { StartReadsState } from "../pool-start-reads.ts";

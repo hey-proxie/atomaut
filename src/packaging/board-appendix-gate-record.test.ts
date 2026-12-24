@@ -12,7 +12,7 @@ import { declareWalkScope } from "../lib/walk-scope.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { isConformanceGate, reported, worstVerdict } from "../board-data.ts";
+import { isConformanceGate, reported, worstVerdict } from "../board/board-data.ts";
 
 /**
  * This guard reads only `docs` and `.agent-org` (read by `repo-identity.mjs`), so a diff that cannot reach them need not run it.

@@ -8,7 +8,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { testEachWith } from "../../lib/test-each.ts";
 import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
-import { NOT_A_COMMIT } from "../../region-paths.ts";
+import { NOT_A_COMMIT } from "../../specs/region-paths.ts";
 import { startability, subjectAndRegionFacts } from "../../row-reachability.ts";
 import { declarationDisagreement, fleetOrLabAcceptance, untrimmedFleetMention } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { directoryRegionWarning, slashlessDirectoryWarning, unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks.ts";

@@ -2,9 +2,9 @@
  * Records what a claim refused and what a check or a conflict found, in the logs the next run reads, and names the failure a command reports.
  */
 import { readFileSync } from "node:fs";
-import { gitCommonDir, appendJsonl } from "../merge-guard.ts";
-import { stateEntryPath } from "../host-config.ts";
-import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, recordFailure } from "../failure-ledger.ts";
+import { gitCommonDir, appendJsonl } from "../pulls/merge-guard.ts";
+import { stateEntryPath } from "../host/host-config.ts";
+import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, recordFailure } from "../failures/failure-ledger.ts";
 
 /**
  * Exit 4 means the command wrote something before it failed, so a caller must not read the row as untouched.

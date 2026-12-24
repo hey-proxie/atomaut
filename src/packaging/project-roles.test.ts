@@ -23,12 +23,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GROUPS, CauseDeclarationRefusal, declareCause, declaredCauses, causesOf, judgmentCausesOf,
-  startCausesOf, profilesOf } from "../cause-shape.ts";
+  startCausesOf, profilesOf } from "../failures/cause-shape.ts";
 import { CAUSES, JUDGMENT_CAUSES, START_CAUSES, PROFILES, TOOL_CAUSE_DECLARATIONS, parseProjectCauseModule }
-  from "../cause-declaration.ts";
-import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project-config.ts";
-import { parseRolesDir, homeRolesDir, roleBriefPath } from "../project-roles.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+  from "../failures/cause-declaration.ts";
+import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project/project-config.ts";
+import { parseRolesDir, homeRolesDir, roleBriefPath } from "../project/project-roles.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { testEach } from "../lib/test-each.ts";
 
 /**

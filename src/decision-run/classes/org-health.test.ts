@@ -12,7 +12,7 @@ import orgHealth, {
   ALLOWED, ESCALATE, RECORD_ID, recordItem, recordRepo, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, TIER_DEFAULT, TIER_LARGER, actionsFor, buildQuestion, itemOf, tierQuestion,
 } from "./org-health.ts";
 import { loadClasses, whyNotClass, type DecisionOrder } from "../registry.ts";
-import { serveByRun, type ServeOrder } from "../../serve-by-run.ts";
+import { serveByRun, type ServeOrder } from "../../readings/serve-by-run.ts";
 import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
 
 const ROOT = mkdtempSync(join(tmpdir(), "org-health-906-"));
@@ -64,7 +64,7 @@ test("POSITIVE CONTROL: the file is a loadable class, the role excerpt is under 
   assert.ok(Buffer.byteLength(ROLE_EXCERPT, "utf8") <= ROLE_EXCERPT_CAP_BYTES, "under the named cap");
   assert.match(ROLE_EXCERPT, /you never do/);
   assert.deepEqual(tierQuestion(), { text: tierQuestion().text, default: TIER_DEFAULT, allowed: [TIER_DEFAULT, TIER_LARGER] });
-  const tableRow = /export const TABLE_ROW = "(\d+)"/.exec(readFileSync(join(import.meta.dirname, "../../board-truth-audit.ts"), "utf8"))?.[1];
+  const tableRow = /export const TABLE_ROW = "(\d+)"/.exec(readFileSync(join(import.meta.dirname, "../../board/board-truth-audit.ts"), "utf8"))?.[1];
   assert.equal(String(RECORD_ID), tableRow, "the record issue is the one the gate posts its table on");
   assert.equal(RECORD_ITEM.id, RECORD_ID);
   assert.deepEqual(itemOf(ORDER), RECORD_ITEM);

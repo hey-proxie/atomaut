@@ -10,15 +10,15 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { tokenPath } from "../app-token-cache.ts";
+import { tokenPath } from "../gh/app-token-cache.ts";
 import { renderWrapper, wrapperRoles } from "../../plugins/github/wrapper.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
-import { APP_ROLE_LANE_OWNER } from "../lane-ownership.ts";
+import { APP_ROLE_LANE_OWNER } from "../ownership/lane-ownership.ts";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 
-import { GITHUB_ROLES, HostConfigRefusal, parseHostConfig, roleIdentity } from "../host-config.ts";
-import { SUPPORTED_SCHEMA } from "../project-config.ts";
+import { GITHUB_ROLES, HostConfigRefusal, parseHostConfig, roleIdentity } from "../host/host-config.ts";
+import { SUPPORTED_SCHEMA } from "../project/project-config.ts";
 import { reviewerEnvironment } from "../wake/pull-request-spawn-orders.ts";
 
 const HOST = {

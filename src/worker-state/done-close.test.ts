@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { claimRecordComment } from "../row-claim.ts";
 import { VERIFIED_CLOSE_MINUTES, verifiedCloseOrder } from "../claims/idle-claimant.ts";
-import { DEFAULT_ANSWERER, WORKER_STATE_DIR, declarationReading, closingComment, ghRowLook, parseDeclaration, parseMet, readDeclarations, resolveBlockedRow, resolveDone, splitArgs, type ClaimContext, type Declaration, type RowComment, type DoneWhenReading, type DeclarationReading } from "../worker-state.ts";
+import { DEFAULT_ANSWERER, WORKER_STATE_DIR, declarationReading, closingComment, ghRowLook, parseDeclaration, parseMet, readDeclarations, resolveBlockedRow, resolveDone, splitArgs, type ClaimContext, type Declaration, type RowComment, type DoneWhenReading, type DeclarationReading } from "../agents/worker-state.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host-config.ts";
+import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
 import { CLAIM_LABEL, MIN, NO_RUN, T0, TRACKERS, blockedOn, byNumber, ctx, decl, reads, refusalNamed, refusalOfClose, resolve, runMain, scratch, writableHost } from "./worker-state.test.support.ts";
 
 afterEach(() => forgetActivation());

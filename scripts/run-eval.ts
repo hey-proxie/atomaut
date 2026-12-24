@@ -9,7 +9,7 @@ import type { RowsRun } from "../src/plugins/contracts/code-host-rows.ts";
 import { defaultCatalog } from "../src/plugins/registry.ts";
 import { rows } from "../src/plugins/rows.ts";
 import { defaultSchema } from "../src/plugins/schema.ts";
-import { barMain, compareMain, main, parseArgs, type RunEvalDeps } from "../src/run-eval.ts";
+import { barMain, compareMain, main, parseArgs, type RunEvalDeps } from "../src/readings/run-eval.ts";
 import { hostLessons } from "../src/run-eval/worker.ts";
 import { type Revision } from "../src/run-eval/store.ts";
 import { parseKey, withKey, type KeySetting } from "../src/run-eval/key.ts";

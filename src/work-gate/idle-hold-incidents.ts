@@ -1,10 +1,10 @@
 /**
  * Imports no `work-gate.ts`, on purpose: `org-health.ts` does, and is a cycle, so the first repository's name and the order cap arrive as arguments.
  */
-import { holdersOf, holdReasonOf, idleHoldIncident, IDLE_HOLD_CLASS } from "../pr-hold-state.ts";
-import type { IdleHoldIncident } from "../pr-hold-state.ts";
-import { isItemWait, MANUAL_WAIT_HOURS } from "../wait-condition.ts";
-import type { WaitFacts } from "../wait-condition.ts";
+import { holdersOf, holdReasonOf, idleHoldIncident, IDLE_HOLD_CLASS } from "../pulls/pr-hold-state.ts";
+import type { IdleHoldIncident } from "../pulls/pr-hold-state.ts";
+import { isItemWait, MANUAL_WAIT_HOURS } from "../holds/wait-condition.ts";
+import type { WaitFacts } from "../holds/wait-condition.ts";
 import { declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
 import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 

@@ -3,9 +3,9 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { ROOT } from "../board-data.ts";
-import { editionDay } from "../board-discussion.ts";
-import { statedWritingTime } from "../board-summary-check.ts";
+import { ROOT } from "../board/board-data.ts";
+import { editionDay } from "../board/board-discussion.ts";
+import { statedWritingTime } from "../board/board-summary-check.ts";
 
 const SUMMARY_WORDS = 120;
 /** The most a summary may be old at the render. The 07:25 write and the 08:00 render deliver the board's thirty minutes, and this is the backstop that catches a stale paragraph reaching them, so it is wider. */

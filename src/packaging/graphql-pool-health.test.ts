@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { POOL_LOW_FRACTION, SIGNALS } from "../org-health/thresholds.ts";
 import { poolLowReading } from "../org-health/hold-and-rerun-readings.ts";
 import { orgHealthReadings, orgHealthOrders } from "../org-health/fleet-build-readings.ts";
-import { poolFromRateLimitField } from "../api-pool.ts";
+import { poolFromRateLimitField } from "../gh/api-pool.ts";
 import { openItemsQuery } from "../ticket-port/github-adapter.ts";
 import { readRowsOffBoard } from "../work-gate/causes/rows-off-board.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";

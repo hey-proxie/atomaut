@@ -26,9 +26,9 @@ const FIXTURE_PROJECT = join(TOOL_SRC, "packaging/fixtures/project-tree");
 
 /** What a fresh process, started with `ATOMAUT_HOST` naming `host`, resolves: its two folders, the declaration, the lanes, `primary:update`'s checkout and the role briefs. */
 function resolvedByProcess(host: string) {
-  const script = `const config = await import(${JSON.stringify(join(TOOL_SRC, "project-config.ts"))});
-    const { loadLanes } = await import(${JSON.stringify(join(TOOL_SRC, "lane-ownership.ts"))});
-    const { roleBriefPath } = await import(${JSON.stringify(join(TOOL_SRC, "project-roles.ts"))});
+  const script = `const config = await import(${JSON.stringify(join(TOOL_SRC, "project/project-config.ts"))});
+    const { loadLanes } = await import(${JSON.stringify(join(TOOL_SRC, "ownership/lane-ownership.ts"))});
+    const { roleBriefPath } = await import(${JSON.stringify(join(TOOL_SRC, "project/project-roles.ts"))});
     console.log(JSON.stringify({ checkout: config.HOME_CHECKOUT, settings: config.HOME_SETTINGS, repo: config.homeProjectDeclaration().repo,
       lanes: loadLanes()?.lanes.length ?? null, engineerBrief: roleBriefPath("engineer.md").absolute }));`;
   return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ATOMAUT_HOST: host } }));

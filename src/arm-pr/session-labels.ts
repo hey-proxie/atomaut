@@ -1,5 +1,5 @@
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
-import { roleBriefPath } from "../project-roles.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { roleBriefPath } from "../project/project-roles.ts";
 import { isLiveSession, LIVE_SESSIONS, SPARE_FAMILIES, RETIRED_SESSIONS } from "./session-roster.ts";
 import { closedRowReferences } from "./closed-rows.ts";
 import { reads, type Run } from "./code-host-reads.ts";

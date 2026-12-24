@@ -30,7 +30,7 @@ export async function main(argv: string[] = process.argv.slice(2), env: NodeJS.P
 }
 
 async function workspaceSession(env: NodeJS.ProcessEnv): Promise<string | null> {
-  const { resolveSender, defaultRun } = await import("../prompt-session.ts");
+  const { resolveSender, defaultRun } = await import("../sessions/prompt-session.ts");
   return resolveSender(defaultRun, env.HERDR_WORKSPACE_ID);
 }
 
@@ -45,7 +45,7 @@ function refuseParsed(refused: Refusal): number {
 }
 
 async function declareCommand(declaration: Declaration): Promise<number> {
-  const { stateEntryPath } = await import("../host-config.ts");
+  const { stateEntryPath } = await import("../host/host-config.ts");
   const dir = `${stateEntryPath("")}/${WORKER_STATE_DIR}`;
   const gh: Gh = (args) => rows().runnerWith({ echo: false })(args);
   if (declaration.state === "done" && declaration.met !== undefined) return doneDeclaration(declaration, dir, gh);
@@ -75,9 +75,9 @@ async function doneDeclaration(declaration: Declaration, dir: string, gh: Gh): P
 }
 
 async function resolveDoneReading(declaration: Declaration, gh: Gh): Promise<{ resolved: { declaration: Declaration; items: string[]; }; } | { exit: number; }> {
-  const { homeProjectDeclaration } = await import("../project-config.ts");
-  const { SESSION_PREFIX } = await import("../project-vocabulary.ts");
-  const { doneWhenItems } = await import("../engineer-route.ts");
+  const { homeProjectDeclaration } = await import("../project/project-config.ts");
+  const { SESSION_PREFIX } = await import("../project/project-vocabulary.ts");
+  const { doneWhenItems } = await import("../routes/engineer-route.ts");
   const resolved = resolveDone(declaration, { trackers: homeProjectDeclaration().tracker, look: ghRowLook(gh), sessionLabel: `${SESSION_PREFIX}${declaration.session}`, doneWhenOf: doneWhenItems });
   if ("refused" in resolved) return { exit: refusedOutcome(resolved.refused) };
   return { resolved };
@@ -125,8 +125,8 @@ function labelBlockedReading({ declaration, blocked, gh }: { declaration: Declar
 }
 
 async function resolveBlocked(declaration: Declaration, gh: Gh): Promise<{ resolved: { declaration: Declaration; comments: RowComment[]; }; answerPrefix: string; } | { exit: number; }> {
-  const { homeProjectDeclaration } = await import("../project-config.ts");
-  const { ANSWER_PREFIX, SESSION_PREFIX } = await import("../project-vocabulary.ts");
+  const { homeProjectDeclaration } = await import("../project/project-config.ts");
+  const { ANSWER_PREFIX, SESSION_PREFIX } = await import("../project/project-vocabulary.ts");
   const resolved = resolveBlockedRow(declaration, { trackers: homeProjectDeclaration().tracker, look: ghRowLook(gh), sessionLabel: `${SESSION_PREFIX}${declaration.session}` });
   if ("refused" in resolved) return { exit: refusedOutcome(resolved.refused) };
   return { resolved, answerPrefix: ANSWER_PREFIX };

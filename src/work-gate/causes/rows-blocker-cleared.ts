@@ -1,8 +1,8 @@
 import { READY_LABEL, CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { waitingOn, fleetWaitingOn, todayIso, ANSWER_PREFIX } from "../../waiting-condition.ts";
+import { waitingOn, fleetWaitingOn, todayIso, ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
-import { holdersOf } from "../../pr-hold-state.ts";
-import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project-vocabulary.ts";
+import { holdersOf } from "../../pulls/pr-hold-state.ts";
+import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { defaultRun } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { HOUR_MS, MAX_ROW_ORDERS_PER_TICK, NOT_PICKABLE, PARKED_LABEL, PROMOTION_ASK_WINDOW_MS, declaredBlockers, labelsOf } from "../vocabulary.ts";

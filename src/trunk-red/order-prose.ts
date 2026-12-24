@@ -2,7 +2,7 @@
  * The wording of a red `main`'s order: the paragraphs its prompt is built from, each named for what it tells the fixer. The order's text is decided in `trunk-red.ts`; the words are here.
  */
 import { READY_LABEL } from "../claims/claim-labels.ts";
-import { LANE_PREFIX } from "../project-vocabulary.ts";
+import { LANE_PREFIX } from "../project/project-vocabulary.ts";
 
 /**
  * THE LEG, NAMED. The run and `gate` read `success`, so the fixer reading the run page sees green and would stop: the order says

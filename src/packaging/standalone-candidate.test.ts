@@ -9,8 +9,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOME_CHECKOUT, HOST_ENV, resolveHomeCheckout } from "../project-config.ts";
-import { HOST_CONFIG_ENV } from "../host-config.ts";
+import { HOME_CHECKOUT, HOST_ENV, resolveHomeCheckout } from "../project/project-config.ts";
+import { HOST_CONFIG_ENV } from "../host/host-config.ts";
 import { linkToolchain } from "./copied-tool-fixture.ts";
 
 /** The project's checkout, whose declaration the labels are read from. */
@@ -22,7 +22,7 @@ const UP_THREE = 3;
 
 /** What a child prints: the labels it resolved, which is the whole of "whose project did it read". */
 const PRINT_LABELS = `
-  const v = await import(process.argv[1] + "/project-vocabulary.ts");
+  const v = await import(process.argv[1] + "/project/project-vocabulary.ts");
   console.log(JSON.stringify({ backlog: v.BACKLOG_LABEL, lane: v.LANE_PREFIX, session: v.SESSION_PREFIX, acceptance: v.ACCEPTANCE_FIELD }));
 `;
 
@@ -79,7 +79,7 @@ function fixtureProject(): string {
 }
 
 /**
- * Imports `<src>/project-vocabulary.ts` in a child with `$ATOMAUT_HOST` as given (`undefined` removes it, whatever this process holds).
+ * Imports `<src>/project/project-vocabulary.ts` in a child with `$ATOMAUT_HOST` as given (`undefined` removes it, whatever this process holds).
  * The child runs in a scratch directory in no repository, because a standalone tool answers the repository it runs in when that holds a declaration.
  * @param src the `src` tree the child imports from
  * @param host the host file to set `$ATOMAUT_HOST` to, or `undefined` to unset it

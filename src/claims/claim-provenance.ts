@@ -2,8 +2,8 @@
 /**
  * This module reads GitHub's own label events and writes no second copy of them: a second copy would be a fact nothing compares.
  */
-import { REPO } from "../project-identity.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { REPO } from "../project/project-identity.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 

@@ -24,7 +24,7 @@ import { deliverHandoffs as settlingDeliverHandoffs, ledgerLine, readLedger } fr
 import { isPerRowInstance, instanceCacheRead, COMPACT_THRESHOLD_TOKENS } from "../wake/fyi-delivery-and-limits.ts";
 import { clearBeforeOrder } from "../wake/merge-queue-wait.ts";
 import { ledgerKeyOf } from "../wake/seat-reset.ts";
-import { clearThenPrompt as settlingClearThenPrompt } from "../prompt-session.ts";
+import { clearThenPrompt as settlingClearThenPrompt } from "../sessions/prompt-session.ts";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
@@ -81,7 +81,7 @@ function transcriptRootFor(label: string, cacheRead: number): string {
   return dir;
 }
 
-const PROMPT_SESSION = fileURLToPath(new URL("../prompt-session.ts", import.meta.url));
+const PROMPT_SESSION = fileURLToPath(new URL("../sessions/prompt-session.ts", import.meta.url));
 const STUB_MODE = 0o755;
 const STANDING = ["ceo", "product-manager", "orchestrator", "worker-tooling"];
 const INSTANCES = ["worker-4", "worker-11", "reviewer-2456"];

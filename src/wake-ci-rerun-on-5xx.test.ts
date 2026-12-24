@@ -25,8 +25,8 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 const { withCiFailureClass } = await import("./wake/ci-class-and-spares.ts");
-const { readCiFailure } = await import("./ci-failure-class.ts");
-const { CI_RERUN_LEDGER_FILE } = await import("./ci-rerun-on-5xx.ts");
+const { readCiFailure } = await import("./ci/ci-failure-class.ts");
+const { CI_RERUN_LEDGER_FILE } = await import("./ci/ci-rerun-on-5xx.ts");
 const { redRunOfHead, rerunFailedJobsOf } = await import("./ticket-port/ci-reads.ts");
 
 const REPO = "a11ign/a11ign";

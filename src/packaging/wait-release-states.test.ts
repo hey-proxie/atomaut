@@ -11,10 +11,10 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { WAIT_STATES, parseWaits, conditionHolds, doneWhenCount, namedDoneWhens, umbrellaEdge, waitItemOf, releaseReferencesOf } from "../wait-condition.ts";
+import { WAIT_STATES, parseWaits, conditionHolds, doneWhenCount, namedDoneWhens, umbrellaEdge, waitItemOf, releaseReferencesOf } from "../holds/wait-condition.ts";
 import { readReleaseFacts, remoteTagExists } from "../work-gate/held-on-satisfied-orders.ts";
 import { blockedByNumbers, blockedByRefusal } from "../row-file/issue-body-and-region-checks.ts";
-import { newUmbrellaEdges, UMBRELLA_EDGE_REFUSED_FROM } from "../ready-label-audit.ts";
+import { newUmbrellaEdges, UMBRELLA_EDGE_REFUSED_FROM } from "../queue/ready-label-audit.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 

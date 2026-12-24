@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { readMergedPulls } from "../wakes-per-row.ts";
+import { readMergedPulls } from "../readings/wakes-per-row.ts";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 import { WINDOW } from "./wakes-per-row-fixture.ts";
 
@@ -78,7 +78,7 @@ function writeFakeHome(home: string, ghBody: any) {
 }
 
 function spawnWakesPerRow(home: string) {
-  const script = fileURLToPath(new URL("../wakes-per-row.ts", import.meta.url));
+  const script = fileURLToPath(new URL("../readings/wakes-per-row.ts", import.meta.url));
   return spawnSync(process.execPath, [script, "--from", "2026-10-04T00:00:00Z", "--to", "2026-10-04T13:00:00Z", "--repos", "a11ign/a11ign"], {
     encoding: "utf8", timeout: 60_000, env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${join(home, "bin")}:${process.env.PATH}` },
   });

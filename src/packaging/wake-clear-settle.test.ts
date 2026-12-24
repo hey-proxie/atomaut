@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { deliver, CLEAR_SETTLE_MS } from "../wake/fyi-queue.ts";
 import { deliverHandoffs } from "../wake/session-endings.ts";
 import { COMPACT_THRESHOLD_TOKENS } from "../wake/fyi-delivery-and-limits.ts";
-import { clearThenPrompt } from "../prompt-session.ts";
+import { clearThenPrompt } from "../sessions/prompt-session.ts";
 import { testEach } from "../lib/test-each.ts";
 
 const ROSTER = ["ceo", "product-manager", "orchestrator", "worker-capture", "worker-judge", "worker-tooling"];

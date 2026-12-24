@@ -3,12 +3,12 @@ import { acceptancePathsReason, extractAcceptanceSection, handRunAcceptanceReaso
 import { existsSync, readFileSync } from "node:fs";
 import { leakRefusalReason } from "../lib/leak-patterns.ts";
 import { bareRstestRunReason, missingTemplateFields, wholeSuiteAcceptanceReason } from "../row-claim/template-fields-rule.ts";
-import { DEFECT_LABEL } from "../defect-class-line.ts";
-import { declaredRegionFiles, declaresNoCommit, regionPathTokens, splitRegionEntry } from "../region-paths.ts";
-import { HOME_CHECKOUT, homeProjectDeclaration } from "../project-config.ts";
+import { DEFECT_LABEL } from "../failures/defect-class-line.ts";
+import { declaredRegionFiles, declaresNoCommit, regionPathTokens, splitRegionEntry } from "../specs/region-paths.ts";
+import { HOME_CHECKOUT, homeProjectDeclaration } from "../project/project-config.ts";
 import { cloneOfKey } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { builtInCheckoutOf } from "../built-in-checkout.ts";
+import { builtInCheckoutOf } from "../project/built-in-checkout.ts";
 import { readUnlessRefused } from "../ticket-port/rows-by-label.ts";
 import { rows } from "../plugins/rows.ts";
 import { DISTINCT_FROM_FLAG } from "../duplicate-row.ts";
@@ -435,4 +435,4 @@ function newestOpenRows(repo: string, run: (cmd: string, args: string[]) => stri
     read: () => newestOpenRowsText({ repo, limit: OPEN_TITLE_READ_LIMIT, run: ask }) }));
 }
 
-export type Tracker = import("../project-config.ts").Tracker;
+export type Tracker = import("../project/project-config.ts").Tracker;

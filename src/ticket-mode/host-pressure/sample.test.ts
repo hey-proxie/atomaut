@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { MEMINFO_ENV } from "../../spawn-memory-floor.ts";
+import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams, runUsage, type SampleSeams, takeSample } from "./sample.ts";
 import { GB, scopeSample } from "./samples.test.support.ts";

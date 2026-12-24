@@ -1,7 +1,7 @@
 /**
  * The text a refusal to claim prints: the statement of an unanswered refusal with its caveats, and the two ways out that follow its reason.
  */
-import { ANSWER_PREFIX } from "../waiting-condition.ts";
+import { ANSWER_PREFIX } from "../holds/waiting-condition.ts";
 import { CHANGES_REQUESTED } from "./review-dispute-reading.ts";
 
 /**

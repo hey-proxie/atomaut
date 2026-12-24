@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-import { REPO } from "../project-identity.ts";
+import { REPO } from "../project/project-identity.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
-import { declaredRegionFiles, extractRegionSection, regionCovers, regionCoversIn, splitRegionEntry } from "../region-paths.ts";
+import { declaredRegionFiles, extractRegionSection, regionCovers, regionCoversIn, splitRegionEntry } from "../specs/region-paths.ts";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
-import { isAcceptancePath } from "../acceptance-file.ts";
+import { isAcceptancePath } from "../specs/acceptance-file.ts";
 export { declaredClosedRows, lookupBlockersOf, lookupOpenPrFiles } from "./open-pr-file-reads.ts";
 
 /**

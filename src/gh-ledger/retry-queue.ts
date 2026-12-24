@@ -7,7 +7,7 @@ import { HOUR_MS, NONE } from "./parse-ledger.ts";
 import { writeFileSync, readdirSync, existsSync, readFileSync, renameSync, rmSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { rows } from "../plugins/rows.ts";
-import { poolFromHeaders } from "../api-pool.ts";
+import { poolFromHeaders } from "../gh/api-pool.ts";
 import { graphqlPoolProbe } from "../ticket-port/graphql-pool-probe.ts";
 import { corePoolProbe } from "../ticket-port/core-pool-probe.ts";
 

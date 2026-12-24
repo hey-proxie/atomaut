@@ -17,10 +17,10 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { declaredGhAccount } from "../gh-identity.ts";
+import { declaredGhAccount } from "../gh/gh-identity.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-dir.ts";
-import { GITHUB_ROLES, homeHostConfig, roleIdentity, type HostConfig } from "../host-config.ts";
-import { DEPENDENCY_BOT_LOGIN } from "../dependency-bot-login.ts";
+import { GITHUB_ROLES, homeHostConfig, roleIdentity, type HostConfig } from "../host/host-config.ts";
+import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 
 export const INSIDE = "inside" as const;
 export const OUTSIDE = "outside" as const;

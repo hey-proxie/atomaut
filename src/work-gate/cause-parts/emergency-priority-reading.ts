@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { SIGNALS as ORG_HEALTH_SIGNALS } from "../../org-health/thresholds.ts";
-import { hostConfigPath } from "../../host-config.ts";
+import { hostConfigPath } from "../../host/host-config.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
 import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
 import { CHAIRMAN_PRIORITY_LABEL, labelsOf } from "../vocabulary.ts";

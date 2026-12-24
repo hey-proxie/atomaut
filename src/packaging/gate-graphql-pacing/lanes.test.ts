@@ -16,7 +16,7 @@ import { offeredByShare } from "../../work-gate/causes/rows-offer.ts";
 import { tickLanes } from "../../work-gate.ts";
 import { exitPartial, outageThisTick } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { claimStallsNow } from "../../work-gate/claim-stall-tick.ts";
-import { loadAllowlist, normaliseLine } from "../../repeating-lines.ts";
+import { loadAllowlist, normaliseLine } from "../../ticks/repeating-lines.ts";
 import { MINUTE, NOW } from "./pacing-fixture.ts";
 
 /**

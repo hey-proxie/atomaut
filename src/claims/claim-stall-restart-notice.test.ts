@@ -10,7 +10,7 @@ import { claimRecordComment } from "../row-claim.ts";
 import { ledgerLine } from "../wake/session-endings.ts";
 import { AGENT_SESSIONS_FILE, restartNoticeKey, restartNotices } from "./claim-stall.ts";
 import { type ClaimFacts, type Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { readAgentSessions } from "../herdr-agents.ts";
+import { readAgentSessions } from "../agents/herdr-agents.ts";
 
 const MIN = 60_000;
 const T0 = Date.parse("2026-10-10T09:00:00Z");

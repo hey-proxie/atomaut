@@ -5,9 +5,9 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { holdTargetIdleReason, idleHoldIncident, IDLE_HOLD_MINUTES, IDLE_HOLD_CLASS } from "../pr-hold-state.ts";
-import type { HoldTarget, PullRequestRef } from "../pr-hold-state.ts";
-import { parseWaits, WAIT_MARKER } from "../wait-condition.ts";
+import { holdTargetIdleReason, idleHoldIncident, IDLE_HOLD_MINUTES, IDLE_HOLD_CLASS } from "../pulls/pr-hold-state.ts";
+import type { HoldTarget, PullRequestRef } from "../pulls/pr-hold-state.ts";
+import { parseWaits, WAIT_MARKER } from "../holds/wait-condition.ts";
 import { holdOverFake } from "../plugins/fakes/pr-hold-cli.test.support.ts";
 
 const FIRST = "a11ign/a11ign";

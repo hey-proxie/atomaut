@@ -7,7 +7,7 @@ import type { CodeHost } from "../../src/plugins/contracts/code-host.ts";
 import { INSIDE } from "../../src/review/review-trust.ts";
 import { reviewerInstance } from "../../src/review/review-attribution.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
-import { REPO } from "../../src/project-identity.ts";
+import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";

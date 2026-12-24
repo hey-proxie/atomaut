@@ -6,8 +6,8 @@
  * `reviewer-gate-sync.ts`, `review-trust.ts`, `project-config.ts`, the door path and `host-config.ts`), and `reviewing-gate.ts` hands its loader over. A board adds its collaborators and the functions the atomic reviewer called directly
  * before it moved (the seat names, the herdr listing, the claim protocol, the verdict reader), as the modules' own. They are held to `ReviewerBoard`'s signatures where they are assigned below.
  */
-import { readAgents, readAgentsAsync, herdrRunAsync, ORG_SESSION, firstLine, herdrAgentName } from "../herdr-agents.ts";
-import { readDialogLines } from "../pane-dialog-read.ts";
+import { readAgents, readAgentsAsync, herdrRunAsync, ORG_SESSION, firstLine, herdrAgentName } from "../agents/herdr-agents.ts";
+import { readDialogLines } from "../sessions/pane-dialog-read.ts";
 import { cloneKeys } from "../derived-name.ts";
 import { reviewerInstance, reviewerSeat } from "../review/review-attribution.ts";
 import { headMatches, reviewVerdict } from "../review/review-verdict.ts";

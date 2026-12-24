@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: the references a wait names are read from the fake code host's rows (a world held in memory), `orgHealthNow` is handed the clock, the last merge and the log, and the one process test refuses `--until` before the command reads a label
 /**
- * `packages/agent-org/src/wait-condition.ts` and its wiring, #2996: A DECLARED WAIT NAMES THE CONDITION IT WAITS FOR, AND THE TICK RE-READS IT.
+ * `packages/agent-org/src/holds/wait-condition.ts` and its wiring, #2996: A DECLARED WAIT NAMES THE CONDITION IT WAITS FOR, AND THE TICK RE-READS IT.
  *
  * THE INCIDENT, REPLAYED (the chairman, 2026-10-02): the freeze ended at 06:50Z and four hours later `hold:ceo` was still on #2988/#2990 while twelve sessions
  * sat idle, because `holdersOf` and `NOT_STARTABLE` read a declared wait as proof of health. The positive control is that PR: `hold:ceo`, `Waiting-for: closed #2867`,
@@ -21,8 +21,8 @@ import { fileURLToPath } from "node:url";
 import {
   WAIT_FIELDS, WAIT_STATES, WAIT_MARKER, MANUAL_WAIT_HOURS, STALE_WAIT_GRACE_MINUTES, parseWaits, conditionHolds, waitItemOf, waitFieldsOf, staleWaits, bareWaits,
   manualWaits, setterOf,
-} from "../wait-condition.ts";
-import { holdReasonOf, holdExcused } from "../pr-hold-state.ts";
+} from "../holds/wait-condition.ts";
+import { holdReasonOf, holdExcused } from "../pulls/pr-hold-state.ts";
 import { SIGNALS } from "../org-health/thresholds.ts";
 import { redPrReading, staleWaitReading, waitWithoutReasonReading } from "../org-health/overdue-readings.ts";
 import { orgHealthReadings, orgHealthOrders } from "../org-health/fleet-build-readings.ts";
@@ -37,7 +37,7 @@ import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
 
-const HOLD_ENTRY = fileURLToPath(new URL("../pr-hold.ts", import.meta.url));
+const HOLD_ENTRY = fileURLToPath(new URL("../pulls/pr-hold.ts", import.meta.url));
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const NOW = Date.parse("2026-10-02T11:00:00Z");

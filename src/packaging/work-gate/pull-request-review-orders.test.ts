@@ -8,7 +8,7 @@ import { comparablePrFiles } from "../../work-gate/vocabulary.ts";
 import { reviewBlocked, pipelineCodeownerReviewMissing } from "../../work-gate/causes/pr-reviews.ts";
 import { conflictedPrs, conflictStateOf, reviewStateOf, REVIEW_STATE } from "../../work-gate/pr-state.ts";
 import { readPrs } from "../../work-gate/reads/read-memo-and-exit.ts";
-import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../cause-declaration.ts";
+import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { performActions } from "../../work-gate/orders.ts";
 import { shouldBeMerging as shouldBeMergingPrs } from "../../work-gate/causes/pr-checks.ts";
 import { mergeConflictOrders, reviewBlockedOrders } from "../../work-gate/pr-orders/pr-gate-readings.ts";

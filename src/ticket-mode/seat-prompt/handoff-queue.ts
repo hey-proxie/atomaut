@@ -10,10 +10,10 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { stateEntryPath } from "../../host-config.ts";
+import { stateEntryPath } from "../../host/host-config.ts";
 import { flagValue } from "../../lib/cli-flags.ts";
-import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../../project-config.ts";
-import { roleBriefPath } from "../../project-roles.ts";
+import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../../project/project-config.ts";
+import { roleBriefPath } from "../../project/project-roles.ts";
 
 /**
  * HOW LONG AN FYI WAITS FOR A REAL ORDER BEFORE IT IS DROPPED (chairman, 2026-10-04, #3562): an order that asks nothing of a lead seat never wakes

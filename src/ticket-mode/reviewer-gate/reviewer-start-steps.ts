@@ -3,13 +3,13 @@
  * No program is run here. The sequencing of the calls stays in each form, which `reviewer-start-async.test.ts` holds to the same calls in the same order and the same answers.
  */
 
-import { firstLine } from "../../herdr-agents.ts";
+import { firstLine } from "../../agents/herdr-agents.ts";
 import { CHECKOUT_REFUSAL_PREFIX } from "../board-view/pull-review-state.ts";
 import { DEPENDENCIES_REFUSAL_PREFIX } from "./dependencies-refusal.ts";
 import type { LinkResult } from "./review-links.ts";
-import { tokenNeedsRefresh } from "../../app-token-cache.ts";
+import { tokenNeedsRefresh } from "../../gh/app-token-cache.ts";
 import { REVIEWER_TOKEN_REFRESH_SECONDS } from "./reviewer-environment.ts";
-import type { AppIdentity } from "../../host-config.ts";
+import type { AppIdentity } from "../../host/host-config.ts";
 
 /** How long one `git` call of a review tree may run. */
 export const GIT_TIMEOUT_MS = 30_000;

@@ -26,7 +26,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { statusContradictions, statusCensus, vocabularyDrift, RESTING_STATUS, WRITTEN_STATUSES }
-  from "../board-status-health.ts";
+  from "../board/board-status-health.ts";
 import { readFileSync } from "node:fs";
 import { moduleSource } from "../lib/source-text-reads.ts";
 import { blankComments } from "../lib/blank-comments.ts";
@@ -112,7 +112,7 @@ test("#1228: the third list is EMPTY rather than absent when there is nothing to
 
 test("#1996: the resting status has exactly one copy, and the settle path spells no second one", () => {
   const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-  const health = src("../board-status-health.ts");
+  const health = src("../board/board-status-health.ts");
   const settle = src("../settle-closed-status.ts");
   const codeLines = (s: string) => s.split("\n").filter((line) => !/^\s*(\*|\/\/)/.test(line));
   assert.equal(codeLines(health).filter((line) => line.includes('"Done"')).length, 1,

@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { drainPath, readDrain, writeDrain, type Drain, type DrainRecord } from "../install/update/update-drain.ts";
 import { holdStands, readBootId, readRebootHold, rebootHoldPath } from "../install/update/reboot-hold.ts";
 import { defaultServiceDeps, runAutoUpdateNow } from "../install/service.ts";
-import { herdrReason } from "../herdr-agents.ts";
+import { herdrReason } from "../agents/herdr-agents.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
 import { liveRunCount } from "./queue/live-runs.ts";
 import { isLive, LIVE, writerLive, type Entry, type Queue, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";

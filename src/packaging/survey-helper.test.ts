@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { survey, render, DEFAULT_READ_LIMIT, type Result } from "../survey.ts";
+import { survey, render, DEFAULT_READ_LIMIT, type Result } from "../readings/survey.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -19,7 +19,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 /**
  * Found from this file, not through the project's checkout, where `packages/agent-org` is an old frozen copy.
  */
-const SURVEY_CLI = fileURLToPath(new URL("../survey.ts", import.meta.url));
+const SURVEY_CLI = fileURLToPath(new URL("../readings/survey.ts", import.meta.url));
 
 /**
  * A real, throwaway git working tree, so `git grep` runs for real: a hand-written stub would copy its exit-code contract. `git grep` (no `--cached`) reads the working tree, so nothing here needs a commit, and `git add` is enough to track the files.

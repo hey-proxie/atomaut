@@ -2,9 +2,9 @@
  * The one order that names every green, unheld, unarmed pull request, with the gate's count of the queue and the acceptance holds that keep
  * a pull request out of arming by hand.
  */
-import { REPO } from "../../../project-identity.ts";
+import { REPO } from "../../../project/project-identity.ts";
 import { subjectMention, subjectRef } from "../../../review/review-attribution.ts";
-import { SESSION_PREFIX } from "../../../project-vocabulary.ts";
+import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
 
 /**
  * agent-org#488: WHAT THE GATE KNOWS OF THE QUEUE WHEN IT SENDS `pr-green-unarmed`, which is the fork the order's own reasoning turns on.
@@ -100,7 +100,7 @@ function unarmedDiagnosisText(): string {
 
 function unarmedRemedyText(repo: string): string {
   return "REPOSITORY-WIDE: nothing will arm anything until that minute. Arm these by hand with "
-    + "`node packages/agent-org/src/arm-pr.ts --pr=<n> --repo=" + repo + "` under an identity whose "
+    + "`node packages/agent-org/src/pulls/arm-pr.ts --pr=<n> --repo=" + repo + "` under an identity whose "
     + "pool is alive -- the workflow's own documented exception for a PR auto-arm never armed -- and "
     + "say on #1969 that it recurred, with the window.\n"
     + "ONE PR ONLY: it is likelier that PR never got an arming event (opened while conflicting, or "

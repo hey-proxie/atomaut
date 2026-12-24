@@ -2,7 +2,7 @@
  * The comment questions of the board-truth audit: a handoff written as a sentence that no row or order followed, and a reading comment with no `Defect-row:` line. The comments are the org accounts' comments of the last day, outside their fenced blocks.
  */
 
-import { ANSWER_PREFIX } from "../project-vocabulary.ts";
+import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { DAY_MS, HANDOFF_GRACE_MS, PROSE_QUESTIONS, type BoardFacts, type BoardRow, type Finding, type ProseEvidence, type RowComment } from "./board-truth-shapes.ts";
 import { finding, ownerOf } from "./row-readings.ts";
 

@@ -3,15 +3,15 @@
  */
 import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { readAgents } from "../../herdr-agents.ts";
-import { answerLabelRefusal } from "../../answer-label-guard.ts";
-import { boardTruthAudit, readBoardFacts, postDaysTable, proseAudit, readProseFacts } from "../../board-truth-audit.ts";
-import { editionDay } from "../../board-discussion.ts";
-import { ANSWER_PREFIX } from "../../project-vocabulary.ts";
+import { readAgents } from "../../agents/herdr-agents.ts";
+import { answerLabelRefusal } from "../../ownership/answer-label-guard.ts";
+import { boardTruthAudit, readBoardFacts, postDaysTable, proseAudit, readProseFacts } from "../../board/board-truth-audit.ts";
+import { editionDay } from "../../board/board-discussion.ts";
+import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
 import { rows } from "../../plugins/rows.ts";
 import { attempt } from "../../lib/attempt.ts";
 
-export type BoardTruthInput = { openRowsRead: any[], claimedComments?: any[] | null, waitFacts: import("../../wait-condition.ts").WaitFacts | null, now: number };
+export type BoardTruthInput = { openRowsRead: any[], claimedComments?: any[] | null, waitFacts: import("../../holds/wait-condition.ts").WaitFacts | null, now: number };
 
 /**
  * #4045: READ THE BOARD AGAINST REALITY AND POST THE DAY'S TABLE: the gate's `readBoardTruth`. The closed rows, the merged PRs and the herdr listing are read here (each a

@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
-import { firstLine, herdrReason } from "../../herdr-agents.ts";
+import { firstLine, herdrReason } from "../../agents/herdr-agents.ts";
 import { installArgs, startWithoutThem, type TreeInstallAsync, unpublishedDeclared } from "./review-install.ts";
 import { declaredPackages, linkCloneVenv, moduleDirectories, REAL_LINK_FS, type LinkResult, type TreeAndClone, unlinkIfLink, withOwnSources } from "./review-links.ts";
 

@@ -3,13 +3,13 @@
  */
 import { appendFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { routeEngineer } from "../../engineer-route.ts";
-import { decisionLogPathFrom, decisionSwitchesPath } from "../../decision-provider.ts";
-import { failingAssertionLines, type CiFailure, type Gh } from "../../ci-failure-class.ts";
-import { CI_RERUN_LEDGER_FILE, rerunLedgerLine, rerunRedOn5xx } from "../../ci-rerun-on-5xx.ts";
+import { routeEngineer } from "../../routes/engineer-route.ts";
+import { decisionLogPathFrom, decisionSwitchesPath } from "../../decisions/decision-provider.ts";
+import { failingAssertionLines, type CiFailure, type Gh } from "../../ci/ci-failure-class.ts";
+import { CI_RERUN_LEDGER_FILE, rerunLedgerLine, rerunRedOn5xx } from "../../ci/ci-rerun-on-5xx.ts";
 import { redRunOfHead, rerunFailedJobsOf } from "../../ticket-port/ci-reads.ts";
-import { HOME_SETTINGS } from "../../project-config.ts";
-import { firstLine } from "../../herdr-agents.ts";
+import { HOME_SETTINGS } from "../../project/project-config.ts";
+import { firstLine } from "../../agents/herdr-agents.ts";
 /**
  * #4888: THE RED-CHECK ORDER AND THE REVIEWER'S ORDER ARE EACH PUT TO THE PROVIDER, here, at the one async seam the tick has. `work-gate.ts` is synchronous end to end, so the gate cannot
  * await a provider; it writes the order, and the tick classifies it just before delivery, beside {@link routesForStarts}. Both are capped at {@link ENRICH_AHEAD} per tick, never throw, and

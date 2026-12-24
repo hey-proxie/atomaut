@@ -39,13 +39,13 @@ import {
   FLEET_QUESTION, LANES_FILE_PATH, LANE_ANY_LABEL, LANE_PREFIX, NEEDS_CHAIRMAN_LABEL, OUT_OF_RELEASE_LABEL,
   OUT_OF_RELEASE_MILESTONE, READY_LABEL, RESOURCES, ROAD_TO_VERSION_ONE_MILESTONE, SESSION_PREFIX,
   STARTED_LABEL, WAS_READY_LABEL, parseVocabulary,
-} from "../project-vocabulary.ts";
-import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project-config.ts";
+} from "../project/project-vocabulary.ts";
+import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project/project-config.ts";
 import { labelsOutOfRelease, saysOutOfRelease } from "../row-file/title-kind-and-label-refusals.ts";
 import { laneReason } from "../row-claim/runner-rule.ts";
 import { resourcePatternsFrom } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { NEEDS_CHAIRMAN } from "../messaging/sources/requests.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import {
   IN_PROGRESS_LABEL as SUMMARY_IN_PROGRESS, NEEDS_CHAIRMAN_LABEL as SUMMARY_NEEDS_CHAIRMAN, READY_LABEL as SUMMARY_READY,
 } from "../messaging/sources/summary.ts";
@@ -183,25 +183,25 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("work-gate/claim-stalled/claim-stalled-fixture.ts", ['"in-progress"', '"session:', '"started"', '"was-ready"', '`answer:', '`ready`'], "the labels of the rows the stalled-claim tests feed the gate, moved out of a test file"),
   ...nonVocabulary("ticket-mode/queue-view-fixture.ts", ['"started"'], "a test queue's ticket state type for work begun and its `started` log event, not a board label"),
   ...nonVocabulary("packaging/prune-tmp/janitor-fixture.ts", ['"answer:', '"backlog"', '"blocked"', '"lane:', '"needs:chairman"', '"out-of-release"', '"session:', 'Out of release'], "the labels of the rows a packaging test plants, moved out of a test file"),
-  ...nonVocabulary("prune-worktrees-fixture.ts", ['"answer:', '"backlog"', '"blocked"', '"lane:', '"needs:chairman"', '"out-of-release"', '"session:', 'Out of release'], "the labels of the fixture project's own declaration, moved out of a test file"),
+  ...nonVocabulary("prune-worktrees/prune-worktrees-fixture.ts", ['"answer:', '"backlog"', '"blocked"', '"lane:', '"needs:chairman"', '"out-of-release"', '"session:', 'Out of release'], "the labels of the fixture project's own declaration, moved out of a test file"),
   ...nonVocabulary("row-claim/two-tracker-fake.ts", ['"ready"'], "the labels the row-claim tests seed on the fake host's rows, moved out of a test file"),
   ...nonVocabulary("plugins/fakes/tracker.ts", ['"started"'], "the fake tracker's state type for work begun, as Linear names it, not a board label"),
   ...nonVocabulary("plugins/fakes/tracker.ts", ['"backlog"'], "the fake tracker's state type for a ticket not yet planned, as Linear names it, not a board label"),
   ...nonVocabulary("decision-run/classes/ready-queue-empty.ts", ['"backlog"', '"ready"'], "TicketState values of the ticket port, not labels"),
   ...nonVocabulary("claims/claim-labels.ts", ['"backlog"', '"blocked"'], "the import-free leaf's own copy of two vocabulary labels in STATE_LABELS, pinned equal to them (#3942)"),
-  ...nonVocabulary("worker-stop-hook.ts", ['"blocked"'], "the declared state of a worker's blocked declaration (`DeclaredState`), not a label the hook writes"),
+  ...nonVocabulary("agents/worker-stop-hook.ts", ['"blocked"'], "the declared state of a worker's blocked declaration (`DeclaredState`), not a label the hook writes"),
   ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-reading.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-types.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("claims/claim-stall.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts", ['"blocked"'], "a ticket-mode run's own status, not the `blocked` label"),
   ...nonVocabulary("wake/fyi-queue/start-readiness.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("wake/exit-and-limits.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
-  ...nonVocabulary("interrupt-session.ts", ['"blocked"'], "an agent's `herdr` status, and the command's outcome of the same name, never the `blocked` label"),
+  ...nonVocabulary("sessions/interrupt-session.ts", ['"blocked"'], "an agent's `herdr` status, and the command's outcome of the same name, never the `blocked` label"),
   ...nonVocabulary("wake/fyi-delivery-and-limits.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("wake/ci-class-and-spares/release-row-comments.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("ticket-mode/seat-prompt/delivered-text.ts", ['"answer:'], "prose that starts a string segment with the English word (`REFUSED_CLAIM_IS_AN_ANSWER`)"),
-  ...nonVocabulary("pr-hold-state.ts", ['"blocked"'], "a worker's declared state (`blocked <row> <reason>`), not the `blocked` label"),
-  ...nonVocabulary("pr-hold-state.ts", ["`answer:"], "prose in an order's text naming the `answer:<session>` field, quoted and never matched"),
+  ...nonVocabulary("pulls/pr-hold-state.ts", ['"blocked"'], "a worker's declared state (`blocked <row> <reason>`), not the `blocked` label"),
+  ...nonVocabulary("pulls/pr-hold-state.ts", ["`answer:"], "prose in an order's text naming the `answer:<session>` field, quoted and never matched"),
   ...nonVocabulary("work-gate/orders.ts", ["`blocked`", '"blocked"'], "the `herdr` status mentioned in a report string, and the field of the waiting breakdown it reads"),
   ...nonVocabulary("work-gate/orders.ts", ['"ready"'], "GitHub's own `gh pr ready` CLI verb, not the row `ready` label"),
   ...nonVocabulary("ticket-port/port.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), not this project's labels"),
@@ -249,9 +249,15 @@ test("the messaging sources' label literals equal the vocabulary's", () => {
 const WALK_SKIPS = new Set(["project-vocabulary.ts", "prefix-pins.ts"]);
 
 /** Every distinct (file, literal) the walk of `srcDir` finds, named relative to it. */
+/** The folders the layout refactor made from loose files of src: a file in one was a top-level file, so its entries keep the name it had. */
+const MOVED_FOLDERS = ["board", "pulls", "suite-slots", "test-host", "worktree", "ci", "gh", "project", "accounts", "agents", "outside", "trunk", "routes", "decisions", "failures", "holds", "sessions", "specs", "events", "host", "ticks", "readings", "checkout", "queue", "ownership", "prune-worktrees", "flags"];
+const asItWas = (rel: string): string => {
+  const [first, ...rest] = rel.split("/");
+  return MOVED_FOLDERS.includes(first) && rest.length > 0 ? rest.join("/") : rel;
+};
 function vocabularyEntries(srcDir: string): string[] {
   const found = walkForVocabularyHits(srcDir, WALK_SKIPS);
-  return Object.entries(found).flatMap(([path, hits]) => [...new Set(hits)].map((hit) => hitName(relative(srcDir, path), hit))).sort();
+  return Object.entries(found).flatMap(([path, hits]) => [...new Set(hits)].map((hit) => hitName(asItWas(relative(srcDir, path)), hit))).sort();
 }
 
 /** Walk `dir` for `.mjs` files (never `.test.`), absolute path -> its hits; `exclude`d filenames are skipped whole. */

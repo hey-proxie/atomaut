@@ -1,7 +1,7 @@
 /**
  * One path's turn in a run: classify it, then (under `--apply`) remove it, and put what became of it in the run's report.
  */
-import { claimRefusal, recordRemoval } from "../worktree-removal.ts";
+import { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
 import type { PruneReport } from "./report-text.ts";
 import { RemovalBudget, type PruneDeps } from "./run-options.ts";
 import { claimOnTrees, removeFromLeaves, removeRecorded, type RemovalOutcome } from "./tree-removal.ts";

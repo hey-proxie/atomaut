@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type KeySetting } from "./key.ts";
-import { type TicketResult } from "../run-eval.ts";
+import { type TicketResult } from "../readings/run-eval.ts";
 
 /** Why a run stopped before its set's end: the token cap was reached with tickets still to start. */
 export type Stopped = Readonly<{ ran: number; of: number; tokens: number; cap: number; notStarted: readonly string[] }>;

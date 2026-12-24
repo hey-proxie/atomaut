@@ -2,7 +2,7 @@
 /**
  * module: what the board says of a check that ran too long (HEY-278) -- the card's notes and the round its worker gets. PURE
  */
-import { LOG_TIMESTAMP, withoutColour } from "../../ci-log-lines.ts";
+import { LOG_TIMESTAMP, withoutColour } from "../../ci/ci-log-lines.ts";
 import type { OverlongCheck, Overrun } from "../board-view/check-rerun-record.ts";
 import { shortHead } from "../pr-state-machine.ts";
 

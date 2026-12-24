@@ -29,9 +29,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { attributionOf, failingTestsFromJobLog, newestVerdictRun, PRIMARY_TRUNK, readTrunkRed, recheckFromAnnotations,
   trunkRedOrders, RED_TRUNK_POLICY, RECHECK_JOB, RECHECK_ANNOTATION_TITLE }
-  from "../trunk-red.ts";
+  from "../trunk/trunk-red.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
-import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../cause-declaration.ts";
+import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../failures/cause-declaration.ts";
 import { routeWithFallback } from "../wake/exit-and-limits.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -315,9 +315,9 @@ const DELETED_SCRIPT = ["trunk-revert", ".mjs"].join("");
 
 test("the revert script is GONE from the tool, and the guard that reverts nothing is still there", () => {
   assert.ok(!existsSync(path.join(TOOL_SRC, DELETED_SCRIPT)));
-  assert.ok(existsSync(path.join(TOOL_SRC, "trunk-revert-guard.ts")),
+  assert.ok(existsSync(path.join(TOOL_SRC, "trunk/trunk-revert-guard.ts")),
     "despite the name it reverts nothing: it checks a push did not silently UNDO work already on main (#411)");
-  assert.ok(existsSync(path.join(TOOL_SRC, "parent-recheck-summary.ts")));
+  assert.ok(existsSync(path.join(TOOL_SRC, "queue/parent-recheck-summary.ts")));
 });
 
 function assertOrderDoesNotRevert(scenario: Parameters<typeof trunkRedOrders>[0]): void {

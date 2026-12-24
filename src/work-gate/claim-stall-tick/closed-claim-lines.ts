@@ -3,7 +3,7 @@
  * mid-turn. The lines are kept in their own file beside the stall memory, so a stand that ends is said again if it comes back.
  */
 import { REPO_CHECKOUT } from "../reads.ts";
-import { familyNumber } from "../../arm-pr.ts";
+import { familyNumber } from "../../pulls/arm-pr.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { closedClaimOrders, writeJsonObject } from "../../claims/claim-stall.ts";
 

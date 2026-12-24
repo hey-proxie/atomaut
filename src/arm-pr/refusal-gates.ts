@@ -1,6 +1,6 @@
-import { ejectionVerdict } from "../pr-armed-state.ts";
-import { crossRepoRedVerdict } from "../cross-repo-red.ts";
-import { deliberateRefusalVerdict } from "../deliberate-refusal.ts";
+import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
+import { crossRepoRedVerdict } from "../pulls/cross-repo-red.ts";
+import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 import { trimmedRunOrOwn } from "../plugins/rows.ts";
 import { type Run } from "./code-host-reads.ts";
 import { EXIT } from "./exit-codes.ts";

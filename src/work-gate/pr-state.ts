@@ -1,5 +1,5 @@
-import { newestPerName } from "../newest-check-run.ts";
-import { armabilityOf } from "../pr-hold-state.ts";
+import { newestPerName } from "../ci/newest-check-run.ts";
+import { armabilityOf } from "../pulls/pr-hold-state.ts";
 import { labelsOf } from "./vocabulary.ts";
 import { checksSettledGreen, blockingChecks } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
 export { conclusionOf, checksSettledGreen, stillRunning, blockingChecks } from "../ticket-mode/reviewer-gate/verdict-orders.ts";

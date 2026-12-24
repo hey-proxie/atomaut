@@ -2,7 +2,7 @@
 
 ## Context
 
-ADRs 0007 to 0010 moved the ticket port's operations, the callers that arm, guard and queue a merge, the work gate, and wake, the claim and the filing of rows. Step 8 of A11-160 moves the callers that READ GitHub to report on it, or post a report to it: the board (`src/board-*.ts`: the issue listing, the edition as a Discussion, the PDF as a draft release, the report's flow readings, the schedule's liveness, the summary check, the truth audit and the board snapshot), the org-health sweep readings (`src/org-health/sweep-readings.ts`), the org retro (`src/org-retro/`), the DORA reader (`src/dora.ts`), the trace (`src/trace/`), the chairman's watch and answers (`src/messaging/`) and the tmp prune. They are 24 files of the baseline, and they differ from the earlier steps in one way.
+ADRs 0007 to 0010 moved the ticket port's operations, the callers that arm, guard and queue a merge, the work gate, and wake, the claim and the filing of rows. Step 8 of A11-160 moves the callers that READ GitHub to report on it, or post a report to it: the board (`src/board-*.ts`: the issue listing, the edition as a Discussion, the PDF as a draft release, the report's flow readings, the schedule's liveness, the summary check, the truth audit and the board snapshot), the org-health sweep readings (`src/org-health/sweep-readings.ts`), the org retro (`src/org-retro/`), the DORA reader (`src/readings/dora.ts`), the trace (`src/trace/`), the chairman's watch and answers (`src/messaging/`) and the tmp prune. They are 24 files of the baseline, and they differ from the earlier steps in one way.
 
 - **Most of them START `gh` themselves**, with a policy of their own: the board's `gh` runs in the checkout, with the git variables of a hook taken off, 32 MiB of buffer and the leak guard (#1053); the truth audit allows 256 MiB; the retro cuts a read at its bound and throws away stderr; the DORA reader cuts every call at what is left of a repository's read budget; the trace posts a body on standard input and reads a `304` off the status line; the chairman's watch runs `gh` as a promise behind a read-only allowlist. Earlier steps' callers were handed a `run` and the code host ran `gh` itself; these held a spawn and a policy together.
 
@@ -27,7 +27,7 @@ It takes every `gh` argument list, every GraphQL document and every parse of Git
 
 - `atomaut:plugins/github/rows/`
 - `atomaut:src/plugins/`
-- `atomaut:src/board-data.ts`
-- `atomaut:src/dora.ts`
+- `atomaut:src/board/board-data.ts`
+- `atomaut:src/readings/dora.ts`
 - `atomaut:src/trace/`
 - `atomaut:src/messaging/`

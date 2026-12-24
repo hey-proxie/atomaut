@@ -5,7 +5,7 @@ import { shippedUnitsWithoutHostVariable } from "./unit-host-variable.ts";
 import type { UnitWrites, UnitsInstallDeps } from "./unit-install-types.ts";
 import { readdirSync, readFileSync, mkdirSync, writeFileSync, lstatSync } from "node:fs";
 import { join } from "node:path";
-import { TEMPLATE_SUFFIX, readUnitsDeclaration } from "../host-config.ts";
+import { TEMPLATE_SUFFIX, readUnitsDeclaration } from "../host/host-config.ts";
 import { HOST_DATA_ENTRIES, INSTALLED_DIR, PROJECT_UNITS_DIR, SHIPPED_DIR, TOOL_ENTRIES, namesIn, shippedContext, shippedUnitNames, shippedUnitText, TOOL_FOLDERS, type ShippedDeps, type UnitsDeclaration } from "./shipped-unit-texts-and-declarations.ts";
 import { keepPrevious, textIfThere, type KeepDeps } from "./keep-previous.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";

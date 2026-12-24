@@ -12,8 +12,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { homeHostConfig, stateEntryPath } from "../host-config.ts";
-import { HOME_CHECKOUT, HOST_ENV } from "../project-config.ts";
+import { homeHostConfig, stateEntryPath } from "../host/host-config.ts";
+import { HOME_CHECKOUT, HOST_ENV } from "../project/project-config.ts";
 
 const SRC = fileURLToPath(new URL("../", import.meta.url));
 const FIXTURE_HOME = "/home/fixture";
@@ -46,7 +46,7 @@ const fixtureHost = (extra: Record<string, unknown> = {}) => JSON.stringify({
 const READER = `
   const gate = await import(${JSON.stringify(`${SRC}work-gate/reads/read-memo-and-exit.ts`)});
   const vocabulary = await import(${JSON.stringify(`${SRC}work-gate/vocabulary.ts`)});
-  const shadow = await import(${JSON.stringify(`${SRC}shadow-gate.ts`)});
+  const shadow = await import(${JSON.stringify(`${SRC}readings/shadow-gate.ts`)});
   const wake = await import(${JSON.stringify(`${SRC}wake/seat-reset.ts`)});
   process.stdout.write(JSON.stringify({ DRAIN_MARKER: gate.DRAIN_MARKER, REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR,
     LIVE_STATE_DIR: shadow.LIVE_STATE_DIR, "ledgerPathFrom([])": wake.ledgerPathFrom([]) }));`;
@@ -142,9 +142,9 @@ test("#2799: `stateEntryPath` is `stateFilePath`'s answer under a declared `stat
 test("#2799: none of the four sites spells the state directory in code, and the documented default is spelled once", () => {
   const CODE = /^\s*(?!\/\/|\*|\/\*)\S.*\.cache\/(?:a11ign|atomaut)/;
   const spelling = (file: string) => readFileSync(join(SRC, file), "utf8").split("\n").filter((line) => CODE.test(line));
-  const sites = ["work-gate.ts", "shadow-gate.ts", "wake.ts"];
+  const sites = ["work-gate.ts", "readings/shadow-gate.ts", "wake.ts"];
   assert.equal(sites.length, 3, "POSITIVE CONTROL: the three files the row names are scanned, so an empty offender list is not a scan of nothing");
   const offenders = sites.flatMap((file) => spelling(file).map((line) => `${file}: ${line.trim()}`));
   assert.deepEqual(offenders, [], "each of these still names the state directory instead of reading the host's");
-  assert.equal(spelling("host-config.ts").length, 1, "POSITIVE CONTROL: the scan does find the one spelling documented there (the default), so an empty result above is not a scan that matches nothing");
+  assert.equal(spelling("host/host-config.ts").length, 1, "POSITIVE CONTROL: the scan does find the one spelling documented there (the default), so an empty result above is not a scan that matches nothing");
 });

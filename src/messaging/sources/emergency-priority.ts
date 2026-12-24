@@ -1,4 +1,4 @@
-import { EMERGENCY_PRIORITY_USED_KIND, parseFailureLedger } from "../../failure-ledger.ts";
+import { EMERGENCY_PRIORITY_USED_KIND, parseFailureLedger } from "../../failures/failure-ledger.ts";
 import { observe } from "./stall.ts";
 
 /**

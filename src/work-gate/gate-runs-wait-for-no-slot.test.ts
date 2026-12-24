@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots.ts";
+import { SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots.ts";
 import { ACCEPTANCE_GATE_SWITCH_ENV, gateUnarmedOnAcceptance } from "./tick/tick-decisions-and-flags.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "gate-slot-"));

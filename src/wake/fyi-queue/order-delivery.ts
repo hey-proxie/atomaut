@@ -1,13 +1,13 @@
 /**
  * Delivering a tick's orders in turn: each order is routed past the caps and continuations, served by a run or placed on a seat, recorded and said.
  */
-import type { ServedRecord } from "../../serve-by-run.ts";
-import type { AccountLimit } from "../../account-limit.ts";
-import type { OrchestratorOneShot } from "../../orchestrator-one-shot.ts";
-import type { CeoOneShot } from "../../ceo-one-shot.ts";
+import type { ServedRecord } from "../../readings/serve-by-run.ts";
+import type { AccountLimit } from "../../accounts/account-limit.ts";
+import type { OrchestratorOneShot } from "../../sessions/orchestrator-one-shot.ts";
+import type { CeoOneShot } from "../../sessions/ceo-one-shot.ts";
 import { armOf, tripsArmOf } from "../../worker-profile.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
-import { firstLine } from "../../herdr-agents.ts";
+import { firstLine } from "../../agents/herdr-agents.ts";
 import { isAbsentReviewerSeat } from "../../seat/seat-retire-reset.ts";
 import { CONTEXT_ACTION, CONTINUATION_ESCALATE_TO, MAX_DELIVERIES, continuationOf, endedSeatLine, engineerStarts, escalatedContinuation, postOutsideVerdictsOf, recordCapped, targetFor, whyUnavailable, type ClaimOrders, type HostLoad, type LaunchFacts, type OrderClock } from "../fyi-delivery-and-limits.ts";
 import { startBudgetOf, type ClaimRefused, type ClaimedRow, type SpawnClaimer, type ToolchainGate } from "../pull-request-spawn-orders.ts";

@@ -9,7 +9,7 @@
  */
 import { dirname, join } from "node:path";
 
-import { firstLine, herdrAgentName, herdrRunAsync, readAgents } from "../herdr-agents.ts";
+import { firstLine, herdrAgentName, herdrRunAsync, readAgents } from "../agents/herdr-agents.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import { homeSeatSession } from "./seat-session.ts";
 import { foldFyis } from "../ticket-mode/seat-prompt/handoff-batch.ts";

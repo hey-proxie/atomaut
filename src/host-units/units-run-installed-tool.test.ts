@@ -20,7 +20,7 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join } from "node:path";
 import "../packaging/host-units-project.ts";
 import { SHIPPED_DIR, TOOL_UPDATE_EXEC, shippedScriptText, shippedUnitText, withoutWorkTickUpdate } from "./shipped-unit-texts-and-declarations.ts";
-import { HostConfigRefusal, parseHostConfig, renderTemplate, templateValues } from "../host-config.ts";
+import { HostConfigRefusal, parseHostConfig, renderTemplate, templateValues } from "../host/host-config.ts";
 import { unitsWithoutHostEnv, workingDirectoryOf } from "../host-units.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 

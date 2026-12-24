@@ -3,11 +3,11 @@
  */
 import { writeFileSync, existsSync } from "node:fs";
 import { dirname } from "node:path";
-import { REPO } from "../../project-identity.ts";
-import { SESSION_PREFIX, READY_LABEL } from "../../project-vocabulary.ts";
+import { REPO } from "../../project/project-identity.ts";
+import { SESSION_PREFIX, READY_LABEL } from "../../project/project-vocabulary.ts";
 import { holderWorkAtRisk, workAtRisk, gitRun, KEPT_CLAIMS_FILE, readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { pathExists, statMtime, writeJsonObject } from "../../claims/claim-stall.ts";
-import { firstLine, herdrAgentName } from "../../herdr-agents.ts";
+import { firstLine, herdrAgentName } from "../../agents/herdr-agents.ts";
 import { guardedGh, rowMention, type SpareInstance } from "../exit-and-limits.ts";
 import { CLAIM_LANDED, ROW_CLAIM, defaultExec, type Exec } from "../release-line-and-seats/claim-spawner.ts";
 import { type KeptClaim, keyedClone } from "../release-line-and-seats/kept-trees-and-claim-target.ts";

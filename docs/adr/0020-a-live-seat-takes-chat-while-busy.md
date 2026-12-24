@@ -13,4 +13,4 @@ The liaison may receive a message in the middle of a tool call. That is the inte
 
 ## Paths
 
-- `src/prompt-session.ts`
+- `src/sessions/prompt-session.ts`

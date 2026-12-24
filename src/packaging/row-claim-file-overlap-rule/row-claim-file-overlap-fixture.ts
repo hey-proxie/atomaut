@@ -41,7 +41,7 @@ process.chdir(PROJECT);
 
 export const { declaredClosedRows, fileOverlapReason, lookupBlockersOf, lookupMyRegionFiles, lookupOpenPrFiles } = await import("../../row-claim/file-overlap-rule.ts");
 export const { lookupIssueBody } = await import("../../row-claim/template-fields-rule.ts");
-export const { declaredRegionFiles } = await import("../../region-paths.ts");
+export const { declaredRegionFiles } = await import("../../specs/region-paths.ts");
 export const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");
 export const { createFakeCodeHost } = await import("../../plugins/fakes/code-host.ts");
 export const { fakeRow } = await import("../../plugins/fakes/code-host-rows.ts");

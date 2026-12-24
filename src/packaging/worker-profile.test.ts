@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { readLoadedRules } from "./rules-files.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { PROFILES, EFFORTS, MODELS, profileFor, agentArgs, AUTOCOMPACT_WINDOW_TOKENS,
   AUTO_COMPACT_TRIGGER_MARGIN_TOKENS, MEASURED_FRESH_WORKER_BASE_TOKENS, PER_ROW_DISALLOWED_TOOLS,
   WORKER_SETTINGS_PATH }
@@ -33,13 +33,13 @@ const PRACTICES = readLoadedRules();
  * The gate is a MODULE SET (`work-gate.ts` and the files under `work-gate/`), read through the helper, so a cause moved between its modules stays in this population.
  * A file that builds gate orders and is left off this list hides its causes: the scan reads fewer causes than the gate emits, so the test goes red, or, once the text has moved, passes by absence.
  */
-const GATE = [workGateSource(), ...["work-gate/pr-orders.ts", "work-gate/lab-job-orders.ts", "trunk-red.ts", "claims/claim-stall.ts",
-  "repeating-lines.ts",
+const GATE = [workGateSource(), ...["work-gate/pr-orders.ts", "work-gate/lab-job-orders.ts", "trunk/trunk-red.ts", "claims/claim-stall.ts",
+  "ticks/repeating-lines.ts",
   "org-health.ts",
   "org-retro.ts",
   "work-gate/row-call-count-orders.ts",
-  "pr-hold-state.ts",
-  "work-tick-health.ts"]
+  "pulls/pr-hold-state.ts",
+  "ticks/work-tick-health.ts"]
   .map((f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8"))].join("\n");
 
 /** The two shapes `profileFor` and `spawnInvocation` return, and narrowing that ASSERTS rather than casts. */

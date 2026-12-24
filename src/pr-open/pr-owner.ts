@@ -3,9 +3,9 @@
  */
 import { messageOf, flagAfter } from "./invocation-args.ts";
 import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { REPO } from "../project-identity.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
-import { worktreeOwner } from "../worktree-owner.ts";
+import { REPO } from "../project/project-identity.ts";
+import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { worktreeOwner } from "../worktree/worktree-owner.ts";
 
 /**
  * The owner `sendToGitHub` labels with: the tree's stamp when there is one (unchanged), else the named row's. Reading the

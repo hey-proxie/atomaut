@@ -2,7 +2,7 @@
 // no-token: gh -- the audit reaches `gh` only through the code host's rows; every read in this file is the fake code host
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { PROSE_QUESTIONS, proseAudit, readProseFacts } from "../board-truth-audit.ts";
+import { PROSE_QUESTIONS, proseAudit, readProseFacts } from "../board/board-truth-audit.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

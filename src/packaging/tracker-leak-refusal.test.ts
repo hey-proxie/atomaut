@@ -31,12 +31,12 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { GENERIC_LEAK_PATTERNS, allLeaksIn, leakPatterns, leakRefusalReason } from "../lib/leak-patterns.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration } from "../project/project-config.ts";
 import { fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
 import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
-import { checkBody } from "../pr-open.ts";
+import { checkBody } from "../pulls/pr-open.ts";
 import { editRefusal, editComment, digest } from "../tracker-comment.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

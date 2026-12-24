@@ -2,7 +2,7 @@
 // no-token: gh -- pure functions over a job log's text, and the fake code host that answers each read
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { errorLinesOfLog } from "../ci-log-lines.ts";
+import { errorLinesOfLog } from "../ci/ci-log-lines.ts";
 import { answerChecks, infrastructureCause } from "./pool-checks.ts";
 import { foreignRedsOf, type ForeignReds } from "./pool-foreign-checks.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

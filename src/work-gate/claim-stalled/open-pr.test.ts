@@ -38,7 +38,7 @@ import { StallMemory } from "../../claim-stall/stall-memory.test.support.ts";
 
 
 
-import { WORKER_STATE_DIR, writeDeclaration, type Declaration } from "../../worker-state.ts";
+import { WORKER_STATE_DIR, writeDeclaration, type Declaration } from "../../agents/worker-state.ts";
 
 
 

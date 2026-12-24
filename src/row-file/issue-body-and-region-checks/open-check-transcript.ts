@@ -1,7 +1,7 @@
 /**
  * Refuses a row's `## Open-check` when it asserts what a command prints without a pasted run that shows the output under the command.
  */
-import { extractLabeledSection } from "../../region-paths.ts";
+import { extractLabeledSection } from "../../specs/region-paths.ts";
 
 /**
  * A sentence in an Open-check that ASSERTS what the command prints. `Prints \`0\` today`, `returns 3`,

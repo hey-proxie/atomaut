@@ -9,10 +9,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { waitingOn, notBeforeDate, todayIso, describeWaiting, proseBlockers, answerOwedBy, answersOwedBy, fleetWaitingOn,
   bareAnswerLabel, ANSWER_LABEL_GRACE_MS, answersGiven, ANSWER_GIVEN_WINDOW_MS }
-  from "../waiting-condition.ts";
+  from "../holds/waiting-condition.ts";
 import { bareAnswerLabelOrders, answerGivenOrders } from "../work-gate/causes/rows-answers.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
-import { JUDGMENT_CAUSES, CAUSES, START_CAUSES } from "../cause-declaration.ts";
+import { JUDGMENT_CAUSES, CAUSES, START_CAUSES } from "../failures/cause-declaration.ts";
 import { readLedger } from "../wake/session-endings.ts";
 import { JUDGMENT_TTL_MS } from "../wake/seat-reset.ts";
 

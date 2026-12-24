@@ -14,7 +14,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { withPrOwners } from "../work-gate/pr-owners.ts";
 import { ownerOfPr, isDependencyBotPr, stalledPrOrders } from "../work-gate/pr-orders/pr-gate-readings.ts";
-import { unresolvedOwnerEvents } from "../pr-ownership.ts";
+import { unresolvedOwnerEvents } from "../pulls/pr-ownership.ts";
 
 const ROWS = [{ number: 4624, labels: [{ name: "in-progress" }, { name: "session:worker-4624" }] }];
 const RED = [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-10-09T08:50:00Z" }];

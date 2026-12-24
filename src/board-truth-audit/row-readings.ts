@@ -2,8 +2,8 @@
  * What one row says, read from its title, labels and body: the session a row is handed to, the rows a pull request body closes, and the chairman's ruling URLs a body carries.
  */
 
-import { LANE_ANY_LABEL, LANE_PREFIX, SESSION_PREFIX } from "../project-vocabulary.ts";
-import { declaredRegionFiles } from "../region-paths.ts";
+import { LANE_ANY_LABEL, LANE_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import { declaredRegionFiles } from "../specs/region-paths.ts";
 import type { BoardRow, Finding } from "./board-truth-shapes.ts";
 
 const PRODUCT_MANAGER = "product-manager";
