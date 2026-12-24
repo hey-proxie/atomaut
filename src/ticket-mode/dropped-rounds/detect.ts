@@ -54,9 +54,9 @@ function ofHeld(key: string, log: readonly RunEvent[], board: Readonly<{ entry: 
   return [...passed, ...(open === null || answerable ? [] : [open])].flatMap((held) => heldSignal(key, held, board.now));
 }
 
-/** Whether the run on `entry`, or the one its talk session stands in for, still has the mark and a pull request open to get its round on. */
+/** Whether the run on `entry`, or else the one its talk session stands in for, still has the mark and a pull request open to get its round on. */
 function canStillAnswer(entry: Entry | undefined): boolean {
-  const run = entry?.talkFrom ?? entry;
+  const run = entry?.decisionsPending === undefined ? entry?.talkFrom ?? entry : entry;
   return run?.decisionsPending !== undefined && openPulls(run).length > 0;
 }
 
@@ -64,7 +64,7 @@ function canStillAnswer(entry: Entry | undefined): boolean {
 function heldSignal(key: string, held: HeldDecision, now: number): BoardSignal[] {
   const last = held.merges.at(-1);
   if (last === undefined || now - last.at >= WINDOW_MS) return [];
-  const reason = `${key}: no round could start for a change of its Decisions (${held.why}), and ${pullLabel(last.url)} merged, so what was asked is not done${quoted(held.reason)}. The whole text is in ${key}'s Decisions: ${last.url}`;
+  const reason = `${key}: no round could start for a change of its Decisions (${held.why}), and ${pullLabel(last.url)} merged, so what was asked ${held.atWork === true ? "may not be" : "is not"} done${quoted(held.reason)}. The whole text is in ${key}'s Decisions: ${last.url}`;
   return [notDone({ key, reason, since: last.at, target: `${last.url} decisions` })];
 }
 

@@ -2,18 +2,19 @@
 // no-token: gh -- the code host, herdr, the tracker and the clock are all injected fakes; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { ARM, FIRST_FLOW_NOTE, MINUTE as MIN, NO_FLOW } from "./board-view/not-merging.test.support.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { DECISIONS_CHANGED } from "./decisions-change.ts";
+import { droppedRoundSignals } from "./dropped-rounds/detect.ts";
 import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { settled } from "./pool-standoff-fixture.ts";
 
-import { respond } from "./queue/queue-transitions.ts";
+import { finish, markRunning, recordPullStates, respond } from "./queue/queue-transitions.ts";
 import { retry, type Entry, type Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "./source.ts";
 import { ticketDir } from "./ticket-paths.ts";
@@ -280,4 +281,54 @@ test("HEY-158: a Decision added to a run whose only pull request merged records 
   await settled();
   assert.deepEqual(fixture.store.get().entries, [], "dismissed, and nothing queued after it");
   assert.equal(fixture.store.get().runLog?.["NBF-1"]?.at(-1)?.kind, "dismissed");
+});
+
+const AT_WORK: Partial<Entry> = { phase: "running", outcome: undefined, finishedAt: undefined, review: undefined };
+
+/** A decision read while `over` leaves the run's session open is one item once its pull request is seen merged as the session ends, and none before. */
+async function assertListedAfterSession(over: Partial<Entry>): Promise<void> {
+  const { listed, end, merge, pool } = await mergedDuring(over);
+  await pool.refreshTracker();
+  assert.deepEqual(listed(), [], "nothing before the merge");
+  end();
+  merge();
+  assert.equal(listed().length, 1, JSON.stringify(over));
+  assert.match(listed()[0].reason, /no round could start for a change of its Decisions/);
+}
+
+/** A run `over` leaves at work on its open pull request, after a refresh read the new Decisions. `end` finishes it, and `merge` records its pull request merged, as the refresh after it does. */
+async function mergedDuring(over: Partial<Entry>) {
+  const run = finishedRun();
+  const { outcome } = run.entry();
+  const review = outcome && "prs" in outcome ? outcome.prs : [];
+  run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...run.entry(), ...AT_WORK, review, ...over }] });
+  mkdirSync(run.dir, { recursive: true });
+  await run.pool.refreshTracker();
+  const listed = () => droppedRoundSignals(run.fixture.store.get().runLog ?? {}, clock.ms, run.fixture.store.get().entries);
+  const end = () => run.fixture.store.set(finish(markRunning(run.fixture.store.get(), "NBF-1", { workspace: "w1", pane: "w1:p1" }), "NBF-1", { outcome: { kind: "reviewed", prs: [...review] }, now: clock.ms }));
+  const merge = () => run.fixture.store.set(recordPullStates(run.fixture.store.get(), new Map([["NBF-1", { [run.url]: "merged" as const }]]), clock.ms));
+  return { ...run, listed, end, merge };
+}
+
+test("HEY-348: a decision added while a run is at work or in a talk session is one item when its pull request merges before the run ends", async () => {
+  for (const over of [{}, { waiting: true }, { talk: true }, { talk: true, phase: "queued" }] as const) await assertListedAfterSession(over);
+});
+
+test("HEY-348: a talk session is not told of a change, and a decision taken back during one leaves nothing", async () => {
+  const { fixture, listed, end, merge, text, pool } = await mergedDuring({ talk: true });
+  assert.deepEqual(fixture.herdr.calls.filter((call) => call.includes("prompt")), []);
+  text.description = BEFORE;
+  await pool.refreshTracker();
+  end();
+  merge();
+  assert.deepEqual(listed(), []);
+});
+
+test("HEY-348: a run told of the change that ended with its pull request open has had it, so a later merge lists nothing", async () => {
+  const { entry, listed, end, merge, pool } = await mergedDuring({ workspace: "w1", pane: "w1:p1" });
+  assert.equal(entry().briefedAgainst?.description, AFTER, "POSITIVE CONTROL: it was told");
+  end();
+  await pool.refreshTracker();
+  merge();
+  assert.deepEqual(listed(), []);
 });

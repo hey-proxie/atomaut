@@ -64,20 +64,36 @@ export function decisionsRound(queue: Queue, key: string, { added, now }: { adde
 }
 
 /**
+ * {@link decisionsRound} of a run that is at work or in a talk session, which no round may interrupt: the lines are held, so that a pull request merging before the run ends does not lose them (HEY-348). PURE.
+ *
+ * @param queue the board's queue, which holds the run
+ * @param key the ticket key of the run
+ * @param options the Decisions lines the run was not briefed with, and the board's clock
+ * @param options.added the Decisions lines the run was not briefed with
+ * @param options.now the board's clock, in milliseconds
+ */
+export function holdSessionDecision(queue: Queue, key: string, { added, now }: Readonly<{ added: readonly string[]; now: number }>): Queue {
+  const talking = find(queue, key)?.talk === true;
+  const why = talking ? "a talk session was open on its run" : "its run was at work";
+  return holdDecision(queue, key, { added, why, now, ...(talking ? {} : { atWork: true as const }) });
+}
+
+/**
  * `queue` with the run of `key` marked with the lines no round could start for, and with its log saying so once for each first added line. `queue` itself when neither changes. PURE.
  *
  * @param queue the board's queue, which holds the run
  * @param key the ticket key of the run
- * @param held the lines, why no round started, and the board's clock
+ * @param held the lines, why no round started, whether the run is at work, and the board's clock
  * @param held.added the Decisions lines the run was not briefed with
  * @param held.why why the board starts no round
+ * @param held.atWork whether the run is at work
  * @param held.now the board's clock, in milliseconds
  */
-function holdDecision(queue: Queue, key: string, { added, why, now }: Readonly<{ added: readonly string[]; why: string; now: number }>): Queue {
+function holdDecision(queue: Queue, key: string, { added, why, atWork, now }: Readonly<{ added: readonly string[]; why: string; atWork?: true; now: number }>): Queue {
   const marked = sameLines(find(queue, key)?.decisionsPending?.added, added) ? queue : replace(queue, key, (e) => ({ ...e, decisionsPending: { at: e.decisionsPending?.at ?? now, added } }));
   const reason = shortReason(added[0] ?? "");
   const { open } = heldDecisionsOf(logOf(marked, key));
-  return open !== null && open.reason === reason ? marked : logEvent(marked, key, { at: now, body: { kind: "decision-held", step: "held", reason, why } });
+  return open !== null && open.reason === reason ? marked : logEvent(marked, key, { at: now, body: { kind: "decision-held", step: "held", reason, why, ...(atWork === undefined ? {} : { atWork }) } });
 }
 
 /**

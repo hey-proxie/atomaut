@@ -9,7 +9,7 @@ import type { RoundCause, RunEvent } from "./run-log.ts";
 type SeenMerge = Readonly<{ url: string; at: number }>;
 
 /** A held decision: the first line of what was added, why no round started, and the merges since. */
-export type HeldDecision = Readonly<{ reason: string | null; why: string; merges: readonly SeenMerge[] }>;
+export type HeldDecision = Readonly<{ reason: string | null; why: string; atWork?: true; merges: readonly SeenMerge[] }>;
 
 /** The held decision no event has ended (`open`), and those a queued run ended after a merge had passed them (`passed`). */
 export type HeldDecisions = Readonly<{ open: HeldDecision | null; passed: readonly HeldDecision[] }>;
@@ -32,7 +32,7 @@ export const heldDecisionsOf = (log: readonly RunEvent[]): HeldDecisions => log.
 /** `held` with `event` read into its open decision. */
 function walked(held: HeldDecisions, event: RunEvent): HeldDecisions {
   const { open, passed } = held;
-  if (event.kind === "decision-held" && event.step === "held") return { passed, open: { reason: event.reason, why: event.why, merges: open?.merges ?? [] } };
+  if (event.kind === "decision-held" && event.step === "held") return { passed, open: { reason: event.reason, why: event.why, ...(event.atWork === undefined ? {} : { atWork: event.atWork }), merges: open?.merges ?? [] } };
   if (open === null) return held;
   if (event.kind === "merged") return { passed, open: { ...open, merges: [...open.merges, { url: event.url, at: event.at }] } };
   if (queuesRun(event)) return { open: null, passed: open.merges.length > 0 ? [...passed, open] : passed };
