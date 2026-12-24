@@ -1,0 +1,123 @@
+// @ts-check
+/** The concise words of `check_in`: its parts in order, each left out when it holds nothing, save the lanes. PURE. */
+import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
+import type { HostRead, PressureRead } from "../../ticket-mode/host-route.ts";
+import { amountWords } from "../../ticket-mode/host-memory/words.ts";
+import type { RunChange } from "../../ticket-mode/run-changes-route.ts";
+import { agoWords, capText, fitLines, oneLine } from "../cap.ts";
+import { loadLine, versionLine } from "../host-lines.ts";
+import type { LanedItem } from "../needs-attention.ts";
+import { unreadWords } from "../read-tools.ts";
+import type { CheckIn, RunningRow } from "./check-in-record.ts";
+import type { CheckInReads, Part } from "./check-in-reads.ts";
+
+/** The most bytes the items that need a person take, and one of them: they are given whole, to be acted on. */
+const NEEDS_YOU_BYTES = 8192;
+const ITEM_BYTES = 1500;
+/** The most bytes each other list takes. */
+const LIST_BYTES = 1536;
+const ERRORS_SHOWN = 5;
+const MINUTE_MS = 60_000;
+
+/** What the words are made from. */
+export type Said = Readonly<{ record: CheckIn; reads: CheckInReads; now: number }>;
+
+const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
+
+/** The line saying the part `name` could not be read, with its `failure`, or nothing when it was. PURE. */
+const unread = (name: string, { failure }: Part<unknown>): string[] => (failure === null ? [] : [`${name}: not read (${oneLine(failure, 160)})`]);
+
+/** `head` and as many of `lines` as fit, or nothing when there are none. PURE. */
+const listed = (head: string, lines: readonly string[]): string[] => (lines.length === 0 ? [] : [fitLines(head, lines, LIST_BYTES)]);
+
+/** The whole concise answer, worded from what is `said`. PURE. */
+export function checkInText(said: Said): string {
+  return [lanesPart(said), changesPart(said), runningPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
+}
+
+/** The lanes' counts, then each item that needs a person, whole: from the `record`, the `reads` that failed, and ages told at `now`. PURE. */
+function lanesPart({ record, reads, now }: Said): string[] {
+  const { attention } = record;
+  if (attention === null) return [...unread("Lanes", reads.queue), ...unread("Lanes", reads.asks)].slice(0, 1);
+  const { counts, items } = attention;
+  const head = `needs you: ${counts["needs-you"]} · watching: ${counts.watching} · health: ${counts.health} · held filings: ${counts["findings-waiting"]}`;
+  const blocks = items.filter(({ lane }) => lane === "needs-you").map((item) => itemBlock(item, now));
+  return [fitLines(`${head}${unreadWords(reads.health.failure, reads.signals.failure, reads.filings.failure)}`, blocks, NEEDS_YOU_BYTES)];
+}
+
+/** One `item` with its whole reason, which holds the question and its options, what acts on it, and its age at `now`. PURE. */
+function itemBlock(item: LanedItem, now: number): string {
+  const age = item.since === null ? "" : ` (${agoWords(item.since, now)})`;
+  const reason = capText(item.reason, ITEM_BYTES).split("\n").join("\n  ");
+  return `- [${item.kind}] ${item.key ?? "board"}${age}: ${reason}\n  -> ${item.act}`;
+}
+
+/** What changed by the `record`, one line each, newest kept; or that the `reads` did not give it. PURE. */
+function changesPart({ record, reads }: Said): string[] {
+  if (reads.changes.value === null) return unread("Changes", reads.changes);
+  if (record.changes.length === 0) return [];
+  return [fitLines(`Since ${clockOf(record.since)}:`, record.changes.map(changeLine), LIST_BYTES, { fromEnd: true })];
+}
+
+/** One `change` as a line. PURE. */
+const changeLine = (change: RunChange): string => oneLine(`- ${clockOf(change.at)} ${change.key} ${changeWords(change)}`, 200);
+
+/** What happened in `change`, in words. PURE. */
+function changeWords(change: RunChange): string {
+  if (change.kind === "started") return `started (${change.model} ${change.effort})`;
+  if (change.kind === "merged") return `merged ${pullLabel(change.url)}`;
+  if (change.kind === "needs-you") return `needs a person: ${change.reason}`;
+  if (change.kind !== "finished") return change.kind;
+  return `finished: ${change.outcome}${change.reason ? `: ${change.reason}` : ""}`;
+}
+
+/** The runs under way by the `record`, or that the `reads` did not give the queue. PURE. */
+function runningPart({ record, reads }: Said): string[] {
+  if (reads.queue.value === null) return unread("Runs under way", reads.queue);
+  return listed(`Under way (${record.running.length}):`, record.running.map(runningLine));
+}
+
+/** One run under way as a line: its `key`, `title`, `status`, how long it has been quiet (`quietMs`) and what it `waitsFor`. PURE. */
+function runningLine({ key, title, status, quietMs, waitsFor }: RunningRow): string {
+  const quiet = quietMs === null ? "last activity unread" : `last did something ${Math.round(quietMs / MINUTE_MS)} min ago`;
+  const waits = waitsFor === null ? "" : `; waits for: ${oneLine(waitsFor, 120)}`;
+  return `- ${key} ${oneLine(title, 60)} [${status}], ${quiet}${waits}`;
+}
+
+/** The queued runs that cannot start, by the `record`. PURE. */
+function queuedPart({ record }: Said): string[] {
+  const { queued, holding } = record;
+  const held = holding === null ? [] : [`- ${holding.runs} held by the board: ${oneLine(holding.why, 160)}`];
+  const lines = [...held, ...queued.map(({ key, why }) => `- ${key}: ${oneLine(why, 160)}`)];
+  return listed(`Cannot start (${queued.length + (holding?.runs ?? 0)}):`, lines);
+}
+
+/** The host from the `reads`: load, pressure with free memory, and the board's version as it stands at `now`. PURE. */
+function hostPart({ reads, now }: Said): string[] {
+  const host = reads.host.value;
+  if (host === null) return [`Host: unknown (/api/host: ${oneLine(reads.host.failure ?? "not served", 160)})`];
+  return [loadLine(host), pressureLine(host), versionLine(host.update, now)];
+}
+
+/** Whether the host is calm or under `pressure` and of what, and its free memory. PURE. */
+function pressureLine({ pressure }: HostRead): string {
+  if (pressure === undefined || "unavailable" in pressure) return "Pressure: not read on this host, nor its free memory";
+  const { state, availableBytes, totalBytes, swapTotalBytes, swapUsedBytes } = pressure;
+  const memory = amountWords({ availableBytes, totalBytes, swapTotalBytes, swapFreeBytes: swapTotalBytes - swapUsedBytes });
+  return `Pressure: ${state}${stalledWords(pressure)}; ${memory}`;
+}
+
+/** What stalls (`psi`) on a host whose `state` is not calm, or nothing. PURE. */
+function stalledWords({ state, psi }: Extract<PressureRead, Readonly<{ state: string }>>): string {
+  if (state === "calm") return "";
+  const stalled = (["memory", "cpu", "io"] as const).filter((name) => psi[name].some.avg10 > 0).map((name) => `${name} ${Number(psi[name].some.avg10.toFixed(1))}%`);
+  return stalled.length === 0 ? "" : ` (stalled: ${stalled.join(", ")})`;
+}
+
+/** The errors that repeat in the `record`, at most {@link ERRORS_SHOWN}, saying from the `reads` when they are one host's own. PURE. */
+function errorsPart({ record, reads }: Said): string[] {
+  if (reads.errors.value === null) return unread("Errors", reads.errors);
+  const own = reads.errors.value.ownHost;
+  const lines = record.errors.slice(0, ERRORS_SHOWN).map(({ host, unit, total, example }) => `- ${total}× ${host} ${unit}: ${oneLine(example, 160)}`);
+  return listed(`Errors since ${clockOf(record.since)}${own === undefined ? "" : ` (${own}'s own journal only)`}:`, lines);
+}

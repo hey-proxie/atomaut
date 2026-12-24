@@ -1259,13 +1259,10 @@
       "count": 5
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 46
+      "count": 42
     },
     "max-lines-per-function": {
       "count": 4
-    },
-    "max-params": {
-      "count": 1
     }
   },
   "src/mcp/server.ts": {

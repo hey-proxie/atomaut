@@ -9,6 +9,7 @@ const EVERY_CONNECTOR = [/^mcp__.*/];
 
 testEach("a run may not call the board's log or host route from Bash", [
   { name: "the log", command: "curl -s 'http://127.0.0.1:4747/api/board-log?since=1796417700000&kind=fill' -H 'x-ticket-token: k'" },
+  { name: "the run changes", command: "curl -s 'http://127.0.0.1:4747/api/run-changes?since=1' -H 'x-ticket-token: k'" },
   { name: "the monitoring errors", command: "curl -s 'http://127.0.0.1:4747/api/monitoring/errors?since=1' -H 'x-ticket-token: k'" },
   { name: "the log, unquoted", command: "curl -s http://127.0.0.1:4747/api/board-log?since=1 -H x-ticket-token:k" },
   { name: "the host", command: "curl -s http://127.0.0.1:4747/api/host -H 'x-ticket-token: k'" },

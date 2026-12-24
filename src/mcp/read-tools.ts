@@ -7,20 +7,20 @@
 import { currentStepOf } from "../ticket-mode/board-view/plan-steps.ts";
 import { idleFillText } from "../ticket-mode/board-view/idle-fill-text.ts";
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
-import { runStatus, waitNote } from "../ticket-mode/board-view/pull-status-and-notes.ts";
+import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../ticket-mode/board-view/run-reason.ts";
 import { type PullHead, pullsOf, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunFigures } from "../ticket-mode/health-figures.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
 import { type Args, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalPositive, optionalText, textArg, timeArg, timeSchema, wantsDetail } from "./args.ts";
 import { type BoardClient, BoardRefusal, failureText } from "./board-client.ts";
-import { placeWords } from "../ticket-mode/start-order/place-words.ts";
 import type { HostRead } from "../ticket-mode/host-route.ts";
 import { eventSourceLines, type ConfigRead, entryOf, type EntryRead, type FoundTicket, type HealthRead, liveRuns, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, requestText, readSearch } from "./board-reads.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import { agoWords, CONCISE_BYTES, detailText, FINISHED_PAGE, fitLines, oneLine, type TrimmableList } from "./cap.ts";
 import { minuteText } from "../ticket-mode/board-load/words.ts";
 import { hostLines } from "./host-lines.ts";
+import { queuedReason } from "./queued-reason.ts";
 import { shortRunLines } from "./attention/short-run-waiting.ts";
 import { attentionItems, type LanedItem } from "./needs-attention.ts";
 import { ATTENTION_LANES, type AttentionLane, countsOf } from "./attention/lanes.ts";
@@ -36,9 +36,6 @@ const LOG_TAIL = 10;
 
 /** The longest `board_status` waits for the host's health (A11-478): the board thread answers `/api/host`, and a status must not wait on a busy board thread for the queue it already has. */
 export const HOST_READ_MS = 5_000;
-
-/** What a queued run's line says while the board holds every queued run on purpose: the reason itself is printed once, on the Holding line (A11-473). */
-const HELD_BY_BOARD = "held by the board (see Holding)";
 
 /** What `board_status` read: the queue, and each other read or null with why it failed. */
 type StatusReads = Readonly<{ queue: QueueRead; config: ConfigRead | null; health: HealthRead | null; healthFailure: string | null; host: HostRead | null; hostFailure: string | null; signals: readonly BoardSignal[] | null }>;
@@ -180,7 +177,7 @@ async function searchTickets(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
 }
 
 /** A read that failed is null, with why, so one route down does not lose the rest of an answer. */
-async function settled<T>(read: Promise<T>): Promise<Readonly<{ value: T | null; failure: string | null }>> {
+export async function settled<T>(read: Promise<T>): Promise<Readonly<{ value: T | null; failure: string | null }>> {
   try {
     return { value: await read, failure: null };
   } catch (error) {
@@ -375,7 +372,7 @@ const laneLines = (items: readonly LanedItem[], now: number): string[] => ATTENT
  * @param signalsFailure why the signals read failed, or null
  * @param filingsFailure why the held filings read failed, or null
  */
-function unreadWords(healthFailure: string | null, signalsFailure: string | null, filingsFailure: string | null): string {
+export function unreadWords(healthFailure: string | null, signalsFailure: string | null, filingsFailure: string | null): string {
   const health = healthFailure === null ? "" : ` (board health unread, so a board that starts nothing is not checked: ${oneLine(healthFailure, 100)})`;
   const signals = signalsFailure === null ? "" : ` (board signals unread: ${oneLine(signalsFailure, 100)})`;
   const filings = filingsFailure === null ? "" : ` (held filings unread, so each is listed as the board's signal says it: ${oneLine(filingsFailure, 100)})`;
@@ -396,7 +393,7 @@ async function boardStatus(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
 }
 
 /** `read`, or a failure that says the board thread did not answer within `ms`. */
-function within<T>(read: Promise<T>, ms: number): Promise<T> {
+export function within<T>(read: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_done, fail) => { timer = setTimeout(() => fail(new Error(`no answer within ${ms / 1000} s: the board thread is busy`)), ms); });
   return Promise.race([read, late]).finally(() => clearTimeout(timer));
@@ -424,7 +421,7 @@ function statusText(reads: StatusReads, now: number): string {
     ...shortRunLines(queue, { health, host: reads.host }, now),
     ...(queued.length === 0 ? [] : ["Queued, and why each is not starting:"]),
   ].join("\n");
-  return fitLines(head, queued.map((entry) => `  ${entry.ticket.key}: ${oneLine(queuedReason(entry, queue, health, free), 140)}`), CONCISE_BYTES);
+  return fitLines(head, queued.map((entry) => `  ${entry.ticket.key}: ${oneLine(queuedReason(entry, { queue, health, free }), 140)}`), CONCISE_BYTES);
 }
 
 /**
@@ -462,22 +459,6 @@ function holdingLines(runs: RunFigures | undefined): string[] {
   if (!runs?.holding) return [];
   const forWords = typeof runs.holdingForMs === "number" ? ` (for ${Math.round(runs.holdingForMs / MINUTE_MS)} min)` : "";
   return [`Holding: ${runs.holding}${forWords}`];
-}
-
-/**
- * Why a queued run is not starting, in the card's words: its place for the next free slot and why, when it can start and the board holds nothing on purpose (HEY-276); what the board's last pass held it for; that the board is paused; its wait note (a blocker, an overlap or a stack, which outlasts a board-wide hold); that the
- * board holds every queued run on purpose; else that it waits for a free slot when none is free, or for the board's next pass when one is (A11-473). PURE.
- */
-function queuedReason(entry: ViewEntry, queue: QueueRead, health: HealthRead | null, free: number): string {
-  const holding = health?.figures?.runs.holding;
-  if (entry.startPlace !== undefined && !holding) return placeWords(entry.startPlace);
-  const held = health?.figures?.fill.held.find(({ key }) => key === entry.ticket.key)?.reason;
-  const note = held ?? (queue.paused === true ? "the board is paused" : waitNote(entry, queue.entries));
-  if (note !== null) return note;
-  if (holding) return HELD_BY_BOARD;
-  const status = runStatus(entry, queue.entries);
-  if (status !== "queued") return status;
-  return free === 0 ? "waits for a free slot" : "waits for the board's next pass";
 }
 
 /** The finished-run arguments of `board_status`. THROWS a sentence naming the argument when one is given without what it needs. PURE. */

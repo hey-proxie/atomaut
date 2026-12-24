@@ -1,0 +1,161 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the board is a fake in memory; nothing is run and no network is reached
+/** `check_in`: the whole of a check-in in one read, each part answering although another does not. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { testEach } from "../../lib/test-each.ts";
+import type { HostRead } from "../../ticket-mode/host-route.ts";
+import { A11_232, A11_256_ASK, healthOf, MINUTE, NOW, queueOf, REAL_CASES } from "../board-cases.test.support.ts";
+import type { BoardClient } from "../board-client.ts";
+import { fakeBoard, type Routes } from "../fake-board.test.support.ts";
+import { checkInTools, PART_MS } from "./check-in-tool.ts";
+
+const GB = 1024 ** 3;
+const SINCE = NOW - 20 * MINUTE;
+const PULL = "https://github.com/a11ign/agent-org/pull/2017";
+const HOST = {
+  load: [17.2, 15.1, 12.4], cores: 16, services: [],
+  update: { kind: "status", status: { checkedAt: new Date(NOW - 7 * MINUTE).toISOString(), channel: "release", installed: "v0.364.3", latest: "v0.365.0", latestSince: "2026-12-04T15:00:00Z" } },
+  pressure: { state: "busy", psi: { memory: { some: { avg10: 0 } }, cpu: { some: { avg10: 41.25 } }, io: { some: { avg10: 3 } } }, availableBytes: 12 * GB, totalBytes: 64 * GB, swapUsedBytes: 0, swapTotalBytes: 0, load: 17, cores: 16, services: [], held: [], frozen: [] },
+} as unknown as HostRead;
+
+const CHANGES = {
+  changes: [
+    { key: "A11-600", kind: "started", model: "opus", effort: "high", instance: null, at: NOW - 15 * MINUTE },
+    { key: "A11-231", kind: "finished", outcome: "crashed", reason: "fetch failed", at: NOW - 10 * MINUTE },
+    { key: "A11-390", kind: "merged", url: PULL, at: NOW - 8 * MINUTE },
+    { key: "A11-601", kind: "needs-you", reason: "round cap reached", at: NOW - 2 * MINUTE },
+  ],
+  latest: { "A11-256": { at: NOW - 14 * MINUTE, what: "working note" } },
+};
+
+const ERRORS = { since: SINCE, failedUnits: [], errors: Array.from({ length: 7 }, (_, n) => ({ host: "box", unit: "a.service", kind: `k${n}`, total: 9 - n, example: `error ${n}` })) };
+
+const ROUTES: Routes = {
+  "GET /api/queue": queueOf(REAL_CASES),
+  "GET /api/health": healthOf(),
+  "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK] },
+  "GET /api/board-signals": { at: NOW, signals: [] },
+  "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
+  "GET /api/host": HOST,
+  [`GET /api/run-changes?since=${SINCE}`]: CHANGES,
+  [`GET /api/monitoring/errors?since=${SINCE}`]: ERRORS,
+};
+
+const toolOf = (board: BoardClient) => checkInTools({ board, now: () => NOW })[0]!;
+const call = (args: Record<string, unknown> = {}, routes: Routes = ROUTES) => toolOf(fakeBoard(routes)).call(args);
+const textOf = async (routes: Routes, args: Record<string, unknown> = {}) => (await call(args, routes)).text;
+
+test("the check-in says the lanes, what changed, the runs, what cannot start, the host and the errors, in that order", async () => {
+  const { text, isError } = await call();
+  assert.equal(isError, undefined);
+  const heads = ["needs you: ", "Since 17:40Z:", "Under way (1):", "Cannot start (1):", "Host: load 17.2", "Errors since 17:40Z"];
+  const places = heads.map((head) => text.indexOf(head));
+  assert.ok(places.every((place) => place >= 0), text);
+  assert.deepEqual(places, [...places].sort((a, b) => a - b), text);
+});
+
+test("an item that needs a person is given whole, with what acts on it", async () => {
+  const long = `${"which of these? ".repeat(30)}Options: keep it, or drop it`;
+  const text = await textOf({ ...ROUTES, "GET /api/session-asks": { at: NOW, asks: [{ ...A11_256_ASK, ask: long }] } });
+  assert.match(text, /needs you: 1 · watching: \d+ · health: 0 · held filings: 0/);
+  assert.ok(text.includes(`A11-256`) && text.includes("Options: keep it, or drop it"), text);
+  assert.ok(text.includes('-> answer_session_ask(key: "A11-256"'), text);
+});
+
+test("each change is one line: started, finished with its outcome, merged and handed to a person", async () => {
+  const text = await textOf(ROUTES);
+  assert.ok(text.includes([
+    "Since 17:40Z:",
+    "- 17:45Z A11-600 started (opus high)",
+    "- 17:50Z A11-231 finished: crashed: fetch failed",
+    "- 17:52Z A11-390 merged a11ign/agent-org #2017",
+    "- 17:58Z A11-601 needs a person: round cap reached",
+  ].join("\n")), text);
+});
+
+test("a run under way says its title, status, how long since it did something and what it waits for", async () => {
+  assert.match(await textOf(ROUTES), /- A11-256 the ticket A11-256 \[[a-z-]+\], last did something 14 min ago; waits for: waits on the session/);
+});
+
+test("a queued run that cannot start says why, and one that only waits its turn is left out", async () => {
+  assert.match(await textOf(ROUTES), /Cannot start \(1\):\n- A11-232: /);
+  const free = { ...A11_232, blockers: [] };
+  assert.doesNotMatch(await textOf({ ...ROUTES, "GET /api/queue": queueOf([free]) }), /Cannot start/);
+});
+
+test("the host says its load, its pressure and of what, its free memory, the version and the newer release", async () => {
+  const text = await textOf(ROUTES);
+  assert.match(text, /Pressure: busy \(stalled: cpu 41\.3%, io 3%\); 12\.0 of 64\.0 GB free/);
+  assert.match(text, /Version: v0\.364\.3 deployed, newest release v0\.365\.0/);
+});
+
+test("at most five errors are listed", async () => {
+  const text = await textOf(ROUTES);
+  assert.ok(text.includes("error 4") && !text.includes("error 5"), text);
+});
+
+test("a quiet board answers the lanes and the host, and leaves the empty parts out", async () => {
+  const quiet = { ...ROUTES, "GET /api/queue": queueOf([]), "GET /api/session-asks": { at: NOW, asks: [] },
+    [`GET /api/run-changes?since=${SINCE}`]: { changes: [], latest: {} }, [`GET /api/monitoring/errors?since=${SINCE}`]: { ...ERRORS, errors: [] } };
+  const text = await textOf(quiet);
+  assert.match(text, /^needs you: 0 · watching: 0 · health: 0 · held filings: 0\n/);
+  assert.doesNotMatch(text, /Since |Under way|Cannot start|Errors/);
+});
+
+testEach("since is 20 minutes, a number of minutes, or an ISO time", [
+  { name: "not given", args: {}, at: SINCE },
+  { name: "a number", args: { since: 45 }, at: NOW - 45 * MINUTE },
+  { name: "a number as text", args: { since: "45" }, at: NOW - 45 * MINUTE },
+  { name: "an ISO time", args: { since: "2026-12-04T17:00:00Z" }, at: NOW - 60 * MINUTE },
+], async ({ args, at }) => {
+  const board = fakeBoard(ROUTES);
+  await toolOf(board).call(args);
+  assert.ok(board.calls.some(({ path }) => path === `/api/run-changes?since=${at}`), JSON.stringify(board.calls));
+});
+
+testEach("a since that is no time is refused and nothing is read", [
+  { name: "words", since: "lately" }, { name: "zero", since: 0 }, { name: "negative", since: -5 }, { name: "a flag", since: true },
+], async ({ since }) => {
+  const board = fakeBoard(ROUTES);
+  const { isError, text } = await toolOf(board).call({ since });
+  assert.equal(isError, true);
+  assert.match(text, /since must be/);
+  assert.deepEqual(board.calls, []);
+});
+
+testEach("a source that fails costs only its part, which says so", [
+  { name: "the queue", path: "GET /api/queue", says: /Lanes: not read \(no route GET \/api\/queue\)/, keeps: /Host: load/ },
+  { name: "the changes", path: `GET /api/run-changes?since=${SINCE}`, says: /Changes: not read \(/, keeps: /Under way \(1\)/ },
+  { name: "the host", path: "GET /api/host", says: /Host: unknown \(\/api\/host: /, keeps: /needs you: 1/ },
+  { name: "the errors", path: `GET /api/monitoring/errors?since=${SINCE}`, says: /Errors: not read \(/, keeps: /needs you: 1/ },
+  { name: "the health", path: "GET /api/health", says: /board health unread/, keeps: /Since 17:40Z/ },
+], async ({ path, says, keeps }) => {
+  const text = await textOf({ ...ROUTES, [path]: undefined });
+  assert.match(text, says);
+  assert.match(text, keeps);
+});
+
+test("a source that does not answer in time says so and the rest answers", async () => {
+  const inner = fakeBoard(ROUTES);
+  const board: BoardClient = { ...inner, read: (path) => (path === "/api/host" ? new Promise(() => {}) : inner.read(path)) };
+  const { text } = await toolOf(board).call({});
+  assert.match(text, new RegExp(`Host: unknown \\(/api/host: no answer within ${PART_MS / 1000} s`));
+  assert.match(text, /needs you: 1/);
+});
+
+test("detail: true answers the whole record as JSON", async () => {
+  const record = JSON.parse(await textOf(ROUTES, { detail: true })) as { counts: unknown; items: unknown[]; changes: unknown[]; errors: unknown[]; running: unknown[]; queued: unknown[] };
+  assert.equal(record.changes.length, 4);
+  assert.equal(record.errors.length, 7);
+  assert.equal(record.running.length, 1);
+  assert.equal(record.queued.length, 1);
+  assert.ok(record.items.length > 0);
+});
+
+test("the tool is read only, takes no confirm and says it is the first call of a check-in", () => {
+  const tool = toolOf(fakeBoard(ROUTES));
+  assert.equal(tool.annotations?.readOnlyHint, true);
+  assert.deepEqual(Object.keys(tool.inputSchema.properties as object), ["since", "detail"]);
+  assert.match(tool.description, /first call of a check-in/);
+});

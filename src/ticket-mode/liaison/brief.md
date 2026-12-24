@@ -8,6 +8,7 @@ This host runs tickets and nothing else. There is no `ceo`, there are no rows, a
 
 The board's facts come from the `atomaut` MCP tools you were started with, and only from them. Read tools first:
 
+- `check_in`: in one read, what needs a person, what changed lately, the runs under way and held, the host and the errors.
 - `board_status`: what the board is running and queueing.
 - `needs_attention`: what waits for the person, in four lanes: needs you, findings waiting, watching and health. Only the first is the person's to decide.
 - `filings`: the tickets the board holds back instead of filing, the same defect found by several workers listed once.

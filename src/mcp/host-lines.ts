@@ -118,7 +118,7 @@ function autoUpdateLine(update: StatusFile, now: number): string {
  * @param update the update status file as read
  * @param now the moment it is said (ms)
  */
-function versionLine(update: StatusFile, now: number): string {
+export function versionLine(update: StatusFile, now: number): string {
   if (update.kind === "absent") return "Version: unknown until auto-update has run";
   if (update.kind === "unreadable") return "Version: unknown (the update status is unreadable)";
   if (isOldCheck(lastCheckOf(update), now)) return `Version: ${oldVersionWords(update.status, now)}`;
@@ -172,7 +172,7 @@ function serviceWords({ name, state, why }: ServiceRow): string {
 const loadIsOwn = (pressure: PressureRead | undefined): boolean => pressure !== undefined && "state" in pressure && pressure.board?.setAside.includes("load") === true;
 
 /** The load line of `host`: the 1-minute load of the cores, and that the board starts nothing while the load is past them, unless it causes that load itself. PURE. */
-function loadLine(host: HostRead): string {
+export function loadLine(host: HostRead): string {
   const { load, cores, pressure } = host;
   const minute = load[0] ?? 0;
   return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${minute > cores ? `, past them${loadIsOwn(pressure) ? ", which the board causes itself, so that holds no start" : ": the board starts nothing"}` : ""}`;
