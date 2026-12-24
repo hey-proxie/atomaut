@@ -10,12 +10,13 @@ import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
 import { type Args, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalPositive, optionalText, textArg, timeArg, timeSchema, wantsDetail } from "./args.ts";
-import { type BoardClient, BoardRefusal, failureText } from "./board-client.ts";
-import { entryOf, type EntryRead, type FoundTicket, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, requestText, readSearch } from "./board-reads.ts";
+import { type BoardClient, failureText } from "./board-client.ts";
+import { entryOf, type EntryRead, type FoundTicket, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, requestText, readSearch, runOrNone } from "./board-reads.ts";
 import { agoWords, CONCISE_BYTES, detailText, FINISHED_PAGE, fitLines, oneLine, type TrimmableList } from "./cap.ts";
 import { attentionItems, type LanedItem } from "./needs-attention.ts";
 import { ATTENTION_LANES, type AttentionLane, countsOf } from "./attention/lanes.ts";
 import { answerOrRefusal, type Tool, type ToolAnswer } from "./protocol.ts";
+import { asksForMany, KEYS_SCHEMA, manyTickets } from "./ticket-keys.ts";
 import { conciseTicketText, detailTicketText, noRunLines, readTicketText } from "./ticket-text.ts";
 import { runLines } from "./read-tools/run-lines.ts";
 import { statusText } from "./read-tools/status-text.ts";
@@ -108,12 +109,12 @@ function needsAttentionTool(deps: ReadDeps): Tool {
 }
 
 function ticketTool(deps: ReadDeps): Tool {
-  return readTool(deps, { name: "ticket", title: "Ticket", inputSchema: objectSchema({ key: KEY_SCHEMA,
+  return readTool(deps, { name: "ticket", title: "Ticket", inputSchema: objectSchema({ key: KEY_SCHEMA, keys: KEYS_SCHEMA,
       text: { type: "boolean", description: "also the ticket's own text, read from the tracker through the board: its Decisions sections, the rest of its description cut to fit, and its newest 3 comments" },
-      detail: DETAIL_SCHEMA }, ["key"]),
+      detail: DETAIL_SCHEMA }),
       description: "One run on the board: its phase, status, outcome, plan step, card line, blockers, each pull request with its state, review and checks, and the last 10 run-log events. A ticket with no run on the board is "
         + "read from the tracker instead: its title, state and address. text: true adds the ticket's Decisions, description and newest comments (the run-log tail then left out); detail: true gives the whole "
-        + "description and every comment as JSON." }, ticket);
+        + "description and every comment as JSON. Give key or keys, not both: keys answers one line a ticket (title, phase, status, outcome, pull requests, or the tracker's state)." }, ticket);
 }
 
 function searchTicketsTool(deps: ReadDeps): Tool {
@@ -264,6 +265,7 @@ async function openThenClosed(board: ReadDeps["board"], query: string): Promise<
  * ticket's own text is read from the board's tracker route too (A11-507).
  */
 async function ticket(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
+  if (asksForMany(args)) return manyTickets(deps.board, args);
   const key = keyArg(args);
   const withText = optionalFlag(args, "text") === true;
   const run = await runOrNone(deps.board, key);
@@ -273,16 +275,6 @@ async function ticket(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   if (!withText) return { text: noRunLines(read).join("\n") };
   const head = run === null ? noRunLines(read) : runLines(run, deps.now());
   return { text: conciseTicketText({ head, read, now: deps.now() }) };
-}
-
-/** `key`'s run as `board` holds it, or null when it has none (its 404). THROWS every other refusal, and a board that does not answer. */
-async function runOrNone(board: BoardClient, key: string): Promise<EntryRead | null> {
-  try {
-    return await readEntry(board, key);
-  } catch (error) {
-    if (error instanceof BoardRefusal && error.status === 404) return null;
-    throw error;
-  }
 }
 
 /** The concise `read` of one run, its card read at `now`: its lines, then the tail of its run log. PURE. */

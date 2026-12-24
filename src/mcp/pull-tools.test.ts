@@ -79,6 +79,24 @@ test("A11-477: pr's concise answer stays under 2 KB for a record with 300 files 
   assert.deepEqual(parsed.files.length, 300, "the files are kept while the comments alone bring it under the cap");
 });
 
+test("pr with failures: true asks the board for them and adds each red check's excerpt or why there is none; longer with detail: true", async () => {
+  const failures = [{ name: "gate", conclusion: "FAILURE", excerpt: "failing tests (1):\n- a.test.ts :: adds" }, { name: "scan", conclusion: "CANCELLED", excerpt: null, note: "cancelled" }];
+  const routes: Routes = { "GET /api/pulls/record?pull=lab%237&failures=1": { ...RECORD, failures }, "GET /api/pulls/record?pull=lab%237&failures=all": { ...RECORD, failures } };
+  const answer = await call("pr", { pull: "lab#7", failures: true }, routes);
+  assert.equal(answer.isError, undefined, answer.text);
+  assert.match(answer.text, /why the red checks failed, at 2222222:\n== gate \(FAILURE\)\nfailing tests \(1\):\n- a\.test\.ts :: adds\n== scan \(CANCELLED\)\ncancelled$/);
+  const detail = await call("pr", { pull: "lab#7", failures: true, detail: true }, routes);
+  assert.deepEqual((JSON.parse(detail.text) as { failures: unknown }).failures, failures);
+});
+
+test("pr with failures: true says when no check is red, and when the board is too old to say, and refuses failures that is no boolean", async () => {
+  const path = "GET /api/pulls/record?pull=lab%237&failures=1";
+  assert.match((await call("pr", { pull: "lab#7", failures: true }, { [path]: { ...RECORD, failures: [] } })).text, /no check is red$/);
+  assert.match((await call("pr", { pull: "lab#7", failures: true }, { [path]: RECORD })).text, /restart_board$/);
+  const refused = await call("pr", { pull: "lab#7", failures: "yes" });
+  assert.deepEqual([refused.text, refused.isError, refused.calls], ["failures must be true or false", true, []]);
+});
+
 test("A11-477: close_pr sends the close with confirm and answers one line naming the carry-over and the branch left in place", async () => {
   const answer = await call("close_pr", { pull: "lab#7", key: "A11-1", successor: "lab#9", who: "the chairman", confirm: true });
   assert.deepEqual(answer.calls, [{ method: "POST", path: "/api/pulls/close", body: { pull: "lab#7", key: "A11-1", successor: "lab#9", who: "the chairman", confirm: true } }]);

@@ -1,6 +1,7 @@
 // @ts-check
 import type { ClosedWork, CodeHost } from "../plugins/contracts/code-host.ts";
 import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
+import { checkFailuresOf, EXCERPT_CHARS, FULL_EXCERPT_CHARS } from "./check-failures/read-failures.ts";
 import { reviewGateWords } from "./check-verdict.ts";
 import { firstLine, recordDecision } from "./decision-route.ts";
 import { ANSWER_CHARS } from "./pool-answer.ts";
@@ -263,9 +264,9 @@ async function openWorkOf(codeHost: CodeHost, pull: PullRef): Promise<Readonly<{
 }
 
 /**
- * `GET /api/pulls/record?pull=<ref>`: the pull request read in full, with `reviewGate` for an open one: what `review` would judge its checks as.
+ * `GET /api/pulls/record?pull=<ref>`: the pull request read in full, with `reviewGate` for an open one: what `review` would judge its checks as, and with `failures=1` (or `all`, longer) why each red check failed.
  * @param deps what the routes read and write through
- * @param query the request's query string, with the pull request named by `pull`
+ * @param query the request's query string, with the pull request named by `pull`, and `failures` when asked
  */
 async function readRecord(deps: PullRouteDeps, query: URLSearchParams): Promise<Answer> {
   const named = await resolved(deps, query.get("pull"));
@@ -275,7 +276,17 @@ async function readRecord(deps: PullRouteDeps, query: URLSearchParams): Promise<
   const record = await codeHost.readPullRecord(named.pull.url);
   if (record === null) return refuse(503, `could not read ${named.pull.short} from the code host: it may not exist, or the host did not answer`);
   const reviewGate = await reviewGateOf(codeHost, record);
-  return [200, { ...record, ...(reviewGate === null ? {} : { reviewGate }) }];
+  return [200, { ...record, ...(reviewGate === null ? {} : { reviewGate }), ...(await failuresAsked(codeHost, record, query.get("failures"))) }];
+}
+
+/**
+ * The `failures` field of a record's answer, or nothing when the request did not ask.
+ * @param codeHost the host the logs are read through
+ * @param record the pull request whose red checks are explained
+ * @param asked the request's `failures`: `1`, `all` for longer excerpts, or null
+ */
+async function failuresAsked(codeHost: CodeHost, record: PullRecord, asked: string | null) {
+  return asked === null ? {} : { failures: await checkFailuresOf(codeHost, record.checks, asked === "all" ? FULL_EXCERPT_CHARS : EXCERPT_CHARS) };
 }
 
 /** What the reviewer's judgement of the pull request `record`, read through `codeHost`, says, or null when it is not open: the record stands without it. */
