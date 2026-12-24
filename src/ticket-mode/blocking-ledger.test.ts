@@ -15,7 +15,7 @@ const LEDGER = join(CHECKOUT, "src", "ticket-mode", "blocking-ledger.ts");
 
 /** A stack as V8 writes it: the wrapper's frame first, then the frames `frames` names. */
 const stackOf = (...frames: string[]): string => ["Error: call site", `    at timed (file://${LEDGER}:90:7)`, ...frames.map((frame) => `    at ${frame}`)].join("\n");
-const SWEEP = `sweep (${CHECKOUT}/plugins/github/pull-feedback.ts:74:12)`;
+const SWEEP = `sweep (${CHECKOUT}/plugins/github/pulls/pull-feedback.ts:74:12)`;
 
 /** A ledger whose clock moves `ms` across each call, saying what it logs.
  * @param ms the time the clock moves across each call, in milliseconds
@@ -38,7 +38,7 @@ test("a wrapped spawn is called with the same arguments and this, answers what t
   assert.deepEqual(timed.call(owner, ...(["gh", ["pr", "list"], { encoding: "utf8" }] as never[])), { status: 0, stdout: "out" });
   assert.deepEqual(calls, [[owner, "gh", ["pr", "list"], { encoding: "utf8" }]]);
   timed(...(["gh", ["api", "x"]] as never[]));
-  assert.deepEqual(ledger.worst(10), [{ site: "plugins/github/pull-feedback.ts:74", program: "gh", count: 2, totalMs: 80, maxMs: 40 }]);
+  assert.deepEqual(ledger.worst(10), [{ site: "plugins/github/pulls/pull-feedback.ts:74", program: "gh", count: 2, totalMs: 80, maxMs: 40 }]);
 });
 
 test("a spawn that throws throws the same error, and is still counted", () => {
@@ -50,7 +50,7 @@ test("a spawn that throws throws the same error, and is still counted", () => {
 });
 
 test("a ledger that cannot count a call still answers, and throws, what the spawn did", () => {
-  const unreadable = createBlockingLedger({ err: () => {}, stack: () => stackOf("sweep (file://elsewhere/plugins/github/pull-feedback.ts:74:12)") });
+  const unreadable = createBlockingLedger({ err: () => {}, stack: () => stackOf("sweep (file://elsewhere/plugins/github/pulls/pull-feedback.ts:74:12)") });
   const answered = unreadable.wrap("spawnSync", (() => "answered") as (...args: never[]) => unknown);
   assert.equal(answered(...(["gh"] as never[])), "answered", "a frame on another host is not a path the ledger can read");
   let clock = 0;
@@ -63,7 +63,7 @@ test("a ledger that cannot count a call still answers, and throws, what the spaw
 test(`a call that holds the loop ${HOLD_MS} ms or more is said on one line as it returns, and a shorter one is not`, () => {
   const slow = ledgerTiming(HOLD_MS);
   slow.ledger.wrap("spawnSync", (() => null) as (...args: never[]) => unknown)(...(["gh"] as never[]));
-  assert.deepEqual(slow.said, [`ticket:serve: a synchronous gh held the loop ${HOLD_MS} ms, at plugins/github/pull-feedback.ts:74\n`]);
+  assert.deepEqual(slow.said, [`ticket:serve: a synchronous gh held the loop ${HOLD_MS} ms, at plugins/github/pulls/pull-feedback.ts:74\n`]);
   const quick = ledgerTiming(HOLD_MS - 1);
   quick.ledger.wrap("spawnSync", (() => null) as (...args: never[]) => unknown)(...(["gh"] as never[]));
   assert.deepEqual(quick.said, []);
@@ -101,10 +101,10 @@ test("the call site is the first frame outside Node, the ledger and the seams th
     `realExec (${CHECKOUT}/src/plugins/real-seams.ts:30:10)`,
     `run (file://${CHECKOUT}/plugins/github/gh.ts:50:3)`,
     `exec (file://${CHECKOUT}/plugins/github/call-counter.ts:99:14)`,
-    `readFeedback (file://${CHECKOUT}/plugins/github/pull-feedback.ts:74:12)`,
+    `readFeedback (file://${CHECKOUT}/plugins/github/pulls/pull-feedback.ts:74:12)`,
     `sweep (${CHECKOUT}/src/ticket-mode/pool.ts:12:1)`,
   );
-  assert.equal(callSiteOf(stack, CHECKOUT, LEDGER), "plugins/github/pull-feedback.ts:74");
+  assert.equal(callSiteOf(stack, CHECKOUT, LEDGER), "plugins/github/pulls/pull-feedback.ts:74");
   assert.equal(callSiteOf(stackOf(`${CHECKOUT}/src/ticket-mode/server.ts:866:84`), CHECKOUT, LEDGER), "src/ticket-mode/server.ts:866", "a frame with no function name");
   assert.equal(callSiteOf(stackOf("spawnSync (node:child_process:870:11)"), CHECKOUT, LEDGER), "unknown");
 });

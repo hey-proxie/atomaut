@@ -6,8 +6,8 @@
  * does not, and costs one call, where `readPullRecord` reads the reviews, the checks and the files too. Null is "could not ask": an address that is no pull request, a refused `gh`, and an answer that does not parse or names a state this does
  * not know are all null, never "it is open".
  */
-import type { PullMerge } from "../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh } from "./gh.ts";
+import type { PullMerge } from "../../../src/plugins/contracts/code-host.ts";
+import type { AsyncGh } from "../gh.ts";
 
 /** A pull request's address: its repository (`owner/name`) and number. */
 const PULL_ADDRESS = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/;

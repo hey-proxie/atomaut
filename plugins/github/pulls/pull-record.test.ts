@@ -1,8 +1,8 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the snapshots are a table (`pull-snapshot-fixture.ts`); nothing spawns `gh` or reaches GitHub
+// no-token: none -- the snapshots are a table (`pulls/pull-snapshot-fixture.ts`); nothing spawns `gh` or reaches GitHub
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { corePolicy } from "../../src/plugins/policy.ts";
+import { corePolicy } from "../../../src/plugins/policy.ts";
 import { readPullRecord } from "./pull-record.ts";
 import type { PullNode } from "./pull-snapshot.ts";
 import { snapshotsOf } from "./pull-snapshot-fixture.ts";

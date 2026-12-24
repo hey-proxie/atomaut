@@ -2,10 +2,10 @@
 // no-token: none -- `gh` is a stub that answers GraphQL from a table of repositories and records each call: no network
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import { corePolicy } from "../../src/plugins/policy.ts";
-import { createCodeHost } from "./code-host.ts";
-import { type AsyncGh, GhFailure } from "./gh.ts";
+import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { corePolicy } from "../../../src/plugins/policy.ts";
+import { createCodeHost } from "../code-host.ts";
+import { type AsyncGh, GhFailure } from "../gh.ts";
 import { MAX_ROLLUP_PAGES } from "./rollup-pages.ts";
 import { createPullSnapshots, rollupOf, FAILURE_TTL_MS, MAX_PAGES, SNAPSHOT_TTL_MS, STALE_TTL_MS, TERMINAL_TTL_MS } from "./pull-snapshot.ts";
 

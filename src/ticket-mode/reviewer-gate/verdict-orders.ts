@@ -37,7 +37,7 @@ const checkNameOf = (check: any): string => String(check?.name ?? check?.context
  */
 const newestChecksOf = (pr: any): any[] => newestPerName(withoutSupersededRuns(Array.isArray(pr?.statusCheckRollup) ? pr.statusCheckRollup : []));
 
-/** The checks `required` names, or every check when it names none: a null list was not read or could not be, and an empty one is a branch that requires nothing, which counts every check as `pull-feedback.ts` does (A11-175).
+/** The checks `required` names, or every check when it names none: a null list was not read or could not be, and an empty one is a branch that requires nothing, which counts every check as `plugins/github/pulls/pull-feedback.ts` does (A11-175).
  * @param required the names the branch requires, or null when they were not read
  */
 const requiredNames = (required: readonly string[] | null): string[] | null => (required === null || required.length === 0 ? null : [...required]);

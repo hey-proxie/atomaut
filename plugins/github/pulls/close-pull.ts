@@ -1,4 +1,4 @@
-import type { AsyncGh, Gh } from "./gh.ts";
+import type { AsyncGh, Gh } from "../gh.ts";
 import { pullOf } from "./pull-feedback.ts";
 
 /** The `gh` arguments that close pull request `number` of `repo`, and that post `comment` on it. */

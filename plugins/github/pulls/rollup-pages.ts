@@ -6,7 +6,7 @@
  *
  * @module
  */
-import { GhFailure } from "./gh.ts";
+import { GhFailure } from "../gh.ts";
 
 /** The most pages of one check list that are read: a commit with more checks than these hold is read in part, and says so. */
 export const MAX_ROLLUP_PAGES = 10;

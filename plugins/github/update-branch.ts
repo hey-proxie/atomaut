@@ -1,6 +1,6 @@
 import type { UpdateBranchResult } from "../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh, Gh } from "./gh.ts";
-import { pullOf } from "./pull-feedback.ts";
+import { pullOf } from "./pulls/pull-feedback.ts";
 
 /** What GitHub's 422 says when the branch and its base conflict. */
 const CONFLICT = /merge conflict/i;

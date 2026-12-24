@@ -2,7 +2,7 @@
 // no-token: gh -- `readPullFeedback` and `readOwnLogin` are handed a stub `run`; nothing here spawns `gh` or needs a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { corePolicy } from "../../src/plugins/policy.ts";
+import { corePolicy } from "../../../src/plugins/policy.ts";
 import { MAX_FILE_PAGES, pullOf, readOwnLogin, readPullFeedback as read } from "./pull-feedback.ts";
 import type { PullSnapshots } from "./pull-snapshot.ts";
 import { snapshotsHolding, snapshotsOf } from "./pull-snapshot-fixture.ts";

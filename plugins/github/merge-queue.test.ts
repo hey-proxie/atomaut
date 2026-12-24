@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import { GhFailure } from "./gh.ts";
 import { HOLD_DESCRIPTION, HOLD_LABEL, LABEL_DESCRIPTION_MAX, holdPullRequest, readQueueFailure, releasePullRequest } from "./merge-queue.ts";
-import { readPullFeedback } from "./pull-feedback.ts";
-import { snapshotsHolding } from "./pull-snapshot-fixture.ts";
+import { readPullFeedback } from "./pulls/pull-feedback.ts";
+import { snapshotsHolding } from "./pulls/pull-snapshot-fixture.ts";
 
 const REPO = "a11ign/announcement-emulator";
 const URL = `https://github.com/${REPO}/pull/18`;

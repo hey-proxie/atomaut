@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PULL_MERGE_FIELDS, pullMergeArgs, readPullMerge } from "./pull-merge.ts";
-import type { AsyncGh } from "./gh.ts";
+import type { AsyncGh } from "../gh.ts";
 
 const URL = "https://github.com/o/r/pull/121";
 const SHA = "a".repeat(40);

@@ -1,8 +1,8 @@
-import type { FailingCheck, PullFeedback, PullQueue, QueueRemoval, ReviewDecision } from "../../src/plugins/contracts/code-host.ts";
-import type { CommentReview, ReviewCommentMatcher } from "../../src/plugins/contracts/review-comments.ts";
-import type { CodeHostPolicy } from "../../src/plugins/manifest.ts";
-import { writtenByNamed, type Authored } from "./account-match.ts";
-import type { AsyncGh } from "./gh.ts";
+import type { FailingCheck, PullFeedback, PullQueue, QueueRemoval, ReviewDecision } from "../../../src/plugins/contracts/code-host.ts";
+import type { CommentReview, ReviewCommentMatcher } from "../../../src/plugins/contracts/review-comments.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
+import { writtenByNamed, type Authored } from "../account-match.ts";
+import type { AsyncGh } from "../gh.ts";
 import { flowGateOf, MAX_FILE_PAGES, requiredNamesOf, rollupOf, type PullSnapshots, type RepoFlow } from "./pull-snapshot.ts";
 import { cancelledChecks, cancelledRequired, failingChecks, pendingRequired, runningChecks, time, type Check } from "./pull-check-reading.ts";
 
@@ -127,7 +127,7 @@ const isFilesPage = (page: any): page is FilesPage =>
  * Every file the pull request changes: the page the first read returned, then the pages after it, one read each, up to {@link MAX_FILE_PAGES}.
  * `complete` is true only when the last page read says no page follows. A page that is missing or of another shape, the first included, and pages
  * left past the cap, leave it false with the paths read so far: files not seen are unknown, never none. A page that cannot be read throws, so the
- * read is no reading at all. The pages after the first are read through the snapshots (`pull-snapshot.ts`).
+ * read is no reading at all. The pages after the first are read through the snapshots (`pulls/pull-snapshot.ts`).
  * @param pull the pull request whose changed files are read
  * @param pull.owner the repository's owner
  * @param pull.repo the repository's name

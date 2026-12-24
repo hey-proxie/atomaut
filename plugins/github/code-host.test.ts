@@ -30,7 +30,7 @@ const pullNode = (over: Record<string, unknown> = {}) => ({
 });
 
 /**
- * The answer of the snapshot's query (`pull-snapshot.ts`) for a repository whose open pull requests are `nodes`.
+ * The answer of the snapshot's query (`pulls/pull-snapshot.ts`) for a repository whose open pull requests are `nodes`.
  * @param nodes the open pull requests the repository lists
  * @param repository the repository's own flags: whether it is private, and its bot
  * @param repository.isPrivate whether the repository is private

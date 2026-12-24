@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TICKET_PULLS_FIELDS, TICKET_PULLS_LIMIT, pullsNaming } from "./ticket-pulls.ts";
-import { GhFailure, type Gh } from "./gh.ts";
+import { GhFailure, type Gh } from "../gh.ts";
 
 const control = { name: "control", nameWithOwner: "a11ign/control" };
 const agentOrg = { name: "agent-org", nameWithOwner: "a11ign/agent-org" };

@@ -1,5 +1,5 @@
 import type { AsyncGh, Gh } from "../gh.ts";
-import { pullOf } from "../pull-feedback.ts";
+import { pullOf } from "../pulls/pull-feedback.ts";
 
 export type { AsyncGh, Gh };
 

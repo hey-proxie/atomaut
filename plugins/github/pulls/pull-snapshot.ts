@@ -1,6 +1,6 @@
-import { SWEEP_MS } from "./call-counter.ts";
-import type { AsyncGh } from "./gh.ts";
-import { MERGE_BOT_FILE, MERGE_BOT_GATE, readHeadHoldsMergeBotAsync } from "./merge-flow.ts";
+import { SWEEP_MS } from "../call-counter.ts";
+import type { AsyncGh } from "../gh.ts";
+import { MERGE_BOT_FILE, MERGE_BOT_GATE, readHeadHoldsMergeBotAsync } from "../merge-flow.ts";
 import { laterPageArgs, laterPageQuery, readRestOfRollup } from "./rollup-pages.ts";
 
 /** How long a repository's snapshot is kept, in ms: one sweep. */
@@ -60,10 +60,10 @@ const CHECK_FIELDS = `
     ... on StatusContext { context state createdAt targetUrl }
   `;
 
-/** The page of a head's checks after a cursor, asked by commit (`rollup-pages.ts`). */
+/** The page of a head's checks after a cursor, asked by commit (`pulls/rollup-pages.ts`). */
 const CHECKS_QUERY = laterPageQuery(CHECK_FIELDS);
 
-/** What is asked of each pull request. THE SHAPE `pull-feedback.ts` has always read, with the pull request's own fields (`number`, `url`, `title`, `headRefName`, `isDraft`, `isCrossRepository`, `author`) and the replies' text beside it. */
+/** What is asked of each pull request. THE SHAPE `pulls/pull-feedback.ts` has always read, with the pull request's own fields (`number`, `url`, `title`, `headRefName`, `isDraft`, `isCrossRepository`, `author`) and the replies' text beside it. */
 const PULL_SELECTION = `
   number url state title body isDraft isCrossRepository headRefName headRefOid baseRefName updatedAt
   ${AUTHOR}

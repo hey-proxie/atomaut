@@ -1,6 +1,6 @@
 import type { StackMergeFacts, StackMergeRequest } from "../../../src/plugins/contracts/code-host.ts";
 import { GhFailure, type AsyncGh, type Gh } from "../gh.ts";
-import { pullOf } from "../pull-feedback.ts";
+import { pullOf } from "../pulls/pull-feedback.ts";
 import { armedNodeOf, armedQueryArgs, type ArmedNode } from "../rows/pulls/armed-state.ts";
 
 /** The API version the `stack` field of a pull request is sent under (GitHub's stacked-pull-request docs). */

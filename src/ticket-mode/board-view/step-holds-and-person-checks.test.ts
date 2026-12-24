@@ -40,9 +40,9 @@ test("A11-175: a finished step-3 run holds its step's paths and its pull request
   for (const file of ["src/ticket-mode/pool-settle.ts", "src/ticket-mode/safety-prompt.ts", "plugins/identity/gh.ts", "src/ticket-port/port.ts"]) {
     assertFileOutsideStepHeld(run, file);
   }
-  const sharing = waitingOn(["agent-org:plugins/github/pull-feedback.ts", "agent-org:plugins/github/reviews.ts"], { ticket: { key: "A11-173" } });
-  assert.deepEqual(overlapWait(sharing, [run, sharing]), { key: "A11-160", pull: "1824", path: "plugins/github/pull-feedback.ts",
-    overlaps: [{ path: "plugins/github/pull-feedback.ts", folderOf: "A11-160", folder: "plugins/github/" }, { path: "plugins/github/reviews.ts", folderOf: "A11-160", folder: "plugins/github/" }] }, "a file in its step's directory still holds");
+  const sharing = waitingOn(["agent-org:plugins/github/pulls/pull-feedback.ts", "agent-org:plugins/github/reviews.ts"], { ticket: { key: "A11-173" } });
+  assert.deepEqual(overlapWait(sharing, [run, sharing]), { key: "A11-160", pull: "1824", path: "plugins/github/pulls/pull-feedback.ts",
+    overlaps: [{ path: "plugins/github/pulls/pull-feedback.ts", folderOf: "A11-160", folder: "plugins/github/" }, { path: "plugins/github/reviews.ts", folderOf: "A11-160", folder: "plugins/github/" }] }, "a file in its step's directory still holds");
   const touched = waitingOn(["agent-org:src/ticket-mode/reviewer-port.ts", "agent-org:plugins/github/reviews.ts"], { ticket: { key: "A11-173" } });
   assert.equal(overlapWait(touched, [run, touched])?.key, "A11-160", "and so does a file its pull request changes");
 });

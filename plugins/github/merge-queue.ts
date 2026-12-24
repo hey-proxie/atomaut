@@ -1,6 +1,6 @@
 import type { QueueFailure, QueueFailureJob } from "../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh, Gh } from "./gh.ts";
-import { pullOf } from "./pull-feedback.ts";
+import { pullOf } from "./pulls/pull-feedback.ts";
 
 /** The label the board puts on a pull request it holds back from the arm bot: every arm bot in the org skips a pull request with a label that starts `hold:` (core's `HOLD_PREFIX`). */
 export const HOLD_LABEL = "hold:board";
@@ -47,7 +47,7 @@ const isRunList = (runs: unknown): runs is GroupRun[] =>
 /**
  * The failing `merge_group` run behind the removal of the pull request at `url` from the merge group at `groupCommit`: the commit is the `head_sha` of that group's runs, so the
  * run is found exactly and not by time. Every run of the group that failed is read, and the failing jobs of them all are listed under the first. Null for "could not ask": an address that is no pull request, a commit that is no commit, no run for it, a refused read and an answer of another shape.
- * The removals are read in `pull-feedback.ts`; this read is made only when the board is about to answer one, since it takes two REST reads.
+ * The removals are read in `pulls/pull-feedback.ts`; this read is made only when the board is about to answer one, since it takes two REST reads.
  * @param url the address of the pull request that was removed
  * @param groupCommit the commit of the merge group it was removed from
  * @param gh runs a `gh` call and returns its text

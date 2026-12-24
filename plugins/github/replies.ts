@@ -1,7 +1,7 @@
 import type { RepliesRequest, Reply } from "../../src/plugins/contracts/code-host.ts";
 import { writtenByNamed } from "./account-match.ts";
-import { pullOf } from "./pull-feedback.ts";
-import type { PullNode, PullSnapshots } from "./pull-snapshot.ts";
+import { pullOf } from "./pulls/pull-feedback.ts";
+import type { PullNode, PullSnapshots } from "./pulls/pull-snapshot.ts";
 
 type Node = { author?: { login?: string; __typename?: string } | null; body?: unknown; url?: unknown; createdAt?: string; submittedAt?: string; state?: string };
 

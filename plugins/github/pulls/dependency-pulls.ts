@@ -1,4 +1,4 @@
-import type { DependencyPull } from "../../src/plugins/contracts/code-host.ts";
+import type { DependencyPull } from "../../../src/plugins/contracts/code-host.ts";
 import type { PullNode, PullSnapshots } from "./pull-snapshot.ts";
 
 /** The account the contract names (`DEPENDENCY_PULL_AUTHOR`); a plugin imports core's types only, so the type holds it to the contract's spelling. */

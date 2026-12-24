@@ -12,15 +12,15 @@ const PER_PULL_READ = /"pr",\s*"(?:view|list|diff)"|pullRequest\(number|\/pulls\
 
 /**
  * The modules that may read a pull request by themselves, each with its reason. A write is not a read and needs no line here, and an entry that no longer reads a pull request fails the test.
- * A pull request's state is read once per repository per sweep (`pull-snapshot.ts`), and every reader reads it from there. What is named here reads a pull request by itself and cannot be the snapshot's:
+ * A pull request's state is read once per repository per sweep (`pulls/pull-snapshot.ts`), and every reader reads it from there. What is named here reads a pull request by itself and cannot be the snapshot's:
  * the snapshot itself, the head's file behind `PullSnapshots.headHoldsMergeBot`, a merged pull request's diff (content, not state), and the operations the board makes on an event, not on every sweep, which a snapshot of the whole repository cannot serve.
  */
 const ALLOWED: Readonly<Record<string, string>> = {
   "merge-queue.ts": "`holdFromQueue`, done on an event (HEY-305): whether the pull request is armed or queued, read before it is disarmed and again after, which a snapshot taken before the writes cannot answer",
-  "pull-snapshot.ts": "the snapshot: the one query per repository, and the read by number of a pull request that is not open or was opened since, remembered",
+  "pulls/pull-snapshot.ts": "the snapshot: the one query per repository, and the read by number of a pull request that is not open or was opened since, remembered",
   "merge-flow.ts": "the merge bot's file on a head (`refs/pull/<n>/head`), asked through `PullSnapshots.headHoldsMergeBot`, which asks once per head",
-  "merged-findings.ts": "the diff of a merged pull request: the REST read of `pulls/<n>` asked for a diff, through the conditional reads, so it costs nothing after the first (a diff is content, not state, and is not in a snapshot)",
-  "pull-merge.ts": "`readPullMerge` (HEY-171), done on an event: one `gh pr view` for the state, the merge time and the merge commit of a finished run's pull request, at most every ten minutes for each pull request and once for each merge the run log holds, where the snapshot holds neither the time nor the commit",
+  "pulls/merged-findings.ts": "the diff of a merged pull request: the REST read of `pulls/<n>` asked for a diff, through the conditional reads, so it costs nothing after the first (a diff is content, not state, and is not in a snapshot)",
+  "pulls/pull-merge.ts": "`readPullMerge` (HEY-171), done on an event: one `gh pr view` for the state, the merge time and the merge commit of a finished run's pull request, at most every ten minutes for each pull request and once for each merge the run log holds, where the snapshot holds neither the time nor the commit",
   "closed-work.ts": "`readClosedWork`, done on an event: read once for a pull request that was closed",
   "stack/stack-merge.ts": "`stackMergeFactsOf`, done on an event: read for the approved and green pull requests of a stack",
   "equal-patch-approval.ts": "`readEqualPatchApproval` (A11-482), done on an event: read only for a settled head with no review whose reviewer's approval sits at another commit, once per head when it answers and at most every five minutes when it cannot (its reviews, base and diffs are not in a snapshot)",
@@ -63,7 +63,7 @@ test("A11-365: each module named as allowed still reads a pull request that way,
 });
 
 test("A11-365: the readers of a pull request are the snapshot's: each takes `PullSnapshots` and none asks `gh` for a pull request", () => {
-  for (const file of ["reviews.ts", "pull-feedback.ts", "replies.ts", "open-pulls.ts", "dependency-pulls.ts", "merged-findings.ts"]) {
+  for (const file of ["reviews.ts", "pulls/pull-feedback.ts", "replies.ts", "pulls/open-pulls.ts", "pulls/dependency-pulls.ts", "pulls/merged-findings.ts"]) {
     assert.match(textOf(file), /PullSnapshots/, `${file} reads from the snapshots`);
     assert.doesNotMatch(textOf(file), /readHeadHoldsMergeBot/, `${file} asks the head's file through the snapshots, which ask it once`);
   }
@@ -75,6 +75,6 @@ test("A11-365: row mode's call sites that read a pull request by itself are held
   const sites = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
     .reduce((count, name) => count + readFileSync(join(dir, name), "utf8").split("\n").filter((line) => PER_PULL_READ.test(line)).length, 0);
   const BASELINE = 70;
-  assert.ok(sites <= BASELINE, `row mode reads a pull request by itself at ${sites} sites, up from ${BASELINE}: read it from the snapshot (plugins/github/pull-snapshot.ts) or from the list the caller already has`);
+  assert.ok(sites <= BASELINE, `row mode reads a pull request by itself at ${sites} sites, up from ${BASELINE}: read it from the snapshot (plugins/github/pulls/pull-snapshot.ts) or from the list the caller already has`);
   assert.ok(sites >= BASELINE - 10, `row mode is down to ${sites} sites from ${BASELINE}: lower BASELINE to ${sites} so it cannot grow back`);
 });

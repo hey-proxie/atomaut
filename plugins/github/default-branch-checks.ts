@@ -1,11 +1,11 @@
 import type { DefaultBranchRed } from "../../src/plugins/contracts/code-host.ts";
 import type { CodeHostPolicy } from "../../src/plugins/manifest.ts";
 import type { AsyncGh } from "./gh.ts";
-import { failingChecks, settledChecks, type Check } from "./pull-feedback.ts";
-import { laterPageArgs, laterPageQuery, readRestOfRollup, wholeRollup, type Contexts } from "./rollup-pages.ts";
+import { failingChecks, settledChecks, type Check } from "./pulls/pull-feedback.ts";
+import { laterPageArgs, laterPageQuery, readRestOfRollup, wholeRollup, type Contexts } from "./pulls/rollup-pages.ts";
 
 /**
- * What is asked of each check, on the first page of the head's rollup and on every later one. A commit status is read as a check run, as `pull-feedback.ts` reads it.
+ * What is asked of each check, on the first page of the head's rollup and on every later one. A commit status is read as a check run, as `pulls/pull-feedback.ts` reads it.
  */
 const CHECK_FIELDS = `
     __typename
@@ -26,7 +26,7 @@ const argsOf = (named: { owner: string; name: string }): string[] => ["api", "gr
 /**
  * THE CHECKS FAILING ON THE HEAD OF `repository`'S DEFAULT BRANCH, and those whose newest run passed there (`passing`, which is positive evidence: a check still running or never run is in neither, and `pending`, those still to conclude), or null for "could not ask": a repository that is not `owner/name`, a refused `run`, a repository with no default branch or a branch whose
  * head is not a commit, an answer of another shape, and a check list that cannot be read whole (the newest run of a check may be on the page not read). A head with no check run on it is a branch with nothing failing, not null.
- * A check that main fails too, which no diff of the run's can mend, is told from one the run caused. Which checks are red is core's to decide, so the policy judges them, as `pull-feedback.ts` does.
+ * A check that main fails too, which no diff of the run's can mend, is told from one the run caused. Which checks are red is core's to decide, so the policy judges them, as `pulls/pull-feedback.ts` does.
  * @param repository the repository, as `owner/name`
  * @param run the executor each `gh` call goes through
  * @param policy the policy that judges which checks are red

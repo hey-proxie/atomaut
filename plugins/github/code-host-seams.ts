@@ -1,7 +1,7 @@
 import type { PluginDeps } from "../../src/plugins/manifest.ts";
 import { createCallCounter, countingDeps } from "./call-counter.ts";
 import { conditionalReads } from "./conditional-reads.ts";
-import { createPullSnapshots } from "./pull-snapshot.ts";
+import { createPullSnapshots } from "./pulls/pull-snapshot.ts";
 import { asyncGhRunner } from "./gh.ts";
 import { createReviewReads } from "./reviews.ts";
 

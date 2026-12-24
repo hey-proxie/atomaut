@@ -5,7 +5,7 @@
 import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../src/plugins/contracts/code-host.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.ts";
 import { asyncGhRunner, GhFailure, ghRunner, type AsyncGh, type Gh } from "./gh.ts";
-import { readOwnLogin } from "./pull-feedback.ts";
+import { readOwnLogin } from "./pulls/pull-feedback.ts";
 import { repoCloneArgs } from "./repo-args.ts";
 
 /** The most repositories one `gh repo list` returns. A list AT this length may be cut short, so it is no reading (`null`), as `openPullUrlsOf`'s is not. */

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import type { AsyncGh } from "./gh.ts";
-import { createPullSnapshots, SNAPSHOT_TTL_MS } from "./pull-snapshot.ts";
+import { createPullSnapshots, SNAPSHOT_TTL_MS } from "./pulls/pull-snapshot.ts";
 import { createReviewReads, PEEK_MS } from "./reviews.ts";
 
 const REPO = "owner/repo";
