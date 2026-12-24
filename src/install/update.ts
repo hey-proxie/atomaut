@@ -17,7 +17,7 @@ import type { DrainRecord } from "./update/update-drain.ts";
 import { breakingLines, type BreakingLine } from "./update/breaking-release.ts";
 import { toolDir, toolVersionAt } from "./tool-copy/tool-versions.ts";
 import { mainVersionName, mirrorTags, withUpdateLock } from "./tool-copy/tool-install.ts";
-import { pluginUpkeep } from "./plugin-upkeep.ts";
+import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
 import { fetchHerdrNewest, runHerdr } from "./herdr-upkeep.ts";
 import { attempt } from "../lib/attempt.ts";
 import { UpdateRefusal, type Channel, type UpdateDeps, type UpdateLock } from "./update/deps.ts";

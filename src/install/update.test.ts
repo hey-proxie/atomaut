@@ -8,7 +8,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { STARTING_POLL_MS, STARTING_WAIT_MS, update } from "./update.ts";
 import { readLiveRuns, readStartingRuns } from "./instance-queue.ts";
 import { currentVersionName } from "./tool-copy/tool-install.ts";
-import { pluginUpkeep } from "./plugin-upkeep.ts";
+import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
 import { fakePluginDeps } from "../plugins/fakes/deps.ts";
 import type { PluginDeps } from "../plugins/manifest.ts";
 import { parseTicketSettings } from "../ticket-mode/settings.ts";

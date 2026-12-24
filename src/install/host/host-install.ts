@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { hostFilePath } from "../paths.ts";
-import { runProgram, type ConventionsUpdate, type Run } from "../plugin-install.ts";
+import { runProgram, type ConventionsUpdate, type Run } from "../programs/plugin-install.ts";
 import { currentLink } from "../tool-copy/tool-versions.ts";
 
 /** The words of `text`, one line each, without the empty ones. */

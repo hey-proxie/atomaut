@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, type Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { browsersPath } from "../lib/playwright-browsers-path.ts";
-import { TOOL_ROOT, type Env } from "./paths.ts";
+import { browsersPath } from "../../lib/playwright-browsers-path.ts";
+import { TOOL_ROOT, type Env } from "../paths.ts";
 
 /** The two builds, by the names `playwright-core`'s `browsers.json` gives them. */
 export const BUILDS = ["chromium", "chromium-headless-shell"] as const;

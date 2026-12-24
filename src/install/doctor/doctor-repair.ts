@@ -8,7 +8,7 @@ import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
 import { type Edit, spliceJson } from "../../ticket-mode/json-edit.ts";
 import { ensureCloned } from "../../ticket-mode/org-repos.ts";
 import { defaultGit } from "../../ticket-mode/worktree.ts";
-import { ensureBun, realBunDeps } from "../bun.ts";
+import { ensureBun, realBunDeps } from "../programs/bun.ts";
 import { installHerdr, realHerdrInstallDeps } from "../herdr/herdr-install.ts";
 import { reinstallPlugin } from "../herdr-upkeep.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT, type Env } from "../paths.ts";

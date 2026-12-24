@@ -2,7 +2,7 @@
  * What the update keeps true after a move, whatever the move did: the plugins' and the conventions' upkeep, the agents host's install, herdr, the watchdog and the runs' slice, each said as it says, the host check's reading of a moved `current`, and the doctor's repairs.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { ConventionsUpdate } from "../plugin-install.ts";
+import type { ConventionsUpdate } from "../programs/plugin-install.ts";
 import { messageOf, repairAll } from "../doctor/doctor-repair.ts";
 import type { UpdateDeps } from "./deps.ts";
 

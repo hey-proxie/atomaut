@@ -20,7 +20,7 @@ import { shimTextFor } from "../shell-command/launcher.ts";
 import type { Prompts } from "../prompts.ts";
 import { unitFor, type RunResult, type ServiceDeps } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import type { ChromiumReport } from "../chromium.ts";
+import type { ChromiumReport } from "../programs/chromium.ts";
 
 const TICKETS = { dependencyEpic: "FAKE-1", providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" }, exposure: { provider: "local", port: 4800, uiPort: 4801 } } };
 /** A ticket-only host's file, as the chairman's work Mac holds it: the clones and the tickets, and nothing of a project. */

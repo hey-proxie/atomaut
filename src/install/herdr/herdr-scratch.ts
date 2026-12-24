@@ -24,7 +24,7 @@ import type { Check } from "../doctor/rows/check-row.ts";
 import { herdrInstallDir, installHerdr, realHerdrInstallDeps, TOOL_HERDR_VERSION, type HerdrInstallDeps } from "./herdr-install.ts";
 import { herdrVersionOf } from "./herdr-program.ts";
 import { herdrStep, whichOn } from "../onboard.ts";
-import { runProgram } from "../plugin-install.ts";
+import { runProgram } from "../programs/plugin-install.ts";
 
 /** What a run says: the exit code, the text for standard output, and, for a failure, the one line for standard error. */
 export type ScratchResult = Readonly<{ code: 0 | 1 | 2; out: string; err?: string }>;

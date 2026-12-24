@@ -12,7 +12,7 @@ import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { diagnose } from "./diagnose.ts";
-import type { ChromiumReport } from "../chromium.ts";
+import type { ChromiumReport } from "../programs/chromium.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import type { PluginState } from "../../ticket-mode/plugins.ts";
 import type { ContractRow } from "../../ticket-mode/plugin-contract.ts";

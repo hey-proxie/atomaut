@@ -4,10 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { npmCliScriptCandidates } from "../lib/npm-cli-executable.ts";
+import { npmCliScriptCandidates } from "../../lib/npm-cli-executable.ts";
 import { COREPACK_FIXES, pinnedPnpm, TOOL_PNPM_VERSION } from "./pnpm.ts";
 
-const ROOT = join(import.meta.dirname, "..", "..");
+const ROOT = join(import.meta.dirname, "..", "..", "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
 const NODE = "/opt/node/bin/node";

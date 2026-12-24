@@ -27,7 +27,7 @@
 set -euo pipefail
 
 MIN_NODE_MAJOR=24
-# The pnpm the release's dependencies are installed with, run by version, never the pnpm on PATH. The first of these that exists runs it, and `src/install/pnpm.ts`
+# The pnpm the release's dependencies are installed with, run by version, never the pnpm on PATH. The first of these that exists runs it, and `src/install/programs/pnpm.ts`
 # holds the same value and the same order: the corepack beside node, then a corepack on PATH, then `npm exec`, which every npm has (A11-185). A test holds the
 # version, release.yml and CI to one value.
 PNPM_VERSION=10.34.5

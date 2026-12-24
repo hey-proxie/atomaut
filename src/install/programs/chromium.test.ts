@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { BUILDS, browserRevisions, buildStarts, checkBuilds, chromiumProblems, defaultChromiumProbe, INSTALL_BROWSERS, INSTALL_DEPS, lacksLibraries, missingLibraries, PLAYWRIGHT_CLI, PLAYWRIGHT_CORE, type BuildReport } from "./chromium.ts";
 
 const BROWSERS_JSON = JSON.stringify({ browsers: [

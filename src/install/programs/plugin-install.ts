@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pluginStates, type PluginState } from "../ticket-mode/plugins.ts";
-import type { RunResult } from "./service.ts";
-import type { ProgramRunner } from "./gh-account.ts";
-import { repoViewArgs } from "../ticket-port/repo-args.ts";
+import { pluginStates, type PluginState } from "../../ticket-mode/plugins.ts";
+import type { RunResult } from "../service.ts";
+import type { ProgramRunner } from "../gh-account.ts";
+import { repoViewArgs } from "../../ticket-port/repo-args.ts";
 
 /**
  * A program run with its arguments, as a `RunResult`. `claude` and `gh` are run through it. Every program runs through it, so a test sees each command and answers it; none is run here.

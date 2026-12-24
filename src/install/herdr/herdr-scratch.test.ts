@@ -12,7 +12,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { herdrRows } from "../doctor/rows/herdr-rows.ts";
 import { handInstallCommand, HERDR_MANIFEST_URL, herdrAsset, TOOL_HERDR_VERSION } from "./herdr-install.ts";
 import { main, type ScratchResult } from "./herdr-scratch.ts";
-import { runProgram } from "../plugin-install.ts";
+import { runProgram } from "../programs/plugin-install.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 const MACHINE_WIDE = ["tailscale", "systemctl", "launchctl", "herdr"] as const;

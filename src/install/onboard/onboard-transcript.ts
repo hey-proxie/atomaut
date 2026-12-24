@@ -22,7 +22,7 @@ import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import type { ChromiumReport } from "../chromium.ts";
+import type { ChromiumReport } from "../programs/chromium.ts";
 import type { ProgramRunner } from "../gh-account.ts";
 import type { onboard as Onboard, OnboardDeps, OnboardOptions } from "../onboard.ts";
 import type { clackPrompts as ClackPrompts, Prompts } from "../prompts.ts";

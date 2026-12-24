@@ -3,7 +3,7 @@
 // STAYS npm: the third runner is npm itself, found through `npmCliScriptCandidates`, and a machine with no corepack has nothing else to run pnpm by.
 import { existsSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { npmCliScriptCandidates } from "../lib/npm-cli-executable.ts";
+import { npmCliScriptCandidates } from "../../lib/npm-cli-executable.ts";
 
 /** The pnpm atomaut's releases are built with: `release.yml`'s `pnpm-version`. A test holds this, install.sh and CI to one value. */
 export const TOOL_PNPM_VERSION = "10.34.5";

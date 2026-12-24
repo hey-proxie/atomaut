@@ -3,16 +3,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installConventions, marketplacesOf, pluginVersion, runProgram, type ConventionsDeps, type Run, updateConventions } from "./plugin-install.ts";
-import type { ProgramRunner } from "./gh-account.ts";
-import { conventionsWiring, update } from "./update.ts";
-import { updateFixture } from "./update/update-fixture.ts";
-import { pluginCopiesOf } from "../ticket-mode/pool-pin.ts";
+import type { ProgramRunner } from "../gh-account.ts";
+import { conventionsWiring, update } from "../update.ts";
+import { updateFixture } from "../update/update-fixture.ts";
+import { pluginCopiesOf } from "../../ticket-mode/pool-pin.ts";
 import { join } from "node:path";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PluginState } from "../ticket-mode/plugins.ts";
-import type { RunResult } from "./service.ts";
+import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { PluginState } from "../../ticket-mode/plugins.ts";
+import type { RunResult } from "../service.ts";
 
 const PLUGIN = "example@example-marketplace";
 const REPO = "example-org/example-plugin";

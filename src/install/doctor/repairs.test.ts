@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HerdrPlace } from "../herdr/herdr-place.ts";
 import type { StatusFile } from "../update/update-safety.ts";
-import type { ChromiumReport } from "../chromium.ts";
+import type { ChromiumReport } from "../programs/chromium.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
 
 /** What `doctor --fix` does on that project when the code host says `repo` is now called `answer` (`undefined`: it has no such operation). Each repository asked about is in `asked`. */

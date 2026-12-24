@@ -10,7 +10,7 @@ import { parseArgs, type ParseArgsConfig } from "node:util";
 import { resolveProviders } from "../ticket-mode/providers.ts";
 import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
 import { type Contract } from "../ticket-mode/plugin-contract.ts";
-import { chromiumProblems, lacksLibraries, type ChromiumReport, PLAYWRIGHT_CLI } from "./chromium.ts";
+import { chromiumProblems, lacksLibraries, type ChromiumReport, PLAYWRIGHT_CLI } from "./programs/chromium.ts";
 import { UPDATES_OFF_TEXT, updatesOffPath } from "./update/update-safety.ts";
 import { defaultServiceDeps, type UpdateChannel, updateChannelPath } from "./service.ts";
 import { hostFilePath, hostPointerPath } from "./paths.ts";
@@ -23,7 +23,7 @@ import { COMMAND_CHECK_NAME, shellContext, type ShellContext } from "./shell-com
 import { currentLink } from "./tool-copy/tool-versions.ts";
 import { houseNotes, type HouseNotes } from "./host/house-notes.ts";
 import { askProfile, parseProfile, profilePathOf, type Profile, type ProfileRepo, ProfileRefusal, profileText, providerBlocksOf } from "./onboard/onboard-profile.ts";
-import type { ConventionsStep } from "./plugin-install.ts";
+import type { ConventionsStep } from "./programs/plugin-install.ts";
 import { OnboardRefusal, type OnboardDeps, type OnboardOptions, type Session } from "./onboard/run-inputs.ts";
 import { ensureHerdr, refuseWithoutHerdr, setUpHerdrIntegrations, setUpTerminal } from "./onboard/herdr-setup.ts";
 import { machineDeps } from "./onboard/machine-deps.ts";

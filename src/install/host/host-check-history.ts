@@ -12,7 +12,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { agentOrgHome, hostFilePath, readOrNull, type Env } from "../paths.ts";
-import { runProgram, type ConventionsUpdate } from "../plugin-install.ts";
+import { runProgram, type ConventionsUpdate } from "../programs/plugin-install.ts";
 import type { RunResult } from "../service.ts";
 import { currentLink } from "../tool-copy/tool-versions.ts";
 import { writeAtomic } from "../write-atomic.ts";
