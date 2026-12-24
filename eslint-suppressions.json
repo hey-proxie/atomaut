@@ -32,25 +32,6 @@
       "count": 1
     }
   },
-  "src/host-kernel.test.ts": {
-    "clean-code-book/max-block-statements": {
-      "count": 2
-    },
-    "max-lines": {
-      "count": 1
-    }
-  },
-  "src/host-kernel.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 16
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 4
-    },
-    "max-lines-per-function": {
-      "count": 4
-    }
-  },
   "src/install/doctor/code-host-section.test.ts": {
     "max-params": {
       "count": 2
