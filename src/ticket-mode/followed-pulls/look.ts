@@ -21,7 +21,7 @@ import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { bodyChangedSinceReview, isReviewBlocked } from "../pool-reviewers/pool-reviewers.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
-import { heldBy } from "../pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log } from "../pool-state.ts";
 import { reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { type FollowedRead, problemWords, stateLine } from "./problem.ts";

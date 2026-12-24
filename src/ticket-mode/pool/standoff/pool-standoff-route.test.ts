@@ -2,7 +2,7 @@
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { logOf } from "./queue/run-log.ts";
+import { logOf } from "../../queue/run-log.ts";
 import { clock, MINUTE, PLANNER, refusedFile, settled, standoffRun } from "./pool-standoff-fixture.ts";
 
 const DECISIONS = "## Decisions (the chairman's session, 2026-10-26)\n\n- The bundle stays under 200 KB, whatever the plan says about it.\n";

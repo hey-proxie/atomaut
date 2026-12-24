@@ -27,7 +27,7 @@ import type { Review, ReviewState } from "../../plugins/contracts/code-host.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { heldBy } from "../pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { repositoryLead } from "../ticketless-pulls/detect.ts";
 import { reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";

@@ -2,12 +2,12 @@
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { verdictAtHead, verdictBearers } from "../review/review-verdict.ts";
-import { logOf } from "./queue/run-log.ts";
+import { verdictAtHead, verdictBearers } from "../../../review/review-verdict.ts";
+import { logOf } from "../../queue/run-log.ts";
 import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun } from "./pool-standoff-fixture.ts";
 import { heldBy, rereviewRecorded } from "./pool-standoff.ts";
-import type { PoolContext } from "./pool-context.ts";
-import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
+import type { PoolContext } from "../../pool-context.ts";
+import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 
 const REASONS = "The 200 KB limit is still exceeded: `dist/app.js` is 340 KB.";
 

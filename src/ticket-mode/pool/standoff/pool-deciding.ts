@@ -1,19 +1,19 @@
-import type { Reply } from "../plugins/contracts/code-host.ts";
-import { attemptAsync } from "../lib/attempt.ts";
-import { withDecision } from "./decisions/answer-decision.ts";
-import { contestedBlocks } from "./board-view/stale-block.ts";
-import { recordDecision } from "./decisions/decision-route.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { dateOf } from "./pool-answer.ts";
-import { log, update } from "./pool-state.ts";
-import { moveBriefing, recordAnswer } from "./queue/queue-answer.ts";
-import { type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { contestOpened, type Decided, decisionRecorded } from "./queue/queue-standoff.ts";
-import type { PlannerDecision } from "./queue/standoff-types.ts";
-import { isReviewerAuthor, replyAuthorsOf, type ReviewState } from "./reviewer-port/reviewer-port.ts";
-import { standoffDecisionText, isRereviewComment } from "./round-limits/standoff-words.ts";
-import { overrideRefusal } from "./round-limits/standoff-override.ts";
-import { descriptionHash, ticketReadOf } from "./ticket-source/ticket-read.ts";
+import type { Reply } from "../../../plugins/contracts/code-host.ts";
+import { attemptAsync } from "../../../lib/attempt.ts";
+import { withDecision } from "../../decisions/answer-decision.ts";
+import { contestedBlocks } from "../../board-view/stale-block.ts";
+import { recordDecision } from "../../decisions/decision-route.ts";
+import { type PoolContext } from "../../pool-context.ts";
+import { dateOf } from "../../pool-answer.ts";
+import { log, update } from "../../pool-state.ts";
+import { moveBriefing, recordAnswer } from "../../queue/queue-answer.ts";
+import { type Entry, type Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import { contestOpened, type Decided, decisionRecorded } from "../../queue/queue-standoff.ts";
+import type { PlannerDecision } from "../../queue/standoff-types.ts";
+import { isReviewerAuthor, replyAuthorsOf, type ReviewState } from "../../reviewer-port/reviewer-port.ts";
+import { standoffDecisionText, isRereviewComment } from "../../round-limits/standoff-words.ts";
+import { overrideRefusal } from "../../round-limits/standoff-override.ts";
+import { descriptionHash, ticketReadOf } from "../../ticket-source/ticket-read.ts";
 
 /** The most of the worker's replies a stand-off keeps, in characters. */
 export const REPLIES_KEPT = 6000;

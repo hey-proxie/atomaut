@@ -9,7 +9,7 @@ import { log, messageOf } from "./pool-state.ts";
 import { find } from "./queue/queue-entries-and-outcomes.ts";
 import { POLL_EVERY_MS } from "./wait-on/wait-watch.ts";
 import { type PoolContext } from "./pool-context.ts";
-import { askPlanner, canAskPlanner } from "./pool-cycle.ts";
+import { askPlanner, canAskPlanner } from "./pool/standoff/pool-cycle.ts";
 import { attempt, attemptAsync } from "../lib/attempt.ts";
 
 /** The record's file in the state folder. */

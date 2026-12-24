@@ -4,11 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { herdrName } from "./pool-herdr.ts";
+import { herdrName } from "../../pool-herdr.ts";
 import { clock, MINUTE, settled, standoffRun } from "./pool-standoff-fixture.ts";
-import { isStaleBlockNote, STALE_BLOCK_MINUTES } from "./board-view/stale-block.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { STANDOFF_ROUND_FILE } from "./round-limits/standoff-files.ts";
+import { isStaleBlockNote, STALE_BLOCK_MINUTES } from "../../board-view/stale-block.ts";
+import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { STANDOFF_ROUND_FILE } from "../../round-limits/standoff-files.ts";
 
 /** The reviewer's block as the watch reads it, so the pull request's head is recorded blocked. */
 const BLOCKED = { verdictAtHead: "changes-requested", reviewDecision: "changes-requested" } as const;

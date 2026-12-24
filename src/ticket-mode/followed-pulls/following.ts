@@ -5,7 +5,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { samePull } from "../board-view/pull-url.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { type HandReview, HandReviewRefusal, requireReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
-import { heldBy } from "../pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { handedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
 import { lookAtFollowed, writeFollowedSignals } from "./look.ts";
 import { addFollowed, dropFollowed, isFollowedPull, loadFollowed } from "./store.ts";

@@ -2,7 +2,7 @@
 // no-token: gh -- a pure read of a wait cycle; nothing is read or spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { WaitCycle } from "./board-view/wait-cycles.ts";
+import type { WaitCycle } from "../../board-view/wait-cycles.ts";
 import { blockerEdgesOf, seatOf } from "./pool-cycle.ts";
 
 test("A11-497: the round is seated on the cycle's smallest key, even when that key is in the cycle only through a files edge, and its relations are the blocker edges alone", () => {

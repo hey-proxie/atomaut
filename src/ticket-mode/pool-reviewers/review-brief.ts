@@ -16,7 +16,7 @@ import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { planDecisions, planStepSection } from "../pool-ticket-text/pool-ticket-text.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
 import { escalationList } from "../decisions/escalation.ts";
-import { heldBy } from "../pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import type { ReviewBrief, ReviewClosing, ReviewStep } from "../../plugins/contracts/reviewer.ts";
 import type { PullState } from "../ticket-source/source.ts";
 

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { PLANNER } from "./pool-standoff-fixture.ts";
+import { PLANNER } from "./pool/standoff/pool-standoff-fixture.ts";
 import { stampedPlan } from "./plan-claims/plan-stamp.ts";
 import { descriptionHash } from "./ticket-source/ticket-read.ts";
 import { asksForReplan } from "./decisions/decisions-change.ts";

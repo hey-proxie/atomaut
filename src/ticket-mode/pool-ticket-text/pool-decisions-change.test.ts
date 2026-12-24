@@ -12,7 +12,7 @@ import { DECISIONS_CHANGED } from "../decisions/decisions-change.ts";
 import { droppedRoundSignals } from "../dropped-rounds/detect.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { settled } from "../pool-standoff-fixture.ts";
+import { settled } from "../pool/standoff/pool-standoff-fixture.ts";
 
 import { finish, markRunning, recordPullStates, respond } from "../queue/queue-transitions.ts";
 import { retry, type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";

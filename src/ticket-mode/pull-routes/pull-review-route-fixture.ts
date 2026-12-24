@@ -5,7 +5,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { APP_LOGIN, reviewerPostsAs } from "../pool-standoff-fixture.ts";
+import { APP_LOGIN, reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { PoolDeps } from "../pool.ts";
 import { pullRoute } from "./pull-route.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";

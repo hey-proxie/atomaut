@@ -17,7 +17,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
-import { heldBy } from "../pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { loadAnswers, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { waitingRunAsks } from "../session-asks/session-asks.ts";

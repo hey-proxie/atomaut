@@ -1,7 +1,7 @@
 /**
  * Records a review the board sees in the outcome record of the run that holds its pull request: the reviewer's Codex tokens for that review, read from its sessions, and the record appended.
  */
-import { heldBy } from "../pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { holdsReview, recordOutcomeRun, reviewEndOf, reviewTurnsAfter, type SeenReview } from "../outcomes/review-end.ts";
 import { reviewerTurns } from "../outcomes/reviewer-tokens.ts";
 import { type TranscriptRead } from "../outcomes/round-tokens.ts";

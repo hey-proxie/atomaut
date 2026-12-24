@@ -12,7 +12,7 @@ import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import { decisionAskedOf, heldBy, recordRefusedRereview } from "../pool-standoff.ts";
+import { decisionAskedOf, heldBy, recordRefusedRereview } from "../pool/standoff/pool-standoff.ts";
 import { unpostedRereviewOf } from "./pool-rereview-unposted.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import type { ReviewerDialog, ReviewerRef } from "../../plugins/contracts/reviewer.ts";

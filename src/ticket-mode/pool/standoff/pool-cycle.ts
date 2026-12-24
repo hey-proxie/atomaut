@@ -1,14 +1,14 @@
 // @ts-check
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { WaitCycle } from "./board-view/wait-cycles.ts";
-import { parseCycleDecision } from "./round-limits/cycle-decision.ts";
-import { CYCLE_DECISION_FILE } from "./round-limits/cycle-files.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { log, messageOf, runPlace, update } from "./pool-state.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { cycleDecided, cycleRoundStarted, type CycleDecision, type CycleEdge } from "./queue/queue-cycle.ts";
-import { attemptAsync } from "../lib/attempt.ts";
+import type { WaitCycle } from "../../board-view/wait-cycles.ts";
+import { parseCycleDecision } from "../../round-limits/cycle-decision.ts";
+import { CYCLE_DECISION_FILE } from "../../round-limits/cycle-files.ts";
+import { type PoolContext } from "../../pool-context.ts";
+import { log, messageOf, runPlace, update } from "../../pool-state.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { cycleDecided, cycleRoundStarted, type CycleDecision, type CycleEdge } from "../../queue/queue-cycle.ts";
+import { attemptAsync } from "../../../lib/attempt.ts";
 
 /** What settling the planner's round for a wait cycle decided: the relation it broke, or the words that say why none can be taken. */
 export type CycleSettled = Readonly<{ decided: CycleDecision } | { refused: string }>;

@@ -10,7 +10,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { CRASH_RETRIES } from "./outside-calls/crash-retry.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { settled } from "./pool-standoff-fixture.ts";
+import { settled } from "./pool/standoff/pool-standoff-fixture.ts";
 import { retry, type Entry, type Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "./ticket-source/source.ts";
 import { ticketReadOf } from "./ticket-source/ticket-read.ts";

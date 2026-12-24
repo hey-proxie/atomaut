@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { doorRefusedCopy } from "./pool-standoff-fixture.ts";
+import { doorRefusedCopy } from "./pool/standoff/pool-standoff-fixture.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { logOf } from "./queue/run-log.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";

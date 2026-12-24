@@ -3,9 +3,9 @@
 /** HEY-132: a watch that starts a stand-off round keeps what the same pass did about the run's other pull requests, an arm bot ask and a rerun of a red check, so neither is made again at the same head. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { FakePull } from "../plugins/fakes/code-host.ts";
-import type { MergeFlow } from "../plugins/contracts/code-host.ts";
-import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
+import type { FakePull } from "../../../plugins/fakes/code-host.ts";
+import type { MergeFlow } from "../../../plugins/contracts/code-host.ts";
+import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { clock, MINUTE, REPO, settled, standoffRun } from "./pool-standoff-fixture.ts";
 
 const HEAD_2 = "h2";

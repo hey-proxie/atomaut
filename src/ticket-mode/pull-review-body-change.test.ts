@@ -3,7 +3,7 @@
 /** module: HEY-363 -- a head with requested changes whose pull request body changed is reviewed again with no new commit */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EDITED, queuedBoard, rules } from "./body-change-fixture.ts";
+import { EDITED, queuedBoard, rules } from "./pool/standoff/body-change-fixture.ts";
 import { HEAD } from "./pull-routes/pull-review-route-fixture.ts";
 import { reviewVerdict } from "./reviewer-port/reviewer-port.ts";
 

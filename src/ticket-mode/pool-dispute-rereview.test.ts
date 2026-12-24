@@ -10,8 +10,8 @@ import { attentionItems } from "../mcp/needs-attention.ts";
 import type { QueueRead } from "../mcp/board-reads.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { reasonOf as cardOf } from "./board-view/run-reason.ts";
-import { FINDING, feedbackRun, needsYou, reasonOf, type Run, workerReplies, workerStops } from "./pool-feedback-round-fixture.ts";
-import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled } from "./pool-standoff-fixture.ts";
+import { FINDING, feedbackRun, needsYou, reasonOf, type Run, workerReplies, workerStops } from "./pool/standoff/pool-feedback-round-fixture.ts";
+import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled } from "./pool/standoff/pool-standoff-fixture.ts";
 import { queueEntryView, queueView } from "./queue-view/queue-view.ts";
 import { loadReviewerGate, takeWorkersLogin } from "./reviewer-port/reviewer-port.ts";
 

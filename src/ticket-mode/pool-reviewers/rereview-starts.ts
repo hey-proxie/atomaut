@@ -11,7 +11,7 @@ import { bodyAnswersBlock, countRereview, logRereview, rereviewAtCap, mayRerevie
 import { answersSince, loadAnswers, MAX_RESULT_CHARS, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { isPlanUnreadable, planDecisions } from "../pool-ticket-text/pool-ticket-text.ts";
-import { heldBy } from "../pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { isRereviewComment } from "../round-limits/standoff-words.ts";
 import { bodyDigest } from "./body-digest.ts";
 import type { Reply, Review } from "../../plugins/contracts/code-host.ts";

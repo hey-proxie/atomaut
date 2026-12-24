@@ -13,7 +13,7 @@ import { CHECKOUT_REFUSAL_PREFIX, type PullRead } from "../board-view/pull-revie
 import { DEPENDENCIES_REFUSAL_PREFIX } from "../reviewer-gate/dependencies-refusal.ts";
 import { setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { heldBy } from "../pool-standoff.ts";
+import { heldBy } from "../pool/standoff/pool-standoff.ts";
 
 const MS_PER_MINUTE = 60_000;
 /** How long a checkout may be refused before it is an item: 15 minutes. */

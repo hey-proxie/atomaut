@@ -17,7 +17,7 @@ import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
 import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { settled } from "../pool-standoff-fixture.ts";
+import { settled } from "../pool/standoff/pool-standoff-fixture.ts";
 import { reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { pullReviewsOf, reviewerWordOn, reviewNewHeads, VERDICT_RETRY_MS } from "../pool-reviewers/pool-reviewers.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";

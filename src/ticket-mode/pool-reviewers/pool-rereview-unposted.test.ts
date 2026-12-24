@@ -14,7 +14,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { HostView } from "../host-pressure/admission.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { VERDICT_RETRY_MS } from "./pool-reviewers.ts";
-import { BODY, clock, HEAD, MINUTE, refusedFile, settled, standoffRun } from "../pool-standoff-fixture.ts";
+import { BODY, clock, HEAD, MINUTE, refusedFile, settled, standoffRun } from "../pool/standoff/pool-standoff-fixture.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
 
 /** What the worker's reply says, which summons the re-review. */

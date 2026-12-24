@@ -10,7 +10,7 @@ import { blockRoundLine, type StaleBlock } from "../board-view/stale-block.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { hintedReviewerWord, reviewerWordOn, type ReviewerWord } from "../pool-reviewers/pool-reviewers.ts";
-import { prepareStandoff } from "../pool-deciding.ts";
+import { prepareStandoff } from "../pool/standoff/pool-deciding.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { settleQueuedRounds } from "../pool-round-pulls.ts";

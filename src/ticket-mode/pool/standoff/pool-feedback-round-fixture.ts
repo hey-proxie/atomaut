@@ -2,12 +2,12 @@
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { herdrName } from "./pool-herdr.ts";
+import { herdrName } from "../../pool-herdr.ts";
 import { clock, HEAD, MINUTE, settled, standoffRun } from "./pool-standoff-fixture.ts";
-import { feedbackRound } from "./queue/queue-transitions.ts";
-import { logOf } from "./queue/run-log.ts";
-import { REVIEWER_LOGIN } from "./reviewer-port/reviewer-port.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { feedbackRound } from "../../queue/queue-transitions.ts";
+import { logOf } from "../../queue/run-log.ts";
+import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
+import { ticketDir } from "../../ticket-source/ticket-paths.ts";
 
 export const NAME = herdrName("NBF-1");
 export const FINDING = "Blocker: the round-one fleet records are missing (`docs/evidence.md:12`).";

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { CAP_DECISION_FILE } from "./round-limits/cap-files.ts";
 import { DECISIONS_CHANGED } from "./decisions/decisions-change.ts";
 import { herdrName } from "./pool-herdr.ts";
-import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
+import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./pool/standoff/pool-standoff-fixture.ts";
 import { capPlannerRound } from "./queue/queue-cap.ts";
 import { isPlannersRound, planReadOf } from "./queue/queue-decisions.ts";
 import { talkRound, type Entry } from "./queue/queue-entries-and-outcomes.ts";

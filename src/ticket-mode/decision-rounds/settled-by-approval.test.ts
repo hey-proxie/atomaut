@@ -9,7 +9,7 @@ import { cardNoteLines } from "../board-view/card-note.ts";
 import { newPoolContext } from "../pool-context.ts";
 import { decisionLanded } from "../pool-ticket-text/pool-decisions-change.ts";
 import { restartLostRereview } from "../pool-reviewers/pool-review-by-hand.ts";
-import { APP_LOGIN, clock, HEAD, MINUTE, REPO, settled, standoffRun, trackerWith } from "../pool-standoff-fixture.ts";
+import { APP_LOGIN, clock, HEAD, MINUTE, REPO, settled, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
 import { wokenPassFinished } from "../pool-settled-fixture.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf } from "../queue/run-log.ts";

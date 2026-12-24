@@ -13,7 +13,7 @@ import { isDecisionVerdictNote } from "./decisions/decision-verdict.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
 import { logOf } from "./queue/run-log.ts";
-import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
+import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "./pool/standoff/pool-standoff-fixture.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, reviewVerdict, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 import { sessionAnswersPath } from "./session-asks/session-answers.ts";
 

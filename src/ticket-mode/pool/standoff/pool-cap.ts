@@ -1,15 +1,15 @@
 // @ts-check
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseCapDecision } from "./round-limits/cap-decision.ts";
-import { CAP_DECISION_FILE } from "./round-limits/cap-files.ts";
-import { type PoolContext } from "./pool-context.ts";
-import { log, messageOf, runPlace, update } from "./pool-state.ts";
-import { capDecided, MAX_CAP_PLANS, ticketWaitEnded, ticketWaits, type CapDecision } from "./queue/queue-cap.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { PLAN_DIR } from "./worker-files/worker-files.ts";
-import { attemptAsync } from "../lib/attempt.ts";
+import { parseCapDecision } from "../../round-limits/cap-decision.ts";
+import { CAP_DECISION_FILE } from "../../round-limits/cap-files.ts";
+import { type PoolContext } from "../../pool-context.ts";
+import { log, messageOf, runPlace, update } from "../../pool-state.ts";
+import { capDecided, MAX_CAP_PLANS, ticketWaitEnded, ticketWaits, type CapDecision } from "../../queue/queue-cap.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { PLAN_DIR } from "../../worker-files/worker-files.ts";
+import { attemptAsync } from "../../../lib/attempt.ts";
 
 /** What settling the planner's round at the cap decided: the decision it took, or the words that say why it could not be taken. */
 export type CapSettled = Readonly<{ decided: CapDecision } | { refused: string }>;

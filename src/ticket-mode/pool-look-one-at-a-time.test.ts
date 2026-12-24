@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { joinRunning } from "./pool-reads.ts";
-import { settled, standoffRun } from "./pool-standoff-fixture.ts";
+import { settled, standoffRun } from "./pool/standoff/pool-standoff-fixture.ts";
 
 test("A11-356: two sweeps that look at a blocked head the same moment start one re-review, not two", async () => {
   const { pool, reviewer, reply } = await standoffRun();

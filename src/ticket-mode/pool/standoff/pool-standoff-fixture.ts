@@ -2,17 +2,17 @@
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { createFakeCodeHost, type FakePull } from "../plugins/fakes/code-host.ts";
-import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
-import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import type { Pool } from "./pool.ts";
-import { poolFixture } from "./pool-fixture.ts";
-import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, takeReviewerApp, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
-import { recordAnswer } from "./queue/queue-answer.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
-import { ticketReadOf } from "./ticket-source/ticket-read.ts";
+import { tmpDir } from "../../../lib/tmp-fixture.ts";
+import { createFakeCodeHost, type FakePull } from "../../../plugins/fakes/code-host.ts";
+import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
+import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
+import type { Pool } from "../../pool.ts";
+import { poolFixture } from "../../pool-fixture.ts";
+import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
+import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, takeReviewerApp, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
+import { recordAnswer } from "../../queue/queue-answer.ts";
+import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 
 export const REPO = "a11ign/nbl-ui-netbox";
 export const HEAD = "h1";

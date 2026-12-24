@@ -4,8 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
-import { APPROVED, ARMED, endRoundAndWatch, failSecond, HEAD_2, handRoundAfter, JOB, PAST_ARM_WAIT_MINUTES, withSecondPull } from "../pool-second-pull-fixture.ts";
-import { clock, MINUTE, standoffRun } from "../pool-standoff-fixture.ts";
+import { APPROVED, ARMED, endRoundAndWatch, failSecond, HEAD_2, handRoundAfter, JOB, PAST_ARM_WAIT_MINUTES, withSecondPull } from "../pool/standoff/pool-second-pull-fixture.ts";
+import { clock, MINUTE, standoffRun } from "../pool/standoff/pool-standoff-fixture.ts";
 import { respond } from "../queue/queue-transitions.ts";
 
 /** NBF-1 with a second pull request that reads `second`, watched once. */

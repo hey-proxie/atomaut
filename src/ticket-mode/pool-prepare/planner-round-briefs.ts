@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { capPlanBriefText } from "../round-limits/cap-brief.ts";
 import { standoffPlanBriefText } from "../round-limits/standoff-brief.ts";
 import { cycleBriefText } from "../round-limits/cycle-brief.ts";
-import { attachesPlans } from "../pool-cap.ts";
+import { attachesPlans } from "../pool/standoff/pool-cap.ts";
 import { feedbackAfterReplaced } from "../outside-calls/fallback-once.ts";
 import { planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
 import { logOf } from "../queue/run-log.ts";

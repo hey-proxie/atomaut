@@ -6,16 +6,16 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attentionItems } from "../mcp/needs-attention.ts";
-import { fakePullUrl } from "../plugins/fakes/code-host.ts";
+import { attentionItems } from "../../../mcp/needs-attention.ts";
+import { fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { block, FINDING, feedbackRun, moveHead, NAME, needsYou, reasonOf, type Run, startQueuedRound, workerReplies, workerStops } from "./pool-feedback-round-fixture.ts";
 import { BODY, clock, HEAD, MINUTE, REPO, settled, standoffRun } from "./pool-standoff-fixture.ts";
-import { runStatus, workingNote } from "./board-view/pull-status-and-notes.ts";
-import { STALE_BLOCK_MINUTES } from "./board-view/stale-block.ts";
-import { approve, respond } from "./queue/queue-transitions.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { takeWorkersLogin } from "./reviewer-port/reviewer-port.ts";
-import { sessionAsksRoute, type SessionAsksView } from "./session-asks/session-asks.ts";
+import { runStatus, workingNote } from "../../board-view/pull-status-and-notes.ts";
+import { STALE_BLOCK_MINUTES } from "../../board-view/stale-block.ts";
+import { approve, respond } from "../../queue/queue-transitions.ts";
+import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import { takeWorkersLogin } from "../../reviewer-port/reviewer-port.ts";
+import { sessionAsksRoute, type SessionAsksView } from "../../session-asks/session-asks.ts";
 
 const OTHER = "Blocker: the retry loop never ends (`src/retry.ts:40`).";
 

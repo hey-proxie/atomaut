@@ -13,7 +13,7 @@ import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { DECISIONS_CHANGED } from "./decisions/decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "./decisions/decisions-files.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { settled } from "./pool-standoff-fixture.ts";
+import { settled } from "./pool/standoff/pool-standoff-fixture.ts";
 import { capDecided, capPlannerRound } from "./queue/queue-cap.ts";
 import { isPlannersRound } from "./queue/queue-decisions.ts";
 import { type Entry, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
