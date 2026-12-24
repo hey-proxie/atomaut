@@ -4,7 +4,7 @@ import type { CancelledStop } from "../board-view/cancelled-rerun-words.ts";
 import { openPulls, type AfterMergeLine, type CheckHead, type PullHead, type StackBaseRecord, type WaitOn } from "../board-view/view-types-and-filters.ts";
 import type { OverlapStackRecord } from "../board-view/overlap-stack.ts";
 import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
-import type { MergedStep, StepBase } from "../board-view/plan-steps.ts";
+import type { MergedStep, PlanStep, StepBase } from "../board-view/plan-steps.ts";
 import type { PlannedStep } from "../plan-step-sections.ts";
 import type { RunWorker } from "./queue-run-detail.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../board-view/pull-declared.ts";
@@ -270,7 +270,7 @@ export type Entry = Readonly<{
    */
   steps?: readonly MergedStep[];
   /**
-   * The work that merged before this run and what the last run declared remained (HEY-225): set on the run a person's Queue started for a merged partial run that names no step the board can count, so its brief says what already merged and what to build. Carried
+   * The work that merged before this run and what the last run declared remained (HEY-225): set on the run a person's Queue started for a merged partial run that names no step the board can count, on the next pass of a repeating step (HEY-301) and on a further part of a step (HEY-353), so its brief says what already merged and what to build. Carried
    * through the run's rounds, and replaced by the next run's own outcome.
    */
   continues?: Continues;
@@ -1066,8 +1066,8 @@ function carriedTailFields(fields: Pick<Entry, "continues" | "blockAsked" | "ope
   };
 }
 
-/** The work a continuation run follows (HEY-225): the pull requests that merged, and the words of the `Partial` declaration that said what remains. */
-export type Continues = Readonly<{ prs: readonly string[]; remains: string }>;
+/** The work a continuation run follows (HEY-225): the pull requests that merged, and the words of the `Partial` declaration that said what remains. `part` is set on a further part of that step of the plan (HEY-353), whose `prs` are every part merged so far. */
+export type Continues = Readonly<{ prs: readonly string[]; remains: string; part?: PlanStep }>;
 
 /** The tracker states a finished run can end in, after which its ticket is not read again. */
 export const SETTLED = new Set(["completed", "canceled", "duplicate"]);
