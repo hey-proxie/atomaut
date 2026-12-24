@@ -38,7 +38,10 @@ const fresh = (name: string): string => {
   return dir;
 };
 
-const REFUSE = 'echo "stub ionice refuses" >&2; exit 1';
+const REFUSE_ALL = 'echo "stub ionice refuses" >&2; exit 1';
+/** Let the check before queueing pass (`-c 3 /bin/sh …`), so the refusal comes with the slot already taken. */
+const ONLY_THREADS = '[ "$3" = -p ] || exit 0';
+const REFUSE = `${ONLY_THREADS}\n${REFUSE_ALL}`;
 
 /** The environment of a run on this host, outside any slot, that shares the slot directory `dir` and finds `bin` first. */
 const env = (dir: string, bin: string): NodeJS.ProcessEnv =>
@@ -49,12 +52,12 @@ const lockFiles = (dir: string): string[] => Array.from({ length: SLOT_COUNT }, 
 const isLocked = (file: string): boolean => spawnSync("flock", ["--nonblock", file, "true"]).status !== 0;
 const runsLogged = (dir: string): number => (existsSync(join(dir, RUNS_LOG)) ? readFileSync(join(dir, RUNS_LOG), "utf8").split("\n").filter(Boolean).length : 0);
 
-/** Hold slot 0 of `dir` from another process, until this file ends. */
-async function holdOneSlot(dir: string): Promise<void> {
-  const holder = spawn("flock", [lockFiles(dir)[0], "sh", "-c", "echo held; exec sleep 120"], { stdio: ["ignore", "pipe", "ignore"], detached: true });
+/** Hold slot `index` of `dir` from another process, until this file ends. */
+async function holdSlotOf(dir: string, index: number): Promise<void> {
+  const holder = spawn("flock", [lockFiles(dir)[index], "sh", "-c", "echo held; exec sleep 120"], { stdio: ["ignore", "pipe", "ignore"], detached: true });
   endings.push(() => process.kill(-holder.pid!, "SIGKILL"));
   await new Promise((done) => holder.stdout?.once("data", done));
-  assert.deepEqual(lockFiles(dir).map(isLocked), [true, false]);
+  assert.ok(isLocked(lockFiles(dir)[index]));
 }
 
 /** `rstest run` of one small test file of the repository, under its root config, on the slot directory `dir`. */
@@ -97,10 +100,18 @@ describe("a suite slot refused because ionice failed", () => {
 
   test("stops it too when the other slot is another process's, without waiting", async () => {
     const dir = fresh("slots");
-    await holdOneSlot(dir);
+    await holdSlotOf(dir, 0);
     const { status, output } = rstestRun(dir);
     assert.match(output, REFUSAL);
     assert.equal(status, 1, output);
+  });
+
+  test("does not queue for a slot when ionice fails outright and every slot is held", async () => {
+    const dir = fresh("slots");
+    await holdSlotOf(dir, 0);
+    await holdSlotOf(dir, 1);
+    const { refusal } = inChild(dir, stubIonice(REFUSE_ALL), `console.log(JSON.stringify({ refusal: await attempt() }));`) as { refusal: string };
+    assert.match(refusal, REFUSAL);
   });
 
   test("leaves no slot held, no slot variable and no record of a run", () => {
@@ -116,7 +127,7 @@ console.log(JSON.stringify({ refusal, variable: process.env.${SLOT_ENV} ?? null,
   test("gives a proper run to a second load when the failure was passing", () => {
     const dir = fresh("slots");
     const calls = join(fresh("ionice"), "calls");
-    const bin = stubIonice(`echo call >> '${calls}'\n[ "$(wc -l < '${calls}')" -gt 1 ] && exit 0\n${REFUSE}`);
+    const bin = stubIonice(`${ONLY_THREADS}\necho call >> '${calls}'\n[ "$(wc -l < '${calls}')" -gt 1 ] && exit 0\n${REFUSE_ALL}`);
     const seen = inChild(dir, bin, `
 const first = await attempt();
 const second = await attempt();

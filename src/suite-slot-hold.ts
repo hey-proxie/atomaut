@@ -84,11 +84,17 @@ function makeSlotDirectory(dir: string): void {
  */
 async function holdSlot(hold: Hold): Promise<void> {
   const { slotDir, label, write, env } = hold;
+  requireIdleClass(hold.tools.ionice);
   const { index, waited, holder } = await takeSlot(hold);
   await lowerPriorityOrFree(hold.tools.ionice, holder);
   env[SLOT_ENV] = String(index);
   if (waited !== null) recordWait({ slotDir, index, waited, label, at: Date.now(), write });
   recordRun({ slotDir, slot: index, slots: SLOT_COUNT, pid: process.pid, label, at: Date.now(), write });
+}
+
+/** Refused before queueing when `ionice` cannot set the class at all: the second load would otherwise wait for a slot again, only to be refused again. */
+function requireIdleClass(ionice: string): void {
+  setIdleClass(ionice, ["/bin/sh", "-c", ":"]);
 }
 
 /** {@link lowerPriority} with `ionice`, and when it throws, the slot `holder` has is free before the same error is thrown on. */
@@ -185,12 +191,20 @@ function keepUntilExit(holder: ChildProcess): void {
  */
 function lowerPriority(ionice: string): void {
   const threads = readdirSync("/proc/self/task").map(Number);
-  const result = spawnSync(ionice, ["-c", String(IONICE_CLASS), "-p", ...threads.map(String)], { encoding: "utf8" });
-  if (result.status !== 0) {
-    const why = result.error?.message ?? result.stderr.trim();
-    throw new SuiteSlotRefusal(`suite-slots: \`ionice\` failed (${why}), so this suite is NOT being run at normal I/O priority`);
-  }
+  setIdleClass(ionice, ["-p", ...threads.map(String)]);
   for (const thread of threads) setPriority(thread, Math.min(MAX_NICE, getPriority(thread) + NICE_LEVEL));
+}
+
+/**
+ * Put `target`, the threads or the command `ionice` is given, in the suites' I/O class.
+ *
+ * @throws {SuiteSlotRefusal} when `ionice` fails or cannot be started
+ */
+function setIdleClass(ionice: string, target: string[]): void {
+  const result = spawnSync(ionice, ["-c", String(IONICE_CLASS), ...target], { encoding: "utf8" });
+  if (result.status === 0) return;
+  const why = result.error?.message ?? result.stderr.trim();
+  throw new SuiteSlotRefusal(`suite-slots: \`ionice\` failed (${why}), so this suite is NOT being run at normal I/O priority`);
 }
 
 /** The CLI, answering the exit code of what `argv` asks for. */
