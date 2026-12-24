@@ -7,7 +7,7 @@ import { defaultSchema } from "../plugins/schema.ts";
 const SCHEMA = defaultSchema();
 
 /** A key cell links to the schema's file. GitHub cannot link to an entry by key, so the file is the link and the key is the search term. */
-const SCHEMA_LINK = /^\[`([^`]+)`\]\(\.\.\/\.\.\/src\/ticket-mode\/config-schema\.ts\)$/;
+const SCHEMA_LINK = /^\[`([^`]+)`\]\(\.\.\/\.\.\/src\/ticket-mode\/config-schema\/config-schema\.ts\)$/;
 
 type Row = Readonly<{ line: number; cells: readonly string[] }>;
 
@@ -36,7 +36,7 @@ function rowProblems({ line, cells }: Row, keys: ReadonlySet<string>): string[] 
   const where = `docs/guide/configuration.md:${line}`;
   const [keyCell = "", ...rest] = cells;
   const link = SCHEMA_LINK.exec(keyCell);
-  if (link === null) return [`${where}: the key cell is not a link to ../../src/ticket-mode/config-schema.ts: ${keyCell}`];
+  if (link === null) return [`${where}: the key cell is not a link to ../../src/ticket-mode/config-schema/config-schema.ts: ${keyCell}`];
   const key = link[1] ?? "";
   const problems: string[] = [];
   if (rest.some((cell) => cell !== "")) problems.push(`${where}: ${key} carries text beyond its key cell`);
@@ -100,20 +100,20 @@ test("every key in the Configuration page's key table links to the schema, each 
 });
 
 test("a key the list names with no row in the table is named", () => {
-  const table = ["| key | |", "| --- | --- |", "| [`tickets.max`](../../src/ticket-mode/config-schema.ts) | |"];
+  const table = ["| key | |", "| --- | --- |", "| [`tickets.max`](../../src/ticket-mode/config-schema/config-schema.ts) | |"];
   assert.ok(missingRowProblems(table.join("\n")).includes("docs/guide/configuration.md: tickets.port has no row in the key table"));
   assert.ok(!missingRowProblems(table.join("\n")).includes("docs/guide/configuration.md: tickets.max has no row in the key table"));
 });
 
 test("a row that describes its key in the table is named by its line", () => {
-  const table = ["| key | |", "| --- | --- |", "| [`tickets.max`](../../src/ticket-mode/config-schema.ts) | `3` workers at once |"];
+  const table = ["| key | |", "| --- | --- |", "| [`tickets.max`](../../src/ticket-mode/config-schema/config-schema.ts) | `3` workers at once |"];
   assert.deepEqual(keyTableProblems(table.join("\n")), ["docs/guide/configuration.md:3: tickets.max carries text beyond its key cell"]);
 });
 
 test("a key cell that is not a schema link, an unknown key and a repeated key each name their row", () => {
   const table = (...rows: string[]) => ["| key | |", "| --- | --- |", ...rows].join("\n");
-  const link = (key: string) => `| [\`${key}\`](../../src/ticket-mode/config-schema.ts) | |`;
-  assert.deepEqual(keyTableProblems(table("| `tickets.max` | |")), ["docs/guide/configuration.md:3: the key cell is not a link to ../../src/ticket-mode/config-schema.ts: `tickets.max`"]);
+  const link = (key: string) => `| [\`${key}\`](../../src/ticket-mode/config-schema/config-schema.ts) | |`;
+  assert.deepEqual(keyTableProblems(table("| `tickets.max` | |")), ["docs/guide/configuration.md:3: the key cell is not a link to ../../src/ticket-mode/config-schema/config-schema.ts: `tickets.max`"]);
   assert.deepEqual(keyTableProblems(table(link("tickets.nope"))), ["docs/guide/configuration.md:3: tickets.nope is not a key the schema describes"]);
   assert.deepEqual(keyTableProblems(table(link("tickets.max"), link("tickets.max"))), ["docs/guide/configuration.md:4: tickets.max is already in a row"]);
 });

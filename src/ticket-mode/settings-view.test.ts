@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { GROUPS } from "./config-schema.ts";
+import { GROUPS } from "./config-schema/config-schema.ts";
 import { defaultSchema } from "../plugins/schema.ts";
 
 /** The schema the page and the readers use: core's entries and the bundled plugins' settings. */

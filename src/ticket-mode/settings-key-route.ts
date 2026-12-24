@@ -1,5 +1,5 @@
 // @ts-check
-import type { Applies } from "./config-schema.ts";
+import type { Applies } from "./config-schema/config-schema.ts";
 import { type DecisionDeps, recordDecision } from "./decision-route.ts";
 import { badName } from "./pool-answer.ts";
 import { WHO_CHARS } from "./answer-decision.ts";

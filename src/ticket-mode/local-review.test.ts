@@ -15,7 +15,7 @@ import { loadReviewerGate } from "./reviewer-port.ts";
 import { parseTicketSettings, TicketSettingsRefusal } from "./settings.ts";
 import { ticketDir } from "./ticket-paths.ts";
 import { BRIEF_FILE } from "./worker-files.ts";
-import { SCHEMA } from "./config-schema.ts";
+import { SCHEMA } from "./config-schema/config-schema.ts";
 
 const HEAD = "c0ffee12".padEnd(40, "0");
 const LATER = "deadbeef".padEnd(40, "0");

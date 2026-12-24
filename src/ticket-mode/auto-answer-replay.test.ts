@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AGREEMENT_BAR, judgementOf, judgePrompt, meetsBar, MIN_ANSWERED, publicResultOf, replay, replayCase, scoreOf, verdictOf, type CaseResult, type Judge, type PublicResult, type ReplayCase } from "./auto-answer-replay.ts";
-import { SCHEMA } from "./config-schema.ts";
+import { SCHEMA } from "./config-schema/config-schema.ts";
 import { DEFAULT_AUTO_ANSWER, parseTicketSettings } from "./settings.ts";
 
 const sources = [{ label: "the parent ticket A11-429", url: "https://linear.app/x/A11-429", text: "**Repository:** agent-org" }];

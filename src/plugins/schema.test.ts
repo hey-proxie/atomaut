@@ -2,7 +2,7 @@
 // no-token: none -- pure: the schema is built from a catalog read as data
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SCHEMA } from "../ticket-mode/config-schema.ts";
+import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
 import { defaultSchema, keysOfOtherPlugins, schemaOf } from "./schema.ts";
 import { buildCatalog, defaultCatalog, pluginNamed, type PackageFiles } from "./registry.ts";
 

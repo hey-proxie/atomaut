@@ -31,7 +31,7 @@ import { barText, feedbackRoundTokens } from "../run-eval/pre-review-bar.ts";
 import { DEFAULT_TEST, type EvalEntry } from "../run-eval/set.ts";
 import { loadRun, setNameOf, storeRun, type Stopped } from "../run-eval/store.ts";
 import { evalBrief, evalSettings, resultOf, tokensOfResult, workerArgs, type HostBrief, type Place } from "../run-eval/worker.ts";
-import { type SchemaEntry } from "../ticket-mode/config-schema.ts";
+import { type SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
 import { latestOutcomes, readOutcomes } from "../ticket-mode/outcomes/outcome-record.ts";
 import { type Ticket } from "../ticket-mode/source.ts";
 import { BRIEF_FILE, type ParentTicket } from "../ticket-mode/worker-files.ts";

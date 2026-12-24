@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { SCHEMA } from "./config-schema.ts";
+import { SCHEMA } from "./config-schema/config-schema.ts";
 import { defaultInstance, parseTicketSettings, plansInBatches, TicketSettingsRefusal } from "./settings.ts";
 import { clones } from "./settings-fixture.ts";
 

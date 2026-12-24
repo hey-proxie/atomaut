@@ -1,6 +1,6 @@
 // @ts-check
 import { singleQuoted } from "../lib/single-quoted.ts";
-import type { SchemaEntry } from "../ticket-mode/config-schema.ts";
+import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
 import { isActive, type BlockReport, type Providers } from "../ticket-mode/providers.ts";
 import { blockOf, CONCERN_LABEL, CONCERNS, type Concern, REQUIRED_CONCERNS } from "./concerns.ts";
 import type { LoadResult } from "./loader.ts";

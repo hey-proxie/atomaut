@@ -3,20 +3,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GROUPS, type SchemaEntry } from "./config-schema.ts";
-import { defaultSchema } from "../plugins/schema.ts";
-import { keySource } from "../../plugins/linear/key.ts";
-import { issuesSettings } from "../../plugins/github-issues/settings.ts";
-import { fallbackOf } from "../../plugins/atomic-reviewer/index.ts";
+import { defaultSchema } from "../../plugins/schema.ts";
+import { keySource } from "../../../plugins/linear/key.ts";
+import { issuesSettings } from "../../../plugins/github-issues/settings.ts";
+import { fallbackOf } from "../../../plugins/atomic-reviewer/index.ts";
 
 /** The schema the page and the readers use: core's entries and the bundled plugins' settings (A11-159). */
 const SCHEMA = defaultSchema();
-import { parseTicketSettings } from "./settings.ts";
-import { parseHostConfig, parseBeforeTick, parseUnitsDeclaration } from "../host/host-config.ts";
-import { parseProjectDeclaration } from "../project/project-config.ts";
-import { haikuBriefEnabled } from "../sessions/haiku-brief.ts";
-import { ceoOneShotEnabled } from "../sessions/ceo-one-shot.ts";
-import { orchestratorOneShotEnabled } from "../sessions/orchestrator-one-shot.ts";
-import { parseEmergencyPriorityOption } from "../work-gate/causes/rows-offer.ts";
+import { parseTicketSettings } from "../settings.ts";
+import { parseHostConfig, parseBeforeTick, parseUnitsDeclaration } from "../../host/host-config.ts";
+import { parseProjectDeclaration } from "../../project/project-config.ts";
+import { haikuBriefEnabled } from "../../sessions/haiku-brief.ts";
+import { ceoOneShotEnabled } from "../../sessions/ceo-one-shot.ts";
+import { orchestratorOneShotEnabled } from "../../sessions/orchestrator-one-shot.ts";
+import { parseEmergencyPriorityOption } from "../../work-gate/causes/rows-offer.ts";
 
 /**
  * A host file with every key the readers accept, each with a value the readers accept. `_note` is prose, which no reader reads. The named provider blocks each hold a setting in the place its old key holds, with the same value, so the drift test reads both: each new key has an entry and each alias one, and the aliases still parse beside their blocks.

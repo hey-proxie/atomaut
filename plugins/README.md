@@ -46,7 +46,7 @@ plugins/<name>/
     "description": "One sentence: what the plugin is for.",
     "setUp": "Example connected as the tracker",
     "entry": "index.ts",
-    "settings": { "key": { "key": "tickets.providers.tracker.key", "...": "a SchemaEntry of src/ticket-mode/config-schema.ts" }, "key.path": { "...": "a part of key, drawn as a row of its own" } },
+    "settings": { "key": { "key": "tickets.providers.tracker.key", "...": "a SchemaEntry of src/ticket-mode/config-schema/config-schema.ts" }, "key.path": { "...": "a part of key, drawn as a row of its own" } },
     "tooling": { "mcpServers": ["example"], "connectors": ["^mcp__example__(get|list)_"], "connectorServers": ["example"], "skills": [], "writer": { "...": "a tracker's TrackerWriting, contract 1.1" } }
   }
 }

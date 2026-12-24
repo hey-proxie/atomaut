@@ -2,7 +2,7 @@
 // no-token: none -- the plugin is handed fake deps: no GitHub CLI, program, file or network is touched
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SCHEMA } from "../../src/ticket-mode/config-schema.ts";
+import { SCHEMA } from "../../src/ticket-mode/config-schema/config-schema.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { importEnabled, loadEnabled } from "../../src/plugins/loader.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";

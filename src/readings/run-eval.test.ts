@@ -11,7 +11,7 @@ import { REVIEWER_EFFORT, REVIEWER_MODEL } from "../review/review-eval.ts";
 import { barMain, compareMain, evaluateTicket, failureOf, main, report, setFile, WORKER_FAILED_FILE, ticketReviewPrompt, type RunEvalDeps, type StoreOptions, type TicketResult } from "./run-eval.ts";
 import { LOCAL_REVIEW_TOKENS_FILE } from "../run-eval/local-review.ts";
 import { runPath, storeRun, type StoredRun } from "../run-eval/store.ts";
-import { SCHEMA } from "../ticket-mode/config-schema.ts";
+import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
 import { ATTEMPTS_FILE, PULL_BODY_FILE, type Git } from "../run-eval/sandbox.ts";
 import { type EvalEntry } from "../run-eval/set.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/source.ts";

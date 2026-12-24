@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import type { OutcomeRecord } from "./outcomes/outcome-record.ts";
 import type { RunEvent } from "./queue/run-log.ts";
 import { checkPaths, historiesOf, LINK_RATIO, linkOf, MAX_SET, MIN_PER_GROUP, pickSet, publicResultOf, verdictOf, type CheckedTicket, type CheckResult, type PublicResult } from "./readiness-check.ts";
-import { SCHEMA } from "./config-schema.ts";
+import { SCHEMA } from "./config-schema/config-schema.ts";
 import { DEFAULT_READINESS, parseTicketSettings } from "./settings.ts";
 
 /**

@@ -1,7 +1,7 @@
 // @ts-check
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ChoicePart } from "./config-schema.ts";
+import type { ChoicePart } from "./config-schema/config-schema.ts";
 import { pluginProblems, type ProblemOptions } from "./plugins.ts";
 import { hostFactsOf } from "./plugin-contract.ts";
 import { ticketFolder } from "./ticket-paths.ts";
