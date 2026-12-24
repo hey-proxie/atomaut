@@ -1,12 +1,12 @@
 // @ts-check
 import type { CodeHost } from "../../src/plugins/contracts/code-host.ts";
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
-import { stackChecks } from "./checks.ts";
+import { stackChecks } from "./checks/checks.ts";
 import { createCodeHost } from "./code-host.ts";
-import { wrapperChecks } from "./identity-checks.ts";
+import { wrapperChecks } from "./checks/identity-checks.ts";
 import { mergeFlowChecks } from "./merge-flow/merge-flow-checks.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
-import { preflightChecks } from "./preflight-checks.ts";
+import { preflightChecks } from "./checks/preflight-checks.ts";
 
 /**
  * The GitHub code host: it reads nothing until asked, so a host with no `gh` still starts, and doctor says what is missing.

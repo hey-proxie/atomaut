@@ -1,5 +1,5 @@
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../../src/plugins/manifest.ts";
-import { githubRepositoriesOfAsync } from "../checks.ts";
+import { githubRepositoriesOfAsync } from "../checks/checks.ts";
 import { asyncGhRunner, type AsyncGh } from "../gh.ts";
 import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, readOrganisationFlowsAsync, readRepositoryFlowsAsync, type RepositoryFlow } from "./merge-flow.ts";
 import { workerAccount } from "../stack/stack-extension.ts";

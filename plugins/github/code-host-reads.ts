@@ -2,8 +2,8 @@
 import type { CodeHost } from "../../src/plugins/contracts/code-host.ts";
 import { readCiRunAsync, readRunArtifactsAsync } from "./ci-run.ts";
 import { readBranchCi } from "./ci-spend.ts";
-import { readCheckLogAsync } from "./check-runs.ts";
-import { readDefaultBranchRedAsync } from "./default-branch-checks.ts";
+import { readCheckLogAsync } from "./checks/check-runs.ts";
+import { readDefaultBranchRedAsync } from "./checks/default-branch-checks.ts";
 import { openPullUrlsOf } from "./pulls/open-pulls.ts";
 import { readOwnLoginAsync, readPullFeedback } from "./pulls/pull-feedback.ts";
 import { readClosedWorkAsync, readOpenWorkAsync } from "./closed-work.ts";

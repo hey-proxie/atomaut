@@ -2,7 +2,7 @@
 // no-token: gh -- `readDefaultBranchRed` is handed a stub `run`; nothing here spawns `gh` or needs a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { corePolicy } from "../../src/plugins/policy.ts";
+import { corePolicy } from "../../../src/plugins/policy.ts";
 import { readDefaultBranchRed as read, readDefaultBranchRedAsync } from "./default-branch-checks.ts";
 
 const readDefaultBranchRed = (repository: string, run: (args: string[]) => string) => read(repository, run, corePolicy());

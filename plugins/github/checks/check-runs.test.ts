@@ -2,12 +2,12 @@
 // no-token: none -- `gh` is a recorded `exec`; nothing reaches GitHub
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rerunFailedJobsOf } from "../../src/ticket-port/ci-reads.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import { create } from "./index.ts";
+import { rerunFailedJobsOf } from "../../../src/ticket-port/ci-reads.ts";
+import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { create } from "../index.ts";
 import { jobOfDetails, readCheckLog, rerunFailedChecks } from "./check-runs.ts";
-import { rerunRuns, runsInProgressAsync } from "./rerun-runs.ts";
-import { GhFailure } from "./gh.ts";
+import { rerunRuns, runsInProgressAsync } from "../rerun-runs.ts";
+import { GhFailure } from "../gh.ts";
 
 const JOB = "https://github.com/a11ign/agent-org/actions/runs/38391781529/job/112233";
 const OTHER_JOB_SAME_RUN = "https://github.com/a11ign/agent-org/actions/runs/38391781529/job/112244";

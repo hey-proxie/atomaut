@@ -2,7 +2,7 @@
  * The checks of a pull request's head commit, as GitHub's rollup holds them: which are red, which have passed or still wait, which run is in progress
  * and which were cancelled. Each takes the checks as the query answered them, and asks the core policy which of two runs is newer; none asks GitHub.
  */
-import { jobOfDetails } from "../check-runs.ts";
+import { jobOfDetails } from "../checks/check-runs.ts";
 import type { FailingCheck, RunningCheck } from "../../../src/plugins/contracts/code-host.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
 

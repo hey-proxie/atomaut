@@ -1,8 +1,8 @@
-import type { CodeHostWrapper, HostPlace, RoleIdentity, WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
-import type { CodeHostPolicy, ExecResult, PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
-import { GH_TIMEOUT_MS } from "./gh.ts";
-import { githubRepoOf } from "./stack/stack-extension.ts";
-import { appsOfSettings, appRolesOf, createWrapper, identityOfRole, inputsOfSettings, mintScriptOf, MINTER, probeMint, probePermissions, wrapperRoles } from "./wrapper.ts";
+import type { CodeHostWrapper, HostPlace, RoleIdentity, WrapperInputs } from "../../../src/plugins/contracts/code-host.ts";
+import type { CodeHostPolicy, ExecResult, PluginCheck, PluginDeps, PluginSettings } from "../../../src/plugins/manifest.ts";
+import { GH_TIMEOUT_MS } from "../gh.ts";
+import { githubRepoOf } from "../stack/stack-extension.ts";
+import { appsOfSettings, appRolesOf, createWrapper, identityOfRole, inputsOfSettings, mintScriptOf, MINTER, probeMint, probePermissions, wrapperRoles } from "../wrapper.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });

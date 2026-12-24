@@ -3,11 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { CodeHostPolicy, HostPlaceReading, PluginDeps } from "../../src/plugins/manifest.ts";
-import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import type { CodeHostPolicy, HostPlaceReading, PluginDeps } from "../../../src/plugins/manifest.ts";
+import type { WrapperInputs } from "../../../src/plugins/contracts/code-host.ts";
+import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 import { wrapperChecks } from "./identity-checks.ts";
-import { createWrapper, inputsOfSettings } from "./wrapper.ts";
+import { createWrapper, inputsOfSettings } from "../wrapper.ts";
 
 const PLACE = { binDir: "/opt/host/bin", tool: "/opt/agent-org", checkout: "/opt/project", stateEntry: (name: string) => `/opt/state/${name}` };
 const APP = (role: string) => ({ mode: "github-apps", appId: `id-${role}`, keyPath: `/opt/keys/${role}.pem` });

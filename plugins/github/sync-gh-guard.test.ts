@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import type { ExecResult } from "../../src/plugins/manifest.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
-import { stackChecks } from "./checks.ts";
+import { stackChecks } from "./checks/checks.ts";
 import { createCodeHost } from "./code-host.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");

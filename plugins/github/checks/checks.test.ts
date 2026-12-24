@@ -2,10 +2,10 @@
 // no-token: none -- `gh` and `git` are a fake `exec`: no GitHub CLI runs, and no extension or remote is asked of the machine
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
-import type { Runnable } from "../../src/install/doctor/doctor-repair.ts";
-import type { ExecOptions, ExecResult } from "../../src/plugins/manifest.ts";
+import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
+import type { Runnable } from "../../../src/install/doctor/doctor-repair.ts";
+import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 import { stackChecks } from "./checks.ts";
 
 const LISTING = "gh stack  github/gh-stack  v0.2.1\n";

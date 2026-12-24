@@ -3,7 +3,7 @@
  *
  * GitHub refuses to rerun a run that has not completed, so a check that runs far too long is stopped first. A cancel stops the run's other jobs too; the rerun of its failed jobs (`rerunFailedChecks`) repeats the ones it cut and leaves the ones that passed.
  */
-import { refusalLine, runsOf } from "./check-runs.ts";
+import { refusalLine, runsOf } from "./checks/check-runs.ts";
 import { type AsyncGh, GhFailure } from "./gh.ts";
 
 /** Why GitHub would not cancel, in one line, from the failure `err`: its own words where `gh` printed them, since the first line of the failure is only the command. */
