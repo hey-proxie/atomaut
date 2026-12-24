@@ -32,7 +32,7 @@ export function followDecisionsOf(ctx: PoolContext, entry: Entry, read: TicketRe
   if (entry.briefedAgainst === undefined || !followsDecisions(entry)) return;
   const change = decisionsChange(entry.briefedAgainst.description, read.description);
   if (asksForWork(change)) update(ctx, (queue) => decisionsRound(queue, entry.ticket.key, change.added, ctx.now()));
-  else if (entry.decisionsPending !== undefined) update(ctx, (queue) => clearDecisionsPending(queue, entry.ticket.key));
+  else update(ctx, (queue) => clearDecisionsPending(queue, entry.ticket.key, ctx.now()));
 }
 
 /**
