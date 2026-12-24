@@ -1,7 +1,7 @@
 /**
  * Only an item of the escalation list reaches a person, and a refused stop is held only for the bound every refusal has.
  */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on text, and the board's reading of an outcome is a pure function; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";

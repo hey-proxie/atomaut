@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: declaredGhAccount -- every herdr call here is injected or a fake `herdr` on PATH; no case asks which GitHub account the host declares
 /** HEY-69: `interrupt:session liaison` sends Escape to a working liaison and to nothing else, over a recording herdr and a fixed roster. */
 

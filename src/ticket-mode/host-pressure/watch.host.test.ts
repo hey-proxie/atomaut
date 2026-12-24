@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- this machine's systemd and /proc, over processes this test starts and ends itself, in a slice of its own
 /**
  * HEY-159, ON THE HOST: a run doing heavy reads while another starts. The first run's scope holds a stand-in tree (a shell, an agent, a tool's shell and a reader that reads a 1 GiB file again and again, dropping it from

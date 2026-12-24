@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tracker is in memory; nothing reaches a network
 /**
  * HEY-285: every new-ticket request failed for hours because the run filed with tool names the tracker's server had renamed. The board now files what the run writes.

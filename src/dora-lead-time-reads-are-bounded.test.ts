@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `dora.ts` reaches `gh` and the npm registry only through the readers this file injects; nothing imported here reaches the network (a11ign/a11ign#3910)
 /**
  * `src/dora.ts`, a11ign/a11ign#3910: A REPOSITORY THAT RELEASES OFTEN MUST NOT READ ITS LEAD TIME `unknown` BECAUSE IT RELEASES OFTEN.

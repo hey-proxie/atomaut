@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host's rows are the fake's (a world held in memory), and every `git`, clock, closing time and pull request list here is injected; nothing imported reaches `gh`
 /**
  * `decide` reads the wall clock for blocker-cleared, so the test pins the clock, or it passes at some hours and not others.

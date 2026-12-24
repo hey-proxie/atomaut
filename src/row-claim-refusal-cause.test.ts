@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the read is the fake code host's, failing with what a real `sh` child stands in for `gh` threw; no GitHub call is made.
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";

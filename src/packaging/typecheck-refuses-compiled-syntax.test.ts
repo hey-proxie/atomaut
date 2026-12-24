@@ -2,7 +2,7 @@
  * `npm run typecheck` refuses the TypeScript syntax Node cannot run: Node only removes the types, so an `enum` or a constructor's `private x` stops the program when the file is loaded.
  * The project's own `tsconfig.json` is read here, so removing `erasableSyntaxOnly` from it fails this test.
  */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the compiler reads `tsconfig.json` and sample source held in memory; nothing is spawned or written
 import { test } from "node:test";
 import assert from "node:assert/strict";

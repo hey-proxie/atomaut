@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the CI ledger's sums over runs in memory, and its file in a temporary directory
 /** HEY-26: the weighted CI minutes of the settled runs, by UTC day and ISO week. */
 import { test } from "node:test";

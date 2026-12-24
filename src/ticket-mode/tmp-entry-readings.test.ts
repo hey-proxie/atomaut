@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- reads and writes files in a test's own temporary directory
 /**
  * HEY-45: the board keeps its own count of `/tmp`'s entries over time, so a check over 7 days is read from a file and a day nobody read shows as a gap.

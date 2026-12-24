@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- nothing here calls `gh` or git; every read, every child and the state are injected, and the close sweep runs on the fake code host
 /**
  * The live commits read gives only the commits newer than the window, oldest first.

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- runs `node` children and `git` over temporary directories; nothing reaches `gh`, `herdr` or the network
 /**
  * `check:changed` RUNS LINT AND TYPECHECK BESIDE THE TESTS, AND RECORDS HOW LONG EACH TOOK (HEY-232).

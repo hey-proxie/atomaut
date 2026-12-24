@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: row-file.ts -- this file calls only absentRegionTopDirReason; every read it makes is an injected seam or the recorded host fixture, and no gh-using function of row-file.ts (readBlocker, ~line 866) is reached; 10/10 pass with gh off PATH and no token
 /**
  * The check that refuses a `## Region` naming a top-level directory its repository lacks, tested on its own.

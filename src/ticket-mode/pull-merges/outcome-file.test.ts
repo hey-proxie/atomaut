@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a temporary state folder and the fake code host; nothing reaches `gh`
 /**
  * HEY-171: once every pull request of a finished run has ended, the board adds `merged` and `closed` to the run's `outcome.json`, beside what the worker wrote, once, atomically, and never to a run that has not finished.

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- copies files and reads two JSON documents; nothing here reaches `gh`, `herdr` or `git`
 /**
  * (#3057) A COPY OF THE TOOL BESIDE A COPY OF THE PROJECT, for the tests that must run an entry point in a tree of their own.

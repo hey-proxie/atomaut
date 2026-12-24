@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the ticket port is a fake and the journal is a string handed in; nothing here spawns `gh` or `journalctl`
 /**
  * agent-org#492 (Phase 1 of a11ign/a11ign#4505): `repeating-log-line` DOES NOT WAKE `orchestrator` FOR A LINE AN OPEN ROW ALREADY CITES.

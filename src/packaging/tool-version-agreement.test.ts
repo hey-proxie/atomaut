@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: nothing here reaches a remote -- every fact the comparison reads (the tag list, the clock, each runner's version) is injected, and the readers are handed fixtures
 /**
  * #3533: THE ORG KNOWS WHICH `agent-org` EVERY RUNNER RUNS, AND WHETHER IT IS THE NEWEST. The measured failure: the host ran `v0.22.0` while a11ign's repository still resolved `0.7.8`, and a

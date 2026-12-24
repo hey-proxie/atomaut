@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the marks are a file in a temporary directory; no host file is read
 /**
  * HEY-160: a person's marks on held filings are written beside the file, read back, and refused when the file is not theirs

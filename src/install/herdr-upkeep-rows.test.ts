@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the upkeep runs on a stand-in herdr; the child process has spies for herdr, git, bun, systemctl, launchctl and the network, so nothing real is reached
 /** HEY-29: `herdr-upkeep:rows` writes doctor's herdr plugin row for the Mac's recorded state, before and after upkeep, from any host, without changing it (A11-287's After-merge check). */
 import { test } from "node:test";

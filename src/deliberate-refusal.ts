@@ -214,7 +214,7 @@ function addedFilesOf(run: (args: string[]) => string, pull: PullFacts): string[
     return addedFilesTextOf(pull.repo, pull.number, run)
       .split("\n").filter(Boolean);
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // an unread diff resolves the body's own block, which is what `resolveAcceptanceSource` does for an absent list
     return undefined;
   }

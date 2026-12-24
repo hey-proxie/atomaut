@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the pool over the fake code host
 /** What the tests of the pass over the pull requests no ticket holds (HEY-31) share: a host with one such pull request, and what the board logged of a sweep. */
 import { writeFileSync } from "node:fs";

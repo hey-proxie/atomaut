@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- drives answerOrders -> readLedger -> undelivered with the ledger as text; `gh` is never reached
 /**
  * The replay takes its judgment causes from `cause-declaration.ts`, never a copy, or it would pass whatever that declaration said.

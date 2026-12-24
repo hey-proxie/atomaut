@@ -47,7 +47,7 @@ function exactStartOf({ readMoves, fact, now }: { readMoves: typeof readMileston
   try {
     return readMoves({ primary: fact.primaries[0].number, openRows: fact.rows.map((r) => r.number), since: now - MILESTONE_CLOCK_MINUTES * MS_PER_MINUTE });
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // an unreadable result is UNKNOWN, said below
     return null;
   }

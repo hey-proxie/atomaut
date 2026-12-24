@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- imports `wake.ts`, whose default readers spawn `gh`; `linkKeyedDependencies` runs against real temp directories and spawns nothing but the shim under test
 /**
  * `wake.ts` reads the project it serves from `$ATOMAUT_HOST` at import, so this file sets it before `../wake/reviewer-tokens-and-checkouts.ts` is imported below.

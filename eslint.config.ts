@@ -1,18 +1,25 @@
 /**
- * This repository's lint: eslint-plugin-clean-code-book's own `recommended`, `typescript`, `ai` and `jsdoc` configs, the same ones that plugin lints
- * itself with, vendored as `vendor/eslint-plugin-clean-code-book-*.tgz` while the plugin has no published home. No rule is turned off or weakened here.
- * What the tree already breaks is recorded in `eslint-suppressions.json` (ESLint's bulk suppressions): new code must pass every rule, and that file only
- * shrinks, as each rule's reports are fixed. Type-aware linting stays off, as before: no `projectService`, so `tsconfig.json` is not loaded.
+ * This repository's lint: @hey-proxie/clean-code-lint's `recommended`, `recommended-extended`, `typescript`, `ai`, `jsdoc` and `package-json` configs,
+ * vendored as `vendor/hey-proxie-clean-code-lint-*.tgz` until the package is published. `recommended-extended` reads `engines.node` in `package.json` to choose its rules for newer Node versions. No rule is weakened here. The rules the tree broke when the
+ * package was adopted are named in `lint-rules-to-adopt.json` and are off until their reports are fixed, a group at a time. That list only shrinks, and so does
+ * `eslint-suppressions.json`, ESLint's bulk suppressions for the rules that are on. Type-aware linting stays off, as before: no `projectService`, so `tsconfig.json` is not loaded.
  * This is a .ts file because a new .js file is script source to the mjs ratchet, and the repository's new code is TypeScript. ESLint loads it through `jiti`, pinned beside it.
  */
 import tseslint from "typescript-eslint";
-import cleanCode from "eslint-plugin-clean-code-book";
+import cleanCode from "@hey-proxie/clean-code-lint";
 import astro from "eslint-plugin-astro";
 import { readFileSync } from "node:fs";
 import type { Linter } from "eslint";
 
 /** The plugin's configs this repository takes. `recommended-type-checked` is not among them, because type-aware linting is off. */
-const CLEAN_CODE: Linter.Config[] = [...cleanCode.configs.recommended, ...cleanCode.configs.typescript, ...cleanCode.configs.ai, ...cleanCode.configs.jsdoc];
+const CLEAN_CODE: Linter.Config[] = [
+  ...cleanCode.configs.recommended, ...cleanCode.configs["recommended-extended"], ...cleanCode.configs.typescript,
+  ...cleanCode.configs.ai, ...cleanCode.configs.jsdoc, ...cleanCode.configs["package-json"],
+];
+
+/** The rules that are not on yet, fewest reports first. `src/packaging/lint-rules-to-adopt.test.ts` holds the list to its base, and `scripts/lint-cache.ts` keys the cache on it. */
+const rulesToAdopt = JSON.parse(readFileSync(new URL("./lint-rules-to-adopt.json", import.meta.url), "utf8")) as string[];
+const NOT_YET_ADOPTED: Linter.Config = { rules: Object.fromEntries(rulesToAdopt.map((rule) => [rule, "off"])) };
 
 /** A11-188: an `.astro` file's frontmatter takes the same rules as a `.ts` file: every entry that applies to all source files also applies to `.astro`. */
 const withAstro = (entry: Linter.Config): Linter.Config =>
@@ -51,6 +58,7 @@ export default [
   // The last entry of `recommended` names no `files`, so it is scoped here: the Astro rules judge `.astro` files and no `.ts` file.
   ...astro.configs["flat/recommended"].map((entry) => ({ ...entry, files: entry.files ?? ["**/*.astro"] })),
   ...CLEAN_CODE.map(withAstro),
+  NOT_YET_ADOPTED,
   // A11-188: `.tsx` is the UI package's React islands; it takes the same parser as `.ts`.
   { files: ["**/*.ts", "**/*.tsx"], languageOptions: { parser: tseslint.parser } },
   blockingCallBan,

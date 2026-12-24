@@ -14,6 +14,8 @@ const GUIDE_PAGES = [
   "docs/guide/plugins.md", "docs/guide/other-machines.md", "docs/guide/troubleshooting.md", "docs/guide/development.md", "docs/guide/voice-cut-over.md", "docs/guide/monitoring.md",
   "docs/guide/elastic-commands.md",
 ];
+/** The files npm puts in every package, listed in `files` or not. */
+const ALWAYS_SHIPPED = ["package.json", "README.md", "LICENSE"];
 
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
 
@@ -39,11 +41,11 @@ function relativeLinkTargets(markdown: string): string[] {
 }
 
 /**
- * The paths `package.json`'s `files` ships, as prefixes: an entry ships itself and everything under it. Its `!` entries only drop test files, which no README links to.
+ * The paths the package ships, as prefixes: what npm always includes, and `package.json`'s `files`, where an entry ships itself and everything under it. Its `!` entries only drop test files, which no README links to.
  * @param packageJson the text of `package.json`
  */
 const shippedPrefixes = (packageJson: string): string[] =>
-  (JSON.parse(packageJson) as { files: string[] }).files.filter((entry) => !entry.startsWith("!"));
+  [...ALWAYS_SHIPPED, ...(JSON.parse(packageJson) as { files: string[] }).files.filter((entry) => !entry.startsWith("!"))];
 
 /**
  * Each link target the package does not ship: a README installed into a project's `node_modules` would link to nothing there.

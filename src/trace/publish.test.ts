@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `readHead` and the renderer are injected; the `gh` seam (`ask`) is a fake GitHub that answers a 304 to the ETag it last gave, so what the publisher SENDS is what the tests read.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

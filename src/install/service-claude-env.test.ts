@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the units are built from injected deps and nothing is installed, written or started
 /** HEY-120: the systemd units of herdr and the instance read the host's Claude token from an optional EnvironmentFile, and the token is never written into a unit, an argument or an Environment= line. */
 import { test } from "node:test";

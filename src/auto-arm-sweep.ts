@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: arm auto-merge on open PRs that predate auto-arm.yml and were never armed
 /**
  * It must ride the `pull_request` trigger and never a cron: GitHub disables scheduled workflows after 60 days of inactivity, and a cron sweep would stop silently while PRs quietly stopped merging.

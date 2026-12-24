@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the runs and logs are the fake code host's, except the last case, whose `gh` is a stub on PATH that answers from a file; nothing here reaches GitHub
 /**
  * The host file is set before the tool is imported, as `tool-version-agreement.test.ts` does, since `org-health.ts` resolves its project at import.

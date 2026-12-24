@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the fake code host's rows stand for GitHub (A11-160, step 6), and the status page is a local server; nothing reaches GitHub, git or herdr
 /**
  * A runner outage is held as ONE signal, not woken as a hundred reds.

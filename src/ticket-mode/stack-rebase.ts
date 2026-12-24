@@ -231,7 +231,7 @@ async function catchUp(git: Git, worktree: string, own: string): Promise<void> {
   try {
     await fastForwardOwn(git, worktree, own);
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // Not pushed yet, diverged, or unreadable: the merge goes on from the worktree's own head.
   }
 }

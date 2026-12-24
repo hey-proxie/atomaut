@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `herdr` is a stub (`run`) and the ledger is a temp directory: nothing imported reaches a real one
 /**
  * `prompt-session.ts`, #4452 (epic #4437, move 3): THE CHAIRMAN'S SESSION IS A RECORDED CALLER, AND IDENTITY IS NEVER SELF-DECLARED.

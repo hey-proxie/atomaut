@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `perPullRequestOrders` and `decide` over in-memory pull requests; nothing reaches `gh`, `git` or herdr
 /**
  * #3092: A PULL REQUEST WITH NO CHECKS AT ALL IS TOLD SO, within a bounded time, instead of waiting for a reviewer the gate never asks.

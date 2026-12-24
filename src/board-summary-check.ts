@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: check on the morning of an edition whether that day's hand-written board summary exists
 /**
  * It generates no summary text, and must not: a sentence of summary written here would be the machine-written summary the board forbade, arriving through the warning instead of the document.

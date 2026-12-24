@@ -1,7 +1,7 @@
 /**
  * Linear is a stand-in here: a fetch answers the viewer query, so no network is touched.
  */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the Keychain, the prompts, the programs and Linear are injected; the key files are written into nothing but a recorded list
 import { test } from "node:test";
 import assert from "node:assert/strict";

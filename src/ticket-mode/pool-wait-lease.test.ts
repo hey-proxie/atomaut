@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, the tracker, the code host and the clock are injected; the one real process is a stub `fleet` script that prints `lease list --json`
 /** module: HEY-248 -- a run that waits on a fleet lease, or a free fleet, is read once a minute, prompted once when the lease ends, and never queued behind a ticket */
 import { test } from "node:test";

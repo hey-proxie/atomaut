@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: every tick is handed a fake `run` that counts its calls (and answers none of them) and a fake `release`.
 /**
  * `src/work-gate/idle-hold-incidents.ts`, agent-org#571 (follows a11ign/a11ign#4661): THE GATE RAISES A HOLD ON A ROW NOBODY IS WORKING, because the take-time refusal in `pr-hold.ts`

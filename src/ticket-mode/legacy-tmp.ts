@@ -123,14 +123,14 @@ function pidsOf(procRoot: string): string[] | null {
 function openNamesOfDir(dir: string, note: (target: string) => void): void {
   ["cwd", "exe"].forEach((link) => {
     try { note(readlinkSync(join(dir, link))); } catch {
-      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // gone, or not ours to read
     }
   });
   const fds = fdNamesOf(dir);
   fds.forEach((fd) => {
     try { note(readlinkSync(join(dir, "fd", fd))); } catch {
-      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // closed between the two calls
     }
   });

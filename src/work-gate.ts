@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: work-gate -- is there work for any session? One cheap read; a wake order per line when yes.
 /**
  * This answers whether there is work and never who should take it: `wake.ts` owns that half, and `row-claim.ts` decides whether a row is yours.

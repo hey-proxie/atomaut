@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: print which session stamped a worktree, so a session can tell whose tree it is standing in
 /**
  * The command note above goes on: before it moves HEAD, and where that tree's `@a11ign/*` resolve -- `pnpm run worktree:whose [-- <path>]`, and stamp the tree you just made with `pnpm run worktree:stamp [-- <path>]`.

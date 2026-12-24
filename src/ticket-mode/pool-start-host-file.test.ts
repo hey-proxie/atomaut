@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the clock and the restart reads are all injected; nothing is spawned
 /** HEY-258: every run is started with the board's host file in its Claude settings, and a start whose host file cannot be read is refused before a workspace opens. */
 import { test } from "node:test";

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a socket in a throwaway folder over a desk in memory
 /** HEY-143: the jobserver's socket serves budget, acquire, release and heartbeat, and a lease ends when its holder's connection closes */
 import assert from "node:assert/strict";

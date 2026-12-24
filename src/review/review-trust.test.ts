@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` and `herdr` here is a recorder or an injected seam; the pull requests are in memory and nothing reaches GitHub
 /**
  * agent-org#1311: A PULL REQUEST FROM OUTSIDE THE ORG IS READ, NEVER RUN.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: machinery:flag -- turn a machinery flag on or off, or list them: `on|off <name> [--signals=a,b] --session=<you>`, or `list`
 /**
  * A leaf of the gate: it names the flags and reads the file the readers read, and runs no tick.

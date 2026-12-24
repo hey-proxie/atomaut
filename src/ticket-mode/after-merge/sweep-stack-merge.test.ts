@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host is the in-memory fake, the queue is in memory and the state directory is temporary
 /**
  * HEY-23: the sweep reads the stacked pull requests of a repository only while a check watches them, throttled, logs a source it cannot read, and only ever reads

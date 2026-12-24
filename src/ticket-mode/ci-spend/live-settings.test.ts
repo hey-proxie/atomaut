@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a parser over text a test writes out
 /** HEY-122: the CI budget's settings as the host file says them, parsed as the board's start parses them. */
 import { test } from "node:test";

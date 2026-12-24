@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- this file drives `trunkRedOrders`, `attributionOf`, `readTrunkRed` (over the fake code host's world, never the real `gh`) and `decide`, all with fixture data; `readTrunkRed`'s default `gh` is never reached.
 /**
  * A RED `main` WAKES A FIXER, AND NOTHING REVERTS ANYTHING -- #2356, the chairman's ruling of 2026-09-24:

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: declaredGhAccount -- every git command runs in a temporary directory the fixture builds, `systemctl` is a function, and nothing asks GitHub
 /**
  * A11-310: AN ORG HOST'S LAUNCHER THAT RUNS A CHECKOUT IS BROUGHT ONTO `tool/current` BY `update`, AND SAID.

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every read of the tracker in this file is the fake code host's (A11-160, step 9); the live read was run by hand and is pasted on the pull request (a11ign/a11ign#4126)
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";

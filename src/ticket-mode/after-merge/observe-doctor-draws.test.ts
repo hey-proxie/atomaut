@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure readers over facts in memory
 /** HEY-30: the board's window over the doctor's "page draws" row, as `drawRows` prints it. */
 import { test } from "node:test";

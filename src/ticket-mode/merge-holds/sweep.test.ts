@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host is the in-memory fake, and the state is a directory of the test's own
 /**
  * HEY-305: #2603 AND THE `decisions` ROUND QUEUED FOR IT AT 23:27:39. The board holds the pull request out of the merge queue from the next pass until the round has answered. What the hold does on GitHub (label, auto-merge off, dequeue) is the plugin's

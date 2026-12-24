@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: REPO
 /**
  * Nothing here reads GitHub, runs git or reads the clock: `render` takes an injected fact set, instant and version reader, and `readToolVersionLine` an injected git.

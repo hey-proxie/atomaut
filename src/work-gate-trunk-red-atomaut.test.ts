@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every read here is the fake code host's, seeded from a fixture (A11-160, step 9); `readTrunkRed`'s default `gh` is never reached
 /**
  * The expected prompt is a capture of `trunk-red.ts` at origin/main, not a value derived here.

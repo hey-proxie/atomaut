@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host's world; nothing is spawned and nothing reaches GitHub
 /**
  * HEY-305: 23:27:56 to 23:28:49 ON hey-proxie/atomaut#2603, REPLAYED THROUGH THE WORK GATE AND `arm-pr`.

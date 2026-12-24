@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- fixture trees in memory, and a read of this repository's own files; no network
 /** HEY-208: a root pnpm-workspace.yaml that lists only the root is settings, and a workspace of one non-root package still fails the layout check. */
 import { test } from "node:test";

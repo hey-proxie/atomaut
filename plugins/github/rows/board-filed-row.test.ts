@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every operation is handed a stub `run` that records the argument lists; nothing here spawns `gh` or reaches the network
 /**
  * #5405 (moved here by A11-160, step 9, from `src/ci-failure-class-boards.test.ts`, whose callers run on the fake code host's rows now): THE BOARD WRITE OF A ROW THE GATE FILES IS THE CARD, THEN ITS STATUS, THEN THE LABELS

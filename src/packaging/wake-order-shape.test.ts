@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every order here is built by a pure function from a fixture; nothing reaches gh or herdr
 /**
  * The orders are built by the gate's own functions from fixtures and are never copied, so a change to their text is seen here.

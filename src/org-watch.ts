@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: org-watch -- the org's clock. Hourly by default; `--weekly` renders the cost table.
 /**
  * One script serves both cadences: the weekly table and the hourly watch ask the same four questions of the same API, and a second script would copy those queries.

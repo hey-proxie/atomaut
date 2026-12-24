@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- A11-437: the rerun a worker's reply asks for (A11-300) is stamped with the time the board read once the code host took it, as before the state machine, so the next watch reads a failure from before it as the one that was rerun
 /** A failure the host reports while a rerun is being made is the one that was rerun: the board waits, and names no one. */
 import { test } from "node:test";

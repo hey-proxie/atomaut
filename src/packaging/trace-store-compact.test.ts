@@ -3,7 +3,7 @@
  * A sum over the store's lines is a sum over its events only because each id is kept once.
  * The rewrite is synchronous, so a second writer that is still writing must be another process.
  */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- no test here calls `gh`; the CLI cases run `trace.ts compact-store` against a scratch store
 import assert from "node:assert/strict";
 import { appendFileSync, closeSync, cpSync, existsSync, openSync, readdirSync, readFileSync, statSync, writeFileSync, writeSync } from "node:fs";

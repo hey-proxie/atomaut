@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: declaredGhAccount -- the log store is a server this file runs, and nothing is read of GitHub
 /** HEY-340: an alert for a unit that its host's update removed, and that has not failed since, is no item of the board */
 import { after, test } from "node:test";

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host, the reviewer, herdr and the clock are fakes; nothing is spawned
 /**
  * HEY-329: a finished run's green pull request, or one whose check list cannot be read whole, with no reviewer for 30 minutes is one `needs_attention` item with the reason.

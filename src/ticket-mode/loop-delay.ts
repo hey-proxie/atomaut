@@ -146,7 +146,7 @@ class LoopWindows {
       this.#finished.push({ histogram: this.#mergedWindow(), endedAt });
       if (this.#finished.length > HOUR_WINDOWS) this.#finished.shift();
     } catch {
-      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // The hour misses this minute; the minute's own reading was taken above.
     }
   }

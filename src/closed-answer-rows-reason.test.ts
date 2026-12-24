@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every read is the fake code host's rows (a world held in memory, with refused reads named); the `run` the reader takes is one that throws, and nothing reaches `gh`
 /**
  * a11ign/agent-org#483, part 2: THE `NOTE` SAYS WHY THE CLOSED-ANSWER-ROWS READ FAILED.

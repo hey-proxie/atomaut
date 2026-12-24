@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` call is the fake code host's read, or a stub on PATH that records the call and fails; nothing here reaches the network (a11ign/a11ign#4799)
 /**
  * a11ign/a11ign#4799: `row-claim check` PREDICTS THE CHAIRMAN'S YIELD, SO ITS PREDICTION AND THE CLAIM STOP DISAGREEING ON THE ROWS THE CHAIRMAN WANTS STARTED.

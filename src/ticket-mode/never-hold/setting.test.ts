@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the setting's reader and a pass of the pool with everything injected
 /** module: HEY-319 -- `tickets.neverHold`: what is accepted, what is refused, and how a pass stamps it on the queue */
 import assert from "node:assert/strict";

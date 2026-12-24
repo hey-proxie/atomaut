@@ -8,7 +8,7 @@
  * An outcome line is written only when a held order was delivered and is offered again to the same seat within 24 hours, the last instant included.
  * A held order still undelivered, a wake delivered outright, and an order offered to another seat write no outcome line.
  */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here calls `gh`; every dependency is injected
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";

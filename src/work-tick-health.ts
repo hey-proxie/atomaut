@@ -146,7 +146,7 @@ function markerOfText(text: string): Marker | null {
     const { at, pid, phase, phaseAt } = JSON.parse(text);
     return Number.isFinite(at) && Number.isInteger(pid) ? namedMarkerOf({ at, pid, phase, phaseAt }) : null;
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // Falls through to the same answer a parseable file with the wrong fields gets: a marker whose author is unknown.
     return null;
   }

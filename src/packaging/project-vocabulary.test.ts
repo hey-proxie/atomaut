@@ -24,7 +24,7 @@
  *
  * This file imports `labelsOutOfRelease` and `saysOutOfRelease` from `row-file.ts`, whose closure also defines `openMilestones`, a `gh api` read: every call here is pure, and nothing in this file calls or spawns `openMilestones`.
  */
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: openMilestones
 import { test } from "node:test";
 import assert from "node:assert/strict";

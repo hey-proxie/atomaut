@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: plugin -- list, install, enable, disable, uninstall and configure the atomaut plugins of this machine (A11-158)
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -253,7 +253,7 @@ async function nameOfBuilt(module: PluginModule, settings: PluginSettings, deps:
     const implementation = module.create(settings, deps) as { machineName?: () => Promise<string | null> };
     return typeof implementation.machineName === "function" ? await implementation.machineName() : null;
   } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the comment below gives the reason for the null
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- the comment below gives the reason for the null
     // A plugin that cannot be built has no name to give, and its release says why it cannot run.
     return null;
   }

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the files are text in a throwaway folder or made in memory; nothing is spawned
 /** HEY-143: one look at the host reads its pressure, memory, load and each scope of the runs' slice, and says why when it cannot */
 import assert from "node:assert/strict";

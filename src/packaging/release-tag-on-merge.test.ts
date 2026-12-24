@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh a11ign/a11ign#3965 (earlier #3134, #3187, #3958): this file parses release.yml as YAML and reads the CALL it makes; nothing here spawns a process or needs the network.
 /**
  * THE MERGE THAT CARRIES A CHANGESET IS TAGGED BY A CALL OF THE SHARED WORKFLOW, AND THE CALL'S PIN AND INPUTS ARE PINNED HERE (a11ign/a11ign#3965; chairman, #928, 2026-10-07).

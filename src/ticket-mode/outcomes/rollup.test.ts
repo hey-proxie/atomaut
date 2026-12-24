@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the outcome log and the host file are scratch files; nothing reads a tracker, GitHub or a transcript
 import { test } from "node:test";
 import assert from "node:assert/strict";

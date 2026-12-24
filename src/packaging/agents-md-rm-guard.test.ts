@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads AGENTS.md and a constant; nothing is spawned
 /** HEY-139: an `rm` on a variable path that could be empty stops an unattended run on a safety prompt, so the guard rule is in the worker brief and in the guidance a session outside the board reads. */
 import { test } from "node:test";

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: worker:state -- declare what a worker's turn ended on (waiting-ci | waiting-review | done | blocked), the one thing the gate reads instead of the pane
 /**
  * The entry of `worker:state`: the declaration's reading and writing live in `worker-state/`, and the command's own reads (the project declaration, herdr, the host's state directory) are imported inside `main`,

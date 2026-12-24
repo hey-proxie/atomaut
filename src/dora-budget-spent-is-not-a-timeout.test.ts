@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the DORA reader runs on the fake code host's world and the clone is a throwaway git repository in a temporary directory; nothing here starts `gh` (a11ign/agent-org#754; A11-160, step 8)
 /**
  * The scratch directory this file makes must be removed when it exits, because a leftover entry made a merge-queue run eject an unrelated pull request.

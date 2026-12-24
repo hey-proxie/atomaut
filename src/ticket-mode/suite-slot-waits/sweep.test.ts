@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the slot reads, the queue and the clock are stubs; nothing reaches Linear or GitHub
 /**
  * HEY-244: a slot wait over 30 minutes raises the run that HOLDS the slot, with whether it is finished, running or parked, and who waits. The signal is a `long-wait` item of `needs_attention`, keyed to the holder.

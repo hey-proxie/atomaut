@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the record is made by the board's own fold, and read from a temporary state folder
 /** HEY-33: `atomaut doctor` says the week of queued waits the board recorded. */
 import { test } from "node:test";

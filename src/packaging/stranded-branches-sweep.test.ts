@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none
 /**
  * The sweep that closes stale open pull requests, and the decisions behind it: the lifetime line, drafts, the `blocked` label, the train, the closure comment, the recorded fixture, and the exit codes of `--close`.

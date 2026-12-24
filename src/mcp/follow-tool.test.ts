@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake that answers from a table of routes and records each call
 /** follow_pr: hands the board a pull request no run opened, through the board's own routes */
 import assert from "node:assert/strict";

@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake in memory; nothing is run and no network is reached
 /**
  * HEY-171: the `ticket` tool no longer reads a merged pull request's run as "pull request open". Once every pull request of a `ready-pr` run has ended, its outcome reads `ready-pr, then merged #121 at 11:42Z (abc1234)`, and each pull

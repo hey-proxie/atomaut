@@ -1,4 +1,4 @@
-// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the port is a stub that returns an item, and the source checks read two files; nothing here spawns a process or reaches a tracker.
 /**
  * agent-org#827 (Phase 2, first slice, of a11ign/a11ign#4505): A DECISION RUN'S BRIEF IS BYTE-STABLE BEFORE A NAMED BOUNDARY.
