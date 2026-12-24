@@ -58,6 +58,16 @@ test("HEY-353: after two parts, the step that finishes lists every pull request 
   assert.equal(reasonOf(run(made)).line, "step 2 of 4 merged; step 3 queued");
 });
 
+test("HEY-353: a further part that reports an earlier part's pull request again queues nothing, and a person still can", async () => {
+  const made = await swept({ [FIRST]: body("step 3 of 4", 4) }, RECORD);
+  mergedOn(made, { [FIRST]: body("step 3 of 4", 4) });
+  await made.pool.refreshTracker();
+  assert.equal(run(made).phase, "finished");
+  assert.match(reasonOf(run(made)).line ?? "", /No new pull request of step 4 merged, so nothing was queued/);
+  const { choices } = queueOnChoice(made.store.get(), { tickets: [run(made).ticket], choice: run(made), now: 100, planFirst: null });
+  assert.deepEqual([choices[0].outcome, choices[0].step], ["next-step", { step: 4, of: 4 }]);
+});
+
 test("HEY-353: the same body without `Part-of:` still queues nothing and reads as stalled", async () => {
   const made = await swept({ [FIRST]: body("step 3 of 4") }, RECORD);
   assert.equal(run(made).phase, "finished");

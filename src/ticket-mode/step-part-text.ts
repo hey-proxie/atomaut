@@ -30,9 +30,15 @@ The worktree \`ticket:worktree\` gives you is an earlier run's branch, whose pul
 
 - Step ${part.step} still has work left after your pull request: its body carries both \`Partial: step ${part.step - 1} of ${part.of}; <what remains>\` and \`Part-of: step ${part.step} of ${part.of}\`, and the outcome's \`partial\` has the words of the \`Partial:\` line. The board queues step ${part.step} again when it merges.
 - ${finishingText(part, ticket)}
+- ${nothingLeftText(part)}
 `;
 
 /** How the pull request that finishes the step `step` of `of` is worded, with the ticket's `key` and completing word (`closing`). */
 const finishingText = ({ step, of }: PlanStep, { key, closing }: TicketWords): string => (step === of
   ? `Your pull request finishes step ${step}, the last: its body says \`${closing} ${key}\`, with no \`Partial:\` and no \`Part-of:\` line.`
   : `Your pull request finishes step ${step}: its body says \`Partial: step ${step} of ${of}; <what remains>\`, with no \`Part-of:\` line.`);
+
+/** How the run ends when the earlier parts leave nothing of the step `step` of `of` to build. */
+const nothingLeftText = ({ step, of }: PlanStep): string => `The merged pull requests leave nothing of step ${step} to build: open no pull request and report none of those above, and end with ${step === of
+  ? "a \`checked\` outcome with \`\"finished\": true\`."
+  : `a \`checked\` outcome with \`"finished": false\` and a \`left\` that says step ${step} is built and which steps remain.`}`;

@@ -244,8 +244,12 @@ export function awaitsNextPass(entry: ViewEntry): boolean {
 export function afterMergeOf(entry: ViewEntry): AfterMerge | null {
   const { partial, steps = [] } = entry;
   if (partial === undefined || !hasMergedPartial(entry)) return null;
-  return afterDeclaredMerge({ partial, part: mergedPartOf(entry) }, recordedBefore(partial, steps, mergedUrlsOf(entry)), steps.at(-1)?.of ?? entry.planSteps);
+  const after = afterDeclaredMerge({ partial, part: mergedPartOf(entry) }, recordedBefore(partial, steps, mergedUrlsOf(entry)), steps.at(-1)?.of ?? entry.planSteps);
+  return "again" in after && !hasNewMergedPull(entry) ? { stalled: `Partial merged: ${partial}. No new pull request of step ${after.again.step} merged, so nothing was queued: queue it to start what remains` } : after;
 }
+
+/** Whether a merged pull request of `entry` is none of those the earlier runs it continues merged: without one, queuing a part's step again would repeat it for ever. PURE. */
+const hasNewMergedPull = (entry: ViewEntry): boolean => mergedUrlsOf(entry).some((url) => !(entry.continues?.prs ?? []).includes(url));
 
 /** The step a run's merged pull requests were only a part of (HEY-353), as `declared` holds it from their `Part-of:` lines, or undefined when they declared none. PURE. */
 export const mergedPartOf = ({ declared }: Pick<ViewEntry, "declared">): PlanStep | undefined => (declared?.kind === "partial" ? declared.partOf : undefined);
