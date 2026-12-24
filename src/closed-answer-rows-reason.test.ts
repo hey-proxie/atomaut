@@ -13,7 +13,7 @@
  *
  * A11-160 (step 6): the three reads are the code host's (`labelNamesWithPrefix`, and `closedRowsCarryingLabels` once per kind), answered by the FAKE code host's rows over a world this file seeds: a read
  * is refused by naming it in `world.failures` (`closedRowsCarryingLabels issues` refuses the issues read alone), and an answer that is not whole is `world.gate.closedRowsNotWhole`. What each operation
- * sends and how it reads GitHub's answer is the plugin's (`plugins/github/rows/gate-pull-reads.test.ts`).
+ * sends and how it reads GitHub's answer is the plugin's (`plugins/github/rows/pulls/gate-pull-reads.test.ts`).
  *
  * POSITIVE CONTROL: the twin whose three calls all answer prints no `NOTE`, so the line is asserted absent on a read that DID run, and
  * the first case's `NOTE` is asserted present by the same capture.

@@ -310,7 +310,7 @@ function tick(rows: Listed[], opts: { match?: Partial<MatchIo>; asked?: object; 
 
 /**
  * The fake code host in place with `rows` as the rows of its world: closed ones (an `open` one is open) closed at the same time, so the tracker lists them in the order given. A pull request is not a row of the
- * tracker's world, so one is left out: that the code host drops it from the listing is the plugin's (`plugins/github/rows/class-row-reads.test.ts`).
+ * tracker's world, so one is left out: that the code host drops it from the listing is the plugin's (`plugins/github/rows/classes/class-row-reads.test.ts`).
  * @param rows the rows to put in the world, each closed unless its state is `open`
  */
 function tracker(rows: Listed[]): FakeRowsWorld {

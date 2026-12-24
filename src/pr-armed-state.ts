@@ -7,7 +7,7 @@ import { personHoldOf, personHoldWords } from "./person-hold.ts";
 import type { QueueEjection } from "./plugins/contracts/code-host-rows.ts";
 
 /**
- * The rule for whether a pull request is armed lives in `plugins/github/rows/armed-state.ts`, behind the code host's `rows`, because it is GitHub's language. These names are kept so `arm-pr.ts`, `auto-arm-sweep.ts`, `approved-unqueued.ts` and `queue-table.ts` ask one definition; `auto-arm-sweep.ts` re-exports `armedFromApi` because `work-gate.ts` reads it from there.
+ * The rule for whether a pull request is armed lives in `plugins/github/rows/pulls/armed-state.ts`, behind the code host's `rows`, because it is GitHub's language. These names are kept so `arm-pr.ts`, `auto-arm-sweep.ts`, `approved-unqueued.ts` and `queue-table.ts` ask one definition; `auto-arm-sweep.ts` re-exports `armedFromApi` because `work-gate.ts` reads it from there.
  */
 export const { armedQueryArgs, armedFromApi, armedReason, ejectionQueryArgs, queueEjectionOf } = delegates("armedQueryArgs", "armedFromApi", "armedReason", "ejectionQueryArgs", "queueEjectionOf");
 

@@ -2,7 +2,7 @@
 // no-token: gh -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rowNumberStateAndLabelsOf, rowStateAndLabelsOf, rowWithCommentsOf } from "./closing-rows.ts";
+import { rowNumberStateAndLabelsOf, rowStateAndLabelsOf, rowWithCommentsOf } from "./row-lifecycle/closing-rows.ts";
 
 /** A `run` that records the argument list it was given and answers `answer`, or throws it. */
 const recording = (answer: string | Error) => {

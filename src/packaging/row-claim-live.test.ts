@@ -29,7 +29,7 @@ afterEach(() => forgetActivation());
 const ATTRIBUTION_ROBOT = String.fromCodePoint(0x1f916);
 
 /**
- * `gh`'s stdout, byte for byte, for the calls these tests made live (#55's REST answer is the plugin's test now: `plugins/github/rows/claim-ops.test.ts`) -- fetched 2026-09-13T20:21:41Z as
+ * `gh`'s stdout, byte for byte, for the calls these tests made live (#55's REST answer is the plugin's test now: `plugins/github/rows/row-lifecycle/claim-ops.test.ts`) -- fetched 2026-09-13T20:21:41Z as
  * `a11ign-ai-workers`. The issues were last updated: #55 2026-09-08T00:08:16Z, #737 2026-09-09T15:20:40Z,
  * #758 2026-09-09T16:17:46Z. Faithful quotation: nothing in them is edited, trimmed or re-serialised.
  */

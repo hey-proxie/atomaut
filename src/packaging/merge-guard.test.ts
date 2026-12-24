@@ -217,7 +217,7 @@ test("no file in the merge-guard tree reads mergeStateStatus, not even to cross-
     "../merge-guard/armed-race-rule.ts",
     "../merge-guard/lookups.ts",
     "../merge-guard/reconciliation.ts",
-    "../../plugins/github/rows/merge-guard-reads.ts",
+    "../../plugins/github/rows/pulls/merge-guard-reads.ts",
   ];
   for (const file of files) assertNeverReadsMergeStateStatus(file);
 });
@@ -234,7 +234,7 @@ function assertNeverReadsMergeStateStatus(file: string) {
 
 test("both real behindBy fetches are oriented main...head, never the reverse (#188)", () => {
   for (const file of ["../merge-guard.ts", "../merge-guard/armed-race-rule.ts"]) assertBehindByAsksForThisHead(file);
-  const plugin = readFileSync(new URL("../../plugins/github/rows/merge-guard-reads.ts", import.meta.url), "utf8");
+  const plugin = readFileSync(new URL("../../plugins/github/rows/pulls/merge-guard-reads.ts", import.meta.url), "utf8");
   assert.match(plugin, /compare\/main\.\.\.\$\{head\}/,
     "behindByOf must ask GitHub how far main is ahead of this head, not the reverse");
   assert.doesNotMatch(plugin, /compare\/\$\{head\}\.\.\.main/,

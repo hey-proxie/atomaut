@@ -30,7 +30,7 @@ import { readPrimaryDrift, updatePrimary } from "../../update-primary.ts";
 import { blankRepositoryIn } from "../../plugins/blank-repository.ts";
 import { realExec, realExecAsync } from "../../plugins/real-seams.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
-import { gateRunner, runGhTogether } from "../../../plugins/github/rows/gate-runner.ts";
+import { gateRunner, runGhTogether } from "../../../plugins/github/rows/gate/gate-runner.ts";
 
 const OUTSIDE_TRUNK = fileURLToPath(new URL("../../outside-trunk.ts", import.meta.url));
 const UPDATE_PRIMARY = fileURLToPath(new URL("../../update-primary.ts", import.meta.url));

@@ -1,7 +1,7 @@
 import type { CodeHostRows, RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type { AnsweringRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
 import type { CiRunRead, EvalPullRead, EvalRowRead, RowsPlumbing } from "../../../src/plugins/contracts/code-host-rows-plumbing.ts";
-import { GRAPHQL_POOL_PROBE } from "./graphql-pool-probe.ts";
+import { GRAPHQL_POOL_PROBE } from "./pool-probes/graphql-pool-probe.ts";
 import type { RowsRunners } from "./index.ts";
 
 /** The operations of this section. */

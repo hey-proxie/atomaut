@@ -237,7 +237,7 @@ test("(11) pr:open: a create with no nameable owner is REFUSED before anything i
   assert.equal(sent.length, 0, "nothing reached gh");
   assert.match(err.join(""), /pr-open: REFUSED -- no session could be named/);
   assert.equal(open("ceo"), 0);
-  assert.deepEqual(sent.map((a) => a.slice(0, 2).join(" ")), ["fake-pull-write create", "fake-label-create session:ceo", "fake-label session:ceo"], "the label is created in the repository the PR is opened in, then stamped (the steps the code host builds; their real argument lists are plugins/github/rows/pullwork-rows.test.ts)");
+  assert.deepEqual(sent.map((a) => a.slice(0, 2).join(" ")), ["fake-pull-write create", "fake-label-create session:ceo", "fake-label session:ceo"], "the label is created in the repository the PR is opened in, then stamped (the steps the code host builds; their real argument lists are plugins/github/rows/pulls/pullwork-rows.test.ts)");
   assert.ok(sent[2].includes("session:ceo"));
 });
 

@@ -47,8 +47,8 @@ function calleeNameOf(call: ts.CallExpression): string {
 }
 
 test("no file of the rows folder starts a process: every operation runs the `run` its caller hands it", () => {
-  const files = readdirSync(HERE).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
-  assert.ok(files.includes("adapter.ts") && files.includes("rows-by-label.ts"), "the walk sees the adapter and the reads by label: an empty walk would pass for the wrong reason");
+  const files = readdirSync(HERE, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
+  assert.ok(files.includes("adapter.ts") && files.includes("row-lifecycle/rows-by-label.ts"), "the walk sees the adapter and the reads by label: an empty walk would pass for the wrong reason");
   for (const file of files) assert.deepEqual(spawnFindings(readFileSync(join(HERE, file), "utf8")), [], `${file} starts a process`);
 });
 

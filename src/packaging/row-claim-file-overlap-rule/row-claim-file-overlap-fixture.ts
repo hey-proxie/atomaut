@@ -49,7 +49,7 @@ export const { fakeRow } = await import("../../plugins/fakes/code-host-rows.ts")
 afterEach(() => forgetActivation());
 /**
  * The fake code host answers from the world the test seeds and ignores the run it is handed, so this run fails the test if anything reaches it.
- * The argument lists the lookups send to GitHub are checked by plugins/github/rows/rules-rows.test.ts, not here.
+ * The argument lists the lookups send to GitHub are checked by plugins/github/rows/rules/rules-rows.test.ts, not here.
  */
 export const unreached = (): string => { throw new Error("a run was made: the code host's rows answer from the world, not from a `gh`"); };
 
