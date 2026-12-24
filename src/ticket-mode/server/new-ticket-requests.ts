@@ -1,7 +1,7 @@
 /**
  * The new-ticket requests: a ticket-writer run queued from a person's form or an agent's request, and the Grill, dismiss, stop and retry routes that act on those runs.
  */
-import { log } from "../pool-state.ts";
+import { log } from "../pool/pool-state.ts";
 import { type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";

@@ -2,11 +2,11 @@
  * One look at a pull request and its reviewer: reads the head, records what the pool saw, starts or closes the reviewer, and says what the pool still owes it.
  */
 import { earlierBlock, earlierReviewWord, type ReviewerPort, type ReviewState, newestReviewOn, mayBeAnswered, reviewPostedAt, reviewVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
-import { log, messageOf } from "../pool-state.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { onlyApprovalRed, rerunCoveredRefusal, startedOnApprovalRedWords } from "./pool-approval-coverage.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { type PullRead } from "../board-view/pull-review-state.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { pullLabel } from "../board-view/pull-label.ts";

@@ -1,6 +1,6 @@
 /** module: the board-load source of the board's signals (HEY-274): what of the board's own load is past its limit, each listed since it was first found */
 import { loadSignals, setSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { overLimits } from "./signals.ts";
 
 /**

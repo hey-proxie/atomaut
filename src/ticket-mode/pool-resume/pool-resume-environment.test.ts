@@ -2,7 +2,7 @@
 // no-token: gh -- herdr, the tracker, the clock, the fleet job service and the restart reads are injected; the pool is driven over fakes and nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { herdrName } from "../pool.ts";
+import { herdrName } from "../pool/pool.ts";
 import { resumeLine } from "../board-view/run-reason.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { RESUME_PROMPT } from "./pool-resume.ts";

@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
 
 test("readFeedbackOf reads with the accounts to ignore and the review comments the host file names", async () => {

@@ -2,7 +2,7 @@
 // no-token: gh -- a pool over the caller's fakes; nothing is spawned
 import { beforeRemoval } from "../../lib/tmp-fixture.ts";
 import { reviewsRecorded } from "../pool-reviewers/pool-reviewers.ts";
-import { createPool, type PoolDeps, type QueueStore } from "../pool.ts";
+import { createPool, type PoolDeps, type QueueStore } from "../pool/pool.ts";
 
 /** What the pool reads a restart from when a test names none: the one boot and the one herdr start of `poolFixture`. */
 const STEADY_RESTART_READS: NonNullable<PoolDeps["restartReads"]> = { bootId: () => "boot-1", herdrStart: () => "1" };

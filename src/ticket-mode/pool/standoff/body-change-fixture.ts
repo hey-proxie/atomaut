@@ -2,7 +2,7 @@
 /** module: the board the HEY-363 tests share: the finished run NBF-1 whose pull request the reviewer blocks, watched once so that its feedback round is queued and waits for a slot */
 import assert from "node:assert/strict";
 import type { FakePull } from "../../../plugins/fakes/code-host.ts";
-import type { PoolDeps } from "../../pool-context.ts";
+import type { PoolDeps } from "../pool-context.ts";
 import { board, HEAD } from "../../pull-routes/pull-review-route-fixture.ts";
 import { logEvent, logOf } from "../../queue/run-log.ts";
 import { settled } from "./pool-standoff-fixture.ts";

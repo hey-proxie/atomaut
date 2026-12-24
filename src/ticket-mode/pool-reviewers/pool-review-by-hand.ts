@@ -22,11 +22,11 @@
  */
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
 import { checkVerdict } from "../pull-reading/check-verdict.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor, bodyChangedSinceReview } from "./pool-reviewers.ts";
-import { log } from "../pool-state.ts";
+import { log } from "../pool/pool-state.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { isStalled, writeStall } from "../reviewer-stall/record.ts";
 import { answerableReview, earlierBlock, reviewPostedAt, reviewPostedSince, reviewVerdict, reviewWordAt, standingBlock, startOfLook, type ReviewerPort, type ReviewState, startedWords } from "../reviewer-port/reviewer-port.ts";

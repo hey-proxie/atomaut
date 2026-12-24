@@ -2,8 +2,8 @@
 // no-token: none -- herdr, the tracker, the preflight and the clock are injected; the pool is driven over fakes
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "./pool-fixture.ts";
-import type { PreflightExec } from "./preflight.ts";
+import { poolFixture } from "./pool/pool-fixture.ts";
+import type { PreflightExec } from "./pool/preflight.ts";
 
 const AT = Date.parse("2026-12-04T20:58:00Z");
 const MINUTE = 60_000;

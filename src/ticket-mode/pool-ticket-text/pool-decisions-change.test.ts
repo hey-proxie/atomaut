@@ -11,7 +11,7 @@ import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { DECISIONS_CHANGED } from "../decisions/decisions-change.ts";
 import { droppedRoundSignals } from "../dropped-rounds/detect.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { settled } from "../pool/standoff/pool-standoff-fixture.ts";
 
 import { finish, markRunning, recordPullStates, respond } from "../queue/queue-transitions.ts";

@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stopVerdict } from "../hook.ts";
-import { batchDir, herdrName, ticketDir } from "../pool.ts";
+import { batchDir, herdrName, ticketDir } from "./pool.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { retry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";

@@ -1,9 +1,9 @@
 /** Each running run's watch on one pass: its status from herdr's listing, its repositories and holds, its dialogs, and how it ends. */
 // @ts-check
 
-import { missedAgain, missedByLook, runMembers, runPlace, sameRun, update, updateEach } from "../pool-state.ts";
+import { missedAgain, missedByLook, runMembers, runPlace, sameRun, update, updateEach } from "../pool/pool-state.ts";
 import { end, recordWrittenStep, resettleRefusedPlans, settle, isRoundBeingChecked } from "../pool-settle/pool-settle.ts";
-import { worktreesIn } from "../pool-paths.ts";
+import { worktreesIn } from "../pool/pool-paths.ts";
 import { observe, recordRepos } from "../queue/queue-transitions.ts";
 import { logUnreadBlock } from "../pool-resume/pool-blocked-read.ts";
 import { retellDeclined, untoldDecline } from "../pool-resume/pool-decline.ts";
@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { outcomeWritten, parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reseatMoved, resumeAfterRestart, watchIdle } from "../pool-resume/pool-resume.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { readoptCrashed } from "../pool-start/pool-readopt.ts";
 import { recordOpenedPulls, watchWaitedPulls } from "../pool/waiting/pool-wait-pulls.ts";
 import { freshAgentOnce } from "../pool-resume/pool-fresh-agent.ts";

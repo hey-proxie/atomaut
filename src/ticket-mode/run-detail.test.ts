@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { poolFixture } from "./pool-fixture.ts";
+import { poolFixture } from "./pool/pool-fixture.ts";
 import { BRIEF_FILE, OUTCOME_FILE } from "./worker-files/worker-files.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
 

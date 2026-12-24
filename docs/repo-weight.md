@@ -6,7 +6,7 @@ Measured on `main` at `175b5a0d6`. This records a finding, not a change: the rep
 
 `git count-objects -vH` reports one pack of 294.44 MiB holding 84,184 objects, no garbage and nothing prune-packable -- `git gc` is already optimal, and there is nothing to reclaim locally. `git rev-list --count 175b5a0d6` counts 8,190 commits on `main`. A fresh clone pays for the whole pack once; that is the entire cost, not a per-fetch one.
 
-The working tree is modest beside it, and its largest tracked files are deliberate. `ui/captures/` holds 253 PNGs (~32 MiB) the UI tests read as fixtures. `eslint-suppressions.json` is 700 KB of generated lint debt, which `docs/lint-burndown.md` sequences. The largest source file is `src/ticket-mode/pool.test.ts` at 564 KB, tracked by the split proposal in #2475. `node_modules/` is ignored, since #931.
+The working tree is modest beside it, and its largest tracked files are deliberate. `ui/captures/` holds 253 PNGs (~32 MiB) the UI tests read as fixtures. `eslint-suppressions.json` is 700 KB of generated lint debt, which `docs/lint-burndown.md` sequences. The largest source file is `src/ticket-mode/pool/pool.test.ts` at 564 KB, tracked by the split proposal in #2475. `node_modules/` is ignored, since #931.
 
 ## What makes the pack heavy
 

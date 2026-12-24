@@ -1,18 +1,18 @@
 /** The parked runs of the watch: one whose agent works again resumes, one with a new outcome ends again, and one unreadable or gone is read again or unparked. */
 // @ts-check
 
-import { herdrRefusal } from "../pool-herdr.ts";
-import { log, missedAgain, missedByLook, runMembers, runPlace, updateEach } from "../pool-state.ts";
+import { herdrRefusal } from "../pool/pool-herdr.ts";
+import { log, missedAgain, missedByLook, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { settle } from "../pool-settle/pool-settle.ts";
 import { markResumed, unpark } from "../queue/queue-transitions.ts";
-import { closeWorkspaceLater } from "../pool-close.ts";
+import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE, STOP_COUNT_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { markOutcomeStale, parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { type Entry, proposedEdit, type WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { type Listed, stoppedWorking } from "./run-state.ts";
 
 /**

@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { rebaseNote, runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { herdrName } from "../pool.ts";
+import { herdrName } from "./pool.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
 import { talk } from "../queue/talk.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";

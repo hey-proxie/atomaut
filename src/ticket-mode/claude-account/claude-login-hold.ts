@@ -15,10 +15,10 @@ import { withinTime } from "../../install/time-limit.ts";
 import { boardSignalsPath, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, loginHoldChanges, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, paneLoginState, releaseLogin, releaseRunOnLogin, type ClaudeLoginReads, type LoginRead } from "./claude-login.ts";
 import { closeReplaced } from "../pool-resume/pool-fresh-agent.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { outcomeWritten } from "../pool-settle/pool-outcome.ts";
 import { readScreen } from "../pool-resume/pool-resume.ts";
-import { forgetRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool-state.ts";
+import { forgetRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** What the pool keeps of the host's login between passes: when it was last read, when it was last probed, the read in flight, what was said once, and the signal list last written. */

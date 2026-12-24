@@ -9,7 +9,7 @@ import { enqueue, retry, type Entry, type Queue } from "../queue/queue-entries-a
 import { recordWaits } from "../queue/queue-long-waits.ts";
 import { recordReservations } from "../queue/queue-reserve.ts";
 import { finish, markRunning, markStarting, recordPaths, resumeQueue, startAnyway } from "../queue/queue-transitions.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { listEntry } from "../queue-view/queue-view.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";

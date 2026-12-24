@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isParked, terminalLink, waitNote } from "../board-view/pull-status-and-notes.ts";
-import { herdrName, ticketDir } from "../pool.ts";
+import { herdrName, ticketDir } from "./pool.ts";
 import { pauseQueue } from "../queue/queue-transitions.ts";
 import { enqueue, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

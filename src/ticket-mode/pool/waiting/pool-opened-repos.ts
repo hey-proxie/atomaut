@@ -8,8 +8,8 @@
  */
 import { cloneKeyForRepository, warmOrigins } from "../../reviewer-port/reviewer-port.ts";
 import type { OpenedPull } from "../../pull-reading/opened-record.ts";
-import type { PoolContext } from "../../pool-context.ts";
-import { log, messageOf } from "../../pool-state.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { log, messageOf } from "../pool-state.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 
 /** The pull requests of a record split by whether the board watches them, and why not for the others. */

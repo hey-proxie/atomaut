@@ -6,8 +6,8 @@
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { LONG_WAIT_MS } from "../board-view/long-waits.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { log } from "../pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { log } from "../pool/pool-state.ts";
 import { waitLength, type RecordedWait } from "./record.ts";
 
 /** How far apart the two reads that say merged must be, and how often one pull request is asked about. */

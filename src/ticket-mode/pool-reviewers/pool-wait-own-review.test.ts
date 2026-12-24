@@ -9,8 +9,8 @@ import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.t
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import type { Reviewer } from "../../plugins/contracts/reviewer.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { herdrName } from "../pool/pool.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { OPENED_FILE } from "../worker-files/worker-files.ts";

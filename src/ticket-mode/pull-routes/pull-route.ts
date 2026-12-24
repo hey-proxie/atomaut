@@ -4,7 +4,7 @@ import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.t
 import { checkFailuresOf, EXCERPT_CHARS, FULL_EXCERPT_CHARS } from "../check-failures/read-failures.ts";
 import { reviewGateWords } from "../pull-reading/check-verdict.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
-import { ANSWER_CHARS } from "../pool-answer.ts";
+import { ANSWER_CHARS } from "../pool/pool-answer.ts";
 import { closeDecisionOf, type ClosingPull } from "./pull-close-decision.ts";
 import { pullReviewRoute, type ReviewByHand } from "./pull-review-route.ts";
 import type { TicketSource } from "../ticket-source/source.ts";

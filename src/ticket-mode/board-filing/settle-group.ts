@@ -7,7 +7,7 @@
  */
 import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { messageOf } from "../pool-state.ts";
+import { messageOf } from "../pool/pool-state.ts";
 import { readChoice } from "../read-routes.ts";
 import { noteFiled, noteQueued, noteRefused } from "../tracker-upkeep/sweep.ts";
 import { recentlyArchivedIn } from "../tracker-upkeep/state.ts";

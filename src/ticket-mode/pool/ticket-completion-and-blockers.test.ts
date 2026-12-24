@@ -19,7 +19,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
-import { parseOutcome, ticketDir } from "../pool.ts";
+import { parseOutcome, ticketDir } from "./pool.ts";
 import { approve, completableRuns, finish } from "../queue/queue-transitions.ts";
 import { enqueue, retry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";

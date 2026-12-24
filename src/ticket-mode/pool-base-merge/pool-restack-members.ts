@@ -3,10 +3,10 @@
 import { mergesBase } from "../board-view/pull-status-and-notes.ts";
 import { openPulls, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import { stackBlockersOf } from "../board-view/waits-on.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { FoundMember, StackMember } from "./pool-found-stack.ts";
 import { basePullsOf } from "./pool-stack-base.ts";
-import { log } from "../pool-state.ts";
+import { log } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /**

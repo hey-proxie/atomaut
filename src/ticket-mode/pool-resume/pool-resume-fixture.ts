@@ -3,11 +3,11 @@
  */
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { herdrName } from "../pool/pool.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { RESUME_PROMPT, type RestartReads } from "./pool-resume.ts";
-import { PoolDeps } from "../pool-context.ts";
+import { PoolDeps } from "../pool/pool-context.ts";
 
 export const MIN = 60_000;
 

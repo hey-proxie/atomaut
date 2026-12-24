@@ -10,7 +10,7 @@ import { reasonOf } from "../../board-view/run-reason.ts";
 import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "../../round-limits/cap-files.ts";
 import { NO_AMENDED_PLAN } from "../../round-limits/cap-brief.ts";
 import { PLAN_DIR } from "../../worker-files/worker-files.ts";
-import { herdrName } from "../../pool-herdr.ts";
+import { herdrName } from "../pool-herdr.ts";
 import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 import { WAIT_LIMIT_MS } from "./pool-cap.ts";
 import { MAX_CAP_PLANS } from "../../queue/queue-cap.ts";

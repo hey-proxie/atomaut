@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { listEntry } from "../queue-view/queue-view.ts";
 import { cardNoteLines } from "../board-view/card-note.ts";
-import { newPoolContext } from "../pool-context.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
 import { decisionLanded } from "../pool-ticket-text/pool-decisions-change.ts";
 import { restartLostRereview } from "../pool-reviewers/pool-review-by-hand.ts";
 import { APP_LOGIN, clock, HEAD, MINUTE, REPO, settled, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";

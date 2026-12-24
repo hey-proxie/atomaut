@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
-import { batchDir, feedbackSince, herdrName, ticketDir } from "../pool.ts";
+import { batchDir, feedbackSince, herdrName, ticketDir } from "./pool.ts";
 import { finish, recordPullStates, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { ghFor, feedbackPull, readyRun, watchRound, roundStarted, briefWithoutAdvice, readyPrRun, draftRun, planFiles } from "./pull-and-reviewer-fixture.test.support.ts";
 import { at, approvedPr, captureStderr, setup, closes, settled, BATCH_PLANNER, BATCH, put } from "./run-setup-fixture.test.support.ts";
@@ -103,15 +103,15 @@ test("A11-82: a pull request that conflicts with its base resumes its worker onc
 });
 
 test("A11-82: a conflict on a run awaiting review is a round too, and a draft's read records the files it changes without waking the worker", async () => {
-  const gh = ghFor({ 1: feedbackPull({ mergeable: "CONFLICTING", files: ["src/ticket-mode/pool.ts"] }) });
+  const gh = ghFor({ 1: feedbackPull({ mergeable: "CONFLICTING", files: ["src/ticket-mode/pool/pool.ts"] }) });
   const ready = await readyPrRun(gh);
   ready.store.set({ ...ready.store.get(), paused: true });
   await ready.pool.watchFeedback();
   assert.deepEqual([ready.entry("NBF-1").phase, ready.entry("NBF-1").rounds], ["queued", 1], "a ready-pr run waiting for review is watched");
-  const draft = await draftRun(ghFor({ 1: feedbackPull({ mergeable: "CONFLICTING", files: ["src/ticket-mode/pool.ts"] }) }));
+  const draft = await draftRun(ghFor({ 1: feedbackPull({ mergeable: "CONFLICTING", files: ["src/ticket-mode/pool/pool.ts"] }) }));
   await draft.pool.watchFeedback();
   await roundStarted();
-  assert.deepEqual([draft.entry("NBF-1").phase, draft.entry("NBF-1").rounds, draft.entry("NBF-1").pullFiles], ["finished", undefined, { [approvedPr.url]: ["src/ticket-mode/pool.ts"] }],
+  assert.deepEqual([draft.entry("NBF-1").phase, draft.entry("NBF-1").rounds, draft.entry("NBF-1").pullFiles], ["finished", undefined, { [approvedPr.url]: ["src/ticket-mode/pool/pool.ts"] }],
     "a draft is not woken, and its files are kept for the footprint");
 });
 
@@ -222,9 +222,9 @@ test("A11-82: a run waits on a path a live run holds and starts once that run's 
 });
 
 test("A11-82: a finished run's open pull request holds the files the watch read from it: a run that shares one waits until it merges", async () => {
-  const gh = ghFor({ 1: feedbackPull({ files: ["src/ticket-mode/server.ts", "src/ticket-mode/pool.ts"] }) });
+  const gh = ghFor({ 1: feedbackPull({ files: ["src/ticket-mode/server.ts", "src/ticket-mode/pool/pool.ts"] }) });
   const { pool, entry, store, status } = setup(1, ["NBF-1", "NBF-2"], { tickets: { plan: "-plan-[^/]*\\.md$" }, gh: gh, source: planFiles({
-    "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/ticket-mode/server.ts", "nbl-ui-netbox:src/ticket-mode/pool.ts"],
+    "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/ticket-mode/server.ts", "nbl-ui-netbox:src/ticket-mode/pool/pool.ts"],
   }) });
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "one slot: NBF-2 waits for it");
@@ -233,16 +233,16 @@ test("A11-82: a finished run's open pull request holds the files the watch read 
   await pool.watchFeedback();
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "NBF-1's pull request changes the file NBF-2 changes, so NBF-2 is held");
-  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/ticket-mode/server.ts, src/ticket-mode/pool.ts");
+  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/ticket-mode/server.ts, src/ticket-mode/pool/pool.ts");
   store.set(recordPullStates(store.get(), new Map([["NBF-1", { [approvedPr.url]: "closed" }]])));
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "running", "a pull request closed unmerged frees the path too");
 });
 
 test("A11-125: a run that has just finished with an open pull request holds that pull request's files before any watch, so a run sharing one waits from the moment it ends", async () => {
-  const gh = ghFor({ 1: feedbackPull({ files: ["src/ticket-mode/server.ts", "src/ticket-mode/pool.ts"] }) });
+  const gh = ghFor({ 1: feedbackPull({ files: ["src/ticket-mode/server.ts", "src/ticket-mode/pool/pool.ts"] }) });
   const { pool, entry, store, status, settings } = setup(1, ["NBF-1", "NBF-2"], { tickets: { plan: "-plan-[^/]*\\.md$" }, gh: gh, source: planFiles({
-    "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/ticket-mode/server.ts", "nbl-ui-netbox:src/ticket-mode/pool.ts"],
+    "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/ticket-mode/server.ts", "nbl-ui-netbox:src/ticket-mode/pool/pool.ts"],
   }) });
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "one slot: NBF-2 waits for it");
@@ -251,9 +251,9 @@ test("A11-125: a run that has just finished with an open pull request holds that
   await pool.tick();
   await settled();
   assert.equal(entry("NBF-1").phase, "finished", "NBF-1 ended");
-  assert.deepEqual(entry("NBF-1").pullFiles, { [approvedPr.url]: ["src/ticket-mode/server.ts", "src/ticket-mode/pool.ts"] }, "its files are recorded at once");
+  assert.deepEqual(entry("NBF-1").pullFiles, { [approvedPr.url]: ["src/ticket-mode/server.ts", "src/ticket-mode/pool/pool.ts"] }, "its files are recorded at once");
   assert.equal(entry("NBF-2").phase, "queued", "NBF-2 shares one of them, so it waits from the moment NBF-1 ends");
-  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/ticket-mode/server.ts, src/ticket-mode/pool.ts");
+  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/ticket-mode/server.ts, src/ticket-mode/pool/pool.ts");
 });
 
 test("A11-125: when a run's pull request files cannot be read at its end, the run holds its repository until a watch reads them, and then only what it changes", async () => {

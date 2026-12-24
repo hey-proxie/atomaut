@@ -6,8 +6,8 @@ import { retryTime } from "../queue/start-reads.ts";
 import { type Entry, find, replace, retry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { FAILED_RETRY, fallbackLeft, withFallback } from "../outside-calls/fallback-once.ts";
 import { finish } from "../queue/queue-transitions.ts";
-import { type PoolContext } from "../pool-context.ts";
-import { crashed, log, messageOf, update } from "../pool-state.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { crashed, log, messageOf, update } from "../pool/pool-state.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 
 /**

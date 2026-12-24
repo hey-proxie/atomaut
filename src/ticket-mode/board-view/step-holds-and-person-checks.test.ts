@@ -98,7 +98,7 @@ test("A11-175: a running step holds its step's paths, from the steps merged befo
 test("A11-175: a queued later step contests only its step's paths, so it waits on nobody else in the plan's directories", () => {
   const stepPaths = { "3": ["agent-org:plugins/github/"], "4": ["agent-org:src/ticket-port/"] };
   const later = (patch: Partial<ViewEntry> = {}) => waitingOn(PLAN_PATHS, { ticket: { key: "A11-160" }, stepPaths, steps: [{ step: 1, of: 9, prs: [] }, { step: 2, of: 9, prs: [] }], ...patch });
-  const other = holderOf("A11-190", { phase: "running", paths: ["agent-org:src/ticket-mode/pool.ts"] });
+  const other = holderOf("A11-190", { phase: "running", paths: ["agent-org:src/ticket-mode/pool/pool.ts"] });
   assert.equal(overlapWait(later(), [other, later()]), null, "the whole plan's src/ would hold this run behind A11-190; its step 3 does not");
   const alike = holderOf("A11-191", { phase: "running", paths: ["agent-org:plugins/github/reviews.ts"] });
   assert.deepEqual(overlapWait(later(), [alike, later()]), { key: "A11-191", pull: null, path: "plugins/github/", overlaps: [{ path: "plugins/github/reviews.ts", folderOf: "A11-160", folder: "plugins/github/" }] }, "and a holder of its step's path still holds it");

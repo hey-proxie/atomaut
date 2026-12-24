@@ -3,8 +3,8 @@
  */
 import { type Entry, recordMove } from "../queue/queue-entries-and-outcomes.ts";
 import { earlyCompletionComment, recordCompletedByPerson, recordReopenFailure, recordReopened } from "../queue/queue-next-step.ts";
-import { isPlanning, log, messageOf, update } from "../pool-state.ts";
-import type { PoolContext } from "../pool-context.ts";
+import { isPlanning, log, messageOf, update } from "../pool/pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { AutomaticCompletionUndo, TicketSource } from "../ticket-source/source.ts";
 import { claimantOf } from "../settings/settings.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "../outside-calls/attach-retry.ts";

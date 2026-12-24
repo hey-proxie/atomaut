@@ -7,7 +7,7 @@ import { availableParallelism, constants, loadavg } from "node:os";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { startsReviewers } from "./pool.ts";
+import { startsReviewers } from "./pool/pool.ts";
 import { loadReviewerGate, warmOrigins } from "./reviewer-port/reviewer-port.ts";
 import { claimantOf, readTicketSettings, type TicketSettings } from "./settings/settings.ts";
 import { readChoice } from "./read-routes.ts";

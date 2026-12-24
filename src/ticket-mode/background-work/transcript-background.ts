@@ -11,7 +11,7 @@ import { rootPaneOf } from "../../agents/herdr-agents.ts";
 import { liveBackgroundWork, liveCount } from "./background-work.ts";
 import { remember, transcriptOf } from "../claude-account/allowance.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 
 /** What a transcript shows of its run's background work: `live` when a shell, a Monitor, an agent or a Workflow run runs, `over` when none does. */
 export type TranscriptBackground = "live" | "over";

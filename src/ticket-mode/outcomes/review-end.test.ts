@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { recordReview } from "../pool-reviewers/pool-reviewers.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "./outcome-record.ts";
 import { dayFolders, reviewerTurns } from "./reviewer-tokens.ts";

@@ -6,8 +6,8 @@ import { headsToRead, readBlockers, readHeads, readPaths } from "./pool-start.ts
 import { readCommittedFiles, readPushedHeads, takeBranchesToRead, takeWorktreesToRead } from "./pool-overlap.ts";
 import { declaredPaths, readGenerated, takeGeneratedToRead } from "../generated-files/read.ts";
 import { sameList } from "../queue/queue-overlap-stack.ts";
-import { log, messageOf, update } from "../pool-state.ts";
-import type { PoolContext } from "../pool-context.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { checkTransfers, clonesDueForTransferCheck } from "../repo-holds/transfer-check.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";

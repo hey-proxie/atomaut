@@ -18,11 +18,11 @@ import { readDialogLines } from "../../sessions/pane-dialog-read.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import type { PaneKey } from "./pane-input-limits.ts";
 import { instanceLeakPatterns, redactPane } from "./pane-redact.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { HERDR_CALL_MS } from "../pool-herdr.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { noPaneWhy } from "./pool-pane-read.ts";
 import { agentTargetAsync, idleCleared, readScreen, sendToAgentAsync } from "../pool-resume/pool-resume.ts";
-import { log, runMembers, runPlace, updateEach } from "../pool-state.ts";
+import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 

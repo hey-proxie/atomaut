@@ -13,7 +13,7 @@ import { earlyCompletions } from "../queue/queue-next-step.ts";
 import { queueSteps } from "../pool-base-merge/pool-step-stack.ts";
 import { mayMoveBase } from "../pool-base-merge/pool-stack-base.ts";
 import { noteAfterMerge } from "../after-merge/list-comment.ts";
-import { log, messageOf, update } from "../pool-state.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
 import { restoreStranded } from "../pool-settle/pool-settle.ts";
 import { resumeTicketWaits } from "../pool/standoff/pool-cap.ts";
 import { startStackConflictRound } from "../pool-watch/pool-watch.ts";
@@ -31,7 +31,7 @@ import { findStacks, sayUnplaced, type FoundMember } from "../pool-base-merge/po
 import { stackedBranchesOf } from "../pool-base-merge/pool-restack-members.ts";
 import { isRestackNote, isRestackProblemNote } from "../stacked-pulls/stack-restack.ts";
 import { isStackMergeNote } from "../stacked-pulls/stack-merge.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { syncAfterMergeChecks } from "../after-merge/sweep.ts";
 import { syncReliabilityWatches } from "../reliability/sweep.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";

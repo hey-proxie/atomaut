@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "
 import { join } from "node:path";
 import { stopVerdict } from "../hook.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { herdrName, ticketDir } from "../pool.ts";
+import { herdrName, ticketDir } from "./pool.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import { type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { PullState, TicketSource } from "../ticket-source/source.ts";

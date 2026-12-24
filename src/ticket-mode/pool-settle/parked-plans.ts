@@ -3,7 +3,7 @@
 /** Plans parked for a person, checked again on a new release: the parked card's check, its attach, and a fresh planning run for it. */
 import { type Entry, replace, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
-import { forgetRun, isPlanning, log, messageOf, runPlace, update } from "../pool-state.ts";
+import { forgetRun, isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { OUTCOME_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { closedWorkOf } from "../brief-text/closed-work-account.ts";
@@ -14,9 +14,9 @@ import { parseOutcome } from "./pool-outcome.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import { escalationItem } from "../decisions/escalation.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { closeWorkspaceLater } from "../pool-close.ts";
+import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { copyRefusedPlan } from "./pool-replan-once.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
 import { whileHolding, settleFailed } from "./run-end.ts";

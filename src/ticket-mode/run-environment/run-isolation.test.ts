@@ -5,13 +5,13 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { herdrName } from "../pool/pool.ts";
 import { runEnvOf } from "./run-env.ts";
 import { MAX_REMOVALS_PER_PASS, makeRunTmp, runTmpDir, runTmpName, SWEEP_GRACE_MS, sweepRunTmp } from "./run-isolation.ts";
 import { newLegacySweepState } from "./legacy-tmp.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 

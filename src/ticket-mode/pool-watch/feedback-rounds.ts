@@ -1,7 +1,7 @@
 /** The rounds a feedback watch queues for a finished run: which lines a round answers, its conflict and cap options, and the runs it resumes unwatched. */
 // @ts-check
 
-import { log, update } from "../pool-state.ts";
+import { log, update } from "../pool/pool-state.ts";
 import { close } from "../pool-settle/pool-settle.ts";
 import { checkRound, conflictRound, feedbackRound, recordStackBase, roundsLeft } from "../queue/queue-transitions.ts";
 import { conflictRoundLeft, type ConflictOn } from "../queue/queue-conflict-rounds.ts";
@@ -17,7 +17,7 @@ import { blocksToAnswer, type StaleBlock } from "../board-view/stale-block.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { startStandoffRound } from "../pool/standoff/pool-standoff.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { type CheckAnswer } from "../pool-checks/pool-checks.ts";
 import { type RoundOptions } from "../queue/queue-cap.ts";
 import { type QueueAnswer } from "../pool-merge-queue/pool-merge-queue.ts";

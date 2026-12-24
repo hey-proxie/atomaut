@@ -7,9 +7,9 @@ import { replace, SETTLED, type Entry, type Queue } from "../queue/queue-entries
 import { logEvent, logHas } from "../queue/run-log.ts";
 import { ticketPullsOf } from "../pull-reading/opened-pulls.ts";
 import { mergedPullUrls } from "../queue/queue-declarations.ts";
-import { log, messageOf, update } from "../pool-state.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
 import { close } from "../pool-settle/pool-settle.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { NamingPull } from "../../plugins/contracts/code-host.ts";
 

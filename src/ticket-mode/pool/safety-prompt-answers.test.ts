@@ -22,7 +22,7 @@ import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { promptNote } from "../board-view/run-reason.ts";
 import { declineMessage } from "../pane-screen/safety-prompt.ts";
 import { ASK_USER, DANGEROUS_RM, MAIN_RM, PARSE_COMMAND, PARSE_RM, PARSE_WARNING_TEXT, SUBAGENT_RM } from "../pane-screen/safety-prompt-fixture.ts";
-import { herdrName, ticketDir } from "../pool.ts";
+import { herdrName, ticketDir } from "./pool.ts";
 import { finish, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue, retry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";

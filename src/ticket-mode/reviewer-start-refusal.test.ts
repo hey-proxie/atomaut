@@ -12,7 +12,7 @@ import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { herdrStartRefusalReason } from "../agents/herdr-agents.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
-import { poolFixture } from "./pool-fixture.ts";
+import { poolFixture } from "./pool/pool-fixture.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { logOf } from "./queue/run-log.ts";
 import { loadReviewerGate, noReviewerMemory, REVIEWER_LOGIN, readReviewerMemory, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";

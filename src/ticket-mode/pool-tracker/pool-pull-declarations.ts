@@ -5,8 +5,8 @@ import { partOfStepOf } from "../board-view/plan-steps.ts";
 import { declarationsDue, declare, mergedPullSet, mergedPullUrls, recordDeclared, runPullUrls, type ReadDeclaration } from "../queue/queue-declarations.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { log, messageOf, update } from "../pool-state.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
 
 /**

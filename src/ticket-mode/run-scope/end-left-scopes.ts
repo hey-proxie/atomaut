@@ -23,10 +23,10 @@
  */
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { HERDR_CALL_MS } from "../pool-herdr.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { log, messageOf, publishPlace, writerPlace } from "../pool-state.ts";
-import { batchDir } from "../pool-paths.ts";
+import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { log, messageOf, publishPlace, writerPlace } from "../pool/pool-state.ts";
+import { batchDir } from "../pool/pool-paths.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { isLive, type Phase } from "../queue/queue-entries-and-outcomes.ts";
 import { shellOf } from "./cap-pane.ts";

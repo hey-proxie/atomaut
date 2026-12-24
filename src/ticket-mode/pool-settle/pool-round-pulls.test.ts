@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { logOf } from "../queue/run-log.ts";
 

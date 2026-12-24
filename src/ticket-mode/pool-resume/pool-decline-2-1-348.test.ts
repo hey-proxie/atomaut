@@ -7,8 +7,8 @@ import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { promptNote } from "../board-view/run-reason.ts";
 import { paneFixture, type PaneFixture } from "../fixtures/pane/pane-fixtures.ts";
 import { MAX_SAFETY_DECLINES } from "./pool-decline.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { herdrName } from "../pool.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { herdrName } from "../pool/pool.ts";
 import { logOf } from "../queue/run-log.ts";
 
 const KEY = "NBF-1";

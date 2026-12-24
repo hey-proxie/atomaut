@@ -1,8 +1,8 @@
 // @ts-check
 /** The board never merges: it only asks the arm bot to arm a pull request. */
-import { log, messageOf } from "../pool-state.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { askRefusal } from "../merge-holds/person.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { type Carried, isReviewerAuthor, reviewerLogin, type ReviewState, reviewPostedAt } from "../reviewer-port/reviewer-port.ts";
 import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
 import type { EqualPatchApproval } from "../../plugins/contracts/equal-patch.ts";

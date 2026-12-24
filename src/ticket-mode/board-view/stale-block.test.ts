@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { recordPullHeads, recordStaleBlock } from "../queue/queue-pull-heads.ts";

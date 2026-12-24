@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 

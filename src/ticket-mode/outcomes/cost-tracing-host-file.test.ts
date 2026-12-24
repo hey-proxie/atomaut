@@ -25,8 +25,8 @@ const ENTRY_POINTS = [
   "ticket-mode/outcomes/reviewer-tokens.ts",
   "ticket-mode/outcomes/round-tokens.ts",
   "ticket-mode/outcomes/rollup.ts",
-  "ticket-mode/pool-context.ts",
-  "ticket-mode/pool.ts",
+  "ticket-mode/pool/pool-context.ts",
+  "ticket-mode/pool/pool.ts",
   "install/doctor.ts",
   "install/doctor/doctor-repair.ts",
 ] as const;

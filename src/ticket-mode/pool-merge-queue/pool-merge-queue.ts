@@ -9,8 +9,8 @@ import { isPastNotMergingMinutes, NOT_ARMED_WHY } from "../board-view/not-mergin
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { failedTestOf } from "../pr-state-machine/failure-words.ts";
 import { infrastructureCause, QUOTED_LINES, readCheck, registryCause } from "../pool-checks/pool-checks.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { log, messageOf } from "../pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { type FailedRead, queueStep, type QueueEvent, type QueuePull, type QueueRound, type QueueStep, type ReadJob } from "../pr-state-machine/pr-state-machine.ts";
 import { holdNoteOf } from "../merge-holds/person.ts";
 import { isHeld } from "../merge-holds/store.ts";

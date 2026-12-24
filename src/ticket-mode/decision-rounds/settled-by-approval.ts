@@ -7,10 +7,10 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { currentText } from "../pool-reviewers/pool-held-text.ts";
 import { feedbackSince } from "../pool-settle/pool-outcome.ts";
-import { log, messageOf, update } from "../pool-state.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { endSettledRound, lastEndOf, queuedRounds, type Settlement, waitsOnlyForDecision } from "../queue/queue-round-pulls.ts";
 import type { ApprovedPull } from "../queue/run-log.ts";

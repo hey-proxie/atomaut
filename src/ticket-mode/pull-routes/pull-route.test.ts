@@ -6,7 +6,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost, type FakePull } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
-import { ANSWER_CHARS } from "../pool-answer.ts";
+import { ANSWER_CHARS } from "../pool/pool-answer.ts";
 import { carryOverText, pullRefOf, pullRoute, type PullRouteDeps } from "./pull-route.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 

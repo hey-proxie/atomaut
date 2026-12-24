@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { CodeHost, UpdateBranchResult } from "../../plugins/contracts/code-host.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1);

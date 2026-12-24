@@ -16,7 +16,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { reviewVerdict as readVerdict } from "../../review/review-verdict.ts";
 import type { Review } from "../../plugins/contracts/code-host.ts";
 import type { ReviewBrief, ReviewerRef } from "../../plugins/contracts/reviewer.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy, refusedSince, rereviewRecorded } from "../pool/standoff/pool-standoff.ts";
 import { decisionVerdict, type Look, mayBeAnswered, reviewPostedSince, reviewVerdict, type ReviewerPort, type ReviewState } from "../reviewer-port/reviewer-port.ts";
 

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { HERDR_AGENT_NAME, agentStartArgs, herdrAgentName } from "./agents/herdr-agents.ts";
 import { reviewerInstance, reviewerSeat, seatName } from "./review/review-attribution.ts";
 import { dialogOrder } from "./sessions/pane-dialog.ts";
-import { herdrName } from "./ticket-mode/pool-herdr.ts";
+import { herdrName } from "./ticket-mode/pool/pool-herdr.ts";
 
 const LONG_KEY = "announcement-emulator-with-a-very-long-repository-name";
 

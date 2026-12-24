@@ -1,13 +1,13 @@
 // @ts-check
 
 import { reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewerRef, type ReviewState, reviewPostedAt, reviewVerdict, splitHeadKey, warmOrigins } from "../reviewer-port/reviewer-port.ts";
-import { log, messageOf, update } from "../pool-state.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
 import { goingOnWhileClaimsWait, type TakeLook } from "../outside-calls/claim-retry.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordVerdictNotPosted } from "../queue/queue-transitions.ts";
 import type { ApprovedPull } from "../queue/run-log.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { AWAITING_PERSON_LINE, claimWarning, NOT_READ_LINE, pullReviewText, REVIEWER_OFF_LINE } from "../board-view/pull-review-state.ts";
 import { boardPullsOf } from "../pull-reading/kept-pulls.ts";
 import { repositorySlugOf, samePull } from "../board-view/pull-url.ts";

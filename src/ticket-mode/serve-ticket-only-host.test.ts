@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "./settings/settings.ts";
 import { createBoard } from "./server.ts";
-import { herdrName } from "./pool.ts";
+import { herdrName } from "./pool/pool.ts";
 import { TICKET_ENV } from "./worktree-command.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import type { TicketSource } from "./ticket-source/source.ts";

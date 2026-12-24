@@ -10,7 +10,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import type { Connection } from "../remote-access/connections.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OwningBoardDeps } from "../repo-holds/owning-board.ts";
 import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.ts";

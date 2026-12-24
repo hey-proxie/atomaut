@@ -1,8 +1,8 @@
 /**
  * A declared wait a boot does not end (HEY-357): a list of events the board reads for the worker (`waits`), never a `waitingOn` string, which the run's own shell held and the boot killed.
  */
-import { type PoolContext } from "../pool-context.ts";
-import { type RunPlace } from "../pool-paths.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { type RunPlace } from "../pool/pool-paths.ts";
 import { lostKeys, runEnvOf } from "../run-environment/run-env.ts";
 import { deadlineOf } from "../wait-on/wait-note.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";

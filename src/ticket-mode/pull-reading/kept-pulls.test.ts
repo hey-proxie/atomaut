@@ -6,7 +6,7 @@ import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { unlistedPulls } from "../queue-view/board-view.ts";
 import { boardPullsOf, keptPullsOf, unwatchedPullsOf } from "./kept-pulls.ts";
 import { pullReviewsOf } from "../pool-reviewers/pool-reviewers.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { PullRead } from "../board-view/pull-review-state.ts";
 import { finishedWith, ticketOf } from "./kept-pulls-fixture.ts";
 import { emptyQueue } from "../queue-store/queue.ts";

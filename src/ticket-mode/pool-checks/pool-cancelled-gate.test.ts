@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { finishedWith } from "../pull-reading/kept-pulls-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 import { reasonOf } from "../board-view/run-reason.ts";

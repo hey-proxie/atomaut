@@ -9,7 +9,7 @@
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type PaneRead } from "./pool-decline.ts";
 import { redactForLog, stripAnsi } from "../pane-screen/pane-redact.ts";
-import { log } from "../pool-state.ts";
+import { log } from "../pool/pool-state.ts";
 import { DIALOG_TEXT_CHARS } from "../pane-screen/safety-prompt.ts";
 
 /** How many of the pane's last non-blank lines the log line carries. */

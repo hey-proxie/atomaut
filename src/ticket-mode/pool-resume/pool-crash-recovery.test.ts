@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RECOVERY_RESTARTS, RECOVERY_WINDOW_MS } from "../outside-calls/crash-retry.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";

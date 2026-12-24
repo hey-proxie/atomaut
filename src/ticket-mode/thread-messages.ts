@@ -11,7 +11,7 @@ import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { ReadPaths, UpdateView } from "./read-routes.ts";
 import type { TicketSettings } from "./settings/settings.ts";
 import type { Ticket } from "./ticket-source/source.ts";
-import type { Pool } from "./pool.ts";
+import type { Pool } from "./pool/pool.ts";
 
 /**
  * Everything a read takes from the board thread, as of `at` (ms since the epoch): the queue, the pool's readings, the terminal address (worked out on the board thread, so the

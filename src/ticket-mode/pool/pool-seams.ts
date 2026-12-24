@@ -5,13 +5,13 @@
 import { type CallLedger } from "../outside-calls/call-outcomes.ts";
 import { type DrainStore } from "../pool-start/pool-drain.ts";
 import { type Git } from "../worktree-ready/worktree.ts";
-import { type Herdr, type HerdrAsync, type HerdrService } from "../pool-herdr.ts";
+import { type Herdr, type HerdrAsync, type HerdrService } from "./pool-herdr.ts";
 import { type HookCommand } from "../worker-files/worker-files.ts";
 import { type HostAlertReads } from "../run-environment/host-alerts.ts";
 import { type LegacyTmp } from "../run-environment/legacy-tmp.ts";
 import { type PaneClaudeStart } from "../run-environment/claude-process-start.ts";
 import { type PaneEnv } from "../run-environment/run-env.ts";
-import { type PreflightExec } from "../preflight.ts";
+import { type PreflightExec } from "./preflight.ts";
 import { type TicketSettings } from "../settings/settings.ts";
 import { type TicketSource } from "../ticket-source/source.ts";
 import type { Answerer } from "../decisions/auto-answer.ts";

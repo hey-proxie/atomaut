@@ -9,7 +9,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, localReviewStep, readLocalReviews, type LocalReviewRecord } from "./local-review-record.ts";
 import { fetchBaseArgs, LOCAL_REVIEW_DIR, localBaseOf, localReviewPrompt, runLocalReview, type LocalReviewDeps } from "./local-review.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { parseTicketSettings, TicketSettingsRefusal } from "../settings/settings.ts";

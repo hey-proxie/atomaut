@@ -2,7 +2,7 @@
 
 import { type Entry, type Outcome, type ProposedEdit, type WorkingOutcome, type WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
-import { forgetRun, isPlanning, log, messageOf, runMembers, runPlace, sameRun, update, updateEach } from "../pool-state.ts";
+import { forgetRun, isPlanning, log, messageOf, runMembers, runPlace, sameRun, update, updateEach } from "../pool/pool-state.ts";
 import { OUTCOME_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { noteWorking } from "../queue/queue-transitions.ts";
@@ -14,13 +14,13 @@ import { logEvent, logHas } from "../queue/run-log.ts";
 import { recordCurrentStep } from "../queue/queue-run-detail.ts";
 import { type Ticket } from "../ticket-source/source.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { closeWorkspaceLater } from "../pool-close.ts";
+import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { freshAgentOnce } from "../pool-resume/pool-fresh-agent.ts";
 import { cloneOrNull, movable, wrongRepoTarget } from "../pool-prepare/pool-org-repos.ts";
 import { mergedPullOf, openPullOf } from "../repo-holds/merged-pull.ts";
 import { checkoutsOf, checkPush, claimsLostPush, isPullQueuedRefusal, isWorkersOwnRun, pullSettledPrompt, reasonWithGitError, wakeWith, wakeWorker, type PullSettled, type PushCheck } from "./pool-push-check.ts";
 import { recordPushCheck } from "../repo-holds/push-hold.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { recordPlannerDecision, recordWorkerRoundEnded, settlePlannerRound } from "../pool/standoff/pool-standoff.ts";
 import { recordCapDecision, settleCapRound } from "../pool/standoff/pool-cap.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";

@@ -19,11 +19,11 @@ import { statSync } from "node:fs";
 import { readAgentsAsync, type ListedAgent } from "../../agents/herdr-agents.ts";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { Restart } from "../pool-resume/pool-resume.ts";
 import { restartLostRereview, restartLostReviewer, type HandReview } from "../pool-reviewers/pool-review-by-hand.ts";
 import { adoptRememberedReviewers, keepUnseenBlock, isRefusedOverEarlier, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";
-import { log } from "../pool-state.ts";
+import { log } from "../pool/pool-state.ts";
 import { answerableReview, earlierBlock, reviewPostedAt, splitHeadKey, type ReviewerPort, type ReviewerRef, type ReviewState, startOfLook } from "../reviewer-port/reviewer-port.ts";
 
 /** How long the board waits for herdr's listing, in ms, as the resume of the runs does. */

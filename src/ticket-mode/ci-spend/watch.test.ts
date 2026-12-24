@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { branchCiKey } from "../../plugins/fakes/code-host-ci.ts";
-import { herdrName } from "../pool.ts";
+import { herdrName } from "../pool/pool.ts";
 import { logOf } from "../queue/run-log.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { FINISHED_READ_MS } from "./watch.ts";

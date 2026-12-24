@@ -9,7 +9,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type Flake, flakesView } from "../pull-reading/flakes.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 
 const stamped = (lines: string[]) => lines.map((line) => `2026-10-20T10:00:00.1234567Z ${line}`).join("\n");
 
@@ -51,7 +51,7 @@ const job = (id: number) => `https://github.com/a11ign/agent-org/actions/runs/${
  * @param files the files the pull request changes
  * @param over the fields that differ from the defaults
  */
-const feedback = (names: readonly string[], files: readonly string[] = ["src/ticket-mode/pool.ts"], over: Partial<PullFeedback> = {}): PullFeedback => ({
+const feedback = (names: readonly string[], files: readonly string[] = ["src/ticket-mode/pool/pool.ts"], over: Partial<PullFeedback> = {}): PullFeedback => ({
   state: "open", feedbackAt: null, authors: [], failing: names, failures: names.map((name, i) => ({ name, detailsUrl: job(i + 1) })), failedAt: null, conflicting: false,
   mergeable: true, head: HEAD, approvedAtHead: false, base: "main", files, filesComplete: true, ...over,
 });
@@ -133,7 +133,7 @@ test("A11-429: a ticket the error lines name is no owner once the board holds it
 test("A11-179: the ticket that owns a red check is the one a Blocked-by line names, else one the check's refusal names, never the run's own, and none when none is named", async () => {
   const owned = async (log: string, body: string | undefined, key = "A11-177") => {
     const { ctx } = world({ [job(1)]: log });
-    const read = feedback(["refusalOwners"], ["src/ticket-mode/pool.ts"], body === undefined ? {} : { body });
+    const read = feedback(["refusalOwners"], ["src/ticket-mode/pool/pool.ts"], body === undefined ? {} : { body });
     return (await answerChecks(ctx, own(key), { open: [{ url: OWN_URL, read }], foreign: redOn(["refusalOwners"]) })).heads[OWN_URL]?.note;
   };
   assert.equal(await owned(REFUSAL, undefined), "refusalOwners is red on main / not this run's; owned by A11-127", "the check's refusal text names it");
@@ -244,11 +244,11 @@ test("A11-215: the record of an update stays on the card while the new head's ch
   const made = heldWorld();
   const updated = { ...own(), checkHeads: { [OWN_URL]: { head: HEAD, step: "updated" as const, note: "main is green again: updated from main" } } } as Entry;
   const NEW_HEAD = "9f8e7d6c".padEnd(40, "0");
-  const running = await answerHeld(made, feedback([], ["src/ticket-mode/pool.ts"], { head: NEW_HEAD, pendingRequired: ["ui"] }), { reds: redOn([], ["ui"]), entry: updated });
+  const running = await answerHeld(made, feedback([], ["src/ticket-mode/pool/pool.ts"], { head: NEW_HEAD, pendingRequired: ["ui"] }), { reds: redOn([], ["ui"]), entry: updated });
   assert.equal(running.heads[OWN_URL]?.step, "updated", "the new head's checks are running: the card goes on saying why");
-  const red = await answerHeld(made, feedback(["lint"], ["src/ticket-mode/pool.ts"], { head: NEW_HEAD }), { reds: redOn([], ["ui"]), entry: updated });
+  const red = await answerHeld(made, feedback(["lint"], ["src/ticket-mode/pool/pool.ts"], { head: NEW_HEAD }), { reds: redOn([], ["ui"]), entry: updated });
   assert.deepEqual([red.heads[OWN_URL]?.step, red.heads[OWN_URL]?.head], ["round", NEW_HEAD], "the new head's own red check is answered, and replaces the record");
-  const done = await answerHeld(made, feedback([], ["src/ticket-mode/pool.ts"], { head: NEW_HEAD, pendingRequired: [] }), { reds: redOn([], ["ui"]), entry: updated });
+  const done = await answerHeld(made, feedback([], ["src/ticket-mode/pool/pool.ts"], { head: NEW_HEAD, pendingRequired: [] }), { reds: redOn([], ["ui"]), entry: updated });
   assert.deepEqual(done.heads, {}, "and once nothing runs or fails there it is dropped");
   assert.deepEqual(updatesAsked(made), [], "none of it asks for an update");
 });
@@ -305,7 +305,7 @@ test("A11-215: no positive reading from main, no update: a failed read, a check 
 
 test("A11-215: a pull request that conflicts is not sent to update-branch, a host without it ends the hold as before, and a hold recorded before this rule is not updated", async () => {
   const made = heldWorld();
-  const conflicting = await answerHeld(made, feedback(["ui"], ["src/ticket-mode/pool.ts"], { conflicting: true }), { reds: redOn([], ["ui"]) });
+  const conflicting = await answerHeld(made, feedback(["ui"], ["src/ticket-mode/pool/pool.ts"], { conflicting: true }), { reds: redOn([], ["ui"]) });
   assert.deepEqual([conflicting.heads, conflicting.feedback, updatesAsked(made)], [HELD_UI, null, []], "the conflict round that the watch starts for it is the answer");
   const without = heldWorld();
   const bare = { ...without.ctx, codeHost: { ...without.host, updateBranch: undefined } } as unknown as PoolContext;
@@ -318,7 +318,7 @@ test("A11-215: a pull request that conflicts is not sent to update-branch, a hos
 
 test("A11-215: a pull request stacked on another branch, and a run whose worker holds its workspace, are not updated from main", async () => {
   const made = heldWorld();
-  const stacked = await answerHeld(made, feedback(["ui"], ["src/ticket-mode/pool.ts"], { base: "A11-150" }), { reds: redOn([], ["ui"]) });
+  const stacked = await answerHeld(made, feedback(["ui"], ["src/ticket-mode/pool/pool.ts"], { base: "A11-150" }), { reds: redOn([], ["ui"]) });
   assert.deepEqual([stacked.heads[OWN_URL]?.step, updatesAsked(made)], ["round", []], "update-branch would merge the stack's base and not main: answered as it was");
   const parked = { ...heldEntry(), workspace: "w2" } as Entry;
   const waits = await answerHeld(made, feedback(["ui"]), { reds: redOn([], ["ui"]), entry: parked });

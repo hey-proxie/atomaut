@@ -1,10 +1,10 @@
 // @ts-check
 import { herdrReason } from "../../agents/herdr-agents.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
-import { runPlace } from "../pool-state.ts";
+import { runPlace } from "../pool/pool-state.ts";
 import type { Entry, Phase } from "../queue/queue-entries-and-outcomes.ts";
-import { HERDR_CALL_MS } from "../pool-herdr.ts";
+import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { redact } from "../remote-access/remote.ts";
 
 /** A run's pane as the board read it: its phase, workspace and pane (null when it has none), and the text, or null with why there is none. The text is herdr's, not yet redacted. */

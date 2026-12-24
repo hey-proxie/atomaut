@@ -8,7 +8,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { answerChecks } from "../pool-checks/pool-checks.ts";
 import type { ForeignReds } from "../pool-checks/pool-foreign-checks.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { saveState, type Entry as DependencyEntry } from "../dependency-updates/filed.ts";
@@ -35,7 +35,7 @@ const LOG = stamped(ERROR_LINES);
  */
 const feedback = (names: readonly string[], over: Partial<PullFeedback> = {}): PullFeedback => ({
   state: "open", feedbackAt: null, authors: [], failing: names, failures: names.map((name, i) => ({ name, detailsUrl: job(i + 1) })), failedAt: null, conflicting: false,
-  mergeable: true, head: HEAD, approvedAtHead: false, base: "main", files: ["src/ticket-mode/pool.ts"], filesComplete: true, ...over,
+  mergeable: true, head: HEAD, approvedAtHead: false, base: "main", files: ["src/ticket-mode/pool/pool.ts"], filesComplete: true, ...over,
 });
 /**
  * A finished run of `key` with one open pull request at `url`, whose plan's paths are agent-org's `src/ticket-mode/`.

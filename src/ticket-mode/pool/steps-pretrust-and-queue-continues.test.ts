@@ -19,7 +19,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promptNote } from "../board-view/run-reason.ts";
 import { ADD_DIR, ADD_DIR_TRUST } from "../pane-screen/safety-prompt-fixture.ts";
-import { publishFolder, ticketDir, ticketFolder } from "../pool.ts";
+import { publishFolder, ticketDir, ticketFolder } from "./pool.ts";
 import { replace, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { queueOnChoice } from "../queue/queue-rechoose.ts";
 import { writerFolder } from "../ticket-source/ticket-paths.ts";

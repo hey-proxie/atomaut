@@ -7,7 +7,7 @@
  */
 import { pullLabel } from "../board-view/pull-label.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { splitHeadKey, type Blocked } from "../reviewer-port/reviewer-port.ts";
 import { couldNotRun } from "./block.ts";

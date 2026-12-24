@@ -18,7 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
 import { isParked, runStatus } from "../board-view/pull-status-and-notes.ts";
-import { batchDir, batchFolder, herdrName, ticketDir } from "../pool.ts";
+import { batchDir, batchFolder, herdrName, ticketDir } from "./pool.ts";
 import { replace, retry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { endedOn, withStderrCaptured, setup, settled, source, PLANNER, closes, BATCH_PLANNER, BATCH, spendFreshPlanner, put, plannedBatch, writeTranscript, turnLine } from "./run-setup-fixture.test.support.ts";

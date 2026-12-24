@@ -102,7 +102,7 @@ test("the call site is the first frame outside Node, the ledger and the seams th
     `run (file://${CHECKOUT}/plugins/github/gh.ts:50:3)`,
     `exec (file://${CHECKOUT}/plugins/github/call-counter.ts:99:14)`,
     `readFeedback (file://${CHECKOUT}/plugins/github/pull-feedback.ts:74:12)`,
-    `sweep (${CHECKOUT}/src/ticket-mode/pool.ts:12:1)`,
+    `sweep (${CHECKOUT}/src/ticket-mode/pool/pool.ts:12:1)`,
   );
   assert.equal(callSiteOf(stack, CHECKOUT, LEDGER), "plugins/github/pull-feedback.ts:74");
   assert.equal(callSiteOf(stackOf(`${CHECKOUT}/src/ticket-mode/server.ts:866:84`), CHECKOUT, LEDGER), "src/ticket-mode/server.ts:866", "a frame with no function name");
@@ -113,7 +113,7 @@ test("herdr's own runners are seams too, so a herdr call is the code that asked 
   const stack = stackOf(
     "execFileSync (node:child_process:870:11)",
     `herdrRun (${CHECKOUT}/src/agents/herdr-agents.ts:46:12)`,
-    `defaultHerdr (${CHECKOUT}/src/ticket-mode/pool-herdr.ts:10:62)`,
+    `defaultHerdr (${CHECKOUT}/src/ticket-mode/pool/pool-herdr.ts:10:62)`,
     `readSessionIds (${CHECKOUT}/src/ticket-mode/pool-watch/pool-watch.ts:98:30)`,
   );
   assert.equal(callSiteOf(stack, CHECKOUT, LEDGER), "src/ticket-mode/pool-watch/pool-watch.ts:98");

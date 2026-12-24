@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { OpenedPull } from "../../pull-reading/opened-record.ts";
-import type { PoolContext } from "../../pool-context.ts";
+import type { PoolContext } from "../pool-context.ts";
 import { watchableOpened } from "./pool-opened-repos.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 

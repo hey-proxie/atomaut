@@ -4,8 +4,8 @@
  * @module
  */
 import { loadSignals, type BoardSignal } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { messageOf } from "../pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { messageOf } from "../pool/pool-state.ts";
 import { downItem, downTarget, lastLineOf, type DownUnit, type LastLine } from "./items.ts";
 import { unitsDownLine, unitsDownOf } from "./line.ts";
 import { failedUnits, holderOf, type OwnUnit, type UnitsDownSeams } from "./own-host.ts";

@@ -6,7 +6,7 @@ import { type QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { type QueueHead } from "../board-view/queue-head.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { answerQueue, HOLD_AFTER } from "./pool-merge-queue.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { URL, HEAD, PUSHED, GROUPS, RUN_URL, MIDDLEWARE, GATE, STEP, DRIFT, RUNNER_LOST, removal, failure, feedback, removedFrom, entryWith, asked, world } from "./merge-queue-fixture.ts";
 
 test("A11-264: a failed_checks removal starts a round with the merge_group run's errors", async () => {

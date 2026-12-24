@@ -3,12 +3,12 @@ import { open, stat } from "node:fs/promises";
 import { LIMIT_UNREADABLE_HOLD_MS, TRANSCRIPT_TAIL_BYTES, lastSaidInTail, spentIn, spentOnPane, type SpentAllowance } from "../../accounts/account-limit-message.ts";
 import { replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { stillSpent } from "../queue-store/queue.ts";
-import { findTranscript } from "../pool-transcripts.ts";
-import type { PoolContext } from "../pool-context.ts";
-import type { RunPlace } from "../pool-paths.ts";
+import { findTranscript } from "../pool/pool-transcripts.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import type { RunPlace } from "../pool/pool-paths.ts";
 import { agentTargetAsync, readScreen, sendToAgentAsync } from "../pool-resume/pool-resume.ts";
-import { HERDR_CALL_MS } from "../pool-herdr.ts";
-import { log } from "../pool-state.ts";
+import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
+import { log } from "../pool/pool-state.ts";
 
 /** A run held on a spent Claude allowance: the message, when the allowance returns (ms), and when the board first held the run (ms). */
 export type AllowanceHold = NonNullable<Entry["allowance"]>;

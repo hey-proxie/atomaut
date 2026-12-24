@@ -8,15 +8,15 @@ import { blockingHits } from "../board-view/overlap-stack.ts";
 import { READ_RETRY_MS } from "../queue/start-reads.ts";
 import { dropSettledOverlapStacks, recordOverlapStack, recordCommittedFiles, recordPushedHeads, recordRegionPaths, sameList } from "../queue/queue-overlap-stack.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { isPlanning, log, messageOf, runPlace, update } from "../pool-state.ts";
-import { worktreesIn } from "../pool-paths.ts";
+import { isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
+import { worktreesIn } from "../pool/pool-paths.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Git } from "../worktree-ready/worktree.ts";
 import { regionClaimsOf } from "../plan-claims/region-claims.ts";
 import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
 import { DEFAULT_BRANCH_REFS, declaredPaths } from "../generated-files/read.ts";
 import { withinTime } from "../../install/time-limit.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { join } from "node:path";
 

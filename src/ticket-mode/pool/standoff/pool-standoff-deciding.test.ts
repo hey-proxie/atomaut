@@ -6,7 +6,7 @@ import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
 import type { ViewEntry } from "../../board-view/view-types-and-filters.ts";
 import { contestedRun } from "./pool-contested-fixture.ts";
-import { herdrName } from "../../pool-herdr.ts";
+import { herdrName } from "../pool-herdr.ts";
 import { clock, HEAD, MINUTE, PLANNER, settled, trackerWith } from "./pool-standoff-fixture.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";

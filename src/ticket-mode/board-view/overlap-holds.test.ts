@@ -21,16 +21,16 @@ const holdAndWait = (url: string, path: string, pullFiles: string[]) => ({
 });
 
 test("A11-82: paths overlap only in one repository: equal, or a directory that holds the other; sibling directories and other repositories do not", () => {
-  assert.equal(pathsOverlap("agent-org:src/ticket-mode/pool.ts", "agent-org:src/ticket-mode/pool.ts"), true);
+  assert.equal(pathsOverlap("agent-org:src/ticket-mode/pool/pool.ts", "agent-org:src/ticket-mode/pool/pool.ts"), true);
   const cases: [string, string, boolean, string?][] = [
-    ["agent-org:src/ticket-mode/", "agent-org:src/ticket-mode/pool.ts", true, "a directory holds its file"],
-    ["agent-org:src/ticket-mode/pool.ts", "agent-org:src/", true, "the directory holds the file on either side"],
+    ["agent-org:src/ticket-mode/", "agent-org:src/ticket-mode/pool/pool.ts", true, "a directory holds its file"],
+    ["agent-org:src/ticket-mode/pool/pool.ts", "agent-org:src/", true, "the directory holds the file on either side"],
     ["agent-org:src/", "agent-org:src/ticket-mode/", true, "one directory inside another"],
     ["agent-org:src/ticket-mode/", "agent-org:src/ticket-port/", false, "sibling directories"],
-    ["agent-org:src/ticket-mode/pool", "agent-org:src/ticket-mode/pool.ts", false, "a name is not a prefix of another"],
-    ["agent-org:src/ticket-mode/pool.ts", "agent-org:src/ticket-mode/pool.ts/", false, "a file is not a directory"],
+    ["agent-org:src/ticket-mode/pool", "agent-org:src/ticket-mode/pool/pool.ts", false, "a name is not a prefix of another"],
+    ["agent-org:src/ticket-mode/pool/pool.ts", "agent-org:src/ticket-mode/pool/pool.ts/", false, "a file is not a directory"],
     ["agent-org:src/a.ts", "nbl-ui-netbox:src/a.ts", false, "different repositories never overlap"],
-    ["agent-org:src/ticket-mode/pool.ts", "nbl-ui-netbox:src/ticket-mode/pool.ts", false, "and only that repository"],
+    ["agent-org:src/ticket-mode/pool/pool.ts", "nbl-ui-netbox:src/ticket-mode/pool/pool.ts", false, "and only that repository"],
   ];
   for (const [a, b, overlap, why] of cases) assert.equal(pathsOverlap(a, b), overlap, why);
 });
@@ -102,10 +102,10 @@ test("A11-82: a run's footprint is its plan's paths and the files each open pull
 
 test("A11-82: a queued run waits on a path a live run holds in its repository, names it, and starts once nothing holds it", () => {
   const live = holderOf("APP-1", { phase: "running", paths: ["agent-org:src/ticket-mode/"] });
-  const waiting = waitingOn(["agent-org:src/ticket-mode/pool.ts"]);
-  assert.deepEqual(overlapWait(waiting, [live, waiting]), { key: "APP-1", pull: null, path: "src/ticket-mode/pool.ts", overlaps: [{ path: "src/ticket-mode/pool.ts", folderOf: "APP-1", folder: "src/ticket-mode/" }] });
+  const waiting = waitingOn(["agent-org:src/ticket-mode/pool/pool.ts"]);
+  assert.deepEqual(overlapWait(waiting, [live, waiting]), { key: "APP-1", pull: null, path: "src/ticket-mode/pool/pool.ts", overlaps: [{ path: "src/ticket-mode/pool/pool.ts", folderOf: "APP-1", folder: "src/ticket-mode/" }] });
   assert.equal(runStatus(waiting, [live, waiting]), "blocked");
-  assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1: both touch src/ticket-mode/pool.ts; a folder claim, not a shared file: narrow APP-1's `src/ticket-mode/` in its plan");
+  assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1: both touch src/ticket-mode/pool/pool.ts; a folder claim, not a shared file: narrow APP-1's `src/ticket-mode/` in its plan");
   assert.equal(overlapWait(waiting, [waiting]), null, "a queued run holds nothing");
   assert.equal(runStatus(waiting, [waiting]), "queued");
   const other = waitingOn(["agent-org:src/ticket-port/a.ts"]);
@@ -114,12 +114,12 @@ test("A11-82: a queued run waits on a path a live run holds in its repository, n
 
 test("A11-82: a finished run holds its footprint while its pull request is open, with the number the reason names, and frees it once the pull request merges", () => {
   const url = "https://github.com/a11ign/agent-org/pull/1736";
-  const { hold: draft, wait: waiting } = holdAndWait(url, "agent-org:src/ticket-mode/pool.ts", []);
-  assert.equal(waitNote(waiting, [draft, waiting]), "Waits on APP-1 #1736: both touch src/ticket-mode/pool.ts, src/second.ts");
+  const { hold: draft, wait: waiting } = holdAndWait(url, "agent-org:src/ticket-mode/pool/pool.ts", []);
+  assert.equal(waitNote(waiting, [draft, waiting]), "Waits on APP-1 #1736: both touch src/ticket-mode/pool/pool.ts, src/second.ts");
   const merged = { ...draft, pullStates: { [url]: "merged" as const } };
   assert.equal(overlapWait(waiting, [merged, waiting]), null);
   assert.equal(overlapWait(waiting, [{ ...draft, pullStates: { [url]: "closed" as const } }, waiting]), null, "closed unmerged frees it too");
-  const feedbackOnly = holderOf("APP-3", { phase: "finished", paths: [], outcome: { kind: "checked" }, pullFiles: { [url]: ["src/ticket-mode/pool.ts"] } });
+  const feedbackOnly = holderOf("APP-3", { phase: "finished", paths: [], outcome: { kind: "checked" }, pullFiles: { [url]: ["src/ticket-mode/pool/pool.ts"] } });
   assert.equal(overlapWait(waiting, [feedbackOnly, waiting]), null, "a finished run with no open pull request holds nothing");
 });
 

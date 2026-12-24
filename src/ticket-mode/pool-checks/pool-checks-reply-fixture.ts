@@ -3,7 +3,7 @@ import { answerChecks } from "./pool-checks.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 
 export const BOARD = "x-scheduler[bot]";
 const URL_1 = "https://github.com/a11ign/agent-org/pull/1946";

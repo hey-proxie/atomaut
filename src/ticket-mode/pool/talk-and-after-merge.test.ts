@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { saveChecks } from "../after-merge/store.ts";
 import { isParked, runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
-import { herdrName, ticketDir } from "../pool.ts";
+import { herdrName, ticketDir } from "./pool.ts";
 import { finish, markResumed, park } from "../queue/queue-transitions.ts";
 import { enqueue, talkRound, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";

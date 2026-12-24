@@ -3,23 +3,23 @@
 /** What an attached plan writes: the Before-merge lines it moves to After merge in the ticket, the stamp it is written with, and its attach to the tracker. */
 import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { type PlannedAgainst, recordStampedPlan } from "../queue/queue-ticket-text.ts";
-import { forgetRun, log, messageOf, runPlace, update } from "../pool-state.ts";
+import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { isTransient } from "../outside-calls/attach-retry.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { type PlanStamp, stampedPlan, urlsNamedIn } from "../plan-claims/plan-stamp.ts";
 import { descriptionHash, ticketReadOf, type TicketRead } from "../ticket-source/ticket-read.ts";
 import { type Move, withMoves } from "../pool-ticket-text/after-merge-move.ts";
-import { dateOf } from "../pool-answer.ts";
+import { dateOf } from "../pool/pool-answer.ts";
 import { recordAnswer } from "../queue/queue-answer.ts";
 import { blockersOfPlan, writePlanBlockers } from "../pool-ticket-text/pool-plan-blockers.ts";
 import { recordPlanBlockers } from "../queue/queue-plan-blockers.ts";
 import { planDone } from "../queue/queue-transitions.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { type Ticket } from "../ticket-source/source.ts";
-import { closeWorkspaceLater } from "../pool-close.ts";
+import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { type RoundEnd } from "../outcomes/round-end.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { reportedUnread, appendOutcomes } from "./round-records.ts";
 
 /** What a plan moves to After merge: ticket `key`, the moves its plan names, and the text the planner read (`briefed`), when the run recorded one. */

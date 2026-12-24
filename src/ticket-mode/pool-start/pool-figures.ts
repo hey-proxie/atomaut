@@ -1,7 +1,7 @@
 // @ts-check
 import { availableParallelism, loadavg } from "node:os";
 import { fillFiguresOf, type HeldRun, runFiguresOf, sinceOrNull, type PoolFigures, type RunFigures } from "../instance-health/health-figures.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { nextStarts } from "../queue-store/queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { repoHoldReason } from "../repo-holds/holds.ts";

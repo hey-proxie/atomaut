@@ -11,8 +11,8 @@
  */
 import { attemptAsync } from "../../lib/attempt.ts";
 import { groupBy } from "../../lib/group-by.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { log, messageOf } from "../pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import type { ProcInfo } from "./end-left-processes.ts";
 import { type ScopeSeams, stopScope } from "./scope.ts";
 

@@ -3,11 +3,11 @@
 import { attemptAsync } from "../../../lib/attempt.ts";
 import { isStandoffOf } from "../../board-view/stale-block.ts";
 import { type BlockedPull, stoppedRoundStop } from "../../round-limits/feedback-round-end.ts";
-import { type PoolContext } from "../../pool-context.ts";
+import { type PoolContext } from "../pool-context.ts";
 import { blockTextOf } from "./pool-deciding.ts";
 import { readEach } from "../../pool-settle/pool-reads.ts";
 import { reviewerLooksAgain } from "../../pool-reviewers/pool-reviewers.ts";
-import { log, messageOf } from "../../pool-state.ts";
+import { log, messageOf } from "../pool-state.ts";
 import { reviewAtHead } from "../../pr-state-machine/pr-state-machine.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { Finding } from "../../queue/queue-finding-rounds.ts";

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { decisionLanded } from "../pool-ticket-text/pool-decisions-change.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";

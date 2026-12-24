@@ -10,7 +10,7 @@ import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { ForeignReds } from "./pool-foreign-checks.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 
 const URL_1 = "https://github.com/a11ign/agent-org/pull/1946";
 const HEAD = "fc707690".padEnd(40, "0");

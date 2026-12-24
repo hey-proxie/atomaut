@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFile
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { stopVerdict } from "../hook.ts";
-import { herdrName, parseOutcome, ticketDir, ticketFolder } from "../pool.ts";
+import { herdrName, parseOutcome, ticketDir, ticketFolder } from "./pool.ts";
 import { retry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";

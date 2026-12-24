@@ -3,7 +3,7 @@
 /** The checks a planning run's plan is held to before it is attached: the files it may hold, its text against the ticket, its folder claims, and the refusals the board gives for them. */
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
-import { messageOf } from "../pool-state.ts";
+import { messageOf } from "../pool/pool-state.ts";
 import { FINDINGS_RETRIED_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { findingsMiss, findingsRefusal, retriedUrls } from "../plan-claims/blocker-findings-check.ts";

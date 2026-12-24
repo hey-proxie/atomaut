@@ -3,7 +3,7 @@
 /** HEY-159: a command the board stopped is in the log of the run it belonged to, and of no other */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { hostSample } from "./samples.test.support.ts";

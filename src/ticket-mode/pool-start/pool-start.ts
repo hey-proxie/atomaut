@@ -1,7 +1,7 @@
 // @ts-check
 import { markApprovedRounds } from "../decision-rounds/approved-rounds.ts";
 import { type Entry, leaveBatch } from "../queue/queue-entries-and-outcomes.ts";
-import { closesOut, closesSettled } from "../pool-close.ts";
+import { closesOut, closesSettled } from "../pool/pool-close.ts";
 import { settleSessions } from "./pool-sessions.ts";
 import { followOverlaps, recordStacks } from "./pool-overlap.ts";
 import { heldRuns, noteFillCompleted, noteFillHeld, noteFillHolding } from "./pool-figures.ts";
@@ -11,8 +11,8 @@ import { type DueShortRuns, nothingToOffer, startDueShortRuns, type Starters, st
 import { nextStarts } from "../queue-store/queue.ts";
 import { startsAfterLoginCheck } from "../claude-account/claude-login-hold.ts";
 import { availableParallelism, loadavg } from "node:os";
-import { log, messageOf, updateEach } from "../pool-state.ts";
-import type { PoolContext } from "../pool-context.ts";
+import { log, messageOf, updateEach } from "../pool/pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { startBatch, startOne, startTalkBatch } from "./ticket-run-starts.ts";
 import { startPublish, startWriter } from "./writer-and-publish-starts.ts";
 import { DRAINING, deliberateHold, fitHold, holdForDrain, holdForStop, isShutToStarts, PREFLIGHT_FAILING, preflightHold, REBOOTING, saidWhyIdle, unlessRebootHeld, whyNothingStarts } from "./start-holds.ts";

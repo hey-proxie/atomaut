@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { reasonOf } from "../board-view/run-reason.ts";
-import { herdrName, ticketDir } from "../pool.ts";
+import { herdrName, ticketDir } from "./pool.ts";
 import { approve, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";

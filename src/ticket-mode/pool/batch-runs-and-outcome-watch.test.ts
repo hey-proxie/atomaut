@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { stopVerdict } from "../hook.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { batchDir, batchFolder, herdrName, ticketDir } from "../pool.ts";
+import { batchDir, batchFolder, herdrName, ticketDir } from "./pool.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";

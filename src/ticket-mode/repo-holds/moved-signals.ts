@@ -12,7 +12,7 @@
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import { isCheckedRunSignal } from "../checked-runs/detect.ts";
 import { readConnections } from "../remote-access/connections.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { heldRepoOf, holdWords } from "./holds.ts";
 import { moveRecords } from "./move-record.ts";

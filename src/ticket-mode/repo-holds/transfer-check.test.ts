@@ -11,14 +11,14 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { newPoolContext, type PoolContext } from "../pool-context.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { newPoolContext, type PoolContext } from "../pool/pool-context.ts";
 import { heldRuns } from "../pool-start/pool-figures.ts";
 import { releaseRepo } from "./holds.ts";
 import { checkTransfers, clonesDueForTransferCheck, repositoriesDueForMoveCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
 import { repoHoldRoute, stillMovedWords } from "./release-route.ts";
-import type { PoolDeps } from "../pool-context.ts";
+import type { PoolDeps } from "../pool/pool-context.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 
 const CLONE = "agent-org";

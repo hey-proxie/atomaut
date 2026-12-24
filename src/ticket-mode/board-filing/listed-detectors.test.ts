@@ -9,7 +9,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { type BoardSignal, type BoardSignalKind, setSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { saveHeld } from "./held.ts";
 import { detectorId, EMPTY_LEDGER, loadLedger, saveLedger, withFiled } from "./ledger.ts";

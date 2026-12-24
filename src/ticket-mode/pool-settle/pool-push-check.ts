@@ -1,11 +1,11 @@
 // @ts-check
 import { type Git } from "../worktree-ready/worktree.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { isPlanning, runPlace } from "../pool-state.ts";
+import { isPlanning, runPlace } from "../pool/pool-state.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
-import { worktreesIn } from "../pool-paths.ts";
+import { worktreesIn } from "../pool/pool-paths.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";

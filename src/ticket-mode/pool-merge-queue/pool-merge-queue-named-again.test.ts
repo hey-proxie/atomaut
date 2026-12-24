@@ -7,7 +7,7 @@ import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-ho
 import type { QueueHead } from "../board-view/queue-head.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { answerQueue } from "./pool-merge-queue.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/7";

@@ -4,15 +4,15 @@ import { drainPath, readDrain, writeDrain, type Drain, type DrainRecord } from "
 import { holdStands, readBootId, readRebootHold, rebootHoldPath } from "../../install/update/reboot-hold.ts";
 import { defaultServiceDeps, runAutoUpdateNow } from "../../install/service.ts";
 import { herdrReason } from "../../agents/herdr-agents.ts";
-import { HERDR_CALL_MS, herdrRefusal } from "../pool-herdr.ts";
+import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { isLive, LIVE, writerLive, type Entry, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { writerFailed } from "../queue-store/queue.ts";
 import { endPublish, endWriter, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
-import { forgetRun, log, messageOf, runPlace, update } from "../pool-state.ts";
+import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { clockOf, type UpdateNote } from "../board-view/update-banner.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 
 /** Where the pool reads and writes the drain record: the agent-org home's file by default, and a test's own. */

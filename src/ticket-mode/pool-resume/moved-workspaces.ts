@@ -3,8 +3,8 @@
  */
 import { rootPaneOf, type ListedAgent } from "../../agents/herdr-agents.ts";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { type PoolContext } from "../pool-context.ts";
-import { log, runMembers, runPlace, updateEach } from "../pool-state.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 
 /**
  * A run whose herdr workspace came back under another id (a reboot or a herdr restart that restored it anew) is re-seated: when its own workspace is no longer listed and exactly one workspace is listed under its

@@ -1,7 +1,7 @@
 // @ts-check
 import { readFileSync } from "node:fs";
-import { type PoolContext } from "../pool-context.ts";
-import { log, messageOf } from "../pool-state.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { plannedBlockers } from "../plan-claims/plan-blockers.ts";
 
 /**

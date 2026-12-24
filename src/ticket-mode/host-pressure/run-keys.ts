@@ -3,7 +3,7 @@
  * What kind each live run is, by the unit its scope is named after (HEY-143): `run:<role>:<repo>/<label>`, one for each of its ticket's labels, since a ticket's kind is one of its labels in its repository
  * (`suggest-model.ts`). The role is what the board starts. A run of the board's own has no ticket, so its key is its role alone. PURE.
  */
-import { herdrName } from "../pool-herdr.ts";
+import { herdrName } from "../pool/pool-herdr.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { reposOfEntry } from "../repo-holds/holds.ts";

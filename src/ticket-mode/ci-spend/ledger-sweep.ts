@@ -4,7 +4,7 @@
  * IT READS `Queue.ciSpend` AND CHANGES NOTHING OF IT. A ticket that left the queue is cut from there only after many newer ones, and the sweep runs every few minutes, so its runs are folded in long before.
  */
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { log } from "../pool-state.ts";
+import { log } from "../pool/pool-state.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyLedger, loadLedger, recordSettled, saveLedger, type CiLedger } from "./ledger.ts";
 import { runsOf } from "./store.ts";

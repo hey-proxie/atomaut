@@ -13,7 +13,7 @@ import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { realLocation } from "../../lib/real-location.ts";
 import { registryPublishedAt } from "../../release-age/release-age.ts";
-import { log } from "../pool-state.ts";
+import { log } from "../pool/pool-state.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { projectCheckoutPass } from "../project-checkout/mover.ts";
 import { refreshClone, type RefreshDeps } from "./refresh.ts";

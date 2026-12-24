@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { MergeFlow, PullFeedback, StackMergeFacts } from "../../plugins/contracts/code-host.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { queueNote } from "../board-view/run-reason.ts";
 import { firingWaits, unroutedWaits, type FiringWait } from "../unrouted-waits/detect.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";

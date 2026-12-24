@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

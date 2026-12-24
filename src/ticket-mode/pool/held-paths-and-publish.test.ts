@@ -18,7 +18,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
-import { herdrName, publishDir, publishResult, ticketDir } from "../pool.ts";
+import { herdrName, publishDir, publishResult, ticketDir } from "./pool.ts";
 import { finish, queuePublish, respond, pauseQueue } from "../queue/queue-transitions.ts";
 import { READ_RETRY_MS } from "../queue/start-reads.ts";
 import type { TicketSource } from "../ticket-source/source.ts";

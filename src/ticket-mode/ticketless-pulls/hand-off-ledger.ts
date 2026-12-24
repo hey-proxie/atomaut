@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { samePull } from "../board-view/pull-url.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { WINDOW_MS } from "../board-filing/ledger.ts";
 import type { HandOffKind } from "./hand-off.ts";
 

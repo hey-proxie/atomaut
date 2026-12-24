@@ -1,13 +1,13 @@
 /** A running run's start and safety dialogs, answered without holding the loop, and a new-ticket run's start dialog answered the same way. */
 // @ts-check
 
-import { justLooked, runPlace } from "../pool-state.ts";
-import { type RunPlace } from "../pool-paths.ts";
+import { justLooked, runPlace } from "../pool/pool-state.ts";
+import { type RunPlace } from "../pool/pool-paths.ts";
 import { answerStartDialog } from "../pool-start/pool-start.ts";
 import { declineSafetyPrompt, readPane, type PaneRead } from "../pool-resume/pool-decline.ts";
 import { dialogGone, heldForPass, restartOnDialog } from "../pool-resume/pool-dialog-restart.ts";
 import { type PanePrompt } from "../pane-screen/safety-prompt.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { type RunWatch, stillRunning } from "./run-state.ts";
 
 /** What a running run's pane read: the read itself or null, and the dialog in it or null. */

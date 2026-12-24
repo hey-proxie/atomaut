@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
 
 const REPO = "agent-org";

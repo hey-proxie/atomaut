@@ -1,12 +1,12 @@
 // @ts-check
 
-import { HERDR_CALL_MS, herdrRefusal } from "../pool-herdr.ts";
-import { forgetRun, log, messageOf, runPlace, update } from "../pool-state.ts";
+import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
+import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { talkSession, sessionToResume } from "../pool-prepare/pool-prepare.ts";
 import { holdForSession, runOf } from "../queue/queue-transitions.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 
 /** An agent's statuses that mean it is not doing anything: its workspace is a leftover, and is closed. Any other status (working, blocked on a person) holds the start back. */

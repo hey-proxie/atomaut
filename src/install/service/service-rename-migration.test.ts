@@ -10,7 +10,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { migrateRenamedUnits, startService, type RunResult, type ServiceDeps } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { updatesOffPath } from "../update/update-safety.ts";
-import { herdrServiceOf } from "../../ticket-mode/pool-herdr.ts";
+import { herdrServiceOf } from "../../ticket-mode/pool/pool-herdr.ts";
 
 /** The machine's stand-in answers: every call succeeds unless the test says otherwise. */
 type Answer = (file: string, args: readonly string[]) => RunResult;

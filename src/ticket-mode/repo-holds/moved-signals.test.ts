@@ -11,7 +11,7 @@ import { attentionItems } from "../../mcp/needs-attention.ts";
 import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
 import type { Connection } from "../remote-access/connections.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { syncStalls } from "../stalls/sweep.ts";
 import { dropMoveRecord, saveMoveRecord } from "./move-record.ts";

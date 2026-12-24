@@ -8,9 +8,9 @@ import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/s
 import { capabilityRequest, missingCapabilities, parkCheck, recordCapabilityRequest, routeParked } from "../after-merge/capability.ts";
 import { readAgain } from "../after-merge/read-again.ts";
 import { awaitsWindow, reopenClosedTooSoon, scheduleWindows } from "../after-merge/window.ts";
-import { closeWorkspaceLater } from "../pool-close.ts";
-import { type PoolContext } from "../pool-context.ts";
-import { forgetRun, log, messageOf, update, writerAgentRunning, writerPlace } from "../pool-state.ts";
+import { closeWorkspaceLater } from "../pool/pool-close.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { forgetRun, log, messageOf, update, writerAgentRunning, writerPlace } from "../pool/pool-state.ts";
 import { endWriter } from "./pool-board-runs.ts";
 import { parseWriterOutcome } from "../run-filing/writer.ts";
 import { dismissWriter, queueWriter, writerEnded } from "../queue-store/queue.ts";

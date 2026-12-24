@@ -7,7 +7,7 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../../lib/tmp-fixture.ts";
 import { STALE_BLOCK_MINUTES, isStaleBlockNote } from "../../board-view/stale-block.ts";
-import { herdrName } from "../../pool-herdr.ts";
+import { herdrName } from "../pool-herdr.ts";
 import { VERDICT_RETRY_MS } from "../../pool-reviewers/pool-reviewers.ts";
 import { clock, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 import { logOf } from "../../queue/run-log.ts";

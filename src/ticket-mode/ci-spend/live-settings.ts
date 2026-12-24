@@ -6,7 +6,7 @@
  */
 import { readFileSync } from "node:fs";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { ciLimitsOf, hostFilePath, ticketsBlock } from "../settings/settings.ts";
 
 /** The budget in weighted minutes (0 for none), and whether a run that works only in public repositories is held too. */

@@ -1,7 +1,7 @@
 /** The feedback watch: each finished run's open pull requests are read, what the reads say is recorded, answered, and merged from the base. */
 // @ts-check
 
-import { log, messageOf } from "../pool-state.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { mergeBaseInto } from "../pool-base-merge/pool-base-merge.ts";
 import { feedbackSince } from "../pool-settle/pool-outcome.ts";
 import { isWatched, mergesBase, resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
@@ -11,7 +11,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { hintedReviewerWord, reviewerWordOn, type ReviewerWord } from "../pool-reviewers/pool-reviewers.ts";
 import { prepareStandoff } from "../pool/standoff/pool-deciding.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { settleQueuedRounds } from "../pool-settle/pool-round-pulls.ts";
 import { settleApprovedDecisionRounds } from "../decision-rounds/settled-by-approval.ts";

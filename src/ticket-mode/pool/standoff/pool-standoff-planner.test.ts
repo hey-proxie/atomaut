@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { herdrName } from "../../pool-herdr.ts";
+import { herdrName } from "../pool-herdr.ts";
 import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { ticketDir } from "../../ticket-source/ticket-paths.ts";

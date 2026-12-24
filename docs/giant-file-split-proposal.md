@@ -9,7 +9,7 @@ The two files, as they stand at `a640c3c38`:
 | File | Lines | Shape | Consumers |
 |---|---|---|---|
 | `src/row-claim.ts` | 3,655 | 159 top-level declarations (131 functions, 22 constants, 6 types); 46 exported | 66 files: 61 test files + 5 production modules |
-| `src/ticket-mode/pool.test.ts` | 8,175 | 459 flat `test(...)` blocks, no section markers; a ~117-line shared import preamble | imported nowhere |
+| `src/ticket-mode/pool/pool.test.ts` | 8,175 | 459 flat `test(...)` blocks, no section markers; a ~117-line shared import preamble | imported nowhere |
 
 ## `src/row-claim.ts`
 
@@ -68,7 +68,7 @@ High. The dense coupling means any cluster boundary cuts real dependencies; a ca
 
 `row-claim.ts` is cohesive, widely depended on (66 importers) and already tracked by the `max-lines` suppression and the burndown plan. Splitting it is high-risk, organisation-only work. **The recommendation is to not split it now.** If the reorganisation is wanted, do it in the order above, one module per pull request, with the shim until every importer moves -- but treat it as optional, not owed.
 
-## `src/ticket-mode/pool.test.ts`
+## `src/ticket-mode/pool/pool.test.ts`
 
 ### What it is
 

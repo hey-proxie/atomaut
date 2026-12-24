@@ -7,8 +7,8 @@ import { reviewerTurns } from "../outcomes/reviewer-tokens.ts";
 import { type TranscriptRead } from "../outcomes/round-tokens.ts";
 import { appendOutcomeSaying } from "../outcomes/append-record.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { type PoolContext } from "../pool-context.ts";
-import { log, messageOf, update } from "../pool-state.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
 
 /** The reviews whose sessions are being read, by pool: a look that comes meanwhile does not read them again. */
 const recordingReviews = new WeakMap<PoolContext, Set<string>>();

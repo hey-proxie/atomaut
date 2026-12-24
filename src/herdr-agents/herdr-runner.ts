@@ -63,7 +63,7 @@ export const defaultRunAsync = (args: string[]) => herdrRunAsync(args);
 /**
  * {@link herdrRun} without holding the loop: the same program, bound and stderr rule, run through `realExecAsync` so the event loop goes on while herdr answers. It resolves stdout.
  * A non-zero exit, a timeout or a herdr that cannot start rejects with {@link herdrAnswer}'s error. It is made once and counted by `realExecAsync`, outside the board's client,
- * since the pool's own herdr calls go through that client (`ticket-mode/pool-herdr.ts`). An aborted `signal` stops the program, and the call rejects.
+ * since the pool's own herdr calls go through that client (`ticket-mode/pool/pool-herdr.ts`). An aborted `signal` stops the program, and the call rejects.
  *
  * @param args the arguments to herdr
  * @param timeout how long the probe may run, in milliseconds; 30 seconds by default

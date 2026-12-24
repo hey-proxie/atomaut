@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { MergeFlow } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { FakeClock } from "../../packaging/fixtures/fake-clock.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import { ARM, FIRST_FLOW_NOTE, HEAD, HOUR_NOTE, LINE, MINUTE, NOW, NO_FLOW, PR, PRS, REPO, flowOf } from "./not-merging.test.support.ts";

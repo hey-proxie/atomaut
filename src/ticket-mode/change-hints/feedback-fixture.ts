@@ -4,7 +4,7 @@
 /** A board whose runs have ended with their pull requests open, for the tests of the feedback a hint reads (HEY-287). */
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import { poolFixture } from "../pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { readsSettled, wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, reviewerLogin } from "../reviewer-port/reviewer-port.ts";

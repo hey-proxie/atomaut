@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writerStatus } from "../queue/queue-entries-and-outcomes.ts";
-import type { QueuedWritten } from "../pool-context.ts";
+import type { QueuedWritten } from "./pool-context.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import { writerOf } from "../queue-store/queue.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";

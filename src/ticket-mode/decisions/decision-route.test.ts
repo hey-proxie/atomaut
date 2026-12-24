@@ -9,7 +9,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { withAnswer, withDecision } from "./answer-decision.ts";
 import { decisionRoute } from "./decision-route.ts";
-import { answerFixture } from "../pool-answer-fixture.ts";
+import { answerFixture } from "../pool/pool-answer-fixture.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";

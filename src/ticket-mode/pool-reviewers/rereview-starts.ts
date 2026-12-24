@@ -2,14 +2,14 @@
  * The re-review of a head that already has a review: what a re-review is asked and what answered the review, when one is owed, and the per-pull-request look guard the sweeps share.
  */
 import { answerableReview, decisionVerdict, earlierBlock, type Look, replyAuthorsOf, reviewerLogin, type ReviewerPort, type ReviewState, mayBeAnswered, reviewVerdict, standingBlock } from "../reviewer-port/reviewer-port.ts";
-import { log, messageOf, update } from "../pool-state.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
 import { claimWaitsHeardBy } from "../outside-calls/claim-retry.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { roundsLeft } from "../queue/queue-transitions.ts";
 import { bodyAnswersBlock, countRereview, logRereview, rereviewAtCap, mayRereview, mayRereviewDecision } from "../queue/queue-rereview.ts";
 import { answersSince, loadAnswers, MAX_RESULT_CHARS, sessionAnswersPath } from "../session-asks/session-answers.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { isPlanUnreadable, planDecisions } from "../pool-ticket-text/pool-ticket-text.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { isRereviewComment } from "../round-limits/standoff-words.ts";

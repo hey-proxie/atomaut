@@ -23,8 +23,8 @@
  * What a pass knows and writes is `pass-state.ts`.
  */
 import { boardKeyPath } from "../remote-access/board-key.ts";
-import type { PoolContext } from "../pool-context.ts";
-import { log, messageOf } from "../pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { owningBoardDeps, type OwningBoardDeps } from "../repo-holds/owning-board.ts";
 import { retired } from "./descent/chains.ts";
 import { gatherPending } from "./gather.ts";

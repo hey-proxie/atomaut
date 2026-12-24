@@ -18,7 +18,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
 import { checkNote, reasonOf } from "../board-view/run-reason.ts";
-import { herdrName, ticketDir } from "../pool.ts";
+import { herdrName, ticketDir } from "./pool.ts";
 import { finish, recordPullStates } from "../queue/queue-transitions.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";

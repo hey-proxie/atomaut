@@ -1,9 +1,9 @@
 /** The tracker states, writer runs, review rounds and blocker fixtures the ticket tests share. */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { herdrName, ticketDir } from "../pool.ts";
+import { herdrName, ticketDir } from "./pool.ts";
 import { type Queue, type WriterForm } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolDeps } from "../pool-context.ts";
+import type { PoolDeps } from "./pool-context.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import { queueWriter, writerOf } from "../queue-store/queue.ts";
 import { writerDir } from "../ticket-source/ticket-paths.ts";

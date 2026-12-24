@@ -6,9 +6,9 @@
  * its plan and decisions under `url@head`, and the pool's own copies of it. Those are rewritten, and so is the queue, so that nothing holds one pull request under two spellings. `rewrite.ts` has the pure rewrites; this has the pool's side.
  */
 import { attempt } from "../../lib/attempt.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { rememberReviewers } from "../pool-reviewers/pool-reviewers.ts";
-import { log, messageOf, update } from "../pool-state.ts";
+import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { RepoMoves } from "./moves.ts";
 import { moveMap, moveMemoryInPlace, moveQueuePulls, moveReviewerFile, movedValue, moveSet } from "./rewrite.ts";
 

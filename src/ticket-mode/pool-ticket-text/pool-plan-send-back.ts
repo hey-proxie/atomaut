@@ -9,12 +9,12 @@ import type { Move } from "./after-merge-move.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { markOutcomeStale } from "../pool-settle/pool-outcome.ts";
-import { type PoolContext } from "../pool-context.ts";
-import { log, runMembers, runPlace, sameRun, updateEach } from "../pool-state.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { log, runMembers, runPlace, sameRun, updateEach } from "../pool/pool-state.ts";
 import { notSeenWorking } from "../pool-settle/pool-outcome-send-back.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunPlace } from "../pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.ts";
 
 /**
  * How many times a refused plan goes back to the planner before the next refusal ends the run. The `## After-merge checks` section counts its own rounds against the same number, and its last round asks the planner to

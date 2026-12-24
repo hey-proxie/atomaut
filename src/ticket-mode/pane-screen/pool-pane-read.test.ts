@@ -2,7 +2,7 @@
 // no-token: none -- herdr is an injected function that records its calls; nothing is spawned
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { PaneReadFailure, readPaneTail } from "./pool-pane-read.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../settings/settings.ts";

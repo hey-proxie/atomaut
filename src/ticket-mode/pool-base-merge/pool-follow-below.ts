@@ -8,11 +8,11 @@
  * It runs from `retargetStacked`, which applies the guards every board write to a run's branch keeps and stays the one writer of a finished run's per-URL notes: this returns the notes and the caller records them.
  */
 import type { PullFeedback, StackMergeFacts } from "../../plugins/contracts/code-host.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
 import type { FoundMember } from "./pool-found-stack.ts";
 import { followHead } from "./pool-restack-close.ts";
-import { log } from "../pool-state.ts";
+import { log } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ConflictAt, ConflictOn } from "../queue/queue-conflict-rounds.ts";
 import { numberOf, type ConflictRound } from "../stacked-pulls/stack-restack.ts";

@@ -2,12 +2,12 @@
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { answerPrompt, askClaude, decide, messageOf, sourcesFor, UnreadableSource, type Decided, type Source } from "../decisions/auto-answer.ts";
-import { HERDR_CALL_MS, herdrRefusal } from "../pool-herdr.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
-import { type RunPlace } from "../pool-paths.ts";
+import { type RunPlace } from "../pool/pool-paths.ts";
 import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
-import { log, messageOf as errorOf, runPlace, sameRun, update } from "../pool-state.ts";
+import { log, messageOf as errorOf, runPlace, sameRun, update } from "../pool/pool-state.ts";
 import { type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { recordAutoAnswer } from "../queue/queue-answer.ts";
 import type { Ticket } from "../ticket-source/source.ts";

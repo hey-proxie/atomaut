@@ -4,7 +4,7 @@
 import { type ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { closedWorkLines, closedWorkOf } from "../brief-text/closed-work-account.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";

@@ -3,9 +3,9 @@
  * Put the run in one of the pool's panes in its scope, and raise the other panes' OOM scores (HEY-141): herdr names each pane's shell, and `scope.ts` moves or raises it. This never throws: a run that cannot
  * be put in a scope runs, and the log says so once. No scope has a memory cap (HEY-143); the names that say "cap" are older.
  */
-import { HERDR_CALL_MS } from "../pool-herdr.ts";
-import { type PoolContext } from "../pool-context.ts";
-import { log, messageOf } from "../pool-state.ts";
+import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
+import { log, messageOf } from "../pool/pool-state.ts";
 import { paneIdsOf, raiseTree, scopeShell, shellPidOf, type ScopeSeams } from "./scope.ts";
 
 /** A run's pane: what the log calls the run, the unit its scope is named after, and the pane. */

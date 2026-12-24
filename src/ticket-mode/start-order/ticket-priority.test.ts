@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { poolFixture, type FixtureOptions } from "../pool-fixture.ts";
+import { poolFixture, type FixtureOptions } from "../pool/pool-fixture.ts";
 import { PLANNER, settled } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource, TicketText } from "../../plugins/contracts/tracker.ts";

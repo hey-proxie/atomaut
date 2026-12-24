@@ -3,9 +3,9 @@
  */
 import { readFileSync } from "node:fs";
 import { answerableReview, type Blocked, earlierBlock, type Look, type Repost, type ReviewerPort, type ReviewState, reviewPostedAt, splitHeadKey, standingBlock, startOfLook } from "../reviewer-port/reviewer-port.ts";
-import { log } from "../pool-state.ts";
+import { log } from "../pool/pool-state.ts";
 import { mayRereviewDecision } from "../queue/queue-rereview.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
 import { heldBy, refusedNotConvincedSince } from "../pool/standoff/pool-standoff.ts";
 import { fileWrittenSince, type UnpostedRereview, unpostedRereviewOf } from "./pool-rereview-unposted.ts";

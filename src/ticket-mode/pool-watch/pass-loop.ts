@@ -3,7 +3,7 @@
 
 import { fill } from "../pool-start/pool-start.ts";
 import { refreshStartReads } from "../pool-start/pool-start-reads.ts";
-import { type PoolContext } from "../pool-context.ts";
+import { type PoolContext } from "../pool/pool-context.ts";
 import { forceDrain } from "../pool-start/pool-drain.ts";
 import { releaseTicketWaits } from "../pool/waiting/pool-ticket-wait.ts";
 import { recordWaits } from "../queue/queue-long-waits.ts";
@@ -13,7 +13,7 @@ import { noteSpans } from "../span-record/note.ts";
 import { ageHolds } from "../ci-spend/hold.ts";
 import { sweepMergeHolds } from "../merge-holds/sweep.ts";
 import { reseatRuns } from "../pool-resume/pool-reseat.ts";
-import { reconcileExposure } from "../pool-exposure.ts";
+import { reconcileExposure } from "../pool/pool-exposure.ts";
 import { refreshHostAlerts } from "../run-environment/host-alerts.ts";
 import { refreshClaudeLogin } from "../claude-account/claude-login-hold.ts";
 import { keepLiaisonSeat } from "../liaison/seat.ts";

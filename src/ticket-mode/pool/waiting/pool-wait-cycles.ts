@@ -5,10 +5,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { cycleSentence, waitCycles, type WaitCycle, type WaitEdge } from "../../board-view/wait-cycles.ts";
 import { waitersOn } from "../../board-view/waits-on.ts";
-import { log, messageOf } from "../../pool-state.ts";
+import { log, messageOf } from "../pool-state.ts";
 import { find } from "../../queue/queue-entries-and-outcomes.ts";
 import { POLL_EVERY_MS } from "../../wait-on/wait-watch.ts";
-import { type PoolContext } from "../../pool-context.ts";
+import { type PoolContext } from "../pool-context.ts";
 import { askPlanner, canAskPlanner } from "../standoff/pool-cycle.ts";
 import { attempt, attemptAsync } from "../../../lib/attempt.ts";
 

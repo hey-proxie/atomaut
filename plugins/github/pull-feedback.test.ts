@@ -97,8 +97,8 @@ test("A11-82: a pull request that conflicts with its base is conflicting, whiche
   for (const state of [{ mergeable: "MERGEABLE" }, { mergeStateStatus: "BEHIND" }, { mergeStateStatus: "BLOCKED" }, { mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" }]) {
     assert.equal((await conflicting(state))?.conflicting, false, `${JSON.stringify(state)} is no conflict`);
   }
-  const read = await conflicting({ base: "release/2", files: ["src/ticket-mode/pool.ts", "src/ticket-mode/server.ts"] });
-  assert.deepEqual([read?.base, read?.files], ["release/2", ["src/ticket-mode/pool.ts", "src/ticket-mode/server.ts"]], "the base and the files it changes are read");
+  const read = await conflicting({ base: "release/2", files: ["src/ticket-mode/pool/pool.ts", "src/ticket-mode/server.ts"] });
+  assert.deepEqual([read?.base, read?.files], ["release/2", ["src/ticket-mode/pool/pool.ts", "src/ticket-mode/server.ts"]], "the base and the files it changes are read");
   await filePagesAreRead();
   await pagesPastTheCapAreCutShort();
   await firstPageShapesLeaveFilesUnknown();
