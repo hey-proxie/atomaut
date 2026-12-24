@@ -589,6 +589,12 @@ run starts on the default branch, and its card says why it does not wait (A11-49
 A ticket's repository is its Linear project's: the project's summary names it with a `github.com/<owner>/<repo>` address, and it must be one of the
 host file's `clones`. A planner that names another repository for a ticket overrides it. A project that names none leaves the worker to choose.
 
+**Which repositories are cloned.** Only the ones a person picks: the repositories ticked at [onboard](onboard.md), the ones added to `clones`, and `doctor --fix` of a
+repository the project declares. The board clones nothing else by itself, offers a planner only the clones, and hands a plan or a worker's `wrong-repo` that names
+another repository to you, naming it: add it to `clones` (run `atomaut onboard`, then restart the board), or turn `tickets.cloneOrganisation` on. With
+`tickets.cloneOrganisation` true (false by default, read again each time, so no restart) the board clones every live repository of the organisation the clones belong
+to, new ones as they are made, and one a plan or a worker names. A board from before this setting says once in its log that it no longer does so by itself.
+
 When the blocker's branch moves (a rebase, review fixes, or a force-push), atomaut merges it into the stacked run's branch. It does that once the worker
 has stopped, for a finished run with its workspace closed, and never while a live worker or a parked run's workspace is open. A run a person stopped, one that
 concluded with nothing more to do, and one whose ticket the tracker settled are left alone, as the base merge and the restack leave them. The merge is plain: atomaut
