@@ -2,8 +2,8 @@
 /**
  * Nothing here reads a file: the caller reads the files and passes their text in.
  */
-import { isTicketKey } from "./queue/queue-cap.ts";
-import { breaksAnEdgeOf, type CycleDecision, type CycleEdge } from "./queue/queue-cycle.ts";
+import { isTicketKey } from "../queue/queue-cap.ts";
+import { breaksAnEdgeOf, type CycleDecision, type CycleEdge } from "../queue/queue-cycle.ts";
 
 /**
  * The words that list a cycle's blocker relations, as the planner may name one: `NBF-2 blocks NBF-1; NBF-1 blocks NBF-2`. PURE.

@@ -1,4 +1,4 @@
-import type { PlannerDecision } from "./queue/standoff-types.ts";
+import type { PlannerDecision } from "../queue/standoff-types.ts";
 
 /** The decisions a stand-off's round may take. */
 export const STANDOFF_DECISIONS = ["amended", "upheld", "overridden"] as const;

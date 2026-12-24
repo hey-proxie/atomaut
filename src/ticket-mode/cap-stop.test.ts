@@ -6,8 +6,8 @@ import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { stopVerdict } from "./hook.ts";
-import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "./cap-files.ts";
-import { parseCapDecision } from "./cap-decision.ts";
+import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "./round-limits/cap-files.ts";
+import { parseCapDecision } from "./round-limits/cap-decision.ts";
 
 const write = (dir: string, outcome: object): void => writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
 

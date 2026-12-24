@@ -2,7 +2,7 @@
 /** module: the reads of a feedback round's pull requests -- whether the round answered the reviewer's block as it ended, and the findings a round about to start answers (HEY-83) */
 import { attemptAsync } from "../lib/attempt.ts";
 import { isStandoffOf } from "./board-view/stale-block.ts";
-import { type BlockedPull, stoppedRoundStop } from "./feedback-round-end.ts";
+import { type BlockedPull, stoppedRoundStop } from "./round-limits/feedback-round-end.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { blockTextOf } from "./pool-deciding.ts";
 import { readEach } from "./pool-reads.ts";
@@ -13,7 +13,7 @@ import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { Finding } from "./queue/queue-finding-rounds.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
 import { replyAuthorsOf, type ReviewState, standingBlock } from "./reviewer-port/reviewer-port.ts";
-import { isRereviewComment } from "./standoff-words.ts";
+import { isRereviewComment } from "./round-limits/standoff-words.ts";
 
 /** A round that ended: its ticket, when it started, the account its worker writes as, and the stand-off its run holds. */
 type Round = Readonly<{ key: string; startedAt: number; self: string; standoff: Entry["standoff"] }>;

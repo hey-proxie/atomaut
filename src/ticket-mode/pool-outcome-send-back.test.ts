@@ -154,13 +154,13 @@ test("A11-489: the kinds a work run, on a machine that keeps drafts and one that
 
 const workerFilesText = (): string => ["./worker-files/worker-files.ts", ...readdirSync(new URL("./worker-files/", import.meta.url)).map((name) => `./worker-files/${name}`)].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
 
-const textOf = (file: string): string => (file === "worker-files.ts" ? workerFilesText() : readFileSync(new URL(`./${file}`, import.meta.url), "utf8"));
+const textOf = (file: string): string => (file === "worker-files/worker-files.ts" ? workerFilesText() : readFileSync(new URL(`./${file}`, import.meta.url), "utf8"));
 
 test("A11-489: the kinds a review round, a round-cap or stand-off planner and a wait-cycle planner are told are the kinds their briefs offer", () => {
   const made = poolFixture({ keys: [KEY] });
   const ctx = { settings: made.settings } as Parameters<typeof outcomeKindsOf>[0];
   const review = { ...made.entry(KEY), review: [PR] };
-  const cases: readonly (readonly [string, Entry])[] = [["worker-files.ts", review], ["cap-brief.ts", review], ["standoff-brief.ts", review], ["cycle-brief.ts", { ...made.entry(KEY), cycleRound: {} as Entry["cycleRound"] }]];
+  const cases: readonly (readonly [string, Entry])[] = [["worker-files/worker-files.ts", review], ["round-limits/cap-brief.ts", review], ["round-limits/standoff-brief.ts", review], ["round-limits/cycle-brief.ts", { ...made.entry(KEY), cycleRound: {} as Entry["cycleRound"] }]];
   const offered = cases.map(([file, shaped]) => textOf(file).includes(listedIn(outcomeKindsOf(ctx, shaped) ?? [])));
   assert.deepEqual(offered, [true, true, true, true]);
 });

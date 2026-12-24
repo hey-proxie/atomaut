@@ -1,6 +1,6 @@
 // @ts-check
 /** Pure apart from the read the caller makes. */
-import { isTicketKey, type CapDecision } from "./queue/queue-cap.ts";
+import { isTicketKey, type CapDecision } from "../queue/queue-cap.ts";
 
 type CapFileFields = { decision?: unknown; reason?: unknown; ticket?: unknown };
 

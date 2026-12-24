@@ -4,7 +4,7 @@ import { herdrName } from "./pool-herdr.ts";
 import { clock, HEAD, MINUTE, settled, standoffRun } from "./pool-standoff-fixture.ts";
 import { recordBlockAsked } from "./queue/queue-pull-heads.ts";
 import { REVIEWER_LOGIN } from "./reviewer-port/reviewer-port.ts";
-import { STANDOFF_DECISION_FILE } from "./standoff-files.ts";
+import { STANDOFF_DECISION_FILE } from "./round-limits/standoff-files.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
 type Options = Parameters<typeof standoffRun>[0] & Readonly<{ block?: string; files?: readonly string[] }>;

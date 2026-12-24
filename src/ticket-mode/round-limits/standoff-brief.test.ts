@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakeTicket } from "../plugins/fakes/tracker.ts";
+import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { standoffPlanBriefText } from "./standoff-brief.ts";
 
 /** The deciding agent's brief for a ticket, on a machine that attaches plans, or with `over` changing what the brief is given. */

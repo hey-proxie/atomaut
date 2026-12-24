@@ -12,7 +12,7 @@ import { answersSince, loadAnswers, MAX_RESULT_CHARS, sessionAnswersPath } from 
 import { type PoolContext } from "../pool-context.ts";
 import { isPlanUnreadable, planDecisions } from "../pool-ticket-text.ts";
 import { heldBy } from "../pool-standoff.ts";
-import { isRereviewComment } from "../standoff-words.ts";
+import { isRereviewComment } from "../round-limits/standoff-words.ts";
 import { bodyDigest } from "../body-digest.ts";
 import type { Reply, Review } from "../../plugins/contracts/code-host.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewerReply } from "../../plugins/contracts/reviewer.ts";

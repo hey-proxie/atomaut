@@ -5,10 +5,10 @@
  * ON A11-583 A WORKER THAT COULD NOT MEET A FINDING WROTE `reviewed` A MINUTE INTO ITS ROUND, with no push and no reply. The board ended the run on that word, and the pull request sat with changes requested and green checks until a person
  * noticed. So the worker's word is checked: a block from before the round that still stands at the head, with no reply to it, is a round that stopped.
  */
-import { pullLabel } from "./board-view/pull-label.ts";
-import { isCapPlanner } from "./queue/queue-cap.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { quotedFinding } from "./queue/queue-finding-rounds.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import { isCapPlanner } from "../queue/queue-cap.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { quotedFinding } from "../queue/queue-finding-rounds.ts";
 
 /** A pull request the reviewer blocks at its head, as it was read when the round ended. */
 export type BlockedPull = Readonly<{

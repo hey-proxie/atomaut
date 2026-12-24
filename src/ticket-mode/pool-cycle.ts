@@ -2,8 +2,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { WaitCycle } from "./board-view/wait-cycles.ts";
-import { parseCycleDecision } from "./cycle-decision.ts";
-import { CYCLE_DECISION_FILE } from "./cycle-files.ts";
+import { parseCycleDecision } from "./round-limits/cycle-decision.ts";
+import { CYCLE_DECISION_FILE } from "./round-limits/cycle-files.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { log, messageOf, runPlace, update } from "./pool-state.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";

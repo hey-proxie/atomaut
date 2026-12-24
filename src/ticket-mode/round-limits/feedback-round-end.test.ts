@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { answersFeedback, type BlockedPull, stoppedRoundReason, stoppedRoundStop, unanswered } from "./feedback-round-end.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 const entry = (fields: Partial<Entry>): Entry => fields as Entry;
 const pull: BlockedPull = { url: "https://github.com/x/y/pull/7", head: "13bcfd82aaaa", blockedAt: 10, review: "Blocker: no records.", replies: 0, reviewerLooksAgain: false, standingOff: false };

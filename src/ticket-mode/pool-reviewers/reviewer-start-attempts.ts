@@ -17,7 +17,7 @@ import { runUnitName } from "../run-scope/scope.ts";
 import { herdrStartRefusalReason } from "../../agents/herdr-agents.ts";
 import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../ticket-decisions.ts";
 import { heldBy } from "../pool-standoff.ts";
-import { asksNothingOfReviewer } from "../standoff-words.ts";
+import { asksNothingOfReviewer } from "../round-limits/standoff-words.ts";
 import type { StartHow } from "../../plugins/contracts/reviewer.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewerRef, ReviewerReply } from "../../plugins/contracts/reviewer.ts";
 import { attempt } from "../../lib/attempt.ts";

@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { MAX_STOP_REFUSALS, stopVerdict } from "./hook.ts";
 import { escalationList } from "./escalation.ts";
-import { bodyHash } from "./standoff-body-hash.ts";
-import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE } from "./standoff-files.ts";
+import { bodyHash } from "./round-limits/standoff-body-hash.ts";
+import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE } from "./round-limits/standoff-files.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1933";
 const DESCRIPTION = "Closes A11-270\n\nThe bundle is 340 KB.\n";
