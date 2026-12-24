@@ -160,10 +160,16 @@ export function signalsOf(alerts: readonly BoxAlert[], at: number): BoardSignal[
 const outranks = (alert: BoxAlert, held: BoxAlert): boolean =>
   alert.condition === held.condition ? alert.since < held.since : alert.condition === "unreachable";
 
-function signalOf({ box, condition, since }: BoxAlert, at: number): BoardSignal {
+/** The signal of `alert`'s box as of `at`. A box another check than the build sweep listed is said in that check's words, since converging the build does not clear it. */
+function signalOf(alert: BoxAlert, at: number): BoardSignal {
+  const { box, condition, since, finding } = alert;
   const span = spanOf(at - since);
   const base = { kind: "needs-you", key: null, target: `fleet-box:${box}`, since } as const;
-  return condition === "unreachable"
-    ? { ...base, reason: `fleet box ${box} has been off the network for ${span}`, act: `power/network: check that box ${box} is powered on and on the network (power, cable, switch port); this item closes at the first hourly read after the control plane reaches it again` }
-    : { ...base, reason: `fleet box ${box} has been ready but off the fleet's build for ${span}`, act: `converge: converge box ${box} onto the fleet's current build from the control plane; this item closes at the first hourly read after it is on the build` };
+  if (condition === "unreachable") {
+    return { ...base, reason: `fleet box ${box} has been off the network for ${span}`, act: `power/network: check that box ${box} is powered on and on the network (power, cable, switch port); this item closes at the first hourly read after the control plane reaches it again` };
+  }
+  if (finding !== undefined) {
+    return { ...base, reason: `the control plane's ${finding.check} check has failed on ${box} for ${span}: ${finding.reason}`, act: `${finding.check}: fix what the check says of ${box}, or run the check again from the control plane; converging the build does not clear it; this item closes at the first hourly read after the check passes` };
+  }
+  return { ...base, reason: `fleet box ${box} has been ready but off the fleet's build for ${span}`, act: `converge: converge box ${box} onto the fleet's current build from the control plane; this item closes at the first hourly read after it is on the build` };
 }

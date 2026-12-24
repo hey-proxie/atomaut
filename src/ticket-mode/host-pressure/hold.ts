@@ -51,6 +51,9 @@ export class Hold {
   /**
    * A hold begun at `since` on `resource`.
    *
+   * THE RESOURCE'S OWN FIGURE IS CORRECTED FOR REAPED CHILDREN ON THE DISK ONLY (HEY-351): `/proc/<pid>/io` of a parent gains the bytes of each child it reaps, while `/proc/<pid>/stat` keeps a child's CPU time apart, in
+   * `cutime` and `cstime`, which are not read. Correcting CPU would take a parent's own use off it.
+   *
    * @param since when the hold began
    * @param resource what holds starts
    * @param counting the figure to add up, when it is not the resource's own
@@ -58,7 +61,7 @@ export class Hold {
   constructor(since: number, resource: HoldResource, counting?: Counting) {
     this.#since = since;
     this.#resource = resource;
-    this.#counting = counting ?? { of: (process) => (resource === "io" ? process.diskBytes : process.cpuTicks), reapedIntoParent: false };
+    this.#counting = counting ?? { of: (process) => (resource === "io" ? process.diskBytes : process.cpuTicks), reapedIntoParent: resource === "io" };
   }
 
   get since(): number {

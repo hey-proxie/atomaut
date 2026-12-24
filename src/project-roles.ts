@@ -36,7 +36,7 @@ export function roleBriefPath(name: string, root: string = HOME_SETTINGS): { rel
   const dir = homeRolesDir(root);
   const absoluteDir = join(root, dir);
   if (!existsSync(absoluteDir)) {
-    throw new ProjectDeclarationRefusal("roles.dir", `\`${dir}\` does not exist at ${root}`, `${root}/${SOURCE}`);
+    throw new ProjectDeclarationRefusal({ field: "roles.dir", reason: `\`${dir}\` does not exist at ${root}`, source: `${root}/${SOURCE}` });
   }
   return { relative: `${dir}/${name}`, absolute: join(absoluteDir, name) };
 }
@@ -50,19 +50,24 @@ export function roleBriefPath(name: string, root: string = HOME_SETTINGS): { rel
  */
 export function homeRolesDir(root: string = HOME_SETTINGS): string {
   const path = `${projectRootOrRefuse(root, "the project's role briefs (roles in .agent-org/project.json)")}/${SOURCE}`;
-  let text: string;
+  return parseRolesDir(declarationOf(path));
+}
+
+function declarationOf(path: string): unknown {
+  const text = declarationTextOf(path);
   try {
-    text = readFileSync(path, "utf8");
+    return JSON.parse(text);
   } catch (cause) {
-    throw new ProjectDeclarationRefusal("(file)", "the declaration cannot be read", path, { cause });
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it is not valid JSON", source: path, options: { cause } });
   }
-  let parsed: unknown;
+}
+
+function declarationTextOf(path: string): string {
   try {
-    parsed = JSON.parse(text);
+    return readFileSync(path, "utf8");
   } catch (cause) {
-    throw new ProjectDeclarationRefusal("(file)", "it is not valid JSON", path, { cause });
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "the declaration cannot be read", source: path, options: { cause } });
   }
-  return parseRolesDir(parsed);
 }
 
 /**
@@ -72,13 +77,13 @@ export function homeRolesDir(root: string = HOME_SETTINGS): string {
  * @returns the role-briefs directory, relative to the project root
  */
 export function parseRolesDir(parsed: unknown): string {
-  if (!isObject(parsed)) throw new ProjectDeclarationRefusal("(file)", `it must be a JSON object, not ${describe(parsed)}`, SOURCE);
-  if (!Object.hasOwn(parsed, "roles")) throw new ProjectDeclarationRefusal("roles", "it is missing", SOURCE);
+  if (!isObject(parsed)) throw new ProjectDeclarationRefusal({ field: "(file)", reason: `it must be a JSON object, not ${describe(parsed)}`, source: SOURCE });
+  if (!Object.hasOwn(parsed, "roles")) throw new ProjectDeclarationRefusal({ field: "roles", reason: "it is missing", source: SOURCE });
   const roles = parsed.roles;
-  if (!isObject(roles)) throw new ProjectDeclarationRefusal("roles", `it must be an object, not ${describe(roles)}`, SOURCE);
+  if (!isObject(roles)) throw new ProjectDeclarationRefusal({ field: "roles", reason: `it must be an object, not ${describe(roles)}`, source: SOURCE });
   const dir = roles.dir;
   if (typeof dir !== "string" || dir === "") {
-    throw new ProjectDeclarationRefusal("roles.dir", `it must be a non-empty string, not ${describe(dir)}`, SOURCE);
+    throw new ProjectDeclarationRefusal({ field: "roles.dir", reason: `it must be a non-empty string, not ${describe(dir)}`, source: SOURCE });
   }
   return dir;
 }
@@ -137,6 +142,10 @@ function launchFieldRefusal(entry: { name: string; model?: unknown; effort?: unk
   if (effort !== undefined && !(typeof effort === "string" && CLAUDE_EFFORTS.includes(effort))) {
     return `${where}: \`effort\` must be one of ${CLAUDE_EFFORTS.join(", ")}, not ${JSON.stringify(effort)}.`;
   }
+  return autocompactRefusal(where, autocompact);
+}
+
+function autocompactRefusal(where: string, autocompact: unknown): string | null {
   const isInvalidAutocompact = autocompact !== undefined && !(typeof autocompact === "number" && Number.isInteger(autocompact) && autocompact > 0);
   if (isInvalidAutocompact) {
     return `${where}: \`autocompact\` must be a positive whole number of tokens (the window \`--autocompact\` takes), not ${JSON.stringify(autocompact)}.`;

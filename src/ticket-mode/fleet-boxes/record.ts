@@ -8,8 +8,11 @@ import { parsedStatus } from "../wait-on/wait-read.ts";
 /** Why a box is listed: the control plane cannot reach it, or it is ready but off the fleet's build. */
 export type BoxCondition = "unreachable" | "off-build";
 
-/** One box the record lists: its name, why, and since when (ms). */
-export type BoxAlert = Readonly<{ box: string; condition: BoxCondition; since: number }>;
+/** What a check of the control plane's other than its build sweep found: the check's name and its own words. */
+export type CheckFinding = Readonly<{ check: string; reason: string }>;
+
+/** One box the record lists: its name, why, and since when (ms). `finding` is there when a check other than the build sweep listed it, since `off-build` is then only the nearest condition the record has. */
+export type BoxAlert = Readonly<{ box: string; condition: BoxCondition; since: number; finding?: CheckFinding }>;
 
 /** What a read of the record found: the entries that read, and a line naming each that was malformed. */
 export type BoxRecord = Readonly<{ alerts: readonly BoxAlert[]; skipped: readonly string[] }>;
@@ -27,6 +30,11 @@ const sinceOf = (value: unknown): number | null => {
 };
 
 const conditionOf = (value: unknown): BoxCondition | null => (value === "unreachable" || value === "off-build" ? value : null);
+
+/** The check that compares each box's build with the fleet's: its `off-build` means what it says. */
+const BUILD_SWEEP = "sweep";
+/** The most of a check's words that is listed. */
+const REASON_MAX = 200;
 
 /** `text` as the fleet's status, read for its `boxAlerts`: `"not-json"` when it holds no JSON object, and `"no-box-alerts"` when the object has no `boxAlerts` list. PURE. */
 export function boxRecordOf(text: string): BoxRecord | "not-json" | "no-box-alerts" {
@@ -47,5 +55,15 @@ function alertOf(entry: unknown): BoxAlert | null {
   const box = boxOf(entry.box);
   const condition = conditionOf(entry.condition);
   const since = sinceOf(entry.since);
-  return box === null || condition === null || since === null ? null : { box, condition, since };
+  if (box === null || condition === null || since === null) return null;
+  const finding = findingOf(entry);
+  return { box, condition, since, ...(finding === null ? {} : { finding }) };
+}
+
+/** The finding `entry` carries, or null when the build sweep listed it, or when it names no check or gives no words. PURE. */
+function findingOf(entry: Record<string, unknown>): CheckFinding | null {
+  const { check, reason } = entry;
+  if (typeof check !== "string" || typeof reason !== "string" || check === BUILD_SWEEP) return null;
+  const words = reason.replace(/\s+/g, " ").trim().slice(0, REASON_MAX);
+  return check.trim() === "" || words === "" ? null : { check: check.trim(), reason: words };
 }
