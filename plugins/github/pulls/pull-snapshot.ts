@@ -1,6 +1,6 @@
 import { SWEEP_MS } from "../call-counter.ts";
 import type { AsyncGh } from "../gh.ts";
-import { MERGE_BOT_FILE, MERGE_BOT_GATE, readHeadHoldsMergeBotAsync } from "../merge-flow.ts";
+import { MERGE_BOT_FILE, MERGE_BOT_GATE, readHeadHoldsMergeBotAsync } from "../merge-flow/merge-flow.ts";
 import { laterPageArgs, laterPageQuery, readRestOfRollup } from "./rollup-pages.ts";
 
 /** How long a repository's snapshot is kept, in ms: one sweep. */
@@ -84,7 +84,7 @@ const PULL_SELECTION = `
   baseRef { rules(first: 50) { nodes { type parameters { ... on RequiredStatusChecksParameters { requiredStatusChecks { context } } } } } branchProtectionRule { requiredStatusChecks { context } } }
   commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { contexts(first: 100) { pageInfo { hasNextPage endCursor } nodes {${CHECK_FIELDS}} } } } } }`;
 
-/** What is asked of the repository itself: whether it is private, and whether its default branch holds the merge bot (`merge-flow.ts`). */
+/** What is asked of the repository itself: whether it is private, and whether its default branch holds the merge bot (`merge-flow/merge-flow.ts`). */
 const REPOSITORY_SELECTION = `isPrivate ${MERGE_BOT_FILE}`;
 
 const LIST_QUERY = `query($owner: String!, $repo: String!, $after: String) { repository(owner: $owner, name: $repo) { ${REPOSITORY_SELECTION}
@@ -124,7 +124,7 @@ export type PullSnapshots = Readonly<{
   /** Drops the snapshot of `repository`: the next read of it is a fresh one. Call it after a write to the repository. */
   invalidate(repository: string): void;
   /**
-   * Whether the head `head` of pull request `number` holds the merge bot (`merge-flow.ts`): read once per head.
+   * Whether the head `head` of pull request `number` holds the merge bot (`merge-flow/merge-flow.ts`): read once per head.
    * @param repository the repository, as `owner/name`
    * @param number the pull request's number
    * @param head the head commit's SHA

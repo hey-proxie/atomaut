@@ -2,7 +2,7 @@
 // no-token: gh -- `readMergeFlow` is handed a stub `run`; nothing here spawns `gh` or needs a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GhFailure } from "./gh.ts";
+import { GhFailure } from "../gh.ts";
 import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, readHeadHoldsMergeBot, readMergeFlow, readMergeFlows, readOrganisationFlows, readRepositoryFlows, runsMergeBot } from "./merge-flow.ts";
 
 /**

@@ -10,11 +10,11 @@ import { closePull, closePullAsync, commentOnPull, commentOnPullAsync } from "./
 import { readClosedWork, readClosedWorkAsync } from "./closed-work.ts";
 import { readDefaultBranchRed, readDefaultBranchRedAsync } from "./default-branch-checks.ts";
 import { GhFailure, type AsyncGh, type Gh } from "./gh.ts";
-import { readOrganisationFlows, readOrganisationFlowsAsync, readRepositoryFlows, readRepositoryFlowsAsync } from "./merge-flow.ts";
-import { holdPullRequest, holdPullRequestAsync, readQueueFailure, readQueueFailureAsync, releasePullRequest, releasePullRequestAsync } from "./merge-queue.ts";
+import { readOrganisationFlows, readOrganisationFlowsAsync, readRepositoryFlows, readRepositoryFlowsAsync } from "./merge-flow/merge-flow.ts";
+import { holdPullRequest, holdPullRequestAsync, readQueueFailure, readQueueFailureAsync, releasePullRequest, releasePullRequestAsync } from "./merge-flow/merge-queue.ts";
 import { pullsNaming, pullsNamingAsync } from "./pulls/ticket-pulls.ts";
 import { rerunRuns, rerunRunsAsync } from "./rerun-runs.ts";
-import { updateBranch, updateBranchAsync } from "./update-branch.ts";
+import { updateBranch, updateBranchAsync } from "./merge-flow/update-branch.ts";
 import { requestStackMerge, requestStackMergeAsync, stackMergeFactsOf, stackMergeFactsOfAsync } from "./stack/stack-merge.ts";
 
 /** What canned `gh` says to a call: the text it prints, or a failure with what it printed on stderr. */

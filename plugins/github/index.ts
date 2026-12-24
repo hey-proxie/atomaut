@@ -4,7 +4,7 @@ import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/
 import { stackChecks } from "./checks.ts";
 import { createCodeHost } from "./code-host.ts";
 import { wrapperChecks } from "./identity-checks.ts";
-import { mergeFlowChecks } from "./merge-flow-checks.ts";
+import { mergeFlowChecks } from "./merge-flow/merge-flow-checks.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
 import { preflightChecks } from "./preflight-checks.ts";
 

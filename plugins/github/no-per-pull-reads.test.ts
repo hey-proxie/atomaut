@@ -16,14 +16,14 @@ const PER_PULL_READ = /"pr",\s*"(?:view|list|diff)"|pullRequest\(number|\/pulls\
  * the snapshot itself, the head's file behind `PullSnapshots.headHoldsMergeBot`, a merged pull request's diff (content, not state), and the operations the board makes on an event, not on every sweep, which a snapshot of the whole repository cannot serve.
  */
 const ALLOWED: Readonly<Record<string, string>> = {
-  "merge-queue.ts": "`holdFromQueue`, done on an event (HEY-305): whether the pull request is armed or queued, read before it is disarmed and again after, which a snapshot taken before the writes cannot answer",
+  "merge-flow/merge-queue.ts": "`holdFromQueue`, done on an event (HEY-305): whether the pull request is armed or queued, read before it is disarmed and again after, which a snapshot taken before the writes cannot answer",
   "pulls/pull-snapshot.ts": "the snapshot: the one query per repository, and the read by number of a pull request that is not open or was opened since, remembered",
-  "merge-flow.ts": "the merge bot's file on a head (`refs/pull/<n>/head`), asked through `PullSnapshots.headHoldsMergeBot`, which asks once per head",
+  "merge-flow/merge-flow.ts": "the merge bot's file on a head (`refs/pull/<n>/head`), asked through `PullSnapshots.headHoldsMergeBot`, which asks once per head",
   "pulls/merged-findings.ts": "the diff of a merged pull request: the REST read of `pulls/<n>` asked for a diff, through the conditional reads, so it costs nothing after the first (a diff is content, not state, and is not in a snapshot)",
   "pulls/pull-merge.ts": "`readPullMerge` (HEY-171), done on an event: one `gh pr view` for the state, the merge time and the merge commit of a finished run's pull request, at most every ten minutes for each pull request and once for each merge the run log holds, where the snapshot holds neither the time nor the commit",
   "closed-work.ts": "`readClosedWork`, done on an event: read once for a pull request that was closed",
   "stack/stack-merge.ts": "`stackMergeFactsOf`, done on an event: read for the approved and green pull requests of a stack",
-  "equal-patch-approval.ts": "`readEqualPatchApproval` (A11-482), done on an event: read only for a settled head with no review whose reviewer's approval sits at another commit, once per head when it answers and at most every five minutes when it cannot (its reviews, base and diffs are not in a snapshot)",
+  "merge-flow/equal-patch-approval.ts": "`readEqualPatchApproval` (A11-482), done on an event: read only for a settled head with no review whose reviewer's approval sits at another commit, once per head when it answers and at most every five minutes when it cannot (its reviews, base and diffs are not in a snapshot)",
   "stack/stack-retarget.ts": "`sweepRetargets`, done on an event: read for the finished runs stacked on a blocker's branch",
   "stack/stack-live-check.ts": "the live check of the stacked retarget, a command a person runs on a real repository, which reads back the pull requests it just made",
 };

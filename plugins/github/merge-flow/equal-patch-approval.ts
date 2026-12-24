@@ -1,7 +1,7 @@
 // @ts-check
-import type { EqualPatchApproval } from "../../src/plugins/contracts/equal-patch.ts";
-import type { AsyncGh } from "./gh.ts";
-import { pullOf } from "./pulls/pull-feedback.ts";
+import type { EqualPatchApproval } from "../../../src/plugins/contracts/equal-patch.ts";
+import type { AsyncGh } from "../gh.ts";
+import { pullOf } from "../pulls/pull-feedback.ts";
 
 /** The patch id of a diff, or null when it has none (an empty diff) or could not be worked out. */
 export type PatchIdOf = (diff: string) => Promise<string | null>;

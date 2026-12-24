@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { updateBranch } from "./update-branch.ts";
-import { GhFailure } from "./gh.ts";
+import { GhFailure } from "../gh.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1851";
 const HEAD = "1a2b3c4d".padEnd(40, "0");

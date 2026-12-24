@@ -69,7 +69,7 @@ export function settledGreenOf(pr: any, required: readonly string[] | null = nul
  * would wake the reviewer onto a moving head.
  * CALLERS MUST NARROW FIRST with newestPerName: GitHub unions superseded runs into statusCheckRollup, so a
  * raw read answers about every attempt ever made and one cancelled first try reads as a failure --
- * merge-queue.ts carried that defect until #634, and local/bounded-window-reads refuses it at the read.
+ * plugins/github/merge-flow/merge-queue.ts carried that defect until #634, and local/bounded-window-reads refuses it at the read.
  * @param rollup the checks, ALREADY narrowed to the newest run per name
  */
 export function checksSettledGreen(rollup: any[] | null | undefined): boolean | null {

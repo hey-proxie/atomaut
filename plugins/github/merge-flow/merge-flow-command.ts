@@ -2,8 +2,8 @@
 // command: the `merge flow` row for one organisation, from a checkout (A11-274) -- every repository of it, as `gh` acts on this machine
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { commandExecAsync } from "./command-exec.ts";
-import { asyncGhRunner } from "./gh.ts";
+import { commandExecAsync } from "../command-exec.ts";
+import { asyncGhRunner } from "../gh.ts";
 import { mergeFlowRow, readingsOf } from "./merge-flow-checks.ts";
 
 const REFUSED = 2;
@@ -11,7 +11,7 @@ const REFUSED = 2;
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   const [flag, owner, ...rest] = process.argv.slice(2);
   if (flag !== "--owner" || owner === undefined || rest.length > 0) {
-    console.error("usage: node plugins/github/merge-flow-command.ts --owner <organisation>");
+    console.error("usage: node plugins/github/merge-flow/merge-flow-command.ts --owner <organisation>");
     process.exitCode = REFUSED;
   } else {
     await noteMergeFlowOwner({ owner });
@@ -19,7 +19,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
 }
 
 /**
- * It reads what doctor's row reads (`merge-flow-checks.ts`), as whichever account `gh` acts as on this machine: on an agents host that is the workers' `gh` wrapper.
+ * It reads what doctor's row reads (`merge-flow/merge-flow-checks.ts`), as whichever account `gh` acts as on this machine: on an agents host that is the workers' `gh` wrapper.
  * @param options what the command was asked to read
  * @param options.owner the organisation whose repositories are read
  */

@@ -2,8 +2,8 @@
 // no-token: none -- `gh` and `git` are a fake `execAsync`: no GitHub CLI runs, and no remote is asked of the machine
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import type { ExecOptions, ExecResult } from "../../src/plugins/manifest.ts";
+import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 import { mergeFlowChecks } from "./merge-flow-checks.ts";
 
 const WORKERS = { workers: "/home/agent/workers" };

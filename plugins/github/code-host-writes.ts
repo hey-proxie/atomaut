@@ -4,12 +4,12 @@ import { cancelRunsAsync } from "./cancel-runs.ts";
 import { rerunFailedChecksAsync, runsOf } from "./check-runs.ts";
 import { asyncGhRunner } from "./gh.ts";
 import { pullOf as pullAt } from "./pulls/pull-feedback.ts";
-import { holdPullRequestAsync, releasePullRequestAsync } from "./merge-queue.ts";
+import { holdPullRequestAsync, releasePullRequestAsync } from "./merge-flow/merge-queue.ts";
 import { rerunRunsAsync } from "./rerun-runs.ts";
 import { readReviewClaims, writeReviewClaim } from "./review-claims.ts";
 import { requestStackMergeAsync } from "./stack/stack-merge.ts";
 import { sweepRetargetsAsync } from "./stack/stack-retarget.ts";
-import { updateBranchAsync } from "./update-branch.ts";
+import { updateBranchAsync } from "./merge-flow/update-branch.ts";
 import { closePullAsync, commentOnPullAsync } from "./pulls/close-pull.ts";
 import type { HostSeams } from "./code-host-seams.ts";
 

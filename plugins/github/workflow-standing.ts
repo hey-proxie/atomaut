@@ -7,7 +7,7 @@
  */
 import type { WorkflowStanding } from "../../src/plugins/contracts/code-host.ts";
 import { type AsyncGh, GhFailure } from "./gh.ts";
-import { FAILED, failedJobsIn, jobsArgs } from "./merge-queue.ts";
+import { FAILED, failedJobsIn, jobsArgs } from "./merge-flow/merge-queue.ts";
 
 /** The most runs GitHub answers in one page, which is all that is read. */
 const PER_PAGE = 100;

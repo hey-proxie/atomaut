@@ -227,7 +227,7 @@ const LAB_ROLLUP = [lab("gate", "SUCCESS"), lab("refusalOwners", "SUCCESS"), lab
 const baseRefRequiring = (required: string[]) => ({ rules: { nodes: required.length === 0 ? [] : [{ type: "REQUIRED_STATUS_CHECKS", parameters: { requiredStatusChecks: required.map((context) => ({ context })) } }] }, branchProtectionRule: null });
 
 /**
- * The answer of the query for the merge bot's file on a pull request's head (`merge-flow.ts`, A11-344): held or not.
+ * The answer of the query for the merge bot's file on a pull request's head (`merge-flow/merge-flow.ts`, A11-344): held or not.
  * @param answer what the query found
  * @param answer.headBot whether the pull request's head holds the merge bot
  */
