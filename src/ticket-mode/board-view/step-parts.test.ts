@@ -12,7 +12,7 @@ import { declarationOf } from "../ticket-references.ts";
 import { afterDeclaredMerge, currentStepOf, partOfStepOf, remainingStepOf, type PlanStep } from "./plan-steps.ts";
 import { reasonOf } from "./run-reason.ts";
 
-const URL = "https://github.com/a11ign/a/pull/15";
+const PART_URL = "https://github.com/a11ign/a/pull/15";
 const LATER = "https://github.com/a11ign/a/pull/203";
 const record = (to: number): PlanStep[] => Array.from({ length: to }, (_, i) => ({ step: i + 1, of: 4 }));
 const step = (at: number, of = 4): PlanStep => ({ step: at, of });
@@ -46,8 +46,8 @@ test("HEY-353: a run queued as a part of step K is on step K until its own words
 /** The finished run of HEY-1 whose one pull request merged as a part of step 4 after steps 1 to 3, with `over` on top. */
 const partRun = (over: Record<string, unknown> = {}): Entry => ({
   ticket: { key: "HEY-1", branch: "admin/hey-1" }, repos: ["a"], plannedRepo: "a", model: "opus", effort: "high", phase: "finished", finishedAt: 0, trackerState: "started",
-  outcome: { kind: "ready-pr", prs: [{ repo: "a", url: URL }] }, pullStates: { [URL]: "merged" }, partial: "step 3 of 4",
-  declared: { kind: "partial", remains: "step 3 of 4", partOf: step(4), urls: [URL] }, steps: record(3).map((each) => ({ ...each, prs: [] })), ...over,
+  outcome: { kind: "ready-pr", prs: [{ repo: "a", url: PART_URL }] }, pullStates: { [PART_URL]: "merged" }, partial: "step 3 of 4",
+  declared: { kind: "partial", remains: "step 3 of 4", partOf: step(4), urls: [PART_URL] }, steps: record(3).map((each) => ({ ...each, prs: [] })), ...over,
 }) as unknown as Entry;
 
 const queueOf = (entry: Entry): Queue => ({ entries: [entry], max: 3, paused: false, runLog: {} }) as unknown as Queue;
@@ -55,13 +55,13 @@ const queueOf = (entry: Entry): Queue => ({ entries: [entry], max: 3, paused: fa
 test("HEY-353: the board queues a merged part's step, and a person is pointed at the same step", () => {
   const entry = partRun();
   assert.deepEqual(nextStepRuns(queueOf(entry)), []);
-  assert.deepEqual(nextPartRuns(queueOf(entry)).map(({ continues }) => continues), [{ remains: "step 3 of 4", prs: [URL], part: step(4) }]);
+  assert.deepEqual(nextPartRuns(queueOf(entry)).map(({ continues }) => continues), [{ remains: "step 3 of 4", prs: [PART_URL], part: step(4) }]);
   assert.deepEqual(remainingStepOf(entry), step(4));
   assert.match(queueToContinue(entry) ?? "", /queue it to start what remains \(step 4 of 4\)$/);
 });
 
 test("HEY-353: a ticket completed early on a merged part names no finished step and says what remains", () => {
-  const comment = earlyCompletionComment(partRun({ partial: "step 1 of 4", declared: { kind: "partial", remains: "step 1 of 4", partOf: step(2), urls: [URL] }, steps: record(1).map((each) => ({ ...each, prs: [] })) }));
+  const comment = earlyCompletionComment(partRun({ partial: "step 1 of 4", declared: { kind: "partial", remains: "step 1 of 4", partOf: step(2), urls: [PART_URL] }, steps: record(1).map((each) => ({ ...each, prs: [] })) }));
   assert.doesNotMatch(comment, /merged as step/);
   assert.match(comment, /Remaining: steps 2 to 4 of 4\./);
 });
@@ -69,9 +69,9 @@ test("HEY-353: a ticket completed early on a merged part names no finished step 
 const queuedRun = (phase: string, prs: readonly string[]): Entry => partRun({ phase, partial: undefined, outcome: undefined, pullStates: undefined, declared: undefined, continues: { remains: "step 3 of 4", prs, part: step(4) } });
 
 test("HEY-353: the card of a further part says how many parts merged and that the step is queued, then running, again", () => {
-  assert.equal(reasonOf(queuedRun("queued", [URL])).line, "part of step 4 of 4 merged (#15); step 4 queued again");
-  assert.equal(reasonOf(queuedRun("queued", [URL, LATER])).line, "2 parts of step 4 of 4 merged (#15, #203); step 4 queued again");
-  assert.equal(reasonOf(queuedRun("running", [URL])).line, "part of step 4 of 4 merged (#15); step 4 running again");
+  assert.equal(reasonOf(queuedRun("queued", [PART_URL])).line, "part of step 4 of 4 merged (#15); step 4 queued again");
+  assert.equal(reasonOf(queuedRun("queued", [PART_URL, LATER])).line, "2 parts of step 4 of 4 merged (#15, #203); step 4 queued again");
+  assert.equal(reasonOf(queuedRun("running", [PART_URL])).line, "part of step 4 of 4 merged (#15); step 4 running again");
 });
 
 const read = (url: string, body: string) => ({ url, declaration: declarationOf(body, "HEY-1", DEFAULT_KEYWORDS), partOf: partOfStepOf(body) });
@@ -79,12 +79,12 @@ const partBody = (words: string, of: number) => `Refs HEY-1\n\nPartial: ${words}
 
 test("HEY-353: a part counts as partial among several pull requests, and its words never read as completing the ticket", () => {
   const completes = "step 0 of 4; the ticket completes when both have merged";
-  const bodies = [read(URL, partBody(completes, 1)), read(LATER, partBody("step 0 of 4", 1))];
-  assert.deepEqual(declare(bodies, 2, new Set([URL, LATER])), { kind: "partial", remains: completes, partOf: step(1), urls: [URL, LATER] });
+  const bodies = [read(PART_URL, partBody(completes, 1)), read(LATER, partBody("step 0 of 4", 1))];
+  assert.deepEqual(declare(bodies, 2, new Set([PART_URL, LATER])), { kind: "partial", remains: completes, partOf: step(1), urls: [PART_URL, LATER] });
 });
 
 test("HEY-353: a sibling that names a step and is no part wins over a part, in either order, and `Closes` over both", () => {
-  const part = read(URL, partBody("step 0 of 4", 1));
+  const part = read(PART_URL, partBody("step 0 of 4", 1));
   const finisher = read(LATER, "Refs HEY-1\n\nPartial: step 1 of 4\n");
   for (const bodies of [[part, finisher], [finisher, part]]) assert.deepEqual(declare(bodies, 2), { kind: "partial", remains: "step 1 of 4", urls: bodies.map(({ url }) => url) });
   assert.equal(declare([part, read(LATER, "Closes HEY-1\n")], 2).kind, "closes");

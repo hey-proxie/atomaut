@@ -239,14 +239,17 @@ export function awaitsNextPass(entry: ViewEntry): boolean {
 
 /**
  * What follows the merged partial pull requests of `entry` (HEY-106), or null when `entry` is no such run ({@link hasMergedPartial}). The record of the step the declaration finished is left out of what is read as already merged
- * when that step is the one merging ({@link recordedBefore}): a round on its pull request carried the record along while the step above it waited. PURE.
+ * when that step is the one merging ({@link recordedBefore}): a round on its pull request carried the record along while the step above it waited. A part whose run merged no pull request of its own stalls ({@link hasNewMergedPull}). PURE.
  */
 export function afterMergeOf(entry: ViewEntry): AfterMerge | null {
   const { partial, steps = [] } = entry;
   if (partial === undefined || !hasMergedPartial(entry)) return null;
   const after = afterDeclaredMerge({ partial, part: mergedPartOf(entry) }, recordedBefore(partial, steps, mergedUrlsOf(entry)), steps.at(-1)?.of ?? entry.planSteps);
-  return "again" in after && !hasNewMergedPull(entry) ? { stalled: `Partial merged: ${partial}. No new pull request of step ${after.again.step} merged, so nothing was queued: queue it to start what remains` } : after;
+  return "again" in after && !hasNewMergedPull(entry) ? { stalled: noNewPartWords(partial, after.again) } : after;
 }
+
+/** The sentence the card shows when a run that declared `partial` merged no new pull request of the step `part` it is part of. PURE. */
+const noNewPartWords = (partial: string, { step }: PlanStep): string => `Partial merged: ${partial}. No new pull request of step ${step} merged, so nothing was queued: queue it to start what remains`;
 
 /** Whether a merged pull request of `entry` is none of those the earlier runs it continues merged: without one, queuing a part's step again would repeat it for ever. PURE. */
 const hasNewMergedPull = (entry: ViewEntry): boolean => mergedUrlsOf(entry).some((url) => !(entry.continues?.prs ?? []).includes(url));

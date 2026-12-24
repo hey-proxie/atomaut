@@ -106,8 +106,8 @@ const namesLaterStep = (words: string): boolean => {
  */
 export function declare(read: readonly ReadDeclaration[], pullCount: number, merged: ReadonlySet<string> = new Set()): PullDeclared {
   const urls = read.map(({ url }) => url);
-  const whole = read.filter(({ declaration, partOf }) => partIn(declaration, partOf) === null);
-  const declarations = whole.map(({ declaration }): Declaration | null => declaration?.kind === "partial" && finishesRun(declaration.remains, merged) ? { kind: "closes" } : declaration);
+  const notParts = read.filter(({ declaration, partOf }) => partIn(declaration, partOf) === null);
+  const declarations = notParts.map(({ declaration }): Declaration | null => declaration?.kind === "partial" && finishesRun(declaration.remains, merged) ? { kind: "closes" } : declaration);
   if (declarations.some((declaration) => declaration?.kind === "closes")) return { kind: "closes", urls };
   const remains = declarations.map((declaration) => remainsOf(declaration, pullCount)).find((words) => words !== null);
   if (remains !== undefined && remains !== null) return { kind: "partial", remains, urls };
