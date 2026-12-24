@@ -147,6 +147,14 @@ test("HEY-288: a ticket newly on the board is read although it did not change", 
   assert.deepEqual([(await refresh()).stateTypes, entry(PLAIN).trackerState], [[[PLAIN]], "unstarted"]);
 });
 
+test("HEY-288: an unfinished run's ticket is still read every refresh, for its priority", async () => {
+  const { refresh, entry } = board({ changedSince: async () => [] }, { isPlainFinished: false });
+  await refresh();
+  const quiet = await refresh();
+  assert.equal(entry(PLAIN).phase, "queued");
+  assert.deepEqual(quiet.texts, [[PLAIN]]);
+});
+
 test("HEY-288: a tracker without changedSince is read as before", async () => {
   const { refresh } = board({ changedSince: undefined });
   await refresh();
