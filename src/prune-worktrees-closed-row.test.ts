@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { copiedRepository } from "./lib/copied-repository-fixture.ts";
 
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), "prune-closed-row-")));
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
@@ -64,8 +65,6 @@ const IDLE_PAST_AGE = () => Date.now() + CLOSED_ROW_RELEASE_AGE_MS + 60_000;
 /** Past the ten-minute command window and well inside the release age. */
 const QUIET_BUT_NOT_LONG = () => Date.now() + ACTIVITY_WINDOW_MS + 60_000;
 
-let counter = 0;
-
 /**
  * A fresh primary checkout with one held tree under `name`: the arrange every case below starts from.
  * @param name the held tree's directory and branch name
@@ -93,10 +92,7 @@ function heldTree(primary: { root: string, tip: string }, name: string, { stampe
 }
 
 /** A primary with `origin/main` at its one commit; the `.gitignore` is the real one's, so a stamp does not make a tree read dirty. */
-function buildPrimary() {
-  counter += 1;
-  const root = join(BASE, `primary-${counter}`);
-  mkdirSync(root);
+const buildPrimary = copiedRepository("prune-closed-row-primary-", (root) => {
   git(root, "init", "--quiet", "-b", "main");
   git(root, "config", "user.email", "t@example.invalid");
   git(root, "config", "user.name", "Fixture");
@@ -106,7 +102,7 @@ function buildPrimary() {
   const tip = git(root, "rev-parse", "HEAD").trim();
   git(root, "update-ref", "refs/remotes/origin/main", tip);
   return { root, tip };
-}
+});
 
 test("#3850: a HELD tree whose row is closed, clean, nothing unpushed and idle past the age is REMOVED", () => {
   const { primary, tree } = primaryWithHeld("wt-3001");
