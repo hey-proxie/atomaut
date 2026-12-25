@@ -14,6 +14,10 @@ const ENTRY_END = /^(?:(?:[*+-]|\d+[.)])\s|#{1,6}\s)/;
 /** A markdown link, `[text](url)` or `[text](<url>)`: a tracker writes a bare address back as one. */
 const LINK = /\[([^\]]*)\]\((?:<[^>]*>|[^)]*)\)/g;
 
+/** The `recorded` hook of a board whose queue `store` holds: each text it is told of goes on the record of its ticket's run. */
+export const boardRecorderOf = (store: Readonly<{ get: () => Queue; set: (queue: Queue) => void }>) =>
+  (key: string, text: string): void => store.set(withBoardRecord(store.get(), key, text));
+
 /** `queue` with `text` on the record of the run of ticket `key`; unchanged when the board has no run of that key, or the record holds the text already. PURE. */
 export function withBoardRecord(queue: Queue, key: string, text: string): Queue {
   const records = boardRecordsOf(queue, key);

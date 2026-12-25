@@ -73,7 +73,7 @@ function busyAnswer(key: string): [number, unknown] {
  * Append `text` to `key`'s Decisions, read fresh from the tracker; a decision that is already the latest entry is not written again. Answers the status and what was done or why not.
  * @param deps what the route reads and writes the ticket through, and its clock
  * @param key the ticket's key
- * @param given the decision's text, and who it is from when given
+ * @param given the decision's text, who it is from when given, and whether it is for the record alone
  */
 async function writeDecision(deps: DecisionDeps, key: string, given: GivenDecision): Promise<[number, unknown]> {
   if (deps.source.updateTicketText === undefined) return [400, { error: `this tracker cannot edit ${key}'s text, so the decision cannot be recorded` }];
