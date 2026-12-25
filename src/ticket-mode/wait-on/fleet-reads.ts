@@ -37,7 +37,7 @@ export function sharedFleetReads(raw: FleetReads, pause: (ms: number) => Promise
 
 /**
  * Queues each question once: a caller that asks while it waits for a slot is given the same answer. A read whose client has started is not shared, because it may have looked before the caller's wait was declared, and a
- * lease list taken before a lease was would end a wait on it.
+ * lease list taken before a lease was would end a wait on it. `inSlot` starts a task no sooner than the next microtask, so the question is recorded before its read can start.
  * @param inSlot the limit the reads run under
  * @param pause waits before a retry
  */
@@ -46,10 +46,7 @@ function askerOf(inSlot: InSlot, pause: (ms: number) => Promise<void>): (questio
   return (question, read) => {
     const held = queued.get(question);
     if (held !== undefined) return held;
-    const asked = inSlot(() => {
-      queued.delete(question);
-      return retriedOnce(read, pause);
-    });
+    const asked = inSlot(() => { queued.delete(question); return retriedOnce(read, pause); });
     queued.set(question, asked);
     return asked;
   };
@@ -74,9 +71,11 @@ function slotsOf(count: number): InSlot {
 function semaphoreOf(count: number): Readonly<{ take: () => Promise<void>; handOn: () => void }> {
   let taken = 0;
   const waiting: (() => void)[] = [];
+  const claim = (): Promise<void> => { taken += 1; return Promise.resolve(); };
+  const queued = (): Promise<void> => new Promise((resolve) => { waiting.push(resolve); });
   const release = (): void => { taken -= 1; };
   return {
-    take: () => (taken < count ? Promise.resolve(void (taken += 1)) : new Promise((resolve) => { waiting.push(resolve); })),
+    take: () => (taken < count ? claim() : queued()),
     handOn: () => (waiting.shift() ?? release)(),
   };
 }
