@@ -23,7 +23,6 @@ import { existsSync, readdirSync, rmSync } from "node:fs";
 import { attempt } from "./attempt.ts";
 import type { RemovalPlan, RemovalRounds, RemovalStep, RemoveDirectory, SandboxBody } from "./git-sandbox.types.ts";
 import { withGitSandbox as toolchainWithGitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
-import type { GitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
 export {type GitSandbox} from "@hey-proxie/toolchain/lib/git-sandbox";
 
 export { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
