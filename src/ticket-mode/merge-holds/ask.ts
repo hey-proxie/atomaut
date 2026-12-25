@@ -8,8 +8,9 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host-pull-feedback.ts";
 import { HOLD_OWN_JOBS } from "../../pulls/red-pr.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { ciSinceOf } from "../ci-spend/view.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { resultOf, runsOf, type AnswersFile } from "../session-asks/session-answers.ts";
+import { isHeard, resultOf, runsOf, type AnswersFile } from "../session-asks/session-answers.ts";
 import { askCut, type SessionWait } from "../wait-on/wait-types.ts";
 import type { Hold, Holds } from "./decide.ts";
 
@@ -64,13 +65,13 @@ function standingOf(run: Run, answers: AnswersFile): [string, Standing][] {
 
 const pullUrlsOf = (run: Run): string[] => [...new Set(run.flatMap((entry) => openPulls(entry).map(({ url }) => url)))];
 
-/** The first `session` ask of the running `run` that concerns its pull request and has none of the `answers`, or null. */
+/** The first `session` ask of the running `run` that concerns its pull request and whose result, by the `answers`, the worker has not heard ({@link isHeard}), or null. */
 function sessionAsk(run: Run, answers: AnswersFile): AskHold | null {
   const [first] = run;
   const note = first.working;
   if (first.phase !== "running" || note === undefined) return null;
   const keys = run.map((entry) => entry.ticket.key);
-  const open = sessionWaitsOf(first).find((wait) => wait.holdsMerge !== false && resultOf(answers, keys, { ask: wait.ask, at: note.at }) === null);
+  const open = sessionWaitsOf(first).find((wait) => wait.holdsMerge !== false && !isHeard(answers, keys, { ask: wait.ask, at: note.at, since: ciSinceOf(first) }));
   return open === undefined ? null : { text: open.ask, at: note.at };
 }
 
@@ -101,7 +102,7 @@ const hasEnded = (run: Run, url: string): boolean => run.some((entry) => ["merge
 /** Whether the `ask`, which stands no more, was answered: a stop for a person is once it no longer stands, a session ask once the `answers` hold one for that declaration of `run`. */
 function hasAnswer(run: Run, ask: AskHold, answers: AnswersFile): boolean {
   if (ask.answered === true || ask.needsHuman === true) return true;
-  return resultOf(answers, run.map((entry) => entry.ticket.key), { ask: ask.text, at: ask.at }) !== null;
+  return resultOf(answers, run.map((entry) => entry.ticket.key), { ask: ask.text, at: ask.at, since: ciSinceOf(run[0]) }) !== null;
 }
 
 /** Whether the run of `entry` has ended what its `ask` held `url` for, other than by a push, given whether it `isAnswered`. */

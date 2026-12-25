@@ -5,6 +5,7 @@ import type { Json } from "../board-routes/local-http.ts";
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { SESSION_ASK_PREFIX } from "./session-ask-words.ts";
+import { ciSinceOf } from "../ci-spend/view.ts";
 
 /** The file the answers are kept in: beside the queue, in the board's tickets directory. */
 export const SESSION_ANSWERS_FILE = "session-answers.json";
@@ -17,39 +18,81 @@ export const sessionAnswersPath = (stateDir: string): string => join(stateDir, "
 
 /**
  * One answer: the run's ticket, the ask as it was listed, the `at` of the working note it was given for, what the session saw, and when the board recorded it.
- * An answer belongs to one declaration: a later declaration of the same words waits for its own answer.
+ * `toldAt` is when the board handed it to the worker, null while it has not (HEY-405), and absent on a record an older board wrote.
+ * An untold one also answers a later declaration of the same ask by the same run, and, once handed over, every declaration it had been made by then.
+ * One told before a declaration was made, and an older board's, answers only its own: a later declaration of the same words waits for its own.
  */
-export type AnswerRecord = Readonly<{ key: string; ask: string; at: number; result: string; answeredAt: number }>;
+export type AnswerRecord = Readonly<{ key: string; ask: string; at: number; result: string; answeredAt: number; toldAt?: number | null }>;
 
 /** What the file holds. */
 export type AnswersFile = Readonly<{ answers: readonly AnswerRecord[] }>;
 
+const isToldAt = (value: unknown): boolean => value === undefined || value === null || typeof value === "number";
+
 const isRecord = (value: unknown): value is AnswerRecord => {
   if (typeof value !== "object" || value === null) return false;
-  const { key, ask, at, result, answeredAt } = value as Record<string, unknown>;
-  return typeof key === "string" && typeof ask === "string" && typeof at === "number" && typeof result === "string" && typeof answeredAt === "number";
+  const { key, ask, at, result, answeredAt, toldAt } = value as Record<string, unknown>;
+  return typeof key === "string" && typeof ask === "string" && typeof at === "number" && typeof result === "string" && typeof answeredAt === "number" && isToldAt(toldAt);
 };
+
+/**
+ * The declaration an answer is looked for: the ask, the `at` of the working note that declared it, and `since`, when the run first started ({@link ciSinceOf}), which tells its answers from an earlier run's.
+ */
+export type Declaration = Readonly<{ ask: string; at: number; since: number }>;
 
 /**
  * The seam a run's wait is read with: the result recorded for each ask of the declaration made at `at`, read from disk each time. It THROWS when the file cannot be read.
  * The board's next read of the wait finds the answer there and wakes the worker with the result.
  * @param stateDir the board's state directory
  * @param keys the tickets of the run that waits
- * @param at the `at` of the working note that declared the wait
+ * @param declared what is known of the declaration before its asks are read
+ * @param declared.at the `at` of the working note that declared the wait
+ * @param declared.since when the run first started
  */
-export const sessionResultsFrom = (stateDir: string, keys: readonly string[], at: number): ((ask: string) => string | null) =>
-  (ask) => resultOf(loadAnswers(sessionAnswersPath(stateDir)), keys, { ask, at });
+export const sessionResultsFrom = (stateDir: string, keys: readonly string[], declared: Omit<Declaration, "ask">): ((ask: string) => string | null) =>
+  (ask) => resultOf(loadAnswers(sessionAnswersPath(stateDir)), keys, { ...declared, ask });
 
 /**
- * What the session answered to `ask`, as given for the declaration made at `at` by a run of any of `keys` (a batch's tickets share one), or null for none. PURE.
+ * Whether the worker of the run that first started at `since` has yet to be told `answer`, which is that run's own. PURE.
+ * @param answer the recorded answer
+ * @param since when the run first started
+ */
+export const isUntold = (answer: AnswerRecord, since: number): boolean => answer.toldAt === null && answer.at >= since;
+
+/**
+ * What the session answered to a declaration of a run of any of `keys`, or null for none ({@link answerFor}). PURE.
  * @param file the answers on disk
  * @param keys the tickets of the run
- * @param options the ask as it was declared, and the `at` of the working note that declared it
- * @param options.ask the ask as it was declared
- * @param options.at the `at` of the working note that declared it
+ * @param declared the ask, the `at` of the working note that declared it, and when the run first started
  */
-export function resultOf(file: AnswersFile, keys: readonly string[], { ask, at }: Readonly<{ ask: string; at: number }>): string | null {
-  return file.answers.find((answer) => keys.includes(answer.key) && answer.ask === ask && answer.at === at)?.result ?? null;
+export function resultOf(file: AnswersFile, keys: readonly string[], declared: Declaration): string | null {
+  return answerFor(file, keys, declared)?.result ?? null;
+}
+
+/**
+ * The record that answers a declaration by a run of any of `keys` (a batch's tickets share one): the one given for that `at`, told or not, else one of the same run for an earlier declaration of the same ask that is untold, or was handed over once this declaration was made. PURE.
+ * @param file the answers on disk
+ * @param keys the tickets of the run
+ * @param declared the ask, the `at` of the working note that declared it, and when the run first started
+ */
+function answerFor(file: AnswersFile, keys: readonly string[], declared: Declaration): AnswerRecord | undefined {
+  const { ask, at, since } = declared;
+  const ofAsk = file.answers.filter((answer) => keys.includes(answer.key) && answer.ask === ask);
+  return ofAsk.find((answer) => answer.at === at) ?? ofAsk.findLast((answer) => answer.at >= since && answer.at < at && isNewTo(answer, at));
+}
+
+/** Whether the worker had not been told an answer, whose `toldAt` is given, when it made the declaration of `at`. A record an older board wrote says neither. PURE. */
+const isNewTo = ({ toldAt }: AnswerRecord, at: number): boolean => toldAt === null || (typeof toldAt === "number" && toldAt >= at);
+
+/**
+ * Whether the worker has, or needs no telling of, the answer to a declaration: it is answered, and not only by an answer to an earlier declaration that no wake has handed over yet (HEY-405). PURE.
+ * @param file the answers on disk
+ * @param keys the tickets of the run
+ * @param declared the ask, the `at` of the working note that declared it, and when the run first started
+ */
+export function isHeard(file: AnswersFile, keys: readonly string[], declared: Declaration): boolean {
+  const answer = answerFor(file, keys, declared);
+  return answer !== undefined && (answer.at === declared.at || answer.toldAt !== null);
 }
 
 /** The answers of `file` given for a run of any of `keys` after the time `since`, oldest first. PURE. */
@@ -70,9 +113,9 @@ export function loadAnswers(path: string): AnswersFile {
 
 /**
  * A run waiting on one ask of the session: the ticket it is named by, every ticket of the run (a batch has several), where it is, its pull requests, the ask, when the worker declared it, and the escalation id the wait names
- * (A11-460), absent when it names none.
+ * (A11-460), absent when it names none. `since` is when the run first started ({@link ciSinceOf}).
  */
-export type WaitingRun = Readonly<{ key: string; keys: readonly string[]; url: string; pullRequests: readonly string[]; ask: string; at: number; escalation?: string }>;
+export type WaitingRun = Readonly<{ key: string; keys: readonly string[]; url: string; pullRequests: readonly string[]; ask: string; at: number; since: number; escalation?: string }>;
 
 /**
  * Whether a note is a wait still on: its worker has not been woken for it, it is not marked stalled, and the board reads it (a repeat is not read).
@@ -87,7 +130,7 @@ const pullRequestsOf = (entry: Entry): string[] => pullsOf(entry).map(({ url }) 
  * @param queue the board's queue
  * @param file the answers on disk
  */
-export const unansweredRuns = (queue: Queue, file: AnswersFile): WaitingRun[] => waitingRuns(queue).filter((run) => resultOf(file, run.keys, { ask: run.ask, at: run.at }) === null);
+export const unansweredRuns = (queue: Queue, file: AnswersFile): WaitingRun[] => waitingRuns(queue).filter((run) => resultOf(file, run.keys, run) === null);
 
 /**
  * The asks of the session that the queue's runs wait on, one for each ask of each run (a batch is one run, named by its first ticket), in the order declared. PURE.
@@ -101,7 +144,7 @@ export function waitingRuns(queue: Queue): WaitingRun[] {
     const keys = [first, ...rest].map((member) => member.ticket.key);
     return (note.waits ?? []).flatMap((wait): WaitingRun[] => {
       if (wait.kind !== "session") return [];
-      const run = { key: first.ticket.key, keys, url: first.ticket.url, pullRequests: pullRequestsOf(first), ask: wait.ask, at: note.at };
+      const run = { key: first.ticket.key, keys, url: first.ticket.url, pullRequests: pullRequestsOf(first), ask: wait.ask, at: note.at, since: ciSinceOf(first) };
       return [wait.escalation === undefined ? run : { ...run, escalation: wait.escalation }];
     });
   });
@@ -141,7 +184,7 @@ const declaredAskOf = (note: WorkingNote | undefined, sent: string): string | un
 /**
  * `POST /api/session-asks/<KEY>/answer` with `{ ask, result }`: records what the session saw for the run `<KEY>` that waits on that ask. 404 when the board has no run `<KEY>`; 409 when the run is not waiting on exactly that ask, with or without
  * `needs_attention`'s words in front of it (it was never declared, or its wait has ended). The record and the reply carry the ask as declared. The same answer again is accepted and changes nothing; a different result for an ask already answered is a 409. The key the request carries is checked before this is reached,
- * as for every route. Undefined when the request names another route. A file that cannot be read THROWS.
+ * as for every route. The reply's `run` says where the run is ({@link RunAtAnswer}). Undefined when the request names another route. A file that cannot be read THROWS.
  * @param board the state directory, the clock and the queue the route reads
  * @param request the request, with its HTTP method, path and parsed JSON body
  * @param request.method the request's HTTP method
@@ -161,14 +204,35 @@ export function sessionAnswerRoute(board: SessionAnswersBoard, { method, path, b
   return recordAnswer({ board, key, ask, note, result });
 }
 
+/** What a reply to an answer says of the run: it waits now, it is at work, or its worker was already told this result. */
+export type RunAtAnswer = "waiting" | "at-work" | "told";
+
+/** Where the run of `note` is, to the session that answered it: the idle clock is off while its agent works. PURE. */
+const runAt = (note: WorkingNote): RunAtAnswer => (note.idleSince === undefined ? "at-work" : "waiting");
+
 function recordAnswer({ board, key, ask, note, result }: Readonly<{ board: SessionAnswersBoard; key: string; ask: string; note: WorkingNote; result: string }>): [number, unknown] {
   const file = sessionAnswersPath(board.stateDir);
   const held = loadAnswers(file);
-  const earlier = resultOf(held, [key], { ask, at: note.at });
-  if (earlier !== null) return earlier === result ? [200, { key, ask, result: earlier }] : [409, { error: `${key} was already answered for that ask` }];
+  const { keys, since } = runNamed(board, key);
+  const earlier = answerFor(held, keys, { ask, at: note.at, since });
+  if (earlier !== undefined) return repeatReply(earlier, { key, note, result });
   if (!stillWaiting(note)) return [409, { error: `${key}'s wait on that ask has ended: the worker was told, and declares it again if it still needs it` }];
-  saveAnswers(file, { answers: [...held.answers, { key, ask, at: note.at, result, answeredAt: board.now() }] });
-  return [200, { key, ask, result }];
+  saveAnswers(file, { answers: [...held.answers, { key, ask, at: note.at, result, answeredAt: board.now(), toldAt: null }] });
+  return [200, { key, ask, result, run: runAt(note) }];
+}
+
+/**
+ * The reply to a `result` posted for an ask that `earlier` already answers: the run `key`, whose working note is `note`, was answered before.
+ */
+function repeatReply(earlier: AnswerRecord, { key, note, result }: Readonly<{ key: string; note: WorkingNote; result: string }>): [number, unknown] {
+  if (earlier.result !== result) return [409, { error: `${key} was already answered for that ask` }];
+  return [200, { key, ask: earlier.ask, result, run: typeof earlier.toldAt === "number" ? "told" : runAt(note) }];
+}
+
+/** The run that `key` is a ticket of: every ticket of it, and when it first started. The queue of `board` holds `key`. */
+function runNamed(board: SessionAnswersBoard, key: string): Readonly<{ keys: readonly string[]; since: number }> {
+  const run = runsOf(board.queue()).find((members) => members.some((entry) => entry.ticket.key === key))!;
+  return { keys: run.map((entry) => entry.ticket.key), since: ciSinceOf(run[0]) };
 }
 
 /**
@@ -187,7 +251,7 @@ function answerOf(body: Json): { ask: string; result: string } {
  * @param path the answers file to replace
  * @param file the answers to write
  */
-function saveAnswers(path: string, file: AnswersFile): void {
+export function saveAnswers(path: string, file: AnswersFile): void {
   mkdirSync(dirname(path), { recursive: true });
   const next = `${path}.next`;
   writeFileSync(next, `${JSON.stringify(file, null, 2)}\n`);
