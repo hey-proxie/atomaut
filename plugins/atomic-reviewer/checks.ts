@@ -102,7 +102,7 @@ function trustFixOf(untrusted: readonly { root: string; level: string }[], file:
 export function codexChecks(deps: Pick<PluginDeps, "exec">): PluginCheck[] {
   const found = whichCodex(deps);
   if (found.status === null) return [unlocated("codex", "codex", "Codex")];
-  const path = codexPath(deps, found);
+  const path = codexPathIn(found);
   if (path === null) {
     return [{ ...failed("codex", "`codex` is not on PATH, so the atomic reviewer cannot run", "install Codex (`npm install -g @openai/codex`), then run `codex login`"), repair: { item: "frozen", says: "install the Codex the pin names" } }];
   }
@@ -127,10 +127,9 @@ const unlocated = (row: string, program: string, name: string): PluginCheck => f
 export const whichCodex = (deps: Pick<PluginDeps, "exec">): ExecResult => deps.exec("which", ["codex"]);
 
 /**
- * Where `codex` is on the path, or null when it is not or `which` did not answer.
- * @param deps the process runner, as `exec`
- * @param found what {@link whichCodex} answered, asked here when a caller has not
+ * Where `codex` is on the path, or null when it is not or `which` did not answer. PURE.
+ * @param found what {@link whichCodex} answered
  */
-export function codexPath(deps: Pick<PluginDeps, "exec">, found: ExecResult = whichCodex(deps)): string | null {
+export function codexPathIn(found: ExecResult): string | null {
   return found.status === 0 && found.stdout.trim() !== "" ? found.stdout.trim().split("\n")[0] : null;
 }
