@@ -66,7 +66,7 @@ function writeHostFile(path: string, { stateDir, port }: { stateDir: string; por
   boardKey(boardKeyPath(stateDir));
 }
 
-/** The launcher at `path`, run with the command `name`, leaves the variable as `value`, and `programEnv` resolves a host file for `name` exactly when that is unset. */
+/** The launcher at `path`, run under `home` with the command `name`, leaves the variable as `value`, and `programEnv` resolves a host file for `name` exactly when that is unset. */
 function assertHostFileExported({ home, path }: { home: string; path: string }, name: string, value: string): void {
   assert.equal(shell(home, [path, ...(name === "" ? [] : [name])]), value, name);
   const resolved = programEnv(name, {}, { hostFile: () => "/resolved.json" }).ATOMAUT_HOST;
