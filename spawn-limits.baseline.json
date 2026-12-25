@@ -61,7 +61,6 @@
     "src/install/herdr/herdr-restart-check.test.ts": 4,
     "src/install/herdr/herdr-scratch.test.ts": 16,
     "src/install/host/ticket-only-host-commands.test.ts": 10,
-    "src/install/host/ticket-only-host-readers.test.ts": 9,
     "src/install/host/ticket-only-shape-readers.test.ts": 2,
     "src/install/migration/folder-move.test.ts": 7,
     "src/install/onboard/onboard-transcript.test.ts": 20,

@@ -33,7 +33,6 @@
     "src/install/herdr/herdr-restart-check.test.ts",
     "src/install/herdr/herdr-scratch.test.ts",
     "src/install/host/ticket-only-host-commands.test.ts",
-    "src/install/host/ticket-only-host-readers.test.ts",
     "src/install/install-sh-command.test.ts",
     "src/install/migration/folder-move.test.ts",
     "src/install/onboard/onboard-transcript.test.ts",
