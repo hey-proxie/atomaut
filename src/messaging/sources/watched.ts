@@ -1,7 +1,7 @@
 import { stateFingerprint } from "../watch/event.ts";
-import type { Readers } from "../placeholders.ts";
 import type { Watch } from "../watch/watch-list.ts";
 import { WATCHABLE, WATCH_KIND, activeWatches, readState, watchKey } from "../watch/watch-list.ts";
+import type { WatchedEventQuery, WatchedObservation, WatchedOptions } from "./watched.types.ts";
 import { observe } from "./stall.ts";
 
 /**
@@ -16,7 +16,7 @@ import { observe } from "./stall.ts";
  * @param options.repo the repository the events link to
  * @param options.log receives each line logged while observing
  */
-export async function observeWatched({ lines, readers, now, repo, log = () => {} }: { lines: Record<string, any>[]; readers: Readers; now: () => number; repo: string; log?: (line: string) => void; }): Promise<{ events: Record<string, unknown>[]; cannotAsk: { source: string; reason: string; }[]; }> {
+export async function observeWatched({ lines, readers, now, repo, log = () => {} }: WatchedOptions): Promise<WatchedObservation> {
   const parts = await Promise.all(activeWatches(lines).map((watch) => observe(
     watchKey(watch.thing),
     async () => {
@@ -28,7 +28,7 @@ export async function observeWatched({ lines, readers, now, repo, log = () => {}
   return { events: parts.flatMap((part) => part.events), cannotAsk: parts.flatMap((part) => part.cannotAsk) };
 }
 
-function eventOf({ thing, kind, id }: Watch, state: string, { repo, at }: { repo: string; at: number; }): Record<string, unknown> {
+function eventOf({ thing, kind, id }: Watch, state: string, { repo, at }: WatchedEventQuery): Record<string, unknown> {
   const { label, link } = WATCHABLE[kind];
   return {
     key: watchKey(thing), kind: WATCH_KIND, severity: "info", firstSeenAt: at, text: `${label(id)}: now ${state}`,

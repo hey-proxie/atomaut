@@ -12,7 +12,7 @@ import { SecretFileRefusal } from "./providers/secret.ts";
 import { type ProviderFactory, pluginProviders } from "./providers/plugin.ts";
 import { observeEmergencyUses } from "./sources/emergency-priority.ts";
 import { observeIncidents } from "./sources/incidents.ts";
-import type { Observation } from "./sources/stall.ts";
+import type { Observation } from "./sources/stall.types.ts";
 import { observeMilestones, readMilestonesFile, seenMilestoneKeys } from "./sources/milestones.ts";
 import { observeReleases, seenKeys } from "./sources/releases.ts";
 import { observeWatched } from "./sources/watched.ts";

@@ -1,5 +1,9 @@
 import { parsePlaceholders } from "../placeholders.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
+import type {
+  BriefEventParts, BriefEventQuery, BriefLinesReading, BriefReading, ChairmanOption, OptionsReading, ProcedureCheck, RequestEventQuery,
+  RequestEventReading, RequestKeyParts, RowComment, StepLineOutcome, StepPlace, StepsReading, Step, VerifyReading, Walk, WalkReading,
+} from "./requests.types.ts";
 
 export const NEEDS_CHAIRMAN = "needs:chairman";
 
@@ -68,19 +72,11 @@ const VERIFY_LINE = /^[ \t]*(?:[-*>][ \t]+)?(?:\*\*|__)?Verify(?:\*\*|__)?[ \t]*
 const VERIFY_BODY = /^(\{\{[^{}]+\}\})[ \t]+(is|contains)[ \t]+(\S.*)$/i;
 const MAX_STEPS = 12;
 
-export type RowComment = { body: string; createdAt: string; authorAssociation?: string };
-export type RequestRow = { number: number; title: string; url: string; comments?: RowComment[] };
-export type ChairmanOption = { id: string; label: string };
-/** `read` is one placeholder as written, `{{unit:x.state}}`; the step happened when what it reads is, or contains, `expected` */
-export type Verify = { read: string; compare: "is" | "contains"; expected: string };
-export type Step = { text: string; verify: Verify | null };
-export type Walk = { steps: Step[]; unblocks: string };
-
 /**
  * Returns null for any key that is not a request's
  * @param key the ledger key to read, such as `request:owner/repo#12`
  */
-export function parseRequestKey(key: string): { repo: string; number: number; } | null {
+export function parseRequestKey(key: string): RequestKeyParts | null {
   const match = KEY_PATTERN.exec(key);
   return match ? { repo: match[1], number: Number(match[2]) } : null;
 }
@@ -102,7 +98,7 @@ export function parseRequestKey(key: string): { repo: string; number: number; } 
  * @param input.now the time the tick runs at, in milliseconds
  * @param input.position the step the walk is on, 1 when none is given
  */
-export function requestEvent({ repo, row, now, position = 1 }: { repo: string; row: RequestRow; now: number; position?: number; }): { event: Record<string, unknown> | null; options: ChairmanOption[]; walk: Walk | null; act: string | null; problem: string | null; } {
+export function requestEvent({ repo, row, now, position = 1 }: RequestEventQuery): RequestEventReading {
   const brief = latestBrief(row.comments);
   if (brief === null) return noEvent(refusalReason(null, []));
   const read = readBrief(brief);
@@ -119,23 +115,23 @@ function noEvent(problem: string) {
   return { event: null, options: [], walk: null, act: null, problem };
 }
 
-function readBrief(brief: RowComment): { refusal: string; } | { options: ChairmanOption[]; problem: string | null; walk: Walk | null; lines: string[]; } {
+function readBrief(brief: RowComment): BriefReading {
   const { options, problem } = parseChairmanOptions(brief.body);
   const { walk, problem: stepsProblem } = readWalk(brief.body);
-  const offersOptions = options.length > 0 || problem !== null;
-  const { lines, missing } = readBriefLines(brief.body, offersOptions ? requiredOptionLabels() : requiredPlainLabels());
+  const isOffersOptions = options.length > 0 || problem !== null;
+  const { lines, missing } = readBriefLines(brief.body, isOffersOptions ? requiredOptionLabels() : requiredPlainLabels());
   if (missing.length > 0) return { refusal: refusalReason(brief, missing) };
   const refusal = procedureRefusal(brief.body, { walk, options, stepsProblem });
   return refusal === null ? { options, problem, walk, lines } : { refusal };
 }
 
-function procedureRefusal(body: string, { walk, options, stepsProblem }: { walk: Walk | null; options: ChairmanOption[]; stepsProblem: string | null; }): string | null {
+function procedureRefusal(body: string, { walk, options, stepsProblem }: ProcedureCheck): string | null {
   const refused = stepsProblem ?? (walk !== null && options.length > 0 ? "steps: a brief is a procedure or a choice, not both" : null);
   if (refused !== null) return `alert not sent: ${refused}`;
   return handActProblem(body, walk);
 }
 
-function eventOfBrief({ repo, row, now, position }: { repo: string; row: RequestRow; now: number; position: number; }, { lines, act, options, walk }: { lines: string[]; act: string | null; options: ChairmanOption[]; walk: Walk | null; }): Record<string, unknown> {
+function eventOfBrief({ repo, row, now, position }: BriefEventQuery, { lines, act, options, walk }: BriefEventParts): Record<string, unknown> {
   const actLines = act === null ? [] : [`${ACT_LABEL}: ${act}`];
   return {
     key: requestKey(repo, row.number),
@@ -162,9 +158,8 @@ function refusalReason(brief: RowComment | null, missing: string[]): string {
 /** Returns why a brief that sends him to a worker's console is refused, or null. `body`: the whole comment; `walk`: the procedure, when the brief is one */
 function handActProblem(body: string, walk: Walk | null): string | null {
   const asked = [plainLine(briefLinePattern("Ask").exec(body)?.[1] ?? ""), ...(walk?.steps ?? []).map((step) => step.text)];
-  const sends = asked.some((text) => WORKER_NAME.test(text) && HAND_ACTS.some((act) => act.test(text)));
-  if (!sends) return null;
-  if (ANSIBLE_FAILED.test(briefLinePattern(ANSIBLE_LABEL).exec(body)?.[1] ?? "")) return null;
+  const isSends = asked.some((text) => WORKER_NAME.test(text) && HAND_ACTS.some((act) => act.test(text)));
+  if (!isSends || ANSIBLE_FAILED.test(briefLinePattern(ANSIBLE_LABEL).exec(body)?.[1] ?? "")) return null;
   return `alert not sent: the brief sends him to a worker by hand and shows no Ansible route. The fleet is managed through Ansible (${homeProjectDeclaration().tracker[0].repo}#4405), so no person presses anything on a worker: name the run and its failure on a line "${ANSIBLE_LABEL}: <playbook> -l <worker>, failed: <log path or comment url>", or file an Ansible row instead`;
 }
 
@@ -173,7 +168,7 @@ function handActProblem(body: string, walk: Walk | null): string | null {
  * @param text the text to flatten, as the brief wrote it
  */
 function plainLine(text: string): string {
-  const flat = text.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, " ").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
+  const flat = text.replaceAll(/[\u{0}-\u{1f}\u{7f}\u{202a}-\u{202e}\u{2066}-\u{2069}]/gu, " ").replaceAll(/\*\*|__|`/g, "").replaceAll(/\s+/g, " ").trim();
   return flat.length <= MAX_QUOTED_LINE ? flat : `${flat.slice(0, MAX_QUOTED_LINE - 1)}${ELLIPSIS}`;
 }
 
@@ -182,8 +177,8 @@ function plainLine(text: string): string {
  * @param label the label as the brief spells it
  */
 function briefLinePattern(label: string): RegExp {
-  const spelled = label.replace(/'/g, "['\u2019]");
-  return new RegExp(`^[ \\t]*(?:[-*>][ \\t]+)?(?:\\*\\*|__)?${spelled}(?:\\*\\*|__)?[ \\t]*:[ \\t]*(?:\\*\\*|__)?[ \\t]*(\\S.*)$`, "im");
+  const spelled = label.replaceAll("'", "['’]");
+  return new RegExp(String.raw`^[ \t]*(?:[-*>][ \t]+)?(?:\*\*|__)?${spelled}(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?[ \t]*(\S.*)$`, "im");
 }
 
 /**
@@ -206,7 +201,7 @@ function requestState(briefLines: string[], options: ChairmanOption[], walk: Wal
  * `labels`: the lines this brief must carry
  * Returns each required line as one plain `Label: text` line; `missing` names every label with no text after it
  */
-function readBriefLines(body: string, labels: string[]): { lines: string[]; missing: string[]; } {
+function readBriefLines(body: string, labels: string[]): BriefLinesReading {
   const lines = [];
   const missing = [];
   for (const label of labels) {
@@ -226,8 +221,8 @@ function briefText(body: string, label: string): string {
  * Returns the newest brief an org account wrote, or null
  * @param comments the row's comments, which may be absent
  */
-export function latestBrief(comments: RowComment[] | undefined): RowComment | null {
-  const briefs = (comments ?? []).filter((comment) =>
+export function latestBrief(comments: RowComment[] = []): RowComment | null {
+  const briefs = comments.filter((comment) =>
     typeof comment?.body === "string" && TRUSTED_ASSOCIATIONS.has(String(comment.authorAssociation)) && BRIEF_MARKER.test(comment.body));
   briefs.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   return briefs[0] ?? null;
@@ -237,7 +232,7 @@ export function latestBrief(comments: RowComment[] | undefined): RowComment | nu
  * `text`: the brief's whole comment
  * Returns: `walk` is null for a brief that is not a procedure; `problem` says why a procedure could not be read, and begins `steps:` so it names itself
  */
-export function readWalk(text: string): { walk: Walk | null; problem: string | null; } {
+export function readWalk(text: string): WalkReading {
   const { steps, problem } = parseSteps(text);
   if (problem !== null) return { walk: null, problem: `steps: ${problem}` };
   if (steps.length === 0) return { walk: null, problem: null };
@@ -251,7 +246,7 @@ export function readWalk(text: string): { walk: Walk | null; problem: string | n
  * chairman needed is a quieter wrong than none. Absent is not malformed.
  * `body`: the whole comment
  */
-export function parseSteps(body: string): { steps: Step[]; problem: string | null; } {
+export function parseSteps(body: string): StepsReading {
   const header = STEPS_HEADER.exec(body);
   if (header === null) return { steps: [], problem: null };
   const steps: Step[] = [];
@@ -262,18 +257,17 @@ export function parseSteps(body: string): { steps: Step[]; problem: string | nul
   return { steps, problem: null };
 }
 
-type StepLine = "taken" | "end" | { problem: string };
-
 /** Fills `steps` from `lines` until the list ends; returns why a line cannot be read, or null. */
 function readStepList(lines: string[], steps: Step[]): string | null {
-  for (const line of lines.filter((candidate) => candidate.trim() !== "")) {
+  const candidates = lines.filter((candidate) => candidate.trim() !== "");
+  for (const line of candidates) {
     const outcome = readStepLine(line, steps);
     if (outcome !== "taken") return outcome === "end" ? null : outcome.problem;
   }
   return null;
 }
 
-function readStepLine(line: string, steps: Step[]): StepLine {
+function readStepLine(line: string, steps: Step[]): StepLineOutcome {
   const verifyText = VERIFY_LINE.exec(line)?.[1];
   if (verifyText !== undefined && steps.length > 0) return attachVerify(verifyText, steps);
   const item = STEP_ITEM.exec(line)?.[1];
@@ -282,7 +276,7 @@ function readStepLine(line: string, steps: Step[]): StepLine {
   return "taken";
 }
 
-function attachVerify(verifyText: string, steps: Step[]): StepLine {
+function attachVerify(verifyText: string, steps: Step[]): StepLineOutcome {
   const last = steps.at(-1) as Step;
   const { verify, problem } = parseVerify(verifyText);
   if (verify === null || last.verify !== null) return { problem: problem ?? `step ${steps.length} has two Verify lines` };
@@ -290,7 +284,7 @@ function attachVerify(verifyText: string, steps: Step[]): StepLine {
   return "taken";
 }
 
-function continueStep(line: string, steps: Step[]): StepLine {
+function continueStep(line: string, steps: Step[]): StepLineOutcome {
   if (!/^[ \t]/.test(line) || steps.length === 0) return "end";
   const last = steps.at(-1) as Step;
   last.text = plainLine(`${last.text} ${line}`);
@@ -301,8 +295,8 @@ function continueStep(line: string, steps: Step[]): StepLine {
  * Returns the `Verify:` line's text read as a check, or why it is not one. Markup around a value is not part of it, as in every other brief line.
  * @param text the text after `Verify:`
  */
-function parseVerify(text: string): { verify: Verify | null; problem: string | null; } {
-  const found = VERIFY_BODY.exec(text.replace(/\*\*|__|`/g, "").trim());
+function parseVerify(text: string): VerifyReading {
+  const found = VERIFY_BODY.exec(text.replaceAll(/\*\*|__|`/g, "").trim());
   if (found === null) return { verify: null, problem: `"Verify: ${text}" is not "{{placeholder}} is|contains <value>"` };
   const [, read, compare, expected] = found;
   const { placeholders, problems } = parsePlaceholders(read);
@@ -327,8 +321,8 @@ export function parseChairmanAct(body: string): string | null {
  * chairman meant to press is a quieter wrong than none. Absent is not malformed (`problem: null`), because most briefs offer no choice.
  * `body`: the whole comment
  */
-export function parseChairmanOptions(body: string): { options: ChairmanOption[]; problem: string | null; } {
-  const blocks = [...body.matchAll(OPTIONS_BLOCK)];
+export function parseChairmanOptions(body: string): OptionsReading {
+  const blocks = body.matchAll(OPTIONS_BLOCK).toArray();
   if (blocks.length === 0) return { options: [], problem: null };
   if (blocks.length > 1) return { options: [], problem: `${blocks.length} chairman-options blocks in one comment; there must be one` };
   const entries = blocks[0][1].split(";").map((entry) => entry.trim()).filter((entry) => entry !== "");
@@ -336,7 +330,7 @@ export function parseChairmanOptions(body: string): { options: ChairmanOption[];
   return optionsFrom(entries);
 }
 
-function optionsFrom(entries: string[]): { options: ChairmanOption[]; problem: string | null; } {
+function optionsFrom(entries: string[]): OptionsReading {
   const options: ChairmanOption[] = [];
   for (const entry of entries) {
     const problem = addOption(options, entry);
@@ -359,11 +353,11 @@ function addOption(options: ChairmanOption[], entry: string): string | null {
 
 /**
  * Returns the stable identity of the thing, as the design spells it
- * @param repo the repository, as `owner/name`
+ * @param repository the repository, as `owner/name`
  * @param number the issue or pull request number
  */
-export function requestKey(repo: string, number: number): string {
-  return `${KEY_PREFIX}${repo}#${number}`;
+export function requestKey(repository: string, number: number): string {
+  return `${KEY_PREFIX}${repository}#${number}`;
 }
 
 /** Returns every label a brief that offers no options must carry, in the order the message shows them */
@@ -395,6 +389,6 @@ function walkLine(walk: Walk | null, position: number): string[] {
  * @param input.total how many steps the procedure has
  * @param input.text what the step asks
  */
-export function stepLine({ position, total, text }: { position: number; total: number; text: string; }): string {
+export function stepLine({ position, total, text }: StepPlace): string {
   return `Step ${position} of ${total}: ${text}`;
 }

@@ -2,7 +2,7 @@ import type { Readers } from "../placeholders.ts";
 import { prepareReply } from "../replies/reply.ts";
 import type { Prepared } from "../replies/reply.ts";
 import { stepLine } from "../sources/requests.ts";
-import type { Step, Verify, Walk } from "../sources/requests.ts";
+import type { Step, Verify, Walk } from "../sources/requests.types.ts";
 
 /**
  * A step advances only when a fresh read of its `Verify:` placeholder shows what the brief expected, never on an echo of Done; a step with no `Verify:` is confirmed on Done alone, and the chairman is told so.

@@ -18,34 +18,36 @@ import { EMERGENCY_PRIORITY } from "../watch.ts";
 import { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, FAILURE_LEDGER_FILE } from "../../failures/failure-ledger.ts";
 import { recordEmergencyPriority } from "../../failures/failure-recorders.ts";
 import { observeEmergencyUses, usesIn } from "./emergency-priority.ts";
+import type { ApiRead, DirectoryBody, LedgerRecording } from "./emergency-priority.types.ts";
 
 const T0 = Date.parse("2026-10-11T15:00:00Z");
 const REPO = "a11ign/a11ign";
 const INCIDENT = "a11ign/agent-org#889";
 const ROW = { body: "## Region\n\nx\n\nIncident: a11ign/agent-org#889\nEmergency-reason: every claim is refused for want of a rule file\n" };
+const readRow = async () => ROW;
 
-async function withDir(body: (dir: string) => Promise<void>): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), "emergency-priority-source-"));
-  try { await body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+async function withDirectory(body: DirectoryBody): Promise<void> {
+  const directory = mkdtempSync(join(tmpdir(), "emergency-priority-source-"));
+  try { await body(directory); } finally { rmSync(directory, { recursive: true, force: true }); }
 }
 
 /**
  * The gate's own recorder writes the line, and the text comes back from the file it wrote.
- * @param dir the state directory the gate writes its ledger into
+ * @param directory the state directory the gate writes its ledger into
  * @param options the uses and misuses to record, all optional
  * @param options.honoured the uses the gate honoured, each with its number and incident
  * @param options.ignored the misuses the gate turned away, each with its actor and reason
  */
-function ledgerAfter(dir: string, { honoured = [{ number: 300, incident: INCIDENT }], ignored = [] as { number: number; actor: string | null; why: string; }[] } = {}): string {
-  recordEmergencyPriority({ ignored, honoured, repo: REPO, stateDir: dir, now: T0 });
-  return readFileSync(join(dir, FAILURE_LEDGER_FILE), "utf8");
+function ledgerAfter(directory: string, { honoured = [{ number: 300, incident: INCIDENT }], ignored = [] }: LedgerRecording = {}): string {
+  recordEmergencyPriority({ ignored, honoured, repo: REPO, stateDir: directory, now: T0 });
+  return readFileSync(join(directory, FAILURE_LEDGER_FILE), "utf8");
 }
 
-test("an honoured use is told as ONE announcement naming the row, the incident and ceo's reason, and a second tick sends nothing more", async () => withDir(async (dir) => {
-  const text = ledgerAfter(dir);
+test("an honoured use is told as ONE announcement naming the row, the incident and ceo's reason, and a second tick sends nothing more", async () => withDirectory(async (directory) => {
+  const text = ledgerAfter(directory);
   const asked: string[] = [];
   const provider = createFakeProvider({ capabilities: { destinations: 2 } });
-  const messenger = createMessenger({ provider, ledger: createLedger({ path: join(dir, "messaging.jsonl"), now: () => T0 }), now: () => T0 });
+  const messenger = createMessenger({ provider, ledger: createLedger({ path: join(directory, "messaging.jsonl"), now: () => T0 }), now: () => T0 });
   const tick = async () => {
     const { events } = await observeEmergencyUses({ readLedger: () => text, readRow: async ({ repo, number }) => { asked.push(`${repo}#${number}`); return ROW; }, now: () => T0 + 60_000 });
     await messenger.tick(events);
@@ -61,26 +63,26 @@ test("an honoured use is told as ONE announcement naming the row, the incident a
   assert.equal(provider.sent[0].audience, "announcement", "to the channel, not a question in the chairman's chat");
 }));
 
-test("a use that is MISUSE, or that is a line of another class, is never announced; the same ledger with an honoured line is (positive control)", async () => withDir(async (dir) => {
-  const misuse = ledgerAfter(dir, { honoured: [], ignored: [{ number: 301, actor: "a11ign-workers[bot]", why: "actor" }] });
+test("a use that is MISUSE, or that is a line of another class, is never announced; the same ledger with an honoured line is (positive control)", async () => withDirectory(async (directory) => {
+  const misuse = ledgerAfter(directory, { honoured: [], ignored: [{ number: 301, actor: "a11ign-workers[bot]", why: "actor" }] });
   assert.match(misuse, new RegExp(EMERGENCY_PRIORITY_NOT_HONOURED_KIND), "control: the misuse line is in the ledger");
-  const readRow = async () => ROW;
   const none = await observeEmergencyUses({ readLedger: () => misuse, readRow, now: () => T0 });
   assert.deepEqual(none, { events: [], cannotAsk: [] });
-  const told = await observeEmergencyUses({ readLedger: () => ledgerAfter(dir), readRow, now: () => T0 });
+  const told = await observeEmergencyUses({ readLedger: () => ledgerAfter(directory), readRow, now: () => T0 });
   assert.equal(told.events.length, 1);
 }));
 
-test("a use older than a day is history, and an absent ledger is nothing used", async () => withDir(async (dir) => {
-  const text = ledgerAfter(dir);
-  const readRow = async () => ROW;
-  assert.equal((await observeEmergencyUses({ readLedger: () => text, readRow, now: () => T0 + 23 * 3_600_000 })).events.length, 1, "control: 23 hours on it is still news");
-  assert.equal((await observeEmergencyUses({ readLedger: () => text, readRow, now: () => T0 + 25 * 3_600_000 })).events.length, 0);
+test("a use older than a day is history, and an absent ledger is nothing used", async () => withDirectory(async (directory) => {
+  const text = ledgerAfter(directory);
+  const within = await observeEmergencyUses({ readLedger: () => text, readRow, now: () => T0 + 23 * 3_600_000 });
+  assert.equal(within.events.length, 1, "control: 23 hours on it is still news");
+  const beyond = await observeEmergencyUses({ readLedger: () => text, readRow, now: () => T0 + 25 * 3_600_000 });
+  assert.equal(beyond.events.length, 0);
   assert.deepEqual(await observeEmergencyUses({ readLedger: () => null, readRow, now: () => T0 }), { events: [], cannotAsk: [] });
 }));
 
-test("a row that cannot be read is cannot-ask, not an announcement without the reason, and a ledger that cannot be read is cannot-ask too", async () => withDir(async (dir) => {
-  const text = ledgerAfter(dir);
+test("a row that cannot be read is cannot-ask, not an announcement without the reason, and a ledger that cannot be read is cannot-ask too", async () => withDirectory(async (directory) => {
+  const text = ledgerAfter(directory);
   const noRow = await observeEmergencyUses({ readLedger: () => text, readRow: async () => { throw new Error("rate limited"); }, now: () => T0 });
   assert.equal(noRow.events.length, 0);
   assert.deepEqual(noRow.cannotAsk.map((entry) => entry.reason), ["Error: rate limited"], "the reason is the source's own `describeError`");
@@ -88,8 +90,8 @@ test("a row that cannot be read is cannot-ask, not an announcement without the r
   assert.deepEqual([noLedger.events.length, noLedger.cannotAsk.map((entry) => entry.source)], [0, ["emergency-priority"]]);
 }));
 
-test("a row with no `Emergency-reason:` line is still told, and says so", async () => withDir(async (dir) => {
-  const { events } = await observeEmergencyUses({ readLedger: () => ledgerAfter(dir), readRow: async () => ({ body: "no reason here" }), now: () => T0 });
+test("a row with no `Emergency-reason:` line is still told, and says so", async () => withDirectory(async (directory) => {
+  const { events } = await observeEmergencyUses({ readLedger: () => ledgerAfter(directory), readRow: async () => ({ body: "no reason here" }), now: () => T0 });
   assert.match(String(events[0].text), /none given on the row/);
 }));
 
@@ -98,13 +100,13 @@ test("`usesIn` reads the gate's own ref and skips one it does not recognise", ()
   assert.deepEqual(usesIn(text), [{ repo: REPO, number: 300, incident: INCIDENT, at: T0 }]);
 });
 
-test("the watcher's source asks nothing of a caller whose readers name no failure ledger, and asks the ledger of one that does", async () => withDir(async (dir) => {
-  const context = (readers: Record<string, any>, api: (path: string) => unknown) => ({ github: { api }, repo: REPO, now: T0, summary: null, readers, history: [], releaseRepos: [], milestonesPath: null, watchReaders: undefined });
+test("the watcher's source asks nothing of a caller whose readers name no failure ledger, and asks the ledger of one that does", async () => withDirectory(async (directory) => {
   const paths: string[] = [];
-  const api = (path: string) => { paths.push(path); return ROW; };
-  assert.deepEqual(await EMERGENCY_PRIORITY.observe(context({}, api)), { events: [], notes: [] });
-  const text = ledgerAfter(dir);
-  const told = await EMERGENCY_PRIORITY.observe(context({ readFailureLedger: () => text }, api));
+  const api: ApiRead = (path) => { paths.push(path); return ROW; };
+  const context = (readers: Record<string, any>) => ({ github: { api }, repo: REPO, now: T0, summary: null, readers, history: [], releaseRepos: [], milestonesPath: null, watchReaders: undefined });
+  assert.deepEqual(await EMERGENCY_PRIORITY.observe(context({})), { events: [], notes: [] });
+  const text = ledgerAfter(directory);
+  const told = await EMERGENCY_PRIORITY.observe(context({ readFailureLedger: () => text }));
   assert.equal(told.events.length, 1);
   assert.deepEqual(paths, [`repos/${REPO}/issues/300`]);
 }));
