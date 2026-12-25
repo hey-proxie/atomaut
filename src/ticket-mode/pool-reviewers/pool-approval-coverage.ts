@@ -21,7 +21,7 @@
  *
  * This module imports no module of the reviewer's gate (`reviewer-port.ts` loads those on demand): a board with no reviewer loads it all the same.
  */
-import { ZERO_DATE, newestPerName, normaliseConclusion } from "../../ci/newest-check-run.ts";
+import { ZERO_DATE, newestPerName, normaliseConclusion, workflowRunIdOf } from "../../ci/newest-check-run.ts";
 import { withoutColour, LOG_TIMESTAMP } from "../../ci/ci-log-lines.ts";
 import { HOLD_OWN_JOBS, brokenChecks } from "../../pulls/red-pr.ts";
 import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts";
@@ -31,6 +31,7 @@ import type { Review, ReviewState } from "../../plugins/contracts/code-host.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import { cancelledGateRuns } from "../pool-checks/pool-cancelled-gate.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { repositoryLead } from "../ticketless-pulls/detect.ts";
@@ -44,6 +45,9 @@ import { BOARD_HOLD_REASON, HOLDS_NOTHING, REFUSAL_JOB, heldRefusalOf, newestRef
 export const MAX_RERUN_REFUSALS = 3;
 
 const MINUTE_MS = 60_000;
+
+/** The read of the cancelled runs leaves out no account's feedback: it asks nothing of the feedback. */
+const NO_ACCOUNT = "";
 
 /** How much of a commit the board's words name. */
 const SHORT_HEAD = 8;
@@ -85,7 +89,7 @@ export async function rerunCoveredRefusal(ctx: PoolContext, url: string, state: 
   const tried = triesOf(ctx, `${url}@${state.head}`);
   if (tried.refused >= MAX_RERUN_REFUSALS) return;
   if (await isRefusedForAnother(ctx, state)) return;
-  const job = await nextToRerun(ctx, state, tried.taken);
+  const job = await nextToRerun(ctx, { url, state }, tried.taken);
   if (job === null || (await ctx.codeHost.readPullState(url)) !== "OPEN") return;
   if (!isUnheld(ctx, url) || await headIsBusy(ctx, job.detailsUrl, state.head)) return;
   recordRerun(ctx, { url, head: state.head, run: job.run }, await rerunOf(ctx, job.detailsUrl));
@@ -104,12 +108,18 @@ async function isRefusedForAnother(ctx: PoolContext, state: ReviewState): Promis
   return newest.detailsUrl === null || !isHoldOrApprovalOnly(await reasonsAt(ctx, newest.detailsUrl));
 }
 
-/** The oldest workflow run of the head of `state`, read through the pool `ctx`, that is not among `taken` and whose `deliberateRefusals` a rerun would mend, or null. */
-async function nextToRerun(ctx: PoolContext, state: ReviewState, taken: readonly string[]): Promise<RerunCandidate | null> {
-  for (const job of rerunCandidatesOf(state)) {
-    if (!taken.includes(job.run) && await isMendedByRerun(ctx, state, job)) return job;
+/** The oldest workflow run of the head of `pull`, read through the pool `ctx`, that is not among `taken` and whose `deliberateRefusals` a rerun of the board's would mend, or null. */
+async function nextToRerun(ctx: PoolContext, pull: Readonly<{ url: string; state: ReviewState }>, taken: readonly string[]): Promise<RerunCandidate | null> {
+  for (const job of rerunCandidatesOf(pull.state)) {
+    if (!taken.includes(job.run) && await isBoardRerun(ctx, pull, job)) return job;
   }
   return null;
+}
+
+/** Whether a rerun would mend `job` of the pull request `pull`, read through the pool `ctx`, and it is the board's to ask: the cancelled-gate rerun has not got it. */
+async function isBoardRerun(ctx: PoolContext, pull: Readonly<{ url: string; state: ReviewState }>, job: RerunCandidate): Promise<boolean> {
+  if (!await isMendedByRerun(ctx, pull.state, job)) return false;
+  return job.failed || !await isLeftToCancelledGate(ctx, pull.url, job);
 }
 
 /**
@@ -121,6 +131,14 @@ async function isMendedByRerun(ctx: PoolContext, state: ReviewState, job: RerunC
   const reasons = await reasonsAt(ctx, job.detailsUrl);
   if (isApprovalOnly(reasons) && refusalCheckOf(state) !== null) return true;
   return isHoldOrApprovalOnly(reasons) && otherChecksPass(state);
+}
+
+/**
+ * Whether the cancelled `job` of the pull request at `url` is not for this rerun: the cancelled-gate rerun (`pool-cancelled-gate.ts`, asked for an approved, armed, BLOCKED pull request) takes its workflow run, or the host of the pool `ctx` cannot say, and then the next look asks again.
+ */
+async function isLeftToCancelledGate(ctx: PoolContext, url: string, job: RerunCandidate): Promise<boolean> {
+  const read = await ctx.codeHost.readPullFeedback(url, NO_ACCOUNT);
+  return read === null || cancelledGateRuns(read).some((detailsUrl) => String(workflowRunIdOf({ detailsUrl })) === job.run);
 }
 
 /** Whether the record of held pull requests of the pool `ctx` can be read and has no hold on `url`. */

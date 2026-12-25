@@ -154,11 +154,47 @@ async function rerunsAfterApproval(options: World) {
   return run.reruns();
 }
 
-test("HEY-391: a deliberateRefusals still running, one cancelled with its gate, and one refused for another reason are not rerun", async () => {
+test("HEY-391: a deliberateRefusals still running, and one refused for another reason are not rerun", async () => {
   assert.deepEqual(await rerunsAfterApproval({ rollup: RUNNING }), [], "it settles by itself");
-  assert.deepEqual(await rerunsAfterApproval({ rollup: CANCELLED }), [], "the cancelled gate's rerun has it");
   assert.deepEqual(await rerunsAfterApproval({ rollup: FAILED, log: refusalLog("- #5827 IS HELD by chairman, so it must not merge.") }), []);
   assert.deepEqual(await rerunsAfterApproval({ rollup: [...FAILED, check("ts", "FAILURE")], unrequiredRed: ["ts"] }), [], "another job of the run failed");
+});
+
+/** An approved, unheld head with both jobs cancelled, on a pull request the code host reads as `feedback`. */
+async function approvedWithBothCancelled(feedback: object) {
+  const run = await world({ rollup: CANCELLED });
+  run.approve();
+  run.pull.feedback = feedback;
+  return run;
+}
+
+/** What the cancelled-gate rerun acts on: armed, and BLOCKED behind the cancelled `gate` of `run`. */
+const blockedBehind = (run: number) => ({ armed: true, blocked: true, cancelledRequired: [{ name: "gate", detailsUrl: jobOf(run, 52) }] });
+
+test("HEY-391: a deliberateRefusals cancelled with its gate is rerun after the approval when the cancelled-gate rerun does not reach it", async () => {
+  for (const feedback of [{}, { ...blockedBehind(CODE_RUN), armed: false }, blockedBehind(META_RUN)]) {
+    const run = await approvedWithBothCancelled(feedback);
+    await run.pool.reviewNewHeads();
+    await run.pool.reviewNewHeads();
+    assert.deepEqual(run.reruns(), [[jobOf(CODE_RUN)]], JSON.stringify(feedback));
+  }
+});
+
+test("HEY-391: a deliberateRefusals cancelled with its gate is left to the cancelled-gate rerun on an armed, blocked pull request", async () => {
+  const run = await approvedWithBothCancelled(blockedBehind(CODE_RUN));
+  await run.pool.reviewNewHeads();
+  assert.deepEqual(run.reruns(), []);
+});
+
+test("HEY-391: a cancelled deliberateRefusals is not rerun while the pull request cannot be read, and is at the next look", async () => {
+  const run = await approvedWithBothCancelled({});
+  const read = run.host.readPullFeedback;
+  run.host.readPullFeedback = async () => null;
+  await run.pool.reviewNewHeads();
+  assert.deepEqual(run.reruns(), []);
+  run.host.readPullFeedback = read;
+  await run.pool.reviewNewHeads();
+  assert.deepEqual(run.reruns(), [[jobOf(CODE_RUN)]]);
 });
 
 test("HEY-391: a cancelled deliberateRefusals whose head's newest gate is not cancelled is rerun", async () => {

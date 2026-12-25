@@ -96,21 +96,19 @@ function newestUnskipped(checks: readonly Check[]): Check[] {
 }
 
 /**
- * The newest `deliberateRefusals` of each workflow run of the head of `state` that failed, or was cancelled while the head's newest `gate` was not (`pool-cancelled-gate.ts` has that case), oldest run first. PURE.
+ * The newest `deliberateRefusals` of each workflow run of the head of `state` that failed or was cancelled, oldest run first. PURE.
  */
 export function rerunCandidatesOf(state: ReviewState): RerunCandidate[] {
   const checks = checksOf(state);
-  const isGateCancelled = newestUnskipped(checks).some((check) => check.name === GATE_JOB && check.conclusion === "cancelled");
   const runs = groupBy(checks.filter((check) => check.name === REFUSAL_JOB), (check) => workflowRunIdOf(check));
   const oldestFirst = [...runs].sort(([first], [second]) => (first ?? 0) - (second ?? 0));
-  return oldestFirst.flatMap(([run, attempts]) => newestUnskipped(attempts).flatMap((check) => candidateOf(check, { run, isGateCancelled })));
+  return oldestFirst.flatMap(([run, attempts]) => newestUnskipped(attempts).flatMap((check) => candidateOf(check, run)));
 }
 
-/** `check`, of the workflow run `run`, as a list of one candidate, or none when it is not one to rerun; `isGateCancelled` says the head's newest `gate` was cancelled. PURE. */
-function candidateOf(check: Check, { run, isGateCancelled }: Readonly<{ run: number | null; isGateCancelled: boolean }>): RerunCandidate[] {
+/** `check`, of the workflow run `run`, as a list of one candidate, or none when it is not one to rerun. PURE. */
+function candidateOf(check: Check, run: number | null): RerunCandidate[] {
   const { detailsUrl } = check;
   const failed = isFailed(check);
-  const isCancelledAlone = check.conclusion === "cancelled" && !isGateCancelled;
-  if (detailsUrl === null || !(failed || isCancelledAlone)) return [];
+  if (detailsUrl === null || !(failed || check.conclusion === "cancelled")) return [];
   return [{ detailsUrl, run: String(run ?? detailsUrl), failed }];
 }
