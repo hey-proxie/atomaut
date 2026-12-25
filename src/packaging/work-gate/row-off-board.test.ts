@@ -9,6 +9,7 @@ import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-decl
 import { readRowsOffBoard, rowsOffBoard, rowOffBoardOrders, ROW_OFF_BOARD_GRACE_MS } from "../../work-gate/causes/rows-off-board.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { decide } from "./gate-builders-fixture.ts";
+import type { OrderedCause } from "./index.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -17,6 +18,8 @@ beforeEach(() => forgetRefusedReads());
 const NOW_MS = Date.parse("2026-09-26T12:00:00Z");
 
 const MINUTE_MS = 60_000;
+
+const key = (rows: [number, boolean][]) => rowOffBoardOrders(rows.map(([n, on]) => boardFacts(n, on)), NOW_MS)[0]?.causeKey;
 
 /**
  * One open row's facts as `readRowsOffBoard` reads them; `ageMs` is how long ago it was created.
@@ -44,8 +47,8 @@ function issueNode(number: number, projects: number[], { createdAt = "2026-09-26
 /** A `gh` fake serving `pages` in order, recording every argv it was asked. */
 function graphqlPages(pages: unknown[]) {
   const calls: string[][] = [];
-  const run = (args: string[]) => {
-    calls.push(args);
+  const run = (commandArguments: string[]) => {
+    calls.push(commandArguments);
     const page = pages[calls.length - 1];
     if (page === undefined) throw new Error("asked for a page the fake does not have");
     return JSON.stringify(page);
@@ -87,7 +90,6 @@ test("#2075 DONE-WHEN 3 (freshness): a row on the board that was added seconds a
 });
 
 test("#2075: the causeKey names the SET -- it changes when the set changes and does not when it does not", () => {
-  const key = (rows: [number, boolean][]) => rowOffBoardOrders(rows.map(([n, on]) => boardFacts(n, on)), NOW_MS)[0]?.causeKey;
   assert.equal(key([[2068, false], [2070, false]]), "product-manager/row-off-board/2068.2070");
   assert.equal(key([[2070, false], [2068, false]]), key([[2068, false], [2070, false]]), "order of the read does not mint a new key");
   assert.equal(key([[2068, false], [2070, false], [9, true]]), key([[2068, false], [2070, false]]),
@@ -126,16 +128,18 @@ test("#2075: a refused, errored, malformed or never-ending read is `null` -- nev
     "errors beside data is refused before data is trusted (#555)");
   const forever = () => JSON.stringify(page([issueNode(1, [1])], "more"));
   assert.equal(readRowsOffBoard(forever), null, "a list still paging at the cap is not a whole list");
-  assert.ok(Array.isArray(readRowsOffBoard(graphqlPages([page([issueNode(1, [1])])]).run)));
+  const oneRowRead = graphqlPages([page([issueNode(1, [1])])]);
+  assert.ok(Array.isArray(readRowsOffBoard(oneRowRead.run)));
 });
 
 test("#2075: rowsOffBoardOrSay says on stderr when it could not ask, and is silent when it did", () => {
   const refusedLines: string[] = [];
-  const refused = rowsOffBoardOrSay((line: string) => refusedLines.push(line), [], () => { throw new Error("gh exited 4: not logged in"); });
+  const refused = rowsOffBoardOrSay((line: string) => { refusedLines.push(line); }, [], () => { throw new Error("gh exited 4: not logged in"); });
   assert.equal(refused, null);
   assert.match(refusedLines.join(""), /CANNOT ASK which open rows are off Project 1.*not a clean board/);
   const answeredLines: string[] = [];
-  const answered = rowsOffBoardOrSay((line: string) => answeredLines.push(line), [], graphqlPages([page([issueNode(1, [1])])]).run);
+  const oneRowPage = graphqlPages([page([issueNode(1, [1])])]);
+  const answered = rowsOffBoardOrSay((line: string) => { answeredLines.push(line); }, [], oneRowPage.run);
   assert.ok(Array.isArray(answered), "the control: a healthy page is read");
   assert.deepEqual(answeredLines, [], "a read that answered says nothing");
 });
@@ -145,7 +149,7 @@ test("#2075: row-off-board is a JUDGMENT cause and FINISH, and `decide` emits it
   assert.ok(JUDGMENT_CAUSES.includes("row-off-board"), "its answer is durable: an unchanged set is not re-asked on the action expiry");
   assert.ok(!START_CAUSES.includes("row-off-board"), "boarding takes on no work");
   const base = { prs: [], readyRows: [] };
-  const causes = (state: object) => (decide({ ...base, ...state }) as { cause: string }[]).map((o) => o.cause);
+  const causes = (state: object) => (decide({ ...base, ...state }) as OrderedCause[]).map((o) => o.cause);
   const old = { ...boardFacts(2068, false), createdMs: Date.now() - 60 * MINUTE_MS };
   assert.deepEqual(causes({ offBoard: [old] }), ["row-off-board"]);
   assert.deepEqual(causes({}), [], "a caller that did not ask emits nothing");

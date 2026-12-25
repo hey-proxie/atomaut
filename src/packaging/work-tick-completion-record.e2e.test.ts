@@ -14,11 +14,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXIT } from "../work-tick.ts";
 import { completionPath, readCompletion } from "../lib/tick-completion.ts";
+import type { Tick } from "./work-tick-completion-record.e2e.types.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const PRELOAD = join(SRC, "lib", "crash-exit.ts");
-
-type Tick = { gate: string; wake?: string; tickPrefix?: string };
 
 /**
  * A tool checkout of one file's worth: the real `work-tick.ts` COPIED (it finds its children beside itself), every other entry of `src/` linked, and
@@ -30,48 +29,49 @@ type Tick = { gate: string; wake?: string; tickPrefix?: string };
  * @param given.tickPrefix code written before the tick's own source, to make it throw at import
  */
 function runTick({ gate, wake = "process.exit(0);", tickPrefix = "" }: Tick) {
-  const dir = mkdtempSync(join(tmpdir(), "tick-record-"));
+  const directory = mkdtempSync(join(tmpdir(), "tick-record-"));
   try {
-    return runTickIn(dir, { gate, wake, tickPrefix });
+    return runTickIn(directory, { gate, wake, tickPrefix });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function runTickIn(dir: string, tick: Required<Tick>) {
-  writeTickTree(dir, tick);
-  const ledger = join(dir, "ledger.jsonl");
+function runTickIn(directory: string, tick: Required<Tick>) {
+  writeTickTree(directory, tick);
+  const ledger = join(directory, "ledger.jsonl");
   const record = completionPath(ledger);
-  const ran = runTickProcess(dir, ledger);
+  const ran = runTickProcess(directory, ledger);
   return { ran, record: existsSync(record) ? readCompletion(record) : null };
 }
 
-function writeTickTree(dir: string, tick: Required<Tick>) {
-  const src = join(dir, "src");
-  mkdirSync(src);
-  writeFileSync(join(src, "package.json"), '{"type":"module"}');
-  linkSrcEntries(src);
-  writeFileSync(join(src, "work-tick.ts"), tick.tickPrefix + readFileSync(join(SRC, "work-tick.ts"), "utf8"));
-  writeFileSync(join(src, "work-gate.ts"), tick.gate);
-  writeWakeStub(src, tick.wake);
-  mkdirSync(join(dir, "empty"));
+function writeTickTree(directory: string, tick: Required<Tick>) {
+  const source = join(directory, "src");
+  mkdirSync(source);
+  writeFileSync(join(source, "package.json"), '{"type":"module"}');
+  linkSourceEntries(source);
+  writeFileSync(join(source, "work-tick.ts"), tick.tickPrefix + readFileSync(join(SRC, "work-tick.ts"), "utf8"));
+  writeFileSync(join(source, "work-gate.ts"), tick.gate);
+  writeWakeStub(source, tick.wake);
+  mkdirSync(join(directory, "empty"));
 }
 
-function linkSrcEntries(src: string) {
+function linkSourceEntries(source: string) {
   const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-  for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
+  const names = readdirSync(SRC).filter((entry) => !own.has(entry));
+  for (const name of names) symlinkSync(join(SRC, name), join(source, name));
 }
 
-function writeWakeStub(src: string, wake: string) {
-  writeFileSync(join(src, "wake.ts"),
+function writeWakeStub(source: string, wake: string) {
+  writeFileSync(join(source, "wake.ts"),
     `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
     + `import { fileURLToPath } from "node:url";\n`
     + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  ${wake}\n}\n`);
 }
 
-function runTickProcess(dir: string, ledger: string) {
-  return spawnSync(process.execPath, [`--import=${PRELOAD}`, join(dir, "src", "work-tick.ts"), `--ledger=${ledger}`], {
-    encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" },
+function runTickProcess(directory: string, ledger: string) {
+  return spawnSync(process.execPath, [`--import=${PRELOAD}`, join(directory, "src", "work-tick.ts"), `--ledger=${ledger}`], {
+    encoding: "utf8", cwd: directory, env: { ...process.env, PATH: join(directory, "empty"), GH_CONFIG_DIR: "" },
   });
 }
 

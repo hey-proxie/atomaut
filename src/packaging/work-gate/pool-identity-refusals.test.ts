@@ -11,6 +11,8 @@ import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { cannotAskReport } from "../../work-gate/causes/org-health-host.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { GhReply } from "./pool-identity-refusals.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -61,13 +63,13 @@ const refusedWith = (stdout: string) => () => {
  * Records every `gh` invocation, so "how many calls did that cost" is counted rather than reasoned about.
  * @param reply the answer a `gh` invocation gets, from its arguments
  */
-function recordingRun(reply: (args: string[]) => string) {
+function recordingRun(reply: GhReply) {
   const calls: string[][] = [];
   return {
     calls,
-    run: (args: string[]) => {
-      calls.push(args);
-      return reply(args);
+    run: (commandArguments: string[]) => {
+      calls.push(commandArguments);
+      return reply(commandArguments);
     },
   };
 }
@@ -178,11 +180,11 @@ test("#2003: the pool reading has ONE definition, and the gate pays for it only 
   assert.equal(GH_READS.unconditional.length, 14,
     "#2003 must not add an unconditional read -- the refusal path is where the extra call lives");
 
-  const src = fileURLToPath(new URL("../../", import.meta.url));
-  const definers = readdirSync(src, { recursive: true, encoding: "utf8" })
+  const source = fileURLToPath(new URL("../../", import.meta.url));
+  const definers = readdirSync(source, { recursive: true, encoding: "utf8" })
     .filter((f: string) => f.endsWith(".ts") && !f.includes(".test."))
-    .filter((f: string) => readFileSync(join(src, f), "utf8").includes("X-Ratelimit-Remaining"));
+    .filter((f: string) => readFileSync(join(source, f), "utf8").includes("X-Ratelimit-Remaining"));
   const namesItOnly = ["packaging/rows-by-label-fixtures.ts", "trace/github-budget.ts"];
-  assert.deepEqual(definers.sort(), ["gh/api-pool.ts", ...namesItOnly],
+  assert.deepEqual(definers.toSorted(compareCodeUnits), ["gh/api-pool.ts", ...namesItOnly],
     `only the leaf module may know how to read a pool (a fixture's reply and the trace's message name the header, and read no pool); found ${definers.join(", ")}`);
 });
