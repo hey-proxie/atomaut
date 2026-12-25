@@ -45,7 +45,7 @@ test("a file with no number and old keys gets both changes and a kept copy, and 
   const [, copy] = host.files();
   assert.equal(copy, "host.json.bak-format-1-2026-12-25T10-00-00-000Z");
   assert.equal(readFileSync(join(host.folder, copy), "utf8"), host.text);
-  assert.match(line ?? "", /moved .*host\.json to format 2.*bak-format-1/);
+  assert.match(line ?? "", /moved .*host\.json to format 3.*bak-format-1/);
   assert.deepEqual(await host.run(), []);
   assert.equal(host.files().length, 2);
 });

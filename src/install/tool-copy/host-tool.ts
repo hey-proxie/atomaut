@@ -14,10 +14,15 @@ export type HostTool =
   | Readonly<{ kind: "link"; tool: string; link: string }>
   | Readonly<{ kind: "elsewhere"; tool: string; toolVersion: string | null; link: string; linkVersion: string | null }>;
 
-export type HostToolReads = Readonly<{ readFile: (path: string) => string; realpath: (path: string) => string }>;
+export type HostToolReads = Readonly<{ readFile: (path: string) => string; realpath: (path: string) => string | null }>;
+
+function textOrNothing(path: string): string {
+  const read = attempt(() => readFileSync(path, "utf8"));
+  return read.ok ? read.value : "";
+}
 
 /** The reads over this machine's disk. A file that cannot be read says nothing. */
-export const DISK_READS: HostToolReads = { readFile: (path) => attempt(() => readFileSync(path, "utf8")).value ?? "", realpath: (path) => realpathSync(path) };
+export const DISK_READS: HostToolReads = { readFile: textOrNothing, realpath: (path) => realpathSync(path) };
 
 /**
  * Where host.json's `tool` stands against the installed `current` link.
@@ -34,7 +39,7 @@ export function judgeHostTool(host: unknown, link: string | null, reads: HostToo
 }
 
 /**
- * Whether `tool` is the link: its own path, or the `current` of the same folder reached another way (a linked home). A version folder is not, since the next update leaves it behind.
+ * Whether `tool` is `link`: its own path, or the `current` of the same folder reached another way (a linked home, resolved by `realpath`). A version folder is not, since the next update leaves it behind.
  */
 function isLink(tool: string, link: string, { realpath }: HostToolReads): boolean {
   if (tool === link) return true;
@@ -51,7 +56,7 @@ function resolved(path: string, realpath: HostToolReads["realpath"]): string | n
   }
 }
 
-/** The version of the code at `folder`, or null when the folder is gone or says none. */
+/** The version of the code at `folder`, resolved by `realpath` and read by `readFile`, or null when the folder is gone or says none. */
 function versionOf(folder: string, { readFile, realpath }: HostToolReads): string | null {
   const real = resolved(folder, realpath);
   return real === null ? null : toolVersionAt(real, readFile);

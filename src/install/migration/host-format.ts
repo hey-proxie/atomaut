@@ -122,7 +122,7 @@ async function afterEntries(entries: readonly HostMigration[], run: EntryRun): P
 
 type EntryRun = Readonly<{ done: Applied; roots: readonly string[] | null; link: string | null; warn: HostFormatMove["warn"] }>;
 
-/** What is done once `migration` ran after what was `done`, or null when its change has to wait for the held `roots` or is refused, which `warn` is told. An entry that changes nothing in the file waits for no run. */
+/** What is done once `migration` ran after what was `done`, with the installed tool at `link`, or null when its change has to wait for the held `roots` or is refused, which `warn` is told. An entry that changes nothing in the file waits for no run. */
 async function afterEntry(migration: HostMigration, { done, roots, link, warn }: EntryRun): Promise<Applied | null> {
   const planned = await migration.change(done.text, link);
   const wait = planned.kind === "changed" ? waitFor(migration, roots) : null;

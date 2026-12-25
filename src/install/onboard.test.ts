@@ -72,6 +72,6 @@ test("HEY-399: a host file onboard creates has this release's format number, and
     await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear" }), onboardDeps);
     return JSON.parse(readFileSync(hostFile, "utf8")) as { formatVersion?: number };
   };
-  assert.equal((await written(null)).formatVersion, 2);
+  assert.equal((await written(null)).formatVersion, 3);
   assert.equal((await written({ tickets: { max: 5 } })).formatVersion, undefined);
 });

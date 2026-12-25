@@ -14,6 +14,17 @@ const NAME = "host file tool";
 const FIX = "run `atomaut tool:check --fix`, which sets `tool` to the link and rewrites the gh wrapper, and nothing else";
 
 /**
+ * The row for this machine, with its repair; no row when the host file cannot be read or parsed, which the `host file` row says.
+ * @param deps the doctor's readings
+ */
+export function hostToolChecks(deps: DoctorDeps): Check[] {
+  const host = parsedOrNull(hostText(deps));
+  const reads = { readFile: (path: string) => textOrNull(deps, path) ?? "", realpath: deps.realpath ?? realpathSync };
+  const check = hostToolCheck(judgeHostTool(host, installedToolLink(toolDir(deps.env, deps.home)), reads));
+  return check === null ? [] : [withRepair(check, toolRepair(deps, ["tool:check", "--fix"]))];
+}
+
+/**
  * The row for a judged `tool`, or none for a host file that names no `tool`.
  * @param judged where `tool` stands against the installed link
  */
@@ -24,17 +35,6 @@ export function hostToolCheck(judged: HostTool): Check | null {
   const which = (version: string | null): string => version ?? "a version that cannot be read";
   const own = judged.toolVersion === null ? "whose version cannot be read" : `which is ${judged.toolVersion}`;
   return failed(NAME, `host.json's \`tool\` is ${judged.tool}, ${own}, and the installed version is ${which(judged.linkVersion)} at ${judged.link}: the gh wrapper mints App tokens with the copy \`tool\` names`, FIX);
-}
-
-/**
- * The row for this machine, with its repair; no row when the host file cannot be read or parsed, which the `host file` row says.
- * @param deps the doctor's readings
- */
-export function hostToolChecks(deps: DoctorDeps): Check[] {
-  const host = parsedOrNull(hostText(deps));
-  const reads = { readFile: (path: string) => textOrNull(deps, path) ?? "", realpath: deps.realpath ?? realpathSync };
-  const check = hostToolCheck(judgeHostTool(host, installedToolLink(toolDir(deps.env, deps.home)), reads));
-  return check === null ? [] : [withRepair(check, toolRepair(deps, ["tool:check", "--fix"]))];
 }
 
 function parsedOrNull(text: string | null): unknown {

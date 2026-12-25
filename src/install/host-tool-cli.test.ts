@@ -5,12 +5,12 @@ import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createWrapper } from "../../plugins/github/wrapper.ts";
-import { type ToolCheckIo, toolCheck } from "./host-tool-cli.ts";
+import { mendTool, reportTool, type ToolCheckIo } from "./host-tool-cli.ts";
 import { installedHome } from "./tool-copy/host-tool.test.support.ts";
 
 const wrapper = createWrapper({ exec: () => ({ status: null, stdout: "", stderr: "no program" }), readFile: (path) => readFileSync(path, "utf8"), env: {} });
 
-/** A host with a wrapper rendered for the old checkout, beside a launcher, a unit, a timer and an account file. */
+/** A host, whose App is `appId`, with a wrapper rendered for the old checkout, beside a launcher, a unit, a timer and an account file. */
 function oldHost({ appId = "1" }: { appId?: string } = {}) {
   const installed = installedHome();
   const { home, checkout, link } = installed;
@@ -32,14 +32,13 @@ function oldHost({ appId = "1" }: { appId?: string } = {}) {
 }
 
 /** Every file under `folder` with its text, and every link with where it points. */
-function snapshot(folder: string, into: Record<string, string> = {}): Record<string, string> {
-  for (const name of readdirSync(folder)) {
-    const path = join(folder, name);
-    const stat = lstatSync(path);
-    if (stat.isDirectory()) snapshot(path, into);
-    else into[path] = stat.isSymbolicLink() ? readlinkSync(path) : readFileSync(path, "utf8");
-  }
-  return into;
+const snapshot = (folder: string): Record<string, string> => Object.fromEntries(readdirSync(folder).flatMap((name) => entriesOf(join(folder, name))));
+
+/** The files at `path`, itself or everything under it, each with what {@link snapshot} keeps of it. */
+function entriesOf(path: string): [string, string][] {
+  const stat = lstatSync(path);
+  if (stat.isDirectory()) return Object.entries(snapshot(path));
+  return [[path, stat.isSymbolicLink() ? readlinkSync(path) : readFileSync(path, "utf8")]];
 }
 
 const changed = (before: Record<string, string>, after: Record<string, string>) => [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((path) => before[path] !== after[path]).sort();
@@ -47,7 +46,7 @@ const changed = (before: Record<string, string>, after: Record<string, string>) 
 test("`--fix` sets `tool` to the link and rewrites the gh wrapper, and nothing else (HEY-400)", async () => {
   const { home, io, hostPath, hostText, gh, checkout, link } = oldHost();
   const before = snapshot(home);
-  const outcome = await toolCheck(true, io);
+  const outcome = await mendTool(io);
   assert.equal(outcome.code, 0, outcome.lines.join("\n"));
   const backup = `${hostPath}.before-repair-2026-12-25T00-00-00-000Z`;
   assert.deepEqual(changed(before, snapshot(home)), [gh, hostPath, backup].sort());
@@ -59,7 +58,7 @@ test("`--fix` sets `tool` to the link and rewrites the gh wrapper, and nothing e
 test("without `--fix` it prints the failing row, exits 1 and writes nothing (HEY-400)", async () => {
   const { home, io } = oldHost();
   const before = snapshot(home);
-  const outcome = await toolCheck(false, io);
+  const outcome = reportTool(io);
   assert.equal(outcome.code, 1);
   assert.match(outcome.lines.join("\n"), /✗ host file tool: .*\n {4}fix: run `atomaut tool:check --fix`/);
   assert.deepEqual(changed(before, snapshot(home)), []);
@@ -68,20 +67,20 @@ test("without `--fix` it prints the failing row, exits 1 and writes nothing (HEY
 test("a refused wrapper leaves the host file and the wrapper as they were (HEY-400)", async () => {
   const { home, io } = oldHost();
   const before = snapshot(home);
-  await assert.rejects(toolCheck(true, { ...io, wrapper: async () => ({ ...wrapper, refusal: () => "no" }) }), /no, so nothing is written/);
+  await assert.rejects(mendTool({ ...io, wrapper: async () => ({ ...wrapper, refusal: () => "no" }) }), /no, so nothing is written/);
   assert.deepEqual(changed(before, snapshot(home)), []);
 });
 
 test("a second run mends a wrapper left behind, and a third changes nothing (HEY-400)", async () => {
   const { home, io, gh } = oldHost();
-  await toolCheck(true, io);
+  await mendTool(io);
   const rendered = readFileSync(gh, "utf8");
   writeFileSync(gh, `${rendered}# stale\n`);
   const before = snapshot(home);
-  await toolCheck(true, io);
+  await mendTool(io);
   assert.deepEqual(changed(before, snapshot(home)), [gh]);
   const mended = snapshot(home);
-  await toolCheck(true, io);
+  await mendTool(io);
   assert.deepEqual(changed(mended, snapshot(home)), []);
 });
 
@@ -89,7 +88,7 @@ test("with no wrapper installed it changes `tool` and creates none (HEY-400)", a
   const { io, gh, hostPath, link } = oldHost();
   const bare = join(gh, "..", "..", "empty-bin");
   writeFileSync(hostPath, readFileSync(hostPath, "utf8").replace(JSON.stringify(join(gh, "..")), JSON.stringify(bare)));
-  const outcome = await toolCheck(true, io);
+  const outcome = await mendTool(io);
   assert.match(outcome.lines.join("\n"), /there is no gh wrapper at .*does not create one/);
   assert.equal(existsSync(join(bare, "gh")), false);
   assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).tool, link);

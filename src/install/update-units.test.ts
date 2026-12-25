@@ -145,7 +145,7 @@ test("HEY-399: the program runs the host file's migrations after the units, at t
 test("HEY-400: an update moves an old checkout's `tool` to the installed link", async () => {
   const { home, checkout, link } = installedHome();
   const hostPath = join(home, "host.json");
-  writeFileSync(hostPath, JSON.stringify({ tool: checkout, stateDir: join(home, "state") }));
+  writeFileSync(hostPath, JSON.stringify({ tool: checkout, stateDir: join(home, "state"), tickets: { max: 1 }, clones: { app: "/r/app" } }));
   const box = stale("linux", { home, hostPath, tool: dirname(link), env: { HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_TICKET_HOST: hostPath } });
   assert.equal(await box.code(), 0, box.err.join("\n"));
   assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).tool, link);
