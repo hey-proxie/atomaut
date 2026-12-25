@@ -65,7 +65,7 @@ async function passOnce(context: PoolContext): Promise<void> {
 }
 
 /** The rest of a pass, which looks after the runs' seats and the host.
- * @param ctx the pool
+ * @param context the pool
  */
 async function keepHost(context: PoolContext): Promise<void> {
   const reseating = reseatRuns(context);

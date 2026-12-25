@@ -15,8 +15,10 @@ const QUIET_SIDES = [
  * @param tick the source of `work-tick.ts`
  */
 export function withQuietSides(tick: string): string {
-  return QUIET_SIDES.reduce((source, [real, quiet]) => {
+  let source = tick;
+  for (const [real, quiet] of QUIET_SIDES) {
     assert.ok(source.includes(real!), `the hand is where this test expects it: ${real}`);
-    return source.replace(real!, quiet!);
-  }, tick);
+    source = source.replace(real!, () => quiet!);
+  }
+  return source;
 }

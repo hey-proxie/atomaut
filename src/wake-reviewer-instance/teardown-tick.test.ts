@@ -40,9 +40,9 @@ function ghSaid(said: string) {
   return said.includes("pulls/9001") ? { stdout: "closed" } : { status: 1 };
 }
 
-function gitSaid(args: string[]) {
-  if (args.includes("rev-parse")) return { stdout: `${HEAD}\n` };
-  if (args.includes("worktree") && args.includes("remove")) rmSync(args.at(-1)!, { recursive: true, force: true });
+function gitSaid(arguments_: string[]) {
+  if (arguments_.includes("rev-parse")) return { stdout: `${HEAD}\n` };
+  if (arguments_.includes("worktree") && arguments_.includes("remove")) rmSync(arguments_.at(-1)!, { recursive: true, force: true });
   return { stdout: "" };
 }
 
