@@ -80,5 +80,5 @@ test("A11-452: a worktree that does not know its default branch as origin/HEAD i
 }));
 
 test("A11-533: a file renamed and not committed is held under its new path", inTemp(async (root) => {
-  assert.deepEqual(await readWith(root, { ...WORKTREE, status: ["R  src/old.ts -> src/new.ts"] }), [`${REPO}:src/new.ts`]);
+  assert.deepEqual(await readWith(root, { ...WORKTREE, status: ["R  src/new.ts\0src/old.ts"] }), [`${REPO}:src/new.ts`]);
 }));

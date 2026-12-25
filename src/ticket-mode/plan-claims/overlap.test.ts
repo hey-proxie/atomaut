@@ -34,7 +34,8 @@ test("A11-82: a line that is no `repo:path` bullet is nothing: plain text, a bul
     "- `src/c.ts`",
     "- `atomaut:`",
     "- `:src/d.ts`",
-    "- `atomaut:src/e.ts with a space`",
+    "- `atomaut: src/e.ts`",
+    "- `atomaut:src/e.ts `",
     "- `atomaut:src/f.ts`",
   ].join("\n")), ["atomaut:src/f.ts"]);
 });
@@ -65,4 +66,17 @@ test("A11-125: a plan with both sections is read from its Paths alone, and a pla
 test("A11-125: a plan with no Paths section takes the prefixed lines of its fenced Region, and a bare or unfenced one is not read", () => {
   assert.deepEqual(parsePaths(REGION_ONLY), ["atomaut:src/ticket-mode/pool/pool.ts", "nbl-ui-netbox:docs/guide.md"], "a bare README.md names no repository, so it is not read");
   assert.deepEqual(parsePaths("## Region\natomaut:src/a.ts\n"), [], "a Region outside a fence is prose, as before");
+});
+
+test("HEY-376: a path with a space inside it is a claim, and is left out of the Region pr:open reads", () => {
+  const plan = "## Paths\n- `atomaut:src/a file.ts`\n- `atomaut:src/b.ts`\n";
+  assert.deepEqual(parsePaths(plan), ["atomaut:src/a file.ts", "atomaut:src/b.ts"]);
+  assert.equal(pathsAsRegion(plan), "## Region\n\n```\natomaut:src/b.ts\n```\n\n## Plan paths, end of the Region\n");
+  assert.equal(pathsAsRegion("## Paths\n- `atomaut:src/a file.ts`\n"), null);
+});
+
+test("HEY-376: a backticked command, a list or a note is not a path with a space, and a folder or an arrow name is one", () => {
+  const bulletsOf = (...paths: string[]) => parsePaths(["## Paths", ...paths.map((path) => `- \`atomaut:${path}\``)].join("\n"));
+  assert.deepEqual(bulletsOf("update --drift", "run -x a.ts", "src/c.ts, src/d.ts", "src/e.ts (new)", "test the thing"), []);
+  assert.deepEqual(bulletsOf("docs/my notes/", "src/x -> y.ts"), ["atomaut:docs/my notes/", "atomaut:src/x -> y.ts"]);
 });
