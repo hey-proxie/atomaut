@@ -43,3 +43,6 @@ export type ElsewherePrsOptions = {
 
 /** Runs a program with its arguments and answers its output. */
 export type RunProgram = (command: string, commandArguments: string[]) => string;
+
+/** What the gate's process counts of its reads: the reads answered from memory, and the distinct answers held at the end. */
+export type ReadMemoCounts = { hits: number; held: number; };

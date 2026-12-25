@@ -8,18 +8,21 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pruneGoneKeptClaims, readKeptClaims } from "../../wake/ci-class-and-spares.ts";
 import { keptScratch } from "./wake-entry.test.support.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 function assertPrunedRecordsAreDropped(scratch: ReturnType<typeof keptScratch>) {
   const live = join(scratch.root, "live-tree");
+  const goneA = join(scratch.root, "gone-a");
+  const goneB = join(scratch.root, "gone-b");
   writeFileSync(scratch.keptPath, JSON.stringify({
-    9: scratch.record("agent/merged-9", join(scratch.root, "gone-a")),
-    8: scratch.record("agent/unmerged-8", join(scratch.root, "gone-b")),
+    9: scratch.record("agent/merged-9", goneA),
+    8: scratch.record("agent/unmerged-8", goneB),
     7: scratch.record("agent/live-7", live),
   }));
   execFileSync("mkdir", [live]);
   const lines = pruneGoneKeptClaims(scratch.keptPath, { primary: scratch.root, env: {} });
   assert.deepEqual(Object.keys(readKeptClaims(scratch.keptPath)), ["7"], "exactly the records whose trees are gone are dropped");
-  assert.deepEqual(scratch.branches().sort(), ["agent/unmerged-8", "main"], "the merged branch is deleted; the unmerged one is NEVER deleted");
+  assert.deepEqual(scratch.branches().toSorted(compareCodeUnits), ["agent/unmerged-8", "main"], "the merged branch is deleted; the unmerged one is NEVER deleted");
   assert.equal(lines.length, 2);
   assert.match(lines.find((line) => line.includes("#9")) ?? "", /deleted its merged branch agent\/merged-9/);
   assert.match(lines.find((line) => line.includes("#8")) ?? "", /left the branch agent\/unmerged-8/);

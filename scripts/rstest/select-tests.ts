@@ -263,5 +263,3 @@ export function selectLintScope(changed: readonly string[], existing: ReadonlySe
   const files = changed.filter((path) => existing.has(path) && LINTED_FILE.test(path) && isUnder(path, LINTED_ROOTS) && !isUnder(path, IGNORED_FOR_LINT));
   return { kind: "files", files };
 }
-
-/** The selection the tests of one change come to, kept here for the held test files that import it from this module. */

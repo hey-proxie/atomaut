@@ -17,3 +17,9 @@ export type HeldAt = { at: number };
 
 /** One model's spend as the tests read it: its input, cached input and output tokens. */
 export type ModelSpend = Readonly<{ input: number; cacheRead: number; output: number }>;
+
+/** A piece of work a test awaits, such as one that writes to standard error. */
+export type AsyncWork = () => Promise<void>;
+
+/** Puts back what a test replaced, such as the write function of standard error. */
+export type Restore = () => void;

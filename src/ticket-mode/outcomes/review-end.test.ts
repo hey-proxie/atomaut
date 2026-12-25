@@ -9,7 +9,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "./outcome-record.ts";
 import { dayFolders, reviewerTurns } from "./reviewer-tokens.ts";
-import type { HeldAt, ModelSpend, RolloutSession } from "./review-end.types.ts";
+import type { AsyncWork, HeldAt, ModelSpend, Restore, RolloutSession } from "./review-end.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import assert from "node:assert/strict";
 
@@ -149,14 +149,14 @@ test("HEY-397: a review that says Claude Code wrote it is unread for that reason
  * The lines about a reviewer's tokens the board logs while `work` runs.
  * @param work what is run with standard error kept
  */
-async function loggedBy(work: () => Promise<void>): Promise<string[]> {
+async function loggedBy(work: AsyncWork): Promise<string[]> {
   const written: string[] = [];
   await runThenRestore(work, keepStandardError(written));
   return written.filter((line) => line.includes("reviewer's tokens"));
 }
 
 /** Runs `work`, then `restore`, whether it threw or not. */
-async function runThenRestore(work: () => Promise<void>, restore: () => void): Promise<void> {
+async function runThenRestore(work: AsyncWork, restore: Restore): Promise<void> {
   try {
     await work();
   } finally {
@@ -165,47 +165,46 @@ async function runThenRestore(work: () => Promise<void>, restore: () => void): P
 }
 
 /** Keeps each line written to standard error in `written`, until the function it answers is called. */
-function keepStandardError(written: string[]): () => void {
+function keepStandardError(written: string[]): Restore {
   const { write } = process.stderr;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk).trimEnd()); return true; }) as typeof write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk.trimEnd()); return true; }) as typeof write;
   return () => { process.stderr.write = write; };
 }
 
 /**
- * `ctx` with a reviewer port that names `label` as the seat of every pull request.
- * @param ctx the pool context
- * @param label the seat's name
+ * `context` with a reviewer port that names `LABEL` as the seat of every pull request.
+ * @param context the pool context
  */
-const namingSeat = (ctx: PoolContext, label: string): PoolContext => ({ ...ctx, reviewer: { seatLabelOf: () => label } }) as unknown as PoolContext;
+const namingSeat = (context: PoolContext): PoolContext => ({ ...context, reviewer: { seatLabelOf: () => LABEL } }) as unknown as PoolContext;
 
-/** The one review on the latest record under `stateDir`. */
-const reviewOn = (stateDir: string) => latestOutcomes(readOutcomes(outcomesPath(stateDir)))[0].reviews?.[0];
+/** The one review on the latest record under `stateDirectory`. */
+const reviewOn = (stateDirectory: string) => latestOutcomes(readOutcomes(outcomesPath(stateDirectory)))[0].reviews?.[0];
 
 const SEEN = { pr: PR, head: "h1", verdict: "convinced", posted: T0 + 22 * MIN };
 
 test("HEY-407: a merged pull request whose reviewer was retired before the run had a record still gets its review's tokens", async () => {
   const run = heldRun(new Map([[LABEL, "h1"]]), { at: T0 + 30 * MIN });
-  const ctx = { ...namingSeat(run.ctx, LABEL), closing: new Map(), reviewerStarted: new Set([`${PR}@h1`]), reviewerDropped: new Set(), reviewerResumed: new Set(), reviewerReposts: new Map(), reviewerRereviewed: new Set() } as unknown as PoolContext;
-  Object.assign(ctx.reviewerMemory, { unclaimed: new Map(), carried: new Map() });
-  ctx.reviewerMemory.looks.set(`${PR}@h1`, { at: T0 + 15 * MIN, body: "", seat: LABEL });
+  const context = { ...namingSeat(run.ctx), closing: new Map(), reviewerStarted: new Set([`${PR}@h1`]), reviewerDropped: new Set(), reviewerResumed: new Set(), reviewerReposts: new Map(), reviewerRereviewed: new Set() } as unknown as PoolContext;
+  Object.assign(context.reviewerMemory, { unclaimed: new Map(), carried: new Map() });
+  context.reviewerMemory.looks.set(`${PR}@h1`, { at: T0 + 15 * MIN, body: "", seat: LABEL });
   rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1_000, 400, 50]] });
   const [entry] = run.queue().entries;
   run.ctx.store.set({ entries: [withoutKeys(entry, "outcomeRun")] } as unknown as Queue);
-  await recordReview(ctx, SEEN);
+  await recordReview(context, SEEN);
   assert.deepEqual(readOutcomes(outcomesPath(run.stateDir)), [], "the round has not ended");
 
-  (ctx.reviewerMemory.heads as Map<string, string>).delete(LABEL);
-  forgetPull(ctx, PR);
-  assert.equal(ctx.reviewerMemory.looks.size, 0);
+  (context.reviewerMemory.heads as Map<string, string>).delete(LABEL);
+  forgetPull(context, PR);
+  assert.equal(context.reviewerMemory.looks.size, 0);
   run.ctx.store.set({ entries: [entry] } as unknown as Queue);
-  await recordReview(ctx, SEEN);
+  await recordReview(context, SEEN);
   assert.equal(reviewOn(run.stateDir)?.unread, undefined);
   assert.equal(reviewOn(run.stateDir)?.tokens?.["gpt-5.6-luna"]?.output, 50);
 });
 
 test("HEY-407: a review with no session on disk is recorded as unknown, on a line at level info", async () => {
   const run = heldRun(new Map(), { at: T0 + 30 * MIN });
-  const lines = await loggedBy(() => recordReview(namingSeat(run.ctx, LABEL), SEEN));
+  const lines = await loggedBy(() => recordReview(namingSeat(run.ctx), SEEN));
   assert.match(reviewOn(run.stateDir)?.unread ?? "", /no Codex turn of reviewer-agent-org-7/);
   assert.equal(reviewOn(run.stateDir)?.tokens, undefined);
   assert.equal(lines.length, 1);
@@ -226,24 +225,24 @@ test("HEY-407: a session of the seat that cannot be read still logs a line that 
   rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 10, 0, 1]] });
   const file = join(run.codexSessions, dayFolders(T0 + 20 * MIN, T0 + 20 * MIN)[1], "rollout-first.jsonl");
   writeFileSync(file, `${JSON.stringify({ type: "session_meta", payload: { cwd: `/r/${LABEL}` } })}\nnot json\n{}\n`);
-  const lines = await loggedBy(() => recordReview(namingSeat(run.ctx, LABEL), SEEN));
+  const lines = await loggedBy(() => recordReview(namingSeat(run.ctx), SEEN));
   assert.match(lines[0] ?? "", /has a line that is not JSON$/);
 });
 
 test("HEY-407: a session of the same pull request number in another repository is never read", async () => {
   const run = heldRun(new Map(), { at: T0 + 30 * MIN });
   for (const other of ["reviewer-7", "reviewer-other-7"]) rollout(run.codexSessions, other, { cwd: `/home/agent/reviews/${other}`, requests: [[T0 + 20 * MIN, 9_999, 0, 9_999]] });
-  await recordReview(namingSeat(run.ctx, LABEL), SEEN);
+  await recordReview(namingSeat(run.ctx), SEEN);
   assert.match(reviewOn(run.stateDir)?.unread ?? "", /no Codex turn of reviewer-agent-org-7/);
   assert.equal(reviewOn(run.stateDir)?.tokens, undefined);
 });
 
 test("HEY-407: a review seen again at another head with the same posted time adds no second record, and one posted at another time is recorded", async () => {
   const run = heldRun(new Map([[LABEL, "h1"]]), { at: T0 + 30 * MIN });
-  await recordReview(namingSeat(run.ctx, LABEL), SEEN);
-  await recordReview(namingSeat(run.ctx, LABEL), { ...SEEN, head: "h2" });
+  await recordReview(namingSeat(run.ctx), SEEN);
+  await recordReview(namingSeat(run.ctx), { ...SEEN, head: "h2" });
   assert.deepEqual(run.queue().entries[0].outcomeRun?.reviews?.map(({ head }) => head), ["h1"]);
-  await recordReview(namingSeat(run.ctx, LABEL), { ...SEEN, head: "h2", posted: T0 + 23 * MIN });
+  await recordReview(namingSeat(run.ctx), { ...SEEN, head: "h2", posted: T0 + 23 * MIN });
   assert.deepEqual(run.queue().entries[0].outcomeRun?.reviews?.map(({ head }) => head), ["h1", "h2"]);
 });
 
@@ -251,8 +250,8 @@ test("HEY-407: a Claude Code review first seen after its head moved is unread fo
   const run = heldRun(new Map(), { at: T0 + 30 * MIN });
   rollout(run.codexSessions, "first", { cwd: `/home/agent/reviews/${LABEL}`, requests: [[T0 + 20 * MIN, 1_000, 400, 50]] });
   const reviews = [{ author: "r", state: "APPROVED", commit: "h1", at: SEEN.posted, body: "**Review**\n\nReviewed by: Claude Code (sonnet)" }];
-  const ctx = { ...namingSeat(run.ctx, LABEL), codeHost: { peekReviewState: () => ({ reviews }) } } as unknown as PoolContext;
-  await recordReview(ctx, { ...SEEN, head: "h2" });
+  const context = { ...namingSeat(run.ctx), codeHost: { peekReviewState: () => ({ reviews }) } } as unknown as PoolContext;
+  await recordReview(context, { ...SEEN, head: "h2" });
   assert.equal(reviewOn(run.stateDir)?.unread, "the review ran on Claude Code, whose tokens are not counted");
   assert.equal(reviewOn(run.stateDir)?.tokens, undefined);
 });
