@@ -34,12 +34,17 @@ function listeningOf(context: PoolContext): PoolReads["listening"] {
 }
 
 /**
+ * When a run last moved: its finish, else its start, else its queueing.
+ * @param entry the run
+ */
+const at = (entry: Entry): number => entry.finishedAt ?? entry.startedAt ?? entry.queuedAt;
+
+/**
  * The open pull requests of the board's runs, the newest run's first.
  * @param context the pool
  */
 function newestPullsOf(context: PoolContext): string[] {
   const queue = context.store.get();
-  const at = (entry: Entry): number => entry.finishedAt ?? entry.startedAt ?? entry.queuedAt;
   return boardPullsOf({ ...queue, entries: queue.entries.toSorted((a, b) => at(b) - at(a)) }, context.settledPulls).map(({ url }) => url);
 }
 

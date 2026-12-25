@@ -3,6 +3,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { CLOSED_PULLS_DIR, isClosedWorkRecord } from "./closed-work.ts";
 import type { KeptClosedWork, Audience, Item, Bullet } from "./closed-work-account.types.ts";
 import type { CommitSummary } from "./closed-work-account.types.ts";
@@ -22,8 +23,8 @@ const NAMED_AT_MOST = 12;
  */
 export function closedWorkOf(ticketFolder: string): KeptClosedWork[] {
   const directory = join(ticketFolder, CLOSED_PULLS_DIR);
-  const names = existsSync(directory) ? readdirSync(directory).filter((name) => name.endsWith(".json")).sort() : [];
-  return names.flatMap((name) => readKeptRecord(directory, name)).sort((a, b) => a.record.number - b.record.number);
+  const names = existsSync(directory) ? readdirSync(directory).filter((name) => name.endsWith(".json")).toSorted(compareCodeUnits) : [];
+  return names.flatMap((name) => readKeptRecord(directory, name)).toSorted((a, b) => a.record.number - b.record.number);
 }
 
 function readKeptRecord(directory: string, name: string): KeptClosedWork[] {
@@ -107,7 +108,7 @@ function bulletTexts(section: string): string[] {
  * @param subject the text of a bullet before its verdict
  */
 function namedIn(subject: string): string[] {
-  const spans = [...subject.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+  const spans = subject.matchAll(/`([^`]+)`/g).map((match) => match[1]).toArray();
   const words = subject.replaceAll(/`[^`]+`/g, " ").split(/[\s,;()]+/).map((word) => word.replace(/[.:]+$/, "")).filter((word) => word !== "");
   return [...spans, ...words].map((word) => word.trim());
 }

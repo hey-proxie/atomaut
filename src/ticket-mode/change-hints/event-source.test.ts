@@ -35,6 +35,12 @@ const declaredKeys = (): DeclaredRepositories => [{ key: "github", repo: "hey-pr
 /** The GitHub origin of each clone path, as git reports it. */
 const ORIGINS: Record<string, string> = { "/repos/atomaut": "git@github.com:Hey-Proxie/atomaut.git", "/repos/plugin": "https://github.com/hey-proxie/plugin", "/repos/alias": "git@github-work:hey-proxie/toolchain.git", "/repos/again": "https://github.com/hey-proxie/plugin.git", "/repos/dot": "git@github-work:hey-proxie/.github.git" };
 
+/** The origin of the clone at `path`, read from `ORIGINS`. */
+const readOrigin = (path: string): string => ORIGINS[path];
+
+/** Origins that `ORIGINS` names, for each clone. */
+const originsFromTable = async () => readOrigin;
+
 /** A stop that does nothing, for a timer the test never runs. */
 const stopNothing = (): void => undefined;
 
@@ -80,7 +86,7 @@ function booked({ settings = {}, more = {} }: BookedOptions = {}) {
   const folder = tmpDir("change-hints-book-");
   const paths = { queuePath: join(folder, "queue.jsonl"), cursorPath: join(folder, "cursor") };
   const clock = { now: NOW };
-  const made = () => sourceBook({ clones: { atomaut: "/repos/atomaut", plugin: "/repos/plugin", ...more }, settings, stateDir: folder, origins: async () => (path) => ORIGINS[path], log: () => undefined, now: () => clock.now, declared: declaredKeys });
+  function made() { return sourceBook({ clones: { atomaut: "/repos/atomaut", plugin: "/repos/plugin", ...more }, settings, stateDir: folder, origins: originsFromTable, log: () => undefined, now: () => clock.now, declared: declaredKeys }); }
   const book = made();
   const beat = (at: number): void => writeFileSync(`${paths.queuePath}.alive`, `${new Date(at).toISOString()}\n`);
   beat(NOW);

@@ -36,7 +36,8 @@ test("a day's minutes are summed by weight: 10 macOS and 5 Linux minutes are 105
 test("an attempt counts once: the same attempt read again, even with more jobs, changes nothing", () => {
   const once = recordSettled(begun(), [macAndLinux], NOW);
   assert.equal(recordSettled(once, [macAndLinux], NOW), once);
-  assert.equal(recordSettled(once, [run(1, "2026-10-28T23:59:00Z", [job("macos-14", 90)])], NOW), once);
+  const late = run(1, "2026-10-28T23:59:00Z", [job("macos-14", 90)]);
+  assert.equal(recordSettled(once, [late], NOW), once);
   assert.equal(recordSettled(begun(), [macAndLinux, macAndLinux], NOW).days["2026-10-28"]!.weighted, 105, "twice in one read is once");
 });
 
@@ -89,7 +90,8 @@ test("a ledger written without attempts loads, and a run it holds is recorded as
 test("a ledger whose attempts are not what the board writes is refused", () => inState(async (path) => {
   saveLedger(path, begun());
   for (const attempts of [[], { 1: null }, { 1: { attempt: 2 } }, { 1: { attempt: "2", through: 0 } }]) {
-    assert.deepEqual(await refusal(path, JSON.stringify({ ...begun(), attempts })), [false, true, true], JSON.stringify(attempts));
+    const body = JSON.stringify({ ...begun(), attempts });
+    assert.deepEqual(await refusal(path, body), [false, true, true], body);
   }
 }));
 
@@ -108,7 +110,9 @@ test("a job whose start cannot be read leaves a ledger that loads", () => inStat
 
 test("a run that has not completed, or whose time cannot be read, is not added", () => {
   const unsettled = begun();
-  assert.equal(recordSettled(unsettled, [{ ...run(2, "2026-10-28T10:00:00Z", [job("ubuntu-latest", 5)]), status: "in_progress" }, run(3, "yesterday", [job("ubuntu-latest", 5)])], NOW), unsettled);
+  const running = { ...run(2, "2026-10-28T10:00:00Z", [job("ubuntu-latest", 5)]), status: "in_progress" as const };
+  const runs = [running, run(3, "yesterday", [job("ubuntu-latest", 5)])];
+  assert.equal(recordSettled(unsettled, runs, NOW), unsettled);
 });
 
 test("a second run on the day adds to it: a head already counted is no new push", () => {
@@ -182,7 +186,8 @@ test("a file that is not a ledger is refused, never read as empty", () => inStat
   saveLedger(path, begun());
   assert.deepEqual(await refusal(path, "{"), [false, true, true]);
   assert.deepEqual(await refusal(path, "{}"), [false, true, true]);
-  assert.deepEqual(await refusal(path, JSON.stringify({ ...begun(), days: { "2026-10-28": { weighted: "105" } } })), [false, true, true]);
+  const weighted = JSON.stringify({ ...begun(), days: { "2026-10-28": { weighted: "105" } } });
+  assert.deepEqual(await refusal(path, weighted), [false, true, true]);
 }));
 
 /** A ledger as the board writes it, with `over` in place of those parts of its day. */

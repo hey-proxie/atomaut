@@ -39,8 +39,21 @@ async function failureOf(check: PullRecordCheck, codeHost: CodeHost | null, limi
   const none = (note: string): CheckFailure => ({ ...said, excerpt: null, note });
   if (check.conclusion === "CANCELLED") return none("cancelled, so its log names no failure");
   if (codeHost === null) return none(`log not read: only the first ${MAX_LOGS} red checks' logs are`);
-  const log = check.detailsUrl === null ? null : await codeHost.readCheckLog(check.detailsUrl).catch(() => null);
+  const log = check.detailsUrl === null ? null : await readCheckLogOrNull(codeHost, check.detailsUrl);
   if (log === null) return none("its log could not be read: its address names no job, or the host refused");
   const excerpt = logExcerpt(log, limits);
   return excerpt === "" ? none("its log is empty") : { ...said, excerpt };
+}
+
+/**
+ * The log of the check at `url`, or null when the host cannot give it.
+ * @param codeHost the host that holds the log
+ * @param url the address the log is read from
+ */
+async function readCheckLogOrNull(codeHost: CodeHost, url: string) {
+  try {
+    return await codeHost.readCheckLog(url);
+  } catch {
+    return null;
+  }
 }

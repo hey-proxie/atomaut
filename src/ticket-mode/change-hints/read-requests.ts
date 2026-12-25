@@ -101,6 +101,7 @@ function readStanding(asking: Asking, url: string): void {
   const { standing } = asking.waiting;
   const pull = canonicalPull(url);
   const read = () => saidOnFailure(asking.deps, `how ${url} stands could not be recorded`, () => asking.deps.reads.recordStanding(url));
+  // eslint-disable-next-line unicorn/prefer-await -- the stored promise must be this chain, so a later read waits on it and it removes itself once it settles
   const reading: Promise<void> = (standing.get(pull)?.then(read) ?? read()).then(() => {
     if (standing.get(pull) === reading) standing.delete(pull);
   });
@@ -115,7 +116,10 @@ function readStanding(asking: Asking, url: string): void {
  */
 function askFor(asking: Asking, repository: string, urls: readonly string[]): void {
   const held = asking.waiting.windows.get(repository);
-  if (held !== undefined) return void urls.forEach((url) => held.add(url));
+  if (held !== undefined) {
+    for (const url of urls) held.add(url);
+    return;
+  }
   asking.waiting.windows.set(repository, new Set());
   asking.deps.later(() => endWindow(asking, repository), READ_WINDOW_MS);
   void saidOnFailure(asking.deps, `${repository} could not be read`, () => asking.deps.reads.readPulls([...new Set(urls)]));

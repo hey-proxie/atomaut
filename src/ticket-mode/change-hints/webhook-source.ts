@@ -27,6 +27,7 @@ const REMEMBERED_IDS = 1_000;
 export function webhookSource(dependencies: WebhookSourceDependencies): ChangeHintSource & Looker {
   const memory: Memory = { seen: new Set(), state: new Set() };
   const look = (report: Report): Promise<void> => oneLook(dependencies, memory, report);
+  // eslint-disable-next-line unicorn/no-array-method-this-argument -- `every` is the injected timer of the dependencies, not Array#every
   return { name: "webhook", look, start: (report) => dependencies.every(() => void look(report), LOOK_MS) };
 }
 
@@ -55,8 +56,8 @@ async function takeNew(dependencies: WebhookSourceDependencies, memory: Memory, 
   await noteHeartbeat(dependencies, memory);
   const tail = await readTail(dependencies);
   const fresh = unseenOf(dependencies, memory, tail.lines);
-  await dependencies.book?.noteDeliveries([...fresh.values()]);
-  const hints = [...fresh.values()].flatMap((delivery) => hintOf(delivery) ?? []).filter(({ repo: repository }) => dependencies.book?.passesOver(repository) !== true);
+  await dependencies.book?.noteDeliveries(fresh.values().toArray());
+  const hints = fresh.values().toArray().flatMap((delivery) => hintOf(delivery) ?? []).filter(({ repo: repository }) => dependencies.book?.passesOver(repository) !== true);
   if (hints.length > 0) report(hints);
   for (const id of fresh.keys()) remember(memory.seen, id);
   await tail.commit();

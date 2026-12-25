@@ -17,14 +17,14 @@ const NONE = /^none\b/i;
  * @param text the line the character is in
  * @param at the index of the character read
  */
-const endsSentence = (text: string, at: number): boolean => text[at] === "." && (at === text.length - 1 || text[at + 1] === " ");
+const isSentenceEnd = (text: string, at: number): boolean => text[at] === "." && (at === text.length - 1 || text[at + 1] === " ");
 
 /** The most words, and the most characters, an owner read from a line may have, so a whole clause or sentence is never read as one. */
 const OWNER_WORDS = 6;
 const OWNER_CHARS = 40;
 
 /** Whether `text` is short enough to be an owner: 1 to {@link OWNER_WORDS} words, and no more than {@link OWNER_CHARS} characters with no backtick. PURE. */
-const ownerShaped = (text: string): boolean => text !== "" && text.length <= OWNER_CHARS && !text.includes("`") && text.split(/\s+/).length <= OWNER_WORDS;
+const isOwnerShaped = (text: string): boolean => text !== "" && text.length <= OWNER_CHARS && !text.includes("`") && text.split(/\s+/).length <= OWNER_WORDS;
 
 /** The prefix form, `<owner>: <what is checked>`: the text before the line's first colon, which a space or the line's end follows. */
 const PREFIX = /^([^:]*):(?:\s|$)/;
@@ -58,7 +58,7 @@ function afterFirstSentence(text: string): string {
   let isInCode = false;
   for (let at = 0; at < text.length; at++) {
     if (text[at] === "`") isInCode = !isInCode;
-    if (!isInCode && endsSentence(text, at)) return text.slice(at + 1).trim();
+    if (!isInCode && isSentenceEnd(text, at)) return text.slice(at + 1).trim();
   }
   return "";
 }
@@ -67,7 +67,7 @@ function afterFirstSentence(text: string): string {
  * Whether a line goes on with the bullet above it: it is indented and not blank. PURE.
  * @param text the line read
  */
-const continuesBullet = (text: string): boolean => /^\s/.test(text) && text.trim() !== "";
+const isContinuingBullet = (text: string): boolean => /^\s/.test(text) && text.trim() !== "";
 
 /**
  * The lines under the After-merge heading of a ticket's `## Done-when` section, each with who runs it. A bullet that continues on indented lines is one line. A section that
@@ -86,10 +86,11 @@ export function afterMergeLines(description: string | null | undefined): AfterMe
 function bulletsUnder(rest: string[]): string[] {
   const next = rest.findIndex((line) => ANY_HEADING.test(line));
   const bullets: string[] = [];
-  for (const text of next === -1 ? rest : rest.slice(0, next)) {
+  const scanned = next === -1 ? rest : rest.slice(0, next);
+  for (const text of scanned) {
     const bullet = BULLET.exec(text);
     if (bullet !== null) bullets.push(bullet[1].trim());
-    else if (continuesBullet(text) && bullets.length > 0) bullets[bullets.length - 1] += ` ${text.trim()}`;
+    else if (isContinuingBullet(text) && bullets.length > 0) bullets[bullets.length - 1] += ` ${text.trim()}`;
   }
   return bullets;
 }
@@ -102,7 +103,7 @@ function bulletsUnder(rest: string[]): string[] {
 export function ownerOf(line: string): string | null {
   if (PREFIX.exec(line)?.[1]?.trim() === RUNNER_PREFIX) return null;
   const read = [PREFIX.exec(line)?.[1]?.trim(), placeAtHead(line), SUBJECT.exec(line)?.[1], trailingClause(line)];
-  return read.find((owner): owner is string => owner !== undefined && ownerShaped(owner)) ?? null;
+  return read.find((owner): owner is string => owner !== undefined && isOwnerShaped(owner)) ?? null;
 }
 
 /** The place `line` begins with, in the {@link PLACE} form, or undefined when it begins with none. PURE. */

@@ -18,7 +18,7 @@ export const isCheckedRunSignal = ({ target }: BoardSignal): boolean => target?.
 
 /** The runs of `queue` that ended `checked` and whose ticket neither the tracker, as last read, nor the board has closed: oldest first. */
 export function checkedRuns(queue: Queue): CheckedRun[] {
-  return queue.entries.filter(isOpenCheckedRun).sort((one, other) => (one.finishedAt ?? 0) - (other.finishedAt ?? 0));
+  return queue.entries.filter(isOpenCheckedRun).toSorted((one, other) => (one.finishedAt ?? 0) - (other.finishedAt ?? 0));
 }
 
 /** Whether `entry` is a finished `checked` run whose ticket is not known to be closed. One the board handed back (HEY-301) is left out: `needs_attention` lists it already. */

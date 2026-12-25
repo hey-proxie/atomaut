@@ -47,7 +47,7 @@ export function runsComparedWith(finished: readonly Entry[], asked: readonly Ent
  */
 export async function unstackedOf<Read extends WithEntry>(context: PoolContext, reads: readonly Read[]): Promise<Read[]> {
   const stacked = await readEach(reads, ({ entry }) => isStacked(context, entry));
-  return reads.filter((_read, at) => !stacked[at]);
+  return reads.filter((_read, at) => stacked.at(at) === false);
 }
 
 /**
@@ -55,4 +55,8 @@ export async function unstackedOf<Read extends WithEntry>(context: PoolContext, 
  * @param context the pool
  * @param entry the finished run
  */
-const isStacked = async (context: PoolContext, entry: Entry): Promise<boolean> => entry.stackBase !== undefined || entry.stepBase !== undefined || (await findStacks(context, entry)).members.length > 0;
+const isStacked = async (context: PoolContext, entry: Entry): Promise<boolean> => {
+  if (entry.stackBase !== undefined || entry.stepBase !== undefined) return true;
+  const stacks = await findStacks(context, entry);
+  return stacks.members.length > 0;
+};

@@ -36,8 +36,13 @@ test("the board's record route answers failures only when asked, and reads no lo
   host.seedPull("o/r", 7, { record: { checks: [check("unit", "FAILURE", job(1))] } });
   host.checksAndClaims.logs.set(job(1), "boom");
   const dependencies = { source: createFakeTracker([]), now: () => 0, codeHost: host, repositories: async () => ["o/r"] };
-  const read = async (query: string) => (await mcpRoutes(dependencies, { method: "GET", path: "/api/pulls/record", body: {}, query: new URLSearchParams(query) }))?.[1] as ReadFailures;
-  assert.equal((await read("pull=r%237")).failures, undefined);
+  const read = async (query: string) => {
+    const routed = await mcpRoutes(dependencies, { method: "GET", path: "/api/pulls/record", body: {}, query: new URLSearchParams(query) });
+    return routed?.[1] as ReadFailures;
+  };
+  const plain = await read("pull=r%237");
+  assert.equal(plain.failures, undefined);
   assert.equal(host.calls.filter((made) => made.startsWith("readCheckLog")).length, 0);
-  assert.match((await read("pull=r%237&failures=1")).failures?.[0]?.excerpt ?? "", /boom/);
+  const withFailures = await read("pull=r%237&failures=1");
+  assert.match(withFailures.failures?.[0]?.excerpt ?? "", /boom/);
 });

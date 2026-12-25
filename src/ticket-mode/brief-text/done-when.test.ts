@@ -25,9 +25,10 @@ test("A11-156: a description with no Done-when section, an empty one, and a head
   assert.equal(doneWhenOf("Done-when: it works"), null, "a line that only says the words is no heading");
 });
 
+const ticket = (after: string[]): string => ["Fix it.", "", "## Done-when", "", "### Before merge", "", "- the test passes. CI, before merge, with `pnpm test`.", "",
+  "### After merge (who runs it)", "", ...after, "", "## Notes", "", "- aside"].join("\n");
+
 test("A11-173: afterMergeLines reads each After-merge line and who runs it; None. and a missing section give none", () => {
-  const ticket = (after: string[]): string => ["Fix it.", "", "## Done-when", "", "### Before merge", "", "- the test passes. CI, before merge, with `pnpm test`.", "",
-    "### After merge (who runs it)", "", ...after, "", "## Notes", "", "- aside"].join("\n");
   assert.deepEqual(afterMergeLines(ticket(["- The laptop run shows 3 of 3 captures. The chairman, after merge, with `pnpm run fleet:smoke`.", "- A second check. The release manager, on the next release."])), [
     { line: "The laptop run shows 3 of 3 captures. The chairman, after merge, with `pnpm run fleet:smoke`.", owner: "The chairman" },
     { line: "A second check. The release manager, on the next release.", owner: "The release manager" },
@@ -81,7 +82,7 @@ test("A11-277: every line on the board on 2026-10-25 reads an owner, and A11-184
   assert.equal(owners.get("A11-184"), "Chairman session", "the prefix, not the On clause inside the line");
   assert.equal(owners.get("A11-233"), "The chairman");
   assert.equal(owners.get("A11-169"), "The chairman's session");
-  assert.equal([...owners.values()].filter((owner) => owner === "Chairman session").length, 31);
+  assert.equal(owners.values().filter((owner) => owner === "Chairman session").toArray().length, 31);
 });
 
 test("HEY-121: a Runner: prefix names no owner, and no later form reads the next sentence as one", () => {

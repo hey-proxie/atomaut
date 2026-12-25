@@ -18,6 +18,7 @@ const ONE_STEP: PlanStep = { step: 1, of: 1 };
  * @param given.partial the body's `Partial:` words, null for no such line
  * @param given.siblings the other pull requests of the run that hold the one reviewed
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- step is null when unknown, and a default parameter would only replace undefined
 export function closingWordOf({ key, step, partial, siblings }: ClosingWordInput): ReviewClosing {
   const finished = step ?? ONE_STEP;
   const open = siblings.filter(({ state }) => state === "open").map(({ url }) => url);

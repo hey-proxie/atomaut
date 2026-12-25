@@ -48,10 +48,12 @@ export function recordSettled(ledger: CiLedger, runs: readonly BranchCiRun[], no
 
 /** The settled runs of `runs` created on the day `oldest` or later. A run older than that may have been counted and its id dropped since. PURE. */
 function settledSince(runs: readonly BranchCiRun[], oldest: string): Settled[] {
-  return runs.flatMap((run) => {
+  const settled: Settled[] = [];
+  for (const run of runs) {
     const day = settledDay(run);
-    return day !== null && day >= oldest ? [{ run, day }] : [];
-  });
+    if (day !== null && day >= oldest) settled.push({ run, day });
+  }
+  return settled;
 }
 
 /** Count into `draft` what the `settled` run holds that it has not, and say whether `draft` changed. A run counted with no attempt recorded is recorded as it is now seen and adds nothing: which attempts its day holds is not known. */

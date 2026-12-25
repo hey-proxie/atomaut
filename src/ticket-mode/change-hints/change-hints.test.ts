@@ -16,6 +16,7 @@ import type { HeldPull } from "./read-requests.types.ts";
 import { changeHintSourceOf } from "./start.ts";
 import { webhookSource } from "./webhook-source.ts";
 import type { LaterWindow } from "./change-hints.types.ts";
+import type { Stop } from "./start.types.ts";
 
 const MERGED = { state: "merged" as const, ended: { mergedAt: "2026-12-23T09:59:00Z", mergeCommit: "c".repeat(40) } };
 
@@ -52,12 +53,12 @@ test("HEY-287: a delivery stored twice reads its pull request once, even when th
 
 test("HEY-287: hints that could not be taken are reported again by the next look", async () => {
   const { paths, append } = sourceFiles();
-  const source = webhookSource({ ...paths, now: () => T0, log: () => undefined, every: () => () => undefined });
+  const source = webhookSource({ ...paths, now: clockAtT0, log: noop, every: stopperOf });
   const taken: number[] = [];
-  await source.look(() => undefined);
+  await source.look(noop);
   append(line());
   await source.look(() => { throw new Error("the queue of runs could not be read"); });
-  await source.look((hints) => taken.push(hints.length));
+  await source.look((hints) => { taken.push(hints.length); });
   assert.deepEqual(taken, [1]);
 });
 
@@ -107,7 +108,7 @@ test("HEY-287: a pull request closed and opened again is read again and recorded
 });
 
 test("HEY-287: a reopen that arrives while the close is being read is read after it", async () => {
-  const made = asked(OPEN);
+  const made = asked();
   made.hint([on(1, null, "closed")]);
   made.hint([on(1, null, "reopened")]);
   assert.deepEqual(made.merges, [url(1)]);
@@ -154,11 +155,14 @@ async function sourceFor(host: Record<string, unknown>) {
   const path = join(home, "host.json");
   writeFileSync(path, JSON.stringify(host));
   const logged: string[] = [];
-  return { source: await changeHintSourceOf({ env: { ATOMAUT_HOST: path }, stateDir: home, home, log: (said) => logged.push(said) }), logged };
+  return { source: await changeHintSourceOf({ env: { ATOMAUT_HOST: path }, stateDir: home, home, log: (said) => { logged.push(said); } }), logged };
 }
 
 test("HEY-287: a host with no receiver starts no source, and one with a webhook receiver does", async () => {
-  for (const events of [undefined, { source: "poll" }]) assert.equal((await sourceFor(events === undefined ? {} : { events })).source.name, "poll");
+  for (const events of [undefined, { source: "poll" }]) {
+    const found = await sourceFor(events === undefined ? {} : { events });
+    assert.equal(found.source.name, "poll");
+  }
   const webhook = await sourceFor({ stateDir: "/tmp/state", events: { source: "webhook", receiver: { port: 9000, secretPath: "/tmp/secret", tunnel: "tailscale" } } });
   assert.equal(webhook.source.name, "webhook");
   assert.deepEqual(webhook.logged, []);
@@ -181,25 +185,34 @@ test("HEY-287: a delivery becomes the hint the table names, or none", () => {
 });
 
 /** The reads a set of hints asks for, over `open` pull requests. */
-function asked(open: readonly HeldPull[]) {
+function asked() {
   const reads: string[][] = [];
   const merges: string[] = [];
   const windows: LaterWindow[] = [];
-  let finish = (): void => undefined;
+  let finish: Stop | undefined;
   const hint = readRequests({
-    reads: { openPulls: () => open, recordStanding: (url) => new Promise<void>((resolve) => { merges.push(url); finish = resolve; }), readPulls: async (urls) => void reads.push([...urls]) },
-    log: () => undefined,
-    later: (run, ms) => windows.push({ run, ms }),
+    reads: { openPulls: () => OPEN, recordStanding: (url) => new Promise<void>((resolve) => { merges.push(url); finish = resolve; }), readPulls: async (urls) => void reads.push([...urls]) },
+    log: noop,
+    later: (run, ms) => { windows.push({ run, ms }); },
   });
-  return { hint, reads, merges, windows, finishMerge: () => finish() };
+  return { hint, reads, merges, windows, finishMerge: () => finish?.() };
 }
+
+/** A function that ignores what it is given and returns nothing. */
+const noop = (): undefined => undefined;
+
+/** A clock that reads the fixture's first instant. */
+const clockAtT0 = (): number => T0;
+
+/** A timer that returns a stop that does nothing. */
+const stopperOf = (): Stop => noop;
 
 const url = (number: number, repository = "o/r") => `https://github.com/${repository}/pull/${number}`;
 const OPEN: HeldPull[] = [{ url: url(1), heads: ["a"] }, { url: url(2), heads: ["b"] }];
 const on = (number: number | null, sha: string | null = null, kind: "pull" | "check" | "issue" | "closed" | "reopened" = "pull") => ({ kind, repo: "O/R", number, sha });
 
 test("HEY-287: the first hint for a repository reads at once, and those within 20 seconds join one read at the end", () => {
-  const made = asked(OPEN);
+  const made = asked();
   made.hint([on(1)]);
   made.hint([on(2)]);
   made.hint([on(2)]);
@@ -214,22 +227,22 @@ test("HEY-287: the first hint for a repository reads at once, and those within 2
 });
 
 test("HEY-287: a check with no number reads the pull request whose head it checked, else the repository", () => {
-  const byHead = asked(OPEN);
+  const byHead = asked();
   byHead.hint([on(null, "b", "check")]);
   assert.deepEqual(byHead.reads, [[url(2).toLowerCase()]]);
-  const byRepository = asked(OPEN);
+  const byRepository = asked();
   byRepository.hint([on(null, "zz", "check")]);
   assert.deepEqual(byRepository.reads, [[url(1), url(2)]]);
 });
 
 test("HEY-287: an issue number the board holds no pull request of, and a repository it holds none in, are passed over", () => {
-  const made = asked(OPEN);
+  const made = asked();
   made.hint([on(9, null, "issue"), { kind: "pull", repo: "o/other", number: 1, sha: null }]);
   assert.deepEqual(made.reads, []);
 });
 
 test("HEY-287: a merge read is not held back, and one pull request is asked once while its read is under way", async () => {
-  const made = asked(OPEN);
+  const made = asked();
   made.hint([on(1)]);
   made.hint([on(1, null, "closed"), on(2, null, "closed"), on(1, null, "closed")]);
   assert.deepEqual(made.merges, [url(1), url(2)]);

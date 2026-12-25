@@ -34,7 +34,7 @@ class Turns {
     if (key === FULL) this.full = mine;
     this.last = mine;
     const done = (): void => this.forget(mine);
-    mine.then(done, done);
+    void mine.then(done, done);
     return mine;
   }
 
@@ -49,6 +49,7 @@ class Turns {
       this.waiting.delete(key);
       return pass();
     };
+    // eslint-disable-next-line unicorn/prefer-await -- `start` must run after the newest pass settles, on either outcome, and the stored promise must be this chain
     const mine = this.last.then(start, start);
     this.waiting.set(key, mine);
     return mine;

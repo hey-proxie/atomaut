@@ -11,7 +11,7 @@ import { loadReviewerGate, reviewerLogin } from "../reviewer-port/reviewer-port.
 import { settled, T0 } from "./fixture.ts";
 import type { RunGiven, Host } from "./feedback-fixture.types.ts";
 
-export { T0 };
+export { T0 } from "./fixture.ts";
 export const REPO = "a11ign/nbl-ui-netbox";
 export const OTHER = "a11ign/other-repo";
 const SELF = "worker-bot";
@@ -150,7 +150,6 @@ async function heldUntil<Answer>(gate: ReturnType<typeof latch>, reached: Return
 
 /** A promise, and what resolves it. */
 function latch() {
-  let open = (): void => undefined;
-  const opened = new Promise<void>((resolve) => { open = resolve; });
+  const { promise: opened, resolve: open } = Promise.withResolvers<void>();
   return { opened, open };
 }

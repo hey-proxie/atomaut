@@ -88,10 +88,7 @@ async function linesFrom(file: Opened, start: number): Promise<Found> {
  * @param path the queue
  */
 async function openQueue(path: string): Promise<Opened | null> {
-  const handle = await open(path, "r").catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return null;
-    throw error;
-  });
+  const handle = await openOrNull(path);
   if (handle === null) return null;
   const { ino, size } = await handle.stat();
   return { handle, inode: ino, size };
@@ -102,7 +99,7 @@ async function openQueue(path: string): Promise<Opened | null> {
  * @param path the cursor file
  */
 async function readCursor(path: string): Promise<Cursor | null> {
-  const text = await readFile(path, "utf8").catch(() => "");
+  const text = await readCursorText(path);
   const match = /^(\d+) (\d+)$/.exec(text.trim());
   return match === null ? null : { inode: Number(match[1]), offset: Number(match[2]) };
 }
@@ -116,4 +113,29 @@ async function writeCursor(path: string, cursor: Cursor): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(`${path}.tmp`, `${cursor.inode} ${cursor.offset}\n`);
   await rename(`${path}.tmp`, path);
+}
+
+/**
+ * The text of the file at `path`, or an empty text when it cannot be read.
+ * @param path the file
+ */
+async function readCursorText(path: string): Promise<string> {
+  try {
+    return await readFile(path, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The file at `path` opened for reading, or null when there is no such file.
+ * @param path the file
+ */
+async function openOrNull(path: string) {
+  try {
+    return await open(path, "r");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
 }

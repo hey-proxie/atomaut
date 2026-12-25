@@ -78,7 +78,9 @@ function factsOf(dependencies: SourceBookDependencies, memory: Memory, identity:
  * @param all each repository's
  */
 function combined(all: readonly Listening[]): Listening {
-  return all.reduce((sum, each) => ({ open: sum.open + each.open, attached: sum.attached + each.attached, failure: sum.failure ?? each.failure }), { open: 0, attached: 0, failure: null });
+  let sum: Listening = { open: 0, attached: 0, failure: null };
+  for (const each of all) sum = { open: sum.open + each.open, attached: sum.attached + each.attached, failure: sum.failure ?? each.failure };
+  return sum;
 }
 
 /**
@@ -161,7 +163,8 @@ async function refresh({ clones, origins }: SourceBookDependencies, memory: Memo
 async function load(memory: Memory, path: string): Promise<void> {
   const held = memory.now;
   if (held.isLoaded) return;
-  for (const [repository, at] of await readDelivered(path)) memory.delivered.set(repository, at);
+  const delivered = await readDelivered(path);
+  for (const [repository, at] of delivered) memory.delivered.set(repository, at);
   held.isLoaded = true;
 }
 

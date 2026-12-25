@@ -34,7 +34,8 @@ export async function syncCheckedRuns(context: PoolContext, say: Say): Promise<v
   if (runs.length === 0 && last.length === 0) return;
   const open = await stillOpen(context.source, runs);
   const items: BoardSignal[] = [];
-  for (const run of open.filter(({ outcome }) => outcome.finished !== undefined)) items.push(...(await settle({ ctx: context, last, say }, run)));
+  const finished = open.filter(({ outcome }) => outcome.finished !== undefined);
+  for (const run of finished) items.push(...(await settle({ ctx: context, last, say }, run)));
   items.push(...earlierItem(open.filter(({ outcome }) => outcome.finished === undefined)));
   write(context.settings.stateDir, items);
 }
@@ -69,8 +70,9 @@ function keptItems({ last, say }: Pass, run: CheckedRun, error: unknown): BoardS
 
 /**
  * Close `run`'s ticket for the board `context`: null once it needs no item, else why it is still open. A close that fails is said through `say`.
- * @param context.ctx the pool whose queue, settings and code host are used
- * @param context.say where a close that fails is said
+ * @param pass the state of one pass over the checked runs
+ * @param pass.ctx the pool whose queue, settings and code host are used
+ * @param pass.say where a close that fails is said
  * @param run the finished run
  */
 async function closeOrSay({ ctx: context, say }: Pass, run: CheckedRun): Promise<string | null> {
@@ -146,7 +148,8 @@ function ownPulls(run: CheckedRun): string[] {
 
 /** The pull requests the tracker `source` links to `key`'s ticket, each with its state. THROWS when it cannot say. */
 async function linkedPulls(source: TicketSource, key: string): Promise<Readonly<Record<string, PullState>>> {
-  const linked = (await source.pullStates?.([key]))?.get(key);
+  const pulls = await source.pullStates?.([key]);
+  const linked = pulls?.get(key);
   if (linked === undefined) throw new Error("the tracker cannot say");
   return linked;
 }
@@ -171,7 +174,10 @@ async function close(context: PoolContext, run: CheckedRun, say: Say): Promise<s
 }
 
 /** The state type of `key`'s ticket as the tracker `source` says it now, or undefined when it does not know the ticket. */
-const stateOf = async (source: TicketSource, key: string): Promise<string | undefined> => (await source.stateTypes!([key])).get(key);
+const stateOf = async (source: TicketSource, key: string): Promise<string | undefined> => {
+  const states = await source.stateTypes!([key]);
+  return states.get(key);
+};
 
 /**
  * Complete `run`'s ticket on the tracker `source` with the run's reason as the comment; answers the tracker's note when it could not. A tracker may move the ticket and then fail to comment, and `complete` leaves a finished ticket alone, so after

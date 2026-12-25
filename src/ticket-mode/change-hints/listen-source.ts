@@ -85,7 +85,8 @@ function givenUpReason(memory: Memory, key: string, now: number): string | null 
  * @param matches which pull requests' listeners
  */
 function stopWhere(memory: Memory, matches: UrlMatch): void {
-  for (const [url, stop] of [...memory.listeners].filter(([held]) => matches(held))) {
+  const matching = [...memory.listeners].filter(([held]) => matches(held));
+  for (const [url, stop] of matching) {
     forget(memory, url);
     stop();
   }
@@ -163,7 +164,7 @@ function failed({ deps: dependencies, memory }: Looking, url: string, reason: st
 const isLastingRefusal = (reason: string): boolean => LASTING_REFUSAL.every((words) => reason.includes(words));
 
 /** Whether `memory` holds an attached listener of `repository` now. */
-const isListenedTo = (memory: Memory, repository: string): boolean => [...memory.attached.keys()].some((held) => repositoryOf(held) === repository);
+const isListenedTo = (memory: Memory, repository: string): boolean => memory.attached.keys().some((held) => repositoryOf(held) === repository);
 
 /**
  * Gives `repository` up for {@link REFUSED_GIVE_UP_MS}, and says so once: the next refusals stay silent until a listener has attached.
@@ -219,7 +220,7 @@ function giveUp({ deps: dependencies, memory }: Pick<Looking, "deps" | "memory">
  */
 function listeningOf({ pulls, now }: ListenSourceDependencies, memory: Memory): ReadonlyMap<string, Listening> {
   const urls = pulls();
-  const repositories = new Set([...urls.map(repositoryOf), ...[...memory.givenUp.keys()].filter((key) => parsePull(key) === null)]);
+  const repositories = new Set([...urls.map(repositoryOf), ...memory.givenUp.keys().filter((key) => parsePull(key) === null)]);
   return new Map([...repositories].map((repository) => {
     const open = urls.filter((url) => repositoryOf(url) === repository);
     const attached = open.filter((url) => memory.attached.has(url)).length;

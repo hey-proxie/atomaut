@@ -29,7 +29,8 @@ export const CURSOR_ENTRY = "tickets/github-events.cursor";
 export async function startChangeHints({ reads, ...dependencies }: SourceDependencies & WithReads): Promise<Stop> {
   const later = (run: Stop, ms: number): void => void setTimeout(run, ms).unref();
   const report = readRequests({ reads, log: dependencies.log, later });
-  const stops = [(await changeHintSourceOf(dependencies)).start(report)];
+  const source = await changeHintSourceOf(dependencies);
+  const stops = [source.start(report)];
   if (reads.listening !== undefined) stops.push(startListening(dependencies, reads.listening, report));
   return () => {
     for (const stop of stops) stop();

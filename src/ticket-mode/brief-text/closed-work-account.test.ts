@@ -26,6 +26,9 @@ const UNIQUE: Extract<ClosedWorkRecord, UniqueKind> = { kind: "unique", number: 
 const NONE: ClosedWorkRecord = { kind: "none", number: 15, url: "https://github.com/a11ign/announcement-emulator/pull/15", base: "main", branch: "admin/a11-230-x", head: FIRST, posted: true };
 const kept = (record: Extract<ClosedWorkRecord, UniqueKind> = UNIQUE): KeptClosedWork => ({ file: `/state/tickets/NBF-1/${CLOSED_PULLS_DIR}/a11ign-announcement-emulator-${record.number}.md`, record });
 
+/** The refusal of a plan whose FULL account has `from` replaced by `to`. */
+const refusalWith = (from: string, to: string): string | null => accountRefusal([plan(FULL.replace(from, () => to))], [kept()]);
+
 /** A plan whose account is `bullets`, before its Paths. */
 const plan = (bullets: string | null): string => `# Plan\n\n## Approach\n\nFit it.\n\n${bullets === null ? "" : `${ACCOUNT_HEADING}\n\n${bullets}\n\n`}## Paths\n\n- \`atomaut:src/a.ts\`\n`;
 
@@ -53,10 +56,10 @@ test("A11-249: a plan that leaves a commit or a file out of the account is refus
 
 test("A11-249: a plan that accounts for every commit and file passes, through a directory bullet too, and a short SHA of seven characters names its commit", () => {
   assert.equal(accountRefusal([plan(FULL)], [kept()]), null);
-  assert.equal(accountRefusal([plan(FULL.replace("`1234567`", "`1234567aaaa`"))], [kept()]), null, "any start of the SHA from seven characters");
-  assert.match(accountRefusal([plan(FULL.replace("`1234567`", "`123456`"))], [kept()]) ?? "", /commit 1234567/, "six characters name nothing");
-  assert.equal(accountRefusal([plan(FULL.replace("`middleware/results/`", "`middleware/`"))], [kept()]), null, "a directory above the files covers them");
-  assert.match(accountRefusal([plan(FULL.replace("`middleware/results/`", "`middleware/res/`"))], [kept()]) ?? "", /file middleware\/results\/a\.json \(#14\), file middleware\/results\/b\.json \(#14\)$/, "a directory that is not above them covers none");
+  assert.equal(refusalWith("`1234567`", "`1234567aaaa`"), null, "any start of the SHA from seven characters");
+  assert.match(refusalWith("`1234567`", "`123456`") ?? "", /commit 1234567/, "six characters name nothing");
+  assert.equal(refusalWith("`middleware/results/`", "`middleware/`"), null, "a directory above the files covers them");
+  assert.match(refusalWith("`middleware/results/`", "`middleware/res/`") ?? "", /file middleware\/results\/a\.json \(#14\), file middleware\/results\/b\.json \(#14\)$/, "a directory that is not above them covers none");
 });
 
 test("A11-249: a bullet counts only when it names the item before its verdict and says where or why after it", () => {
@@ -146,7 +149,7 @@ const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((
 async function planning(...records: ClosedWorkRecord[]) {
   const attached: string[] = [];
   const source: TicketSource = { assigned: fake.assigned, read: fake.read, keywords: fake.keywords, download: fake.download, attachPlan: async (key) => { attached.push(key); return null; } };
-  const made = poolFixture({ keys: ["NBF-1"], max: 1, source, planFirst: ["NBF-1"], tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
+  const made = poolFixture({ keys: ["NBF-1"], max: 1, source, planFirst: ["NBF-1"], tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
   const directory = ticketDir(made.settings, "NBF-1");
   for (const record of records) keep(directory, record);
   await made.pool.tick();
@@ -179,15 +182,18 @@ test("A11-249: a plan with no account for a closed pull request's work is refuse
   assert.equal(refused.outcome, undefined, "no Needs-you card");
   assert.match(refused.prompts[0] ?? "", /NBF-1: the plan has no "## Work from closed pull requests" section, though pull request #14 of this ticket was closed with work not on its base/);
   assert.deepEqual(refused.attached, []);
-  const partial = await (await planning(UNIQUE)).end(plan(FULL.replace(/^- 7654321.*\n/m, "")));
+  const partialPlanning = await planning(UNIQUE);
+  const partial = await partialPlanning.end(plan(FULL.replace(/^- 7654321.*\n/m, "")));
   assert.match(partial.prompts[0] ?? "", /does not say carried over \(where\) or dropped \(why\) for commit 7654321 \(#14\)/);
   assert.deepEqual(partial.attached, []);
 });
 
 test("A11-249: a plan that accounts for every commit and file is attached, and so is any plan when the closed pull request held nothing", async () => {
-  const accounted = await (await planning(UNIQUE)).end(plan(FULL));
+  const accountedPlanning = await planning(UNIQUE);
+  const accounted = await accountedPlanning.end(plan(FULL));
   assert.deepEqual([accounted.outcome, accounted.attached], [undefined, ["NBF-1"]]);
-  const none = await (await planning(NONE)).end(plan(null));
+  const nonePlanning = await planning(NONE);
+  const none = await nonePlanning.end(plan(null));
   assert.deepEqual([none.outcome, none.attached], [undefined, ["NBF-1"]]);
 });
 
