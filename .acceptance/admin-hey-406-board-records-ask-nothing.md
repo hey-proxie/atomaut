@@ -1,6 +1,6 @@
 # HEY-406: the board's own record of an arm asks nothing of the worker
 
-`arm` writes a line into the ticket's Decisions, and the next sweep read it as a person's decision: it queued a round and held the pull request out of the merge queue it had just entered. The board now keeps the text of each entry it writes for the record alone (`arm`, `disarm`, `config` set, `start-anyway`) on the run, and no check of whether a ticket's text changed counts those entries, a Grill's included; the lines that differ, as a worker or a planner is shown them, leave them out too. The board's page still shows the whole text. A person's entry still counts, whatever it begins with.
+`arm` writes a line into the ticket's Decisions, and the next sweep read it as a person's decision: it queued a round and held the pull request out of the merge queue it had just entered. The board now keeps the text of each entry it writes for the record alone (`arm`, `disarm`, `config` set, `start-anyway`) on the run, and these entries start no round, re-plan nothing, prompt no worker or reviewer, hold back no settled round and do not end a Grill; the lines that differ, as a worker or a planner is shown them, leave them out too. The board's page, and its refusal to save over text edited meanwhile, still see the whole text. A person's entry still counts, whatever it begins with.
 
 Acceptance:
 
