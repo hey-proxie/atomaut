@@ -11,7 +11,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { programsLostByMove, updateTool } from "../update-tool.ts";
 import { sandboxGitEnvironment, withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
-import { memoryToolGit, type ToolGit } from "./update-tool-git-memory.test.support.ts";
+import { memoryToolGit } from "./update-tool-git-memory.test.support.ts";
+import type { ToolGit } from "./update-tool-git-memory.test.support.types.ts";
 
 const OLD_FILES = ["src/bin.mjs", "src/work-tick.mjs"];
 const NEW_FILES = ["src/bin.mjs", "src/work-tick.ts"];

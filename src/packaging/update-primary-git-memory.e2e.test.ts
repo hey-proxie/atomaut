@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { headOf, twoPrimaries } from "./update-primary-repo-fixture.ts";
+import { headOf, twoPrimaries } from "./update-primary-repository-fixture.ts";
 import { commonDirectoryGit, NEWEST, primaryAtStale, primaryGit, STALE } from "./update-primary-git-memory.test.support.ts";
 
 /** A primary at `root` with its worktree and a folder in no repository, the `git` of each seam, and the two commits of its origin. */

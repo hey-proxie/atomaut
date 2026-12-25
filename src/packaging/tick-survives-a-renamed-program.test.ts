@@ -12,7 +12,8 @@ import { dirname, join } from "node:path";
 import { PROJECT_ROOT } from "./host-units-project.ts";
 import { installPendingFindings, programsLostByMove, programsNamedBy, updateTool } from "../update-tool.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
-import { memoryToolGit, shaOf, type ToolGit, type ToolRepository } from "./update-tool-git-memory.test.support.ts";
+import { memoryToolGit, shaOf } from "./update-tool-git-memory.test.support.ts";
+import type { ToolGit, ToolRepository } from "./update-tool-git-memory.test.support.types.ts";
 
 /**
  * The gate's own `hostDriftOrders`, loaded AFTER the fixture project is given the one declaration key the gate reads at import and the fixture (made for `host-units.ts`) lacks:

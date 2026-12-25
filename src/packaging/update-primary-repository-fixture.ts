@@ -5,6 +5,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
+import type { PrimaryClone } from "./update-primary-repository-fixture.types.ts";
 
 /** Two primaries on one host, each behind the origin, a linked worktree of each, and the host file naming both (`witness` is its primary project). */
 export const twoPrimaries = copiedRepository("primary-update-repo-", (base) => {
@@ -13,7 +14,7 @@ export const twoPrimaries = copiedRepository("primary-update-repo-", (base) => {
   fixtureGit(base, "init", "--bare", "-q", "-b", "main", origin);
   fixtureGit(base, "clone", "-q", origin, seed);
   push(seed, "1");
-  const [witness, control] = ["witness", "control"].map((name) => primaryOf(base, origin, name)) as [Primary, Primary];
+  const [witness, control] = ["witness", "control"].map((name) => primaryOf(base, origin, name)) as [PrimaryClone, PrimaryClone];
   push(seed, "2");
   const [newest, stale] = shas(seed);
   return { base, host: writeHostFile(join(base, "host.json"), witness.primary, control.primary), witness, control, newest, stale };
@@ -36,10 +37,8 @@ function writeHostFile(path: string, witness: string, control: string): string {
   return path;
 }
 
-type Primary = { primary: string; worktree: string };
-
 /** The primary clone of `origin` named `name` under `base`, detached, with a linked worktree of it. */
-function primaryOf(base: string, origin: string, name: string): Primary {
+function primaryOf(base: string, origin: string, name: string): PrimaryClone {
   const primary = join(base, "repos", name);
   const worktree = join(base, "worktrees", name);
   fixtureGit(base, "clone", "-q", origin, primary);

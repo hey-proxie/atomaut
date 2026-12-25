@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { updatePrimary, readPrimaryDrift } from "../update-primary.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
+import type { OriginAndPrimary } from "./update-primary.e2e.test.types.ts";
 
 /** An origin with `a.txt`, and a clone of it standing at `origin/main`. */
 const primaryAndOrigin = copiedRepository("a11y-primary-drift-", (base) => {
@@ -27,7 +28,7 @@ const primaryAndOrigin = copiedRepository("a11y-primary-drift-", (base) => {
 });
 
 /** Lands a newer commit on `origin` and fetches it into `primary`. */
-function advance({ origin, primary }: { origin: string; primary: string }): void {
+function advance({ origin, primary }: OriginAndPrimary): void {
   writeFileSync(join(origin, "a.txt"), `${readFileSync(join(origin, "a.txt"), "utf8")}more\n`);
   fixtureGit(origin, "commit", "-q", "-am", "newer");
   fixtureGit(primary, "fetch", "-q", "origin");
