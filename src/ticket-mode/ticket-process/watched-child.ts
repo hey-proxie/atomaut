@@ -8,25 +8,29 @@ import type { Child, Exit } from "./supervisor.ts";
 export type Watch = Readonly<{ drainMs: number; endOthers: () => Promise<void>; cleanDetail: () => string }>;
 
 /**
- * `child` as the supervisor sees it, watched by `watch`. Its end is over once everything it started has ended and its last output has been read.
- *
- * AN EXIT IS SEEN AS SOON AS IT HAPPENS, and only then is the last output of an exit of 0 waited for: a command that has exited is never taken for one that still runs, at its limit or at a health check.
+ * `child` as the supervisor sees it: `drainMs` is how long its last output is waited for, `endOthers` ends everything it started, and `cleanDetail` says what is recorded of an exit of 0. Its end is over once everything it started
+ * has ended and its last output has been read.
  */
 export function watched(child: ChildProcess, { drainMs, endOthers, cleanDetail }: Watch): Child {
-  const exit = exitOf(child);
   const drained = new Promise<true>((done) => void child.once("close", () => done(true)));
-  const exitWithin = async (ms: number): Promise<Exit | null> => {
-    const exited = await within(exit, ms);
-    if (!exited?.isClean) return exited;
-    await within(drained, drainMs);
-    return { ...exited, detail: cleanDetail() };
-  };
+  const drain = (): Promise<true | null> => within(drained, drainMs);
   const end = async (): Promise<void> => {
     await endOthers();
-    await within(drained, drainMs);
+    await drain();
   };
-  return { exitWithin, end };
+  return { exitWithin: seenExit(exitOf(child), drain, cleanDetail), end };
 }
+
+/**
+ * The `exitWithin` of a command whose `exit` is under way. AN EXIT IS SEEN AS SOON AS IT HAPPENS, and only then does an exit of 0 wait to `drain` its last output, which `cleanDetail` then says: a command that has exited is never
+ * taken for one that still runs, at its limit or at a health check.
+ */
+const seenExit = (exit: Promise<Exit>, drain: () => Promise<unknown>, cleanDetail: () => string): Child["exitWithin"] => async (ms) => {
+  const exited = await within(exit, ms);
+  if (!exited?.isClean) return exited;
+  await drain();
+  return { ...exited, detail: cleanDetail() };
+};
 
 /** How `child` ends, or that it never started. */
 const exitOf = (child: ChildProcess): Promise<Exit> => new Promise((done) => {
