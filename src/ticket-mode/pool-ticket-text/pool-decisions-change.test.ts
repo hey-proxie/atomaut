@@ -12,6 +12,8 @@ import { DECISIONS_CHANGED } from "../decisions/decisions-change.ts";
 import { droppedRoundSignals } from "../dropped-rounds/detect.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { settleDecision } from "../pool/standoff/pool-deciding.ts";
 import { settled } from "../pool/standoff/pool-standoff-fixture.ts";
 
 import { capPlannerRound } from "../queue/queue-cap.ts";
@@ -373,6 +375,18 @@ async function assertListedAfterRequeue(route: (queue: Queue) => Queue): Promise
   fixture.store.set(settleRoundPulls(fixture.store.get(), "NBF-1", { states: { [url]: "merged" }, now: clock.ms }));
   assert.equal(droppedRoundSignals(fixture.store.get().runLog ?? {}, clock.ms, fixture.store.get().entries).length, 1);
 }
+
+test("HEY-380: the deciding agent's own decision, read while its round is still writing it, is not left held", async () => {
+  const { fixture, pool, entry, text } = finishedRun({ description: BEFORE });
+  const planner = { ...entry(), ...AT_WORK, review: [{ repo: "nbl-ui-netbox", url: STANDOFF!.url }], standoff: { ...STANDOFF!, stage: "planner" as const } };
+  fixture.store.set({ ...fixture.store.get(), entries: [planner] });
+  const source: TicketSource = { ...trackerOf(text).tracker, updateTicketText: async (_key, written) => { Object.assign(text, written); await pool.refreshTracker(); } };
+  const ctx = { source, now: () => clock.ms, store: fixture.store, pullReads: new Map() } as unknown as PoolContext;
+  await settleDecision(ctx, planner, { decision: "upheld", reason: "the worker is right" });
+  const steps = (fixture.store.get().runLog?.["NBF-1"] ?? []).flatMap((event) => (event.kind === "decision-held" ? [event.step] : []));
+  assert.deepEqual(steps, ["held", "cleared"]);
+  assert.equal(entry().decisionsPending, undefined);
+});
 
 test("HEY-348: a talk session is not told of a change, and a decision taken back during one leaves nothing", async () => {
   const { fixture, listed, end, merge, text, pool } = await mergedDuring({ talk: true });
