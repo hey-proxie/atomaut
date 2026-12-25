@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gateWithJournal, journal, NOT_RELEASED, run, UNDELIVERED } from "./repeating-lines-fixtures.ts";
+import { gateWithJournal, journal, NOT_RELEASED, run, UNDELIVERED } from "./repeating-lines.test.support.ts";
 
 test("#2848: THE GATE AS A PROCESS wakes `orchestrator` with the two measured lines in the prompt, and stays silent about them at 29 ticks", () => {
   const live = gateWithJournal(journal(run(31, (i) => [NOT_RELEASED(2600 + i), UNDELIVERED(2600 + i)])));

@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { stateEntryPath } from "../host/host-config.ts";
 
 const GATE_ENTRY = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
 const STUB_MODE = 0o755;
@@ -90,9 +91,9 @@ function layFixtureProject(dir: string): { project: string; host: string } {
 }
 
 function switchPacingOn(home: string): void {
-  const stateDir = join(home, ".cache/atomaut");
-  mkdirSync(stateDir, { recursive: true });
-  writeFileSync(join(stateDir, "machinery-canary.json"), JSON.stringify({ flags: { "gate.graphqlPacing": { on: true } }, samples: [], memo: {} }));
+  const host = { home, host: {}, env: {} };
+  mkdirSync(stateEntryPath("", host), { recursive: true });
+  writeFileSync(stateEntryPath("machinery-canary.json", host), JSON.stringify({ flags: { "gate.graphqlPacing": { on: true } }, samples: [], memo: {} }));
 }
 
 function writeGateStubs(dir: string, journalText: string): void {

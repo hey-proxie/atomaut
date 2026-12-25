@@ -9,6 +9,7 @@ import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
+import { stateEntryPath } from "../../host/host-config.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { copyToolAndProject, importClosure, toolFile, sparePathsFrom, SESSIONS_JSON, DRAINED_SESSIONS_TEXT } from "./drain-roster-fixture.ts";
 
@@ -62,9 +63,9 @@ export function writeStubGh(dir: string): void {
  * @param ledger the ledger's text
  */
 export function writeCycleLedger(dir: string, ledger: string): void {
-  const path = sparePathsFrom(join(dir, ".cache/atomaut/wake-ledger")).cycles;
-  mkdirSync(join(dir, ".cache/atomaut"), { recursive: true });
-  writeFileSync(path, ledger);
+  const host = { home: dir, host: {}, env: {} };
+  mkdirSync(stateEntryPath("", host), { recursive: true });
+  writeFileSync(sparePathsFrom(stateEntryPath("wake-ledger", host)).cycles, ledger);
 }
 
 /**

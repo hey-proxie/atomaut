@@ -24,7 +24,7 @@ import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../failures/cause-declara
 import { AGED_BACKLOG_MS, agedBacklogOrders } from "../work-gate/causes/rows-backlog.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { readPromotableRows } from "../work-gate/reads.ts";
-import { journal, NOT_RELEASED, run, UNDELIVERED } from "./repeating-lines-fixtures.ts";
+import { journal, NOT_RELEASED, run, UNDELIVERED } from "./repeating-lines.test.support.ts";
 import { connectionOfSelected, readsRowsByLabel, selectedFieldsOf } from "./rows-by-label-fixtures.ts";
 
 const HOUR_MS = 3_600_000;

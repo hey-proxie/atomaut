@@ -7,7 +7,7 @@ import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { FIXTURE_DIR, claimRow, forgetActivation, STANDING } from "./drain-roster-fixture.ts";
-import { noGh, readyRow } from "./drain-claim-row-fixture.ts";
+import { noGh, readyRow } from "./drain-claim-row.test.support.ts";
 
 const { standInTrackedListing } = await import("../../specs/region-paths.ts");
 const { standInRootListing } = await import("../../region-paths/root-file-reading.ts");

@@ -10,8 +10,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FIXTURE_DIR, drainedRoles, forgetActivation, STANDING, DRAINED_SESSIONS } from "./drain-roster-fixture.ts";
-import { readyRow } from "./drain-claim-row-fixture.ts";
-import { claimProcess, writeStubGh, writeCycleLedger, copyClosureAsRepo, removeFixture, startObjectWriter, assertTeardownCompletes, gitConfigOf } from "./drain-claim-cli-fixture.ts";
+import { readyRow } from "./drain-claim-row.test.support.ts";
+import { claimProcess, writeStubGh, writeCycleLedger, copyClosureAsRepo, removeFixture, startObjectWriter, assertTeardownCompletes, gitConfigOf } from "./drain-claim-cli.test.support.ts";
 
 const { runCommand } = await import("../../row-claim.ts");
 
