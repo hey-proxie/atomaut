@@ -13,7 +13,7 @@
  */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-import { test, beforeEach, after } from "node:test";
+import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, realpathSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -60,13 +60,13 @@ function commit(git: Git, { cwd, path, content, message }: { cwd: string; path: 
   git(cwd, "commit", "-q", "-m", message);
 }
 
-/** `origin/main` moves on by one file, as the primary checkout pushes it. */
+/** `origin/main` moves on by one file, as the primary checkout pushes it. Takes `git`, `primary`. */
 function mainMovesOn({ git, primary }: Topology): void {
   commit(git, { cwd: primary, path: "main-moved-on.txt", content: "main advanced\n", message: "main moves on" });
   git(primary, "push", "-q", "origin", "main");
 }
 
-/** The files `origin`'s `branch` holds, read through a tree of its own. */
+/** The files `origin`'s `branch` holds, read through a tree of its own. Takes `git`, `primary`, `root`. */
 function filesOnOrigin({ git, primary, root }: Topology, branch: string): string[] {
   const check = join(root, "verify");
   git(primary, "fetch", "-q", "origin");
@@ -91,7 +91,7 @@ function assertCarryStampedOnce({ topo, workDir }: { topo: Topology; workDir: st
 
 let topo: Topology;
 beforeEach(() => { topo = buildTopology(); });
-after(() => { rmSync(topo.root, { recursive: true, force: true }); });
+afterEach(() => { rmSync(topo.root, { recursive: true, force: true }); });
 
 test("branchCheckedOutLocally: true for a branch genuinely held in a linked worktree", () => {
   assert.equal(branchCheckedOutLocally(topo.branch, topo.primary, { run: topo.run }), true);

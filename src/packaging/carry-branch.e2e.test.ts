@@ -23,12 +23,6 @@ const origin = join(root, "origin.git");
 const primary = join(root, "primary");
 const branch = "agent/held-branch-test";
 
-function commit(file: string): void {
-  writeFileSync(join(primary, file), `${file}\n`);
-  fixtureGit(primary, "add", file);
-  fixtureGit(primary, "commit", "-q", "-m", file);
-}
-
 function build(): void {
   fixtureGit(root, "init", "--quiet", "--bare", "-b", "main", origin);
   fixtureGit(root, "clone", "--quiet", origin, primary);
@@ -39,6 +33,12 @@ function build(): void {
   fixtureGit(primary, "push", "-q", "-u", "origin", branch);
   fixtureGit(primary, "checkout", "-q", "main");
   fixtureGit(primary, "worktree", "add", "-q", join(root, "owner"), branch);
+}
+
+function commit(file: string): void {
+  writeFileSync(join(primary, file), `${file}\n`);
+  fixtureGit(primary, "add", file);
+  fixtureGit(primary, "commit", "-q", "-m", file);
 }
 
 build();
