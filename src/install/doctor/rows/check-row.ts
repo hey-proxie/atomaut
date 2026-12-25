@@ -33,4 +33,4 @@ export const warned = (name: string, detail: string, fix: string): Check => ({ n
  * @param name the check's name
  * @param why the rate limit, as `rate limited, retry after <time>`
  */
-export const rateLimited = (name: string, why: string): Check => warned(name, `could not check: ${why}`, "run `atomaut doctor` again after that time");
+export const rateLimitedRow = (name: string, why: string): Check => warned(name, `could not check: ${why}`, "run `atomaut doctor` again after that time");
