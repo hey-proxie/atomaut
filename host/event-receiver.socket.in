@@ -1,0 +1,11 @@
+[Unit]
+# THE EVENT RECEIVER'S PORT (HEY-414). systemd holds it, so it stays open while `@@prefix@@event-receiver.service` restarts after a release: a delivery then waits in the kernel's queue for the new process.
+# Shipped exactly where the service is (`HOST_OPTIONAL_UNITS`). No clock and no process: `enable` and a start of this unit is what opens the port.
+Description=a11ign: hold the loopback port of the GitHub event receiver open over its restarts (HEY-414)
+
+[Socket]
+ListenStream=127.0.0.1:@@eventsPort@@
+Accept=no
+
+[Install]
+WantedBy=sockets.target

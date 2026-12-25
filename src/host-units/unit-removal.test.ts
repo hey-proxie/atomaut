@@ -149,3 +149,15 @@ test("HEY-340: on an internet exposure the installed tunnel is kept", () => {
   assert.ok(host.names().includes(unit("event-tunnel.service")));
   assert.ok(!host.calls.includes(`disable --now ${unit("event-tunnel.service")}`));
 });
+
+test("HEY-414: an installed receiver socket a host is not shipped is removed before its service", () => {
+  const host = installedOrgHost();
+  writeFileSync(join(host.installedDir, unit("event-receiver.service")), "[Service]\n");
+  writeFileSync(join(host.installedDir, unit("event-receiver.socket")), "[Socket]\n");
+
+  host.upkeep();
+
+  const removed = host.calls.filter((call) => call.startsWith("disable --now") && call.includes("event-receiver"));
+  assert.deepEqual(removed, [`disable --now ${unit("event-receiver.socket")}`, `disable --now ${unit("event-receiver.service")}`]);
+  assert.equal(host.names().some((name) => name.includes("event-receiver")), false);
+});

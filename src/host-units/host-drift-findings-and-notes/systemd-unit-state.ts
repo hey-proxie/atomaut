@@ -42,6 +42,7 @@ function unitDriftOf(state: ReturnType<typeof unitState>): Finding[] {
   if (state.current === false) return staleFindings(state);
   if (state.enabled === null && state.active === null) return [];
   if (endedOnPurpose(state)) return [];
+  if (state.unit.endsWith(".socket")) return socketDrift(state);
   if (!state.unit.endsWith(".timer")) return longRunningDrift(state);
   return timerFindings(state);
 }
@@ -195,6 +196,20 @@ function longRunningDrift(state: ReturnType<typeof unitState>): Finding[] {
     detail: `systemd says \`${state.active}\` -- messages sent to the bot are not being read. \`activating\` is a crash-restart loop and \`failed\` after `
       + "exit 2 is a refusal (config, secrets, nobody paired, lock held, a second poller): `journalctl --user -u " + state.unit + "` says which, and "
       + "`host:install` will not fix a refusal." }];
+}
+
+/**
+ * A SOCKET THAT DOES NOT HOLD ITS PORT (HEY-414). Its service still listens by itself, so nothing is down: what is lost is that the port stays open while that service restarts.
+ * @param state what systemd says of the socket
+ */
+function socketDrift(state: ReturnType<typeof unitState>): Finding[] {
+  if (state.enabled !== "enabled") {
+    return [{ unit: state.unit, problem: "SOCKET NOT ENABLED",
+      detail: `systemd says \`${state.enabled}\` -- it will not hold its port after a reboot, so a connection that arrives while its service restarts is refused. \`host:install\` enables it.` }];
+  }
+  if (state.active === "active") return [];
+  return [{ unit: state.unit, problem: "SOCKET ENABLED BUT NOT LISTENING",
+    detail: `systemd says \`${state.active}\` -- its port is not held, so a connection that arrives while its service restarts is refused. \`journalctl --user -u ${state.unit}\` says why.` }];
 }
 
 /**

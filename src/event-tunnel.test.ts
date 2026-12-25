@@ -32,6 +32,7 @@ const { PluginActivationRefusal } = await import("./plugins/code-host-slot.ts");
 const TEMPLATE = "event-tunnel.service.in";
 const UNIT = "a11ign-event-tunnel.service";
 const RECEIVER_UNIT = "a11ign-event-receiver.service";
+const RECEIVER_SOCKET = "a11ign-event-receiver.socket";
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };
 const PUBLIC_URL = "https://agents.example.ts.net/webhook";
 const SECRET_PATH = "/home/h/.config/agent-org/webhook-secret";
@@ -89,7 +90,7 @@ function assertTunnelNotShipped(name: string, events: unknown, funnel: string[])
   const without = listed(events);
   assert.equal(without.includes(UNIT), false, `NEGATIVE CONTROL: ${name} is not shipped the tunnel`);
   assert.equal(without.includes(RECEIVER_UNIT), false, `${name} runs no receiver`);
-  assert.deepEqual(funnel.filter((unit) => unit !== UNIT && unit !== RECEIVER_UNIT), without, `${name}: the declaration adds the two services and changes nothing else`);
+  assert.deepEqual(funnel.filter((unit) => ![UNIT, RECEIVER_UNIT, RECEIVER_SOCKET].includes(unit)), without, `${name}: the declaration adds the tunnel, the receiver and its socket, and changes nothing else`);
 }
 
 test("#5197: the funnel unit ships for `tailscale-funnel` and for nothing else, and brings the receiver it exposes even on a `poll` host", () => {

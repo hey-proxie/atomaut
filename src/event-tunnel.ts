@@ -33,6 +33,8 @@ const SECRET_DIR_MODE = 0o700;
 const REQUEST_TIMEOUT_MS = 15_000;
 const DELIVERIES_PER_PAGE = 30;
 const HTTP_OK = 200;
+const HTTP_ACCEPTED = 202;
+const DELIVERIES_PER_PAGE_MAX = 100;
 const MS_PER_SECOND = 1000;
 /** What the App must subscribe to (the row's step 4c): the receiver stores the first eight; `status` and `push` are accepted and ignored (202), so the gate does not read them yet. */
 export const SUBSCRIBED_EVENTS = Object.freeze(["Pull request", "Pull request review", "Check run", "Check suite", "Workflow run", "Status", "Issues", "Issue comment", "Merge group", "Push"]);
@@ -40,7 +42,8 @@ export const SUBSCRIBED_EVENTS = Object.freeze(["Pull request", "Pull request re
 export type Reply = { status: number, text: () => Promise<string> };
 export type Fetch = (url: string, init: { method: string, headers: Record<string, string>, body?: string }) => Promise<Reply>;
 export type App = { appId: string, keyPath: string };
-export type Delivery = { id: number, guid: string, event: string, action: string | null, status: string, statusCode: number, deliveredAt: string, redelivery: boolean };
+/** `id` is a string: GitHub's delivery ids do not all fit a JavaScript number, and a redelivery names one exactly. */
+export type Delivery = { id: string, guid: string, event: string, action: string | null, status: string, statusCode: number, deliveredAt: string, redelivery: boolean };
 
 /** A failure that names the call and its status, never a body that could echo a secret. */
 export class EventTunnelFailure extends Error {
@@ -57,7 +60,7 @@ const refusal = (why: string): EventTunnelFailure => Object.assign(new EventTunn
 const exitAfter = (command: string | undefined, error: unknown): number =>
   command === "up" && isSettingRefusal(error) ? REFUSED_EXIT : 1;
 
-type Call = { fetch: Fetch, app: App, privateKey: string, now: number, apiBase?: string };
+export type Call = { fetch: Fetch, app: App, privateKey: string, now: number, apiBase?: string };
 
 const textOrNull = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
 
@@ -88,7 +91,7 @@ type Declared = { app: App, publicUrl: string, secretPath: string };
 
 const realSleep = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-const realFetch: Fetch = (url, init) => globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+export const realFetch: Fetch = (url, init) => globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
 
 /** This process's host declaration. The reader is imported on first need: a usage line needs none. */
 const homeHost = async (): Promise<unknown> => (await import("./host/host-config.ts")).homeHostConfig();
@@ -304,22 +307,47 @@ function loopbackOnly(env: NodeJS.ProcessEnv, home: string): EventTunnelFailure 
  * @param options.count the number of deliveries, at most 100
  */
 export async function recentDeliveries(call: Call, { count = DELIVERIES_PER_PAGE }: { count?: number } = {}): Promise<Delivery[]> {
-  const list = await callApp(call, { method: "GET", path: `/app/hook/deliveries?per_page=${Math.min(Math.max(1, Math.trunc(count)), 100)}` });
+  return listDeliveries(call, `per_page=${Math.min(Math.max(1, Math.trunc(count)), DELIVERIES_PER_PAGE_MAX)}`);
+}
+
+/**
+ * The newest page of the deliveries GitHub recorded as failed for the App's webhook, newest first.
+ * @param call the App's call state
+ */
+export function failedDeliveries(call: Call): Promise<Delivery[]> {
+  return listDeliveries(call, `per_page=${DELIVERIES_PER_PAGE_MAX}&status=failure`);
+}
+
+/**
+ * Asks GitHub to send a delivery again, under the same GUID. GitHub answers that it accepted the request, not that the delivery arrived.
+ * @param call the App's call state
+ * @param id the delivery's id, as the list gave it
+ */
+export async function redeliver(call: Call, id: string): Promise<void> {
+  await callApp(call, { method: "POST", path: `/app/hook/deliveries/${id}/attempts`, answers: HTTP_ACCEPTED });
+}
+
+async function listDeliveries(call: Call, query: string): Promise<Delivery[]> {
+  const list = await callApp(call, { method: "GET", path: `/app/hook/deliveries?${query}` });
   if (!Array.isArray(list)) throw new EventTunnelFailure("the delivery list is not a list");
   return list.map((entry: Record<string, unknown>) => ({
-    id: Number(entry.id), guid: String(entry.guid), event: String(entry.event), action: textOrNull(entry.action), status: String(entry.status),
+    id: String(entry.id), guid: String(entry.guid), event: String(entry.event), action: textOrNull(entry.action), status: String(entry.status),
     statusCode: Number(entry.status_code), deliveredAt: String(entry.delivered_at), redelivery: entry.redelivery === true,
   }));
 }
 
-async function callApp({ fetch, app, privateKey, now, apiBase = GITHUB_API }: Call, request: { method: string, path: string, body?: unknown }): Promise<unknown> {
+/** `answers` is the status that means the call was done, 200 unless said. A call answered 202 has no body worth reading. */
+type AppRequest = { method: string, path: string, body?: unknown, answers?: number };
+
+async function callApp({ fetch, app, privateKey, now, apiBase = GITHUB_API }: Call, request: AppRequest): Promise<unknown> {
   const jwt = appJwt({ appId: app.appId, privateKey, now });
   const headers: Record<string, string> = { authorization: `Bearer ${jwt}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" };
   if (request.body !== undefined) headers["content-type"] = "application/json";
   const reply = await sendRequest({ fetch, apiBase, headers, request });
   const text = await reply.text();
-  if (reply.status !== HTTP_OK) throw new EventTunnelFailure(`${request.method} ${request.path} answered ${reply.status}`);
-  return parseJsonOf(text, request);
+  const { answers = HTTP_OK } = request;
+  if (reply.status !== answers) throw new EventTunnelFailure(`${request.method} ${request.path} answered ${reply.status}`);
+  return answers === HTTP_ACCEPTED ? null : parseJsonOf(text, request);
 }
 
 async function sendRequest({ fetch, apiBase, headers, request }: { fetch: Fetch, apiBase: string, headers: Record<string, string>, request: { method: string, path: string, body?: unknown } }): Promise<Reply> {
@@ -330,9 +358,12 @@ async function sendRequest({ fetch, apiBase, headers, request }: { fetch: Fetch,
   }
 }
 
+/** A `JSON.parse` reviver of `key` and `value` that keeps every `id` as the digits GitHub wrote, which `context` holds: a number past 2^53 would be read as its neighbour. */
+const asWritten = (key: string, value: unknown, context?: { source?: string }): unknown => (key === "id" && typeof value === "number" ? context?.source ?? value : value);
+
 function parseJsonOf(text: string, request: { method: string, path: string }): unknown {
   try {
-    return JSON.parse(text) as unknown;
+    return JSON.parse(text, asWritten) as unknown;
   } catch (cause) {
     throw new EventTunnelFailure(`${request.method} ${request.path} answered something that is not JSON`, { cause });
   }

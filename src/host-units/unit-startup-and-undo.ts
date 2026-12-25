@@ -6,6 +6,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startedByEnable, type ShippedDeps, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
 import { startAfresh } from "./forget-failures.ts";
+import { handOverSocket } from "./socket-handover.ts";
 import { endedOnPurpose, type WindowEnd, unitState } from "./host-drift-findings-and-notes.ts";
 
 /**
@@ -37,7 +38,7 @@ function startWrittenOrUndo(writes: UnitWrites, deps: ShippedDeps & { installedD
 }
 
 /**
- * Reloads the manager, starts the units a pass wrote, and restarts the timers it changed.
+ * Reloads the manager, starts the units a pass wrote, hands over the sockets it changed, and restarts the timers it changed.
  * @param writes the units this pass wrote, fresh and changed
  * @param deps the installed directory and the seams the manager is asked with
  */
@@ -45,21 +46,37 @@ function startWritten(writes: UnitWrites, deps: ShippedDeps & { installedDir: st
   const { out = (text) => process.stdout.write(text), systemctl } = deps;
   const { fresh, changed } = writes;
   systemctl(["daemon-reload"]);
-  startUnits(fresh, deps);
+  const changedSockets = changed.filter((unit) => unit.endsWith(".socket"));
+  startUnits([...fresh, ...changedSockets], deps, { changedSockets, unattendedFresh: fresh });
   for (const timer of changed.filter((unit) => unit.endsWith(".timer"))) {
     startAfresh(["try-restart"], timer, systemctl);
     out(`restarted ${timer} if it was running, so that it runs the schedule written above\n`);
   }
 }
 
+/** What a pass knows of the sockets it starts. */
+type SocketWrites = Readonly<{
+  /** The sockets whose text the pass replaced. */
+  changedSockets: readonly string[];
+  /** The units an unattended pass installed for the first time, or nothing for a person's install, which enables every service. */
+  unattendedFresh?: readonly string[];
+}>;
+
 /**
- * `enable --now` each of `units` a timer or a long-running service, unless its window ended on purpose (#3484).
+ * `enable --now` each of `units` a timer or a long-running service, unless its window ended on purpose (#3484). A socket is handed over first, before the service that would otherwise bind its port
+ * (`handOverSocket`).
  * @param units the units the pass wrote
  * @param deps the installed directory and the seams the units are started with
+ * @param sockets what the pass knows of its sockets
+ * @param sockets.changedSockets the sockets among them whose text the pass replaced
+ * @param sockets.unattendedFresh the units an unattended pass installed for the first time
  */
-export function startUnits(units: string[], deps: ShippedDeps & { installedDir: string; systemctl: (args: string[]) => string; out?: (line: string) => void; }): void {
-  const { out = (text) => process.stdout.write(text) } = deps;
-  for (const started of units.filter((u) => startedByEnable(u, unitPrefix(deps)))) startUnit(started, deps, out);
+export function startUnits(units: string[], deps: ShippedDeps & { installedDir: string; systemctl: (args: string[]) => string; out?: (line: string) => void; }, { changedSockets, unattendedFresh }: SocketWrites = { changedSockets: [] }): void {
+  const { out = (text) => process.stdout.write(text), systemctl } = deps;
+  const started = units.filter((u) => startedByEnable(u, unitPrefix(deps)));
+  const handover = { systemctl, out, keepStopped: unattendedFresh !== undefined, fresh: unattendedFresh ?? [] };
+  for (const socket of started.filter((u) => u.endsWith(".socket"))) handOverSocket(socket, { ...handover, changed: changedSockets.includes(socket) });
+  for (const unit of started.filter((u) => !u.endsWith(".socket"))) startUnit(unit, deps, out);
 }
 
 /**

@@ -5,10 +5,11 @@ import { rowReviewSkillInstall } from "./row-review-skill.ts";
 import { projectUnitsLine } from "./host-check-report.ts";
 import { projectUnitsDirOf, writeAllShippedUnits } from "./unit-writes.ts";
 import { reloadAndStart, startUnits } from "./unit-startup-and-undo.ts";
-import type { UnitsInstallDeps, UpkeepStep } from "./unit-install-types.ts";
-import { readdirSync, rmSync, writeFileSync } from "node:fs";
+import type { UnitsInstallDeps, UnitWrites, UpkeepStep } from "./unit-install-types.ts";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { textIfThere } from "./keep-previous.ts";
 import { join } from "node:path";
-import { INSTALLED_DIR, SHIPPED_DIR, shippedContext, startedByEnable, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
+import { INSTALLED_DIR, SHIPPED_DIR, removalRank, shippedContext, startedByEnable, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
 import { restartStaleLongRunning, type RestartDeps } from "./long-running-restart.ts";
 import { removeUnaskedUnits } from "./unit-removal.ts";
 import { installUnitNode } from "./unit-node.ts";
@@ -127,12 +128,17 @@ export function hostUnitsInstall(deps: UnitsInstallDeps = {}): string[] {
   const { installedDir = INSTALLED_DIR, systemctl = defaultSystemctl, rm = rmSync, out = (text) => process.stdout.write(text) } = deps;
   const { shippedDir = SHIPPED_DIR, readDir = readdirSync, git = defaultGit } = deps;
   out(projectUnitsLine(projectUnitsDirOf(deps), { read: readDir }));
-  const { units } = writeAllShippedUnits(deps, { onlyChanged: false });
+  const { units, writes } = writeAllShippedUnits(deps, { onlyChanged: false });
   const orphans = orphanedUnits({ ...deps, shippedDir, installedDir, readDir, git });
   removeOrphans(orphans, deps, { shippedDir, installedDir, systemctl, rm, out });
   systemctl(["daemon-reload"]);
-  startUnits(units, { ...deps, installedDir, systemctl });
+  startUnits(units, { ...deps, installedDir, systemctl }, { changedSockets: socketsRewritten(writes, installedDir, deps.read) });
   return units;
+}
+
+/** The sockets whose text the pass replaced: of those it lists as `changed`, the ones whose text in `installedDir`, read by `read`, differs from the one `before` it. A person's install writes every unit, so it lists those it wrote as they were. */
+function socketsRewritten({ changed, before }: UnitWrites, installedDir: string, read: typeof readFileSync = readFileSync): string[] {
+  return changed.filter((unit) => unit.endsWith(".socket") && before.get(unit) !== textIfThere(join(installedDir, unit), read));
 }
 
 /** Where the units compared and removed are: the directories, and the seams the removal is made with. */
@@ -147,7 +153,7 @@ type OrphanPlace = { shippedDir: string; installedDir: string; systemctl: (args:
 function removeOrphans(orphans: Finding[], deps: UnitsInstallDeps, place: OrphanPlace): void {
   const compared = `${place.shippedDir} and ${projectUnitsDirOf(deps) ?? "no project units directory"}`;
   for (const { unit } of orphans) place.out(`ORPHAN ${unit} -- not shipped by the directories compared: ${compared}\n`);
-  for (const { unit } of orphans) removeOrphan(unit, deps, place);
+  for (const { unit } of orphans.toSorted((a, b) => removalRank(a.unit) - removalRank(b.unit))) removeOrphan(unit, deps, place);
 }
 
 /**

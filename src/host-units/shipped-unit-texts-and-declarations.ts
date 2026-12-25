@@ -66,11 +66,11 @@ export const PROJECT_UNITS_DIR = join(HOME_SETTINGS, ".agent-org/units");
 export const isLongRunning = (unit: string, prefix: string) => LONG_RUNNING_TEMPLATES.some((template) => renderedName(template, prefix) === unit);
 
 /**
- * The units `enable --now` starts: every timer, and every long-running service.
+ * The units `enable --now` starts: every timer, every socket and every long-running service.
  * @param unit the unit's name
  * @param prefix the project's unit prefix
  */
-export const startedByEnable = (unit: string, prefix: string) => unit.endsWith(".timer") || isLongRunning(unit, prefix);
+export const startedByEnable = (unit: string, prefix: string) => unit.endsWith(".timer") || unit.endsWith(".socket") || isLongRunning(unit, prefix);
 
 
 
@@ -79,7 +79,10 @@ export const INSTALLED_DIR = `${process.env.HOME ?? ""}/.config/systemd/user`;
 
 
 
-export const isUnit = (name: string) => name.endsWith(".service") || name.endsWith(".timer");
+export const isUnit = (name: string) => name.endsWith(".service") || name.endsWith(".timer") || name.endsWith(".socket");
+
+/** Where `unit` goes in a removal, lowest first: a timer or a socket goes before the service it would start again. */
+export const removalRank = (unit: string): number => (unit.endsWith(".service") ? 1 : 0);
 
 
 const REPO_SLUG = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
