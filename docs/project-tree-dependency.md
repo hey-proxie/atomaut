@@ -62,7 +62,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/auto-arm-token.test.ts` | 9 / 22 | `.github/workflows/auto-arm.yml`, `.github/workflows/trunk.yml` | project content |
 | `src/packaging/spec-block-refusal.test.ts` | 9 / 10 | not identified | unresolved (read the test body) |
 | `src/packaging/acceptance-commands.test.ts` | 8 / 307 | `<runtime>` | needs the real project/runtime |
-| `src/packaging/cross-repo-red-refusal.test.ts` | 8 / 20 | not identified | unresolved (read the test body) |
+| `src/packaging/cross-repository-red-refusal.test.ts` | 8 / 20 | not identified | unresolved (read the test body) |
 | `src/packaging/row-filing-guidance.test.ts` | 8 / 9 | `docs/row-filing.md` | project content |
 | `src/work-gate-cross-repo-pr-owner.test.ts` | 8 / 13 | `<roster/order fields>` | declaration |
 | `src/packaging/pr-owner-total.test.ts` | 7 / 10 | `<roster/order fields>` | declaration |
@@ -378,7 +378,7 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/spec-block-refusal.test.ts` | `packages/lab/...` Region | tests-project | Guarded (1603) |
 | `src/packaging/row-file-refuses-duplicate-title.test.ts` | `packages/` Region | tests-project | Guarded (1603) |
 | `src/packaging/row-claim-session-eligibility.test.ts` | `packages/` Region at 155, 467 (guarded), and `SPLIT_REGION_FILE` at 659 | tests-project (3), pure (rest) | 659 group not guarded; open |
-| `src/packaging/cross-repo-red-refusal.test.ts` | `homeProjectDeclaration().code` | declaration | Not skipped; unverified |
+| `src/packaging/cross-repository-red-refusal.test.ts` | `homeProjectDeclaration().code` | declaration | Not skipped; unverified |
 | `src/packaging/cross-repo-red-disarms.test.ts` | the default in `cross-repo-red.ts:132` | declaration | Not skipped; unverified |
 | `src/work-gate-one-wave.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
 | `src/work-gate-other-scopes-concurrent.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |

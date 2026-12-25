@@ -13,10 +13,10 @@ import { readFileSync } from "node:fs";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import type { SinceRead } from "../plugins/contracts/code-host-rows.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { type FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 import { blankComments } from "../lib/blank-comments.ts";
+import type { Seed } from "./conflict-metrics.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -121,9 +121,6 @@ const SINCE = "2026-09-08T00:00:00.000Z";
 /** The run `composeConflictMetrics` is handed: the fake code host acts on its own state, so one that is reached is a mistake. */
 const NO_RUN = (): string => { throw new Error("the fake code host answers from its world, never through the run it is handed"); };
 
-/** A pull request as the world holds it: `merged` with its `mergedAt`, closed without merging (`closedAt` alone), or open. */
-type Seed = Partial<FakeRowPull> & { number: number; createdAt: string };
-
 /**
  * The fake code host in place with its rows WATCHED. `asks` are the windows the composition read, in order, as the code host was asked.
  * The fake host does not answer as GitHub does: the field names the connection yields, and how it orders rows it has updated, are exercised only where `board-report.ts` calls the live `conflictMetrics`.
@@ -203,8 +200,10 @@ test("wiring: conflictMetrics is the live entry and hands in gh; the composition
   assert.doesNotMatch(body("composeConflictMetrics"), /\bgh\(|execFileSync/);
 });
 
+// eslint-disable-next-line unicorn/consistent-boolean-name -- a function is named for the defect it models, and a function takes no question word
+const wrongCollapse = (v: boolean | null) => v === true;
+
 test("MUTATION TARGET: folding an uninspectable PR into 'no conflict' is exactly the defect this row ends", () => {
-  const wrongCollapse = (v: boolean | null) => v === true;
   assert.equal(wrongCollapse(null), false,
     "this is precisely why `conflictMetrics` reports `unresolvable` as its OWN field rather than folding "
     + "an uninspectable PR into the conflict count's zero");

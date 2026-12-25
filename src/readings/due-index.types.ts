@@ -22,6 +22,9 @@ export type ParsedIndexJson = { value: unknown } | { reason: string };
 /** The fields of a parsed index that are read before its repositories are. */
 export type ParsedIndexShape = { version?: unknown, repos?: unknown };
 
+/** A read of a corrupt index: no index, and the reason it is not one. */
+export type CorruptDueIndexRead = Extract<DueIndexRead, { status: "corrupt" }>;
+
 /** The inputs of replacing one repository's entries in the index file. */
 export type WriteDueIndexInput = { path: string, repo: string, entries: DueEntry[] };
 

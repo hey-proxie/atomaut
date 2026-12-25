@@ -19,6 +19,9 @@ import { publishCaches, seedCaches, gitCommonDirectory, TSC_CACHE } from "../../
 import { gitOutput } from "../lib/check-stamp.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { compareCodeUnits } from "../work-gate/code-unit-order.ts";
+import type { CloneProject } from "./check-changed-warm-caches.types.ts";
+import type { LintClone } from "./check-changed-warm-caches.e2e.types.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const ESLINT_TIMEOUT_MS = 60_000;
@@ -31,7 +34,7 @@ const commit = (root: string): void => {
 };
 
 /** A lint project whose one rule appends the name of each file it lints to `linted`. */
-function lintClone(): { main: string; worktree: () => string; linted: () => string[] } {
+function lintClone(): LintClone {
   const log = join(temporaryDirectory("warm-caches-log-"), "linted");
   const rule = `import { appendFileSync } from "node:fs";\nimport { basename } from "node:path";\nexport default { rules: { seen: { create: (context) => { appendFileSync(${JSON.stringify(log)}, basename(context.filename) + "\\n"); return {}; } } } };\n`;
   const made = clone({
@@ -43,7 +46,7 @@ function lintClone(): { main: string; worktree: () => string; linted: () => stri
     "node_modules/eslint-plugin-fake/package.json": JSON.stringify({ name: "eslint-plugin-fake", version: "1.0.0", type: "module", main: "index.js" }),
     "node_modules/eslint-plugin-fake/index.js": rule,
   });
-  const linted = (): string[] => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).sort() : []);
+  const linted = (): string[] => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).toSorted(compareCodeUnits) : []);
   return { ...made, linted };
 }
 
@@ -54,7 +57,7 @@ const emptyRepository = copiedRepository("warm-caches-main-", (root) => {
 });
 
 /** A clone holding `files`, and a function that adds a linked worktree of it, each with `installed` under its own `node_modules`. */
-function clone(files: Record<string, string>, installed: Record<string, string> = {}): { main: string; worktree: () => string } {
+function clone(files: Record<string, string>, installed: Record<string, string> = {}): CloneProject {
   const scratch = realpathSync(temporaryDirectory("warm-caches-"));
   const { root } = emptyRepository();
   write(root, { ".gitignore": "node_modules/\n", ...files });
@@ -110,5 +113,6 @@ test("contract: git names the main clone's `.git` from the clone and from a link
   const shared = join(project.main, ".git");
   assert.equal(gitCommonDirectory(project.main), shared);
   assert.equal(gitCommonDirectory(project.worktree()), shared);
-  assert.equal(gitCommonDirectory(realpathSync(temporaryDirectory("warm-caches-none-"))), null);
+  const elsewhere = realpathSync(temporaryDirectory("warm-caches-none-"));
+  assert.equal(gitCommonDirectory(elsewhere), null);
 });

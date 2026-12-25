@@ -14,14 +14,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../project/project-config.ts";
-
-type Any = any;
+import type { Any } from "./index.types.ts";
+import type { CommitRange, MergedSince, PullRequestFixture, ReleaseFixture, World } from "./dora-report.types.ts";
 
 const NOW = Date.parse("2026-10-03T12:00:00Z");
 const at = (iso: string) => `2026-${iso}:00Z`;
 const EMPTY_WORLD = { releases: [], prs: [], regressions: [], history: [] };
-
-interface World { releases: Any[] | null; prs: Any[] | null; regressions: Any[] | null; history: string[] }
 
 /**
  * Readers over one repository's world. `since` is honoured as the real reader does, so a pull request older than the window is not returned.
@@ -32,20 +30,20 @@ function readersOf(worlds: Record<string, World>) {
   const world = (repository: Any) => worlds[repository.repo];
   return {
     releases: (repository: Any) => world(repository).releases,
-    mergedPrs: (repository: Any, { since }: { since: string | null }) =>
+    mergedPrs: (repository: Any, { since }: MergedSince) =>
       world(repository).prs?.filter((pr) => since === null || Date.parse(pr.mergedAt) >= Date.parse(since)) ?? null,
     regressions: (repository: Any) => world(repository).regressions,
-    range: (repository: Any, { base, head }: { base: string; head: string }) => {
+    range: (repository: Any, { base, head }: CommitRange) => {
       const history = world(repository).history;
       const [baseIndex, headIndex] = [history.indexOf(base), history.indexOf(head)];
       if (baseIndex < 0 || headIndex < 0) return null;
-      return { status: baseIndex < headIndex ? "ahead" : baseIndex === headIndex ? "identical" : "behind", commits: baseIndex < headIndex ? history.slice(baseIndex + 1, headIndex + 1) : [] };
+      return { status: baseIndex < headIndex ? "ahead" : (baseIndex === headIndex ? "identical" : "behind"), commits: baseIndex < headIndex ? history.slice(baseIndex + 1, headIndex + 1) : [] };
     },
   };
 }
 
-const release = ({ id, publishedAt, commit, deprecated = false }: { id: string; publishedAt: string; commit: string; deprecated?: boolean }) => ({ id, publishedAt: at(publishedAt), commit, deprecated });
-const pr = ({ number, mergedAt, mergeCommit, paths }: { number: number; mergedAt: string; mergeCommit: string; paths: string[] }) => ({ number, mergedAt: at(mergedAt), mergeCommit, paths });
+const release = ({ id, publishedAt, commit, deprecated = false }: ReleaseFixture) => ({ id, publishedAt: at(publishedAt), commit, deprecated });
+const pr = ({ number, mergedAt, mergeCommit, paths }: PullRequestFixture) => ({ number, mergedAt: at(mergedAt), mergeCommit, paths });
 
 const WIDGETS = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
 const TOOL = { repo: "acme/tool", release: { kind: "tag" }, releasablePaths: ["lib/"] };
@@ -103,7 +101,7 @@ const FRESH_WORLD: World = {
 
 const WORLDS = { "acme/widgets": WIDGETS_WORLD, "acme/tool": TOOL_WORLD, "acme/fresh": FRESH_WORLD };
 const REPORT = dora({ repositories: [WIDGETS, TOOL, FRESH] as Any, readers: readersOf(WORLDS) as Any, now: NOW });
-const reading = (repo: string): Any => REPORT.repositories.find((r) => r.repo === repo);
+const reading = (repository: string): Any => REPORT.repositories.find((r) => r.repo === repository);
 
 test("POSITIVE CONTROL: the fixture world has releases, merged changes and regressions to count", () => {
   assert.ok((WIDGETS_WORLD.releases ?? []).length === 6 && (WIDGETS_WORLD.prs ?? []).length === 8 && (WIDGETS_WORLD.regressions ?? []).length === 4);
@@ -230,24 +228,26 @@ test("an npm package the registry answers 404 for is `no release yet`, with the 
   assert.match(renderDora({ date: "2026-10-03", now: NOW, repositories: [measured] } as Any).join("\n"), /- acme\/unpublished: no release yet; oldest unreleased merge is 2d00h old/);
 });
 
-function assertNoReleaseYet(measured: Any, repo: string): void {
-  assert.equal(measured.status, "no release yet", repo);
+function assertNoReleaseYet(measured: Any, repository: string): void {
+  assert.equal(measured.status, "no release yet", repository);
   assert.equal(measured.oldestUnreleasedMinutes, null);
 }
 
-function assertDailyReadCache(dir: string): void {
+function assertDailyReadCache(directory: string): void {
   let reads = 0;
   const read = () => { reads += 1; return REPORT; };
-  assert.deepEqual(cachedDora({ stateDir: dir, now: NOW, read }), JSON.parse(JSON.stringify(REPORT)));
-  cachedDora({ stateDir: dir, now: NOW + 60_000, read });
+  // eslint-disable-next-line unicorn/prefer-structured-clone -- the cache keeps a JSON copy, so the reading it returns is the JSON round trip, which structuredClone would not give for undefined fields
+  assert.deepEqual(cachedDora({ stateDir: directory, now: NOW, read }), JSON.parse(JSON.stringify(REPORT)));
+  cachedDora({ stateDir: directory, now: NOW + 60_000, read });
   assert.equal(reads, 1, "the second tick of the same date did not read again");
-  cachedDora({ stateDir: dir, now: NOW + 24 * 3_600_000, read });
+  cachedDora({ stateDir: directory, now: NOW + 24 * 3_600_000, read });
   assert.equal(reads, 2, "the next UTC date reads again");
-  writeFileSync(join(dir, DORA_CACHE_FILE), "{ not json");
-  assert.ok(cachedDora({ stateDir: dir, now: NOW, read }));
+  writeFileSync(join(directory, DORA_CACHE_FILE), "{ not json");
+  assert.ok(cachedDora({ stateDir: directory, now: NOW, read }));
   assert.equal(reads, 3, "a corrupt cache is a miss, not an error and not a reading");
-  assert.equal(cachedDora({ stateDir: dir, now: NOW + 48 * 3_600_000, read: () => null }), null, "a refused read is not cached as a reading");
-  assert.equal(JSON.parse(readFileSync(join(dir, DORA_CACHE_FILE), "utf8")).date, "2026-10-03");
+  assert.equal(cachedDora({ stateDir: directory, now: NOW + 48 * 3_600_000, read: () => null }), null, "a refused read is not cached as a reading");
+  const written = readFileSync(join(directory, DORA_CACHE_FILE), "utf8");
+  assert.equal(JSON.parse(written).date, "2026-10-03");
 }
 
 test("a repository with no release and no merged pull request is `no release yet`, not `unknown` (#3171)", () => {
@@ -259,9 +259,10 @@ test("a repository with no release and no merged pull request is `no release yet
   assert.doesNotMatch(printed.split("\n").filter((line) => line.startsWith("- ")).join("\n"), /unknown/, "the head names the word; no repository's own line may");
 });
 
+const boom = () => { throw new Error("HTTP 503"); };
+
 test("POSITIVE CONTROL for the above: a refused read is still `unknown`, so the change did not turn every failure into `no release yet`", () => {
   const empty = readersOf({ "acme/fresh": EMPTY_WORLD, "acme/widgets": EMPTY_WORLD, "acme/unpublished": EMPTY_WORLD });
-  const boom = () => { throw new Error("HTTP 503"); };
   assert.equal(fresh(FRESH, { ...empty, releases: boom, mergedPrs: boom }).status, "unknown", "a reader that throws on both");
   assert.equal(fresh(FRESH, { ...empty, releases: () => null, mergedPrs: () => null }).status, "unknown", "a reader that answers null on both");
   assert.equal(fresh(UNPUBLISHED, { ...empty, releases: boom }).status, "unknown", "a network error on the registry is not a 404");
@@ -286,7 +287,7 @@ test("the reading says which npm package it reads, ONE per repository, and print
 test("every metric prints its direction, from ONE table that declares one", () => {
   assert.ok(DORA_METRICS.length === 7 && DORA_METRICS.every((m) => m.better === "lower" || m.better === "higher"));
   assert.deepEqual(DORA_METRICS.filter((m) => m.better === "higher").map((m) => m.id), ["deploymentFrequency", "qualifiedSharePercent"]);
-  const lines = renderDora(REPORT).filter((line) => line.startsWith("    "));
+  const lines = renderDora(REPORT).filter((line) => line.startsWith(" ".repeat(4)));
   assert.equal(lines.length, 3 * 6, "six metric lines for each of three repositories (#3949 added the two channel readings)");
   assert.ok(lines.every((line) => /\((higher|lower) is better\)$/.test(line)), lines.join("\n"));
   const declared = doraDeclarations(REPORT);
@@ -312,11 +313,11 @@ test("the retrospective carries the dora block, trends it against the previous r
 });
 
 test("the day's reading is read ONCE: a second tick on the same UTC date reuses it, the next date reads again, and a corrupt cache is a miss", () => {
-  const dir = mkdtempSync(join(tmpdir(), "dora-cache-"));
+  const directory = mkdtempSync(join(tmpdir(), "dora-cache-"));
   try {
-    assertDailyReadCache(dir);
+    assertDailyReadCache(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 

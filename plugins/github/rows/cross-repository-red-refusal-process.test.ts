@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crossRepositoryRedMarker } from "../../../src/pulls/cross-repo-red.ts";
 import type { SweepDriveOptions, SweepRunOptions } from "./cross-repository-red-refusal-process.types.ts";
-import { BODY, FILES, LAB, LAB81_LEG_LOG, LEG, PR_HEAD, PR_RUN, TRUNK_RUN } from "../../../src/packaging/fixtures/cross-repo-red-world.ts";
+import { BODY, FILES, LAB, LAB81_LEG_LOG, LEG, PR_HEAD, PR_RUN, TRUNK_RUN } from "../../../src/packaging/fixtures/cross-repository-red-world.ts";
 
 const SWEEP = fileURLToPath(new URL("../../../src/pulls/auto-arm-sweep.ts", import.meta.url));
 

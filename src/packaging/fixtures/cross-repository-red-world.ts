@@ -9,6 +9,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";
+import type { CiSeed, LabOptions, RowsWorld } from "./cross-repository-red-world.types.ts";
 
 export const LAB = "a11ign/lab";
 export const PRIMARY = "a11ign/a11ign";
@@ -53,23 +54,6 @@ export const LAB81_LEG_LOG_LINES = [
 export const LAB81_LEG_LOG = LAB81_LEG_LOG_LINES.join("\n");
 
 /**
- * `prLeg` is the PR head's leg conclusion, `null` when the head has no cross-repo check run; `trunkLeg` is the same for the newest trunk run.
- * `totalCount` is how many check runs exist, for when a page was not read.
- */
-export type LabOptions = {
-  prLeg?: string | null;
-  prLog?: string | Error;
-  trunkLeg?: string | null;
-  trunkLog?: string | Error;
-  comments?: string[];
-  body?: string;
-  totalCount?: number;
-  seat?: { armed: boolean; queued: boolean; merged: boolean };
-  /** Operations that throw `HTTP 502` when asked: by name. */
-  refuse?: string[];
-};
-
-/**
  * The fake code host (substituted as the process's) holding lab#81 and what the cross-repo-red verdict reads about it.
  * The row the pull request closes lives in the primary's tracker, while a bare `#7` in the declaration lives in the lab's.
  * @param options the pull request's head and trunk states, its logs, comments and refusals, each field as `LabOptions` describes it, defaults included
@@ -86,8 +70,6 @@ export function labWorld(options: LabOptions = {}) {
   return { host, world, pull };
 }
 
-type RowsWorld = ReturnType<typeof createFakeCodeHost>["rowsWorld"];
-
 function labHost() {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
@@ -95,8 +77,6 @@ function labHost() {
   world.foreignRows.set(`${PRIMARY}#5078`, fakeRow(world, 5078));
   return host;
 }
-
-type CiSeed = { prLeg: string | null; prLog: string | Error; trunkLeg: string | null; trunkLog: string | Error; totalCount: number | undefined };
 
 function seedCi(ci: RowsWorld["ci"], { prLeg, prLog, trunkLeg, trunkLog, totalCount }: CiSeed): void {
   seedPrChecks(ci, prLeg, totalCount);

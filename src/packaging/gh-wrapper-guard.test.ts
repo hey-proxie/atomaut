@@ -18,24 +18,25 @@ import { parseHostConfig } from "../host/host-config.ts";
 import * as core from "../host-units/gh-wrapper-and-notes.ts";
 import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
+import type { Host, MintCall, MintFailureRequest, MintRun, RealBinCase, StartupRequest } from "./gh-wrapper-guard.test.types.ts";
 import { createWrapper, wrapperRoles } from "../../plugins/github/wrapper.ts";
 
-/** What a mint probe is given, and what it answers: the script, the role and the environment it is run with. */
-type MintRun = (script: string, role: string, env: Record<string, string>) => { status: number | null; stdout: string; stderr: string };
 const noMint: MintRun = () => ({ status: null, stdout: "", stderr: "a mint is not asked in this test" });
+const failingMint: MintRun = () => ({ status: 2, stdout: "", stderr: "could not read the key /scratch/workers.pem\nand a second line" });
+const spacedMint: MintRun = () => ({ status: 0, stdout: "two words\n", stderr: "" });
+const unreadableKeyMint: MintRun = () => ({ status: 2, stdout: "", stderr: "could not read the key /scratch/workers.pem" });
 /**
  * The GitHub plugin's wrapper, its template read from disk and its minter stubbed by `run`.
  * The rules are the plugin's: core's writer, installer, tick and start-up are each handed this wrapper, and its minter runs through its own exec.
  * @param run the stand-in for the minter, which a test that does not mint leaves unasked
  */
-const githubWrapper = (run: MintRun = noMint): CodeHostWrapper => createWrapper({ exec: (_file, args, options) => run(args[0], args[1], { ...options?.env }), readFile: (path) => readFileSync(path, "utf8"), env: {} });
-type Host = ReturnType<typeof parseHostConfig>;
+const githubWrapper = (run: MintRun = noMint): CodeHostWrapper => createWrapper({ exec: (_file, commandArguments, options) => run(commandArguments[0], commandArguments[1], { ...options?.env }), readFile: (path) => readFileSync(path, "utf8"), env: {} });
 const writeGhWrapper = (request: Parameters<typeof core.writeGhWrapper>[0]) => core.writeGhWrapper({ wrapper: githubWrapper(), ...request });
-const hostIdentityInstall = (deps: Parameters<typeof core.hostIdentityInstall>[0] = {}) => core.hostIdentityInstall({ wrapper: githubWrapper(), ...deps });
-const ghWrapperDivergence = (deps: Parameters<typeof core.ghWrapperDivergence>[0] = {}) => core.ghWrapperDivergence({ wrapper: githubWrapper(), ...deps });
-const rerenderGhWrapper = (deps: Parameters<typeof core.rerenderGhWrapper>[0] = {}) => core.rerenderGhWrapper({ wrapper: githubWrapper(), ...deps });
-const tickRerenderGhWrapper = (deps: Parameters<typeof core.tickRerenderGhWrapper>[0] = {}) => core.tickRerenderGhWrapper({ wrapper: githubWrapper(), ...deps });
-const startupGhWrapper = ({ run = noMint, ...deps }: Parameters<typeof core.startupGhWrapper>[0] & { run?: MintRun } = {}) => core.startupGhWrapper({ wrapper: githubWrapper(run), ...deps });
+const hostIdentityInstall = (dependencies: Parameters<typeof core.hostIdentityInstall>[0] = {}) => core.hostIdentityInstall({ wrapper: githubWrapper(), ...dependencies });
+const ghWrapperDivergence = (dependencies: Parameters<typeof core.ghWrapperDivergence>[0] = {}) => core.ghWrapperDivergence({ wrapper: githubWrapper(), ...dependencies });
+const rerenderGhWrapper = (dependencies: Parameters<typeof core.rerenderGhWrapper>[0] = {}) => core.rerenderGhWrapper({ wrapper: githubWrapper(), ...dependencies });
+const tickRerenderGhWrapper = (dependencies: Parameters<typeof core.tickRerenderGhWrapper>[0] = {}) => core.tickRerenderGhWrapper({ wrapper: githubWrapper(), ...dependencies });
+const startupGhWrapper = ({ run = noMint, ...dependencies }: StartupRequest = {}) => core.startupGhWrapper({ wrapper: githubWrapper(run), ...dependencies });
 /**
  * The wrapper's own mint probe for `role`, as the instance's start-up and doctor ask it.
  * @param role the App role whose token is minted
@@ -43,7 +44,7 @@ const startupGhWrapper = ({ run = noMint, ...deps }: Parameters<typeof core.star
  * @param options.host the host declaration whose inputs the wrapper is built from
  * @param options.run the stand-in for the minter
  */
-const mintFailure = (role: string, { host, run }: { host: Host; run: MintRun }) => githubWrapper(run).mintFailure(wrapperInputsOf(host), role);
+const mintFailure = (role: string, { host, run }: MintFailureRequest) => githubWrapper(run).mintFailure(wrapperInputsOf(host), role);
 /**
  * The wrapper as the plugin renders it for a host.
  * @param host the host declaration to render the wrapper for
@@ -95,7 +96,7 @@ const shippedCheckout = (text: string) => text
 const noWrite = (() => { throw new Error("a refused wrapper must not be written"); }) as never;
 const noWrites = { write: noWrite, rename: noWrite, chmod: noWrite, mkdir: noWrite };
 /** The dirs a `hostIdentityInstall` call needs, beside the host's own bin directory, all under `root`. */
-const dirsOf = (root: string) => ({ scriptDir: join(root, "bin"), workersDir: join(root, "workers"), leadsDir: join(root, "leads"), out: () => {} });
+const directoriesOf = (root: string) => ({ scriptDir: join(root, "bin"), workersDir: join(root, "workers"), leadsDir: join(root, "leads"), out: () => {} });
 
 test("A11-84 POSITIVE: a host that declares roles renders them, and the one writer writes exactly the rendered text", () => {
   const root = temporaryDirectory("gh-wrapper-guard-write-");
@@ -129,16 +130,16 @@ test("A11-84 REFUSAL 2 IS THE TICK'S TOO, AS A NOTE: the tick never passes `allo
   const installedWrapper = installed(["workers"]);
   const before = installedWrapper.text();
   const said: string[] = [];
-  assert.deepEqual(tickRerenderGhWrapper({ host: installedWrapper.host([]), err: (line) => said.push(line) }), [], "no finding for a refused write");
+  assert.deepEqual(tickRerenderGhWrapper({ host: installedWrapper.host([]), err: (line) => { said.push(line); } }), [], "no finding for a refused write");
   assert.match(said.join(""), /^could not re-render the gh wrapper: .*names no App role and the installed one names workers/);
   assert.equal(installedWrapper.text(), before);
 });
 
 test("A11-84 DOWNGRADE, ASKED FOR: `host:install --allow-no-apps` writes the no-app wrapper for a host that really dropped its Apps, and without it the same call throws", () => {
   const installedWrapper = installed(["workers"]);
-  assert.throws(() => hostIdentityInstall({ host: installedWrapper.host([]), ...dirsOf(installedWrapper.root) }), /--allow-no-apps/);
+  assert.throws(() => hostIdentityInstall({ host: installedWrapper.host([]), ...directoriesOf(installedWrapper.root) }), /--allow-no-apps/);
   assert.deepEqual(wrapperRoles(installedWrapper.text()), ["workers"], "the refused install wrote nothing");
-  hostIdentityInstall({ host: installedWrapper.host([]), allowNoApps: true, ...dirsOf(installedWrapper.root) });
+  hostIdentityInstall({ host: installedWrapper.host([]), allowNoApps: true, ...directoriesOf(installedWrapper.root) });
   assert.deepEqual(wrapperRoles(installedWrapper.text()), [], "with the flag, the table is empty, as the host declares");
 });
 
@@ -167,7 +168,7 @@ test("A11-84 REFUSAL 3 IS NOT A TEST RUN'S: under a test run a fixture's checkou
     /a test run may not write the real home's bin directory/, "the machine's own wrapper is still refused under a test run");
 });
 
-function assertRealBinRefusedWithHomeMoved({ host, text, realTarget, root }: { host: Host; text: string; realTarget: string; root: string }) {
+function assertRealBinRefusedWithHomeMoved({ host, text, realTarget, root }: RealBinCase) {
   const saved = process.env.HOME;
   try {
     process.env.HOME = root;
@@ -216,27 +217,25 @@ const ok: MintRun = () => ({ status: 0, stdout: "ghs_token\n", stderr: "" });
 test("A11-84: `mintFailure` runs the wrapper's own minter with the declared app and a token directory of its own, and names the first line the minter printed", () => {
   const root = temporaryDirectory("gh-wrapper-guard-mint-");
   const host = hostOf(root, ["workers"]);
-  const calls: { script: string, role: string, env: Record<string, string> }[] = [];
-  assert.equal(mintFailure("workers", { host, run: (script, role, env) => { calls.push({ script, role, env }); return ok(script, role, env); } }), null, "POSITIVE: it mints");
+  const calls: MintCall[] = [];
+  assert.equal(mintFailure("workers", { host, run: (script, role, environment) => { calls.push({ script, role, env: environment }); return ok(script, role, environment); } }), null, "POSITIVE: it mints");
   assert.match(calls[0].script, /app-token\.ts$/, "the minter the wrapper names");
   assert.equal(calls[0].env.A11Y_APP_ID, "id-workers");
   assert.equal(calls[0].env.A11Y_APP_KEY_PATH, "/scratch/workers.pem");
   assert.notEqual(calls[0].env.A11Y_APP_TOKEN_DIR, undefined);
   assert.equal(existsSync(calls[0].env.A11Y_APP_TOKEN_DIR), false, "the scratch token directory is removed afterwards");
 
-  const failing: MintRun = () => ({ status: 2, stdout: "", stderr: "could not read the key /scratch/workers.pem\nand a second line" });
-  assert.equal(mintFailure("workers", { host, run: failing }), "could not read the key /scratch/workers.pem", "the first line the minter printed");
-  const spaced: MintRun = () => ({ status: 0, stdout: "two words\n", stderr: "" });
-  assert.equal(mintFailure("workers", { host, run: spaced }), "the minter exited 0", "a token is one word; a stdout of two is no token");
+  assert.equal(mintFailure("workers", { host, run: failingMint }), "could not read the key /scratch/workers.pem", "the first line the minter printed");
+  assert.equal(mintFailure("workers", { host, run: spacedMint }), "the minter exited 0", "a token is one word; a stdout of two is no token");
   assert.equal(mintFailure("scheduler", { host, run: () => { throw new Error("a role the host does not declare is not minted"); } }), null);
 });
 
 test("A11-84 START-UP: a diverged wrapper is said LOUDLY and re-rendered through the one writer, and a role that mints is said nothing", () => {
   const installedWrapper = installed([]);
   const said: string[] = [];
-  const reading = startupGhWrapper({ host: installedWrapper.host(["workers"]), err: (line) => said.push(line), run: ok });
+  const reading = startupGhWrapper({ host: installedWrapper.host(["workers"]), err: (line) => { said.push(line); }, run: ok });
   assert.match(said[0], /^ERROR gh wrapper: .*names no App role, but host\.json declares workers/);
-  assert.match(said[1], new RegExp(`^re-rendered ${installedWrapper.target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} from host\\.json`));
+  assert.match(said[1], new RegExp(String.raw`^re-rendered ${RegExp.escape(installedWrapper.target)} from host\.json`));
   assert.equal(reading.rerendered, installedWrapper.target);
   assert.deepEqual(wrapperRoles(installedWrapper.text()), ["workers"], "the wrapper now names what host.json declares");
   assert.equal(said.length, 2, "a role that mints is not said");
@@ -246,7 +245,7 @@ test("A11-84 START-UP: a re-render the guard REFUSES is logged and returned, and
   const installedWrapper = installed(["scheduler", "workers"]);
   const before = installedWrapper.text();
   const said: string[] = [];
-  const reading = startupGhWrapper({ host: installedWrapper.host([]), err: (line) => said.push(line), run: ok });
+  const reading = startupGhWrapper({ host: installedWrapper.host([]), err: (line) => { said.push(line); }, run: ok });
   assert.equal(reading.rerendered, null);
   assert.match(reading.refused ?? "", /names no App role and the installed one names scheduler, workers/);
   assert.match(said.join(""), /ERROR gh wrapper NOT re-rendered: .*The instance starts anyway/);
@@ -256,16 +255,15 @@ test("A11-84 START-UP: a re-render the guard REFUSES is logged and returned, and
 test("A11-84 START-UP: a role whose mint fails is logged with its reason on every start, and a wrapper that is right is not re-rendered", () => {
   const installedWrapper = installed(["workers"]);
   const said: string[] = [];
-  const failing: MintRun = () => ({ status: 2, stdout: "", stderr: "could not read the key /scratch/workers.pem" });
-  const first = startupGhWrapper({ host: installedWrapper.host(["workers"]), err: (line) => said.push(line), run: failing });
+  const first = startupGhWrapper({ host: installedWrapper.host(["workers"]), err: (line) => { said.push(line); }, run: unreadableKeyMint });
   assert.equal(first.divergence, null, "the matching wrapper is not re-rendered");
   assert.equal(first.rerendered, null);
   assert.match(said.join(""), /^ERROR app role workers: its token mint failed: could not read the key \/scratch\/workers\.pem\n$/);
   said.length = 0;
-  startupGhWrapper({ host: installedWrapper.host(["workers"]), err: (line) => said.push(line), run: failing });
+  startupGhWrapper({ host: installedWrapper.host(["workers"]), err: (line) => { said.push(line); }, run: unreadableKeyMint });
   assert.match(said.join(""), /ERROR app role workers/, "said again on the next start");
   said.length = 0;
-  startupGhWrapper({ host: installedWrapper.host(["workers"]), err: (line) => said.push(line), run: ok });
+  startupGhWrapper({ host: installedWrapper.host(["workers"]), err: (line) => { said.push(line); }, run: ok });
   assert.equal(said.join(""), "", "and silent once it mints");
 });
 
@@ -281,7 +279,7 @@ test("A11-84 START-UP: a start never CREATES a missing wrapper, as the tick neve
   const host = hostOf(root, ["workers"]);
   const target = join(root, "bin", "gh");
   const said: string[] = [];
-  const reading = startupGhWrapper({ host, err: (line) => said.push(line), run: ok });
+  const reading = startupGhWrapper({ host, err: (line) => { said.push(line); }, run: ok });
   assert.equal(existsSync(target), false, "nothing was created");
   assert.equal(reading.rerendered, null);
   assert.match(reading.refused ?? "", /there is no wrapper at .*\/bin\/gh, and a start does not create/);

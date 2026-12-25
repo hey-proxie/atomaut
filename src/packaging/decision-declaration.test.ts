@@ -19,6 +19,7 @@ import { queueOrLose, deepQueueRefusal, DEEP_QUEUE, DECISION_FLAG, FYI_FLAG, NEE
 import { handoffId, readHandoffs, queueHandoff, declaresDecision } from "../wake/seat-reset.ts";
 import { handoffOrder, handoffBatches, decisionHeader, MAX_LISTED_DECISIONS, PROMPT_ARG_MAX, HANDOFF_BATCH_BYTES } from "../wake/session-endings.ts";
 import { handoffBacklog, backlogReport, addressed } from "../wake/fyi-queue.ts";
+import type { BacklogOptions, BacklogOrder, CapturedStderr, DecisionFlagged, StderrBody, StderrHolder, StderrWrite, TemporaryDirectoryBody } from "./decision-declaration.types.ts";
 
 const HANDOFF = { id: handoffId("reviewer", "Draft #1963"), session: "reviewer",
   prompt: "Draft #1963", queuedAt: 1_000 };
@@ -27,12 +28,12 @@ const HANDOFF = { id: handoffId("reviewer", "Draft #1963"), session: "reviewer",
  * Runs body in a real temporary directory, removed afterwards whatever body does.
  * @param body the code that writes into the directory it is given
  */
-function inTemporaryDirectory(body: (dir: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), "decision-declaration-"));
+function inTemporaryDirectory(body: TemporaryDirectoryBody): void {
+  const directory = mkdtempSync(join(tmpdir(), "decision-declaration-"));
   try {
-    body(dir);
+    body(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -50,31 +51,31 @@ function sendDeclined(path: string, stance: "decision" | "fyi") {
 }
 
 /** Run `body` with stderr captured -- `queueOrLose` reports there by design. */
-function withStderr<T>(body: () => T): { value: T; err: string } {
-  let err = "";
+function withStderr<T>(body: StderrBody<T>): CapturedStderr<T> {
+  let error = "";
   const original = redirectStderrWrite((s: string) => {
-    err += s; return true;
+    error += s; return true;
   });
   try {
-    return { value: body(), err };
+    return { value: body(), err: error };
   } finally {
     restoreStderrWrite(original);
   }
 }
 
-function redirectStderrWrite(write: (s: string) => boolean): (s: string) => boolean {
-  const original: (s: string) => boolean = process.stderr.write.bind(process.stderr);
-  (process.stderr as unknown as { write: (s: string) => boolean }).write = write;
+function redirectStderrWrite(write: StderrWrite): StderrWrite {
+  const original: StderrWrite = process.stderr.write.bind(process.stderr);
+  (process.stderr as unknown as StderrHolder).write = write;
   return original;
 }
 
-function restoreStderrWrite(original: (s: string) => boolean): void {
-  (process.stderr as unknown as { write: (s: string) => boolean }).write = original;
+function restoreStderrWrite(original: StderrWrite): void {
+  (process.stderr as unknown as StderrHolder).write = original;
 }
 
 test("THE DECLARATION IS RECORDED ON THE QUEUE ENTRY -- a decision as true, an FYI as false", () => {
-  inTemporaryDirectory((dir) => {
-    const path = join(dir, "q");
+  inTemporaryDirectory((directory) => {
+    const path = join(directory, "q");
     const send = (text: string, stance?: "decision" | "fyi" | "undeclared") => withStderr(() => queueOrLose({
       label: "product-manager", text, why: "is working", agents: PM, path, stance,
     }));
@@ -90,16 +91,16 @@ test("THE DECLARATION IS RECORDED ON THE QUEUE ENTRY -- a decision as true, an F
 });
 
 test("RE-SENDING THE SAME WORDS WITH --decision UPGRADES THE ORDER RATHER THAN QUEUEING IT TWICE", () => {
-  inTemporaryDirectory((dir) => {
-    const path = join(dir, "q");
+  inTemporaryDirectory((directory) => {
+    const path = join(directory, "q");
     sendDeclined(path, STANCE.FYI);
     sendDeclined(path, STANCE.DECISION);
     const queued = readHandoffs(path);
     assert.equal(queued.length, 1, "one order");
     assert.equal(queued[0].decision, true, "and it is the declared decision");
   });
-  inTemporaryDirectory((dir) => {
-    const path = join(dir, "q");
+  inTemporaryDirectory((directory) => {
+    const path = join(directory, "q");
     sendDeclined(path, STANCE.DECISION);
     sendDeclined(path, STANCE.FYI);
     assert.equal(readHandoffs(path)[0].decision, true, "a later FYI never withdraws a declared ask");
@@ -107,9 +108,9 @@ test("RE-SENDING THE SAME WORDS WITH --decision UPGRADES THE ORDER RATHER THAN Q
 });
 
 test("THE AUTHOR IS TOLD WHAT WAS RECORDED, and the default is STATED, not silent", () => {
-  inTemporaryDirectory((dir) => {
+  inTemporaryDirectory((directory) => {
     const said = (stance: "decision" | "fyi" | "undeclared", text: string) => withStderr(() => queueOrLose({
-      label: "product-manager", text, why: "is working", agents: PM, path: join(dir, "q"), stance,
+      label: "product-manager", text, why: "is working", agents: PM, path: join(directory, "q"), stance,
     })).err;
     assert.match(said(STANCE.DECISION, "d"), /DECLARED DECISION[^\n]*bundle header/);
     assert.match(said(STANCE.DECISION, "d2"), /WHAT CLEARS IT[^\n]*answer:<session>[^\n]*#928/,
@@ -152,16 +153,16 @@ test("the deep-queue refusal names the flag that is now the canonical spelling",
 });
 
 test("END TO END: the real command records --decision on the queue and strips it from the text", () => {
-  inTemporaryDirectory((dir) => {
-    const run = (...args: string[]) => spawnSync(process.execPath,
+  inTemporaryDirectory((directory) => {
+    const run = (...arguments_: string[]) => spawnSync(process.execPath,
       [fileURLToPath(new URL("../sessions/prompt-session.ts", import.meta.url)),
-        `--ledger=${join(dir, "wake-ledger")}`, ...args],
-      { encoding: "utf8", env: { ...process.env, PATH: dir }, timeout: 30_000 });
+        `--ledger=${join(directory, "wake-ledger")}`, ...arguments_],
+      { encoding: "utf8", env: { ...process.env, PATH: directory }, timeout: 30_000 });
     const asked = run("ceo", "Ratify", "64", "KiB?", DECISION_FLAG);
     const fyi = run("ceo", "Completion", "report", "on", "#1");
     assert.equal(asked.status, EXIT.QUEUED, asked.stderr);
     assert.equal(fyi.status, EXIT.QUEUED, fyi.stderr);
-    const queued = readHandoffs(join(dir, "prompt-session-handoffs"));
+    const queued = readHandoffs(join(directory, "prompt-session-handoffs"));
     assert.deepEqual(queued.map((h) => [h.prompt, h.decision]),
       [[attributed("Ratify 64 KiB?", null), true], [attributed("Completion report on #1", null), false]],
       "the flag reached the entry, and the text is what the author typed without it (behind the asker "
@@ -177,7 +178,7 @@ test("END TO END: the real command records --decision on the queue and strips it
  * @param now the time the orders are aged against
  */
 function declared(count: number, decisions: readonly number[], now: number) {
-  return backlogOf({ session: "product-manager", count, now }).map((handoff, index) => ({
+  return backlogOf({ count, now }).map((handoff, index) => ({
     ...handoff,
     prompt: `Completion report from worker-judge on row #${2000 + index}. Your call: 64 KiB, or nearer the ceiling?`,
     decision: decisions.includes(index + 1),
@@ -187,16 +188,12 @@ function declared(count: number, decisions: readonly number[], now: number) {
 /**
  * Builds `count` queued orders for one session, oldest first.
  * @param options the orders to build
- * @param options.session the session every order is queued for
  * @param options.count how many orders to build
  * @param options.now the time the orders are aged against
  * @param options.gap minutes between consecutive orders
  */
-function backlogOf({ session, count, now, gap = 10 }: {
-  session: string; count: number; now: number; gap?: number;
-}): {
-  id: string; session: string; prompt: string; queuedAt: number;
-}[] {
+function backlogOf({ count, now, gap = 10 }: BacklogOptions): BacklogOrder[] {
+  const session = "product-manager";
   return Array.from({ length: count }, (_, index) => ({
     id: `handoff/${session}/${String(index).padStart(4, "0")}`,
     session,
@@ -226,24 +223,29 @@ test("queueHandoff WRITES THE DECLARATION on every entry, FYI included", () => {
     "and it is what reaches the file, not only what the function returns");
 });
 
+/**
+ * Reads a queue file written as the given lines, one JSON entry per line.
+ * @param lines the entries to write, each one JSON-encoded on its own line
+ */
+const readLines = (...lines: object[]) =>
+  readHandoffs("q", (() => lines.map((line) => JSON.stringify(line)).join("\n")) as never);
+
 test("A DUPLICATE CANNOT DEMOTE A DECLARED DECISION, in either order, and the wait is still the first", () => {
   const fyi = { ...HANDOFF, decision: false, queuedAt: 1_000 };
   const asks = { ...HANDOFF, decision: true, queuedAt: 9_000 };
-  const read = (...lines: object[]) =>
-    readHandoffs("q", (() => lines.map((line) => JSON.stringify(line)).join("\n")) as never);
-  for (const got of [read(fyi, asks), read(asks, fyi)]) {
+  for (const got of [readLines(fyi, asks), readLines(asks, fyi)]) {
     assert.equal(got.length, 1, "one order");
-    assert.equal((got[0] as { decision?: boolean }).decision, true, "the declared ask survives");
+    assert.equal((got[0] as DecisionFlagged).decision, true, "the declared ask survives");
   }
-  assert.equal(read(fyi, asks)[0].queuedAt, 1_000, "an upgrade takes the flag, NOT the later clock");
-  assert.equal(read(asks, fyi)[0].queuedAt, 9_000);
-  assert.equal((read(fyi, { ...fyi, queuedAt: 2_000 })[0] as { decision?: boolean }).decision, false);
+  assert.equal(readLines(fyi, asks)[0].queuedAt, 1_000, "an upgrade takes the flag, NOT the later clock");
+  assert.equal(readLines(asks, fyi)[0].queuedAt, 9_000);
+  assert.equal((readLines(fyi, { ...fyi, queuedAt: 2_000 })[0] as DecisionFlagged).decision, false);
 });
 
 test("THE HEADER LISTS THE ORDERS THAT DECLARED, by the numbers their headings carry", () => {
   const now = 10 * 60 * 60 * 1000;
   const [batch] = handoffBatches(declared(27, [4, 9, 20], now), { now });
-  const header = batch.prompt.split("--- ORDER 1 of 27")[0];
+  const header = batch.prompt.split("--- ORDER 1 of 27", 1)[0];
 
   assert.match(header, /DECISIONS DECLARED: 3 of 27 orders ask you for an answer -- ORDER 4, ORDER 9, ORDER 20/,
     "a count and the numbered list, ABOVE the orders");
@@ -269,14 +271,14 @@ test("THE LIST IS CAPPED, so a batch of all-decisions cannot spend the wrapper r
   assert.match(all, new RegExp(`200 of 200 orders ask you for an answer -- ORDER 1, ORDER 2,`));
   assert.ok(all.includes(`ORDER ${MAX_LISTED_DECISIONS}`) && !all.includes(`ORDER ${MAX_LISTED_DECISIONS + 1},`),
     "the list stops at the cap");
-  assert.match(all, new RegExp(`and ${200 - MAX_LISTED_DECISIONS} more \\(each is tagged`),
+  assert.match(all, new RegExp(String.raw`and ${200 - MAX_LISTED_DECISIONS} more \(each is tagged`),
     "and says how many it left out, and where to find them");
   assert.ok(Buffer.byteLength(all, "utf8") < 1_024, "so its size does not grow with the batch");
 });
 
 test("A BATCH OF ALL DECISIONS STILL RENDERS UNDER THE BUDGET, the tag and the header charged", () => {
   const now = 10 * 60 * 60 * 1000;
-  const many = backlogOf({ session: "product-manager", count: 3_000, now, gap: 0 }).map((h) => ({ ...h, prompt: "x", decision: true }));
+  const many = backlogOf({ count: 3_000, now, gap: 0 }).map((h) => ({ ...h, prompt: "x", decision: true }));
   const [batch] = handoffBatches(many, { now });
   const argv = Buffer.byteLength(addressed(batch, "product-manager"), "utf8");
   assert.ok(batch.ids.length > 500, "the positive control: a large batch really was built");
@@ -297,7 +299,7 @@ test("THE BACKLOG COUNTS DECLARED DECISIONS PER TARGET, so the queue reads for w
   assert.equal(row.waiting, 12);
   assert.equal(row.decisions, 3, "a floor on what is owed: undeclared orders are FYI");
   assert.match(backlogReport([row]).join(""), /12 authored order\(s\) waiting[^\n]*, 3 declared as asking for a decision/);
-  const [none] = handoffBacklog(backlogOf({ session: "product-manager", count: 4, now }), now);
+  const [none] = handoffBacklog(backlogOf({ count: 4, now }), now);
   assert.equal(none.decisions, 0);
   assert.doesNotMatch(backlogReport([none]).join(""), /declared as asking/);
 });

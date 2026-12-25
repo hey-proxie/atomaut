@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { callerScript } from "../gh-ledger/top-callers.ts";
 import { parseLedger, parseLine } from "../gh-ledger/parse-ledger.ts";
 import { renderedWrapper, runSh } from "./gh-wrapper-run.test.support.ts";
+import type { Host, HostScenario, LedgerFill } from "./gh-call-ledger.types.ts";
 
 /** A status nothing else here returns, so a failure carrying it can only have come from the stub. */
 const STUB_EXIT = 7;
@@ -37,32 +38,30 @@ const WRAPPER = renderedWrapper("gh-ledger-render-");
  */
 const host = () => {
   const root = mkdtempSync(join(tmpdir(), "gh-ledger-3466-"));
-  const cfg = join(root, "cfg");
-  mkdirSync(cfg);
-  writeFileSync(join(cfg, "hosts.yml"), `github.com:\n    user: ${WORKERS}\n    oauth_token: not-a-token\n`);
+  const config = join(root, "cfg");
+  mkdirSync(config);
+  writeFileSync(join(config, "hosts.yml"), `github.com:\n    user: ${WORKERS}\n    oauth_token: not-a-token\n`);
   const stub = join(root, "gh-real");
   writeFileSync(stub, [
     "#!/bin/sh",
     `echo "$$" > "${root}/stub.pid"`,
     `[ -n "$STUB_SLEEP" ] && sleep "$STUB_SLEEP"`,
     `case " $* " in *" -i "*) [ -n "$STUB_USED" ] && printf 'HTTP/2.0 200 OK\\r\\nX-Ratelimit-Resource: %s\\r\\nX-Ratelimit-Used: %s\\r\\nX-Ratelimit-Reset: %s\\r\\n\\r\\n' "\${STUB_RESOURCE:-graphql}" "$STUB_USED" "\${STUB_RESET:-1791925000}" ;; esac`,
-    `printf 'args=%s\\n' "$(printf '%s' "$*" | sed 's/^api graphql -i\\( \\|$\\)/api graphql\\1/')"`,
+    String.raw`printf 'args=%s\n' "$(printf '%s' "$*" | sed 's/^api graphql -i\( \|$\)/api graphql\1/')"`,
     `[ "$1 $2" = "api graphql" ] && printf '%s' "$STUB_BODY"`,
-    `[ -n "$STUB_STDIN" ] && printf 'stdin=%s\\n' "$(cat)"`,
+    String.raw`[ -n "$STUB_STDIN" ] && printf 'stdin=%s\n' "$(cat)"`,
     `echo "stderr-line" >&2`,
     `exit \${STUB_STATUS:-0}`, ""].join("\n"), { mode: 0o755 });
-  const ledger = join(cfg, "gh-calls.tsv");
-  const env = (extra: Record<string, string> = {}) => ({ PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: cfg,
+  const ledger = join(config, "gh-calls.tsv");
+  const environment = (extra: Record<string, string> = {}) => ({ PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: config,
     A11Y_GH_LEDGER_NOW: NOW, A11Y_GH_READ_CACHE: "off", STUB_BODY: GRAPHQL_BODY, ...extra });
-  const run = (extra: Record<string, string>, ...args: string[]) => runSh([WRAPPER, ...args], { env: env(extra) });
-  const direct = (extra: Record<string, string>, ...args: string[]) => runSh([stub, ...args], { env: env(extra) });
+  const run = (extra: Record<string, string>, ...arguments_: string[]) => runSh([WRAPPER, ...arguments_], { env: environment(extra) });
+  const direct = (extra: Record<string, string>, ...arguments_: string[]) => runSh([stub, ...arguments_], { env: environment(extra) });
   const lines = () => (existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter(Boolean) : []);
-  return { root, cfg, ledger, env, run, direct, lines };
+  return { root, cfg: config, ledger, env: environment, run, direct, lines };
 };
 
-type Host = ReturnType<typeof host>;
-
-const withHost = async (run: (sandbox: Host) => Promise<void>) => {
+const withHost = async (run: HostScenario) => {
   const sandbox = host();
   try {
     await run(sandbox);
@@ -71,11 +70,11 @@ const withHost = async (run: (sandbox: Host) => Promise<void>) => {
   }
 };
 
-const assertLedgerLeavesOutputAlone = async (sandbox: Host, extra: Record<string, string>, args: string[]) => {
-  const [bare, on, off] = await Promise.all([sandbox.direct(extra, ...args), sandbox.run(extra, ...args), sandbox.run({ ...extra, A11Y_GH_LEDGER: "off" }, ...args)]);
+const assertLedgerLeavesOutputAlone = async (sandbox: Host, extra: Record<string, string>, arguments_: string[]) => {
+  const [bare, on, off] = await Promise.all([sandbox.direct(extra, ...arguments_), sandbox.run(extra, ...arguments_), sandbox.run({ ...extra, A11Y_GH_LEDGER: "off" }, ...arguments_)]);
   assert.equal(bare.stderr, "stderr-line\n", "POSITIVE CONTROL: the stub wrote on both streams");
-  assert.deepEqual(on, bare, `ledger on: ${args.join(" ")}`);
-  assert.deepEqual(off, bare, `ledger off: ${args.join(" ")}`);
+  assert.deepEqual(on, bare, `ledger on: ${arguments_.join(" ")}`);
+  assert.deepEqual(off, bare, `ledger off: ${arguments_.join(" ")}`);
 };
 
 test("#3466: a `gh api graphql` call appends ONE line naming account, resource, cost, status and the CALLER", () => {
@@ -104,7 +103,7 @@ test("#3589: the line carries the session id of the session that made the call a
     const raw = sandbox.lines();
     assert.equal(raw.length, 5, "POSITIVE CONTROL: every call wrote a line");
     assert.ok(raw.every((line) => line.split("\t").length === 12), "twelve fields on every line (the 10th is the read cache's verdict, agent-org#742; a `pr list` is a read it looked at; the 11th and 12th the pool's counter, agent-org#1395), so a hostile id cannot add or remove one");
-    assert.deepEqual(raw.map((line) => line.split("\t")[8]), [CLAUDE, CODEX, CLAUDE, "-", "abcx"], "the id is the 9th field, before the cache verdict; only [A-Za-z0-9-] survive (`a b<tab>c;$(x)` leaves `abcx`)");
+    assert.deepEqual(raw.map((line) => line.split("\t", 9)[8]), [CLAUDE, CODEX, CLAUDE, "-", "abcx"], "the id is the 9th field, before the cache verdict; only [A-Za-z0-9-] survive (`a b<tab>c;$(x)` leaves `abcx`)");
     assert.deepEqual(sandbox.lines().map((line) => parseLine(line)?.sessionId), [CLAUDE, CODEX, CLAUDE, undefined, "abcx"], "the reader reads it, and a `-` is no id");
   });
 });
@@ -120,8 +119,8 @@ test("#3466: the cost is the response's, SUMMED over pages, and absent when the 
 
 test("#3466: the pool is read off the command where gh says it, and MARKED inferred where it does not", () => {
   return withHost(async (sandbox) => {
-    for (const args of [["api", "repos/a/b/pulls"], ["pr", "list"], ["issue", "view", "1"], ["run", "list"]]) await sandbox.run({}, ...args);
-    assert.deepEqual(sandbox.lines().map((line) => { const e = parseLine(line); return [e?.command, e?.resource, e?.cost]; }), [
+    for (const arguments_ of [["api", "repos/a/b/pulls"], ["pr", "list"], ["issue", "view", "1"], ["run", "list"]]) await sandbox.run({}, ...arguments_);
+    assert.deepEqual(sandbox.lines().map((line) => { const entry = parseLine(line); return [entry?.command, entry?.resource, entry?.cost]; }), [
       ["api repos/a/b/pulls", "core", null], ["pr list", "graphql?", null], ["issue view", "graphql?", null], ["run list", "other", null]]);
   });
 });
@@ -131,13 +130,13 @@ test("#3466: the pool is read off the command where gh says it, and MARKED infer
  *
  * @param sandbox the host the stub and the ledger live in
  * @param extra the environment variables for this run
- * @param args the gh arguments, as the caller gives them
+ * @param arguments_ the gh arguments, as the caller gives them
  */
-const received = async (sandbox: ReturnType<typeof host>, extra: Record<string, string>, ...args: string[]) => {
+const received = async (sandbox: Host, extra: Record<string, string>, ...arguments_: string[]) => {
   writeFileSync(join(sandbox.root, "argv.txt"), "");
   const spy = join(sandbox.root, "spy");
   writeFileSync(spy, `#!/bin/sh\nprintf '%s\\n' "$*" >> "${join(sandbox.root, "argv.txt")}"\nexec sh "${join(sandbox.root, "gh-real")}" "$@"\n`, { mode: 0o755 });
-  const result = await runSh([WRAPPER, ...args], { env: { ...sandbox.env(extra), A11Y_GH_REAL: spy } });
+  const result = await runSh([WRAPPER, ...arguments_], { env: { ...sandbox.env(extra), A11Y_GH_REAL: spy } });
   return { ...result, argv: readFileSync(join(sandbox.root, "argv.txt"), "utf8").trim() };
 };
 
@@ -157,10 +156,14 @@ test("agent-org#1395: an `api graphql` call is asked with `-i`, its head is read
 test("agent-org#1395: `-i` is NOT added where it would change the call, and a head that is not there leaves the output alone", () => {
   return withHost(async (sandbox) => {
     const extra = { STUB_USED: "7", STUB_BODY: "{}" };
-    assert.equal((await received(sandbox, extra, "api", "graphql", "--paginate", "-f", "query=x")).argv, "api graphql --paginate -f query=x", "--paginate prints one head per page");
-    assert.equal((await received(sandbox, extra, "api", "graphql", "--silent", "-f", "query=x")).argv, "api graphql --silent -f query=x", "--silent prints nothing to read a head from");
-    assert.equal((await received(sandbox, extra, "api", "graphql", "-i", "-f", "query=x")).argv, "api graphql -i -f query=x", "the caller's own -i is not doubled");
-    assert.equal((await received(sandbox, extra, "pr", "list")).argv, "pr list", "only `api graphql`: another command's response is gh's own to shape");
+    const paginated = await received(sandbox, extra, "api", "graphql", "--paginate", "-f", "query=x");
+    assert.equal(paginated.argv, "api graphql --paginate -f query=x", "--paginate prints one head per page");
+    const silent = await received(sandbox, extra, "api", "graphql", "--silent", "-f", "query=x");
+    assert.equal(silent.argv, "api graphql --silent -f query=x", "--silent prints nothing to read a head from");
+    const ownHead = await received(sandbox, extra, "api", "graphql", "-i", "-f", "query=x");
+    assert.equal(ownHead.argv, "api graphql -i -f query=x", "the caller's own -i is not doubled");
+    const prList = await received(sandbox, extra, "pr", "list");
+    assert.equal(prList.argv, "pr list", "only `api graphql`: another command's response is gh's own to shape");
     const own = await sandbox.run(extra, "api", "graphql", "-i");
     assert.match(own.stdout, /^HTTP\/2\.0 200 OK\r\n/, "a head the CALLER asked for is theirs and stays in what they read");
     assert.equal(parseLine(sandbox.lines().at(-1) ?? "")?.used, undefined, "and is not read into the ledger either: the wrapper did not ask for it");
@@ -193,7 +196,7 @@ test("#3466: the file is TRIMMED at its bound, keeping the newest whole lines", 
     const entries = parseLedger(text);
     assert.equal(entries.length, text.split("\n").filter(Boolean).length, "every line left is a whole line the reader parses");
     assert.ok(entries.length > 1 && entries.length < CALLS, "POSITIVE CONTROL: it was trimmed, and not to nothing");
-    assert.equal(entries[entries.length - 1].time, at(CALLS - 1), "the NEWEST call survives");
+    assert.equal(entries.at(-1)?.time, at(CALLS - 1), "the NEWEST call survives");
   });
 });
 
@@ -204,10 +207,10 @@ test("#3466: the file is TRIMMED at its bound, keeping the newest whole lines", 
  * @param filled.calls how many lines it gets
  * @param filled.at the time of each line
  */
-async function fillLedger(sandbox: Host, { calls, at }: { calls: number; at: (i: number) => string }): Promise<void> {
+async function fillLedger(sandbox: Host, { calls, at }: LedgerFill): Promise<void> {
   await sandbox.run({ A11Y_GH_LEDGER_NOW: at(0) }, "pr", "list");
   const [real] = sandbox.lines();
-  writeFileSync(sandbox.ledger, Array.from({ length: calls }, (_, i) => `${real!.replace(at(0), at(i))}\n`).join(""));
+  writeFileSync(sandbox.ledger, Array.from({ length: calls }, (_, i) => `${real!.split(at(0)).join(at(i))}\n`).join(""));
 }
 
 test("#3466: output and exit status are BYTE-IDENTICAL with the ledger, without it, and with no wrapper at all", () => {
@@ -218,7 +221,7 @@ test("#3466: output and exit status are BYTE-IDENTICAL with the ledger, without 
       [{ STUB_STATUS: "1" }, ["pr", "view", "9", "--json", "title"]],
       [{}, ["api", "repos/a/b", "--jq", ".name"]],
     ];
-    await Promise.all(cases.map(([extra, args]) => assertLedgerLeavesOutputAlone(sandbox, extra, args)));
+    await Promise.all(cases.map(([extra, arguments_]) => assertLedgerLeavesOutputAlone(sandbox, extra, arguments_)));
     assert.equal(sandbox.lines().length, cases.length, "the ledger-on runs wrote one line each, and the `off` runs none");
   });
 });

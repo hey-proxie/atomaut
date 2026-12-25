@@ -4,7 +4,8 @@
 import { mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
-import { pruneTemporary as pruneTmpWithClaims, SCRATCHPAD_ROOT } from "../../prune-tmp.ts";
+import { pruneTemporary as pruneTemporaryWithClaims, SCRATCHPAD_ROOT } from "../../prune-tmp.ts";
+import type { RootWithDeadScratchpad } from "./prune-temporary-fixture.types.ts";
 
 export const DEAD_SESSION = "0b472b7e-ba86-4a9d-9f77-6793dc60461a";
 export const PROJECT = "-home-agent-repos-a11y-witness";
@@ -14,7 +15,7 @@ export const HOUR_MS = 3_600_000;
 export const makeRoot = (): string => temporaryDirectory("prune-tmp-fixture-");
 
 /** A root holding one dead session's scratchpad, aged past the prune threshold. */
-export function rootWithDeadScratchpad(): { root: string, dead: string } {
+export function rootWithDeadScratchpad(): RootWithDeadScratchpad {
   const root = makeRoot();
   const dead = scratchpad(root, DEAD_SESSION);
   age(dead, 100);
@@ -43,15 +44,15 @@ export function scratchpad(root: string, session: string): string {
   return path;
 }
 
-function childrenOf(dir: string): string[] {
-  try { return readdirSync(dir, { withFileTypes: true }).map((entry) => entry.name); } catch { return []; }
+function childrenOf(directory: string): string[] {
+  try { return readdirSync(directory, { withFileTypes: true }).map((entry) => entry.name); } catch { return []; }
 }
 
 /**
  * Every test that removes an entry or reads a claim runs through this wrapper, which hands the tool an always-free claim.
  * The tests about either pass their own `claim` and `record`, and read the log they pointed the removal log at.
  * @param root the disposable tmp root to sweep
- * @param deps the seams a test overrides, merged over the defaults
+ * @param dependencies the seams a test overrides, merged over the defaults
  */
-export const pruneTmp = (root: string, deps: NonNullable<Parameters<typeof pruneTmpWithClaims>[1]> = {}) =>
-  pruneTmpWithClaims(root, { claim: () => ({ refused: false }), ...deps });
+export const pruneTemporary = (root: string, dependencies: NonNullable<Parameters<typeof pruneTemporaryWithClaims>[1]> = {}) =>
+  pruneTemporaryWithClaims(root, { claim: () => ({ refused: false }), ...dependencies });

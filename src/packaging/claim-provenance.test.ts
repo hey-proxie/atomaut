@@ -12,6 +12,7 @@ import {
   parseClosedRows, claimsWithNoEvent, fetchClosedRowEvents, PROVENANCE_REQUIRED_FROM,
   reportableUnattributable, attributionFor, closingPrFromResponse, ARM_LABELS_FROM, fetchClosingPullRequest,
 } from "../claims/claim-provenance.ts";
+import type { ClosedRowListingEntry, LabelEvent } from "../claims/claim-provenance.types.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -22,7 +23,7 @@ afterEach(() => forgetActivation());
  * The fake code host holding closed rows (`closed`: number, close time and, where a test names it, why it closed) and the repository's label events (`events`, by row number, oldest first), which is what the
  * audit's three reads (the closed listing, the event log and the pull request that closed a row) are rendered from. `refuse` names an operation whose read is refused, as GitHub refuses one.
  */
-function fakeProvenance({ closed = [] as { number: number; closedAt: string; stateReason?: string }[], events = {} as Record<number, { event: "labeled" | "unlabeled"; label: string; at: string }[]>, refuse = [] as string[] } = {}) {
+function fakeProvenance({ closed = [] as Pick<ClosedRowListingEntry, "number" | "closedAt" | "stateReason">[], events = {} as Record<number, LabelEvent[]>, refuse = [] as string[] } = {}) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   for (const { number, closedAt, stateReason } of closed) {
@@ -37,27 +38,27 @@ function fakeProvenance({ closed = [] as { number: number; closedAt: string; sta
 
 const row = (number: number, closedAt: string, events: unknown[] = []) =>
   ({ number, title: `row ${number}`, closedAt, events }) as never;
-const ev = (event: "labeled" | "unlabeled", label: string, at: string) => ({ event, label, at });
+const labelEvent = (event: LabelEvent["event"], label: string, at: string): LabelEvent => ({ event, label, at });
 
 test("a claim applied and later removed yields the session and the window it was held", () => {
   const claims = claimsFromEvents([
-    ev("labeled", "session:worker-judge", "2026-09-09T10:51:34Z"),
-    ev("unlabeled", "session:worker-judge", "2026-09-09T11:15:47Z"),
+    labelEvent("labeled", "session:worker-judge", "2026-09-09T10:51:34Z"),
+    labelEvent("unlabeled", "session:worker-judge", "2026-09-09T11:15:47Z"),
   ] as never);
   assert.deepEqual(claims,
     [{ session: "worker-judge", from: "2026-09-09T10:51:34Z", to: "2026-09-09T11:15:47Z" }]);
 });
 
 test("a claim whose label is still on the row has an OPEN window, not an unknown one", () => {
-  const claims = claimsFromEvents([ev("labeled", "session:dispatcher", "2026-09-09T09:00:00Z")] as never);
+  const claims = claimsFromEvents([labelEvent("labeled", "session:dispatcher", "2026-09-09T09:00:00Z")] as never);
   assert.deepEqual(claims, [{ session: "dispatcher", from: "2026-09-09T09:00:00Z", to: null }]);
 });
 
 test("claim, decline, re-claim is TWO windows -- the gap is where another session could have held it", () => {
   const claims = claimsFromEvents([
-    ev("labeled", "session:worker-audit", "2026-09-09T08:00:00Z"),
-    ev("unlabeled", "session:worker-audit", "2026-09-09T09:00:00Z"),
-    ev("labeled", "session:worker-audit", "2026-09-09T11:00:00Z"),
+    labelEvent("labeled", "session:worker-audit", "2026-09-09T08:00:00Z"),
+    labelEvent("unlabeled", "session:worker-audit", "2026-09-09T09:00:00Z"),
+    labelEvent("labeled", "session:worker-audit", "2026-09-09T11:00:00Z"),
   ] as never);
   assert.equal(claims.length, 2);
   assert.deepEqual(claims.map((c) => c.to), ["2026-09-09T09:00:00Z", null]);
@@ -65,8 +66,8 @@ test("claim, decline, re-claim is TWO windows -- the gap is where another sessio
 
 test("events arriving out of order are ordered by time, not by position", () => {
   const claims = claimsFromEvents([
-    ev("unlabeled", "session:worker-config", "2026-09-09T12:00:00Z"),
-    ev("labeled", "session:worker-config", "2026-09-09T11:00:00Z"),
+    labelEvent("unlabeled", "session:worker-config", "2026-09-09T12:00:00Z"),
+    labelEvent("labeled", "session:worker-config", "2026-09-09T11:00:00Z"),
   ] as never);
   assert.deepEqual(claims,
     [{ session: "worker-config", from: "2026-09-09T11:00:00Z", to: "2026-09-09T12:00:00Z" }]);
@@ -74,9 +75,9 @@ test("events arriving out of order are ordered by time, not by position", () => 
 
 test("two sessions on one row keep their own windows rather than merging into one", () => {
   const claims = claimsFromEvents([
-    ev("labeled", "session:worker-audit", "2026-09-09T08:00:00Z"),
-    ev("labeled", "session:orchestrator", "2026-09-09T08:30:00Z"),
-    ev("unlabeled", "session:worker-audit", "2026-09-09T09:00:00Z"),
+    labelEvent("labeled", "session:worker-audit", "2026-09-09T08:00:00Z"),
+    labelEvent("labeled", "session:orchestrator", "2026-09-09T08:30:00Z"),
+    labelEvent("unlabeled", "session:worker-audit", "2026-09-09T09:00:00Z"),
   ] as never);
   assert.deepEqual(claims.map((c) => [c.session, c.to]),
     [["worker-audit", "2026-09-09T09:00:00Z"], ["orchestrator", null]]);
@@ -84,14 +85,14 @@ test("two sessions on one row keep their own windows rather than merging into on
 
 test("non-session label events are not claims -- `ready` coming off is not somebody taking the row", () => {
   assert.deepEqual(claimsFromEvents([
-    ev("labeled", "backlog", "2026-09-09T08:00:00Z"),
-    ev("unlabeled", "ready", "2026-09-09T08:30:00Z"),
+    labelEvent("labeled", "backlog", "2026-09-09T08:00:00Z"),
+    labelEvent("unlabeled", "ready", "2026-09-09T08:30:00Z"),
   ] as never), []);
 });
 
 test("THE MUTATION: with the record gone the row is reported unattributable BY NAME, never skipped", () => {
   const rows = [
-    row(1, "2026-09-09T14:00:00Z", [ev("labeled", "session:worker-judge", "2026-09-09T13:00:00Z")]),
+    row(1, "2026-09-09T14:00:00Z", [labelEvent("labeled", "session:worker-judge", "2026-09-09T13:00:00Z")]),
     row(2, "2026-09-09T14:00:00Z", []),
   ];
   const found = unattributableClosedRows(rows as never, { since: PROVENANCE_REQUIRED_FROM });
@@ -101,8 +102,8 @@ test("THE MUTATION: with the record gone the row is reported unattributable BY N
 
 test("a row that DOES name its claimant renders the session, the window and no refusal wording", () => {
   const rendered = describeClaims(claimsFromEvents([
-    ev("labeled", "session:product-manager", "2026-09-09T12:28:18Z"),
-    ev("unlabeled", "session:product-manager", "2026-09-09T13:05:00Z"),
+    labelEvent("labeled", "session:product-manager", "2026-09-09T12:28:18Z"),
+    labelEvent("unlabeled", "session:product-manager", "2026-09-09T13:05:00Z"),
   ] as never));
   assert.equal(rendered,
     "claimed by product-manager from 2026-09-09T12:28:18Z to 2026-09-09T13:05:00Z");
@@ -122,7 +123,7 @@ test("a row closed AFTER the boundary with no claim event is a finding", () => {
     .map((r) => r.number), [4]);
 });
 
-const line = (number: number, event: string, { label, at }: { label: string; at: string; }) =>
+const line = (number: number, event: string, { label, at }: Pick<LabelEvent, "label" | "at">) =>
   JSON.stringify({ number, event, label, at });
 
 test("line-delimited events parse, and blank lines between pages are not events", () => {
@@ -138,7 +139,7 @@ test("a line that is not JSON THROWS -- skipping it drops a claim and mislabels 
 test("events group by issue number, keeping both kinds", () => {
   const grouped = labelEventsByIssue(parseEventLines(
     `${line(7, "labeled", { label: "session:a", at: "2026-09-09T10:00:00Z" })}\n${line(8, "labeled", { label: "ready", at: "2026-09-09T10:00:00Z" })}`));
-  assert.deepEqual([...grouped.keys()], [7, 8]);
+  assert.deepEqual(grouped.keys().toArray(), [7, 8]);
   assert.equal(grouped.get(7)![0]!.label, "session:a");
 });
 
@@ -192,12 +193,12 @@ test("a row with no events comes back with an empty history rather than being dr
 });
 
 test("THE FLOOR REFUSES THE WHOLE READ, not just the row it noticed on", () => {
-  fakeProvenance({ closed: FIRST_CLOSED, events: { 1: [ev("labeled", "ready", "2026-09-09T10:00:00Z")] } });
+  fakeProvenance({ closed: FIRST_CLOSED, events: { 1: [labelEvent("labeled", "ready", "2026-09-09T10:00:00Z")] } });
   assert.throws(() => fetchClosedRowEvents({ openIssues: [{ number: 9, labels: ["session:worker-judge"] }] }), /the log is SHORT/);
 });
 
 test("the floor passes when every live claim's applying event is in the log", () => {
-  fakeProvenance({ closed: FIRST_CLOSED, events: { 9: [ev("labeled", "session:worker-judge", "2026-09-09T10:00:00Z")] } });
+  fakeProvenance({ closed: FIRST_CLOSED, events: { 9: [labelEvent("labeled", "session:worker-judge", "2026-09-09T10:00:00Z")] } });
   const rows = fetchClosedRowEvents({ openIssues: [{ number: 9, labels: ["session:worker-judge"] }] });
   assert.equal(rows.length, 1);
 });
@@ -285,10 +286,12 @@ test("#848: NOT_PLANNED reaches the filter through the REAL fetch path -- asked 
   assert.deepEqual(reportableUnattributable(rows, { since: PROVENANCE_REQUIRED_FROM }).map((r) => r.number), [853]);
 });
 
+/** The response of the timeline read, whose one closing pull request was created at `createdAt`. */
+const closer = (createdAt: unknown) => JSON.stringify({ data: { repository: { issue: { timelineItems: { nodes: [
+  { closer: { number: 913, headRefName: "agent/unclaimed-912", merged: true, createdAt, labels: { nodes: [] } } },
+] } } } } });
+
 test("#848: a closing PR with no createdAt THROWS -- read as the earlier side of #839 it would leave the finding", () => {
-  const closer = (createdAt: unknown) => JSON.stringify({ data: { repository: { issue: { timelineItems: { nodes: [
-    { closer: { number: 913, headRefName: "agent/unclaimed-912", merged: true, createdAt, labels: { nodes: [] } } },
-  ] } } } } });
   for (const createdAt of [undefined, null, "", 20260910]) {
     assert.throws(() => closingPrFromResponse(closer(createdAt), 912), /no createdAt/, `createdAt ${String(createdAt)}`);
   }

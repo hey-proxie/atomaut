@@ -131,8 +131,7 @@ test("every git-spawning file imports and USES a canonical GIT_* scrubbing helpe
 
 function isUnscrubbedGitSpawner(file: string, text: string): boolean {
   const executable = stripComments(text);
-  if (!spawnsGit(executable)) return false;
-  if (file in GIT_IS_DATA_NOT_A_SPAWN || file in GIT_IS_INJECTED_SEAM) return false;
+  if (!spawnsGit(executable) || Object.hasOwn(GIT_IS_DATA_NOT_A_SPAWN, file) || Object.hasOwn(GIT_IS_INJECTED_SEAM, file)) return false;
   return !usesCanonicalHelper(executable);
 }
 
@@ -145,7 +144,8 @@ test("every spawn whose command can be git, and is not a literal, is scrubbed or
 
 test("every COMMAND_IS_NOT_GIT and COMMAND_SUPPLIED_BY_OPERATOR entry names a real file with an unresolved command and no git spawn -- the exemption is not a bypass", () => {
   const tracked = new Map(trackedSourceFiles().map((f) => [f.path, f.text]));
-  for (const [file, reason] of Object.entries({ ...COMMAND_IS_NOT_GIT, ...COMMAND_SUPPLIED_BY_OPERATOR })) assertCommandExemption(file, reason, tracked);
+  const exemptions = { ...COMMAND_IS_NOT_GIT, ...COMMAND_SUPPLIED_BY_OPERATOR };
+  for (const [file, reason] of Object.entries(exemptions)) assertCommandExemption(file, reason, tracked);
 });
 
 function assertCommandExemption(file: string, reason: string, tracked: Map<string, string>): void {
@@ -189,7 +189,8 @@ test("MUTATION: a call with no import of the helper is NOT classified SAFE -- a 
     + 'execFileSync("git", ["status"], { cwd: "/tmp", env: sandboxGitEnv() });\n';
   assert.ok(spawnsGit(stripComments(fixture)));
   assert.ok(!usesCanonicalHelper(stripComments(fixture)), "calling a function by the helper's name is not importing the helper");
-  assert.ok(!usesCanonicalHelper(stripComments(fixture.replace("const sandboxGitEnv", 'import { x } from "./not-git-env-at-all.ts";\nconst sandboxGitEnv'))),
+  const withOtherImport = stripComments(fixture.replace("const sandboxGitEnv", 'import { x } from "./not-git-env-at-all.ts";\nconst sandboxGitEnv'));
+  assert.ok(!usesCanonicalHelper(withOtherImport),
     "a specifier that merely CONTAINS the helper's name is not the helper");
 });
 

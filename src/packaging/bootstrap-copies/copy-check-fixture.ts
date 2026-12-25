@@ -3,15 +3,16 @@
  * read, and the walk that derives the copies from the tick's closure. The probe tables and the tests are in `bootstrap-copies-match-toolchain.test.ts`.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { localImports } from "../../lib/local-import-closure.ts";
-import { importHistory, type HistoryCommit } from "../fixtures/git-history.ts";
+import { importHistory } from "../fixtures/git-history.ts";
 import type { EnvironmentRun, InstalledToolchain, Module, ModuleFunction, ParsedRange, ProcessSetup } from "./copy-check-fixture.types.ts";
+import type { HistoryCommit } from "../fixtures/git-history.types.ts";
+import assert from "node:assert/strict";
 
 export const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 export const LIB = join(ROOT, "src", "lib");

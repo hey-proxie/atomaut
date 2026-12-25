@@ -12,7 +12,8 @@ import { memoryPullRequestGit } from "../../acceptance-commands/acceptance-repor
 import type { MemoryCheckout } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files-memory.test.support.types.ts";
 import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
-import { importHistory, type HistoryCommit } from "../fixtures/git-history.ts";
+import { importHistory } from "../fixtures/git-history.ts";
+import type { HistoryCommit } from "../fixtures/git-history.types.ts";
 
 const SCRIPT = fileURLToPath(new URL("../../specs/acceptance-commands.ts", import.meta.url));
 const FENCE = "```";

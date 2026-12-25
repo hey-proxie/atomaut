@@ -7,8 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
-
-export type Ran = { status: number | null; stdout: string; stderr: string };
+import type { Ran, Where } from "./gh-wrapper-run.test.support.types.ts";
 
 /**
  * The wrapper rendered into a folder of the importing test file.
@@ -17,11 +16,9 @@ export type Ran = { status: number | null; stdout: string; stderr: string };
 export function renderedWrapper(prefix: string): string {
   const text = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
   const rendered = join(temporaryDirectoryForFile(prefix), "gh");
-  writeFileSync(rendered, text.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
+  writeFileSync(rendered, text.replaceAll(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 }
-
-type Where = { env: NodeJS.ProcessEnv; cwd?: string; input?: string };
 
 /**
  * One `sh` run of `argv`, its status and both streams.

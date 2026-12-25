@@ -11,6 +11,9 @@ import { withPrOwners } from "../work-gate/pr-owners.ts";
 import { waitTickFacts, orgHealthNow } from "../work-gate/org-health.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
+import type {
+  Issue, KeyedPrOptions, NegativeControl, OrderWithSubject, Release, TickFlags, TickOrder, TickPullRequests,
+} from "./gate-lifts-keyed-hold-at-labelling.types.ts";
 
 const MINUTE_MS = 60_000;
 const NOW = Date.parse("2026-10-08T18:00:00Z");
@@ -21,8 +24,6 @@ const KEY = "agent-org";
 const REPO = "a11ign/agent-org";
 const BLOCKER = 400;
 const HELD = 401;
-
-type Release = { number: number; session: string; repoKey: string | undefined };
 
 /**
  * The hold comment `pr-hold.ts` writes.
@@ -41,11 +42,10 @@ const marker = (at: number, lines: string[]) => ({ author: { login: "a11ign-ai-w
  * @param options.heldAt when the hold comment is posted, in milliseconds
  * @param options.extra fields that replace the defaults of the raw item
  */
-function keyedPr(labels: string[], waits: string[], { heldAt, extra = {} }: { heldAt: number; extra?: Record<string, unknown> }) {
+function keyedPr(labels: string[], waits: string[], { heldAt, extra = {} }: KeyedPrOptions) {
   return { number: HELD, repoKey: KEY, repo: REPO, labels: labels.map((name) => ({ name })), body: "", comments: [marker(heldAt, waits)], updatedAt: ISO(heldAt), ...extra };
 }
 
-type Issue = { state: "open" | "closed"; merged_at: string | null; closed_at: string | null };
 const MERGED: Issue = { state: "closed", merged_at: ISO(MERGED_AT), closed_at: ISO(MERGED_AT) };
 const OPENED: Issue = { state: "open", merged_at: null, closed_at: null };
 
@@ -60,19 +60,19 @@ const OPENED: Issue = { state: "open", merged_at: null, closed_at: null };
  * @param flags how the fake release answers
  * @param flags.ok whether `release` reports success
  */
-function tick({ prs = [], keyed = [] }: { prs?: Record<string, unknown>[]; keyed?: Record<string, unknown>[] }, issues: Record<string, Issue>, { ok = true }: { ok?: boolean } = {}) {
+function tick({ prs = [], keyed = [] }: TickPullRequests, issues: Record<string, Issue>, { ok = true }: TickFlags = {}) {
   const asked: Release[] = [];
   const { run, reads } = fakeRun(issues);
   const rows = [{ number: 11, labels: [{ name: "in-progress" }, { name: "session:worker-11" }] }];
   const owned = withPrOwners(prs as never, rows as never, { stampOf: () => null });
-  const decideArgs = { prs: owned, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+  const decideArguments = { prs: owned, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
   const decided = decide({ prs: owned, readyRows: [], openRows: rows } as never);
-  const orders = orgHealthNow({ prsRead: prs, keyedPrsRead: keyed, readyRead: [], openRowsRead: [], decideArgs, decided } as never,
+  const orders = orgHealthNow({ prsRead: prs, keyedPrsRead: keyed, readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided } as never,
     { now: NOW, lastMergedAt: () => NOW - MINUTE_MS, log: () => {}, readCaptures: (() => undefined) as never,
-      readWaits: ((args: never) => waitTickFacts({ ...(args as Parameters<typeof waitTickFacts>[0]), run })) as never,
-      release: ((number: number, session: string, repoKey?: string) => { asked.push({ number, session, repoKey }); return ok; }) as never,
+      readWaits: ((commandArguments: never) => waitTickFacts({ ...(commandArguments as Parameters<typeof waitTickFacts>[0]), run })) as never,
+      release: ((number: number, session: string, repositoryKey?: string) => { asked.push({ number, session, repoKey: repositoryKey }); return ok; }) as never,
       teamAccess: () => undefined });
-  return { asked, reads, orders: orders as { session: string; subject: string }[] };
+  return { asked, reads, orders: orders as TickOrder[] };
 }
 
 /**
@@ -82,16 +82,16 @@ function tick({ prs = [], keyed = [] }: { prs?: Record<string, unknown>[]; keyed
  */
 function fakeRun(issues: Record<string, Issue>) {
   const reads: string[] = [];
-  const run = (args: string[]) => {
-    reads.push(args[1]);
-    const issue = issues[String(args[1]).replace(/^repos\//, "")];
-    if (!issue) throw new Error(`refused: ${args[1]}`);
+  const run = (commandArguments: string[]) => {
+    reads.push(commandArguments[1]);
+    const issue = issues[String(commandArguments[1]).replace(/^repos\//, "")];
+    if (!issue) throw new Error(`refused: ${commandArguments[1]}`);
     return JSON.stringify({ ...issue, updated_at: ISO(MERGED_AT), labels: [] });
   };
   return { run, reads };
 }
 
-const staleOrders = <T extends { subject: string }>(orders: T[]) => orders.filter((o) => o.subject.startsWith("stale-wait"));
+const staleOrders = <T extends OrderWithSubject>(orders: T[]) => orders.filter((o) => o.subject.startsWith("stale-wait"));
 const FULL = `${REPO}#${BLOCKER}`;
 const LIFTED: Release[] = [{ number: HELD, session: "worker-4175", repoKey: KEY }];
 
@@ -117,7 +117,7 @@ test("the bare spelling on a keyed PR names the PR's own repository, and is lift
   assert.deepEqual(tick({ keyed: [bare] }, { [`${REPO}/issues/${BLOCKER}`]: MERGED }).asked, LIFTED);
 });
 
-const NEGATIVES: { name: string; pr: Record<string, unknown>; issues: Record<string, Issue> }[] = [
+const NEGATIVES: NegativeControl[] = [
   { name: "the blocker is still open", pr: keyedPr(["hold:worker-4175"], [`merged ${FULL}`], { heldAt: MERGED_AT }), issues: { [`${REPO}/issues/${BLOCKER}`]: OPENED } },
   { name: "the PR also carries an `answer:*` label", pr: keyedPr(["hold:worker-4175", "answer:ceo"], [`merged ${FULL}`], { heldAt: MERGED_AT }), issues: { [`${REPO}/issues/${BLOCKER}`]: MERGED } },
   { name: "the PR's repository is one the project does NOT declare", pr: keyedPr(["hold:worker-4175"], [`merged other/repo#${BLOCKER}`], { heldAt: MERGED_AT, extra: { repoKey: "other", repo: "other/repo" } }),
@@ -138,7 +138,7 @@ test("the lift calls `release` with the item's `repoKey`, and a first-repository
   const first = { number: HELD, labels: [{ name: "hold:worker-9" }], body: "", comments: [marker(MERGED_AT + 17_000, [`merged #${BLOCKER}`])], updatedAt: ISO(MERGED_AT) };
   const keyed = keyedPr(["hold:worker-4175"], [`merged ${FULL}`], { heldAt: MERGED_AT + 17_000 });
   const { asked } = tick({ prs: [first], keyed: [keyed] }, { "a11ign/a11ign/issues/400": MERGED, [`${REPO}/issues/${BLOCKER}`]: MERGED });
-  assert.deepEqual(asked.sort((a, b) => a.session.localeCompare(b.session)), [{ number: HELD, session: "worker-4175", repoKey: KEY }, { number: HELD, session: "worker-9", repoKey: undefined }]);
+  assert.deepEqual(asked.toSorted((a, b) => a.session.localeCompare(b.session)), [{ number: HELD, session: "worker-4175", repoKey: KEY }, { number: HELD, session: "worker-9", repoKey: undefined }]);
 });
 
 test("a keyed lift that FAILS falls back to the order, so a silent skip cannot recur", () => {

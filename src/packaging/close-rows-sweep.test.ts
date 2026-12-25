@@ -11,6 +11,7 @@ import { refusalCause } from "../settle-closed-status.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
+import type { SweepInvocation } from "./close-rows-sweep.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -25,12 +26,11 @@ const CAPTURED_PROJECT_UNREADABLE = "could not move #1299's Status to \"Done\" -
  */
 const refusal = (row: number, message: string) => ({ row, cause: refusalCause(message), message });
 /**
- * A `settle` that refuses exactly one row, for `message`, and settles every other.
+ * A `settle` that refuses exactly one row, with an HTTP 500, and settles every other.
  * @param row the one row that is refused
- * @param message the refusal text for that row
  */
-const refuseOnly = (row: number, message: string) => (n: number) =>
-  (n === row ? { settled: false, refused: [refusal(n, message)] } : { settled: true, refused: [] });
+const refuseOnly = (row: number) => (n: number) =>
+  (n === row ? { settled: false, refused: [refusal(n, "HTTP 500")] } : { settled: true, refused: [] });
 
 const SCRIPT = new URL("../close-rows-sweep.ts", import.meta.url);
 
@@ -90,7 +90,7 @@ test("ACCEPTANCE (#394, criterion 2): the sweep is idempotent -- a second closur
  * @param invocation.argv the flags
  * @param invocation.unset the variables to unset
  */
-const sweepRefusalOf = ({ argv, unset }: { argv: readonly string[], unset: readonly string[] }) =>
+const sweepRefusalOf = ({ argv, unset }: SweepInvocation) =>
   inProcess(asProgram(SCRIPT, [...argv], main), Object.fromEntries(unset.map((name) => [name, undefined])));
 
 testEach("close-rows-sweep.ts refuses what it cannot run", [
@@ -102,13 +102,16 @@ testEach("close-rows-sweep.ts refuses what it cannot run", [
   assert.match(ran.stderr, invocation.stderr);
 });
 
+/** A strip that takes nothing off, for a sweep whose rows carry no label to take off. */
+const strip = () => {};
+
 /**
  * One sweep of PR 1 over a freshly seeded world: a close flips the world's row, so each sweep starts from the rows as they were.
- * @param deps the strip and settle functions the sweep runs with
+ * @param dependencies the strip and settle functions the sweep runs with
  */
-const sweepTwoRows = (deps: Parameters<typeof closeOnePr>[2]) => {
+const sweepTwoRows = (dependencies: Parameters<typeof closeOnePr>[2]) => {
   prDeclaringTwoRows();
-  return closeOnePr(1, "o/r", deps);
+  return closeOnePr(1, "o/r", dependencies);
 };
 
 /** The fake code host for one merged PR that declares an already-closed row (#20) and an open one (#21), whose merge time was not read. */
@@ -155,10 +158,9 @@ test("#1877 ACCEPTANCE: closeOnePr leaves a row reopened after the PR's own merg
 
 test("#1299 ACCEPTANCE: a refused Status move is NAMED and exits STATUS_NOT_MOVED, on the already-closed path "
   + "AND the just-closed path", () => {
-  const strip = () => {};
-  const alreadyRefused = sweepTwoRows({ strip, settle: refuseOnly(20, "HTTP 500") });
+  const alreadyRefused = sweepTwoRows({ strip, settle: refuseOnly(20) });
   assert.deepEqual(alreadyRefused, { failed: [], unsettled: [refusal(20, "HTTP 500")], skipped: [] }, "the already-closed path");
-  const closedRefused = sweepTwoRows({ strip, settle: refuseOnly(21, "HTTP 500") });
+  const closedRefused = sweepTwoRows({ strip, settle: refuseOnly(21) });
   assert.deepEqual(closedRefused, { failed: [], unsettled: [refusal(21, "HTTP 500")], skipped: [] }, "the just-closed path");
 
   const exit = sweepExit(closedRefused);
@@ -178,7 +180,6 @@ test("#1299: a row that could not be CLOSED outranks one whose Status did not mo
 });
 
 test("bridge: a sweep whose ONLY refusals are the captured project-unreadable exits DONE, DEGRADED and named; one other exits 3", () => {
-  const strip = () => {};
   const degraded = sweepTwoRows({ strip,
     settle: (n: number) => ({ settled: false, refused: [refusal(n, CAPTURED_PROJECT_UNREADABLE)] }) });
   const exit = sweepExit(degraded);

@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { localImports } from "../lib/local-import-closure.ts";
 import { HOME_CHECKOUT, HOME_SETTINGS, HOST_ENV } from "../project/project-config.ts";
 import { withoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
+import type { CauseDeclaration, CopiedTool } from "./copied-tool-fixture.types.ts";
 
 /** This checkout: the tool is its own tree, so `src/packaging` up two is a place the tool owns, not a project file. */
 export const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -96,7 +97,7 @@ const LOADS_CODE_HOST_ROWS = join("src", "plugins", "rows.ts");
  * @param copyRoot the folder the copy is made in
  * @returns the copy of `entry`, and the environment that makes the copy its own project
  */
-export function copyToolAndProject(entry: string, files: Iterable<string>, copyRoot: string): { entry: string; env: Record<string, string> } {
+export function copyToolAndProject(entry: string, files: Iterable<string>, copyRoot: string): CopiedTool {
   const copied = [...files];
   for (const file of copied) copyInto(join(copyRoot, TOOL_DIR, relative(TOOL_ROOT, file)), file);
   copyCodeHostPluginIfLoaded(copied, copyRoot);
@@ -108,8 +109,9 @@ export function copyToolAndProject(entry: string, files: Iterable<string>, copyR
 }
 
 function copyCodeHostPluginIfLoaded(copied: string[], copyRoot: string): void {
-  if (!copied.some((file) => relative(TOOL_ROOT, file) === LOADS_CODE_HOST_ROWS)) return;
-  for (const path of pluginFilesUnder(join("plugins", "github"))) copyInto(join(copyRoot, TOOL_DIR, path), join(TOOL_ROOT, path));
+  if (copied.every((file) => relative(TOOL_ROOT, file) !== LOADS_CODE_HOST_ROWS)) return;
+  const pluginFiles = pluginFilesUnder(join("plugins", "github"));
+  for (const path of pluginFiles) copyInto(join(copyRoot, TOOL_DIR, path), join(TOOL_ROOT, path));
 }
 
 function writeCopyHost(copyRoot: string): string {
@@ -151,7 +153,8 @@ export function linkToolchain(root: string): void {
 
 /** The directory of the `@hey-proxie/toolchain` this checkout resolves: the one a staged tree or an offline install is given, so no test reaches a registry. */
 export function installedToolchain(): string {
-  return realpathSync(join(dirname(createRequire(import.meta.url).resolve("@hey-proxie/toolchain/lib/git-env")), "..", ".."));
+  const toolchainEntry = createRequire(import.meta.url).resolve("@hey-proxie/toolchain/lib/git-env");
+  return realpathSync(join(dirname(toolchainEntry), "..", ".."));
 }
 
 /**
@@ -161,7 +164,7 @@ export function installedToolchain(): string {
  * declaration is a settings file, and the plugin the project's code, read in its checkout (`projectCauseDeclarations`, HEY-2); the copy holds both in one folder.
  */
 function projectFiles(): [file: string, root: string][] {
-  const declaration = JSON.parse(readFileSync(join(HOME_SETTINGS, PROJECT_DECLARATION), "utf8")) as { causes?: { module?: string } };
+  const declaration = JSON.parse(readFileSync(join(HOME_SETTINGS, PROJECT_DECLARATION), "utf8")) as CauseDeclaration;
   const plugin = declaration.causes?.module;
   return plugin === undefined ? [[PROJECT_DECLARATION, HOME_SETTINGS]] : [[PROJECT_DECLARATION, HOME_SETTINGS], [join(".agent-org", plugin), HOME_CHECKOUT]];
 }

@@ -147,8 +147,9 @@ test("closesDeclarationReport: a real `Closes #N` is ok:true and names the numbe
   assert.equal(report.line, "CLOSES: #471");
 });
 
+const noCheckAtAll = (body: string) => (body ? "ok" : "ok");
+
 test("MUTATION TARGET: without this check, an empty declaration is indistinguishable from a valid one", () => {
-  const noCheckAtAll = (body: string) => (body ? "ok" : "ok");
   assert.equal(noCheckAtAll("nothing declared"), "ok",
     "documents why the absence of this check cannot see the gap #468 measured");
 });

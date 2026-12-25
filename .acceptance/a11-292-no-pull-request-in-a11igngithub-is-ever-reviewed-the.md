@@ -2,7 +2,7 @@ A reviewer of a declared repository whose name starts with a dot (`a11ign/.githu
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/dotted-repo-review.test.ts src/packaging/keyed-repo-review.test.ts plugins/atomic-reviewer/dotted-repository.test.ts src/install/doctor.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/dotted-repository-review.test.ts src/packaging/keyed-repo-review.test.ts plugins/atomic-reviewer/dotted-repository.test.ts src/install/doctor.test.ts
 ```
 
 Consumer-declaration: none -- no existing host file changes meaning. A clone listed under its key is found first, as before; the repository's name is asked only when the key finds nothing.

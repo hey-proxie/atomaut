@@ -5,15 +5,17 @@ import assert from "node:assert/strict";
 import { readClosedAnswerRows, withoutEndedAnswerSessions, rowsOwingAnswers, answerOrders } from "../work-gate/causes/rows-answers.ts";
 import { GH_READS } from "../work-gate/reads/read-memo-and-exit.ts";
 import { ANSWER_PREFIX } from "../holds/waiting-condition.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import type { FakeGitHubOptions, OwedOrder, PromptOrder, RecordedAsk, Row, SessionPromptOrder, Subject } from "./closed-pr-answer-owed.types.ts";
 
 afterEach(() => forgetActivation());
 
-/** A row as `readClosedAnswerRows` returns it. */
-type Row = { number: number, state?: string, labels: { name: string }[] };
-type Subject = { kind: "issue" | "pr", number: number, state: "OPEN" | "CLOSED" | "MERGED", labels: string[] };
+const refusingRun = (): string => {
+  throw new Error("the fake code host acts on its own state: no gh is run");
+};
 
 const issue = (number: number, state: Subject["state"], ...labels: string[]): Subject => ({ kind: "issue", number, state, labels });
 const pr = (number: number, state: Subject["state"], ...labels: string[]): Subject => ({ kind: "pr", number, state, labels });
@@ -26,8 +28,7 @@ const pr = (number: number, state: Subject["state"], ...labels: string[]): Subje
  * @param options.refuse the one of the three reads to make throw, or none when empty
  * @param options.ignoreLabelSearch switches off the label filter, so the reader's local label check is tested apart from the server's
  */
-function fakeGitHub(subjects: Subject[], { refuse = "", ignoreLabelSearch = false }:
-  { refuse?: "issue" | "pr" | "label" | "", ignoreLabelSearch?: boolean } = {}) {
+function fakeGitHub(subjects: Subject[], { refuse = "", ignoreLabelSearch = false }: FakeGitHubOptions = {}) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   world.labelsCreated.push(...new Set(subjects.flatMap((s) => s.labels)));
@@ -38,8 +39,8 @@ function fakeGitHub(subjects: Subject[], { refuse = "", ignoreLabelSearch = fals
   }
   world.gate.closedRowsUnfiltered = ignoreLabelSearch;
   if (refuse === "label") world.failures.set("labelNamesWithPrefix", new Error("HTTP 502 on label list"));
-  if (refuse === "issue") world.failures.set("closedRowsCarryingLabels issues", new Error("HTTP 502 on issues"));
-  if (refuse === "pr") world.failures.set("closedRowsCarryingLabels pullRequests", new Error("HTTP 502 on pullRequests"));
+  else if (refuse === "issue") world.failures.set("closedRowsCarryingLabels issues", new Error("HTTP 502 on issues"));
+  else if (refuse === "pr") world.failures.set("closedRowsCarryingLabels pullRequests", new Error("HTTP 502 on pullRequests"));
   return withRecordedReads(host, world);
 }
 
@@ -51,27 +52,24 @@ function fakeGitHub(subjects: Subject[], { refuse = "", ignoreLabelSearch = fals
 function withRecordedReads(host: ReturnType<typeof createFakeCodeHost>, world: ReturnType<typeof createFakeCodeHost>["rowsWorld"]) {
   const rows = host.rows!;
   const calls: string[] = [];
-  const asks: { kind: string; names: string[] }[] = [];
+  const asks: RecordedAsk[] = [];
   const labels = rows.labelNamesWithPrefix;
   rows.labelNamesWithPrefix = (request) => { calls.push("label list"); return labels(request); };
   const carrying = rows.closedRowsCarryingLabels;
   rows.closedRowsCarryingLabels = (request) => { calls.push(request.kind); asks.push({ kind: request.kind, names: request.names }); return carrying(request); };
   substituteCodeHost(host);
-  const run = (): string => {
-    throw new Error("the fake code host acts on its own state: no gh is run");
-  };
-  return { run, calls, asks, world };
+  return { run: refusingRun, calls, asks, world };
 }
 
 const ordered = (rows: unknown[] | null) =>
-  (answerOrders(rows as Row[]) as { session: string, discriminator: string, prompt: string }[])
+  (answerOrders(rows as Row[]) as OwedOrder[])
     .map((o) => [o.session, o.discriminator]);
 
 test("#2641 DONE-WHEN 1+2: a MERGED pull request carrying answer:ceo yields an answer-owed order for ceo, saying it is a merged PR", () => {
   const { run } = fakeGitHub([pr(2640, "MERGED", "answer:ceo", "session:worker-2636")]);
   const rows = readClosedAnswerRows(run);
   assert.deepEqual(ordered(rows), [["ceo", "2640"]]);
-  const [order] = answerOrders(rows as Row[]) as { prompt: string }[];
+  const [order] = answerOrders(rows as Row[]) as PromptOrder[];
   assert.match(order.prompt, /#2640 IS A PULL REQUEST WAITING ON AN ANSWER/, "the reader looks at a pull request");
   assert.match(order.prompt, /THE PULL REQUEST IS MERGED/, "and is told it merged, not that 'a merge closed the row'");
   assert.doesNotMatch(order.prompt, /THE ROW IS CLOSED/);
@@ -79,7 +77,7 @@ test("#2641 DONE-WHEN 1+2: a MERGED pull request carrying answer:ceo yields an a
 
 test("#2641 DONE-WHEN 1: a pull request CLOSED UNMERGED is read too, and is told it was closed", () => {
   const { run } = fakeGitHub([pr(2500, "CLOSED", "answer:orchestrator")]);
-  const [order] = answerOrders(readClosedAnswerRows(run) as Row[]) as { session: string, prompt: string }[];
+  const [order] = answerOrders(readClosedAnswerRows(run) as Row[]) as SessionPromptOrder[];
   assert.equal(order.session, "orchestrator");
   assert.match(order.prompt, /THE PULL REQUEST IS CLOSED: it was closed while your answer was still owed/);
 });
@@ -97,10 +95,10 @@ test("#2641 DONE-WHEN 3a: an OPEN issue and a CLOSED issue are ordered exactly a
   const { run } = fakeGitHub(subjects);
   const openRows = [{ number: 10, labels: [{ name: "answer:ceo" }] }];
   const closedRows = readClosedAnswerRows(run) as Row[];
-  assert.deepEqual(closedRows.map((r) => r.number).sort(), [11, 12], "the open issue is not the closed read's -- the open read has it");
+  assert.deepEqual(closedRows.map((r) => r.number).toSorted((a, b) => a - b), [11, 12], "the open issue is not the closed read's -- the open read has it");
   const all = rowsOwingAnswers({ openRows, openPrs: [], closedRows });
-  assert.deepEqual(ordered(all).sort(), [["ceo", "10"], ["ceo", "12"], ["product-manager", "11"]]);
-  const closedIssue = (answerOrders(closedRows.filter((r) => r.number === 11)) as { prompt: string }[])[0];
+  assert.deepEqual(ordered(all).toSorted((a, b) => compareCodeUnits(a.join(","), b.join(","))), [["ceo", "10"], ["ceo", "12"], ["product-manager", "11"]]);
+  const closedIssue = (answerOrders(closedRows.filter((r) => r.number === 11)) as PromptOrder[])[0];
   assert.match(closedIssue.prompt, /THE ROW IS CLOSED: a merge closed it/, "a closed ISSUE reads as before");
   assert.match(closedIssue.prompt, /A closed row takes a comment/);
 });
@@ -127,7 +125,8 @@ test("#472: a repository with no answer: label is 'none' (not a refusal), and a 
   const garbled = fakeGitHub([issue(1, "CLOSED", "answer:ceo")]);
   garbled.world.failures.set("labelNamesWithPrefix", new SyntaxError("Unexpected token 'o', \"not json\" is not valid JSON"));
   assert.equal(readClosedAnswerRows(garbled.run), null, "text that does not parse is still a refusal");
-  assert.equal(readClosedAnswerRows(fakeGitHub([issue(1, "CLOSED", "answer:ceo")], { refuse: "label" }).run), null, "a thrown gh is still a refusal");
+  const refusedLabels = fakeGitHub([issue(1, "CLOSED", "answer:ceo")], { refuse: "label" });
+  assert.equal(readClosedAnswerRows(refusedLabels.run), null, "a thrown gh is still a refusal");
   const populated = fakeGitHub([issue(7, "CLOSED", "answer:ceo")]);
   assert.deepEqual((readClosedAnswerRows(populated.run) as Row[]).map((r) => r.number), [7],
     "POSITIVE CONTROL: the same reader still returns a row when the label list is populated");
@@ -142,13 +141,13 @@ test("#2641 DONE-WHEN 4: a merged PR labelled for an ENDED session is not ordere
   const { run } = fakeGitHub([pr(2640, "MERGED", "answer:worker-8", "answer:ceo"), issue(2116, "CLOSED", "answer:worker-8")]);
   const said: string[] = [];
   const kept = withoutEndedAnswerSessions(readClosedAnswerRows(run) as Row[], { agents: () => ["ceo"],
-    ended: () => new Map([["worker-8", Date.parse("2026-09-26T05:00:00Z")]]), say: (line: string) => said.push(line) });
-  assert.deepEqual(ordered(kept.filter((r: Row) => r.labels.length > 0)).sort(), [["ceo", "2640"]],
+    ended: () => new Map([["worker-8", Date.parse("2026-09-26T05:00:00Z")]]), say: (line: string) => { said.push(line); } });
+  assert.deepEqual(ordered(kept.filter((r: Row) => r.labels.length > 0)).toSorted((a, b) => compareCodeUnits(a.join(","), b.join(","))), [["ceo", "2640"]],
     "worker-8's label is off BOTH the issue and the merged PR; ceo's on the PR still orders");
   assert.equal(said.length, 2, "one line for the closed issue and one for the merged pull request -- one classifier");
   const live = withoutEndedAnswerSessions(readClosedAnswerRows(run) as Row[], { agents: () => ["ceo", "worker-8"],
     ended: () => new Map([["worker-8", Date.parse("2026-09-26T05:00:00Z")]]), say: () => undefined });
-  assert.deepEqual(ordered(live).map(([s]) => s).sort(), ["ceo", "worker-8", "worker-8"], "a LIVE session's question on a merged PR still wakes it");
+  assert.deepEqual(ordered(live).map(([s]) => s).toSorted(compareCodeUnits), ["ceo", "worker-8", "worker-8"], "a LIVE session's question on a merged PR still wakes it");
 });
 
 test("#2641 DONE-WHEN 1: a refused read of EITHER half is `null`, never `[]` -- 'could not ask' is not 'nobody owes anything'", () => {
@@ -162,7 +161,7 @@ test("#2641 DONE-WHEN 1: a refused read of EITHER half is `null`, never `[]` -- 
   const garbled = fakeGitHub(subjects);
   garbled.world.failures.set("closedRowsCarryingLabels pullRequests", new SyntaxError("Unexpected token 'o', \"not json\" is not valid JSON"));
   assert.equal(readClosedAnswerRows(garbled.run), null);
-  assert.deepEqual((readClosedAnswerRows(fakeGitHub(subjects).run) as Row[]).map((r) => r.number).sort(), [11, 12], "POSITIVE CONTROL: the same world unbroken answers both");
+  assert.deepEqual((readClosedAnswerRows(fakeGitHub(subjects).run) as Row[]).map((r) => r.number).toSorted((a, b) => a - b), [11, 12], "POSITIVE CONTROL: the same world unbroken answers both");
 });
 
 test("#2641 DONE-WHEN 5: the reader makes ONE more read than before (three, not two), and GH_READS names it", () => {
