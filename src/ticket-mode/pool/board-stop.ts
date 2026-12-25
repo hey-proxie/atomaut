@@ -24,7 +24,7 @@ export function* untilStop<Item>(items: Iterable<Item>): Generator<Item> {
 }
 
 /** The level a line states at its end. */
-const STATED_LEVEL = / level=(info|warn|warning|error)$/;
+export const STATED_LEVEL = / level=(info|warn|warning|error)$/;
 
 /** `line` as the board logs it: while it stops, it ends ` level=info`, in place of any level it stated, since the call that failed may be one the stop cut. */
 export const stopLine = (line: string): string => (stopping ? levelLine(line.replace(STATED_LEVEL, ""), "info") : line);

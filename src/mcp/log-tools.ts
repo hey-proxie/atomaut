@@ -9,8 +9,8 @@ import { type ReadDeps, readTool } from "./read-tools.ts";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
-/** The most characters of one log line the concise answer shows. */
-const LINE_CHARS = 200;
+/** The most characters of one log line the concise answer shows: one line holds a whole message of several (HEY-413), so it takes more than a short sentence. */
+const LINE_CHARS = 600;
 
 /** What an empty `fill` read adds: the board says a fill reason only when it changes, so a reason held for over the window has no line in it. */
 const FILL_SAID_ONCE = "the board says a fill reason only when it changes (saidWhyIdle): board_status's Holding line says the reason now";

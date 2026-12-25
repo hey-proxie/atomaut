@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { oneLine } from "../../lib/level-line.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { PRIVATE_ADDRESS } from "../fixtures/pane/pane-fixtures.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -38,7 +39,7 @@ async function blockedOn(pane: string) {
 
 const keysSent = (calls: readonly string[][]): string[][] => calls.filter((args) => args.includes("send-keys"));
 const closed = (calls: readonly string[][], workspace: string): boolean => calls.some((args) => args.includes("workspace") && args.includes("close") && args.includes(workspace));
-const dialogLogged = (lines: readonly string[], text: string): boolean => lines.some((line) => line.includes(`${KEY}: its pane stopped on a dialog the board cannot classify: ${text}`));
+const dialogLogged = (lines: readonly string[], text: string): boolean => lines.some((line) => line.includes(`${KEY}: its pane stopped on a dialog the board cannot classify: ${oneLine(text)}`));
 
 test("A11-496: a dialog the board cannot classify, seen on two passes, gets the run one fresh agent in a fresh pane, with the dialog's text logged and nothing pressed", async () => {
   const made = await blockedOn(ASK_USER);
