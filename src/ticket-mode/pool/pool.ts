@@ -34,6 +34,7 @@ import { heldForFit, phaseOfRun, tellRun, waitsOnFleetJob } from "../host-pressu
 import { type CommandStoppedBody, noteCommandStopped } from "../host-pressure/pool-stopped.ts";
 import { tellStalledCommand } from "../stalled-commands/pool-tell.ts";
 import type { StalledNotice } from "../stalled-commands/watch.ts";
+import { readAskHeads } from "../merge-holds/sweep.ts";
 import { claimWarningOf, pullReviewsOf, releaseReviewers, reviewNewHeads, startGreenReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { recoverStalledReviewers } from "../reviewer-stall/sweep.ts";
 import { hintedReadsOf } from "../change-hints/pool-reads.ts";
@@ -177,12 +178,13 @@ function runTells(ctx: PoolContext) {
 }
 
 /**
- * The board's look for green heads, and then its look at the pull requests a person handed it, which reads what the first has just read. The second is made when the first throws too.
+ * The board's look for green heads, then its read of the pull requests an ask holds, and its look at the pull requests a person handed it, which reads what the first has just read. The second is made when the first throws too.
  * @param ctx the board
  */
 async function startGreenThenFollowed(ctx: PoolContext): Promise<void> {
   try {
     await startGreenReviewers(ctx);
+    await readAskHeads(ctx);
   } finally {
     await lookAtFollowed(ctx);
   }
