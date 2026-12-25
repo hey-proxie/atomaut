@@ -45,7 +45,6 @@
     "src/packaging/outcome-clock-feed.test.ts": 108,
     "src/packaging/outcome-clock.test.ts": 83,
     "src/packaging/parent-recheck-summary.test.ts": 59,
-    "src/packaging/pr-open-requires-verify-stamp.test.ts": 192,
     "src/packaging/primary-checkout-guard.test.ts": 166,
     "src/packaging/region-paths-checkout.test.ts": 65,
     "src/packaging/release-dry-run.test.ts": 101,
@@ -87,7 +86,6 @@
     "src/ticket-mode/worktree-ready/worktree.test.ts": 174,
     "src/tmp-fixtures-are-removed.test.ts": 269,
     "src/wake-reviewer-dead.test.ts": 63,
-    "src/work-tick-cost.test.ts": 139,
     "src/work-tick-cost/gate-spans.test.ts": 78,
     "src/work-tick-process.test.ts": 55
   },
