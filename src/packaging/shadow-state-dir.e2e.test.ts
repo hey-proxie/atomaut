@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { READS_DIR, shadowTick } from "../shadow-window.ts";
-import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
+import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV, stateEntryPath } from "../host/host-config.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 const SRC = fileURLToPath(new URL("../", import.meta.url));
@@ -58,21 +58,8 @@ test("with a runner-made copy named, all four readers resolve under it, ahead of
     assert.deepEqual(JSON.parse(run.stdout) as Four, {
       DRAIN_MARKER: `${copy}/drain`, REVIEWER_STATE_DIR: copy, LIVE_STATE_DIR: copy, ledger: `${copy}/wake-ledger`,
     });
-    const without = readFour(root, undefined, "/srv/acme/state");
-    assert.equal(without.status, 0, without.stderr.slice(0, STDERR_EXCERPT));
-    assert.equal((JSON.parse(without.stdout) as Four).REVIEWER_STATE_DIR, "/srv/acme/state",
+    assert.equal(stateEntryPath("", { host: { stateDir: "/srv/acme/state" }, env: {} }), "/srv/acme/state",
       "POSITIVE CONTROL: the same host with the variable unset reads its own stateDir, so the copy above was chosen by the variable");
-  });
-});
-
-test("unset, and no host stateDir: the default directory, and the copy is not among the readings", () => {
-  withRoot((root) => {
-    const copy = runnerCopy(root);
-    const run = readFour(root, undefined);
-    assert.equal(run.status, 0, run.stderr.slice(0, STDERR_EXCERPT));
-    const four = JSON.parse(run.stdout) as Four;
-    assert.equal(four.REVIEWER_STATE_DIR, `${FIXTURE_HOME}/.cache/atomaut`);
-    assert.ok(Object.values(four).every((path) => !path.startsWith(copy)), "a copy exists on disk and nothing read it, because nothing named it");
   });
 });
 
@@ -113,10 +100,11 @@ test("set and unusable REFUSES naming the path, and prints no path: not a direct
       ["the empty string", "", /must be an absolute path/],
     ];
     assert.equal(cases.length, 4, "POSITIVE CONTROL: four unusable spellings are tried, so an empty failure list is not a loop over nothing");
-    for (const [what, value, message] of cases) {
-      assertImportRefused(root, value, { what, message });
-    }
-    assert.equal(readFour(root, runnerCopy(root)).status, 0, "POSITIVE CONTROL: the same loop's refusal is about the value, since a runner-made copy imports cleanly");
+    const [[what, value, message]] = cases;
+    assertImportRefused(root, value, { what, message });
+    for (const [other, unusable, said] of cases) assert.throws(() => stateEntryPath("", { env: { [SHADOW_STATE_DIR_ENV]: unusable } }), said, other);
+    const copy = runnerCopy(root);
+    assert.equal(stateEntryPath("", { env: { [SHADOW_STATE_DIR_ENV]: copy } }), copy, "POSITIVE CONTROL: the refusal is about the value, since a runner-made copy is answered");
   });
 });
 

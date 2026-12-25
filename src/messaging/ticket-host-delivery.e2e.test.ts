@@ -37,6 +37,16 @@ let made = 0;
 /** A ticket-only host on disk: its folder, its host file and the `HOME` of the processes that run on it. */
 type TicketHost = { dir: string; hostPath: string; home: string };
 
+let idleRun: { host: TicketHost; sent: ReturnType<typeof forwardSpokenMessage> } | undefined;
+
+/** The one spoken message forwarded to an idle liaison on a voice host: two tests read it. */
+function idleForward() {
+  if (idleRun !== undefined) return idleRun;
+  const host = ticketHost(VOICE);
+  idleRun = { host, sent: forwardSpokenMessage(host, "idle") };
+  return idleRun;
+}
+
 /** A ticket-only host file in a new directory: `tickets.herdrSession` is {@link SESSION}, and `tickets.messaging` is `messaging` when it is given. */
 function ticketHost(messaging?: unknown): TicketHost {
   const dir = freshDirectory();
@@ -113,7 +123,7 @@ test("the modules the listener's real queue loads import on a ticket-only host, 
 const promptsOf = (calls: string[][]): string[] => calls.filter((args) => args[2] === "agent" && args[3] === "prompt" && args[4] === "liaison").map((args) => args[5]);
 
 test("a spoken message to an idle liaison is typed into it in the host's herdr session, with the spoken persona, and the liaison is not cleared", () => {
-  const sent = forwardSpokenMessage(ticketHost(VOICE), "idle");
+  const { sent } = idleForward();
   assert.equal(sent.action, "forward");
   assert.equal(sent.result.outcome, "delivered");
   assert.ok(sent.calls.length > 0, "herdr was asked");
@@ -143,8 +153,8 @@ async function replyOn(host: TicketHost, argv: string[], provider = createFakePr
 }
 
 test("`chairman:reply --to <the inbound's ref>` on a ticket-only host sends through the voice provider and exits 0", async () => {
-  const host = ticketHost(VOICE);
-  assert.equal(forwardSpokenMessage(host, "idle").result.outcome, "delivered");
+  const { host, sent: forwarded } = idleForward();
+  assert.equal(forwarded.result.outcome, "delivered");
   const [inbound] = readLedgerLines(defaultLedgerPath(host.home)).filter((line) => line.direction === "in" && line.messageRef !== undefined);
   assert.equal(inbound.messageRef, "event-41");
   const sent = await replyOn(host, ["--to", inbound.messageRef, `My read: ${LIAISON_REPLY}`]);
@@ -163,9 +173,8 @@ test("`chairman:reply` as a process on a ticket-only host with no `tickets.messa
   assert.match(ran.stderr, /messaging is OFF/);
 });
 
-test("`chairman:reply` as a process on a ticket-only host whose messaging is switched off refuses the same way", () => {
-  const host = ticketHost({ provider: "voice", enabled: false });
-  const ran = spawnSync(process.execPath, [REPLY_CLI, "hello"], { env: childEnv(host), cwd: host.dir, encoding: "utf8", timeout: 60_000 });
-  assert.equal(ran.status, 2, ran.stderr);
-  assert.match(ran.stderr, /messaging is OFF .*tickets\.messaging/);
+test("`chairman:reply` as a process on a ticket-only host whose messaging is switched off refuses the same way", async () => {
+  const ran = await replyOn(ticketHost({ provider: "voice", enabled: false }), ["hello"]);
+  assert.equal(ran.code, 2, ran.err);
+  assert.match(ran.err, /messaging is OFF .*tickets\.messaging/);
 });

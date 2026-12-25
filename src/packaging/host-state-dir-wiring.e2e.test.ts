@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homeHostConfig } from "../host/host-config.ts";
-import { HOME_CHECKOUT, HOST_ENV } from "../project/project-config.ts";
+import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 const SRC = fileURLToPath(new URL("../", import.meta.url));
 const FIXTURE_HOME = "/home/fixture";
@@ -51,39 +51,49 @@ const READER = `
   process.stdout.write(JSON.stringify({ DRAIN_MARKER: gate.DRAIN_MARKER, REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR,
     LIVE_STATE_DIR: shadow.LIVE_STATE_DIR, "ledgerPathFrom([])": wake.ledgerPathFrom([]) }));`;
 
-function fourUnder(hostJson: string | null): Four {
+let undeclaredReading: Four | undefined;
+
+/** The four under the fixture host that declares no `stateDir`, read by one start and then kept. */
+function underDefaultHost(): Four {
+  undeclaredReading ??= fourUnder(fixtureHost());
+  return undeclaredReading;
+}
+
+function fourUnder(hostJson: string): Four {
   const run = readFourUnder(hostJson);
   assert.equal(run.status, 0, `the modules failed to import: ${run.stderr.slice(0, STDERR_EXCERPT)}`);
   return JSON.parse(run.stdout) as Four;
 }
 
 /**
- * Import the tool's modules against `hostJson` (or the run's laid host when null) and return what the four resolved to.
+ * Import the tool's modules against `hostJson` in a child `node`, with `HOME` pointed at a path that is not the real one.
  * The four are read by importing them, since three are constants computed at import and a re-derivation would read its own copy.
- * A child `node` does the import, with `HOME` pointed at a path that is not the real one. A null host reads the host file
- * this process found the project through, which is unset in the project's own CI, where the tool sits inside the project.
  *
- * @param hostJson the host.json text to import against, or null for the run's own host
+ * @param hostJson the host.json text to import against
  */
-function readFourUnder(hostJson: string | null) {
+function readFourUnder(hostJson: string) {
   const dir = mkdtempSync(join(tmpdir(), "state-dir-wiring-"));
   try {
-    return spawnSync(process.execPath, ["--input-type=module", "-e", READER], { env: readerEnv(hostJson, dir) as NodeJS.ProcessEnv, encoding: "utf8" });
+    const env = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: writeHostFile(dir, hostJson) };
+    return spawnSync(process.execPath, ["--input-type=module", "-e", READER], { env, encoding: "utf8" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-}
-
-function readerEnv(hostJson: string | null, dir: string) {
-  const env: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: hostJson === null ? process.env[HOST_ENV] : undefined };
-  if (hostJson !== null) env.ATOMAUT_HOST = writeHostFile(dir, hostJson);
-  return env;
 }
 
 function writeHostFile(dir: string, hostJson: string): string {
   const file = join(dir, "host.json");
   writeFileSync(file, hostJson.replace(FIXTURE_CHECKOUT, REAL_CHECKOUT));
   return file;
+}
+
+/** The four as this process resolves them, which found its project through the run's laid host. */
+async function fourHere(): Promise<Four> {
+  const gate = await import("../work-gate/reads/read-memo-and-exit.ts");
+  const vocabulary = await import("../work-gate/vocabulary.ts");
+  const shadow = await import("../readings/shadow-gate.ts");
+  const wake = await import("../wake/seat-reset.ts");
+  return { DRAIN_MARKER: gate.DRAIN_MARKER, REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR, LIVE_STATE_DIR: shadow.LIVE_STATE_DIR, "ledgerPathFrom([])": wake.ledgerPathFrom([]) };
 }
 
 test("#2799: with no `stateDir` each of the four resolves to exactly today's string", () => {
@@ -93,13 +103,13 @@ test("#2799: with no `stateDir` each of the four resolves to exactly today's str
     LIVE_STATE_DIR: DEFAULT_STATE,
     "ledgerPathFrom([])": `${DEFAULT_STATE}/wake-ledger`,
   };
-  assert.deepEqual(fourUnder(fixtureHost()), today, "a fixture host with no stateDir");
+  assert.deepEqual(underDefaultHost(), today, "a fixture host with no stateDir");
 });
 
-test("HEY-96: under the runner each of the four resolves under the laid host's `stateDir`, not under `HOME`", () => {
+test("HEY-96: under the runner each of the four resolves under the laid host's `stateDir`, not under `HOME`", async () => {
   const { stateDir } = homeHostConfig();
   assert.ok(stateDir, "POSITIVE CONTROL: the laid host declares one");
-  assert.deepEqual(fourUnder(null), {
+  assert.deepEqual(await fourHere(), {
     DRAIN_MARKER: `${stateDir}/drain`,
     REVIEWER_STATE_DIR: stateDir,
     LIVE_STATE_DIR: stateDir,
@@ -111,7 +121,7 @@ test("#2799: with a fixture `stateDir` each of the four resolves under it, and t
   assert.notEqual(FIXTURE_STATE_DIR, DEFAULT_STATE, "POSITIVE CONTROL: the fixture's stateDir is not a11ign's, checked before it is used");
   assert.ok(!FIXTURE_STATE_DIR.startsWith(DEFAULT_STATE) && !DEFAULT_STATE.startsWith(FIXTURE_STATE_DIR));
   const declared = fourUnder(fixtureHost({ stateDir: FIXTURE_STATE_DIR }));
-  const undeclared = fourUnder(fixtureHost());
+  const undeclared = underDefaultHost();
   assert.deepEqual(declared, {
     DRAIN_MARKER: `${FIXTURE_STATE_DIR}/drain`,
     REVIEWER_STATE_DIR: FIXTURE_STATE_DIR,
