@@ -1,7 +1,7 @@
 import type { TokenRead } from "./shell-segments.types.ts";
 
 /**
- * A shell line read as its simple commands: enough to name what a Bash call ran, never a shell's reading of it. This module imports nothing, because `store.ts` reads it through
+ * A shell line read as its simple commands: enough to name what a Bash call ran, never a shell's reading of it. This module imports nothing at run time (its one type import is erased), because `store.ts` reads it through
  * `command-head.ts` while `growth.ts`, which names a request's command with it, imports `store.ts`.
  */
 const WORD = /(?:[0-9]*[<>]+&[0-9-]*|\\[\s\S]|"(?:[^"\\]|\\[\s\S])*"|'[^']*'|[^\s"'\\|;&])+/y;
