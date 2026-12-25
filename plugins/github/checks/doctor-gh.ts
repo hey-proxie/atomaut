@@ -97,8 +97,11 @@ function spentResets(printed: string): number[] {
   }
 }
 
-/** {@link guardedExec} over `deps.execAsync`, asking in the environment `deps` hold. */
-function guardedExecAsync(deps: Pick<PluginDeps, "execAsync" | "env">): PluginDeps["execAsync"] {
+/**
+ * {@link guardedExec} over `deps.execAsync`.
+ * @param deps the plugin's dependencies: its asynchronous exec, and the environment the calls run in
+ */
+export function guardedExecAsync(deps: Pick<PluginDeps, "execAsync" | "env">): PluginDeps["execAsync"] {
   const refusals = new Map<string, Promise<ExecResult | null>>();
   return async (file, args, options) => {
     if (!isGuarded(file, args)) return deps.execAsync(file, args, options);

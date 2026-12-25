@@ -1,4 +1,6 @@
 /** The reads the GitHub code host answers, every one through the asynchronous runner. They answer `null` for "could not ask", never for "there is none". */
+import { guardedExecAsync } from "../checks/doctor-gh.ts";
+import { asyncGhRunner } from "../gh.ts";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
 import { readCiRunAsync, readRunArtifactsAsync } from "../workflow-runs/ci-run.ts";
 import { readBranchCi } from "../workflow-runs/ci-spend.ts";
@@ -77,19 +79,24 @@ export function workReadsOf({ deps, ghAsync, restAsync, snapshots }: HostSeams) 
  * @param seams what the operations are made over
  * @param seams.deps the plugin's dependencies, counting their calls
  * @param seams.ghAsync the runner that does not hold the process still
+ * @param listingDir the workers' `gh` folder, which the doctor's reads run as
  */
-export function repositoryReadsOf({ deps, ghAsync }: HostSeams) {
+export function repositoryReadsOf({ deps, ghAsync }: HostSeams, listingDir?: string) {
   return {
     readQueueFailure: (url, groupCommit) => readQueueFailureAsync(url, groupCommit, ghAsync),
     readDefaultBranchRed: (repository) => readDefaultBranchRedAsync(repository, ghAsync, deps.policy),
     readMergeFlow: (repository) => readMergeFlowAsync(repository, ghAsync),
     readRepoPath: (repository, path, ref) => readRepoPathAsync({ repository, path, ref }, ghAsync),
-    currentRepositoryName: (repository) => currentRepositoryName(repository, ghAsync),
+    currentRepositoryName: (repository) => currentRepositoryName(repository, nameGh(deps, listingDir)),
     canPushTo: (repository, from) => canPushTo(repository, from, deps.execAsync),
     stackMergeFactsOf: (url) => stackMergeFactsOfAsync(url, ghAsync),
     readStackSettles: createStackSettleReader(ghAsync),
   } satisfies Partial<CodeHost>;
 }
+
+/** The `gh` of one name read over `deps`, which the doctor makes (HEY-75): guarded, so it is never sent with no token, and as the account in `dir` where one is named. */
+const nameGh = (deps: HostSeams["deps"], dir: string | undefined): AsyncGh =>
+  asyncGhRunner({ execAsync: guardedExecAsync(deps), outside: deps.outside }, dir === undefined ? {} : { GH_CONFIG_DIR: dir });
 
 /**
  * The reads of workflow runs and what they made.
