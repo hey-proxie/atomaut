@@ -41,7 +41,7 @@ type DecideInput = {
         rowBranches?: { branch: string; head: string; row: number; }[] | null;
         branchPrs?: { branch: string; number: number; state: string; }[] | null;
         hostDrift?: { unit: string; problem: string; detail: string; }[] | null;
-        primaryDrift?: import("../../../update-primary.ts").PrimaryDrift | null;
+        primaryDrift?: import("../../../update-primary.types.ts").PrimaryDrift | null;
         closings?: Map<number, number> | null; claimFacts?: import("../../claim-stall-tick.ts").ClaimFactsOfTick | null; trunkRed?: ReturnType<typeof readTrunkRed>;
         baseTip?: { sha: string; date: string; } | null;
         claimStalls?: import("../../../claims/claim-stall.ts").StallOrder[]; offBoard?: BoardFacts[] | null;
@@ -323,7 +323,7 @@ function rowOfferOrders({ offerable, offerHierarchy, engineerStarts, projectDecl
  * @param seams.primaryDrift where the primary stands against `origin/main`, or null for "not asked"
  * @returns the orders
  */
-function unclaimedClearedOrdersOf({ openRows, closings, primaryDrift }: { openRows: any[]; closings?: Map<number, number> | null; primaryDrift?: import("../../../update-primary.ts").PrimaryDrift | null; }): ReturnType<typeof decide> {
+function unclaimedClearedOrdersOf({ openRows, closings, primaryDrift }: { openRows: any[]; closings?: Map<number, number> | null; primaryDrift?: import("../../../update-primary.types.ts").PrimaryDrift | null; }): ReturnType<typeof decide> {
   return unclaimedBlockerClearedOrders(openRows, undefined, { closings, head: primaryDrift?.originSha ?? null });
 }
 

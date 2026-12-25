@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { closurePlan, planClosesNone, stripClaimLabels, closeRowsExit, LIVE_SETTLE_DEPS, logRateLimit, fileVerifyRowsFor, liveVerifyEffects, isLivePullRequest, pullRequestNotRowLine }
   from "./close-rows-for-merged-pr.ts";
-import type { BuildRow } from "./verify-row.ts";
+import type { BuildRow } from "./verify-row.types.ts";
 import { settleClosedStatus } from "./settle-closed-status.ts";
 import type { Refusal } from "./settle-closed-status.types.ts";
 import { readMergedPullRequests } from "./ticket-port/rows-since.ts";

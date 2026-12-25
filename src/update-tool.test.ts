@@ -14,17 +14,19 @@ import { fileURLToPath } from "node:url";
 import { dependencyDrift, installCommand, installDependencies, installPendingFindings, restartLongRunning, satisfies, updateTool } from "./update-tool.ts";
 import { liveToolVersion, toolVersionLine } from "./lib/tool-version.ts";
 import { memoryWorld } from "./install/update/release-world-memory.ts";
+import type { CapturedLines, CloneSeed, DependencyHost, DependencyHostBody, FakeGitOptions, HostAt, HostSeed, PnpmCall, ReleaseMaker, StubbedPnpmOptions, Upstream } from "./update-tool.types.ts";
 import type { ReleaseWorld } from "./install/update/release-world.ts";
 
 /**
  * A primary checkout as `isPrimaryWorktree` reads one (a real `.git` directory), holding nothing else: git itself is the fake.
- * @param fn the test body, given the checkout's root directory
+ * @param body the test body, given the checkout's root directory
  */
-function withPrimaryDirectory(fn: any) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "update-tool-3443-")));
+function withPrimaryDirectory(body: any) {
+  const scratch = mkdtempSync(join(tmpdir(), "update-tool-3443-"));
+  const root = realpathSync(scratch);
   try {
     mkdirSync(join(root, ".git"));
-    return fn(root);
+    return body(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -36,12 +38,12 @@ function withPrimaryDirectory(fn: any) {
  * @param options.tags the release tags the repository holds
  * @param options.dirty the output of `git status`, empty for a clean tree
  */
-function fakeGit({ tags, dirty = "" }: { tags: any; dirty?: string }) {
+function fakeGit({ tags, dirty = "" }: FakeGitOptions) {
   const calls: any[] = [];
   const run = (commandArguments: any) => {
     calls.push(commandArguments);
     if (commandArguments[0] === "status") return dirty;
-    if (commandArguments[0] === "tag") return tags.map((tag: any) => `${tag}\n`).join("");
+    if (commandArguments[0] === "tag") return tags.map((tag) => `${tag}\n`).join("");
     return commandArguments[0] === "rev-parse" ? "0123abc\n" : "";
   };
   return { run, calls, checkouts: () => calls.filter((call) => call[0] === "checkout") };
@@ -103,8 +105,9 @@ test("#3443 (4): NO TAGS refuses and issues no checkout of origin/main; the same
   });
 });
 
+const at = (answer: any) => (commandArguments: any) => (commandArguments[0] === "tag" ? answer : "9f8e7d6\n");
+
 test("#3443: the live version is READ off the checkout -- the newest release pointing at HEAD, a line for none, and a line that never throws", () => {
-  const at = (answer: any) => (commandArguments: any) => (commandArguments[0] === "tag" ? answer : "9f8e7d6\n");
   assert.equal(liveToolVersion(at("v0.7.9\nv0.7.10\nsnapshot\n")), "v0.7.10");
   assert.equal(liveToolVersion(at("snapshot\n")), null, "a tag that is no release names no version");
   assert.equal(toolVersionLine(at("v0.8.3\n")), "atomaut v0.8.3");
@@ -113,8 +116,8 @@ test("#3443: the live version is READ off the checkout -- the newest release poi
 });
 
 test("#3443: a move restarts each long-running unit with `try-restart`; an uninstalled one is a line, and a failure is SAID and does not stop the rest", () => {
-  const lines: { log: string[]; error: string[] } = { log: [], error: [] };
-  const out = { log: (line: any) => lines.log.push(line), error: (line: any) => lines.error.push(line) };
+  const lines: CapturedLines = { log: [], error: [] };
+  const out = { log: (line: any) => { lines.log.push(line); }, error: (line: any) => { lines.error.push(line); } };
   const asked: any[] = [];
   const exec = (file: any, commandArguments: any) => {
     asked.push([file, ...commandArguments]);
@@ -133,39 +136,36 @@ const writeFile = (path: string, text: string) => {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
 };
-const writePackage = (dir: string, dependencies: Record<string, string>) => writeFile(join(dir, "package.json"), JSON.stringify({ name: "atomaut", version: "0.0.0", dependencies }));
+const writePackage = (directory: string, dependencies: Record<string, string>) => writeFile(join(directory, "package.json"), JSON.stringify({ name: "atomaut", version: "0.0.0", dependencies }));
 
 /** The toolchain the host's checkout holds, and what v1.0.0 asked of it (the release before agent-org#522). */
 const OLD_TOOLCHAIN = { "@hey-proxie/toolchain": "^0.1.0" };
 /** What #522 declared, and a dependency that is not in `node_modules` at all. */
 const NEW_TOOLCHAIN = { "@hey-proxie/toolchain": "^0.7.0", "added-dep": "^1.0.0" };
 
-type DependencyHost = { world: ReleaseWorld; tool: string; units: string; git: (commandArguments: string[]) => string; v100: string; v101: string };
-/** The upstream repository a release is made in. */
-type Upstream = Readonly<{ dir: string }>;
-
 /**
  * An upstream with v1.0.0 declaring `OLD_TOOLCHAIN` and v1.0.1 as `release` makes it; a tool checkout cloned BEFORE the tags (as the host's was), detached at v1.0.0 and holding
  * `node_modules` with toolchain 0.1.2, the host's real state in the row. `units` is an empty installed-units directory, so `installPendingFindings` can look.
  * The repositories are the stand-in's (`release-world-memory.ts`), which `release-world.e2e.test.ts` holds to git.
  * @param release makes the v1.0.1 commit's files in the upstream repository
- * @param fn the test body, given the host
+ * @param body the test body, given the host
  */
-function withDependencyHost(release: (upstream: Upstream) => void, fn: (host: DependencyHost) => void) {
-  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "update-tool-714-")));
+function withDependencyHost(release: ReleaseMaker, body: DependencyHostBody) {
+  const made = mkdtempSync(join(tmpdir(), "update-tool-714-"));
+  const scratch = realpathSync(made);
   try {
-    fn(dependencyHostOf({ scratch, release }));
+    body(dependencyHostOf({ scratch, release }));
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
 }
 
-function dependencyHostOf({ scratch, release }: { scratch: string; release: (upstream: Upstream) => void }): DependencyHost {
+function dependencyHostOf({ scratch, release }: HostSeed): DependencyHost {
   const world = memoryWorld();
   return dependencyHostAt({ world, tool: cloneAfterV100({ world, scratch, release }), scratch });
 }
 
-function dependencyHostAt({ world, tool, scratch }: { world: ReleaseWorld; tool: string; scratch: string }): DependencyHost {
+function dependencyHostAt({ world, tool, scratch }: HostAt): DependencyHost {
   const git = world.gitIn(tool);
   git(["fetch", "--force", "--tags", "--quiet", "origin"]);
   git(["checkout", "--detach", "refs/tags/v1.0.0", "--quiet"]);
@@ -176,7 +176,7 @@ function dependencyHostAt({ world, tool, scratch }: { world: ReleaseWorld; tool:
   return { world, tool, units, git, v100: sha("v1.0.0"), v101: sha("v1.0.1") };
 }
 
-function cloneAfterV100({ world, scratch, release }: { world: ReleaseWorld; scratch: string; release: (upstream: Upstream) => void }): string {
+function cloneAfterV100({ world, scratch, release }: CloneSeed): string {
   const upstream = join(scratch, "upstream");
   commitV100(world, upstream);
   const tool = join(scratch, "tool");
@@ -187,13 +187,13 @@ function cloneAfterV100({ world, scratch, release }: { world: ReleaseWorld; scra
   return tool;
 }
 
-function commitV100(world: ReleaseWorld, dir: string): void {
-  mkdirSync(dir);
-  world.init(dir);
-  writePackage(dir, OLD_TOOLCHAIN);
-  writeFile(join(dir, "src", "tick.ts"), "// v1.0.0\n");
-  world.commit(dir, "v1.0.0");
-  world.tag(dir, "v1.0.0");
+function commitV100(world: ReleaseWorld, directory: string): void {
+  mkdirSync(directory);
+  world.init(directory);
+  writePackage(directory, OLD_TOOLCHAIN);
+  writeFile(join(directory, "src", "tick.ts"), "// v1.0.0\n");
+  world.commit(directory, "v1.0.0");
+  world.tag(directory, "v1.0.0");
 }
 
 /**
@@ -209,16 +209,13 @@ const addsDependencies = ({ dir }: Upstream) => writePackage(dir, NEW_TOOLCHAIN)
  */
 const changesCodeOnly = ({ dir }: Upstream) => writeFile(join(dir, "src", "tick.ts"), "// v1.0.1\n");
 
-type PnpmCall = { file: string; args: string[]; cwd: string; path: string; toolHead: string; freshHead: string };
-
 /**
  * `updateTool` as `main` calls it, the install being `installDependencies` with the stand-in for pnpm.
  * @param host the upstream and checkout the move runs in
  * @param pnpm the stand-in for pnpm, from {@link stubbedPnpm}
- * @param toolVersion the release to move to, `latest` by default
  */
-const moveWith = (host: DependencyHost, pnpm: ReturnType<typeof stubbedPnpm>, toolVersion = "latest") =>
-  updateTool(host.tool, { run: host.git, toolVersion: toolVersion, lostByMove: () => [], installDeps: (tag) => installDependencies({ root: host.tool, tag, run: host.git, exec: pnpm.exec, pnpm: pnpm.pnpm }) });
+const moveWith = (host: DependencyHost, pnpm: ReturnType<typeof stubbedPnpm>) =>
+  updateTool(host.tool, { run: host.git, toolVersion: "latest", lostByMove: () => [], installDeps: (tag) => installDependencies({ root: host.tool, tag, run: host.git, exec: pnpm.exec, pnpm: pnpm.pnpm }) });
 
 /**
  * `pnpm` as the move runs it, replaced: it records WHERE the checkout and the fresh tree are the moment it is called, and what a real install leaves (a `node_modules` in the cwd holding each
@@ -228,7 +225,7 @@ const moveWith = (host: DependencyHost, pnpm: ReturnType<typeof stubbedPnpm>, to
  * @param options what the stand-in does
  * @param options.fails makes the install fail as an unreachable registry does
  */
-function stubbedPnpm(host: DependencyHost, { fails = false }: { fails?: boolean } = {}) {
+function stubbedPnpm(host: DependencyHost, { fails = false }: StubbedPnpmOptions = {}) {
   const calls: PnpmCall[] = [];
   const exec = (file: string, commandArguments: string[], options: any) => {
     calls.push({ file, args: commandArguments, cwd: options.cwd, path: String(options.env?.PATH ?? ""), toolHead: host.git(["rev-parse", "HEAD"]).trim(), freshHead: host.world.gitIn(options.cwd)(["rev-parse", "HEAD"]).trim() });
@@ -238,9 +235,10 @@ function stubbedPnpm(host: DependencyHost, { fails = false }: { fails?: boolean 
       writeFile(join(options.cwd, "node_modules", name, "package.json"), JSON.stringify({ name, version: range.replace(/^\D+/, "") }));
     }
   };
-  const pnpm = (commandArguments: string[]) => ({ command: "pnpm", args: commandArguments });
-  return { exec, pnpm, calls };
+  return { exec, pnpm: pnpmCommand, calls };
 }
+
+const pnpmCommand = (commandArguments: string[]) => ({ command: "pnpm", args: commandArguments });
 
 const installedVersionIn = (host: DependencyHost, name: string) => {
   const file = join(host.tool, "node_modules", name, "package.json");
@@ -286,7 +284,7 @@ test("#714 (D2): a FAILING install leaves the checkout and node_modules where th
     const said = moveWith(host, pnpm);
 
     assert.equal(pnpm.calls.length, 1, "the install was tried");
-    assert.match(said, new RegExp(`^atomaut HELD at ${host.v100}, NOT moved to v1\\.0\\.1 \\(host-install-pending\\)`));
+    assert.match(said, new RegExp(String.raw`^atomaut HELD at ${host.v100}, NOT moved to v1\.0\.1 \(host-install-pending\)`));
     assert.match(said, /@hey-proxie\/toolchain, added-dep/, "naming what is missing");
     assert.match(said, /ENOTFOUND/, "and why pnpm said it failed");
     assert.ok(said.includes("pnpm install --prod --no-frozen-lockfile --ignore-scripts --ignore-workspace"), `naming the command: ${said}`);
@@ -328,19 +326,21 @@ test("#714 (D4): a checkout ALREADY at a release whose dependencies it lacks (an
   });
 });
 
+const dependencyDriftAt = (heads: Record<string, string>, declared: Record<string, string>) => (commandArguments: string[]) => {
+  if (commandArguments[0] === "ls-tree") return "package.json\n";
+  const ref = commandArguments[1].split(":", 1)[0];
+  return JSON.stringify({ dependencies: ref === "HEAD" ? heads : declared });
+};
+
+const installed = (versions: Record<string, string>) => ((path: any) => {
+  const name = String(path).replace(/^.*node_modules\//, "").replace(/\/package\.json$/, "");
+  if (!Object.hasOwn(versions, name)) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+  return JSON.stringify({ version: versions[name] });
+}) as typeof readFileSync;
+
 test("#714 (D5): an unpinned dependency drifts on what can be told -- absent, or a range that CHANGED -- and an unreadable range that is unchanged is left alone", () => {
-  const at = (heads: Record<string, string>, declared: Record<string, string>) => (commandArguments: string[]) => {
-    if (commandArguments[0] === "ls-tree") return "package.json\n";
-    const ref = commandArguments[1].split(":", 1)[0];
-    return JSON.stringify({ dependencies: ref === "HEAD" ? heads : declared });
-  };
-  const installed = (versions: Record<string, string>) => ((path: any) => {
-    const name = String(path).replace(/^.*node_modules\//, "").replace(/\/package\.json$/, "");
-    if (!(name in versions)) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-    return JSON.stringify({ version: versions[name] });
-  }) as typeof readFileSync;
   const drift = (heads: Record<string, string>, declared: Record<string, string>, versions: Record<string, string>) =>
-    dependencyDrift({ root: "/tool", tag: "v2.0.0", run: at(heads, declared), read: installed(versions) }).map(({ name }) => name);
+    dependencyDrift({ root: "/tool", tag: "v2.0.0", run: dependencyDriftAt(heads, declared), read: installed(versions) }).map(({ name }) => name);
 
   assert.deepEqual(drift({ u: ">=1 <3" }, { u: ">=1 <3" }, { u: "2.0.0" }), [], "an exotic range, unchanged, with something installed: not drift (else it reinstalls every tick)");
   assert.deepEqual(drift({ u: ">=1 <3" }, { u: ">=1 <4" }, { u: "2.0.0" }), ["u"], "the same range CHANGED: drift");

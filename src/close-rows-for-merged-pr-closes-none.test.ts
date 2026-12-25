@@ -16,7 +16,8 @@ import { closeOnePr } from "./close-rows-sweep.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { planLeftoverVerifyRow, verifyMarker, type BuildRow, type VerifyEffects, type VerifyPlan } from "./verify-row.ts";
+import { planLeftoverVerifyRow, verifyMarker } from "./verify-row.ts";
+import type { BuildRow, VerifyEffects, VerifyPlan } from "./verify-row.types.ts";
 import type { LogSink, MergedPrFixture, RestoreLog, RowState, SilencedRun } from "./close-rows-for-merged-pr-closes-none.types.ts";
 
 const REPO = "a11ign/agent-org";

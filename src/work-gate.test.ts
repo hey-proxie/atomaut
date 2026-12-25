@@ -20,6 +20,9 @@ import { READY_LABEL } from "./claims/claim-labels.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import { connectionOfSelected, readsRowsByLabel } from "./packaging/rows-by-label-fixtures.ts";
 import { readRowsByLabel } from "./ticket-port/rows-by-label.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { GitRunner } from "./update-primary.types.ts";
+import type { RepositoryCall, RepositoryRunner } from "./work-gate.types.ts";
 
 const row = (number: number, labels: string[]) => ({
   number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: "## Region\n\n```\nsrc/x.ts\n```\n", blockedBy: [], milestone: null,
@@ -56,9 +59,9 @@ function serverSide(open: ReturnType<typeof row>[]) {
  * A `batch` that answers as the server does and keeps what it was asked.
  * @param server answers one call's arguments with its stdout
  */
-function countingBatch(server: (commandArguments: string[]) => string) {
+function countingBatch(server: GitRunner) {
   const asked: string[][] = [];
-  const batch = (calls: { args: string[]; repo: string | undefined }[]) => {
+  const batch = (calls: RepositoryCall[]) => {
     for (const call of calls) asked.push(call.args);
     return calls.map((call) => ({ stdout: server(call.args) }));
   };
@@ -69,7 +72,7 @@ function countingBatch(server: (commandArguments: string[]) => string) {
  * The reference: each reader asked of the server, one by one, as the gate did before the fold.
  * @param server answers one call's arguments with its stdout
  */
-const reference = (server: (commandArguments: string[]) => string) => ({
+const reference = (server: GitRunner) => ({
   promotableRows: readPromotableRows(server), chairmanBlocked: readChairmanBlocked(server), openRowsRead: readOpenRows(server),
 });
 
@@ -92,7 +95,8 @@ test("(1b) a FULL open list may have been cut, so nothing is made from it: the l
   const beyond = row(2000, [BACKLOG_LABEL]);
   const open = [...FIXTURE, ...filler, beyond];
   const server = serverSide(open);
-  assert.ok(JSON.parse(server(["issue", "list", "--state", "open", "--limit", String(OPEN_ROWS_LIMIT), "--json", "number,labels"])).length === OPEN_ROWS_LIMIT, "POSITIVE CONTROL: the open list does come back full");
+  const listed = JSON.parse(server(["issue", "list", "--state", "open", "--limit", String(OPEN_ROWS_LIMIT), "--json", "number,labels"]));
+  assert.ok(listed.length === OPEN_ROWS_LIMIT, "POSITIVE CONTROL: the open list does come back full");
   const unfolded = reference(server);
   const direct: string[][] = [];
   const answeringAlone = (commandArguments: string[]) => { direct.push(commandArguments); return server(commandArguments); };
@@ -101,21 +105,23 @@ test("(1b) a FULL open list may have been cut, so nothing is made from it: the l
   assert.deepEqual(folded, unfolded);
   assert.ok((folded.promotableRows ?? []).some((r: any) => r.number === 2000), "the backlog row beyond the 500 is in the lane");
   assert.equal(readsRowsByLabel(asked[0]), null, "the batch sent the whole list first");
-  assert.deepEqual(asked.slice(1).map((a) => readsRowsByLabel(a)?.label).sort(), [BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL].sort(), "and then the two by-label reads, together, as they were asked before the fold");
+  assert.deepEqual(asked.slice(1).map((a) => readsRowsByLabel(a)?.label ?? "").toSorted(compareCodeUnits), [BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL].toSorted(compareCodeUnits), "and then the two by-label reads, together, as they were asked before the fold");
   assert.equal(direct.filter((a) => a[0] === "issue" || readsRowsByLabel(a) !== null).length, 0, "none of them one by one");
+});
+
+/**
+ * What the wave of reads asks: the open list, and the two backlog reads that the list cannot answer.
+ * @param read the reader the calls are made through
+ */
+const wave = (read: GitRunner) => ({
+  open: read(["issue", "list", "--state", "open", "--limit", String(OPEN_ROWS_LIMIT), "--json", "number,labels"]),
+  narrower: backlogByLabel("number assignees", read),
+  same: backlogByLabel("number", read),
 });
 
 test("(1c) a read that asks for a field the open list does not carry is not folded", () => {
   const server = serverSide(FIXTURE.map((r) => ({ ...r, assignees: [] })) as any);
   const { asked, batch } = countingBatch(server);
-  const byLabel = (select: string, read: (commandArguments: string[]) => string) => {
-    try { return readRowsByLabel({ label: BACKLOG_LABEL, state: "OPEN", select, run: read }); } catch { return null; }
-  };
-  const wave = (read: (commandArguments: string[]) => string) => ({
-    open: read(["issue", "list", "--state", "open", "--limit", String(OPEN_ROWS_LIMIT), "--json", "number,labels"]),
-    narrower: byLabel("number assignees", read),
-    same: byLabel("number", read),
-  });
   const answered = readWithFirstWaveTogether(wave, { run: server, batch });
   assert.equal(asked.length, 2, `the open list and the read with the extra field; the read of \`number\` alone is made from the list: ${asked.map((a) => a.join(" ")).join(" | ")}`);
   assert.deepEqual(asked.map((a) => readsRowsByLabel(a) !== null), [false, true], "the one by-label read sent is the one the list could not answer");
@@ -127,22 +133,29 @@ test("(1d) each repository's tracker is folded into its OWN open list: two track
   const serverA = serverSide(FIXTURE);
   const serverB = serverSide([row(31, [READY_LABEL]), row(30, [BACKLOG_LABEL])]);
   const bySide = (repository: string | undefined) => (repository === "o/b" ? serverB : serverA);
-  const asked: { args: string[]; repo: string | undefined }[] = [];
-  const batch = (calls: { args: string[]; repo: string | undefined }[]) => {
+  const asked: RepositoryCall[] = [];
+  const batch = (calls: RepositoryCall[]) => {
     asked.push(...calls);
     return calls.map((call) => ({ stdout: bySide(call.repo)(call.args) }));
   };
-  const lanes = (read: (commandArguments: string[], repository?: string) => string) => ["o/a", "o/b"].map((repository) => {
-    const aim = (commandArguments: string[]) => read(commandArguments, repository);
-    return { readyRows: readReadyRows(aim), promotableRows: readPromotableRows(aim), chairmanBlocked: readChairmanBlocked(aim), openRows: readOpenRows(aim) };
-  });
   const run = (commandArguments: string[], repository?: string) => bySide(repository)(commandArguments);
-  const folded = readWithFirstWaveTogether(lanes, { run, batch });
-  const unfolded = lanes(run);
+  const folded = readWithFirstWaveTogether(lanesOf, { run, batch });
+  const unfolded = lanesOf(run);
   assert.deepEqual(folded, unfolded);
-  assert.deepEqual(asked.map((c) => c.repo).sort(), ["o/a", "o/b"], "one call per repository");
+  assert.deepEqual(asked.map((c) => c.repo ?? "").toSorted(compareCodeUnits), ["o/a", "o/b"], "one call per repository");
   assert.ok(asked.every((c) => readsRowsByLabel(c.args) === null && c.args[0] === "issue"), "and each is the whole open list, with no by-label read beside it (#5050)");
   assert.ok(unfolded[1].readyRows!.length === 1 && unfolded[1].promotableRows!.length === 1, "POSITIVE CONTROL: the second repository's lanes are not empty, so a lane made from the FIRST repository's list would differ");
+});
+
+/** The backlog rows read with `select` through `read`, or `null` when that read is refused. */
+const backlogByLabel = (select: string, read: GitRunner) => {
+  try { return readRowsByLabel({ label: BACKLOG_LABEL, state: "OPEN", select, run: read }); } catch { return null; }
+};
+
+/** The lanes of each of the two repositories, read through `read`, aimed at each one. */
+const lanesOf = (read: RepositoryRunner) => ["o/a", "o/b"].map((repository) => {
+  const aim = (commandArguments: string[]) => read(commandArguments, repository);
+  return { readyRows: readReadyRows(aim), promotableRows: readPromotableRows(aim), chairmanBlocked: readChairmanBlocked(aim), openRows: readOpenRows(aim) };
 });
 
 const WORKERS = "a11ign-ai-workers";
@@ -174,12 +187,12 @@ const host = () => {
     `ver=$(cat "${version}")`,
     "inm=; prev=",
     'for a; do [ "$prev" = -H ] && case "$a" in "If-None-Match: "*) inm=${a#"If-None-Match: "} ;; esac; prev=$a; done',
-    'case " $* " in *" -i "*) ;; *) printf "plain-body-v%s\\n" "$ver"; exit 0 ;; esac',
-    'if [ -n "$STUB_FORCE_304" ] || [ "$inm" = "\\"v$ver\\"" ]; then',
-    '  printf "HTTP/2.0 304 Not Modified\\r\\nEtag: W/\\"v%s\\"\\r\\n\\r\\n" "$ver"; echo "gh: HTTP 304" >&2; exit 1',
+    String.raw`case " $* " in *" -i "*) ;; *) printf "plain-body-v%s\n" "$ver"; exit 0 ;; esac`,
+    String.raw`if [ -n "$STUB_FORCE_304" ] || [ "$inm" = "\"v$ver\"" ]; then`,
+    String.raw`  printf "HTTP/2.0 304 Not Modified\r\nEtag: W/\"v%s\"\r\n\r\n" "$ver"; echo "gh: HTTP 304" >&2; exit 1`,
     "fi",
-    'if [ -n "$STUB_404" ]; then printf "HTTP/2.0 404 Not Found\\r\\nContent-Type: application/json\\r\\n\\r\\n{\\"message\\":\\"Not Found\\"}\\n"; echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi',
-    'printf "HTTP/2.0 200 OK\\r\\nEtag: W/\\"v%s\\"\\r\\nContent-Type: application/json\\r\\n\\r\\nbody-v%s\\n" "$ver" "$ver"', ""].join("\n"), { mode: 0o755 });
+    String.raw`if [ -n "$STUB_404" ]; then printf "HTTP/2.0 404 Not Found\r\nContent-Type: application/json\r\n\r\n{\"message\":\"Not Found\"}\n"; echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi`,
+    String.raw`printf "HTTP/2.0 200 OK\r\nEtag: W/\"v%s\"\r\nContent-Type: application/json\r\n\r\nbody-v%s\n" "$ver" "$ver"`, ""].join("\n"), { mode: 0o755 });
   const ledger = join(config, "gh-calls.tsv");
   const rc = join(config, "read-cache");
   const call = (extra: Record<string, string>, ...commandArguments: string[]) => {
@@ -194,7 +207,8 @@ const host = () => {
     writeFileSync(path, [`${Math.floor(Date.now() / 1000) - 600} ${first.split(" ", 2)[1] ?? ""}`, ...rest].join("\n"));
   };
   const age = () => {
-    for (const name of existsSync(join(rc, "e")) ? readdirSync(join(rc, "e")) : []) agedEntry(join(rc, "e", name));
+    const entries = existsSync(join(rc, "e")) ? readdirSync(join(rc, "e")) : [];
+    for (const name of entries) agedEntry(join(rc, "e", name));
   };
   const setVersion = (v: number) => writeFileSync(version, String(v));
   return { root, rc, call, calls, resources, age, setVersion };

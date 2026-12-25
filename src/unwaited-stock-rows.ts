@@ -6,6 +6,7 @@ import { waitingOn } from "./holds/waiting-condition.ts";
 import { parseWaits, namedDoneWhens } from "./holds/wait-condition.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
+import type { AgeCandidatesOptions, RowListing, StockRow, TimelineEvent, TrackerReader, UnwaitedRow, UnwaitedStock, UnwaitedStockReadOptions } from "./unwaited-stock-rows.types.ts";
 import { rows } from "./plugins/rows.ts";
 
 /** The `parked` state label; `project-vocabulary.ts` declares `backlog` and `work-gate.ts` (not a leaf) the other. */
@@ -27,18 +28,6 @@ export const ROW_LIST_LIMIT = 500;
 const READ_TIMEOUT_MS = 90 * 1000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 
-/** an open issue as `gh issue list --json number,title,body,labels,blockedBy` returns it */
-export type StockRow = { number: number, title?: string, body?: string, labels?: ({ name?: string } | string)[], blockedBy?: { nodes?: { number?: number, state?: string }[] } | null };
-/** one raw timeline entry; only `labeled` ones are read */
-export type TimelineEvent = { event?: string, created_at?: string, label?: { name?: string } | null };
-/** THE SEAM: each member THROWS for a refused read */
-export type TrackerReader = { listRows: () => StockRow[], timeline: (number: number) => TimelineEvent[] };
-/**
- * `since` is when the stock label was applied; `unreadableWait` is whether a `Waiting-for:` line outside the grammar is what the row is parked on
- */
-export type UnwaitedRow = { number: number, title: string, state: string, since: number, unreadableWait: boolean };
-export type UnwaitedStock = { status: "read", count: number, rows: UnwaitedRow[] } | { status: "unknown", reads: string[] };
-
 const labelNames = (row: StockRow) => (row.labels ?? []).map((label) => (typeof label === "string" ? label : String(label?.name)));
 
 /** @param row @returns {boolean} the row carries a `Waiting-for:` line outside the grammar; only asked of a row that `waits` found no wait for */
@@ -55,7 +44,7 @@ const firstLine = (error: unknown): string => String((error as any)?.message ?? 
  * @param options.reader the tracker's rows and their timelines
  * @param options.now the time of the reading, in milliseconds
  */
-export function unwaitedStockRows({ reader, now }: { reader: TrackerReader; now: number; }): UnwaitedStock {
+export function unwaitedStockRows({ reader, now }: UnwaitedStockReadOptions): UnwaitedStock {
   const listing = listRowsOf(reader);
   if ("unknown" in listing) return listing.unknown;
   const listed = listing.rows;
@@ -67,7 +56,7 @@ export function unwaitedStockRows({ reader, now }: { reader: TrackerReader; now:
   return ageCandidates({ candidates, reader, now });
 }
 
-function listRowsOf(reader: TrackerReader): { rows: StockRow[] } | { unknown: UnwaitedStock } {
+function listRowsOf(reader: TrackerReader): RowListing {
   try {
     return { rows: reader.listRows() };
   } catch (error) {
@@ -97,7 +86,7 @@ function isWaiting(row: StockRow, now: number): boolean {
  * @param given.reader the tracker to read timelines from
  * @param given.now the time of the reading, in milliseconds
  */
-function ageCandidates({ candidates, reader, now }: { candidates: StockRow[]; reader: TrackerReader; now: number; }): UnwaitedStock {
+function ageCandidates({ candidates, reader, now }: AgeCandidatesOptions): UnwaitedStock {
   const rows: UnwaitedRow[] = [];
   const refused: string[] = [];
   for (const row of candidates) {
@@ -159,17 +148,17 @@ export function unwaitedLines(stock: UnwaitedStock | null | undefined): string[]
 const ghRead = (): RowsRun => rows().runnerWith({ timeoutMs: READ_TIMEOUT_MS, maxBuffer: MAX_BUFFER, echo: false });
 
 /**
- * THE REAL READER, for `repo` (the tracker): one issue list carrying the edges, and per candidate row the timeline projected to the three fields read, so a
+ * THE REAL READER, for `repository` (the tracker): one issue list carrying the edges, and per candidate row the timeline projected to the three fields read, so a
  * comment's body never crosses the pipe. A failure throws; `unwaitedStockRows` names it.
- * @param repo `owner/name` @returns {TrackerReader}
+ * @param repository `owner/name` @returns {TrackerReader}
  */
-export function ghTrackerReader(repo: string): TrackerReader {
+export function ghTrackerReader(repository: string): TrackerReader {
   return {
     listRows: () => {
-      const listed = rows().issueListingOf({ repo, state: "open", limit: ROW_LIST_LIMIT, fields: ["number", "title", "body", "labels", "blockedBy"], what: "open issues", run: ghRead() });
+      const listed = rows().issueListingOf({ repo: repository, state: "open", limit: ROW_LIST_LIMIT, fields: ["number", "title", "body", "labels", "blockedBy"], what: "open issues", run: ghRead() });
       if ("unreadable" in listed) throw new Error(listed.unreadable);
       return listed.rows as StockRow[];
     },
-    timeline: (number) => rows().stockTimelineEventsOf({ repo, number, run: ghRead() }),
+    timeline: (number) => rows().stockTimelineEventsOf({ repo: repository, number, run: ghRead() }),
   };
 }

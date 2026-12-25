@@ -2,7 +2,7 @@ import type { closurePlan } from "./close-rows-for-merged-pr/closure-plan.ts";
 import type { StripClaimLabelsOptions } from "./close-rows-for-merged-pr.types.ts";
 import type { DeclaredRow } from "./plugins/contracts/code-host-rows-closing.ts";
 import type { Refusal, SettleOutcome } from "./settle-closed-status.types.ts";
-import type { BuildRow, VerifyEffects } from "./verify-row.ts";
+import type { BuildRow, VerifyEffects } from "./verify-row.types.ts";
 import type { LeftoverRow } from "./index.types.ts";
 
 /** A merged pull request the sweep names by its number. */

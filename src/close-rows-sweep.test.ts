@@ -9,7 +9,8 @@ import { closeOnePr, sweepExit, EXIT } from "./close-rows-sweep.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { verifyMarker, type VerifyEffects, type VerifyPlan } from "./verify-row.ts";
+import { verifyMarker } from "./verify-row.ts";
+import type { VerifyEffects, VerifyPlan } from "./verify-row.types.ts";
 import type { LogRun, WorldRow, WorldRowOverride } from "./close-rows-sweep.types.ts";
 
 const MERGED = "2026-10-10T18:00:00Z";

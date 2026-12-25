@@ -12,11 +12,12 @@ import { pathToFileURL } from "node:url";
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { hostPrimaryCheckout, primaryToUpdate, type PrimaryToUpdateSeams } from "./checkout/primary-to-update.ts";
+import { hostPrimaryCheckout, primaryToUpdate } from "./checkout/primary-to-update.ts";
 import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
 import { changedFiles } from "./lib/changed-files.ts";
 import { statusPaths } from "./lib/status-paths.ts";
 import { projectRootOrRefuse } from "./lib/settings-root.ts";
+import type { BuildStamp, ChangedPaths, ChildFailure, GitRunner, MoveSeams, MovedCommits, PrimaryDrift, ToolRunner, UpdatePrimaryOptions } from "./update-primary.types.ts";
 
 export { primaryToUpdate } from "./checkout/primary-to-update.ts";
 
@@ -27,9 +28,6 @@ async function printDrift(): Promise<never> {
   process.stdout.write(`${JSON.stringify({ asked: drift !== null, drift })}\n`);
   return process.exit(0);
 }
-
-/** What the move of the requested primary reads and runs: what names the primary (`primaryToUpdate`), and in `moves`, `updatePrimary`'s options for the root named. */
-export type MoveSeams = Pick<PrimaryToUpdateSeams, "argv" | "env" | "cwd" | "git"> & { moves?: (root: string) => Parameters<typeof updatePrimary>[1] };
 
 /**
  * Move the primary `primaryToUpdate` names, saying which one it was. The command hands it this process's own seams; `moves` is what a test moves it with.
@@ -82,7 +80,7 @@ export const LOCKFILE = "pnpm-lock.yaml";
  * @param options.runAt runs `argv` (its first element names the tool, always `pnpm`) in `root`; throws on a non-zero exit
  * @param options.changed the paths a range touched
  */
-export function updatePrimary(root: string, options: { run?: (commandArguments: string[]) => string; runAt?: (root: string, argv: string[]) => void; changed?: (range: string[], pathspec: string[]) => string[]; } = {}) {
+export function updatePrimary(root: string, options: UpdatePrimaryOptions = {}) {
   const { run = (commandArguments: string[]) => execFileSync("git", commandArguments, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" }), runAt = runTool, changed = (range: string[], pathspec: string[]) => changedFiles(range, { repoRoot: root, pathspec }) } = options;
   projectRootOrRefuse(root, "`primary:update` (the primary checkout)");
   refuseWhenNotPrimary(root);
@@ -100,7 +98,7 @@ function refuseWhenNotPrimary(root: string) {
   }
 }
 
-function detachAtOriginMain(run: (commandArguments: string[]) => string): { before: string; sha: string; } {
+function detachAtOriginMain(run: GitRunner): MovedCommits {
   run(["fetch", "origin"]);
   const before = run(["rev-parse", "HEAD"]).trim();
   run(["checkout", "--detach", "origin/main", "--quiet"]);
@@ -126,7 +124,7 @@ function detachAtOriginMain(run: (commandArguments: string[]) => string): { befo
  * @param before the commit the checkout moved from
  * @param after the commit the checkout moved to
  */
-export function lockfileMoved(changed: (range: string[], pathspec: string[]) => string[], before: string, after: string) {
+export function lockfileMoved(changed: ChangedPaths, before: string, after: string) {
   if (before === after) return false;
   return changed([before, after], [LOCKFILE]).includes(LOCKFILE);
 }
@@ -157,13 +155,13 @@ export function lockfileMoved(changed: (range: string[], pathspec: string[]) => 
  * @param run runs a git command and returns its output
  * @param sha the commit `origin/main` is at
  */
-function moveLocalMain(run: (commandArguments: string[]) => string, sha: string) {
+function moveLocalMain(run: GitRunner, sha: string) {
   const before = localMainOrNull(run);
   if (before === null || before === sha || !warnUnlessMainIsAncestor(run, sha)) return;
   run(["update-ref", "refs/heads/main", sha, before]);
 }
 
-function localMainOrNull(run: (commandArguments: string[]) => string): string | null {
+function localMainOrNull(run: GitRunner): string | null {
   try {
     return run(["rev-parse", "refs/heads/main"]).trim();
   } catch {
@@ -171,7 +169,7 @@ function localMainOrNull(run: (commandArguments: string[]) => string): string | 
   }
 }
 
-function warnUnlessMainIsAncestor(run: (commandArguments: string[]) => string, sha: string): boolean {
+function warnUnlessMainIsAncestor(run: GitRunner, sha: string): boolean {
   try {
     run(["merge-base", "--is-ancestor", "refs/heads/main", sha]);
     return true;
@@ -183,11 +181,6 @@ function warnUnlessMainIsAncestor(run: (commandArguments: string[]) => string, s
     return false;
   }
 }
-
-/**
- * `dirty` is the TRACKED paths with uncommitted changes, `behind`/`ahead` the commits `origin/main` has that HEAD lacks and the reverse.
- */
-export type PrimaryDrift = {sha: string, originSha: string, behind: number, ahead: number, dirty: string[]};
 
 /**
  * WHERE THE PRIMARY STANDS AGAINST `origin/main`, READ BY THE GATE EVERY TICK (#2781).
@@ -208,13 +201,13 @@ export type PrimaryDrift = {sha: string, originSha: string, behind: number, ahea
  * @param root the checkout to read
  * @param run runs a git command and returns its output
  */
-export function readPrimaryDrift(root: string, run: (commandArguments: string[]) => string = (commandArguments) =>
+export function readPrimaryDrift(root: string, run: GitRunner = (commandArguments) =>
   execFileSync("git", commandArguments, { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })): PrimaryDrift | null {
   if (root === "" || !isPrimaryWorktree(root)) return null;
   return driftOrNullWhenUnaskable(run);
 }
 
-function driftOrNullWhenUnaskable(run: (commandArguments: string[]) => string): PrimaryDrift | null {
+function driftOrNullWhenUnaskable(run: GitRunner): PrimaryDrift | null {
   try {
     return measureDrift(run);
   } catch {
@@ -222,14 +215,14 @@ function driftOrNullWhenUnaskable(run: (commandArguments: string[]) => string): 
   }
 }
 
-function measureDrift(run: (commandArguments: string[]) => string): PrimaryDrift | null {
+function measureDrift(run: GitRunner): PrimaryDrift | null {
   const sha = run(["rev-parse", "HEAD"]).trim();
   const originSha = run(["rev-parse", "refs/remotes/origin/main"]).trim();
   const count = (range: string) => Number(run(["rev-list", "--count", range]).trim());
   const behind = count(`${sha}..${originSha}`);
   const ahead = count(`${originSha}..${sha}`);
   const dirty = statusPaths(run(["status", "--porcelain", "--untracked-files=no", "-z"]));
-  return Number.isInteger(behind) && Number.isInteger(ahead) ? { sha, originSha, behind, ahead, dirty } : null;
+  return Number.isSafeInteger(behind) && Number.isSafeInteger(ahead) ? { sha, originSha, behind, ahead, dirty } : null;
 }
 
 /**
@@ -252,7 +245,7 @@ function measureDrift(run: (commandArguments: string[]) => string): PrimaryDrift
  * @param root the primary checkout to install in
  * @param runAt runs `argv` in `root`; throws on a non-zero exit
  */
-function installAt(root: string, runAt: (root: string, argv: string[]) => void) {
+function installAt(root: string, runAt: ToolRunner) {
   try {
     runAt(root, ["pnpm", "install", "--frozen-lockfile"]);
   } catch (error) {
@@ -267,7 +260,7 @@ function installAt(root: string, runAt: (root: string, argv: string[]) => void) 
 
 /** @param error @returns {string} the child's exit status, or `?` when it has none */
 function exitOf(error: unknown): string {
-  const status = (error as { status?: number }).status;
+  const status = (error as ChildFailure).status;
   return String(status ?? "?");
 }
 
@@ -294,7 +287,7 @@ const BUILD_STAMP = join(".git", "primary-build-stamp.json");
  * @param moved.before the commit HEAD was at before the move
  * @param moved.sha the commit HEAD is at now
  */
-function buildUnlessCurrent(root: string, runAt: (root: string, argv: string[]) => void, { before, sha }: { before: string; sha: string; }) {
+function buildUnlessCurrent(root: string, runAt: ToolRunner, { before, sha }: MovedCommits) {
   if (!doesDeclareBuildScript(root)) return;
   if (before === sha && buildIsCurrent(root, sha)) return;
   buildAt(root, runAt);
@@ -324,20 +317,22 @@ function doesDeclareBuildScript(root: string): boolean {
  */
 function buildIsCurrent(root: string, sha: string) {
   const stamp = readBuildStamp(root);
-  if (stamp === null || stamp.sha !== sha || !Array.isArray(stamp.outputs) || stamp.outputs.length === 0) return false;
-  return stamp.outputs.every((distribution) => typeof distribution === "string" && existsSync(join(root, distribution)) && readdirSync(join(root, distribution)).length > 0);
+  if (stamp === null || stamp.sha !== sha) return false;
+  const { outputs } = stamp;
+  return Array.isArray(outputs) && outputs.length > 0
+    && outputs.every((distribution) => typeof distribution === "string" && existsSync(join(root, distribution)) && readdirSync(join(root, distribution)).length > 0);
 }
 
 /**
  * @param root @returns {{ sha?: unknown, outputs?: unknown } | null} null when there is no stamp, or one that does not parse:
  * either way the answer is to build, which is the safe direction, so an unreadable stamp is a rebuild and not an error.
  */
-function readBuildStamp(root: string): { sha?: unknown; outputs?: unknown; } | null {
+function readBuildStamp(root: string): BuildStamp | null {
   if (!existsSync(join(root, BUILD_STAMP))) return null;
   return parseBuildStampOrNull(root);
 }
 
-function parseBuildStampOrNull(root: string): { sha?: unknown; outputs?: unknown; } | null {
+function parseBuildStampOrNull(root: string): BuildStamp | null {
   try {
     return JSON.parse(readFileSync(join(root, BUILD_STAMP), "utf8"));
   } catch {
@@ -390,7 +385,7 @@ function builtOutputs(root: string): string[] {
  *
  * @param root @param {(root: string, argv: string[]) => void} runAt
  */
-function buildAt(root: string, runAt: (root: string, argv: string[]) => void) {
+function buildAt(root: string, runAt: ToolRunner) {
   try {
     runAt(root, ["pnpm", "run", "build"]);
   } catch (error) {
@@ -415,5 +410,6 @@ function runTool(root: string, argv: string[]) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   refuseUnknownFlags(["--drift", "--repo="], { entry: import.meta.url, command: "node packages/agent-org/src/update-primary.ts" });
-  await (process.argv.slice(2).includes("--drift") ? printDrift() : moveRequestedPrimary());
+  if (process.argv.slice(2).includes("--drift")) await printDrift();
+  else await moveRequestedPrimary();
 }
