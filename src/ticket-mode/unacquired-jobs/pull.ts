@@ -59,7 +59,7 @@ type SeenRun = Readonly<{ repository: string; runId: number; addresses: readonly
 /** The runs behind the red and cancelled checks of `read`, and each run held for `url` on `ctx`, by key. */
 function runsOfPull(ctx: LookContext, url: string, read: PullFeedback): ReadonlyMap<string, SeenRun> {
   const runs = new Map<string, SeenRun>(recordsOfPull(ctx, url).map(({ repository, runId }) => [recordKey(repository, runId), { repository, runId, addresses: [] }]));
-  for (const { detailsUrl } of [...read.failures, ...read.cancelled ?? [], ...read.cancelledRequired ?? []]) addAddress(runs, detailsUrl);
+  for (const { detailsUrl } of [...read.failures, ...(read.cancelled ?? []), ...(read.cancelledRequired ?? [])]) addAddress(runs, detailsUrl);
   return runs;
 }
 
@@ -68,7 +68,7 @@ function addAddress(runs: Map<string, SeenRun>, detailsUrl: string | null): void
   const run = runOf(detailsUrl);
   if (run === null) return;
   const key = recordKey(run.repository, run.runId);
-  runs.set(key, { ...run, addresses: [...runs.get(key)?.addresses ?? [], detailsUrl!] });
+  runs.set(key, { ...run, addresses: [...(runs.get(key)?.addresses ?? []), detailsUrl!] });
 }
 
 /** `read` without the checks `hidden` names, by run: a required one taken out is pending, so it never reads as passed. */
@@ -95,5 +95,5 @@ function stillFailing(read: PullFeedback, failures: readonly FailingCheck[], isH
 function pendingOf(read: PullFeedback, isHidden: (check: FailingCheck) => boolean): Pick<PullFeedback, "pendingRequired"> {
   const failed = read.failures.filter((check) => isHidden(check) && read.failing.includes(check.name));
   const held = [...failed, ...(read.cancelledRequired ?? []).filter(isHidden)].map(({ name }) => name);
-  return held.length === 0 ? {} : { pendingRequired: [...new Set([...read.pendingRequired ?? [], ...held])] };
+  return held.length === 0 ? {} : { pendingRequired: [...new Set([...(read.pendingRequired ?? []), ...held])] };
 }
