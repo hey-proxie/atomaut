@@ -62,17 +62,17 @@ async function planning(description: string) {
   const attached: string[] = [];
   const source: TicketSource = { assigned: fake.assigned, read: fake.read, keywords: fake.keywords, download: fake.download, attachPlan: async (key) => { attached.push(key); return null; } };
   const made = poolFixture({ keys: ["A11-250"], max: 1, source, planFirst: ["A11-250"], descriptions: { "A11-250": description },
-    tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
+    tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
   await made.pool.tick();
-  const dir = ticketDir(made.settings, "A11-250");
+  const directory = ticketDir(made.settings, "A11-250");
   const end = async (text: string) => {
-    writeFileSync(join(dir, "plan", "A11-250-0001-plan-answer.md"), text);
-    writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+    writeFileSync(join(directory, "plan", "A11-250-0001-plan-answer.md"), text);
+    writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
     made.status.set(herdrName("A11-250"), "idle");
     await made.pool.tick();
     await settled();
   };
-  return { entry: () => made.entry("A11-250"), attached, end, brief: () => made.entry("A11-250").briefedAgainst?.description, prompts: () => made.herdr.calls.filter((args) => args.includes("agent") && args.includes("prompt")).map((args) => String(args.at(-1))) };
+  return { entry: () => made.entry("A11-250"), attached, end, brief: () => made.entry("A11-250").briefedAgainst?.description, prompts: () => made.herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("prompt")).map((arguments_) => String(arguments_.at(-1))) };
 }
 
 test("A11-250: a plan with no Ticket decisions section for a ticket that has Decisions is refused and sent back to its planner (A11-484), naming the defect, and nothing is attached", async () => {

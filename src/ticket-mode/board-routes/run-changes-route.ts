@@ -7,8 +7,10 @@
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent, RunEventKind } from "../queue/run-log.ts";
 import { type LastEvent, runLastEvent } from "../stalls/detect.ts";
-import { type PaperworkHold, paperworkHoldsNow } from "../paperwork/held-now.ts";
-import { countSendBacks, loadSendBacks, type SendBackCounts } from "../paperwork/send-backs.ts";
+import { paperworkHoldsNow } from "../paperwork/held-now.ts";
+import type { PaperworkHold } from "../paperwork/held-now.types.ts";
+import { countSendBacks, loadSendBacks } from "../paperwork/send-backs.ts";
+import type { SendBackCounts } from "../paperwork/send-backs.types.ts";
 
 /** What the route reads through: the board's clock, and its queue (absent on a board that serves none). */
 export type RunChangesDeps = Readonly<{ now: () => number; queue?: () => Queue; stateDir?: string }>;

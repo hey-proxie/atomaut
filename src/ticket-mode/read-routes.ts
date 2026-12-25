@@ -17,7 +17,7 @@ import { pickEmptyText, pickLabel } from "./ticket-picking/pick-scope.ts";
 import type { Pool } from "./pool/pool.ts";
 import { inWork, takenState } from "./ticket-picking/pick-taken.ts";
 import type { PluginsApi } from "./plugin-settings/plugins-api.ts";
-import type { ProblemOptions } from "./plugin-settings/plugins.ts";
+import type { ProblemOptions } from "./plugin-settings/plugins.types.ts";
 import { queueEntryView, queueView, shownWriter } from "./queue-view/queue-view.ts";
 export type { QueueEntryView, QueueListEntry, QueueView, RunDetailEntry } from "./queue-view/queue-view.ts";
 import { interventionsView } from "./queue/interventions.ts";

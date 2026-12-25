@@ -3,12 +3,15 @@
  */
 import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type FindingsGiven, findingsMiss, parseFindingsGiven, retryAsk } from "../plan-claims/blocker-findings-check.ts";
-import { type Order, parseOrder } from "../plan-claims/batch-order.ts";
+import { findingsMiss, parseFindingsGiven, retryAsk } from "../plan-claims/blocker-findings-check.ts";
+import type { FindingsGiven } from "../plan-claims/blocker-findings-check.types.ts";
+import { parseOrder } from "../plan-claims/batch-order.ts";
+import type { Order } from "../plan-claims/batch-order.types.ts";
 import { type OtherTicketFolder } from "../board-view/other-ticket-folder.ts";
 import { checkOutcome } from "../ticket-source/outcome.ts";
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
-import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, type ClaimsMiss, type HeldClaim, claimsRetryAsk, folderClaimMisses, otherTicketFolders, parseClaimsGiven, planClaimPaths, siblingClaims } from "../plan-claims/path-claims.ts";
+import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, claimsRetryAsk, folderClaimMisses, otherTicketFolders, parseClaimsGiven, planClaimPaths, siblingClaims } from "../plan-claims/path-claims.ts";
+import type { ClaimsMiss, HeldClaim } from "../plan-claims/path-claims.types.ts";
 import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, ORDER_FILE, OUTCOME_FILE, QUESTION_FILE, STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { firstLine, refuse, type HookResult } from "./refusal.ts";
 import type { OutcomeRead, StopIo } from "./stop-types.ts";

@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pluginStates, type PluginState } from "../../ticket-mode/plugin-settings/plugins.ts";
+import { pluginStates } from "../../ticket-mode/plugin-settings/plugins.ts";
+import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.types.ts";
 import type { RunResult } from "../service.ts";
 import type { ProgramRunner } from "../gh-account.ts";
 import { repoViewArgs } from "../../ticket-port/repo-args.ts";

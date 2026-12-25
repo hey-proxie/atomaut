@@ -7,7 +7,8 @@
 import type { DenyRule } from "../settings/settings.ts";
 import { repositoryOfProject } from "../ticket-picking/project-repo.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
-import { claimsText, type HeldClaim } from "../plan-claims/path-claims.ts";
+import { claimsText } from "../plan-claims/path-claims.ts";
+import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
 import { closedWorkText, type KeptClosedWork } from "../brief-text/closed-work-account.ts";
 import { quoted, connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { PLANNER_SCOPE_RULE } from "../brief-text/brief-scope.ts";

@@ -1,6 +1,7 @@
 // @ts-check
 /** This module is pure: it reads the plan's text and does nothing else. */
 import { linesOf, sectionEnd } from "../decisions/ticket-decisions.ts";
+import type { DecisionBlock, Lines } from "./plan-decisions.types.ts";
 
 /** A heading of level 2 to 4 that opens one of the plan's two decision sections: the group is the hashes, which give its level. */
 const DECISION_SECTION = /^(#{2,4})\s+(?:key decisions|decisions made without a person)\b/i;
@@ -8,8 +9,6 @@ const DECISION_SECTION = /^(#{2,4})\s+(?:key decisions|decisions made without a 
 const BEHAVIOUR_BLOCK = /^\s*\*\*Behaviour:\*\*\s*settled by the planner\s*$/;
 /** The level that ends a block at the next heading of any level. */
 const ANY_HEADING_LEVEL = 6;
-
-type Lines = ReturnType<typeof linesOf>;
 
 /**
  * The decisions a plan records, as the plan words them, or null when it records none: every `## Key decisions` and `## Decisions made without a person` section, heading included and running to the next heading of its own level or a
@@ -37,7 +36,7 @@ function decisionBlocksOf(lines: Lines): string[] {
   return quoted;
 }
 
-function quoteBlockInto(quoted: string[], block: Readonly<{ text: string; end: number }>): number {
+function quoteBlockInto(quoted: string[], block: DecisionBlock): number {
   quoted.push(block.text);
   return block.end;
 }
@@ -47,7 +46,7 @@ function quoteBlockInto(quoted: string[], block: Readonly<{ text: string; end: n
  * @param lines the plan's lines
  * @param at the index of the line that may open a block
  */
-function decisionBlockAt(lines: Lines, at: number): Readonly<{ text: string; end: number }> | null {
+function decisionBlockAt(lines: Lines, at: number): DecisionBlock | null {
   const { text, fenced } = lines[at];
   const level = fenced ? null : decisionLevel(text);
   if (level === null) return null;

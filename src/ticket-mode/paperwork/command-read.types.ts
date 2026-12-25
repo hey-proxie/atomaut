@@ -1,4 +1,4 @@
-import { type PaperworkRead } from "./read.ts";
+import type { PaperworkRead } from "./read.types.ts";
 
 /** The answer of the paperwork command. */
 export type PaperworkAnswer = PaperworkRead | Readonly<{ unread: string }>;

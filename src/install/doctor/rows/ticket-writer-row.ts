@@ -4,10 +4,11 @@
  */
 
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
-import type { PluginProblems, PluginContract } from "../../../ticket-mode/plugin-settings/plugins.ts";
+import type { PluginProblems, PluginContract } from "../../../ticket-mode/plugin-settings/plugins.types.ts";
 import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, ok, failed, withRepair } from "./check-row.ts";
-import { providesSkill, notProvidedWhy, type SkillRef, skillRefs, hostFactsOf } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
+import { isSkillProvided, notProvidedWhy, skillRefs, hostFactsOf } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
+import type { SkillRef } from "../../../ticket-mode/plugin-settings/plugin-contract.types.ts";
 import { fixOf } from "./claude-plugin-rows.ts";
 import type { Repair } from "../../../plugins/manifest.ts";
 import { guardedRepair } from "../doctor-repair.ts";
@@ -45,7 +46,7 @@ function writerSkillCheck(settings: TicketSettings, plugins: PluginProblems | nu
   const grill = settings.terminal === null ? "Grill is off until tickets.terminal is named" : "Grill is on";
   const writers = namedWriters(settings, plugins);
   if (writers.length === 0) return ok("ticket writer", `yes: New ticket is shown, and ${grill}; its skill is not checked against a plugin's contract`);
-  const unprovided = writers.find(({ contract, ref }) => !providesSkill(contract, ref));
+  const unprovided = writers.find(({ contract, ref }) => !isSkillProvided(contract, ref));
   if (unprovided !== undefined) return unprovidedSkillCheck(unprovided);
   return ok("ticket writer", `yes: New ticket is shown, and ${grill}; its skill is provided by ${writers[0].entry}`);
 }

@@ -23,7 +23,7 @@ import { hostSettingsOf, TICKET_ENV } from "../worktree-command.ts";
 import { baseRefusal, defaultBranchOf, namedBaseOf } from "./pr-base-rule.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { afterMergeRunsOf, type AfterMergeRun } from "../after-merge/body-part.ts";
-import type { TicketFacts } from "../paperwork/misses.ts";
+import type { TicketFacts } from "../paperwork/misses.types.ts";
 
 /**
  * A ticket-mode run's facts, read once before anything is checked: the ticket, the tree `pr:open` runs in, and the machine's drafts setting. Plain

@@ -1,29 +1,21 @@
 // @ts-check
 import { bulletPaths } from "./overlap.ts";
-
-/** One step of a plan: its number, its title as the plan words it (empty when the plan gives none), the plan's text for it, and the paths its section lists (none for a row). */
-export type StepSection = Readonly<{ step: number; title: string; text: string; paths: readonly string[] }>;
-
-/** One step of a plan as the board's run detail lists it (A11-219): its number and its title. */
-export type PlannedStep = Readonly<{ n: number; title: string }>;
+import type { HeadingParts, PlannedStep, PlanLine, RowScan, SectionAt, StepHeading, StepSection } from "./plan-step-sections.types.ts";
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const STEP_HEADING = /^step\s+(\d{1,2})\b/i;
 const STEPS_SECTION = /^(?:the\s+)?steps\b/i;
 const FENCE = /^\s*(```|~~~)/;
 const ROW_STEP = /^\**\s*(?:step\s+(\d{1,2})\b|(\d{1,2})(?:\.(?=\s|\*|$)|\**$))/i;
-const HEADING_TITLE = /^step\s+\d{1,2}\b(?:\s+of\s+\d{1,2}\b)?\s*(?:[:\u2014\u2013-]\s*)?/i;
+const HEADING_TITLE = /^step\s+\d{1,2}\b(?:\s+of\s+\d{1,2}\b)?\s*(?:[:—–-]\s*)?/i;
 const SHALLOWEST_STEP_HEADING = 2;
 const DEEPEST_STEP_HEADING = 4;
-
-/** A line of the plan that is outside every code fence, with its place in the text. */
-type PlanLine = Readonly<{ index: number; line: string }>;
 
 /**
  * A title as the page shows it: without the bold marks a plan puts round a step's number or name, and without the separators left at its ends. PURE.
  * @param text the title as the plan writes it
  */
-const tidyTitle = (text: string): string => text.replace(/\*\*|__/g, "").replace(/^[\s:\u2014\u2013.-]+|\s+$/g, "");
+const tidyTitle = (text: string): string => text.replaceAll(/\*\*|__/g, "").replaceAll(/^[\s:—–.-]+|\s+$/g, "");
 
 /**
  * The title a step heading gives: its text after `Step <N>`, an optional `of <M>` and a separator, or "" for a heading that is only the step's number. PURE.
@@ -35,7 +27,7 @@ const headingTitleOf = (line: string): string => tidyTitle((headingOf(line)?.tex
  * The heading a line is, as its level and text, or null for a line that is no heading.
  * @param line the line of the plan
  */
-function headingOf(line: string): { level: number; text: string } | null {
+function headingOf(line: string): HeadingParts | null {
   const found = HEADING.exec(line);
   return found === null ? null : { level: found[1].length, text: found[2] };
 }
@@ -61,7 +53,7 @@ export function stepPathsOf(markdown: string): Record<string, string[]> {
  */
 export function stepSectionsOf(markdown: string): StepSection[] {
   const headings = headingSections(markdown);
-  return (headings.length > 0 ? headings : rowSections(markdown)).sort((a, b) => a.step - b.step);
+  return (headings.length > 0 ? headings : rowSections(markdown)).toSorted((a, b) => a.step - b.step);
 }
 
 /**
@@ -72,14 +64,14 @@ function headingSections(markdown: string): StepSection[] {
   const all = markdown.split(/\r?\n/);
   const lines = unfenced(markdown);
   const sections = new Map<number, StepSection>();
-  lines.forEach((entry, at) => {
+  for (const [at, entry] of lines.entries()) {
     const heading = stepHeadingOf(entry.line);
     if (heading !== null && !sections.has(heading.step)) sections.set(heading.step, sectionAt({ all, lines, at, entry, heading }));
-  });
-  return [...sections.values()];
+  }
+  return sections.values().toArray();
 }
 
-function sectionAt({ all, lines, at, entry, heading }: { all: string[]; lines: PlanLine[]; at: number; entry: PlanLine; heading: { level: number; step: number } }): StepSection {
+function sectionAt({ all, lines, at, entry, heading }: SectionAt): StepSection {
   const next = lines.slice(at + 1).find((later) => {
     const after = headingOf(later.line);
     return after !== null && after.level <= heading.level;
@@ -94,7 +86,7 @@ function sectionAt({ all, lines, at, entry, heading }: { all: string[]; lines: P
  * Planners are told to write a step as a heading of this shape (`worker-files.ts`).
  * @param line the line of the plan
  */
-function stepHeadingOf(line: string): { level: number; step: number } | null {
+function stepHeadingOf(line: string): StepHeading | null {
   const heading = headingOf(line);
   const numbered = heading === null ? null : STEP_HEADING.exec(heading.text);
   if (heading === null || numbered === null) return null;
@@ -107,11 +99,11 @@ function stepHeadingOf(line: string): { level: number; step: number } | null {
  */
 function unfenced(markdown: string): PlanLine[] {
   const lines: PlanLine[] = [];
-  let fenced = false;
-  markdown.split(/\r?\n/).forEach((line, index) => {
-    if (FENCE.test(line)) fenced = !fenced;
-    else if (!fenced) lines.push({ index, line });
-  });
+  let isFenced = false;
+  for (const [index, line] of markdown.split(/\r?\n/).entries()) {
+    if (FENCE.test(line)) isFenced = !isFenced;
+    else if (!isFenced) lines.push({ index, line });
+  }
   return lines;
 }
 
@@ -124,10 +116,8 @@ function rowSections(markdown: string): StepSection[] {
   const sections = new Map<number, StepSection>();
   let scan: RowScan = { under: false, header: [] };
   for (const { line } of unfenced(markdown)) scan = noteRowLine(line, scan, sections);
-  return [...sections.values()];
+  return sections.values().toArray();
 }
-
-type RowScan = { under: boolean; header: string[] };
 
 function noteRowLine(line: string, scan: RowScan, sections: Map<number, StepSection>): RowScan {
   const heading = headingOf(line);

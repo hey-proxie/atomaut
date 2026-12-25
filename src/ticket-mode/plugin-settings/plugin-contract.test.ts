@@ -2,7 +2,8 @@
 // no-token: gh -- the manifest is handed in as text and the check is pure; nothing is read from the machine
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Contract, type HostFacts, contractRows, hostFactsOf, readPluginContract, skillRefs } from "./plugin-contract.ts";
+import { contractRows, hostFactsOf, readPluginContract, skillRefs } from "./plugin-contract.ts";
+import type { Contract, HostFacts } from "./plugin-contract.types.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 
 const INSTALL = "/cache/a11ign/1.0.0";

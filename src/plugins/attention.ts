@@ -1,6 +1,6 @@
 // @ts-check
-import type { Contract, ContractRow } from "../ticket-mode/plugin-settings/plugin-contract.ts";
-import type { PluginInstall } from "../ticket-mode/plugin-settings/plugins.ts";
+import type { Contract, ContractRow } from "../ticket-mode/plugin-settings/plugin-contract.types.ts";
+import type { PluginInstall } from "../ticket-mode/plugin-settings/plugins.types.ts";
 import type { PluginHealth } from "./health.ts";
 
 /**

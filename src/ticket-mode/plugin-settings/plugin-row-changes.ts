@@ -73,7 +73,7 @@ export function changesOf(said: Said, rows: PluginRows): Readonly<{ lines: reado
 }
 
 function nextSaid(said: Said, rows: PluginRows): Said {
-  const kept = Object.fromEntries(Object.entries(said).filter(([key]) => !(key.split("/")[0] in rows)));
+  const kept = Object.fromEntries(Object.entries(said).filter(([key]) => !(key.split("/", 1)[0] in rows)));
   const failing = Object.entries(rows).flatMap(([plugin, checks]) => checks.filter((check) => !check.ok).map((check) => [`${plugin}/${check.name}`, check.detail] as const));
   return { ...kept, ...Object.fromEntries(failing) };
 }

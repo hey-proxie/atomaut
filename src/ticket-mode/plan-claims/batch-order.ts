@@ -1,18 +1,5 @@
 // @ts-check
-/**
- * How a ticket waits on the tickets it is `after`: `stacked` starts it on a blocker's open pull request in its repository when it has one, and
- * `merged` holds it until each of them has merged, then starts it on the default branch.
- */
-export type Wait = "stacked" | "merged";
-
-/**
- * Where one ticket of a batch stands: the repository its work lands in, or null, the tickets of the batch it waits on, and how it waits on them.
- * A file that leaves `wait` out means `stacked`.
- */
-export type Place = Readonly<{ repo: string | null; after: readonly string[]; wait: Wait }>;
-
-/** A batch's order, by key. A ticket the file leaves out has no entry. */
-export type Order = ReadonlyMap<string, Place>;
+import type { CycleSearch, JsonValueRead, Order, OrderOutcome, Place, PlaceCandidate, PlaceSlot, Refusal, Wait } from "./batch-order.types.ts";
 
 /**
  * The tickets of its batch a ticket waits on to merge, from its place: those of `after` when it says `merged`, none otherwise. PURE.
@@ -21,13 +8,13 @@ export type Order = ReadonlyMap<string, Place>;
 export const mergeWaits = (place: Place | undefined): readonly string[] => (place?.wait === "merged" ? place.after : []);
 
 const PLACE_SHAPE = "{ \"repo\": \"<repository>\" or null, \"after\": [\"<key>\", ...], \"wait\": \"stacked\" or \"merged\" (optional) }";
-const WAITS: readonly unknown[] = ["stacked", "merged"];
+const WAITS: ReadonlySet<unknown> = new Set(["stacked", "merged"]);
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isPlace = (candidate: unknown): candidate is { repo: string | null; after: unknown[]; wait?: unknown } => isObject(candidate)
+const isPlace = (candidate: unknown): candidate is PlaceCandidate => isObject(candidate)
   && (candidate.repo === null || typeof candidate.repo === "string") && Array.isArray(candidate.after)
-  && candidate.after.every((k) => typeof k === "string") && (candidate.wait === undefined || WAITS.includes(candidate.wait));
+  && candidate.after.every((k) => typeof k === "string") && (candidate.wait === undefined || WAITS.has(candidate.wait));
 
 /**
  * The order in `text`, for a batch of `keys`, or why it is refused.
@@ -35,7 +22,7 @@ const isPlace = (candidate: unknown): candidate is { repo: string | null; after:
  * @param text the order file's text
  * @param keys the keys of the batch's tickets
  */
-export function parseOrder(text: string, keys: readonly string[]): { order: Order } | { refusal: string } {
+export function parseOrder(text: string, keys: readonly string[]): OrderOutcome {
   const parsed = jsonOrRefusal(text);
   if ("refusal" in parsed) return parsed;
   if (!isObject(parsed.value)) return { refusal: "it is not one object keyed by ticket" };
@@ -46,7 +33,7 @@ export function parseOrder(text: string, keys: readonly string[]): { order: Orde
   return placed;
 }
 
-function jsonOrRefusal(text: string): { value: unknown } | { refusal: string } {
+function jsonOrRefusal(text: string): JsonValueRead | Refusal {
   try {
     return { value: JSON.parse(text) };
   } catch {
@@ -54,7 +41,7 @@ function jsonOrRefusal(text: string): { value: unknown } | { refusal: string } {
   }
 }
 
-function placesOf(value: Record<string, unknown>, batch: ReadonlySet<string>): { order: Order } | { refusal: string } {
+function placesOf(value: Record<string, unknown>, batch: ReadonlySet<string>): OrderOutcome {
   const order = new Map<string, Place>();
   for (const [key, place] of Object.entries(value)) {
     const refusal = addPlace({ order, key, place, batch });
@@ -62,8 +49,6 @@ function placesOf(value: Record<string, unknown>, batch: ReadonlySet<string>): {
   }
   return { order };
 }
-
-type PlaceSlot = Readonly<{ order: Map<string, Place>; key: string; place: unknown; batch: ReadonlySet<string> }>;
 
 /**
  * Adds the place of the slot's `key` to its `order` when it is valid, or returns why it is refused.
@@ -79,8 +64,6 @@ function addPlace(slot: PlaceSlot): string | undefined {
   slot.order.set(slot.key, { repo: slot.place.repo, after: [...new Set(after)], wait: (slot.place.wait as Wait | undefined) ?? "stacked" });
   return undefined;
 }
-
-type CycleSearch = { order: Order; done: Set<string>; path: string[] };
 
 /**
  * A cycle in `order`, as the keys around it with the first repeated at the end, or null when it has none.
@@ -107,7 +90,8 @@ function cycleFrom(search: CycleSearch, key: string): string[] | null {
 }
 
 function firstCycleAfter(search: CycleSearch, key: string): string[] | null {
-  for (const next of search.order.get(key)?.after ?? []) {
+  const nexts = search.order.get(key)?.after ?? [];
+  for (const next of nexts) {
     const cycle = cycleFrom(search, next);
     if (cycle !== null) return cycle;
   }

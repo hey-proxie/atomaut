@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { stopVerdict } from "./hook.ts";
 import { outcomeWritten } from "./pool-settle/pool-outcome.ts";
-import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, type HeldClaim } from "./plan-claims/path-claims.ts";
+import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "./plan-claims/path-claims.ts";
+import type { HeldClaim } from "./plan-claims/path-claims.types.ts";
 import { FINDINGS_GIVEN_FILE, ORDER_FILE, QUESTION_FILE } from "./worker-files/worker-files.ts";
 
 const PLANNED = { kind: "planned" };

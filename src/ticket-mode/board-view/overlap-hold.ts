@@ -3,7 +3,7 @@
  * Split from `pull-status-and-notes.ts`, whose public API is at the 50 members a module may export. Like the rest of `board-view/`, it is sent to the browser as one script with its relative imports dropped.
  */
 import { SCAFFOLD_DIRS } from "../../host/scaffold-dirs.ts";
-import type { HeldClaim } from "../plan-claims/path-claims.ts";
+import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
 import { currentStepOf, currentStepPaths } from "./plan-steps.ts";
 import { blockingHits } from "./overlap-stack.ts";
 import { isSmallReviewOverlap } from "./small-review-overlap.ts";

@@ -2,7 +2,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ChoicePart } from "../config-schema/config-schema.ts";
-import { pluginProblems, type ProblemOptions } from "../plugin-settings/plugins.ts";
+import { pluginProblems } from "../plugin-settings/plugins.ts";
+import type { ProblemOptions } from "../plugin-settings/plugins.types.ts";
 import { hostFactsOf } from "../plugin-settings/plugin-contract.ts";
 import { ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { HOST_FILE_ENV, type TicketSettings } from "../settings/settings.ts";

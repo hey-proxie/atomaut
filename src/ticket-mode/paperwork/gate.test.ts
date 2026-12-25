@@ -18,6 +18,7 @@ import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { PaperworkAnswer } from "./command-read.types.ts";
+import type { PullRun, RecordedKind, StderrRestore, StderrWork } from "./gate.types.ts";
 import { FOLLOWED_HOLD_MS } from "./followed-hold.ts";
 import { paperworkHoldsNow } from "./held-now.ts";
 
@@ -222,30 +223,45 @@ async function board({ held = true } = {}) {
       return [];
     }
     await reviewNewHeads(live.ctx);
-    return (await reviewerWordOn(live.ctx, entry(), [url])).lines;
+    const word = await reviewerWordOn(live.ctx, entry(), [url]);
+    return word.lines;
   };
   const signals = () => { syncReviewBlocks(live.ctx); return loadSignals(fixture.settings.stateDir); };
   return { clock, url, pull, host, reviewer, fixture, live, reload, look, signals, asked, facts, entry };
 }
 
 /** What `work` wrote to standard error, which is where the board logs. */
-async function stderrOf(work: () => Promise<unknown>): Promise<string> {
+async function stderrOf(work: StderrWork): Promise<string> {
   const said: string[] = [];
-  const { write } = process.stderr;
-  process.stderr.write = ((line: string) => said.push(line) > 0) as typeof write;
-  await work().finally(() => { process.stderr.write = write; });
-  return said.join("");
+  const stop = captureStderr(said);
+  try {
+    await work();
+    return said.join("");
+  } finally {
+    stop();
+  }
 }
 
+/** Sends what is written to standard error into `said`, and returns how to stop that. */
+function captureStderr(said: string[]): StderrRestore {
+  const { write } = process.stderr;
+  process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof write;
+  return () => { process.stderr.write = write; };
+}
+
+
 /** `run`'s pull request with the line its miss asks for added to its description. */
-function edit(run: Readonly<{ pull: { body?: string } }>): void {
+function edit(run: PullRun): void {
   const { pull } = run;
   pull.body = `${pull.body ?? ""}\nOutside-Region: src/a.ts — the check needs it`;
 }
 
-/** The kind of each send-back and held head recorded under `stateDir`, none when nothing is. */
-function recordedKinds(stateDir: string): string[] {
-  const file = join(stateDir, "tickets", "send-backs.jsonl");
+/**
+ * The kind of each send-back and held head recorded under `stateDirectory`, none when nothing is.
+ * @param stateDirectory the board's state directory
+ */
+function recordedKinds(stateDirectory: string): string[] {
+  const file = join(stateDirectory, "tickets", "send-backs.jsonl");
   const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
-  return lines.map((line) => (JSON.parse(line) as { kind: string }).kind);
+  return lines.map((line) => (JSON.parse(line) as RecordedKind).kind);
 }

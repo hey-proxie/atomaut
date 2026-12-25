@@ -7,41 +7,42 @@ import { readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { agentOrgHome } from "../../install/paths.ts";
-import { type CheckScope, foundInChild, pageDeps } from "../../plugins/check-child.ts";
-import type { PluginCliDeps } from "../../plugins/cli.ts";
+import { type CheckScope, foundInChild, pageDeps as pageDependencies } from "../../plugins/check-child.ts";
+import type { PluginCliDeps as PluginCliDependencies } from "../../plugins/cli.ts";
 import { liveSwitchListener } from "../../install/listener-switch.ts";
 import { type ActionDone, actionRequestOf, runAction } from "../../plugins/page-actions.ts";
 import { attentionOf, type ClaudePlugins } from "../../plugins/attention.ts";
 import { type PluginHealth } from "../../plugins/health.ts";
 import { CHECK_MS, checkEnabled, type Checked, checkPlugins, healthOf, type HealthSources, loadPlugins, type OutOfProcess, toolVersionOf } from "../../plugins/health-read.ts";
 import { type LoadResult, loadEnabled } from "../../plugins/loader.ts";
-import type { Catalog, PluginCheck, PluginDeps } from "../../plugins/manifest.ts";
+import type { Catalog, PluginCheck, PluginDeps as PluginDependencies } from "../../plugins/manifest.ts";
 import { messagingStateOfFile } from "../../plugins/messaging-state.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import type { MessagingState } from "../../plugins/view.ts";
 import { hostFactsOf, pluginName } from "./plugin-contract.ts";
 import { sayRowChanges } from "./plugin-row-changes.ts";
-import { pluginProblems, type PluginProblems, type ProblemOptions } from "./plugins.ts";
+import { pluginProblems } from "./plugins.ts";
+import type { PluginProblems, ProblemOptions } from "./plugins.types.ts";
 import { PROVIDER_BLOCKS, type Providers, providersOfText, resolveProviders } from "../providers/providers.ts";
 import { baseOf, type EditFile } from "../settings-view/settings-edit.ts";
 import type { Json } from "../board-routes/local-http.ts";
 import { parseTicketSettings, type TicketSettings } from "../settings/settings.ts";
 import { ticketFolder } from "../ticket-source/ticket-paths.ts";
-import { type SecretDeps, SecretRefusal, type SecretRequest, secretRequestOf, type Stored, storeSecret, withoutValue } from "../settings-view/secrets.ts";
+import { type SecretDeps as SecretDependencies, SecretRefusal, type SecretRequest, secretRequestOf, type Stored, storeSecret, withoutValue } from "../settings-view/secrets.ts";
 
 /** What the section reads and runs through, each replaceable by a test so no plugin is imported and no program is run. */
 export type PluginsSeam = Readonly<{
   catalog?: Catalog;
   /** Loads the plugins the host enables; the default imports their modules. */
-  load?: (providers: Providers, catalog: Catalog, deps: PluginDeps) => Promise<LoadResult>;
-  deps?: PluginDeps;
+  load?: (providers: Providers, catalog: Catalog, dependencies: PluginDependencies) => Promise<LoadResult>;
+  deps?: PluginDependencies;
   messaging?: Readonly<{ state: () => Promise<MessagingState>; checks: () => Promise<readonly PluginCheck[]> }>;
   version?: string;
   /** The project's declaration, when it is not the primary's (a test's). */
   projectPath?: string;
-  outgoing?: PluginCliDeps["outgoing"];
+  outgoing?: PluginCliDependencies["outgoing"];
   /** Starts and stops the listener as a change turns messaging on or off (HEY-374). The default runs `atomaut start|stop listener` as a child, on macOS. */
-  switchListener?: PluginCliDeps["switchListener"];
+  switchListener?: PluginCliDependencies["switchListener"];
   /** What the Claude Code plugins are read through: the install record and the machine's commands. The defaults are this machine's. */
   claude?: ProblemOptions;
   /** How long one plugin's checks may run (`CHECK_MS`), and the clock the checks' age is read on. A test's. */
@@ -50,7 +51,7 @@ export type PluginsSeam = Readonly<{
   /** Where the board says a plugin row's change (A11-274): the board's log. A test's. */
   log?: (line: string) => void;
   /** Where a secret typed on the page is stored and how (A11-445): this machine's home, platform, user and `security`, unless a test names its own. */
-  secrets?: Partial<Pick<SecretDeps, "home" | "agentOrgHome" | "platform" | "user" | "uid" | "security">>;
+  secrets?: Partial<Pick<SecretDependencies, "home" | "agentOrgHome" | "platform" | "user" | "uid" | "security">>;
 }>;
 
 /**
@@ -72,7 +73,7 @@ const SECURITY_MS = 30_000;
  * `security -i` with `input` on its standard input: the value is never an argument of a process. Asynchronous, so the instance answers other requests meanwhile.
  * @param input the commands `security -i` reads, the value among them
  */
-const runSecurity: SecretDeps["security"] = (input) => new Promise((done) => {
+const runSecurity: SecretDependencies["security"] = (input) => new Promise((done) => {
   const child = spawn("security", ["-i"], { stdio: ["pipe", "pipe", "pipe"], timeout: SECURITY_MS });
   let stdout = "";
   let stderr = "";
@@ -109,7 +110,7 @@ type Held = Readonly<{ checked: Checked; at: number; text: string | null; asks: 
  */
 const boardLog = (line: string): void => { process.stderr.write(`ticket:serve: ${line}\n`); };
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const messageOf = (error: unknown): string => (Error.isError(error) ? error.message : String(error));
 
 /**
  * The page's plugins: `read` and `act`, and `check` to run the checks now. With `warm` (the board, at its start) the first run of the checks starts when this is made, so the first read
@@ -138,12 +139,12 @@ function setupOf(options: Readonly<{ hostPath: string; settings: TicketSettings;
   const { hostPath, settings, seam = {} } = options;
   const catalog = seam.catalog ?? defaultCatalog();
   const scope = scopeOf(settings);
-  const deps = seam.deps ?? pageDeps(scope);
-  const load = seam.load ?? ((providers, cat, pluginDeps) => loadEnabled(providers, cat, { deps: pluginDeps }));
+  const dependencies = seam.deps ?? pageDependencies(scope);
+  const load = seam.load ?? ((providers, cat, pluginDependencies) => loadEnabled(providers, cat, { deps: pluginDependencies }));
   const limitMs = seam.limitMs ?? CHECK_MS;
   const reach = reachOf({ hostPath, scope, seam, limitMs });
   const state = checkStateOf();
-  return { hostPath, settings, seam, catalog, deps, load, limitMs, messaging: reach.messaging, outOfProcess: reach.outOfProcess, now: seam.now ?? Date.now, state };
+  return { hostPath, settings, seam, catalog, deps: dependencies, load, limitMs, messaging: reach.messaging, outOfProcess: reach.outOfProcess, now: seam.now ?? Date.now, state };
 }
 
 /**
@@ -242,12 +243,12 @@ function askAgain(page: Page): void {
 }
 
 /** The listener switch a test names in `seam`, or this machine's. */
-const switchListenerOf = (seam: PluginsSeam): PluginCliDeps["switchListener"] => seam.switchListener ?? liveSwitchListener(process.platform, homedir());
+const switchListenerOf = (seam: PluginsSeam): PluginCliDependencies["switchListener"] => seam.switchListener ?? liveSwitchListener(process.platform, homedir());
 
 async function actOn(page: Page, body: Json): Promise<ActionDone> {
-  const cliDeps: PluginCliDeps = { hostPath: page.hostPath, catalog: page.catalog, log: () => undefined, error: () => undefined, projectPath: page.seam.projectPath, outgoing: page.seam.outgoing, switchListener: switchListenerOf(page.seam) };
+  const cliDependencies: PluginCliDependencies = { hostPath: page.hostPath, catalog: page.catalog, log: () => undefined, error: () => undefined, projectPath: page.seam.projectPath, outgoing: page.seam.outgoing, switchListener: switchListenerOf(page.seam) };
   try {
-    return await runAction(actionRequestOf(body), cliDeps);
+    return await runAction(actionRequestOf(body), cliDependencies);
   } finally {
     // eslint-disable-next-line clean-code/ai-no-inline-comments -- says why the checks run again after a refusal too
     // A listener that did not start is a refusal after the save, so the checks are of the old file.
@@ -257,7 +258,7 @@ async function actOn(page: Page, body: Json): Promise<ActionDone> {
 
 async function saveSecret(page: Page, body: Json): Promise<SecretDone> {
   const request = secretRequestOf(body);
-  const stored = await storeScrubbed(request, secretDepsOf(page.hostPath, page.catalog, page.seam));
+  const stored = await storeScrubbed(request, secretDependenciesOf(page.hostPath, page.catalog, page.seam));
   await page.state.running();
   await startChecks(page, withoutValue(request.value));
   const held = page.state.held();
@@ -351,7 +352,7 @@ function readText(path: string): string | null {
  * @param request the secret the page sent
  * @param deps where and how the secret is stored
  */
-async function storeScrubbed(request: SecretRequest, deps: SecretDeps): Promise<Stored> {
+async function storeScrubbed(request: SecretRequest, deps: SecretDependencies): Promise<Stored> {
   try {
     const stored = await storeSecret(request, deps);
     return { ...stored, said: withoutValue(request.value)(stored.said) };
@@ -366,7 +367,7 @@ async function storeScrubbed(request: SecretRequest, deps: SecretDeps): Promise<
  * @param catalog the catalog the host file is read against
  * @param seam the seam the page was made with
  */
-function secretDepsOf(hostPath: string, catalog: Catalog, seam: PluginsSeam): SecretDeps {
+function secretDependenciesOf(hostPath: string, catalog: Catalog, seam: PluginsSeam): SecretDependencies {
   const own = seam.secrets ?? {};
   return { hostPath, projectPath: seam.projectPath, catalog, outgoing: seam.outgoing, home: own.home ?? homedir(), agentOrgHome: own.agentOrgHome ?? agentOrgHome(),
     platform: own.platform ?? process.platform, user: own.user ?? process.env.USER, uid: own.uid ?? process.getuid?.() ?? -1, security: own.security ?? runSecurity };

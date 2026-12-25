@@ -6,10 +6,12 @@ import { test } from "node:test";
 import { standInTrackedListing } from "../../specs/region-paths.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { missEntries, missList } from "./list.ts";
-import { type PaperworkFacts, paperworkOf } from "./misses.ts";
+import { paperworkOf } from "./misses.ts";
+import type { PaperworkFacts } from "./misses.types.ts";
 
 standInTrackedListing(() => "src/a.ts\n");
 
+const ROBOT = "\u{1F916}";
 const BRANCH = "a11ign/hey-1-thing";
 const FILE = ".acceptance/a11ign~hey-1-thing.md";
 const ACCEPTANCE = "Acceptance:\n```bash\nnode --test src/a.test.ts\n```\n";
@@ -22,7 +24,7 @@ const facts = (over: Partial<PaperworkFacts> = {}, acceptance = ACCEPTANCE): Pap
   ticket: ticket("the check"), titles: { base: [title("works")], head: [title("works")] }, owesAcceptance: true, read: () => acceptance, ...over,
 });
 
-const kindsOf = (over: Partial<PaperworkFacts> = {}, acceptance?: string) => paperworkOf(facts(over, acceptance)).misses.map(({ kind }) => kind);
+const kindsOf = (over: Partial<PaperworkFacts> = {}) => paperworkOf(facts(over)).misses.map(({ kind }) => kind);
 const entriesOf = (over: Partial<PaperworkFacts>, acceptance?: string): string => missEntries(paperworkOf(facts(over, acceptance)).misses).join("\n");
 
 test("a complete pull request has no miss", () => {
@@ -75,7 +77,8 @@ test("acceptance: no file, two sources, no command, and a command that does not 
 test("all five kinds come in one answer", () => {
   const every = { body: "Partial: step 1 of 2", changed: ["lib/b.ts"], added: [], titles: { base: [title("works")], head: [] } };
   assert.deepEqual(kindsOf(every), ["region", "after-merge", "partial", "tests-removed", "acceptance"]);
-  assert.match(missList("u", missEntries(paperworkOf(facts(every)).misses)), /^u is missing 5 pieces of paperwork:\n1\. /);
+  const misses = paperworkOf(facts(every)).misses;
+  assert.match(missList("u", missEntries(misses)), /^u is missing 5 pieces of paperwork:\n1\. /);
 });
 
 const UNHEADED_RELEASE_BODY = "Closes A11-879\n\nLocal: typecheck, lint and the full `pnpm test` (after `pnpm run build`) pass.\n\n**After release (unchecked, needs a box):** the one-box smoke in `CLAUDE.md`, plus one capture without `frozenPage`, checking for `browseBufferRefreshed` in its diagnostics. Headed Edge's behaviour with `--app=about:blank` on this path is only known from frozen captures.\n";
@@ -175,7 +178,7 @@ No ticket sets one, so this names it:
 - \`middleware/bundle/build.sh\`
 - \`middleware/bundle/test_bundle.py\`
 
-\u{1F916} Generated with [Claude Code](https://claude.com/claude-code)
+${ROBOT} Generated with [Claude Code](https://claude.com/claude-code)
 `;
 
 test("HEY-393: the two files a11ign/announcement-emulator #308 listed are read by the root folders of its own tree", () => {

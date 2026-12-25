@@ -12,10 +12,9 @@ import { isReviewerAuthor, type Blocked, type Repost } from "../reviewer-port/re
 import type { PaperworkAnswer, PaperworkReader } from "./command-read.types.ts";
 import { isHeld } from "./holds.ts";
 import { missEntries, missList, piecesWords } from "./list.ts";
-import { appendSendBack, kindOfReview, loadSendBacks, sendBackKey, type SendBack } from "./send-backs.ts";
-
-/** What a gate look works from. */
-type Look = Readonly<{ ctx: PoolContext; url: string; state: ReviewState; remember: () => void }>;
+import { appendSendBack, kindOfReview, loadSendBacks, sendBackKey } from "./send-backs.ts";
+import type { SendBack } from "./send-backs.types.ts";
+import type { JudgedHead, Look } from "./gate.types.ts";
 
 const CLEARED = new WeakMap<PoolContext, Set<string>>();
 const KEPT = new WeakMap<PoolContext, Set<string>>();
@@ -44,10 +43,13 @@ export async function paperworkHold(look: Look): Promise<string | null> {
 /** The list a standing block of `url` holds in its `misses`, null for a block the reviewer wrote itself. PURE. */
 const standingHold = (url: string, { misses }: Blocked): string | null => (misses === undefined ? null : missList(url, misses));
 
-/** The head and body pairs of `ctx` found with nothing missing. */
-function clearedOf(ctx: PoolContext): Set<string> {
-  const cleared = CLEARED.get(ctx) ?? new Set<string>();
-  CLEARED.set(ctx, cleared);
+/**
+ * The head and body pairs of `context` found with nothing missing.
+ * @param context the pool
+ */
+function clearedOf(context: PoolContext): Set<string> {
+  const cleared = CLEARED.get(context) ?? new Set<string>();
+  CLEARED.set(context, cleared);
   return cleared;
 }
 
@@ -60,7 +62,7 @@ async function answerOf({ ctx, url }: Look, reader: PaperworkReader): Promise<Pa
 }
 
 /** What the `answer` of a read makes of the head `key` of `look`: held for its misses, else let go, and `seenAs` added to `cleared` when nothing is missing. */
-function judge(look: Look, answer: PaperworkAnswer, { key, seenAs, cleared }: Readonly<{ key: string; seenAs: string; cleared: Set<string> }>): string | null {
+function judge(look: Look, answer: PaperworkAnswer, { key, seenAs, cleared }: JudgedHead): string | null {
   if ("unread" in answer) return unreadHead(look, key, answer.unread);
   if (answer.head !== look.state.head) return lift(look, key);
   if (answer.misses.length > 0) return hold(look, key, missEntries(answer.misses));
@@ -105,29 +107,33 @@ function blockOf({ ctx, state }: Look, misses: string[], repost: Repost): Blocke
   return { fault: "acceptance", command: "ticket:paperwork", reason, at: since, misses, body: digestOf(state), ...(asked === undefined ? {} : { asked }) };
 }
 
-/** Keeps `record` once, however often the sweep of `ctx` sees it, a restart of the board included. A failure to write is logged, since counting never stops a review. */
-function keep(ctx: PoolContext, record: SendBack): void {
-  const kept = attempt(() => keepOnce(ctx, record));
+/**
+ * Keeps `record` once, however often the sweep of `context` sees it, a restart of the board included. A failure to write is logged, since counting never stops a review.
+ * @param context the pool
+ * @param record the send-back to keep
+ */
+function keep(context: PoolContext, record: SendBack): void {
+  const kept = attempt(() => keepOnce(context, record));
   if (!kept.ok) log(`${record.url}: its send-back could not be recorded (${messageOf(kept.error)})`);
 }
 
-function keepOnce(ctx: PoolContext, record: SendBack): void {
-  const kept = KEPT.get(ctx) ?? new Set(loadSendBacks(ctx.settings.stateDir).map(sendBackKey));
-  KEPT.set(ctx, kept);
+function keepOnce(context: PoolContext, record: SendBack): void {
+  const kept = KEPT.get(context) ?? new Set(loadSendBacks(context.settings.stateDir).map(sendBackKey));
+  KEPT.set(context, kept);
   if (kept.has(sendBackKey(record))) return;
-  appendSendBack(ctx.settings.stateDir, record);
+  appendSendBack(context.settings.stateDir, record);
   kept.add(sendBackKey(record));
 }
 
 /**
  * Records each review of the reviewer's that asks for changes, with the kind its body names.
- * @param ctx the pool
+ * @param context the pool
  * @param url the pull request's address
  * @param reviews the reviews on it
  */
-export function recordSendBacks(ctx: PoolContext, url: string, reviews: ReviewState["reviews"]): void {
+export function recordSendBacks(context: PoolContext, url: string, reviews: ReviewState["reviews"]): void {
   for (const review of reviews) {
     if (review.state !== "CHANGES_REQUESTED" || !isReviewerAuthor(review.author)) continue;
-    keep(ctx, { at: review.at, url, head: review.commit, ...kindOfReview(review.body ?? "") });
+    keep(context, { at: review.at, url, head: review.commit, ...kindOfReview(review.body ?? "") });
   }
 }

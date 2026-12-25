@@ -5,18 +5,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ReviewState } from "../../plugins/contracts/code-host.ts";
 import { unreadOf } from "./command-read.ts";
-import { readPaperwork, type ReadSeams } from "./read.ts";
+import { readPaperwork } from "./read.ts";
+import type { ReadSeams } from "./read.types.ts";
 
 const HEAD = "a".repeat(40);
 const URL_ONE = "https://github.com/Owner/repo/pull/7";
 const FILE = ".acceptance/admin~hey-1-thing.md";
+
+const NUL = "\u{0}";
 
 const ANSWERS: Readonly<Record<string, string>> = {
   "remote get-url origin": "git@github.com:owner/repo.git\n",
   "merge-base refs/remotes/origin/main": "base\n",
   "diff --name-only --no-renames -z base": `src/a.ts\0${FILE}\0`,
   "diff --name-only --no-renames -z --diff-filter=A": `${FILE}\0`,
-  "ls-tree -z": "040000 tree aa\tsrc\x00100644 blob bb\tpackage.json\0",
+  "ls-tree -z": `040000 tree aa\tsrc${NUL}100644 blob bb\tpackage.json\0`,
   "ls-tree --name-only -z base": ".acceptance/other.md\0",
   "show": "Acceptance:\n```bash\nnode --test\n```\n",
 };
@@ -26,10 +29,10 @@ function seams(asked: string[] = []): ReadSeams {
   return {
     state: async () => state,
     clones: { app: "/clones/app" },
-    git: async (_clone, args) => {
-      const line = args.join(" ");
+    git: async (_clone, arguments_) => {
+      const line = arguments_.join(" ");
       asked.push(line);
-      const known = Object.keys(ANSWERS).filter((start) => line.startsWith(start)).sort((one, other) => other.length - one.length)[0];
+      const known = Object.keys(ANSWERS).filter((start) => line.startsWith(start)).toSorted((one, other) => other.length - one.length)[0];
       return known === undefined ? "" : ANSWERS[known];
     },
     titles: () => ({ base: [], head: [] }),
@@ -49,7 +52,7 @@ test("HEY-393: a Region's files are read by the root folders of the pull request
   const given = seams();
   const listed: Readonly<Record<string, string>> = { [`ls-tree -z ${HEAD}`]: "", "ls-tree -z base": "040000 tree aa\tmiddleware\0", [`diff --name-only --no-renames -z base ${HEAD}`]: "middleware/bundle/build.sh\0" };
   const state = { head: HEAD, view: { number: 7, body: "## Region\n\n- `middleware/bundle/build.sh`\n", headRefName: "admin/hey-1-thing", baseRefName: "main", author: { login: "worker" } } } as unknown as ReviewState;
-  const answer = await readPaperwork(URL_ONE, { ...given, state: async () => state, git: async (clone, args) => listed[args.join(" ")] ?? given.git(clone, args) });
+  const answer = await readPaperwork(URL_ONE, { ...given, state: async () => state, git: async (clone, arguments_) => listed[arguments_.join(" ")] ?? given.git(clone, arguments_) });
   assert.deepEqual(answer.misses.filter(({ kind }) => kind === "region"), []);
 });
 

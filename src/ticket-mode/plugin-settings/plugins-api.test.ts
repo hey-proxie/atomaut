@@ -321,7 +321,7 @@ test("A11-445: a refusal from storing is said without the secret, even when what
 
 test("HEY-8: the board's plugin checks are handed the dependency epic it started with, so the page does not report a set one as unset", async () => {
   const handed: unknown[] = [];
-  const { api } = apiOver({}, {}, { seam: { load: async (_providers, _catalog, deps) => { handed.push(deps.dependencyEpic); return { loaded: [], unbuilt: [], refusals: [] }; } }, options: { dependencyEpic: "ENG-7" } });
+  const { api } = apiOver({}, {}, { seam: { load: async (_providers, _catalog, dependencies) => { handed.push(dependencies.dependencyEpic); return { loaded: [], unbuilt: [], refusals: [] }; } }, options: { dependencyEpic: "ENG-7" } });
   await api.read();
   assert.equal(handed[0], "ENG-7");
 });

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
-import { type Contract } from "../ticket-mode/plugin-settings/plugin-contract.ts";
+import type { Contract } from "../ticket-mode/plugin-settings/plugin-contract.types.ts";
 import { chromiumProblems, lacksLibraries, type ChromiumReport, PLAYWRIGHT_CLI } from "./programs/chromium.ts";
 import { UPDATES_OFF_TEXT, updatesOffPath } from "./update/update-safety.ts";
 import { defaultServiceDeps, type UpdateChannel, updateChannelPath } from "./service.ts";

@@ -43,7 +43,7 @@ export const rowWords = (plugin: Described): string => `${plugin.name}. Version 
  */
 export const isProviderLine = (key: string): boolean => /^tickets\.providers\.[^.]+\.(?:provider|enabled)$/.test(key);
 
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escaped = (text: string): string => RegExp.escape(text);
 
 /** The slice of a plugin's entry that says which settings are its own and whether it runs. */
 export type Owner = Readonly<{ installed: boolean; enabled: boolean; settingKeys: readonly string[] }>;
@@ -57,7 +57,7 @@ export type Owner = Readonly<{ installed: boolean; enabled: boolean; settingKeys
  */
 export function ofAnotherPlugin(plugins: readonly Owner[], key: string): boolean {
   const owners = plugins.filter(({ settingKeys }) => settingKeys.some((pattern) => keyMatches(pattern, key)));
-  return owners.length > 0 && !owners.some(({ installed, enabled }) => installed || enabled);
+  return owners.length > 0 && owners.every(({ installed, enabled }) => !(installed || enabled));
 }
 
 /**
@@ -86,7 +86,7 @@ export const controlsOf = (offered: readonly ControlName[]): readonly ControlNam
  * What the page says an action did: the sentence the action answered, then when it is in force.
  * @param done the sentence the action answered, and the lines saying when it is in force
  */
-export const outcomeWords = (done: Readonly<{ said: string; inForce: readonly string[] }>): string => [done.said, ...done.inForce].join(". ").replace(/\.\./g, ".");
+export const outcomeWords = (done: Readonly<{ said: string; inForce: readonly string[] }>): string => [done.said, ...done.inForce].join(". ").replaceAll('..', ".");
 
 /** The words over a plugin's secrets: where a field takes one, and that a saved one is never shown again; else the command that sets it. */
 export const SECRET_WORDS = "A secret saved here is stored on the instance's machine and never shown again. Where there is no field, set it with the command below, then run `atomaut doctor`.";

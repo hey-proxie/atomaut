@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pluginProblems, pluginStates, unreachablePlugins } from "./plugins.ts";
-import type { HostFacts } from "./plugin-contract.ts";
+import type { HostFacts } from "./plugin-contract.types.ts";
 
 const FOLDER = "/work/.tickets/NBF-1";
 /**

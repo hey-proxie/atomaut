@@ -7,7 +7,8 @@ import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.
 import { isTransient } from "../outside-calls/attach-retry.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
-import { type PlanStamp, stampedPlan, urlsNamedIn } from "../plan-claims/plan-stamp.ts";
+import { stampedPlan, urlsNamedIn } from "../plan-claims/plan-stamp.ts";
+import type { PlanStamp } from "../plan-claims/plan-stamp.types.ts";
 import { descriptionHash, ticketReadOf, type TicketRead } from "../ticket-source/ticket-read.ts";
 import { type Move, withMoves } from "../pool-ticket-text/after-merge-move.ts";
 import { dateOf } from "../pool/pool-answer.ts";

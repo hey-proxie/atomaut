@@ -14,8 +14,11 @@ const ticket = (key: string) => ({ key, title: key, description: "", url: "", br
 const choice = { model: "opus", effort: "high" };
 
 /** A queue of `plans`' tickets (key to paths), each plan read, with room for all of them. */
-const queued = (plans: Record<string, string[]>) =>
-  recordPaths(resumeQueue(enqueue(emptyQueue(Object.keys(plans).length), Object.keys(plans).map(ticket), { choice, now: 1 })), new Map(Object.entries(plans)));
+const queued = (plans: Record<string, string[]>) => {
+  const keys = Object.keys(plans);
+  const added = enqueue(emptyQueue(keys.length), keys.map(ticket), { choice, now: 1 });
+  return recordPaths(resumeQueue(added), new Map(Object.entries(plans)));
+};
 
 /**
  * A run running with `paths` held, beside a queued run waiting on `waitingPaths`.
@@ -33,8 +36,8 @@ const TICKETS_PAGE = ["agent-org:ui/src/pages/tickets/", "agent-org:ui/e2e/ticke
 
 test("A11-212: two plans with per-feature paths run side by side, and neither card has a wait note", () => {
   const both = queued({ "A11-196": TICKETS_PAGE, "A11-200": SETTINGS_PAGE });
-  assert.deepEqual(nextStarts(both, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["A11-196", "A11-200"], "both start in one pass");
-  assert.deepEqual(both.entries.map((e) => waitNote(e, both.entries)), [null, null]);
+  assert.deepEqual(nextStarts(both, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["A11-196", "A11-200"], "both start in one pass");
+  assert.deepEqual(both.entries.map((entry) => waitNote(entry, both.entries)), [null, null]);
   const running = holderAndWaiter(TICKETS_PAGE, SETTINGS_PAGE);
   assert.equal(overlapWait(running[1], running), null, "and a run already running does not hold the other");
   assert.equal(runStatus(running[1], running), "queued");
@@ -204,50 +207,50 @@ test("A11-272: a run that holds none of a queued run's files, is its own ticket,
 {
   const REPO = "agent-org";
   const PULL = "https://github.com/a11ign/agent-org/pull/30";
-  const queuedRun = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "queued", projectRepo: REPO, ...over }) as unknown as ViewEntry;
-  const working = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "running", projectRepo: REPO, ...over }) as unknown as ViewEntry;
+  const queuedRun = (over: Record<string, unknown> = {}) => ({ ticket: { key: "A" }, phase: "queued", projectRepo: REPO, ...over }) as unknown as ViewEntry;
+  const working = (over: Record<string, unknown> = {}) => ({ ticket: { key: "B" }, phase: "running", projectRepo: REPO, ...over }) as unknown as ViewEntry;
   const withPull = { opened: [{ repo: REPO, url: PULL }], pullStates: { [PULL]: "open" }, pullFiles: { [PULL]: ["src/pull.ts"] } };
 
   test("A11-374: a queued run claims its plan's paths first, then its open pull requests' files, then its Region, then its repository", () => {
-    assert.deepEqual(claimOf(queuedRun("A", { paths: [`${REPO}:src/plan.ts`], ...withPull, regionPaths: [":src/region.ts"] })), { paths: [`${REPO}:src/plan.ts`], repoWide: null });
-    assert.deepEqual(claimOf(queuedRun("A", { paths: [], ...withPull, regionPaths: [":src/region.ts"] })), { paths: [`${REPO}:src/pull.ts`], repoWide: null }, "a plan that names no path gives way to the pull request");
-    assert.deepEqual(claimOf(queuedRun("A", { paths: [], regionPaths: [":src/region.ts", "lab:config/x.json"] })), { paths: [`${REPO}:src/region.ts`, "lab:config/x.json"], repoWide: null }, "then the Region, with the run's repository for a bare path");
-    assert.deepEqual(claimOf(queuedRun("A", { paths: [] })), { paths: [], repoWide: REPO }, "and, with none of these, the whole repository");
-    assert.deepEqual(claimOf(queuedRun("A", { projectRepo: undefined })), { paths: [], repoWide: null }, "a run with no repository known claims nothing");
-    assert.deepEqual(claimOf(queuedRun("A", { overlapOverride: { holder: "B", pull: null, path: null, at: 1 } })), { paths: [], repoWide: null }, "nor does one started anyway");
-    assert.deepEqual(claimOf(queuedRun("A", { review: [{ url: PULL }] })), { paths: [], repoWide: null }, "nor does a review round");
+    assert.deepEqual(claimOf(queuedRun({ paths: [`${REPO}:src/plan.ts`], ...withPull, regionPaths: [":src/region.ts"] })), { paths: [`${REPO}:src/plan.ts`], repoWide: null });
+    assert.deepEqual(claimOf(queuedRun({ paths: [], ...withPull, regionPaths: [":src/region.ts"] })), { paths: [`${REPO}:src/pull.ts`], repoWide: null }, "a plan that names no path gives way to the pull request");
+    assert.deepEqual(claimOf(queuedRun({ paths: [], regionPaths: [":src/region.ts", "lab:config/x.json"] })), { paths: [`${REPO}:src/region.ts`, "lab:config/x.json"], repoWide: null }, "then the Region, with the run's repository for a bare path");
+    assert.deepEqual(claimOf(queuedRun({ paths: [] })), { paths: [], repoWide: REPO }, "and, with none of these, the whole repository");
+    assert.deepEqual(claimOf(queuedRun({ projectRepo: undefined })), { paths: [], repoWide: null }, "a run with no repository known claims nothing");
+    assert.deepEqual(claimOf(queuedRun({ overlapOverride: { holder: "B", pull: null, path: null, at: 1 } })), { paths: [], repoWide: null }, "nor does one started anyway");
+    assert.deepEqual(claimOf(queuedRun({ review: [{ url: PULL }] })), { paths: [], repoWide: null }, "nor does a review round");
   });
 
   test("A11-374: a run at work with no files known holds its whole repository, and two such runs overlap; a run that names files overlaps it, and one in another repository does not", () => {
-    assert.deepEqual(holderClaimOf(working("B")), { paths: [], repoWide: REPO });
-    assert.deepEqual(holderClaimOf(working("B", { regionPaths: [":src/b.ts"] })), { paths: [`${REPO}:src/b.ts`], repoWide: null }, "its Region, when it has one");
-    assert.deepEqual(holderClaimOf(working("B", { plan: { model: "opus", effort: "high" } })), { paths: [], repoWide: null }, "a planning run changes no file");
-    assert.equal(overlapWait(queuedRun("A"), [working("B")])?.repoWide, REPO, "two runs that name no file");
-    assert.equal(overlapWait(queuedRun("A", { paths: [`${REPO}:src/a.ts`] }), [working("B")])?.repoWide, REPO, "a run that names files meets the run that names none");
-    assert.equal(overlapWait(queuedRun("A", { paths: [`${REPO}:src/a.ts`] }), [working("B", { paths: [`${REPO}:src/b.ts`] })]), null, "but not a run that names others");
-    assert.equal(overlapWait(queuedRun("A"), [working("B", { projectRepo: "lab" })]), null, "and not a run in another repository");
-    assert.equal(overlapHolders(queuedRun("A"), [working("B")]).join(','), "B", "the wait cycles see the same overlap");
+    assert.deepEqual(holderClaimOf(working()), { paths: [], repoWide: REPO });
+    assert.deepEqual(holderClaimOf(working({ regionPaths: [":src/b.ts"] })), { paths: [`${REPO}:src/b.ts`], repoWide: null }, "its Region, when it has one");
+    assert.deepEqual(holderClaimOf(working({ plan: { model: "opus", effort: "high" } })), { paths: [], repoWide: null }, "a planning run changes no file");
+    assert.equal(overlapWait(queuedRun(), [working()])?.repoWide, REPO, "two runs that name no file");
+    assert.equal(overlapWait(queuedRun({ paths: [`${REPO}:src/a.ts`] }), [working()])?.repoWide, REPO, "a run that names files meets the run that names none");
+    assert.equal(overlapWait(queuedRun({ paths: [`${REPO}:src/a.ts`] }), [working({ paths: [`${REPO}:src/b.ts`] })]), null, "but not a run that names others");
+    assert.equal(overlapWait(queuedRun(), [working({ projectRepo: "lab" })]), null, "and not a run in another repository");
+    assert.equal(overlapHolders(queuedRun(), [working()]).join(','), "B", "the wait cycles see the same overlap");
   });
 
   test("A11-452: a run at work whose worktree has commits holds those files (and its plan's paths), and not its repository", () => {
     const committed = [`${REPO}:src/install/doctor.ts`, `${REPO}:src/install/report.ts`];
-    assert.deepEqual(holderClaimOf(working("B", { committedFiles: committed })), { paths: committed, repoWide: null });
-    assert.deepEqual(holderClaimOf(working("B", { committedFiles: committed, paths: [`${REPO}:src/plan.ts`] })).paths, [`${REPO}:src/plan.ts`, ...committed], "with the plan's paths too");
-    assert.deepEqual(holderClaimOf(working("B", { committedFiles: [`${REPO}:.acceptance/b.md`] })), { paths: [], repoWide: REPO }, "scaffolding alone is no file: its repository, as before");
+    assert.deepEqual(holderClaimOf(working({ committedFiles: committed })), { paths: committed, repoWide: null });
+    assert.deepEqual(holderClaimOf(working({ committedFiles: committed, paths: [`${REPO}:src/plan.ts`] })).paths, [`${REPO}:src/plan.ts`, ...committed], "with the plan's paths too");
+    assert.deepEqual(holderClaimOf(working({ committedFiles: [`${REPO}:.acceptance/b.md`] })), { paths: [], repoWide: REPO }, "scaffolding alone is no file: its repository, as before");
   });
 
   test("A11-452: committed files do not outlive a pull request, and a run that commits keeps the paths its Region names", () => {
     const committed = [`${REPO}:src/b.ts`];
-    assert.deepEqual(holderClaimOf(working("B", { committedFiles: committed, ...withPull })).paths, [`${REPO}:src/pull.ts`], "the pull request's files alone");
-    assert.deepEqual(holderClaimOf(working("B", { committedFiles: committed, regionPaths: [":config/"] })).paths, [...committed, `${REPO}:config/`], "its Region too");
+    assert.deepEqual(holderClaimOf(working({ committedFiles: committed, ...withPull })).paths, [`${REPO}:src/pull.ts`], "the pull request's files alone");
+    assert.deepEqual(holderClaimOf(working({ committedFiles: committed, regionPaths: [":config/"] })).paths, [...committed, `${REPO}:config/`], "its Region too");
   });
 
   test("A11-452: a queued run whose files the committed ones do not touch starts, and the wait note no longer says files not known", () => {
-    const holder = working("B", { committedFiles: [`${REPO}:src/install/doctor.ts`], ticket: { key: "B", branch: "b" } });
-    const waiting = queuedRun("A", { paths: [`${REPO}:.github/workflows/auto-arm.yml`] });
+    const holder = working({ committedFiles: [`${REPO}:src/install/doctor.ts`], ticket: { key: "B", branch: "b" } });
+    const waiting = queuedRun({ paths: [`${REPO}:.github/workflows/auto-arm.yml`] });
     assert.equal(overlapWait(waiting, [waiting, holder]), null, "no overlap: nothing holds it");
     assert.equal(waitNote(waiting, [waiting, holder]), null, "and the card says nothing of a wait");
-    const clashing = queuedRun("A", { paths: [`${REPO}:src/install/`] });
+    const clashing = queuedRun({ paths: [`${REPO}:src/install/`] });
     const wait = overlapWait(clashing, [clashing, holder]);
     assert.equal(wait?.path, "src/install/", "a queued run that shares a committed file is held for it");
     assert.equal(wait?.repoWide, undefined, "by that file, not by the repository");
@@ -255,8 +258,8 @@ test("A11-272: a run that holds none of a queued run's files, is its own ticket,
   });
 
   test("A11-452: a run with no commit read, or whose worktree could not be read, holds its repository against every queued run, as before", () => {
-    const waiting = queuedRun("A", { paths: [`${REPO}:.github/workflows/auto-arm.yml`] });
-    for (const unread of [working("B"), working("B", { committedFiles: [] })]) {
+    const waiting = queuedRun({ paths: [`${REPO}:.github/workflows/auto-arm.yml`] });
+    for (const unread of [working(), working({ committedFiles: [] })]) {
       assert.equal(overlapWait(waiting, [waiting, unread])?.repoWide, REPO, "the repository-wide hold");
       assert.match(waitNote(waiting, [waiting, unread]) ?? "", /files not known/);
     }
