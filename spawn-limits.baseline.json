@@ -61,8 +61,6 @@
     "src/plugins/cli-install-commands.test.ts": 59,
     "src/reviewer/reviewer-auth-detector.test.ts": 173,
     "src/run-eval/sandbox.test.ts": 127,
-    "src/test-host/test-host-project-tree.test.ts": 134,
-    "src/test-host/test-host.test.ts": 90,
     "src/test-titles/ci-job-script.test.ts": 91,
     "src/ticket-mode/board-filing/other-board.test.ts": 72,
     "src/ticket-mode/hook/check-gate.test.ts": 108,

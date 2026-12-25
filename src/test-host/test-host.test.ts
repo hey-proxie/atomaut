@@ -1,26 +1,26 @@
 /**
- * no-token: none -- reads and writes temporary directories and runs `git` in them; nothing here reaches `gh` or `herdr`
+ * no-token: none -- reads and writes temporary directories; `git` is the stand-in, and nothing here reaches `gh` or `herdr`
  *
- * HEY-74: the fixture host a test run is given, and the sentinel that watches the live one.
+ * HEY-74: the fixture host a test run is given, and the sentinel that watches the live one. What needs real git or a process of its own is in `test-host.e2e.test.ts`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostFilePath } from "../install/paths.ts";
 import { browsersPath } from "../lib/playwright-browsers-path.ts";
-import { withEnv } from "../lib/env-fixture.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { TEST_RUN_HOME_ENV } from "../lib/test-run-state.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
-import { layFixtureProject, layTestHost, preloadTestHost, TEST_HOST_LAID_ENV, watchLiveHost } from "./test-host.ts";
+import { layTestHost, preloadTestHost, TEST_HOST_LAID_ENV, watchLiveHost } from "./test-host.ts";
+import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
 import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+
+/** Git for a laid host: the fixture's `init` and commit, which these tests read nothing of. Held to git by `tree-git.e2e.test.ts` and `test-host.e2e.test.ts`. */
+const git = memoryTreeGit();
 
 const declarationIn = (root: string) => join(root, ".agent-org", "project.json");
 
@@ -36,20 +36,9 @@ function write(path: string, text: string): string {
   return path;
 }
 
-test("layFixtureProject's host file names the copy, which is a committed repository", () => {
-  const into = join(tmpDir("test-host-lay-"), "project");
-  const hostFile = layFixtureProject(TOOL_ROOT, into);
-  assert.equal(hostFile, join(into, ".agent-org", "host.json"));
-  assert.equal(JSON.parse(readFileSync(hostFile, "utf8")).projects[0].checkout, into);
-  assert.equal(readFileSync(hostFile, "utf8").includes("@@PROJECT@@"), false);
-  assert.ok(existsSync(join(into, "package.json")));
-  const log = spawnSync("git", ["log", "--format=%s"], { cwd: into, env: sandboxGitEnv(), encoding: "utf8" });
-  assert.equal(log.stdout.trim(), "the fixture project");
-});
-
 test("layTestHost points the environment at a fixture under the temp directory and away from the live host, and removes it", () => {
   const env: NodeJS.ProcessEnv = { ATOMAUT_HOST: "/live/host.json", ATOMAUT_HOME: "/live", [TICKET_ENV.host]: "/live/host.json" };
-  const remove = layTestHost(env);
+  const remove = layTestHost(env, git);
   const hostFile = env.ATOMAUT_HOST ?? "";
   assert.notEqual(hostFile, "/live/host.json");
   assert.ok(existsSync(hostFile), "the variable names a host file that is there");
@@ -66,7 +55,7 @@ test("A11-587: the run's HOME is an empty directory of its own, which goes with 
   const machine = tmpDir("test-host-machine-home-");
   const env: NodeJS.ProcessEnv = { HOME: machine };
   assert.equal(env.HOME, machine, "the control: the machine's home is what the run starts with");
-  const remove = layTestHost(env);
+  const remove = layTestHost(env, git);
   const home = env.HOME ?? "";
   const scratch = dirname(env.ATOMAUT_HOME ?? "");
   assert.notEqual(home, machine);
@@ -82,7 +71,7 @@ test("A11-587: what the run reads from the machine's home that is not its state 
   const names = ["A11Y_PRIVATE_TMP_BASE", "COREPACK_HOME", "npm_config_store_dir", "npm_config_cache_dir"];
   const env: NodeJS.ProcessEnv = { HOME: machine, COREPACK_HOME: "/named/corepack" };
   assert.deepEqual(names.filter((name) => env[name] === undefined), [...names.slice(0, 1), ...names.slice(2)], "the control: three of the four are unset, one is named");
-  const remove = layTestHost(env);
+  const remove = layTestHost(env, git);
   assert.equal(env.A11Y_PRIVATE_TMP_BASE, join(machine, ".cache", "atomaut", "tmp"));
   assert.equal(env.npm_config_store_dir, join(machine, ".local", "share", "pnpm", "store"));
   assert.equal(env.npm_config_cache_dir, join(machine, ".cache", "pnpm"));
@@ -91,13 +80,13 @@ test("A11-587: what the run reads from the machine's home that is not its state 
   assert.equal(env.COREPACK_HOME, "/named/corepack", "a name the caller gave is not replaced");
   remove();
   const unnamed: NodeJS.ProcessEnv = { HOME: machine };
-  layTestHost(unnamed)();
+  layTestHost(unnamed, git)();
   assert.equal(unnamed.COREPACK_HOME, join(machine, ".cache", "node", "corepack"));
 });
 
 /** `env` as the laid host leaves it, the host itself removed. */
 function layTestHostWith(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  layTestHost(env)();
+  layTestHost(env, git)();
   return env;
 }
 
@@ -105,7 +94,7 @@ test("HEY-111: Playwright's browsers are looked for under the machine's home, no
   const machine = tmpDir("test-host-machine-browsers-");
   const env: NodeJS.ProcessEnv = { HOME: machine };
   assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, undefined, "the control: nothing names a folder before the call");
-  layTestHost(env)();
+  layTestHost(env, git)();
   assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, browsersPath({}, { home: machine, platform: process.platform, playwrightCore: join(TOOL_ROOT, "node_modules", "playwright-core") }));
   assert.notEqual(env.HOME, machine, "the run's HOME is its own, so the default Playwright would compute from it is not this folder");
 });
@@ -134,7 +123,7 @@ test("A11-587: a ticket run's variables and, HEY-133, the ones `gh` is routed by
   };
   const laying: NodeJS.ProcessEnv = { ...agentRun };
   assert.deepEqual(Object.keys(agentRun).filter((name) => laying[name] === undefined), [], "the control: each is set before the call");
-  layTestHost(laying)();
+  layTestHost(laying, git)();
   assert.deepEqual(Object.keys(agentRun).filter((name) => name in laying), []);
   const laid: NodeJS.ProcessEnv = { ATOMAUT_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json", ...agentRun };
   await preloadTestHost(laid);
@@ -143,7 +132,7 @@ test("A11-587: a ticket run's variables and, HEY-133, the ones `gh` is routed by
 
 test("HEY-96: the laid host declares a state directory of the run's own, which is there until the host is removed", () => {
   const env: NodeJS.ProcessEnv = {};
-  const remove = layTestHost(env);
+  const remove = layTestHost(env, git);
   const stateDir = stateDirOf(env.ATOMAUT_HOST ?? "");
   const scratch = dirname(env.ATOMAUT_HOME ?? "");
   assert.ok(stateDir.startsWith(`${scratch}${sep}`), `${stateDir} is inside the laid scratch directory ${scratch}`);
@@ -153,64 +142,14 @@ test("HEY-96: the laid host declares a state directory of the run's own, which i
   assert.equal(existsSync(stateDir), false);
 });
 
-test("HEY-96: under the preload the default reviewer state is the laid host's state directory, not the live one under HOME", () => {
-  const home = tmpDir("test-host-state-home-");
-  const vocabulary = JSON.stringify(new URL("../work-gate/vocabulary.ts", import.meta.url).href);
-  const reader = `const { REVIEWER_STATE_DIR } = await import(${vocabulary});
-    const { homeHostConfig } = await import(${JSON.stringify(new URL("../host/host-config.ts", import.meta.url).href)});
-    process.stdout.write(JSON.stringify({ reviewerState: REVIEWER_STATE_DIR, declared: homeHostConfig().stateDir }));`;
-  const run = spawnSync(process.execPath, ["--import", "./src/test-host/test-host-setup.ts", "--input-type=module", "-e", reader], {
-    cwd: TOOL_ROOT, env: { ...process.env, HOME: home, [TEST_HOST_LAID_ENV]: undefined }, encoding: "utf8",
-  });
-  assert.equal(run.status, 0, run.stderr);
-  const { reviewerState, declared } = JSON.parse(run.stdout) as { reviewerState: string; declared?: string };
-  assert.notEqual(reviewerState, join(home, ".cache", "atomaut"));
-  assert.equal(reviewerState, declared);
-  assert.ok(reviewerState.startsWith(`${tmpdir()}${sep}`), `${reviewerState} is under the temp directory`);
-});
-
-test("HEY-96: a host of a test's own, with no `stateDir`, resolves to the run's state directory on the run's HOME and to HOME on a made-up one", () => {
-  const vocabulary = JSON.stringify(new URL("../work-gate/vocabulary.ts", import.meta.url).href);
-  const reader = `process.stdout.write((await import(${vocabulary})).REVIEWER_STATE_DIR);`;
-  const ownHost = hostFileWithoutStateDir();
-  const reviewerStateWith = (env: NodeJS.ProcessEnv): string => {
-    const run = spawnSync(process.execPath, ["--input-type=module", "-e", reader], { env: { ...process.env, ...env, ATOMAUT_HOST: ownHost }, encoding: "utf8" });
-    assert.equal(run.status, 0, run.stderr);
-    return run.stdout;
-  };
-  const madeUp = tmpDir("test-host-made-up-home-");
-  assert.equal(reviewerStateWith({}), stateDirOf(process.env.ATOMAUT_HOST ?? ""));
-  assert.equal(reviewerStateWith({ HOME: madeUp }), join(madeUp, ".cache", "atomaut"));
-});
-
 test("code that drops ATOMAUT_HOST finds the laid host, not the one the machine's instance service names", () => {
   const machine = tmpDir("test-host-unit-");
   write(join(machine, ".config", "systemd", "user", "atomaut-instance.service"), "[Service]\nEnvironment=\"ATOMAUT_HOST=/live/host.json\"\n");
   assert.equal(hostFilePath({}, machine), "/live/host.json", "the premise: with no variable, the unit names the live file");
   const env: NodeJS.ProcessEnv = {};
-  const remove = layTestHost(env);
+  const remove = layTestHost(env, git);
   assert.equal(hostFilePath({ ...env, ATOMAUT_HOST: undefined }, machine), env.ATOMAUT_HOST);
   remove();
-});
-
-test("a machine that signs every commit, with a signer that fails, still lays the fixture", () => {
-  const home = tmpDir("test-host-signing-");
-  write(join(home, ".gitconfig"), "[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n");
-  withEnv({ HOME: home, XDG_CONFIG_HOME: join(home, "none") }, () => {
-    const signed = spawnSync("git", ["config", "--get", "commit.gpgsign"], { cwd: home, env: sandboxGitEnv(), encoding: "utf8" });
-    assert.equal(signed.stdout.trim(), "true", "the premise: git reads this machine's signing");
-    assert.ok(existsSync(layFixtureProject(TOOL_ROOT, join(home, "project"))));
-  });
-});
-
-test("the fixture's commit starts no detached `git maintenance`, which would write into a project its caller is removing", () => {
-  const home = tmpDir("test-host-maintenance-");
-  const trace = join(home, "trace.jsonl");
-  write(join(home, ".gitconfig"), `[trace2]\n\teventTarget = ${trace}\n`);
-  withEnv({ HOME: home, XDG_CONFIG_HOME: join(home, "none") }, () => layFixtureProject(TOOL_ROOT, join(home, "project")));
-  const started = readFileSync(trace, "utf8");
-  assert.match(started, /"commit"/, "the control: the trace saw the fixture's commit");
-  assert.doesNotMatch(started, /"maintenance"/);
 });
 
 test("a preload that finds the laid host named lays nothing, and still drops the ticket run's host", async () => {

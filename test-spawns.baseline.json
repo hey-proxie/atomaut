@@ -234,8 +234,6 @@
     "src/test-host/offline-fetch.test.ts",
     "src/test-host/private-tmp.test.ts",
     "src/test-host/test-host-gh.test.ts",
-    "src/test-host/test-host-project-tree.test.ts",
-    "src/test-host/test-host.test.ts",
     "src/test-host/test-run-gh.test.ts",
     "src/test-titles/ci-job-script.test.ts",
     "src/ticket-mode/auto-update-watch/reads.test.ts",
