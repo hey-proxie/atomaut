@@ -24,7 +24,7 @@ export const ASKS_LIST_KIND = "asks-list";
 
 const REDACTED = "<redacted>";
 const CAUSE_DEPTH = 5;
-const SECRET_ASSIGNMENT = /\b(token|secret|password|passwd|api[_-]?key|authorization)(["']?\s*[=:]\s*["']?)[^\s"',;&]+/gi;
+const SECRET_ASSIGNMENT = /\b(token|secret|password|passwd|api[_-]?key|authorization)(["']?\s*[=:]\s*["']?(?:(?:Bearer|Basic)\s+)?)[^\s"',;&]+/gi;
 
 /** Ordered, most specific first: the catch-all at the end is the net, not the rule. */
 const TOKEN_SHAPES = Object.freeze([

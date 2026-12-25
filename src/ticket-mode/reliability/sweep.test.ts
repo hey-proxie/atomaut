@@ -1,6 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tracker is the in-memory fake, the queue is in memory and the state directory is temporary
 import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
+import { loadMissing, missingTicketsPath, saveMissing } from "../missing-tickets/record.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -57,7 +58,7 @@ function world(keys: readonly string[] = ["A11-900"], over: Parameters<typeof fa
     (tracker as { stateTypes: unknown }).stateTypes = replacement(tracker.stateTypes!);
   };
   return {
-    tracker, ctx, path, finishRun, store, replaceStateTypes, sweep: () => syncReliabilityWatches(ctx), queue: () => queue, watch: (key = keys[0]) => loadWatches(path).watches[key],
+    stateDir, tracker, ctx, path, finishRun, store, replaceStateTypes, sweep: () => syncReliabilityWatches(ctx), queue: () => queue, watch: (key = keys[0]) => loadWatches(path).watches[key],
     now: () => clock.at,
     advance: (ms: number): void => { clock.at += ms; },
     serve: (next: HealthFigures | null): void => { served.figures = next; },
@@ -421,4 +422,24 @@ test("HEY-272: the readings of a reopen on a ticket the tracker does not have ar
   for (let at = 0; at < 4; at += 1) await harness.sweep();
   assert.equal(gone.calls.length, 3);
   assert.equal(harness.watch().commented, false);
+});
+
+test("A11-345: a reopen posts its readings on a ticket left marked as gone, since the board has just read and moved it", async () => {
+  const harness = world();
+  const marks = missingTicketsPath(join(harness.stateDir, "tickets"));
+  saveMissing(marks, { tickets: { "A11-900": { refusals: 3, goneAt: "2026-12-25T01:29:18.206Z" } } });
+  await breachAfterClose(harness);
+  assert.deepEqual([harness.watch().commented, harness.tracker.comments.length], [true, 1]);
+  assert.deepEqual(loadMissing(marks).tickets, {});
+});
+
+test("A11-345: readings the tracker refuses stop being owed once the ticket is completed again, so its figure is watched from that close", async () => {
+  const harness = world();
+  harness.tracker.comment = refusingWrite().write;
+  await breachAfterClose(harness);
+  for (let at = 0; at < 4; at += 1) await harness.sweep();
+  harness.serve(figures(0));
+  await closeAndRead(harness);
+  await harness.sweep();
+  assert.deepEqual([harness.watch().state, harness.watch().commented], ["watching", true]);
 });

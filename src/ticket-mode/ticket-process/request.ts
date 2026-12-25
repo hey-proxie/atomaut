@@ -14,7 +14,7 @@ const DEFAULT_LOG_LINES = 100;
 const REFUSED_ENV: readonly string[] = ["ATOMAUT_TICKET", TMPDIR_ENV];
 
 /** The variables of the caller's shell every ticket process is given, besides the ones it names. */
-export const PASSED_ENV: readonly string[] = ["PATH", "HOME", "LANG"];
+export const PASSED_ENV: readonly string[] = ["PATH", "HOME", "LANG", "XDG_RUNTIME_DIR"];
 
 /** The process a `start` asks for. */
 export type StartRequest = Readonly<{ name: string; limit: string; limitMs: number; dir: string | null; ports: readonly number[]; health: string | null; env: readonly string[]; command: readonly string[] }>;

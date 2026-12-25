@@ -1,6 +1,6 @@
 // @ts-check
 import { boardGuard } from "../missing-tickets/board.ts";
-import { GONE, postOnTicket } from "../missing-tickets/post.ts";
+import { forgetMissing, GONE, postOnTicket } from "../missing-tickets/post.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { withinTime } from "../../install/time-limit.ts";
@@ -81,7 +81,20 @@ async function postReadings(ctx: PoolContext, watch: Watch): Promise<boolean> {
     return false;
   }
   const comment = () => within(ctx, `comment on ${watch.key}`, ctx.source.comment!(watch.key, reopenComment(watch)));
-  return (await postOnTicket(boardGuard(ctx.settings.stateDir, ctx.now), watch.key, comment)) !== GONE;
+  return (await postOnTicket(boardGuard(ctx.settings.stateDir, ctx.now), watch.key, comment)) !== GONE || givesUpReadings(ctx, watch);
+}
+
+/**
+ * Whether the readings that cannot be posted are owed no longer (A11-345): the ticket counts as gone for comments and has been completed again, so the fix they asked for is made. A watch that still owed them
+ * would never be advanced, and its figure never watched from this close.
+ * @param ctx the pool whose tracker reads the ticket
+ * @param watch the reopened watch whose readings were not posted
+ */
+async function givesUpReadings(ctx: PoolContext, watch: Watch): Promise<boolean> {
+  const ticket = await within(ctx, `read of ${watch.key}`, ctx.source.read(watch.key));
+  if (ticket?.statusType !== "completed") return false;
+  sayOnce(watch.key, `${watch.key}: completed again, and the tracker takes no comment on it, so the readings of its reopen are not posted and its figure is watched from this close`);
+  return true;
 }
 
 /**
@@ -102,7 +115,8 @@ async function queueReopened(ctx: PoolContext, watch: Watch): Promise<boolean> {
 
 /**
  * Move a breached ticket out of its completed state. True when it was moved, which is read back from the tracker; false, with the reason said, when it was not.
- * It moves only a ticket still in the state it names, so a person's move is never undone.
+ * It moves only a ticket still in the state it names, so a person's move is never undone. A ticket just read and moved is not gone, so its mark is dropped: comments refused while it was archived may have left one,
+ * which would keep the readings off it (A11-345).
  * @param ctx the pool whose tracker moves the ticket
  * @param watch the breached watch whose ticket is moved
  */
@@ -114,7 +128,9 @@ async function moveOut(ctx: PoolContext, watch: Watch): Promise<boolean> {
   if (ticket === null) return refuse("the tracker has no such ticket");
   const note = await within(ctx, `move of ${watch.key}`, source.restoreState(watch.key, { from: settings.workingState ?? REOPEN_STATE, to: ticket.status }));
   const after = await within(ctx, `read of ${watch.key}`, source.read(watch.key));
-  return after !== null && after.status !== ticket.status ? true : refuse(note ?? `it is still ${ticket.status}`);
+  if (after === null || after.status === ticket.status) return refuse(note ?? `it is still ${ticket.status}`);
+  forgetMissing(boardGuard(settings.stateDir, ctx.now), watch.key);
+  return true;
 }
 
 /** The pools whose sweep is under way: two refreshes that overlap must not both reopen a ticket. Every tracker call of a sweep is bounded by `readMs`, so a sweep ends. */

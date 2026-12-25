@@ -18,11 +18,10 @@ import { logEvent, type TicketProcessStep } from "../queue/run-log.ts";
 import type { UnitSeams } from "./machine.ts";
 import { lastLines } from "./output-log.ts";
 import { type AllRecords, allRecords, isLiveStatus, type ProcessRecord, type ProcessStatus, processUnit, TICKET_UNIT, ticketKeysIn, unitKeyOf, writeNote } from "./record.ts";
-import { listed, portsText } from "./words.ts";
+import { listed, portsText, printable } from "./words.ts";
 
 /** How long a process that says it lives may have no unit: the time from its record to its unit. */
 const LAUNCH_GRACE_MS = 60_000;
-const TOLD_LINE_MAX = 200;
 
 /** The outcomes that wait for a person. A run that ended with one is unparked when herdr loses its pane, and still waits. */
 const ASKS_A_PERSON: ReadonlySet<string> = new Set(["needs-human", "wrong-repo"]);
@@ -113,9 +112,6 @@ function endMessage(record: ProcessRecord, step: TicketProcessStep, said: string
   const last = printable(lastLines(dir, 1)[0] ?? "");
   return `From the board: this ticket's process ${spec.name} ${said}${why === "" ? "" : ` (${why})`}.${last === "" ? "" : ` Its last log line: "${last}".`} Read more with \`atomaut process log ${spec.name}\`.`;
 }
-
-/** `line` as it may be typed into a terminal: no control characters, and cut to a short line. PURE. */
-const printable = (line: string): string => line.replace(/\p{Cc}/gu, " ").trim().slice(0, TOLD_LINE_MAX);
 
 /** Stop, through `seams`, those of `records` whose unit is `live` and whose ticket, on the board `ctx`, read as ended on this pass and the last, which `memory` holds. */
 async function stopEnded({ ctx, seams, live, memory }: Pass, records: readonly ProcessRecord[]): Promise<void> {

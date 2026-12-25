@@ -87,6 +87,14 @@ const inRun = (...args: string[]): Promise<Readonly<{ code: number; said: string
   });
 });
 
+/** Start `script` in a shell as the process `name`, and answer its output and how it was recorded once it has ended. */
+async function outputOf(name: string, script: string): Promise<Readonly<{ said: string; log: string; detail: string | undefined; status: string | undefined }>> {
+  const dir = processDir(ticketDir, name);
+  const { said } = await inRun("start", `--name=${name}`, "--limit=5m", "--", "sh", "-c", script);
+  const state = await until("the command ends", () => (["ended", "failed"].includes(readState(dir)?.status ?? "") ? readState(dir) : null));
+  return { said, log: readFileSync(join(dir, "output.log"), "utf8"), detail: state.detail, status: state.status };
+}
+
 /** Wait until `look` gives something, and answer it. THROWS, naming `what` was waited for, when it does not. */
 async function until<T>(what: string, look: () => Promise<T | null> | T | null): Promise<T> {
   const before = Date.now() + WAIT_MS;
@@ -179,4 +187,17 @@ test("HEY-261: another ticket's name in the variable is refused from this run's 
     execFile("systemd-run", ["--user", "--scope", "--quiet", `--unit=${scopeName()}`, "--", process.execPath, COMMAND, "list"], { env: { ...env, ATOMAUT_TICKET: "OTHER-1" } }, (_err, stdout, stderr) => done(stdout + stderr));
   });
   assert.match(asked, /ATOMAUT_TICKET says OTHER-1, but this run is another's \(agent-org-run-HEYTEST_\d+\)/);
+});
+
+test("HEY-387: a command gets the runtime directory with the session bus off, and can make a user scope", { skip }, async () => {
+  const { log, status, detail } = await outputOf("environment", 'env && systemd-run --user --scope --quiet true && echo "scope made"');
+  assert.match(log, new RegExp(`^XDG_RUNTIME_DIR=${process.env.XDG_RUNTIME_DIR}$`, "m"));
+  assert.match(log, /^DBUS_SESSION_BUS_ADDRESS=disabled:$/m);
+  assert.match(log, /^scope made$/m);
+  assert.deepEqual([status, detail], ["ended", "exit 0"]);
+});
+
+test("HEY-387: a command that writes to stderr and exits 0 is recorded with that line", { skip }, async () => {
+  const { status, detail } = await outputOf("hidden", "echo 'the real command failed' >&2; exit 0");
+  assert.deepEqual([status, detail], ["ended", 'exit 0, last line on stderr: "the real command failed"']);
 });
