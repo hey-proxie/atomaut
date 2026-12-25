@@ -118,20 +118,9 @@ test("a refused prompt is sent again on the next read, and is then sent once", a
   assert.equal(run.prompts().length, 1);
 });
 
-test("a pull request that has merged or closed is not told, though its hold still stands", async () => {
-  for (const state of ["merged", "closed"] as const) {
-    const run = await waitingRun();
-    run.status.set(NAME, "working");
-    await run.passes(2);
-    run.pull.state = state;
-    run.status.set(NAME, "idle");
-    await run.pass({ swept: false });
-    assert.deepEqual(run.prompts(), [], state);
-    run.pull.state = "open";
-    await run.pass({ swept: false });
-    assert.equal(run.prompts().length, 1, "POSITIVE CONTROL: the same hold is told while open");
-  }
-});
+test("a merged pull request is not told, though its hold still stands", () => assertNotToldWhile("merged"));
+
+test("a closed pull request is not told, though its hold still stands", () => assertNotToldWhile("closed"));
 
 test("a set given in a finished run's round is not sent again when that round's run waits", async () => {
   const run = await waitingRun({ parked: false });
@@ -186,6 +175,20 @@ test("a record of what was told that cannot be read sends no note, and one that 
   await finished.round();
   assert.ok(finished.brief().includes(LINE), finished.brief());
 });
+
+/** A hold recorded while the worker works is not told while the pull request is `state`, and is told once it reads open. */
+async function assertNotToldWhile(state: "merged" | "closed"): Promise<void> {
+  const run = await waitingRun();
+  run.status.set(NAME, "working");
+  await run.passes(2);
+  run.pull.state = state;
+  run.status.set(NAME, "idle");
+  await run.pass({ swept: false });
+  assert.deepEqual(run.prompts(), []);
+  run.pull.state = "open";
+  await run.pass({ swept: false });
+  assert.equal(run.prompts().length, 1, "POSITIVE CONTROL: the same hold is told while open");
+}
 
 /** NBF-1 running, its pull request held for paperwork while the body lacks `Outside-Region:`, and, with `parked`, its worker idle on a wait for a CI run. */
 async function waitingRun({ parked = true } = {}) {

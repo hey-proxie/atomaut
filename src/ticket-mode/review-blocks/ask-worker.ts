@@ -2,7 +2,7 @@
  * What a finished run's round asks of the worker of a pull request whose review is blocked by its acceptance or its paperwork (HEY-275, HEY-375).
  */
 import { attempt } from "../../lib/attempt.ts";
-import { recordTold, setDigest } from "../paperwork/told.ts";
+import { recordTold, setDigest, type ToldSet } from "../paperwork/told.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { rememberReviewers } from "../pool-reviewers/reviewer-start-attempts.ts";
@@ -30,7 +30,7 @@ export function askToMendAcceptance(ctx: PoolContext, url: string, head: string)
  * @param ctx the pool
  * @param set the set asked
  */
-function keepAsTold(ctx: PoolContext, set: Parameters<typeof recordTold>[1][number]): void {
+function keepAsTold(ctx: PoolContext, set: ToldSet): void {
   const kept = attempt(() => recordTold(ctx.settings.stateDir, [set]));
   if (!kept.ok) log(`${set.url}: the paperwork asked of its worker could not be recorded (${messageOf(kept.error)})`);
 }

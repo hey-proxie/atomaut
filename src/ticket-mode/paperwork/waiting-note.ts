@@ -17,6 +17,7 @@ import type { Blocked } from "../reviewer-port/reviewer-port.ts";
 import { acceptanceRoundLine } from "../review-blocks/block.ts";
 import { readTold, recordTold, setDigest, takeBackTold, type Told, type ToldSet, wasToldSet } from "./told.ts";
 
+/** How long the board waits for herdr's listing of the agents, in ms. */
 const HERDR_LIST_MS = 30_000;
 
 /** A set of gaps the worker is still to be told. */
@@ -113,10 +114,10 @@ async function isIdle({ ctx, entry }: WaitingRead): Promise<boolean> {
  * @param due the sets to tell
  */
 async function tell({ ctx, entry }: WaitingRead, due: readonly Due[]): Promise<void> {
-  if (!record(ctx, () => recordTold(ctx.settings.stateDir, due))) return;
+  if (!wroteRecord(ctx, () => recordTold(ctx.settings.stateDir, due))) return;
   const refusal = await sendToAgentAsync(ctx, runPlace(ctx, entry), noteOf(due));
   if (refusal === null) markAsked(ctx, due);
-  else record(ctx, () => takeBackTold(ctx.settings.stateDir, due));
+  else wroteRecord(ctx, () => takeBackTold(ctx.settings.stateDir, due));
   say({ entry, due, refusal });
 }
 
@@ -138,7 +139,7 @@ function say({ entry, due, refusal }: Readonly<{ entry: Entry; due: readonly Due
  * @param ctx the pool
  * @param write adds to the record or takes back from it
  */
-function record(ctx: PoolContext, write: () => void): boolean {
+function wroteRecord(ctx: PoolContext, write: () => void): boolean {
   const written = attempt(write);
   if (!written.ok) log(`the record of the paperwork told could not be written under ${ctx.settings.stateDir}: ${messageOf(written.error)}`);
   return written.ok;
@@ -171,7 +172,7 @@ function markAsked(ctx: PoolContext, due: readonly Due[]): void {
  * @param set.url the pull request
  * @param set.head the head whose block it is
  */
-function markOne(ctx: PoolContext, { url, head }: Due): void {
+function markOne(ctx: PoolContext, { url, head }: ToldSet): void {
   const key = `${url}@${head}`;
   const repost = ctx.reviewerReposts.get(key);
   if (repost?.blocked?.misses !== undefined) ctx.reviewerReposts.set(key, { ...repost, blocked: { ...repost.blocked, asked: ctx.now() } });
