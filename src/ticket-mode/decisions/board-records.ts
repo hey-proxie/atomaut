@@ -3,7 +3,7 @@
  * module: the Decisions entries the board wrote for the record alone, an arm or a disarm above all (HEY-406). Each asks nothing of a worker or a reviewer, so whatever asks what changed in a ticket compares both texts without them.
  * The board knows its own entries by the text it kept as it wrote them, never by how an entry opens, so a person's decision that begins "Arm" counts.
  */
-import { replace, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { replace, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { bulletOf, wordsOf } from "./answer-decision.ts";
 import { decisionsChange, type DecisionsChange } from "./decisions-change.ts";
@@ -18,11 +18,21 @@ const LINK = /\[([^\]]*)\]\((?:<[^>]*>|[^)]*)\)/g;
 export const boardRecorderOf = (store: Readonly<{ get: () => Queue; set: (queue: Queue) => void }>) =>
   (key: string, text: string): void => store.set(withBoardRecord(store.get(), key, text));
 
-/** `queue` with `text` on the record of the run of ticket `key`; unchanged when the board has no run of that key, or the record holds the text already. PURE. */
-export function withBoardRecord(queue: Queue, key: string, text: string): Queue {
+/** `queue` with `text` on the record of each run that compares the text of ticket `key`: its own run, and every Grill of it. Unchanged when the board has no such run. PURE. */
+export const withBoardRecord = (queue: Queue, key: string, text: string): Queue => onGrillRecords(onRunRecord(queue, key, text), key, text);
+
+/** `queue` with `text` on the record of the run of ticket `key`; unchanged when it has no run of that key, or the record holds the text already. */
+function onRunRecord(queue: Queue, key: string, text: string): Queue {
   const records = boardRecordsOf(queue, key);
   if (records.includes(text) || !queue.entries.some(({ ticket }) => ticket.key === key)) return queue;
   return replace(queue, key, (entry) => ({ ...entry, boardRecords: [...records, text] }));
+}
+
+/** `queue` with `text` on the record of each Grill of ticket `key`, which the ticket may have with no run of its own; unchanged when it has none. */
+function onGrillRecords(queue: Queue, key: string, text: string): Queue {
+  const isToRecord = (run: WriterRun): boolean => run.ticket === key && run.startedFrom !== undefined && run.boardRecords?.includes(text) !== true;
+  if (queue.writers?.some(isToRecord) !== true) return queue;
+  return { ...queue, writers: queue.writers.map((run) => (isToRecord(run) ? { ...run, boardRecords: [...(run.boardRecords ?? []), text] } : run)) };
 }
 
 /** The record of the run of ticket `key` on `queue`, empty when it has none. PURE. */

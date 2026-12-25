@@ -1,9 +1,10 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions; nothing is spawned and no network is reached
 /** module: HEY-406 -- the record of the Decisions entries the board wrote for the record alone, and a ticket's description without them */
+import { retryWriter } from "../outside-calls/failed-retry.ts";
 import { shownEntry } from "../queue-view/queue-view.ts";
 import { decisionsChangeSince } from "../pool-reviewers/reviewer-start-attempts.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { reviewBriefText } from "../worker-files/review-brief.ts";
 import assert from "node:assert/strict";
@@ -73,4 +74,18 @@ test("HEY-406: a review brief names no change, and a reviewer is told of none, f
 test("HEY-406: a run's own page is not sent the record", () => {
   const entry = { ticket: { key: "HEY-1" }, boardRecords: [ARM] } as unknown as Entry;
   assert.equal("boardRecords" in shownEntry(entry), false);
+});
+
+test("HEY-406: the record goes on each Grill of the ticket, with or without a run of its own", () => {
+  const grill = (id: string, ticket: string) => ({ id, ticket, startedFrom: "d" });
+  const queue = { entries: [], writers: [grill("g1", "HEY-1"), grill("g2", "HEY-2")] } as unknown as Queue;
+  const once = withBoardRecord(queue, "HEY-1", ARM);
+  assert.deepEqual(once.writers?.map((run) => run.boardRecords), [[ARM], undefined]);
+  assert.equal(withBoardRecord(once, "HEY-1", ARM), once, "a text recorded twice is kept once");
+});
+
+test("HEY-406: a failed Grill queued again keeps its record, since it keeps the text it started from", () => {
+  const failed = { id: "g1", request: "Grill HEY-1", mode: "grill", ticket: "HEY-1", startedFrom: "d", failure: "crashed", phase: "finished", tickets: [] };
+  const queue = withBoardRecord({ entries: [], writers: [failed] } as unknown as Queue, "HEY-1", ARM);
+  assert.deepEqual(retryWriter(queue, "g1", 1).queue.writers?.at(-1)?.boardRecords, [ARM]);
 });

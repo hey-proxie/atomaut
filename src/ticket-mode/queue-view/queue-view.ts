@@ -145,11 +145,11 @@ function openedPullLog(runLog: Queue["runLog"]): Readonly<Record<string, readonl
 }
 
 /**
- * A new-ticket run without its Grill's ticket text: the board keeps that text to compare, and the page is not sent it (A11-134).
+ * A new-ticket run without its Grill's ticket text and the entries the board wrote into it: the board keeps them to compare, and the page is not sent them (A11-134, HEY-406).
  * @param run the writer run as the board holds it
  */
-export function shownWriter<Run extends WriterRun>(run: Run): Omit<Run, "startedFrom"> {
-  const shown = withoutKeys(run, "startedFrom");
+export function shownWriter<Run extends WriterRun>(run: Run): Omit<Run, "startedFrom" | "boardRecords"> {
+  const shown = withoutKeys(run, "startedFrom", "boardRecords");
   return shown;
 }
 

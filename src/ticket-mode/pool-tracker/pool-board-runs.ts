@@ -1,5 +1,6 @@
 // @ts-check
 
+import { withoutBoardRecords } from "../decisions/board-records.ts";
 import { type PublishRun, type WriterRun, type WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
 import { notQueued, type AfterWriting, type QueueAfter } from "../queue/queue-after-writing.ts";
 import { type RunPlace } from "../pool/pool-paths.ts";
@@ -312,12 +313,18 @@ async function writeGrillAnswers(ctx: PoolContext, run: WriterRun, { key, fresh,
   const { now, source } = ctx;
   const missing = needed.filter((section) => !new RegExp(`^## ${section}\\s*$`, "m").test(answers));
   if (missing.length > 0) return endWriter(ctx, run, `${DECISIONS_FILE} has no ${missing.map((section) => `## ${section}`).join(" or ")} section, which ${key} still needs`);
-  if (run.startedFrom === undefined || fresh.description !== run.startedFrom) return endWriter(ctx, run, `${key} changed while it was grilled, so nothing was written: Grill it again`);
+  if (!isStillGrilledText(ctx, run.id, fresh.description)) return endWriter(ctx, run, `${key} changed while it was grilled, so nothing was written: Grill it again`);
   if (source.updateTicketText === undefined) return endWriter(ctx, run, `this tracker cannot edit ${key}'s text`);
   if (!writerAgentRunning(ctx, run.id)) return;
   await source.updateTicketText(key, { description: settledDescription(fresh.description, answers) });
   closeWriter(ctx, run);
   update(ctx, (queue) => writerEnded(queue, run.id, { ended: { tickets: [] }, now: now() }));
+}
+
+/** Whether `description` is still the text the Grill `id` started from, the board's own entries aside. `ctx` is the pool: its record is read now, since one may have been written while the ticket was read. */
+function isStillGrilledText(ctx: PoolContext, id: string, description: string): boolean {
+  const run = ctx.store.get().writers?.find((writer) => writer.id === id);
+  return run?.startedFrom !== undefined && withoutBoardRecords(description, run.boardRecords) === withoutBoardRecords(run.startedFrom, run.boardRecords);
 }
 
 /**
