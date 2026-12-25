@@ -7,8 +7,9 @@
  */
 import { log, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isAccessRefusal, type PushCheck } from "../pool-settle/pool-push-check.ts";
-import { holdRepo, holdWords, releaseRepos, releaseSettledPushHolds, settledBy } from "./holds.ts";
+import { holdRepo, holdWords, releaseRepo, releaseSettledPushHolds, settledBy } from "./holds.ts";
 
 type FailedCheck = Extract<PushCheck, { ok: false }>;
 
@@ -36,8 +37,23 @@ export function recordPushCheck(ctx: PoolContext, key: string, checked: PushChec
 function releaseAfterPush(ctx: PoolContext, key: string, repos: readonly string[]): void {
   const held = repos.filter((repo) => ["push", "access"].includes(ctx.store.get().repoHolds?.[repo]?.kind ?? ""));
   if (held.length === 0) return;
-  update(ctx, (queue) => releaseRepos(releaseRepos(queue, held, "push"), held, "access"));
+  update(ctx, (queue) => held.reduce((released, repo) => releaseForPush(released, repo, ctx.now()), queue));
   log(`${key}: the board's push worked, so ${held.join(", ")} ${held.length === 1 ? "is" : "are"} no longer held`);
+}
+
+/**
+ * The queue with `repo` released after a push that worked. One held for access and moved stays held as a transfer: the push proves access, not that the clone's origin is current (HEY-392). PURE.
+ *
+ * @param queue the queue holding the repositories
+ * @param repo the clone key
+ * @param now the pool's clock
+ */
+function releaseForPush(queue: Queue, repo: string, now: number): Queue {
+  const hold = queue.repoHolds?.[repo];
+  const released = releaseRepo(queue, repo);
+  if (hold?.kind !== "access" || hold.movedTo === undefined) return released;
+  const { configured, movedTo } = hold;
+  return holdRepo(released, repo, { kind: "transfer", reason: `${configured} now redirects to ${movedTo}`, since: now, configured, movedTo });
 }
 
 /**

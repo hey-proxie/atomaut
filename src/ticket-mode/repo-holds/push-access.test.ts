@@ -188,3 +188,27 @@ test("HEY-392: a run whose repository the host answers no for stays queued and h
   assert.equal(run.phase(), "queued");
   assert.equal(run.made.store.get().repoHolds?.[CLONE]?.kind, "access");
 });
+
+test("HEY-392: a push hold that no push access replaced is put back when access returns", async () => {
+  const run = context(false);
+  run.store.set(holdRepo(run.store.get(), CLONE, { kind: "push", reason: "branch rules", since: 1, by: "NBF-1" }));
+  await run.check();
+  assert.equal(run.holds()![CLONE].kind, "access");
+  run.host.seedPushAccess(OLD, true);
+  run.at.now += PUSH_CHECK_EVERY_MS;
+  await run.check();
+  assert.deepEqual(run.holds(), { [CLONE]: { kind: "push", reason: "branch rules", since: 1, by: "NBF-1" } });
+});
+
+test("HEY-392: a push that works on a moved repository leaves it held as a transfer", async () => {
+  const run = context(false, NEW);
+  await run.check();
+  recordPushCheck(run.ctx, "NBF-1", { ok: true, repos: [CLONE] } as never);
+  assert.equal(run.holds()![CLONE].kind, "transfer");
+});
+
+test("HEY-392: one read asks a clone's current name once, for the transfer check and the push question together", async () => {
+  const run = context(true);
+  await run.check();
+  assert.deepEqual(run.host.calls.filter((call) => call.startsWith("currentRepositoryName")), [`currentRepositoryName ${OLD}`]);
+});

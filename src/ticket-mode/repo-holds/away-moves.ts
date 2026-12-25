@@ -7,7 +7,7 @@
  */
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import { dismiss, remove } from "../pool/pool-actions.ts";
+import { dismiss, holdStart, remove } from "../pool/pool-actions.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { boardKeyPath } from "../remote-access/board-key.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
@@ -18,6 +18,9 @@ import { type MoveRouteDeps, moveByBoard } from "./move-route.ts";
 import { type OwningBoardDeps, owningBoardDeps } from "./owning-board.ts";
 import { isRefusalFresh } from "./push-access.ts";
 import { dropUnconfirmed, unconfirmedMoves } from "./unconfirmed-moves.ts";
+
+/** A run to move: one an earlier pass filed and did not close, or one to file now. */
+type AwayRun = Readonly<{ begunFor: string }> | Readonly<{ name: string; held: readonly Unpushable[] }>;
 
 /** What the move answers. */
 type MoveAnswer = Readonly<{ error?: string; failed?: string; filed?: Readonly<{ key: string; board: string }> }>;
@@ -53,47 +56,40 @@ export async function syncAwayMoves(ctx: PoolContext, owning: OwningBoardDeps = 
  * @param owning how the owning board is reached
  */
 function depsOf(ctx: PoolContext, owning: OwningBoardDeps): MoveRouteDeps {
-  const holdStart = (key: string): (() => void) => {
-    ctx.removing.add(key);
-    return () => {
-      ctx.removing.delete(key);
-      ctx.wake.run();
-    };
-  };
-  return { store: ctx.store, source: ctx.source, now: ctx.now, remove: (key) => remove(ctx, key), dismiss: (key) => dismiss(ctx, key), wake: () => ctx.wake.run(), holdStart, stateDir: ctx.settings.stateDir, owning };
+  return { store: ctx.store, source: ctx.source, now: ctx.now, remove: (key) => remove(ctx, key), dismiss: (key) => dismiss(ctx, key), wake: () => ctx.wake.run(), holdStart: (key) => holdStart(ctx, key), stateDir: ctx.settings.stateDir, owning };
+}
+
+async function moveIfAway(ctx: PoolContext, deps: MoveRouteDeps, listed: Entry): Promise<void> {
+  const { key } = listed.ticket;
+  const found = awayRunOf(ctx, deps, key);
+  if (found === undefined) return;
+  if ("begunFor" in found) return send(ctx, deps, { key, name: found.begunFor });
+  if (!(await hasNoOpenPull(ctx, key, found.held))) return;
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- why it is judged twice
+  // The queue may have changed while the host answered: the run can be gone, released or have a worktree by now.
+  const still = awayRunOf(ctx, deps, key);
+  if (still !== undefined && "name" in still) await send(ctx, deps, { key, name: still.name });
 }
 
 /**
- * Move one run when everything says it may be, or finish the move an earlier pass began.
+ * What the run of `key` calls for now: finishing a move already filed, or a new one for `name`, subject to what the code host lists for the repositories `held`; undefined when it stays.
  *
  * @param ctx the pool
  * @param deps what the move acts on
- * @param listed the run as the pass found it
+ * @param key the ticket's key
  */
-async function moveIfAway(ctx: PoolContext, deps: MoveRouteDeps, listed: Entry): Promise<void> {
-  const { key } = listed.ticket;
+function awayRunOf(ctx: PoolContext, deps: MoveRouteDeps, key: string): AwayRun | undefined {
   const queue = ctx.store.get();
   const entry = queue.entries.find((each) => each.ticket.key === key);
   const held = entry === undefined ? [] : unpushableOf(entry, queue);
-  if (entry === undefined || held.length === 0) return;
+  if (entry === undefined || held.length === 0) return undefined;
   const begun = entry.refiled ?? moveRecordOf(deps.stateDir, key);
-  const name = begun?.movedTo ?? await nameToMoveFor(ctx, deps, { entry, held });
-  if (name !== undefined) await send(ctx, deps, { key, name });
-}
-
-/**
- * The repository a run not yet filed elsewhere is moved for, or undefined when it stays.
- *
- * @param ctx the pool
- * @param deps what the move acts on
- * @param run the run and the repositories it cannot push to
- */
-async function nameToMoveFor(ctx: PoolContext, deps: MoveRouteDeps, run: Readonly<{ entry: Entry; held: readonly Unpushable[] }>): Promise<string | undefined> {
-  const { entry, held } = run;
+  // eslint-disable-next-line clean-code/ai-no-inline-comments -- why a person's is left
+  // A person's half-done move may name a state of its own, which finishing it here would override.
+  if (begun !== undefined) return begun.byBoard === true ? { begunFor: begun.movedTo } : undefined;
   const facts: VerdictFacts = { read: deps.owning.read(), unconfirmed: unconfirmedMoves(deps.stateDir), openPulls: () => undefined };
-  const verdict = accessVerdict(entry, ctx.store.get(), { held, facts });
-  if (!("move" in verdict) || !held.every(({ repo }) => isRefusalFresh(ctx, repo))) return undefined;
-  return (await hasNoOpenPull(ctx, entry.ticket.key, held)) ? verdict.move.name : undefined;
+  const verdict = accessVerdict(entry, queue, { held, facts });
+  return "move" in verdict && held.every(({ repo }) => isRefusalFresh(ctx, repo)) ? { name: verdict.move.name, held } : undefined;
 }
 
 /**

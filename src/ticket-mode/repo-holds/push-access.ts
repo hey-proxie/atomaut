@@ -32,6 +32,12 @@ type Reading = Readonly<{ at: number; answer: boolean | null }>;
 /** What the host said of one repository: the name asked about, the name it has now, and whether the board can push there. */
 type Heard = Readonly<{ configured: string; current: string; can: boolean }>;
 
+/** How long a name the transfer check just read is used here: the two questions are one read's. */
+const NAME_FRESH_MS = 60_000;
+
+/** The names the transfer check last read for each pool, by the `owner/name` it asked about, lower-cased. */
+const named = new WeakMap<StartReadsState, Map<string, Readonly<{ at: number; current: string | null }>>>();
+
 /** What each pool last heard, by the key `reposOfEntry` names the repository. */
 const readings = new WeakMap<StartReadsState, Map<string, Reading>>();
 
@@ -96,6 +102,13 @@ function heardBy(ctx: PoolContext): Map<string, Reading> {
  */
 export const isAwaitingPushAnswer = (ctx: PoolContext, entry: Entry): boolean =>
   ctx.codeHost.canPushTo !== undefined && !isExemptFromHolds(entry) && reposOfEntry(entry).some((repo) => isAskable(ctx, repo) && !heardBy(ctx).has(repo));
+
+/**
+ * Whether any queued run waits for a first answer.
+ *
+ * @param ctx the pool
+ */
+export const isAnyRunAwaitingPushAnswer = (ctx: PoolContext): boolean => ctx.store.get().entries.some((entry) => entry.phase === "queued" && isAwaitingPushAnswer(ctx, entry));
 
 /**
  * Whether this process read within the last hour that the board cannot push to `repo`: a hold kept from before a restart is not enough to move a ticket on.
@@ -171,7 +184,7 @@ async function ask(ctx: PoolContext, repo: string, remote: OriginReader): Promis
   const origin = remote(checkout) ?? "";
   const configured = isCloned ? repositoryOfRemoteUrl(origin) : repo;
   if (configured === undefined) return null;
-  const current = (await codeHost.currentRepositoryName?.(configured)) ?? null;
+  const current = await currentNameOf(ctx, configured);
   if (current === null) return null;
   const can = (await codeHost.canPushTo?.(current, { checkout, origin })) ?? null;
   return can === null ? null : { configured, current, can };
@@ -200,17 +213,54 @@ function hold(ctx: PoolContext, repo: string, heard: Heard): void {
 }
 
 /**
- * Release the access hold on `repo`. A clone whose origin still redirects is held as a transfer again at once, as the transfer check would have held it.
+ * Release the access hold on `repo`, and put back what still holds it.
  *
  * @param ctx the pool
  * @param repo the held key
  * @param heard what the host said
  */
 function release(ctx: PoolContext, repo: string, heard: Heard): void {
-  if (ctx.store.get().repoHolds?.[repo]?.kind !== "access") return;
-  const movedTo = movedOf(heard);
-  const transfer: RepoHold | undefined = movedTo === undefined || !Object.hasOwn(ctx.settings.clones, repo) ? undefined
-    : { kind: "transfer", reason: `${heard.configured} now redirects to ${movedTo}`, since: ctx.now(), configured: heard.configured, movedTo };
-  update(ctx, (queue) => (transfer === undefined ? releaseRepo(queue, repo) : holdRepo(releaseRepo(queue, repo), repo, transfer)));
+  const standing = ctx.store.get().repoHolds?.[repo];
+  if (standing?.kind !== "access") return;
+  const still = [standing.under, redirectHold(ctx, repo, heard)].filter((each): each is RepoHold => each !== undefined);
+  update(ctx, (queue) => still.reduce((held, each) => holdRepo(held, repo, each), releaseRepo(queue, repo)));
   log(`${repo}: the board can push to ${heard.current}, so it is no longer held for that`);
+}
+
+/**
+ * The transfer hold of a clone whose origin still redirects, held at once, as the transfer check would have held it; undefined when none stands.
+ *
+ * @param ctx the pool
+ * @param repo the held key
+ * @param heard what the host said
+ */
+function redirectHold(ctx: PoolContext, repo: string, heard: Heard): RepoHold | undefined {
+  const movedTo = movedOf(heard);
+  if (movedTo === undefined || !Object.hasOwn(ctx.settings.clones, repo)) return undefined;
+  return { kind: "transfer", reason: `${heard.configured} now redirects to ${movedTo}`, since: ctx.now(), configured: heard.configured, movedTo };
+}
+
+/**
+ * Keep what the host just said `configured` is called now, so the push question of the same read does not ask again.
+ *
+ * @param ctx the pool
+ * @param configured the `owner/name` that was asked about
+ * @param current the name the host gave, or null when it could not say
+ */
+export function noteRepositoryName(ctx: PoolContext, configured: string, current: string | null): void {
+  const kept = named.get(ctx.startReads) ?? new Map<string, Readonly<{ at: number; current: string | null }>>();
+  named.set(ctx.startReads, kept);
+  kept.set(configured.toLowerCase(), { at: ctx.now(), current });
+}
+
+/**
+ * The name `configured` has now: the one just read, else asked.
+ *
+ * @param ctx the pool
+ * @param configured the `owner/name` to ask about
+ */
+async function currentNameOf(ctx: PoolContext, configured: string): Promise<string | null> {
+  const last = named.get(ctx.startReads)?.get(configured.toLowerCase());
+  if (last !== undefined && ctx.now() - last.at < NAME_FRESH_MS) return last.current;
+  return (await ctx.codeHost.currentRepositoryName?.(configured)) ?? null;
 }

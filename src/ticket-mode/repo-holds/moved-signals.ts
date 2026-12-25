@@ -99,7 +99,7 @@ function accessSignal(entry: Entry, queue: Pick<Queue, "repoHolds" | "repoMoves"
   const { key } = entry.ticket;
   const { held: [first] } = told;
   const verdict = accessVerdict(entry, queue, told);
-  const act = "move" in verdict ? `the board files it on ${verdict.move.owner} at its next refresh; move_ticket(key: "${key}", repo: "${verdict.move.name}", confirm: true) does it now` : verdict.act;
+  const act = "move" in verdict ? `the board files it on ${verdict.move.owner} once it has read the refusal and the pull requests naming it; move_ticket(key: "${key}", repo: "${verdict.move.name}", confirm: true) does it now` : verdict.act;
   return { kind: "needs-you", key, target: key, since: first.hold.since, reason: holdWords(first.repo, first.hold), act };
 }
 

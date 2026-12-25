@@ -3,7 +3,7 @@
  * The board's hold on a repository (HEY-109): the pure transitions of `queue.repoHolds`, and the one sentence that says why.
  *
  * A REPOSITORY IS HELD WHEN WORK IN IT CANNOT BE PUSHED. After a11ign/agent-org moved to hey-proxie/atomaut the board kept starting that repository's tickets: each did hours of work, failed its push with a 403 and ended in Needs you
- * (A11-310, A11-586, A11-587, A11-588). Two things now hold a repository, and a queued run whose repository is held stays queued (`queue.ts`'s `heldForItsOwnReasons`) with the hold's sentence on its card:
+ * (A11-310, A11-586, A11-587, A11-588). Three things hold a repository, and a queued run whose repository is held stays queued (`queue.ts`'s `heldForItsOwnReasons`) with the hold's sentence on its card:
  * - `push`: a run's push check (`pool-push-check.ts`) was refused twice for the access reason. A later passing push check, or a person (`release_repo`), clears it.
  * - `transfer`: the clone's origin names a repository GitHub has since moved (`transfer-check.ts`). It clears when the origin names the new repository, or by a person once it does.
  * - `access`: the code host says this board cannot push to the repository (HEY-392, `push-access.ts`), so a run is not started to find out. It clears when the host says it can, or when a push works.
@@ -31,6 +31,8 @@ export function holdRepo(queue: Queue, repo: string, hold: RepoHold): Queue {
   const standing = queue.repoHolds?.[repo];
   if (standing !== undefined && RANK[hold.kind] < RANK[standing.kind]) return queue;
   const next = standing?.kind === hold.kind ? { ...hold, since: standing.since } : hold;
+  const under = standing?.kind === "push" && hold.kind === "access" ? standing : standing?.under;
+  if (next.kind === "access" && under !== undefined) return { ...queue, repoHolds: { ...queue.repoHolds, [repo]: { ...next, under } } };
   return { ...queue, repoHolds: { ...queue.repoHolds, [repo]: next } };
 }
 

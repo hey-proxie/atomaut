@@ -15,7 +15,7 @@ import type { QueueRead } from "../board-reads.ts";
  * @param hold why it is held
  */
 const actOf = (repo: string, hold: NonNullable<QueueRead["repoHolds"]>[string]): string => {
-  if (hold.kind === "access") return `add ${heldName(repo, hold)} to the repos of the owning board's connection in connections.json, or file its tickets on that board by hand; the board asks again within the hour and releases the hold once it can push`;
+  if (hold.kind === "access") return `the board moves its queued tickets to the board whose connection lists ${heldName(repo, hold)} in connections.json; with none listed, add it there or file them on that board by hand. The board asks again within the hour and releases the hold once it can push`;
   return hold.kind === "push"
     ? `release_repo(repo: "${repo}", confirm: true) once a push from this host works; it also clears by itself when ${hold.by ?? "the ticket that set it"} is Done or its pull request merges`
     : `point the clone's origin at ${hold.movedTo ?? "the new owner"}, or move_ticket each held run; release_repo(repo: "${repo}", confirm: true) once the origin is right`;

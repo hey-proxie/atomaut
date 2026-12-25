@@ -46,6 +46,9 @@ export type MoveRouteDeps = Readonly<{
 /** A request as the route is given it. */
 export type MoveRequest = Readonly<{ method: string; path: string; body: Readonly<Record<string, unknown>> }>;
 
+/** Who the board signs its own move as. */
+const BOARD = "the board";
+
 /** The state a moved ticket is left in unless the call names another: Linear's name for it. */
 export const MOVED_STATE = "Canceled";
 
@@ -97,7 +100,7 @@ export async function moveRoute(deps: MoveRouteDeps, request: MoveRequest): Prom
  * @param repo the repository it is moved for, as owner/name
  */
 export const moveByBoard = (deps: MoveRouteDeps, key: string, repo: string): Promise<Answer> =>
-  oneAtATime(deps, key, () => move({ deps, key, body: { repo, who: "the board", confirm: true } }));
+  oneAtATime(deps, key, () => move({ deps, key, body: { repo, who: BOARD, confirm: true } }));
 
 /**
  * Why `state` is no state's name, or null when it is one or is not given. PURE.
@@ -290,7 +293,7 @@ async function sendCopy(asked: Asked, copy: Copy): Promise<Refiled | Refused> {
   const answer = await fileNoted(deps, key, { movedTo, filing });
   if ("refused" in answer) return { status: 502, error: `${answer.refused}; nothing was changed on ${key}` };
   if ("covered" in answer) return { status: 502, error: `${answer.covered.board} answered that ${answer.covered.key} already covers it, so nothing was filed; nothing was changed on ${key}` };
-  const refiled: Refiled = { ...answer.filed, repo, movedTo };
+  const refiled: Refiled = { ...answer.filed, repo, movedTo, ...(body.who === BOARD ? { byBoard: true as const } : {}) };
   keepRecord(deps, key, refiled);
   return refiled;
 }

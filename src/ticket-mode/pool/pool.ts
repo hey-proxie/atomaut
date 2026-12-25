@@ -12,7 +12,7 @@
  * Only a publish run may run the publisher plugin's skill and the connectors `tickets.publish.connectors` names.
  */
 import { ensureSession, talkTo } from "../pool-start/pool-start.ts";
-import { applyEdit, discardEdit, dismiss, remove, respond, retryRun, stop, stopWriterRun } from "./pool-actions.ts";
+import { applyEdit, discardEdit, dismiss, holdStart, remove, respond, retryRun, stop, stopWriterRun } from "./pool-actions.ts";
 import { cloneMissing } from "../pool-prepare/pool-org-repos.ts";
 import { closesSettledWithin } from "./pool-close.ts";
 import { answer, type Answer } from "./pool-answer.ts";
@@ -197,20 +197,6 @@ function stopStartWatch(ctx: PoolContext): void {
 async function ensureSessionAndListen(ctx: PoolContext): Promise<void> {
   await ensureSession(ctx);
   ctx.looks.listen(() => ctx.wake.run());
-}
-
-/**
- * Keeps `key`'s queued run from starting (`openChosen` passes over what `removing` names) until the answer is called, which wakes the pool.
- *
- * @param ctx the board
- * @param key the ticket's key
- */
-function holdStart(ctx: PoolContext, key: string): () => void {
-  ctx.removing.add(key);
-  return () => {
-    ctx.removing.delete(key);
-    ctx.wake.run();
-  };
 }
 
 /**

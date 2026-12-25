@@ -16,7 +16,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Connection } from "../remote-access/connections.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { syncAwayMoves } from "./away-moves.ts";
-import { moveRecordOf } from "./move-record.ts";
+import { moveRecordOf, saveMoveRecord } from "./move-record.ts";
 import { syncRepoMoves } from "./moved-signals.ts";
 import type { OwningBoardDeps } from "./owning-board.ts";
 import { checkTransfers } from "./transfer-check.ts";
@@ -131,4 +131,27 @@ test("HEY-392: a send that got no answer is never repeated, and the item says to
   assert.deepEqual([...unconfirmedMoves(board.stateDir)], ["X-1"]);
   assert.equal(moveRecordOf(board.stateDir, "X-1"), undefined);
   assert.match(board.items()[0].act, /^look on the board that owns hey-proxie\/atomaut .* a send got no answer$/);
+});
+
+testEach("a run that changes while the host is asked for its pull requests is judged again, and not moved", [
+  { name: "taken off the queue", change: () => [] },
+  { name: "given a worktree", change: (entries: readonly Entry[]) => entries.map((entry) => ({ ...entry, repos: [CLONE] })) },
+], async ({ change }) => {
+  const board = await boardOf();
+  Object.assign(board.ctx.codeHost, { pullsNaming: async () => {
+    const queue = board.ctx.store.get();
+    board.ctx.store.set({ ...queue, entries: (change as (entries: readonly Entry[]) => Entry[])(queue.entries) });
+    return [];
+  } });
+  await board.sweep();
+  assert.deepEqual(board.sent, []);
+  assert.equal(board.tracker.ticketOf("X-1")?.status, "Todo");
+});
+
+test("HEY-392: a person's move that stopped half way is left for them, with the state they asked for", async () => {
+  const board = await boardOf();
+  saveMoveRecord(board.stateDir, "X-1", { key: "B-9", url: "u", board: "atomaut", repo: CLONE, movedTo: NAME });
+  await board.sweep();
+  assert.equal(board.tracker.ticketOf("X-1")?.status, "Todo");
+  assert.equal(board.entries().length, 1);
 });

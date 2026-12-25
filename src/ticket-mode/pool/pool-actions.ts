@@ -215,3 +215,17 @@ async function listAgain(ctx: PoolContext, key: string): Promise<void> {
   const listed = await attemptAsync(() => syncRepoMoves(ctx));
   if (!listed.ok) log(`${key}: its run is off the queue, but the list of held runs could not be written again (${messageOf(listed.error)}); the next sweep writes it`);
 }
+
+/**
+ * Keeps `key`'s queued run from starting (`openChosen` passes over what `removing` names) until the answer is called, which wakes the pool.
+ *
+ * @param ctx the board
+ * @param key the ticket's key
+ */
+export function holdStart(ctx: PoolContext, key: string): () => void {
+  ctx.removing.add(key);
+  return () => {
+    ctx.removing.delete(key);
+    ctx.wake.run();
+  };
+}
