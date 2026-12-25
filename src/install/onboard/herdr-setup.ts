@@ -2,7 +2,7 @@
  * Puts herdr in place for onboard, then the agent integrations herdr knows and the web terminal plugin: herdr runs every worker's terminal, so nothing that needs it is set up without it.
  */
 import { delimiter, dirname, join } from "node:path";
-import { handInstallCommand, HerdrInstallRefusal, herdrInstallDir, TOOL_HERDR_VERSION } from "../herdr/herdr-install.ts";
+import { handInstallCommand, HerdrInstallRefusal, herdrInstallDirectory, TOOL_HERDR_VERSION } from "../herdr/herdr-install.ts";
 import { type HerdrIntegration, integrationInstallCommand } from "../herdr-upkeep.ts";
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
 import { onboardOutput } from "./onboard-output.ts";
@@ -46,7 +46,7 @@ export async function herdrStep(deps: Omit<HerdrStepDeps, "say"> & Pick<OnboardD
  */
 export async function ensureHerdr(deps: HerdrStepDeps): Promise<void> {
   if (deps.which("herdr") !== null) return;
-  const there = join(herdrInstallDir(deps.env, deps.home), "herdr");
+  const there = join(herdrInstallDirectory(deps.env, deps.home), "herdr");
   const installed = deps.exists(there) ? { path: there, version: null } : await installOrRefuse(deps);
   const dir = dirname(installed.path);
   const onPath = (deps.env.PATH ?? "").split(delimiter).includes(dir);

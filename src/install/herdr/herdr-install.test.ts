@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { handInstallCommand, HERDR_MANIFEST_URL, herdrAsset, herdrInstallDir, HerdrInstallRefusal, installHerdr, TOOL_HERDR_VERSION, type HerdrInstallDeps } from "./herdr-install.ts";
+import { handInstallCommand, HERDR_MANIFEST_URL, herdrAsset, herdrInstallDirectory, HerdrInstallRefusal, installHerdr, TOOL_HERDR_VERSION } from "./herdr-install.ts";
+import type { HerdrInstallDependencies, ManifestOptions, SetupOverrides, SetupRun, WrittenFile } from "./herdr-install.types.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const PINNED_URL = (asset: string) => `https://github.com/herdrdev/herdr/releases/download/v0.9.3/herdr-${asset}`;
@@ -14,14 +15,14 @@ const BINARY = Buffer.from("the pinned herdr");
 const NEWEST_BINARY = Buffer.from("the newest herdr");
 const sha = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 
-function setup(platform: NodeJS.Platform, arch: string, over: Partial<HerdrInstallDeps> & { manifestText?: string; printed?: string | null } = {}) {
+function setup(platform: NodeJS.Platform, arch: string, over: SetupOverrides = {}) {
   const asset = herdrAsset(platform, arch);
   const downloaded: string[] = [];
-  const written: { path: string; data: Buffer }[] = [];
+  const written: WrittenFile[] = [];
   const placed: [string, string][] = [];
   const removed: string[] = [];
   const bodies: Record<string, Buffer> = { [HERDR_MANIFEST_URL]: Buffer.from(over.manifestText ?? manifest(asset)), [PINNED_URL(asset)]: BINARY, [NEWEST_URL(asset)]: NEWEST_BINARY };
-  const deps: HerdrInstallDeps = {
+  const dependencies: HerdrInstallDependencies = {
     home: "/h", env: {}, platform, arch,
     download: async (url) => { downloaded.push(url); const body = bodies[url]; if (body === undefined) throw new Error("answered 404"); return body; },
     writeExecutable: (path, data) => { written.push({ path, data }); },
@@ -30,7 +31,7 @@ function setup(platform: NodeJS.Platform, arch: string, over: Partial<HerdrInsta
     versionOf: () => (over.printed === undefined ? "herdr 0.9.3\n" : over.printed),
     ...over,
   };
-  return { deps, downloaded, written, placed, removed };
+  return { deps: dependencies, downloaded, written, placed, removed };
 }
 
 /** herdr.dev's manifest as it has been shaped since 0.9.x: the top level is the newest version, and `releases` holds each version's own assets and checksums.
@@ -38,7 +39,7 @@ function setup(platform: NodeJS.Platform, arch: string, over: Partial<HerdrInsta
  * @param over the options for the 0.9.3 entry
  * @param over.pinned the 0.9.3 entry to write, and null to leave it out
  */
-function manifest(asset: string, over: { pinned?: object | null } = {}): string {
+function manifest(asset: string, over: ManifestOptions = {}): string {
   const pinned = over.pinned === undefined ? { assets: { [asset]: PINNED_URL(asset) }, sha256: { [asset]: sha(BINARY) } } : over.pinned;
   return JSON.stringify({
     version: "0.9.5", assets: { [asset]: NEWEST_URL(asset) }, sha256: { [asset]: sha(NEWEST_BINARY) },
@@ -47,7 +48,8 @@ function manifest(asset: string, over: { pinned?: object | null } = {}): string 
 }
 
 test("A11-223: the pinned herdr is the one install.sh installs with, so one value is the same on every machine", () => {
-  assert.equal(/^HERDR_VERSION=([\d.]+)$/m.exec(readFileSync(join(ROOT, "install.sh"), "utf8"))?.[1], TOOL_HERDR_VERSION);
+  const script = readFileSync(join(ROOT, "install.sh"), "utf8");
+  assert.equal(/^HERDR_VERSION=([\d.]+)$/m.exec(script)?.[1], TOOL_HERDR_VERSION);
   assert.equal(TOOL_HERDR_VERSION, "0.9.3", "the version the agents host runs (read 2026-10-24)");
 });
 
@@ -58,8 +60,8 @@ test("A11-223: each supported machine takes its own herdr build, and any other i
 });
 
 test("A11-223: herdr goes where herdr's own installer puts it: HERDR_INSTALL_DIR, else ~/.local/bin", () => {
-  assert.equal(herdrInstallDir({}, "/h"), "/h/.local/bin");
-  assert.equal(herdrInstallDir({ HERDR_INSTALL_DIR: "/opt/herdr" }, "/h"), "/opt/herdr");
+  assert.equal(herdrInstallDirectory({}, "/h"), "/h/.local/bin");
+  assert.equal(herdrInstallDirectory({ HERDR_INSTALL_DIR: "/opt/herdr" }, "/h"), "/opt/herdr");
 });
 
 test("A11-223: the install takes the pinned release's asset and checksum, never the newest at the manifest's top level", async () => {
@@ -68,7 +70,7 @@ test("A11-223: the install takes the pinned release's asset and checksum, never 
   }
 });
 
-async function assertInstallsPinned(run: Readonly<{ deps: HerdrInstallDeps; downloaded: string[] }>, asset: string): Promise<void> {
+async function assertInstallsPinned(run: SetupRun, asset: string): Promise<void> {
   assert.deepEqual(await installHerdr(run.deps), { path: "/h/.local/bin/herdr", version: "0.9.3" });
   assert.deepEqual(run.downloaded, [HERDR_MANIFEST_URL, PINNED_URL(asset)]);
   assert.ok(!run.downloaded.includes(NEWEST_URL(asset)), "the newest asset is never downloaded");
@@ -86,7 +88,8 @@ test("A11-223: the binary is written executable beside herdr, checked to print t
 
 test("A11-223: HERDR_INSTALL_DIR moves where the binary is written and placed", async () => {
   const run = setup("linux", "x64", { env: { HERDR_INSTALL_DIR: "/opt/herdr" } });
-  assert.equal((await installHerdr(run.deps)).path, "/opt/herdr/herdr");
+  const installed = await installHerdr(run.deps);
+  assert.equal(installed.path, "/opt/herdr/herdr");
   assert.deepEqual(run.placed, [["/opt/herdr/herdr.download", "/opt/herdr/herdr"]]);
 });
 

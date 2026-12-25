@@ -15,9 +15,9 @@ import { ensureBun, realBunDeps } from "../programs/bun.ts";
 import { chromiumReport } from "../programs/chromium.ts";
 import { defaultDoctorDeps } from "../doctor/machine-deps.ts";
 import { diagnose } from "../doctor/diagnose.ts";
-import { installHerdr, realHerdrInstallDeps } from "../herdr/herdr-install.ts";
+import { installHerdr, realHerdrInstallDependencies } from "../herdr/herdr-install.ts";
 import { newestPluginTag } from "../herdr-upkeep.ts";
-import { defaultMoveDeps, startHerdr } from "../herdr/herdr-move.ts";
+import { defaultMoveDependencies, startHerdr } from "../herdr/herdr-move.ts";
 import { clackPrompts } from "../prompts.ts";
 import { runProgram } from "../programs/plugin-install.ts";
 import { type Env, readOrNull } from "../paths.ts";
@@ -39,7 +39,7 @@ import { startEach } from "./service-starts.ts";
 export function machineDeps(home: string, services: ServiceDeps): OnboardDeps {
   return {
     ...processDeps(home), ...diskDeps(), ...promptingDeps(), ...installDeps(home), ...programDeps(home),
-    startServices: (names) => startEach(names, async (name) => (name === "herdr" ? startHerdr({ move: false }, defaultMoveDeps(services)) : startService(name, services))),
+    startServices: (names) => startEach(names, async (name) => (name === "herdr" ? startHerdr({ move: false }, defaultMoveDependencies(services)) : startService(name, services))),
     keepListener: () => keepListener(services),
     out: console,
   };
@@ -71,7 +71,7 @@ function promptingDeps() {
 function installDeps(home: string) {
   return {
     ensureBun: () => ensureBun(realBunDeps({ home, env: process.env, platform: process.platform, arch: process.arch })),
-    installHerdr: () => installHerdr(realHerdrInstallDeps({ home, env: process.env, platform: process.platform, arch: process.arch })),
+    installHerdr: () => installHerdr(realHerdrInstallDependencies({ home, env: process.env, platform: process.platform, arch: process.arch })),
     putOnPath: (dir) => { process.env.PATH = [process.env.PATH, dir].filter(Boolean).join(delimiter); },
     herdrPlugins: () => readOrNull(join(herdrConfigDir(process.env, home), "plugins.json")),
     newestPluginTag: (repo) => newestPluginTag(repo),

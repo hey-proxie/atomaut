@@ -10,7 +10,7 @@ import { cgroupPath, hostHerdrPlace } from "./herdr/herdr-place.ts";
 import { REFUSED_EXIT } from "./refused-exit.ts";
 import { readOrNull, TOOL_ROOT, type Env } from "./paths.ts";
 import type { UnitEnvironment } from "./service/unit-environment.ts";
-import type { MoveDeps } from "./herdr/herdr-move.ts";
+import type { MoveDependencies } from "./herdr/herdr-move.types.ts";
 import { procPortHost } from "./terminal-holder/proc-host.ts";
 import { toolEntryOf, UPDATE_INTERVAL_SECONDS } from "./tool-copy/tool-versions.ts";
 import { writeAtomic } from "./write-atomic.ts";
@@ -169,7 +169,7 @@ const NOT_RUNNING = 3;
  * @param options.moveDeps a test's seams for the move of herdr
  * @returns the exit code
  */
-export async function main(argv: string[], deps: ServiceDeps = defaultServiceDeps(), { out = console, moveDeps }: { out?: Pick<Console, "log" | "error">; moveDeps?: MoveDeps } = {}): Promise<number> {
+export async function main(argv: string[], deps: ServiceDeps = defaultServiceDeps(), { out = console, moveDeps }: { out?: Pick<Console, "log" | "error">; moveDeps?: MoveDependencies } = {}): Promise<number> {
   try {
     return await runAction(argv, { deps, out, moveDeps });
   } catch (err) {
@@ -179,7 +179,7 @@ export async function main(argv: string[], deps: ServiceDeps = defaultServiceDep
 }
 
 /** What an action runs with: the machine's seams, where its lines go, and a test's seams for the move of herdr. */
-type Cli = Readonly<{ deps: ServiceDeps; out: Pick<Console, "log" | "error">; moveDeps?: MoveDeps }>;
+type Cli = Readonly<{ deps: ServiceDeps; out: Pick<Console, "log" | "error">; moveDeps?: MoveDependencies }>;
 
 /** Runs the action `argv` names with `cli`. @returns the exit code */
 async function runAction(argv: string[], cli: Cli): Promise<number> {
@@ -207,8 +207,8 @@ function commandLineOf(argv: string[]) {
  * With `--move`, the result line is said by `startHerdr` after its four steps, so nothing more is printed here.
  */
 async function startHerdrService({ move }: Readonly<{ move: boolean }>, { deps, out, moveDeps }: Cli): Promise<number> {
-  const { defaultMoveDeps, startHerdr } = await import("./herdr/herdr-move.ts");
-  const started = await startHerdr({ move }, moveDeps ?? defaultMoveDeps(deps), (line) => out.log(line));
+  const { defaultMoveDependencies, startHerdr } = await import("./herdr/herdr-move.ts");
+  const started = await startHerdr({ move }, moveDeps ?? defaultMoveDependencies(deps), (line) => out.log(line));
   if (!move) out.log(`started the herdr service (${started.manager} ${started.id}), logging to ${started.log ?? "`journalctl --user -u atomaut-herdr`"}`);
   for (const line of ioWeightWarning(deps)) out.error(`atomaut: ${line}`);
   return 0;

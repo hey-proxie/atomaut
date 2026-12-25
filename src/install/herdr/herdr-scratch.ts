@@ -21,7 +21,8 @@ import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { herdrRows } from "../doctor/rows/herdr-rows.ts";
 import { report } from "../doctor/report.ts";
 import type { Check } from "../doctor/rows/check-row.ts";
-import { herdrInstallDir, installHerdr, realHerdrInstallDeps, TOOL_HERDR_VERSION, type HerdrInstallDeps } from "./herdr-install.ts";
+import { herdrInstallDirectory, installHerdr, realHerdrInstallDependencies, TOOL_HERDR_VERSION } from "./herdr-install.ts";
+import type { HerdrInstallDependencies } from "./herdr-install.types.ts";
 import { herdrVersionOf } from "./herdr-program.ts";
 import { herdrStep, whichOn } from "../onboard.ts";
 import { runProgram } from "../programs/plugin-install.ts";
@@ -30,7 +31,7 @@ import { runProgram } from "../programs/plugin-install.ts";
 export type ScratchResult = Readonly<{ code: 0 | 1 | 2; out: string; err?: string }>;
 
 /** What a test replaces: the download the install reads the manifest and the binary with (the real one reaches herdr.dev and GitHub). */
-export type ScratchSeams = Readonly<{ download?: HerdrInstallDeps["download"] }>;
+export type ScratchSeams = Readonly<{ download?: HerdrInstallDependencies["download"] }>;
 
 /** The scratch machine under `<dir>`: its home, its PATH and the program environment of a child run on it. */
 type Machine = Readonly<{ home: string; path: string; env: Readonly<{ PATH: string }> }>;
@@ -119,8 +120,8 @@ function stepDeps(machine: Machine, install: StepDeps["installHerdr"], lines: st
  * @param installs the paths the install placed, each added as it is placed
  */
 function installOn(machine: Machine, seams: ScratchSeams, installs: string[]): () => Promise<{ path: string; version: string }> {
-  const real = realHerdrInstallDeps({ home: machine.home, env: machine.env, platform: process.platform, arch: process.arch });
-  const deps: HerdrInstallDeps = { ...real, download: seams.download ?? real.download, versionOf: (path) => versionOn(machine, path) };
+  const real = realHerdrInstallDependencies({ home: machine.home, env: machine.env, platform: process.platform, arch: process.arch });
+  const deps: HerdrInstallDependencies = { ...real, download: seams.download ?? real.download, versionOf: (path) => versionOn(machine, path) };
   return async () => {
     const placed = await installHerdr(deps);
     installs.push(placed.path);
@@ -157,7 +158,7 @@ function failedStep(error: unknown, lines: readonly string[]): ScratchResult {
  * @param lines what onboard's step said
  */
 function readInstall(machine: Machine, lines: readonly string[]): ScratchResult {
-  const binary = join(herdrInstallDir(machine.env, machine.home), "herdr");
+  const binary = join(herdrInstallDirectory(machine.env, machine.home), "herdr");
   const ran = versionOn(machine, binary);
   const printed = (ran ?? "").trim();
   const rows = herdrRows({ which: (name) => whichOn(name, machine.env), herdrVersion: () => ran, platform: process.platform, arch: process.arch, env: machine.env });

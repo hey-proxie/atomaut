@@ -10,12 +10,12 @@ import type { Repair, RepairResult } from "../../../plugins/manifest.ts";
 import { guardedRepair, programRepair, type Runnable } from "../doctor-repair.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { ServiceState } from "../../service.ts";
-import type { HerdrPlace } from "../../herdr/herdr-place.ts";
+import type { HerdrPlace } from "../../herdr/herdr-place.types.ts";
 import { registeredCheck } from "./service-rows.ts";
 import { startRepair, toolRepair, updateRepair } from "../atomaut-repairs.ts";
 import { herdrCopiesChecks } from "../../herdr/herdr-copies.ts";
 import { wantedIntegrations } from "../../herdr/herdr-integrations-wanted.ts";
-import { HERDR_INTEGRATIONS, integrationInstallCommand, integrationStates, type HerdrIntegration, type HerdrStatusFile, herdrVersionOf, herdrBehind, HERDR_PLUGINS, pluginEntries, describeInstalled, missingBuild, isBehind, pluginInstallCommand, type InstalledPlugin, isInstallCommand, describeMissing, pluginUninstallCommand, type PluginEntries } from "../../herdr-upkeep.ts";
+import { HERDR_INTEGRATIONS, integrationInstallCommand, integrationStates, type HerdrIntegration, type HerdrStatusFile, herdrVersionOf, isHerdrBehind, HERDR_PLUGINS, pluginEntries, describeInstalled, missingBuild, isBehind, pluginInstallCommand, type InstalledPlugin, isInstallCommand, describeMissing, pluginUninstallCommand, type PluginEntries } from "../../herdr-upkeep.ts";
 import { unknownToHerdr } from "../../herdr/herdr-status.ts";
 
 /**
@@ -173,7 +173,7 @@ function herdrVersionCheck(deps: Pick<DoctorDeps, "herdrVersion" | "platform" | 
   if (installed === null) return [ok(name, "herdr's version could not be read")];
   if (installed !== TOOL_HERDR_VERSION) return [withRepair(warned(name, `herdr ${installed}, this release pins ${TOOL_HERDR_VERSION}`, pinnedHerdrStep(deps)), { item: "frozen", says: pinnedHerdrStep(deps) })];
   const newest = status.kind === "status" && "newest" in status.status.herdr ? status.status.herdr.newest : null;
-  const out = newest !== null && herdrBehind(installed, newest) ? ` (herdr ${newest} is out; the pin moves with an atomaut release)` : "";
+  const out = newest !== null && isHerdrBehind(installed, newest) ? ` (herdr ${newest} is out; the pin moves with an atomaut release)` : "";
   return [ok(name, `herdr ${installed}, the version this release pins${out}`)];
 }
 

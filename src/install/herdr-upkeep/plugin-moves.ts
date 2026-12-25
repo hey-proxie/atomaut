@@ -2,8 +2,10 @@
  * Moves one installed plugin to its release tag, and settles what the move leaves: the terminal restarted onto the copy it runs, the stale copies removed, and each step that failed recorded for the next run.
  */
 import { isReleaseTag } from "../../lib/release-tag.ts";
-import { installStep, installTried, PLUGIN_INSTALL_ACTION, type InstallStep } from "../herdr/herdr-plugin-step.ts";
-import { pluginEntries, type InstalledPlugin, type PluginEntries } from "../herdr/herdr-plugins.ts";
+import { installStep, isInstallTried, PLUGIN_INSTALL_ACTION } from "../herdr/herdr-plugin-step.ts";
+import type { InstallStep } from "../herdr/herdr-plugin-step.types.ts";
+import { pluginEntries } from "../herdr/herdr-plugins.ts";
+import type { InstalledPlugin, PluginEntries } from "../herdr/herdr-plugins.types.ts";
 import type { PluginFailure } from "../herdr/herdr-status.ts";
 import type { RunResult } from "../service.ts";
 import { TERMINAL_PLUGIN } from "../terminal.ts";
@@ -71,7 +73,7 @@ export function describeInstalled(plugin: InstalledPlugin): string {
 export function movePlugin(deps: PluginReinstallDeps, lines: Lines, move: Move): Moved {
   const { repo, tag } = move;
   const { command, run, speaker, folder } = installStep(deps, { repo, tag, repairRoot: isReinstall(move) ? move.before.root : null });
-  if (installTried(move.earlier, command, tag)) return { failure: move.earlier };
+  if (isInstallTried(move.earlier, command, tag)) return { failure: move.earlier };
   const bunDir = deps.bunDir();
   if (bunDir === null) return noBunMove(lines, move);
   const installed = run({ PATH: `${bunDir}:${deps.path}` });

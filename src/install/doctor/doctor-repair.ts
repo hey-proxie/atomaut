@@ -9,7 +9,7 @@ import { type Edit, spliceJson } from "../../ticket-mode/settings-view/json-edit
 import { ensureCloned } from "../../ticket-mode/worktree-ready/org-repos.ts";
 import { defaultGit } from "../../ticket-mode/worktree-ready/worktree.ts";
 import { ensureBun, realBunDeps } from "../programs/bun.ts";
-import { installHerdr, realHerdrInstallDeps } from "../herdr/herdr-install.ts";
+import { installHerdr, realHerdrInstallDependencies } from "../herdr/herdr-install.ts";
 import { reinstallPlugin } from "../herdr-upkeep.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT, type Env } from "../paths.ts";
 import { defaultServiceDeps } from "../service.ts";
@@ -241,7 +241,7 @@ function programSeams({ env, home, platform, arch }: Machine): Pick<RepairSeams,
   return {
     agentOrg: (args) => (underTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(process.execPath, [bin, ...args], { timeoutMs: REPAIR_TIMEOUT_MS })),
     run: (file, args, cwd) => (underTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(file, args, { timeoutMs: REPAIR_TIMEOUT_MS, ...(cwd === undefined ? {} : { cwd }) })),
-    installHerdr: () => (underTests(env) ? Promise.reject(new Error(UNDER_TESTS)) : installHerdr(realHerdrInstallDeps({ home, env, platform, arch }))),
+    installHerdr: () => (underTests(env) ? Promise.reject(new Error(UNDER_TESTS)) : installHerdr(realHerdrInstallDependencies({ home, env, platform, arch }))),
     fetchUiBuild: () => (underTests(env) ? { line: UNDER_TESTS, failed: true } : fetchMissingUiBuild(TOOL_ROOT)),
   };
 }

@@ -4,18 +4,15 @@
  */
 import { spawnSync } from "node:child_process";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
-import type { Env } from "../paths.ts";
 import type { RunResult } from "../service.ts";
+import type { HerdrNewest, HerdrRun, JsonGetter, PluginActionRun } from "./herdr-program.types.ts";
 
 /** Where herdr publishes its newest version, by channel (`herdr channel show`). */
 const LATEST_URL: Readonly<Record<string, string>> = { stable: "https://herdr.dev/latest.json", preview: "https://herdr.dev/preview.json" };
 
 /** The first line of what a run said in `result`, on stderr or else stdout, or its exit status when it said nothing. */
-export const firstLine = (result: RunResult): string => (result.stderr || result.stdout).trim().split("\n")[0] || `exit ${result.status}`;
+export const firstLine = (result: RunResult): string => (result.stderr || result.stdout).trim().split("\n", 1)[0] || `exit ${result.status}`;
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** herdr's own newest version, as `herdr.dev` publishes it, or why it is not known. */
-export type HerdrNewest = Readonly<{ version: string }> | Readonly<{ why: string }>;
 
 const BARE_VERSION = /\d+\.\d+\.\d+/;
 
@@ -23,12 +20,10 @@ const BARE_VERSION = /\d+\.\d+\.\d+/;
 export const herdrVersionOf = (versionText: string): string | null => BARE_VERSION.exec(versionText)?.[0] ?? null;
 
 /** Whether herdr `installed` is behind `newest`, both bare versions (`0.9.3`). A version that is not `x.y.z` is not known, never behind. */
-export function herdrBehind(installed: string, newest: string): boolean {
+export function isHerdrBehind(installed: string, newest: string): boolean {
   const [have, want] = [`v${installed}`, `v${newest}`];
   return isReleaseTag(have) && isReleaseTag(want) && compareReleaseTags(have, want) < 0;
 }
-
-export type HerdrRun = (args: string[], env?: Env) => RunResult;
 
 /**
  * herdr's newest version: its channel (`herdr channel show`: `stable` or `preview`) names the file `herdr.dev` publishes, whose `version` is a bare `0.9.5`. Never throws; a version that cannot be
@@ -36,15 +31,15 @@ export type HerdrRun = (args: string[], env?: Env) => RunResult;
  * @param run runs `herdr`
  * @param getJson the JSON at a URL
  */
-export async function fetchHerdrNewest(run: HerdrRun, getJson: (url: string) => Promise<unknown> = fetchJson): Promise<HerdrNewest> {
+export async function fetchHerdrNewest(run: HerdrRun, getJson: JsonGetter = fetchJson): Promise<HerdrNewest> {
   try {
     return await newestOnChannel(run, getJson);
-  } catch (err) {
-    return { why: String((err as Error).message).split("\n")[0] };
+  } catch (error) {
+    return { why: String((error as Error).message).split("\n", 1)[0] };
   }
 }
 
-async function newestOnChannel(run: HerdrRun, getJson: (url: string) => Promise<unknown>): Promise<HerdrNewest> {
+async function newestOnChannel(run: HerdrRun, getJson: JsonGetter): Promise<HerdrNewest> {
   const channel = run(["channel", "show"]);
   if (channel.status === null) return { why: `herdr cannot run: ${firstLine(channel)}` };
   const url = LATEST_URL[channel.status === 0 ? channel.stdout.trim() : "stable"] ?? LATEST_URL.stable;
@@ -59,18 +54,19 @@ async function fetchJson(url: string): Promise<unknown> {
   return response.json();
 }
 
-/** `herdr` run with `args` as the person, with `env` added to this process's: a program that cannot start is a result with no status and the reason in its stderr. */
-export const runHerdr: HerdrRun = (args, env) => {
-  const result = spawnSync("herdr", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 600_000, ...(env === undefined ? {} : { env: { ...process.env, ...env } }) });
+/**
+ * `herdr` run with `args` as the person, with `env` added to this process's: a program that cannot start is a result with no status and the reason in its stderr.
+ * @param arguments_ the arguments of `herdr`
+ * @param environment what is added to this process's environment
+ */
+export const runHerdr: HerdrRun = (arguments_, environment) => {
+  const result = spawnSync("herdr", arguments_, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 600_000, ...(environment === undefined ? {} : { env: { ...process.env, ...environment } }) });
   if (result.error) return { status: null, stdout: "", stderr: result.error.message };
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 };
 
-/** A plugin's own step: `sh` run with `args` in the plugin's folder `root`, with `env` added to this process's. A step that cannot start, or does not finish in time, is a result with no status. */
-export type PluginActionRun = (root: string, args: readonly string[], env: Env) => RunResult;
-
-export const runPluginAction: PluginActionRun = (root, args, env) => {
-  const result = spawnSync("sh", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 600_000, env: { ...process.env, ...env } });
+export const runPluginAction: PluginActionRun = (root, arguments_, environment) => {
+  const result = spawnSync("sh", arguments_, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 600_000, env: { ...process.env, ...environment } });
   if (result.error) return { status: null, stdout: "", stderr: result.error.message };
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 };

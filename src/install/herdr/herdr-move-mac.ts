@@ -7,26 +7,14 @@
  */
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import type { MoveDeps } from "./herdr-move.ts";
-import type { HerdrPlace } from "./herdr-place.ts";
-import { unitFor, type Run, type RunResult, type ServiceDeps } from "../service.ts";
+import type { MoveDependencies } from "./herdr-move.types.ts";
+import type { HerdrPlace } from "./herdr-place.types.ts";
+import { unitFor, type Run, type RunResult, type ServiceDeps as ServiceDependencies } from "../service.ts";
+import type { MacStandIn, ProgramCall } from "./herdr-move-mac.types.ts";
 
 export const IN_UNIT = { kind: "unit", where: "process group of io.github.atomaut.herdr" } as const satisfies HerdrPlace;
 
 export const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
-
-export type MacStandIn = Readonly<{
-  /** A directory the caller owns: the stand-in's HOME, which holds the unit's log folder. */
-  home: string;
-  /** Where the server runs when the move starts. */
-  from: HerdrPlace;
-  /** Where it runs once launchd has bootstrapped the unit: `IN_UNIT`, or `none` for a unit whose server never comes up. */
-  afterStart?: HerdrPlace;
-  /** Answers that replace the stand-in's own, by the command's first words (`launchctl bootstrap`). */
-  answers?: Record<string, RunResult>;
-  /** Starts the unit in place of `startService`: a promise that never settles shows the move's time-out. */
-  start?: MoveDeps["start"];
-}>;
 
 const LAUNCHD_STARTS = new Set(["bootstrap", "kickstart"]);
 
@@ -39,8 +27,8 @@ export function macStandIn(options: MacStandIn) {
   const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), JSON.stringify({ tickets: { herdrSession: "work" } })], ["/opt/bin/herdr", ""], ["/opt/bin/bun", ""]]);
   const { run, calls, placeOf } = recordingRun(from, options);
   const services = servicesOf(home, files, run);
-  const deps: MoveDeps = { services, liveRuns: () => 0, placeOf, wait: async () => undefined, ...(start === undefined ? {} : { start }) };
-  return { deps, services, calls, files, unit: unitFor("herdr", services) };
+  const dependencies: MoveDependencies = { services, liveRuns: () => 0, placeOf, wait: async () => undefined, ...(start === undefined ? {} : { start }) };
+  return { deps: dependencies, services, calls, files, unit: unitFor("herdr", services) };
 }
 
 /**
@@ -51,19 +39,20 @@ export function macStandIn(options: MacStandIn) {
 function recordingRun(from: HerdrPlace, options: MacStandIn) {
   const calls: string[] = [];
   let current = from;
-  const run: Run = (file, args) => {
-    const answer = answerFor(options.answers ?? {}, recorded(calls, [file, ...args]));
+  const run: Run = (file, arguments_) => {
+    const answer = answerFor(options.answers ?? {}, recorded(calls, [file, ...arguments_]));
     if (answer) return answer;
-    current = placeAfter({ file, args }, current, options.afterStart ?? IN_UNIT);
-    return file === "launchctl" && args[0] === "print" ? { status: 113, stdout: "", stderr: "Could not find service" } : done();
+    current = placeAfter({ file, args: arguments_ }, current, options.afterStart ?? IN_UNIT);
+    return file === "launchctl" && arguments_[0] === "print" ? { status: 113, stdout: "", stderr: "Could not find service" } : done();
   };
   return { run, calls, placeOf: () => current };
 }
 
 /** The `call` (a program and its arguments) as one line, added to `calls`. */
 function recorded(calls: string[], call: string[]): string {
-  calls.push(call.join(" "));
-  return calls[calls.length - 1];
+  const line = call.join(" ");
+  calls.push(line);
+  return line;
 }
 
 /** The answer `answers` gives the `call` line by its first words, or undefined when it gives none. */
@@ -79,7 +68,7 @@ function answerFor(answers: Record<string, RunResult>, call: string): RunResult 
  * @param current where the server ran before it
  * @param afterStart where launchd's start of the unit leaves it
  */
-function placeAfter({ file, args }: Readonly<{ file: string; args: readonly string[] }>, current: HerdrPlace, afterStart: HerdrPlace): HerdrPlace {
+function placeAfter({ file, args }: ProgramCall, current: HerdrPlace, afterStart: HerdrPlace): HerdrPlace {
   if (file === "herdr" && args.includes("stop")) return { kind: "none" };
   return file === "launchctl" && LAUNCHD_STARTS.has(args[0]) ? afterStart : current;
 }
@@ -90,7 +79,7 @@ function placeAfter({ file, args }: Readonly<{ file: string; args: readonly stri
  * @param files what the Mac's disk holds, which `write` adds to
  * @param run what answers every program
  */
-function servicesOf(home: string, files: Map<string, string>, run: Run): ServiceDeps {
+function servicesOf(home: string, files: Map<string, string>, run: Run): ServiceDependencies {
   return {
     platform: "darwin", env: { PATH: "/opt/bin:/usr/bin" }, home, uid: 501, node: "/opt/node/bin/node", toolRoot: join(home, ".atomaut", "tool", "current"), commands: COMMANDS, user: "alice",
     exists: (path) => files.has(path), read: (path) => files.get(path) ?? null, write: (path, text) => { files.set(path, text); }, run,

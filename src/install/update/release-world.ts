@@ -4,7 +4,7 @@
  * `release-world.e2e.test.ts` runs one list of cases against both, so the stand-in cannot drift from the programs.
  */
 import type { Exec } from "../tool-copy/tool-install.ts";
-import type { ReleaseServer } from "../fixtures/release-server.ts";
+import type { ReleaseServer } from "../fixtures/release-server.types.ts";
 
 export type ReleaseWorld = Readonly<{
   /** Runs `git`, `tar` and `curl`, with the arguments the adapters send. */
