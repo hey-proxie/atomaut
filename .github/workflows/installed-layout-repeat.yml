@@ -9,7 +9,7 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - src/packaging/installed-layout.test.ts
+      - src/packaging/installed-layout.e2e.test.ts
       - src/packaging/installed-layout/**
       - src/.npmignore
       - plugins/.npmignore
@@ -62,7 +62,7 @@ jobs:
         run: |
           for run in $(seq 1 10); do
             started=$(date +%s)
-            node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/packaging/installed-layout.test.ts > "$RUNNER_TEMP/repeat.log" 2>&1 \
+            node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/packaging/installed-layout.e2e.test.ts > "$RUNNER_TEMP/repeat.log" 2>&1 \
               || { echo "run $run failed after $(( $(date +%s) - started )) s"; cat "$RUNNER_TEMP/repeat.log"; exit 1; }
             echo "run $run passed in $(( $(date +%s) - started )) s"
           done
