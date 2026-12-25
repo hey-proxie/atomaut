@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
 import type { Runnable } from "../../../src/install/doctor/doctor-repair.ts";
-import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
+import type { ExecOptions, ExecResult, PluginDeps } from "../../../src/plugins/manifest.ts";
 import { stackChecks } from "./checks.ts";
 
 const LISTING = "gh stack  github/gh-stack  v0.2.1\n";
@@ -126,7 +126,7 @@ test("A11-145: a host that sets stack to false is asked nothing: no row, and gh 
 });
 
 /** `deps` over one clone of each of `names`, whose origin is the `a11ign` repository of its folder's name. */
-function cloning(deps: ReturnType<typeof machine>["deps"], names: readonly string[]) {
+function cloning(deps: PluginDeps, names: readonly string[]) {
   const execAsync: typeof deps.execAsync = (file, args, options) => {
     if (file !== "git") return deps.execAsync(file, args, options);
     const folder = String(options?.cwd ?? args[1]).split("/").at(-1);
