@@ -5,7 +5,7 @@
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { subjectRef } from "../../review/review-attribution.ts";
 import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../../specs/region-paths.ts";
-import { homeProjectDeclaration, toolRepoIn } from "../../project/project-config.ts";
+import { homeProjectDeclaration, toolRepositoryIn } from "../../project/project-config.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../../claims/claim-stall.ts";
@@ -110,7 +110,7 @@ function shareLineText({ paced, share, pool }: { paced: boolean; share: { produc
  * A `dora` repository `code` does not declare has no key a Region entry could carry, so it is left out rather than guessed.
  */
 export function productRegionsOf({ code, dora }: { code: { key: string; repo: string; }[]; dora: { repo: string; releasablePaths: string[]; adopterFacing?: boolean; }[]; }): { key: string; paths: string[]; }[] {
-  const toolRepo = toolRepoIn(code);
+  const toolRepo = toolRepositoryIn(code);
   return dora.filter((entry) => entry.repo !== toolRepo && entry.adopterFacing !== false).flatMap((entry) => {
     const key = code.find((repository) => repository.repo === entry.repo)?.key;
     return key === undefined ? [] : [{ key, paths: entry.releasablePaths }];

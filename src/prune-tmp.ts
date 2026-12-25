@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { queueFor, topEntries } from "./prune-tmp/candidate-paths.ts";
 import type { Family } from "./prune-tmp/family-names.ts";
-import type { PruneDeps as PruneDependencies } from "./prune-tmp/run-options.ts";
+import type { PruneDeps } from "./prune-tmp/run-options.ts";
 import { formatAppliedReport, formatDryRunReport, type PruneReport } from "./prune-tmp/report-text.ts";
 import { startRun, sweepAll } from "./prune-tmp/sweep-run.ts";
 
@@ -89,7 +89,7 @@ export function cliFamilies(argv: string[]): Family["family"][] | undefined {
  * @param dependencies.uid the user whose entries the aged family may remove, the process's own by default
  * @param dependencies.owner says whose a path is and on which device, `lstat` by default
  */
-export function pruneTemporary(temporaryRoot: string, dependencies: PruneDependencies = {}): PruneReport {
+export function pruneTemporary(temporaryRoot: string, dependencies: PruneDeps = {}): PruneReport {
   const { now = Date.now() } = dependencies;
   const topRead = topEntries(temporaryRoot);
   const queue = queueFor(temporaryRoot, topRead, dependencies);

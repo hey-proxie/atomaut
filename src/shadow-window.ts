@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { diffOrders, LIVE_STATE_DIR } from "./readings/shadow-gate.ts";
 import { SHADOW_WINDOW_MARKER } from "./readings/shadow-reads.ts";
 import { localImports } from "./lib/local-import-closure.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnv } from "./lib/git-env.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "./host/host-config.ts";
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
@@ -198,7 +198,7 @@ function enqueueUnseen(next: string, seen: Set<string>, queue: string[]): void {
  */
 function headOf(root: string): string | null {
   try {
-    return execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return null;
   }

@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnv } from "./lib/git-env.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { CircleOrder, Pr, Rows } from "./shelved-circle.types.ts";
 
@@ -18,7 +18,7 @@ const SCRATCH = mkdtempSync(join(tmpdir(), "shelved-circle-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
-execFileSync("git", ["init", "-q", PROJECT], { env: sandboxGitEnvironment() });
+execFileSync("git", ["init", "-q", PROJECT], { env: sandboxGitEnv() });
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));

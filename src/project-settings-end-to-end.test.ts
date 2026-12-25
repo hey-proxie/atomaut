@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnv } from "./lib/git-env.ts";
 
 const made: string[] = [];
 test.after(() => {
@@ -41,7 +41,7 @@ test("HEY-2 END TO END: the fixture project split into a settings folder and a c
   cpSync(FIXTURE_PROJECT, checkout, { recursive: true });
   renameSync(join(checkout, ".agent-org"), join(settings, ".agent-org"));
   rmSync(join(settings, ".agent-org/host.json"));
-  execFileSync("git", ["init", "-q"], { cwd: checkout, env: sandboxGitEnvironment() });
+  execFileSync("git", ["init", "-q"], { cwd: checkout, env: sandboxGitEnv() });
   const fixtureHost = JSON.parse(readFileSync(join(FIXTURE_PROJECT, ".agent-org/host.json"), "utf8"));
   const host = join(scratch("e2e-host"), "host.json");
   write(host, JSON.stringify({ ...fixtureHost, projects: [{ id: fixtureHost.primary, checkout, settings }] }));

@@ -6,7 +6,7 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { REPO } from "./project/project-identity.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnv } from "./lib/git-env.ts";
 import { rows } from "./plugins/rows.ts";
 import type { BranchedPullState, PullState } from "./plugins/contracts/code-host-rows-facts.ts";
 import { regionPathsFromBody, declaredRegionFiles, declaresNoCommit } from "./specs/region-paths.ts";
@@ -15,7 +15,7 @@ import { EXIT, contendedVerdict, examinedNothing, finishedRowVerdict, lookupFail
 import type { ExaminedInput, ExecFailure, GitDependencies, GitRunner, HeldRegion, HeldRegionCheck, HeldRegionsCheck, RefState, RefStateReader, StartabilityFacts, StateOnly, SubjectMissing, SubjectReaders, SubjectsCheck, Verdict } from "./row-reachability.types.ts";
 
 const git: GitRunner = (arguments_) => execFileSync("git", arguments_,
-  { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
+  { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
 
 
 /**
