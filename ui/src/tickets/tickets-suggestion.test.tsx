@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import type { Suggestion } from "./use-suggestion.ts";
+import type { Suggestion } from "./use-suggestion.types.ts";
 import { answers, BACKLOG, bar, openPage, posts, standOf, textOf, tick } from "./tickets-harness.tsx";
 
 /** A suggestion as the queue footer shows it: its reason and sample size when past runs give one, and never chosen for the person. */

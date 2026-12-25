@@ -1,6 +1,6 @@
 import type { WorktreeGit, Recovery, ReportedWorktree } from "./index.types.ts";
 import type { recordRemoval, claimRefusal } from "../worktree/worktree-removal.ts";
-import type { RemovalRecord } from "../worktree/worktree-removal-log.ts";
+import type { RemovalRecord } from "../worktree/worktree-removal-log.types.ts";
 /** The seams a removal runs through: the git reader, the remove call and the log writer. */
 export type RemovalSeams = { git: WorktreeGit; remove: (path: string, dependencies: { git: WorktreeGit; }) => void; record: typeof recordRemoval; };
 /** The fields of one removal-log line: the path, the branch, who asked and why. */

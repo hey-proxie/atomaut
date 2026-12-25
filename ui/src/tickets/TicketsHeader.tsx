@@ -1,22 +1,6 @@
 import { SkeletonBlock } from "../lifecycle/Skeleton.tsx";
 import { PlusIcon } from "./icons.tsx";
-
-type HeaderProps = Readonly<{
-  /** The count's words ("37 assigned to you"), or null while the tickets load, which draws the board's skeleton. */
-  count: string | null;
-  /** Whether Expand all reads "Collapse all", and whether it does anything: it has nothing to open or close while the list is not drawn. */
-  allOpen: boolean;
-  foldable: boolean;
-  onFold: () => void;
-  /** Whether this instance writes tickets, which New ticket needs; an instance that does not has no button. */
-  writer: boolean;
-  /** Opens the New ticket dialog. Without it the button is drawn disabled: the instance's config is not read yet, or the connection is paused. */
-  onNewTicket?: () => void;
-  /** The name of the SSH connection that cannot be reached, which pauses New ticket until it answers; null while it can. */
-  pausedFor?: string | null;
-  /** Whether the tickets drawn are the last known ones: the board's "Last known" pill beside the count. */
-  lastKnown?: boolean;
-}>;
+import type { HeaderTitleProps, NewTicketButtonProps, TicketsHeaderProps } from "./TicketsHeader.types.ts";
 
 /**
  * The page's header: the h1, the count, Expand all, and New ticket, which opens the dialog. On a phone it is one row, the count under the h1, and Expand all reads Expand.
@@ -30,7 +14,7 @@ type HeaderProps = Readonly<{
  * @param props.pausedFor the name of the SSH connection that cannot be reached, or null while it can
  * @param props.lastKnown whether the tickets drawn are the last known ones
  */
-export function TicketsHeader({ count, allOpen, foldable, onFold, writer, onNewTicket, pausedFor = null, lastKnown = false }: HeaderProps) {
+export function TicketsHeader({ count, allOpen, foldable, onFold, writer, onNewTicket, pausedFor = null, lastKnown = false }: TicketsHeaderProps) {
   return (
     <div className="page-header tickets-header">
       <HeaderTitle count={count} lastKnown={lastKnown} />
@@ -40,7 +24,7 @@ export function TicketsHeader({ count, allOpen, foldable, onFold, writer, onNewT
   );
 }
 
-function HeaderTitle({ count, lastKnown }: Readonly<{ count: string | null; lastKnown: boolean }>) {
+function HeaderTitle({ count, lastKnown }: HeaderTitleProps) {
   return (
     <div className="page-header-title">
       <h1 className="page-heading">Tickets</h1>
@@ -50,7 +34,7 @@ function HeaderTitle({ count, lastKnown }: Readonly<{ count: string | null; last
   );
 }
 
-function NewTicketButton({ onNewTicket, pausedFor }: Readonly<{ onNewTicket?: () => void; pausedFor: string | null }>) {
+function NewTicketButton({ onNewTicket, pausedFor }: NewTicketButtonProps) {
   return (
     <button type="button" className="primary primary-small" disabled={onNewTicket === undefined} onClick={onNewTicket} {...(pausedFor === null ? {} : { title: `Paused until ${pausedFor} is reachable` })}>
       <PlusIcon />

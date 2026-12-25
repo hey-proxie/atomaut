@@ -10,30 +10,38 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { stateEntryPath } from "../host/host-config.ts";
 import { worktreeOwner } from "./worktree-owner-file.ts";
+import type { RemovalLogDependencies, RemovalRecord } from "./worktree-removal-log.types.ts";
 
 /** Overrides the log's path: a test must not write the host's real record. */
 export const REMOVAL_LOG_ENV = "A11Y_WORKTREE_REMOVAL_LOG";
-
-export type RemovalRecord = { path: string, caller: string, reason: string, event: "removing" | "removed" | "refused" | "failed", branch?: string | null, owner?: string | null, detail?: string };
 
 /**
  * APPEND one line saying who asked for a removal, and what the tree's own owner file read at that moment.
  * THROWS when the line cannot be written: the caller refuses the removal, because a delete nobody can see in
  * the log is the defect this file exists to end, and a disk that cannot take a line is not a moment to delete.
  *
- * `record` is the line to write. `env` says where the log is, `now` stamps it, `append` writes it and `owner` reads the tree's owner file when `record` carries none.
+ * `record` is the line to write. `deps.environment` says where the log is, `deps.now` stamps it, `deps.append` writes it and `deps.owner` reads the tree's owner file when `record` carries none.
+ * @param record the line to write
+ * @param options the seams of the write
+ * @param options.env the variables the log's location is read from, as `environment`
+ * @param options.now the clock that stamps the line
+ * @param options.append the writer of the line
+ * @param options.owner the reader of the tree's owner file
  */
-export function recordRemoval(record: RemovalRecord, { env = process.env, now = () => new Date(), append = appendFileSync, owner = worktreeOwner }: { env?: NodeJS.ProcessEnv; now?: () => Date; append?: typeof appendFileSync; owner?: typeof worktreeOwner; } = {}) {
-  const file = removalLogPath(env);
+export function recordRemoval(record: RemovalRecord, { env: environment = process.env, now = () => new Date(), append = appendFileSync, owner = worktreeOwner }: RemovalLogDependencies = {}) {
+  const file = removalLogPath(environment);
   mkdirSync(dirname(file), { recursive: true });
   const line = { at: now().toISOString(), pid: process.pid, ...record,
-    owner: record.owner !== undefined ? record.owner : safeOwner(record.path, owner) };
+    owner: record.owner === undefined ? safeOwner(record.path, owner) : record.owner };
   append(file, `${JSON.stringify(line)}\n`);
 }
 
-/** The log's path: `env`'s override, else the default home. */
-export function removalLogPath(env: NodeJS.ProcessEnv = process.env): string {
-  return env[REMOVAL_LOG_ENV] ?? defaultRemovalLog();
+/**
+ * The log's path: `environment`'s override, else the default home.
+ * @param environment the variables the override is read from
+ */
+export function removalLogPath(environment: NodeJS.ProcessEnv = process.env): string {
+  return environment[REMOVAL_LOG_ENV] ?? defaultRemovalLog();
 }
 
 /**

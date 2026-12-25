@@ -21,18 +21,18 @@ import { branchFacts, renderInventory, rowNumberFromBranch, sessionFromLabels, r
 const MAX_BUFFER: number = 64 * 1024 * 1024;
 /**
  * `git`, as this report runs it: the hook's `GIT_*` variables off, stdin ignored, and a buffer for a long listing.
- * @param cmd the program to run, which is git in every call here
- * @param args its arguments
+ * @param command the program to run, which is git in every call here
+ * @param commandArguments its arguments
  */
-const defaultRun = (cmd: string, args: string[]): string =>
-  execFileSync(cmd, args,
+const defaultRun = (command: string, commandArguments: string[]): string =>
+  execFileSync(command, commandArguments,
     { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"], maxBuffer: MAX_BUFFER });
 
 /**
  * The code host's program, run as `defaultRun` runs `git`: the hook's `GIT_*` variables off, stdin ignored, the same buffer, and what it prints on stderr kept to the failure's message. Started when a read first needs it.
- * @param args the gh words to run
+ * @param commandArguments the gh words to run
  */
-const ghRun = (args: string[]): string => rows().runnerWith({ withoutGitEnv: true, maxBuffer: MAX_BUFFER, echo: false })(args);
+const ghRun = (commandArguments: string[]): string => rows().runnerWith({ withoutGitEnv: true, maxBuffer: MAX_BUFFER, echo: false })(commandArguments);
 
 function main() {
   refuseUnknownFlags([], { entry: import.meta.url, command: "pnpm run branches:inventory" });
@@ -112,7 +112,8 @@ function factsOf(unmerged: ReturnType<typeof unmergedBranches>, found: ReturnTyp
 export function rowsFor(numbers: number[]) {
   const wanted = new Set(numbers);
   const found = new Map<number, any>(numbers.map((n) => [n, null]));
-  for (const issue of rows().issueProjectionOf({ repo: REPO, run: ghRun })) {
+  const projections = rows().issueProjectionOf({ repo: REPO, run: ghRun });
+  for (const issue of projections) {
     if (wanted.has(issue.number)) found.set(issue.number, issue);
   }
   return found;
@@ -145,7 +146,7 @@ export function branchesWithTips({ run = defaultRun } = {}) {
   const out = run("git", ["for-each-ref", "--format=%(refname:lstrip=3)\t%(objectname:short)\t%(committerdate:iso-strict)",
     "refs/remotes/origin", "--exclude=refs/remotes/origin/HEAD"]);
   return out.split("\n").filter((line) => line.trim() !== "").map((line) => {
-    const [branch, sha, at] = line.split("\t");
+    const [branch, sha, at] = line.split("\t", 3);
     return { branch, lastCommit: { sha, at } };
   }).filter((b) => b.branch !== "main");
 }

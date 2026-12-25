@@ -1,8 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
-
-/** The sizes a skeleton block comes in; each is a token in `styles/tokens.css`, so a layout is drawn from the boards' values and no other. */
-export type SkeletonShape = "heading" | "heading-short" | "key" | "section-label" | "line" | "text" | "title" | "crumb" | "subtitle" | "count" | "pill" | "box" | "dot" | "avatar" | "banner" | "block" | "panel" | "side";
-
+import type { ListSkeletonProps, SkeletonRowProps, SkeletonProps, SkeletonBlockProps, DetailSkeletonProps, SidebarSkeletonProps, SidebarGroupSkeletonProps } from "./Skeleton.types.ts";
 const ROW_WIDTHS: readonly string[] = ["62%", "48%", "71%", "55%", "66%", "44%", "58%", "69%"];
 
 /**
@@ -11,7 +7,7 @@ const ROW_WIDTHS: readonly string[] = ["62%", "48%", "71%", "55%", "66%", "44%",
  * @param props.label what is loading
  * @param props.rows how many rows the list draws, 8 by default
  */
-export function ListSkeleton({ label, rows = 8 }: Readonly<{ label: string; rows?: number }>) {
+export function ListSkeleton({ label, rows = 8 }: ListSkeletonProps) {
   return (
     <Skeleton label={label} className="skeleton-panel">
       <div className="skeleton-panel-head">
@@ -23,7 +19,7 @@ export function ListSkeleton({ label, rows = 8 }: Readonly<{ label: string; rows
   );
 }
 
-function SkeletonRow({ width }: Readonly<{ width: CSSProperties["width"] }>) {
+function SkeletonRow({ width }: SkeletonRowProps) {
   return (
     <div className="skeleton-panel-row">
       <SkeletonBlock shape="box" />
@@ -44,7 +40,7 @@ function SkeletonRow({ width }: Readonly<{ width: CSSProperties["width"] }>) {
  * @param props.className extra classes for the group
  * @param props.children the skeleton blocks the group holds
  */
-export function Skeleton({ label, className = "", children }: Readonly<{ label: string; className?: string; children: ReactNode }>) {
+export function Skeleton({ label, className = "", children }: SkeletonProps) {
   return (
     <div role="status" aria-busy="true" aria-label={label} className={`skeleton ${className}`.trim()}>
       {children}
@@ -58,7 +54,7 @@ export function Skeleton({ label, className = "", children }: Readonly<{ label: 
  * @param props.shape the block's size, as a token of the stylesheet
  * @param props.width the block's width, or undefined for the shape's own
  */
-export function SkeletonBlock({ shape = "line", width }: Readonly<{ shape?: SkeletonShape; width?: CSSProperties["width"] }>) {
+export function SkeletonBlock({ shape = "line", width }: SkeletonBlockProps) {
   return <div className={`sk sk-${shape}`} style={width === undefined ? undefined : { width }} />;
 }
 
@@ -67,7 +63,7 @@ export function SkeletonBlock({ shape = "line", width }: Readonly<{ shape?: Skel
  * @param props the layout's props
  * @param props.label what is loading
  */
-export function DetailSkeleton({ label }: Readonly<{ label: string }>) {
+export function DetailSkeleton({ label }: DetailSkeletonProps) {
   return (
     <Skeleton label={label} className="skeleton-detail">
       <SkeletonBlock shape="crumb" />
@@ -107,7 +103,7 @@ function DetailColumnsSkeleton() {
  * @param props.label what is loading
  * @param props.groups how many groups the sidebar draws, 2 by default
  */
-export function SidebarSkeleton({ label, groups = 2 }: Readonly<{ label: string; groups?: number }>) {
+export function SidebarSkeleton({ label, groups = 2 }: SidebarSkeletonProps) {
   return (
     <Skeleton label={label} className="skeleton-sidebar">
       {Array.from({ length: groups }, (_, group) => <SidebarGroupSkeleton key={group} first={group === 0} />)}
@@ -115,7 +111,7 @@ export function SidebarSkeleton({ label, groups = 2 }: Readonly<{ label: string;
   );
 }
 
-function SidebarGroupSkeleton({ first }: Readonly<{ first: boolean }>) {
+function SidebarGroupSkeleton({ first }: SidebarGroupSkeletonProps) {
   return (
     <div className="skeleton-sidebar-group">
       <SkeletonBlock shape={first ? "heading" : "heading-short"} />

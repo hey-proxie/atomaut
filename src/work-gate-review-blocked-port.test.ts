@@ -2,7 +2,8 @@
 // no-token: gh -- the ticket port is a fake and the pull requests are in memory; nothing here spawns `gh`
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { REVIEW_BLOCKED_SWITCH_ENV, staleRefusalOf, withStaleRefusals, type StaleRefusalPort } from "./work-gate/tick/tick-decisions-and-flags.ts";
+import { REVIEW_BLOCKED_SWITCH_ENV, staleRefusalOf, withStaleRefusals } from "./work-gate/tick/tick-decisions-and-flags.ts";
+import type { StaleRefusalPort } from "./work-gate/tick/tick-decisions-and-flags/stale-refusal-record.types.ts";
 import { reviewBlocked } from "./work-gate/causes/pr-reviews.ts";
 import { perPullRequestOrders } from "./work-gate/pr-orders.ts";
 import { reviewBlockedOrders } from "./work-gate/pr-orders/pr-gate-readings.ts";

@@ -3,24 +3,18 @@ import { REPO } from "../../project/project-identity.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { recordEmergencyPriority } from "../../failures/failure-recorders.ts";
 import { defaultRun } from "../reads/read-memo-and-exit.ts";
-import { CHAIRMAN_LOGINS, CHAIRMAN_PRIORITY_LABEL, LAUNCH_PLACEHOLDER, MAX_ROW_ORDERS_PER_TICK, PRIORITY_LABEL, type Yielding,
+import type { Yielding } from "../vocabulary.types.ts";
+import type { GhRun } from "../index.types.ts";
+import type { BlockingOrder } from "../../blocking-impact/gate-orders.types.ts";
+import type { ChairmanIgnored, ChairmanIgnoredLabel, ChairmanLabeller, ChairmanReading, ClaimableRow, EmergencyHierarchyOptions, HierarchyOrdersInput, OfferHierarchy, OrderHeadInput, ReplacedBranch, RowOrderInput, RowPromptInput, YieldContext } from "../rows-offer.types.ts";
+import { CHAIRMAN_LOGINS, CHAIRMAN_PRIORITY_LABEL, LAUNCH_PLACEHOLDER, MAX_ROW_ORDERS_PER_TICK, PRIORITY_LABEL,
   isChairmanRow, labelsOf, laneOwnerOf, sessionOf } from "../vocabulary.ts";
-import { EMERGENCY_PRIORITY_LABEL, newestLabeller, readEmergencyPriority, removeExpiredEmergencyLabels, type EmergencyIgnored, type EmergencyPriorityOption } from "../cause-parts/emergency-priority-reading.ts";
+import { EMERGENCY_PRIORITY_LABEL, newestLabeller, readEmergencyPriority, removeExpiredEmergencyLabels } from "../cause-parts/emergency-priority-reading.ts";
+import type { EmergencyIgnored } from "../cause-parts/emergency-priority-reading.types.ts";
 
 export { EMERGENCY_PRIORITY_LABEL, EMERGENCY_PRIORITY_OFF, EMERGENCY_SETTER_LOGINS, ORG_BLOCKING_INCIDENT_KEYS, parseEmergencyPriorityOption, readEmergencyPriority, readEmergencyPriorityOption } from "../cause-parts/emergency-priority-reading.ts";
-export type { EmergencyHonoured, EmergencyIgnored, EmergencyPriorityOption, EmergencyReading } from "../cause-parts/emergency-priority-reading.ts";
+export type { EmergencyHonoured, EmergencyIgnored, EmergencyPriorityOption, EmergencyReading } from "../cause-parts/emergency-priority-reading.types.ts";
 export { ENGINEER_STARTS_FILE, PRODUCT_SHARE_FLOOR, PRODUCT_SHARE_WINDOW, SHARE_LINE_FILE, SHARE_LINE_REMINDER_MS, engineerShareReads, offeredByShare, productRegionsOf, productShare, recordEngineerStarts, rowKind } from "../cause-parts/product-share-floor.ts";
-
-/** What the offer hierarchy needs beyond the rows: who the chairman's rows are, whose label was refused, and the milestone ranking. EVERY FIELD IS OPTIONAL: absent is not asked. */
-export type OfferHierarchy = {
-  chairmanRows?: ReadonlySet<number>;
-  /** `recorded` (#730): the gate wrote this label's ledger line, or found it written. Absent is not recorded: the order then asks `ceo` to type it. */
-  ignored?: { number: number; actor: string | null; recorded?: boolean; }[];
-  milestoneRanking?: readonly string[];
-  /** #5032: the rows whose `priority:emergency` is HONOURED this tick -- ahead of the chairman's -- and the labels that were not. Absent is not asked. */
-  emergencyRows?: ReadonlySet<number>;
-  emergencyIgnored?: EmergencyIgnored[];
-};
 
 export const chairmanRowsOf = (hierarchy?: OfferHierarchy) => hierarchy?.chairmanRows;
 
@@ -32,29 +26,31 @@ export const chairmanRowsOf = (hierarchy?: OfferHierarchy) => hierarchy?.chairma
  * @param rows the Ready rows
  * @param run runs a tracker command and returns its text
  */
-export function readChairmanPriority(rows: any[], run: (args: string[]) => string = defaultRun): { chairmanRows: Set<number>; ignored: { number: number; actor: string | null; }[]; unread: number[]; } {
+export function readChairmanPriority(rows: any[], run: GhRun = defaultRun): ChairmanReading {
   const chairmanRows = new Set<number>();
-  const ignored: { number: number; actor: string | null; }[] = [];
+  const ignored: ChairmanIgnored[] = [];
   const unread: number[] = [];
-  rows.filter((candidate) => labelsOf(candidate).includes(CHAIRMAN_PRIORITY_LABEL)).forEach((row) => recordChairmanRow(Number(row.number), run, { chairmanRows, ignored, unread }));
+  for (const row of rows) {
+    if (labelsOf(row).includes(CHAIRMAN_PRIORITY_LABEL)) recordChairmanRow(Number(row.number), run, { chairmanRows, ignored, unread });
+  }
   for (const { number, actor } of ignored) {
     process.stderr.write(`chairman-priority: IGNORED the \`${CHAIRMAN_PRIORITY_LABEL}\` on #${number}: ${actor === null ? "no event shows who added it" : `${actor} added it, and only ${CHAIRMAN_LOGINS.join(", ")} counts`}\n`);
   }
   return { chairmanRows, ignored, unread };
 }
 
-function recordChairmanRow(number: number, run: (args: string[]) => string, { chairmanRows, ignored, unread }: { chairmanRows: Set<number>; ignored: { number: number; actor: string | null; }[]; unread: number[]; }): void {
+function recordChairmanRow(number: number, run: GhRun, { chairmanRows, ignored, unread }: ChairmanReading): void {
   const reading = chairmanLabelOrUnread(number, run);
   if (reading === null) unread.push(number);
   else if (reading.actor !== null && CHAIRMAN_LOGINS.includes(reading.actor)) chairmanRows.add(number);
   else ignored.push({ number, actor: reading.actor });
 }
 
-function chairmanLabelOrUnread(number: number, run: (args: string[]) => string): { actor: string | null; } | null {
+function chairmanLabelOrUnread(number: number, run: GhRun): ChairmanLabeller | null {
   try {
     return { actor: newestLabeller(number, run) };
-  } catch (err: any) {
-    process.stderr.write(`chairman-priority: could not read the history of #${number} (${String(err?.message ?? err).split("\n")[0]}); its \`${CHAIRMAN_PRIORITY_LABEL}\` is NOT honoured this tick\n`);
+  } catch (error: any) {
+    process.stderr.write(`chairman-priority: could not read the history of #${number} (${String(error?.message ?? error).split("\n", 1)[0]}); its \`${CHAIRMAN_PRIORITY_LABEL}\` is NOT honoured this tick\n`);
     return null;
   }
 }
@@ -70,7 +66,7 @@ function chairmanLabelOrUnread(number: number, run: (args: string[]) => string):
  * @param options.stateDir the directory the ledger is written in
  * @param options.now the tick's time
  */
-export function emergencyHierarchyNow(rows: any[], openRows: any[], { emergency, run, stateDir, now }: { emergency: EmergencyPriorityOption; run?: (args: string[]) => string; stateDir: string; now: number; }): Pick<OfferHierarchy, "emergencyRows" | "emergencyIgnored"> {
+export function emergencyHierarchyNow(rows: any[], openRows: any[], { emergency, run, stateDir, now }: EmergencyHierarchyOptions): Pick<OfferHierarchy, "emergencyRows" | "emergencyIgnored"> {
   if (!emergency.enabled) return {};
   const seen = new Set(rows.map((row) => Number(row.number)));
   const candidates = [...rows, ...openRows.filter((row) => !seen.has(Number(row.number)))];
@@ -100,13 +96,13 @@ export function emergencyHierarchyNow(rows: any[], openRows: any[], { emergency,
  * @param [hierarchy] (#4524) the order rows are offered in, and which are the chairman's. A chairman row's order carries `startFresh: true`: the spawner
  *   starts ONE fresh engineer for it above the usual pool limit when none is idle, and never more than one per such row.
  */
-export function rowOrders(unclaimed: any[], replacing: Map<number, { branch: string; head: string; prs: number[]; }[]> = new Map(), hierarchy?: OfferHierarchy) {
+export function rowOrders(unclaimed: any[], replacing: Map<number, ReplacedBranch[]> = new Map(), hierarchy?: OfferHierarchy) {
   const orders = offerOrder(unclaimed, hierarchy).slice(0, MAX_ROW_ORDERS_PER_TICK).map((row) => rowOrderOf({ row, branches: replacing.get(Number(row.number)), hierarchy }));
 
   return orders;
 }
 
-function rowOrderOf({ row, branches, hierarchy }: { row: any; branches: { branch: string; head: string; prs: number[]; }[] | undefined; hierarchy?: OfferHierarchy; }) {
+function rowOrderOf({ row, branches, hierarchy }: RowOrderInput) {
   const { owner, emergency, chairman } = rowTiersOf(row, hierarchy);
   return {
     ...orderHeadOf({ owner, emergency, chairman, branches }),
@@ -123,7 +119,8 @@ function rowTiersOf(row: any, hierarchy?: OfferHierarchy) {
   return { owner, emergency: owner === null && isChairmanRow(row, hierarchy?.emergencyRows), chairman: owner === null && isChairmanRow(row, chairmanRowsOf(hierarchy)) };
 }
 
-function orderHeadOf({ owner, emergency, chairman, branches }: { owner: string | null; emergency: boolean; chairman: boolean; branches: { branch: string; head: string; prs: number[]; }[] | undefined; }) {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- owner can be null (no owner recorded), and a destructuring default covers only undefined
+function orderHeadOf({ owner, emergency, chairman, branches }: OrderHeadInput) {
   return {
     session: owner ?? "engineers",
     cause: "ready-row-unclaimed",
@@ -141,8 +138,8 @@ function orderHeadOf({ owner, emergency, chairman, branches }: { owner: string |
  * @param prompt.chairman whether the row is the chairman's
  * @param prompt.branches the branches a replacement names, when `replacing` holds any
  */
-function rowPrompt({ row, emergency, chairman, branches }: { row: any; emergency: boolean; chairman: boolean; branches: { branch: string; head: string; prs: number[]; }[] | undefined; }): string {
-  const banner = emergency ? EMERGENCY_ROW_BANNER : chairman ? CHAIRMAN_ROW_BANNER : "";
+function rowPrompt({ row, emergency, chairman, branches }: RowPromptInput): string {
+  const banner = emergency ? EMERGENCY_ROW_BANNER : (chairman ? CHAIRMAN_ROW_BANNER : "");
   const title = row.title ? `: ${row.title}` : "";
   const claim = branches === undefined ? claimSentence(row) : replacementSentence(row, branches);
   return `${banner}Ready row ${subjectMention(row)} is unclaimed${title}. ${claim}\n`
@@ -162,7 +159,7 @@ function rowPrompt({ row, emergency, chairman, branches }: { row: any; emergency
  * @param row.repoKey the key of the row's tracker, empty for the primary one
  * @param row.repo the repository the row is in
  */
-function claimSentence(row: { number: number; repoKey?: string; repo?: string; }) {
+function claimSentence(row: ClaimableRow) {
   if (row.repoKey === undefined || row.repoKey === "") {
     return "Claim it with "
       + `\`node packages/agent-org/src/row-claim.ts claim ${row.number} --session=<you> `
@@ -183,7 +180,7 @@ function claimSentence(row: { number: number; repoKey?: string; repo?: string; }
  * @param row.repo the repository the row is in
  * @param branches the branches a replacement names, with their heads and pull requests
  */
-function replacementSentence(row: { number: number; repoKey?: string; repo?: string; }, branches: { branch: string; head: string; prs: number[]; }[]) {
+function replacementSentence(row: ClaimableRow, branches: ReplacedBranch[]) {
   const named = branches.map(({ branch, head, prs }) => `\`${branch}\` at ${head.slice(0, 12)} (closed unmerged: ${prs.map((n) => `#${n}`).join(", ")})`).join("; ");
   return `ITS BRANCH IS FINISHED WORK WHOSE PULL REQUEST WAS CLOSED UNMERGED, and a replacement has to be opened from your own workspace: origin holds ${named}. `
     + `DO NOT delete or rename it, and read on the row why the pull request was closed before you build.\n`
@@ -210,9 +207,13 @@ function replacementSentence(row: { number: number; repoKey?: string; repo?: str
  * @param hierarchy ABSENT MEANS NOT ASKED: `priority` first, then the lowest row number, exactly as before this existed
  */
 function offerOrder(unclaimed: any[], hierarchy?: OfferHierarchy) {
-  const tier = (row: any) => (isChairmanRow(row, hierarchy?.emergencyRows) ? -1 : isChairmanRow(row, hierarchy?.chairmanRows) ? 0 : labelsOf(row).includes(PRIORITY_LABEL) ? 1 : 2);
+  const tier = (row: any) => {
+    if (isChairmanRow(row, hierarchy?.emergencyRows)) return -1;
+    if (isChairmanRow(row, hierarchy?.chairmanRows)) return 0;
+    return labelsOf(row).includes(PRIORITY_LABEL) ? 1 : 2;
+  };
   const rank = (row: any) => milestoneRank(row, hierarchy?.milestoneRanking);
-  return [...unclaimed].sort((a, b) => tier(a) - tier(b) || rank(a) - rank(b) || Number(a.number) - Number(b.number));
+  return unclaimed.toSorted((a, b) => tier(a) - tier(b) || rank(a) - rank(b) || Number(a.number) - Number(b.number));
 }
 
 /**
@@ -234,8 +235,6 @@ const CHAIRMAN_ROW_BANNER = `CHAIRMAN PRIORITY (the label was added by ${CHAIRMA
 /** The first line of an emergency row's order (#5032): what it is, who may have put it there, and that it outranks the chairman's own. */
 const EMERGENCY_ROW_BANNER = `EMERGENCY PRIORITY (\`${EMERGENCY_PRIORITY_LABEL}\`, set by ceo while an org-blocking incident is open): this row is to be picked up NEXT, ahead of every other row INCLUDING a \`${CHAIRMAN_PRIORITY_LABEL}\` one. The label removes itself when the incident closes.\n`;
 
-type HierarchyOrder = { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; };
-
 /**
  * #4524: EVERYTHING THE OFFER HIERARCHY SAYS TO SOMEBODY OTHER THAN THE ENGINEER IT OFFERS A ROW TO -- each one order per fact:
  *   - a `priority:chairman` (or `priority:emergency`) label the gate ignores goes to `ceo`: an actor forging the chairman's mark is an incident;
@@ -249,7 +248,7 @@ type HierarchyOrder = { session: string; cause: string; subject: string; discrim
  * @param facts.openRows the open rows
  * @param facts.prs the open pull requests
  */
-export function hierarchyOrders(hierarchy: OfferHierarchy | undefined, { yielding, openRows, prs }: { yielding: Yielding[]; openRows: any[]; prs: any[]; }): HierarchyOrder[] {
+export function hierarchyOrders(hierarchy: OfferHierarchy | undefined, { yielding, openRows, prs }: HierarchyOrdersInput): BlockingOrder[] {
   if (hierarchy === undefined) return [];
   return [
     ...(hierarchy.ignored ?? []).map(ignoredLabelOrder),
@@ -269,7 +268,8 @@ export const CHAIRMAN_REFUSAL_FLAG = "chairman.refusedOnce";
  * @param ignored.detail the detail
  * @param ignored.recorded the recorded
  */
-function emergencyIgnoredOrder({ number, actor, why, detail, recorded }: EmergencyIgnored): HierarchyOrder {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- actor can be null (no event shows who added it), and a destructuring default covers only undefined
+function emergencyIgnoredOrder({ number, actor, why, detail, recorded }: EmergencyIgnored): BlockingOrder {
   const discriminator = `${number}-${actor ?? "unknown"}-${why}`;
   return { session: "ceo", cause: "ready-row-unclaimable", subject: `row-${number}`, discriminator,
     prompt: `\`${EMERGENCY_PRIORITY_LABEL}\` ON #${number} IS NOT HONOURED: ${detail}. `
@@ -281,7 +281,7 @@ function emergencyIgnoredOrder({ number, actor, why, detail, recorded }: Emergen
     causeKey: `ceo/emergency-priority-ignored/${discriminator}` };
 }
 
-function ignoredLabelOrder({ number, actor, recorded }: { number: number; actor: string | null; recorded?: boolean; }): HierarchyOrder {
+function ignoredLabelOrder({ number, actor, recorded }: ChairmanIgnoredLabel): BlockingOrder {
   const discriminator = `${number}-${actor ?? "unknown"}`;
   return { session: "ceo", cause: "ready-row-unclaimable", subject: `row-${number}`, discriminator,
     prompt: `\`${CHAIRMAN_PRIORITY_LABEL}\` ON #${number} WAS NOT PUT THERE BY THE CHAIRMAN (${actor === null ? "no event in the row's history shows who added it" : `${actor} added it`}). `
@@ -302,7 +302,7 @@ function ignoredLabelOrder({ number, actor, recorded }: { number: number; actor:
  * @param facts.openRows the open rows
  * @param facts.prs the open pull requests
  */
-function yieldOrder(row: number, holder: { kind: "row" | "pr"; number: number; }, { openRows, prs }: { openRows: any[]; prs: any[]; }): HierarchyOrder[] {
+function yieldOrder(row: number, holder: Yielding["holders"][number], { openRows, prs }: YieldContext): BlockingOrder[] {
   const found = (holder.kind === "row" ? openRows : prs).find((candidate) => Number(candidate?.number) === holder.number);
   const session = found === undefined ? null : sessionOf(found);
   if (session === null) return [];

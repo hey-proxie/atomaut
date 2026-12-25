@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { HERE, queueingConfig, queueOf, standFetch, ticket, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
+import { HERE, queueingConfig, queueOf, standFetch, ticket } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import type { QueueView, TicketView } from "../api/types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
@@ -21,6 +22,7 @@ export const BACKLOG = [
  * @param tickets the tickets the instance lists
  * @param more answers that replace or add to the defaults
  */
+// eslint-disable-next-line unicorn/prefer-options-parameter -- answers(tickets, more) is called with these two positional arguments by about 68 test call sites across several folders, so the signature stays until those files change together
 export const answers = (tickets: readonly TicketView[] = BACKLOG, more: InstanceAnswers = {}): InstanceAnswers => ({
   config: queueingConfig(), tickets, queue: { ...queueOf(), paused: false } as unknown as QueueView, writer: { runs: [] }, ...more,
 });

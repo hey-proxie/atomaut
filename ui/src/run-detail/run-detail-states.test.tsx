@@ -1,9 +1,11 @@
 import { runActions } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { detailStand, queueOf, RUNS_OF, STATES, type State } from "../../test/run-detail/run-detail-stand.ts";
 import { callout, headerButtons, pageFor, screen, textOf, within } from "./run-detail-harness.tsx";
-
+import type { BoardWords, TicketTitleHolder } from "./run-detail-states.types.ts";
+import type { TicketKeyHolder } from "./index.types.ts";
+const compareWords = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
 /** What each run board draws, the words it shows and the buttons it has. */
-const BOARDS: Readonly<Record<Exclude<State, "loading" | "missing">, Readonly<{ status: string; timing: string; title: string; buttons: string[]; icon: string | null; steps: boolean }>>> = {
+const BOARDS: Readonly<Record<Exclude<State, "loading" | "missing">, BoardWords>> = {
   running: { status: "In progress", timing: "Running 52m", title: "Working", buttons: ["Stop"], icon: "Running", steps: true },
   queued: { status: "Queued", timing: "Not started", title: "Queued", buttons: ["Remove"], icon: "Queued", steps: false },
   blocked: { status: "Blocked", timing: "Not started", title: "Blocked", buttons: ["Start anyway", "Remove"], icon: "Queued", steps: false },
@@ -20,14 +22,14 @@ const RUN_STATES = Object.keys(BOARDS) as (keyof typeof BOARDS)[];
 
 describe("the twelve states", () => {
   it("are the boards' twelve", () => {
-    expect([...STATES].sort()).toEqual([...RUN_STATES, "loading", "missing"].sort());
+    expect([...STATES].toSorted(compareWords)).toEqual([...RUN_STATES, "loading", "missing"].toSorted(compareWords));
   });
 
   it.each(RUN_STATES)("%s draws the breadcrumb, the header, the callout and the sections of its board", async (state) => {
     const board = BOARDS[state];
     await pageFor(state);
     const { key, runs } = RUNS_OF[state];
-    const entry = runs.find((run) => (run.ticket as { key: string }).key === key) as { ticket: { title: string } };
+    const entry = runs.find((run) => (run.ticket as TicketKeyHolder).key === key) as TicketTitleHolder;
 
     const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
     expect(crumbs.getByRole("link", { name: "Runs" }).getAttribute("href")).toBe("/runs");

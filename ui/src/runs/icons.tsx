@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { RunAction } from "../api/types.ts";
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import { labelOf } from "./runs-model.ts";
+import type { ActionIconProps, SpinnerProps, StatusIconProps } from "./icons.types.ts";
 
 const STATUS_SIZE = 18;
 const ACTION_SIZE = 14;
@@ -68,15 +69,17 @@ const OWN_SHAPES: Partial<Record<RunStatus, ReactNode>> = {
 /** The statuses in which a worker is at work, whose icon turns. */
 const SPINNING: ReadonlySet<RunStatus> = new Set(["working", "planning", "reviewing", "publishing"]);
 
+const EIGHTEEN_STATUSES: ReadonlySet<RunStatus> = new Set(["ready-to-merge", "completed", "published"]);
+
 /**
  * The icon of a status, with its words for a screen reader: a spinner for the statuses in which a worker is at work, the board's branch for Ready to merge and its filled check for Completed and Published (in the Published indigo).
  * The icons are inline SVG, since the page's policy allows no image file.
  * @param props what the icon is drawn for
  * @param props.status the status it draws
  */
-export function StatusIcon({ status }: Readonly<{ status: RunStatus }>) {
+export function StatusIcon({ status }: StatusIconProps) {
   if (SPINNING.has(status)) return <SpinningIcon status={status} />;
-  if (status === "ready-to-merge" || status === "completed" || status === "published") return <EighteenIcon status={status} />;
+  if (EIGHTEEN_STATUSES.has(status)) return <EighteenIcon status={status} />;
   return (
     <svg {...statusProps(status)} viewBox="0 0 16 16" fill="none">
       {OWN_SHAPES[status]}
@@ -88,7 +91,7 @@ function statusProps(status: RunStatus) {
   return { className: `status-icon ${STATUS_TONE[status]}`, width: STATUS_SIZE, height: STATUS_SIZE, role: "img", "aria-label": labelOf(status) } as const;
 }
 
-function SpinningIcon({ status }: Readonly<{ status: RunStatus }>) {
+function SpinningIcon({ status }: StatusIconProps) {
   return (
     <svg {...statusProps(status)} className={`status-icon spin ${STATUS_TONE[status]}`} viewBox="0 0 18 18" fill="none">
       <Spinner track={status === "planning" ? "spinner-track-planning" : "spinner-track-warn"} />
@@ -96,7 +99,7 @@ function SpinningIcon({ status }: Readonly<{ status: RunStatus }>) {
   );
 }
 
-function EighteenIcon({ status }: Readonly<{ status: RunStatus }>) {
+function EighteenIcon({ status }: StatusIconProps) {
   return (
     <svg {...statusProps(status)} viewBox="0 0 18 18" fill="none">
       {status === "ready-to-merge" ? <BranchShape /> : <CheckedShape />}
@@ -129,7 +132,7 @@ function CheckedShape() {
  * @param props what the spinner is drawn with
  * @param props.track the class of the ring's track
  */
-function Spinner({ track }: Readonly<{ track: string }>) {
+function Spinner({ track }: SpinnerProps) {
   return (
     <>
       <circle className={track} cx="9" cy="9" r="7" strokeWidth="2" fill="none" />
@@ -192,7 +195,7 @@ const ACTION_SHAPES: Readonly<Record<RunAction, ReactNode>> = {
  * @param props what the icon is drawn for
  * @param props.verb the action it draws
  */
-export function ActionIcon({ verb }: Readonly<{ verb: RunAction }>) {
+export function ActionIcon({ verb }: ActionIconProps) {
   return (
     <svg width={ACTION_SIZE} height={ACTION_SIZE} viewBox="0 0 16 16" fill="none" aria-hidden="true">
       {ACTION_SHAPES[verb]}

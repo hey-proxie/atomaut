@@ -6,8 +6,8 @@ import { todayIso } from "../../../holds/waiting-condition.ts";
 import { subjectRef } from "../../../review/review-attribution.ts";
 import { REPO } from "../../../project/project-identity.ts";
 import { START_CAUSES } from "../../../failures/cause-declaration.ts";
-import { readTrunkRed, trunkRedOrders } from "../../../trunk/trunk-red.ts";
-import { greenUnarmedOrders, type UnarmedFacts, reviewBlockedOrders, stalledPrOrders, STALL_REASONS_WITHOUT_A_CAUSE } from "../../pr-orders/pr-gate-readings.ts";
+import { trunkRedOrders, readTrunkRed } from "../../../trunk/trunk-red.ts";
+import { greenUnarmedOrders, reviewBlockedOrders, stalledPrOrders, STALL_REASONS_WITHOUT_A_CAUSE } from "../../pr-orders/pr-gate-readings.ts";
 import { perPullRequestOrders, ownerlessAsks, ownerlessUnarmedOrders, withholdOutsideFollowUps, routeDeadOwnerRefusals, reviewOnlyRefs } from "../../pr-orders.ts";
 import { sessionPrVerdictWakes } from "../../outside-session-pr.ts";
 import { labJobFinishedOrders } from "../../lab-job-orders.ts";
@@ -17,49 +17,21 @@ import { primaryStaleOrders } from "../../causes/org-health-host-drift.ts";
 import { pipelineCodeownerReviewMissing, pipelineCodeownerReviewOrders, reviewBlocked } from "../../causes/pr-reviews.ts";
 import { branchesToReplace } from "../../reads.ts";
 import { declaredIdentities } from "../../../review/review-trust.ts";
-import type { DeclaredIdentities } from "../../../review/review-trust.types.ts";
 import { claimedRowAmendedOrders } from "../../causes/rows-amended.ts";
-import { answerGivenOrders, answerGivenOrdersOrNone, answerOrders, bareAnswerLabelOrders, bareAnswerOrdersOrNone, blockedReferentOrders } from "../../causes/rows-answers.ts";
+import { answerGivenOrdersOrNone, answerOrders, bareAnswerOrdersOrNone, blockedReferentOrders, answerGivenOrders, bareAnswerLabelOrders } from "../../causes/rows-answers.ts";
 import { agedBacklogOrders, chairmanOrders, emptyShelfOrder, laneBacklogOrders } from "../../causes/rows-backlog.ts";
 import { unclaimedBlockerClearedOrders } from "../../causes/rows-blocker-cleared.ts";
 import { chairmanAnsweredOrders } from "../../causes/rows-chairman.ts";
 import { closesUnresolvedOrders, incompleteRowOrders, partitionUnclaimed, rowBranchOrders, unclaimableRowOrders } from "../../causes/rows-claims.ts";
 import { epicOrders, finishedEpicOrders } from "../../causes/rows-epics.ts";
 import { fleetBatchOrders } from "../../causes/rows-fleet-batch.ts";
-import { type BoardFacts, rowOffBoardOrders } from "../../causes/rows-off-board.ts";
-import { type OfferHierarchy, chairmanRowsOf, hierarchyOrders, offeredByShare, productRegionsOf, rowOrders } from "../../causes/rows-offer.ts";
+import { rowOffBoardOrders } from "../../causes/rows-off-board.ts";
+import { chairmanRowsOf, hierarchyOrders, offeredByShare, rowOrders } from "../../causes/rows-offer.ts";
 import { blockerClearedOrders, hostDriftOrders } from "../../../work-gate.ts";
 import { ownerOf } from "../../vocabulary.ts";
-import { ownerlessAskFlagOn, prOwnerRoutingFlagOn, recheckFlagOn, outsideSessionPrFlagOn, rowReviewSkillFlagOn, sameHeadRefailFlagOn } from "../tick-decisions-and-flags/machinery-flag-readings.ts";
-
-type DecideInput = {
-        prs: any[]; readyRows: any[]; promotableRows?: any[]; chairmanBlocked?: any[]; nowMs?: number; recheck?: boolean; rowReviewSkill?: boolean; prOwnerRouting?: boolean; ownerlessAsk?: boolean; outsideSessionPr?: boolean; sameHeadRefail?: boolean;
-        primaryPaced?: boolean;
-        prFiles?: { number: number; files: string[]; changedFiles: number; }[];
-        drain?: boolean; required?: string[] | null; epics?: any[]; answerOwed?: any[];
-        key?: string; repo?: string; openRows?: any[]; unarmed?: number[] | UnarmedFacts | null;
-        claimedComments?: { number?: number; comments?: { body?: string; id?: string; }[]; }[];
-        rowBranches?: { branch: string; head: string; row: number; }[] | null;
-        branchPrs?: { branch: string; number: number; state: string; }[] | null;
-        hostDrift?: { unit: string; problem: string; detail: string; }[] | null;
-        primaryDrift?: import("../../../update-primary.types.ts").PrimaryDrift | null;
-        closings?: Map<number, number> | null; claimFacts?: import("../../claim-stall-tick.ts").ClaimFactsOfTick | null; trunkRed?: ReturnType<typeof readTrunkRed>;
-        baseTip?: { sha: string; date: string; } | null;
-        claimStalls?: import("../../../claims/claim-stall.types.ts").StallOrder[]; offBoard?: BoardFacts[] | null;
-        callCountSignals?: { row: number; session: string; calls: number; }[];
-        bareAnswerLabels?: ReturnType<typeof bareAnswerLabelOrders>; answerGiven?: ReturnType<typeof answerGivenOrders>;
-        labJobs?: NonNullable<ReturnType<typeof import("../../lab-job-orders.ts").recordOf>>[] | null;
-        claimRefusals?: Record<string, { reason: string; ticks: number; }>;
-        engineerStarts?: { at: number; kind: string; }[]; projectDeclaration?: Parameters<typeof productRegionsOf>[0]; shareLog?: (line: string) => void; shareMemory?: { stateDir: string; now?: number; };
-        offerHierarchy?: OfferHierarchy;
-        waitFacts?: import("../../../holds/wait-condition.types.ts").WaitFacts | null;
-        identities?: DeclaredIdentities;
-};
-
-type DecidedOrders = {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[];
+import { ownerlessAskFlagOn, recheckFlagOn, outsideSessionPrFlagOn, rowReviewSkillFlagOn, sameHeadRefailFlagOn, isPrOwnerRoutingFlagOn } from "../tick-decisions-and-flags/machinery-flag-readings.ts";
+import type { DecideInput, DecidedOrders, DrainWithheldInput, GreenUnarmedInput, OwnerRoutingReading, ReviewBlockedRoutingInput, RoutedOrdersInput, RoutingReads, RoutingReadsInput, RowOfferInput, UnclaimedClearedInput } from "./decide-orders.types.ts";
+import type { UnarmedFacts } from "../../pr-orders/pr-gate-readings.ts";
 
 /**
  * PURE. The orders the state implies.
@@ -139,7 +111,7 @@ type DecidedOrders = {
  *        `recheck` is `RECHECK_FLAG`'s reading (agent-org#1187): OMITTED READS THE FLAG (`recheckFlagOn`), and a test or a replay passes it so the answer does not depend on the host's state directory.
  *        It carries no `= ...` default for `rowBranches`'s reason.
  *        `rowReviewSkill` is `ROW_REVIEW_SKILL_FLAG`'s reading (agent-org#1268), read the same way (`rowReviewSkillFlagOn`): OMITTED READS THE FLAG, and a test passes it.
- *        `prOwnerRouting` is `PR_OWNER_ROUTING_FLAG`'s reading (agent-org#1325), read the same way (`prOwnerRoutingFlagOn`): OMITTED READS THE FLAG, and a test passes it.
+ *        `prOwnerRouting` is `PR_OWNER_ROUTING_FLAG`'s reading (agent-org#1325), read the same way (`isPrOwnerRoutingFlagOn`): OMITTED READS THE FLAG, and a test passes it.
  *        `outsideSessionPr` is `SESSION_PR_OUTSIDE_FLAG`'s reading (agent-org#1667), read the same way (`outsideSessionPrFlagOn`): OMITTED READS THE FLAG, and a test passes it.
  *        `sameHeadRefail` is `SAME_HEAD_REFAIL_FLAG`'s reading (agent-org#1185), read the same way (`sameHeadRefailFlagOn`).
  *        `claimFacts` is the claim-stall tick's reading of every claimed row (#3451) -- what `blockerClearedOrders` drops an order on. OMITTED MEANS NOT ASKED, so no drop;
@@ -206,12 +178,14 @@ export function decide(input: DecideInput): DecidedOrders {
 
 function heldOrdersOf(input: DecideInput): DecidedOrders {
   const { prs, required = null, baseTip, openRows = [], claimedComments = [], trunkRed, primaryDrift, answerOwed = [], closings, claimFacts, claimStalls, bareAnswerLabels, answerGiven, labJobs, nowMs, recheck, rowReviewSkill, sameHeadRefail, identities } = input;
-  const orders = [...trunkRedOrders(trunkRed), ...primaryStaleOrders(primaryDrift), ...answerOrders(answerOwed)];
-  orders.push(...claimedRowAmendedOrders(openRows, claimedComments));
-  orders.push(...blockerClearedOrders(openRows, { today: todayIso(), nowMs: Date.now(), openPrs: prs, closings, claimFacts }));
-  orders.push(...stallOrdersOrNone(claimStalls), ...bareAnswerOrdersOrNone(bareAnswerLabels), ...answerGivenOrdersOrNone(answerGiven), ...labJobFinishedOrders(openRows, labJobs, Date.now()));
-  orders.push(...perPullRequestOrders(prs, required, { baseTip, now: { nowMs, recheck: recheckFlagOn({ asked: recheck }), rowReviewSkill: rowReviewSkillFlagOn({ asked: rowReviewSkill }), sameHeadRefail: sameHeadRefailFlagOn({ asked: sameHeadRefail }), identities } }), ...closesUnresolvedOrders(prs));
-  return orders;
+  return [
+    ...trunkRedOrders(trunkRed), ...primaryStaleOrders(primaryDrift), ...answerOrders(answerOwed),
+    ...claimedRowAmendedOrders(openRows, claimedComments),
+    ...blockerClearedOrders(openRows, { today: todayIso(), nowMs: Date.now(), openPrs: prs, closings, claimFacts }),
+    ...stallOrdersOrNone(claimStalls), ...bareAnswerOrdersOrNone(bareAnswerLabels), ...answerGivenOrdersOrNone(answerGiven), ...labJobFinishedOrders(openRows, labJobs, Date.now()),
+    ...perPullRequestOrders(prs, required, { baseTip, now: { nowMs, recheck: recheckFlagOn({ asked: recheck }), rowReviewSkill: rowReviewSkillFlagOn({ asked: rowReviewSkill }), sameHeadRefail: sameHeadRefailFlagOn({ asked: sameHeadRefail }), identities } }),
+    ...closesUnresolvedOrders(prs),
+  ];
 }
 
 function offerOf(input: DecideInput) {
@@ -246,7 +220,7 @@ function backlogOrdersOf(input: DecideInput): DecidedOrders {
   ];
 }
 
-function lateOrdersOf(input: DecideInput, routing: { ownerRouting: boolean; }): DecidedOrders {
+function lateOrdersOf(input: DecideInput, routing: OwnerRoutingReading): DecidedOrders {
   const { unarmed = null, key, repo, prs, required = null, identities, nowMs, prFiles = [], hostDrift, offBoard, chairmanBlocked = [] } = input;
   return [
     ...greenUnarmedOrdersOf({ unarmed, key, repo }),
@@ -274,11 +248,8 @@ function lateOrdersOf(input: DecideInput, routing: { ownerRouting: boolean; }): 
  * @param seams.outsideSessionPr `SESSION_PR_OUTSIDE_FLAG`'s reading, when a caller already has one
  * @returns `ownerRouting` for the review-blocked set and the last step, with `wakes` and `asks` for the orders
  */
-function routingReads({ prs, required, nowMs, identities, prOwnerRouting, ownerlessAsk, outsideSessionPr }: {
-  prs: any[]; required: string[] | null; nowMs?: number; identities?: DeclaredIdentities;
-  prOwnerRouting?: boolean; ownerlessAsk?: boolean; outsideSessionPr?: boolean;
-}): { ownerRouting: boolean; wakes: Set<string>; asks: ReturnType<typeof ownerlessAsks>; } {
-  const ownerRouting = prOwnerRoutingFlagOn({ asked: prOwnerRouting });
+function routingReads({ prs, required, nowMs, identities, prOwnerRouting, ownerlessAsk, outsideSessionPr }: RoutingReadsInput): RoutingReads {
+  const ownerRouting = isPrOwnerRoutingFlagOn({ asked: prOwnerRouting });
   const wakes = ownerRouting && outsideSessionPrFlagOn({ asked: outsideSessionPr }) ? sessionPrVerdictWakes(prs, identities ?? declaredIdentities()) : new Set<string>();
   const asks = ownerRouting && ownerlessAskFlagOn({ asked: ownerlessAsk }) ? ownerlessAsks(prs, { required, nowMs, declared: identities ?? declaredIdentities() }) : new Map();
   return { ownerRouting, wakes, asks };
@@ -295,21 +266,13 @@ function routingReads({ prs, required, nowMs, identities, prOwnerRouting, ownerl
  * @param seams.projectDeclaration the declaration that says which rows are product, when read
  * @param seams.shareLog where a share line is said, when a caller named one
  * @param seams.shareMemory the share memory's state directory, when a caller named one
- * @param seams.shareMemory.stateDir the share memory's state directory
- * @param seams.shareMemory.now the share memory's clock, when it has one
  * @param seams.primaryPaced whether the primary's tracker lanes were skipped by pacing this tick
  * @param seams.rowBranches every branch on `origin` whose name ends `-<digits>`, or null
  * @param seams.branchPrs the pull requests on those branches, or null
  * @param seams.claimRefusals each offered row's consecutive-refusal streak, when read
  * @returns the offer orders and the unclaimable-row orders
  */
-function rowOfferOrders({ offerable, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced, rowBranches, branchPrs, claimRefusals }: {
-  offerable: any[]; offerHierarchy?: OfferHierarchy; engineerStarts?: { at: number; kind: string; }[];
-  projectDeclaration?: Parameters<typeof productRegionsOf>[0]; shareLog?: (line: string) => void;
-  shareMemory?: { stateDir: string; now?: number; }; primaryPaced: boolean;
-  rowBranches?: { branch: string; head: string; row: number; }[] | null; branchPrs?: { branch: string; number: number; state: string; }[] | null;
-  claimRefusals?: Record<string, { reason: string; ticks: number; }>;
-}): ReturnType<typeof decide> {
+function rowOfferOrders({ offerable, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced, rowBranches, branchPrs, claimRefusals }: RowOfferInput): ReturnType<typeof decide> {
   return [...rowOrders(offeredByShare(offerable, { starts: engineerStarts, declaration: projectDeclaration, shareLog, shareMemory, chairmanRows: chairmanRowsOf(offerHierarchy), emergencyRows: offerHierarchy?.emergencyRows, paced: primaryPaced }), branchesToReplace(rowBranches, branchPrs), offerHierarchy), ...unclaimableRowOrders(offerable, claimRefusals)];
 }
 
@@ -324,7 +287,7 @@ function rowOfferOrders({ offerable, offerHierarchy, engineerStarts, projectDecl
  * @param seams.primaryDrift where the primary stands against `origin/main`, or null for "not asked"
  * @returns the orders
  */
-function unclaimedClearedOrdersOf({ openRows, closings, primaryDrift }: { openRows: any[]; closings?: Map<number, number> | null; primaryDrift?: import("../../../update-primary.types.ts").PrimaryDrift | null; }): ReturnType<typeof decide> {
+function unclaimedClearedOrdersOf({ openRows, closings, primaryDrift }: UnclaimedClearedInput): ReturnType<typeof decide> {
   return unclaimedBlockerClearedOrders(openRows, undefined, { closings, head: primaryDrift?.originSha ?? null });
 }
 
@@ -337,8 +300,8 @@ function unclaimedClearedOrdersOf({ openRows, closings, primaryDrift }: { openRo
  * @param seams.repo the repository the pull requests belong to, when a caller has one
  * @returns the orders
  */
-function greenUnarmedOrdersOf({ unarmed, key, repo }: { unarmed: number[] | UnarmedFacts | null; key?: string; repo?: string; }): ReturnType<typeof decide> {
-  return greenUnarmedOrders(unarmed, { key: key ?? "", repo: repo ?? REPO });
+function greenUnarmedOrdersOf({ unarmed, key = "", repo: repository = REPO }: GreenUnarmedInput): ReturnType<typeof decide> {
+  return greenUnarmedOrders(unarmed, { key, repo: repository });
 }
 
 /**
@@ -353,7 +316,7 @@ function greenUnarmedOrdersOf({ unarmed, key, repo }: { unarmed: number[] | Unar
  * @param seams.ownerRouting `PR_OWNER_ROUTING_FLAG`'s reading, from `routingReads`
  * @returns the orders
  */
-function reviewBlockedAfterRouting({ prs, required, identities, ownerRouting }: { prs: any[]; required: string[] | null; identities?: DeclaredIdentities; ownerRouting: boolean; }): ReturnType<typeof decide> {
+function reviewBlockedAfterRouting({ prs, required, identities, ownerRouting }: ReviewBlockedRoutingInput): ReturnType<typeof decide> {
   const reviewOnly = ownerRouting ? reviewOnlyRefs(prs, identities ?? declaredIdentities()) : null;
   return reviewBlockedOrders(reviewBlocked(prs, required).filter((b: any) => reviewOnly === null || !reviewOnly.has(subjectRef(b.repoKey, b.number))));
 }
@@ -372,7 +335,7 @@ function reviewBlockedAfterRouting({ prs, required, identities, ownerRouting }: 
  * @param seams.wakes the outside-session verdict wakes, from `routingReads`
  * @returns the routed orders
  */
-function routedOrdersOf({ orders, ownerRouting, prs, identities, asks, wakes }: { orders: ReturnType<typeof decide>; ownerRouting: boolean; prs: any[]; identities?: DeclaredIdentities; asks: ReturnType<typeof ownerlessAsks>; wakes: Set<string>; }): ReturnType<typeof decide> {
+function routedOrdersOf({ orders, ownerRouting, prs, identities, asks, wakes }: RoutedOrdersInput): ReturnType<typeof decide> {
   return ownerRouting ? routeDeadOwnerRefusals(withholdOutsideFollowUps(orders, prs, { declared: identities ?? declaredIdentities(), asks, wakes }), prs) : orders;
 }
 
@@ -386,6 +349,6 @@ function routedOrdersOf({ orders, ownerRouting, prs, identities, asks, wakes }: 
  * @param seams.drain whether the org is draining
  * @returns the orders that survive a drain, or all of them when it is not
  */
-function drainWithheldOrders({ routed, drain }: { routed: ReturnType<typeof decide>; drain: boolean; }): ReturnType<typeof decide> {
+function drainWithheldOrders({ routed, drain }: DrainWithheldInput): ReturnType<typeof decide> {
   return drain ? routed.filter((o) => !START_CAUSES.includes(o.cause)) : routed;
 }

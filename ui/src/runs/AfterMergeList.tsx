@@ -1,16 +1,14 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import type { RowProps, AfterMergeListProps, AfterMergeRowsProps, CheckNowProps, FailedActionsProps, FailedNotesProps, TitleProps, FollowUpDialogProps, CloseButtonsProps, CloseFieldProps, CloseSend, CloseInputProps, CloseActionsProps } from "./AfterMergeList.types.ts";
+import { useState } from "react";
 import { ageOf } from "../../../src/ticket-mode/after-merge/checks.ts";
 import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import type { AfterMergeCheck, CheckResult, ConfigView } from "../api/types.ts";
+import type { CheckResult } from "../api/types.ts";
 import { manualOptionsOf } from "../new-ticket/new-ticket-model.ts";
 import { NewTicketDialog } from "../new-ticket/NewTicketDialog.tsx";
 import { useNewTicketRequest } from "../new-ticket/use-new-ticket-request.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
-import { CLOSES, EVIDENCE_CHARS, needsYouOf, openMeta, sendable, useAfterMergeActions, type AfterMergeActions } from "./after-merge-actions.ts";
+import { CLOSES, EVIDENCE_CHARS, needsYouOf, openMeta, isSendable, useAfterMergeActions } from "./after-merge-actions.ts";
 import { ExtraGroup, GroupHeading } from "./ExtraGroup.tsx";
-
-type RowProps = Readonly<{ check: AfterMergeCheck; now: number; disabled: boolean; actions: AfterMergeActions }>;
-
 /**
  * The open After-merge checks, oldest first, as `GET /api/queue` lists them: "Needs you" over the checks that wait on the person for an escalation item, then "Failed: follow-up?" over the failed checks
  * whose follow-up is undecided, then every other open check, each with who runs it, its runner and its age. A group with no rows is not drawn. A row leaves when its check is closed, not with its run. Not drawn when
@@ -19,7 +17,7 @@ type RowProps = Readonly<{ check: AfterMergeCheck; now: number; disabled: boolea
  * @param props.checks the checks to draw, oldest first
  * @param props.disabled whether the rows' buttons are disabled
  */
-export function AfterMergeList({ checks, disabled }: Readonly<{ checks: readonly AfterMergeCheck[]; disabled: boolean }>) {
+export function AfterMergeList({ checks, disabled }: AfterMergeListProps) {
   const actions = useAfterMergeActions();
   if (checks.length === 0) return null;
   const row = { now: Date.now(), disabled, actions };
@@ -30,7 +28,7 @@ export function AfterMergeList({ checks, disabled }: Readonly<{ checks: readonly
   );
 }
 
-function AfterMergeRows({ checks, row }: Readonly<{ checks: readonly AfterMergeCheck[]; row: Omit<RowProps, "check"> }>) {
+function AfterMergeRows({ checks, row }: AfterMergeRowsProps) {
   const failed = checks.filter((check) => check.state === "failed");
   return (
     <>
@@ -42,7 +40,7 @@ function AfterMergeRows({ checks, row }: Readonly<{ checks: readonly AfterMergeC
   );
 }
 
-function NeedsYouRows({ checks, row }: Readonly<{ checks: readonly AfterMergeCheck[]; row: Omit<RowProps, "check"> }>) {
+function NeedsYouRows({ checks, row }: AfterMergeRowsProps) {
   const needsYou = checks.filter((check) => check.state === "open" && needsYouOf(check) !== null);
   return (
     <>
@@ -73,7 +71,7 @@ function FailedRow({ check, now, disabled, actions }: RowProps) {
   );
 }
 
-function FailedHead({ check, now }: Readonly<{ check: AfterMergeCheck; now: number }>) {
+function FailedHead({ check, now }: CheckNowProps) {
   return (
     <>
       <Title check={check} />
@@ -82,18 +80,18 @@ function FailedHead({ check, now }: Readonly<{ check: AfterMergeCheck; now: numb
   );
 }
 
-function FailedActions({ disabled, onFile, onNoFollowUp }: Readonly<{ disabled: boolean; onFile: () => void; onNoFollowUp: () => void }>) {
+function FailedActions({ disabled, onFile, onNoFollowUp }: FailedActionsProps) {
   const { config } = useShell();
-  const writes = config?.writer === true;
+  const isWrites = config?.writer === true;
   return (
     <div className="after-merge-actions">
-      <button type="button" className="ghost ghost-small" disabled={disabled || !writes} title={writes ? "" : "This machine names no ticket writer (tickets.writer)"} onClick={onFile}>File a follow-up</button>
+      <button type="button" className="ghost ghost-small" disabled={disabled || !isWrites} title={isWrites ? "" : "This machine names no ticket writer (tickets.writer)"} onClick={onFile}>File a follow-up</button>
       <button type="button" className="ghost ghost-small" disabled={disabled} onClick={onNoFollowUp}>No follow-up</button>
     </div>
   );
 }
 
-function FailedNotes({ check, refusal, filing, onQueued, onClose }: Readonly<{ check: AfterMergeCheck; refusal: string | null; filing: boolean; onQueued: (run: string) => void; onClose: () => void }>) {
+function FailedNotes({ check, refusal, filing, onQueued, onClose }: FailedNotesProps) {
   const { config } = useShell();
   return (
     <>
@@ -108,7 +106,7 @@ function FailedNotes({ check, refusal, filing, onQueued, onClose }: Readonly<{ c
  * @param props the row's settings
  * @param props.check the check whose ticket and line are drawn
  */
-function Title({ check }: Readonly<{ check: AfterMergeCheck }>) {
+function Title({ check }: TitleProps) {
   const href = check.url === null ? "" : safeHref(check.url);
   return (
     <div className="run-title">
@@ -126,7 +124,7 @@ function Title({ check }: Readonly<{ check: AfterMergeCheck }>) {
  * @param props.onQueued is told the run the board queued for the follow-up
  * @param props.onClose closes the dialog
  */
-function FollowUpDialog({ check, config, onQueued, onClose }: Readonly<{ check: AfterMergeCheck; config: ConfigView; onQueued: (run: string) => void; onClose: () => void }>) {
+function FollowUpDialog({ check, config, onQueued, onClose }: FollowUpDialogProps) {
   const { allTickets, unreachable, connection } = useShell();
   const request = useNewTicketRequest((view) => {
     const run = view.runs.at(-1);
@@ -157,7 +155,7 @@ function OpenRow({ check, now, disabled, actions }: RowProps) {
   );
 }
 
-function OpenHead({ check, now }: Readonly<{ check: AfterMergeCheck; now: number }>) {
+function OpenHead({ check, now }: CheckNowProps) {
   return (
     <>
       <Title check={check} />
@@ -166,7 +164,7 @@ function OpenHead({ check, now }: Readonly<{ check: AfterMergeCheck; now: number
   );
 }
 
-function CloseButtons({ disabled, onAsk }: Readonly<{ disabled: boolean; onAsk: (result: CheckResult) => void }>) {
+function CloseButtons({ disabled, onAsk }: CloseButtonsProps) {
   return (
     <div className="after-merge-actions">
       {CLOSES.map(({ result, button }) => <button key={result} type="button" className="ghost ghost-small" disabled={disabled} onClick={() => onAsk(result)}>{button}</button>)}
@@ -181,7 +179,7 @@ function CloseButtons({ disabled, onAsk }: Readonly<{ disabled: boolean; onAsk: 
  * @param props.onSend sends the field's text as the close's evidence, and resolves to the board's refusal or null
  * @param props.onCancel closes the field without sending
  */
-function CloseField({ question, onSend, onCancel }: Readonly<{ question: string; onSend: (evidence: string) => Promise<string | null>; onCancel: () => void }>) {
+function CloseField({ question, onSend, onCancel }: CloseFieldProps) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -194,21 +192,21 @@ function CloseField({ question, onSend, onCancel }: Readonly<{ question: string;
   );
 }
 
-async function sendClose({ text, onSend, setSending, setRefusal }: Readonly<{ text: string; onSend: (evidence: string) => Promise<string | null>; setSending: Dispatch<SetStateAction<boolean>>; setRefusal: Dispatch<SetStateAction<string | null>> }>): Promise<void> {
+async function sendClose({ text, onSend, setSending, setRefusal }: CloseSend): Promise<void> {
   setSending(true);
   const refused = await onSend(text);
   setSending(false);
   setRefusal(refused);
 }
 
-function CloseInput({ question, text, setText }: Readonly<{ question: string; text: string; setText: (text: string) => void }>) {
+function CloseInput({ question, text, setText }: CloseInputProps) {
   return <input type="text" className="after-merge-input" aria-label={question} placeholder={question} maxLength={EVIDENCE_CHARS + 1} value={text} onChange={(event) => setText(event.target.value)} />;
 }
 
-function CloseActions({ text, sending, send, onCancel, refusal }: Readonly<{ text: string; sending: boolean; send: () => Promise<void>; onCancel: () => void; refusal: string | null }>) {
+function CloseActions({ text, sending, send, onCancel, refusal }: CloseActionsProps) {
   return (
     <>
-      <button type="button" className="primary ghost-small" disabled={!sendable(text) || sending} aria-busy={sending} onClick={() => void send()}>Close</button>
+      <button type="button" className="primary ghost-small" disabled={!isSendable(text) || sending} aria-busy={sending} onClick={() => void send()}>Close</button>
       <button type="button" className="ghost ghost-small" onClick={onCancel}>Cancel</button>
       {refusal === null ? null : <div role="alert" className="run-meta after-merge-refused">{refusal}</div>}
     </>

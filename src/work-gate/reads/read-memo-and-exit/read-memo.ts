@@ -1,6 +1,7 @@
 /** The tick's read memo: an identical read-only `gh` answer is kept for the tick, and any other call forgets it. */
 import { isGraphqlRead } from "../../../gh/gh-conditional.ts";
-import { aimedRepo } from "./gh-spawn.ts";
+import type { GhRunInRepository } from "../../index.types.ts";
+import { aimedRepository } from "./gh-spawn.ts";
 
 /**
  * agent-org#1095: AN IDENTICAL READ IS ASKED ONCE A TICK. The gate's readers each ask for the lists they need and several ask for the same one: 567 to 745
@@ -21,7 +22,7 @@ export const READ_MEMO_MAX_BYTES = 64 * 1024 * 1024;
 /** `gh` verbs that only read, beside `pr|issue list|view` and `api`, which `readOnlyGh` tells by their flags. A verb that is not named here is a write. */
 const READ_VERBS = new Set(["run list", "run view", "label list", "pr checks", "pr diff", "repo view"]);
 
-export const callKey = (args: string[], repo: string | undefined) => JSON.stringify([repo ?? "", args]);
+export const callKey = (commandArguments: string[], repository: string | undefined = "") => JSON.stringify([repository, commandArguments]);
 
 /** Turn the memo on, emptied. The gate holds it for its own process (below); a test holds it for the one it makes. */
 export function holdReadMemo(): void {
@@ -53,28 +54,28 @@ export const forgetReads = () => {
  * `run`, answering a read it has answered before from memory. Outside `metered` on purpose: an answer from memory is not a GraphQL read and spends no point of the
  * tick's budget. The key resolves the repository as `ghWithin` does (`repo = activeRepo`), so one argv aimed at two repositories is two reads.
  */
-export const memoised = (run: (args: string[], repo?: string) => string) => (args: string[], repo?: string): string => {
-  if (!readMemo.on) return run(args, repo);
-  if (!readOnlyGh(args)) return runThenForget(run, args, repo);
-  return answerRead(run, args, repo);
+export const memoised = (run: GhRunInRepository) => (commandArguments: string[], repository?: string): string => {
+  if (!readMemo.on) return run(commandArguments, repository);
+  if (!readOnlyGh(commandArguments)) return runThenForget(run, commandArguments, repository);
+  return answerRead(run, commandArguments, repository);
 };
 
-function runThenForget(run: (args: string[], repo?: string) => string, args: string[], repo: string | undefined): string {
+function runThenForget(run: GhRunInRepository, commandArguments: string[], repository: string | undefined): string {
   try {
-    return run(args, repo);
+    return run(commandArguments, repository);
   } finally {
     forgetReads();
   }
 }
 
-function answerRead(run: (args: string[], repo?: string) => string, args: string[], repo: string | undefined): string {
-  const key = callKey(args, repo ?? aimedRepo());
+function answerRead(run: GhRunInRepository, commandArguments: string[], repository: string | undefined): string {
+  const key = callKey(commandArguments, repository ?? aimedRepository());
   const held = readMemo.answers.get(key);
   if (held !== undefined) {
     readMemo.hits += 1;
     return held;
   }
-  const answer = run(args, repo);
+  const answer = run(commandArguments, repository);
   if (typeof answer === "string") rememberRead(key, answer);
   return answer;
 }
@@ -89,32 +90,32 @@ export function rememberRead(key: string, answer: string): void {
  * Does this `gh` call only READ? Anything that cannot be shown to is a write: the cost of a wrong "write" is one repeated read, and of a wrong "read" a stale
  * answer after a change. A GraphQL query is a read and a mutation is not (`isGraphqlRead`); a REST call is a read when it is a GET, and `gh api` makes it a
  * POST by itself when it is given a field or a body without a method.
- * @param args the `gh` arguments of the call
+ * @param commandArguments the `gh` arguments of the call
  */
-export function readOnlyGh(args: string[]): boolean {
-  if (isGraphqlRead(args)) return true;
-  const [head, verb] = args;
+export function readOnlyGh(commandArguments: string[]): boolean {
+  if (isGraphqlRead(commandArguments)) return true;
+  const [head, verb] = commandArguments;
   if (head !== "api") return READ_VERBS.has(`${head} ${verb}`);
   if (verb === "graphql") return false;
-  const method = methodOf(args);
+  const method = methodOf(commandArguments);
   if (method !== undefined) return method.toUpperCase() === "GET";
-  return !args.some((arg) => /^(-[fF]|--field|--raw-field|--input)/.test(arg));
+  return commandArguments.every((argument) => !/^(-[fF]|--field|--raw-field|--input)/.test(argument));
 }
 
 /**
  * The `--method` an `api` call names, in any of `--method M`, `--method=M`, `-X M` and `-XM`; `undefined` when it names none.
- * @param args the `gh` arguments of the call
+ * @param commandArguments the `gh` arguments of the call
  */
-function methodOf(args: string[]): string | undefined {
-  for (const at of args.keys()) {
-    const method = methodNamedAt(args, at);
+function methodOf(commandArguments: string[]): string | undefined {
+  for (const at of commandArguments.keys()) {
+    const method = methodNamedAt(commandArguments, at);
     if (method !== undefined) return method;
   }
   return undefined;
 }
 
-function methodNamedAt(args: string[], at: number): string | undefined {
-  const arg = args[at];
-  if (arg === "--method" || arg === "-X") return args[at + 1];
-  return /^(?:--method=|-X)(.+)$/.exec(arg)?.[1];
+function methodNamedAt(commandArguments: string[], at: number): string | undefined {
+  const argument = commandArguments[at];
+  if (argument === "--method" || argument === "-X") return commandArguments[at + 1];
+  return /^(?:--method=|-X)(.+)$/.exec(argument)?.[1];
 }

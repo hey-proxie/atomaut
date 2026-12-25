@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { OTHER, VIEWER, queueingConfig, standFetch, ticket, type InstanceAnswers } from "../../test/fixtures.ts";
+import { OTHER, VIEWER, queueingConfig, standFetch, ticket } from "../../test/fixtures.ts";
+import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import { A11_312, palette, searchFor, searching, standOf } from "../search/search-harness.tsx";
 import { HANDOFF_MEMORY, NOT_A_HANDOFF } from "../search/search-memory.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
@@ -11,7 +12,7 @@ const FLEET = [ticket({ key: "A11-40", project: "screenreader-fleet" }), ticket(
 const AGENT_ORG = [A11_312, ticket({ key: "A11-300", project: "agent-org", assignee: VIEWER })];
 
 /** An instance with no project picker: it lists its tickets at once, A11-312 among them. */
-const flat = (): InstanceAnswers => searching(() => [A11_312], [], { config: queueingConfig({ search: true } as never), tickets: [AGENT_ORG[1], A11_312] }).instance;
+const flat = (): InstanceAnswers => searching(() => [A11_312], { more: { config: queueingConfig({ search: true } as never), tickets: [AGENT_ORG[1], A11_312] } }).instance;
 
 const projectsGroup = () => document.querySelector<HTMLElement>(".filter-group-projects")!;
 const pressedProject = () => within(projectsGroup()).getAllByRole("button").filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => textOf(button.querySelector(".filter-label")));
@@ -22,9 +23,9 @@ const ticked = (key: string) => (screen.getByLabelText(`Select ${key}`) as HTMLI
 
 /**
  * On screenreader-fleet, scope Mine: where the person searches from.
- * @param instance the instance the Tickets page reads, by default one with a project picker.
  */
-async function onFleetMine(instance: InstanceAnswers = byProject()) {
+async function onFleetMine() {
+  const instance = byProject();
   localStorage.setItem("ticket-mode.project", JSON.stringify(["screenreader-fleet"]));
   history.replaceState(null, "", "/tickets");
   const view = await ticketsOn(instance);
@@ -51,12 +52,12 @@ async function ticketsOn(instance: InstanceAnswers) {
  * @param more answers that replace the defaults this function sets.
  */
 function byProject(more: InstanceAnswers = {}): InstanceAnswers {
-  return searching(() => [A11_312], [], {
+  return searching(() => [A11_312], { more: {
     config: queueingConfig({ projects: true, search: true, scopes: false } as never), tickets: [FLEET[0]],
     projects: [{ id: "p-fleet", name: "screenreader-fleet" }, { id: "p-agent", name: "agent-org" }],
     pages: { "project:screenreader-fleet": [{ tickets: FLEET, next: null }], "project:agent-org": [{ tickets: AGENT_ORG, next: null }] } as never,
     ...more,
-  }).instance;
+  } }).instance;
 }
 
 /** Opens A11-312 from the palette. */

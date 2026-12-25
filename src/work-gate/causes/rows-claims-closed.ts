@@ -1,11 +1,13 @@
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
-import { listingIsComplete, type ListedAgent } from "../../agents/herdr-agents.ts";
+import { listingIsComplete } from "../../agents/herdr-agents.ts";
+import type { ListedAgent } from "../../agents/herdr-agents.ts";
 import { familyMember } from "../../pulls/arm-pr.ts";
-import { capturingStderr, defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
+import { capturingStderr, defaultRun, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { ROW_LABELS, aimOf, labelledRows, labelsOf, scopesOf } from "../vocabulary.ts";
+import type { ClosedClaimAgent, ClosedClaimDebris, ClosedClaimedRowsOptions, ClosedClaimKept, ClosedClaimStrip, ClosedLabelRow, ClosedLabelRowsOfOptions, ClosedLabelRowsRead, ClosedLabelRowsWhenListed, ClosedRowHoldQuery, FailedCommand, KeyedClosedClaimedRow, RefusedRead, TrackerCommandRunner } from "../rows-claims-closed.types.ts";
 
 /**
  * #3535: THE LISTED WORKERS' OWN ROWS, over REST (agent-org#1113: the GraphQL pool can run dry while REST's does not), of which the CLOSED ones still carrying the claim label are returned, with the comments the
@@ -29,17 +31,18 @@ import { ROW_LABELS, aimOf, labelledRows, labelsOf, scopesOf } from "../vocabula
  * @param options.tracker.repo the tracker's repository, which the read is aimed at
  * @param [options.log] where a refusal is said, one line naming the repository
  */
-export function readClosedClaimedRows(numbers: number[], { run = defaultRun, tracker, log = (line) => process.stderr.write(line) }: { run?: (args: string[], repo?: string) => string; tracker?: { key: string; repo: string; }; log?: (line: string) => void; } = {}): KeyedClosedClaimedRow[] | null {
-  const repo = tracker?.repo ?? repoNow();
+export function readClosedClaimedRows(numbers: number[], options: ClosedClaimedRowsOptions = {}): KeyedClosedClaimedRow[] | null {
+  const { run = defaultRun, tracker, log = (line) => process.stderr.write(line) } = options;
+  const repository = tracker?.repo ?? repositoryNow();
   try {
-    const found = rows().closedClaimedRowsOf({ repo, aim: tracker?.repo, numbers, claimLabel: CLAIM_LABEL, run: capturingStderr(run) });
+    const found = rows().closedClaimedRowsOf({ repo: repository, aim: tracker?.repo, numbers, claimLabel: CLAIM_LABEL, run: capturingStderr(run) });
     return found.map((row) => (tracker === undefined ? row : { ...row, tracker }));
   } catch (error) {
-    return refusedRead({ log, repo, why: refusalOf(error) });
+    return refusedRead({ log, repo: repository, why: refusalOf(error) });
   }
 }
 
-function refusedRead({ log, repo, why }: { log: (line: string) => void; repo: string; why: string; }): null {
+function refusedRead({ log, repo, why }: RefusedRead): null {
   log(`closed-claim: the read of ${repo} was refused: ${why}\n`);
   return null;
 }
@@ -49,25 +52,22 @@ function refusedRead({ log, repo, why }: { log: (line: string) => void; repo: st
  * @param error the thrown value from the refused read
  */
 function refusalOf(error: unknown): string {
-  const { stderr, status, signal, message } = (error ?? {}) as { stderr?: unknown; status?: unknown; signal?: unknown; message?: unknown; };
-  const first = (text: unknown) => String(text).trim().split("\n")[0];
-  if (typeof stderr === "string" && stderr.trim() !== "") return first(stderr);
-  if (typeof status === "number") return `gh exited with status ${status}`;
-  if (typeof signal === "string") return `gh was stopped by ${signal}`;
-  return first(message ?? error);
+  const failure: FailedCommand = new Object(error);
+  if (typeof failure.stderr === "string" && failure.stderr.trim() !== "") return firstLineOf(failure.stderr);
+  if (typeof failure.status === "number") return `gh exited with status ${failure.status}`;
+  if (typeof failure.signal === "string") return `gh was stopped by ${failure.signal}`;
+  return firstLineOf(failure.message ?? error);
 }
 
-/** A closed claimed row as `readClosedClaimedRows` returns it; `tracker` is set for a row of a tracker other than the home one (agent-org#757). */
-export type KeyedClosedClaimedRow = import("../../claims/claim-stall.types.ts").ClosedClaimedRow & { tracker?: { key: string; repo: string; }; };
+function firstLineOf(text: unknown): string {
+  return String(text).trim().split("\n", 1)[0];
+}
 
 /**
  * How many closed rows carrying the claim label one read asks for, and the most `readRowsByLabel` holds (five pages of 100): a read for more would THROW when the label
  * had more, and the strip would see no row at all. A capped read strips these and the next tick the rest, which is how the 1,000 it asked as a search drained too (#5050).
  */
 const CLOSED_CLAIM_LABEL_LIMIT = 500;
-
-/** A closed row as `readClosedClaimLabelRows` returns it; `repo` is set for a tracker other than the home one. */
-type ClosedLabelRow = { number: number; labels: ({ name?: string; } | string)[]; closedAt?: string; repo?: string; };
 
 /**
  * #3883: THAT READ, ASKED ONLY WHEN HERDR'S LISTING IS COMPLETE, and handed the listing it is decided from. `null` is NOT ASKED -- the listing is `null` (herdr could not be read),
@@ -77,7 +77,7 @@ type ClosedLabelRow = { number: number; labels: ({ name?: string; } | string)[];
  * @param run how commands run, `defaultRun` by default
  * @param trackers the repositories to ask, `undefined` being the home tracker
  */
-export function closedClaimLabelsWhenListed(agents: ListedAgent[] | null, run: (args: string[], repo?: string) => string = defaultRun, trackers?: readonly (string | undefined)[]): { rows: ClosedLabelRow[] | null; unread: string[]; agents: ListedAgent[]; } | null {
+export function closedClaimLabelsWhenListed(agents: ListedAgent[] | null, run: TrackerCommandRunner = defaultRun, trackers?: readonly (string | undefined)[]): ClosedLabelRowsWhenListed | null {
   if (agents === null || !listingIsComplete(agents)) return null;
   return { ...readClosedClaimLabelRows(run, trackers), agents };
 }
@@ -97,22 +97,22 @@ export function closedClaimLabelsWhenListed(agents: ListedAgent[] | null, run: (
  * @param run how commands run, `defaultRun` by default
  * @param [trackers] the repositories to ask, `undefined` being the home tracker (the ambient repository)
  */
-export function readClosedClaimLabelRows(run: (args: string[], repo?: string) => string = defaultRun, trackers: readonly (string | undefined)[] = declaredTrackerRepos()): { rows: ClosedLabelRow[] | null; unread: string[]; } {
+export function readClosedClaimLabelRows(run: TrackerCommandRunner = defaultRun, trackers: readonly (string | undefined)[] = declaredTrackerRepos()): ClosedLabelRowsRead {
   const rows: ClosedLabelRow[] = [];
   const unread: string[] = [];
-  for (const repo of trackers) {
+  for (const repository of trackers) {
     try {
-      rows.push(...closedLabelRowsOf({ run, repo }));
+      rows.push(...closedLabelRowsOf({ run, repo: repository }));
     } catch {
-      unread.push(repo ?? repoNow());
+      unread.push(repository ?? repositoryNow());
     }
   }
   return { rows: unread.length === trackers.length ? null : rows, unread };
 }
 
-function closedLabelRowsOf({ run, repo }: { run: (args: string[], repo?: string) => string; repo: string | undefined; }): ClosedLabelRow[] {
+function closedLabelRowsOf({ run, repo }: ClosedLabelRowsOfOptions): ClosedLabelRow[] {
   const parsed = labelledRows({ label: CLAIM_LABEL, state: "CLOSED", newest: CLOSED_CLAIM_LABEL_LIMIT, select: `number ${ROW_LABELS} closedAt`,
-    run: (args) => (repo === undefined ? run(args) : run(args, repo)) });
+    run: (arguments_) => (repo === undefined ? run(arguments_) : run(arguments_, repo)) });
   return repo === undefined ? parsed : parsed.map((row) => ({ ...row, repo }));
 }
 
@@ -128,7 +128,7 @@ const STANDING_SEAT_GRACE_MS = 24 * 60 * 60 * 1000;
 const WORKER_GRACE_MS = 10 * 60 * 1000;
 
 /** The statuses herdr gives a pane that is between turns. Any other (`working`, `blocked`, one not read) is a pane that may be on the row. */
-const BETWEEN_TURNS = ["idle", "done"];
+const BETWEEN_TURNS = new Set(["idle", "done"]);
 
 /**
  * #3883: WHICH CLOSED ROWS' CLAIM LABELS ARE DEBRIS, PURE. A row is KEPT when a `session:<name>` label on it names a holder herdr LISTS and that holder still holds it
@@ -139,23 +139,23 @@ const BETWEEN_TURNS = ["idle", "done"];
  * @param agents herdr's listing of the panes, with each pane's status and whether it is paneless
  * @param nowMs the time the grace periods are counted from, in milliseconds
  */
-export function closedClaimDebris(rows: ClosedLabelRow[], agents: { label: string; status?: string; paneless?: boolean; }[], nowMs: number = Date.now()): { strip: { number: number; labels: string[]; repo?: string; }[]; kept: { number: number; holders: string[]; repo?: string; }[]; } {
-  const strip: { number: number; labels: string[]; repo?: string; }[] = [];
-  const kept: { number: number; holders: string[]; repo?: string; }[] = [];
+export function closedClaimDebris(rows: ClosedLabelRow[], agents: ClosedClaimAgent[], nowMs: number = Date.now()): ClosedClaimDebris {
+  const strip: ClosedClaimStrip[] = [];
+  const kept: ClosedClaimKept[] = [];
   for (const row of rows) {
     const holders = heldClaimHolders(row, agents, nowMs);
-    if (holders.length > 0) kept.push({ number: row.number, holders, ...repoFieldOf(row) });
-    else strip.push({ number: row.number, labels: labelsOf(row), ...repoFieldOf(row) });
+    if (holders.length > 0) kept.push({ number: row.number, holders, ...repositoryFieldOf(row) });
+    else strip.push({ number: row.number, labels: labelsOf(row), ...repositoryFieldOf(row) });
   }
   return { strip, kept };
 }
 
-function heldClaimHolders(row: ClosedLabelRow, agents: { label: string; status?: string; paneless?: boolean; }[], nowMs: number): string[] {
+function heldClaimHolders(row: ClosedLabelRow, agents: ClosedClaimAgent[], nowMs: number): string[] {
   return labelsOf(row).filter((label) => label.startsWith(SESSION_PREFIX)).map((label) => label.slice(SESSION_PREFIX.length))
     .filter((name) => agents.some((a) => a.label === name && a.paneless !== true && holdsClosedRow({ holder: name, closedAt: row.closedAt, nowMs, status: a.status })));
 }
 
-function repoFieldOf(row: ClosedLabelRow) {
+function repositoryFieldOf(row: ClosedLabelRow) {
   return row.repo === undefined ? {} : { repo: row.repo };
 }
 
@@ -171,9 +171,9 @@ function repoFieldOf(row: ClosedLabelRow) {
  * @param options.nowMs the time the grace periods are counted from, in milliseconds
  * @param options.status herdr's status for the holder's pane, when it has one
  */
-function holdsClosedRow({ holder, closedAt, nowMs, status }: { holder: string; closedAt: unknown; nowMs: number; status: string | undefined; }) {
+function holdsClosedRow({ holder, closedAt, nowMs, status }: ClosedRowHoldQuery) {
   const closedMs = typeof closedAt === "string" ? Date.parse(closedAt) : NaN;
   if (familyMember(holder) === null) return !(nowMs - closedMs > STANDING_SEAT_GRACE_MS);
-  if (status === undefined || !BETWEEN_TURNS.includes(status)) return true;
+  if (status === undefined || !BETWEEN_TURNS.has(status)) return true;
   return !(nowMs - closedMs > WORKER_GRACE_MS);
 }

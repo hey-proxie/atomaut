@@ -3,15 +3,17 @@ import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
 import { holdersOf } from "../pulls/pr-hold-state.ts";
 import { BLOCKED_LABEL, LANE_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import type { CodeHostPort, TicketPort } from "../ticket-port/port.ts";
-import { readRowsByLabel, type LabelledRead } from "../ticket-port/rows-by-label.ts";
+import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import type { Scope, ScopeRepository } from "../ticket-mode/reviewer-gate/repository-scopes.types.ts";
+import type { ComparablePr, ComparableSeams, LabelledRowsAsk } from "./vocabulary.types.ts";
 export { CHAIRMAN_LOGINS } from "../review/review-trust.ts";
 export { REVIEWER_REGISTRY_FILE } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 export { scopesOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 export type { ScopeRepository, Scope } from "../ticket-mode/reviewer-gate/repository-scopes.types.ts";
 export { LAUNCH_PLACEHOLDER } from "../ticket-mode/seat-prompt/launch-placeholder.ts";
 export { REVIEWER_STATE_DIR } from "../ticket-mode/seat-prompt/reenqueue-state.ts";
+export type { ArmingPort } from "./vocabulary.types.ts";
+/** `ArmingPort` now lives in vocabulary.types.ts; this module still exports it for the tests that import it from here. */
 
 /**
  * Labels that already mean NOT PICKABLE, so a row carrying one is not promotable however it is counted.
@@ -71,7 +73,7 @@ export const ROUTED_TO = Object.freeze({ "fleet-gated": Object.freeze(["orchestr
  * session it is routed to -- routing says whose work it is, not that the work can start.
  */
 export const NOT_STARTABLE = Object.freeze(
-  NOT_PICKABLE.filter((n) => !(n in ROUTED_TO) && n !== "decision"));
+  NOT_PICKABLE.filter((n) => !Object.hasOwn(ROUTED_TO, n) && n !== "decision"));
 
 /**
  * LANE OWNERS. A lane says who may act on a row, and these two are people rather than a pool.
@@ -101,7 +103,7 @@ export function ownerOf(row: any): string | readonly string[] | null {
   const byLane = laneOwnerOf(row);
   if (byLane) return byLane;
   if (labelsOf(row).includes("decision")) return "product-manager";
-  const routed = labelsOf(row).find((n: string) => n in ROUTED_TO);
+  const routed = labelsOf(row).find((n: string) => Object.hasOwn(ROUTED_TO, n));
   return routed ? (ROUTED_TO as Record<string, string | readonly string[]>)[routed] : null;
 }
 
@@ -110,7 +112,7 @@ export function ownerOf(row: any): string | readonly string[] | null {
  * @param row the row whose labels are read
  */
 export function laneOwnerOf(row: any) {
-  const lane = labelsOf(row).find((n: string) => n in LANE_OWNER);
+  const lane = labelsOf(row).find((n: string) => Object.hasOwn(LANE_OWNER, n));
   return lane ? (LANE_OWNER as Record<string,string>)[lane] : null;
 }
 
@@ -134,11 +136,12 @@ export const PARKED_LABEL = "parked";
  *
  * @param ask the label, the connection's `select`, and at most `newest` rows
  */
-export function labelledRows(ask: Pick<LabelledRead, "label" | "state" | "select" | "run"> & { newest: number; }): any[] {
-  const flat = (field: any) => (Array.isArray(field?.nodes) ? field.nodes : field);
-  return readRowsByLabel(ask).map((node) => ({ ...node, ...(node.labels === undefined ? {} : { labels: flat(node.labels) }),
-    ...(node.comments === undefined ? {} : { comments: flat(node.comments) }) }));
+export function labelledRows(ask: LabelledRowsAsk): any[] {
+  return readRowsByLabel(ask).map((node) => ({ ...node, ...(node.labels === undefined ? {} : { labels: flatNodesOf(node.labels) }),
+    ...(node.comments === undefined ? {} : { comments: flatNodesOf(node.comments) }) }));
 }
+
+const flatNodesOf = (field: any) => (Array.isArray(field?.nodes) ? field.nodes : field);
 
 /** The selection every row-reading list asks for its labels and dependency edges: `blockedBy` nodes carry `number` and `state`, which the waiting rules read. */
 export const ROW_LABELS = "labels(first:50){nodes{name}}";
@@ -193,7 +196,7 @@ export const labelsOf = (x: any): string[] => (x?.labels ?? []).map((label: any)
  * @param [seams] the comparison's options
  * @param [seams.trackerRepo] the tracker whose rows a `Closes` is read against; the project's first when omitted
  */
-export function comparablePrFiles(prs: any[], { trackerRepo }: { trackerRepo?: string; } = {}): { number: number; files: string[]; changedFiles: number; closes: number[]; held: boolean; repo?: string; repoKey?: string; }[] {
+export function comparablePrFiles(prs: any[], { trackerRepo }: ComparableSeams = {}): ComparablePr[] {
   return prs
     .map((pr) => ({
       number: Number(pr?.number),
@@ -203,11 +206,8 @@ export function comparablePrFiles(prs: any[], { trackerRepo }: { trackerRepo?: s
       held: holdersOf(labelsOf(pr)).length > 0,
       ...(pr?.repo === undefined ? {} : { repo: String(pr.repo), repoKey: String(pr.repoKey ?? "") }),
     }))
-    .filter((p) => Number.isInteger(p.changedFiles) && p.files.length === p.changedFiles);
+    .filter((p) => Number.isSafeInteger(p.changedFiles) && p.files.length === p.changedFiles);
 }
-
-/** #4524: a holder a chairman row was offered OVER: a claimed row, or a pull request. */
-export type Yielding = { row: number; holders: { kind: "row" | "pr"; number: number; }[]; };
 
 /**
  * The session a pull request belongs to, from its own `session:` label, or `null`.
@@ -250,7 +250,7 @@ export function declaredBlockers(row: any): number[] | null {
   const nodes = row?.blockedBy?.nodes ?? [];
   if (nodes.length === 0) return null;
   return nodes.map((n: any) => Number(n.number))
-    .sort((a: number, b: number) => a - b);
+    .toSorted((a: number, b: number) => a - b);
 }
 
 /**
@@ -282,18 +282,15 @@ export const MS_PER_MINUTE = 60_000;
  * @param scope the scope whose read is made
  * @param part the scope's repository, or `null` for the primary project
  */
-export const aimOf = (scope: Scope, part: ScopeRepository | null): string | undefined => (scope.key === "" || part === null ? undefined : part.repo);
+export const aimOf = (scope: Scope, part: ScopeRepository | null): string | undefined => (part === null || scope.key === "" ? undefined : part.repo);
 
 /**
  * A list a reader returned, its members marked with the repository they came from -- and `null` (a refusal) left as `null`.
  * The primary project's members are returned UNTOUCHED, so its records stay byte-identical to what they were.
  * @param list the reader's list, or `null` for a refusal
  * @param key the repository's key, empty for the primary project
- * @param repo the repository the list came from
+ * @param repository the repository the list came from
  */
-export function tagged(list: any[] | null, key: string, repo: string | undefined): any[] | null {
-  return list === null || key === "" ? list : list.map((item) => ({ ...item, repoKey: key, repo }));
+export function tagged(list: any[] | null, key: string, repository: string | undefined): any[] | null {
+  return list === null || key === "" ? list : list.map((item) => ({ ...item, repoKey: key, repo: repository }));
 }
-
-/** What `settleUnarmedPrs` is given for one repository: the code host's arm (ADR 0046 decision 3) and the ticket port's one write, the record on the pull request. */
-export type ArmingPort = Pick<CodeHostPort, "armMerge"> & Pick<TicketPort, "postDecision">;

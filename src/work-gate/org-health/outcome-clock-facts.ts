@@ -7,19 +7,11 @@ import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { claimRecordOf } from "../../claims/claim-record.ts";
 import { idleClaimantReading } from "../../claims/idle-claimant.ts";
 import { familyNumber } from "../../pulls/arm-pr.ts";
-import { readAgents } from "../../agents/herdr-agents.ts";
 import { waitingOn, fleetWaitingOn, notBeforeDate, todayIso } from "../../holds/waiting-condition.ts";
 import { NEEDS_CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { stallReasonOf, ownerOfPr } from "../pr-orders/pr-gate-readings.ts";
 import { epochOrNull } from "./tick-read-scope.ts";
-
-/**
- * `moves` is the claim-stall tick's reading of every claimed row (`ClaimFactsOfTick.moves`; `null` when that tick evaluated none), `agents` herdr's own
- * workspace listing (`null` when herdr could not be asked).
- */
-export type Holders = { moves: Map<number, ClaimMoves> | null, agents: {label: string, status: string}[] | null, now: number };
-
-export type ClaimMoves = import("../claim-stall-tick.ts").ClaimMoves;
+import type { ClaimedRowReadings, ClaimMoves, HoldersForClockInput, Holders, IdleShapeReason, IdleShapeUnknown, OverdueFacts, OverdueFactsInput, StalledPrClock, UntouchedMoves } from "./outcome-clock-facts.types.ts";
 
 export function claimedRowFacts(openRows: any[], claimedComments: any[], holders?: Holders): import("../../org-health/overdue-readings.types.ts").OverdueCandidate[] {
   return claimedRowReadings(openRows, claimedComments, holders).items;
@@ -38,7 +30,7 @@ export function claimedRowFacts(openRows: any[], claimedComments: any[], holders
  * @param input.now the tick's clock, in epoch milliseconds
  * @param input.holders whom the claimed rows are held by, when the caller asks
  */
-export function overdueFacts({ prsRead, openRowsRead, claimedComments, required, now, holders }: { prsRead: any[] | null; openRowsRead: any[] | null; claimedComments?: any[] | null; required: string[] | null; now: number; holders?: Holders; }): { items: import("../../org-health/overdue-readings.types.ts").OverdueCandidate[] | null; unread: string[]; } {
+export function overdueFacts({ prsRead, openRowsRead, claimedComments, required, now, holders }: OverdueFactsInput): OverdueFacts {
   if (prsRead === null) return { items: null, unread: [] };
   const prs = stalledPrFacts(prsRead, required, { now });
   if (claimedComments === undefined) return { items: prs, unread: [] };
@@ -59,7 +51,7 @@ export function overdueFacts({ prsRead, openRowsRead, claimedComments, required,
  * @param claimedComments the comments of the claimed rows, one entry per row
  * @param holders whom the claimed rows are held by, when the caller asks
  */
-function claimedRowReadings(openRows: any[], claimedComments: any[], holders?: Holders): { items: import("../../org-health/overdue-readings.types.ts").OverdueCandidate[]; unknown: string[]; } {
+function claimedRowReadings(openRows: any[], claimedComments: any[], holders?: Holders): ClaimedRowReadings {
   const commentsOf = new Map(claimedComments.map((row) => [Number(row.number), row.comments ?? []]));
   const unknown: string[] = [];
   const items = openRows.filter((row) => labelsOf(row).includes(CLAIM_LABEL)).map((row) => {
@@ -100,7 +92,7 @@ export const OVERDUE_IDLE_CLAIM_MINUTES = 80;
  * @param row one claimed row of the tick's open rows
  * @param holders the claim moves, the herdr listing and the clock the tick holds
  */
-function idleShapeOf(row: any, holders: Holders): { reason: string; } | { unknown: string; } | null {
+function idleShapeOf(row: any, holders: Holders): IdleShapeReason | IdleShapeUnknown | null {
   const touched = untouchedMoves(row.number, holders);
   const holder = sessionOf(row);
   if (touched === null || holder === null || familyNumber(holder) === null) return null;
@@ -123,8 +115,8 @@ function idleShapeOf(row: any, holders: Holders): { reason: string; } | { unknow
  */
 function idleReasonOf(row: any, { commit, push, comment, openPrs }: ClaimMoves): string {
   if (notBeforeDate(row.body) !== null) return IDLE_CLAIM_REASON.WAIT_PREMISE_GONE;
-  const neverStarted = commit === null && push === null && comment === null && openPrs.length === 0;
-  return neverStarted ? IDLE_CLAIM_REASON.NEVER_STARTED : IDLE_CLAIM_REASON.NO_WAIT;
+  const isNeverStarted = commit === null && push === null && comment === null && openPrs.length === 0;
+  return isNeverStarted ? IDLE_CLAIM_REASON.NEVER_STARTED : IDLE_CLAIM_REASON.NO_WAIT;
 }
 
 /**
@@ -145,8 +137,8 @@ export const IDLE_CLAIM_REASON = Object.freeze({ NEVER_STARTED: "never-started",
 function waitKindsOf(row: any, holder: string | null, now: number): string[] {
   const today = todayIso(new Date(now));
   const waiting = waitingOn({ ...row, blockedBy: { nodes: [] } }, today, now) ?? fleetWaitingOn(row, today, now);
-  const noKinds = waiting === null || (waiting.kind === "answer" && waiting.session === holder);
-  const kind = noKinds ? [] : [waiting.kind === "date" ? "not-before" : waiting.kind];
+  const isNoKinds = waiting === null || (waiting.kind === "answer" && waiting.session === holder);
+  const kind = isNoKinds ? [] : [waiting.kind === "date" ? "not-before" : waiting.kind];
   return [...kind, ...(labelsOf(row).includes(NEEDS_CHAIRMAN_LABEL) ? ["chairman"] : []), ...(openBlockers(row).length > 0 ? ["blocked-by"] : [])];
 }
 
@@ -161,7 +153,7 @@ function waitKindsOf(row: any, holder: string | null, now: number): string[] {
  * @param opts the clock
  * @param opts.now the tick's clock, in epoch milliseconds
  */
-export function stalledPrFacts(prs: any[], required: string[] | null, { now }: { now: number; }): import("../../org-health/overdue-readings.types.ts").OverdueCandidate[] {
+export function stalledPrFacts(prs: any[], required: string[] | null, { now }: StalledPrClock): import("../../org-health/overdue-readings.types.ts").OverdueCandidate[] {
   return prs.map((pr) => {
     const owner = ownerOfPr(pr);
     return { kind: "pr", number: pr.number, reason: stallReasonOf(pr, required, now), owner: owner.source === "ceo" ? null : owner.session,
@@ -178,10 +170,7 @@ export function stalledPrFacts(prs: any[], required: string[] | null, { now }: {
  * @param input.now the tick's clock, in epoch milliseconds
  * @param input.readHolderAgents reads the herdr listing
  */
-export function holdersForClock({ openRowsRead, claimFacts, now, readHolderAgents }: {
-        openRowsRead: any[] | null; claimFacts: import("../claim-stall-tick.ts").ClaimFactsOfTick | null | undefined; now: number;
-        readHolderAgents: typeof readAgents;
-    }): Holders | undefined {
+export function holdersForClock({ openRowsRead, claimFacts, now, readHolderAgents }: HoldersForClockInput): Holders | undefined {
   if (claimFacts === undefined) return undefined;
   const moves = claimFacts?.moves ?? null;
   return { moves, now, agents: openRowsRead !== null && needsHolderAgents(openRowsRead, moves, now) ? readHolderAgents() : null };
@@ -205,8 +194,8 @@ export function needsHolderAgents(openRows: any[], moves: Map<number, ClaimMoves
  * @param number the row's number
  * @param holders the claim moves, the clock and the herdr listing the tick holds
  */
-function untouchedMoves(number: number, holders: Holders): { moves: ClaimMoves; lastMove: number; } | null {
-  const moves = holders.moves?.get(Number(number));
+function untouchedMoves(number: number, holders: Holders): UntouchedMoves | null {
+  const moves = holders.moves?.get(number);
   if (moves === undefined || moves.mergedAt !== null) return null;
   const lastMove = Math.max(...[moves.claimedAt, moves.comment, moves.commit, moves.push].filter((at) => at !== null));
   return holders.now - lastMove >= IDLE_CLAIM_MS ? { moves, lastMove } : null;

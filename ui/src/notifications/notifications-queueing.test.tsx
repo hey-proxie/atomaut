@@ -1,8 +1,9 @@
 import { fireEvent, waitFor } from "@testing-library/react";
-import type { ConfigView, QueueView } from "../api/types.ts";
-import type { InstanceAnswers } from "../../test/fixtures.ts";
+import type { QueueView } from "../api/types.ts";
+import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import { writingConfig } from "../new-ticket/new-ticket-fixtures.ts";
 import { finished, items, keeping, panelOver, readAgain, textOf } from "./notifications-harness.tsx";
+import type { PanelWithOptions, PostedRequest, QueueHolder } from "./notifications-queueing.types.ts";
 
 const QUEUE_AFTER = { model: "sonnet", effort: "high", plan: true };
 const TWO = [
@@ -25,7 +26,7 @@ const queueThem = () => item().querySelector(".notification-queue-them") as HTML
  * @param options.more what else the instance answers.
  * @param options.config the instance's writing config.
  */
-function panelWith(run: Parameters<typeof finished>[0], queue: QueueView, { more = {}, config = writingConfig() }: { more?: InstanceAnswers; config?: ConfigView } = {}) {
+function panelWith(run: Parameters<typeof finished>[0], queue: QueueView, { more = {}, config = writingConfig() }: PanelWithOptions = {}) {
   return panelOver([finished(run)], { more: (view) => ({ post: keeping(view), queue, ...more }), config });
 }
 
@@ -51,14 +52,14 @@ describe("the Done notification of a request that queued its tickets", () => {
 
 describe("the Done notification of a request whose tickets were not queued", () => {
   it("shows the amber note with the recorded reason and Queue them, which queues the keys on the stamped choice; once they are on the queue the note goes and each is Queued", async () => {
-    const posts: { path: string; body: unknown }[] = [];
+    const posts: PostedRequest[] = [];
     let instance: InstanceAnswers = {};
     const more = (view: Parameters<typeof keeping>[0]): InstanceAnswers => ({
       queue: queueHolding(),
       post: (path, body) => {
         posts.push({ path, body });
         if (path !== "/api/queue") return keeping(view)?.(path, body);
-        (instance as { queue: QueueView }).queue = queueHolding("A11-143", "A11-144");
+        (instance as QueueHolder).queue = queueHolding("A11-143", "A11-144");
         return instance.queue;
       },
     });

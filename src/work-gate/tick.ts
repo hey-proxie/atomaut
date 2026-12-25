@@ -21,13 +21,20 @@ import { familyMember, undeclaredFamilyKey } from "../pulls/arm-pr.ts";
 import { defaultRun, holdTickBudget, isGateProcess, readWithFirstWaveTogether, repoNow, restReadsOfTick, runBatch } from "./reads/read-memo-and-exit.ts";
 import { readClaimedRowComments, readElsewherePrs, readOpenRows, readPromotableRows } from "./reads.ts";
 import { readChairmanBlocked } from "./causes/rows-chairman.ts";
-import { type KeyedClosedClaimedRow, readClosedClaimedRows } from "./causes/rows-claims-closed.ts";
-import { type EmergencyPriorityOption, type OfferHierarchy, emergencyHierarchyNow, readChairmanPriority, readEmergencyPriorityOption } from "./causes/rows-offer.ts";
+import { readClosedClaimedRows } from "./causes/rows-claims-closed.ts";
+import { emergencyHierarchyNow, readChairmanPriority, readEmergencyPriorityOption } from "./causes/rows-offer.ts";
 import { readOtherScopes } from "../work-gate.ts";
 import { REVIEWER_STATE_DIR, labelsOf } from "./vocabulary.ts";
 import { blockerClearedReading, cutBackFirst, decide, tickReadingLines } from "./tick/tick-decisions-and-flags.ts";
 import { isRestConditionalOn, tickBudget } from "../gh/gh-conditional.ts";
 import { attempt } from "../lib/attempt.ts";
+import type { KeyedClosedClaimedRow } from "./rows-claims-closed.types.ts";
+import type { OfferHierarchy } from "./rows-offer.types.ts";
+import type { AgentListing, GhRun, GhRunInRepository, LineSink } from "./index.types.ts";
+import type { ClaimStallsWithFactsInput, ClaimStallsWithFactsResult, ClosedClaimsRead, ClosedRowsOfTracker, DecidedOrderRef, KeyedTrackerRows, OfferHierarchyOptions, OverdueListWrite, OverdueListWriteOrKeep, OverdueSettleOptions, QueueTick, RedPrOptions, RefusedOverdueOrder, SplitClosedClaims, TrackerMember, UnreadTrackerInput, WriteChangedListsInput } from "./tick.types.ts";
+export { CITE_MIN_CHARS, CITE_PREFIX_CHARS, CITE_VERIFY_MAX, REPEATING_LINE_SWITCH_ENV, citeNeedle, isCountMilestone, settleCitedRepeatingLines } from "./repeating-line-citations.ts";
+export { boardingPortOf, ROW_OFF_BOARD_SWITCH_ENV, settleOffBoardRows } from "./off-board-row-boarding.ts";
+// eslint-disable-next-line unicorn/name-replacements -- the name `repoNow` is asserted by the held test src/packaging/closed-row-ends-instance.test.ts
 
 /**
  * EACH TICK IS ITS OWN PROCESS, so import time is the start of the tick and `exit` is its end (`process.exit` paths included). Held at import and not in
@@ -79,10 +86,8 @@ export function withClosedClaims(stalls: ReturnType<typeof claimStallsWithFacts>
  * @param options.waitFacts the wait facts this tick read, so a holder's body `Waiting-for:` is read against the same facts the ready rows are
  */
 export function claimStallsWithFacts(rows: Parameters<typeof claimStallsNow>[0], claimedComments: Parameters<typeof claimStallsNow>[1],
-  { prs, otherScopes, seams = {}, waitFacts = null }: { prs: Parameters<typeof claimStallsNow>[2]["prs"]; otherScopes: ReturnType<typeof readOtherScopes>;
-    seams?: Pick<NonNullable<Parameters<typeof claimStallsNow>[2]>, "tick" | "merged" | "elsewhere" | "log"> &{ run?: (args: string[], repo?: string) => string; openRowsPaced?: boolean; };
-    waitFacts?: import("../holds/wait-condition.types.ts").WaitFacts | null; }): { claimStalls: ReturnType<typeof claimStallsNow>; claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined; } {
-  let claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined;
+  { prs, otherScopes, seams = {}, waitFacts = null }: ClaimStallsWithFactsInput): ClaimStallsWithFactsResult {
+  let claimFacts: import("./claim-stall-tick/claim-row-readings.types.ts").ClaimFactsOfTick | null | undefined;
   const { run, openRowsPaced = false, ...stubs } = seams;
   const claimStalls = claimStallsNow(rows, claimedComments, { prs, onFacts: (facts) => { claimFacts = facts; }, openRowsPaced,
     elsewhere: () => readElsewherePrs(undefined, { known: otherScopes }), trackers: () => otherTrackerClaims(otherScopes, run), waitFacts, ...stubs });
@@ -97,12 +102,12 @@ export function claimStallsWithFacts(rows: Parameters<typeof claimStallsNow>[0],
  * @param otherScopes the other repositories' lanes, already read this tick (#3566)
  * @param [run] the `gh` seam, handed the repository to aim at as its second argument (a test stubs it)
  */
-export function otherTrackerClaims(otherScopes: ReturnType<typeof readOtherScopes>, run: (args: string[], repo?: string) => string = defaultRun): import("./claim-stall-tick.ts").TrackerClaims[] {
+export function otherTrackerClaims(otherScopes: ReturnType<typeof readOtherScopes>, run: GhRunInRepository = defaultRun): import("./claim-stall-tick/tracker-scopes.types.ts").TrackerClaims[] {
   return otherScopes.flatMap(({ scope, read }) => {
     if (scope.tracker === null) return [];
     const { repo } = scope.tracker;
     const claimed = read.openRows !== null && read.openRows.some((row) => labelsOf(row).includes(CLAIM_LABEL));
-    return [{ key: scope.key, repo, rows: read.openRows, claimedComments: claimed ? readClaimedRowComments((args) => run(args, repo), repo) : null }];
+    return { key: scope.key, repo, rows: read.openRows, claimedComments: claimed ? readClaimedRowComments((commandArguments) => run(commandArguments, repo), repo) : null };
   });
 }
 
@@ -112,14 +117,14 @@ export function otherTrackerClaims(otherScopes: ReturnType<typeof readOtherScope
  *
  * @param read the closed claims the tick read, with the listing they were decided from
  */
-function splitClosedClaimsByTracker(read: ReturnType<typeof closedClaimsWhenWorkerListed>): { home: ReturnType<typeof closedClaimsWhenWorkerListed>; keyed: Map<string, { repo: string; rows: KeyedClosedClaimedRow[]; agents: { label: string; status: string; }[] | null; }>; } {
-  const keyed = new Map<string, { repo: string; rows: KeyedClosedClaimedRow[]; agents: { label: string; status: string; }[] | null; }>();
+function splitClosedClaimsByTracker(read: ReturnType<typeof closedClaimsWhenWorkerListed>): SplitClosedClaims {
+  const keyed = new Map<string, KeyedTrackerRows>();
   if (read === null || read.rows === null) return { home: read, keyed };
   for (const row of read.rows) addKeyedRow(keyed, row, read.agents);
   return { home: { ...read, rows: read.rows.filter((row) => row.tracker === undefined) }, keyed };
 }
 
-function addKeyedRow(keyed: Map<string, { repo: string; rows: KeyedClosedClaimedRow[]; agents: { label: string; status: string; }[] | null; }>, row: KeyedClosedClaimedRow, agents: { label: string; status: string; }[] | null): void {
+function addKeyedRow(keyed: Map<string, KeyedTrackerRows>, row: KeyedClosedClaimedRow, agents: AgentListing[] | null): void {
   if (row.tracker === undefined) return;
   const entry = keyed.get(row.tracker.key) ?? { repo: row.tracker.repo, rows: [], agents };
   entry.rows.push(row);
@@ -134,12 +139,12 @@ function addKeyedRow(keyed: Map<string, { repo: string; rows: KeyedClosedClaimed
  *
  * @param keyed each other tracker's closed rows and agents, by tracker key
  */
-function keyedClosedClaimOrders(keyed: ReturnType<typeof splitClosedClaimsByTracker>["keyed"]): import("../claims/claim-stall.types.ts").StallOrder[] {
+function keyedClosedClaimOrders(keyed: SplitClosedClaims["keyed"]): import("../claims/claim-stall.types.ts").StallOrder[] {
   return [...keyed].flatMap(([key, { repo, rows, agents }]) => closedClaimsNow({ rows, agents }, { trackerRepo: repo, stateDir: REVIEWER_STATE_DIR, isInstance: (session) => familyMember(session) !== null })
     .map((order) => {
       const row = /^row-(\d+)$/.exec(order.subject)?.[1];
       const ref = row === undefined ? null : subjectRef(key, Number(row));
-      return { ...order, ...(ref === null ? {} : { subject: `row-${ref}`, causeKey: order.causeKey.replace(/\/row-(\d+)\//, `/row-${ref}/`),
+      return { ...order, ...(ref === null ? {} : { subject: `row-${ref}`, causeKey: order.causeKey.replace(/\/row-(\d+)\//, () => `/row-${ref}/`),
         prompt: `${order.prompt}\n\nTHIS ROW IS \`${ref}\` OF \`${repo}\`, NOT THE PRIMARY'S #${row}: put \`--repo ${repo}\` on every \`gh\` command that names it, and read its number as \`${ref}\`.` }),
       ...(order.release === undefined ? {} : { release: { ...order.release, tracker: key } }) };
     }));
@@ -164,10 +169,10 @@ function keyedClosedClaimOrders(keyed: ReturnType<typeof splitClosedClaimsByTrac
  * @param options the hold's reading
  * @param options.holdStands whether a PR's hold still excuses it
  */
-export function redPrFacts(prs: any[], decided: { cause: string; subject: string; }[], options: { holdStands?: (pr: any) => boolean; } = {}) {
+export function redPrFacts(prs: any[], decided: DecidedOrderRef[], options: RedPrOptions = {}) {
   const ordered = new Set(decided.filter((order) => order.cause === "pr-checks-failing").map((order) => order.subject));
-  const asked = (pr: any) => ordered.has(`pr-${subjectRef(pr.repoKey, pr.number)}`) || holdersOf(labelsOf(pr)).length > 0;
-  return prs.filter((pr) => asked(pr) && isBrokenRed(pr, options)).map((pr) => {
+  const isAsked = (pr: any) => ordered.has(`pr-${subjectRef(pr.repoKey, pr.number)}`) || holdersOf(labelsOf(pr)).length > 0;
+  return prs.filter((pr) => isAsked(pr) && isBrokenRed(pr, options)).map((pr) => {
     const owner = ownerOfPr(pr);
     const login = pr.author?.login;
     return { number: pr.number, owner: owner.source === "ceo" ? null : owner.session,
@@ -186,7 +191,7 @@ export function redPrFacts(prs: any[], decided: { cause: string; subject: string
  * @param run how a `gh` call is run
  * @param batch the batch runner, which only the default `gh` is given
  */
-export function readTrackerLanes(run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined) {
+export function readTrackerLanes(run: GhRunInRepository = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined) {
   return readWithFirstWaveTogether((read) => ({
     promotableRows: readPromotableRows(read),
     chairmanBlocked: readChairmanBlocked(read),
@@ -205,15 +210,15 @@ export function readTrackerLanes(run: (args: string[], repo?: string) => string 
  * @param run how a `gh` call is run
  * @param log where a label that names an undeclared tracker, or a read that was NOT read, is said
  */
-export function closedClaimsWhenWorkerListed(agents: { label: string; status: string; }[] | null, run: (args: string[], repo?: string) => string = defaultRun,
-  log: (line: string) => void = (line) => process.stderr.write(line)): { rows: KeyedClosedClaimedRow[] | null; agents: { label: string; status: string; }[] | null; } | null {
+export function closedClaimsWhenWorkerListed(agents: AgentListing[] | null, run: GhRunInRepository = defaultRun,
+  log: LineSink = (line) => process.stderr.write(line)): ClosedClaimsRead | null {
   if (agents === null) return { rows: null, agents };
   const asked = askedTrackersOf(agents, log);
   if (asked.size === 0) return null;
   return { rows: closedRowsOfEachTracker(asked, run, log), agents };
 }
 
-function closedRowsOfEachTracker(asked: Map<string, number[]>, run: (args: string[], repo?: string) => string, log: (line: string) => void): KeyedClosedClaimedRow[] | null {
+function closedRowsOfEachTracker(asked: Map<string, number[]>, run: GhRunInRepository, log: LineSink): KeyedClosedClaimedRow[] | null {
   const answeredRows: KeyedClosedClaimedRow[][] = [];
   for (const [key, numbers] of asked) {
     const read = closedRowsOf({ key, numbers, many: asked.size > 1, run, log });
@@ -230,7 +235,7 @@ function closedRowsOfEachTracker(asked: Map<string, number[]>, run: (args: strin
  * @param log where a label that names an undeclared tracker is said
  * @returns the rows each asked tracker holds, by tracker key
  */
-function askedTrackersOf(agents: readonly { label: string; status: string; }[], log: (line: string) => void): Map<string, number[]> {
+function askedTrackersOf(agents: readonly AgentListing[], log: LineSink): Map<string, number[]> {
   const asked = new Map<string, number[]>();
   for (const { label } of agents) {
     const member = familyMember(label);
@@ -240,7 +245,7 @@ function askedTrackersOf(agents: readonly { label: string; status: string; }[], 
   return asked;
 }
 
-function addAskedRow(asked: Map<string, number[]>, member: { key: string; number: number; }): void {
+function addAskedRow(asked: Map<string, number[]>, member: TrackerMember): void {
   asked.set(member.key, [...(asked.get(member.key) ?? []), member.number]);
 }
 
@@ -251,7 +256,7 @@ function addAskedRow(asked: Map<string, number[]>, member: { key: string; number
  * @param label the listed instance's label
  * @param log where the line is said
  */
-function sayUndeclaredFamily(label: string, log: (line: string) => void): void {
+function sayUndeclaredFamily(label: string, log: LineSink): void {
   const undeclared = undeclaredFamilyKey(label);
   if (undeclared !== null) log(`closed-claim: ${label} names tracker \`${undeclared}\`, which the project does not declare -- its row was NOT read (nothing says whose row it holds).\n`);
 }
@@ -268,7 +273,7 @@ function sayUndeclaredFamily(label: string, log: (line: string) => void): void {
  * @param seams.log where the UNREAD line is said
  * @returns the rows read, or `null` when the read was refused
  */
-function closedRowsOf({ key, numbers, many, run, log }: { key: string; numbers: number[]; many: boolean; run: (args: string[], repo?: string) => string; log: (line: string) => void; }): KeyedClosedClaimedRow[] | null {
+function closedRowsOf({ key, numbers, many, run, log }: ClosedRowsOfTracker): KeyedClosedClaimedRow[] | null {
   const tracker = key === "" ? undefined : homeProjectDeclaration().tracker.find((t) => t.key === key);
   const read = tracker === undefined && key !== "" ? null : readClosedClaimedRows(numbers, { run, tracker, log });
   if (read === null) {
@@ -278,7 +283,7 @@ function closedRowsOf({ key, numbers, many, run, log }: { key: string; numbers: 
   return read;
 }
 
-function sayUnreadTracker({ key, tracker, many, log }: { key: string; tracker: { repo: string; } | undefined; many: boolean; log: (line: string) => void; }): void {
+function sayUnreadTracker({ key, tracker, many, log }: UnreadTrackerInput): void {
   const named = key === "" ? repoNow() : tracker?.repo;
   if (many) log(`closed-claim: the closed rows of ${key === "" ? "the home tracker" : `tracker \`${key}\``} were NOT read this tick (UNREAD, which is not "no closed claim"${named === undefined ? "" : `; the cause is the \`closed-claim: the read of ${named}\` line`}).\n`);
 }
@@ -296,9 +301,9 @@ function sayUnreadTracker({ key, tracker, many, log }: { key: string; tracker: {
  * @param options.now the tick's time in ms
  * @param options.emergency the emergency priority option
  */
-export function offerHierarchyNow(rows: any[], openRows: any[], { run, stateDir = REVIEWER_STATE_DIR, now = Date.now(), emergency = readEmergencyPriorityOption() }: { run?: (args: string[]) => string; stateDir?: string; now?: number; emergency?: EmergencyPriorityOption; } = {}): OfferHierarchy {
+export function offerHierarchyNow(rows: any[], openRows: any[], { run, stateDir: stateDirectory = REVIEWER_STATE_DIR, now = Date.now(), emergency = readEmergencyPriorityOption() }: OfferHierarchyOptions = {}): OfferHierarchy {
   const { chairmanRows, ignored } = readChairmanPriorityOfOffer(rows, openRows, run);
-  return { chairmanRows, ignored: recordIgnoredChairmanLabels({ ignored, repo: REPO, stateDir, now }), milestoneRanking: homeProjectDeclaration().offerMilestones, ...emergencyHierarchyNow(rows, openRows, { emergency, run, stateDir, now }) };
+  return { chairmanRows, ignored: recordIgnoredChairmanLabels({ ignored, repo: REPO, stateDir: stateDirectory, now }), milestoneRanking: homeProjectDeclaration().offerMilestones, ...emergencyHierarchyNow(rows, openRows, { emergency, run, stateDir: stateDirectory, now }) };
 }
 
 /**
@@ -310,15 +315,12 @@ export function offerHierarchyNow(rows: any[], openRows: any[], { run, stateDir 
  * @param openRows every open row the gate read
  * @param run the runner the chairman rows are read through, when the caller gives one
  */
-export function readChairmanPriorityOfOffer(rows: any[], openRows: any[] = [], run?: (args: string[]) => string) {
+export function readChairmanPriorityOfOffer(rows: any[], openRows: any[] = [], run?: GhRun) {
   const readyNumbers = new Set(rows.map((row) => Number(row.number)));
   const claimedRows = openRows.filter((row) => labelsOf(row).includes(CLAIM_LABEL) && !readyNumbers.has(Number(row.number)));
   return run === undefined ? readChairmanPriority([...rows, ...claimedRows]) : readChairmanPriority([...rows, ...claimedRows], run);
 }
 
-export {
-  CITE_MIN_CHARS, CITE_PREFIX_CHARS, CITE_VERIFY_MAX, REPEATING_LINE_SWITCH_ENV, citeNeedle, isCountMilestone, settleCitedRepeatingLines,
-} from "./repeating-line-citations.ts";
 
 /** The ticket port of the repository `scope` names, through the gate's own `gh`. */
 export const portOf = (scope: string): TicketPort => githubTicketAdapter({ run: defaultRun, scope });
@@ -375,17 +377,15 @@ const overdueKeyOf = (order: any): string | null => {
  * @param seams.scope the tracker scope the port and the record are asked for
  * @returns the orders to deliver: every one that is not an `overdue` list, and an `overdue` one only when its list could not be written
  */
-export function settleOverdueLists(orders: any[], { portFor, dir = REVIEWER_STATE_DIR, env = process.env, log = (line) => process.stderr.write(line), now = Date.now(), scope = repoNow() }: {
-  portFor: (scope: string) => TicketPort; dir?: string; env?: Record<string, string | undefined>; log?: (line: string) => void; now?: number; scope?: string;
-}): any[] {
-  if (env[OVERDUE_LIST_SWITCH_ENV] === "off") return orders;
+export function settleOverdueLists(orders: any[], { portFor, dir: directory = REVIEWER_STATE_DIR, env: environment = process.env, log = (line) => process.stderr.write(line), now = Date.now(), scope = repoNow() }: OverdueSettleOptions): any[] {
+  if (environment[OVERDUE_LIST_SWITCH_ENV] === "off") return orders;
   const lists = orders.filter((order) => overdueKeyOf(order) !== null);
   if (lists.length === 0) return orders;
-  const kept = writeChangedLists({ lists, path: join(dir, OVERDUE_LAST_WRITTEN_FILE), portFor, scope, now, log });
+  const kept = writeChangedLists({ lists, path: join(directory, OVERDUE_LAST_WRITTEN_FILE), portFor, scope, now, log });
   return orders.filter((order) => overdueKeyOf(order) === null || kept.has(order));
 }
 
-function writeChangedLists({ lists, path, portFor, scope, now, log }: { lists: any[]; path: string; portFor: (scope: string) => TicketPort; scope: string; now: number; log: (line: string) => void; }): Set<any> {
+function writeChangedLists({ lists, path, portFor, scope, now, log }: WriteChangedListsInput): Set<any> {
   const kept = new Set<any>();
   let last: unknown = readJsonObject(path).key;
   for (const order of lists) {
@@ -395,25 +395,25 @@ function writeChangedLists({ lists, path, portFor, scope, now, log }: { lists: a
   return kept;
 }
 
-function writeOverdueListOrKeep({ order, key, last, kept, path, portFor, scope, now, log }: { order: any; key: string; last: unknown; kept: Set<any>; path: string; portFor: (scope: string) => TicketPort; scope: string; now: number; log: (line: string) => void; }): unknown {
+function writeOverdueListOrKeep({ order, key, last, kept, path, portFor, scope, now, log }: OverdueListWriteOrKeep): unknown {
   try {
     writeOverdueList({ order, key, path, portFor, scope, now, log });
     return key;
-  } catch (err) {
-    return keepRefusedOverdueOrder({ order, err, kept, last, log });
+  } catch (error) {
+    return keepRefusedOverdueOrder({ order, err: error, kept, last, log });
   }
 }
 
-function keepRefusedOverdueOrder({ order, err, kept, last, log }: { order: any; err: unknown; kept: Set<any>; last: unknown; log: (line: string) => void; }): unknown {
+function keepRefusedOverdueOrder({ order, err, kept, last, log }: RefusedOverdueOrder): unknown {
   kept.add(order);
-  log(`org-health: COULD NOT WRITE the overdue list to #${STANDING_ROW} (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)}) -- the order stands this tick.\n`);
+  log(`org-health: COULD NOT WRITE the overdue list to #${STANDING_ROW} (${String((err as any)?.message ?? err).split("\n", 1)[0].slice(0, 120)}) -- the order stands this tick.\n`);
   return last;
 }
 
-function writeOverdueList({ order, key, path, portFor, scope, now, log }: { order: any; key: string; path: string; portFor: (scope: string) => TicketPort; scope: string; now: number; log: (line: string) => void; }): void {
+function writeOverdueList({ order, key, path, portFor, scope, now, log }: OverdueListWrite): void {
   const members = key.split(",").filter((member) => member !== "");
   const shown = members.slice(0, OVERDUE_MEMBERS_SHOWN).join(", ") + (members.length > OVERDUE_MEMBERS_SHOWN ? `, and ${members.length - OVERDUE_MEMBERS_SHOWN} more` : "");
-  const detail = String(order.prompt ?? "").split("\n")[0].replace(/^ORG HEALTH: `overdue` HAS TRIPPED\. /, "");
+  const detail = String(order.prompt ?? "").split("\n", 1)[0].replace(/^ORG HEALTH: `overdue` HAS TRIPPED\. /, "");
   portFor(scope).postDecision({ tracker: TRACKER, scope, id: Number(STANDING_ROW) }, { role: "work-gate", runId: `tick-${now}`, kind: "overdue-list", text:
     `**work-gate, org-health \`overdue\`:** the list changed at ${new Date(now).toISOString()}. It is recorded here and woke nobody (agent-org#491); the stuck-link numbers still do.\n\n`
     + `${detail}\n\nAll ${members.length}: ${shown}` });
@@ -421,7 +421,6 @@ function writeOverdueList({ order, key, path, portFor, scope, now, log }: { orde
   log(`org-health: overdue list changed (${members.length} item(s)) -- written to #${STANDING_ROW}, no order.\n`);
 }
 
-export { boardingPortOf, ROW_OFF_BOARD_SWITCH_ENV, settleOffBoardRows } from "./off-board-row-boarding.ts";
 
 /**
  * (#4898) THE REFUSED-CALL QUEUE'S TICK, said on stderr where the tick log reads it. A write GitHub refused for a rate limit was held by `plugins/github/wrapper/gh`; the
@@ -431,9 +430,9 @@ export { boardingPortOf, ROW_OFF_BOARD_SWITCH_ENV, settleOffBoardRows } from "./
  * @param tick the queue's tick, which returns the lines it wrote
  * @param log where each line is said
  */
-export function ghQueueTickOrSay(tick: () => string[] = ghQueueTick, log: (line: string) => void = (line) => process.stderr.write(line)) {
+export function ghQueueTickOrSay(tick: QueueTick = ghQueueTick, log: LineSink = (line) => process.stderr.write(line)) {
   const ticked = attempt(() => {
     for (const line of tick()) log(`${line}\n`);
   });
-  if (!ticked.ok) log(`gh-queue: the tick could not run (${String((ticked.error as Error)?.message ?? ticked.error).split("\n")[0]}); queued calls stay queued\n`);
+  if (!ticked.ok) log(`gh-queue: the tick could not run (${String((ticked.error as Error)?.message ?? ticked.error).split("\n", 1)[0]}); queued calls stay queued\n`);
 }

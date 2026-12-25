@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import config from "../astro.config.ts";
+import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import { BASE } from "../src/shell/routes.ts";
 import { UI_ROOT } from "./site.ts";
 
@@ -8,11 +9,11 @@ const SRC = join(UI_ROOT, "src");
 const TOKENS = join(SRC, "styles", "tokens.css");
 
 /**
- * Every file under `dir`, recursively.
- * @param dir the folder to search
+ * Every file under `directory`, recursively.
+ * @param directory the folder to search
  */
-function filesUnder(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? filesUnder(join(dir, entry.name)) : [join(dir, entry.name)]));
+function filesUnder(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? filesUnder(join(directory, entry.name)) : [join(directory, entry.name)]));
 }
 
 const isTest = (path: string): boolean => /\.test\.(ts|tsx)$/.test(path);
@@ -34,7 +35,7 @@ const MEDIA_WIDTH = /@media[^{]*\((?:max|min)-width:\s*([^)]+)\)/g;
  * The `/* ... *\/` comments are prose: a value named in one is not a value used.
  * @param text the source to strip, such as a stylesheet or a component
  */
-const withoutComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "");
+const withoutComments = (text: string): string => text.replaceAll(/\/\*[\s\S]*?\*\//g, "");
 
 describe("the design tokens are the one file that holds values", () => {
   it("finds the source it checks", () => {
@@ -43,32 +44,32 @@ describe("the design tokens are the one file that holds values", () => {
   });
 
   it("has no colour literal outside tokens.css", () => {
-    const found = SOURCE.filter((path) => path !== TOKENS).flatMap((path) => [...withoutComments(read(path)).matchAll(COLOUR)].map((match) => `${name(path)}: ${match[0]}`));
+    const found = SOURCE.filter((path) => path !== TOKENS).flatMap((path) => withoutComments(read(path)).matchAll(COLOUR).map((match) => `${name(path)}: ${match[0]}`).toArray());
     expect(found).toEqual([]);
   });
 
   it("has no pixel length in a stylesheet outside tokens.css, but a 1px hairline and the two breakpoints' media rules", () => {
     const found = STYLESHEETS.flatMap((path) =>
-      [...withoutComments(read(path)).replace(MEDIA_RULE, "").matchAll(/(?<![\w.-])(\d*\.?\d+)px\b/g)].filter((match) => match[1] !== "1").map((match) => `${name(path)}: ${match[0]}`),
+      withoutComments(read(path)).replaceAll(MEDIA_RULE, "").matchAll(/(?<![\w.-])(\d*\.?\d+)px\b/g).filter((match) => match[1] !== "1").map((match) => `${name(path)}: ${match[0]}`).toArray(),
     );
     expect(found).toEqual([]);
   });
 
   it("breaks at 1024px and 640px only: the 820px collapse is gone", () => {
-    const widths = new Set(STYLESHEETS.flatMap((path) => [...withoutComments(read(path)).matchAll(MEDIA_WIDTH)].map((match) => match[1].trim())));
-    expect([...widths].sort()).toEqual(["1024px", "640px"]);
+    const widths = new Set(STYLESHEETS.flatMap((path) => withoutComments(read(path)).matchAll(MEDIA_WIDTH).map((match) => match[1].trim()).toArray()));
+    expect([...widths].toSorted(compareCodeUnits)).toEqual(["1024px", "640px"]);
     const collapse = STYLESHEETS.filter((path) => withoutComments(read(path)).includes("820px")).map(name);
     expect(collapse).toEqual([]);
   });
 
   it("has no pixel length in a component or a page", () => {
-    const found = SOURCE.filter((path) => /\.(tsx|astro)$/.test(path)).flatMap((path) => [...withoutComments(read(path)).matchAll(/\d+px\b/g)].map((match) => `${name(path)}: ${match[0]}`));
+    const found = SOURCE.filter((path) => /\.(tsx|astro)$/.test(path)).flatMap((path) => withoutComments(read(path)).matchAll(/\d+px\b/g).map((match) => `${name(path)}: ${match[0]}`).toArray());
     expect(found).toEqual([]);
   });
 
   it("defines every custom property a stylesheet uses", () => {
-    const defined = new Set([...read(TOKENS).matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]));
-    const used = SOURCE.flatMap((path) => [...withoutComments(read(path)).matchAll(/var\((--[\w-]+)/g)].map((match) => `${name(path)}: ${match[1]}`)).filter((entry) => !defined.has(entry.split(": ")[1]));
+    const defined = new Set(read(TOKENS).matchAll(/(--[\w-]+)\s*:/g).map((match) => match[1]));
+    const used = SOURCE.flatMap((path) => withoutComments(read(path)).matchAll(/var\((--[\w-]+)/g).map((match) => `${name(path)}: ${match[1]}`).toArray()).filter((entry) => !defined.has(entry.split(": ", 2)[1]));
     expect(used).toEqual([]);
   });
 
@@ -81,7 +82,7 @@ describe("the design tokens are the one file that holds values", () => {
 
 describe("the tokens are the boards' values", () => {
   const tokens = read(TOKENS);
-  const valueOf = (token: string): string | undefined => new RegExp(`${token}:\\s*([^;]+);`).exec(tokens)?.[1].trim();
+  const valueOf = (token: string): string | undefined => new RegExp(String.raw`${token}:\s*([^;]+);`).exec(tokens)?.[1].trim();
 
   it.each([
     ["--sidebar-width", "248px"], ["--color-page", "#0d0e11"], ["--color-sidebar", "#111216"], ["--color-surface", "#0f1013"], ["--color-raised", "#16181d"], ["--color-active", "#1e2027"],

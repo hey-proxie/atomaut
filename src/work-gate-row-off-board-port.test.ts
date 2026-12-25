@@ -7,12 +7,13 @@
  * An epic is boarded by `row-file --board` at Backlog (#4456), not by the gate.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { ROW_OFF_BOARD_SWITCH_ENV, settleOffBoardRows } from "./work-gate/tick.ts";
-import { rowOffBoardOrders, type BoardFacts } from "./work-gate/causes/rows-off-board.ts";
+import { rowOffBoardOrders } from "./work-gate/causes/rows-off-board.ts";
 import type { TicketPort } from "./ticket-port/port.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 import type { ChangedRow, FakePortOptions, KeyedOrder, WrittenDecision } from "./work-gate-row-off-board-port.types.ts";
+import type { BoardFacts } from "./work-gate/rows-off-board.types.ts";
+import assert from "node:assert/strict";
 
 const HOME = "a11ign/a11ign";
 const NOW = Date.parse("2026-10-10T12:00:00Z");

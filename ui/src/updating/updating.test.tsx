@@ -1,11 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { HERE, PERSONAL, queueingConfig, queueOf, standFetch, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
+import { HERE, PERSONAL, queueingConfig, queueOf, standFetch } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { boardRuns, queueWith } from "../../test/runs/runs-stand.ts";
 import type { QueueView } from "../api/types.ts";
 import { RunsApp } from "../runs/RunsApp.tsx";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
-import type { UpdateInfo } from "./update-model.ts";
+import type { UpdateInfo } from "./update-model.types.ts";
+import type { LinkFailure } from "./updating.types.ts";
 
 const NOTE = { target: "v0.280.0", deadline: new Date(2026, 9, 24, 14, 30).getTime(), finishing: 3, forced: false, stopped: 0 };
 const NORMAL: UpdateInfo = { version: "v0.273.0", note: null, next: "v0.280.0" };
@@ -34,15 +36,23 @@ const pill = (): HTMLElement => {
   return found;
 };
 /** Whether the page in the main column is hidden behind the card. */
-const pageHidden = (): boolean => screen.getByText("The page").closest("[hidden]") !== null;
+const isPageHidden = (): boolean => screen.getByText("The page").closest("[hidden]") !== null;
 const titleOf = (): string | null => screen.getByRole("heading", { level: 1 }).textContent;
 const cardText = (): string => document.querySelector(".updating-card")?.textContent ?? "";
 /**
  * The card says each of `lines`.
  * @param lines the texts the card must contain
  */
-const shows = (...lines: readonly string[]) => lines.forEach((line) => expect(cardText()).toContain(line));
+const shows = (...lines: readonly string[]) => {
+  for (const line of lines) expect(cardText()).toContain(line);
+};
 const stepStates = (): string[] => [...document.querySelectorAll(".updating-step")].map((step) => `${step.className.replace("updating-step updating-step-", "")}: ${step.textContent}`);
+
+async function cameBack(update: UpdateInfo) {
+  const { link, ...opened } = await leftOpenAndDown(update);
+  await comeBackOn(link, BACK);
+  return { ...opened, link };
+}
 
 /**
  * The service answers again, on the version `update` says, and the next poll finds it.
@@ -78,7 +88,7 @@ function linkOf(update: UpdateInfo | null) {
   return {
     stop: () => { state.down = true; },
     startOn: (next: UpdateInfo) => { state.down = false; state.update = next; },
-    failWith: (failure: Readonly<{ status: number; error: string }>) => { state.failure = failure; },
+    failWith: (failure: LinkFailure) => { state.failure = failure; },
     update: () => state.update,
     failure: () => (state.down ? state.failure : undefined),
   };
@@ -123,7 +133,7 @@ describe("a page loaded while the instance is down, in a tab that kept its queue
     link.stop();
     await pageLeftOpen(stand);
     expect(cardText()).toBe("");
-    expect(pageHidden()).toBe(false);
+    expect(isPageHidden()).toBe(false);
   });
 });
 
@@ -131,9 +141,9 @@ describe("Updating: a normal update", () => {
   it("replaces the page with the card, from vX to vY, with the three steps and the board's sentence about runs", async () => {
     const { link, stand } = instance(NORMAL);
     await pageLeftOpen(stand);
-    expect(pageHidden()).toBe(false);
+    expect(isPageHidden()).toBe(false);
     await goDown(link);
-    expect(pageHidden()).toBe(true);
+    expect(isPageHidden()).toBe(true);
     expect(titleOf()).toBe("Updating Atomaut");
     expect(cardText()).toContain("Moving this instance from v0.273 to v0.280. This page reconnects by itself.");
     expect(stepStates()).toEqual(["done: New version v0.280 is ready", "now: Restarting the board", "next: Reconnecting this page"]);
@@ -176,9 +186,9 @@ describe("the page behind the card", () => {
     await pageLeftOpen(stand);
     fireEvent.change(screen.getByLabelText("A draft"), { target: { value: "half a sentence" } });
     await goDown(link);
-    expect(pageHidden()).toBe(true);
+    expect(isPageHidden()).toBe(true);
     await comeBackOn(link, { version: "v0.273.0", note: null, next: null });
-    expect(pageHidden()).toBe(false);
+    expect(isPageHidden()).toBe(false);
     expect((screen.getByLabelText("A draft") as HTMLInputElement).value).toBe("half a sentence");
   });
 
@@ -215,11 +225,6 @@ describe("Slow", () => {
 });
 
 describe("Back", () => {
-  async function cameBack(update: UpdateInfo) {
-    const { link, ...opened } = await leftOpenAndDown(update);
-    await comeBackOn(link, BACK);
-    return { ...opened, link };
-  }
 
   it("shows Updated to vY, the board is back, all three steps done, and a Back to Tickets link", async () => {
     await cameBack(NORMAL);
@@ -263,9 +268,9 @@ describe("Back", () => {
 describe("what is not an update", () => {
   it("leaves the screen, with no Back, when the board comes back on the version it had: a restart that was not an update", async () => {
     const { link, reload } = await leftOpenAndDown(NORMAL);
-    expect(pageHidden()).toBe(true);
+    expect(isPageHidden()).toBe(true);
     await comeBackOn(link, { version: "v0.273.0", note: null, next: null });
-    expect(pageHidden()).toBe(false);
+    expect(isPageHidden()).toBe(false);
     expect(document.querySelector(".updating-card")).toBeNull();
     expect(pill().textContent).toBe("Connected");
     await advance(10_000);
@@ -275,14 +280,14 @@ describe("what is not an update", () => {
   it("shows no card for a restart the page has no reason to think is an update: the page keeps its own Reconnecting line", async () => {
     await leftOpenAndDown({ version: "v0.273.0", note: null, next: null });
     expect(document.querySelector(".updating-card")).toBeNull();
-    expect(pageHidden()).toBe(false);
+    expect(isPageHidden()).toBe(false);
     expect(pill().textContent).toBe("Connected");
   });
 
   it("shows no card for an instance that says nothing of updates, as an older one does", async () => {
     await leftOpenAndDown(null);
     expect(document.querySelector(".updating-card")).toBeNull();
-    expect(pageHidden()).toBe(false);
+    expect(isPageHidden()).toBe(false);
   });
 
   it("shows no card for an error the server answered with, even in the middle of an update, and leaves the card that was there", async () => {
@@ -291,7 +296,7 @@ describe("what is not an update", () => {
     link.failWith({ status: 500, error: "boom" });
     await advance(5_000);
     expect(document.querySelector(".updating-card")).toBeNull();
-    expect(pageHidden()).toBe(false);
+    expect(isPageHidden()).toBe(false);
   });
 
   it("is never the screen of an SSH remote its proxy cannot reach: that is the unreachable state, with its own pill", async () => {
@@ -334,21 +339,22 @@ describe("the page keeps trying by itself", () => {
   });
 });
 
+async function runsLeftOpen(update: UpdateInfo) {
+  history.replaceState(null, "", "/runs");
+  const link = { down: false };
+  const answers: InstanceAnswers = {
+    config: queueingConfig(),
+    get queue() { return { ...queueWith(boardRuns()), update } as unknown as QueueView; },
+    get queueFails() { return link.down ? { status: 503, error: "service unavailable" } : undefined; },
+  };
+  render(<RunsApp fetchWith={standFetch({ connections: [HERE], instances: { here: answers } })} />);
+  await advance(0);
+  await advance(0);
+  link.down = true;
+  await advance(5_000);
+}
+
 describe("on the Runs page, which has its own Reconnecting line (A11-211)", () => {
-  async function runsLeftOpen(update: UpdateInfo) {
-    history.replaceState(null, "", "/runs");
-    const link = { down: false };
-    const answers: InstanceAnswers = {
-      config: queueingConfig(),
-      get queue() { return { ...queueWith(boardRuns()), update } as unknown as QueueView; },
-      get queueFails() { return link.down ? { status: 503, error: "service unavailable" } : undefined; },
-    };
-    render(<RunsApp fetchWith={standFetch({ connections: [HERE], instances: { here: answers } })} />);
-    await advance(0);
-    await advance(0);
-    link.down = true;
-    await advance(5_000);
-  }
 
   it("replaces the plain Reconnecting line with the card when the page has reason to think an update is in progress, and keeps the rail in the sidebar", async () => {
     await runsLeftOpen(NORMAL);

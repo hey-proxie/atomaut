@@ -1,17 +1,24 @@
 import { render, screen } from "@testing-library/react";
 import { updateBanner } from "../../../src/ticket-mode/board-view/update-banner.ts";
 import type { UpdateNote } from "../../../src/ticket-mode/board-view/update-banner.types.ts";
-import { HERE, queueOf, standFetch, type Stand } from "../../test/fixtures.ts";
+import { HERE, queueOf, standFetch } from "../../test/fixtures.ts";
 import type { QueueView } from "../api/types.ts";
-import type { Page } from "../shell/routes.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
+import type { Stand } from "../../test/fixtures.types.ts";
+import type { Page } from "../shell/routes.types.ts";
 
 const DEADLINE = new Date(2026, 9, 24, 14, 30).getTime();
 export const NOTE: UpdateNote = { target: "v0.280.0", deadline: DEADLINE, finishing: 3, forced: false, stopped: 0 };
 
 /** A stand-in instance whose queue carries `update`. */
 const standWith = (update: unknown): Stand => ({ connections: [HERE], instances: { here: { queue: { ...queueOf("running"), update } as unknown as QueueView } } });
+
+async function expectNoBanner(page: Page, update: unknown): Promise<void> {
+  await shellOn(page, update);
+  expect(document.querySelector(".drain-banner")).toBeNull();
+  document.body.innerHTML = "";
+}
 
 /** The shell on `page` over a queue with `update`, resolved once the sidebar has been drawn from it. */
 async function shellOn(page: Page, update: unknown) {
@@ -57,9 +64,4 @@ describe("the drain banner", () => {
     for (const page of ["run", "models", "plugins"] as const) await expectNoBanner(page, { version: "v0.273.0", note: NOTE, next: null });
   });
 
-  async function expectNoBanner(page: Page, update: unknown): Promise<void> {
-    await shellOn(page, update);
-    expect(document.querySelector(".drain-banner")).toBeNull();
-    document.body.innerHTML = "";
-  }
 });

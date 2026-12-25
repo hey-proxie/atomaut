@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
 import { CommandLine } from "./CopyButton.tsx";
-import { usePage, type PageValue } from "./PageContext.ts";
+import { usePage } from "./PageContext.ts";
 import { Dot } from "./StatusDot.tsx";
-import type { Status } from "./plugins-model.ts";
 import {
   addPluginChange, chosenSkill, claudeSaid, claudeStatusOf, healthLinesOf, heldText, isPluginEntry, listedPlugins, needsOf, removePluginChange, skillChange, skillOptions, SKILL_JOBS,
-  type ClaudePlugin, type HealthLine, type Need, type SkillJob,
 } from "./claude-model.ts";
+import type { AddDraftArguments, AddPluginFormProps, ClaudeActionsProps, ClaudeBodyProps, ClaudeCardProps, ClaudeHeadProps, HealthCheckProps, HealthProps, NeedRowProps, NeedsProps, PlanFileRowProps, SkillControlProps, SkillPickerProps, SkillRowsProps, SkillSelectProps, SkillsProps } from "./ClaudeTab.types.ts";
 
 /**
  * The Claude plugins tab: the plugins `tickets.plugins` lists and loads into every worker's session, kept apart from the atomaut plugins by its own intro and its own cards. A change is a key
@@ -37,7 +36,7 @@ function AddForm() {
   return <AddPluginForm entry={entry} setEntry={setEntry} ready={draft.ready} add={draft.add} />;
 }
 
-function addDraftOf({ answer, changes, text }: Readonly<{ answer: PageValue["answer"]; changes: PageValue["changes"]; text: string }>) {
+function addDraftOf({ answer, changes, text }: AddDraftArguments) {
   const listed = listedPlugins(answer.claude);
   const ready = isPluginEntry(text) && !listed.includes(text) && !changes.busy;
   const add = () => {
@@ -46,7 +45,7 @@ function addDraftOf({ answer, changes, text }: Readonly<{ answer: PageValue["ans
   return { ready, add };
 }
 
-function AddPluginForm({ entry, setEntry, ready, add }: Readonly<{ entry: string; setEntry: (entry: string) => void; ready: boolean; add: () => void }>) {
+function AddPluginForm({ entry, setEntry, ready, add }: AddPluginFormProps) {
   return (
     <form className="plugin-add" onSubmit={(event) => { event.preventDefault(); add(); }}>
       <label className="plugin-add-field">
@@ -58,7 +57,7 @@ function AddPluginForm({ entry, setEntry, ready, add }: Readonly<{ entry: string
   );
 }
 
-function ClaudeCard({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
+function ClaudeCard({ plugin }: ClaudeCardProps) {
   const { answer, instance, controls, changes } = usePage();
   const status = claudeStatusOf(plugin, instance);
   const remove = () => changes.change([removePluginChange(listedPlugins(answer.claude), plugin.entry)], claudeSaid.removed(plugin.entry), answer.bases["host.json"]);
@@ -70,7 +69,7 @@ function ClaudeCard({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
   );
 }
 
-function ClaudeHead({ plugin, status }: Readonly<{ plugin: ClaudePlugin; status: Status }>) {
+function ClaudeHead({ plugin, status }: ClaudeHeadProps) {
   return (
     <div className="plugin-claude-head">
       <span className="plugin-claude-name">{plugin.name}</span>
@@ -82,7 +81,7 @@ function ClaudeHead({ plugin, status }: Readonly<{ plugin: ClaudePlugin; status:
   );
 }
 
-function ClaudeBody({ plugin, controls, busy, remove }: Readonly<{ plugin: ClaudePlugin; controls: boolean; busy: boolean; remove: () => void }>) {
+function ClaudeBody({ plugin, controls, busy, remove }: ClaudeBodyProps) {
   return (
     <div className="plugin-claude-body">
       <Health plugin={plugin} />
@@ -93,7 +92,7 @@ function ClaudeBody({ plugin, controls, busy, remove }: Readonly<{ plugin: Claud
   );
 }
 
-function ClaudeActions({ busy, remove }: Readonly<{ busy: boolean; remove: () => void }>) {
+function ClaudeActions({ busy, remove }: ClaudeActionsProps) {
   return (
     <div className="plugin-actions">
       <button type="button" className="ghost" disabled={busy} onClick={remove}>Remove from workers</button>
@@ -107,7 +106,7 @@ function ClaudeActions({ busy, remove }: Readonly<{ busy: boolean; remove: () =>
  * @param props the plugin to check
  * @param props.plugin the Claude plugin, with its contract
  */
-function Health({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
+function Health({ plugin }: HealthProps) {
   const { answer, instance } = usePage();
   return (
     <div className="plugin-section">
@@ -117,7 +116,7 @@ function Health({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
   );
 }
 
-function HealthCheck({ line }: Readonly<{ line: HealthLine }>) {
+function HealthCheck({ line }: HealthCheckProps) {
   return (
     <div className={`plugin-check tone-text-${line.tone}`}>
       <span className="plugin-check-dot"><Dot tone={line.tone} /></span>
@@ -134,7 +133,7 @@ function HealthCheck({ line }: Readonly<{ line: HealthLine }>) {
  * @param props the plugin whose skills are chosen
  * @param props.plugin the Claude plugin, with its contract
  */
-function Skills({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
+function Skills({ plugin }: SkillsProps) {
   const jobs = SKILL_JOBS.filter((job) => skillOptions(job, plugin).length > 0);
   if (jobs.length === 0 && plugin.contract?.provides.planner?.planFile === undefined) return null;
   return (
@@ -145,7 +144,7 @@ function Skills({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
   );
 }
 
-function SkillRows({ jobs, plugin }: Readonly<{ jobs: readonly SkillJob[]; plugin: ClaudePlugin }>) {
+function SkillRows({ jobs, plugin }: SkillRowsProps) {
   return (
     <div className="plugin-rows">
       {jobs.map((job) => <SkillSelect key={job.point} job={job} plugin={plugin} />)}
@@ -154,7 +153,7 @@ function SkillRows({ jobs, plugin }: Readonly<{ jobs: readonly SkillJob[]; plugi
   );
 }
 
-function PlanFileRow({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
+function PlanFileRow({ plugin }: PlanFileRowProps) {
   const planFile = plugin.contract?.provides.planner?.planFile;
   if (planFile === undefined) return null;
   return (
@@ -171,7 +170,7 @@ function PlanFileRow({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
  * @param props.job the job whose skill is chosen
  * @param props.plugin the Claude plugin, with its contract
  */
-function SkillSelect({ job, plugin }: Readonly<{ job: SkillJob; plugin: ClaudePlugin }>) {
+function SkillSelect({ job, plugin }: SkillSelectProps) {
   const { view } = usePage();
   const text = heldText(view, job.key);
   const chosen = chosenSkill(job, text, plugin);
@@ -184,14 +183,14 @@ function SkillSelect({ job, plugin }: Readonly<{ job: SkillJob; plugin: ClaudePl
   );
 }
 
-function SkillControl({ job, plugin, text, chosen, id }: Readonly<{ job: SkillJob; plugin: ClaudePlugin; text: string | null; chosen: string | null; id: string }>) {
+function SkillControl({ job, plugin, text, chosen, id }: SkillControlProps) {
   const { view, viewWords } = usePage();
   if (view === null) return <span className="plugin-value">{viewWords}</span>;
-  if (job.point === "writer" && chosen === null) return <code className="plugin-value">{text ?? "Not set"}</code>;
+  if (chosen === null && job.point === "writer") return <code className="plugin-value">{text ?? "Not set"}</code>;
   return <SkillPicker job={job} plugin={plugin} text={text} chosen={chosen} id={id} />;
 }
 
-function SkillPicker({ job, plugin, text, chosen, id }: Readonly<{ job: SkillJob; plugin: ClaudePlugin; text: string | null; chosen: string | null; id: string }>) {
+function SkillPicker({ job, plugin, text, chosen, id }: SkillPickerProps) {
   const { answer, controls, changes } = usePage();
   const provided = skillOptions(job, plugin);
   const options = chosen === null || provided.includes(chosen) ? provided : [chosen, ...provided];
@@ -209,7 +208,7 @@ function SkillPicker({ job, plugin, text, chosen, id }: Readonly<{ job: SkillJob
  * @param props the plugin whose needs are listed
  * @param props.plugin the Claude plugin, with its contract
  */
-function Needs({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
+function Needs({ plugin }: NeedsProps) {
   const { instance } = usePage();
   const needs = needsOf(plugin, instance);
   if (needs.length === 0) return null;
@@ -221,7 +220,7 @@ function Needs({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
   );
 }
 
-function NeedRow({ need }: Readonly<{ need: Need }>) {
+function NeedRow({ need }: NeedRowProps) {
   return (
     <div className="plugin-job">
       <div><span className="settings-label settings-label-block">{need.label}</span><code className="plugin-value">{need.value}</code></div>

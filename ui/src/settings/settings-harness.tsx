@@ -1,9 +1,13 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { config, HERE, PERSONAL, queueOf, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
-import { modelsConfig, settingsFetch, standOf as settingsOf, type SettingsStand } from "../../test/settings/settings-stand.ts";
+import { render, screen, waitFor } from "@testing-library/react";
+import { HERE, queueOf, config } from "../../test/fixtures.ts";
+import { modelsConfig, settingsFetch, standOf as settingsOf } from "../../test/settings/settings-stand.ts";
 import type { QueueView } from "../api/types.ts";
 import { SettingsApp } from "./SettingsApp.tsx";
 import type { SettingsPage } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
+import type { PageOptions } from "./settings-harness.types.ts";
+export { config, PERSONAL } from "../../test/fixtures.ts";
+export { fireEvent, screen, waitFor, within } from "@testing-library/react";
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -26,7 +30,7 @@ export const standOf = (instance: InstanceAnswers = instanceOf(), connection = H
  * @param options.state the settings the stand-in answers with
  * @param options.ready false to resolve before the settings are drawn
  */
-export async function pageOn(section: SettingsPage, { stand = standOf(), state = settingsOf(), ready = true }: Readonly<{ stand?: Stand; state?: SettingsStand; ready?: boolean }> = {}) {
+export async function pageOn(section: SettingsPage, { stand = standOf(), state = settingsOf(), ready = true }: PageOptions = {}) {
   const fetchWith = settingsFetch(stand, state);
   const view = render(<SettingsApp section={section} fetchWith={fetchWith} />);
   if (ready) {
@@ -46,4 +50,3 @@ export const rowOf = (key: string): HTMLElement => {
 export const keysShown = (): string[] => [...document.querySelectorAll<HTMLElement>("[data-key]")].map((row) => row.dataset.key ?? "");
 export const inputOf = (key: string): HTMLInputElement => screen.getByLabelText(key) as HTMLInputElement;
 export const section = (name: string): HTMLElement => screen.getByRole("heading", { name }).closest("section") as HTMLElement;
-export { config, fireEvent, PERSONAL, screen, waitFor, within };

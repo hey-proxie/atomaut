@@ -15,7 +15,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claimStallTick, type TrackerClaims } from "../work-gate/claim-stall-tick.ts";
+import { claimStallTick } from "../work-gate/claim-stall-tick.ts";
+import type { TrackerClaims } from "../work-gate/claim-stall-tick/tracker-scopes.types.ts";
 import { claimRecordComment } from "../row-claim.ts";
 import { loadAllowlist, normaliseLine, parseTicks, repeatingLines } from "./repeating-lines.ts";
 

@@ -1,6 +1,7 @@
 /** The open pull request list: its page sizes, the `--json` fields it asks, the list read without conditional GETs, and the checks-pending reading of a rollup. */
 import { newestPerName } from "../../../ci/newest-check-run.ts";
 import { rows } from "../../../plugins/rows.ts";
+import type { GhRun } from "../../index.types.ts";
 import { stillRunning } from "../../pr-state.ts";
 import { withPagedFiles } from "./paged-pr-files.ts";
 
@@ -23,7 +24,7 @@ export const OPEN_PRS_LIMIT = 100;
  * `readPrs` as the gate has always asked it, and what every fallback of the conditional read is: the flag off, a REST read that failed, a list that may be cut.
  * @param run how `gh` is run
  */
-export function readPrsAsListed(run: (args: string[]) => string): any[] | null {
+export function readPrsAsListed(run: GhRun): any[] | null {
   try {
     return listedPrsWhole(run);
   } catch {
@@ -31,9 +32,9 @@ export function readPrsAsListed(run: (args: string[]) => string): any[] | null {
   }
 }
 
-function listedPrsWhole(run: (args: string[]) => string): any[] | null {
-  const first = JSON.parse(run(openPrsArgs(OPEN_PRS_FIRST_PAGE)));
-  const parsed = Array.isArray(first) && first.length >= OPEN_PRS_FIRST_PAGE ? JSON.parse(run(openPrsArgs(OPEN_PRS_LIMIT))) : first;
+function listedPrsWhole(run: GhRun): any[] | null {
+  const first = JSON.parse(run(openPrsArguments(OPEN_PRS_FIRST_PAGE)));
+  const parsed = Array.isArray(first) && first.length >= OPEN_PRS_FIRST_PAGE ? JSON.parse(run(openPrsArguments(OPEN_PRS_LIMIT))) : first;
   return Array.isArray(parsed) ? withPagedFiles(parsed, { run }) : null;
 }
 
@@ -41,7 +42,7 @@ function listedPrsWhole(run: (args: string[]) => string): any[] | null {
  * @returns `gh`'s arguments for the open list, newest `limit` first
  * @param limit how many pull requests the list asks for
  */
-function openPrsArgs(limit: number): string[] {
+function openPrsArguments(limit: number): string[] {
   return rows().openPullListArgs(limit, prFields());
 }
 

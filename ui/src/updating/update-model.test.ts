@@ -1,4 +1,5 @@
-import { IDLE, isSlow, NO_UPDATE, SLOW_AFTER_MS, trackAfter, underwayOf, viewOf, type Read, type Track, type UpdateInfo } from "./update-model.ts";
+import { IDLE, isSlow, NO_UPDATE, SLOW_AFTER_MS, trackAfter, underwayOf, viewOf } from "./update-model.ts";
+import type { Read, Track, UpdateInfo } from "./update-model.types.ts";
 
 const NOTE = { target: "v0.280.0", deadline: 0, finishing: 2, forced: false, stopped: 0 };
 /** A normal update building v0.280.0 on an instance running v0.273.0. */
@@ -8,7 +9,10 @@ const BREAKING: UpdateInfo = { version: "v0.273.0", note: NOTE, next: null };
 const CALM: UpdateInfo = { version: "v0.273.0", note: null, next: null };
 
 const failed = (update: UpdateInfo | null, at: number): Read => ({ state: "reconnecting", update, at });
-const good = (update: UpdateInfo | null, at = 0): Read => ({ state: "ready", update, at });
+const good = (update: UpdateInfo | null): Read => ({ state: "ready", update, at: 0 });
+
+/** An outage that began at 10 s, having last seen `known` of the update. */
+const outageFrom = (known: UpdateInfo | null): Track => trackAfter(IDLE, failed(known, 10_000));
 
 describe("underwayOf: the reason the page has to think an update is in progress", () => {
   it("is a normal update when the instance says what it is moving to", () => {
@@ -73,8 +77,10 @@ describe("trackAfter: an outage is a run of reconnecting polls", () => {
   });
 
   it("is no Back when a version is not known on either side", () => {
-    expect(trackAfter(trackAfter(IDLE, failed(null, 1_000)), good(CALM))).toEqual(IDLE);
-    expect(trackAfter(trackAfter(IDLE, failed(NORMAL, 1_000)), good(null))).toEqual(IDLE);
+    const unknownOutage = trackAfter(IDLE, failed(null, 1_000));
+    expect(trackAfter(unknownOutage, good(CALM))).toEqual(IDLE);
+    const normalOutage = trackAfter(IDLE, failed(NORMAL, 1_000));
+    expect(trackAfter(normalOutage, good(null))).toEqual(IDLE);
   });
 
   it("is a Back after an outage that began with no reason to think of an update, when the version changed", () => {
@@ -93,29 +99,29 @@ describe("trackAfter: an outage is a run of reconnecting polls", () => {
   });
 
   it("starts the outage again, and the Slow clock with it, after one that ended", () => {
-    const ended = trackAfter(trackAfter(IDLE, failed(NORMAL, 1_000)), { state: "error", update: NORMAL, at: 2_000 });
+    const began = trackAfter(IDLE, failed(NORMAL, 1_000));
+    const ended = trackAfter(began, { state: "error", update: NORMAL, at: 2_000 });
     expect(trackAfter(ended, failed(NORMAL, 9_000)).outage).toEqual({ since: 9_000, known: NORMAL });
   });
 
   it("keeps Back through good reads, and drops it when a new outage begins", () => {
-    const back = trackAfter(trackAfter(IDLE, failed(NORMAL, 1_000)), good({ version: "v0.280.0", note: null, next: null }));
+    const reached = trackAfter(IDLE, failed(NORMAL, 1_000));
+    const back = trackAfter(reached, good({ version: "v0.280.0", note: null, next: null }));
     expect(trackAfter(back, good({ version: "v0.280.0", note: null, next: null }))).toBe(back);
     expect(trackAfter(back, failed(CALM, 9_000)).back).toBeNull();
   });
 });
 
 describe("viewOf: what the page shows", () => {
-  const outage = (known: UpdateInfo | null): Track => trackAfter(IDLE, failed(known, 10_000));
-
   it("shows nothing when there is no outage, and none when the outage has no reason", () => {
     expect(viewOf(IDLE, 0)).toBe(NO_UPDATE);
-    expect(viewOf(outage(CALM), 20_000)).toBe(NO_UPDATE);
-    expect(viewOf(outage(null), 20_000)).toBe(NO_UPDATE);
+    expect(viewOf(outageFrom(CALM), 20_000)).toBe(NO_UPDATE);
+    expect(viewOf(outageFrom(null), 20_000)).toBe(NO_UPDATE);
   });
 
   it("shows Updating for a normal update and for a breaking one, with the versions", () => {
-    expect(viewOf(outage(NORMAL), 11_000)).toEqual({ kind: "updating", release: "normal", from: "v0.273.0", to: "v0.280.0", slow: false });
-    expect(viewOf(outage(BREAKING), 11_000)).toEqual({ kind: "updating", release: "breaking", from: "v0.273.0", to: "v0.280.0", slow: false });
+    expect(viewOf(outageFrom(NORMAL), 11_000)).toEqual({ kind: "updating", release: "normal", from: "v0.273.0", to: "v0.280.0", slow: false });
+    expect(viewOf(outageFrom(BREAKING), 11_000)).toEqual({ kind: "updating", release: "breaking", from: "v0.273.0", to: "v0.280.0", slow: false });
   });
 
   it("shows Back once it is reached, over any outage", () => {

@@ -11,14 +11,19 @@ import type { TickHealth } from "../work-tick-health/tick-reading.types.ts";
  * file that could not be read (a stated unknown, never a clean window); an unreadable ledger leaves the wakes "not read", never 0.
  */
 export function tickHealthNow(): TickHealth | null {
-  const text = (path: string): string | null => {
-    try {
-      return readFileSync(path, "utf8");
-    } catch {
-      return null;
-    }
-  };
-  const costText = text(stateEntryPath(TICK_COST_FILE));
+  const costText = textOrNull(stateEntryPath(TICK_COST_FILE));
   if (costText === null) return null;
-  return tickHealthOf({ costText, ledgerText: text(stateEntryPath("wake-ledger")), now: Date.now() });
+  return tickHealthOf({ costText, ledgerText: textOrNull(stateEntryPath("wake-ledger")), now: Date.now() });
+}
+
+/**
+ * The text of a file, or `null` when it cannot be read.
+ * @param path the file to read
+ */
+function textOrNull(path: string): string | null {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
 }

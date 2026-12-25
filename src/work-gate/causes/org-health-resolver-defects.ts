@@ -8,6 +8,8 @@ import { defaultRun } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { comparablePrFiles, labelledRows, sessionOf } from "../vocabulary.ts";
 import { attempt } from "../../lib/attempt.ts";
+import type { LineSink } from "../index.types.ts";
+import type { BlockingImpactInput, ClassRowFiling, DefectWriteOptions, FileResolverDefectsOptions, UnfiledDefects } from "../org-health-resolver-defects.types.ts";
 
 /** Where the pull requests already reported as resolver defects are remembered between ticks: each tick is a fresh process. */
 const RESOLVER_DEFECTS_STATE = "resolver-defects.json";
@@ -23,37 +25,37 @@ const RESOLVER_DEFECTS_STATE = "resolver-defects.json";
  * @param options.statePath the file that remembers which pull requests are already filed
  * @param options.log where a line about a failed read or write goes; stderr by default
  */
-export function fileResolverDefects(defects: ResolverDefect[], { run = defaultRun, statePath = stateEntryPath(RESOLVER_DEFECTS_STATE), log = (line) => process.stderr.write(line) }: { run?: (args: string[]) => string; statePath?: string; log?: (line: string) => void; } = {}): number {
+export function fileResolverDefects(defects: ResolverDefect[], { run = defaultRun, statePath = stateEntryPath(RESOLVER_DEFECTS_STATE), log = (line) => process.stderr.write(line) }: FileResolverDefectsOptions = {}): number {
   if (defects.length === 0) return 0;
   const { filed, written } = fileUnfiledDefects(defects, readFiledDefects(statePath, log), { run, log });
   if (written > 0) writeFiledDefects(statePath, filed, log);
   return written;
 }
 
-function fileUnfiledDefects(defects: ResolverDefect[], filed: Record<string, string>, { run, log }: { run: (args: string[]) => string; log: (line: string) => void; }): { filed: Record<string, string>; written: number } {
+function fileUnfiledDefects(defects: ResolverDefect[], filed: Record<string, string>, { run, log }: DefectWriteOptions): UnfiledDefects {
   const next = { ...filed };
   let written = 0;
+  // eslint-disable-next-line clean-code/max-block-statements -- the continue form is what prefer-continue asks for, and filing the defect in a helper would mutate `next` as a parameter
   for (const defect of defects) {
-    if (isUnfiled(defect, next) && writeResolverDefect(defect, { run, log })) {
-      next[resolverDefectKey(defect)] = new Date().toISOString();
-      written++;
-    }
+    if (!(isUnfiled(defect, next) && isResolverDefectFiled(defect, { run, log }))) continue;
+    next[resolverDefectKey(defect)] = new Date().toISOString();
+    written++;
   }
   return { filed: next, written };
 }
 
 function isUnfiled(defect: ResolverDefect, filed: Record<string, string>): boolean {
-  return !(resolverDefectKey(defect) in filed);
+  return !Object.hasOwn(filed, resolverDefectKey(defect));
 }
 
 /** How many reported pull requests are remembered: far more than are ever open at once, so a closed one is forgotten long after it could come back. */
 const RESOLVER_DEFECTS_KEPT = 500;
 
-function readFiledDefects(path: string, log: (line: string) => void): Record<string, string> {
+function readFiledDefects(path: string, log: LineSink): Record<string, string> {
   return existsSync(path) ? parseFiledDefects(path, log) : {};
 }
 
-function parseFiledDefects(path: string, log: (line: string) => void): Record<string, string> {
+function parseFiledDefects(path: string, log: LineSink): Record<string, string> {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8"));
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
@@ -63,11 +65,12 @@ function parseFiledDefects(path: string, log: (line: string) => void): Record<st
   }
 }
 
-function writeFiledDefects(path: string, filed: Record<string, string>, log: (line: string) => void) {
+function writeFiledDefects(path: string, filed: Record<string, string>, log: LineSink) {
   const written = attempt(() => {
     mkdirSync(dirname(path), { recursive: true });
     const scratch = `${path}.${process.pid}.tmp`;
-    writeFileSync(scratch, JSON.stringify(Object.fromEntries(Object.entries(filed).slice(-RESOLVER_DEFECTS_KEPT))));
+    const kept = Object.entries(filed).slice(-RESOLVER_DEFECTS_KEPT);
+    writeFileSync(scratch, JSON.stringify(Object.fromEntries(kept)));
     renameSync(scratch, path);
   });
   if (!written.ok) log(`resolver-defect: could not remember what was filed in ${path} (${(written.error as Error).message}); the next tick files it again (#4386)\n`);
@@ -84,9 +87,9 @@ function writeFiledDefects(path: string, filed: Record<string, string>, log: (li
  * @param args.prs the open pull requests
  * @param args.stateDir the directory the tick keeps its state in
  */
-export function blockingImpactOrders({ shelved, openRows, trackers, prs, stateDir }: { shelved: { number: number; reason: string; repo?: string; }[]; openRows: any[]; trackers: Record<string, any[]>; prs: any[]; stateDir: string; }) {
+export function blockingImpactOrders({ shelved, openRows, trackers, prs, stateDir }: BlockingImpactInput) {
   const resolve = resolverOf({ rows: openRows, prs, trackers, sessionOf, closesOf: (pr) => comparablePrFiles([pr])[0]?.closes ?? [] });
-  return blockingImpactTick({ blocked: shelved, resolve, stateDir, now: Date.now(), comment: (row, body, repo) => { rows().commentOnRow({ number: row, body, aim: repo, run: defaultRun }); } });
+  return blockingImpactTick({ blocked: shelved, resolve, stateDir, now: Date.now(), comment: (row, body, repository) => { rows().commentOnRow({ number: row, body, aim: repository, run: defaultRun }); } });
 }
 
 /**
@@ -96,18 +99,18 @@ export function blockingImpactOrders({ shelved, openRows, trackers, prs, stateDi
  * @param options.run runs `gh` with the given arguments and returns its output
  * @param options.log where a line about a refused write goes
  */
-function writeResolverDefect(defect: ResolverDefect, { run, log }: { run: (args: string[]) => string; log: (line: string) => void; }): boolean {
+function isResolverDefectFiled(defect: ResolverDefect, { run, log }: DefectWriteOptions): boolean {
   const { title, comment } = resolverDefectText(defect);
   try {
     fileOrCommentOnClassRow({ title, comment, run });
     return true;
   } catch (error) {
-    log(`resolver-defect: could not file ${resolverDefectKey(defect)} (${String((error as Error).message).split("\n")[0]}); the next tick retries (#4386)\n`);
+    log(`resolver-defect: could not file ${resolverDefectKey(defect)} (${String((error as Error).message).split("\n", 1)[0]}); the next tick retries (#4386)\n`);
     return false;
   }
 }
 
-function fileOrCommentOnClassRow({ title, comment, run }: ReturnType<typeof resolverDefectText> & { run: (args: string[]) => string; }): void {
+function fileOrCommentOnClassRow({ title, comment, run }: ClassRowFiling): void {
   const open = labelledRows({ label: RESOLVER_DEFECT_LABEL, state: "OPEN", select: "number", newest: 1, run });
   if (open.length > 0) {
     rows().commentOnRow({ number: open[0].number, body: comment, run });

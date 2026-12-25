@@ -3,9 +3,11 @@ export { requiredWhenNeeded, redOnlyBySupersededRun, reviewGateOf, hungCheckOf, 
 export { STALL_REASON, STALL_REASONS_WITHOUT_A_CAUSE, CAUSE_OF_STALL, stallReasonOf } from "./pr-gate-readings/stall-reasons.ts";
 export { mergeConflictOrders, stalledPrOrders, stallOrderOf } from "./pr-gate-readings/stall-orders.ts";
 export { UNOWNED_PR_SESSION, DEAD_OWNER_FALLBACK, ownerOfPr, ownershipOf, isChairmanAuthoredPr, isAutomationWriterPr, isDependencyBotPr } from "./pr-gate-readings/pr-owner-ladder.ts";
-export { type UnarmedFacts, greenUnarmedOrders } from "./pr-gate-readings/green-unarmed-orders.ts";
+export { greenUnarmedOrders } from "./pr-gate-readings/green-unarmed-orders.ts";
+export type { UnarmedFacts } from "./pr-gate-readings/green-unarmed-orders.types.ts";
 export { acceptanceGateOf, treeWideGuardVerdict, firstRefusalOf } from "./pr-gate-readings/arming-gates.ts";
-export { settleOutsideArm, settleOutsideRefusals, REFUSALS_SHADOW_FILE, MAX_REFUSAL_SHADOWS_PER_TICK, type RefusalsShadow } from "./pr-gate-readings/outside-home-passes.ts";
+export { settleOutsideArm, settleOutsideRefusals, REFUSALS_SHADOW_FILE, MAX_REFUSAL_SHADOWS_PER_TICK } from "./pr-gate-readings/outside-home-passes.ts";
+export type { RefusalsShadow } from "./pr-gate-readings/outside-home-passes.types.ts";
 export { reviewBlockedOrders } from "./pr-gate-readings/review-blocked-orders.ts";
 export { failingChecksOrder, SAME_HEAD_REFAIL_FLAG } from "./pr-gate-readings/checks-failing-order.ts";
 export { settledVerdictOrder, approvedAtHead } from "./pr-gate-readings/verdict-orders.ts";

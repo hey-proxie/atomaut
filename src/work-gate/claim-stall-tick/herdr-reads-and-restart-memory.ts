@@ -7,6 +7,8 @@ import { readHerdrRestart } from "../../claims/claim-stall.ts";
 import { readAgents, readAgentSessions } from "../../agents/herdr-agents.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { attempt } from "../../lib/attempt.ts";
+import type { LineSink } from "../index.types.ts";
+import type { ListedPaneStatus } from "./index.types.ts";
 
 /**
  * The herdr workspace listing `goneReading` needs (#2747): the caller's reading when it has one, else a live `herdr
@@ -16,7 +18,7 @@ import { attempt } from "../../lib/attempt.ts";
  * @param held the claimed rows
  * @param given the caller's workspace listing, `null` for none, or `undefined` to read it live
  */
-export function agentsFor(held: any[], given: { label: string; status: string; }[] | null | undefined): { label: string; status: string; }[] | null {
+export function agentsFor(held: any[], given: ListedPaneStatus[] | null | undefined): ListedPaneStatus[] | null {
   if (given !== undefined) return given;
   return held.length > 0 ? readAgents() : null;
 }
@@ -30,12 +32,12 @@ export function restartFor(held: any[], given: number | null | undefined): numbe
   if (given !== undefined) return given;
   return held.length > 0 ? readHerdrRestart(systemctlRun) : null;
 }
-export function writeAckedSessions(path: string, acked: Record<string, string>, log: (line: string) => void) {
+export function writeAckedSessions(path: string, acked: Record<string, string>, log: LineSink) {
   const text = `${JSON.stringify(acked, null, 2)}\n`;
   const written = attempt(() => {
     if (text !== `${JSON.stringify(readAckedSessions(path), null, 2)}\n`) writeFileSync(path, text);
   });
-  if (!written.ok) log(`claim-stall: the restart memory could not be written (${String((written.error as any)?.message ?? written.error).split("\n")[0]}) -- a restart notice may be offered again.\n`);
+  if (!written.ok) log(`claim-stall: the restart memory could not be written (${String((written.error as any)?.message ?? written.error).split("\n", 1)[0]}) -- a restart notice may be offered again.\n`);
 }
 
 /**
@@ -59,5 +61,5 @@ export function readAckedSessions(path: string): Record<string, string> {
  */
 export function agentSessionsFor(held: any[], given: Map<string, string> | null | undefined, agents: unknown): Map<string, string> | null {
   if (given !== undefined) return given;
-  return held.length > 0 && agents === undefined ? readAgentSessions() : null;
+  return agents === undefined && held.length > 0 ? readAgentSessions() : null;
 }

@@ -13,7 +13,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { REPO } from "../project/project-identity.ts";
 import { parseWorktreeList } from "../lib/worktree-git.ts";
 import { stampWorktree } from "./worktree-owner.ts";
@@ -22,16 +22,20 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
+import type {
+  CarryArguments, CarryBranchDependencies, CarryFailure, CarryMainDependencies, CarryNoteOptions, CarryNoteResult, CarryResult, CommandRun,
+  CommandRunDependencies, DetachedCarry, PullLookup, PullNote, ScratchRemoval, ScratchRemovalDependencies, ScratchRemovalLine, TextSink,
+} from "./carry-branch.types.ts";
 
 /**
  * Runs a program behind the leak guard. The guard sits in the spawn helper, not at each call site, so no call can skip it.
- * @param cmd the program to run
- * @param args its arguments
- * @param opts the working directory, when one is given
+ * @param command the program to run
+ * @param commandArguments its arguments
+ * @param options the working directory, when one is given
  */
-const defaultRun: (cmd: string, args: string[], opts?: { cwd?: string; }) => string = (cmd, args, opts = {}): string => {
-  assertNoLeakInArgv(cmd, args);
-  return execFileSync(cmd, args, { ...opts, env: sandboxGitEnv(), encoding: "utf8" });
+const defaultRun: CommandRun = (command, commandArguments, options = {}): string => {
+  assertNoLeakInArgv(command, commandArguments);
+  return execFileSync(command, commandArguments, { ...options, env: sandboxGitEnvironment(), encoding: "utf8" });
 };
 
 /** What `execFileSync` let a program print before it cut it off (1 MiB), which the note has always been held to. */
@@ -40,7 +44,7 @@ const EXEC_FILE_BUFFER = 1024 * 1024;
 /**
  * The code host's program, run as this tool always ran it: with the git variables of a hook taken off, behind the leak guard so every call is covered, and with what the program says on stderr let through, as `execFileSync` let it.
  */
-const codeHostRun = (): RowsRun => rows().runnerWith({ withoutGitEnv: true, maxBuffer: EXEC_FILE_BUFFER, guard: (args) => assertNoLeakInArgv(rows().command, [...args]) });
+const codeHostRun = (): RowsRun => rows().runnerWith({ withoutGitEnv: true, maxBuffer: EXEC_FILE_BUFFER, guard: (arguments_) => assertNoLeakInArgv(rows().command, [...arguments_]) });
 
 /**
  * The CLI's exit codes, each saying whether the push reached the remote, since a caller reads the code first. NOT_CARRIED means nothing was pushed, and a failure after the push must never read as NOT_CARRIED.
@@ -53,17 +57,17 @@ export const EXIT = Object.freeze({ CARRIED: 0, NOT_CARRIED: 1, USAGE: 2, CARRIE
  * It is informational, never a gate on `carryBranch`, since the detached technique works whether the branch is held or not.
  *
  * @param branch the branch name, without the `origin/` prefix
- * @param repoRoot the checkout whose worktrees are listed
+ * @param repositoryRoot the checkout whose worktrees are listed
  * @param deps the injected dependencies, all optional
  * @param deps.run the command runner, `defaultRun` by default
  */
-export function branchCheckedOutLocally(branch: string, repoRoot: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): boolean {
-  const porcelain = run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot });
+export function branchCheckedOutLocally(branch: string, repositoryRoot: string, { run = defaultRun }: CommandRunDependencies = {}): boolean {
+  const porcelain = run("git", ["worktree", "list", "--porcelain"], { cwd: repositoryRoot });
   return parseWorktreeList(porcelain).some((entry) => entry.branch === branch);
 }
 
-const writeOut = (text: string) => { process.stdout.write(text); };
-const writeErr = (text: string) => { process.stderr.write(text); };
+const writeOut: TextSink = (text) => { process.stdout.write(text); };
+const writeError: TextSink = (text) => { process.stderr.write(text); };
 
 function main() {
   refuseUnknownFlags(["--carrier=", "--reason=", "--repo-root="],
@@ -83,36 +87,33 @@ function main() {
  * @param deps.err where the stderr text goes
  */
 export function carryMain(argv: string[], { run = defaultRun, stamp = stampWorktree, workDir, cwd = process.cwd(),
-  out = writeOut, err = writeErr }: {
-        run?: typeof defaultRun; stamp?: typeof stampWorktree; workDir?: string; cwd?: string;
-        out?: (text: string) => void; err?: (text: string) => void;
-    } = {}): number {
-  const args = carryArgs(argv);
-  if (args === null) return usageExit(err);
-  const result = carryBranch(args.repoRoot ?? cwd, args.branch, { run, stamp, workDir });
-  if (!result.carried) return reportNotCarried(result, err);
-  out(`CARRIED -- ${args.branch} merged with origin/main and pushed.\n${result.diffstat}\n`);
-  return reportNote(args, out, err);
+  out = writeOut, err: error = writeError }: CarryMainDependencies = {}): number {
+  const carryArguments = readCarryArguments(argv);
+  if (carryArguments === null) return usageExit(error);
+  const result = carryBranch(carryArguments.repositoryRoot ?? cwd, carryArguments.branch, { run, stamp, workDir });
+  if (!result.carried) return reportNotCarried(result, error);
+  out(`CARRIED -- ${carryArguments.branch} merged with origin/main and pushed.\n${result.diffstat}\n`);
+  return reportNote(carryArguments, out, error);
 }
 
-function usageExit(err: (text: string) => void): number {
-  err(usage());
+function usageExit(error: TextSink): number {
+  error(usage());
   return EXIT.USAGE;
 }
 
-function reportNotCarried(result: { reason: string; diffstat?: string; }, err: (text: string) => void): number {
-  err(`NOT CARRIED: ${result.reason}\n`);
-  if (result.diffstat) err(`(the merge itself had already produced:\n${result.diffstat})\n`);
+function reportNotCarried(result: CarryFailure, error: TextSink): number {
+  error(`NOT CARRIED: ${result.reason}\n`);
+  if (result.diffstat) error(`(the merge itself had already produced:\n${result.diffstat})\n`);
   return EXIT.NOT_CARRIED;
 }
 
-function reportNote(args: { branch: string; carrier: string; reason: string; }, out: (text: string) => void, err: (text: string) => void): number {
-  const note = noteCarryOnPr(args.branch, args.carrier, { reason: args.reason });
+function reportNote(carryArguments: CarryArguments, out: TextSink, error: TextSink): number {
+  const note = noteCarryOnPr(carryArguments.branch, carryArguments.carrier, { reason: carryArguments.reason });
   if (note.commented) {
     out(`Noted on PR #${note.prNumber}.\n`);
     return EXIT.CARRIED;
   }
-  err(`CARRIED, NOT NOTED (exit ${EXIT.CARRIED_NOT_NOTED}) -- ${args.branch} WAS pushed; no note was left on its PR: `
+  error(`CARRIED, NOT NOTED (exit ${EXIT.CARRIED_NOT_NOTED}) -- ${carryArguments.branch} WAS pushed; no note was left on its PR: `
     + `${note.reason}\n`);
   return EXIT.CARRIED_NOT_NOTED;
 }
@@ -128,7 +129,7 @@ function reportNote(args: { branch: string; carrier: string; reason: string; }, 
  *
  * Identity is set per command, never by `git config`, since a config write lands wherever `GIT_DIR` resolves.
  *
- * @param repoRoot a real checkout of this repository to run `git worktree add` from
+ * @param repositoryRoot a real checkout of this repository to run `git worktree add` from
  * @param branch the bare branch name, e.g. "agent/pre-push-delete-583", with no `origin/` prefix
  * @param deps the injected dependencies, all optional
  * @param deps.run the command runner, `defaultRun` by default
@@ -136,25 +137,29 @@ function reportNote(args: { branch: string; carrier: string; reason: string; }, 
  * @param deps.stamp the worktree stamper
  * @param deps.record the removal log's writer, a seam so a test can read the line
  */
-export function carryBranch(repoRoot: string, branch: string, { run = defaultRun, workDir, stamp = stampWorktree, record = recordRemoval }: { run?: typeof defaultRun; workDir?: string; stamp?: typeof stampWorktree; record?: typeof recordRemoval; } = {}): { carried: true; diffstat: string; } | { carried: false; reason: string; diffstat?: string; } {
-  const dir = workDir ?? realpathSync(mkdtempSync(join(tmpdir(), "carry-branch-")));
+export function carryBranch(repositoryRoot: string, branch: string, { run = defaultRun, workDir, stamp = stampWorktree, record = recordRemoval }: CarryBranchDependencies = {}): CarryResult {
+  const directory = workDir ?? makeScratchDirectory();
   try {
-    return carryInDetached({ repoRoot, branch, dir, run, stamp });
+    return carryInDetached({ repositoryRoot, branch, directory, run, stamp });
   } finally {
-    if (!workDir) removeCarryScratch(dir, repoRoot, { run, record });
+    if (!workDir) removeCarryScratch(directory, repositoryRoot, { run, record });
   }
 }
 
-type DetachedCarry = { repoRoot: string; branch: string; dir: string; run: typeof defaultRun; stamp: typeof stampWorktree; };
+/** A fresh, real temp directory of this call's own making. */
+function makeScratchDirectory(): string {
+  const parent = join(tmpdir(), "carry-branch-");
+  return realpathSync(mkdtempSync(parent));
+}
 
-function carryInDetached(carry: DetachedCarry): { carried: true; diffstat: string; } | { carried: false; reason: string; diffstat?: string; } {
+function carryInDetached(carry: DetachedCarry): CarryResult {
   const prepared = prepareDetached(carry);
   if (prepared !== null) return { carried: false, reason: prepared };
-  const { run, dir } = carry;
-  const beforeTip = run("git", ["rev-parse", "HEAD"], { cwd: dir }).trim();
+  const { run, directory } = carry;
+  const beforeTip = run("git", ["rev-parse", "HEAD"], { cwd: directory }).trim();
   const merged = mergeMain(carry);
   if (merged !== null) return { carried: false, reason: merged };
-  const diffstat = run("git", ["diff", "--stat", `${beforeTip}..HEAD`], { cwd: dir });
+  const diffstat = run("git", ["diff", "--stat", `${beforeTip}..HEAD`], { cwd: directory });
   const pushed = pushCarried(carry);
   if (pushed !== null) return { carried: false, diffstat, reason: pushed };
   return { carried: true, diffstat };
@@ -168,54 +173,54 @@ function prepareDetached(carry: DetachedCarry): string | null {
 }
 
 function addDetachedWorktree(carry: DetachedCarry): string | null {
-  const { run, repoRoot, branch, dir } = carry;
+  const { run, repositoryRoot, branch, directory } = carry;
   try {
-    run("git", ["worktree", "add", "--detach", dir, `origin/${branch}`], { cwd: repoRoot });
+    run("git", ["worktree", "add", "--detach", directory, `origin/${branch}`], { cwd: repositoryRoot });
     return null;
   } catch (error) {
-    return `could not open a detached checkout of origin/${branch} -- ${errMsg(error)}`;
+    return `could not open a detached checkout of origin/${branch} -- ${errorMessage(error)}`;
   }
 }
 
 function stampDetached(carry: DetachedCarry): void {
-  const { stamp, dir } = carry;
+  const { stamp, directory } = carry;
   try {
-    stamp(dir, process.env.A11Y_SESSION ?? "row-carry");
+    stamp(directory, process.env.A11Y_SESSION ?? "row-carry");
   } catch (error) {
-    process.stderr.write(`carry-branch: could not stamp ${dir} -- ${errMsg(error)}\n`);
+    process.stderr.write(`carry-branch: could not stamp ${directory} -- ${errorMessage(error)}\n`);
   }
 }
 
 function fetchMain(carry: DetachedCarry): string | null {
-  const { run, dir } = carry;
+  const { run, directory } = carry;
   try {
-    run("git", ["fetch", "origin", "main"], { cwd: dir });
+    run("git", ["fetch", "origin", "main"], { cwd: directory });
     return null;
   } catch (error) {
-    return `could not fetch origin/main -- ${errMsg(error)}`;
+    return `could not fetch origin/main -- ${errorMessage(error)}`;
   }
 }
 
 function mergeMain(carry: DetachedCarry): string | null {
-  const { run, dir } = carry;
+  const { run, directory } = carry;
   try {
     run("git", ["-c", "user.name=row-carry", "-c", "user.email=row-carry@agent-org.invalid",
-      "merge", "origin/main", "--no-edit"], { cwd: dir });
+      "merge", "origin/main", "--no-edit"], { cwd: directory });
     return null;
   } catch (error) {
-    return `merge failed -- ${errMsg(error)}`;
+    return `merge failed -- ${errorMessage(error)}`;
   }
 }
 
 function pushCarried(carry: DetachedCarry): string | null {
-  const { run, dir, branch } = carry;
+  const { run, directory, branch } = carry;
   try {
-    run("git", ["push", "origin", `HEAD:refs/heads/${branch}`], { cwd: dir });
+    run("git", ["push", "origin", `HEAD:refs/heads/${branch}`], { cwd: directory });
     return null;
   } catch (error) {
     return `push refused -- this is the ref-lock working as intended: the branch moved under this `
       + `carry, so the owner's own push (or another carry) won the race. Read it, never force past `
-      + `it. ${errMsg(error)}`;
+      + `it. ${errorMessage(error)}`;
   }
 }
 
@@ -223,7 +228,7 @@ function pushCarried(carry: DetachedCarry): string | null {
  * @param error the thrown value
  * @returns the error's message
  */
-function errMsg(error: unknown): string {
+function errorMessage(error: unknown): string {
   return (error as Error).message;
 }
 
@@ -233,42 +238,42 @@ function errMsg(error: unknown): string {
  * It is best-effort because it runs in `carryBranch`'s `finally`, where a throw would replace the carry's own result. A line that cannot be written leaves the tree in place, since a delete nobody can see is the defect the log exists to end.
  *
  * The scratch directory is a fresh temp dir of this call's own making, never a worktree a row's claim created, and nothing of value survives only in it, since a successful carry has already pushed everything that mattered.
- * @param dir the carry's throwaway detached worktree
- * @param repoRoot the repository the worktree is removed from
+ * @param directory the carry's throwaway detached worktree
+ * @param repositoryRoot the repository the worktree is removed from
  * @param deps the object with `run`, `record`
  * @param deps.run the command runner, for the removal git call
  * @param deps.record the removal log's writer, `removing` before and `removed` or `failed` after
  */
-function removeCarryScratch(dir: string, repoRoot: string, { run, record }: { run: typeof defaultRun; record: typeof recordRemoval; }) {
-  const line = { path: dir, caller: "carry-branch.ts carryBranch", reason: "the carry's throwaway detached worktree (#656)" };
-  if (!logRemoving(line, dir, record)) return;
-  logRemoved({ ...line, ...removeScratchTree(dir, repoRoot, run) }, dir, record);
+function removeCarryScratch(directory: string, repositoryRoot: string, { run, record }: ScratchRemovalDependencies) {
+  const line: ScratchRemovalLine = { path: directory, caller: "carry-branch.ts carryBranch", reason: "the carry's throwaway detached worktree (#656)" };
+  if (!didLogRemoving(line, directory, record)) return;
+  logRemoved({ ...line, ...removeScratchTree(directory, repositoryRoot, run) }, directory, record);
 }
 
-function logRemoving(line: { path: string; caller: string; reason: string; }, dir: string, record: typeof recordRemoval): boolean {
+function didLogRemoving(line: ScratchRemovalLine, directory: string, record: typeof recordRemoval): boolean {
   try {
     record({ ...line, event: "removing" });
     return true;
   } catch (error) {
-    process.stderr.write(`carry-branch: the removal log could not be written, so ${dir} was left in place -- ${errMsg(error)}\n`);
+    process.stderr.write(`carry-branch: the removal log could not be written, so ${directory} was left in place -- ${errorMessage(error)}\n`);
     return false;
   }
 }
 
-function removeScratchTree(dir: string, repoRoot: string, run: typeof defaultRun): { event: "removed" | "failed"; detail?: string; } {
+function removeScratchTree(directory: string, repositoryRoot: string, run: CommandRun): ScratchRemoval {
   try {
-    run("git", ["worktree", "remove", "--force", dir], { cwd: repoRoot });
+    run("git", ["worktree", "remove", "--force", directory], { cwd: repositoryRoot });
     return { event: "removed" };
   } catch (error) {
-    return { event: "failed", detail: errMsg(error) };
+    return { event: "failed", detail: errorMessage(error) };
   }
 }
 
-function logRemoved(entry: { path: string; caller: string; reason: string; event: "removed" | "failed"; detail?: string; }, dir: string, record: typeof recordRemoval): void {
+function logRemoved(entry: ScratchRemovalLine & ScratchRemoval, directory: string, record: typeof recordRemoval): void {
   try {
     record(entry);
   } catch (error) {
-    process.stderr.write(`carry-branch: could not record that ${dir} was ${entry.event} -- ${errMsg(error)}\n`);
+    process.stderr.write(`carry-branch: could not record that ${directory} was ${entry.event} -- ${errorMessage(error)}\n`);
   }
 }
 
@@ -281,7 +286,7 @@ function logRemoved(entry: { path: string; caller: string; reason: string; event
  * @param options.reason why the carry happened, the escalation window named
  * @param options.gh the code host's runner; when absent, one is made when first needed
  */
-export function noteCarryOnPr(branch: string, carrier: string, options: { reason: string; gh?: RowsRun; }): { commented: true; prNumber: number; } | { commented: false; reason: string; } {
+export function noteCarryOnPr(branch: string, carrier: string, options: CarryNoteOptions): CarryNoteResult {
   const { reason, gh } = options;
   const lookup = lookupPullNumber(branch, gh);
   if ("failure" in lookup) return { commented: false, reason: lookup.failure };
@@ -294,22 +299,20 @@ export function noteCarryOnPr(branch: string, carrier: string, options: { reason
   return { commented: true, prNumber };
 }
 
-type PullLookup = { prNumber: number | null; } | { failure: string; };
-
 function lookupPullNumber(branch: string, gh: RowsRun | undefined): PullLookup {
   try {
     return { prNumber: rows().openPullNumberOfBranch({ repo: REPO, branch, run: gh ?? codeHostRun() }) };
   } catch (error) {
-    return { failure: `could not look up the open PR for ${branch} -- ${errMsg(error)}` };
+    return { failure: `could not look up the open PR for ${branch} -- ${errorMessage(error)}` };
   }
 }
 
-function postCarryNote(note: { prNumber: number; branch: string; body: string; gh: RowsRun | undefined; }): string | null {
+function postCarryNote(note: PullNote): string | null {
   try {
     rows().commentOnPull({ repo: REPO, number: note.prNumber, body: note.body, run: note.gh ?? codeHostRun() });
     return null;
   } catch (error) {
-    return `found PR #${note.prNumber} for ${note.branch}, but could not post the note on it -- ${errMsg(error)}`;
+    return `found PR #${note.prNumber} for ${note.branch}, but could not post the note on it -- ${errorMessage(error)}`;
   }
 }
 
@@ -322,7 +325,7 @@ function usage() {
  * The carry's arguments, or `null` when the usage is not met.
  * @param argv the command's arguments after the script's own path
  */
-function carryArgs(argv: string[]): { branch: string; carrier: string; reason: string; repoRoot: string | undefined; } | null {
+function readCarryArguments(argv: string[]): CarryArguments | null {
   const flag = (name: string) => {
     const prefix = `--${name}=`;
     return argv.find((a) => a.startsWith(prefix))?.slice(prefix.length);
@@ -332,7 +335,7 @@ function carryArgs(argv: string[]): { branch: string; carrier: string; reason: s
   const reason = flag("reason");
   const isIncomplete = !branch || branch.startsWith("--") || !carrier || !reason;
   if (isIncomplete) return null;
-  return { branch, carrier, reason, repoRoot: flag("repo-root") };
+  return { branch, carrier, reason, repositoryRoot: flag("repo-root") };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

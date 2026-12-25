@@ -6,26 +6,27 @@ import { BLOCKED_TOLD_FILE, WORKER_STATE_DIR, applyBlocked, blockedInstruction, 
 import { MANAGER_SEATS } from "../decisions/decided-by.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { NO_RUN, STANDING, T0, TRACKERS, byNumber, fakeWriter, opsOf, parse, scratch, writableHost } from "./worker-state.test.support.ts";
+import type { BlockedCommentArguments, RedeclareResult, SeatCommentArguments } from "./blocked-rulings.types.ts";
 
 afterEach(() => forgetActivation());
 
 test("`blocked` whose label GitHub refused writes NOTHING: the exit is 2 and the row is not read as blocked", async () => {
-  const dir = scratch("refused-label");
+  const directory = scratch("refused-label");
   try {
-    assertRefusedLabelWritesNothing(dir);
+    assertRefusedLabelWritesNothing(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertRefusedLabelWritesNothing(dir: string): void {
+function assertRefusedLabelWritesNothing(directory: string): void {
   const { world } = writableHost("a11ign/agent-org");
   world.failures.set("ensureTriageLabel", Object.assign(new Error("HTTP 403"), { stderr: "HTTP 403: forbidden\n" }));
   const parsed = parse("blocked", "460", "why");
   assert.ok("declaration" in parsed);
   assert.throws(() => applyBlocked(parsed.declaration, { gh: NO_RUN, tracker: "a11ign/agent-org", answerPrefix: ANSWER_PREFIX, writer: fakeWriter([]) }), /403/);
   assert.deepEqual([world.rows.get(460)!.labels, world.rows.get(460)!.comments], [[], []], "and nothing was labelled or posted on the row");
-  assert.deepEqual(readDeclarations(`${dir}/${WORKER_STATE_DIR}`)?.byClaimant.size, 0, "`main` writes only after the label stood, so nothing is on disk");
+  assert.deepEqual(readDeclarations(`${directory}/${WORKER_STATE_DIR}`)?.byClaimant.size, 0, "`main` writes only after the label stood, so nothing is on disk");
 }
 
 const SESSION_460 = "worker-agent-org-460";
@@ -40,15 +41,14 @@ const row460 = (...more: string[]): string => `https://github.com/a11ign/agent-o
 
 /**
  * The worker's own `BLOCKED` comment, as `applyLabel` posts it: the header names the session and the reason, then the owed seat.
- * @param options the worker's own comment: its session, the reason it declared, when it was posted and its number
+ * It declares {@link REASON} and is posted at {@link OWN_AT}.
+ * @param options the worker's own comment: its session and its number
  * @param options.session the worker session that declared the block
- * @param options.reason the reason it declared
- * @param options.createdAt when the comment was posted, as GitHub writes it
  * @param options.id the comment's number, which its id and url carry
  */
-const blockedComment = ({ session, reason, createdAt, id }: { session: string; reason: string; createdAt: string; id: number }): RowComment => ({
-  id: `IC_${id}`, url: row460(`#issuecomment-${id}`), createdAt,
-  body: `BLOCKED (\`${session}\`, declared with \`worker:state\`): ${reason}\n\nOwed by \`product-manager\`; the row carries \`${ANSWER_PREFIX}product-manager\`.`,
+const blockedComment = ({ session, id }: BlockedCommentArguments): RowComment => ({
+  id: `IC_${id}`, url: row460(`#issuecomment-${id}`), createdAt: OWN_AT,
+  body: `BLOCKED (\`${session}\`, declared with \`worker:state\`): ${REASON}\n\nOwed by \`product-manager\`; the row carries \`${ANSWER_PREFIX}product-manager\`.`,
 });
 
 /**
@@ -59,7 +59,7 @@ const blockedComment = ({ session, reason, createdAt, id }: { session: string; r
  * @param options.id the comment's number, which its id and url carry
  * @param options.text the seat's own words above the `decided-by` line
  */
-const seatComment = ({ seat, createdAt, id, text = "Ruled: wait for the spelling." }: { seat: string; createdAt: string; id: number; text?: string }): RowComment => ({
+const seatComment = ({ seat, createdAt, id, text = "Ruled: wait for the spelling." }: SeatCommentArguments): RowComment => ({
   id: `IC_${id}`, url: row460(`#issuecomment-${id}`), createdAt, body: `${text}\n\n<!-- decided-by: ${seat} run: 4f2a -->`,
 });
 
@@ -68,7 +68,7 @@ const seatComment = ({ seat, createdAt, id, text = "Ruled: wait for the spelling
  * @param reason the reason the repeat declares
  * @param comments the row's comments, as the code host holds them
  */
-function redeclare(reason: string, comments: RowComment[]): { written: string[]; lines: string[] } {
+function redeclare(reason: string, comments: RowComment[]): RedeclareResult {
   const { asked } = writableHost("a11ign/agent-org");
   const parsed = parseDeclaration(["blocked", "460", ...reason.split(" ")], { session: SESSION_460, now: T0 });
   assert.ok("declaration" in parsed, JSON.stringify(parsed));
@@ -79,7 +79,7 @@ function redeclare(reason: string, comments: RowComment[]): { written: string[];
 }
 
 test("POSITIVE CONTROL: a second `blocked` for a reason a manager has ruled on since the worker's own BLOCKED comment writes NO label and NO comment, and names the ruling", () => {
-  const { written, lines } = redeclare(REASON, [blockedComment({ session: SESSION_460, reason: REASON, createdAt: OWN_AT, id: 1 }), seatComment({ seat: "product-manager", createdAt: RULED_AT, id: 2 })]);
+  const { written, lines } = redeclare(REASON, [blockedComment({ session: SESSION_460, id: 1 }), seatComment({ seat: "product-manager", createdAt: RULED_AT, id: 2 })]);
   assert.deepEqual(written, [], "nothing is written: a ruling is not answered by a repeat, and the label is the contract");
   assert.equal(lines.length, 1, "one line is printed");
   assert.ok(lines[0].includes(row460("#issuecomment-2")), "the line names the ruling's comment");
@@ -87,24 +87,24 @@ test("POSITIVE CONTROL: a second `blocked` for a reason a manager has ruled on s
 });
 
 test("NEGATIVE CONTROLS: the ruling stops ONLY the repeat it answers: a different reason, a ruling older than the BLOCKED comment, a worker's own later comment, and no BLOCKED of this session are each labelled and commented as before", () => {
-  const own = blockedComment({ session: SESSION_460, reason: REASON, createdAt: OWN_AT, id: 1 });
+  const own = blockedComment({ session: SESSION_460, id: 1 });
   const ruled = seatComment({ seat: "product-manager", createdAt: RULED_AT, id: 2 });
   const three = ["ensureTriageLabel", "addLabelToRowIn", "commentOnIssue"];
   assert.deepEqual(redeclare("which label is it?", [own, ruled]).written, three, "a DIFFERENT reason is declared as today");
   assert.deepEqual(redeclare(REASON, [seatComment({ seat: "product-manager", createdAt: "2026-10-15T15:00:00Z", id: 3 }), own]).written, three, "a ruling OLDER than the last BLOCKED comment answers nothing new");
   assert.deepEqual(redeclare(REASON, [own, seatComment({ seat: "worker-agent-org-9", createdAt: RULED_AT, id: 4, text: "quoting nobody" })]).written, three, "a comment by a WORKER is no ruling");
-  assert.deepEqual(redeclare(REASON, [blockedComment({ session: "worker-agent-org-9", reason: REASON, createdAt: OWN_AT, id: 5 }), ruled]).written, three, "another session's BLOCKED for the same reason is not this worker's own");
+  assert.deepEqual(redeclare(REASON, [blockedComment({ session: "worker-agent-org-9", id: 5 }), ruled]).written, three, "another session's BLOCKED for the same reason is not this worker's own");
   assert.deepEqual(redeclare(REASON, [ruled]).written, three, "with no BLOCKED comment of its own there is nothing the ruling could answer");
 });
 
 test("`rulingOn` takes every manager seat's marker as a ruling, and the newest manager comment decides (twin: a newer comment by another seat is still the manager's)", () => {
   for (const seat of MANAGER_SEATS) {
-    const ruling = rulingOn([blockedComment({ session: SESSION_460, reason: REASON, createdAt: OWN_AT, id: 1 }), seatComment({ seat, createdAt: RULED_AT, id: 2 })], blockedDeclaration());
+    const ruling = rulingOn([blockedComment({ session: SESSION_460, id: 1 }), seatComment({ seat, createdAt: RULED_AT, id: 2 })], blockedDeclaration());
     assert.equal(ruling?.id, "IC_2", `${seat} is a manager seat, so its comment is a ruling`);
   }
   const older = seatComment({ seat: "orchestrator", createdAt: "2026-10-15T15:35:00Z", id: 6 });
   const newest = seatComment({ seat: "ceo", createdAt: "2026-10-15T15:50:00Z", id: 7 });
-  assert.equal(rulingOn([blockedComment({ session: SESSION_460, reason: REASON, createdAt: OWN_AT, id: 1 }), newest, older], blockedDeclaration())?.id, "IC_7");
+  assert.equal(rulingOn([blockedComment({ session: SESSION_460, id: 1 }), newest, older], blockedDeclaration())?.id, "IC_7");
 });
 
 /** The declaration a `blocked` with {@link REASON} makes, for `rulingOn` read on its own. */
@@ -115,19 +115,21 @@ function blockedDeclaration(): Declaration {
 }
 
 test("a `blocked` herdr session is sent the declare-or-decide instruction ONCE, and a second tick sends none; a stall that ended and began again is told again", () => {
-  const dir = scratch("told");
+  const directory = scratch("told");
   try {
-    assertBlockedSessionToldOnce(dir);
+    assertBlockedSessionToldOnce(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertBlockedSessionToldOnce(dir: string): void {
-  const path = `${dir}/${BLOCKED_TOLD_FILE}`;
+/** The roster of the standing seats, with the worker-4202 pane at `status`, and a worker that is working. */
+const roster = (status: string) => [...STANDING, { label: "worker-4202", status }, { label: "worker-4203", status: "working" }];
+
+function assertBlockedSessionToldOnce(directory: string): void {
+  const path = `${directory}/${BLOCKED_TOLD_FILE}`;
   const sent: [string, string][] = [];
   const send = (label: string, text: string) => { sent.push([label, text]); };
-  const roster = (status: string) => [...STANDING, { label: "worker-4202", status }, { label: "worker-4203", status: "working" }];
   const first = tellBlocked({ roster: roster("blocked"), path, send });
   assert.deepEqual(first.sent, ["worker-4202"]);
   assert.equal(sent.length, 1);

@@ -3,6 +3,7 @@
  * the tree-wide guards build their own verdict from a checkout, and `firstRefusalOf` folds the families into one.
  */
 import type { OrgSideVerdict } from "../../../specs/acceptance-commands.types.ts";
+import type { AcceptanceGateResult, AcceptanceGateSeams, ArmingDecision, ArmingPull, GuardedCheckout, RanGuardInput, TreeWideGuardSeams, ValueOrError, ValueStep, WithheldPull } from "./arming-gates.types.ts";
 
 /**
  * agent-org#1502 (ADR 0045 cut c, plan a11ign#928 section 6 decision 1): THE ORG-SIDE ACCEPTANCE VERDICT GATES ARMING.
@@ -21,11 +22,9 @@ import type { OrgSideVerdict } from "../../../specs/acceptance-commands.types.ts
  * @param seams.gateOf the org-side verdict for a pull request, or null when the org runs none
  * @returns `armable` and `withheld` partition `unarmed`, each in the order given
  */
-export function acceptanceGateOf(unarmed: number[], { prOf, gateOf }: {
-  prOf: (number: number) => { headRefOid?: unknown; } | null | undefined; gateOf: (pr: any) => OrgSideVerdict | null;
-}): { armable: number[]; withheld: { number: number; why: string; }[]; } {
+export function acceptanceGateOf(unarmed: number[], { prOf, gateOf }: AcceptanceGateSeams): AcceptanceGateResult {
   const armable: number[] = [];
-  const withheld: { number: number; why: string; }[] = [];
+  const withheld: WithheldPull[] = [];
   for (const number of unarmed) {
     const decision = armingDecisionOf(number, prOf, gateOf);
     if (decision.armable) armable.push(number);
@@ -34,27 +33,19 @@ export function acceptanceGateOf(unarmed: number[], { prOf, gateOf }: {
   return { armable, withheld };
 }
 
-type ArmingDecision = { armable: true; } | { armable: false; why: string; };
-
-function armingDecisionOf(number: number, prOf: (number: number) => { headRefOid?: unknown; } | null | undefined, gateOf: (pr: any) => OrgSideVerdict | null): ArmingDecision {
+function armingDecisionOf(number: number, prOf: AcceptanceGateSeams["prOf"], gateOf: AcceptanceGateSeams["gateOf"]): ArmingDecision {
   const pr = prOf(number);
   if (pr === null || pr === undefined) return { armable: false, why: "the pull request was not in the list the gate read, so whether the org runs its acceptance is unknown" };
   return verdictDecisionOf(pr, gateOf(pr));
 }
 
-function verdictDecisionOf(pr: { headRefOid?: unknown; }, verdict: OrgSideVerdict | null): ArmingDecision {
+function verdictDecisionOf(pr: ArmingPull, verdict: OrgSideVerdict | null): ArmingDecision {
   if (verdict === null) return { armable: true };
   if (verdict.kind === "pass" && verdict.head !== null && verdict.head === pr.headRefOid) return { armable: true };
   if (verdict.kind === "pass") return { armable: false, why: `its acceptance passed at ${String(verdict.head).slice(0, 8)}, not at the head it is at now` };
   const failing = verdict.lines.find((line) => /REFUSED|FAIL|MISSING|exit/i.test(line));
   return { armable: false, why: `${verdict.why}${failing === undefined ? "" : `: ${failing.slice(0, 200)}`}` };
 }
-
-type TreeWideGuardSeams = {
-  eligible: (pr: any) => { eligible: true; } | { eligible: false; reason: string; };
-  checkout: (head: string, number: number) => string; prepare?: (cwd: string) => void; discover: (cwd: string) => string[];
-  run: (files: string[], cwd: string) => { ok: boolean; lines: string[]; ran: number; timedOut: boolean; }; release?: (cwd: string) => void;
-};
 
 /**
  * agent-org#1503 (ADR 0045 cut c, the `guardSweep` family): THE ORG-SIDE VERDICT OF A PULL REQUEST'S TREE-WIDE GUARDS. The same four-part eligibility as the
@@ -83,7 +74,7 @@ export function treeWideGuardVerdict(pr: any, seams: TreeWideGuardSeams): OrgSid
 function headVerdict(pr: any, seams: TreeWideGuardSeams): OrgSideVerdict {
   const head = prHeadOf(pr);
   const number = Number(pr?.number);
-  if (head === null || !Number.isInteger(number)) return notRun(head, "tree-wide guards not run: the pull request's head or number was not read");
+  if (head === null || !Number.isSafeInteger(number)) return notRun(head, "tree-wide guards not run: the pull request's head or number was not read");
   return checkedOutVerdict(head, number, seams);
 }
 
@@ -95,7 +86,7 @@ function checkedOutVerdict(head: string, number: number, seams: TreeWideGuardSea
   return guardedVerdict({ head, short, cwd: checkedOut.value, seams });
 }
 
-function guardedVerdict({ head, short, cwd, seams }: { head: string; short: string; cwd: string; seams: TreeWideGuardSeams; }): OrgSideVerdict {
+function guardedVerdict({ head, short, cwd, seams }: GuardedCheckout): OrgSideVerdict {
   const { release = () => {} } = seams;
   try {
     return guardsVerdict({ head, short, cwd, seams });
@@ -104,7 +95,7 @@ function guardedVerdict({ head, short, cwd, seams }: { head: string; short: stri
   }
 }
 
-function guardsVerdict({ head, short, cwd, seams }: { head: string; short: string; cwd: string; seams: TreeWideGuardSeams; }): OrgSideVerdict {
+function guardsVerdict({ head, short, cwd, seams }: GuardedCheckout): OrgSideVerdict {
   const { prepare = () => {}, discover, run } = seams;
   const prepared = valueOrError(() => prepare(cwd));
   if ("error" in prepared) return notRun(head, `tree-wide guards not run: the checkout at ${short} could not be prepared (${failureReason(prepared.error)})`);
@@ -114,7 +105,7 @@ function guardsVerdict({ head, short, cwd, seams }: { head: string; short: strin
   return ranVerdict({ head, short, files: listed.value, cwd, run });
 }
 
-function ranVerdict({ head, short, files, cwd, run }: { head: string; short: string; files: string[]; cwd: string; run: TreeWideGuardSeams["run"]; }): OrgSideVerdict {
+function ranVerdict({ head, short, files, cwd, run }: RanGuardInput): OrgSideVerdict {
   const result = run(files, cwd);
   if (result.timedOut) return { kind: "not-run", head, lines: result.lines, why: `tree-wide guards not run to an end at ${short}: the run timed out` };
   return { kind: result.ok ? "pass" : "fail", head, lines: result.lines,
@@ -125,7 +116,7 @@ function notRun(head: string | null, why: string): OrgSideVerdict {
   return { kind: "not-run", head, lines: [], why };
 }
 
-function valueOrError<T>(step: () => T): { value: T; } | { error: unknown; } {
+function valueOrError<T>(step: ValueStep<T>): ValueOrError<T> {
   try {
     return { value: step() };
   } catch (error) {
@@ -134,7 +125,7 @@ function valueOrError<T>(step: () => T): { value: T; } | { error: unknown; } {
 }
 
 function failureReason(error: unknown): string {
-  return String((error as Error)?.message ?? error).split("\n")[0].slice(0, 160);
+  return String((error as Error)?.message ?? error).split("\n", 1)[0].slice(0, 160);
 }
 
 /**

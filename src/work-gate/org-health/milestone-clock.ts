@@ -1,7 +1,7 @@
 /**
  * The primary milestone's clock: its exact start from GitHub's own events and pull requests, and the correction it makes to the proxy's reading.
  */
-import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
+import { defaultRun, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { SIGNALS, MILESTONE_CLOCK_MINUTES } from "../../org-health/thresholds.ts";
@@ -9,7 +9,7 @@ import { milestoneClockReading, orgHealthOrders } from "../../org-health/fleet-b
 import { declaredClosedRows } from "../../row-claim/file-overlap-rule.ts";
 import { rows } from "../../plugins/rows.ts";
 import { mergeRepositories } from "./tick-read-scope.ts";
-import { milestoneClockFact } from "./milestone-clock-rows.ts";
+import type { ClockOrderReplacement, ClockReportOptions, ClosedMovesInput, ExactClockInput, ExactStartInput, MilestoneMoveTimesInput, MilestoneMoves, MilestoneMovesInput, MilestoneMovesSeams, PageReader, SinceWindow, TakeNewestPageInput } from "./milestone-clock.types.ts";
 
 /**
  * #4295: THE MILESTONE CLOCK STARTS AT THE REAL LAST MOVE, not at the last merge. The tick's proxy (`lastMergedAt`) is later than the milestone's own last claim or pull request ending whenever
@@ -38,12 +38,7 @@ export function exactMilestoneClock({ orders, fact, now, merge, readMoves, log =
 
 type NewestRows = NonNullable<ReturnType<typeof newestSince>>;
 
-type ExactClockInput = {
-  orders: ReturnType<typeof orgHealthOrders>; fact: ReturnType<typeof milestoneClockFact> | undefined; now: number; merge: { lastMergedAt: number | null; };
-  readMoves: typeof readMilestoneMoves | undefined; log?: (line: string) => void;
-};
-
-function exactStartOf({ readMoves, fact, now }: { readMoves: typeof readMilestoneMoves; fact: NonNullable<ReturnType<typeof milestoneClockFact>>; now: number; }): { at: number | null; } | null {
+function exactStartOf({ readMoves, fact, now }: ExactStartInput): MilestoneMoves | null {
   try {
     return readMoves({ primary: fact.primaries[0].number, openRows: fact.rows.map((r) => r.number), since: now - MILESTONE_CLOCK_MINUTES * MS_PER_MINUTE });
   } catch {
@@ -69,35 +64,35 @@ const MS_PER_MINUTE = 60_000;
  * @param seams.tracker the tracker repository whose issue events are read
  * @param seams.repos the declared repositories whose recently updated closed pull requests are read
  */
-export function readMilestoneMoves({ primary, openRows, since }: { primary: number; openRows: number[]; since: number; }, { run = defaultRun, tracker = repoNow(), repos = mergeRepositories() }: { run?: (args: string[]) => string; tracker?: string; repos?: string[]; } = {}): { at: number | null; } | null {
+export function readMilestoneMoves({ primary, openRows, since }: MilestoneMovesInput, { run = defaultRun, tracker = repositoryNow(), repos = mergeRepositories() }: MilestoneMovesSeams = {}): MilestoneMoves | null {
   const moves = milestoneMoveTimes({ primary, openRows, since, tracker, repos, run });
   if (moves === null) return null;
   const inWindow = moves.filter((at) => Number.isFinite(at) && at >= since);
   return { at: inWindow.length === 0 ? null : Math.max(...inWindow) };
 }
 
-function milestoneMoveTimes({ primary, openRows, since, tracker, repos, run }: { primary: number; openRows: number[]; since: number; tracker: string; repos: string[]; run: (args: string[]) => string; }): number[] | null {
+function milestoneMoveTimes({ primary, openRows, since, tracker, repos, run }: MilestoneMoveTimesInput): number[] | null {
   const events = newestSince((page) => rows().issueEventsPage({ repo: tracker, page, pageSize: MOVE_PAGE_SIZE, run }), { since });
   if (events === null) return null;
   const moves = primaryEventMoves(events, primary);
   const owned = new Set(openRows);
-  for (const repo of repos) {
-    if (!addClosedMoves(moves, { repo, tracker, owned, since, run })) return null;
+  for (const repository of repos) {
+    if (!didAddClosedMoves(moves, { repo: repository, tracker, owned, since, run })) return null;
   }
   return moves;
 }
 
 function primaryEventMoves(events: NewestRows, primary: number): number[] {
-  return events.filter((e) => !e.pr && e.milestone === primary
-    && (e.event === "closed" || (e.event === "unlabeled" && (e.label.startsWith(SESSION_PREFIX) || e.label === CLAIM_LABEL)))).map((e) => Date.parse(e.at));
+  return events.filter((event) => !event.pr && event.milestone === primary
+    && (event.event === "closed" || (event.event === "unlabeled" && (event.label.startsWith(SESSION_PREFIX) || event.label === CLAIM_LABEL)))).map((event) => Date.parse(event.at));
 }
 
-function addClosedMoves(moves: number[], { repo, tracker, owned, since, run }: { repo: string; tracker: string; owned: Set<number>; since: number; run: (args: string[]) => string; }): boolean {
+function didAddClosedMoves(moves: number[], { repo, tracker, owned, since, run }: ClosedMovesInput): boolean {
   const closed = newestSince((page) => rows().closedPullsPage({ repo, page, pageSize: MOVE_PAGE_SIZE, run }), { since });
   if (closed === null) return false;
-  closed.forEach((c) => {
-    if (declaredClosedRows(c.body, { prRepo: repo, trackerRepo: tracker }).some((n) => owned.has(n))) moves.push(Date.parse(c.closedAt));
-  });
+  for (const closedPull of closed) {
+    if (declaredClosedRows(closedPull.body, { prRepo: repo, trackerRepo: tracker }).some((n) => owned.has(n))) moves.push(Date.parse(closedPull.closedAt));
+  }
   return true;
 }
 
@@ -105,7 +100,7 @@ function addClosedMoves(moves: number[], { repo, tracker, owned, since, run }: {
  * #4295: THE NEWEST-FIRST LIST THE CODE HOST PAGES (`readPage`), PAGE BY PAGE, UNTIL IT REACHES BACK TO `since`. Each item is projected to `{ at, ... }` (epoch-able ISO `at`, the field the list is sorted on). Returns the items, or `null`
  * when a page was refused, unparseable, or the pages ran out before the list reached `since`: an item older than the window cannot matter, but one the pages never reached might, so that is UNKNOWN and not "nothing".
  */
-function newestSince(readPage: (page: number) => unknown, { since }: { since: number; }): any[] | null {
+function newestSince(readPage: PageReader, { since }: SinceWindow): any[] | null {
   const items: unknown[] = [];
   for (let page = 1; page <= MOVE_PAGES; page++) {
     const outcome = takeNewestPage({ items, readPage, page, since });
@@ -117,17 +112,17 @@ function newestSince(readPage: (page: number) => unknown, { since }: { since: nu
 /** How many pages of 100 the exact-start read takes before it says it cannot see far enough (#4295). */
 const MOVE_PAGES = 3;
 
-function takeNewestPage({ items, readPage, page, since }: { items: unknown[]; readPage: (page: number) => unknown; page: number; since: number; }): "more" | "reached" | "refused" {
+function takeNewestPage({ items, readPage, page, since }: TakeNewestPageInput): "more" | "reached" | "refused" {
   const pageRows = readPageOrNull(readPage, page);
   if (pageRows === null) return "refused";
   items.push(...pageRows);
-  const oldest = pageRows.length === 0 ? NaN : Date.parse(pageRows[pageRows.length - 1].at);
+  const oldest = pageRows.length === 0 ? NaN : Date.parse(pageRows.at(-1).at);
   return pageRows.length < MOVE_PAGE_SIZE || oldest <= since ? "reached" : "more";
 }
 
 const MOVE_PAGE_SIZE = 100;
 
-function readPageOrNull(readPage: (page: number) => unknown, page: number): NewestRows | null {
+function readPageOrNull(readPage: PageReader, page: number): NewestRows | null {
   try {
     const rows = readPage(page);
     return Array.isArray(rows) ? rows : null;
@@ -136,14 +131,14 @@ function readPageOrNull(readPage: (page: number) => unknown, page: number): Newe
   }
 }
 
-function reportClockReading(reading: ReturnType<typeof milestoneClockReading> | null, { signal, log }: { signal: string; log: (line: string) => void; }): void {
+function reportClockReading(reading: ReturnType<typeof milestoneClockReading> | null, { signal, log }: ClockReportOptions): void {
   if (reading === null) log(`org-health: ${signal} UNKNOWN -- the milestone's own last claim, row and pull request moves could not be read, so the proxy's start (the last merge) is not trusted; it is not read as clear.\n`);
   else if (reading.status === "unknown") log(`org-health: ${signal} UNKNOWN -- ${reading.detail}; it is not read as clear.\n`);
 }
 
-function replaceClockOrders(orders: ReturnType<typeof orgHealthOrders>, { signal, renewed, first, also }: { signal: string; renewed: ReturnType<typeof orgHealthOrders>; first: ReturnType<typeof orgHealthOrders>[number]; also: string[]; }) {
+function replaceClockOrders(orders: ReturnType<typeof orgHealthOrders>, { signal, renewed, first, also }: ClockOrderReplacement) {
   return orders.flatMap((order) => {
-    if (order.subject !== signal) return renewed.length > 0 ? [order] : [{ ...order, prompt: withAlsoTripped(order.prompt, alsoTrippedOf(order.prompt).filter((s) => s !== signal)) }];
+    if (order.subject !== signal) return [renewed.length > 0 ? order : { ...order, prompt: withAlsoTripped(order.prompt, alsoTrippedOf(order.prompt).filter((s) => s !== signal)) }];
     return order === first ? renewed.map((o) => ({ ...o, prompt: withAlsoTripped(o.prompt, also) })) : [];
   });
 }

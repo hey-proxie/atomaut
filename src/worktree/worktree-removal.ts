@@ -8,9 +8,9 @@ import { homeProjectDeclaration } from "../project/project-config.ts";
 import type { Tracker } from "../project/project-config.types.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
-import { defaultRemovalLog, type RemovalRecord, recordRemoval, REMOVAL_LOG_ENV, removalLogPath } from "./worktree-removal-log.ts";
+import type { ClaimRefusalDependencies, ClaimVerdict, Gh, GhFailure, RowCloseRequest, RowHolders, RowHoldersRequest, RowRefusal, RowRefusalRequest, RowsClosedDependencies, RowsClosedVerdict, TreePath, TreeRef, TreeRepository } from "./worktree-removal.types.ts";
+export { defaultRemovalLog, recordRemoval, REMOVAL_LOG_ENV, removalLogPath } from "./worktree-removal-log.ts";
 
-export { defaultRemovalLog, type RemovalRecord, recordRemoval, REMOVAL_LOG_ENV, removalLogPath };
 
 /** `git worktree` directories are named for the row, so `wt-2623` names #2623 even with no branch to read. */
 const ROW_FROM_DIRECTORY = /^wt-(\d+)$/;
@@ -21,26 +21,24 @@ const KEYED_DIRECTORY = /^wt-(.+)-\d+$/;
 /** Sub-directories searched for worktrees inside a tree a remover deletes whole -- a scratchpad holds them one or two deep. */
 const NESTED_DEPTH = 3;
 
-/** One `gh` argument list in, its text out, throwing as the command fails: the removers' reads go through one of these. */
-export type Gh = (args: string[]) => string;
 /**
  * The code host's runner (A11-160, step 9: the process is the code host's now, and the prune unit spends its API pool through it as before). What `gh` printed on stderr is kept to the failure's message and is not let
  * through to this process's own, and a failure reads as it always did here: the command's first three words, its status, and what it said.
- * @param args the arguments of one `gh` command
+ * @param arguments_ the arguments of one `gh` command
  * @type {Gh}
  */
-export const defaultGh: Gh = (args) => {
+export const defaultGh: Gh = (arguments_) => {
   try {
-    return rows().runnerWith({ echo: false })(args);
-  } catch (cause) {
-    throw ghFailureOf(args, cause);
+    return rows().runnerWith({ echo: false })(arguments_);
+  } catch (error) {
+    throw ghFailureOf(arguments_, error);
   }
 };
 
-function ghFailureOf(args: string[], cause: unknown): unknown {
-  const failed = cause as { status?: number | null; stderr?: string };
+function ghFailureOf(arguments_: string[], cause: unknown): unknown {
+  const failed = cause as GhFailure;
   if (failed.status === undefined) return cause;
-  return new Error(`gh ${args.slice(0, 3).join(" ")} exited ${failed.status}: ${(failed.stderr ?? "").trim()}`);
+  return new Error(`gh ${arguments_.slice(0, 3).join(" ")} exited ${failed.status}: ${(failed.stderr ?? "").trim()}`);
 }
 
 /**
@@ -61,10 +59,10 @@ function ghFailureOf(args: string[], cause: unknown): unknown {
  * @param deps.trackers `trackers` is the declaration's, read from the home project when not given
  * @returns
  */
-export function claimRefusal(tree: { path: string; branch?: string | null; }, { gh = defaultGh, except, trackers = homeProjectDeclaration().tracker }: { gh?: Gh; except?: string; trackers?: readonly Tracker[]; } = {}): { refused: false; } | { refused: true; reason: string; } {
+export function claimRefusal(tree: TreeRef, { gh = defaultGh, except, trackers = homeProjectDeclaration().tracker }: ClaimRefusalDependencies = {}): ClaimVerdict {
   const candidates = rowCandidates(tree);
   if (candidates.length === 0) return { refused: false };
-  const home = treeRepo(tree, trackers);
+  const home = treeRepository(tree, trackers);
   if ("undetermined" in home) return { refused: true, reason: `${home.undetermined} -- refusing to remove a tree on an unanswered question (#1216)` };
   for (const row of candidates) {
     const refusal = rowRefusal({ tree, row, repo: home.repo, gh, except });
@@ -73,7 +71,7 @@ export function claimRefusal(tree: { path: string; branch?: string | null; }, { 
   return { refused: false };
 }
 
-function rowRefusal({ tree, row, repo, gh, except }: Readonly<{ tree: { path: string; }; row: number; repo: string; gh: Gh; except?: string }>): { refused: true; reason: string; } | null {
+function rowRefusal({ tree, row, repo, gh, except }: RowRefusalRequest): RowRefusal | null {
   const read = readHolders({ row, repo, gh });
   if ("unreadable" in read) return { refused: true, reason: `${tree.path} names row #${row} and its claim could not be read (${read.unreadable}) -- refusing to remove a tree on an unanswered question (#2782)` };
   const others = read.held.filter((session) => session !== except);
@@ -81,11 +79,11 @@ function rowRefusal({ tree, row, repo, gh, except }: Readonly<{ tree: { path: st
   return { refused: true, reason: `${tree.path} belongs to row #${row}, which still carries ${others.map((s) => `${SESSION_PREFIX}${s}`).join(", ")} -- the row's claim, not the tree's owner file, says somebody is working here (#2782). Refusing to remove it` };
 }
 
-function readHolders({ row, repo, gh }: Readonly<{ row: number; repo: string; gh: Gh }>): { held: string[]; } | { unreadable: string; } {
+function readHolders({ row, repo, gh }: RowHoldersRequest): RowHolders {
   try {
     return { held: sessionsHolding(row, repo, gh) };
-  } catch (cause) {
-    return { unreadable: (cause as Error).message };
+  } catch (error) {
+    return { unreadable: (error as Error).message };
   }
 }
 
@@ -93,12 +91,12 @@ function readHolders({ row, repo, gh }: Readonly<{ row: number; repo: string; gh
  * The `session:` claims on one row: `[]` when it is open and unclaimed or closed, else the sessions. Throws when the row
  * cannot be read -- the caller turns that into a refusal, never into "unclaimed".
  * @param row the row's number
- * @param repo the repository the row lives in
+ * @param repository the repository the row lives in
  * @param gh the runner that reads the row
  * @returns the names of the sessions holding it, without the prefix
  */
-function sessionsHolding(row: number, repo: string, gh: Gh): string[] {
-  const read = rows().rowStateAndLabelsOf({ repo, number: row, run: gh });
+function sessionsHolding(row: number, repository: string, gh: Gh): string[] {
+  const read = rows().rowStateAndLabelsOf({ repo: repository, number: row, run: gh });
   if (read.state === "CLOSED") return [];
   return read.labels
     .filter((name: string) => name.startsWith(SESSION_PREFIX))
@@ -114,7 +112,7 @@ function sessionsHolding(row: number, repo: string, gh: Gh): string[] {
  * @param trackers the declared trackers, each with its key and repository
  * @returns the repository, or why it is undetermined
  */
-export function treeRepo(tree: { path: string; }, trackers: readonly Tracker[]): { repo: string; } | { undetermined: string; } {
+export function treeRepository(tree: TreePath, trackers: readonly Tracker[]): TreeRepository {
   const key = KEYED_DIRECTORY.exec(basename(tree.path))?.[1];
   const tracker = trackers.find((t) => t.key === (key ?? ""));
   if (tracker !== undefined) return { repo: tracker.repo };
@@ -129,7 +127,8 @@ export function treeRepo(tree: { path: string; }, trackers: readonly Tracker[]):
  * @param tree.branch the branch it has checked out, if any
  * @returns the row numbers it could belong to
  */
-export function rowCandidates({ path, branch }: { path: string; branch?: string | null; }): number[] {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null and undefined both mean no branch, and a destructuring default covers only undefined
+export function rowCandidates({ path, branch }: TreeRef): number[] {
   const name = (branch ?? "").replace(/^refs\/heads\//, "");
   const found = [/-(\d+)$/.exec(name)?.[1], /^agent\/(\d+)-/.exec(name)?.[1], ROW_FROM_DIRECTORY.exec(basename(path))?.[1]];
   return [...new Set(found.filter((n) => n !== undefined).map(Number))];
@@ -150,10 +149,10 @@ export function rowCandidates({ path, branch }: { path: string; branch?: string 
  * @param deps.trackers the readonly list of Tracker
  * @returns
  */
-export function rowsClosed(tree: { path: string; branch?: string | null; }, { gh = defaultGh, trackers = homeProjectDeclaration().tracker }: { gh?: Gh; trackers?: readonly Tracker[]; } = {}): { closed: true; } | { closed: false; reason: string; } {
+export function rowsClosed(tree: TreeRef, { gh = defaultGh, trackers = homeProjectDeclaration().tracker }: RowsClosedDependencies = {}): RowsClosedVerdict {
   const candidates = rowCandidates(tree);
   if (candidates.length === 0) return { closed: false, reason: `${tree.path} names no row, so no closed row releases it (#3850)` };
-  const home = treeRepo(tree, trackers);
+  const home = treeRepository(tree, trackers);
   if ("undetermined" in home) return { closed: false, reason: `${home.undetermined} -- not treated as closed (#3850, #1216)` };
   for (const row of candidates) {
     const reason = rowCloseReason({ row, repo: home.repo, run: gh });
@@ -162,34 +161,34 @@ export function rowsClosed(tree: { path: string; branch?: string | null; }, { gh
   return { closed: true };
 }
 
-function rowCloseReason({ row, repo, run }: { row: number; repo: string; run: Gh; }): string | null {
+function rowCloseReason({ row, repo, run }: RowCloseRequest): string | null {
   try {
     const state = rows().rowStateOf({ number: row, repo, run });
-    return state !== "CLOSED" ? `row #${row} is ${String(state).toLowerCase()}, so the stamp is not stale (#3850)` : null;
-  } catch (cause) {
-    return `row #${row} could not be read (${(cause as Error).message}) -- not treated as closed (#3850)`;
+    return state === "CLOSED" ? null : `row #${row} is ${String(state).toLowerCase()}, so the stamp is not stale (#3850)`;
+  } catch (error) {
+    return `row #${row} could not be read (${(error as Error).message}) -- not treated as closed (#3850)`;
   }
 }
 
 /**
  * Every directory at or under `dir` that IS a worktree (its `.git` is a file), for a remover that deletes a whole directory
  * and so can take worktrees with it: `prune-tmp.ts` removes scratchpads recursively.
- * @param dir the directory to search
+ * @param directory the directory to search
  * @param depth how many levels below `dir` to search, `NESTED_DEPTH` by default
  * @returns the worktree directories found, `dir` included
  */
-export function nestedWorktrees(dir: string, depth: number = NESTED_DEPTH): string[] {
+export function nestedWorktrees(directory: string, depth: number = NESTED_DEPTH): string[] {
   if (depth < 0) return [];
-  const entries = entriesOf(dir);
-  const here = entries.some((e) => e.name === ".git" && e.isFile()) ? [dir] : [];
-  const below = entries.filter((e) => e.isDirectory() && e.name !== "node_modules" && e.name !== ".git")
-    .flatMap((e) => nestedWorktrees(join(dir, e.name), depth - 1));
+  const entries = entriesOf(directory);
+  const here = entries.some((entry) => entry.name === ".git" && entry.isFile()) ? [directory] : [];
+  const below = entries.filter((entry) => entry.isDirectory() && entry.name !== "node_modules" && entry.name !== ".git")
+    .flatMap((entry) => nestedWorktrees(join(directory, entry.name), depth - 1));
   return [...here, ...below];
 }
 
-function entriesOf(dir: string): import("node:fs").Dirent[] {
+function entriesOf(directory: string): import("node:fs").Dirent[] {
   try {
-    return readdirSync(dir, { withFileTypes: true });
+    return readdirSync(directory, { withFileTypes: true });
   } catch {
     return [];
   }
@@ -211,6 +210,7 @@ export function worktreeBranch(worktree: string): string | null {
 function branchNamedByHead(worktree: string): string | null {
   const pointer = /^gitdir: (.+)$/m.exec(readFileSync(join(worktree, ".git"), "utf8"));
   if (pointer === null) return null;
-  const head = readFileSync(join(resolve(worktree, pointer[1].trim()), "HEAD"), "utf8");
+  const gitdir = resolve(worktree, pointer[1].trim());
+  const head = readFileSync(join(gitdir, "HEAD"), "utf8");
   return /^ref: refs\/heads\/(.+)$/m.exec(head)?.[1] ?? null;
 }

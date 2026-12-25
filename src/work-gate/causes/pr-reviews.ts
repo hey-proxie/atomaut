@@ -7,10 +7,14 @@ import { HOLD_RED_JOBS, reviewGateOf } from "../pr-orders/pr-gate-readings.ts";
 import { checkMarkersOf } from "../review-gate.ts";
 import { BLOCKING_REVIEW_STATES, REVIEW_STATE, blockingChecks, checksSettledGreen, draftCandidates, mergeCandidates, reviewStateOf } from "../pr-state.ts";
 import { PROJECT_GIT } from "../reads.ts";
-import { capturingStderr, defaultRun, defaultSpawn, repoNow } from "../reads/read-memo-and-exit.ts";
+import { capturingStderr, defaultRun, defaultSpawn, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { HOUR_MS, labelsOf, sessionOf } from "../vocabulary.ts";
 import { rows } from "../../plugins/rows.ts";
 import { attempt } from "../../lib/attempt.ts";
+import type { GhRun, LineSink } from "../index.types.ts";
+import type {
+  BranchStamp, BranchStampLookup, CheckRunSummary, RefusedReadOptions, ReviewBlockedRow, SpawnRunner, StampRead,
+} from "../pr-reviews.types.ts";
 export { CODEOWNER_REVIEW_APPROVED_ONLY_ENV, pipelineCodeownerReviewMissing, pipelineCodeownerReviewOrders } from "../cause-parts/pipeline-codeowner-review.ts";
 
 /**
@@ -46,15 +50,12 @@ export { CODEOWNER_REVIEW_APPROVED_ONLY_ENV, pipelineCodeownerReviewMissing, pip
  * @param required the check names that must be green, or null when the caller names none
  * @returns ascending by PR number
  */
-export function reviewBlocked(prs: any[], required: string[] | null = null): {
-    number: number; code: string; why: string; session: string | null; head: string;
-    refusedAt: string | null; patchUnchanged: boolean | null; refusalLifted: boolean;
-}[] {
+export function reviewBlocked(prs: any[], required: string[] | null = null): ReviewBlockedRow[] {
   return reviewCandidates(prs, required)
     .filter((pr) => pr.staleRefusal === undefined || pr.staleRefusal !== refusalCommitOf(pr))
     .map(blockedRowOf)
     .filter((r) => BLOCKING_REVIEW_STATES.includes(r.code) && r.code !== REVIEW_STATE.AWAITING_REVIEW)
-    .sort((a, b) => a.number - b.number);
+    .toSorted((a, b) => a.number - b.number);
 }
 
 function reviewCandidates(prs: any[], required: string[] | null) {
@@ -103,7 +104,7 @@ export function refusalCommitOf(pr: any): string | null {
 }
 
 /** The statuses GitHub gives a commit or compare path for "this sha resolves to nothing in this repository" (a head force-pushed away, or mistyped). */
-const SHA_RESOLVES_TO_NOTHING = [404, 422];
+const SHA_RESOLVES_TO_NOTHING = new Set([404, 422]);
 
 /** What each refusal already told this tick, so a fault met on every head of a pull request is one line. */
 const refusalsTold = new Set();
@@ -125,7 +126,7 @@ const refusalsTold = new Set();
  * @param run runs a `gh` call and returns its output
  * @param required the required check names, or null when the list could not be read
  */
-export function withPatchIds(prs: any[], run: (args: string[]) => string = defaultRun, required: string[] | null = null) {
+export function withPatchIds(prs: any[], run: GhRun = defaultRun, required: string[] | null = null) {
   return prs.map((pr) => {
     const wait = awaitingEvidence(pr) ? null : reviewWait(pr, required);
     if (wait === null) return pr;
@@ -212,11 +213,11 @@ function redOnlyFromAnyHold(pr: any, onHead: any[]) {
  * @param base the base branch the pull request merges into
  * @param run runs a `gh` call and returns its output
  */
-export function readPatchId(head: string, base: string, run: (args: string[]) => string = defaultRun): string | null {
+export function readPatchId(head: string, base: string, run: GhRun = defaultRun): string | null {
   try {
-    return patchIdOfDiff(rows().compareDiffOf({ repo: repoNow(), base, head, run: capturingStderr(run) }));
+    return patchIdOfDiff(rows().compareDiffOf({ repo: repositoryNow(), base, head, run: capturingStderr(run) }));
   } catch (error) {
-    noteRefusedRead(error, { path: `repos/${repoNow()}/compare/${base}...<sha>`, ofASha: true });
+    noteRefusedRead(error, { path: `repos/${repositoryNow()}/compare/${base}...<sha>`, ofASha: true });
     return null;
   }
 }
@@ -238,14 +239,14 @@ export function readPatchId(head: string, base: string, run: (args: string[]) =>
  * @param options.ofASha whether the path names a commit, where a 404 means a stale head
  * @param log writes the line the journal hears
  */
-export function noteRefusedRead(error: any, { path, ofASha }: { path: string; ofASha: boolean; }, log: (line: string) => void = (line) => process.stderr.write(line)) {
+export function noteRefusedRead(error: any, { path, ofASha }: RefusedReadOptions, log: LineSink = (line) => process.stderr.write(line)) {
   const status = refusalStatus(error);
-  if (ofASha && status !== null && SHA_RESOLVES_TO_NOTHING.includes(status)) return;
+  if (ofASha && status !== null && SHA_RESOLVES_TO_NOTHING.has(status)) return;
   const answered = status === null ? String(error?.code ?? "no HTTP status") : `HTTP ${status}`;
-  const key = `${repoNow()} ${path} ${answered}`;
+  const key = `${repositoryNow()} ${path} ${answered}`;
   if (refusalsTold.has(key)) return;
   refusalsTold.add(key);
-  log(`REFUSED READ in ${repoNow()}: \`gh api ${path}\` answered ${answered}. The pull request is read without it (the patch is not known); `
+  log(`REFUSED READ in ${repositoryNow()}: \`gh api ${path}\` answered ${answered}. The pull request is read without it (the patch is not known); `
     + "this is a fault of the read, not a stale head, and is told once per tick.\n");
 }
 
@@ -267,7 +268,7 @@ function refusalStatus(error: any): number | null {
  * @param run runs a `gh` call and returns its output
  * @param required the required check names, or null when the list could not be read
  */
-export function withCheckMarkers(prs: any[], run: (args: string[]) => string = defaultRun, required: string[] | null = null) {
+export function withCheckMarkers(prs: any[], run: GhRun = defaultRun, required: string[] | null = null) {
   return prs.map((pr) => {
     const head = String(pr?.headRefOid ?? "");
     if (!head || checksSettledGreen(blockingChecks(newestPerName(pr?.statusCheckRollup ?? []), required)) !== false) return pr;
@@ -283,11 +284,11 @@ export function withCheckMarkers(prs: any[], run: (args: string[]) => string = d
  * @param commit the commit whose check runs are read
  * @param run runs a `gh` call and returns its output
  */
-function readCheckRunSummaries(commit: string, run: (args: string[]) => string = defaultRun): { id: number; name: string; summary: unknown }[] | null {
+function readCheckRunSummaries(commit: string, run: GhRun = defaultRun): CheckRunSummary[] | null {
   try {
-    return rows().checkRunSummariesAt({ repo: repoNow(), commit, run: capturingStderr(run) });
+    return rows().checkRunSummariesAt({ repo: repositoryNow(), commit, run: capturingStderr(run) });
   } catch (error) {
-    noteRefusedRead(error, { path: `repos/${repoNow()}/commits/<sha>/check-runs`, ofASha: true });
+    noteRefusedRead(error, { path: `repos/${repositoryNow()}/commits/<sha>/check-runs`, ofASha: true });
     return null;
   }
 }
@@ -302,7 +303,7 @@ function readCheckRunSummaries(commit: string, run: (args: string[]) => string =
  * @param pr the pull request, with its refusals and current head
  * @param run runs a `gh` call and returns its output
  */
-function withFailingChecks(pr: any, run: (args: string[]) => string) {
+function withFailingChecks(pr: any, run: GhRun) {
   const refused = refusalHeads(pr);
   if (refused.length === 0) return pr;
   const failing = failingAtRefusals(refused, run);
@@ -312,7 +313,7 @@ function withFailingChecks(pr: any, run: (args: string[]) => string) {
   return Object.keys(failing).length > 0 ? { ...pr, failingChecks: failing } : pr;
 }
 
-function failingAtRefusals(refused: string[], run: (args: string[]) => string): Record<string, string[]> {
+function failingAtRefusals(refused: string[], run: GhRun): Record<string, string[]> {
   const failing: Record<string, string[]> = {};
   for (const oid of refused) {
     const names = readFailingChecks(oid, run);
@@ -331,11 +332,11 @@ function failingAtRefusals(refused: string[], run: (args: string[]) => string): 
  * @param commit the commit to read, which may be an abbreviation
  * @param run runs a `gh` call and returns its output
  */
-export function readFailingChecks(commit: string, run: (args: string[]) => string = defaultRun): string[] | null {
+export function readFailingChecks(commit: string, run: GhRun = defaultRun): string[] | null {
   try {
-    return rows().failingCheckNamesAt({ repo: repoNow(), commit, run: capturingStderr(run) });
+    return rows().failingCheckNamesAt({ repo: repositoryNow(), commit, run: capturingStderr(run) });
   } catch (error) {
-    noteRefusedRead(error, { path: `repos/${repoNow()}/commits/<sha>/check-runs`, ofASha: true });
+    noteRefusedRead(error, { path: `repos/${repositoryNow()}/commits/<sha>/check-runs`, ofASha: true });
     return null;
   }
 }
@@ -347,9 +348,11 @@ export function readFailingChecks(commit: string, run: (args: string[]) => strin
  * @param pr the pull request, with its head
  * @param run runs a `gh` call and returns its output
  */
-function predecessorOf(pr: any, run: (args: string[]) => string): string[] {
+function predecessorOf(pr: any, run: GhRun): string[] {
   const shas = readCommitShas(Number(pr.number), run);
-  return shas && shas.length >= 2 && shas[shas.length - 1] === String(pr.headRefOid) ? [shas[shas.length - 2]] : [];
+  const parent = shas?.at(-2);
+  const isOnHead = shas?.at(-1) === String(pr.headRefOid);
+  return parent !== undefined && isOnHead ? [parent] : [];
 }
 
 /**
@@ -362,12 +365,12 @@ function predecessorOf(pr: any, run: (args: string[]) => string): string[] {
  * @param number the pull request's number
  * @param run runs a `gh` call and returns its output
  */
-export function readCommitShas(number: number, run: (args: string[]) => string = defaultRun): string[] | null {
+export function readCommitShas(number: number, run: GhRun = defaultRun): string[] | null {
   try {
-    const shas = rows().commitShasOf({ repo: repoNow(), number, run: capturingStderr(run) });
+    const shas = rows().commitShasOf({ repo: repositoryNow(), number, run: capturingStderr(run) });
     return shas.length > 0 ? shas : null;
   } catch (error) {
-    noteRefusedRead(error, { path: `repos/${repoNow()}/pulls/${number}/commits`, ofASha: false });
+    noteRefusedRead(error, { path: `repos/${repositoryNow()}/pulls/${number}/commits`, ofASha: false });
     return null;
   }
 }
@@ -392,7 +395,7 @@ export function awaitingEvidence(pr: any) {
  * @param prs the pull requests, as the reads gave them
  * @param run runs a `gh` call and returns its output
  */
-export function withEvidenceLabelAges(prs: any[], run: (args: string[]) => string = defaultRun) {
+export function withEvidenceLabelAges(prs: any[], run: GhRun = defaultRun) {
   return prs.map((pr) => {
     if (!awaitingEvidence(pr)) return pr;
     const awaitingSince = readEvidenceLabelledAt(Number(pr.number), run);
@@ -412,10 +415,10 @@ export function withEvidenceLabelAges(prs: any[], run: (args: string[]) => strin
  * @param number the pull request's number
  * @param run runs a `gh` call and returns its output
  */
-export function readEvidenceLabelledAt(number: number, run: (args: string[]) => string = defaultRun): string | null {
+export function readEvidenceLabelledAt(number: number, run: GhRun = defaultRun): string | null {
   try {
-    const applied = rows().labeledEventTimesOf({ repo: repoNow(), number, label: AWAITING_EVIDENCE_LABEL, run });
-    return applied.length > 0 ? applied[applied.length - 1] : null;
+    const applied = rows().labeledEventTimesOf({ repo: repositoryNow(), number, label: AWAITING_EVIDENCE_LABEL, run });
+    return applied.at(-1) ?? null;
   } catch {
     return null;
   }
@@ -426,7 +429,7 @@ export function readEvidenceLabelledAt(number: number, run: (args: string[]) => 
  *
  * @param read reads every worktree's stamp, or returns null when git refused
  */
-export function stampLookup(read: () => Map<string, string> | null = readWorktreeStamps): (branch: string) => string | null {
+export function stampLookup(read: StampRead = readWorktreeStamps): BranchStampLookup {
   let stamps: Map<string, string> | null | undefined;
   return (branch) => {
     if (stamps === undefined) stamps = read();
@@ -441,18 +444,23 @@ export function stampLookup(read: () => Map<string, string> | null = readWorktre
  * @param run runs a command and returns its output
  * @param owner reads the session a worktree is stamped with
  */
-export function readWorktreeStamps(run: (cmd: string, args: string[]) => string = defaultSpawn, owner: typeof worktreeOwner = worktreeOwner): Map<string, string> | null {
+export function readWorktreeStamps(run: SpawnRunner = defaultSpawn, owner: typeof worktreeOwner = worktreeOwner): Map<string, string> | null {
   const read = attempt(() => stampsIn(run("git", [...PROJECT_GIT, "worktree", "list", "--porcelain"]), owner));
   return read.ok ? read.value : null;
 }
 
 function stampsIn(listing: string, owner: typeof worktreeOwner) {
   const stamps = new Map();
-  listing.split(/\n\s*\n/).forEach((block) => {
-    const path = /^worktree (.+)$/m.exec(block)?.[1];
-    const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
-    const stamped = path && branch ? owner(path) : null;
-    if (stamped) stamps.set(branch, stamped);
-  });
+  for (const block of listing.split(/\n\s*\n/)) {
+    const stamp = stampOfBlock(block, owner);
+    if (stamp !== null) stamps.set(stamp.branch, stamp.session);
+  }
   return stamps;
+}
+
+function stampOfBlock(block: string, owner: typeof worktreeOwner): BranchStamp | null {
+  const path = /^worktree (.+)$/m.exec(block)?.[1];
+  const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
+  const stamped = path && branch ? owner(path) : null;
+  return stamped && branch ? { branch, session: stamped } : null;
 }

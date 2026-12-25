@@ -1,10 +1,8 @@
-import type { QueueView } from "../api/types.ts";
 import { FoldChevron, StatusIcon } from "./icons.tsx";
-import { TicketTree, type RowContext } from "./TicketRow.tsx";
-import { pickableIn, type Section } from "./tickets-model.ts";
-
-/** What a section needs of the page besides its rows' context: which sections are open, and how a section is opened or closed. */
-export type SectionsContext = Readonly<{ row: RowContext; open: ReadonlySet<string>; toggleSection: (status: string) => void; queue: QueueView | null }>;
+import { TicketTree } from "./TicketRow.tsx";
+import { pickableIn } from "./tickets-model.ts";
+import type { FoldButtonProps, SectionHeadProps, SectionProps, SectionsProps } from "./Sections.types.ts";
+import type { Section } from "./tickets-model.types.ts";
 
 /**
  * "Showing 12 of 25 backlog tickets": how many the filters keep of what the project holds in the status.
@@ -18,7 +16,7 @@ export const footerText = (section: Section): string => `Showing ${section.shown
  * @param props.sections the sections, one per status
  * @param props.context what the page gives each section
  */
-export function Sections({ sections, context }: Readonly<{ sections: readonly Section[]; context: SectionsContext }>) {
+export function Sections({ sections, context }: SectionsProps) {
   return (
     <>
       {sections.map((section) => <SectionView key={section.status} section={section} context={context} />)}
@@ -32,7 +30,7 @@ export function Sections({ sections, context }: Readonly<{ sections: readonly Se
  * @param props.section the status's section
  * @param props.context what the page gives the section
  */
-export function SectionView({ section, context }: Readonly<{ section: Section; context: SectionsContext }>) {
+export function SectionView({ section, context }: SectionProps) {
   const open = context.open.has(section.status);
   return (
     <section aria-label={section.status} className={context.row.paused ? "ticket-section ticket-section-paused" : "ticket-section"}>
@@ -42,7 +40,7 @@ export function SectionView({ section, context }: Readonly<{ section: Section; c
   );
 }
 
-function SectionContents({ section, context }: Readonly<{ section: Section; context: SectionsContext }>) {
+function SectionContents({ section, context }: SectionProps) {
   return (
     <>
       {section.nodes.map((node) => <TicketTree key={node.ticket.key} node={node} depth={0} context={context.row} />)}
@@ -59,7 +57,7 @@ function SectionContents({ section, context }: Readonly<{ section: Section; cont
  * @param props.open whether the section is open
  * @param props.context what the page gives the section
  */
-function SectionHead({ section, open, context }: Readonly<{ section: Section; open: boolean; context: SectionsContext }>) {
+function SectionHead({ section, open, context }: SectionHeadProps) {
   const { status, total } = section;
   return (
     <div className="section-head">
@@ -72,7 +70,7 @@ function SectionHead({ section, open, context }: Readonly<{ section: Section; op
   );
 }
 
-function FoldButton({ status, open, context }: Readonly<{ status: string; open: boolean; context: SectionsContext }>) {
+function FoldButton({ status, open, context }: FoldButtonProps) {
   return (
     <button type="button" className="fold-button" aria-label={`${open ? "Collapse" : "Expand"} ${status}`} aria-expanded={open} onClick={() => context.toggleSection(status)}>
       <FoldChevron open={open} />
@@ -80,7 +78,7 @@ function FoldButton({ status, open, context }: Readonly<{ status: string; open: 
   );
 }
 
-function SelectAllShown({ section, context }: Readonly<{ section: Section; context: SectionsContext }>) {
+function SelectAllShown({ section, context }: SectionProps) {
   const pickable = pickableIn(section, context.queue).map(({ key }) => key);
   const all = pickable.length > 0 && pickable.every((key) => context.row.selected.has(key));
   return (

@@ -1,25 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { ANYONE } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import type { Person } from "../../../src/ticket-mode/ticket-picking/assignee-filter.types.ts";
-import type { ShellValue } from "../shell/ShellProvider.tsx";
 import { browserStorage } from "../shell/storage.ts";
-import type { BatchState, Selection } from "../tickets/use-queue-state.ts";
-import { HANDOFF_EVENT, takeHandoff, wasInScope, type Handoff } from "./search-memory.ts";
-
-/**
- * The ticket the Tickets page shows from search, and the view it moved to for it: the banner goes as soon as the project, the scope or the selection is not that view's. `project` is
- * undefined until the page has drawn the move, since an instance with no project picker shows the project its tickets in scope lead with, which the move to Anyone can change.
- */
-type Shown = Readonly<{ handoff: Handoff; project?: string | null; moved: boolean; ticksBefore: readonly string[] }>;
-
-/** The banner's words and its Back to my tickets, or null while no ticket is shown from search. */
-export type FromSearch = Readonly<{ key: string; sentence: string; back: () => void }> | null;
-
-/** The banner, and why a ticket handed over from search could not be read (or null). */
-export type FromSearchState = Readonly<{ banner: FromSearch; unreadable: string | null }>;
-
-/** The page's values as the latest render saw them, read by the effects and the banner's Back through a ref. */
-type Latest = Readonly<{ shell: ShellValue; selection: Selection; batch: BatchState }>;
+import { HANDOFF_EVENT, takeHandoff, wasInScope } from "./search-memory.ts";
+import type { ShellValue } from "../shell/ShellProvider.types.ts";
+import type { BatchState, Selection } from "../tickets/use-queue-state.types.ts";
+import type { Handoff } from "./search-memory.types.ts";
+import type { FromSearchState, HandoffDone, Latest, MoveResult, MoveToHandoffProps, Shown, ShownSetter, StayOnHandoffProps } from "./use-from-search.types.ts";
 
 /**
  * Where the ticket is, as the banner says it: "in agent-org", or "in no project".
@@ -48,7 +36,7 @@ export function useFromSearch(shell: ShellValue, selection: Selection, batch: Ba
   return { banner: { key: handoff.key, sentence: fromSearchSentence(handoff, shell.config?.viewer ?? null), back }, unreadable };
 }
 
-function useMoveToHandoff({ latest, pending, ready, done, setShown }: Readonly<{ latest: { current: Latest }; pending: Handoff | null; ready: boolean; done: () => void; setShown: Dispatch<SetStateAction<Shown | null>> }>): void {
+function useMoveToHandoff({ latest, pending, ready, done, setShown }: MoveToHandoffProps): void {
   useEffect(() => {
     if (pending === null || !ready) return;
     const move = moveToHandoff(latest.current, pending);
@@ -57,7 +45,7 @@ function useMoveToHandoff({ latest, pending, ready, done, setShown }: Readonly<{
   }, [pending, ready, done]);
 }
 
-function moveToHandoff(view: Latest, handoff: Handoff): Readonly<{ moved: boolean; ticksBefore: readonly string[] }> {
+function moveToHandoff(view: Latest, handoff: Handoff): MoveResult {
   const { shell: now, selection: ticks, batch: options } = view;
   const target = now.config?.projects === true ? handoff.project : null;
   if (target !== null) now.chooseProject(target);
@@ -69,7 +57,7 @@ function moveToHandoff(view: Latest, handoff: Handoff): Readonly<{ moved: boolea
   return { moved: target !== null, ticksBefore };
 }
 
-function useStayOnHandoff({ shown, setShown, project, scope, selected }: Readonly<{ shown: Shown | null; setShown: Dispatch<SetStateAction<Shown | null>>; project: ShellValue["project"]; scope: ShellValue["scope"]; selected: Selection["selected"] }>): void {
+function useStayOnHandoff({ shown, setShown, project, scope, selected }: StayOnHandoffProps): void {
   useEffect(() => {
     if (shown === null) return;
     if (shown.project === undefined) {
@@ -81,7 +69,7 @@ function useStayOnHandoff({ shown, setShown, project, scope, selected }: Readonl
   }, [shown, project, scope, selected]);
 }
 
-function backToView(view: Latest, shown: Shown, setShown: Dispatch<SetStateAction<Shown | null>>): void {
+function backToView(view: Latest, shown: Shown, setShown: ShownSetter): void {
   const { shell: now, selection: ticks } = view;
   const { handoff } = shown;
   if (shown.moved && handoff.fromProject !== null) now.chooseProject(handoff.fromProject);
@@ -95,7 +83,7 @@ function backToView(view: Latest, shown: Shown, setShown: Dispatch<SetStateActio
  * Takes a handoff the palette left, on load and whenever the palette hands one over on this page, and why one it left could not be read. A browser that refuses its storage holds none (the
  * palette said so when it could not write it), and an expired one is none.
  */
-function useHandoff(): [Handoff | null, () => void, string | null] {
+function useHandoff(): [Handoff | null, HandoffDone, string | null] {
   const [handoff, setHandoff] = useState<Handoff | null>(null);
   const [unreadable, setUnreadable] = useState<string | null>(null);
   useEffect(() => listenForHandoff(setHandoff, setUnreadable), []);
@@ -103,7 +91,7 @@ function useHandoff(): [Handoff | null, () => void, string | null] {
   return [handoff, done, unreadable];
 }
 
-function listenForHandoff(setHandoff: Dispatch<SetStateAction<Handoff | null>>, setUnreadable: Dispatch<SetStateAction<string | null>>): () => void {
+function listenForHandoff(setHandoff: Dispatch<SetStateAction<Handoff | null>>, setUnreadable: Dispatch<SetStateAction<string | null>>): HandoffDone {
   const take = () => {
     const taken = takeHandoff(browserStorage(), Date.now());
     if (taken.kind === "handoff") setHandoff(taken.handoff);

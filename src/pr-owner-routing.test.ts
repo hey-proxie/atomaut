@@ -1,11 +1,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `decide` over in-memory pull requests and the identities passed in; nothing here reaches `gh`, `git` or the network
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
+import { decide, isPrOwnerRoutingFlagOn } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { PR_OWNER_ROUTING_FLAG } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { withholdOutsideFollowUps } from "./work-gate/pr-orders.ts";
-import { prOwnerRoutingFlagOn } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { OUTSIDE, INSIDE, reviewTrustOf } from "./review/review-trust.ts";
 import type { DeclaredIdentities } from "./review/review-trust.types.ts";
 import { CHAIRMAN_LOGINS } from "./work-gate/vocabulary.ts";
@@ -13,6 +11,7 @@ import { emptyCanaryState, STANDARD_MACHINERY_SIGNALS } from "./org-health/fleet
 import { withMachineryFlag } from "./org-health.ts";
 import type { Order, Pr } from "./dependency-bot-follow-up-routing.types.ts";
 import type { PrOwnerRoutingFlag } from "./pr-owner-routing.types.ts";
+import assert from "node:assert/strict";
 
 
 const NOW = Date.parse("2026-10-13T09:00:00Z");
@@ -55,11 +54,11 @@ const onlySubject = (orders: Order[], number: number) => orders.filter((o) => o.
 const setOrders = (orders: Order[]) => orders.filter((o) => o.cause === "pr-review-blocked");
 
 test("the flag is read by the machinery's own switch, and absent or off is OFF", () => {
-  assert.equal(prOwnerRoutingFlagOn({ asked: true }), true);
-  assert.equal(prOwnerRoutingFlagOn({ asked: false }), false);
+  assert.equal(isPrOwnerRoutingFlagOn({ asked: true }), true);
+  assert.equal(isPrOwnerRoutingFlagOn({ asked: false }), false);
   const on = withMachineryFlag(emptyCanaryState(), { name: PR_OWNER_ROUTING_FLAG, on: true, signals: STANDARD_MACHINERY_SIGNALS });
-  assert.equal(prOwnerRoutingFlagOn({ asked: undefined }, () => on), true);
-  assert.equal(prOwnerRoutingFlagOn({ asked: undefined }, () => emptyCanaryState()), false);
+  assert.equal(isPrOwnerRoutingFlagOn({ asked: undefined }, () => on), true);
+  assert.equal(isPrOwnerRoutingFlagOn({ asked: undefined }, () => emptyCanaryState()), false);
 });
 
 test("an outside pull request is an outside pull request: the author is not a declared identity", () => {

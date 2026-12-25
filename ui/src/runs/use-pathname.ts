@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-const noSubscription = () => () => undefined;
+const unsubscribe = () => undefined;
+const noSubscription = () => unsubscribe;
 const pathOfPage = () => globalThis.location.pathname;
 const pathBeforeHydration = () => "";
 

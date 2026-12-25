@@ -1,5 +1,5 @@
-import type { Placement } from "../../../src/ticket-mode/run-filing/writer-placement.ts";
-import type { NewTicketForm, Option, ManualOptions } from "./new-ticket-model.ts";
+import type { Option } from "./new-ticket-model.types.ts";
+import type { ChoiceSelectProps, ManualFieldsProps, ParentFieldProps, PlacementSectionProps, PlacementToggleProps } from "./PlacementSection.types.ts";
 
 const AUTO_TEXT = "The writer picks the project, repository, goal and priority from your request. You can change any of them on the ticket afterwards.";
 const NOT_SET = "Not set";
@@ -13,7 +13,7 @@ const plain = (values: readonly string[]): Option[] => values.map((value) => ({ 
  * @param props.options the choices Manual placement offers
  * @param props.onChange takes the fields that changed
  */
-export function PlacementSection({ form, options, onChange }: Readonly<{ form: NewTicketForm; options: ManualOptions; onChange: (fields: Partial<NewTicketForm>) => void }>) {
+export function PlacementSection({ form, options, onChange }: PlacementSectionProps) {
   return (
     <div className="nt-placement">
       <div className="nt-placement-head">
@@ -32,11 +32,11 @@ export function PlacementSection({ form, options, onChange }: Readonly<{ form: N
  * @param props.options the choices Manual placement offers
  * @param props.onChange takes the fields that changed
  */
-function ManualFields({ form, options, onChange }: Readonly<{ form: NewTicketForm; options: ManualOptions; onChange: (fields: Partial<NewTicketForm>) => void }>) {
+function ManualFields({ form, options, onChange }: ManualFieldsProps) {
   return (
     <div className="nt-fields">
       <ChoiceSelect label="Project" value={form.project} options={plain(options.projects)} onChange={(project) => onChange({ project })} />
-      <ChoiceSelect label="Repository" value={form.repo} options={plain(options.repos)} onChange={(repo) => onChange({ repo })} />
+      <ChoiceSelect label="Repository" value={form.repo} options={plain(options.repos)} onChange={(repository) => onChange({ repo: repository })} />
       <ChoiceSelect label="Goal" value={form.goal} options={plain(options.goals)} onChange={(goal) => onChange({ goal })} />
       <ChoiceSelect label="Priority" value={form.priority} options={options.priorities} onChange={(priority) => onChange({ priority })} />
       <ParentField value={form.parent} onChange={(parent) => onChange({ parent })} />
@@ -50,7 +50,7 @@ function ManualFields({ form, options, onChange }: Readonly<{ form: NewTicketFor
  * @param props.value the parent ticket typed, or empty
  * @param props.onChange takes the parent ticket as typed
  */
-function ParentField({ value, onChange }: Readonly<{ value: string; onChange: (parent: string) => void }>) {
+function ParentField({ value, onChange }: ParentFieldProps) {
   return (
     <label className="nt-parent">
       <span>Parent ticket <span className="nt-optional">(optional, makes this a sub-issue)</span></span>
@@ -67,7 +67,7 @@ function ParentField({ value, onChange }: Readonly<{ value: string; onChange: (p
  * @param props.options the options to choose from
  * @param props.onChange takes the value chosen
  */
-function ChoiceSelect({ label, value, options, onChange }: Readonly<{ label: string; value: string; options: readonly Option[]; onChange: (value: string) => void }>) {
+function ChoiceSelect({ label, value, options, onChange }: ChoiceSelectProps) {
   return (
     <label>
       {label}
@@ -85,7 +85,7 @@ function ChoiceSelect({ label, value, options, onChange }: Readonly<{ label: str
  * @param props.placement the placement chosen
  * @param props.onChoose takes the placement the person picks
  */
-function PlacementToggle({ placement, onChoose }: Readonly<{ placement: Placement; onChoose: (placement: Placement) => void }>) {
+function PlacementToggle({ placement, onChoose }: PlacementToggleProps) {
   return (
     <div role="radiogroup" aria-label="Placement" className="nt-toggle">
       <button type="button" role="radio" aria-checked={placement === "auto"} onClick={() => onChoose("auto")}>Auto</button>

@@ -1,30 +1,28 @@
 import type { ViewConnection } from "./types.ts";
-
-/** A kept answer, and when it was read (milliseconds since the epoch). */
-export type Kept<T> = Readonly<{ data: T; readAt: number }>;
+import type { Kept, ReadAtHolder } from "./session-cache.types.ts";
 
 const PREFIX = "ticket-mode.read.";
 
 /** Where the answer to `path` from `connection` is kept: one instance's answers are never another's. The connections list is read at the root, as a null connection. */
 export const cacheKey = (connection: ViewConnection | null, path: string): string => `${PREFIX}${connection === null ? "" : `${connection.kind}:${connection.name}`} ${path}`;
 
-const isKept = (value: unknown): value is Kept<unknown> => typeof value === "object" && value !== null && "data" in value && typeof (value as { readAt?: unknown }).readAt === "number";
+const isKept = (value: unknown): value is Kept<unknown> => typeof value === "object" && value !== null && "data" in value && typeof (value as ReadAtHolder).readAt === "number";
 
 /** Whether a read of this page load started with nothing kept. Module state is per page load, because every route is a page load. */
-let missed = false;
+const misses = { missed: false };
 
 /** Whether any read of this page load started with nothing kept for it: the page then drew something the tab had not held. */
-export const missedAtStart = (): boolean => missed;
+export const wasMissedAtStart = (): boolean => misses.missed;
 
 /** Forgets the misses, for a test that starts a page load of its own. */
 export function forgetMisses(): void {
-  missed = false;
+  misses.missed = false;
 }
 
-/** The answer kept for `path` from `connection`, or null when there is none or it cannot be read. A null is noted as a miss (`missedAtStart`). Every route is a page load, so the page draws this answer at once and refreshes it in place rather than starting from a skeleton. */
+/** The answer kept for `path` from `connection`, or null when there is none or it cannot be read. A null is noted as a miss (`wasMissedAtStart`). Every route is a page load, so the page draws this answer at once and refreshes it in place rather than starting from a skeleton. */
 export function readCached<T>(connection: ViewConnection | null, path: string): Kept<T> | null {
   const kept = keptOrNull<T>(connection, path);
-  if (kept === null) missed = true;
+  if (kept === null) misses.missed = true;
   return kept;
 }
 
@@ -84,5 +82,7 @@ export function clearCached(): void {
 function removeKeptAnswers(storage: Storage | null): void {
   if (storage === null) return;
   const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index) ?? "");
-  for (const key of keys.filter((name) => name.startsWith(PREFIX))) storage.removeItem(key);
+  for (const key of keys) {
+    if (key.startsWith(PREFIX)) storage.removeItem(key);
+  }
 }

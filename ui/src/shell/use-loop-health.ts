@@ -1,17 +1,12 @@
 import { useEffect, useState } from "react";
-import type { BoardLoadView } from "../../../src/ticket-mode/board-load/board-load.ts";
-import type { HealthFigures } from "../../../src/ticket-mode/instance-health/health-figures.types.ts";
-import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.types.ts";
-import type { WatchdogView } from "../../../src/ticket-mode/instance-health/watchdog-record.ts";
-import { send, type Fetch } from "../api/request.ts";
+import { send } from "../api/request.ts";
 import type { ViewConnection } from "../api/types.ts";
-import type { LoopHealth } from "./loop-line.ts";
+import type { Fetch } from "../api/request.types.ts";
+import type { LoopHealth } from "./loop-line.types.ts";
+import type { HealthAnswer, PendingRead, ReadParts, SetLoopHealth, StopLoopPolling } from "./use-loop-health.types.ts";
 
 /** How often the loop line is read again, in ms. */
 export const LOOP_POLL_MS = 10_000;
-
-/** What the instance's `/api/health` and the page service's root one answer, as far as the line reads them. */
-type HealthAnswer = Readonly<{ loop?: Readonly<{ requests?: LoopReading; board?: LoopReading; page?: LoopReading }>; figures?: HealthFigures | null; watchdog?: WatchdogView | null; load?: BoardLoadView | null }>;
 
 /**
  * The loop readings of the connection shown and of the page's own service, read now and every LOOP_POLL_MS. A read that fails, or a service from
@@ -26,7 +21,7 @@ export function useLoopHealth(connection: ViewConnection | null, fetch: Fetch): 
   return health;
 }
 
-function pollLoopHealth(connection: ViewConnection | null, fetch: Fetch, setHealth: (health: LoopHealth) => void): () => void {
+function pollLoopHealth(connection: ViewConnection | null, fetch: Fetch, setHealth: SetLoopHealth): StopLoopPolling {
   setHealth({});
   const reading = new AbortController();
   const read = onePendingRead({ connection, fetch, reading, setHealth });
@@ -38,15 +33,13 @@ function pollLoopHealth(connection: ViewConnection | null, fetch: Fetch, setHeal
   };
 }
 
-type ReadParts = Readonly<{ connection: ViewConnection | null; fetch: Fetch; reading: AbortController; setHealth: (health: LoopHealth) => void }>;
-
-function onePendingRead({ connection, fetch, reading, setHealth }: ReadParts): () => Promise<void> {
-  let inFlight = false;
+function onePendingRead({ connection, fetch, reading, setHealth }: ReadParts): PendingRead {
+  let isInFlight = false;
   return async () => {
-    if (inFlight) return;
-    inFlight = true;
+    if (isInFlight) return;
+    isInFlight = true;
     const next = await fetchHealth(connection, fetch, reading.signal);
-    inFlight = false;
+    isInFlight = false;
     if (reading.signal.aborted) return;
     setHealth(next);
   };

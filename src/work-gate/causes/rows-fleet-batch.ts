@@ -2,6 +2,9 @@ import { fleetWaitingOn, todayIso, describeWaiting } from "../../holds/waiting-c
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { labelsOf } from "../vocabulary.ts";
+import type { BlockingOrder } from "../../blocking-impact/gate-orders.types.ts";
+import type { OfferClock } from "../causes-shared.types.ts";
+import type { FleetBatchPartition, FleetWaiting } from "../rows-fleet-batch.types.ts";
 
 /**
  * WHICH ROWS ARE THE FLEET BATCH -- ONE SPELLING, IMPORTED BY BOTH FEEDERS (#2443).
@@ -56,10 +59,7 @@ export const FLEET_GATED_SELECTOR = Object.freeze({
  * @param clock.today today's date, todayIso() by default
  * @param clock.nowMs the clock in milliseconds, Date.now() by default
  */
-export function fleetBatchOrders(rows: any[], clock: { today?: string; nowMs?: number; } = {}): {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
+export function fleetBatchOrders(rows: any[], clock: OfferClock = {}): BlockingOrder[] {
   const batch = fleetBatchRows(rows, clock);
   if (batch.length === 0) return [];
   return [fleetBatchOrderOf(batch)];
@@ -100,7 +100,7 @@ function fleetBatchPromptOf(count: number, numbers: string): string {
  * @param clock.today today's date, todayIso() by default
  * @param clock.nowMs the clock in milliseconds, Date.now() by default
  */
-export function fleetBatchRows(rows: any[], clock: { today?: string; nowMs?: number; } = {}) {
+export function fleetBatchRows(rows: any[], clock: OfferClock = {}) {
   return partitionFleetBatch(rows, clock).batch;
 }
 
@@ -149,7 +149,7 @@ export function fleetBatchRows(rows: any[], clock: { today?: string; nowMs?: num
  * @param clock.today today's date, `todayIso()` by default
  * @param clock.nowMs the clock in milliseconds, `Date.now()` by default
  */
-export function partitionFleetBatch(rows: any[], clock: { today?: string; nowMs?: number; } = {}): { batch: any[]; waiting: { number: number; reason: string; }[]; } {
+export function partitionFleetBatch(rows: any[], clock: OfferClock = {}): FleetBatchPartition {
   const { today = todayIso(), nowMs = Date.now() } = clock;
   const batch = [];
   const waiting = [];
@@ -161,15 +161,16 @@ export function partitionFleetBatch(rows: any[], clock: { today?: string; nowMs?
   return { batch, waiting };
 }
 
-function fleetGatedRows(rows: FleetRow[]) {
-  return (rows ?? []).filter(FLEET_GATED_SELECTOR.matches).sort((a, b) => Number(a.number) - Number(b.number));
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a real input here (the rows were not read), and a default parameter covers only undefined
+function fleetGatedRows(rows: FleetRow[] | null) {
+  return (rows ?? []).filter(FLEET_GATED_SELECTOR.matches).toSorted((a, b) => Number(a.number) - Number(b.number));
 }
 
 function heldReasonOf(row: FleetRow, today: string, nowMs: number): string | null {
   return labelsOf(row).includes(CHAIRMAN_LABEL) ? `waiting on the chairman (${CHAIRMAN_LABEL})` : fleetHeldPhrase(row, today, nowMs);
 }
 
-function waitingEntryOf(row: FleetRow, held: string): { number: number; reason: string; } {
+function waitingEntryOf(row: FleetRow, held: string): FleetWaiting {
   return { number: Number(row.number), reason: `${held} -- declared on the row, and it clears itself` };
 }
 

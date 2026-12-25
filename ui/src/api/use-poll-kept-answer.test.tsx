@@ -1,6 +1,6 @@
 /** usePoll with the answer the tab kept for the next page. */
 import { renderHook } from "@testing-library/react";
-import { type Answer } from "./answer.ts";
+import type { PollRead } from "./use-poll.types.ts";
 import { createClient } from "./client.ts";
 import { readCached, writeCached } from "./session-cache.ts";
 import { usePoll } from "./use-poll.ts";
@@ -15,9 +15,10 @@ afterEach(() => {
   rstest.useRealTimers();
 });
 
+const named = <T,>(read: PollRead<T>) => Object.assign(read, { path: "/api/queue" });
+
 describe("usePoll from the answer the tab kept", () => {
   const PERSONAL: ViewConnection = { name: "personal", kind: "ssh" };
-  const named = <T,>(read: (signal: AbortSignal) => Promise<Answer<T>>, path = "/api/queue") => Object.assign(read, { path });
 
   it("draws the kept answer at once, as cached, and the read made at mount replaces it in place", async () => {
     writeCached(LOCAL, "/api/queue", [1]);

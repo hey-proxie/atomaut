@@ -22,9 +22,11 @@ import { withMachineryFlag } from "../../org-health.ts";
 import type { QueueEntry } from "../../plugins/contracts/code-host-rows.ts";
 import type { ArmingPort } from "../vocabulary.ts";
 import { ORG_HEALTH_CLASSES } from "../org-health-suppression.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import {
   QUEUE_ENTRY_NO_RUN_CONFIRM_MS, QUEUE_ENTRY_NO_RUN_FILE, QUEUE_ENTRY_NO_RUN_FLAG, QUEUE_ENTRY_NO_RUN_MINUTES, entriesWithoutRun, minutesStood, queueEntryNoRunOrders,
 } from "./queue-entry-no-run.ts";
+import type { EntryOptions, OrderSubject, QueueCalls, QueueOptions, TickOptions } from "../queue-entry-no-run.types.ts";
 
 const SCOPE = "a11ign/agent-org";
 const T0 = Date.parse("2026-10-12T14:00:00Z");
@@ -41,20 +43,19 @@ const SHA = (n: number) => `${String(n).padStart(4, "0")}${"a".repeat(36)}`;
  * @param options.position the entry's place in the queue, 1 by default
  * @param options.sha the head commit of the entry's group, the pull request's own by default, `null` for none
  */
-const entry = (pull: number, { age = 12, state = "AWAITING_CHECKS", position = 1, sha = SHA(pull) }: { age?: number; state?: string; position?: number; sha?: string | null } = {}): QueueEntry =>
+const entry = (pull: number, { age = 12, state = "AWAITING_CHECKS", position = 1, sha = SHA(pull) }: EntryOptions = {}): QueueEntry =>
   ({ state, enqueuedAt: new Date(T0 - age * MIN).toISOString(), position, headSha: sha, pull, pullId: `PR_node_${pull}` });
 
-type Calls = { readonly entries: number; readonly runs: string[]; readonly dequeued: string[]; armed: string[]; comments: { id: number; text: string }[] };
 
 afterEach(() => forgetActivation());
 
 /** Two gate runs over a memory file that does not parse: the first re-queues nothing, and the second is the one returned.
- * @param dir the state directory whose memory file does not parse
+ * @param directory the state directory whose memory file does not parse
  */
-function gateOverGarbledMemory(dir: string) {
+function gateOverGarbledMemory(directory: string) {
   const harness = queue({ entries: () => [entry(5227)], runs: { [SHA(5227)]: 0 } });
-  gate(dir, harness, { now: T0 });
-  return { harness, garbled: gate(dir, harness, { now: T0 + 5 * MIN }) };
+  gate(directory, harness, { now: T0 });
+  return { harness, garbled: gate(directory, harness, { now: T0 + 5 * MIN }) };
 }
 
 /**
@@ -67,55 +68,58 @@ function gateOverGarbledMemory(dir: string) {
  * @param options.queueRead `"ok"`, or `"throw"` for a queue read that fails
  * @param options.onDequeue a hook run when the dequeue is sent
  */
-function queue({ entries, runs = {}, dequeue = "ok", queueRead = "ok", onDequeue = () => {} }: { entries: () => QueueEntry[]; runs?: Record<string, number | "throw">; dequeue?: "ok" | "error" | "errors-in-body"; queueRead?: "ok" | "throw"; onDequeue?: () => void }) {
+/** The run reader of a test's fake host: it throws, because the fake host acts on its own state and no `gh` is run. */
+const noGhRun = (): string => {
+  throw new Error("the fake code host acts on its own state: no gh is run");
+};
+
+function queue({ entries, runs = {}, dequeue = "ok", queueRead = "ok", onDequeue = () => {} }: QueueOptions) {
   const host = createFakeCodeHost();
   const { queue: world, calls: asked } = host.rowsWorld;
   Object.defineProperty(world, "entries", { get: () => (queueRead === "throw" ? new Error("HTTP 502") : entries()), configurable: true });
   for (const [sha, count] of Object.entries(runs)) world.runs.set(sha, count === "throw" ? new Error("HTTP 403: rate limit") : count);
-  world.dequeueRefusal = dequeue === "ok" ? null : dequeue === "error" ? "GraphQL: Could not resolve to a PullRequest" : "the dequeue was refused: not in the queue";
+  world.dequeueRefusal = dequeue === "ok" ? null : (dequeue === "error" ? "GraphQL: Could not resolve to a PullRequest" : "the dequeue was refused: not in the queue");
   world.onDequeue = onDequeue;
   substituteCodeHost(host);
-  const calls: Calls = {
+  const calls: QueueCalls = {
     get entries() { return asked.filter((call) => call === "queueEntriesOf").length; },
-    get runs() { return asked.filter((call) => call.startsWith("mergeGroupRunCountOf ")).map((call) => call.split(" ")[1]!); },
+    get runs() { return asked.filter((call) => call.startsWith("mergeGroupRunCountOf ")).map((call) => call.split(" ", 2)[1]!); },
     dequeued: world.dequeued, armed: [], comments: [],
-  };
-  const run = (): string => {
-    throw new Error("the fake code host acts on its own state: no gh is run");
   };
   const port: ArmingPort = {
     armMerge: (ref) => { calls.armed.push(ref.id); return true; },
     postDecision: (ref, decision) => { calls.comments.push({ id: Number(ref.id), text: decision.text }); return undefined as never; },
   };
-  return { run, port, calls };
+  return { run: noGhRun, port, calls };
 }
 
 /**
  * One tick of the gate's call, with a state directory that persists between ticks of one test.
- * @param dir the state directory, shared by the ticks of one test
+ * @param directory the state directory, shared by the ticks of one test
  * @param harness the fake host and arming port from `queue`
  * @param options the tick's time and the machinery state it reads
  * @param options.now the time of the tick, in milliseconds
  * @param options.state the machinery state, with the flag on by default
  */
-function gate(dir: string, harness: ReturnType<typeof queue>, { now, state = ON }: { now: number; state?: typeof ON }) {
+function gate(directory: string, harness: ReturnType<typeof queue>, { now, state = ON }: TickOptions) {
   const said: string[] = [];
-  const orders = queueEntryNoRunOrders({ scope: SCOPE, run: harness.run, state, stateDir: dir, now, log: (line) => said.push(line), portFor: () => harness.port });
+  const orders = queueEntryNoRunOrders({ scope: SCOPE, run: harness.run, state, stateDir: directory, now, log: (line) => { said.push(line); }, portFor: () => harness.port });
   return { orders, said };
 }
 
-const classesOf = (orders: { subject: string }[]) => orders.map((order) => order.subject);
-const memoryOf = (dir: string) => JSON.parse(readFileSync(join(dir, QUEUE_ENTRY_NO_RUN_FILE), "utf8"));
+const classesOf = (orders: OrderSubject[]) => orders.map((order) => order.subject);
+const memoryOf = (directory: string) => JSON.parse(readFileSync(join(directory, QUEUE_ENTRY_NO_RUN_FILE), "utf8"));
 
 test("(1) an entry is named only when AWAITING_CHECKS for MORE than ten minutes with a run count of zero; each negative differs by one fact", () => {
   const run0 = new Map<string, number | null>([[SHA(1), 0]]);
-  const named = (e: QueueEntry, runs = run0) => entriesWithoutRun({ entries: [e], runs, now: T0 }).stalled.length;
+  const named = (queueEntry: QueueEntry, runs = run0) => entriesWithoutRun({ entries: [queueEntry], runs, now: T0 }).stalled.length;
   assert.equal(QUEUE_ENTRY_NO_RUN_MINUTES, 10);
   assert.equal(named(entry(1, { age: 11 })), 1, "POSITIVE CONTROL: eleven minutes, AWAITING_CHECKS, no run");
   assert.equal(named(entry(1, { age: 10 })), 0, "exactly ten minutes is not MORE than ten");
   assert.equal(named(entry(1, { state: "QUEUED" })), 0, "a QUEUED entry has no group to have a run");
   assert.equal(named(entry(1, { state: "MERGEABLE" })), 0, "a MERGEABLE entry has passed its checks");
-  assert.equal(named(entry(1), new Map([[SHA(1), 2]])), 0, "a run exists");
+  const runsWithOne = new Map<string, number | null>([[SHA(1), 2]]);
+  assert.equal(named(entry(1), runsWithOne), 0, "a run exists");
   assert.equal(named(entry(1, { sha: null })), 0, "an entry whose group has no head commit has nothing to ask the runs of");
   assert.equal(minutesStood({ ...entry(1), enqueuedAt: "not a time" }, T0), null, "a time that does not parse names nothing");
 });
@@ -128,105 +132,105 @@ test("(1) NEGATIVE CONTROL: a run count that could not be read is UNREAD, never 
 });
 
 test("(1) NEGATIVE CONTROL: a runner that THROWS on the runs read names nothing and re-queues nothing, and writes no memory of a re-queue", () => {
-  const dir = tmpDir("queue-no-run-");
+  const directory = tmpDir("queue-no-run-");
   const harness = queue({ entries: () => [entry(5227)], runs: { [SHA(5227)]: "throw" } });
-  gate(dir, harness, { now: T0 });
-  const second = gate(dir, harness, { now: T0 + 2 * MIN });
+  gate(directory, harness, { now: T0 });
+  const second = gate(directory, harness, { now: T0 + 2 * MIN });
   assert.deepEqual(harness.calls.dequeued, [], "no dequeue on a refused read");
   assert.deepEqual(harness.calls.armed, [], "no re-arm");
   assert.ok(!classesOf(second.orders).includes("queue-entry-no-run"), "no order names it");
-  assert.deepEqual(memoryOf(dir).requeued, {}, "nothing is recorded as re-queued");
+  assert.deepEqual(memoryOf(directory).requeued, {}, "nothing is recorded as re-queued");
   assert.ok(harness.calls.runs.length > 0, "POSITIVE CONTROL: the runs WERE asked for, so the throw is what stopped it");
 });
 
 test("(2) the flag OFF reads and writes nothing: no call to gh, no file", () => {
-  const dir = tmpDir("queue-no-run-");
+  const directory = tmpDir("queue-no-run-");
   const harness = queue({ entries: () => [entry(5227)], runs: { [SHA(5227)]: 0 } });
-  const off = gate(dir, harness, { now: T0, state: emptyCanaryState() });
+  const off = gate(directory, harness, { now: T0, state: emptyCanaryState() });
   assert.deepEqual(off.orders, []);
   assert.equal(harness.calls.entries, 0, "the queue was not read");
-  assert.equal(existsSync(join(dir, QUEUE_ENTRY_NO_RUN_FILE)), false, "nothing was written");
-  gate(dir, harness, { now: T0 });
+  assert.equal(existsSync(join(directory, QUEUE_ENTRY_NO_RUN_FILE)), false, "nothing was written");
+  gate(directory, harness, { now: T0 });
   assert.equal(harness.calls.entries, 1, "POSITIVE CONTROL: the same harness with the flag ON reads the queue");
 });
 
 test("(2) an entry with no run is dequeued and armed again ONCE, on the tick after it was first seen, with a record on the pull request and one in the day's count", () => {
-  const dir = tmpDir("queue-no-run-");
+  const directory = tmpDir("queue-no-run-");
   let keptBeforeTheAct: string | undefined;
-  const harness = queue({ entries: () => [entry(5227)], runs: { [SHA(5227)]: 0 }, onDequeue: () => { keptBeforeTheAct = memoryOf(dir).requeued["5227"]?.outcome; } });
-  const first = gate(dir, harness, { now: T0 });
+  const harness = queue({ entries: () => [entry(5227)], runs: { [SHA(5227)]: 0 }, onDequeue: () => { keptBeforeTheAct = memoryOf(directory).requeued["5227"]?.outcome; } });
+  const first = gate(directory, harness, { now: T0 });
   assert.deepEqual(harness.calls.dequeued, [], "first seen: confirmed on the next tick, not acted on");
-  assert.equal(memoryOf(dir).suspect[SHA(5227)], T0, "and remembered");
+  assert.equal(memoryOf(directory).suspect[SHA(5227)], T0, "and remembered");
   assert.ok(classesOf(first.orders).includes("queue-head-age"), "the head's age is raised from the first tick");
 
-  const second = gate(dir, harness, { now: T0 + QUEUE_ENTRY_NO_RUN_CONFIRM_MS });
+  const second = gate(directory, harness, { now: T0 + QUEUE_ENTRY_NO_RUN_CONFIRM_MS });
   assert.deepEqual(harness.calls.dequeued, ["PR_node_5227"], "dequeued by the PULL REQUEST's node id");
   assert.deepEqual(harness.calls.armed, [`${SCOPE}#5227`], "armed again through the arming port");
   assert.equal(keptBeforeTheAct, "attempted", "THE ONCE IS WRITTEN BEFORE THE ACT: the file already held the attempt when the dequeue was sent");
   assert.equal(harness.calls.comments.length, 1, "the record is posted once");
   assert.match(harness.calls.comments[0].text, /queue-entry-no-run: 0*5227a+/);
   assert.equal(harness.calls.comments[0].id, 5227);
-  const memory = memoryOf(dir);
+  const memory = memoryOf(directory);
   assert.equal(memory.requeued["5227"].outcome, "requeued");
   assert.equal(memory.days["2026-10-12"], 1, "COUNTED: one re-queue today");
   const counted = second.orders.filter((order) => order.subject === "queue-entry-no-run");
-  assert.deepEqual(counted.map((order) => order.session).sort(), ["ceo", "product-manager"], "read by product-manager and ceo");
+  assert.deepEqual(counted.map((order) => order.session).toSorted(compareCodeUnits), ["ceo", "product-manager"], "read by product-manager and ceo");
   assert.match(counted[0].prompt, /1 merge-queue entry was re-queued today/);
 });
 
 test("(3) A REPEAT IS AN INCIDENT: the same pull request with no run AGAIN is not dequeued or armed a second time, and raises the signal", () => {
-  const dir = tmpDir("queue-no-run-");
+  const directory = tmpDir("queue-no-run-");
   let entries = [entry(5227)];
   const harness = queue({ entries: () => entries, runs: { [SHA(5227)]: 0, [SHA(9000)]: 0 } });
-  gate(dir, harness, { now: T0 });
-  gate(dir, harness, { now: T0 + QUEUE_ENTRY_NO_RUN_CONFIRM_MS });
+  gate(directory, harness, { now: T0 });
+  gate(directory, harness, { now: T0 + QUEUE_ENTRY_NO_RUN_CONFIRM_MS });
   assert.equal(harness.calls.dequeued.length, 1, "POSITIVE CONTROL: the first occurrence IS re-queued");
 
   entries = [entry(5227, { age: 12, sha: SHA(9000) })];
-  gate(dir, harness, { now: T0 + 20 * MIN });
-  const again = gate(dir, harness, { now: T0 + 22 * MIN });
+  gate(directory, harness, { now: T0 + 20 * MIN });
+  const again = gate(directory, harness, { now: T0 + 22 * MIN });
   assert.equal(harness.calls.dequeued.length, 1, "no second dequeue");
   assert.equal(harness.calls.armed.length, 1, "no second re-arm (the `pr merge` of the row's test)");
   assert.equal(harness.calls.comments.length, 1, "and no second record");
   const incident = again.orders.filter((order) => order.subject === "queue-entry-no-run");
   assert.equal(incident.length, 2, "raised to product-manager and ceo");
   assert.match(incident[0].prompt, /INCIDENT: #5227 has stood AWAITING_CHECKS \d+ minutes with no run on 9000a+ AGAIN after its one re-queue \(re-queued at 2026-10-12T14:01:00\.000Z\)/);
-  assert.equal(memoryOf(dir).days["2026-10-12"], 1, "the count did not move");
+  assert.equal(memoryOf(directory).days["2026-10-12"], 1, "the count did not move");
 });
 
 test("(3) a re-queue whose dequeue FAILED spends the one: the next occurrence is the repeat, and says the re-queue did not complete", () => {
-  const dir = tmpDir("queue-no-run-");
+  const directory = tmpDir("queue-no-run-");
   const harness = queue({ entries: () => [entry(5227)], runs: { [SHA(5227)]: 0 }, dequeue: "errors-in-body" });
-  gate(dir, harness, { now: T0 });
-  const tried = gate(dir, harness, { now: T0 + QUEUE_ENTRY_NO_RUN_CONFIRM_MS });
+  gate(directory, harness, { now: T0 });
+  const tried = gate(directory, harness, { now: T0 + QUEUE_ENTRY_NO_RUN_CONFIRM_MS });
   assert.equal(harness.calls.dequeued.length, 1);
   assert.deepEqual(harness.calls.armed, [], "no re-arm after a refused dequeue");
   assert.match(tried.said.join(""), /NOT re-queued -- the dequeue failed: the dequeue was refused: not in the queue/);
-  const next = gate(dir, harness, { now: T0 + 3 * MIN });
+  const next = gate(directory, harness, { now: T0 + 3 * MIN });
   assert.equal(harness.calls.dequeued.length, 1, "not tried a second time");
   assert.match(next.orders.find((order) => order.subject === "queue-entry-no-run")?.prompt ?? "", /its one re-queue did not complete: the dequeue failed/);
 });
 
 test("a queue that cannot be read names nothing, writes nothing and says so; a memory that does not parse takes no action", () => {
-  const dir = tmpDir("queue-no-run-");
-  const refused = gate(dir, queue({ entries: () => [entry(1)], queueRead: "throw" }), { now: T0 });
+  const directory = tmpDir("queue-no-run-");
+  const refused = gate(directory, queue({ entries: () => [entry(1)], queueRead: "throw" }), { now: T0 });
   assert.deepEqual(refused.orders, []);
   assert.match(refused.said.join(""), /could not be read \(HTTP 502\)/);
-  assert.equal(existsSync(join(dir, QUEUE_ENTRY_NO_RUN_FILE)), false);
+  assert.equal(existsSync(join(directory, QUEUE_ENTRY_NO_RUN_FILE)), false);
 
-  writeFileSync(join(dir, QUEUE_ENTRY_NO_RUN_FILE), "{ not json");
-  const { harness, garbled } = gateOverGarbledMemory(dir);
+  writeFileSync(join(directory, QUEUE_ENTRY_NO_RUN_FILE), "{ not json");
+  const { harness, garbled } = gateOverGarbledMemory(directory);
   assert.deepEqual(harness.calls.dequeued, [], "a memory read as empty would re-queue twice, so nothing is done");
   assert.deepEqual(garbled.orders, []);
-  assert.equal(readFileSync(join(dir, QUEUE_ENTRY_NO_RUN_FILE), "utf8"), "{ not json", "and the file is left as it was");
+  assert.equal(readFileSync(join(directory, QUEUE_ENTRY_NO_RUN_FILE), "utf8"), "{ not json", "and the file is left as it was");
 });
 
 test("queue-head-age: the position-1 entry past ten minutes is named WITH whether a run exists, one order a day per pull request; a younger head is not", () => {
-  const dir = tmpDir("queue-no-run-");
+  const directory = tmpDir("queue-no-run-");
   const old = queue({ entries: () => [entry(7, { age: 25, position: 1, sha: SHA(7) }), entry(8, { age: 5, position: 2, state: "QUEUED" })], runs: { [SHA(7)]: 3 } });
-  const orders = gate(dir, old, { now: T0 }).orders;
+  const orders = gate(directory, old, { now: T0 }).orders;
   const head = orders.filter((order) => order.subject === "queue-head-age");
-  assert.deepEqual(head.map((order) => order.session).sort(), ["ceo", "product-manager"]);
+  assert.deepEqual(head.map((order) => order.session).toSorted(compareCodeUnits), ["ceo", "product-manager"]);
   assert.match(head[0].prompt, /position-1 entry \(#7\) has stood 25 minutes, past 10, in AWAITING_CHECKS; 3 runs on its group/);
   assert.equal(head[0].discriminator, "queue-head-age@2026-10-12:#7");
   assert.deepEqual(old.calls.dequeued, [], "a head WITH runs is not the no-run shape and is never dequeued");

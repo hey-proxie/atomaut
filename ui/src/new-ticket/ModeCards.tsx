@@ -1,6 +1,5 @@
-import { GRILL_NEEDS_TERMINAL, GRILL_TEXT, type NewTicketForm } from "./new-ticket-model.ts";
-
-type Mode = NewTicketForm["mode"];
+import { GRILL_NEEDS_TERMINAL, GRILL_TEXT } from "./new-ticket-model.ts";
+import type { ModeCardProps, ModeCardsProps } from "./ModeCards.types.ts";
 
 /**
  * Quick or Grill. Grill is disabled, with the reason in place of its words, on a machine that names no terminal for it.
@@ -9,7 +8,7 @@ type Mode = NewTicketForm["mode"];
  * @param props.grill whether Grill can be chosen.
  * @param props.onChoose chooses a mode.
  */
-export function ModeCards({ mode, grill, onChoose }: Readonly<{ mode: Mode; grill: boolean; onChoose: (mode: Mode) => void }>) {
+export function ModeCards({ mode, grill, onChoose }: ModeCardsProps) {
   return (
     <div role="radiogroup" aria-label="How to write it" className="nt-modes">
       <ModeCard mode="quick" chosen={mode === "quick"} name="Quick" text="The writer files it straight away. No questions." onChoose={onChoose} />
@@ -28,7 +27,7 @@ export function ModeCards({ mode, grill, onChoose }: Readonly<{ mode: Mode; gril
  * @param props.disabled whether the card can be chosen.
  * @param props.onChoose chooses the mode.
  */
-function ModeCard({ mode, chosen, name, text, disabled = false, onChoose }: Readonly<{ mode: Mode; chosen: boolean; name: string; text: string; disabled?: boolean; onChoose: (mode: Mode) => void }>) {
+function ModeCard({ mode, chosen, name, text, disabled = false, onChoose }: ModeCardProps) {
   return (
     <label className={chosen ? "nt-mode nt-mode-chosen" : "nt-mode"}>
       <input type="radio" name="mode" value={mode} checked={chosen} disabled={disabled} onChange={() => onChoose(mode)} />

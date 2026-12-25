@@ -2,6 +2,8 @@ import { waitingOn, todayIso } from "../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { MAX_ROW_ORDERS_PER_TICK, PARKED_LABEL, labelsOf } from "../vocabulary.ts";
+import type { BlockingOrder } from "../../blocking-impact/gate-orders.types.ts";
+import type { OpenEpic } from "../rows-epics.types.ts";
 
 /**
  * One order per unfiled epic, oldest first, capped.
@@ -10,10 +12,7 @@ import { MAX_ROW_ORDERS_PER_TICK, PARKED_LABEL, labelsOf } from "../vocabulary.t
  * @param epics the open epics
  * @param readyRows the rows an engineer can claim now; while there are any, an unfiled epic is a priority call and no order is made
  */
-export function epicOrders(epics: any[], readyRows: any[]): {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
+export function epicOrders(epics: any[], readyRows: any[]): BlockingOrder[] {
   if (readyRows.length > 0) return [];
   const unfiled = unfiledEpics(epics);
   return unfiled.slice(0, MAX_ROW_ORDERS_PER_TICK).map(unfiledEpicOrder);
@@ -58,15 +57,12 @@ function unfiledEpicPrompt(epic: Parameters<typeof unfiledEpicOrder>[0]): string
  * @param epics the epics, with their sub-issue counts, blockers and labels
  * @param today the day a waiting condition is judged against; today by default
  */
-export function unfiledEpics(epics: {
-        number?: number; title?: string; subIssuesSummary?: { total?: number; };
-        body?: string; labels?: { name?: string; }[];
-        blockedBy?: { nodes?: { number?: number; state?: string; }[]; };
-    }[], today: string = todayIso()) {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a real input here (the open list was not read), and a default parameter covers only undefined
+export function unfiledEpics(epics: OpenEpic[] | null, today: string = todayIso()) {
   return (epics ?? [])
-    .filter((e) => (e?.subIssuesSummary?.total ?? 0) === 0)
-    .filter((e) => waitingOn(e, today) === null)
-    .filter((e) => !labelsOf(e).some((n: string) => n === PARKED_LABEL || n === CHAIRMAN_LABEL));
+    .filter((epic) => (epic?.subIssuesSummary?.total ?? 0) === 0)
+    .filter((epic) => waitingOn(epic, today) === null)
+    .filter((epic) => labelsOf(epic).every((n: string) => !(n === PARKED_LABEL || n === CHAIRMAN_LABEL)));
 }
 
 /**
@@ -77,10 +73,7 @@ export function unfiledEpics(epics: {
  * The order names what is left, the epic's own done-when lines beside the children count, so the answer is to each done-when and not only "are the children closed". It is still an ask.
  * @param epics the open epics
  */
-export function finishedEpicOrders(epics: any[]): {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
+export function finishedEpicOrders(epics: any[]): BlockingOrder[] {
   return finishedEpics(epics).slice(0, MAX_ROW_ORDERS_PER_TICK).map(finishedEpicOrder);
 }
 
@@ -125,13 +118,14 @@ function finishedEpicPrompt(epic: Parameters<typeof finishedEpicOrder>[0]): stri
  * @param epics the open epics, with their sub-issue counts and labels
  * @param today the day a waiting condition is judged against; today by default
  */
-export function finishedEpics(epics: any[], today: string = todayIso()) {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a real input here (the open list was not read), and a default parameter covers only undefined
+export function finishedEpics(epics: any[] | null, today: string = todayIso()) {
   return (epics ?? [])
     .filter((epic) => {
       const total = epic?.subIssuesSummary?.total ?? 0;
       return total > 0 && (epic?.subIssuesSummary?.completed ?? 0) === total;
     })
-    .filter((e) => waitingOn(e, today) === null);
+    .filter((epic) => waitingOn(epic, today) === null);
 }
 
 /** The label `epic` carries: a container, NOT PICKABLE (it is in `NOT_PICKABLE`). */
@@ -171,6 +165,7 @@ function doneWhenNote(body: string | null | undefined) {
  * the rest is quoted as written, capped so one long epic cannot flood the order. `[]` when the body has no such section.
  * @param body the epic's body text, or `null` when it has none
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a real answer here ("the body has none"), and a default parameter covers only undefined
 export function doneWhenLines(body: string | null | undefined): string[] {
   const lines = String(body ?? "").split(/\r\n|\r|\n/);
   const start = lines.findIndex((line) => /^\s*#{1,6}\s+done[- ]when\b/i.test(line));

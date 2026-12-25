@@ -1,31 +1,13 @@
-import type { EventSourceRow } from "../../../src/ticket-mode/change-hints/event-source.ts";
-import type { Answer } from "./answer.ts";
 import { mutate } from "./mutate.ts";
 import { send } from "./request.ts";
-import type { Fetch, Target } from "./request.ts";
-import type { Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ConfigView, OutcomesView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, People, PickView, ProjectView, PluginActionDone, PluginActionRequest, PluginsAnswer, SecretDone, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice, SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView } from "./types.ts";
+import type { Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ConfigView, OutcomesView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, People, PickView, ProjectView, PluginActionDone, PluginsAnswer, SecretDone, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice, SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView } from "./types.ts";
 import type { PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.types.ts";
 import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.types.ts";
 import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.ts";
 import type { ReadinessAnswer } from "../../../src/ticket-mode/readiness/readiness.types.ts";
-
-/** What a queued run is started with: the model and effort, and whether it is planned first. */
-export type QueueRequest = RunChoice & Readonly<{ plan?: boolean }>;
-
-/** The body of a new-ticket request, as `writerBody` in `board-view.ts` builds it from the form. */
-export type WriterRequest = Readonly<Record<string, string>>;
-
-/** A secret typed on the Plugins page (A11-445): the plugin, its setting, the value, and the hash of the plugin's file as the page read it. The answer never carries the value. */
-export type SecretRequest = Readonly<{ name: string; setting: string; value: string; base: string }>;
-
-/** A Settings save: the edit, the file's hash as the page read it, and the warnings the person confirmed. */
-export type SettingsSave = Readonly<{ file: EditFile; changes: readonly Change[]; base: string; confirmed?: readonly string[] }>;
-
-/** A plugin action; `confirmed` is for an uninstall, or an install that replaces another plugin. */
-export type PluginRequest = Omit<PluginActionRequest, "confirmed"> & Readonly<{ confirmed?: boolean }>;
-
-/** A read: the signal of the poll that asked, so a connection change drops the answer. It names its path, under which the tab keeps its answer (`session-cache.ts`). */
-export type Read<T> = ((signal?: AbortSignal) => Promise<Answer<T>>) & Readonly<{ path: string }>;
+import type { ClientOptions, HealthView, PluginRequest, QueueRequest, Read, SecretRequest, SettingsSave, StoredAck, WriterRequest } from "./client.types.ts";
+import type { Target } from "./request.types.ts";
+import type { Answer } from "./answer.ts";
 
 /**
  * One typed method per route the board calls on an instance: what `remote-proxy.ts` passes on, and `ticket:ui`'s own `/api/connections`. `connection` is the
@@ -37,7 +19,7 @@ export type Read<T> = ((signal?: AbortSignal) => Promise<Answer<T>>) & Readonly<
  * @param options the optional settings of the client
  * @param options.fetch the fetch the calls use, by default the global one
  */
-export function createClient(connection: ViewConnection | null, { fetch: fetchWith = (...args) => globalThis.fetch(...args) }: Readonly<{ fetch?: Fetch }> = {}) {
+export function createClient(connection: ViewConnection | null, { fetch: fetchWith = (...arguments_) => globalThis.fetch(...arguments_) }: ClientOptions = {}) {
   const target: Target = { connection, fetch: fetchWith };
   return {
     ...rootCalls(target),
@@ -70,8 +52,8 @@ const checked = (id: string) => `/api/after-merge/${id.split("#").map(encodeURIC
 function rootCalls(target: Target) {
   return {
     connections: readAt<ConnectionsView>({ ...target, atRoot: true }, "/api/connections"),
-    reportUpdate: (report: PageReport) => send<{ stored: true }>({ ...target, atRoot: true }, { method: "POST", path: "/api/page-reports", body: report, keepalive: true }),
-    reportDraw: (draw: PageDraw) => send<{ stored: true }>({ ...target, atRoot: true }, { method: "POST", path: "/api/page-draws", body: draw, keepalive: true }),
+    reportUpdate: (report: PageReport) => send<StoredAck>({ ...target, atRoot: true }, { method: "POST", path: "/api/page-reports", body: report, keepalive: true }),
+    reportDraw: (draw: PageDraw) => send<StoredAck>({ ...target, atRoot: true }, { method: "POST", path: "/api/page-draws", body: draw, keepalive: true }),
   };
 }
 
@@ -116,7 +98,7 @@ function reviewReads(target: Target) {
 function statusReads(target: Target) {
   const read = <T>(path: string) => readAt<T>(target, path);
   return {
-    health: read<Readonly<{ eventSources?: readonly EventSourceRow[] | null }>>("/api/health"),
+    health: read<HealthView>("/api/health"),
     plugins: read<PluginsAnswer>("/api/plugins"),
     pluginsCheckedAgain: read<PluginsAnswer>("/api/plugins?check"),
   };
@@ -142,8 +124,8 @@ function runWrites(target: Target) {
     amend: (key: string, change: Partial<RunChoice>) => post<QueueView>(`${keyed(key)}/amend`, change),
     closeCheck: (id: string, close: CloseRequest) => post<CheckAnswer>(checked(id), close),
     decideFollowUp: (id: string, writer: string | null) => post<CheckAnswer>(`${checked(id)}/follow-up`, { writer }),
-    editLesson: (repo: string, id: string, text: string) => post<LessonsView>("/api/lessons/edit", { repo, id, text }),
-    deleteLesson: (repo: string, id: string) => post<LessonsView>("/api/lessons/delete", { repo, id }),
+    editLesson: (repository: string, id: string, text: string) => post<LessonsView>("/api/lessons/edit", { repo: repository, id, text }),
+    deleteLesson: (repository: string, id: string) => post<LessonsView>("/api/lessons/delete", { repo: repository, id }),
   };
 }
 

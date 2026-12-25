@@ -1,9 +1,5 @@
-import type { OutcomeGroup, OutcomesView } from "../api/types.ts";
-import { COLUMN_HEADINGS, COLUMNS, figureOf, sameChoice, type Choice, type Column, type Table } from "./outcomes-model.ts";
-
-type FigureProps = Readonly<{ group: OutcomeGroup; column: Column; pricedAt: string; chosen: boolean; onChoose: () => void }>;
-
-type TableProps = Readonly<{ view: OutcomesView; table: Table; choice: Choice | null; onChoose: (choice: Choice) => void }>;
+import { COLUMN_HEADINGS, COLUMNS, figureOf, isSameChoice } from "./outcomes-model.ts";
+import type { FigureProps, OutcomeBodyProps, OutcomeGridProps, OutcomeHeadProps, OutcomeRowProps, TableProps } from "./OutcomeTable.types.ts";
 
 /**
  * One table of groups: a row per group, a column per figure. A table whose groups overlap says its rows are not to be added up.
@@ -28,7 +24,7 @@ export function OutcomeTable({ view, table: { field, heading, groupHeading, over
   );
 }
 
-function OutcomeGrid({ view, field, groupHeading, choice, onChoose }: Readonly<{ view: OutcomesView; field: Table["field"]; groupHeading: Table["groupHeading"]; choice: Choice | null; onChoose: (choice: Choice) => void }>) {
+function OutcomeGrid({ view, field, groupHeading, choice, onChoose }: OutcomeGridProps) {
   return (
     <div className="outcomes-scroll">
       <table className="outcomes-table">
@@ -39,7 +35,7 @@ function OutcomeGrid({ view, field, groupHeading, choice, onChoose }: Readonly<{
   );
 }
 
-function OutcomeHead({ groupHeading }: Readonly<{ groupHeading: Table["groupHeading"] }>) {
+function OutcomeHead({ groupHeading }: OutcomeHeadProps) {
   return (
     <thead>
       <tr>
@@ -50,7 +46,7 @@ function OutcomeHead({ groupHeading }: Readonly<{ groupHeading: Table["groupHead
   );
 }
 
-function OutcomeBody({ view, field, choice, onChoose }: Readonly<{ view: OutcomesView; field: Table["field"]; choice: Choice | null; onChoose: (choice: Choice) => void }>) {
+function OutcomeBody({ view, field, choice, onChoose }: OutcomeBodyProps) {
   return (
     <tbody>
       {view[field].map((group) => <OutcomeRow key={group.key} view={view} field={field} group={group} choice={choice} onChoose={onChoose} />)}
@@ -58,11 +54,11 @@ function OutcomeBody({ view, field, choice, onChoose }: Readonly<{ view: Outcome
   );
 }
 
-function OutcomeRow({ view, field, group, choice, onChoose }: Readonly<{ view: OutcomesView; field: Table["field"]; group: OutcomeGroup; choice: Choice | null; onChoose: (choice: Choice) => void }>) {
+function OutcomeRow({ view, field, group, choice, onChoose }: OutcomeRowProps) {
   return (
     <tr>
       <th scope="row">{group.key}</th>
-      {COLUMNS.map((column) => <FigureCell key={column} group={group} column={column} pricedAt={view.pricedAt} chosen={sameChoice(choice, { table: field, key: group.key, column })} onChoose={() => onChoose({ table: field, key: group.key, column })} />)}
+      {COLUMNS.map((column) => <FigureCell key={column} group={group} column={column} pricedAt={view.pricedAt} chosen={isSameChoice(choice, { table: field, key: group.key, column })} onChoose={() => onChoose({ table: field, key: group.key, column })} />)}
     </tr>
   );
 }

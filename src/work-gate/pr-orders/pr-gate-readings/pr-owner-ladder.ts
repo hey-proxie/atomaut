@@ -5,6 +5,7 @@ import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
 import { AUTOMATION_WRITER_LOGIN, CHAIRMAN_LOGINS } from "../../../review/review-trust.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../../../pulls/dependency-bot-login.ts";
 import { sessionOf } from "../../vocabulary.ts";
+import type { PrOwner } from "./pr-owner-ladder.types.ts";
 
 /**
  * THE SESSION OF LAST RESORT FOR A RED PULL REQUEST (#2941). It can act: it holds the publish order, the rulings
@@ -136,9 +137,6 @@ function unownedOwnerRung(pr: any): PrOwner | undefined {
   if (isChairmanAuthoredPr(pr)) return { session: UNOWNED_PR_SESSION, source: "chairman-author" };
   return undefined;
 }
-
-/** Who owns a pull request: the session or seat named for it, and the rung of `ownerOfPr`'s ladder that named it. */
-export type PrOwner = { session: string; source: "label" | "closing-row" | "branch-row" | "branch-name" | "stamp" | "dependency-bot" | "owner-gone" | "automation-writer" | "chairman-author" | "ceo"; };
 
 /**
  * Whether the chairman opened `pr` (agent-org#950). A chairman's pull request is no session's work, so no claim, label or stamp names one; `ceo` is

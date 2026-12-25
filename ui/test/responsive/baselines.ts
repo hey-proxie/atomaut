@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 import { UI_ROOT } from "../site.ts";
+import type { BaselineOptions, Mode, Outcome } from "./baselines.types.ts";
 
 /** Where the baselines are committed. */
 export const BASELINE_DIR = join(UI_ROOT, "captures", "responsive");
@@ -16,13 +17,7 @@ export const PIXEL_THRESHOLD = 0.1;
  */
 export const DIFFERENCE_THRESHOLD = 0.005;
 
-/** Where the comparison runs, and whether it writes the baselines: `process.platform` and `UPDATE_CAPTURES`, given so a check can name them. */
-export type Mode = Readonly<{ platform: NodeJS.Platform; update: boolean }>;
-
 export const MODE: Mode = { platform: process.platform, update: process.env.UPDATE_CAPTURES === "1" };
-
-/** What a comparison did: matched the baseline, wrote it, or was skipped off Linux with the note it printed. */
-export type Outcome = Readonly<{ kind: "matched"; share: number }> | Readonly<{ kind: "written" }> | Readonly<{ kind: "skipped"; note: string }>;
 
 /**
  * Compares `capture` with the baseline `name` in `dir`. Off Linux it is skipped and the note printed; with `update` on Linux the baseline is written. REFUSES, naming the file and the share, a capture
@@ -31,10 +26,10 @@ export type Outcome = Readonly<{ kind: "matched"; share: number }> | Readonly<{ 
  * @param capture the new capture, as PNG bytes
  * @param options where the comparison runs and whether it writes the baseline, and the folder the baselines are in
  * @param options.mode where the comparison runs and whether it writes the baseline
- * @param options.dir the folder the baselines are in
+ * @param options.directory the folder the baselines are in
  */
-export function compareWithBaseline(name: string, capture: Buffer, { mode = MODE, dir = BASELINE_DIR }: { mode?: Mode; dir?: string } = {}): Outcome {
-  const file = join(dir, name);
+export function compareWithBaseline(name: string, capture: Buffer, { mode = MODE, directory = BASELINE_DIR }: BaselineOptions = {}): Outcome {
+  const file = join(directory, name);
   if (mode.platform !== "linux") return skipOffLinux(name, mode.platform);
   if (mode.update) return writeBaseline(file, capture);
   if (!existsSync(file)) throw new Error(`${file} holds no baseline: run the page checks with UPDATE_CAPTURES=1 on Linux to write it`);

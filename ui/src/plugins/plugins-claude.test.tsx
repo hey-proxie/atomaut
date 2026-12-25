@@ -15,7 +15,7 @@ async function tabOver(options: Parameters<typeof pageOn>[0]) {
   fireEvent.click(screen.getByRole("tab", { name: /^Claude plugins/ }));
   return page;
 }
-const removeIn = (name: string) => fireEvent.click(within(card(name)).getByRole("button", { name: "Remove from workers" }));
+const removeA11ign = () => fireEvent.click(within(card("a11ign")).getByRole("button", { name: "Remove from workers" }));
 const skillSelect = (label: RegExp) => within(card("a11ign")).getByLabelText(label) as HTMLSelectElement;
 const sent = (fetchWith: Parameters<typeof posts>[0], suffix: string) => posts(fetchWith).filter(({ path }) => path.endsWith(suffix)).map(({ body }) => body);
 
@@ -120,7 +120,7 @@ describe("adding a Claude plugin", () => {
 describe("removing a Claude plugin, and a change that does not go through", () => {
   it("removes a plugin from workers by saving the list without it, confirmed by name", async () => {
     const { fetchWith } = await claudeTab();
-    removeIn("a11ign");
+    removeA11ign();
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Change tickets.plugins?" })).getByRole("button", { name: "Change" }));
     await screen.findByText(/Removed a11ign@applied-ai from tickets\.plugins\./);
     expect(sent(fetchWith, "/api/settings/save")).toEqual([{ file: "host.json", changes: [{ key: "tickets.plugins", value: [] }], base: "base-1", confirmed: ["tickets.plugins"] }]);
@@ -129,7 +129,7 @@ describe("removing a Claude plugin, and a change that does not go through", () =
   it("says what the readers refused, with the server's sentence, and the file changed", async () => {
     const settings = pluginsSettings(PLUGIN_FILES, { answers: { preview: () => ({ status: 400, error: "ticket mode: tickets.plugins must be a list" }) } });
     await tabOver({ plugins: plugins(a11ign()), settings });
-    removeIn("a11ign");
+    removeA11ign();
     const banner = await screen.findByText("Nothing was changed.");
     expect(banner.parentElement!.textContent).toBe("Nothing was changed. ticket mode: tickets.plugins must be a list");
   });
@@ -137,7 +137,7 @@ describe("removing a Claude plugin, and a change that does not go through", () =
   it("is a conflict when the host file changed since the preview", async () => {
     const settings = pluginsSettings();
     await tabOver({ plugins: plugins(a11ign()), settings });
-    removeIn("a11ign");
+    removeA11ign();
     const dialog = await screen.findByRole("dialog");
     settings.base = "base-2";
     fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));

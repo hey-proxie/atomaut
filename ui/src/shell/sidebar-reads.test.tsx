@@ -1,7 +1,9 @@
 import { render, waitFor } from "@testing-library/react";
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
 import { PAGE_NAMES } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import { SIDEBAR_PAGE_READS, type SidebarPage } from "../../../src/ticket-mode/after-merge/sidebar-reads.ts";
-import { HERE, standFetch, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
+import { HERE, standFetch } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { lessonsFetch, lessonsState } from "../../test/lessons/lessons-stand.ts";
 import { outcomesFetch, outcomesFiles } from "../../test/outcomes/outcomes-stand.ts";
 import { pluginsFetch, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
@@ -13,6 +15,7 @@ import { PluginsApp } from "../plugins/PluginsApp.tsx";
 import { RunsApp } from "../runs/RunsApp.tsx";
 import { SettingsApp } from "../settings/SettingsApp.tsx";
 import { answers, BACKLOG, renderOn } from "../tickets/tickets-harness.tsx";
+import type { Fetched, SidebarPageCase } from "./sidebar-reads.types.ts";
 
 beforeEach(() => {
   localStorage.clear();
@@ -25,8 +28,6 @@ const everything = (more: InstanceAnswers = {}): InstanceAnswers => ({
 });
 
 const here = (more: InstanceAnswers = {}): Stand => ({ connections: [HERE], instances: { here: everything(more) } });
-
-type Fetched = Readonly<{ paths: readonly string[] }>;
 
 /** The Runs page's runs, on an instance that can do everything. */
 const runsHere = (): Stand => here({ queue: runsStand().instances?.personal?.queue });
@@ -43,7 +44,7 @@ const settings = (section: "models" | "workers" | "machine"): Fetched => {
  * WHAT EACH SIDEBAR PAGE READS AS IT OPENS (HEY-42). The board's `loop-hour` check judges a page by the paths of `sidebar-reads.ts`, so each page is drawn, at its address, on an instance that can do everything, which is
  * what makes every conditional read happen, and the table is held to what it asked for. Tickets is drawn with tickets, which reads their parents, and empty, which reads `/api/pick`.
  */
-const PAGES: Readonly<Record<SidebarPage, Readonly<{ path: string; open: () => readonly Fetched[] }>>> = {
+const PAGES: Readonly<Record<SidebarPage, SidebarPageCase>> = {
   Tickets: { path: "/tickets", open: () => [tickets(answers(BACKLOG, everything())), tickets(answers([], everything()))] },
   Runs: { path: "/runs", open: () => {
     const fetchWith = standFetch(runsHere());
@@ -72,8 +73,8 @@ const PAGES: Readonly<Record<SidebarPage, Readonly<{ path: string; open: () => r
 
 /** The instance's reads among `fetched`, by path without the connection or the query: not `ticket:ui`'s own, and not the health line's. */
 const readsOf = (fetched: readonly Fetched[]): string[] => {
-  const paths = fetched.flatMap(({ paths: asked }) => asked).map((path) => path.replace(/^\/c\/[^/]+/, "").split("?")[0]);
-  return [...new Set(paths)].filter((path) => path !== "/api/connections" && path !== "/api/health").sort();
+  const paths = fetched.flatMap(({ paths: asked }) => asked).map((path) => path.replace(/^\/c\/[^/]+/, "").split("?", 1)[0]);
+  return [...new Set(paths)].filter((path) => path !== "/api/connections" && path !== "/api/health").toSorted(compareCodeUnits);
 };
 
 /** How long after the last expected read a page is given to send one the table does not name. */
@@ -87,7 +88,7 @@ describe("the reads each sidebar page sends as it opens", () => {
   it.each(Object.keys(PAGES) as SidebarPage[])("%s reads what the table names for it", async (name) => {
     history.replaceState(null, "", PAGES[name].path);
     const fetched = PAGES[name].open();
-    const named = [...SIDEBAR_PAGE_READS[name]].sort();
+    const named = [...SIDEBAR_PAGE_READS[name]].toSorted(compareCodeUnits);
     await waitFor(() => expect(readsOf(fetched)).toEqual(expect.arrayContaining(named)));
     await new Promise((settled) => setTimeout(settled, SETTLE_MS));
     expect(readsOf(fetched)).toEqual(named);

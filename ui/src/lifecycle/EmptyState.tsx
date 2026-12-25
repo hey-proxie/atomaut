@@ -1,5 +1,4 @@
-import type { ReactNode } from "react";
-
+import type { EmptyStateProps } from "./EmptyState.types.ts";
 /**
  * The boards' empty panel: a dashed frame with a title, a sentence, and room for the page's actions ("New ticket", "Go to Tickets"). The words are the page's;
  * this is only the pattern. It is a plain region, not a status: nothing about it changes while it is shown.
@@ -8,7 +7,7 @@ import type { ReactNode } from "react";
  * @param props.text the sentence under the heading
  * @param props.actions the page's buttons or links, when it has any
  */
-export function EmptyState({ title, text, actions }: Readonly<{ title: string; text: string; actions?: ReactNode }>) {
+export function EmptyState({ title, text, actions }: EmptyStateProps) {
   return (
     <section className="empty-state">
       <div className="empty-state-title">{title}</div>

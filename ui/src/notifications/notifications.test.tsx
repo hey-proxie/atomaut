@@ -1,10 +1,12 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import type { Fetch } from "../api/request.ts";
+import type { Fetch } from "../api/request.types.ts";
 import { writerRun } from "../new-ticket/new-ticket-fixtures.ts";
 import { pageOver, strips } from "../new-ticket/new-ticket-harness.tsx";
 import { bell, failedRun, FILED, finished, inPanel, items, keeping, openPanel, pageIn, panel, panelOver, readAgain, REQUEST, textOf } from "./notifications-harness.tsx";
 
 const TWO_DONE_ONE_FAILED = () => [finished({ id: "w1" }), finished({ id: "w2", minutes: 5 }), failedRun({ id: "w3", minutes: 9 })];
+const child = (n: number) => ({ key: `A11-15${n}`, url: null, inPick: null, title: `Child ${n}` });
+const labels = () => items().map((item) => textOf(item.querySelector(".notification-label")));
 
 describe("the bell", () => {
   it("is named by how many finished requests are listed, shows that count as a badge, and says it is collapsed", async () => {
@@ -45,7 +47,7 @@ describe("the bell", () => {
   });
 
   it("is first in the sidebar's focus order, after the top bar's mark and tabs, which are drawn only at 1024px and below (A11-427)", async () => {
-    await pageIn("tickets");
+    await pageIn("tickets", []);
     const sidebar = screen.getByRole("complementary", { name: "Atomaut" });
     expect(sidebar.querySelector(".sidebar-head :is(button, a, select)")).toBe(bell());
     expect([...sidebar.querySelectorAll("button, a, select")].find((element) => element.closest(".topbar-brand, .tabs") === null)).toBe(bell());
@@ -72,7 +74,6 @@ describe("an item", () => {
 
   it("of a Done request that filed several tickets lists each as its key and a title", async () => {
     const epic = { key: "A11-150", url: "https://tracker.example/A11-150", inPick: true, title: "The epic" };
-    const child = (n: number) => ({ key: `A11-15${n}`, url: null, inPick: null, title: `Child ${n}` });
     await panelOver([finished({ tickets: [epic, child(1), child(2)] })]);
     const rows = [...(items()[0] as HTMLElement).querySelectorAll(".notification-ticket")];
     expect(rows.map((row) => textOf(row))).toEqual(["A11-150The epic", "A11-151Child 1", "A11-152Child 2"]);
@@ -175,23 +176,22 @@ describe("clearing all", () => {
   });
 
   it("hides the sentence of a refused clear when asked, and clears it with the next one that works", async () => {
-    let refuse = true;
-    await panelOver([finished(), failedRun({ id: "w2" })], { more: (view) => ({ post: (path, body) => (refuse ? { status: 409, error: "the board is busy" } : keeping(view)?.(path, body)) }) });
+    let isRefuse = true;
+    await panelOver([finished(), failedRun({ id: "w2" })], { more: (view) => ({ post: (path, body) => (isRefuse ? { status: 409, error: "the board is busy" } : keeping(view)?.(path, body)) }) });
     fireEvent.click(inPanel().getByRole("button", { name: "Clear all" }));
     await inPanel().findByRole("alert");
     fireEvent.click(inPanel().getByRole("button", { name: "Hide message" }));
     expect(inPanel().queryByRole("alert")).toBeNull();
     fireEvent.click(inPanel().getByRole("button", { name: "Clear all" }));
     await inPanel().findByRole("alert");
-    refuse = false;
+    isRefuse = false;
     fireEvent.click(inPanel().getByRole("button", { name: "Clear notification: done, 2 min ago" }));
     await waitFor(() => expect(inPanel().queryByRole("alert")).toBeNull());
   });
 
   it("waits on an item's Clear button while its dismiss is out", async () => {
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    const { base } = await panelOver([finished()], { more: (view) => ({ post: keeping(view) }), page: "tickets", wrap: (base) => Object.assign(((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" ? held.then(() => base(input, init)) : base(input, init))) as Fetch, base) });
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const { base } = await panelOver([finished()], { more: (view) => ({ post: keeping(view) }), page: "tickets", wrap: (base) => Object.assign(((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" ? (async () => { await held; return base(input, init); })() : base(input, init))) as Fetch, base) });
     const clear = inPanel().getByRole("button", { name: "Clear notification: done, 2 min ago" }) as HTMLButtonElement;
     fireEvent.click(clear);
     await waitFor(() => expect(clear.disabled).toBe(true));
@@ -218,8 +218,7 @@ describe("the filters", () => {
   it("count and filter: All 3, Succeeded 2, Failed 1, each showing only its own items", async () => {
     await panelOver(TWO_DONE_ONE_FAILED());
     const group = inPanel().getByRole("group", { name: "Filter notifications" });
-    expect([...group.querySelectorAll("button")].map((button) => textOf(button).replace(/\s+/g, " ").trim())).toEqual(["All 3", "Succeeded 2", "Failed 1"]);
-    const labels = () => items().map((item) => textOf(item.querySelector(".notification-label")));
+    expect([...group.querySelectorAll("button")].map((button) => textOf(button).replaceAll(/\s+/g, " ").trim())).toEqual(["All 3", "Succeeded 2", "Failed 1"]);
     fireEvent.click(within(group).getByRole("button", { name: /^Succeeded/ }));
     expect(labels()).toEqual(["Done", "Done"]);
     expect(within(group).getByRole("button", { name: /^Succeeded/ }).getAttribute("aria-pressed")).toBe("true");

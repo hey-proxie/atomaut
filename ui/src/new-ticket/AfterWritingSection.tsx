@@ -1,7 +1,5 @@
-import type { QueueView } from "../api/types.ts";
-import { afterTextOf, type AfterWriting } from "./new-ticket-model.ts";
-
-type Props = Readonly<{ after: AfterWriting; /** The live queue, whose pause holds queued tickets; null before it is read. */ queue: QueueView | null; disabled: boolean; onChoose: (after: AfterWriting) => void }>;
+import { afterTextOf } from "./new-ticket-model.ts";
+import type { AfterToggleProps, AfterWritingSectionProps } from "./AfterWritingSection.types.ts";
 
 /**
  * What happens to the tickets once the writer has filed them: "Keep in backlog", chosen when the dialog opens, or "Queue them", with the board's one line under it. The toggle
@@ -12,7 +10,7 @@ type Props = Readonly<{ after: AfterWriting; /** The live queue, whose pause hol
  * @param props.disabled whether the choice is disabled
  * @param props.onChoose takes the choice the person makes
  */
-export function AfterWritingSection({ after, queue, disabled, onChoose }: Props) {
+export function AfterWritingSection({ after, queue, disabled, onChoose }: AfterWritingSectionProps) {
   return (
     <div className="nt-placement">
       <div className="nt-placement-head">
@@ -31,7 +29,7 @@ export function AfterWritingSection({ after, queue, disabled, onChoose }: Props)
  * @param props.disabled whether the choices are disabled
  * @param props.onChoose takes the choice the person makes
  */
-function AfterToggle({ after, disabled, onChoose }: Readonly<{ after: AfterWriting; disabled: boolean; onChoose: (after: AfterWriting) => void }>) {
+function AfterToggle({ after, disabled, onChoose }: AfterToggleProps) {
   return (
     <div role="radiogroup" aria-label="After writing" className="nt-toggle nt-after-toggle">
       <button type="button" role="radio" aria-checked={after === "backlog"} disabled={disabled} onClick={() => onChoose("backlog")}>Keep in backlog</button>

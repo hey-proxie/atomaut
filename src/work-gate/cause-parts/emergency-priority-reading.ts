@@ -6,8 +6,10 @@ import { readFileSync } from "node:fs";
 import { SIGNALS as ORG_HEALTH_SIGNALS } from "../../org-health/thresholds.ts";
 import { hostConfigPath } from "../../host/host-config.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
-import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
+import { defaultRun, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { CHAIRMAN_PRIORITY_LABEL, labelsOf } from "../vocabulary.ts";
+import type { GhRun } from "../index.types.ts";
+import type { EmergencyBlockReading, EmergencyPriorityOption, EmergencyReading, EmergencyVerdict, IncidentItem, VerdictOfBodyInput } from "./emergency-priority-reading.types.ts";
 
 /**
  * Only the chairman sets priority, except in an emergency where everything is blocked, so this separate label is never confused with `priority:chairman` in the history. `row-claim.ts` does not know it yet, so B4 still holds an emergency row behind a holder of its files.
@@ -30,8 +32,6 @@ export const EMERGENCY_SETTER_LOGINS = Object.freeze(["a11ign-managers[bot]", "a
  */
 export const ORG_BLOCKING_INCIDENT_KEYS = Object.freeze(["incident:trunk-red", "incident:gate-crash", "incident:ci-permission", `incident:${ORG_HEALTH_SIGNALS.CLAIM_REFUSAL_STORM}`, `incident:${ORG_HEALTH_SIGNALS.RELEASE_FAILED}`]);
 
-export type EmergencyPriorityOption = { enabled: boolean; setters: readonly string[]; incidentKeys: readonly string[]; };
-
 export const EMERGENCY_PRIORITY_OFF: Readonly<EmergencyPriorityOption> = Object.freeze({ enabled: false, setters: EMERGENCY_SETTER_LOGINS, incidentKeys: ORG_BLOCKING_INCIDENT_KEYS });
 
 const sayEmergency = (line: string) => process.stderr.write(`emergency-priority: ${line}\n`);
@@ -43,8 +43,8 @@ const sayEmergency = (line: string) => process.stderr.write(`emergency-priority:
 export function readEmergencyPriorityOption(path: string = hostConfigPath()): EmergencyPriorityOption {
   try {
     return parseEmergencyPriorityOption(readFileSync(path, "utf8"));
-  } catch (err: any) {
-    if (err?.code !== "ENOENT") sayEmergency(`the host declaration could not be read (${String(err?.message ?? err).split("\n")[0]}); the option is OFF`);
+  } catch (error: any) {
+    if (error?.code !== "ENOENT") sayEmergency(`the host declaration could not be read (${String(error?.message ?? error).split("\n", 1)[0]}); the option is OFF`);
     return EMERGENCY_PRIORITY_OFF;
   }
 }
@@ -64,11 +64,11 @@ export function parseEmergencyPriorityOption(text: string): EmergencyPriorityOpt
   return { enabled: true, setters: listOf(block, "setters", EMERGENCY_SETTER_LOGINS), incidentKeys: listOf(block, "incidentKeys", ORG_BLOCKING_INCIDENT_KEYS) };
 }
 
-function emergencyBlockOf(text: string): { block: unknown; error: string | null; } {
+function emergencyBlockOf(text: string): EmergencyBlockReading {
   try {
     return { block: JSON.parse(text)?.emergencyPriority, error: null };
-  } catch (err: any) {
-    return { block: undefined, error: String(err?.message ?? err).split("\n")[0] };
+  } catch (error: any) {
+    return { block: undefined, error: String(error?.message ?? error).split("\n", 1)[0] };
   }
 }
 
@@ -90,26 +90,18 @@ function listOf(block: Record<string, unknown>, key: "setters" | "incidentKeys",
   return fallback;
 }
 
-export type EmergencyIgnored = { number: number; actor: string | null; why: "actor" | "no-incident-link" | "no-open-org-blocking-incident"; detail: string; recorded?: boolean; };
-
-export type EmergencyHonoured = { number: number; actor: string; incident: string; reason: string | null; fresh?: boolean; };
-
-type EmergencyVerdict = ({ kind: "honoured" } & EmergencyHonoured) | ({ kind: "ignored" } & EmergencyIgnored) | { kind: "expired"; number: number; incident: string; };
-
-export type EmergencyReading = { emergencyRows: Set<number>; honoured: EmergencyHonoured[]; ignored: EmergencyIgnored[]; expired: { number: number; incident: string; }[]; unread: number[]; };
-
 /**
  * THE EXPIRY: an incident that closed takes the label off the row it was on. A refused write is said and retried next tick, the incident still being closed.
  * @param expired the rows whose incident closed, with the incident's key
  * @param run runs a tracker command and returns its text
  */
-export function removeExpiredEmergencyLabels(expired: EmergencyReading["expired"], run: (args: string[]) => string): void {
+export function removeExpiredEmergencyLabels(expired: EmergencyReading["expired"], run: GhRun): void {
   for (const { number, incident } of expired) {
     try {
       codeHostRows().removeLabelFromRow({ number, label: EMERGENCY_PRIORITY_LABEL, run });
       sayEmergency(`${incident} is closed: removed \`${EMERGENCY_PRIORITY_LABEL}\` from #${number}`);
-    } catch (err: any) {
-      sayEmergency(`${incident} is closed but the label could not be removed from #${number} (${String(err?.message ?? err).split("\n")[0]}); it is not honoured meanwhile`);
+    } catch (error: any) {
+      sayEmergency(`${incident} is closed but the label could not be removed from #${number} (${String(error?.message ?? error).split("\n", 1)[0]}); it is not honoured meanwhile`);
     }
   }
 }
@@ -121,14 +113,15 @@ export function removeExpiredEmergencyLabels(expired: EmergencyReading["expired"
  * @param option the emergency option read from the host declaration
  * @param run runs a tracker command and returns its text
  */
-export function readEmergencyPriority(rows: any[], option: EmergencyPriorityOption, run: (args: string[]) => string = defaultRun): EmergencyReading {
+export function readEmergencyPriority(rows: any[], option: EmergencyPriorityOption, run: GhRun = defaultRun): EmergencyReading {
   const reading: EmergencyReading = { emergencyRows: new Set(), honoured: [], ignored: [], expired: [], unread: [] };
   if (!option.enabled) return reading;
-  rows.filter((candidate) => labelsOf(candidate).includes(EMERGENCY_PRIORITY_LABEL)).forEach((row) => {
+  const labelled = rows.filter((candidate) => labelsOf(candidate).includes(EMERGENCY_PRIORITY_LABEL));
+  for (const row of labelled) {
     const verdict = verdictOrUnread(row, option, run);
     if (verdict === null) reading.unread.push(Number(row.number));
     else recordVerdict(reading, verdict);
-  });
+  }
   for (const { number, detail } of reading.ignored) sayEmergency(`IGNORED the \`${EMERGENCY_PRIORITY_LABEL}\` on #${number}: ${detail}`);
   return reading;
 }
@@ -139,11 +132,11 @@ export function readEmergencyPriority(rows: any[], option: EmergencyPriorityOpti
  * @param option the emergency option
  * @param run runs a tracker command and returns its text
  */
-function verdictOrUnread(row: any, option: EmergencyPriorityOption, run: (args: string[]) => string): EmergencyVerdict | null {
+function verdictOrUnread(row: any, option: EmergencyPriorityOption, run: GhRun): EmergencyVerdict | null {
   try {
     return emergencyVerdict(row, option, run);
-  } catch (err: any) {
-    sayEmergency(`could not read #${row.number} or its incident (${String(err?.message ?? err).split("\n")[0]}); its \`${EMERGENCY_PRIORITY_LABEL}\` is NOT honoured this tick, and NOT removed`);
+  } catch (error: any) {
+    sayEmergency(`could not read #${row.number} or its incident (${String(error?.message ?? error).split("\n", 1)[0]}); its \`${EMERGENCY_PRIORITY_LABEL}\` is NOT honoured this tick, and NOT removed`);
     return null;
   }
 }
@@ -162,7 +155,7 @@ function recordVerdict(reading: EmergencyReading, verdict: EmergencyVerdict): vo
  * @param option the emergency option
  * @param run runs a tracker command and returns its text
  */
-function emergencyVerdict(row: any, option: EmergencyPriorityOption, run: (args: string[]) => string): EmergencyVerdict {
+function emergencyVerdict(row: any, option: EmergencyPriorityOption, run: GhRun): EmergencyVerdict {
   const number = Number(row.number);
   const actor = newestLabeller(number, run, EMERGENCY_PRIORITY_LABEL);
   if (actor === null || !option.setters.includes(actor)) {
@@ -172,10 +165,10 @@ function emergencyVerdict(row: any, option: EmergencyPriorityOption, run: (args:
   return verdictOfBody({ number, actor, body, option, run });
 }
 
-function verdictOfBody({ number, actor, body, option, run }: { number: number; actor: string; body: string; option: EmergencyPriorityOption; run: (args: string[]) => string; }): EmergencyVerdict {
+function verdictOfBody({ number, actor, body, option, run }: VerdictOfBodyInput): EmergencyVerdict {
   const link = incidentRefOf(body);
   if (link === null) return { kind: "ignored", number, actor, why: "no-incident-link", detail: "its body has no `Incident: <ref>` line naming the incident it fixes" };
-  const incident = link.startsWith("#") ? `${repoNow()}${link}` : link;
+  const incident = link.startsWith("#") ? `${repositoryNow()}${link}` : link;
   const item = readIncidentItem(link, run);
   if (!item.open) return { kind: "expired", number, incident };
   if (!isOrgBlockingIncident(item, option.incidentKeys)) {
@@ -191,9 +184,9 @@ function verdictOfBody({ number, actor, body, option, run }: { number: number; a
  * @param item.body the item's body text
  * @param incidentKeys the keys that block the org
  */
-function isOrgBlockingIncident(item: { labels: string[]; body: string; }, incidentKeys: readonly string[]): boolean {
+function isOrgBlockingIncident(item: Pick<IncidentItem, "labels" | "body">, incidentKeys: readonly string[]): boolean {
   if (!item.labels.includes(INCIDENT_ITEM_LABEL)) return false;
-  return [...item.body.matchAll(/^Incident:[ \t]*(incident:[\w-]+)[ \t]*$/gm)].some((match) => incidentKeys.includes(match[1]));
+  return item.body.matchAll(/^Incident:[ \t]*(incident:[\w-]+)[ \t]*$/gm).some((match) => incidentKeys.includes(match[1]));
 }
 
 /**
@@ -201,7 +194,7 @@ function isOrgBlockingIncident(item: { labels: string[]; body: string; }, incide
  * @param ref the item's reference, `#<n>` or `<owner>/<repo>#<n>`
  * @param run runs a tracker command and returns its text
  */
-function readIncidentItem(ref: string, run: (args: string[]) => string): { open: boolean; labels: string[]; body: string; } {
+function readIncidentItem(ref: string, run: GhRun): IncidentItem {
   return codeHostRows().incidentItemOf({ ref, run });
 }
 
@@ -227,6 +220,6 @@ function incidentRefOf(body: string): string | null {
  * @param run runs a tracker command and returns its text
  * @param label the label whose newest event is read, `priority:chairman` by default
  */
-export function newestLabeller(number: number, run: (args: string[]) => string, label: string = CHAIRMAN_PRIORITY_LABEL): string | null {
+export function newestLabeller(number: number, run: GhRun, label: string = CHAIRMAN_PRIORITY_LABEL): string | null {
   return codeHostRows().newestLabellerOf({ number, label, run });
 }

@@ -2,7 +2,8 @@ import { useState } from "react";
 import { ReconnectingNote } from "../lifecycle/ReconnectingNote.tsx";
 import { NewTicket } from "../new-ticket/NewTicket.tsx";
 import { ScopeChips } from "../shell/ScopeChips.tsx";
-import { useShell, type ShellValue } from "../shell/ShellProvider.tsx";
+import { useShell } from "../shell/ShellProvider.tsx";
+import type { ShellValue } from "../shell/ShellProvider.types.ts";
 import { FromSearchBanner, HeldBanner, PausedBanner, StatusBanner } from "./Banners.tsx";
 import { useFromSearch } from "../search/use-from-search.ts";
 import { EmptyPanelView } from "./EmptyPanelView.tsx";
@@ -10,27 +11,29 @@ import { FailureBanner } from "./FailureBanner.tsx";
 import { FilterRow } from "./FilterRow.tsx";
 import { SearchResults } from "./SearchResults.tsx";
 import { QueueBar } from "./QueueBar.tsx";
-import { Sections, type SectionsContext } from "./Sections.tsx";
+import { Sections } from "./Sections.tsx";
+import type { SectionsContext } from "./Sections.types.ts";
 import { mergedTickets } from "../shell/shell-model.ts";
 import { TicketsHeader } from "./TicketsHeader.tsx";
 import { TicketsUnreachable } from "./TicketsUnreachable.tsx";
 import { TicketsSkeleton } from "./TicketsSkeleton.tsx";
-import { countText, planPatternOf, queueOptionsOf, type QueueOptions } from "./tickets-model.ts";
+import { countText, planPatternOf, queueOptionsOf } from "./tickets-model.ts";
+import type { QueueOptions } from "./tickets-model.types.ts";
 import { useFolding } from "./use-folding.ts";
 import { useQueueNow } from "./use-queue-now.ts";
-import { useBatch, useSelection, type BatchState, type Selection } from "./use-queue-state.ts";
+import { useBatch, useSelection } from "./use-queue-state.ts";
 import { useSuggestion } from "./use-suggestion.ts";
 import { useReadiness } from "./use-readiness.ts";
-import { ImproveDialog, type Improving } from "./ImproveDialog.tsx";
+import { ImproveDialog } from "./ImproveDialog.tsx";
+import type { Improving } from "./ImproveDialog.types.ts";
 import { isParentTicket } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { useTicketActions } from "./use-ticket-actions.ts";
 import { useFilters, useList } from "./use-tickets-page.ts";
-import { useWorkspaceSearch, type WorkspaceSearch } from "./use-workspace-search.ts";
-import type { RowContext } from "./TicketRow.tsx";
+import { useWorkspaceSearch } from "./use-workspace-search.ts";
+import type { RowContext } from "./TicketRow.types.ts";
+import type { BodyProps, HeaderCountSeams, ImproveSeams, Page, PageAndShellProps, PageChromeProps, PageShellProps, UsePageActionsInputs } from "./TicketsPage.types.ts";
 
 const NO_OPTIONS: QueueOptions = { planOffered: false, batch: { model: "", effort: "", plan: false }, custom: false, customLabel: "" };
-
-type Page = ReturnType<typeof usePage>;
 
 /** Why Grill and Improve with the writer cannot start on a machine with no ticket writer, in `ui.html`'s words. */
 const NO_WRITER = "this machine names no tickets.writer, so it writes no tickets: name one in the host file";
@@ -73,24 +76,24 @@ function TicketsContent() {
   );
 }
 
-function PageChrome({ shell, page, newTicketOpen, setNewTicketOpen, openNewTicket }: Readonly<{ shell: ShellValue; page: Page; newTicketOpen: boolean; setNewTicketOpen: (open: boolean) => void; openNewTicket?: () => void }>) {
-  const writing = shell.config?.writer === true;
+function PageChrome({ shell, page, newTicketOpen, setNewTicketOpen, openNewTicket }: PageChromeProps) {
+  const isWriting = shell.config?.writer === true;
   return (
     <>
       {headerOf({ shell, page, openNewTicket })}
       <ScopeChips />
-      {writing && shell.config !== null ? <NewTicket config={shell.config} paused={pausedNameOf(shell.unreachable, shell.connection)} open={newTicketOpen} onClose={() => setNewTicketOpen(false)} /> : null}
-      {improveDialogOf({ writing, config: shell.config, page })}
+      {isWriting && shell.config !== null ? <NewTicket config={shell.config} paused={pausedNameOf(shell.unreachable, shell.connection)} open={newTicketOpen} onClose={() => setNewTicketOpen(false)} /> : null}
+      {improveDialogOf({ writing: isWriting, config: shell.config, page })}
     </>
   );
 }
 
-function headerOf({ shell, page, openNewTicket }: Readonly<{ shell: ShellValue; page: Page; openNewTicket?: () => void }>) {
+function headerOf({ shell, page, openNewTicket }: PageShellProps) {
   const { tickets, connection, config, unreachable } = shell;
-  const loaded = tickets.state !== "loading" && page.list.source !== null;
+  const isLoaded = tickets.state !== "loading" && page.list.source !== null;
   return (
     <TicketsHeader
-      count={headerCountOf({ loaded, shell, page })}
+      count={headerCountOf({ loaded: isLoaded, shell, page })}
       allOpen={page.folding.allOpen} foldable={page.list.sections.length > 0} onFold={page.folding.foldAll} writer={config?.writer !== false}
       {...(openNewTicket === undefined ? {} : { onNewTicket: openNewTicket })}
       pausedFor={pausedNameOf(unreachable, connection)} lastKnown={unreachable !== null && tickets.data !== null}
@@ -98,7 +101,7 @@ function headerOf({ shell, page, openNewTicket }: Readonly<{ shell: ShellValue; 
   );
 }
 
-function PageBody({ shell, page, openNewTicket }: Readonly<{ shell: ShellValue; page: Page; openNewTicket?: () => void }>) {
+function PageBody({ shell, page, openNewTicket }: PageShellProps) {
   return (
     <TicketsUnreachable>
       <FailureBanner refusal={page.actions.refusal} clearRefusal={page.actions.clearRefusal} />
@@ -125,7 +128,7 @@ function pausedNameOf(unreachable: ShellValue["unreachable"], connection: ShellV
  * @param seams.page the page's held state
  * @returns the count, or null
  */
-function headerCountOf(seams: { loaded: boolean; shell: ShellValue; page: Page }): string | null {
+function headerCountOf(seams: HeaderCountSeams): string | null {
   return seams.loaded && seams.page.list.source !== null ? countText(seams.shell.projectTickets.length, seams.page.list.source) : null;
 }
 
@@ -137,7 +140,7 @@ function headerCountOf(seams: { loaded: boolean; shell: ShellValue; page: Page }
  * @param seams.page the page's held state
  * @returns the dialog, or null
  */
-function improveDialogOf(seams: { writing: boolean; config: ShellValue["config"]; page: Page }) {
+function improveDialogOf(seams: ImproveSeams) {
   return seams.writing && seams.config !== null && seams.page.improving !== null ? <ImproveDialog improving={seams.page.improving} config={seams.config} onClose={() => seams.page.setImproving(null)} /> : null;
 }
 
@@ -148,7 +151,7 @@ function improveDialogOf(seams: { writing: boolean; config: ShellValue["config"]
  * Each listed ticket's readiness score is asked only while tickets.readiness is on; a parent is not scored, since it is never queued itself.
  * @param shell the shell's read values
  */
-function usePage(shell: ShellValue) {
+export function usePage(shell: ShellValue) {
   const filters = useFilters(shell.goal);
   const list = useList(filters);
   const search = useWorkspaceSearch(shell.client, shell.config?.search === true ? filters.filters.search : null);
@@ -160,7 +163,7 @@ function usePage(shell: ShellValue) {
   return { filters, list, search, folding, selection, batch, options, suggestion, actions, queue, fromSearch, readiness, improving, setImproving };
 }
 
-function usePageActions({ shell, search, selection, batch }: Readonly<{ shell: ShellValue; search: WorkspaceSearch; selection: Selection; batch: BatchState }>) {
+function usePageActions({ shell, search, selection, batch }: UsePageActionsInputs) {
   const selected = mergedTickets(shell.allTickets, search.results).filter(({ key }) => selection.selected.has(key));
   const options = shell.config === null ? NO_OPTIONS : queueOptionsOf(shell.config, selected, batch);
   const suggestion = useSuggestion(shell.client, [...selection.selected]);
@@ -179,10 +182,10 @@ function usePageActions({ shell, search, selection, batch }: Readonly<{ shell: S
  * @param props.shell the shell's read values
  * @param props.onNewTicket opens the New ticket dialog, when it can be opened
  */
-function Body({ page, shell, onNewTicket }: Readonly<{ page: Page; shell: ShellValue; onNewTicket?: () => void }>) {
-  const reconnecting = shell.queue.state === "reconnecting" || shell.tickets.state === "reconnecting";
-  const restarting = reconnecting ? <ReconnectingNote refusal={shell.queue.refusal ?? shell.tickets.refusal} /> : null;
-  if (shell.tickets.data === null && shell.tickets.state !== "loading") return reconnecting ? <>{restarting}<TicketsSkeleton /></> : null;
+function Body({ page, shell, onNewTicket }: BodyProps) {
+  const isReconnecting = shell.queue.state === "reconnecting" || shell.tickets.state === "reconnecting";
+  const restarting = isReconnecting ? <ReconnectingNote refusal={shell.queue.refusal ?? shell.tickets.refusal} /> : null;
+  if (shell.tickets.data === null && shell.tickets.state !== "loading") return isReconnecting ? <>{restarting}<TicketsSkeleton /></> : null;
   return (
     <>
       {restarting}
@@ -192,7 +195,7 @@ function Body({ page, shell, onNewTicket }: Readonly<{ page: Page; shell: ShellV
   );
 }
 
-function ListTop({ page, shell }: Readonly<{ page: Page; shell: ShellValue }>) {
+function ListTop({ page, shell }: PageAndShellProps) {
   return (
     <>
       <FilterRow filters={page.filters} list={page.list} />
@@ -212,10 +215,10 @@ function ListTop({ page, shell }: Readonly<{ page: Page; shell: ShellValue }>) {
  * @param props.shell the shell's read values
  * @param props.onNewTicket opens the New ticket dialog, when it can be opened
  */
-function ListByState({ page, shell, onNewTicket }: Readonly<{ page: Page; shell: ShellValue; onNewTicket?: () => void }>) {
+function ListByState({ page, shell, onNewTicket }: BodyProps) {
   const { state } = shell.tickets;
-  const stillLoading = state === "loading" || (shell.queue.data === null && shell.queue.state === "loading");
-  if (stillLoading) return <TicketsSkeleton />;
+  const isStillLoading = state === "loading" || (shell.queue.data === null && shell.queue.state === "loading");
+  if (isStillLoading) return <TicketsSkeleton />;
   if (state === "empty") return <EmptyPanelView list={page.list} writer={shell.config?.writer !== false} {...(onNewTicket === undefined ? {} : { onNewTicket })} />;
   return shell.tickets.data === null ? null : <Listing page={page} shell={shell} />;
 }
@@ -226,7 +229,7 @@ function ListByState({ page, shell, onNewTicket }: Readonly<{ page: Page; shell:
  * @param props.page the page's held state
  * @param props.shell the shell's read values
  */
-function Listing({ page, shell }: Readonly<{ page: Page; shell: ShellValue }>) {
+function Listing({ page, shell }: PageAndShellProps) {
   const { list } = page;
   const context = contextOf(page, shell);
   return (
@@ -238,10 +241,10 @@ function Listing({ page, shell }: Readonly<{ page: Page; shell: ShellValue }>) {
   );
 }
 
-function SelectionBar({ page, shell }: Readonly<{ page: Page; shell: ShellValue }>) {
+function SelectionBar({ page, shell }: PageAndShellProps) {
   const { selection, actions, batch, options, suggestion } = page;
-  const held = shell.tickets.cached || shell.queue.cached;
   if (selection.selected.size === 0 || shell.config === null) return null;
+  const held = shell.tickets.cached || shell.queue.cached;
   return <QueueBar config={shell.config} count={selection.selected.size} options={options} batch={batch} busy={actions.busy || held} paused={shell.unreachable !== null} suggestion={suggestion} onClear={() => { selection.clear(); batch.reset(); }} onQueue={actions.queueSelected} />;
 }
 

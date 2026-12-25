@@ -16,8 +16,10 @@ import { homeProjectDeclaration } from "../project/project-config.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { canaryWatching } from "./claim-stall-tick/declared-waits.ts";
 import { agentsFor, restartFor, readAckedSessions, writeAckedSessions, agentSessionsFor } from "./claim-stall-tick/herdr-reads-and-restart-memory.ts";
-import { type TrackerClaims, type TrackerUnit, unaskedSlots, scopedCauseKey, namespacedOrder, scopedUnder, scopedView, unscoped, trackerUnits } from "./claim-stall-tick/tracker-scopes.ts";
-import { type ClaimMoves, type ClaimFactsOfTick, readClaims, commentsByRow, movesOfTick } from "./claim-stall-tick/claim-row-readings.ts";
+import { unaskedSlots, scopedCauseKey, namespacedOrder, scopedUnder, scopedView, unscoped, trackerUnits } from "./claim-stall-tick/tracker-scopes.ts";
+import type { TrackerClaims, TrackerUnit } from "./claim-stall-tick/tracker-scopes.types.ts";
+import { readClaims, commentsByRow, movesOfTick } from "./claim-stall-tick/claim-row-readings.ts";
+import type { ClaimMoves, ClaimFactsOfTick } from "./claim-stall-tick/claim-row-readings.types.ts";
 
 /**
  * What the live tick reads the host with. `labelEvents` (#4789) is the tracker's row history, so a merge counts only from when THIS session's label
@@ -398,6 +400,7 @@ function rowsPerSession(held: any[]): Map<string, number> {
 
 export { closedClaimsNow, CLOSED_CLAIM_LINES_FILE } from "./claim-stall-tick/closed-claim-lines.ts";
 
-export type { TrackerClaims };
+// The moved type stays importable from here: src/packaging/outcome-clock.test.ts is held and cannot change its import.
+export type { ClaimMoves } from "./claim-stall-tick/claim-row-readings.types.ts";
 
-export type { ClaimMoves, ClaimFactsOfTick };
+

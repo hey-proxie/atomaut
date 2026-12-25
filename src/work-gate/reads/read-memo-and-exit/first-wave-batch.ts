@@ -3,10 +3,28 @@ import { meteredBatch } from "../../../gh/gh-conditional.ts";
 import { attempt, messageOf } from "../../../lib/attempt.ts";
 import { rows } from "../../../plugins/rows.ts";
 import { isRowsByLabelRead } from "../../../ticket-port/rows-by-label.ts";
-import { GH_READ_TIMEOUT_MS, aimedRepo, heldBudgetNow } from "./gh-spawn.ts";
+import type { GhRunInRepository, LineSink } from "../../index.types.ts";
+import { GH_READ_TIMEOUT_MS, aimedRepository, heldBudgetNow } from "./gh-spawn.ts";
 import { ambientStandingFor, defaultRun } from "./gh-runs.ts";
 import { OPEN_ROWS_LIMIT } from "./open-rows-reads.ts";
 import { callKey, forgetReads, readMemo, readOnlyGh, rememberRead } from "./read-memo.ts";
+import type { BatchSend,
+  AnswerShape,
+  AskTogetherInput,
+  BatchAnswer,
+  BatchRunner,
+  DerivedCalls,
+  FailedBatchAnswer,
+  FirstWaveOptions,
+  FoldedCalls,
+  HeldAnswers,
+  OpenRowsList,
+  PlanSendInput,
+  ReadCall,
+  RunReader,
+  TopLevelWords,
+  WholeOpenList,
+} from "./first-wave-batch.types.ts";
 
 /** The most `gh` calls one batch has in flight: the other repositories number single digits, and GitHub answers a burst with a secondary limit. */
 export const BATCH_MAX_CALLS = 16;
@@ -16,26 +34,18 @@ const BATCH_MAX_BUFFER = 256 * 1024 * 1024;
 /** How long past a call's own bound the batch's outer wait is held, so the worker reports a call it cut before `execFileSync` kills the worker itself. */
 export const BATCH_OUTER_GRACE_MS = 5_000;
 
-type ReadCall = { args: string[]; repo: string | undefined; };
-
-type BatchAnswer = ReturnType<typeof runBatch>[number];
-
-type DerivedCalls = Map<string, { from: string; list: OpenRowsList; call: ReadCall; }>;
-
-type OpenRowsList = { label: string | null; limit: number; fields: string[] };
-
-const openRowsListOf = (args: string[]): OpenRowsList | null => wholeOpenListOf(args) ?? labelledOpenListOf(args);
+const openRowsListOf = (commandArguments: string[]): OpenRowsList | null => wholeOpenListOf(commandArguments) ?? labelledOpenListOf(commandArguments);
 
 /**
  * @returns what a FIRST PAGE of `ticket-port/rows-by-label.ts`'s read of OPEN rows carrying a label asks, or `null` for any other call -- a later page (`after=`), a closed
  * read, or text that is not that reader's query. `limit` is the page size: a label with more rows than that is not answered from the open list (`answerFromOpenRows`).
- * @param args the `gh` arguments of the call
+ * @param commandArguments the `gh` arguments of the call
  */
-function labelledOpenListOf(args: string[]): OpenRowsList | null {
-  if (!isRowsByLabelRead(args) || args.some((arg) => arg.startsWith("after="))) return null;
-  const query = args.find((arg) => arg.startsWith("query=")) ?? "";
+function labelledOpenListOf(commandArguments: string[]): OpenRowsList | null {
+  if (!isRowsByLabelRead(commandArguments) || commandArguments.some((argument) => argument.startsWith("after="))) return null;
+  const query = commandArguments.find((argument) => argument.startsWith("query=")) ?? "";
   const asked = /issues\(states:OPEN,labels:\[\$label\],first:(\d+),after:\$after[^)]*\)\{pageInfo\{hasNextPage endCursor\} nodes\{(.*)\}\}\}\}$/.exec(query);
-  const label = args.find((arg) => arg.startsWith("label="))?.slice("label=".length);
+  const label = commandArguments.find((argument) => argument.startsWith("label="))?.slice("label=".length);
   return asked === null || label === undefined ? null : { label, limit: Number(asked[1]), fields: topLevelFields(asked[2]) };
 }
 
@@ -48,7 +58,7 @@ function topLevelFields(select: string): string[] {
   return word === "" ? names : [...names, word];
 }
 
-function topLevelWords(select: string): { names: string[]; word: string; } {
+function topLevelWords(select: string): TopLevelWords {
   const names: string[] = [];
   let depth = 0;
   let word = "";
@@ -73,12 +83,12 @@ function depthChangeOf(char: string): number {
 
 /**
  * @returns what `issue list --state open --limit N --json F` asks (the whole open list, which is no search), or `null` for any other call (an extra flag is a different question, and is never folded)
- * @param args the `gh` arguments of the call
+ * @param commandArguments the `gh` arguments of the call
  */
-function wholeOpenListOf(args: string[]): OpenRowsList | null {
-  const rest = args.slice(4);
-  const shaped = args.slice(0, 4).join(" ") === "issue list --state open" && rest.length === 4 && rest[0] === "--limit" && rest[2] === "--json" && /^\d+$/.test(rest[1]);
-  return shaped ? { label: null, limit: Number(rest[1]), fields: rest[3].split(",") } : null;
+function wholeOpenListOf(commandArguments: string[]): OpenRowsList | null {
+  const rest = commandArguments.slice(4);
+  const isShaped = commandArguments.slice(0, 4).join(" ") === "issue list --state open" && rest.length === 4 && rest[0] === "--limit" && rest[2] === "--json" && /^\d+$/.test(rest[1]);
+  return isShaped ? { label: null, limit: Number(rest[1]), fields: rest[3].split(",") } : null;
 }
 
 /**
@@ -95,7 +105,7 @@ function wholeOpenListOf(args: string[]): OpenRowsList | null {
  * @param options.batch the seam that asks the first wave together, `runBatch` for the gate's own `gh` and none otherwise
  * @param options.log writes the notes on what could not be batched, to stderr by default
  */
-export function readWithFirstWaveTogether<T>(read: (run: (args: string[], repo?: string) => string) => T, { run = defaultRun, batch = run === defaultRun ? runBatch : undefined, log = (line: string) => process.stderr.write(line) }: { run?: (args: string[], repo?: string) => string; batch?: typeof runBatch | undefined; log?: (line: string) => void } = {}): T {
+export function readWithFirstWaveTogether<T>(read: RunReader<T>, { run = defaultRun, batch = run === defaultRun ? runBatch : undefined, log = (line: string) => process.stderr.write(line) }: FirstWaveOptions = {}): T {
   if (batch === undefined) return read(run);
   const calls = rehearsedCallsOrNull(read, run, log);
   if (calls === undefined || calls.length < 2) return read(run);
@@ -104,23 +114,23 @@ export function readWithFirstWaveTogether<T>(read: (run: (args: string[], repo?:
   return read(ambientStandingFor(run, answeredFrom(waiting, run)));
 }
 
-function rehearsedCallsOrNull<T>(read: (run: (args: string[], repo?: string) => string) => T, run: (args: string[], repo?: string) => string, log: (line: string) => void): ReadCall[] | undefined {
+function rehearsedCallsOrNull<T>(read: RunReader<T>, run: GhRunInRepository, log: LineSink): ReadCall[] | undefined {
   const rehearsal = attempt(() => rehearsedCalls(read, run));
   if (rehearsal.ok) return rehearsal.value;
   log(`NOTE: a reader threw on the rehearsal's empty answers, so its calls run one by one: ${messageOf(rehearsal.error)}\n`);
   return undefined;
 }
 
-function rehearsedCalls<T>(read: (run: (args: string[], repo?: string) => string) => T, run: (args: string[], repo?: string) => string): ReadCall[] {
+function rehearsedCalls<T>(read: RunReader<T>, run: GhRunInRepository): ReadCall[] {
   const asked: Map<string, ReadCall> = new Map();
-  read(ambientStandingFor(run, (args: string[], repo = aimedRepo()) => {
-    asked.set(callKey(args, repo), { args, repo });
+  read(ambientStandingFor(run, (commandArguments: string[], repository = aimedRepository()) => {
+    asked.set(callKey(commandArguments, repository), { args: commandArguments, repo: repository });
     return "[]";
   }));
-  return [...asked.values()];
+  return asked.values().toArray();
 }
 
-function batchedWaiting(calls: ReadCall[], batch: typeof runBatch, log: (line: string) => void): Map<string, BatchAnswer> | undefined {
+function batchedWaiting(calls: ReadCall[], batch: BatchRunner, log: LineSink): Map<string, BatchAnswer> | undefined {
   const { send, derived } = foldIntoOpenRows(calls);
   const batched = attempt(() => batch(send));
   if (!batched.ok) {
@@ -137,29 +147,29 @@ function answerDerivedCalls(waiting: Map<string, BatchAnswer>, derived: DerivedC
   const notFolded: ReadCall[] = [];
   for (const [key, { from, list, call }] of derived) {
     const answer = foldedAnswer(waiting.get(from), list);
-    if (answer !== undefined) waiting.set(key, { stdout: answer });
-    else notFolded.push(call);
+    if (answer === undefined) {notFolded.push(call);}
+    else {waiting.set(key, { stdout: answer });}
   }
   return notFolded;
 }
 
 function foldedAnswer(whole: BatchAnswer | undefined, list: OpenRowsList): string | undefined {
-  return whole !== undefined && !("failed" in whole) ? answerFromOpenRows(whole.stdout, list) : undefined;
+  return whole === undefined || ("failed" in whole) ? undefined : answerFromOpenRows(whole.stdout, list);
 }
 
-function answeredFrom(waiting: Map<string, BatchAnswer>, run: (args: string[], repo?: string) => string): (args: string[], repo?: string) => string {
-  return (args: string[], repo = aimedRepo()) => {
-    const key = callKey(args, repo);
+function answeredFrom(waiting: Map<string, BatchAnswer>, run: GhRunInRepository): GhRunInRepository {
+  return (commandArguments: string[], repository = aimedRepository()) => {
+    const key = callKey(commandArguments, repository);
     const answer = waiting.get(key);
-    if (answer === undefined) return run(args, repo);
+    if (answer === undefined) return run(commandArguments, repository);
     waiting.delete(key);
     if (!("failed" in answer)) return answer.stdout;
-    throw refusedCall(args, answer);
+    throw refusedCall(commandArguments, answer);
   };
 }
 
-function refusedCall(args: string[], answer: Extract<BatchAnswer, { failed: true; }>): Error {
-  return Object.assign(new Error(`Command failed: gh ${args.join(" ")}\n${answer.stderr}`),
+function refusedCall(commandArguments: string[], answer: FailedBatchAnswer): Error {
+  return Object.assign(new Error(`Command failed: gh ${commandArguments.join(" ")}\n${answer.stderr}`),
     { status: answer.status, stdout: answer.stdout, stderr: answer.stderr, ...(answer.code === undefined ? {} : { code: answer.code }) });
 }
 
@@ -195,12 +205,12 @@ function answerFromOpenRows(whole: string, { label, limit, fields }: OpenRowsLis
  *
  *
  * @param calls the `gh` calls, each with its args and repository, asked together
- * @param env the environment the batch's worker runs in, the process's by default
+ * @param environment the environment the batch's worker runs in, the process's by default
  * @param [callMs] the bound on each call
  * @returns one answer per call, in order
  */
-export function runBatch(calls: ReadCall[], env: NodeJS.ProcessEnv = process.env, callMs: number = GH_READ_TIMEOUT_MS): ({ stdout: string; } | { failed: true; stdout: string; stderr: string; status: number | null; code?: string; })[] {
-  const send = (sent: typeof calls) => meteredBatch(sent, heldBudgetNow(), { send: (live) => runUnmetered(live, env, callMs), refused: (stderr) => ({ failed: true as const, stdout: "", stderr, status: null }) });
+export function runBatch(calls: ReadCall[], environment: NodeJS.ProcessEnv = process.env, callMs: number = GH_READ_TIMEOUT_MS): BatchAnswer[] {
+  const send = (sent: ReadCall[]) => meteredBatch(sent, heldBudgetNow(), { send: (live) => runUnmetered(live, environment, callMs), refused: (stderr) => ({ failed: true as const, stdout: "", stderr, status: null }) });
   return readMemo.on ? memoisedBatch(calls, send) : send(calls);
 }
 
@@ -211,7 +221,7 @@ export function runBatch(calls: ReadCall[], env: NodeJS.ProcessEnv = process.env
  * @param calls the `gh` calls, each with its args and repository
  * @param send sends the calls that are not answered from memory, in order, and returns their answers
  */
-function memoisedBatch<A extends { stdout: string; } | { failed: true; stdout: string; }>(calls: ReadCall[], send: (sent: ReadCall[]) => A[]): A[] {
+function memoisedBatch<A extends AnswerShape>(calls: ReadCall[], send: BatchSend<A>): A[] {
   const keys = calls.map(({ args, repo }) => (readOnlyGh(args) ? callKey(args, repo) : null));
   const answers: (A | undefined)[] = calls.map(() => undefined);
   const held = answerHeld(keys, answers);
@@ -223,15 +233,15 @@ function memoisedBatch<A extends { stdout: string; } | { failed: true; stdout: s
   return filled as A[];
 }
 
-function answerHeld<A>(keys: (string | null)[], answers: (A | undefined)[]): { answers: (A | undefined)[]; sentAt: Map<string, number>; toSend: number[]; } {
+function answerHeld<A>(keys: (string | null)[], answers: (A | undefined)[]): HeldAnswers<A> {
   const filled = [...answers];
   const sentAt = new Map<string, number>();
   const toSend: number[] = [];
-  keys.forEach((key, at) => {
+  for (const [at, key] of keys.entries()) {
     const held = key === null ? undefined : readMemo.answers.get(key);
     if (held === undefined) planSend({ key, at, sentAt, toSend });
     else filled[at] = heldAnswerOf<A>(held);
-  });
+  }
   return { answers: filled, sentAt, toSend };
 }
 
@@ -240,49 +250,59 @@ function heldAnswerOf<A>(held: string): A {
   return { stdout: held } as A;
 }
 
-function planSend({ key, at, sentAt, toSend }: { key: string | null; at: number; sentAt: Map<string, number>; toSend: number[]; }): void {
-  if (key === null || !sentAt.has(key)) {
-    if (key !== null) sentAt.set(key, at);
-    toSend.push(at);
+function planSend({ key, at, sentAt, toSend }: PlanSendInput): void {
+  if (key !== null && sentAt.has(key)) {
+    return;
   }
+
+  if (key !== null) sentAt.set(key, at);
+  toSend.push(at);
 }
 
 function placeAnswers<A>(answers: (A | undefined)[], toSend: number[], sent: A[]): (A | undefined)[] {
   const placed = [...answers];
-  toSend.forEach((at, order) => {
+  for (const [order, at] of toSend.entries()) {
     placed[at] = sent[order];
-  });
+  }
   return placed;
 }
 
 function answerDuplicates<A>(keys: (string | null)[], answers: (A | undefined)[], sentAt: Map<string, number>): (A | undefined)[] {
   const filled = [...answers];
-  keys.forEach((key, at) => {
-    if (filled[at] !== undefined || key === null) return;
-    filled[at] = filled[sentAt.get(key) as number];
-    readMemo.hits += 1;
-  });
+  for (const [at, key] of keys.entries()) {
+    if (key !== null && filled[at] === undefined) filled[at] = answerOfDuplicate(filled, sentAt.get(key) as number);
+  }
   return filled;
 }
 
-function rememberSent<A extends { stdout: string; } | { failed: true; stdout: string; }>(toSend: number[], keys: (string | null)[], answers: (A | undefined)[]): void {
-  toSend.forEach((at) => {
+/**
+ * The answer a duplicate takes from the call sent for it, which counts as a memo hit.
+ * @param filled the answers so far
+ * @param sentPlace the place of the call sent for the duplicate
+ */
+function answerOfDuplicate<A>(filled: (A | undefined)[], sentPlace: number): A | undefined {
+  readMemo.hits += 1;
+  return filled[sentPlace];
+}
+
+function rememberSent<A extends AnswerShape>(toSend: number[], keys: (string | null)[], answers: (A | undefined)[]): void {
+  for (const at of toSend) {
     const answer = answers[at] as A;
     if (!("failed" in answer)) rememberRead(keys[at] as string, answer.stdout);
-  });
+  }
 }
 
 /**
  * `runBatch` without the budget: the calls it is handed are sent.
  * @param calls the `gh` calls, each with its args and repository
- * @param env the environment the batch's worker runs in
+ * @param environment the environment the batch's worker runs in
  * @param callMs the bound on each call
  */
-function runUnmetered(calls: { args: string[]; repo: string | undefined; }[], env: NodeJS.ProcessEnv, callMs: number) {
+function runUnmetered(calls: ReadCall[], environment: NodeJS.ProcessEnv, callMs: number) {
   const answers = [];
   for (let from = 0; from < calls.length; from += BATCH_MAX_CALLS) {
     const chunk = calls.slice(from, from + BATCH_MAX_CALLS);
-    answers.push(...rows().runTogether({ calls: chunk, env, callMs, graceMs: BATCH_OUTER_GRACE_MS, maxBuffer: BATCH_MAX_BUFFER }));
+    answers.push(...rows().runTogether({ calls: chunk, env: environment, callMs, graceMs: BATCH_OUTER_GRACE_MS, maxBuffer: BATCH_MAX_BUFFER }));
   }
   return answers;
 }
@@ -297,13 +317,13 @@ function runUnmetered(calls: { args: string[]; repo: string | undefined; }[], en
  * @param options.waiting the answers so far, by call key, filled in as the batch answers
  * @param options.log writes the note when the batch cannot be made
  */
-function askTogether({ calls, batch, waiting, log }: { calls: { args: string[]; repo: string | undefined }[]; batch: typeof runBatch; waiting: Map<string, unknown>; log: (line: string) => void }): void {
+function askTogether({ calls, batch, waiting, log }: AskTogetherInput): void {
   if (calls.length < 2) return;
   const batched = attempt(() => {
     const answers = batch(calls);
-    calls.forEach((call, at) => waiting.set(callKey(call.args, call.repo), answers[at]));
+    for (const [at, call] of calls.entries()) waiting.set(callKey(call.args, call.repo), answers[at]);
   });
-  if (!batched.ok) log(`NOTE: ${calls.length} folded gh calls could not be batched, so they run one by one: ${batched.error instanceof Error ? batched.error.message : String(batched.error)}\n`);
+  if (!batched.ok) log(`NOTE: ${calls.length} folded gh calls could not be batched, so they run one by one: ${Error.isError(batched.error) ? batched.error.message : String(batched.error)}\n`);
 }
 
 /**
@@ -317,18 +337,18 @@ function askTogether({ calls, batch, waiting, log }: { calls: { args: string[]; 
  * when the list is complete and never a different answer.
  * @param calls the `gh` calls, each with its args and repository
  */
-function foldIntoOpenRows(calls: ReadCall[]): { send: ReadCall[]; derived: DerivedCalls; } {
+function foldIntoOpenRows(calls: ReadCall[]): FoldedCalls {
   const asked = calls.map((call) => ({ key: callKey(call.args, call.repo), repo: call.repo ?? "", list: openRowsListOf(call.args) }));
-  const wholes = new Map<string, { key: string; list: OpenRowsList }>();
+  const wholes = new Map<string, WholeOpenList>();
   for (const { key, repo, list } of asked) if (list !== null && list.label === null && list.limit === OPEN_ROWS_LIMIT) wholes.set(repo, { key, list });
   const derived: DerivedCalls = new Map();
   for (const [at, { key, repo, list }] of asked.entries()) {
     const whole = wholes.get(repo);
-    if (list !== null && whole !== undefined && foldsIntoWhole(list, whole.list)) derived.set(key, { from: whole.key, list, call: calls[at] });
+    if (list !== null && whole !== undefined && canFoldIntoWhole(list, whole.list)) derived.set(key, { from: whole.key, list, call: calls[at] });
   }
   return { send: calls.filter((call) => !derived.has(callKey(call.args, call.repo))), derived };
 }
 
-function foldsIntoWhole(list: OpenRowsList, whole: OpenRowsList): boolean {
+function canFoldIntoWhole(list: OpenRowsList, whole: OpenRowsList): boolean {
   return list.label !== null && list.limit <= OPEN_ROWS_LIMIT && list.fields.every((field) => whole.fields.includes(field));
 }

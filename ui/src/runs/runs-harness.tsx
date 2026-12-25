@@ -1,7 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { standFetch, type Stand } from "../../test/fixtures.ts";
+import type { PageOnOptions } from "./runs-harness.types.ts";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import { standFetch } from "../../test/fixtures.ts";
 import { runsStand } from "../../test/runs/runs-stand.ts";
 import { RunsApp } from "./RunsApp.tsx";
+
+export { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 beforeEach(() => {
   localStorage.clear();
@@ -10,11 +13,11 @@ beforeEach(() => {
 
 /**
  * The Runs page in the shell, reading from a stand-in instance; resolves once the list, the empty panel or the failure has been drawn.
- * @param stand the stand-in instance the page reads from.
- * @param options what to wait for.
+ * @param options the stand-in instance the page reads from, and what to wait for.
+ * @param options.stand the stand-in instance the page reads from, the Runs stand by default.
  * @param options.ready whether to wait until the page has drawn, rather than return at once.
  */
-export async function pageOn(stand: Stand = runsStand(), { ready = true }: Readonly<{ ready?: boolean }> = {}) {
+export async function pageOn({ stand = runsStand(), ready = true }: PageOnOptions = {}) {
   const fetchWith = standFetch(stand);
   const view = render(<RunsApp fetchWith={fetchWith} />);
   if (ready) await waitFor(() => expect(screen.queryByRole("status", { name: "Loading runs" })).toBeNull());
@@ -41,4 +44,3 @@ export const rail = () => within(screen.getByRole("navigation", { name: "Run sta
  */
 export const buttonsOf = (key: string): string[] => within(rowOf(key)).queryAllByRole("button").map((button) => button.getAttribute("aria-label") ?? "");
 export const posts = (fetchWith: ReturnType<typeof standFetch>, path: string) => fetchWith.requests.filter((request) => request.method === "POST" && request.path.endsWith(path));
-export { fireEvent, screen, waitFor, within };

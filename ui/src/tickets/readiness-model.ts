@@ -1,5 +1,5 @@
-import type { ReadinessView } from "../../../src/ticket-mode/readiness/readiness.types.ts";
 import type { TicketView } from "../api/types.ts";
+import type { ScoredReadiness } from "./readiness-model.types.ts";
 
 /** The button a low score offers. */
 export const IMPROVE = "Improve with the writer";
@@ -9,13 +9,13 @@ export const IMPROVE_TITLE = "Open the New ticket dialog with this ticket and it
  * The pill's words: "Readiness 35". PURE.
  * @param view the scored readiness of one ticket
  */
-export const readinessLabel = (view: Extract<ReadinessView, { state: "scored" }>): string => `Readiness ${view.score}`;
+export const readinessLabel = (view: ScoredReadiness): string => `Readiness ${view.score}`;
 
 /**
  * The pill's title: the score out of 100 and its reasons, or that nothing is missing. PURE.
  * @param view the scored readiness of one ticket
  */
-export function readinessTitle(view: Extract<ReadinessView, { state: "scored" }>): string {
+export function readinessTitle(view: ScoredReadiness): string {
   const reasons = view.reasons.length === 0 ? "Nothing is missing." : view.reasons.join(" ");
   return `Readiness ${view.score} of 100, scored by a model on its acceptance criteria, scope and repository. ${reasons}`;
 }
@@ -26,7 +26,7 @@ export function readinessTitle(view: Extract<ReadinessView, { state: "scored" }>
  * @param ticket the ticket to improve, by its key and title
  * @param view the ticket's scored readiness, with its reasons
  */
-export function improveRequest(ticket: Pick<TicketView, "key" | "title">, view: Extract<ReadinessView, { state: "scored" }>): string {
+export function improveRequest(ticket: Pick<TicketView, "key" | "title">, view: ScoredReadiness): string {
   const reasons = view.reasons.length === 0 ? "" : ` What it is missing: ${view.reasons.join(" ")}`;
   return `Improve ${ticket.key} (${ticket.title}) in place: edit its description, and file no new ticket. Its readiness score is ${view.score} of 100.${reasons}`;
 }

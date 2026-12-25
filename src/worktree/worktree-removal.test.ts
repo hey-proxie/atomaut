@@ -11,12 +11,14 @@
  * executor handed to the code host, which the fake ignores. What `defaultGh` makes of a runner that fails is held at the end.
  */
 import { afterEach, test } from "node:test";
-import assert from "node:assert/strict";
-import { claimRefusal, defaultGh, rowsClosed, treeRepo, type Gh } from "./worktree-removal.ts";
+import { claimRefusal, defaultGh, rowsClosed, treeRepository } from "./worktree-removal.ts";
 import type { Tracker } from "../project/project-config.types.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import type { FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
+import type { Gh, GhRunner, ReasonHolder, RunnerWithHolder, SeededRow } from "./worktree-removal.types.ts";
+import assert from "node:assert/strict";
 
 afterEach(() => forgetActivation());
 
@@ -32,7 +34,7 @@ const gh: Gh = () => {
 };
 
 /** The fake code host, installed, holding `rows` keyed `repo#row` (the primary's are the world's own, any other repository's are foreign). Answers the world, and which `repo#row` was asked about. */
-function seeded(rows: Record<string, { state: string, labels?: string[] }>) {
+function seeded(rows: Record<string, SeededRow>) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = PRIMARY;
@@ -42,11 +44,11 @@ function seeded(rows: Record<string, { state: string, labels?: string[] }>) {
   return { world, asked };
 }
 
-function seedRow(world: FakeRowsWorld, key: string, spec: { state: string, labels?: string[] }) {
+function seedRow(world: FakeRowsWorld, key: string, spec: SeededRow) {
   const { state, labels = [] } = spec;
-  const [repo, number] = key.split("#");
+  const [repository, number] = key.split("#", 2);
   const row = fakeRow(world, Number(number), { state: state as "OPEN" | "CLOSED", labels });
-  if (repo === PRIMARY) world.rows.set(row.number, row);
+  if (repository === PRIMARY) world.rows.set(row.number, row);
   else world.foreignRows.set(key, row);
 }
 
@@ -68,7 +70,7 @@ test("a claim held in atomaut refuses the atomaut tree, and the primary's row is
   });
   const verdict = claimRefusal(ATOMAUT_TREE, { gh, trackers: TRACKERS });
   assert.equal(verdict.refused, true);
-  assert.match((verdict as { reason: string }).reason, /row #1159, which still carries session:worker-agent-org-1159/);
+  assert.match((verdict as ReasonHolder).reason, /row #1159, which still carries session:worker-agent-org-1159/);
   assert.deepEqual(asked(), ["a11ign/agent-org#1159"]);
 });
 
@@ -85,9 +87,9 @@ test("a tree naming a key no tracker declares is refused as undeterminable, and 
   const { asked } = seeded({ [`${PRIMARY}#1159`]: { state: "OPEN", labels: [] } });
   const verdict = claimRefusal({ path: "/home/agent/repos/wt-nowhere-1159", branch: "agent/some-slug-1159" }, { gh, trackers: TRACKERS });
   assert.equal(verdict.refused, true);
-  assert.match((verdict as { reason: string }).reason, /could not be determined/);
+  assert.match((verdict as ReasonHolder).reason, /could not be determined/);
   assert.deepEqual(asked(), [], "a number read in the primary would answer for a different row");
-  assert.deepEqual(treeRepo({ path: "/home/agent/repos/wt-nowhere-1159" }, TRACKERS), { undetermined: "/home/agent/repos/wt-nowhere-1159 names tracker `nowhere`, which no tracker declares, so its row's repository could not be determined" });
+  assert.deepEqual(treeRepository({ path: "/home/agent/repos/wt-nowhere-1159" }, TRACKERS), { undetermined: "/home/agent/repos/wt-nowhere-1159 names tracker `nowhere`, which no tracker declares, so its row's repository could not be determined" });
 });
 
 test("a closed primary row does not close an open atomaut row of the same number", () => {
@@ -100,10 +102,10 @@ test("a closed primary row does not close an open atomaut row of the same number
 });
 
 /** Installs a code host whose runner (the one `defaultGh` asks for) is `runner`, and records the policy it was asked for. */
-function withRunner(runner: (args: string[]) => string) {
+function withRunner(runner: GhRunner) {
   const host = createFakeCodeHost();
   const asked: unknown[] = [];
-  (host.rows as { runnerWith: unknown }).runnerWith = (request: unknown) => { asked.push(request); return runner; };
+  (host.rows as RunnerWithHolder).runnerWith = (request: unknown) => { asked.push(request); return runner; };
   substituteCodeHost(host);
   return asked;
 }
@@ -111,7 +113,7 @@ function withRunner(runner: (args: string[]) => string) {
 const VIEW = ["issue", "view", "5", "--repo", "o/r", "--json", "state"];
 
 test("defaultGh asks the code host for a runner that keeps what gh prints on stderr to the failure, and answers its text as it is", () => {
-  const asked = withRunner((args) => (args === VIEW ? '{"state":"OPEN"}\n' : ""));
+  const asked = withRunner((arguments_) => (arguments_ === VIEW ? '{"state":"OPEN"}\n' : ""));
   assert.equal(defaultGh(VIEW), '{"state":"OPEN"}\n');
   assert.deepEqual(asked, [{ echo: false }], "stderr is not let through to this process's own: it was captured by the spawn this replaced");
 });

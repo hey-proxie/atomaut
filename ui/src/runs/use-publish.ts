@@ -1,18 +1,7 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import type { Client } from "../api/client.ts";
+import { useEffect, useState } from "react";
 import type { QueueView } from "../api/types.ts";
 import { prunePicked, toggled } from "./publish-model.ts";
-
-/** What a Publish press does, and what it last said. */
-export type Publisher = Readonly<{
-  /** True while a post is out: the Publish controls wait for the answer. */
-  busy: boolean;
-  /** The server's sentence for the last post it refused, or null. */
-  refusal: string | null;
-  clearRefusal: () => void;
-  /** Posts `{ keys }` to `/api/publish` and has the shell read the queue again. Resolves true when the server accepted it. */
-  publish: (keys: readonly string[]) => Promise<boolean>;
-}>;
+import type { Dismissable, Picked, PostKeysProps, Publisher, UsePublishProps } from "./use-publish.types.ts";
 
 /**
  * A press on Publish, as `ui.html` does it: the keys are posted to `/api/publish`, which queues a publish run that posts their pull requests to the channel and never merges, and the shell reads the queue again so the
@@ -22,7 +11,7 @@ export type Publisher = Readonly<{
  * @param props.client the client that posts the publish request
  * @param props.refresh has the shell read the queue again
  */
-export function usePublish({ client, refresh }: Readonly<{ client: Client; refresh: () => void }>): Publisher {
+export function usePublish({ client, refresh }: UsePublishProps): Publisher {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -31,7 +20,7 @@ export function usePublish({ client, refresh }: Readonly<{ client: Client; refre
   return { busy, refusal, clearRefusal: () => setRefusal(null), publish };
 }
 
-async function postKeys({ client, keys, refresh, setBusy, setRefusal }: Readonly<{ client: Client; keys: readonly string[]; refresh: () => void; setBusy: Dispatch<SetStateAction<boolean>>; setRefusal: Dispatch<SetStateAction<string | null>> }>): Promise<boolean> {
+async function postKeys({ client, keys, refresh, setBusy, setRefusal }: PostKeysProps): Promise<boolean> {
   setBusy(true);
   const answer = await client.publish(keys);
   setBusy(false);
@@ -39,9 +28,6 @@ async function postKeys({ client, keys, refresh, setBusy, setRefusal }: Readonly
   if (answer.ok) refresh();
   return answer.ok;
 }
-
-/** The ticks of the Runs page. */
-export type Picked = Readonly<{ keys: readonly string[]; toggle: (key: string) => void; clear: () => void; remove: (keys: readonly string[]) => void }>;
 
 /**
  * The runs ticked for Publish. A queue read that shows a ticked run is no longer Ready to merge, or is held by a publish run, drops it for good, as `ui.html` does on every read, so it is not ticked again if it
@@ -65,7 +51,7 @@ export function usePicked(queue: QueueView | null): Picked {
  * banner would leave the sentence outranking every later failure (a refused Pause, a failed read). `shown` is null once it is dismissed, and again a fresh sentence once the publish run has been replaced.
  * @param sentence the publisher's reason for the failed publish run, or null when there is none
  */
-export function useDismissable(sentence: string | null): Readonly<{ shown: string | null; dismiss: () => void }> {
+export function useDismissable(sentence: string | null): Dismissable {
   const [dismissed, setDismissed] = useState<string | null>(null);
   useEffect(() => {
     if (sentence === null) setDismissed(null);

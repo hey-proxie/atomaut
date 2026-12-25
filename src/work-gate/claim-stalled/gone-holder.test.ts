@@ -32,7 +32,9 @@ import { forgetActivation } from "../../plugins/active.ts";
 
 
 
-import { type Agent, BRANCH, CEO_ORCH, type Facts, GONE_LISTING, MIN, NOW, N_MIN, OPEN_PR, REPO, type Stalls, WT, type World, ago, claim, host, tickWith, withOpenPr } from "./claim-stalled-fixture.ts";
+import { BRANCH, CEO_ORCH, GONE_LISTING, MIN, NOW, N_MIN, OPEN_PR, REPO, WT, ago, claim, host, tickWith, withOpenPr } from "./claim-stalled-fixture.ts";
+import type { Agent, Facts, Stalls, World } from "./claim-stalled-fixture.types.ts";
+import type { GoneMemory, OrderCause, WorktreeOf } from "./gone-holder.types.ts";
 
 
 
@@ -110,7 +112,7 @@ function assertLiveHolderIsNudged(status: string) {
   const live = tickWith({ commit: null }, [claim(N_MIN + 10)], { agents: [...CEO_ORCH, { label: "worker-7", status }], memory });
   assert.equal(live.orders.length, 1, status);
   assert.equal(live.orders[0].release, undefined, `${status}: a live session is nudged, not released`);
-  assert.equal((live.memory[2407] as { goneSince?: number } | undefined)?.goneSince, undefined, `${status}: reappearing with an agent drops the clock`);
+  assert.equal((live.memory[2407] as GoneMemory | undefined)?.goneSince, undefined, `${status}: reappearing with an agent drops the clock`);
 }
 
 test("#2863 POSITIVE CONTROL: the same fixture with the holder idle/working/done stays a nudge, never gone", () => {
@@ -205,9 +207,9 @@ test("#2470 decide() carries the orders, keeps them through a drain, and an OMIT
   const base = decide({ prs: [], readyRows: [] });
   const withStall = decide({ prs: [], readyRows: [], claimStalls: orders as unknown as Stalls });
   assert.equal(withStall.length, base.length + 1);
-  assert.ok(withStall.some((o: { cause: string }) => o.cause === "claim-stalled"));
+  assert.ok(withStall.some((o: OrderCause) => o.cause === "claim-stalled"));
   const drained = decide({ prs: [], readyRows: [], claimStalls: orders as unknown as Stalls, drain: true });
-  assert.ok(drained.some((o: { cause: string }) => o.cause === "claim-stalled"), "a drain does not withhold work in flight");
+  assert.ok(drained.some((o: OrderCause) => o.cause === "claim-stalled"), "a drain does not withhold work in flight");
 });
 
 test("#2470 workAtRisk: dirty and unpushed are each enough, `none` needs both zero, and unreadable is its own answer", () => {
@@ -233,7 +235,7 @@ test("#2470 fileMove reads the newest changed file's mtime, skips a deleted one,
 test("#2470 claimFactsFrom reports a row it cannot evaluate rather than throwing, and resolves the recorded worktree against the repo", () => {
   const fakeHost = host({ commit: null });
   const input = { row: 2407, session: "worker-7", waiting: null, blockedBy: [], comments: [claim(50)], openPrs: [], mergedPrs: null, repo: REPO };
-  const facts = claimFactsFrom(input, fakeHost.io) as { worktree: string };
+  const facts = claimFactsFrom(input, fakeHost.io) as WorktreeOf;
   assert.equal(facts.worktree, WT, "`../wt-2407` resolved against the checkout the gate runs from");
   assert.ok("skip" in claimFactsFrom({ ...input, comments: [] }, fakeHost.io));
 });

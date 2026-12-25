@@ -1,21 +1,23 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import { serveInstance } from "../instance-routes.ts";
-import { RUNS, REQUEST, writingStand, type Run } from "../new-ticket/new-ticket-stand.ts";
+import { RUNS, REQUEST, writingStand } from "../new-ticket/new-ticket-stand.ts";
+import type { Run } from "../new-ticket/new-ticket-stand.types.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
+import type { Board, IdsBody, Opened } from "./notifications.page.types.ts";
+import type { SharedSite } from "../site.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 /** Where the screenshots go: this page's own folder. */
@@ -31,9 +33,6 @@ const LISTED: readonly Run[] = [
   { ...RUNS.failed, id: "n3", failure: "A11-314 could not be read from the tracker: fetch failed", finishedAt: Date.now() - 120 * 60_000 } as Run,
 ];
 
-/** The page, and `replaceRun`, which puts `run` in place of the writer's run of the same id, for the next read to list. */
-type Opened = Readonly<{ page: Page; context: BrowserContext; replaceRun: (run: Run) => void }>;
-
 /**
  * A page of the board at `width` over a machine that writes tickets whose writer lists `runs`; a dismiss or Clear all removes what it names from them. The wait is for the bell's count, which the page reads after it has hydrated.
  * @param runs the runs the writer lists
@@ -46,15 +45,15 @@ async function open(runs: readonly Run[], route = "/tickets", width = DESKTOP.wi
     post: (path, body) => {
       const one = /\/api\/writer\/([^/]+)\/dismiss$/.exec(path);
       if (one !== null) stand.view.runs = stand.view.runs.filter((run) => run.id !== one[1]);
-      if (path === "/api/writer/dismiss-finished") stand.view.runs = stand.view.runs.filter((run) => run.phase !== "finished" || !(body as { ids: string[] }).ids.includes(run.id));
+      if (path === "/api/writer/dismiss-finished") stand.view.runs = stand.view.runs.filter((run) => run.phase !== "finished" || !(body as IdsBody).ids.includes(run.id));
       return { runs: stand.view.runs };
     },
   });
-  const context = await browser.newContext({ viewport: { width, height: width === DESKTOP.width ? DESKTOP.height : PHONE.height }, deviceScaleFactor: 1 });
+  const context = await shared.browser.newContext({ viewport: { width, height: width === DESKTOP.width ? DESKTOP.height : PHONE.height }, deviceScaleFactor: 1 });
   await context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
   await serveInstance(context, { stand });
   const page = await context.newPage();
-  await page.goto(`${site.origin}${route}`);
+  await page.goto(`${shared.site.origin}${route}`);
   await page.getByRole("button", { name: `Notifications, ${runs.filter(({ phase }) => phase === "finished").length}`, exact: true }).waitFor();
   const replaceRun = (next: Run) => { stand.view.runs = stand.view.runs.map((run) => (run.id === next.id ? next : run)); };
   return { page, context, replaceRun };
@@ -72,7 +71,9 @@ async function assertDrivenBoardFitsThenCapture({ page, replaceRun }: Opened, bo
 }
 
 async function capture(page: Page, name: string, screen: (typeof SCREENS)[number]): Promise<void> {
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
   mkdirSync(CAPTURES, { recursive: true });
   writeFileSync(join(CAPTURES, captureName(`notifications-${name}`, screen)), await page.screenshot({ fullPage: true }));
 }
@@ -140,8 +141,6 @@ describe("the panel, in Chromium", () => {
   });
 });
 
-type Board = Readonly<{ name: string; file: string; runs: readonly Run[]; drive: (page: Page, replaceRun: Opened["replaceRun"]) => Promise<void> }>;
-
 /**
  * Reads the requests again, as the poll does every 5 s.
  * @param page the page to read them on
@@ -196,11 +195,12 @@ async function tabOntoPanelControl(page: Page): Promise<string | null> {
   await page.keyboard.press("Tab");
   const state = await page.evaluate(() => {
     const element = document.activeElement as HTMLElement;
-    const inside = element.closest("[role=dialog]") !== null;
+    const isInside = element.closest("[role=dialog]") !== null;
     const style = getComputedStyle(element);
-    return { inside, name: element.getAttribute("aria-label") ?? element.textContent?.trim() ?? "", ring: style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0 };
+    // eslint-disable-next-line unicorn/prefer-number-coercion -- the width is read as "2px", which Number() takes for NaN, so parseFloat keeps the number
+    return { isInside, name: element.getAttribute("aria-label") ?? element.textContent?.trim() ?? "", ring: style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0 };
   });
-  if (!state.inside) return null;
+  if (!state.isInside) return null;
   expect(state.name).not.toBe("");
   expect(state.ring).toBe(true);
   return state.name;

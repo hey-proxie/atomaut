@@ -1,29 +1,29 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.types.ts";
 import { ticketsBoardStand } from "../fixtures.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { withWriter } from "../new-ticket/new-ticket-stand.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
+import type { SharedSite } from "../site.types.ts";
+import type { HealthReads, Loop, OpenedLoop } from "./loop.page.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 const CAPTURES = join(UI_ROOT, "captures", "shell-loop");
 const reading = (p50Ms: number, p99Ms: number, maxMs: number): LoopReading => ({ p50Ms, p99Ms, maxMs, windowMs: 60_000, sinceStartMaxMs: maxMs, at: Date.UTC(2026, 9, 25, 17, 0) });
 const PAGE = reading(0, 1, 3);
 
-type Loop = Readonly<{ name: string; board: LoopReading | null; text: string | null; warn: boolean; title: string | null }>;
 const LOOPS: readonly Loop[] = [
   { name: "normal", board: reading(2, 18, 41), text: "Loop p99 18 ms", warn: false, title: "Board p50 2 ms / p99 18 ms / max 41 ms, Page p50 0 ms / p99 1 ms / max 3 ms" },
   { name: "slow", board: reading(1_004, 1_213, 6_680), text: "Loop p99 1.2 s: background work is holding the board", warn: true, title: "Board p50 1.0 s / p99 1.2 s / max 6.7 s, Page p50 0 ms / p99 1 ms / max 3 ms" },
@@ -34,19 +34,19 @@ const LOOPS: readonly Loop[] = [
  * The health route is registered after the stand-in because Playwright runs the last route that matches.
  * The sidebar's count is waited on, not the top bar's, because the top bar leaves it out at 1024px and below.
  */
-async function openOn(board: LoopReading | null, width: number): Promise<Readonly<{ page: Page; context: BrowserContext; healthReads: () => number }>> {
+async function openOn(board: LoopReading | null, width: number): Promise<OpenedLoop> {
   let healthReads = 0;
-  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+  const context = await shared.browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
   await serveInstance(context, withWriter({ stand: ticketsBoardStand() }));
   await context.route("**/api/health", (route) => {
     healthReads += 1;
-    const atRoot = new URL(route.request().url()).pathname === "/api/health";
-    if (atRoot) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ loop: { page: PAGE } }) });
+    const isAtRoot = new URL(route.request().url()).pathname === "/api/health";
+    if (isAtRoot) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ loop: { page: PAGE } }) });
     if (board === null) return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "no route GET /api/health" }) });
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ loop: { board }, blocking: [] }) });
   });
   const page = await context.newPage();
-  await page.goto(`${site.origin}/tickets`);
+  await page.goto(`${shared.site.origin}/tickets`);
   await page.locator(".nav-count").filter({ hasText: "37" }).waitFor({ state: "attached" });
   return { page, context, healthReads: () => healthReads };
 }
@@ -96,11 +96,11 @@ async function assertLoopLineThenCapture(page: Page, { name, text, warn, title }
   const sizes = await page.evaluate(() => [".loop-line", ".pill"].map((selector) => getComputedStyle(document.querySelector(selector)!).fontSize));
   expect(sizes[0]).toBe(sizes[1]);
   expect(overflowProblem({ route: `/tickets (loop ${name})`, width: screen.width, ...(await fits(page)) })).toBeNull();
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.evaluate(async () => { await document.fonts.ready; });
   writeFileSync(join(CAPTURES, `loop-${name}-${screen.width}x${screen.height}.png`), await page.screenshot({ fullPage: true }));
 }
 
-async function assertDrawsNoLine(page: Page, healthReads: () => number): Promise<void> {
+async function assertDrawsNoLine(page: Page, healthReads: HealthReads): Promise<void> {
   for (let waited = 0; healthReads() < 2 && waited < 5_000; waited += 50) await page.waitForTimeout(50);
   expect(healthReads()).toBe(2);
   await page.waitForTimeout(200);

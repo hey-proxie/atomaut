@@ -7,20 +7,13 @@ import { armabilityOf } from "../../../pulls/pr-hold-state.ts";
 import { labelsOf } from "../../vocabulary.ts";
 import { subjectRef, subjectMention, reviewerSeat } from "../../../review/review-attribution.ts";
 import { VERIFY_STATE } from "../../../specs/verify-stamp.ts";
-import { INSIDE, OUTSIDE, outsidePrompt, type ReviewTrust } from "../../../review/review-trust.ts";
+import { INSIDE, OUTSIDE, outsidePrompt } from "../../../review/review-trust.ts";
 import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
 import { reviewerRoleFile } from "../../../ticket-mode/reviewer-gate/verdict-orders.ts";
 import type { ReviewHeads } from "../../../ticket-mode/reviewer-gate/verdict-orders.types.ts";
 import { settledChecksOf } from "./pr-check-readings.ts";
-import { nobodyBasis, notConvincedBasis, ownerOfPr, ownershipOf, type PrOwner } from "./pr-owner-ladder.ts";
-
-type VerdictFound = { verdict: string | null; by: string | null; byIsAuthor: boolean | null; };
-
-type VerdictOrderInput = { pr: any; found: VerdictFound; heads: ReviewHeads; required?: string[] | null; trust?: ReviewTrust; };
-
-type SettledVerdictArgs = [pr: any, found: VerdictFound, heads: ReviewHeads, required?: string[] | null, trust?: ReviewTrust];
-
-type UnreviewedInput = { pr: any; found: VerdictFound; heads: ReviewHeads; trust?: ReviewTrust; };
+import { nobodyBasis, notConvincedBasis, ownerOfPr, ownershipOf } from "./pr-owner-ladder.ts";
+import type { InsideUnreviewedInput, NotConvincedPromptInput, OutsideUnreviewedInput, SettledVerdictArguments, UnreviewedInput, UnreviewedInsidePromptInput, UnverifiedReadyPromptInput, VerdictBy, VerdictFound, VerdictOrderInput } from "./verdict-orders.types.ts";
 
 /**
  * The verdict door as an order must spell it (#3316): `~/reviewer/bin` is on no PATH, so the bare name was `command not found`. Not
@@ -29,10 +22,11 @@ type UnreviewedInput = { pr: any; found: VerdictFound; heads: ReviewHeads; trust
 const REVIEWER_DOOR = "$HOME/reviewer/bin/pr-review-verdict";
 
 /**
- * HEY-305: {@link verdictOrder} of the same `args`, but for a convinced draft that a `hold:` label keeps a draft.
+ * HEY-305: {@link verdictOrder} of the same `commandArguments`, but for a convinced draft that a `hold:` label keeps a draft.
+ * @param commandArguments the arguments {@link verdictOrder} takes
  */
-export function settledVerdictOrder(...args: SettledVerdictArgs) {
-  const [pr, found, heads, required, trust] = args;
+export function settledVerdictOrder(...commandArguments: SettledVerdictArguments) {
+  const [pr, found, heads, required, trust] = commandArguments;
   return found.verdict === "convinced" && pr.isDraft && holdsOn(pr).length > 0 ? heldDraftOrder(pr, heads.key) : verdictOrder({ pr, found, heads, required, trust });
 }
 
@@ -144,7 +138,7 @@ function stampWithholdsReady(pr: any, required: string[] | null) {
  * @param heads.head8 the head's first eight characters
  * @param heads.key the verdict's key
  */
-function unverifiedReadyOrder(pr: any, found: { by: string | null; }, { head8, key }: ReviewHeads) {
+function unverifiedReadyOrder(pr: any, found: VerdictBy, { head8, key }: ReviewHeads) {
   const owner = ownerOfPr(pr);
   return {
     session: owner.session,
@@ -156,7 +150,7 @@ function unverifiedReadyOrder(pr: any, found: { by: string | null; }, { head8, k
   };
 }
 
-function unverifiedReadyPrompt({ pr, by, head8, reasons, ownership }: { pr: any; by: string | null; head8: string; reasons: string; ownership: string; }): string {
+function unverifiedReadyPrompt({ pr, by, head8, reasons, ownership }: UnverifiedReadyPromptInput): string {
   return `Draft ${subjectMention(pr)} at \`${head8}\` is green and carries a CONVINCED verdict${by ? ` from ${by}` : ""}, and the gate `
     + `WILL NOT mark it ready: verify is not green for this head and body -- ${reasons}. Run \`pnpm run verify -- --draft-body=<the body file>\` in your `
     + "worktree, which stamps this head and this body; the next tick then marks it ready. A push or an edit of the body after the stamp makes it stale, "
@@ -191,14 +185,14 @@ function unverifiedReadyPrompt({ pr, by, head8, reasons, ownership }: { pr: any;
  * @param args.trust whether the reviewer is inside the org or outside it
  */
 function unreviewedConvincedOrder({ pr, found, heads, trust = INSIDE }: UnreviewedInput) {
-  if (!awaitingApprovalAt(pr, heads)) return null;
+  if (!isAwaitingApprovalAt(pr, heads)) return null;
   const session = reviewerSeat(pr);
   const authored = authoredNote(found);
   if (trust === OUTSIDE) return outsideUnreviewedOrder({ pr, heads, session, authored, trust });
   return insideUnreviewedOrder({ pr, found, heads, session, authored, trust });
 }
 
-function awaitingApprovalAt(pr: any, heads: ReviewHeads): boolean {
+function isAwaitingApprovalAt(pr: any, heads: ReviewHeads): boolean {
   return !pr.isDraft && armabilityOf({ labels: labelsOf(pr) }).arm && approvedAtHead(pr, heads.all ?? []) === false;
 }
 
@@ -209,12 +203,12 @@ function authoredNote(found: VerdictFound): string {
     : "";
 }
 
-function outsideUnreviewedOrder({ pr, heads, session, authored, trust }: { pr: any; heads: ReviewHeads; session: string; authored: string; trust: ReviewTrust; }) {
+function outsideUnreviewedOrder({ pr, heads, session, authored, trust }: OutsideUnreviewedInput) {
   return { session, cause: "verdict-comment-unreviewed", subject: `pr-${subjectRef(pr.repoKey, pr.number)}`, discriminator: heads.key,
     prompt: outsidePrompt(pr, heads.head8, reviewerRoleFile(pr)) + authored, causeKey: `${session}/verdict-comment-unreviewed/pr-${subjectRef(pr.repoKey, pr.number)}/${heads.key}`, trust };
 }
 
-function insideUnreviewedOrder({ pr, found, heads, session, authored, trust }: { pr: any; found: VerdictFound; heads: ReviewHeads; session: string; authored: string; trust: ReviewTrust; }) {
+function insideUnreviewedOrder({ pr, found, heads, session, authored, trust }: InsideUnreviewedInput) {
   return {
     session,
     cause: "verdict-comment-unreviewed",
@@ -226,7 +220,7 @@ function insideUnreviewedOrder({ pr, found, heads, session, authored, trust }: {
   };
 }
 
-function unreviewedInsidePrompt({ pr, found, head8 }: { pr: any; found: VerdictFound; head8: string; }): string {
+function unreviewedInsidePrompt({ pr, found, head8 }: UnreviewedInsidePromptInput): string {
   return `Ready ${subjectMention(pr)} at \`${head8}\` is green and carries a CONVINCED verdict`
     + `${found.by ? ` from ${found.by}` : ""} as a COMMENT, and no APPROVED review at that head -- `
     + "so GitHub's `reviewDecision` is not APPROVED and it cannot merge. The comment did not become a "
@@ -296,7 +290,7 @@ function notConvincedOrder(pr: any, found: VerdictFound, { head8, key }: ReviewH
   };
 }
 
-function notConvincedPrompt({ pr, found, head8, source }: { pr: any; found: VerdictFound; head8: string; source: PrOwner["source"]; }): string {
+function notConvincedPrompt({ pr, found, head8, source }: NotConvincedPromptInput): string {
   const from = found.by ? ` from ${found.by}` : "";
   const verdict = `${subjectMention(pr)} at \`${head8}\` carries a NOT CONVINCED verdict${from}`;
   return source === "ceo"

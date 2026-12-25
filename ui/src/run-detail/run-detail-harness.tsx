@@ -1,5 +1,6 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
-import { standFetch, type Stand } from "../../test/fixtures.ts";
+import { render, screen, within } from "@testing-library/react";
+import { standFetch } from "../../test/fixtures.ts";
+import type { Stand } from "../../test/fixtures.types.ts";
 import { addressOf, detailStand, type State } from "../../test/run-detail/run-detail-stand.ts";
 import { RunsApp } from "../runs/RunsApp.tsx";
 
@@ -35,4 +36,4 @@ export const textOf = (element: Element | null): string => element?.textContent 
 export const headerButtons = (): string[] => [...document.querySelectorAll<HTMLElement>(".run-buttons > *")].map((button) => textOf(button).trim());
 export const callout = () => within(screen.getByRole("region", { name: "Current state" }));
 export const posts = (fetchWith: ReturnType<typeof standFetch>, path: string) => fetchWith.requests.filter((request) => request.method === "POST" && request.path.endsWith(path));
-export { screen, waitFor, within };
+export { screen, waitFor, within } from "@testing-library/react";

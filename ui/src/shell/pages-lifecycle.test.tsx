@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
-import { HERE, standFetch, type Failure, type Stand } from "../../test/fixtures.ts";
+import { HERE, standFetch } from "../../test/fixtures.ts";
+import type { Failure, Stand } from "../../test/fixtures.types.ts";
 import { lessonsFetch, lessonsState } from "../../test/lessons/lessons-stand.ts";
 import { outcomesFetch, outcomesFiles } from "../../test/outcomes/outcomes-stand.ts";
 import { pluginsFetch, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
@@ -12,6 +13,7 @@ import { PluginsApp } from "../plugins/PluginsApp.tsx";
 import { RunsApp } from "../runs/RunsApp.tsx";
 import { SettingsApp } from "../settings/SettingsApp.tsx";
 import { answers, renderOn, standOf as ticketsStand } from "../tickets/tickets-harness.tsx";
+import type { PageFixture } from "./pages-lifecycle.types.ts";
 
 beforeEach(() => {
   localStorage.clear();
@@ -24,7 +26,7 @@ const REFUSED: Failure = { status: 500, error: "the instance said boom" };
 const here = (): Stand => ({ connections: [HERE], instances: { here: { config: modelsConfig() } } });
 
 /** Each page, at its address, drawn over an instance whose read the page waits on fails as `fails`. */
-const PAGES: Readonly<Record<string, Readonly<{ path: string; draw: (fails: Failure) => void }>>> = {
+const PAGES: Readonly<Record<string, PageFixture>> = {
   Tickets: { path: "/tickets", draw: (fails) => { renderOn(ticketsStand(answers([], { ticketsFail: fails }))); } },
   Runs: { path: "/runs", draw: (fails) => { render(<RunsApp fetchWith={standFetch(runsStand({ queueFails: fails }))} />); } },
   "Run detail": { path: "/runs/A11-183", draw: (fails) => { render(<RunsApp fetchWith={standFetch(detailStand("running", { queueFails: fails }))} />); } },

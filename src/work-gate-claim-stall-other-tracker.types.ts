@@ -1,4 +1,4 @@
-import type { TrackerClaims } from "./work-gate/claim-stall-tick.ts";
+import type { TrackerClaims } from "./work-gate/claim-stall-tick/tracker-scopes.types.ts";
 import type { StallMemory } from "./claim-stall/stall-memory.test.support.ts";
 import type { Scope } from "./work-gate/vocabulary.ts";
 import type { readOtherScopes } from "./work-gate.ts";

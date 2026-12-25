@@ -1,22 +1,24 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Locator, Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import type { QueueView } from "../../src/api/types.ts";
-import { HERE, queueingConfig, ticket, type Stand } from "../fixtures.ts";
+import { HERE, queueingConfig, ticket } from "../fixtures.ts";
+import type { Stand } from "../fixtures.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
+import type { SharedSite } from "../site.types.ts";
+import type { BoxSize, Opened, Screen, SizedControl } from "./search.page.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 const CAPTURES = join(UI_ROOT, "captures", "search");
@@ -39,20 +41,15 @@ const STAND: Stand = {
   },
 };
 
-type Opened = Readonly<{ page: Page; context: BrowserContext }>;
-
-/** A page of the board at `width`, a touch screen when `touch`, with motion reduced when `reduced`; `holdSearch` leaves every search unanswered. */
-type Screen = Readonly<{ route?: string; width?: number; touch?: boolean; reduced?: boolean; holdSearch?: boolean }>;
-
 async function open({ route = "/runs", width = DESKTOP.width, touch = false, reduced = false, holdSearch = false }: Screen = {}): Promise<Opened> {
-  const context = await browser.newContext({
+  const context = await shared.browser.newContext({
     viewport: { width, height: width === DESKTOP.width ? DESKTOP.height : PHONE.height }, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch, reducedMotion: reduced ? "reduce" : "no-preference",
   });
   await context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
   await serveInstance(context, { stand: STAND });
   if (holdSearch) await context.route("**/api/search?*", () => undefined);
   const page = await context.newPage();
-  await page.goto(`${site.origin}${route}`);
+  await page.goto(`${shared.site.origin}${route}`);
   await searchButton(page).waitFor();
   return { page, context };
 }
@@ -67,7 +64,7 @@ async function searchFor(page: Page, text: string): Promise<void> {
 }
 
 /** The width and height of every control `locator` matches that is shown. */
-async function sizes(locator: Locator): Promise<{ name: string; width: number; height: number }[]> {
+async function sizes(locator: Locator): Promise<SizedControl[]> {
   return locator.evaluateAll((elements) => elements.filter((element) => (element as HTMLElement).offsetParent !== null).map((element) => {
     const box = element.getBoundingClientRect();
     return { name: element.getAttribute("aria-label") ?? element.textContent?.trim() ?? "", width: box.width, height: box.height };
@@ -89,17 +86,19 @@ async function fitsPhone({ page, context }: Opened, name: string): Promise<void>
 }
 
 async function capture(page: Page, name: string, screen: (typeof SCREENS)[number]): Promise<void> {
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.evaluate(async () => { await document.fonts.ready; });
   mkdirSync(CAPTURES, { recursive: true });
   writeFileSync(join(CAPTURES, captureName(`search-${name}`, screen)), await page.screenshot({ fullPage: false }));
 }
+
+const small = (found: BoxSize[]) => found.filter(({ width, height }) => Math.min(width, height) < HIT_TARGET);
 
 describe("the palette on a 390px touch screen", () => {
   it("makes every new control at least 44x44, shows both actions of a row, and does not scroll sideways", async () => {
     const opened = await open({ width: PHONE.width, touch: true });
     const { page } = opened;
-    const small = (found: { width: number; height: number }[]) => found.filter(({ width, height }) => Math.min(width, height) < HIT_TARGET);
-    expect(small(await sizes(searchButton(page)))).toEqual([]);
+    const buttons = await sizes(searchButton(page));
+    expect(small(buttons)).toEqual([]);
     await searchFor(page, "worktree");
     await palette(page).getByRole("option").first().waitFor();
     const row = palette(page).getByRole("option").filter({ hasText: "A11-312" });
@@ -124,13 +123,21 @@ describe("the palette on a 390px touch screen", () => {
   });
 });
 
-describe("the focus ring", () => {
-  const focused = (page: Page) => page.evaluate(() => {
-    const element = document.activeElement as HTMLElement;
-    const style = getComputedStyle(element);
-    return { name: element.getAttribute("aria-label") ?? element.textContent?.trim() ?? "", width: style.outlineWidth, colour: style.outlineColor, style: style.outlineStyle };
-  });
+const focused = (page: Page) => page.evaluate(() => {
+  const element = document.activeElement as HTMLElement;
+  const style = getComputedStyle(element);
+  return { name: element.getAttribute("aria-label") ?? element.textContent?.trim() ?? "", width: style.outlineWidth, colour: style.outlineColor, style: style.outlineStyle };
+});
 
+async function tabOntoSearchButton(page: Page): Promise<boolean> {
+  await page.keyboard.press("Tab");
+  const state = await focused(page);
+  if (state.name !== "Search tickets") return false;
+  expect(state).toEqual({ name: "Search tickets", width: RING.width, colour: RING.colour, style: "solid" });
+  return true;
+}
+
+describe("the focus ring", () => {
   it("is the 2px #9aa1f5 ring on the button, the palette's controls and the banner's, from the keyboard", async () => {
     const { page, context } = await open({ route: "/tickets" });
     await page.locator(".pill").click();
@@ -158,18 +165,11 @@ describe("the focus ring", () => {
     await context.close();
   });
 
-  async function tabOntoSearchButton(page: Page): Promise<boolean> {
-    await page.keyboard.press("Tab");
-    const state = await focused(page);
-    if (state.name !== "Search tickets") return false;
-    expect(state).toEqual({ name: "Search tickets", width: RING.width, colour: RING.colour, style: "solid" });
-    return true;
-  }
 });
 
-describe("the skeleton", () => {
-  const animation = (page: Page) => palette(page).locator(".search-skeleton-row .sk").first().evaluate((block) => getComputedStyle(block).animationName);
+const animation = (page: Page) => palette(page).locator(".search-skeleton-row .sk").first().evaluate((block) => getComputedStyle(block).animationName);
 
+describe("the skeleton", () => {
   it("shimmers while the search is out", async () => {
     const { page, context } = await open({ holdSearch: true });
     await searchFor(page, "work");

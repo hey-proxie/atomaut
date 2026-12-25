@@ -1,7 +1,10 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { a11ign, answerOf, standOf as pluginsOf, type PluginsStand } from "../../test/plugins/plugins-stand.ts";
+import { a11ign, answerOf, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
+import type { PluginsStand } from "../../test/plugins/plugins-stand.types.ts";
 import type { MessagingState } from "../../../src/plugins/view.ts";
 import { card, head, pageOn, posts, pressOnceOffered } from "./plugins-harness.tsx";
+import type { ControlFinder } from "./plugins-actions.types.ts";
+import type { PathRecord } from "./index.types.ts";
 
 const WITH_SLACK = { tickets: { providers: { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", enabled: true }, publish: { provider: "slack", enabled: true } } } };
 const SLACK_OFF = { tickets: { providers: { ...WITH_SLACK.tickets.providers, publish: { provider: "slack", enabled: false } } } };
@@ -15,8 +18,15 @@ const actions = (fetchWith: Parameters<typeof posts>[0]) => posts(fetchWith).fil
  * @param fetchWith the requests the page has made
  * @param fetchWith.paths the paths of those requests
  */
-const reads = (fetchWith: { paths: string[] }) => fetchWith.paths.filter((path) => /\/api\/plugins(\?check)?$/.test(path)).length;
-const checkedAgain = (fetchWith: { paths: string[] }) => fetchWith.paths.filter((path) => path.endsWith("/api/plugins?check")).length;
+const reads = (fetchWith: PathRecord) => fetchWith.paths.filter((path) => /\/api\/plugins(\?check)?$/.test(path)).length;
+const checkedAgain = (fetchWith: PathRecord) => fetchWith.paths.filter((path) => path.endsWith("/api/plugins?check")).length;
+
+const asking = () => asked("Publisher", () => within(card("Publisher")).getByRole("button", { name: "Uninstall slack" }), "Uninstall slack?");
+const switching = () => asked("Exposure", () => within(card("Exposure")).getByRole("radio", { name: /^local/ }), "Switch the exposure to another plugin?");
+const messagingStand = (messaging: MessagingState, fields: Partial<PluginsStand> = {}): PluginsStand => pluginsOf({ answer: () => answerOf({ messaging }), ...fields });
+const pickTelegram = () => { if (head("Messaging").getAttribute("aria-expanded") !== "true") opened("Messaging"); fireEvent.click(within(card("Messaging")).getByRole("radio", { name: /^telegram/ })); };
+const inputOf = (dialog: HTMLElement, setting: string) => within(dialog).getByLabelText(new RegExp(`^${setting}`)) as HTMLInputElement;
+const choice = () => within(card("Messaging")).getByRole("radio", { name: /^telegram/ }) as HTMLInputElement;
 
 describe("disable and enable", () => {
   it("disables a plugin with one request that carries the file's base, and says what the backend said, when it is in force and the file it kept", async () => {
@@ -82,7 +92,7 @@ describe("install", () => {
  * @param control the button to press on that card
  * @param heading the name of the dialog the press opens
  */
-async function asked(concern: string, control: () => HTMLElement, heading: string) {
+async function asked(concern: string, control: ControlFinder, heading: string) {
   const page = await pageOn({ plugins: standWith(WITH_SLACK) });
   opened(concern);
   fireEvent.click(control());
@@ -90,7 +100,6 @@ async function asked(concern: string, control: () => HTMLElement, heading: strin
 }
 
 describe("uninstall", () => {
-  const asking = () => asked("Publisher", () => within(card("Publisher")).getByRole("button", { name: "Uninstall slack" }), "Uninstall slack?");
 
   it("asks first, in the backend's sentence, with the restart note and where the previous file is kept, and sends nothing yet", async () => {
     const { dialog, fetchWith } = await asking();
@@ -122,7 +131,6 @@ describe("uninstall", () => {
 });
 
 describe("switching a concern's plugin", () => {
-  const switching = () => asked("Exposure", () => within(card("Exposure")).getByRole("radio", { name: /^local/ }), "Switch the exposure to another plugin?");
 
   it("lists the plugins of a concern with more than one, the active one chosen", async () => {
     await pageOn({ plugins: standWith(WITH_SLACK) });
@@ -157,14 +165,10 @@ describe("installing telegram, which asks for its two files first (HEY-239)", ()
   const VOICE = { provider: "voice", enabled: true, settings: {} } as const;
   const TOKEN = "~/.config/agent-org/telegram-token";
   const CHAIRMAN = "~/.config/agent-org/telegram-chairman.json";
-  const messagingStand = (messaging: MessagingState, fields: Partial<PluginsStand> = {}): PluginsStand => pluginsOf({ answer: () => answerOf({ messaging }), ...fields });
   const NONE = { provider: null, why: "project.json has no messaging key, so messaging is off" } as const;
-  const pickTelegram = () => { if (head("Messaging").getAttribute("aria-expanded") !== "true") opened("Messaging"); fireEvent.click(within(card("Messaging")).getByRole("radio", { name: /^telegram/ })); };
-  const inputOf = (dialog: HTMLElement, setting: string) => within(dialog).getByLabelText(new RegExp(`^${setting}`)) as HTMLInputElement;
 
   it("is drawn on, with voice active, and picking it opens the dialog with both files filled in and their explanations, and sends nothing", async () => {
     const { fetchWith } = await pageOn({ plugins: messagingStand(VOICE) });
-    const choice = () => within(card("Messaging")).getByRole("radio", { name: /^telegram/ }) as HTMLInputElement;
     opened("Messaging");
     expect(choice().disabled).toBe(false);
     opened("Messaging");
@@ -193,7 +197,7 @@ describe("installing telegram, which asks for its two files first (HEY-239)", ()
     pickTelegram();
     const dialog = await screen.findByRole("dialog");
     const go = within(dialog).getByRole("button", { name: "Switch" }) as HTMLButtonElement;
-    fireEvent.change(inputOf(dialog, "chairmanFile"), { target: { value: "   " } });
+    fireEvent.change(inputOf(dialog, "chairmanFile"), { target: { value: " ".repeat(3) } });
     expect(go.disabled).toBe(true);
     fireEvent.click(go);
     expect(actions(fetchWith)).toEqual([]);
@@ -283,16 +287,16 @@ describe("a change that does not go through", () => {
 describe("a change that follows another", () => {
   it("waits for the plugins read after the first, so the next action is not sent with the base the first one replaced", async () => {
     const plugins = standWith(WITH_SLACK);
-    let release: () => void = () => undefined;
     await pageOn({ plugins });
-    plugins.hold = new Promise<void>((done) => { release = done; });
+    const hold = Promise.withResolvers<void>();
+    plugins.hold = hold.promise;
     opened("Publisher");
     fireEvent.click(within(card("Publisher")).getByRole("button", { name: "Disable slack" }));
     await screen.findByText(/Disabled slack/);
     await new Promise((done) => setTimeout(done, 200));
     const uninstall = within(card("Publisher")).getByRole("button", { name: "Uninstall slack" }) as HTMLButtonElement;
     expect(uninstall.disabled).toBe(true);
-    release();
+    hold.resolve();
     await waitFor(() => expect(uninstall.disabled).toBe(false));
   });
 

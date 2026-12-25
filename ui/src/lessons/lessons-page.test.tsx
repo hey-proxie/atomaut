@@ -4,6 +4,7 @@ import { briefLessons, lessonsText } from "../../../src/ticket-mode/retro/lesson
 import { lessonsPath, readLessons } from "../../../src/ticket-mode/retro/lessons-store.ts";
 import { CHANGESET, lessonsFetch, lessonsState } from "../../test/lessons/lessons-stand.ts";
 import { LessonsApp } from "./LessonsApp.tsx";
+import type { PageOnOptions } from "./lessons-page.types.ts";
 
 beforeEach(() => {
   localStorage.clear();
@@ -13,16 +14,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 /**
- * The Lessons page over `stateDir`; resolves once agent-org's lessons are drawn.
- * @param stateDir the state folder the page reads, a fresh scratch one by default
+ * The Lessons page over `stateDirectory`; resolves once agent-org's lessons are drawn.
  * @param options the page's options
+ * @param options.stateDirectory the state folder the page reads, a fresh scratch one by default
  * @param options.on false when tickets.lessons is off, so no brief carries the lessons
  */
-async function pageOn(stateDir = lessonsState(), { on = true }: { on?: boolean } = {}) {
-  const fetchWith = lessonsFetch(stateDir, { on });
+async function pageOn({ stateDirectory = lessonsState(), on = true }: PageOnOptions = {}) {
+  const fetchWith = lessonsFetch(stateDirectory, { on });
   render(<LessonsApp fetchWith={fetchWith} />);
   await screen.findByRole("heading", { name: "agent-org" });
-  return { stateDir, fetchWith };
+  return { stateDirectory, fetchWith };
 }
 
 /** The lesson item whose text is `text`. */
@@ -34,9 +35,9 @@ const lessonItem = (text: string): HTMLElement => {
 
 /**
  * What the next brief of a run in atomaut carries of its lessons.
- * @param stateDir the state folder the brief reads its lessons from
+ * @param stateDirectory the state folder the brief reads its lessons from
  */
-const nextBrief = (stateDir: string): string => lessonsText(briefLessons({ stateDir, repos: ["agent-org"], log: () => {} }), "worker");
+const nextBrief = (stateDirectory: string): string => lessonsText(briefLessons({ stateDir: stateDirectory, repos: ["agent-org"], log: () => {} }), "worker");
 
 describe("the Lessons page", () => {
   it("lists each repository's lessons with the runs they cite, each a link to its run, and says briefs carry them", async () => {
@@ -50,48 +51,49 @@ describe("the Lessons page", () => {
   });
 
   it("says no brief carries the lessons while tickets.lessons is off, and still lists them", async () => {
-    await pageOn(lessonsState(), { on: false });
+    await pageOn({ on: false });
     expect(screen.getByText(/tickets.lessons is off, so no brief carries these lessons yet/)).toBeTruthy();
     expect(screen.getByText(CHANGESET)).toBeTruthy();
   });
 
   it("saves a person's edit, and the next brief carries the lesson as they wrote it", async () => {
-    const { stateDir } = await pageOn();
+    const { stateDirectory } = await pageOn();
     fireEvent.click(within(lessonItem(CHANGESET)).getByRole("button", { name: "Edit" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Lesson text, agent-org" }), { target: { value: "Add a changeset for every change to a published package." } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("Add a changeset for every change to a published package.");
-    expect(readLessons(stateDir, "agent-org").map(({ text }) => text)).toEqual(["Add a changeset for every change to a published package."]);
-    expect(nextBrief(stateDir)).toContain("- Add a changeset for every change to a published package. (runs: A11-1@1000, A11-2@2000, A11-3@3000)");
-    expect(nextBrief(stateDir)).not.toContain(CHANGESET);
+    expect(readLessons(stateDirectory, "agent-org").map(({ text }) => text)).toEqual(["Add a changeset for every change to a published package."]);
+    expect(nextBrief(stateDirectory)).toContain("- Add a changeset for every change to a published package. (runs: A11-1@1000, A11-2@2000, A11-3@3000)");
+    expect(nextBrief(stateDirectory)).not.toContain(CHANGESET);
   });
 
   it("deletes a lesson only once the person confirms, and the next brief carries none", async () => {
-    const { stateDir } = await pageOn();
+    const { stateDirectory } = await pageOn();
     fireEvent.click(within(lessonItem(CHANGESET)).getByRole("button", { name: "Delete" }));
     fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
-    expect(readLessons(stateDir, "agent-org")).toHaveLength(1);
+    expect(readLessons(stateDirectory, "agent-org")).toHaveLength(1);
     fireEvent.click(within(lessonItem(CHANGESET)).getByRole("button", { name: "Delete" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete lesson" }));
     await waitFor(() => expect(screen.queryByText(CHANGESET)).toBeNull());
-    expect(readLessons(stateDir, "agent-org")).toEqual([]);
-    expect(nextBrief(stateDir)).toBe("");
+    expect(readLessons(stateDirectory, "agent-org")).toEqual([]);
+    expect(nextBrief(stateDirectory)).toBe("");
     expect(screen.getByText("1 lesson")).toBeTruthy();
   });
 
   it("shows the instance's refusal under the lesson, in its own words, and keeps the edit open", async () => {
     await pageOn();
     fireEvent.click(within(lessonItem(CHANGESET)).getByRole("button", { name: "Edit" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Lesson text, agent-org" }), { target: { value: "   " } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Lesson text, agent-org" }), { target: { value: " ".repeat(3) } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("a lesson needs some text; delete it to drop it");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("a lesson needs some text; delete it to drop it");
     expect(screen.getByRole("textbox", { name: "Lesson text, agent-org" })).toBeTruthy();
   });
 
   it("names a lessons file the instance cannot read, rather than showing it as empty", async () => {
-    const stateDir = lessonsState();
-    writeFileSync(lessonsPath(stateDir, "corpus"), "{ not json");
-    await pageOn(stateDir);
+    const stateDirectory = lessonsState();
+    writeFileSync(lessonsPath(stateDirectory, "corpus"), "{ not json");
+    await pageOn({ stateDirectory });
     expect(screen.getByText(/^corpus's lessons cannot be read, so none is shown or briefed: .*is not JSON/)).toBeTruthy();
   });
 

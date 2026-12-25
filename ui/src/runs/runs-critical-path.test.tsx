@@ -1,7 +1,8 @@
 import { queueWith, queuedRun, working } from "../../test/runs/runs-stand.ts";
 import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
 import { pageOn, rowOf, textOf } from "./runs-harness.tsx";
-import { noteLines, type RunEntry } from "./runs-model.ts";
+import { noteLines } from "./runs-model.ts";
+import type { RunEntry } from "./index.types.ts";
 
 const MINUTE = 60_000;
 const after = (key: string) => ({ blockers: [{ key, state: "unstarted", status: "Todo" }] });
@@ -14,7 +15,7 @@ describe("the critical path (A11-442)", () => {
       queuedRun("A11-502", "third", { queuedAgo: MINUTE, ...after("A11-501") }),
       working({ key: "A11-503", title: "lone", startedAgo: MINUTE }),
     ];
-    await pageOn({ connections: [PERSONAL], instances: { personal: { config: queueingConfig(), queue: queueWith(runs) } } });
+    await pageOn({ stand: { connections: [PERSONAL], instances: { personal: { config: queueingConfig(), queue: queueWith(runs) } } } });
     for (const key of ["A11-500", "A11-501", "A11-502"]) expect(textOf(rowOf(key))).toContain("On the critical path: A11-500 → A11-501 → A11-502");
     expect(textOf(rowOf("A11-503"))).not.toContain("critical path");
   });

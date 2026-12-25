@@ -1,8 +1,12 @@
 /** The open pull requests read through the kept details, so that only the ones that changed are asked of GraphQL. */
 import { partitionUnchanged, seenOf } from "../../../gh/gh-conditional.ts";
-import { pullViewArgs } from "../../../ticket-port/conditional-reads.ts";
-import { type ConditionalReads, type Listed, listOpenPrs, listPoints } from "./conditional-reads.ts";
-import { KEPT_READ_MAX_AGE_MS, type KeptPr, type KeptRepo, readKept, saveKept, said } from "./kept-reads-store.ts";
+import { pullViewArgs as pullViewArguments } from "../../../ticket-port/conditional-reads.ts";
+import { listOpenPrs, listPoints } from "./conditional-reads.ts";
+import type { Listed } from "./conditional-reads.types.ts";
+import type { GhRun } from "../../index.types.ts";
+import type { KeptOrAskedInput, PrReadsInput, ReadWholeInput } from "./conditional-pr-reads.types.ts";
+import { KEPT_READ_MAX_AGE_MS, readKept, saveKept, said } from "./kept-reads-store.ts";
+import type { KeptPr, KeptRepository } from "./kept-reads-store.types.ts";
 import { prFields, readPrsAsListed, withChecksPending } from "./open-pr-listing.ts";
 import { withPagedFiles } from "./paged-pr-files.ts";
 
@@ -11,7 +15,7 @@ import { withPagedFiles } from "./paged-pr-files.ts";
  * @param kept the kept pull request, with the time it was read
  * @param now the clock in milliseconds
  */
-const stillMoving = (kept: KeptPr, now: number): boolean => now - kept.readAt >= KEPT_READ_MAX_AGE_MS || withChecksPending([kept.pr])[0].checksPending;
+const isStillMoving = (kept: KeptPr, now: number): boolean => now - kept.readAt >= KEPT_READ_MAX_AGE_MS || withChecksPending([kept.pr])[0].checksPending;
 
 const isDetailOf = (kept: KeptPr | undefined): kept is KeptPr =>
   kept !== undefined && typeof kept.pr?.number === "number" && typeof kept.pr.headRefOid === "string" && typeof kept.pr.updatedAt === "string" && Number.isFinite(kept.readAt);
@@ -24,16 +28,16 @@ const isDetailOf = (kept: KeptPr | undefined): kept is KeptPr =>
  * @param options.run how `gh` is run
  * @param options.conditional the conditional reader for the repository
  */
-export function conditionalPrs({ run, conditional }: { run: (args: string[]) => string; conditional: ConditionalReads; }): any[] | null | undefined {
+export function conditionalPrs({ run, conditional }: PrReadsInput): any[] | null | undefined {
   try {
     return conditionalListedPrs({ run, conditional });
-  } catch (cause) {
-    process.stderr.write(`NOTE: the conditional read of ${conditional.repo}'s pull requests failed (${said(cause)}); read as the gate always has\n`);
+  } catch (error) {
+    process.stderr.write(`NOTE: the conditional read of ${conditional.repo}'s pull requests failed (${said(error)}); read as the gate always has\n`);
     return undefined;
   }
 }
 
-function conditionalListedPrs({ run, conditional }: { run: (args: string[]) => string; conditional: ConditionalReads; }): ReturnType<typeof conditionalPrs> {
+function conditionalListedPrs({ run, conditional }: PrReadsInput): ReturnType<typeof conditionalPrs> {
   const listed = listOpenPrs(conditional);
   if (listed === null) return undefined;
   return listed.length === 0 ? [] : keptOrAsked({ run, conditional, listed });
@@ -47,14 +51,14 @@ function conditionalListedPrs({ run, conditional }: { run: (args: string[]) => s
  * @param options.conditional the conditional reader for the repository
  * @param options.listed the open pull requests' number, head and `updatedAt`, from the listing
  */
-function keptOrAsked({ run, conditional, listed }: { run: (args: string[]) => string; conditional: ConditionalReads; listed: Listed[]; }): any[] | null {
+function keptOrAsked({ run, conditional, listed }: KeptOrAskedInput): any[] | null {
   const { dir, now, repo } = conditional;
   const all = readKept(dir);
   const held = Object.fromEntries(Object.entries(all[repo]?.prs ?? {}).filter(([, kept]) => isDetailOf(kept)));
   const mustRead = mustReadOf(listed, held, now);
   if (mustRead.size >= listPoints(listed.length)) return readWholeAndKeep({ run, conditional, all });
   const fresh = viewsOf(mustRead, run);
-  if ([...fresh.values()].includes(null)) return [];
+  if (fresh.values().toArray().includes(null)) return [];
   const prs = listed.map(({ number }) => fresh.get(number) ?? held[number].pr);
   keepPrs({ dir, now, repo, all, held, fresh, prs });
   return withPagedFiles(prs, { run });
@@ -62,16 +66,16 @@ function keptOrAsked({ run, conditional, listed }: { run: (args: string[]) => st
 
 function mustReadOf(listed: Listed[], held: Record<string, KeptPr>, now: number): Set<number> {
   const { reread, unchanged } = partitionUnchanged(listed, seenOf(Object.values(held).map((kept) => kept.pr)));
-  return new Set([...reread, ...unchanged.filter((pr) => stillMoving(held[pr.number], now))].map((pr) => pr.number));
+  return new Set([...reread, ...unchanged.filter((pr) => isStillMoving(held[pr.number], now))].map((pr) => pr.number));
 }
 
-function viewsOf(numbers: Set<number>, run: (args: string[]) => string): Map<number, ReturnType<typeof viewPr>> {
+function viewsOf(numbers: Set<number>, run: GhRun): Map<number, ReturnType<typeof viewPr>> {
   const fresh = new Map<number, ReturnType<typeof viewPr>>();
   for (const number of numbers) fresh.set(number, viewPr(number, run));
   return fresh;
 }
 
-function keepPrs({ dir, now, repo, all, held, fresh, prs }: { dir: string; now: number; repo: string; all: Record<string, KeptRepo>; held: Record<string, KeptPr>; fresh: Map<number, ReturnType<typeof viewPr>>; prs: ReturnType<typeof viewPr>[]; }): void {
+function keepPrs({ dir, now, repo, all, held, fresh, prs }: { dir: string; now: number; repo: string; all: Record<string, KeptRepository>; held: Record<string, KeptPr>; fresh: Map<number, ReturnType<typeof viewPr>>; prs: ReturnType<typeof viewPr>[]; }): void {
   saveKept(dir, { ...all, [repo]: { ...all[repo], prs: Object.fromEntries(prs.map((pr) => [pr.number, { readAt: fresh.has(pr.number) ? now : held[pr.number].readAt, pr }])) } });
 }
 
@@ -81,8 +85,9 @@ function keepPrs({ dir, now, repo, all, held, fresh, prs }: { dir: string; now: 
  * @param number the pull request's number
  * @param run how `gh` is run
  */
-function viewPr(number: number, run: (args: string[]) => string): any {
-  const pr = JSON.parse(run(pullViewArgs(number, prFields())));
+function viewPr(number: number, run: GhRun): any {
+  const pullArguments = pullViewArguments(number, prFields());
+  const pr = JSON.parse(run(pullArguments));
   if (Array.isArray(pr)) return null;
   if (pr?.number !== number) throw new Error(`gh pr view ${number} answered something else`);
   return pr;
@@ -92,12 +97,16 @@ function viewPr(number: number, run: (args: string[]) => string): any {
  * The whole list, as always asked, and kept unless it came back EMPTY: it is reached only when the REST listing named pull requests, so an empty answer
  * is a refusal's cousin or the rehearsal's `[]`, and keeping it would erase every detail already held. A partial one is safe to keep, because each kept
  * detail is checked against the listing by number, head and `updatedAt` before it is trusted.
- * @param options the run, the conditional reader and every repository's kept details, one field each below
- * @param options.run how `gh` is run
- * @param options.conditional the conditional reader for the repository
- * @param options.all every repository's kept details, as `readKept` returned them
+ * @param input the run, the conditional reader and every repository's kept details, one field each below
+ * @param input.run how `gh` is run
+ * @param input.conditional the conditional reader for the repository
+ * @param input.conditional.dir the state directory the validators are kept in
+ * @param input.conditional.now the clock in milliseconds
+ * @param input.conditional.repo the repository
+ * @param input.all every repository's kept details, as `readKept` returned them
  */
-function readWholeAndKeep({ run, conditional: { dir, now, repo }, all }: { run: (args: string[]) => string; conditional: ConditionalReads; all: Record<string, KeptRepo>; }): any[] | null {
+function readWholeAndKeep(input: ReadWholeInput): any[] | null {
+  const { run, conditional: { dir, now, repo }, all } = input;
   const whole = readPrsAsListed(run);
   if (whole !== null && whole.length > 0) {
     saveKept(dir, { ...all, [repo]: { ...all[repo], prs: Object.fromEntries(whole.map((pr) => [pr.number, { readAt: now, pr }])) } });

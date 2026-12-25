@@ -4,6 +4,13 @@ import { instanceOf, keysShown, pageOn, PERSONAL, screen, standOf, within } from
 import { standOf as settingsOf, viewOf } from "../../test/settings/settings-stand.ts";
 import { PluginsApp } from "../plugins/PluginsApp.tsx";
 
+const live = () => standOf(instanceOf(), PERSONAL);
+
+const framed = async () => {
+  const alerts = await screen.findAllByRole("alert");
+  return alerts.map((alert) => alert.textContent ?? "").join(" ");
+};
+
 describe("the Settings page of an SSH remote that cannot be reached", () => {
   const REFUSAL = "cannot reach personal over SSH: Permission denied (publickey)";
 
@@ -41,9 +48,7 @@ describe("the Settings page of an SSH remote that cannot be reached", () => {
 
 describe("a Settings page whose SSH remote drops between two visits", () => {
   const HUNG_UP = { status: 502, error: "cannot reach personal over SSH: socket hung up" };
-  const live = () => standOf(instanceOf(), PERSONAL);
   const down = () => standOf(instanceOf({ configFail: HUNG_UP, queueFails: HUNG_UP }), PERSONAL);
-  const framed = async () => (await screen.findAllByRole("alert")).map((alert) => alert.textContent ?? "").join(" ");
 
   async function reopenedWhileDown(section: "machine" | "models" | "workers"): Promise<string[]> {
     await pageOn(section, { stand: live() });

@@ -1,10 +1,11 @@
-import type { ConfigView, WritersView } from "../api/types.ts";
+import type { WritersView } from "../api/types.ts";
 import { ErrorState } from "../lifecycle/ErrorState.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { NewTicketDialog } from "./NewTicketDialog.tsx";
 import { manualOptionsOf } from "./new-ticket-model.ts";
 import { RunCard } from "./RunCard.tsx";
 import { useNewTicketRequest } from "./use-new-ticket-request.ts";
+import type { CloseDialog, NewTicketProps } from "./NewTicket.types.ts";
 
 /**
  * The New ticket request strip and its dialog, for an instance that writes tickets. The page mounts it for as long as it is shown, so the request goes on if the dialog is closed, and
@@ -16,7 +17,7 @@ import { useNewTicketRequest } from "./use-new-ticket-request.ts";
  * @param props.open whether the dialog is shown.
  * @param props.onClose asks the page to hide the dialog.
  */
-export function NewTicket({ config, paused, open, onClose }: Readonly<{ config: ConfigView; paused: string | null; open: boolean; onClose: () => void }>) {
+export function NewTicket({ config, paused, open, onClose }: NewTicketProps) {
   const { allTickets, writers } = useShell();
   const request = useNewTicketRequest((view) => learnFiledRun(writers, onClose, view));
   return (
@@ -28,7 +29,7 @@ export function NewTicket({ config, paused, open, onClose }: Readonly<{ config: 
   );
 }
 
-function learnFiledRun(writers: ReturnType<typeof useShell>["writers"], onClose: () => void, view: WritersView): void {
+function learnFiledRun(writers: ReturnType<typeof useShell>["writers"], onClose: CloseDialog, view: WritersView): void {
   const run = view.runs.at(-1);
   if (run !== undefined) writers.learn(run);
   onClose();

@@ -1,13 +1,14 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
+import type { DialogClose, DialogRef, FocusMemory, FocusRestore } from "./use-modal-focus.types.ts";
 
 /**
  * The last element outside a dialog that had the focus. A button that opens a dialog by asking the instance first is disabled while it waits, which drops the focus to the page, so the dialog that
  * opens a moment later finds the page and not the button as its opener.
  */
-let lastOutside: HTMLElement | null = null;
+const focusMemory: FocusMemory = { lastOutside: null };
 if (typeof document !== "undefined") {
   document.addEventListener("focusin", ({ target }) => {
-    if (target instanceof HTMLElement && target.closest("[role=dialog]") === null) lastOutside = target;
+    if (target instanceof HTMLElement && target.closest("[role=dialog]") === null) focusMemory.lastOutside = target;
   });
 }
 
@@ -18,7 +19,7 @@ const FOCUSABLE = ["button:not(:disabled)", "input:not(:disabled)", "a[href]", "
  * Takes the focus into the dialog while it is open, keeps Tab inside it, closes on Escape, and gives the focus back to the control that opened it.
  * @param close what closes the dialog
  */
-export function useModalFocus<Dialog extends HTMLElement = HTMLDivElement>(close: () => void) {
+export function useModalFocus<Dialog extends HTMLElement = HTMLDivElement>(close: DialogClose) {
   const dialog = useRef<Dialog>(null);
   useEffect(() => focusDialog(dialog), []);
   const onKeyDown = (event: KeyboardEvent) => {
@@ -29,9 +30,9 @@ export function useModalFocus<Dialog extends HTMLElement = HTMLDivElement>(close
   return { dialog, onKeyDown };
 }
 
-function focusDialog(dialog: { current: HTMLElement | null }): () => void {
+function focusDialog(dialog: DialogRef): FocusRestore {
   const active = document.activeElement;
-  const opener = active instanceof HTMLElement && active !== document.body ? active : lastOutside;
+  const opener = active instanceof HTMLElement && active !== document.body ? active : focusMemory.lastOutside;
   dialog.current?.focus();
   return () => {
     if (opener instanceof HTMLElement) opener.focus();
@@ -40,11 +41,13 @@ function focusDialog(dialog: { current: HTMLElement | null }): () => void {
 
 function wrapFocus(event: KeyboardEvent, dialog: HTMLElement): void {
   const inside = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)];
-  const [first, last] = [inside[0], inside[inside.length - 1]];
+  const [first, last] = [inside[0], inside.at(-1)];
   if (first === undefined || last === undefined) return;
   const edge = event.shiftKey ? first : last;
-  if (document.activeElement === edge || document.activeElement === dialog) {
-    event.preventDefault();
-    (event.shiftKey ? last : first).focus();
+  if (!(document.activeElement === edge || document.activeElement === dialog)) {
+    return;
   }
+
+  event.preventDefault();
+  (event.shiftKey ? last : first).focus();
 }

@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { DEFAULT_ANSWERER } from "../decisions/decided-by.ts";
 import { herdrAgentName, herdrRun } from "../agents/herdr-agents.ts";
+import type { BlockedTellPlan, ReportLine, SeatListing, SendInstruction, TellBlockedArguments, TellBlockedResult } from "./tell-blocked.types.ts";
 
 /** The host state entry remembering which `blocked` sessions were already told, so one stall is one instruction. */
 export const BLOCKED_TOLD_FILE = "blocked-told.json";
@@ -13,7 +14,7 @@ export const BLOCKED_TOLD_FILE = "blocked-told.json";
  * is told to declare `blocked <row> <reason>`: that instruction is meaningless to a reviewer or a standing seat, which keep the report line alone.
  * @param label the seat's label, as the roster names it
  */
-export const isWorkerSession = (label: string): boolean => /^worker-/.test(label);
+export const isWorkerSession = (label: string): boolean => label.startsWith("worker-");
 
 /**
  * THE TICK'S SIDE OF IT: read who was told, send to who was not, remember exactly those that were sent. `send` throws for a pane herdr would not
@@ -28,15 +29,32 @@ export const isWorkerSession = (label: string): boolean => /^worker-/.test(label
  * @param opts.report receives the lines the tick reports
  * @param opts.onLimitMenu says whether a seat is on the limit menu
  */
-export function tellBlocked({ roster: listing, path, send, report = () => {}, onLimitMenu = (label) => isLimitMenu(paneOf(label)) }: { roster: { label: string; status: string }[]; path: string; send: (label: string, text: string) => void; report?: (line: string) => void; onLimitMenu?: (label: string) => boolean }): { sent: string[]; untold: string[] } {
+export function tellBlocked({ roster: listing, path, send, report = () => {}, onLimitMenu = (label) => isLimitMenu(paneOf(label)) }: TellBlockedArguments): TellBlockedResult {
   const roster = listing.filter((a) => !(a.status === "blocked" && onLimitMenu(a.label)));
   const before = toldBefore(path);
   const { send: due, told } = blockedToTell(roster, before);
   const sent = sendInstructions(due, send, report);
   const after = [...told, ...sent];
-  if (JSON.stringify([...after].sort()) !== JSON.stringify([...before].sort())) writeTold(path, after);
+  if (!hasSameLabels(after, before)) writeTold(path, after);
   const blocked = roster.filter((a) => a.status === "blocked").map((a) => a.label);
   return { sent, untold: blocked.filter((label) => !after.includes(label)) };
+}
+
+/**
+ * Whether two lists name the same labels, in any order.
+ * @param first the first list of labels
+ * @param second the second list of labels
+ */
+function hasSameLabels(first: string[], second: string[]): boolean {
+  return sortedLabelsJson(first) === sortedLabelsJson(second);
+}
+
+/**
+ * The labels in sorted order, as JSON, so two lists can be compared as sets.
+ * @param labels the labels to sort
+ */
+function sortedLabelsJson(labels: string[]): string {
+  return JSON.stringify(labels.toSorted((a, b) => Number(a > b) - Number(a < b)));
 }
 
 function toldBefore(path: string): string[] {
@@ -48,26 +66,27 @@ function toldBefore(path: string): string[] {
   }
 }
 
-function sendInstructions(due: string[], send: (label: string, text: string) => void, report: (line: string) => void): string[] {
+function sendInstructions(due: string[], send: SendInstruction, report: ReportLine): string[] {
   const sent: string[] = [];
   for (const label of due) {
-    if (sendOne(label, send, report)) sent.push(label);
+    if (didSend(label, send, report)) sent.push(label);
   }
   return sent;
 }
 
-function sendOne(label: string, send: (label: string, text: string) => void, report: (line: string) => void): boolean {
+function didSend(label: string, send: SendInstruction, report: ReportLine): boolean {
   try {
     send(label, blockedInstruction(label));
     return true;
-  } catch (err: any) {
-    report(`BLOCKED ${label}: the declare-or-decide instruction could not be sent (${String(err?.message ?? err).split("\n")[0]}); it is tried again next tick.`);
+  } catch (error: any) {
+    report(`BLOCKED ${label}: the declare-or-decide instruction could not be sent (${String(error?.message ?? error).split("\n", 1)[0]}); it is tried again next tick.`);
     return false;
   }
 }
 
 function writeTold(path: string, after: string[]): void {
-  mkdirSync(path.slice(0, Math.max(0, path.lastIndexOf("/"))) || ".", { recursive: true });
+  const parent = path.slice(0, Math.max(0, path.lastIndexOf("/"))) || ".";
+  mkdirSync(parent, { recursive: true });
   writeFileSync(`${path}.tmp`, `${JSON.stringify(after)}\n`);
   renameSync(`${path}.tmp`, path);
 }
@@ -103,7 +122,7 @@ export function isLimitMenu(pane: string | null): boolean {
  * @param told the labels already told and still blocked
  * @returns the labels to send to, and the labels still told
  */
-export function blockedToTell(roster: { label: string; status: string }[], told: string[]): { send: string[]; told: string[] } {
+export function blockedToTell(roster: SeatListing[], told: string[]): BlockedTellPlan {
   const blocked = roster.filter((a) => a.status === "blocked" && isWorkerSession(a.label)).map((a) => a.label);
   return { send: blocked.filter((label) => !told.includes(label)), told: told.filter((label) => blocked.includes(label)) };
 }

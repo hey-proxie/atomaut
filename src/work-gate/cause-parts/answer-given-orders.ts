@@ -2,11 +2,13 @@
 import { ANSWER_GIVEN_WINDOW_MS, ANSWER_PREFIX, answersGiven } from "../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
-import { defaultRun, readWithFirstWaveTogether, repoNow, runBatch } from "../reads/read-memo-and-exit.ts";
+import { defaultRun, readWithFirstWaveTogether, repoNow as repositoryNow, runBatch } from "../reads/read-memo-and-exit.ts";
 import { MAX_ROW_ORDERS_PER_TICK, sessionOf } from "../vocabulary.ts";
 import { liveWorkspaceLabels } from "./ended-session-labels.ts";
+import type { GhRun } from "../index.types.ts";
+import type { AnswerGivenInput, RowTimelineEvent } from "./answer-given-orders.types.ts";
 
-export const answerGivenOrdersOrNone = (orders: ReturnType<typeof answerGivenOrders> | undefined) => orders ?? [];
+export const answerGivenOrdersOrNone = (orders: ReturnType<typeof answerGivenOrders> = []) => orders;
 
 /**
  * #3632: THE CLAIMANT WHOSE QUESTION WAS JUST ANSWERED -- `answer-owed`'s other half. That cause wakes the
@@ -32,10 +34,8 @@ export const answerGivenOrdersOrNone = (orders: ReturnType<typeof answerGivenOrd
  * @param given.agents herdr's live sessions, or `null` when herdr will not say
  * @param given.batch the default is `runBatch` for `gh` itself and none for a `run` handed in
  */
-export function answerGivenOrders({ openRows, run = defaultRun, nowMs = Date.now(), agents = liveWorkspaceLabels, batch = run === defaultRun ? runBatch : undefined }: {
-  openRows: any[]; run?: (args: string[]) => string; nowMs?: number; agents?: () => string[] | null; batch?: typeof runBatch | undefined;
-}) {
-  const touched = (openRows ?? []).filter((row) => sessionOf(row) !== null
+export function answerGivenOrders({ openRows = [], run = defaultRun, nowMs = Date.now(), agents = liveWorkspaceLabels, batch = run === defaultRun ? runBatch : undefined }: AnswerGivenInput) {
+  const touched = openRows.filter((row) => sessionOf(row) !== null
     && nowMs - Date.parse(String(row.updatedAt)) <= ANSWER_GIVEN_WINDOW_MS);
   if (touched.length === 0) return [];
   const live = agents();
@@ -48,7 +48,7 @@ export function answerGivenOrders({ openRows, run = defaultRun, nowMs = Date.now
  * @param run how `gh` is run, for the row timelines
  * @param nowMs the gate's clock, in milliseconds
  */
-function answerGivenOrdersFromTimelines(rows: any[], run: (args: string[]) => string, nowMs: number) {
+function answerGivenOrdersFromTimelines(rows: any[], run: GhRun, nowMs: number) {
   const orders = [];
   for (const row of rows) {
     orders.push(...answerGivenOrdersOfRow(row, run, nowMs));
@@ -57,7 +57,7 @@ function answerGivenOrdersFromTimelines(rows: any[], run: (args: string[]) => st
   return orders;
 }
 
-function answerGivenOrdersOfRow(row: any, run: (args: string[]) => string, nowMs: number) {
+function answerGivenOrdersOfRow(row: any, run: GhRun, nowMs: number) {
   const claimant = (sessionOf(row) as string);
   const timeline = readRowTimeline(Number(row.number), run);
   return answersGiven(timeline, claimant, nowMs).map((given) => answerGivenOrder(row, claimant, given));
@@ -75,9 +75,9 @@ function answerGivenOrdersOfRow(row: any, run: (args: string[]) => string, nowMs
  * @param number the row's or pull request's number
  * @param run how `gh` is run, `defaultRun` by default
  */
-export function readRowTimeline(number: number, run: (args: string[]) => string = defaultRun): { event: string; label?: { name: string; }; actor?: string; id?: number; created_at: string; }[] | null {
+export function readRowTimeline(number: number, run: GhRun = defaultRun): RowTimelineEvent[] | null {
   try {
-    return codeHostRows().rowTimelineOf({ repo: repoNow(), number, run });
+    return codeHostRows().rowTimelineOf({ repo: repositoryNow(), number, run });
   } catch {
     return null;
   }
@@ -105,9 +105,10 @@ function answerGivenOrder(row: any, claimant: string, given: ReturnType<typeof a
 function answerLocation({ removedBy, commentId }: ReturnType<typeof answersGiven>[number]): string {
   return commentId === null
     ? `${removedBy ?? "the account that removed it"} posted no comment before removing it, so read the row's most recent comments`
-    : `the answer is comment ${commentId}, the newest by ${removedBy} at or before the removal -- \`gh api repos/${repoNow()}/issues/comments/${commentId} --jq .body\``;
+    : `the answer is comment ${commentId}, the newest by ${removedBy} at or before the removal -- \`gh api repos/${repositoryNow()}/issues/comments/${commentId} --jq .body\``;
 }
 
+// eslint-disable-next-line unicorn/prefer-default-parameters -- `removedBy` is `null` for a removal nobody can be named for, and an undefined-only default would not cover it
 function answerGivenPrompt(row: any, { answered, removedAt, removedBy }: ReturnType<typeof answersGiven>[number], where: string): string {
   return `${subjectMention(row)}: YOUR QUESTION WAS ANSWERED. \`${ANSWER_PREFIX}${answered}\` was removed at ${removedAt} by ${removedBy ?? "an unknown account"}, `
     + `and removing it IS ${answered}'s answer -- ${where}.\n`

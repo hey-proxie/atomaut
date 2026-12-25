@@ -1,7 +1,8 @@
-import type { ViewEntry } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { QueueView, SettingsView } from "../../src/api/types.ts";
-import { boardSizedStand, HERE, PERSONAL, queueingConfig, ticket, type Stand } from "../fixtures.ts";
-import { boardRuns, queueWith, type RunFields } from "../runs/runs-stand.ts";
+import { boardSizedStand, HERE, PERSONAL, queueingConfig, ticket } from "../fixtures.ts";
+import type { Stand } from "../fixtures.types.ts";
+import { boardRuns, queueWith } from "../runs/runs-stand.ts";
+import type { RunFields } from "../runs/runs-stand.types.ts";
 import { viewOf } from "../settings/settings-stand.ts";
 
 const MINUTE = 60_000;
@@ -80,8 +81,6 @@ export function machineView(): SettingsView {
 
 /** A local instance, for the Machine page's restore buttons. */
 export const machineStand = (): Stand => ({ ...boardSizedStand(HERE) });
-
-export type { ViewEntry };
 
 const pullOf = (number: number): string => `https://github.com/a11ign/agent-org/pull/${number}`;
 

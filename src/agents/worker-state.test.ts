@@ -11,10 +11,11 @@ import { StallMemory } from "../claim-stall/stall-memory.test.support.ts";
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { COMMANDS } from "../commands.ts";
 import { STOPPED_CLAIMANT_MINUTES } from "../claims/idle-claimant.ts";
-import { DECLARED_STATES, DEFAULT_ANSWERER, WORKER_STATE_DIR, applyBlocked, declarationReading, lastDeliveredTo, parseDeclaration, readDeclarations, splitArgs as splitArguments, writeDeclaration, type Declaration } from "./worker-state.ts";
+import { DECLARED_STATES, DEFAULT_ANSWERER, WORKER_STATE_DIR, applyBlocked, declarationReading, lastDeliveredTo, parseDeclaration, readDeclarations, splitArguments, writeDeclaration } from "./worker-state.ts";
+import type { Declaration } from "./worker-state.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import type { ParsedDeclaration, RefusedParse, RefusedWhy, Order } from "./worker-state.types.ts";
-import { MIN, NO_RUN, STANDING, T0, claimed, ctx as context, decl as declaration, declared, fakeWriter, opsOf, parse, runMain, scratch, writableHost } from "../worker-state/worker-state.test.support.ts";
+import { MIN, NO_RUN, STANDING, T0, claimed, claimContextOf as context, declarationOf as declaration, declared, fakeWriter, opsOf, parse, runMain, scratch, writableHost } from "../worker-state/worker-state.test.support.ts";
 
 afterEach(() => forgetActivation());
 

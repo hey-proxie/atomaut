@@ -83,7 +83,8 @@ import { forgetActivation } from "./plugins/active.ts";
 
 
 
-import { BRANCH, type Comment, type Facts, MIN, NOW, N_MIN, REPO, WORKTREE, ago, claim, host, iso, row, said, tickWith } from "./work-gate/claim-stalled/claim-stalled-fixture.ts";import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
+import { BRANCH, MIN, NOW, N_MIN, REPO, WORKTREE, ago, claim, host, iso, row, said, tickWith } from "./work-gate/claim-stalled/claim-stalled-fixture.ts";
+import type { Comment, Facts } from "./work-gate/claim-stalled/claim-stalled-fixture.types.ts";import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
 
 
 

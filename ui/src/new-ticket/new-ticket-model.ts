@@ -2,33 +2,11 @@
  * Every function here is pure.
  */
 import { goalNames, projectNames, safeHref, WRITER_PRIORITY_LABEL, writerBody, writerChoiceLabel, type WriterRunView, type WriterTicketView } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import type { Placement } from "../../../src/ticket-mode/run-filing/writer-placement.ts";
 import type { ConfigView, QueueView, TicketView, WritersView } from "../api/types.ts";
-
-/** The form as the dialog holds it. A Manual choice left on "Not set" is "", which sends nothing, so the writer chooses it. */
-export type NewTicketForm = Readonly<{
-  request: string;
-  mode: "quick" | "grill";
-  placement: Placement;
-  project: string;
-  repo: string;
-  goal: string;
-  priority: string;
-  parent: string;
-  /** What happens to the tickets once the writer has filed them (A11-420): they wait in the backlog, or the board queues them. */
-  after: AfterWriting;
-}>;
-
-/** The "After writing" choice (A11-420). */
-export type AfterWriting = "backlog" | "queue";
+import type { AfterWriting, ManualOptions, NewTicketForm, QueueChoice, QueuePillWords, WriterPillWords } from "./new-ticket-model.types.ts";
 
 /** A fresh form: no request, Quick, Auto, every Manual choice not set, and the tickets kept in the backlog. */
 export const EMPTY_FORM: NewTicketForm = { request: "", mode: "quick", placement: "auto", project: "", repo: "", goal: "", priority: "", parent: "", after: "backlog" };
-
-export type Option = Readonly<{ value: string; label: string }>;
-
-/** What the Manual selects offer besides "Not set". */
-export type ManualOptions = Readonly<{ projects: readonly string[]; repos: readonly string[]; goals: readonly string[]; priorities: readonly Option[] }>;
 
 /** The words under the Grill card: what it does, or why it cannot be chosen on this machine. */
 export const GRILL_TEXT = "Opens a terminal where the writer asks you questions first.";
@@ -55,7 +33,7 @@ export function manualOptionsOf(config: Partial<Pick<ConfigView, "repos" | "prio
  * The writer pill's words: the model and effort the next request is stamped with (the Settings choice, else the host file's), where to change them, and how it is named to a screen reader.
  * @param config the instance's config
  */
-export function writerPillOf(config: ConfigView): Readonly<{ model: string; effort: string; title: string; label: string }> {
+export function writerPillOf(config: ConfigView): WriterPillWords {
   const model = config.choice.writerModel || (config.writerDefault?.model ?? "");
   const effort = config.choice.writerEffort || (config.writerDefault?.effort ?? "");
   return { model, effort, title: "Ticket writer model and effort. Change in Settings", label: `Ticket writer: ${model}, ${effort} effort. Change in Settings` };
@@ -79,7 +57,7 @@ export function afterTextOf(after: AfterWriting, queue: Pick<QueueView, "paused"
  * @param props.choice the saved queue choice
  * @param props.planner whether the board plans first
  */
-export function queuePillOf({ choice, planner }: Pick<ConfigView, "choice" | "planner">): Readonly<{ choice: string; title: string; label: string }> {
+export function queuePillOf({ choice, planner }: Pick<ConfigView, "choice" | "planner">): QueuePillWords {
   const words = [choice.model, `${choice.effort} effort`, ...(planner ? ["plan first"] : [])].join(", ");
   return { choice: queueChoiceLabel({ ...choice, plan: planner }), title: "Model and effort the queued tickets run on. Change in Settings", label: `Queue: ${words}. Change in Settings` };
 }
@@ -91,7 +69,7 @@ export function queuePillOf({ choice, planner }: Pick<ConfigView, "choice" | "pl
  * @param props.effort the effort
  * @param props.plan whether the tickets are planned first
  */
-export function queueChoiceLabel({ model, effort, plan }: Readonly<{ model: string; effort: string; plan: boolean }>): string {
+export function queueChoiceLabel({ model, effort, plan }: QueueChoice): string {
   return [model, effort, ...(plan ? ["plan first"] : [])].join(" · ");
 }
 

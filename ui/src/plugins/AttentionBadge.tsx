@@ -1,6 +1,8 @@
 import type { PluginsAnswer } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
-import { usePluginsRead, useProvidedPluginsRead, type PluginsReadValue } from "./PluginsRead.tsx";
+import { usePluginsRead, useProvidedPluginsRead } from "./PluginsRead.tsx";
+import type { PluginsReadValue } from "./PluginsRead.types.ts";
+import type { BadgeProps } from "./AttentionBadge.types.ts";
 
 /**
  * What the badge says of the number of plugins that need attention, as the boards draw it: "1 needs attention", "2 need attention".
@@ -24,7 +26,7 @@ export function AttentionBadge() {
  * @param props the badge's props
  * @param props.read the one read the count comes from
  */
-function Badge({ read }: Readonly<{ read: Pick<PluginsReadValue, "state" | "data"> }>) {
+function Badge({ read }: BadgeProps) {
   const { queue } = useShell();
   const count = queue.state === "unreachable" ? null : attentionShown(read);
   return count === null ? null : <>{" "}<span className="attention-badge">{attentionWords(count)}</span></>;
@@ -37,7 +39,7 @@ function Badge({ read }: Readonly<{ read: Pick<PluginsReadValue, "state" | "data
  */
 export function attentionShown(read: Pick<PluginsReadValue, "state" | "data">): number | null {
   const data: PluginsAnswer | null = read.data;
-  if (read.state !== "ready" || data === null || data.checkedAt === null) return null;
+  if (data === null || read.state !== "ready" || data.checkedAt === null) return null;
   return data.attention > 0 ? data.attention : null;
 }
 

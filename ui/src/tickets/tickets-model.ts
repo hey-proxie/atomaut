@@ -3,29 +3,20 @@
  */
 import { scopeChips, scopeEmptyText, scopeToRead, scopeWord, YOU, isInScope } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { PRIORITY_NAMES, isSelectable, flatten, groupByStatus, parentKeys, planCounts, priorityCounts, visibleTickets } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
-import type { TicketNode, PlanChoice } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
+import type { PlanChoice } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import { batchChoice, isDefaultBatch, unplannedCount } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { clearedRow, labelRows, withLabels } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
 import type { ConfigView, QueueView, TicketView } from "../api/types.ts";
 import { ticketsOfGoal } from "../shell/shell-model.ts";
-import type { Held, ScopeChip } from "../../../src/ticket-mode/ticket-picking/assignee-filter.types.ts";
+import type { ScopeChip } from "../../../src/ticket-mode/ticket-picking/assignee-filter.types.ts";
 import type { LabelRow } from "../../../src/ticket-mode/ticket-picking/label-filters.types.ts";
+import type { BatchChoice, EmptyPanel, Menu, MenuItem, QueueOptions, Section, Segment, SegmentSource, ShownTicketsOptions } from "./tickets-model.types.ts";
 
 /** The label group the sidebar's Goals choose, which the label filters leave out. */
 export const GOAL_GROUP = "Goal";
 
 /** The words a segment of the Assignee group reads for the signed-in person's own tickets, as the boards word it. */
 export const MINE = "Mine";
-
-/** What the person has chosen to narrow the list by. An empty set, an empty search or no plan choice keeps every ticket. */
-export type Filters = Readonly<{
-  search: string;
-  priorities: ReadonlySet<number>;
-  plan: PlanChoice | null;
-  labels: ReadonlySet<string>;
-  /** The sidebar's Goal choice: an id from `shell-model.ts`. */
-  goal: string;
-}>;
 
 /**
  * The pattern a plan's name matches, or null when the board looks for none.
@@ -48,14 +39,11 @@ export const labelChoicesOf = (chosen: ReadonlySet<string>): Set<string> => clea
  * @param options.filters what the person chose to narrow the list by
  * @param options.plan the plan pattern, or null when the board looks for none
  */
-export function shownTickets(projectTickets: readonly TicketView[], universe: readonly TicketView[], { filters, plan }: { filters: Filters; plan: RegExp | null }): TicketView[] {
-  const planFilter = plan !== null && filters.plan !== null ? { pattern: plan, choice: filters.plan } : null;
+export function shownTickets(projectTickets: readonly TicketView[], universe: readonly TicketView[], { filters, plan }: ShownTicketsOptions): TicketView[] {
+  const planFilter = plan === null || filters.plan === null ? null : { pattern: plan, choice: filters.plan };
   const kept = visibleTickets(ticketsOfGoal(projectTickets, filters.goal), { search: filters.search, plan: planFilter, priorities: filters.priorities });
   return withLabels(kept, labelChoicesOf(filters.labels), { listed: projectTickets, universe });
 }
-
-/** One status of the list: its tickets as a tree, how many the filters keep and how many the project holds in the status. */
-export type Section = Readonly<{ status: string; nodes: readonly TicketNode<TicketView>[]; shown: number; total: number }>;
 
 /**
  * The sections: one per status the project has tickets in, in the Pick list's order, each with the tickets the filters keep (none is a section that reads "No tickets match this
@@ -67,7 +55,7 @@ export type Section = Readonly<{ status: string; nodes: readonly TicketNode<Tick
 export function sectionsOf(all: readonly TicketView[], kept: readonly TicketView[], context: readonly TicketView[]): Section[] {
   const keptByStatus = new Map(groupByStatus(kept, context));
   const held = groupByStatus(all, context);
-  const statuses = [...held.map(([status]) => status), ...[...keptByStatus.keys()].filter((status) => !held.some(([other]) => other === status))];
+  const statuses = [...held.map(([status]) => status), ...keptByStatus.keys().filter((status) => held.every(([other]) => other !== status))];
   return statuses.map((status) => {
     const nodes = keptByStatus.get(status) ?? [];
     const shown = flatten(nodes).length;
@@ -94,22 +82,8 @@ export const parentsOf = (sections: readonly Section[]): string[] => sections.fl
  * @param open the statuses whose section is open
  * @param openParents the parent tickets whose trees are open
  */
-export const everythingOpen = (sections: readonly Section[], open: ReadonlySet<string>, openParents: ReadonlySet<string>): boolean =>
+export const isEverythingOpen = (sections: readonly Section[], open: ReadonlySet<string>, openParents: ReadonlySet<string>): boolean =>
   sections.length > 0 && sections.every(({ status }) => open.has(status)) && parentsOf(sections).every((key) => openParents.has(key));
-
-/** One segment of the Assignee group. The count is only the pressed segment's, as the boards draw it; `undefined` while that scope is still being read. */
-export type Segment = Readonly<{ scope: string; text: string; pressed: boolean; count: number | undefined }>;
-
-/** What the Assignee segments are made from. */
-export type SegmentSource = Readonly<{
-  /** The chosen project's tickets whatever the scope (every ticket when no project is chosen), which each segment counts. */
-  ofProject: readonly TicketView[];
-  all: readonly TicketView[];
-  scope: string;
-  config: ConfigView;
-  held: Held | null;
-  scopesRead: ReadonlySet<string>;
-}>;
 
 /**
  * The scope chips `assignee-filter.ts` makes, for the signed-in person's own tickets, other people and the rest. PURE.
@@ -128,7 +102,7 @@ export const chipsOf = ({ ofProject, all, scope, config, held }: SegmentSource):
  * @param config the instance's config
  * @param scopesRead the scopes already read
  */
-const counted = (scope: string, config: ConfigView, scopesRead: ReadonlySet<string>): boolean => config.scopes !== true || scopeToRead(scope, scopesRead) === null;
+const isCounted = (scope: string, config: ConfigView, scopesRead: ReadonlySet<string>): boolean => config.scopes !== true || scopeToRead(scope, scopesRead) === null;
 
 /**
  * The Assignee group's segments, in order: Mine, then Anyone, Unassigned and each other person by name; only the pressed one has its count. PURE.
@@ -138,7 +112,7 @@ export function segmentsOf(source: SegmentSource): Segment[] {
   const { ofProject, config, scopesRead } = source;
   return chipsOf(source).map(({ scope, text, pressed }) => ({
     scope, pressed, text: scope === YOU ? MINE : text,
-    count: pressed && counted(scope, config, scopesRead) ? ofProject.filter((ticket) => isInScope(ticket, scope, config.viewer ?? null)).length : undefined,
+    count: pressed && isCounted(scope, config, scopesRead) ? ofProject.filter((ticket) => isInScope(ticket, scope, config.viewer ?? null)).length : undefined,
   }));
 }
 
@@ -164,9 +138,6 @@ export const NOTHING_ASSIGNED_TEXT = "Describe what you need and the ticket writ
 /** What the instance says when it lists no ticket at all and has not said why, which `ui.html` says the same. */
 export const NO_TICKETS_TEXT = "No open tickets to list.";
 
-/** The empty panel: its title and sentence, and whether it offers the board's buttons (New ticket, and Show anyone's tickets). `text` is null while the instance's sentence is being read. */
-export type EmptyPanel = Readonly<{ title: string; text: string | null; offersActions: boolean }>;
-
 /**
  * What the page says when the chosen scope holds no ticket. The board draws it for the signed-in person's own tickets, with its sentence and buttons. An instance that lists no ticket at
  * all says why in its own words (`instanceText`, from `/api/pick`), and another scope that holds none says whose it asked for and where the others are (`scopeEmptyText`); neither has
@@ -176,17 +147,11 @@ export type EmptyPanel = Readonly<{ title: string; text: string | null; offersAc
  */
 export function emptyPanelOf(source: SegmentSource, instanceText: string | null): EmptyPanel {
   const title = `Nothing is ${scopeWords(source)}`;
-  const viewer = source.config.viewer ?? null;
   if (source.all.length === 0) return { title, text: instanceText, offersActions: false };
-  if (source.scope === YOU && viewer !== null) return { title, text: NOTHING_ASSIGNED_TEXT, offersActions: true };
+  const viewer = source.config.viewer ?? null;
+  if (viewer !== null && source.scope === YOU) return { title, text: NOTHING_ASSIGNED_TEXT, offersActions: true };
   return { title, text: scopeEmptyText(source.scope, viewer) ?? NO_TICKETS_TEXT, offersActions: false };
 }
-
-/** An item of a filter menu: what it reads, how many tickets have it (none for "All"), and whether it is chosen. */
-export type MenuItem = Readonly<{ id: string; text: string; count?: number; chosen: boolean }>;
-
-/** A filter's dashed button and its menu: `label` is the filter's name, `name` what its button reads (the label, then what is chosen). `multiple` menus choose several items at once; the others, one. */
-export type Menu = Readonly<{ id: string; label: string; name: string; multiple: boolean; items: readonly MenuItem[] }>;
 
 /** The id of a menu's "All" item, which clears the filter. */
 export const ALL_ITEM = "all";
@@ -252,27 +217,6 @@ export function groupOfMenu(id: string): string | null | undefined {
   return typeof group === "string" ? group : null;
 }
 
-/** The queue options of one batch: the model and effort it runs on, and whether it is planned first. */
-export type BatchOptions = Readonly<{ model: string; effort: string; plan: boolean }>;
-
-/** What the queue options come to for the selected tickets. */
-export type QueueOptions = Readonly<{
-  /** Plan first is offered: a selected ticket has no plan of its own, and this machine plans. */
-  planOffered: boolean;
-  /** What the batch runs on and whether it is planned first, as Queue sends it. */
-  batch: BatchOptions;
-  /** The batch differs from the default: the Custom pill shows. */
-  custom: boolean;
-  /** The Custom pill's words after "Custom · ". */
-  customLabel: string;
-}>;
-
-/** The model and effort the person chose for this batch, which are only the parts that differ from the default (`batchOverride`). */
-export type BatchOverride = Readonly<{ model?: string; effort?: string }>;
-
-/** What the person chose for the next batch: the parts of the model and effort that differ from the default, and whether Plan first is ticked. */
-export type BatchChoice = Readonly<{ override: BatchOverride; planFirst: boolean }>;
-
 /**
  * The queue options for `selected` tickets. Plan first is offered while a selected ticket has no plan of its own and the machine plans (`unplannedCount`), and the batch is planned when
  * it is offered and ticked. The Custom pill shows when the model or effort is not the default, or Plan first is offered and unticked. PURE.
@@ -284,9 +228,9 @@ export type BatchChoice = Readonly<{ override: BatchOverride; planFirst: boolean
  */
 export function queueOptionsOf(config: ConfigView, selected: readonly TicketView[], { override, planFirst }: BatchChoice): QueueOptions {
   const pattern = planPatternOf(config);
-  const planOffered = config.planner === true && pattern !== null && unplannedCount(selected, pattern) > 0;
+  const isPlanOffered = config.planner === true && pattern !== null && unplannedCount(selected, pattern) > 0;
   const { model, effort } = batchChoice(config.choice, override);
-  const custom = !isDefaultBatch(override) || (planOffered && !planFirst);
-  const planWords = planOffered ? (planFirst ? "Plan first · " : "No plan · ") : "";
-  return { planOffered, batch: { model, effort, plan: planOffered && planFirst }, custom, customLabel: `${planWords}${model}/${effort}` };
+  const isCustom = !isDefaultBatch(override) || (isPlanOffered && !planFirst);
+  const planWords = isPlanOffered ? (planFirst ? "Plan first · " : "No plan · ") : "";
+  return { planOffered: isPlanOffered, batch: { model, effort, plan: isPlanOffered && planFirst }, custom: isCustom, customLabel: `${planWords}${model}/${effort}` };
 }

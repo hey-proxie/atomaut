@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
+import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import { requireBuild, UI_ROOT } from "./site.ts";
 
 const DIST = join(UI_ROOT, "dist");
@@ -18,7 +19,7 @@ beforeAll(() => requireBuild());
 describe("the build, as static files", () => {
   it("holds only static assets and no server entry", () => {
     const extensions = new Set(filesUnder(DIST).map((path) => extname(path)));
-    expect([...extensions].sort()).toEqual([".html", ".js", ".woff2"]);
+    expect([...extensions].toSorted(compareCodeUnits)).toEqual([".html", ".js", ".woff2"]);
     expect(existsSync(join(DIST, "server"))).toBe(false);
     expect(existsSync(join(DIST, "_worker.js"))).toBe(false);
   });
@@ -32,7 +33,7 @@ describe("the build, as static files", () => {
   it("links no stylesheet from any page, since the instance's page policy allows only inline styles", () => {
     const pages = filesUnder(DIST).filter((path) => path.endsWith(".html"));
     const shellPages = pages.filter((path) => readFileSync(path, "utf8").includes("<astro-island"));
-    expect(shellPages.map((path) => path.slice(DIST.length + 1)).sort()).toEqual(SHELL_PAGES);
+    expect(shellPages.map((path) => path.slice(DIST.length + 1)).toSorted(compareCodeUnits)).toEqual(SHELL_PAGES);
     expect(pages.filter((path) => /<link[^>]+rel="stylesheet"/.test(readFileSync(path, "utf8")))).toEqual([]);
     expect(shellPages.filter((path) => !/<style[ >]/.test(readFileSync(path, "utf8")))).toEqual([]);
   });

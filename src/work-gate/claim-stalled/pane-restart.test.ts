@@ -2,103 +2,88 @@
  * Panes that were interrupted or thrashed, the resume and escalation orders they get, and the deliveries a restart killed.
  */
 import { afterEach, test } from "node:test";
-
-
-
-
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from "node:fs";
-
-
-
-
 import { execFileSync } from "node:child_process";
-
-
-
-
 import { tmpdir } from "node:os";
-
-
-
-
 import { join } from "node:path";
+import { WAKE_TTL_MS, readLedger, handoffBatches } from "../../wake/session-endings.ts";
+import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
+import { readDeliveredHandoffs, recoverInterruptedWork, recoverableWork, sessionMoved, keptClaimsPath, thrashEscalationPrompt } from "../../wake/ci-class-and-spares.ts";
+import { deliver } from "../../wake/fyi-queue.ts";
+import { deliveryCounts, queueHandoff, readHandoffs, VOIDED } from "../../wake/seat-reset.ts";
+import { readLedgerDeliveries } from "../../wake/merge-queue-wait.ts";
+import { recentlyVoidedKeys } from "../../wake.ts";
+import { workAtRisk, fileMove, RESTART_RESEND_WINDOW_MS, INTERRUPTED_TEXT, THRASH_TEXT, gitRun, gitInvocation, newestOwnCommit } from "../../claim-stall/stall-causes-and-claim-readings.ts";
+import { isPaneInterrupted, isPaneThrashed, killedDeliveries, readHerdrRestart, statMtime, doesPathExist } from "../../claims/claim-stall.ts";
+import { forgetActivation } from "../../plugins/active.ts";
+import { BOX, INTERRUPTED_LINE, MIN, NOW, key, pane } from "./claim-stalled-fixture.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import type { ResumeFlag, ScratchAssertion, ScratchBody } from "./pane-restart.types.ts";
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
 
 import assert from "node:assert/strict";
-import { WAKE_TTL_MS, readLedger, handoffBatches } from "../../wake/session-endings.ts";
 
 
 
 
-import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
 
 
 
 
-import {
-  readDeliveredHandoffs,
-  recoverInterruptedWork,
-  recoverableWork,
-  sessionMoved,
-  keptClaimsPath,
-  thrashEscalationPrompt,
-} from "../../wake/ci-class-and-spares.ts";
 
 
 
 
-import { deliver } from "../../wake/fyi-queue.ts";
 
 
 
 
-import { deliveryCounts, queueHandoff, readHandoffs, VOIDED } from "../../wake/seat-reset.ts";
 
 
 
 
-import { readLedgerDeliveries } from "../../wake/merge-queue-wait.ts";
 
 
 
 
-import { recentlyVoidedKeys } from "../../wake.ts";
 
 
 
 
-import { sandboxGitEnv } from "../../lib/git-env.ts";
 
 
 
 
-import {
-  workAtRisk,
-  fileMove,
-  RESTART_RESEND_WINDOW_MS,
-  INTERRUPTED_TEXT,
-  THRASH_TEXT,
-  gitRun,
-  gitInvocation,
-  newestOwnCommit,
-} from "../../claim-stall/stall-causes-and-claim-readings.ts";
 
 
 
 
-import { isPaneInterrupted, isPaneThrashed, killedDeliveries, readHerdrRestart, statMtime, doesPathExist } from "../../claims/claim-stall.ts";
 
 
 
 
-import { forgetActivation } from "../../plugins/active.ts";
 
 
 
 
-import { BOX, INTERRUPTED_LINE, MIN, NOW, key, pane } from "./claim-stalled-fixture.ts";
 
 
 
@@ -125,34 +110,34 @@ test("#2470 (9) the needle is anchored to the LAST line: a session that QUOTES t
  * A scratch state directory, removed by the test that made it.
  * @param body the test's work, given the scratch directory
  */
-function withState<T>(body: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "claim-stall-"));
-  try { return body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+function withState<T>(body: ScratchBody<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "claim-stall-"));
+  try { return body(directory); } finally { rmSync(directory, { recursive: true, force: true }); }
 }
 /**
  * A herdr that answers `agent read` from a map of label -> pane text.
  * The pane is read with `agent read --source recent --lines 40`, not `agent list`'s `agent_status`, which reports `idle` for an interrupted pane.
  * @param panes the pane text each label's `agent read` returns
  */
-const herdrReading = (panes: Record<string, string>) => (args: string[]) => {
-  if (args.includes("read")) return panes[args[args.indexOf("read") + 1]] ?? "";
-  throw new Error(`unexpected herdr ${args.join(" ")}`);
+const herdrReading = (panes: Record<string, string>) => (arguments_: string[]) => {
+  if (arguments_.includes("read")) return panes[arguments_[arguments_.indexOf("read") + 1]] ?? "";
+  throw new Error(`unexpected herdr ${arguments_.join(" ")}`);
 };
 
 test("#2470 (9) an interrupted pane yields a RESUME order -- a plain prompt, queued -- and an ordinary idle pane yields none", () => {
-  withState((dir) => {
-    const ledger = join(dir, "wake-ledger");
+  withState((directory) => {
+    const ledger = join(directory, "wake-ledger");
     const agents = [{ label: "worker-7", status: "idle" }, { label: "worker-9", status: "idle" }, { label: "worker-4", status: "working" }, { label: "ceo", status: "done" }];
     const lines = recoverInterruptedWork({ agents, ledgerPath: ledger, now: NOW, restartAt: null, moved: () => true, lastActive: () => NOW - 30 * MIN, log: () => {},
       run: herdrReading({ "worker-7": pane(INTERRUPTED_LINE), "worker-9": pane("● Done."), "worker-4": pane(INTERRUPTED_LINE), ceo: pane("✻ Cooked for 1m") }) });
     assert.deepEqual(lines.filter((line) => line.startsWith("RESUMING")), ["RESUMING worker-7: its pane's last line reads Interrupted"],
       "only the idle interrupted pane: a `working` session is mid-turn (not woken) and an ordinary idle one has nothing to resume");
-    const queued = readHandoffs(join(dir, "prompt-session-handoffs"));
+    const queued = readHandoffs(join(directory, "prompt-session-handoffs"));
     assert.deepEqual(queued.map((h) => h.session), ["worker-7"]);
-    assert.equal((queued[0] as { resume?: boolean }).resume, true, "queued as a RESUME: delivered plain");
+    assert.equal((queued[0] as ResumeFlag).resume, true, "queued as a RESUME: delivered plain");
     assert.match(queued[0].prompt, /NOTHING WAS CLEARED/);
     assert.match(queued[0].prompt, new RegExp(INTERRUPTED_TEXT));
-    assert.equal((handoffBatches(queued)[0] as { resume?: boolean }).resume, true, "and the delivery order carries the flag to `deliver`");
+    assert.equal((handoffBatches(queued)[0] as ResumeFlag).resume, true, "and the delivery order carries the flag to `deliver`");
 
     const again = recoverInterruptedWork({ agents, ledgerPath: ledger, now: NOW + 2 * MIN, restartAt: null, moved: () => true, lastActive: () => NOW - 30 * MIN, log: () => {},
       run: herdrReading({ "worker-7": pane(INTERRUPTED_LINE) }) });
@@ -165,7 +150,7 @@ test("#2470 (9) an interrupted pane yields a RESUME order -- a plain prompt, que
 
 test("#2470 (9) a RESUME is never behind a `/clear`, even to a standing seat; the same order without the flag IS cleared", () => {
   const sent: string[][] = [];
-  const run = (args: string[]) => { sent.push(args); return ""; };
+  const run = (arguments_: string[]) => { sent.push(arguments_); return ""; };
   const order = { session: "worker-capture", causeKey: "handoff/worker-capture/ab", prompt: "You were interrupted." };
   deliver([{ ...order, resume: true }], { agents: [{ label: "worker-capture", status: "idle" }], roster: ["worker-capture"] }, { run });
   assert.equal(sent.some((a) => a.includes("/clear")), false, "the resume goes straight in: the context is what it is for");
@@ -199,8 +184,8 @@ test("#2745 (2) the needle is anchored to the LAST paragraph, past Claude Code's
 });
 
 test("#2745 (3,4) a thrashed pane is NEVER answered with the same order it just got: it is not resumed, and `product-manager` is told instead", () => {
-  withState((dir) => {
-    const ledger = join(dir, "wake-ledger");
+  withState((directory) => {
+    const ledger = join(directory, "wake-ledger");
     const agents = [{ label: "worker-2623", status: "idle" }, { label: "worker-7", status: "idle" }, { label: "worker-9", status: "idle" }];
     const lines = recoverInterruptedWork({ agents, ledgerPath: ledger, now: NOW, restartAt: null, moved: () => true, lastActive: () => NOW - 30 * MIN, log: () => {},
       run: herdrReading({ "worker-2623": pane(THRASH_MESSAGE, "✻ Baked for 5h 24m · done 07:46"), "worker-7": pane(INTERRUPTED_LINE), "worker-9": pane("● Done.") }) });
@@ -209,12 +194,12 @@ test("#2745 (3,4) a thrashed pane is NEVER answered with the same order it just 
     assert.equal(lines.some((line) => line.includes("RESUMING worker-2623")), false, "NOT a resume: the defect this exists to stop, not repeat");
     assert.deepEqual(lines.filter((line) => line.startsWith("RESUMING")), ["RESUMING worker-7: its pane's last line reads Interrupted"]);
 
-    const queued = readHandoffs(join(dir, "prompt-session-handoffs"));
+    const queued = readHandoffs(join(directory, "prompt-session-handoffs"));
     const escalation = queued.find((h) => h.session === "product-manager");
     assert.ok(escalation !== undefined);
-    assert.equal((escalation as { resume?: boolean }).resume, undefined, "an order to `product-manager`, not a resume of `worker-2623`");
+    assert.equal((escalation as ResumeFlag).resume, undefined, "an order to `product-manager`, not a resume of `worker-2623`");
     assert.match(escalation!.prompt, /worker-2623/);
-    assert.match(escalation!.prompt, new RegExp(THRASH_TEXT.replace(/[:.]/g, "\\$&")));
+    assert.match(escalation!.prompt, new RegExp(THRASH_TEXT.replaceAll(/[:.]/g, String.raw`\$&`)));
     assert.match(escalation!.prompt, /NOT RESUMED/);
     assert.equal(queued.some((h) => h.session === "worker-2623"), false, "worker-2623 itself gets nothing");
     assert.equal(escalation!.prompt, thrashEscalationPrompt("worker-2623"));
@@ -240,14 +225,15 @@ test("#2470 (11a) the restart is READ through a seam: a UTC timestamp, and anyth
 });
 
 const RESTART = Date.parse("2026-09-25T12:01:53Z");
-const delivery = (secondsBefore: number, session = "worker-9") => ({ session, at: RESTART - secondsBefore * 1000, key: `${session}/answer-owed/row-1/x` });
+const delivery = (secondsBefore: number) => ({ session: "worker-9", at: RESTART - secondsBefore * 1000, key: "worker-9/answer-owed/row-1/x" });
+
+const didNotMove = () => false;
 
 test("#2470 (11b) POSITIVE CONTROLS: inside the window with no move is killed; before it, after a move, or after the restart is not", () => {
-  const never = () => false;
-  assert.deepEqual(killedDeliveries({ deliveries: [delivery(68)], at: RESTART, moved: never }).length, 1, "the 68-second case that started this row");
-  assert.deepEqual(killedDeliveries({ deliveries: [delivery(RESTART_RESEND_WINDOW_MS / 1000 + 60)], at: RESTART, moved: never }), [], "BEFORE the window");
+  assert.deepEqual(killedDeliveries({ deliveries: [delivery(68)], at: RESTART, moved: didNotMove }).length, 1, "the 68-second case that started this row");
+  assert.deepEqual(killedDeliveries({ deliveries: [delivery(RESTART_RESEND_WINDOW_MS / 1000 + 60)], at: RESTART, moved: didNotMove }), [], "BEFORE the window");
   assert.deepEqual(killedDeliveries({ deliveries: [delivery(68)], at: RESTART, moved: () => true }), [], "followed by a move");
-  assert.deepEqual(killedDeliveries({ deliveries: [{ session: "s", at: RESTART + 1000, key: "k" }], at: RESTART, moved: never }), [], "the re-send itself is stamped AFTER the restart");
+  assert.deepEqual(killedDeliveries({ deliveries: [{ session: "s", at: RESTART + 1000, key: "k" }], at: RESTART, moved: didNotMove }), [], "the re-send itself is stamped AFTER the restart");
   const asked: number[][] = [];
   killedDeliveries({ deliveries: [delivery(68)], at: RESTART, until: RESTART + 5 * 3_600_000, moved: (_s, from, to) => { asked.push([from, to]); return false; } });
   assert.deepEqual(asked, [[RESTART - 68_000, RESTART + 5 * 3_600_000]], "asked from the delivery to `until`: late notice reads through to now");
@@ -275,56 +261,58 @@ test("#2470 (11d) a VOIDED delivery is not live and does not spend MAX_DELIVERIE
 });
 
 test("#2470 (11) a killed CAUSE delivery is re-sent once, as a resume, and the recent VOIDED keys are what mark it", () => {
-  withState((dir) => {
-    const ledger = join(dir, "wake-ledger");
+  withState((directory) => {
+    const ledger = join(directory, "wake-ledger");
     writeFileSync(ledger, ledgerOf(`${RESTART - 68_000}\t${key}`, `${RESTART - 3 * 3_600_000}\t${key}old`));
-    const args = { agents: [{ label: "worker-9", status: "idle" }], ledgerPath: ledger, now: RESTART + 90_000, restartAt: RESTART, lastActive: () => null, log: () => {},
+    const arguments_ = { agents: [{ label: "worker-9", status: "idle" }], ledgerPath: ledger, now: RESTART + 90_000, restartAt: RESTART, lastActive: () => null, log: () => {},
       run: herdrReading({ "worker-9": pane("● Done.") }) };
-    const first = recoverInterruptedWork({ ...args, moved: () => false });
+    const first = recoverInterruptedWork({ ...arguments_, moved: () => false });
     assert.deepEqual(first, [`RE-SENDING ${key} to worker-9: delivered 2026-09-25T12:00:45.000Z and the target made no move before the interruption (VOIDED on the ledger)`]);
-    assert.equal(readLedger(ledger, { read: readFileSync as never, now: args.now, judgment: new Set() }).has(key), false, "no longer live: the gate's order is offered again");
-    assert.deepEqual([...recentlyVoidedKeys(ledger, args.now - WAKE_TTL_MS)], [key], "and wake marks exactly that key as a resume");
+    assert.equal(readLedger(ledger, { read: readFileSync as never, now: arguments_.now, judgment: new Set() }).has(key), false, "no longer live: the gate's order is offered again");
+    assert.deepEqual([...recentlyVoidedKeys(ledger, arguments_.now - WAKE_TTL_MS)], [key], "and wake marks exactly that key as a resume");
     assert.equal(readLedgerDeliveries(ledger).some((d) => d.key === key), false, "a voided delivery is not a delivery");
-    assert.deepEqual(recoverInterruptedWork({ ...args, now: args.now + 2 * MIN, moved: () => false }), []);
+    assert.deepEqual(recoverInterruptedWork({ ...arguments_, now: arguments_.now + 2 * MIN, moved: () => false }), []);
     assert.equal(readFileSync(ledger, "utf8").split("\n").filter((line) => line.includes(VOIDED)).length, 1);
-    assert.equal(JSON.parse(readFileSync(join(dir, "restart-resends.json"), "utf8")).restartAt, RESTART, "the restart acted on is remembered");
+    const resends = JSON.parse(readFileSync(join(directory, "restart-resends.json"), "utf8"));
+    assert.equal(resends.restartAt, RESTART, "the restart acted on is remembered");
   });
 });
 
+const setup = (directory: string) => {
+  const queue = join(directory, "prompt-session-handoffs");
+  queueHandoff(queue, { session: "worker-9", prompt: "Please close out #2220.", decision: true, now: RESTART - 300_000 });
+  writeFileSync(queue, `${JSON.stringify({ delivered: readHandoffs(queue)[0].id, at: RESTART - 68_000 })}\n`, { flag: "a" });
+  return { queue, args: { agents: [{ label: "worker-9", status: "idle" }], ledgerPath: join(directory, "wake-ledger"), now: RESTART + 90_000,
+    restartAt: RESTART, lastActive: () => null, log: () => {}, run: herdrReading({ "worker-9": pane("● Done.") }) } };
+};
+
 test("#2470 (11b) an AUTHORED order is re-sent from its retained text as a fresh live line, and only when its target made no move", () => {
-  const setup = (dir: string) => {
-    const queue = join(dir, "prompt-session-handoffs");
-    queueHandoff(queue, { session: "worker-9", prompt: "Please close out #2220.", decision: true, now: RESTART - 300_000 });
-    writeFileSync(queue, `${JSON.stringify({ delivered: readHandoffs(queue)[0].id, at: RESTART - 68_000 })}\n`, { flag: "a" });
-    return { queue, args: { agents: [{ label: "worker-9", status: "idle" }], ledgerPath: join(dir, "wake-ledger"), now: RESTART + 90_000,
-      restartAt: RESTART, lastActive: () => null, log: () => {}, run: herdrReading({ "worker-9": pane("● Done.") }) } };
-  };
-  withState((dir) => {
-    const { queue, args } = setup(dir);
+  withState((directory) => {
+    const { queue, args } = setup(directory);
     assert.deepEqual(readHandoffs(queue), [], "delivered: retired from the live queue");
     assert.deepEqual(readDeliveredHandoffs(queue).map((h) => [h.session, h.prompt, h.decision, h.at]), [["worker-9", "Please close out #2220.", true, RESTART - 68_000]]);
     assert.equal(recoverInterruptedWork({ ...args, moved: () => false }).length, 1);
     const live = readHandoffs(queue);
     assert.deepEqual(live.map((h) => [h.session, h.prompt]), [["worker-9", "Please close out #2220."]]);
-    assert.equal((live[0] as { resume?: boolean }).resume, true);
-    assert.equal((handoffBatches(live)[0] as { resume?: boolean }).resume, true);
+    assert.equal((live[0] as ResumeFlag).resume, true);
+    assert.equal((handoffBatches(live)[0] as ResumeFlag).resume, true);
   });
-  withState((dir) => {
-    const { queue, args } = setup(dir);
+  withState((directory) => {
+    const { queue, args } = setup(directory);
     assert.deepEqual(recoverInterruptedWork({ ...args, moved: () => true }), []);
     assert.deepEqual(readHandoffs(queue), [], "nothing was queued for a session that acted");
   });
 });
 
 test("#2470 (11b) an INTERRUPTED pane with NO restart in view marks its own recent deliveries as killed, and only its own", () => {
-  withState((dir) => {
-    const ledger = join(dir, "wake-ledger");
+  withState((directory) => {
+    const ledger = join(directory, "wake-ledger");
     const mine = `worker-7/claimed-row-amended/row-1/x`;
     writeFileSync(ledger, ledgerOf(`${NOW - 10 * MIN}\t${mine}`, `${NOW - 3 * 3_600_000}\t${mine}old`, `${NOW - 10 * MIN}\tworker-9/answer-owed/row-2/y`));
     const agents = [{ label: "worker-7", status: "idle" }, { label: "worker-9", status: "idle" }];
     const run = herdrReading({ "worker-7": pane(INTERRUPTED_LINE), "worker-9": pane("● Done.") });
     const lines = recoverInterruptedWork({ agents, ledgerPath: ledger, now: NOW, restartAt: null, moved: () => false, lastActive: () => NOW - 30 * MIN, log: () => {}, run });
-    assert.deepEqual(lines.filter((line) => line.startsWith("RE-SENDING")).map((line) => line.split(" ")[1]), [mine],
+    assert.deepEqual(lines.filter((line) => line.startsWith("RE-SENDING")).map((line) => line.split(" ", 2)[1]), [mine],
       "the interrupted session's delivery inside the window is voided; an older one is not, and neither is the ordinary idle session's");
     assert.equal(readLedger(ledger, { read: readFileSync as never, now: NOW, judgment: new Set() }).has(mine), false, "so the gate's order is offered again");
     assert.equal(readLedger(ledger, { read: readFileSync as never, now: NOW, judgment: new Set() }).has("worker-9/answer-owed/row-2/y"), true, "and the other session's delivery still holds");
@@ -342,8 +330,9 @@ test("#2470 (11) a restart noticed LATE is not acted on if it is older than the 
   assert.equal(facts({ moved: (_s: string, _from: number, to: number) => to > RESTART + 60_000 }).killed.length, 0, "a session that acted AFTER the restart, before the tick noticed");
 });
 
+const explode = () => { throw new Error("the ledgers were read on a tick with nothing to recover"); };
+
 test("#2470 the common tick reads NEITHER ledger: with no fresh restart and no interrupted pane the deliveries are never asked for", () => {
-  const explode = () => { throw new Error("the ledgers were read on a tick with nothing to recover"); };
   const quiet = recoverableWork({ now: RESTART + 90_000, restartAt: RESTART - 3 * 24 * 3_600_000, actedRestart: null, agents: [{ label: "worker-9", status: "idle" }],
     paneText: () => pane("● Done."), lastActive: () => null, deliveries: explode, moved: () => false, resentAt: {} });
   assert.deepEqual([quiet.killed, quiet.interrupted, quiet.restartActed], [[], [], null]);
@@ -363,46 +352,46 @@ test("#2470 the kept-worktree file is beside the wake ledger, with the org's oth
   assert.equal(existsSync("/nonexistent-2470"), false);
 });
 
-function assertGitReadsMatchRealRepo(dir: string) {
-  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { env: sandboxGitEnv(), encoding: "utf8" });
+function assertGitReadsMatchRealRepository(directory: string) {
+  const git = (...arguments_: string[]) => execFileSync("git", ["-C", directory, ...arguments_], { env: sandboxGitEnvironment(), encoding: "utf8" });
   git("init", "-q", "-b", "main");
   git("config", "user.email", "t@example.invalid");
   git("config", "user.name", "t");
-  writeFileSync(join(dir, "a.txt"), "one\n");
+  writeFileSync(join(directory, "a.txt"), "one\n");
   git("add", "a.txt");
   git("commit", "-q", "-m", "base");
   git("update-ref", "refs/remotes/origin/main", "HEAD");
   git("checkout", "-q", "-b", "agent/x-1");
   const io = { git: gitRun, exists: doesPathExist, mtime: statMtime };
-  assert.equal(gitRun(dir, ["status", "--porcelain", "--untracked-files=all", "-z"]).status, 0, "real git accepts the argv every reader here builds");
-  assert.deepEqual(workAtRisk(io, { worktree: dir, branch: "agent/x-1", repo: dir }), { state: "none", dirty: 0, unpushed: 0 }, "clean, and nothing ahead");
-  assert.equal(newestOwnCommit(gitRun, dir, "agent/x-1"), null, "a branch not ahead of main has NO commit of its own: its tip's date is main's");
-  assert.equal(newestOwnCommit(gitRun, dir, "origin/agent/x-1"), null, "a ref that does not exist is `null`, not a failure");
-  writeFileSync(join(dir, "b.txt"), "two\n");
-  const moved = fileMove(io, dir);
+  assert.equal(gitRun(directory, ["status", "--porcelain", "--untracked-files=all", "-z"]).status, 0, "real git accepts the argv every reader here builds");
+  assert.deepEqual(workAtRisk(io, { worktree: directory, branch: "agent/x-1", repo: directory }), { state: "none", dirty: 0, unpushed: 0 }, "clean, and nothing ahead");
+  assert.equal(newestOwnCommit(gitRun, directory, "agent/x-1"), null, "a branch not ahead of main has NO commit of its own: its tip's date is main's");
+  assert.equal(newestOwnCommit(gitRun, directory, "origin/agent/x-1"), null, "a ref that does not exist is `null`, not a failure");
+  writeFileSync(join(directory, "b.txt"), "two\n");
+  const moved = fileMove(io, directory);
   assert.ok(moved !== null && Math.abs(moved - Date.now()) < 60_000, `an untracked file is a move at its mtime, read ${moved}`);
-  assert.equal(workAtRisk(io, { worktree: dir, branch: "agent/x-1", repo: dir }).state, "at-risk", "untracked work is at risk");
+  assert.equal(workAtRisk(io, { worktree: directory, branch: "agent/x-1", repo: directory }).state, "at-risk", "untracked work is at risk");
   git("add", "b.txt");
   git("commit", "-q", "-m", "own");
-  const own = newestOwnCommit(gitRun, dir, "agent/x-1");
+  const own = newestOwnCommit(gitRun, directory, "agent/x-1");
   assert.ok(own !== null && Math.abs(own - Date.now()) < 60_000, "a commit ahead of main is a move");
-  assert.deepEqual(workAtRisk(io, { worktree: dir, branch: "agent/x-1", repo: dir }), { state: "at-risk", dirty: 0, unpushed: 1 }, "committed, and on no remote");
+  assert.deepEqual(workAtRisk(io, { worktree: directory, branch: "agent/x-1", repo: directory }), { state: "at-risk", dirty: 0, unpushed: 1 }, "committed, and on no remote");
   git("update-ref", "refs/remotes/origin/agent/x-1", "HEAD");
-  assert.equal(workAtRisk(io, { worktree: dir, branch: "agent/x-1", repo: dir }).state, "none", "pushed: it exists elsewhere, so it is not at risk");
-  assert.equal(gitRun(join(dir, "missing"), ["status"]).status === 0, false, "a directory that is not a repository is a failure, which every caller reads as UNREADABLE");
+  assert.equal(workAtRisk(io, { worktree: directory, branch: "agent/x-1", repo: directory }).state, "none", "pushed: it exists elsewhere, so it is not at risk");
+  assert.equal(gitRun(join(directory, "missing"), ["status"]).status === 0, false, "a directory that is not a repository is a failure, which every caller reads as UNREADABLE");
 }
 
 test("#2470 the git argv is VALID for real git: `--no-optional-locks` is a GLOBAL option, so `status` is not given it (the first live run exited 129)", () => {
   const invocation = gitInvocation("/x", ["status", "--porcelain"]);
   assert.deepEqual(invocation, ["-C", "/x", "--no-optional-locks", "status", "--porcelain"], "global option before the subcommand");
-  inScratchDir(assertGitReadsMatchRealRepo);
+  inScratchDirectory(assertGitReadsMatchRealRepository);
 });
 
-function inScratchDir(assertIn: (dir: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), "claim-stall-git-"));
+function inScratchDirectory(assertIn: ScratchAssertion): void {
+  const directory = mkdtempSync(join(tmpdir(), "claim-stall-git-"));
   try {
-    assertIn(dir);
+    assertIn(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }

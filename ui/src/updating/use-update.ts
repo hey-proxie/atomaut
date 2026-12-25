@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import type { QueueView } from "../api/types.ts";
-import type { PollView } from "../api/use-poll.ts";
-import { BACK_AFTER_MS, IDLE, SLOW_AFTER_MS, trackAfter, viewOf, type UpdateView } from "./update-model.ts";
+import type { PollView } from "../api/use-poll.types.ts";
+import { BACK_AFTER_MS, IDLE, SLOW_AFTER_MS, trackAfter, viewOf } from "./update-model.ts";
+import type { UpdateView } from "./update-model.types.ts";
+import type { Reload, SetNow } from "./use-update.types.ts";
 
 /** The default way a Back moves on: the page loads its own address again, so it runs the new version's code, which the old page's code may not match. */
 const reloadPage = (): void => globalThis.location.reload();
@@ -13,7 +15,7 @@ const reloadPage = (): void => globalThis.location.reload();
  * @param queue the poll's view of the queue
  * @param reload what a Back calls to reload the page, by default the page's own reload
  */
-export function useUpdate(queue: Pick<PollView<QueueView>, "state" | "data">, reload: () => void = reloadPage): UpdateView {
+export function useUpdate(queue: Pick<PollView<QueueView>, "state" | "data">, reload: Reload = reloadPage): UpdateView {
   const [track, setTrack] = useState(IDLE);
   const [now, setNow] = useState(Date.now);
   const seen = trackAfter(track, { state: queue.state, update: queue.data?.update ?? null, at: Date.now() });
@@ -26,7 +28,7 @@ export function useUpdate(queue: Pick<PollView<QueueView>, "state" | "data">, re
   return view;
 }
 
-function useSlowAfterOutage(since: number | undefined, setNow: (now: number) => void): void {
+function useSlowAfterOutage(since: number | undefined, setNow: SetNow): void {
   useEffect(() => {
     if (since === undefined) return undefined;
     const slowIn = since + SLOW_AFTER_MS - Date.now();
@@ -35,7 +37,7 @@ function useSlowAfterOutage(since: number | undefined, setNow: (now: number) => 
   }, [since]);
 }
 
-function useBackReload(kind: UpdateView["kind"], reload: () => void): void {
+function useBackReload(kind: UpdateView["kind"], reload: Reload): void {
   useEffect(() => {
     if (kind !== "back") return undefined;
     const timer = setTimeout(reload, BACK_AFTER_MS);

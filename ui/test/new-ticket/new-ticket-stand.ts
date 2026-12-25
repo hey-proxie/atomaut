@@ -1,7 +1,7 @@
-import type { ConfigView, WritersView } from "../../src/api/types.ts";
-import { ticketsBoardStand, type InstanceAnswers, type Stand } from "../fixtures.ts";
-
-export type Run = WritersView["runs"][number];
+import type { ConfigView } from "../../src/api/types.ts";
+import { ticketsBoardStand } from "../fixtures.ts";
+import type { InstanceAnswers } from "../fixtures.types.ts";
+import type { Run, Writing, WritingStand, WritingView, WithWriterServing, WriterRequest } from "./new-ticket-stand.types.ts";
 
 /** The request the boards quote. */
 export const REQUEST = "Add a retry button to the unreachable banner, and have it re-check every 10 seconds while the page is open.";
@@ -30,11 +30,8 @@ const writing = (config: ConfigView, fields: Partial<ConfigView>): ConfigView =>
   writerDefault: { model: "sonnet", effort: "high" }, writerGrill: true, ...fields,
 } as ConfigView);
 
-/** What the board stand's instance answers beside its tickets, for `/api/writer` and the requests posted to it. */
-export type Writing = Readonly<{ runs?: readonly Run[]; config?: Partial<ConfigView>; post?: "accepting" | InstanceAnswers["post"] }>;
-
 /** The Tickets board's stand as a machine that writes tickets: `runs` listed by `/api/writer`, a `post` that answers the requests, and `config` over the writer's own. */
-export function writingStand({ runs = [], config = {}, post }: Writing = {}): Stand & Readonly<{ view: { runs: Run[] } }> {
+export function writingStand({ runs = [], config = {}, post }: Writing = {}): WritingStand {
   const stand = ticketsBoardStand();
   const view = { runs: [...runs] };
   const personal = stand.instances?.personal as InstanceAnswers;
@@ -46,12 +43,11 @@ export function writingStand({ runs = [], config = {}, post }: Writing = {}): St
 /**
  * A `post` that takes every request: it lists a queued run for the body, and answers with the requests after it.
  * @param view the writer's answers, to which each accepted request adds a run
- * @param view.runs the runs the instance lists
  */
-export function accepting(view: { runs: Run[] }): NonNullable<InstanceAnswers["post"]> {
+export function accepting(view: WritingView): NonNullable<InstanceAnswers["post"]> {
   return (path, body) => {
     if (path !== "/api/writer") return { runs: view.runs };
-    const asked = body as { request: string; mode: Run["mode"]; placement: Run["placement"] };
+    const asked = body as WriterRequest;
     view.runs.push(run({ id: `w${view.runs.length + 1}`, request: asked.request, mode: asked.mode, placement: asked.placement, phase: "queued", status: "queued" }));
     return { runs: view.runs };
   };
@@ -63,7 +59,7 @@ export function accepting(view: { runs: Run[] }): NonNullable<InstanceAnswers["p
  * @param given the serving to wrap
  * @param given.stand the stand whose instances are wrapped
  */
-export function withWriter({ stand, ...serving }: Readonly<{ stand?: Stand; hold?: boolean }>): Readonly<{ stand?: Stand; hold?: boolean }> {
+export function withWriter({ stand, ...serving }: WithWriterServing): WithWriterServing {
   if (stand === undefined) return serving;
   const answering = (instance: InstanceAnswers): InstanceAnswers => ("writer" in instance ? instance : Object.create(instance, { writer: { value: { runs: [] }, enumerable: true } }));
   const instances = Object.fromEntries(Object.entries(stand.instances ?? {}).map(([name, instance]) => [name, answering(instance)]));

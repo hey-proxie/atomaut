@@ -1,17 +1,8 @@
 import { isUnreachable } from "../../../src/ticket-mode/board-view/reconnect.ts";
 import type { ViewConnection } from "./types.ts";
+import type { Answer, JsonBody, KeptValue, LastKnown, LastKnownHolder, ErrorHolder } from "./answer.types.ts";
 
 export { CANNOT_REACH, isUnreachable } from "../../../src/ticket-mode/board-view/reconnect.ts";
-
-/** The last good answer `ticket:ui` kept for an SSH connection, and when it read it (an ISO time). The page keeps the time and draws none: the boards show no age. */
-export type LastKnown<T> = Readonly<{ data: T; readAt: string }>;
-
-/**
- * What a call to the instance API comes to, as data. A call never throws: a success carries the server's JSON, and a failure carries the server's own
- * `error` sentence as `refusal`, so a page shows the backend's real words. `status` is 0 when no answer came at all. An `unreachable` failure carries `lastKnown` when the
- * proxy kept a good answer to the same call.
- */
-export type Answer<T> = Readonly<{ ok: true; data: T }> | Readonly<{ ok: false; status: number; refusal: string; unreachable: boolean; lastKnown?: LastKnown<T> }>;
 
 /** The words for an answer that is not JSON, since a page has nothing of the server's own to show. */
 export const NOT_JSON = "the instance answered with something that is not JSON";
@@ -21,7 +12,7 @@ export const NOT_JSON = "the instance answered with something that is not JSON";
  * @param error the reason the fetch rejected, an Error or any other value
  */
 export function failedToSend(error: unknown): Answer<never> {
-  return { ok: false, status: 0, refusal: error instanceof Error ? error.message : String(error), unreachable: false };
+  return { ok: false, status: 0, refusal: Error.isError(error) ? error.message : String(error), unreachable: false };
 }
 
 /**
@@ -41,7 +32,7 @@ export async function answerOf<T>(connection: ViewConnection | null, response: R
 }
 
 /** The JSON of `response`, or null when it cannot be read as JSON. */
-async function jsonBodyOf(response: Response): Promise<Readonly<{ value: unknown }> | null> {
+async function jsonBodyOf(response: Response): Promise<JsonBody | null> {
   try {
     return { value: JSON.parse(await response.text()) };
   } catch {
@@ -54,9 +45,9 @@ async function jsonBodyOf(response: Response): Promise<Readonly<{ value: unknown
  * @param value the parsed JSON of the failed answer
  */
 function lastKnownOf<T>(value: unknown): LastKnown<T> | undefined {
-  const kept = typeof value === "object" && value !== null ? (value as { lastKnown?: unknown }).lastKnown : undefined;
+  const kept = typeof value === "object" && value !== null ? (value as LastKnownHolder).lastKnown : undefined;
   if (typeof kept !== "object" || kept === null || !("value" in kept)) return undefined;
-  const { value: data, readAt } = kept as { value: T; readAt?: unknown };
+  const { value: data, readAt } = kept as KeptValue<T>;
   return typeof readAt === "string" ? { data, readAt } : undefined;
 }
 
@@ -66,6 +57,6 @@ function lastKnownOf<T>(value: unknown): LastKnown<T> | undefined {
  * @param response the failed answer, for its status and status text
  */
 function refusalOf(value: unknown, response: Pick<Response, "status" | "statusText">): string {
-  const error = typeof value === "object" && value !== null ? (value as { error?: unknown }).error : undefined;
+  const error = typeof value === "object" && value !== null ? (value as ErrorHolder).error : undefined;
   return typeof error === "string" && error !== "" ? error : response.statusText || `HTTP ${response.status}`;
 }

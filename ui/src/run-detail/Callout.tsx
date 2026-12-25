@@ -1,7 +1,6 @@
 import { ActionIcon } from "../runs/icons.tsx";
 import { MESSAGE_TITLE, PUBLISH_TERMINAL_TITLE } from "../runs/publish-model.ts";
-import type { Callout as CalloutView, MergeRow, RunBoard } from "./run-detail-model.ts";
-
+import type { CalloutProps, MergeProps } from "./Callout.types.ts";
 /**
  * "Current state": the board's title in its colours, the backend's own words beneath, and, on the boards of a run a person merges, the row to the pull request.
  * @param props the callout's inputs
@@ -9,7 +8,7 @@ import type { Callout as CalloutView, MergeRow, RunBoard } from "./run-detail-mo
  * @param props.callout the title, the paragraphs and the help line the backend gave
  * @param props.merge the row to the pull request, or null on a board where nobody merges
  */
-export function Callout({ board, callout, merge }: Readonly<{ board: RunBoard; callout: CalloutView; merge: MergeRow | null }>) {
+export function Callout({ board, callout, merge }: CalloutProps) {
   return (
     <section aria-label="Current state" className={`callout callout-${board}`}>
       <div className="callout-title">{callout.title}</div>
@@ -26,7 +25,7 @@ export function Callout({ board, callout, merge }: Readonly<{ board: RunBoard; c
  * @param props.board the board the run sits on, which makes the row taller on every board but ready
  * @param props.row the terminal, pull request, message and note of the merge
  */
-function Merge({ board, row }: Readonly<{ board: RunBoard; row: MergeRow }>) {
+function Merge({ board, row }: MergeProps) {
   const { terminalHref, open, messageHref, note } = row;
   return (
     <div className={board === "ready" ? "callout-merge" : "callout-merge callout-merge-tall"}>
