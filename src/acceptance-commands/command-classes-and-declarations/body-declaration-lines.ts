@@ -114,7 +114,7 @@ function handRunOutputHeader(trimmed: string): { matched: boolean; inline: strin
  */
 function pastedSomething(text: string): boolean {
   return text.replace(/<!--[\s\S]*?-->/g, "").split(/\r\n|\r|\n/)
-    .some((line) => line.trim() !== "" && !line.trim().startsWith("```"));
+    .some((line) => line.trim() !== "" && !line.trimStart().startsWith("```"));
 }
 
 /**

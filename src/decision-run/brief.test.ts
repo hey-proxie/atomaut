@@ -182,7 +182,7 @@ test("#827 over the cap with the memory gone the oldest decision entries go next
   assert.ok(bytes(out.dynamic) <= DYNAMIC_CAP_BYTES, `${bytes(out.dynamic)} bytes`);
   assert.match(out.dynamic, new RegExp(`: ${TRIM_MEMORY}, ${TRIM_DECISIONS}\\.\n$`), "memory then decisions, and not the body");
   const ids = [...out.dynamic.matchAll(/- use=duplicate-row id=(d\d+)/g)].map((m) => m[1]);
-  assert.ok(ids.length > 0 && ids.length < RECENT_DECISIONS, `some entries kept, some dropped: ${ids.join()}`);
+  assert.ok(ids.length > 0 && ids.length < RECENT_DECISIONS, `some entries kept, some dropped: ${ids.join(',')}`);
   assert.deepStrictEqual(ids, decisions.slice(-ids.length).map((d) => d.id), "the ones kept are the newest");
   assert.ok(out.dynamic.includes(body), "the body is whole");
   assert.strictEqual(out.prefix, build(inputOf()).prefix);

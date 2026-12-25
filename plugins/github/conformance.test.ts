@@ -435,9 +435,9 @@ test("a rows whose refused read answers an empty list, or whose refused write is
   const probe = { pull: PULL, repository: REPOSITORY, missing: MISSING, self: "worker-bot" };
   const host = createCodeHost(emulating(github(), { policy }), { listenSpawn: silentSpawn });
   const emptyForRefused = { ...host, rows: { ...host.rows!, openIncidentsOf: () => [] as never } };
-  await assert.rejects(runCodeHostConformance(emptyForRefused, probe), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join() === "a read the rows could not make answers null or throws, never an empty answer");
+  await assert.rejects(runCodeHostConformance(emptyForRefused, probe), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join(',') === "a read the rows could not make answers null or throws, never an empty answer");
   const swallowed = { ...host, rows: { ...host.rows!, closeRowWithComment: () => undefined } };
-  await assert.rejects(runCodeHostConformance(swallowed, probe), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join() === "a write the rows could not make throws, so no caller reads it as done");
+  await assert.rejects(runCodeHostConformance(swallowed, probe), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join(',') === "a write the rows could not make throws, so no caller reads it as done");
   const noOperation = { ...host, rows: { ...host.rows!, readRowsSince: undefined as never } };
   await assert.rejects(runCodeHostConformance(noOperation, probe), (error: unknown) => error instanceof ContractError && error.failures.some(({ check }) => check === "the rows are the operations row mode asks of the code host"));
 });

@@ -226,5 +226,5 @@ function beforeTickCommand(tool: string, command: string) {
   if (!Object.hasOwn(COMMANDS, name)) {
     throw new HostConfigRefusal("beforeTick", `\`${command}\` names \`${name}\`, which is not one of the tool's commands`, { source: "the project's declaration" });
   }
-  return ["%h/.local/bin/node", `${tool}/src/${(COMMANDS as Record<string, string>)[name]}`, ...FIXED_ARGS[name] ?? [], ...args].join(" ");
+  return ["%h/.local/bin/node", `${tool}/src/${(COMMANDS as Record<string, string>)[name]}`, ...(FIXED_ARGS[name] ?? []), ...args].join(" ");
 }

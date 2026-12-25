@@ -108,7 +108,7 @@ test("the holder that works after its wake is not woken again, and is asked abou
   assert.notDeepEqual(working.memory, {}, "a woken holder's memory survives its working turn: forgetting it would wake it again");
   const idleAgain = tick({ memory: working.memory, at: woken + 10 });
   assert.deepEqual(idleAgain.orders, [], "idle again 10 minutes after the wake is not a second wake");
-  assert.equal(tick({ memory: idleAgain.memory, at: woken + HOLDER_ESCALATE_MINUTES }).orders.map((o) => o.session).join(), "orchestrator");
+  assert.equal(tick({ memory: idleAgain.memory, at: woken + HOLDER_ESCALATE_MINUTES }).orders.map((o) => o.session).join(','), "orchestrator");
 });
 
 test("`orchestrator` holding a hold is never asked to decide its own: `ceo` is", () => {

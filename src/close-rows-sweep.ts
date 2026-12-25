@@ -164,7 +164,7 @@ function closeReadPr({ number, repo, read, strip, settle, verify }: CloseReadArg
   const failed = closeRowsOfPr({ number, repo, sha: read.sha, planned, strip, settle, unsettled });
   const lost = fileVerifyRows([...planned.plan.close.map((row) => row.number).filter((n) => !failed.includes(n)), ...planned.plan.already.map((row) => row.number)],
     { pr: String(number), mergedAt: read.prMergedAt, builds: read.builds, effects: verify ?? liveVerifyEffects(repo), leftover: planned.leftover });
-  return { failed, unsettled, skipped, ...(lost.length ? { lost } : {}) };
+  return { failed, unsettled, skipped, ...(lost.length > 0 ? { lost } : {}) };
 }
 
 function planOfMergedPr(number: number, repo: string, read: ClosingRead): PlannedPr | null {

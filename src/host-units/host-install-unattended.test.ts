@@ -244,7 +244,7 @@ test("A11-354: after an update to a release that ships a changed user unit, the 
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
   assert.notEqual(rendered(SERVICE), first, "POSITIVE CONTROL: the release ships a unit that is not the one on the host");
   assert.equal(onDisk(SERVICE), rendered(SERVICE), "after the update the installed unit matches the release");
-  assert.equal(readdirSync(installedDir).filter((name) => name.startsWith(`${SERVICE}.bak-`)).map((name) => readFileSync(join(installedDir, name), "utf8")).join(), first, "the unit it replaced is kept beside it");
+  assert.equal(readdirSync(installedDir).filter((name) => name.startsWith(`${SERVICE}.bak-`)).map((name) => readFileSync(join(installedDir, name), "utf8")).join(','), first, "the unit it replaced is kept beside it");
   assert.ok(rig.said.includes(`atomaut update: installed ${SERVICE}`), rig.said.join("\n"));
   assert.deepEqual(manager, [["daemon-reload"]], "the manager reads the new unit; the timer was current, so it is not restarted, and nothing is enabled");
 

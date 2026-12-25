@@ -24,7 +24,7 @@ const SEAT_NOT_STOPPED = ["failed", "absent"];
 export function createIntentHandler(ports: IntentPorts): (intent: Intent) => Promise<void> {
   return async (intent) => {
     const kind = INTENT_KINDS.find((known) => known === intent?.kind);
-    record(kind === undefined ? { intent: null, reason: "malformed" } : { intent: kind, ...await carryOut(kind, ports) }, ports);
+    record(kind === undefined ? { intent: null, reason: "malformed" } : { intent: kind, ...(await carryOut(kind, ports)) }, ports);
   };
 }
 

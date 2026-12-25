@@ -5,9 +5,9 @@ import { holderWords } from "./elastic.ts";
 
 /**
  * An ask that waits: the command `name`, its run `unit` or `service`, the `jobs` and `memoryBytes` it named, the `least` it would start with when that is under `jobs`, when it asked and how long ago, why it
- * waits, the `freeJobs` when it is short of cores, and whether cores are `reserved` for it.
+ * waits, the `freeJobs` when it is short of cores, whether cores are `reserved` for it, and `cannotStart`, the whole sentence said of one the runs now live hold off (HEY-395).
  */
-export type WaitingAsk = Readonly<{ name: string; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; reserved?: true }>;
+export type WaitingAsk = Readonly<{ name: string; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; reserved?: true; cannotStart?: string }>;
 
 const MS_PER_MINUTE = 60_000;
 

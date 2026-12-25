@@ -86,7 +86,7 @@ async function standIn(idleMs: number): Promise<number> {
 const RETRY = /Retrying after error.*client error \(SendRequest\)|client error \(SendRequest\).*Retrying/;
 
 test("the stores and the receivers hold an idle connection past Vector's 90 s, and one closed as Vector writes on it is the retry the panels showed", { skip, timeout: WAIT_MS }, async () => {
-  const receivers = [...await startStores(), ...await startReceivers()];
+  const receivers = [...(await startStores()), ...(await startReceivers())];
   const held = Promise.all(receivers.map(holdsIdle));
   const [racing, patient] = [await sendingTo(RACING_MS), await sendingTo([PATIENT_MS])];
   await sleep(SENDING_MS);

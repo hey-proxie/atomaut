@@ -141,7 +141,7 @@ export async function runPublisher({ out, repos, trackerRepo, recent, rows, ask,
   const since = now - MAP_WINDOW_DAYS * MS_PER_DAY;
   const drawn = () => wantedRowsOf({ trackerRepo, recent, rows, since, readFresh });
   try {
-    return { ...await publish({ out, repos, rows: drawn, readHead: headReader(read), render, lease, now, maxAgeMs, minGapMs }), reads };
+    return { ...(await publish({ out, repos, rows: drawn, readHead: headReader(read), render, lease, now, maxAgeMs, minGapMs })), reads };
   } finally {
     saveValidators({ out, held, now });
   }

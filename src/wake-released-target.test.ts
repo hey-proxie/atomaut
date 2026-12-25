@@ -120,7 +120,7 @@ test("#3568 NO SECOND CALL: after ONE agent_not_found for a seat, later orders f
   const fakeHerdr = herdr([RELEASED]);
   const got = send(fakeHerdr.run)([poolOrder(2702), namedOrder(RELEASED), poolOrder(3536)], idle(RELEASED, LIVE));
   const calls = fakeHerdr.about(RELEASED);
-  assert.ok(calls.length >= 1, "the first order DID reach herdr -- done-when 4: a death between the read and the prompt stays one refusal");
+  assert.ok(calls.length > 0, "the first order DID reach herdr -- done-when 4: a death between the read and the prompt stays one refusal");
   const firstRefusal = calls.length;
   assert.equal(got.refused.filter((refusal) => refusal.includes("agent_not_found")).length, 1, `one refusal, not one per order: ${JSON.stringify(got.refused)}`);
   assert.equal(fakeHerdr.about(RELEASED).length, firstRefusal, "and every later order for the seat made no further call");

@@ -413,7 +413,7 @@ test("the gate's call site passes the per-repository read and the incident, and 
 test("the repositories the org releases are the project's and every `dora` entry, each once", () => {
   const list = releaseRepositories();
   assert.equal(new Set(list).size, list.length);
-  assert.ok(list.length >= 1, "at least the project's own is read, as before");
+  assert.ok(list.length > 0, "at least the project's own is read, as before");
   const declared = JSON.parse(readFileSync(join(PROJECT, ".agent-org", "project.json"), "utf8"));
   for (const entry of declared.dora ?? []) assert.ok(list.includes(entry.repo), `${entry.repo} is a released repository`);
 });

@@ -221,7 +221,7 @@ function runTick(dir: string, { queued, stdin }: { queued: Queued[]; stdin: stri
   const stub = join(dir, "herdr");
   writeFileSync(stub, HERDR);
   chmodSync(stub, STUB_MODE);
-  writeFileSync(handoffQueuePath(ledger), queued.map((h) => JSON.stringify(h)).join("\n") + (queued.length ? "\n" : ""));
+  writeFileSync(handoffQueuePath(ledger), queued.map((h) => JSON.stringify(h)).join("\n") + (queued.length > 0 ? "\n" : ""));
   const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], { input: stdin, encoding: "utf8",
     env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
   const log = existsSync(`${stub}.log`) ? readFileSync(`${stub}.log`, "utf8") : "";

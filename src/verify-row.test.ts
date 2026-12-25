@@ -123,7 +123,7 @@ test("10. the main flow calls it: the close path reads fileVerifyRowsFor and a l
   const source = readFileSync(new URL("./close-rows-for-merged-pr.ts", import.meta.url), "utf8");
   assert.match(source, /verifyRowsExit\(\{ closed: closedHere,/);
   assert.match(source, /fileVerifyRowsFor\(tail\.closed,/);
-  assert.match(source, /tail\.code === EXIT\.DONE && lost\.length \? EXIT\.COULD_NOT_CLOSE : tail\.code/);
+  assert.match(source, /tail\.code === EXIT\.DONE && lost\.length > 0 \? EXIT\.COULD_NOT_CLOSE : tail\.code/);
 });
 
 const LIVE_CHECK = build({ number: 4630, title: "Use 1 is live", body: bodyWith("1. The tests pass.\n2. One record per use is quoted on #4627.") });

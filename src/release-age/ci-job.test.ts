@@ -18,7 +18,7 @@ const cliStep = (ci: Workflow): Step | undefined => ci.jobs["release-age"]?.step
 const CHECKS: ReadonlyArray<(ci: Workflow) => string | null> = [
   (ci) => (ci.jobs["release-age"] === undefined ? "there is no `release-age` job" : null),
   (ci) => (ci.jobs["release-age"]?.if === undefined ? null : "the job has an `if:`, so a skipped run would be read by gate"),
-  (ci) => (Object.keys(ci.on).sort().join() === "merge_group,pull_request,push" ? null : "ci.yml no longer runs on pull_request, merge_group and push"),
+  (ci) => (Object.keys(ci.on).sort().join(',') === "merge_group,pull_request,push" ? null : "ci.yml no longer runs on pull_request, merge_group and push"),
   (ci) => (ci.jobs["release-age"]?.steps?.find((step) => step.uses?.startsWith("actions/checkout"))?.with?.["fetch-depth"] === 2 ? null : "the checkout is not two commits deep, so HEAD^1 may be missing"),
   (ci) => (scriptOf(ci.jobs["release-age"]).includes("git diff --name-only HEAD^1 HEAD") ? null : "the job does not judge the change against HEAD^1"),
   (ci) => (/--base HEAD\^1 --head HEAD\b/.test(cliStep(ci)?.run ?? "") ? null : "the CLI is not run from HEAD^1 to HEAD"),

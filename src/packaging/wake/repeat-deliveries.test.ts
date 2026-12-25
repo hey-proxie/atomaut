@@ -28,17 +28,17 @@ test("a gap of exactly the re-offer interval IS the re-offer, and it continues t
   const live = (now: number) => readLedger("x", { read: () => `${first}\tk-key/judgment-cause/1`, now, judgment: new Set(["judgment-cause"]) }).size;
   assert.equal(live(at - 1), 1, "one millisecond inside the window the answer still stands");
   assert.equal(live(at), 0, "at exactly the TTL the cause is re-offered -- this is the boundary");
-  const exact = runOfDeliveries(first, Array(GAPS_IN_A_TRIPPED_RUN).fill(JUDGMENT_TTL_MS));
+  const exact = runOfDeliveries(first, Array.from({ length: GAPS_IN_A_TRIPPED_RUN }, () => JUDGMENT_TTL_MS));
   assert.equal(deliveryCounts("x", () => exact).get("k"), MAX_DELIVERIES,
     "six deliveries a re-offer apart are ONE run, so the breaker trips");
 });
 
 test("delivery drift on top of the re-offer interval does not reset the run either", () => {
   const first = Date.now() - 10 * RUN_IDLE_RESET_MS;
-  const drifted = runOfDeliveries(first, Array(GAPS_IN_A_TRIPPED_RUN).fill(JUDGMENT_TTL_MS + 60_000));
+  const drifted = runOfDeliveries(first, Array.from({ length: GAPS_IN_A_TRIPPED_RUN }, () => JUDGMENT_TTL_MS + 60_000));
   assert.equal(deliveryCounts("x", () => drifted).get("k"), MAX_DELIVERIES,
     "a minute of drift per gap is still the same standing cause");
-  const barely = runOfDeliveries(first, Array(GAPS_IN_A_TRIPPED_RUN).fill(JUDGMENT_TTL_MS + 1));
+  const barely = runOfDeliveries(first, Array.from({ length: GAPS_IN_A_TRIPPED_RUN }, () => JUDGMENT_TTL_MS + 1));
   assert.equal(deliveryCounts("x", () => barely).get("k"), MAX_DELIVERIES,
     "and so is one millisecond -- the outcome must not hang on 7200000 against 7200001");
 });

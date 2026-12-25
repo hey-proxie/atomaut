@@ -180,7 +180,7 @@ test("the exposure's UI port is in force after the units are reinstalled, ticket
   assert.equal(serve.changes[0].applies, "unit");
   assert.match(serve.changes[0].inForce, /reinstall and restart atomaut-ui.service and atomaut-terminal.service/, "the tailnet ports are read by the page and the terminal (A11-162 corrected the services the entry names)");
   const cli = await previewEdit({ ...options, plugins: true }, "host.json", [{ key: "tickets.providers.exposure.tailnetPorts", value: { ui: 9443, terminal: 9444 } }, { key: "tickets.providers.exposure.provider", value: "tailscale" }]);
-  assert.deepEqual(cli.changes.map(({ inForce }) => inForce), Array(2).fill("in force after the instance, the page and the terminal restart: run `atomaut start instance`, `atomaut start ui` and `atomaut start terminal`."), "atomaut plugin names all three services of an exposure change");
+  assert.deepEqual(cli.changes.map(({ inForce }) => inForce), Array.from({ length: 2 }, () => "in force after the instance, the page and the terminal restart: run `atomaut start instance`, `atomaut start ui` and `atomaut start terminal`."), "atomaut plugin names all three services of an exposure change");
   const max = await previewEdit(options, "host.json", [{ key: "tickets.max", value: 2 }]);
   assert.equal(max.changes[0].applies, "board");
   writeFileSync(queuePath, JSON.stringify({ entries: [], max: 4, paused: true }));

@@ -153,7 +153,7 @@ function fixtureProject(boardEnv: string): string {
   writeFileSync(join(root, ".github/workflows/ci.yml"), [
     "jobs:",
     "  board:",
-    ...boardEnv ? ["    env:", `      ${boardEnv}`] : [],
+    ...(boardEnv ? ["    env:", `      ${boardEnv}`] : []),
     "    steps:",
     "      - run: node --test \"packages/lab/src/packaging/board-*.test.ts\"",
     "  ts:",

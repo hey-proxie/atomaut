@@ -60,7 +60,7 @@ function triggerProblems(workflow: Workflow): string[] {
   if (typeof on !== "object" || on === null || Array.isArray(on)) return ["`on` is not a mapping, so its triggers are not read"];
   const problems: string[] = [];
   const keys = Object.keys(on);
-  if (keys.join() !== "push") problems.push(`triggers are [${keys}], not only push`);
+  if (keys.join(',') !== "push") problems.push(`triggers are [${keys}], not only push`);
   const pushed = (on as Record<string, unknown>).push;
   const push = typeof pushed === "object" && pushed !== null ? (pushed as Record<string, unknown>) : {};
   if (JSON.stringify(push.branches) !== '["main"]' || Object.keys(push).length !== 1) problems.push(`push is not limited to branches: [main] (${JSON.stringify(pushed)})`);

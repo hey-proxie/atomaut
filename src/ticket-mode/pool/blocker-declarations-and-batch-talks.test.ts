@@ -193,8 +193,7 @@ test("a parked batch answered in its terminal settles its remaining tickets, rea
 });
 
 test("a queued talk session or round never closes a parked run's pane: it waits, saying so", async () => {
-  const made = await endedOn({ kind: "needs-human", reason: "which colour?" });
-  const { pool, fakeHerdr, entry, store, root } = made;
+  const { pool, fakeHerdr, entry, store, root } = await endedOn({ kind: "needs-human", reason: "which colour?" });
   store.set(enqueue(store.get(), [ticket("NBF-2")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }));
   assert.deepEqual([entry("NBF-1").workspace, entry("NBF-2").phase], ["w1", "queued"], "NBF-1 is parked on w1");
   mkdirSync(join(root, "transcripts", "-Users-me-work"), { recursive: true });
@@ -228,8 +227,7 @@ test("Talk twice opens one pane", async () => {
 });
 
 test("Talk on two tickets of one batch opens one pane for both", async () => {
-  const made = await batchToTalkTo();
-  const { pool, fakeHerdr, entry } = made;
+  const { pool, fakeHerdr, entry } = await batchToTalkTo();
   assert.deepEqual(["NBF-3", "NBF-4"].map((key) => [entry(key).phase, entry(key).workspace]), [["finished", undefined], ["finished", undefined]], "the person closed the pane, so both are finished");
   fakeHerdr.calls.length = 0;
   pool.talk("NBF-3");

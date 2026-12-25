@@ -69,7 +69,7 @@ test("idle with 8 date-held ready rows: NO finding, dateHeld 8, and the signal i
   assert.equal(idleWithOpenRowsSignal({ idle: result }).status, "clear");
   const lapsed = held.map((r) => ({ ...r, body: "Not-before: 2026-10-01" }));
   assert.equal(counted(findings(lapsed)).length, 8);
-  assert.deepEqual(findings(lapsed).map((f) => f.split(":")[1]), Array(8).fill("READY_UNOFFERED"));
+  assert.deepEqual(findings(lapsed).map((f) => f.split(":")[1]), Array.from({ length: 8 }, () => "READY_UNOFFERED"));
 });
 
 test("a ready row blocked by a named OPEN row says BLOCKED_BY, and a CLOSED blocker is no reason (READY_UNOFFERED)", () => {

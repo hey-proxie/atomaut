@@ -54,7 +54,7 @@ const inTemp = (body: (root: string) => Promise<void>) => async () => {
 
 test("HEY-376: a changed file with a space, an accent, an arrow or a new name is recorded under its real name", inTemp(async (root) => {
   const [holder] = await readQueue(root);
-  assert.deepEqual([...holder.committedFiles ?? []].sort(), ["a file.ts", "café.ts", "done/café.ts", "new name.ts", "x -> y.ts"].map((file) => `${REPO}:${file}`).sort());
+  assert.deepEqual([...(holder.committedFiles ?? [])].sort(), ["a file.ts", "café.ts", "done/café.ts", "new name.ts", "x -> y.ts"].map((file) => `${REPO}:${file}`).sort());
 }));
 
 test("HEY-376: a queued run whose plan claims such a file is held by the run that changed it", inTemp(async (root) => {

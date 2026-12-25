@@ -308,7 +308,7 @@ function forgetGreen(ctx: PoolContext, url: string, kept: string | null): void {
  */
 export async function startFor(ctx: PoolContext, reviewer: ReviewerPort, { url, state, how = {} }: Readonly<{ url: string; state: ReviewState; how?: Readonly<{ restarts?: true }> }>): Promise<StartAnswer> {
   if (await waitsForRoom({ ctx, reviewer, url, state })) return NO_ROOM;
-  return startWith({ ctx, reviewer, url, state, kind: { ...await firstReviewKind(ctx, url, state), ...how, counts: true } });
+  return startWith({ ctx, reviewer, url, state, kind: { ...(await firstReviewKind(ctx, url, state)), ...how, counts: true } });
 }
 
 /** What a start the host has no room for answers. */
@@ -329,7 +329,7 @@ async function waitsForRoom({ ctx, reviewer, url, state: { head } }: ReviewedHea
  */
 async function startEarlyFor({ ctx, reviewer, url, state }: ReviewedHead): Promise<StartAnswer> {
   if (await waitsForRoom({ ctx, reviewer, url, state })) return NO_ROOM;
-  return startWith({ ctx, reviewer, url, state, kind: { ...await firstReviewKind(ctx, url, state), counts: false } });
+  return startWith({ ctx, reviewer, url, state, kind: { ...(await firstReviewKind(ctx, url, state)), counts: false } });
 }
 
 /**

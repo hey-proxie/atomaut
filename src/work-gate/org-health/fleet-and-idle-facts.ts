@@ -139,7 +139,7 @@ function captureCountOf(since: number, all: LedgerWorker[], now: number): { capt
   const captures24h = all.flatMap((w) => w.rises).filter((rise) => now - rise.at < windowMs).reduce((sum, rise) => sum + rise.by, 0);
   const rose = all.flatMap((w) => (w.lastRoseAt === null ? [] : [w.lastRoseAt]));
   if (captures24h === 0 && now - since < windowMs) return undefined;
-  return { captures24h, lastCaptureAt: rose.length ? Math.max(...rose) : null };
+  return { captures24h, lastCaptureAt: rose.length > 0 ? Math.max(...rose) : null };
 }
 
 function rosterSeats(text: string, openRows: RosterRows): string[] {

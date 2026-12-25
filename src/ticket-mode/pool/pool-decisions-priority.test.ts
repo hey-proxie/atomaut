@@ -124,7 +124,7 @@ test("HEY-135: a Decisions round that crashed and is queued again keeps its plac
 });
 
 for (const over of [{ feedback: "please rename it" }, { asked: true }] satisfies Partial<Entry>[]) {
-  test(`HEY-135: a round already waiting takes the Decisions round's place when the Decisions change: ${Object.keys(over).join()}`, async () => {
+  test(`HEY-135: a round already waiting takes the Decisions round's place when the Decisions change: ${Object.keys(over).join(',')}`, async () => {
     const { finishHoldingPull, change, addDecisions, tick, order, started, entry, pull } = board();
     const pr = pull("NBF-2");
     finishHoldingPull("NBF-2");
@@ -139,7 +139,7 @@ for (const over of [{ feedback: "please rename it" }, { asked: true }] satisfies
 }
 
 for (const over of [{ capRound: {} as Entry["capRound"] }, { standoff: { stage: "planner" } as Entry["standoff"] }] satisfies Partial<Entry>[]) {
-  test(`HEY-135: a queued planner's round keeps its place, since its brief does not show the change: ${Object.keys(over).join()}`, async () => {
+  test(`HEY-135: a queued planner's round keeps its place, since its brief does not show the change: ${Object.keys(over).join(',')}`, async () => {
     const { finishHoldingPull, change, addDecisions, order, entry, pull } = board();
     const pr = pull("NBF-2");
     finishHoldingPull("NBF-2");

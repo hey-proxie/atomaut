@@ -87,7 +87,7 @@ test("#2163: the watched mounts are `/` and `/tmp`, and the REAL host answers fo
   assert.deepEqual([...WATCHED_MOUNTS], ["/", "/tmp"]);
   const real = readFilesystems();
   assert.equal(real.unreadable.length, 0, `unreadable: ${JSON.stringify(real.unreadable)}`);
-  assert.ok(real.readings.length >= 1, "the real statfs returned a reading, so the tests above are not about a stub");
+  assert.ok(real.readings.length > 0, "the real statfs returned a reading, so the tests above are not about a stub");
   const readingCovers = real.readings.flatMap((r) => r.mounts).sort();
   assert.deepEqual(readingCovers, ["/", "/tmp"], "every watched mount is accounted for exactly once");
 });

@@ -166,8 +166,7 @@ test("the mark of a stale plan goes when the ticket holds the text the plan was 
 
 test("a description change while a worker runs is prompted to it, and its next round's brief carries the new text", async () => {
   const world = followed(["NBF-1"]);
-  const made = setup(1, ["NBF-1"], { tickets: {}, source: world.tracker, now: () => Date.UTC(2026, 9, 21, 14, 5, 0) });
-  const { pool, fakeHerdr, entry, status, settings, root, store } = made;
+  const { pool, fakeHerdr, entry, status, settings, root, store } = setup(1, ["NBF-1"], { tickets: {}, source: world.tracker, now: () => Date.UTC(2026, 9, 21, 14, 5, 0) });
   await pool.tick();
   const dir = ticketDir(settings, "NBF-1");
   fakeHerdr.calls.length = 0;
