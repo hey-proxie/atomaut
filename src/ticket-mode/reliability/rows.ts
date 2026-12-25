@@ -20,7 +20,7 @@ const listed = (watch: Watch): boolean => watch.state !== "held" && !(watch.orig
  * @param figures the health figures the board serves, or null when it serves none
  */
 export function reliabilityRows(watches: readonly Watch[], figures: HealthFigures | null): readonly ReliabilityRow[] {
-  return watches.filter(listed).sort((a, b) => a.key.localeCompare(b.key)).map((watch): ReliabilityRow => rowOf(watch, figures));
+  return watches.filter(listed).toSorted((a, b) => a.key.localeCompare(b.key)).map((watch): ReliabilityRow => rowOf(watch, figures));
 }
 
 function rowOf(watch: Watch, figures: HealthFigures | null): ReliabilityRow {

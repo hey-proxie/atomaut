@@ -36,6 +36,7 @@ test("a connections file names this machine's instance, others by ssh target and
 });
 
 test("plain http to a host other than this machine's loopback is refused, so the key never crosses a network in the clear", () => {
+  // eslint-disable-next-line unicorn/prefer-https -- these addresses are plain http on purpose: the test checks that they are refused
   for (const address of ["http://agents.example.ts.net:4747", "http://192.0.2.4:4747", "HTTP://agents.example.ts.net", "http://127.0.0.1.example.com"]) {
     assert.throws(() => parseConnections({ lab: { https: address, keyFile: "/k" } }), /plain http to .* is refused, because it would send the instance's key in the clear: use https/, address);
   }
@@ -84,6 +85,7 @@ test("a connections file that is not JSON, breaks a rule or cannot be read is re
   const path = join(dir, "connections.json");
   writeFileSync(path, "{ work: ");
   assert.deepEqual(readConnections(dir), { connections: ON_THIS_MACHINE, refusal: `${path} is refused, so only this machine's instance is shown: it is not valid JSON`, migrated: null });
+  // eslint-disable-next-line unicorn/prefer-https -- the file holds plain http on purpose: the test checks that it is refused
   writeFileSync(path, JSON.stringify({ lab: { https: "http://agents.example.ts.net", keyFile: "/k" } }));
   assert.match(String(readConnections(dir).refusal), /is refused, so only this machine's instance is shown: connection lab: plain http/);
   const unreadable = tmpDir("connections-dir-");
@@ -137,7 +139,8 @@ test("a key file other users can read, or that is missing, makes its connection 
   const connections = createConnections([open, missing, ...ON_THIS_MACHINE], { local: { port: 4747, keyPath: keyFile(0o600) }, remotes: NO_REMOTES });
   await assert.rejects(connections.reach("open"), /can be read by other users \(mode 644\): run chmod 600 on it/);
   await assert.rejects(connections.reach("missing"), /does not exist: copy that instance's board\.key there, with mode 600/);
-  assert.equal((await connections.reach("local")).key, KEY);
+  const local = await connections.reach("local");
+  assert.equal(local.key, KEY);
 });
 
 test("an ssh connection is reached through its tunnel, as its own host on the remote's loopback, and only it is forgotten when its key is refused", async () => {

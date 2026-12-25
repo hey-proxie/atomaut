@@ -66,7 +66,7 @@ export function historiesOf(records: readonly OutcomeRecord[], runLog: Readonly<
 export function pickSet(records: readonly OutcomeRecord[], max: number = MAX_SET): string[] {
   const first = new Map<string, number>();
   for (const { ticket, run } of records) first.set(ticket, Math.min(first.get(ticket) ?? Infinity, startOf(run) ?? Infinity));
-  return [...first].sort(([a, at], [b, bt]) => at - bt || a.localeCompare(b)).slice(0, max).map(([ticket]) => ticket);
+  return [...first].toSorted(([a, at], [b, bt]) => at - bt || a.localeCompare(b)).slice(0, max).map(([ticket]) => ticket);
 }
 
 /** The mean of `values`, or null for none. PURE. */

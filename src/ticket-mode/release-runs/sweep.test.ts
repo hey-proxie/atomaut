@@ -44,10 +44,14 @@ test("HEY-303: a standing that could not be read keeps the item as it was, and s
 
 test("HEY-303: a failed release is listed when its log cannot be read, has no error line, or names no failed job", async () => {
   const unread = `release / version: ${UNREAD_LINE} (${RUN})`;
-  assert.ok((await reasonWith({ log: null })).includes(unread), "no log");
-  assert.ok((await reasonWith({ log: "nothing marked" })).includes(unread), "no error line");
-  assert.ok((await reasonWith({ log: new Error("gh: HTTP 502") })).includes(unread), "a rejected read");
-  assert.ok((await reasonWith({ log: LOG, standing: { ...FAILED, jobs: [] } })).includes(`in no job it lists: ${UNREAD_LINE}`), "no failed job");
+  const noLog = await reasonWith({ log: null });
+  assert.ok(noLog.includes(unread), "no log");
+  const noErrorLine = await reasonWith({ log: "nothing marked" });
+  assert.ok(noErrorLine.includes(unread), "no error line");
+  const rejectedRead = await reasonWith({ log: new Error("gh: HTTP 502") });
+  assert.ok(rejectedRead.includes(unread), "a rejected read");
+  const noFailedJob = await reasonWith({ log: LOG, standing: { ...FAILED, jobs: [] } });
+  assert.ok(noFailedJob.includes(`in no job it lists: ${UNREAD_LINE}`), "no failed job");
 });
 
 /** The reason listed for a failed release, `standing`, when the read of its job's log answers `log`: its text, none, or a rejection. */

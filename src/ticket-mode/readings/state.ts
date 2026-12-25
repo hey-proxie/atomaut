@@ -9,6 +9,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import { daysBetween, type Miss, periodStart, type Reading } from "./reading.ts";
 
@@ -57,7 +58,7 @@ export function saveReadings(stateDir: string, record: ReadingsRecord): void {
 export function recordReading(record: ReadingsRecord, reading: Reading): ReadingsRecord {
   const seen: SeenReading = { period: reading.period, cadenceDays: reading.cadenceDays, misses: reading.misses };
   const others = (record[reading.name] ?? []).filter((each) => each.period !== reading.period);
-  const latest = [...others, seen].sort((first, second) => first.period.localeCompare(second.period)).slice(-PERIODS_KEPT);
+  const latest = [...others, seen].toSorted((first, second) => first.period.localeCompare(second.period)).slice(-PERIODS_KEPT);
   return latest.includes(seen) ? { ...record, [reading.name]: latest } : record;
 }
 
@@ -66,7 +67,7 @@ export function recordReading(record: ReadingsRecord, reading: Reading): Reading
  * <value later> (<period later>); target <target>`, dated from the later period. A period with a gap before it, a single period, a target met in the later period, and a later period whose next period has ended with no reading give none. Each reading of `record` is judged on its own. PURE.
  */
 export function repeatedMisses(record: ReadingsRecord, now: number): BoardSignal[] {
-  return Object.keys(record).sort().flatMap((name) => repeatedIn(record[name], now));
+  return Object.keys(record).toSorted(compareCodeUnits).flatMap((name) => repeatedIn(record[name], now));
 }
 
 /** The signals of one reading's `seen` periods at `now`: those of its last two, when they are consecutive and fresh. PURE. */
@@ -107,7 +108,7 @@ function isRecord(value: unknown): value is ReadingsRecord {
 function isSeen(value: unknown): value is SeenReading {
   if (typeof value !== "object" || value === null) return false;
   const { period, cadenceDays, misses } = value as Record<string, unknown>;
-  return typeof period === "string" && periodStart(period) !== null && Number.isInteger(cadenceDays) && Array.isArray(misses) && misses.every(isMiss);
+  return typeof period === "string" && periodStart(period) !== null && Number.isSafeInteger(cadenceDays) && Array.isArray(misses) && misses.every(isMiss);
 }
 
 function isMiss(value: unknown): value is Miss {

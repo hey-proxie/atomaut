@@ -10,6 +10,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
@@ -83,7 +84,7 @@ async function tellNew(readings: readonly Reading[], context: PoolContext, reads
 
 /** `readings`, which are oldest first, as they are told: the latest of each name, then the older ones, newest first. The messenger sends only a few at once, so what is waiting from before must not delay the latest. PURE. */
 function latestFirst(readings: readonly Reading[]): Reading[] {
-  const newestFirst = [...readings].reverse();
+  const newestFirst = readings.toReversed();
   const isLatest = (reading: Reading): boolean => newestFirst.find((each) => each.name === reading.name) === reading;
   return [...newestFirst.filter(isLatest), ...newestFirst.filter((reading) => !isLatest(reading))];
 }
@@ -102,7 +103,7 @@ function recordOrNone(stateDir: string, say: (line: string) => void): ReadingsRe
 async function readingsOf(context: PoolContext, reads: ReadingReads): Promise<Reading[]> {
   const sources = [...reads.queued(context.settings.stateDir), ...(await artifactsOf(context, reads))];
   const found = sources.flatMap((source) => readingFrom(source, { say: sayingOnce(context, reads.say), now: context.now() }));
-  return oneForEach(found).sort((first, second) => first.period.localeCompare(second.period) || first.name.localeCompare(second.name));
+  return oneForEach(found).toSorted((first, second) => first.period.localeCompare(second.period) || first.name.localeCompare(second.name));
 }
 
 /** `say`, but each line only the first time the board of `ctx` says it. */
@@ -159,7 +160,7 @@ async function artifactsIn(context: PoolContext, repository: string): Promise<Qu
 export function queuedFiles(stateDir: string): readonly QueuedFile[] {
   const directory = join(stateDir, READINGS_DIRECTORY);
   if (!existsSync(directory)) return [];
-  return readdirSync(directory).filter((name) => name.endsWith(".json")).sort().map((name) => ({ source: join(directory, name), text: readOrNull(join(directory, name)) }));
+  return readdirSync(directory).filter((name) => name.endsWith(".json")).toSorted(compareCodeUnits).map((name) => ({ source: join(directory, name), text: readOrNull(join(directory, name)) }));
 }
 
 /** The text of the file at `path`, or null when it cannot be read. */

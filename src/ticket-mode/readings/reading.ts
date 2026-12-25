@@ -102,7 +102,7 @@ function problemWithPeriod(period: unknown): string | null {
 }
 
 function problemWithCadence(cadenceDays: unknown): string | null {
-  const isWhole = Number.isInteger(cadenceDays) && (cadenceDays as number) >= 1 && (cadenceDays as number) <= MAX_CADENCE_DAYS;
+  const isWhole = Number.isSafeInteger(cadenceDays) && (cadenceDays as number) >= 1 && (cadenceDays as number) <= MAX_CADENCE_DAYS;
   return isWhole ? null : `cadenceDays must be a whole number of days from 1 to ${MAX_CADENCE_DAYS}`;
 }
 

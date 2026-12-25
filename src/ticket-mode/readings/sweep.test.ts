@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import { createFakeProvider } from "../../messaging/providers/fake-provider.ts";
@@ -28,10 +29,10 @@ const DECLARED = { messaging: { provider: "telegram", tokenFile: `${SECRETS}/tel
 /** With `order` published before one read, the CI-health and the nightly reading are both told and recorded. */
 async function assertBothRead(order: readonly Reading[]): Promise<void> {
   const board = boardOverHistory();
-  order.forEach(board.publish);
+  for (const item of order) board.publish(item);
   await board.read();
-  assert.deepEqual(board.told().sort(), ["CI health, week of 2026-11-23", "Nightly ruleset read, day of 2026-11-23"]);
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(readingsStatePath(board.stateDir), "utf8"))).sort(), ["ci-health", "nightly-ruleset-read"]);
+  assert.deepEqual(board.told().toSorted(compareCodeUnits), ["CI health, week of 2026-11-23", "Nightly ruleset read, day of 2026-11-23"]);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(readingsStatePath(board.stateDir), "utf8"))).toSorted(compareCodeUnits), ["ci-health", "nightly-ruleset-read"]);
   assert.equal(board.asked.length, 0, "the newest artifact alone is not asked for");
 }
 
@@ -215,7 +216,7 @@ test("A11-548: a reading handed over by reading:put is told and judged as an art
   assert.equal(putReading(file, board.stateDir).code, 0);
   board.publish(readingOf("2026-11-23"));
   await board.read();
-  assert.deepEqual(board.told().sort(), ["CI health, week of 2026-11-23", "Calls and dollars, week of 2026-11-23"]);
+  assert.deepEqual(board.told().toSorted(compareCodeUnits), ["CI health, week of 2026-11-23", "Calls and dollars, week of 2026-11-23"]);
   board.weeks(1);
   writeFileSync(file, JSON.stringify({ ...GOOD, name: "token-cost", period: "2026-11-30", misses: [{ id: "calls", label: "Calls per merged pull request", value: "77", target: "at most 70" }] }));
   assert.equal(putReading(file, board.stateDir).code, 0);
@@ -403,7 +404,7 @@ test("HEY-388: a reading that a newer one has replaced, and whose send failed, i
   board.clock.ms += READ_EVERY_MS;
   board.publish(readingOf("2026-11-23"));
   await board.read();
-  assert.deepEqual(board.told().sort(), ["CI health, week of 2026-11-16", "CI health, week of 2026-11-23"]);
+  assert.deepEqual(board.told().toSorted(compareCodeUnits), ["CI health, week of 2026-11-16", "CI health, week of 2026-11-23"]);
 });
 
 test("HEY-388: with more waiting than the messenger sends at once, the latest reading of each name goes out at the first read", async () => {
@@ -411,7 +412,7 @@ test("HEY-388: with more waiting than the messenger sends at once, the latest re
   for (const period of ["2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"]) board.publish(readingOf(period));
   for (const period of ["2026-11-21", "2026-11-22", "2026-11-23"]) board.publish(nightly(period));
   await board.read();
-  assert.deepEqual(board.told().slice(0, 2).sort(), ["CI health, week of 2026-11-23", "Nightly ruleset read, day of 2026-11-23"]);
+  assert.deepEqual(board.told().slice(0, 2).toSorted(compareCodeUnits), ["CI health, week of 2026-11-23", "Nightly ruleset read, day of 2026-11-23"]);
 });
 
 test("HEY-388: a code host that could not be asked for the recent artifacts, or refuses, tells nothing and logs nothing", async () => {

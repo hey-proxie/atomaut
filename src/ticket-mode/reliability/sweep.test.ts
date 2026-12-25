@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { HealthFigures } from "../instance-health/health-figures.ts";
@@ -335,7 +336,7 @@ test("A11-282 and A11-345 get their figures backwards: each is reopened now when
   harness.serve(figures(755, { calls: 300, failures: 30, failuresPer100: 10 }));
   await harness.sweep();
   assert.deepEqual(["A11-282", "A11-345"].map((key) => [harness.watch(key).state, harness.tracker.ticketOf(key)?.status]), [["reopened", "In Progress"], ["reopened", "In Progress"]]);
-  assert.deepEqual(harness.tracker.comments.map(({ key }) => key).sort(), ["A11-282", "A11-345"]);
+  assert.deepEqual(harness.tracker.comments.map(({ key }) => key).toSorted(compareCodeUnits), ["A11-282", "A11-345"]);
 });
 
 test("A11-345's failure rate over fewer than 20 calls reads nothing, so it is neither a breach nor a hold", async () => {

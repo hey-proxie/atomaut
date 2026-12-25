@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,7 +27,7 @@ function memory(held: Record<string, string>): PutFiles & { written: Record<stri
   const written: Record<string, string> = {};
   return {
     written,
-    read: (path) => { if (path in held) return held[path]; throw new Error(`ENOENT: no such file ${path}`); },
+    read: (path) => { if (Object.hasOwn(held, path)) return held[path]; throw new Error(`ENOENT: no such file ${path}`); },
     writeAtomically: (path, text) => { written[path] = text; },
   };
 }
@@ -58,7 +59,7 @@ test("A11-548: no --file, an empty one, and a file that cannot be read are exit 
 test("A11-548: a newer reading of the same name replaces the older, and a reading of another name is a file of its own", () => {
   const files = memory({ "/a": JSON.stringify(GOOD), "/b": JSON.stringify({ ...GOOD, period: "2026-12-07" }), "/c": JSON.stringify({ ...GOOD, name: "token-cost" }) });
   for (const file of ["/a", "/b", "/c"]) putReading(file, STATE, files);
-  assert.deepEqual(Object.keys(files.written).sort(), ["/state/readings/ci-health.json", "/state/readings/token-cost.json"]);
+  assert.deepEqual(Object.keys(files.written).toSorted(compareCodeUnits), ["/state/readings/ci-health.json", "/state/readings/token-cost.json"]);
   assert.match(files.written["/state/readings/ci-health.json"], /2026-12-07/);
 });
 
