@@ -3,9 +3,9 @@
  */
 import { READY_LABEL } from "../queue/ready-label-audit.ts";
 import { BLOCKED_LABEL, ANSWER_PREFIX } from "../project/project-vocabulary.ts";
-import { declineRow } from "./claim-release-and-decline.ts";
 import { checkLogPath, recordConflict, latestCheckFor } from "./claim-refusal-and-check-logs.ts";
 import { usage } from "./claim-cli-usage.ts";
+import type { DeclinedRow, DeclineOutcomeInput, Finding, ReleaseFlags, ReleaseFlagsRefusal } from "./claim-conflict-output.types.ts";
 
 /**
  * A worker recording that reality differed from `check`'s last-recorded verdict for this issue, CLOSED when it read startable, already built, a held region that turned out to matter, or the inverse. Nothing can look the real outcome up automatically, so the worker who found it is the reconciliation.
@@ -38,8 +38,6 @@ function recordFinding(finding: Finding) {
   }
 }
 
-type Finding = { issueNumber: number; key: string; found: string; };
-
 function logConflict({ issueNumber, key, found }: Finding) {
   const recordedVerdict = latestCheckFor(checkLogPath(), issueNumber, key);
   recordConflict(checkLogPath(), { issueNumber, ...(key === "" ? {} : { tracker: key }), recordedVerdict, found });
@@ -57,15 +55,19 @@ function logConflict({ issueNumber, key, found }: Finding) {
  * @param given.name the row's name in the report
  * @param given.answer the session that owes an answer, when there is one
  */
-export function declineOutcome({ result, name, answer }: { result: Extract<ReturnType<typeof declineRow>, { declined: true; }>; name: string; answer?: string; }): void {
-  const outcome = result.closed ? `; the row is CLOSED, so it is NOT returned to \`${READY_LABEL}\``
-    : answer ? `and labelled \`${ANSWER_PREFIX}${answer}\` (NOT returned to \`${READY_LABEL}\`)`
-    : result.blocked ? `and marked \`${BLOCKED_LABEL}\``
-    : result.restoredReady ? `and restored to \`${READY_LABEL}\``
-    : `(was not \`${READY_LABEL}\` before the claim -- not restored)`;
+export function declineOutcome({ result, name, answer }: DeclineOutcomeInput): void {
+  const outcome = outcomeOf(result, answer);
   if (result.statusMoved) { process.stdout.write(`DECLINED -- ${name} is unclaimed again ${outcome}\n`); process.exitCode = 0; }
   else if (result.notOnBoard) { process.stdout.write(`DECLINED -- ${name} is unclaimed again ${outcome} (not on the Project board -- Status view not applicable)\n`); process.exitCode = 0; }
   else { process.stdout.write(`DECLINED -- ${name} is unclaimed again ${outcome}, BUT the Project Status could not be moved to match: ${result.statusReason}\n`); process.exitCode = 3; }
+}
+
+function outcomeOf(result: DeclinedRow, answer: string | undefined): string {
+  if (result.closed) return `; the row is CLOSED, so it is NOT returned to \`${READY_LABEL}\``;
+  if (answer) return `and labelled \`${ANSWER_PREFIX}${answer}\` (NOT returned to \`${READY_LABEL}\`)`;
+  if (result.blocked) return `and marked \`${BLOCKED_LABEL}\``;
+  if (result.restoredReady) return `and restored to \`${READY_LABEL}\``;
+  return `(was not \`${READY_LABEL}\` before the claim -- not restored)`;
 }
 
 /**
@@ -73,8 +75,8 @@ export function declineOutcome({ result, name, answer }: { result: Extract<Retur
  * @param rest the arguments after the command
  * @returns the flags, or a refusal when they are malformed
  */
-export function releaseFlags(rest: string[]): { keepWorktree: boolean; predecessorGone: boolean; answer: string | undefined; } | { refusal: string; } {
+export function releaseFlags(rest: string[]): ReleaseFlags | ReleaseFlagsRefusal {
   const answer = rest.find((a) => a.startsWith("--answer="))?.slice("--answer=".length);
-  if (rest.some((a) => a.startsWith("--answer=")) && !answer) return { refusal: "--answer=<session> needs a session, not an empty string" };
+  if (!answer && rest.some((a) => a.startsWith("--answer="))) return { refusal: "--answer=<session> needs a session, not an empty string" };
   return { keepWorktree: rest.includes("--keep-worktree"), predecessorGone: rest.includes("--predecessor-gone"), answer };
 }

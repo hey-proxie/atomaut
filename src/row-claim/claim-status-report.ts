@@ -7,13 +7,17 @@ import { REPO } from "../project/project-identity.ts";
 import { homeProjectDeclaration, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 import { fileOverlapReason, lookupClaimedRegions, lookupMyRegionFiles, lookupOpenPrFiles } from "./file-overlap-rule.ts";
 import { readSweepWindows, sweepFreezeOf } from "../readings/sweep-window.ts";
-import type { SweepRow } from "../readings/sweep-window.types.ts";
 import { lookupIssueBody } from "./template-fields-rule.ts";
-import { claimGh, type Tracker } from "./claim-runners-and-vocabulary.ts";
+import { claimGh } from "./claim-runners-and-vocabulary.ts";
+import type { Tracker } from "./claim-runners-and-vocabulary.types.ts";
 import { fetchClaimComments, claimedObjects, claimStatus } from "./claim-record-reading.ts";
 import { fetchLabels, trackerSpelling } from "./claim-release-and-decline.ts";
 import { b4Refusal, chairmanYieldVerdict, walkedNames, lookupChairmanRows, lookupEmergencyRows, claimedRowsUnread, claimedRegionsVerdict, prLabel } from "./claim-b4-eligibility.ts";
-import type { ClaimedRows, B4Ask } from "./claim-b4-eligibility.types.ts";
+import type { B4Ask } from "./claim-b4-eligibility.types.ts";
+import type { ClaimedObjects } from "./claim-record-reading.types.ts";
+import type { CheckReachability } from "./claim-refusal-and-check-logs.types.ts";
+import type { TrackerDeclaration } from "./index.types.ts";
+import type { B4Reads, ChairmanRowsDependencies, ChairmanRowsRead, ChairmanYieldInputs, ClaimedB4Row, ClaimedHalfDependencies, ClaimedHalfInputs, ClaimedReads, ClaimedRowPrint, EmergencyRowsDependencies, EmergencyRowsRead, OtherPr, SpawnFailure, StatusFacts, StatusRecord, TrackerLookup, TrackerStatusInputs, UnclaimedRow } from "./claim-status-report.types.ts";
 import { recordClaimRefusal, recordCheckSafely } from "./claim-refusal-and-check-logs.ts";
 
 /**
@@ -24,8 +28,8 @@ import { recordClaimRefusal, recordCheckSafely } from "./claim-refusal-and-check
  */
 export function runStatus(issueNumber: number, trackerKey: string = "") {
   const found = trackerFor(trackerKey);
-  if (!found.ok) reportUndetermined(found.reason);
-  else readAndRenderStatus(issueNumber, trackerKey, found.tracker);
+  if (found.ok) {readAndRenderStatus(issueNumber, trackerKey, found.tracker);}
+  else {reportUndetermined(found.reason);}
 }
 
 function reportUndetermined(reason: string) {
@@ -61,7 +65,7 @@ function renderReadStatus(issueNumber: number, trackerKey: string, tracker: Trac
  * @param declaration.tracker the trackers the project declares
  * @returns the tracker, or the refusal
  */
-export function trackerFor(key: string, declaration: { tracker: readonly Tracker[]; } = homeProjectDeclaration()): { ok: true; tracker: Tracker; } | { ok: false; reason: string; } {
+export function trackerFor(key: string, declaration: TrackerDeclaration = homeProjectDeclaration()): TrackerLookup {
   const found = declaration.tracker.find((tracker) => tracker.key === key);
   if (found) return { ok: true, tracker: found };
   const declared = declaration.tracker.map((tracker) => (tracker.key === "" ? "the empty key" : `\`${tracker.key}\``)).join(", ");
@@ -76,10 +80,10 @@ export function trackerFor(key: string, declaration: { tracker: readonly Tracker
  * @param declaration.tracker the trackers the project declares
  * @returns "; …", or "" when no declared repository matches the key
  */
-export function undeclaredKeyHint(key: string, declaration: { tracker: readonly Tracker[]; }): string {
+export function undeclaredKeyHint(key: string, declaration: TrackerDeclaration): string {
   const exact = declaration.tracker.filter((tracker) => tracker.repo === key);
   const matches = exact.length > 0 ? exact : declaration.tracker.filter((tracker) => {
-    const [owner, name] = tracker.repo.split("/");
+    const [owner, name] = tracker.repo.split("/", 2);
     return key === owner || key === name;
   });
   if (matches.length === 0) return "";
@@ -95,13 +99,8 @@ export function undeclaredKeyHint(key: string, declaration: { tracker: readonly 
  * @param given.status the row's claim status
  * @param given.body the row's raw body, `null` on a failed lookup
  * @param given.recorded the branch and worktree the claim recorded
- * @param given.recorded.branch the branch, when one is recorded
- * @param given.recorded.worktree the worktree, when one is recorded
  */
-export function renderTrackerStatus(tracker: Tracker, { issueNumber, title, status, body, recorded }: {
-        issueNumber: number; title: string; status: ReturnType<typeof claimStatus>; body: string | null;
-        recorded: { branch: string | null; worktree: string | null; };
-    }) {
+export function renderTrackerStatus(tracker: Tracker, { issueNumber, title, status, body, recorded }: TrackerStatusInputs) {
   const filedBy = filedByText(body);
   if (!status.claimed) {
     renderTrackerUnclaimed(tracker, { issueNumber, title, filedBy });
@@ -115,7 +114,7 @@ function filedByText(body: string | null): string {
   return body === null ? "(could not read body)" : filedByLine(body) ?? "unrecorded";
 }
 
-function renderTrackerUnclaimed(tracker: Tracker, { issueNumber, title, filedBy }: { issueNumber: number; title: string; filedBy: string; }) {
+function renderTrackerUnclaimed(tracker: Tracker, { issueNumber, title, filedBy }: UnclaimedRow) {
   const name = `${tracker.key}#${issueNumber}`;
   process.stdout.write(`UNCLAIMED -- ${name} "${title}" -- Filed-by: ${filedBy}\n`);
   process.stdout.write(`REACHABILITY: not run for ${name} -- \`row-reachability.ts\` reads the first tracker's rows only, so its answer would be about another row (#2617).\n`);
@@ -138,47 +137,35 @@ function renderTrackerUnclaimed(tracker: Tracker, { issueNumber, title, filedBy 
  * compares against are every declared code repository's regardless.
  *
  * @param issueNumber the number
- * @param [deps]
- * @param deps.write the function
- * @param deps.repo #2617: `repo` is the TRACKER the row lives in.
- * @param deps.mine the function
- * @param deps.others the function
- * @param deps.claimed the function
- * @param deps.sweeps the function
- * @param deps.chairmanRows the function
- * @param deps.emergencyRows the function
+ * @param [dependencies]
+ * @param dependencies.write the function
+ * @param dependencies.repo #2617: `repo` is the TRACKER the row lives in.
+ * @param dependencies.mine the function
+ * @param dependencies.others the function
+ * @param dependencies.claimed the function
+ * @param dependencies.sweeps the function
+ * @param dependencies.chairmanRows the function
+ * @param dependencies.emergencyRows the function
  * There is no emptiness guard, because the lines are never empty: a dead guard reads as a live one.
  * The claimed-row half is asked only when the first half could be asked; a failed read there has already said inconclusive.
  * A yield replaces the verdict, not the notes: `lines[0]` is the verdict, and what follows it is true either way.
  */
-export function reportB4(issueNumber: number, deps: B4Reads = {}) {
-  const write = deps.write ?? ((text: string) => process.stdout.write(text));
-  const mine = deps.mine ?? lookupMyRegionFiles;
-  const others = deps.others ?? lookupOpenPrFiles;
-  const myFiles = mine(issueNumber, { repo: deps.repo });
-  const otherPrs = others({ trackerRepo: deps.repo });
+export function reportB4(issueNumber: number, dependencies: B4Reads = {}) {
+  const write = dependencies.write ?? ((text: string) => process.stdout.write(text));
+  const mine = dependencies.mine ?? lookupMyRegionFiles;
+  const others = dependencies.others ?? lookupOpenPrFiles;
+  const myFiles = mine(issueNumber, { repo: dependencies.repo });
+  const otherPrs = others({ trackerRepo: dependencies.repo });
   const lines = b4Lines(myFiles, otherPrs, issueNumber);
-  if (myFiles !== null && otherPrs !== null) addClaimedHalf(lines, { issueNumber, myFiles, otherPrs, deps });
-  write(`${lines.join("\n")}\n`);
+  const shown = myFiles === null || otherPrs === null ? lines : addClaimedHalf(lines, { issueNumber, myFiles, otherPrs, dependencies });
+  write(`${shown.join("\n")}\n`);
 }
 
-/** The reads `check`'s B4 report makes; each is optional, and a test supplies what it drives. */
-type B4Reads = {
-  write?: (s: string) => void;
-  repo?: string;
-  mine?: (n: number, where?: { repo?: string; }) => string[] | null;
-  others?: (where?: { trackerRepo?: string; }) => { number: number; files: string[]; changedFiles: number; closes?: number[]; }[] | null;
-  claimed?: (where?: { repo?: string; }) => { number: number; files: string[]; blockedBy: number[]; }[] | null;
-  sweeps?: (where?: { repo?: string; }) => SweepRow[] | null;
-  chairmanRows?: (where?: { repo?: string; }) => ReadonlySet<number> | null;
-  emergencyRows?: (where?: { repo?: string; }) => ReadonlyMap<number, string> | null;
-};
-
-function addClaimedHalf(lines: string[], { issueNumber, myFiles, otherPrs, deps }: { issueNumber: number; myFiles: string[]; otherPrs: NonNullable<B4Ask["otherPrFiles"]>; deps: B4Reads; }) {
-  const reads = readClaimedHalf(deps);
-  const yielded = chairmanYieldLine({ myFiles, issueNumber, openPrs: otherPrs, reads, repo: deps.repo, chairmanRows: chairmanRowsOf(deps), emergencyRows: emergencyRowsOf(deps) });
-  if (yielded === null) lines.push(claimedB4Line(myFiles, { issueNumber, openPrs: otherPrs }, reads));
-  else lines.splice(0, 1, yielded);
+function addClaimedHalf(lines: string[], { issueNumber, myFiles, otherPrs, dependencies }: ClaimedHalfInputs): string[] {
+  const reads = readClaimedHalf(dependencies);
+  const yielded = chairmanYieldLine({ myFiles, issueNumber, openPrs: otherPrs, reads, repo: dependencies.repo, chairmanRows: chairmanRowsOf(dependencies), emergencyRows: emergencyRowsOf(dependencies) });
+  if (yielded === null) return [...lines, claimedB4Line(myFiles, { issueNumber, openPrs: otherPrs }, reads)];
+  return [yielded, ...lines.slice(1)];
 }
 
 /**
@@ -193,7 +180,7 @@ function addClaimedHalf(lines: string[], { issueNumber, myFiles, otherPrs, deps 
  * @param reads.sweeps the list of SweepRow or literal
  * @returns
  */
-export function claimedB4Line(myFiles: string[], { issueNumber, openPrs }: { issueNumber: number; openPrs: { closes?: number[] | number | null; }[]; }, reads: { claimed: ClaimedRows | null; sweeps: SweepRow[] | null; }): string {
+export function claimedB4Line(myFiles: string[], { issueNumber, openPrs }: ClaimedB4Row, reads: ClaimedReads): string {
   if (reads.claimed === null) return claimedRowsUnread("`row-claim claim` refuses on it.");
   const { claimed, sweeps } = reads;
   const reason = myFiles.length === 0 ? null : sweepFreezeOf({ myFiles, issueNumber, sweeps }) ?? claimedRegionsVerdict(myFiles, claimed, { issueNumber, openPrs });
@@ -210,13 +197,11 @@ export function claimedB4Line(myFiles: string[], { issueNumber, openPrs }: { iss
  * @param given.issueNumber the row
  * @param given.openPrs the other open pull requests
  * @param given.reads the claimed rows and the sweeps read for them
- * @param given.reads.claimed the claimed rows, or `null` when they cannot be read
- * @param given.reads.sweeps the sweep windows read for them, or `null`
  * @param given.repo the tracker the row lives in
  * @param given.chairmanRows the rows the chairman labelled
  * @param given.emergencyRows the rows whose emergency the gate honours
  */
-export function chairmanYieldLine({ myFiles, issueNumber, openPrs, reads, repo, chairmanRows, emergencyRows }: { myFiles: string[]; issueNumber: number; openPrs: NonNullable<B4Ask["otherPrFiles"]>; reads: { claimed: ClaimedRows | null; sweeps: SweepRow[] | null; }; repo?: string; chairmanRows: () => ReadonlySet<number> | null; emergencyRows: () => ReadonlyMap<number, string> | null; }): string | null {
+export function chairmanYieldLine({ myFiles, issueNumber, openPrs, reads, repo, chairmanRows, emergencyRows }: ChairmanYieldInputs): string | null {
   if (reads.claimed === null) return null;
   const made = { claimed: reads.claimed, chairmanRows, emergencyRows, sweepFreeze: (files: string[]) => sweepFreezeOf({ myFiles: files, issueNumber, sweeps: reads.sweeps }) };
   const ask: B4Ask = { myFiles, otherPrFiles: openPrs, issueNumber, run: claimGh, repo: repo ?? REPO, made };
@@ -230,53 +215,53 @@ export function chairmanYieldLine({ myFiles, issueNumber, openPrs, reads, repo, 
 
 /**
  * Whose `priority:emergency` rows the gate honours, as `check` asks it: lazily, and only after a refusal, as {@link chairmanRowsOf} does for chairman rows. A caller that injects any other read supplies this one too, or gets none.
- * @param deps the reads, each optional
- * @param deps.repo the tracker the row lives in
- * @param deps.mine injected read of this row's Region files
- * @param deps.others injected read of the other open pull requests
- * @param deps.claimed injected read of the claimed rows
- * @param deps.chairmanRows injected read of the chairman's rows
- * @param deps.emergencyRows injected read of the emergency rows
+ * @param dependencies the reads, each optional
+ * @param dependencies.repo the tracker the row lives in
+ * @param dependencies.mine injected read of this row's Region files
+ * @param dependencies.others injected read of the other open pull requests
+ * @param dependencies.claimed injected read of the claimed rows
+ * @param dependencies.chairmanRows injected read of the chairman's rows
+ * @param dependencies.emergencyRows injected read of the emergency rows
  * @returns the emergency rows, or `null` when they cannot be read
  */
-export function emergencyRowsOf(deps: { repo?: string; mine?: unknown; others?: unknown; claimed?: unknown; chairmanRows?: unknown; emergencyRows?: (where?: { repo?: string; }) => ReadonlyMap<number, string> | null; }): () => ReadonlyMap<number, string> | null {
-  const { repo, emergencyRows } = deps;
+export function emergencyRowsOf(dependencies: EmergencyRowsDependencies): EmergencyRowsRead {
+  const { repo, emergencyRows } = dependencies;
   if (emergencyRows !== undefined) return () => emergencyRows({ repo });
-  const readsLive = deps.mine === undefined && deps.others === undefined && deps.claimed === undefined && deps.chairmanRows === undefined;
-  return readsLive ? () => lookupEmergencyRows({ run: claimGh, repo: repo ?? REPO }) : () => null;
+  const isReadsLive = dependencies.mine === undefined && dependencies.others === undefined && dependencies.claimed === undefined && dependencies.chairmanRows === undefined;
+  return isReadsLive ? () => lookupEmergencyRows({ run: claimGh, repo: repo ?? REPO }) : () => null;
 }
 
 /**
  * Whose rows are the chairman's, as `check` asks it: lazily, and only after a refusal. A caller that injects any other read supplies them all, and one that injects nothing here has declared no history to read, which is today's refusal.
- * @param deps the reads, each optional
- * @param deps.repo the tracker the row lives in
- * @param deps.mine injected read of this row's Region files
- * @param deps.others injected read of the other open pull requests
- * @param deps.claimed injected read of the claimed rows
- * @param deps.chairmanRows injected read of the chairman's rows
+ * @param dependencies the reads, each optional
+ * @param dependencies.repo the tracker the row lives in
+ * @param dependencies.mine injected read of this row's Region files
+ * @param dependencies.others injected read of the other open pull requests
+ * @param dependencies.claimed injected read of the claimed rows
+ * @param dependencies.chairmanRows injected read of the chairman's rows
  * @returns the chairman's rows, or `null` when they cannot be read
  */
-export function chairmanRowsOf(deps: { repo?: string; mine?: unknown; others?: unknown; claimed?: unknown; chairmanRows?: (where?: { repo?: string; }) => ReadonlySet<number> | null; }): () => ReadonlySet<number> | null {
-  const { repo, chairmanRows } = deps;
+export function chairmanRowsOf(dependencies: ChairmanRowsDependencies): ChairmanRowsRead {
+  const { repo, chairmanRows } = dependencies;
   if (chairmanRows !== undefined) return () => chairmanRows({ repo });
-  const readsLive = deps.mine === undefined && deps.others === undefined && deps.claimed === undefined;
-  return readsLive ? () => lookupChairmanRows({ run: claimGh, repo: repo ?? REPO }) : () => null;
+  const isReadsLive = dependencies.mine === undefined && dependencies.others === undefined && dependencies.claimed === undefined;
+  return isReadsLive ? () => lookupChairmanRows({ run: claimGh, repo: repo ?? REPO }) : () => null;
 }
 
 /**
  * #4799: the reads of B4's claimed-row half, made once and handed to both the sentence and the yield, so `check` asks the tracker one question and the two
  * agree on its answer. `sweeps` is read only for a list that was readable: an unread one has already said INCONCLUSIVE before a freeze is asked.
  * A caller that injects `claimed` supplies every read, so it reads no sweep unless it injects `sweeps` too.
- * @param deps the reads, each optional
- * @param deps.repo the tracker the row lives in
- * @param deps.claimed reads the claimed rows
- * @param deps.sweeps reads the sweep windows
+ * @param dependencies the reads, each optional
+ * @param dependencies.repo the tracker the row lives in
+ * @param dependencies.claimed reads the claimed rows
+ * @param dependencies.sweeps reads the sweep windows
  * @returns the claimed rows, and the sweeps read for them
  */
-export function readClaimedHalf(deps: { repo?: string; claimed?: (where?: { repo?: string; }) => ClaimedRows | null; sweeps?: (where?: { repo?: string; }) => SweepRow[] | null; }): { claimed: ClaimedRows | null; sweeps: SweepRow[] | null; } {
-  const claimed = (deps.claimed ?? lookupClaimedRegions)({ repo: deps.repo });
+export function readClaimedHalf(dependencies: ClaimedHalfDependencies): ClaimedReads {
+  const claimed = (dependencies.claimed ?? lookupClaimedRegions)({ repo: dependencies.repo });
   if (claimed === null) return { claimed, sweeps: null };
-  const sweeps = (deps.sweeps ?? (deps.claimed === undefined ? readSweepWindows : () => []))({ repo: deps.repo });
+  const sweeps = (dependencies.sweeps ?? (dependencies.claimed === undefined ? readSweepWindows : () => []))({ repo: dependencies.repo });
   return { claimed, sweeps };
 }
 
@@ -314,7 +299,7 @@ export function readClaimedHalf(deps: { repo?: string; claimed?: (where?: { repo
  * The lines are never empty: a refusal, a could-not-ask and a clear each get their own sentence, so a clear reading is never printed as silence.
  * @returns the lines to print
  */
-export function b4Lines(myFiles: string[] | null, otherPrFiles: { number: number; files: string[]; changedFiles: number; closes?: number[]; repo?: string; repoKey?: string; }[] | null, rowNumber: number | null = null): string[] {
+export function b4Lines(myFiles: string[] | null, otherPrFiles: OtherPr[] | null, rowNumber: number | null = null): string[] {
   if (myFiles === null || otherPrFiles === null) {
     return ["B4 COULD NOT BE ASKED: the open pull requests or this row's Region could not be read. "
       + "INCONCLUSIVE, not clear -- `row-claim claim` asks again and may refuse."];
@@ -337,17 +322,9 @@ function emptyFileListNote(emptyOtherPrs: (number | string)[]): string {
  * @param line.title the row's title
  * @param line.filedBy who filed the row
  * @param line.status the row's claim status
- * @param line.status.started whether work has started
- * @param line.status.sessions the sessions holding the row
  * @param line.recorded the branch and worktree the claim recorded
- * @param line.recorded.branch the branch, when one is recorded
- * @param line.recorded.worktree the worktree, when one is recorded
  */
-export function printClaimedRow({ subject, title, filedBy, status, recorded }: {
-  subject: string; title: string; filedBy: string;
-  status: { started: boolean; sessions: string[]; };
-  recorded: { branch: string | null; worktree: string | null; };
-}): void {
+export function printClaimedRow({ subject, title, filedBy, status, recorded }: ClaimedRowPrint): void {
   const by = status.sessions.length > 0 ? status.sessions.join(", ") : "someone (no session label yet)";
   const state = status.started ? "STARTED" : "DISPATCHED (not started)";
   process.stdout.write(`${state} by ${by}${recordedSuffix(recorded)} -- ${subject} "${title}" `
@@ -355,7 +332,7 @@ export function printClaimedRow({ subject, title, filedBy, status, recorded }: {
   process.exitCode = 1;
 }
 
-function recordedSuffix({ branch, worktree }: { branch: string | null; worktree: string | null; }): string {
+function recordedSuffix({ branch, worktree }: ClaimedObjects): string {
   const branchSuffix = branch ? `, branch ${branch}` : "";
   const worktreeSuffix = worktree ? `, worktree ${worktree}` : "";
   return `${branchSuffix}${worktreeSuffix}`;
@@ -388,11 +365,6 @@ export function filedByLine(body: string): string | null {
  * @param row the row's title and claim status
  * @param row.title the string
  * @param row.status the object with `claimed`, `started`, `sessions`, and 2 more
- * @param row.status.claimed the boolean
- * @param row.status.started the boolean
- * @param row.status.sessions the list of string
- * @param row.status.branch the string or literal
- * @param row.status.worktree the string or literal
  * @param read
  *   `body` is the row's raw body, for #771's `Filed-by:` line -- `null` on a failed lookup, printed
  *   distinctly from a genuinely absent line (CANNOT_ASK is not "unrecorded"). `recorded` is #987's
@@ -400,12 +372,10 @@ export function filedByLine(body: string): string | null {
  *   `body` rather than added as a fifth parameter, per this repo's own argument-object convention.
  * @param read.body `body` is the row's raw body, for #771's `Filed-by:` line -- `null` on a failed lookup, printed distinctly from a genuinely absent line (CANNOT_ASK is not "unrecorded").
  * @param read.recorded `recorded` is #987's branch/worktree, resolved from the claim comment rather than from `status`'s labels
- * @param read.recorded.branch the string or literal
- * @param read.recorded.worktree the string or literal
  * B4, read-only, is printed after reachability, since reachability says whether the work can start at all and B4 whether the claim will be allowed.
  * Filed-by is printed for both branches, since who filed a row is a fact about the row, whether or not it is claimed.
  */
-export function renderStatus(issueNumber: number, { title, status }: { title: string; status: { claimed: boolean; started: boolean; sessions: string[]; branch: string | null; worktree: string | null; }; }, { body, recorded }: { body: string | null; recorded: { branch: string | null; worktree: string | null; }; }) {
+export function renderStatus(issueNumber: number, { title, status }: StatusFacts, { body, recorded }: StatusRecord) {
   const filedBy = filedByText(body);
   if (!status.claimed) {
     renderUnclaimed(issueNumber, title, filedBy);
@@ -430,7 +400,7 @@ function renderUnclaimed(issueNumber: number, title: string, filedBy: string) {
  * @param issueNumber the row
  * @returns the verdict's exit code (`null` when the spawn itself failed) and its output
  */
-export function reportReachability(issueNumber: number): { code: number | null; output: string; } {
+export function reportReachability(issueNumber: number): CheckReachability {
   try {
     return { code: 0, output: runReachability(issueNumber) };
   } catch (error) {
@@ -446,8 +416,8 @@ function runReachability(issueNumber: number): string {
   return out;
 }
 
-function failedReachability(error: unknown): { code: number | null; output: string; } {
-  const spawned = (error as {stdout?: string, stderr?: string, status?: number});
+function failedReachability(error: unknown): CheckReachability {
+  const spawned = (error as SpawnFailure);
   const output = `${spawned.stdout ?? ""}${spawned.stderr ?? ""}`;
   process.stdout.write(output);
   return { code: typeof spawned.status === "number" ? spawned.status : null, output };

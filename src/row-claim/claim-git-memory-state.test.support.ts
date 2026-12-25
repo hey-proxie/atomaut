@@ -5,36 +5,17 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { realLocation } from "../lib/real-location.ts";
-
-export type Identity = { name?: string; email?: string };
-
-export type Commit = { sha: string; parents: string[]; files: Record<string, string>; message: string; by: Identity; time: number };
-
-/** A worktree stands on a branch, or on a commit when it is detached. */
-export type Head = { branch: string } | { sha: string };
-
-/** A merge that stopped on a conflict: the commit being merged, and the files not yet resolved. */
-export type Merging = { other: string; message: string; unmerged: Set<string> };
-
-export type State = {
-  root: string; commits: Map<string, Commit>; branches: Map<string, string>; origin: Map<string, string>; tracking: Map<string, string>; trees: Map<string, Head>;
-  refs: Map<string, string>; fetched: Map<string, string>; merging: Map<string, Merging>; staged: Map<string, Map<string, string | undefined>>;
-  defaultBranch: string; clonedDefault: string; url: string;
-  /** Who a commit is by when no `-c user.name` says: `null` is a machine with no git identity. */
-  identity: Identity | null;
-  /** What `origin` says when it refuses a push or cannot be reached; `null` while it does neither. */
-  refusal: string | null; lost: boolean;
-};
+import type { Commit, Head, Identity, State } from "./claim-git-memory-state.test.support.types.ts";
 
 export const FIXTURE: Identity = { name: "fixture", email: "fixture@example.invalid" };
 
-let commitsMade = 0;
+const commitCount = { made: 0 };
 
 export const lines = (items: string[]) => items.map((item) => `${item}\n`).join("");
 
 export const failed = (status: number, message: string) => Object.assign(new Error(message), { status });
 
-export const flagless = (args: string[]) => args.filter((arg) => !arg.startsWith("-"));
+export const flagless = (commandArguments: string[]) => commandArguments.filter((argument) => !argument.startsWith("-"));
 
 export function newState(root: string, files: Record<string, string>): State {
   const state: State = {
@@ -49,8 +30,8 @@ export function newState(root: string, files: Record<string, string>): State {
 }
 
 export function newCommit(state: State, made: Pick<Commit, "parents" | "files" | "message" | "by">): string {
-  commitsMade += 1;
-  const sha = createHash("sha1").update(`${commitsMade}`).digest("hex");
+  commitCount.made += 1;
+  const sha = createHash("sha1").update(`${commitCount.made}`).digest("hex");
   state.commits.set(sha, { ...made, sha, files: { ...made.files }, time: Math.floor(Date.now() / 1000) });
   return sha;
 }
@@ -104,15 +85,26 @@ export function headSha(state: State, folder: string): string {
 
 function commitNamed(state: State, ref: string): string | undefined {
   if (!/^[0-9a-f]{7,40}$/.test(ref)) return undefined;
-  const found = [...state.commits.keys()].filter((sha) => sha.startsWith(ref));
+  const found = state.commits.keys().filter((sha) => sha.startsWith(ref)).toArray();
   return found.length === 1 ? found[0] : undefined;
 }
 
 /** Every commit of `state` reachable from `sha`, itself included, nearest first. */
 export function history(state: State, sha: string): Set<string> {
   const seen = new Set([sha]);
-  for (const at of seen) for (const parent of state.commits.get(at)!.parents) seen.add(parent);
+  let nearest = [sha];
+  while (nearest.length > 0) nearest = newlySeen(state, seen, nearest);
   return seen;
+}
+
+/**
+ * The parents of the `nearest` commits that `seen` does not hold yet: they are added to `seen`, and given back nearest first. Takes `state`, `seen`, `nearest`.
+ */
+function newlySeen(state: State, seen: Set<string>, nearest: string[]): string[] {
+  const next: string[] = [];
+  const parents = nearest.flatMap((at) => state.commits.get(at)!.parents);
+  for (const parent of parents) if (!seen.has(parent)) { seen.add(parent); next.push(parent); }
+  return next;
 }
 
 /** The files `folder` holds, named from `root`, leaving out what git ignores in these repositories. */

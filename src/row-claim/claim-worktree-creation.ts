@@ -9,7 +9,8 @@ import { readJsonObject, cloneOfKey } from "../claim-stall/stall-causes-and-clai
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { recordRemoval } from "../worktree/worktree-removal.ts";
 import { worktreeOwner } from "../worktree/worktree-owner.ts";
-import { CALLER, defaultRun, defaultExec, type Tracker } from "./claim-runners-and-vocabulary.ts";
+import { CALLER, defaultRun, defaultExec } from "./claim-runners-and-vocabulary.ts";
+import type { Tracker } from "./claim-runners-and-vocabulary.types.ts";
 import { worktreeCleanliness } from "./worktree-git-readings.ts";
 import { declineRow, predecessorGonePath } from "./claim-release-and-decline.ts";
 import { landedWritesOf } from "./claim-refusal-and-check-logs.ts";

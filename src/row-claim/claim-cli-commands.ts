@@ -10,7 +10,7 @@ import { reportFailure } from "./claim-refusal-and-check-logs.ts";
 import { declineRow } from "./claim-release-and-decline.ts";
 import { trackerFor } from "./claim-status-report.ts";
 import { adoptFor, claimCloneFor, worktreeFlagsReason } from "./claim-worktree-creation.ts";
-import type { ClaimOutcome, Tracker } from "./claim-runners-and-vocabulary.ts";
+import type { ClaimOutcome, Tracker } from "./claim-runners-and-vocabulary.types.ts";
 import type { AcceptedClaim, ClaimAsk, ClaimedClaimOutcome, ClaimFlags, ClaimInTrackerArguments, ClaimWrite, CloneOption, DeclineAttempt, DeclineReport, DeclineRequest, DispatchOrClaimCommand, ModeAndSession, TrackerRefusalArguments, UsageError } from "./claim-cli-commands.types.ts";
 
 /**

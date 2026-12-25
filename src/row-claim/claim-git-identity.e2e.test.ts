@@ -5,7 +5,8 @@
  */
 import { join } from "node:path";
 import { test } from "node:test";
-import { assertAsGit, machineGit, type Side, type Step } from "./claim-git-contract.test.support.ts";
+import { assertAsGit, machineGit } from "./claim-git-contract.test.support.ts";
+import type { Side, Step } from "./claim-git-contract.test.support.types.ts";
 
 const forgetIdentity = ({ root, memory }: Side): void => {
   if (memory) return memory.remote(join(root, "checkout")).forgetIdentity();

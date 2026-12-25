@@ -4,14 +4,15 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { realLocation } from "../lib/real-location.ts";
-import { filesAt, filesUnder, flagless, headSha, lines, type State } from "./claim-git-memory-state.test.support.ts";
+import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { filesAt, filesUnder, flagless, headSha, lines } from "./claim-git-memory-state.test.support.ts";
+import type { State } from "./claim-git-memory-state.test.support.types.ts";
+import type { Files, StagedPath } from "./claim-git-memory-index.test.support.types.ts";
 
-type Files = Record<string, string>;
-
-/** `add -A`, and `add <path>...`, which also resolves a path a stopped merge left. Takes `state`, `folder`, `args`. */
-export function add(state: State, folder: string, args: string[]): string {
+/** `add -A`, and `add <path>...`, which also resolves a path a stopped merge left. Takes `state`, `folder`, `commandArguments`. */
+export function add(state: State, folder: string, commandArguments: string[]): string {
   const now = filesUnder(folder);
-  const paths = args.includes("-A") ? [...new Set([...Object.keys(now), ...Object.keys(indexOf(state, folder))])].filter((path) => !ignoredNew(state, folder, path)) : flagless(args);
+  const paths = commandArguments.includes("-A") ? [...new Set([...Object.keys(now), ...Object.keys(indexOf(state, folder))])].filter((path) => !isIgnoredNew(state, folder, path)) : flagless(commandArguments);
   for (const path of paths) stage(state, folder, { path, text: now[path] });
   return "";
 }
@@ -19,21 +20,22 @@ export function add(state: State, folder: string, args: string[]): string {
 /** What the index of `folder` holds: the files of its commit, with what was staged since over them. Takes `state`. */
 export function indexOf(state: State, folder: string): Files {
   const index = { ...filesAt(state, headSha(state, folder)) };
-  for (const [path, text] of state.staged.get(realLocation(folder)) ?? []) {
+  const staging = state.staged.get(realLocation(folder)) ?? [];
+  for (const [path, text] of staging) {
     if (text === undefined) delete index[path];
     else index[path] = text;
   }
   return index;
 }
 
-export function stage(state: State, folder: string, { path, text }: { path: string; text: string | undefined }): void {
+export function stage(state: State, folder: string, { path, text }: StagedPath): void {
   const tree = realLocation(folder);
   const staged = state.staged.get(tree) ?? new Map<string, string | undefined>();
   state.staged.set(tree, staged.set(path, text));
   state.merging.get(tree)?.unmerged.delete(path);
 }
 
-const ignoredNew = (state: State, folder: string, path: string): boolean => excluded(state).includes(path) && !(path in indexOf(state, folder));
+const isIgnoredNew = (state: State, folder: string, path: string): boolean => excluded(state).includes(path) && !Object.hasOwn(indexOf(state, folder), path);
 
 /** The lines of the clone's `info/exclude`. Takes `state`. */
 export function excluded(state: State): string[] {
@@ -41,16 +43,16 @@ export function excluded(state: State): string[] {
   return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((line) => line !== "") : [];
 }
 
-/** `status --porcelain [-z]`: the tracked files that changed, by name, then the untracked ones; `-z` ends each with NUL. Takes `state`, `folder`, `args`. */
-export function status(state: State, folder: string, args: string[] = []): string {
+/** `status --porcelain [-z]`: the tracked files that changed, by name, then the untracked ones; `-z` ends each with NUL. Takes `state`, `folder`, `commandArguments`. */
+export function status(state: State, folder: string, commandArguments: string[] = []): string {
   const entries = [...changed(state, folder), ...untrackedNames(state, folder).map((path) => `?? ${path}`)];
-  return args.includes("-z") ? entries.map((entry) => `${entry}\0`).join("") : lines(entries);
+  return commandArguments.includes("-z") ? entries.map((entry) => `${entry}\0`).join("") : lines(entries);
 }
 
 function changed(state: State, folder: string): string[] {
   const [head, index, now] = [filesAt(state, headSha(state, folder)), indexOf(state, folder), filesUnder(folder)];
   const unmerged = state.merging.get(realLocation(folder))?.unmerged ?? new Set<string>();
-  const paths = [...new Set([...Object.keys(head), ...Object.keys(index)])].sort();
+  const paths = [...new Set([...Object.keys(head), ...Object.keys(index)])].toSorted(compareCodeUnits);
   const code = (path: string) => (unmerged.has(path) ? "UU" : `${letter(head[path], index[path])}${letter(index[path], now[path])}`);
   return paths.map((path) => ({ path, code: code(path) })).filter((entry) => entry.code !== "  ").map((entry) => `${entry.code} ${entry.path}`);
 }
@@ -68,9 +70,9 @@ function untrackedNames(state: State, folder: string): string[] {
   const untracked = Object.keys(filesUnder(folder)).filter((path) => !tracked.includes(path) && !excluded(state).includes(path));
   const nameOf = (path: string) => {
     const folders = path.split("/").slice(0, -1).map((_part, at) => `${path.split("/").slice(0, at + 1).join("/")}/`);
-    return folders.find((name) => !tracked.some((each) => each.startsWith(name))) ?? path;
+    return folders.find((name) => tracked.every((each) => !each.startsWith(name))) ?? path;
   };
-  return [...new Set(untracked.map(nameOf))].sort();
+  return [...new Set(untracked.map(nameOf))].toSorted(compareCodeUnits);
 }
 
 /** `clean -fdq`: the untracked files go. Takes `state`, `folder`. */

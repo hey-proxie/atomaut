@@ -7,18 +7,13 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { FIXTURE } from "./claim-git-memory-state.test.support.ts";
-import { memoryClaimGit, type ClaimGit } from "./claim-git-memory.test.support.ts";
+import { memoryClaimGit } from "./claim-git-memory.test.support.ts";
+import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import type { Answer, Git, GitFailure, Side, Step } from "./claim-git-contract.test.support.types.ts";
 
-type Git = (cwd: string, ...args: string[]) => string;
-
-/** One side of the contract: its git, its scratch folder (the clone is `checkout` in it), and what stands for the things that happen elsewhere. */
-export type Side = { git: Git; root: string; memory?: ClaimGit };
-
-/** A command asked in the clone, one asked in a folder beside it, a file written, or something that happens outside git's commands. */
-export type Step = string[] | { in: string; args: string[] } | { write: string; text: string } | { named: string; happens: (side: Side) => void };
 
 const CHANGES = new Set(["merge", "worktree", "checkout", "switch", "commit", "reset", "clean", "branch"]);
 
@@ -37,29 +32,36 @@ function answersOf(side: Side, steps: Step[]): string[] {
   return steps.flatMap((step) => answerStep(side, answer, step));
 }
 
-type Answer = (folder: string, args: string[]) => string;
-
 /** What `side` answers, with the parts that differ between two repositories (object names, times and the root) named apart. */
 function answerer(side: Side): Answer {
   const names = new Map<string, string>();
   const named = (sha: string) => names.get(sha) ?? names.set(sha, `commit-${names.size}`).get(sha)!;
-  return (folder, args) => said(side.git, join(side.root, folder), args).replaceAll(side.root, "<root>").replace(/\b[0-9a-f]{40}\b/g, named).replace(/\b\d{10}\b/g, "<time>");
+  return (folder, commandArguments) => said(side.git, join(side.root, folder), commandArguments).replaceAll(side.root, "<root>").replaceAll(/\b[0-9a-f]{40}\b/g, named).replaceAll(/\b\d{10}\b/g, "<time>");
 }
 
-/** The output of `git` asked `args` in `cwd`, or its exit status. What a command says to a person is not read ({@link read}): the state after it is. */
-function said(git: Git, cwd: string, args: string[]): string {
+/**
+ * The output of `git` asked `commandArguments` in `cwd`, or its exit status. What a command says to a person is not read ({@link read}): the state after it is.
+ * @param git the git that runs the command
+ * @param cwd the folder the command runs in
+ * @param commandArguments the command's arguments
+ */
+function said(git: Git, cwd: string, commandArguments: string[]): string {
   try {
-    return read(args, git(cwd, ...args));
+    return read(commandArguments, git(cwd, ...commandArguments));
   } catch (error) {
-    return `exit ${(error as { status?: number }).status ?? (error as Error).message}`;
+    return `exit ${(error as GitFailure).status ?? (error as Error).message}`;
   }
 }
 
-/** The part of `out` that is read: of `diff --stat` the file names, and of the worktree list its trees in one order. `args` says which. */
-function read(args: string[], out: string): string {
-  if (args.includes("--stat")) return out.split("\n").filter((line) => line.includes("|")).map((line) => line.split("|")[0]!.trim()).join(",");
-  if (args[1] === "list") return out.trim().split("\n\n").sort().join("\n\n");
-  return CHANGES.has(args[0]!) && !args.includes("--list") ? "" : out.trim();
+/**
+ * The part of `out` that is read: of `diff --stat` the file names, and of the worktree list its trees in one order. `commandArguments` says which.
+ * @param commandArguments the command that printed `out`
+ * @param out what the command printed
+ */
+function read(commandArguments: string[], out: string): string {
+  if (commandArguments.includes("--stat")) return out.split("\n").filter((line) => line.includes("|")).map((line) => line.split("|", 1)[0]!.trim()).join(",");
+  if (commandArguments[1] === "list") return out.trim().split("\n\n").toSorted(compareCodeUnits).join("\n\n");
+  return CHANGES.has(commandArguments[0]!) && !commandArguments.includes("--list") ? "" : out.trim();
 }
 
 function answerStep(side: Side, answer: Answer, step: Step): string[] {
@@ -70,10 +72,10 @@ function answerStep(side: Side, answer: Answer, step: Step): string[] {
   return [`${step.named} happened`];
 }
 
-function answerCommand(answer: Answer, folder: string, args: string[]): string[] {
-  const out = `${args.join(" ")} -> ${answer(folder, args)}`;
-  if (!CHANGES.has(args[0]!) || args.includes("list") || args.includes("--list")) return [out];
-  const where = args[0] === "worktree" ? "checkout" : folder;
+function answerCommand(answer: Answer, folder: string, commandArguments: string[]): string[] {
+  const out = `${commandArguments.join(" ")} -> ${answer(folder, commandArguments)}`;
+  if (!CHANGES.has(commandArguments[0]!) || commandArguments.includes("list") || commandArguments.includes("--list")) return [out];
+  const where = commandArguments[0] === "worktree" ? "checkout" : folder;
   return [out, `trees: ${answer("checkout", ["worktree", "list", "--porcelain"])}`, `status: ${answer(where, ["status", "--porcelain"])}`];
 }
 
@@ -92,11 +94,11 @@ function realSide(): Side {
 /**
  * Runs the machine's git in `cwd` with no `GIT_*` of the caller's, so a run inside a git hook cannot reach the repository it was started from. Returns what git printed.
  * @param cwd the checkout or bare copy git runs in
- * @param args git's arguments
+ * @param commandArguments git's arguments
  */
-export function machineGit(cwd: string, ...args: string[]): string {
-  const env = sandboxGitEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" });
-  return execFileSync("git", args, { cwd, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] });
+export function machineGit(cwd: string, ...commandArguments: string[]): string {
+  const environment = sandboxGitEnvironment({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" });
+  return execFileSync("git", commandArguments, { cwd, encoding: "utf8", env: environment, stdio: ["ignore", "pipe", "pipe"] });
 }
 
 /** A clone at `checkout` in `root` of a bare origin, with `f.txt` committed on `main` and pushed, as `git` makes it. */
@@ -106,7 +108,7 @@ function cloneWithOneCommit(git: Git, root: string): void {
   git(root, "clone", "--quiet", `${clone}-origin.git`, clone);
   identify(clone);
   writeFileSync(join(clone, "f.txt"), "one\n");
-  for (const args of [["add", "f.txt"], ["commit", "--quiet", "-m", "one"], ["push", "--quiet", "origin", "main"], ["remote", "set-head", "origin", "main"]]) git(clone, ...args);
+  for (const commandArguments of [["add", "f.txt"], ["commit", "--quiet", "-m", "one"], ["push", "--quiet", "origin", "main"], ["remote", "set-head", "origin", "main"]]) git(clone, ...commandArguments);
 }
 
 /** The identity the in-memory clone has, and no other: git may not guess one. Takes `clone`. */

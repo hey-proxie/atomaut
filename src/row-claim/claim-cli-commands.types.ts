@@ -1,5 +1,5 @@
 import type { releaseFlags } from "./claim-conflict-output.ts";
-import type { ClaimOutcome, Tracker } from "./claim-runners-and-vocabulary.ts";
+import type { ClaimOutcome, Tracker } from "./claim-runners-and-vocabulary.types.ts";
 
 /** What a dispatch or claim asks for. */
 export type ClaimAsk = { mode: "dispatch" | "claim"; issueNumber: number; mySession: string; };

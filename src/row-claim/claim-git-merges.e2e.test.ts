@@ -4,7 +4,8 @@
  * THE CONTRACT OF THE IN-MEMORY GIT for merges: fast-forwards, a three-way merge, a conflict and its end. `claim-git-contract.test.support.ts` runs the list against real git and the in-memory one.
  */
 import { test } from "node:test";
-import { assertAsGit, type Step } from "./claim-git-contract.test.support.ts";
+import { assertAsGit } from "./claim-git-contract.test.support.ts";
+import type { Step } from "./claim-git-contract.test.support.types.ts";
 
 /** `side` and `main` each change their own file, then the same one. */
 const STEPS: Step[] = [

@@ -4,7 +4,8 @@
  * THE CONTRACT OF THE IN-MEMORY GIT for a new tree: its common folder, a dirty removal and the branches made in it. `claim-git-contract.test.support.ts` runs the list against real git and the in-memory one.
  */
 import { test } from "node:test";
-import { assertAsGit, type Step } from "./claim-git-contract.test.support.ts";
+import { assertAsGit } from "./claim-git-contract.test.support.ts";
+import type { Step } from "./claim-git-contract.test.support.types.ts";
 
 const STEPS: Step[] = [
   ["worktree", "add", "-q", "-b", "fresh", "../fresh"],

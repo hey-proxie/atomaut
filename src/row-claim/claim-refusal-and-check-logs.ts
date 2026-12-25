@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { gitCommonDir, appendJsonl } from "../pulls/merge-guard.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, recordFailure } from "../failures/failure-ledger.ts";
+import type { CheckEntry, ConflictEntry, FailureReport, LandedError, RefusalLedgerWhere, RefusalText } from "./claim-refusal-and-check-logs.types.ts";
 
 /**
  * Exit 4 means the command wrote something before it failed, so a caller must not read the row as untouched.
@@ -18,7 +19,7 @@ export const LANDED_WRITE_EXIT = 4;
  * The entries are matched in order and the guard entries come first, so a rate-limited read is held and not a failure; a refusal no entry matches still counts as `claim-refused`, since the default errs toward the signal.
  * `row-claim-refusal-kind.test.ts` makes an unlisted refusal a red build by reading every refusal literal this file builds against this list.
  */
-export const CLAIM_REFUSAL_TEXTS: readonly { pattern: RegExp; kind: string; }[] = [
+export const CLAIM_REFUSAL_TEXTS: readonly RefusalText[] = [
   { pattern: /live worktrees, at or over the cap of/, kind: CLAIM_GUARD_HELD_KIND },
   { pattern: /ALREADY EXISTS/, kind: CLAIM_GUARD_HELD_KIND },
   { pattern: /\boverlaps (?:the Region of )?#\d+/, kind: CLAIM_GUARD_HELD_KIND },
@@ -52,7 +53,7 @@ export function reportFailure(error: unknown): number {
  * What a claim, dispatch or decline prints, and exits with, for a thrown error. One function, so the three catches cannot drift apart.
  * @param error the thrown error
  */
-export function failureReport(error: unknown): { exitCode: number; text: string; } {
+export function failureReport(error: unknown): FailureReport {
   const message = (error as Error).message;
   if (landedWritesOf(error) === null) return { exitCode: 2, text: `COULD NOT DETERMINE: ${message}` };
   return { exitCode: LANDED_WRITE_EXIT, text: `PARTIALLY WRITTEN (exit ${LANDED_WRITE_EXIT}, NOT "could not determine" `
@@ -67,12 +68,12 @@ export function failureReport(error: unknown): { exitCode: number; text: string;
  * @param where.logPath the ledger file
  * @param where.now the time in milliseconds
  */
-export function recordClaimRefusal(refusal: string, { logPath = stateEntryPath(FAILURE_LEDGER_FILE), now = Date.now() }: { logPath?: string; now?: number; } = {}): void {
+export function recordClaimRefusal(refusal: string, { logPath = stateEntryPath(FAILURE_LEDGER_FILE), now = Date.now() }: RefusalLedgerWhere = {}): void {
   try {
-    const ref = refusal.split("\n")[0].replace(/\t/g, " ").trim() || "no reason given";
+    const ref = refusal.split("\n", 1)[0].replaceAll('\t', " ").trim() || "no reason given";
     recordFailure({ logPath, classKey: claimRefusalKind(refusal), ref, now });
-  } catch (cause) {
-    process.stderr.write(`row-claim: could not record a refusal in the failure ledger (${String((cause as Error)?.message ?? cause).split("\n")[0]}) -- the verdict stands.\n`);
+  } catch (error) {
+    process.stderr.write(`row-claim: could not record a refusal in the failure ledger (${String((error as Error)?.message ?? error).split("\n", 1)[0]}) -- the verdict stands.\n`);
   }
 }
 
@@ -90,7 +91,7 @@ export function claimRefusalKind(refusal: string): string {
  * @param error the thrown error
  */
 export function landedWritesOf(error: unknown): string[] | null {
-  const landed = (error as { landed?: unknown } | null)?.landed;
+  const landed = (error as LandedError | null)?.landed;
   return Array.isArray(landed) ? landed : null;
 }
 
@@ -104,7 +105,7 @@ export function landedWritesOf(error: unknown): string[] | null {
  * @param entry.recordedVerdict the verdict `check` last recorded, or `null`
  * @param entry.found what the worker found
  */
-export function recordConflict(logPath: string, entry: { issueNumber: number; tracker?: string; recordedVerdict: object | null; found: string; }) {
+export function recordConflict(logPath: string, entry: ConflictEntry) {
   appendJsonl(logPath, { kind: "conflict", at: new Date().toISOString(), ...entry });
 }
 
@@ -124,7 +125,7 @@ export function latestCheckFor(logPath: string, issueNumber: number, key: string
   if (text === null) return null;
   const entries = text.split("\n").filter(Boolean).map((line) => JSON.parse(line))
     .filter((entry) => entry.kind === "check" && entry.issueNumber === issueNumber && (entry.tracker ?? "") === key);
-  return entries.length > 0 ? entries[entries.length - 1] : null;
+  return entries.length > 0 ? entries.at(-1) : null;
 }
 
 function readLogIfPresent(logPath: string): string | null {
@@ -167,9 +168,6 @@ export function checkLogPath(): string {
  * @param entry.issueNumber the row
  * @param entry.tracker the tracker key, present only when one is named
  */
-export function recordCheck(logPath: string, entry: {
-        issueNumber: number; tracker?: string; claimed: boolean; started: boolean; sessions: string[];
-        reachability: { code: number | null; output: string; } | null;
-    }) {
+export function recordCheck(logPath: string, entry: CheckEntry) {
   appendJsonl(logPath, { kind: "check", at: new Date().toISOString(), ...entry });
 }

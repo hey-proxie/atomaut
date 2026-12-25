@@ -4,7 +4,8 @@
 import { REPO } from "../project/project-identity.ts";
 import { withBoardSnapshot, PROJECT_OWNER, PROJECT_NUMBER } from "../board/board-snapshot.ts";
 import { rows } from "../plugins/rows.ts";
-import { claimGh, type Tracker } from "./claim-runners-and-vocabulary.ts";
+import { claimGh } from "./claim-runners-and-vocabulary.ts";
+import type { LineLogger, ProjectStatusDependencies, StatusEdit, StatusMove } from "./claim-project-status.types.ts";
 
 /** The words a claim in a tracker that declares no board says instead of a move, and `runDispatchOrClaim` reads them back to print the line. */
 export const NO_BOARD_DECLARED = "no board declared for tracker";
@@ -24,28 +25,24 @@ export const NO_BOARD_DECLARED = "no board declared for tracker";
  * @param deps.tracker the tracker the row lives in, the first one when absent
  */
 export function moveProjectStatus(issueNumber: number, statusName: string,
-  { log = (line) => process.stderr.write(`${line}\n`), snapshot = withBoardSnapshot, tracker }: { log?: (line: string) => void; snapshot?: typeof withBoardSnapshot; tracker?: Tracker; } = {}): StatusMove {
+  { log = (line) => process.stderr.write(`${line}\n`), snapshot = withBoardSnapshot, tracker }: ProjectStatusDependencies = {}): StatusMove {
   if (tracker !== undefined && tracker.board === undefined) return refusedWithoutBoard(tracker.key, log);
   const url = `https://github.com/${tracker?.repo ?? REPO}/issues/${issueNumber}`;
   return editStatus({ issueNumber, statusName, url, log, snapshot, tracker });
 }
 
-type StatusMove = { moved: true; } | { moved: false; reason: string; notOnBoard: boolean; };
-
-function refusedWithoutBoard(key: string, log: (line: string) => void): StatusMove {
+function refusedWithoutBoard(key: string, log: LineLogger): StatusMove {
   const reason = `${NO_BOARD_DECLARED} \`${key}\` -- the labels are the whole of the claim and there is no card to move`;
   log(`row-claim: ${reason}`);
   return { moved: false, reason, notOnBoard: true };
 }
 
-type StatusEdit = { issueNumber: number; statusName: string; url: string; log: (line: string) => void; snapshot: typeof withBoardSnapshot; tracker?: Tracker; };
-
 function editStatus({ issueNumber, statusName, url, log, snapshot, tracker }: StatusEdit): StatusMove {
   const board = tracker?.board ?? { owner: PROJECT_OWNER, number: PROJECT_NUMBER };
   const edit = () => rows().setProjectStatus({ owner: board.owner, projectNumber: board.number, url, status: statusName, run: claimGh });
-  const firstBoard = board.owner === PROJECT_OWNER && board.number === PROJECT_NUMBER;
+  const isFirstBoard = board.owner === PROJECT_OWNER && board.number === PROJECT_NUMBER;
   try {
-    if (firstBoard) snapshot(edit, { run: claimGh, log, excludeIssueNumber: issueNumber, touches: issueNumber });
+    if (isFirstBoard) snapshot(edit, { run: claimGh, log, excludeIssueNumber: issueNumber, touches: issueNumber });
     else edit();
     return { moved: true };
   } catch (error) {
@@ -55,8 +52,8 @@ function editStatus({ issueNumber, statusName, url, log, snapshot, tracker }: St
 
 function failedMove(error: unknown, { issueNumber, statusName, log }: Pick<StatusEdit, "issueNumber" | "statusName" | "log">): StatusMove {
   const message = (error as Error).message;
-  const notOnBoard = /is not an item in project/.test(message);
+  const isNotOnBoard = /is not an item in project/.test(message);
   const reason = `could not move #${issueNumber}'s Status to "${statusName}" -- ${message}`;
   log(`row-claim: ${reason}`);
-  return { moved: false, reason, notOnBoard };
+  return { moved: false, reason, notOnBoard: isNotOnBoard };
 }

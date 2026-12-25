@@ -25,13 +25,14 @@ import { launchGate } from "./board/board-snapshot-scope.ts";
 import { assertNoLeakInArgv } from "./lib/leak-patterns.ts";
 import { rows } from "./plugins/rows.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
-import { defaultRun, CODE_HOST_COMMAND, claimGh, defaultExec, WORKTREE_CAP, type ClaimOutcome } from "./row-claim/claim-runners-and-vocabulary.ts";
+import { defaultRun, CODE_HOST_COMMAND, claimGh, defaultExec, WORKTREE_CAP } from "./row-claim/claim-runners-and-vocabulary.ts";
+import type { ClaimOutcome } from "./row-claim/claim-runners-and-vocabulary.types.ts";
 import { declineRow, fetchLabels, withLandedWrites } from "./row-claim/claim-release-and-decline.ts";
 import { recordClaimRefusal } from "./row-claim/claim-refusal-and-check-logs.ts";
 import { runStatus } from "./row-claim/claim-status-report.ts";
 import { installLockedDependencies, undoCreatedWorktree, takenBack } from "./row-claim/claim-worktree-creation.ts";
 import { readsOnce, decideClaim, standInFor, applyClaimLabels, persistentReason, preWriteChecks, postClaimRecord, postBlockedByNoteIfAny } from "./row-claim/claim-decision-and-label-writes.ts";
-import { drainedNow, persistentNow, instanceNow } from "./row-claim/claim-instance-state.ts";
+import { drainedNow, isPersistentNow, instanceNow } from "./row-claim/claim-instance-state.ts";
 import { usage } from "./row-claim/claim-cli-usage.ts";
 import { trackerKeyOf, ROW_CLAIM_FLAGS } from "./row-claim/claim-cli-arguments.ts";
 import { runDispatchOrClaim, runDeclineOrConflict } from "./row-claim/claim-cli-commands.ts";
@@ -51,7 +52,7 @@ export { moveProjectStatus, NO_BOARD_DECLARED } from "./row-claim/claim-project-
 export { worktreeCleanliness, worktreeTargetReason } from "./row-claim/worktree-git-readings.ts";
 export { fetchClaimComments, claimRecordFrom, claimStatus } from "./row-claim/claim-record-reading.ts";
 export { claimGh, CLAIM_CALL_MS, WORKTREE_CAP } from "./row-claim/claim-runners-and-vocabulary.ts";
-export type { Tracker } from "./row-claim/claim-runners-and-vocabulary.ts";
+export type { Tracker } from "./row-claim/claim-runners-and-vocabulary.types.ts";
 
 export { CLAIM_LABEL, STARTED_LABEL } from "./claims/claim-labels.ts";
 
@@ -150,7 +151,7 @@ function runMode(mode: string, issueNumber: number, rest: string[]) {
  */
 function claimOrDispatch({ mode, issueNumber, mySession }: ClaimAsk, { branch, worktree, blockedBy, adopt, tracker, clone }: ClaimOptions): ClaimOutcome {
   if (mode === "dispatch") return dispatchRow(issueNumber, mySession, tracker ? { tracker } : {});
-  const claimDependencies = { blockedBy, drained: drainedNow(), instance: instanceNow(mySession, issueNumber), persistent: persistentNow(mySession),
+  const claimDependencies = { blockedBy, drained: drainedNow(), instance: instanceNow(mySession, issueNumber), persistent: isPersistentNow(mySession),
     ...(tracker ? { tracker } : {}) };
   if (branch && worktree) return claimWithWorktree(issueNumber, mySession, { branch, worktree, adopt, claimDeps: claimDependencies, ...(clone === undefined ? {} : { clone }) });
   return claimRow(issueNumber, mySession, claimDependencies);

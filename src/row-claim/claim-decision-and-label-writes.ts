@@ -5,9 +5,8 @@ import { REPO } from "../project/project-identity.ts";
 import { READY_LABEL, WAS_READY_LABEL } from "../queue/ready-label-audit.ts";
 import { testsFirstOf } from "../pulls/merge-guard.ts";
 import { runnerReason, laneReason, drainReason, oneRowReason } from "./runner-rule.ts";
-import { readStandIns, type LaneStandIn } from "./lane-stand-in.ts";
+import { readStandIns } from "./lane-stand-in.ts";
 import { readWaitRef } from "../work-gate/org-health.ts";
-import { runBatch } from "../work-gate/reads/read-memo-and-exit.ts";
 import { EMERGENCY_PRIORITY_LABEL } from "../work-gate/causes/rows-offer.ts";
 import { CHAIRMAN_PRIORITY_LABEL } from "../work-gate/vocabulary.ts";
 import { unmetWaitingFor } from "../claim-stall/stall-causes-and-claim-readings.ts";
@@ -22,11 +21,13 @@ import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { BACKLOG_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
-import { NOTHING_REASON, claimGh, type IssueClaim } from "./claim-runners-and-vocabulary.ts";
+import { NOTHING_REASON, claimGh } from "./claim-runners-and-vocabulary.ts";
+import type { IssueClaim } from "./claim-runners-and-vocabulary.types.ts";
 import { claimStatus } from "./claim-record-reading.ts";
 import { ensureLabelsExist, fetchLabels, claimRecordComment } from "./claim-release-and-decline.ts";
 import { sessionEligibility, walkedNames } from "./claim-b4-eligibility.ts";
 import type { WalkedPast } from "./claim-b4-eligibility.types.ts";
+import type { ClaimDecision, ClaimLabelsInput, ClaimLabelsOutcome, ClaimLane, ClaimRecordWriteInput, BlockedByEligibility, EligibilityDependencies, EligibilityInput, HeldRowsRead, LaneStandIns, PersistentFlag, PreWriteInputs, PreWriteVerdict, RowOutcome, RowOutcomeInput, SetClaimLabelsInput, TestsFirstSetting } from "./claim-decision-and-label-writes.types.ts";
 
 /**
  * Posts the claim record: the branch and worktree, in a comment, because neither fits in a label.
@@ -37,22 +38,22 @@ import type { WalkedPast } from "./claim-b4-eligibility.types.ts";
  * @param given.branch the branch the claim was given
  * @param given.worktree the worktree the claim was given
  * @param given.scope the scope hash the claim read
- * @param repo the tracker's repository, the first's when absent
+ * @param repository the tracker the row lives in, the first one when absent
  */
-export function postClaimRecord(issueNumber: number, { session, branch, worktree, scope }: { session: string; branch?: string; worktree?: string; scope?: string | null; }, repo: string = REPO) {
-  const body = claimRecordComment({ session, branch, worktree, scope, nothing: !branch && !worktree ? NOTHING_REASON : null });
-  rows().postRowComment({ repo, row: issueNumber, body, run: claimGh });
+export function postClaimRecord(issueNumber: number, { session, branch, worktree, scope }: ClaimRecordWriteInput, repository: string = REPO) {
+  const body = claimRecordComment({ session, branch, worktree, scope, nothing: branch || worktree ? null : NOTHING_REASON });
+  rows().postRowComment({ repo: repository, row: issueNumber, body, run: claimGh });
 }
 
 /**
  * Posts the exception comment when an override actually fired. It is split out so that check does not add to the complexity of its caller.
  * @param issueNumber the row
  * @param blockedByNote the exception note, or `null` when no override fired
- * @param repo the tracker's repository, the first's when absent
+ * @param repository the tracker the row lives in, the first one when absent
  */
-export function postBlockedByNoteIfAny(issueNumber: number, blockedByNote: string | null, repo: string = REPO) {
+export function postBlockedByNoteIfAny(issueNumber: number, blockedByNote: string | null, repository: string = REPO) {
   if (blockedByNote) {
-    rows().postRowComment({ repo, row: issueNumber, body: blockedByNote, run: claimGh });
+    rows().postRowComment({ repo: repository, row: issueNumber, body: blockedByNote, run: claimGh });
   }
 }
 
@@ -63,19 +64,19 @@ export function postBlockedByNoteIfAny(issueNumber: number, blockedByNote: strin
  */
 export function readsOnce(run: RowsRun): RowsRun {
   const answers: Map<string, string> = new Map();
-  return (args) => (isRowRead(args) ? rememberedAnswer(answers, args, run) : run(args));
+  return (commandArguments) => (isRowRead(commandArguments) ? rememberedAnswer(answers, commandArguments, run) : run(commandArguments));
 }
 
-function isRowRead(args: string[]): boolean {
-  return (args[0] === "issue" && (args[1] === "view" || args[1] === "list")) || isRowsByLabelRead(args)
-    || (args[0] === "api" && /^repos\/[^/]+\/[^/]+\/issues\/\d+(\/comments)?(\?|$)/.test(args[1] ?? ""));
+function isRowRead(commandArguments: string[]): boolean {
+  return (commandArguments[0] === "issue" && (commandArguments[1] === "view" || commandArguments[1] === "list")) || isRowsByLabelRead(commandArguments)
+    || (commandArguments[0] === "api" && /^repos\/[^/]+\/[^/]+\/issues\/\d+(\/comments)?(\?|$)/.test(commandArguments[1] ?? ""));
 }
 
-function rememberedAnswer(answers: Map<string, string>, args: string[], run: RowsRun): string {
-  const key = JSON.stringify(args);
+function rememberedAnswer(answers: Map<string, string>, commandArguments: string[], run: RowsRun): string {
+  const key = JSON.stringify(commandArguments);
   const known = answers.get(key);
   if (known !== undefined) return known;
-  const answer = run(args);
+  const answer = run(commandArguments);
   answers.set(key, answer);
   return answer;
 }
@@ -96,13 +97,13 @@ function rememberedAnswer(answers: Map<string, string>, args: string[], run: Row
  * @param args.repo the tracker's repository the labels are made in and set on, the first's when absent
  * @returns a refusal means NOTHING was written
  */
-export function applyClaimLabels(issueNumber: number, { mySession, extraLabels, landed, labelBatch, repo = REPO }: { mySession: string; extraLabels: string[]; landed: string[]; labelBatch?: typeof runBatch; repo?: string; }): { refusal: string | null; } {
+export function applyClaimLabels(issueNumber: number, { mySession, extraLabels, landed, labelBatch, repo: repository = REPO }: ClaimLabelsInput): ClaimLabelsOutcome {
   const claimLabels = [CLAIM_LABEL, `${SESSION_PREFIX}${mySession}`, ...extraLabels];
-  ensureLabelsExist([...claimLabels, WAS_READY_LABEL], { batch: labelBatch, repo });
-  const fresh = fetchLabels(issueNumber, { repo });
+  ensureLabelsExist([...claimLabels, WAS_READY_LABEL], { batch: labelBatch, repo: repository });
+  const fresh = fetchLabels(issueNumber, { repo: repository });
   const decision = decideClaim(fresh.labels, mySession, standInFor(issueNumber, fresh));
   if (!decision.proceed) return { refusal: lateClaimRefusal(decision.reason) };
-  setClaimLabels(issueNumber, { read: fresh.labels, claimLabels, landed, repo });
+  setClaimLabels(issueNumber, { read: fresh.labels, claimLabels, landed, repo: repository });
   return { refusal: null };
 }
 
@@ -111,7 +112,7 @@ function lateClaimRefusal(reason: string): string {
     + "landed since the first read would otherwise have been erased by. Nothing was written.";
 }
 
-function setClaimLabels(issueNumber: number, { read, claimLabels, landed, repo }: { read: string[]; claimLabels: string[]; landed: string[]; repo: string; }) {
+function setClaimLabels(issueNumber: number, { read, claimLabels, landed, repo }: SetClaimLabelsInput) {
   const wasReady = read.includes(READY_LABEL);
   const labels = labelSetForClaim(read, wasReady ? [...claimLabels, WAS_READY_LABEL] : claimLabels);
   rows().setRowLabels({ repo, number: issueNumber, labels, run: claimGh });
@@ -129,7 +130,7 @@ function setClaimLabels(issueNumber: number, { read, claimLabels, landed, repo }
  * @param lane.standIns the stand-in records of spawns
  * @param lane.now the current time in milliseconds
  */
-export function decideClaim(labelsBefore: string[], mySession: string, lane?: { row?: number; standIns?: readonly LaneStandIn[]; now?: number; }): { proceed: true; } | { proceed: false; reason: string; } {
+export function decideClaim(labelsBefore: string[], mySession: string, lane?: ClaimLane): ClaimDecision {
   const reserved = runnerReason(labelsBefore, mySession);
   if (reserved) return { proceed: false, reason: reserved };
 
@@ -137,8 +138,7 @@ export function decideClaim(labelsBefore: string[], mySession: string, lane?: { 
   if (laneRefusal) return { proceed: false, reason: laneRefusal };
 
   const status = claimStatus(labelsBefore);
-  if (!status.claimed) return { proceed: true };
-  if (status.sessions.includes(mySession)) return { proceed: true };
+  if (!status.claimed || status.sessions.includes(mySession)) return { proceed: true };
   const by = status.sessions.length > 0 ? status.sessions.join(", ") : "someone (no session label recorded yet)";
   return { proceed: false, reason: `issue is already claimed by ${by}` };
 }
@@ -148,7 +148,7 @@ export function decideClaim(labelsBefore: string[], mySession: string, lane?: { 
  * @param issueNumber the row
  * @param issue the row as read
  */
-export function standInFor(issueNumber: number, issue: IssueClaim): { row?: number; standIns?: readonly LaneStandIn[]; } {
+export function standInFor(issueNumber: number, issue: IssueClaim): LaneStandIns {
   return issue.state === "CLOSED" ? {} : { row: issueNumber, standIns: readStandIns() };
 }
 
@@ -170,7 +170,7 @@ export function labelSetForClaim(labels: readonly string[], add: readonly string
  * @param given.persistent whether the roster marks the session a persistent seat
  * @returns a refusal reason, or null if `mySession` may claim
  */
-export function persistentReason(mySession: string, { persistent }: { persistent: boolean; }): string | null {
+export function persistentReason(mySession: string, { persistent }: PersistentFlag): string | null {
   if (!persistent) return null;
   return `${mySession} is a PERSISTENT seat (\`"persistent": true\` in the roster's sessions.json, #3415): a standing conversation `
     + "that is never cleared and is never offered a row or a work order. It claims no row; ask `product-manager` to route the "
@@ -198,30 +198,23 @@ export function persistentReason(mySession: string, { persistent }: { persistent
  * @returns the refusal, if any, the blocked-by note, and the scope
  */
 export function preWriteChecks(inputs: PreWriteInputs, preWrite: RowsRun): PreWriteVerdict {
-  const { issueNumber, before, repo = REPO, testsFirst = false } = inputs;
-  const body = lookupIssueBody(issueNumber, { run: preWrite, repo });
-  const rowRefusal = bodyRefusal(body, issueNumber, { enabled: testsFirst }) || edgeRefusal(issueNumber, preWrite, repo);
+  const { issueNumber, before, repo: repository = REPO, testsFirst = false } = inputs;
+  const body = lookupIssueBody(issueNumber, { run: preWrite, repo: repository });
+  const rowRefusal = bodyRefusal(body, issueNumber, { enabled: testsFirst }) || edgeRefusal(issueNumber, preWrite, repository);
   if (rowRefusal) return { refusal: { claimed: false, reason: rowRefusal }, blockedByNote: null, scope: null };
-  const outcome = claimantOutcome({ ...inputs, body, repo, preWrite }, before.labels);
+  const outcome = claimantOutcome({ ...inputs, body, repo: repository, preWrite }, before.labels);
   if ("refusal" in outcome) return outcome;
   return { refusal: null, blockedByNote: outcome.blockedByNote, scope: body === null ? null : scopeHash(body) };
 }
 
-type PreWriteInputs = {
-  issueNumber: number; mySession: string; before: { labels: string[]; }; drained: readonly string[];
-  instance: { spare: boolean; rows: readonly number[]; }; adoptedBranch?: string; blockedBy?: string; repo?: string; testsFirst?: boolean;
-};
-
-type PreWriteVerdict = { refusal: { claimed: false; reason: string; } | null; blockedByNote: string | null; scope: string | null; };
-
-function bodyRefusal(body: string | null, issueNumber: number, { enabled }: { enabled: boolean; }): string | null {
+function bodyRefusal(body: string | null, issueNumber: number, { enabled }: TestsFirstSetting): string | null {
   if (body === null) return null;
   return templateFieldsReason(body, issueNumber) || testsFirstClaimReason(body, issueNumber, { enabled });
 }
 
-function edgeRefusal(issueNumber: number, preWrite: RowsRun, repo: string): string | null {
-  const blockedRow = lookupBlockedByEdge(issueNumber, { run: preWrite, repo });
-  return blockedByEdgeReason(blockedRow, repo === REPO ? {} : { repo });
+function edgeRefusal(issueNumber: number, preWrite: RowsRun, repository: string): string | null {
+  const blockedRow = lookupBlockedByEdge(issueNumber, { run: preWrite, repo: repository });
+  return blockedByEdgeReason(blockedRow, repository === REPO ? {} : { repo: repository });
 }
 
 function claimantOutcome(asked: Parameters<typeof newRowOutcome>[0], labels: string[]): ReturnType<typeof newRowOutcome> {
@@ -238,15 +231,13 @@ function claimantOutcome(asked: Parameters<typeof newRowOutcome>[0], labels: str
  * @param given.drained the roles the drain holds back now
  * @param given.issueNumber the row
  * @param given.instance what the asking session's instance holds or has held
- * @param given.instance.spare whether the instance is a spare
- * @param given.instance.rows the rows the instance holds or has held
  * @param given.body the row's body, when it could be read
  * @param given.repo the tracker the row lives in
  * @param given.adoptedBranch the branch of the tree `--adopt` resumes
  * @param given.blockedBy the raw `--blocked-by` value
  * @param given.preWrite the claim's read-once run
  */
-export function newRowOutcome({ mySession, drained, issueNumber, instance, body, repo, adoptedBranch, blockedBy, preWrite }: { mySession: string; drained: readonly string[]; issueNumber: number; instance: { spare: boolean; rows: readonly number[]; }; body: string | null; repo: string; adoptedBranch?: string; blockedBy?: string; preWrite: RowsRun; }): { refusal: { claimed: false; reason: string; }; blockedByNote: null; scope: null; } | { blockedByNote: string | null; } {
+export function newRowOutcome({ mySession, drained, issueNumber, instance, body, repo, adoptedBranch, blockedBy, preWrite }: RowOutcomeInput): RowOutcome {
   const drain = drainReason(mySession, drained); if (drain) return { refusal: { claimed: false, reason: drain }, blockedByNote: null, scope: null };
   const oneRow = oneRowReason(mySession, issueNumber, instance); if (oneRow) return { refusal: { claimed: false, reason: oneRow }, blockedByNote: null, scope: null };
   const unmet = unmetWaitingFor(body, repo, (ref) => readWaitRef(ref, preWrite)); if (unmet !== null) return { refusal: { claimed: false, reason: `\`Waiting-for: ${unmet}\` is not yet true: the row cannot be finished until it is, and a claim on it is released again. Claim it once the condition holds.` }, blockedByNote: null, scope: null };
@@ -265,7 +256,7 @@ export function newRowOutcome({ mySession, drained, issueNumber, instance, body,
  * @param given.enabled whether the check runs, which `rows.testsFirst` turns on
  * @returns the refusal, or `null` when the row is claimable
  */
-export function testsFirstClaimReason(body: string, issueNumber: number, { enabled }: { enabled: boolean; }): string | null {
+export function testsFirstClaimReason(body: string, issueNumber: number, { enabled }: TestsFirstSetting): string | null {
   if (!enabled) return null;
   const { marked, paths } = testsFirstOf(body);
   if (!marked || paths.length > 0) return null;
@@ -296,15 +287,15 @@ export function testsFirstClaimReason(body: string, issueNumber: number, { enabl
  * @param given.mySession the session asking
  * @param given.ineligible the refusal reason
  * @param given.blockedBy the raw `--blocked-by` flag value
- * @param deps the reads the override makes
- * @param deps.ghRun the run the reads are handed
- * @param deps.repo the tracker the row lives in
+ * @param dependencies the reads the override makes
+ * @param dependencies.ghRun the run the reads are handed
+ * @param dependencies.repo the tracker the row lives in
  */
-export function eligibilityWithBlockedBy({ issueNumber, mySession, ineligible, blockedBy }: { issueNumber: number; mySession: string; ineligible: string; blockedBy: string | undefined; }, deps: { ghRun: (args: string[]) => string; repo?: string; }): { proceed: true; blockedByNote: string | null; } | { proceed: false; reason: string; } {
+export function eligibilityWithBlockedBy({ issueNumber, mySession, ineligible, blockedBy }: EligibilityInput, dependencies: EligibilityDependencies): BlockedByEligibility {
   if (!blockedBy) return { proceed: false, reason: ineligible };
-  const repo = deps.repo ?? REPO;
-  if (!ownRowInBuild(issueNumber, mySession, { run: deps.ghRun, repo })) return { proceed: false, reason: ineligible };
-  const override = resolveBlockedByOverride(null, blockedBy, { run: deps.ghRun, repo });
+  const repository = dependencies.repo ?? REPO;
+  if (!ownRowInBuild(issueNumber, mySession, { run: dependencies.ghRun, repo: repository })) return { proceed: false, reason: ineligible };
+  const override = resolveBlockedByOverride(null, blockedBy, { run: dependencies.ghRun, repo: repository });
   if (!override.ok) {
     return { proceed: false,
       reason: `${ineligible} (--blocked-by=${blockedBy} did not apply: ${override.reason})` };
@@ -312,7 +303,7 @@ export function eligibilityWithBlockedBy({ issueNumber, mySession, ineligible, b
   return { proceed: true, blockedByNote: blockedByExceptionNote(override) };
 }
 
-function ownRowInBuild(issueNumber: number, mySession: string, { run, repo }: { run: (args: string[]) => string; repo: string; }): string | null {
+function ownRowInBuild(issueNumber: number, mySession: string, { run, repo }: HeldRowsRead): string | null {
   const heldRows = lookupHeldRows(mySession, issueNumber, { run, repo });
   return heldRows === null ? null : inBuildReason(heldRows, Date.now(), { repo });
 }
