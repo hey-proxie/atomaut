@@ -90,7 +90,7 @@ const namingTheOverride = (files: string[]) => files.filter((file) => {
   return text.includes(SWEEP_WAIT_ENV) || text.includes("SWEEP_WAIT_ENV");
 });
 
-/** A test, or the support only tests import: neither is part of what ships. */
+/** Whether `file` is a test, or the support only tests import: neither is part of what ships. */
 const isTest = (file: string) => /\.test\.(support\.ts|ts|mjs)$/.test(file);
 const OWNER = join(SRC, "pulls/auto-arm-sweep.ts");
 
