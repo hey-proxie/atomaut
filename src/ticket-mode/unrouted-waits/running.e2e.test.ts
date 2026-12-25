@@ -5,10 +5,10 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { fixRunning } from "./running.ts";
 
-const work = tmpDir("running-e2e-");
+const work = tmpDirForFile("running-e2e-");
 after(() => rmSync(work, { recursive: true, force: true }));
 const run = (...args: string[]) => fixtureGit(work, ...args).trim();
 

@@ -12,16 +12,19 @@ import { commitsHeld as heldBy, fixRunning as runningBy, pullOf, type Git } from
 
 const memory = memoryClaimGit();
 const git = (cwd: string, ...args: string[]): string => memory.git(cwd, ...args).trim();
-/** The in-memory git as the module's seam. An error with no exit status is the stand-in's own refusal, and is not an answer. */
+/** The in-memory git as the module's seam. An error with no exit status is the stand-in's own refusal, and is not an answer. Takes `cwd`, `args`. */
 const inMemory: Git = async (cwd, args) => {
   try {
     return { status: 0, stdout: memory.git(cwd, ...args) };
   } catch (error) {
-    const { status } = error as { status?: number };
-    if (status === undefined) throw error;
-    return { status, stdout: "" };
+    return exitOf(error);
   }
 };
+function exitOf(error: unknown): { status: number; stdout: string } {
+  const { status } = error as { status?: number };
+  if (status === undefined) throw error;
+  return { status, stdout: "" };
+}
 const fixRunning = (url: string, asked: Parameters<typeof runningBy>[1], seams: Parameters<typeof runningBy>[2] = {}) => runningBy(url, asked, { git: inMemory, ...seams });
 const commitsHeld = (commits: string[], seams: Parameters<typeof heldBy>[1] = {}) => heldBy(commits, { git: inMemory, ...seams });
 const pull = (n: number): string => `https://github.com/a11ign/agent-org/pull/${n}`;
