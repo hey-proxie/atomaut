@@ -78,7 +78,14 @@ async function tellNew(readings: readonly Reading[], ctx: PoolContext, reads: Re
   const kept = told.get(ctx) ?? new Set<string>();
   told.set(ctx, kept);
   const fresh = readings.filter((reading) => !kept.has(readingKey(reading)));
-  for (const key of await reads.announce(fresh, ctx)) kept.add(key);
+  for (const key of await reads.announce(latestFirst(fresh), ctx)) kept.add(key);
+}
+
+/** `readings`, which are oldest first, as they are told: the latest of each name, then the older ones, newest first. The messenger sends only a few at once, so what is waiting from before must not delay the latest. PURE. */
+function latestFirst(readings: readonly Reading[]): Reading[] {
+  const newestFirst = [...readings].reverse();
+  const isLatest = (reading: Reading): boolean => newestFirst.find((each) => each.name === reading.name) === reading;
+  return [...newestFirst.filter(isLatest), ...newestFirst.filter((reading) => !isLatest(reading))];
 }
 
 /** The record in `stateDir`; a file that cannot be read is said through `say` and read as none, because one the sweep cannot read would stop every reading being told until someone mended it, and the next write replaces it. */

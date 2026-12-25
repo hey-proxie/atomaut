@@ -395,13 +395,21 @@ test("HEY-388: one artifact that is not a reading is said once over several read
 test("HEY-388: a reading that a newer one has replaced, and whose send failed, is sent at the next read", async () => {
   const board = boardOverHistory();
   board.publish(readingOf("2026-11-16"));
-  board.publish(readingOf("2026-11-23"));
   board.provider.failNext(new Error("telegram is down"));
   await board.read();
-  assert.deepEqual(board.told(), ["CI health, week of 2026-11-23"]);
+  assert.deepEqual(board.told(), []);
   board.clock.ms += READ_EVERY_MS;
+  board.publish(readingOf("2026-11-23"));
   await board.read();
-  assert.deepEqual(board.told(), ["CI health, week of 2026-11-23", "CI health, week of 2026-11-16"]);
+  assert.deepEqual(board.told().sort(), ["CI health, week of 2026-11-16", "CI health, week of 2026-11-23"]);
+});
+
+test("HEY-388: with more waiting than the messenger sends at once, the latest reading of each name goes out at the first read", async () => {
+  const board = boardOverHistory();
+  ["2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"].forEach((period) => board.publish(readingOf(period)));
+  ["2026-11-21", "2026-11-22", "2026-11-23"].forEach((period) => board.publish(nightly(period)));
+  await board.read();
+  assert.deepEqual(board.told().slice(0, 2).sort(), ["CI health, week of 2026-11-23", "Nightly ruleset read, day of 2026-11-23"]);
 });
 
 test("HEY-388: a code host that could not be asked for the recent artifacts, or refuses, tells nothing and logs nothing", async () => {
