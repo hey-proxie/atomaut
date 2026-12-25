@@ -79,7 +79,7 @@ function listening(run: Awaited<ReturnType<typeof endedRun>>) {
  * @param dependencies the log and the windows' timer
  */
 function lookingWith(run: Awaited<ReturnType<typeof endedRun>>, paths: ReturnType<typeof emptyQueueFiles>["paths"], dependencies: LookingDependencies): Look {
-  const source = webhookSource({ ...paths, now: () => run.clock.now, log: dependencies.log, every: () => noStop });
+  const source = webhookSource({ ...paths, now: () => run.clock.now, log: dependencies.log, schedule: () => noStop });
   const report = readRequests({ reads: run.pool.hintedReads(), ...dependencies });
   return async () => {
     await source.look(report);

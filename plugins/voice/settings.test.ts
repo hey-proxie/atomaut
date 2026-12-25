@@ -45,7 +45,6 @@ test("a given setting is used, a trailing slash is dropped, and a device index m
 });
 
 test("an endpoint off this machine is refused by name: recorded speech never leaves it", () => {
-  // eslint-disable-next-line unicorn/prefer-https -- the refusal is what is tested: a plain http endpoint must be turned away by name
   for (const url of ["http://example.com/v1", "http://192.0.2.4:2022/v1", "http://127.0.0.1.evil.test/v1", "file:///tmp/x", "not a url"]) {
     assert.throws(() => voiceSettings({ sttUrl: url }), /voice: messaging\.sttUrl must be an http URL on 127\.0\.0\.1/, url);
     assert.throws(() => voiceSettings({ ttsUrl: url }), /voice: messaging\.ttsUrl/, url);

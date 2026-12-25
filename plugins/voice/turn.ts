@@ -23,13 +23,8 @@ export async function inTurnNow(ports: TurnPorts, play: Play): Promise<void> {
 }
 
 async function inClaim(claim: Claim, ports: TurnPorts, play: Play): Promise<Outcome> {
-  const turn = new Turn(claim);
-  // eslint-disable-next-line unicorn/prefer-dispose -- the release must follow the awaited play at once, in a try and finally as here; the repository does not use explicit resource management yet, and the engines (Node 24) are not checked for it
-  try {
-    return await turn.take(ports, play);
-  } finally {
-    turn.end();
-  }
+  using turn = new Turn(claim);
+  return await turn.take(ports, play);
 }
 
 /** One claim on the speaker, watched for an interrupt for as long as it is held. */
@@ -52,7 +47,8 @@ class Turn {
     }
   }
 
-  end(): void {
+  /** Ends the watch and gives the claim back, when the `using` that holds the turn ends. */
+  [Symbol.dispose](): void {
     clearInterval(this.#watch);
     this.#claim.release();
   }

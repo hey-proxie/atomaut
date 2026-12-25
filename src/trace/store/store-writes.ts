@@ -272,9 +272,7 @@ export function appendToStore(store: OpenedStore, events: TraceEvent[]): AppendC
  * @returns what the file gained and had corrected
  */
 export function appendThroughIndex(store: OpenedStore, events: TraceEvent[]): Upserted {
-  const index = openTraceIndex(store.path);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the using declaration closes the index when the append ends, and nothing reads it
-  using _closed = { [Symbol.dispose]: () => index.close() };
+  using index = openTraceIndex(store.path);
   return writeAndHold(index, store, events);
 }
 

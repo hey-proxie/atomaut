@@ -64,7 +64,6 @@ testEach("HEY-261: start refuses what it cannot start, and starts nothing", [
   { name: "a limit under a minute", args: ["--name=web", "--limit=0m"], says: /--limit is needed/ },
   { name: "a name that is a path", args: ["--name=../web", "--limit=1h"], says: /--name is needed/ },
   { name: "a port that is none", args: ["--name=web", "--limit=1h", "--port=http"], says: /--port must be a port number/ },
-  // eslint-disable-next-line unicorn/prefer-https -- the case is a plain http address of another host, which the command must refuse as not on this host
   { name: "a health address of another host", args: ["--name=web", "--limit=1h", "--health=http://example.com/"], says: /--health must be an http:/ },
   { name: "the ticket's own variable", args: ["--name=web", "--limit=1h", "--env=ATOMAUT_TICKET"], says: /--env may not name ATOMAUT_TICKET/ },
   { name: "the run's TMPDIR", args: ["--name=web", "--limit=1h", "--env=TMPDIR"], says: /--env may not name/ },

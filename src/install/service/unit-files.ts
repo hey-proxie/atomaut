@@ -51,7 +51,6 @@ export const launchdTarget = (unit: Unit, dependencies: ServiceDependencies) => 
 /** The services the instance's unit and the terminal's `Want=` and start after: starting either starts herdr, and a restart of either leaves it alone. */
 const NEEDS_HERDR: ReadonlySet<ServiceName> = new Set(["instance", "terminal"]);
 
-// eslint-disable-next-line unicorn/prefer-https -- the DOCTYPE is written into every plist, and Apple's tools expect this exact text, so changing it would rewrite every installed unit
 const PLIST_DOCTYPE = '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">';
 
 const PLIST_HEAD = `<?xml version="1.0" encoding="UTF-8"?>

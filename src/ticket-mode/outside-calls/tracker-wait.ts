@@ -62,8 +62,7 @@ export class Waits {
     this.#from = this.#seams.now();
     this.#last = this.#from;
     this.#heldMs = 0;
-    // eslint-disable-next-line unicorn/no-array-method-this-argument -- `every` is the timer seam, which takes a period, not Array#every
-    this.#stop = this.#seams.every(() => this.#sample(), SAMPLE_MS);
+    this.#stop = this.#seams.schedule(() => this.#sample(), SAMPLE_MS);
   }
 
   /** Ends the stretch under way, if any: it was a wait for its length less the time the loop was held in it. */
@@ -92,10 +91,10 @@ const held: WaitsScopeHolder = {};
  * @param work what is timed
  * @param seams the clock and the timer: the process's own unless a test drives them
  * @param seams.now the clock, in ms
- * @param seams.every the timer that looks at the loop while a call is out
+ * @param seams.schedule the timer that looks at the loop while a call is out
  */
-export async function timedApartFromTracker(work: TimedWork, { now = () => performance.now(), every = unrefInterval }: WaitSeams = {}): Promise<Timing> {
-  const waits = new Waits({ now, every });
+export async function timedApartFromTracker(work: TimedWork, { now = () => performance.now(), schedule = unrefInterval }: WaitSeams = {}): Promise<Timing> {
+  const waits = new Waits({ now, schedule });
   const started = now();
   await runIn(waits, work);
   const ms = now() - started;

@@ -45,6 +45,8 @@ export type TraceIndex = {
   upsert: (events: TraceEvent[]) => Upserted;
   duplicates: () => Pick<Duplicates, "ids" | "extra">;
   close: () => void;
+  /** closes the index when the `using` that holds it ends */
+  [Symbol.dispose]: () => void;
 };
 
 /** How an upsert writes: under the write transaction, and `persist` makes what was committed survive a power cut. */

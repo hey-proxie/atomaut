@@ -29,7 +29,7 @@ function drivenClock() {
   return {
     seams: {
       now: () => at,
-      every: (run: TimerRun, ms: number) => {
+      schedule: (run: TimerRun, ms: number) => {
         const timer = { run, ms, due: at + ms };
         timers.add(timer);
         return () => { timers.delete(timer); };

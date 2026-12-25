@@ -91,7 +91,7 @@ function booked({ settings = {}, more = {} }: BookedOptions = {}) {
   const beat = (at: number): void => writeFileSync(`${paths.queuePath}.alive`, `${new Date(at).toISOString()}\n`);
   beat(NOW);
   writeFileSync(paths.queuePath, "");
-  const source = webhookSource({ ...paths, now: () => clock.now, log: () => undefined, every: () => stopNothing, book });
+  const source = webhookSource({ ...paths, now: () => clock.now, log: () => undefined, schedule: () => stopNothing, book });
   const taken: ChangeHint[] = [];
   const look = () => source.look((hints) => void taken.push(...hints));
   const deliver = async (...repos: string[]) => {

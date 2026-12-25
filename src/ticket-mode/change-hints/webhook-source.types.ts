@@ -7,7 +7,7 @@ export type WebhookSourceDependencies = Readonly<{
   now: () => number;
   log: (line: string) => void;
   /** Runs `run` every `ms`, and returns what stops it. */
-  every: (run: () => void, ms: number) => () => void;
+  schedule: (run: () => void, ms: number) => () => void;
   /** Where each repository's source is kept: it is told of the receiver and the deliveries, and says which repository's deliveries are passed over. */
   book?: SourceBook;
 }>;

@@ -27,8 +27,7 @@ const REMEMBERED_IDS = 1_000;
 export function webhookSource(dependencies: WebhookSourceDependencies): ChangeHintSource & Looker {
   const memory: Memory = { seen: new Set(), state: new Set() };
   const look = (report: Report): Promise<void> => oneLook(dependencies, memory, report);
-  // eslint-disable-next-line unicorn/no-array-method-this-argument -- `every` is the injected timer of the dependencies, not Array#every
-  return { name: "webhook", look, start: (report) => dependencies.every(() => void look(report), LOOK_MS) };
+  return { name: "webhook", look, start: (report) => dependencies.schedule(() => void look(report), LOOK_MS) };
 }
 
 /**

@@ -84,7 +84,6 @@ test("a missing ffmpeg, a microphone that cannot be opened and a missing player 
 
 test("a setting that would be refused is one failed row saying why, and nothing is probed", async () => {
   const world = dependencies();
-  // eslint-disable-next-line unicorn/prefer-https -- the test needs a plain http URL, to see that a host which is not this machine is refused by name
   const checks = await doctorChecks({ sttUrl: "http://example.com/v1" }, world.deps);
   assert.deepEqual(checks.map(({ name, ok }) => [name, ok]), [["voice settings", false]]);
   assert.match(checks[0].detail, /voice: messaging\.sttUrl must be/);

@@ -261,9 +261,7 @@ export function ingestTranscripts({ root, codexRoot = null, since, ledger, rowRe
 
 /** The run of `asked` with the store's index open over it, and the duplicates the index holds after it. */
 function ingestThroughIndex(asked: Omit<IngestBound, "index">) {
-  const index = openTraceIndex(asked.storePath);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the using declaration closes the index when the run ends, and nothing reads it
-  using _closed = { [Symbol.dispose]: () => index.close() };
+  using index = openTraceIndex(asked.storePath);
   return { report: ingestRun({ ...asked, index }), duplicates: index.duplicates() };
 }
 

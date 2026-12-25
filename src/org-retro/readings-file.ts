@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import type { Reading } from "./retro-window-and-journal-patterns.types.ts";
 import type { PreviousReading, Readings, Verdict, VerdictInput } from "./readings-file.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 /** The file the report keeps its own readings in, one JSON line per UTC date, beside the wake ledger. */
 export const READINGS_FILE = "org-retro-readings.jsonl";
@@ -75,8 +76,7 @@ function isReading(value: unknown): value is Reading {
  */
 export function previousReading(readings: Readings | undefined, date: string): PreviousReading {
   if (readings === undefined || readings.status === "unreadable") return { status: "unreadable" };
-  // eslint-disable-next-line unicorn/prefer-simple-sort-comparator -- the comparator stays as it is: it says 1 for two equal dates, so the later of two lines of one date keeps its place as the latest
-  const earlier = readings.entries.filter((entry) => entry.date < date).toSorted((a, b) => (a.date < b.date ? -1 : 1));
+  const earlier = readings.entries.filter((entry) => entry.date < date).toSorted((a, b) => compareCodeUnits(a.date, b.date));
   const latest = earlier.at(-1);
   return latest === undefined ? { status: "none" } : { status: "read", date: latest.date, numbers: latest.numbers, ...(latest.mergedRepositories && { mergedRepositories: latest.mergedRepositories }) };
 }

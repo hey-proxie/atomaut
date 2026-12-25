@@ -106,11 +106,20 @@ const FUNCTION_NAMES: Linter.Config = {
   rules: { "unicorn/consistent-boolean-name": ["error", { checkFunctions: "prohibit" }] },
 };
 
+/**
+ * Addresses that are plain http on purpose: Apple's name for the plist format, which its tools compare as text, and the hosts kept for examples and tests, which nothing reaches. A test gives one to see it refused.
+ */
+const PLAIN_HTTP: Linter.Config = {
+  files: ["**/*.ts", "**/*.tsx"],
+  rules: { "unicorn/prefer-https": ["error", { ignore: ["http://www.apple.com/DTDs/PropertyList-1.0.dtd", /^http:\/\/(?:[\w\-]+\.)*example\.(?:com|ts\.net)\b/iv, /^http:\/\/192\.0\.2\.\d/v, /^http:\/\/[\w.\-]+\.test\b/v] }] },
+};
+
 export default [
   NOT_SOURCE,
   ...ASTRO,
   ...CLEAN_CODE.map(withAstro),
   FUNCTION_NAMES,
+  PLAIN_HTTP,
   NOT_YET_ADOPTED,
   TYPESCRIPT_PARSER,
   blockingCallBan,

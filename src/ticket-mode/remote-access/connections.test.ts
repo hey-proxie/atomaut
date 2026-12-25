@@ -37,7 +37,6 @@ test("a connections file names this machine's instance, others by ssh target and
 });
 
 test("plain http to a host other than this machine's loopback is refused, so the key never crosses a network in the clear", () => {
-  // eslint-disable-next-line unicorn/prefer-https -- these addresses are plain http on purpose: the test checks that they are refused
   for (const address of ["http://agents.example.ts.net:4747", "http://192.0.2.4:4747", "HTTP://agents.example.ts.net", "http://127.0.0.1.example.com"]) {
     assert.throws(() => parseConnections({ lab: { https: address, keyFile: "/k" } }), /plain http to .* is refused, because it would send the instance's key in the clear: use https/, address);
   }
@@ -86,7 +85,6 @@ test("a connections file that is not JSON, breaks a rule or cannot be read is re
   const path = join(directory, "connections.json");
   writeFileSync(path, "{ work: ");
   assert.deepEqual(readConnections(directory), { connections: ON_THIS_MACHINE, refusal: `${path} is refused, so only this machine's instance is shown: it is not valid JSON`, migrated: null });
-  // eslint-disable-next-line unicorn/prefer-https -- the file holds plain http on purpose: the test checks that it is refused
   writeFileSync(path, JSON.stringify({ lab: { https: "http://agents.example.ts.net", keyFile: "/k" } }));
   assert.match(String(readConnections(directory).refusal), /is refused, so only this machine's instance is shown: connection lab: plain http/);
   const unreadable = temporaryDirectory("connections-dir-");

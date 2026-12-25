@@ -28,6 +28,7 @@ export function openTraceIndex(path: string): TraceIndex {
   return {
     path, locked, rebuilt, ...askedThrough({ locked, persist: () => void index.db.exec("PRAGMA wal_checkpoint(PASSIVE)") }, path),
     close: () => index.db.close(),
+    [Symbol.dispose]: () => index.db.close(),
   };
 }
 

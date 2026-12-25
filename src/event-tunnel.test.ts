@@ -79,7 +79,6 @@ test("#5197: each wrong tunnel field is refused BY NAME, and the same block with
 });
 
 test("#5197: a `publicUrl` that is not exactly `https://<host>/<path>` is refused by `events.publicUrl`", () => {
-  // eslint-disable-next-line unicorn/prefer-https -- this case proves that an http address is refused by name, so the http string is the point
   for (const publicUrl of ["http://agents.example.ts.net/webhook", "https://agents.example.ts.net:8443/webhook", "https://agents.example.ts.net/", "https://agents.example.ts.net",
     "https://agents.example.ts.net/webhook/", "https://agents.example.ts.net/webhook?x=1", "https://u:p@agents.example.ts.net/webhook", "https://agents.example.ts.net/a b", "agents.example.ts.net/webhook", 7]) {
     assert.equal(refusalField({ ...FUNNEL, publicUrl }), "events.publicUrl", `${JSON.stringify(publicUrl)} is refused by name`);

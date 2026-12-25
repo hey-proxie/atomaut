@@ -110,12 +110,12 @@ function problemLinesOf(reading: WakesReport) {
  * @param input.unreadInstances the spare-cycles lines skipped
  */
 export function report(input: ReportInput) {
-  const measured = input.readings.filter((reading) => reading.measured);
+  const readings = input.readings.toSorted((a, b) => a.row - b.row || (a.key ?? "").localeCompare(b.key ?? ""));
+  const measured = readings.filter((reading) => reading.measured);
   return {
     window: input.window,
-    // eslint-disable-next-line unicorn/no-array-sort -- the caller's readings are sorted in place here, and the unmeasured list below reads them in that order
-    rows: input.readings.sort((a, b) => a.row - b.row || (a.key ?? "").localeCompare(b.key ?? "")),
-    ...coverageOf(input, measured),
+    rows: readings,
+    ...coverageOf({ ...input, readings }, measured),
     ...wakeTotalsOf(measured),
     ...sourcesOf(input),
   };

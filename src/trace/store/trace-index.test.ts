@@ -61,9 +61,7 @@ function storeWith(...events: TraceEvent[]) {
 }
 
 function opened<T>(path: string, work: OpenedIndexWork<T>): T {
-  const index = openTraceIndex(path);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the using declaration closes the index when the work ends, and nothing reads it
-  using _closed = { [Symbol.dispose]: () => index.close() };
+  using index = openTraceIndex(path);
   return work(index);
 }
 

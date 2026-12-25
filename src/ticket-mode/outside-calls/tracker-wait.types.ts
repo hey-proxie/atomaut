@@ -8,7 +8,7 @@ export type WaitsScopeHolder = { scope?: AsyncLocalStorage<Waits> };
 export type Timing = Readonly<{ ms: number; ownMs: number; waitedMs: number }>;
 
 /** The clock and the timer, which a test drives. `every` calls `run` every `ms` and answers how to stop it. */
-export type WaitSeams = Readonly<{ now?: () => number; every?: (run: () => void, ms: number) => () => void }>;
+export type WaitSeams = Readonly<{ now?: () => number; schedule?: (run: () => void, ms: number) => () => void }>;
 
 /** Stops the timer that looks at the loop while a call is out. */
 export type TimerStop = () => void;

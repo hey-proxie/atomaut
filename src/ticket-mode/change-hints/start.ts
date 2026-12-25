@@ -129,7 +129,7 @@ export async function changeHintSourceOf(dependencies: SourceDependencies): Prom
   const read = await attemptAsync(() => queuePathOf(environment, home));
   if (!read.ok) log(`change hints: the host file's events could not be read, so the board learns of GitHub changes by its timers: ${messageOf(read.error)}`);
   if (!read.ok || read.value === null) return pollSource(book, read.ok ? "none" : "unreadable");
-  return webhookSource({ queuePath: read.value, cursorPath: join(stateDirectory, CURSOR_ENTRY), now, log, every: everyMs, book });
+  return webhookSource({ queuePath: read.value, cursorPath: join(stateDirectory, CURSOR_ENTRY), now, log, schedule: everyMs, book });
 }
 
 /**

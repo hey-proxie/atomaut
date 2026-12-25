@@ -53,7 +53,7 @@ test("HEY-287: a delivery stored twice reads its pull request once, even when th
 
 test("HEY-287: hints that could not be taken are reported again by the next look", async () => {
   const { paths, append } = sourceFiles();
-  const source = webhookSource({ ...paths, now: clockAtT0, log: noop, every: stopperOf });
+  const source = webhookSource({ ...paths, now: clockAtT0, log: noop, schedule: stopperOf });
   const taken: number[] = [];
   await source.look(noop);
   append(line());
