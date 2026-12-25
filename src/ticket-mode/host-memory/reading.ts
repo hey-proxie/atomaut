@@ -7,7 +7,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { RUNS_SLICE } from "../../install/service/service-memory.ts";
 import { MEMINFO_ENV, MEMINFO_PATH } from "../../host/spawn-memory-floor.ts";
-import type { HostMemory, MemorySeams } from "./reading.types.ts";
+import type { HostMemory, MemorySeams, SliceDirectoryHolder } from "./reading.types.ts";
 
 /** A test may name the runs' cgroup directory here, which lets it read one without a slice. The host never sets it. */
 export const RUNS_CGROUP_ENV = "ATOMAUT_RUNS_CGROUP";
@@ -46,17 +46,17 @@ export function liveMemorySeams(environment: NodeJS.ProcessEnv = process.env): M
 }
 
 /** The runs' cgroup directory once systemd has named it: it keeps its place for as long as the process reading it lives. */
-let namedSliceDirectory: string | null = null;
+const held: SliceDirectoryHolder = { sliceDirectory: null };
 
 /** The directory of the runs' slice as systemd names it, or null while the slice holds nothing. */
 async function sliceDirectoryFromSystemd(): Promise<string | null> {
-  if (namedSliceDirectory !== null) return namedSliceDirectory;
+  if (held.sliceDirectory !== null) return held.sliceDirectory;
   const group = await new Promise<string>((done, failed) => {
     execFile("systemctl", ["--user", "show", "--property=ControlGroup", "--value", RUNS_SLICE], { timeout: SYSTEMCTL_MS }, (error, stdout) => {
       if (error === null) done(stdout.trim());
       else failed(error);
     });
   });
-  namedSliceDirectory = group === "" ? null : join(CGROUP_ROOT, group);
-  return namedSliceDirectory;
+  held.sliceDirectory = group === "" ? null : join(CGROUP_ROOT, group);
+  return held.sliceDirectory;
 }

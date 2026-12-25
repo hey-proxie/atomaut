@@ -39,7 +39,9 @@ const watchedBy = (context: PoolContext): Map<string, number> => {
  * @param entry The run's queue entry.
  * @param place The run's place.
  */
-export const onResumeMenu = async (context: PoolContext, entry: Entry, place: RunPlace): Promise<boolean> => answeredResumeMenu(context, entry, { screen: await readScreen(context, place), name: place.name });
+export async function onResumeMenu(context: PoolContext, entry: Entry, place: RunPlace): Promise<boolean> {
+  return answeredResumeMenu(context, entry, { screen: await readScreen(context, place), name: place.name });
+}
 
 /**
  * Whether `screen`, the pane of the run of `entry` whose herdr name is `name`, shows the menu, which is then answered and the pane watched until it has gone. A talk run is left to the person at its terminal.
@@ -61,7 +63,9 @@ export function watchForResumeMenu(context: PoolContext, name: string, until = 0
   if (until === 0 || context.now() < until) watchedBy(context).set(name, Math.max(until, watchedBy(context).get(name) ?? 0));
 }
 
-export const watchesResumeMenu = (context: PoolContext, name: string): boolean => watchedBy(context).has(name);
+export function watchesResumeMenu(context: PoolContext, name: string): boolean {
+  return watchedBy(context).has(name);
+}
 
 /** The pane of the run `name` showed no menu: the pool `context` does not read it for one again once its watch time is over. */
 export function noResumeMenu(context: PoolContext, name: string): void {
@@ -121,4 +125,6 @@ const lastPress = (context: PoolContext, entry: Entry): number | undefined =>
   logOf(context.store.get(), entry.ticket.key).findLast((event) => event.kind === "pane-input" && event.by === "board" && event.sent.startsWith(`choice "${RESUME_SUMMARY}`))?.at;
 
 /** Whether the board answered the menu of the run of `entry` of the pool `context` at or after `since`. */
-export const menuAnsweredSince = (context: PoolContext, entry: Entry, since: number): boolean => (lastPress(context, entry) ?? -Infinity) >= since;
+export function menuAnsweredSince(context: PoolContext, entry: Entry, since: number): boolean {
+  return (lastPress(context, entry) ?? -Infinity) >= since;
+}

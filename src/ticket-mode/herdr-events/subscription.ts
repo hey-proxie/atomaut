@@ -6,6 +6,7 @@
  * herdr wants a pane for each status subscription. A new pane is covered by a second connection with the new list, opened before the first is closed, so nothing falls between them.
  */
 import { type Socket } from "node:net";
+import { attemptAsync } from "../../lib/attempt.ts";
 import { Refused, request } from "./request.ts";
 import type { Connection, Line } from "./request.types.ts";
 import type { Clock, Hear, HerdrEvents, SubscriptionSettings, Timing } from "./subscription.types.ts";
@@ -56,7 +57,8 @@ class Subscription {
   async renew(): Promise<void> {
     if (this.renewing) return void (this.stale = true);
     this.renewing = true;
-    await this.coverAll().catch((error: Error) => this.drop(error));
+    const covered = await attemptAsync(() => this.coverAll());
+    if (!covered.ok) this.drop(covered.error as Error);
     this.renewing = false;
   }
 
@@ -70,7 +72,8 @@ class Subscription {
   private async cover(attempt = 1): Promise<void> {
     const panes = await this.panes();
     if (this.live !== null && panes.every((pane) => this.covered.has(pane))) return;
-    const socket = await this.subscribe(panes).catch((error: unknown) => paneGone(error, attempt));
+    const subscribed = await attemptAsync(() => this.subscribe(panes));
+    const socket = subscribed.ok ? subscribed.value : paneGone(subscribed.error, attempt);
     if (socket === null) return this.cover(attempt + 1);
     this.swapIn(socket, panes);
   }

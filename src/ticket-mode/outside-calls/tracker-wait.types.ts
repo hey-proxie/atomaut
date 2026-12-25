@@ -1,3 +1,9 @@
+import type { AsyncLocalStorage } from "node:async_hooks";
+import type { Waits } from "./tracker-wait.ts";
+
+/** The async scope the timed work runs in, made on first use. */
+export type WaitsScopeHolder = { scope?: AsyncLocalStorage<Waits> };
+
 /** How long a piece of work took, how much of it was the board's own time, and the wait on the tracker that is the rest, in ms. */
 export type Timing = Readonly<{ ms: number; ownMs: number; waitedMs: number }>;
 

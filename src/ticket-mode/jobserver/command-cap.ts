@@ -17,6 +17,7 @@ const REACHED = 0.95;
 
 const SETTLE_TRY_MS = 100;
 const SETTLE_TRIES = 20;
+const SETTLED_PROPERTIES = ["ActiveState", "Result", "MemoryPeak", "MemoryMax"];
 
 
 /** What a lease of `leaseBytes` may grow past itself: half of it, but at least 2 GB and at most 4 GB. PURE. */
@@ -50,12 +51,14 @@ export async function stoppedWords(control: UnitControl, capped: Capped): Promis
   return unit.Result === "oom-kill" ? oomWords(capped, { peak: Number(unit.MemoryPeak), cap: Number(unit.MemoryMax) }) : null;
 }
 
-/** The properties of `scope` once it has ended, read through `control`, or as they are once `tries` of them reach {@link SETTLE_TRIES}. */
-async function settled(control: UnitControl, scope: string, tries = 0): Promise<Record<string, string>> {
-  const unit = await shown(control, scope, ["ActiveState", "Result", "MemoryPeak", "MemoryMax"]);
-  if (unit.ActiveState === "failed" || unit.ActiveState === "inactive" || tries >= SETTLE_TRIES) return unit;
-  await (control.pause ?? sleep)(SETTLE_TRY_MS);
-  return settled(control, scope, tries + 1);
+/** The properties of `scope` once it has ended, read through `control`, or as they are once {@link SETTLE_TRIES} reads have been made. */
+async function settled(control: UnitControl, scope: string): Promise<Record<string, string>> {
+  let unit = await shown(control, scope, SETTLED_PROPERTIES);
+  for (let tries = 0; !(unit.ActiveState === "failed" || unit.ActiveState === "inactive") && tries < SETTLE_TRIES; tries += 1) {
+    await (control.pause ?? sleep)(SETTLE_TRY_MS);
+    unit = await shown(control, scope, SETTLED_PROPERTIES);
+  }
+  return unit;
 }
 
 /** The `properties` of `scope`, by name, read through `control`. */

@@ -14,19 +14,19 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkRefusal, gitOutput, readStamp, stampRefusal } from "../../lib/check-stamp.ts";
 import { pushesOf } from "../shell-reading/git-commands.ts";
-import type { CheckGate, PushCheck, RefusalIn, Manifest, CheckGit } from "./check-gate.types.ts";
+import type { CheckGate, CheckGitHolder, PushCheck, RefusalIn, Manifest, CheckGit } from "./check-gate.types.ts";
 
 export const cliCheckGit: CheckGit = {
   rootOf: (directory) => gitOutput(directory, ["rev-parse", "--show-toplevel"]),
   headTreeOf: (root) => gitOutput(root, ["rev-parse", "HEAD^{tree}"]),
 };
 
-let git = cliCheckGit;
+const held: CheckGitHolder = { git: cliCheckGit };
 
 /** Puts `given` where the gate asks git, for a test; `null` puts the real git back. */
 // eslint-disable-next-line unicorn/prefer-default-parameters -- null means the real git, which a default parameter would not give
 export function substituteCheckGit(given: CheckGit | null): void {
-  git = given ?? cliCheckGit;
+  held.git = given ?? cliCheckGit;
 }
 
 /** The gate for a Bash `command` run in `cwd`. A command with no push is let through unread. */
@@ -38,7 +38,7 @@ export function checkGate(command: string, cwd: string | undefined): CheckGate {
 
 const commitRefusal: RefusalIn = () => checkRefusal("this command makes a commit, which the check cannot have seen");
 
-const headRefusal: RefusalIn = (root) => stampRefusal(readStamp(root), git.headTreeOf(root));
+const headRefusal: RefusalIn = (root) => stampRefusal(readStamp(root), held.git.headTreeOf(root));
 
 /** Judge the push that runs in `directory` with `refusalIn`, when the repository there has the command. */
 function checkPush(directory: string | undefined, refusalIn: RefusalIn): PushCheck {
@@ -56,7 +56,7 @@ function checkRepository(directory: string, refusalIn: RefusalIn): PushCheck {
 
 /** What `refusalIn` says of the repository that holds `directory`, or null when it has no `check:changed`. */
 function heldRefusal(directory: string, refusalIn: RefusalIn): string | null {
-  const root = git.rootOf(directory);
+  const root = held.git.rootOf(directory);
   return typeof readManifest(root)?.scripts?.["check:changed"] === "string" ? refusalIn(root) : null;
 }
 

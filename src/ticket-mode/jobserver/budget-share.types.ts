@@ -17,6 +17,9 @@ export type ShareReach = Readonly<{ reached: Reached; tell: (why: string) => voi
 /** The attempts at a board that has not answered: when the first one was made, and how many there are with the one under way. */
 export type Outage = Readonly<{ since: number; tried: number }>;
 
+/** One ask of the board: its answer (`done`), or the outage to wait out before the board is asked again (`again`). */
+export type BoardTurn = Readonly<{ kind: "done"; reached: Reached } | { kind: "again"; outage: Outage }>;
+
 /** What this machine's estimate is used with: its `budget`, and `why` the board's is not. */
 export type Estimate = Readonly<{ budget: Budget; why: string }>;
 

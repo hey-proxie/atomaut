@@ -6,6 +6,7 @@
  * before it does. At any other point of a pass it waits for the next of these two moments, because the rest of a pass stops, moves and restarts runs.
  */
 import { homedir } from "node:os";
+import { attemptAsync } from "../../lib/attempt.ts";
 import { herdrSocket } from "../../install/terminal.ts";
 import { herdrEvents } from "./subscription.ts";
 import type { LogWriter, Unsubscribe } from "./index.types.ts";
@@ -121,7 +122,8 @@ export class Looks {
     const { pass, look, runPass, log } = seams;
     const isBetweenPasses = !pass.busy;
     pass.busy = true;
-    await look().catch((error: unknown) => log(`the quick look after a herdr event failed: ${String((error as Error)?.message ?? error).split("\n", 1)[0]}`));
+    const looked = await attemptAsync(look);
+    if (!looked.ok) log(`the quick look after a herdr event failed: ${String((looked.error as Error)?.message ?? looked.error).split("\n", 1)[0]}`);
     if (!isBetweenPasses) return;
     pass.busy = false;
     if (pass.again) runPass();
