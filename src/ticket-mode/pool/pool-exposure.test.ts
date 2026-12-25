@@ -9,6 +9,7 @@ import type { RunResult } from "../../install/service/index.types.ts";
 import type { ServeCheck } from "../../install/service.ts";
 import type { AsyncBody } from "./pool-exposure.types.ts";
 import type { Release } from "./index.types.ts";
+import type { BoardState } from "./pool-exposure.test.types.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 16, 0, 0);
 
@@ -131,7 +132,7 @@ test("A11-279: after a check that could not read or serve a port, the next is fi
 });
 
 /** A serve check whose one `tailscale` call answers `result`, on a board that `stopping` says is stopping; `settled` counts the waits for the board's signal. */
-function serveCheckOver(result: RunResult, { stopping }: Readonly<{ stopping: boolean }>) {
+function serveCheckOver(result: RunResult, { stopping }: BoardState) {
   const waits = { settled: 0 };
   const check = serveCheckBy({
     run: () => result,

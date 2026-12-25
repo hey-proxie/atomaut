@@ -9,7 +9,8 @@
  */
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { standInForFile, type StandIn } from "./lib/stand-in-programs.test.support.ts";
+import { standInForFile } from "./lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "./lib/stand-in-programs.test.support.types.ts";
 import { defaultRun, holdReadMemo, releaseReadMemo } from "./work-gate/reads/read-memo-and-exit.ts";
 import { releaseHoldViaModule } from "./work-gate/org-health.ts";
 

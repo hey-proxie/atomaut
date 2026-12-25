@@ -5,7 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
-import { answeringPrograms, type Said, type StandIn } from "./stand-in-programs.test.support.ts";
+import { answeringPrograms } from "./stand-in-programs.test.support.ts";
+import type { Said, StandIn } from "./stand-in-programs.test.support.types.ts";
+import type { Attempt, CallbackStart } from "./stand-in-programs.e2e.test.types.ts";
 
 const FAILS = ["-e", 'process.stdout.write("out"); process.stderr.write("err"); process.exitCode = 3;'];
 const WORKS = ["-e", 'process.stdout.write("out");'];
@@ -20,13 +22,13 @@ const TIMED_OUT: Said = { error: "ETIMEDOUT" };
 const typed = (value: unknown) => (Buffer.isBuffer(value) ? { buffer: value.toString() } : value);
 
 /** `call` made for real and made to a stand-in that says `said`: the two outcomes are one. */
-async function assertAlike(call: () => unknown, said: Said): Promise<void> {
+async function assertAlike(call: Attempt, said: Said): Promise<void> {
   const real = await outcome(call);
   const stoodIn: StandIn = () => said;
   assert.deepEqual(await answeringPrograms(stoodIn, () => outcome(call)), real);
 }
 
-async function outcome(call: () => unknown): Promise<unknown> {
+async function outcome(call: Attempt): Promise<unknown> {
   try {
     const returned = await call();
     return typeof returned === "object" && !Buffer.isBuffer(returned) ? read(returned) : typed(returned);
@@ -36,15 +38,14 @@ async function outcome(call: () => unknown): Promise<unknown> {
 }
 
 /** The fields of a result or a thrown error that the product reads, taken from `got`. */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- `got` may be null as well as missing, and a default parameter takes only a missing value
 function read(got: any) {
   const { status, signal, code, killed, stdout, stderr, message, error } = got ?? {};
   return { status, signal, code, killed, stdout: typed(stdout), stderr: typed(stderr), message, ...(error ? { error: { code: error.code, message: error.message } } : {}) };
 }
 
-type Done = (error: unknown, stdout: unknown, stderr: unknown) => void;
-
 /** What `start` hands its callback, as one value. */
-const calledBack = (start: (done: Done) => void) => () => new Promise((resolve) => {
+const calledBack = (start: CallbackStart) => () => new Promise((resolve) => {
   start((error, stdout, stderr) => resolve({ code: (error as any)?.code, killed: (error as any)?.killed, message: (error as any)?.message, stdout, stderr }));
 });
 

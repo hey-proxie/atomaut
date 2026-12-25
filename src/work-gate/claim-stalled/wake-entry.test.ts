@@ -4,7 +4,8 @@
 import { afterEach, test } from "node:test";
 import { join } from "node:path";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { answeringPrograms, type StandIn } from "../../lib/stand-in-programs.test.support.ts";
+import { answeringPrograms } from "../../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
 import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { main } from "../../wake.ts";

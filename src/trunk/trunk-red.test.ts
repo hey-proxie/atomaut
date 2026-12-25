@@ -14,9 +14,8 @@ import { trunkRunsKey } from "../plugins/fakes/code-host-queue.ts";
 import { NO_WORKFLOW_RECHECK_EVERY_MS, PRIMARY_TRUNK, readTrunkRed, trunkOfCodeRepository, trunkRedOrders } from "./trunk-red.ts";
 import type { FakeGhState, RunRef, RunSpec, TrunkSource } from "./trunk-red.types.ts";
 import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import { inProcess } from "../lib/in-process-command.test.support.ts";
-import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 
 const SHA = "a1b2c3d4e5f6789012345678901234567890abcd";
@@ -332,18 +331,19 @@ test("no trunk workflow: a state directory that cannot be written is said and ne
   assert.equal(said.lines[1], NO_WORKFLOW_LINE);
 });
 
+const run = async (line: string) => {
+  forgetActivation();
+  const said: string[] = [];
+  let answer: unknown;
+  const gh: StandIn = ({ file }) => (file === "gh" ? { status: 1, stderr: `${line}\n` } : undefined);
+  const ran = await answeringPrograms(gh, () => inProcess(() => {
+    const read = readTrunkRed(undefined, trunkOfCodeRepository("dot-github", "a11ign/.github"), { stateDir: freshState(), report: (reported) => { said.push(reported); } });
+    answer = read === undefined ? "undefined" : read;
+  }));
+  return { stderr: ran.stderr, answer, said };
+};
+
 test("no trunk workflow: `gh`'s own stderr line is captured in the call, not filtered after it, and a refusal that is not a 404 is still heard", async () => {
-  const run = async (line: string) => {
-    forgetActivation();
-    const said: string[] = [];
-    let answer: unknown;
-    const gh: StandIn = ({ file }) => (file === "gh" ? { status: 1, stderr: `${line}\n` } : undefined);
-    const ran = await answeringPrograms(gh, () => inProcess(() => {
-      const read = readTrunkRed(undefined, trunkOfCodeRepository("dot-github", "a11ign/.github"), { stateDir: freshState(), report: (reported) => said.push(reported) });
-      answer = read === undefined ? "undefined" : read;
-    }));
-    return { stderr: ran.stderr, answer, said };
-  };
   const notFound = await run("gh: Not Found (HTTP 404)");
   assert.deepEqual([notFound.answer, notFound.said], [null, [NO_WORKFLOW_LINE]]);
   assert.equal(notFound.stderr, "", "nothing of `gh`'s own line reaches the tick's stderr");

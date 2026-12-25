@@ -1,6 +1,6 @@
 /** Test support: what `gh` answers a sweep over ONE open lab pull request (#81) whose cross-repo leg fails on a test file the newest trunk run passed. */
 import { BODY, LAB, LAB81_LEG_LOG, LEG, PR_HEAD, PR_RUN, TRUNK_RUN } from "../../../src/packaging/fixtures/cross-repository-red-world.ts";
-import type { Said } from "../../../src/lib/stand-in-programs.test.support.ts";
+import type { Said } from "../../../src/lib/stand-in-programs.test.support.types.ts";
 
 /** The pull request's body, and the comment it already carries. */
 export type Lab81 = { body?: string; existingComment?: string };

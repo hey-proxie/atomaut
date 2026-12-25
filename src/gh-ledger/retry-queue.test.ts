@@ -13,7 +13,8 @@ import { test } from "node:test";
 import { temporaryDirectoryForFile, temporaryDirectory } from "../lib/tmp-fixture.ts";
 import assert from "node:assert/strict";
 import { REST_REFUSAL } from "./wrapper-host-fixture.ts";
-import { answeringProgramsSync, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { answeringProgramsSync } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 
 const entryIn = (dir: string, over: Partial<QueuedCall> & { id: string }): QueuedCall => {
   mkdirSync(dir, { recursive: true });

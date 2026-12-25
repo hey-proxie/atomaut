@@ -9,7 +9,7 @@ import { readMergedPulls, main } from "../readings/wakes-per-row.ts";
 import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { WINDOW } from "./wakes-per-row-fixture.ts";
 import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 

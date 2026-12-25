@@ -8,8 +8,10 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { FIXTURE_DIR, deliver, homeProjectDeclaration, spawnableRole, spawnClaimability, REPO, createFakeCodeHost, fakeRow, fakePull, substituteCodeHost, forgetActivation, STANDING, ROW_ORDER, NOBODY, DRAINED_ROSTER, recordingHerdr } from "./drain-roster-fixture.ts";
 import { PROJECT } from "./drain-roster-fixture.ts";
-import { answeringPrograms, standInForFile, type StandIn } from "../../lib/stand-in-programs.test.support.ts";
+import { answeringPrograms, standInForFile } from "../../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
 import { committedProject } from "../../lib/project-git.test.support.ts";
+import type { ClaimCheck, ClaimabilityOptions, ListCall } from "./drain-spawn-precheck.test.types.ts";
 
 after(standInForFile(committedProject(PROJECT)));
 after(() => rmSync(FIXTURE_DIR, { recursive: true, force: true }));
@@ -23,10 +25,10 @@ test("#2324: a drained role is never SPAWNED INTO either, even when its own proc
 });
 /**
  * The claim has no `run` to read GitHub through: the code host is the fake's, and a `run` that is reached says so.
- * @param args the `gh` arguments the claim passed
+ * @param arguments_ the `gh` arguments the claim passed
  */
-const noRun = (args: string[]): string => {
-  throw new Error(`a claim reached \`gh ${args.join(" ")}\` through its run: GitHub is the code host's`);
+const noRun = (arguments_: string[]): string => {
+  throw new Error(`a claim reached \`gh ${arguments_.join(" ")}\` through its run: GitHub is the code host's`);
 };
 
 /**
@@ -55,14 +57,14 @@ function claimWorld({ edge = "OPEN", prFiles = ["packages/agent-org/src/wake.ts"
   }
   substituteCodeHost(host);
   const openPrReads = () => world.calls.filter((call) => call.startsWith("openPullsWithFilesOf "));
-  return { world, openPrReads, claimable: (over: { warn?: (line: string) => void } = {}) => spawnClaimability({ run: noRun, ...over }) };
+  return { world, openPrReads, claimable: (over: ClaimabilityOptions = {}) => spawnClaimability({ run: noRun, ...over }) };
 }
 
 /**
  * Delivers the row order through `deliver` with the claim's precheck. No instance is created to be refused and sit idle.
  * @param claimable the claim's precheck, returning the refusal or `null`
  */
-const SPAWNING = (claimable: (o: { causeKey: string }) => string | null) => {
+const SPAWNING = (claimable: ClaimCheck) => {
   const herdr = recordingHerdr();
   const got = deliver([ROW_ORDER], { agents: NOBODY, roster: ["worker-4"] }, { run: herdr.run, claimable });
   return { herdr, got };
@@ -116,19 +118,19 @@ const refusingList = (refuse: string): StandIn => (asked) => {
   const { file, args } = asked;
   if (file === "gh") return { stdout: JSON.stringify(args.includes("blockedBy") ? { blockedBy: { nodes: [] } } : { body: "## Region\n\n```\npackages/agent-org/src/wake.ts\n```\n", labels: [] }) };
   if (file !== "node") return committedProject(PROJECT)(asked);
-  const calls = JSON.parse(args[2]) as { args: string[] }[];
+  const calls = JSON.parse(args[2]) as ListCall[];
   return { stdout: JSON.stringify(calls.map((call) => answerOfList(call.args, refuse))) };
 };
 
-function answerOfList(args: string[], refuse: string) {
-  if (args[args.indexOf("--repo") + 1] === refuse) return { failed: true, stdout: "", stderr: "gh: HTTP 502\n", status: 1 };
+function answerOfList(arguments_: string[], refuse: string) {
+  if (arguments_[arguments_.indexOf("--repo") + 1] === refuse) return { failed: true, stdout: "", stderr: "gh: HTTP 502\n", status: 1 };
   return { stdout: JSON.stringify([{ number: 2301, changedFiles: 1, files: [{ path: "packages/agent-org/src/wake.ts" }], body: "" }]) };
 }
 
 test("#3566 (9b): one refused repository still leaves the read INCONCLUSIVE with its own line, and the row is offered a spawn", async () => {
   const repos = homeProjectDeclaration().code.map(({ repo }) => repo);
   const said: string[] = [];
-  const verdict = await answeringPrograms(refusingList("a11ign/agent-org"), () => spawnClaimability({ warn: (line) => said.push(line) })({ causeKey: "engineers/ready-row-unclaimed/2131" }));
+  const verdict = await answeringPrograms(refusingList("a11ign/agent-org"), () => spawnClaimability({ warn: (line) => { said.push(line); } })({ causeKey: "engineers/ready-row-unclaimed/2131" }));
   assert.equal(verdict, null, "fail OPEN, as before");
   assert.ok(said.some((line) => line.startsWith(`row-claim: could not read ${repos[1]}'s open pull requests`)), `the refused repository is named: ${said.join(" | ")}`);
   assert.ok(said.some((line) => /^wake: could not read the open pull requests -- offering #2131 a spawn anyway \(B4 fails open\)\.$/.test(line)));
@@ -147,7 +149,7 @@ test("#3566 (9b), over the fake: one refused repository still leaves the read IN
   const [, second] = homeProjectDeclaration().code.map(({ repo }) => repo);
   world.rules.listRefused.set(second, new Error("gh: HTTP 502"));
   const said: string[] = [];
-  assert.equal(claimable({ warn: (line) => said.push(line) })({ causeKey: "engineers/ready-row-unclaimed/2131" }), null, "fail OPEN, as before");
+  assert.equal(claimable({ warn: (line) => { said.push(line); } })({ causeKey: "engineers/ready-row-unclaimed/2131" }), null, "fail OPEN, as before");
   assert.ok(said.some((line) => line.startsWith(`row-claim: could not read ${second}'s open pull requests`)), `the refused repository is named: ${said.join(" | ")}`);
   assert.ok(said.some((line) => /^wake: could not read the open pull requests -- offering #2131 a spawn anyway \(B4 fails open\)\.$/.test(line)));
 });
@@ -155,7 +157,7 @@ test("#3566 (9b), over the fake: one refused repository still leaves the read IN
 test("#2324: a lookup that CANNOT ASK offers the row and SAYS SO, as the claim's own checks do", () => {
   const gh = claimWorld({ edge: "NONE", prFiles: null });
   const said: string[] = [];
-  const check = gh.claimable({ warn: (line) => said.push(line) });
+  const check = gh.claimable({ warn: (line) => { said.push(line); } });
   assert.equal(check({ causeKey: "engineers/ready-row-unclaimed/2131" }), null, "fail OPEN: an outage must not stop spawning");
   assert.match(said.join("\n"), /could not read the open pull requests -- offering #2131 a spawn anyway \(B4 fails open\)/);
 });
