@@ -6,6 +6,7 @@ import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route
 import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.ts";
 import { type AttentionLane, countsOf } from "../attention/lanes.ts";
 import { liveRuns, type QueueRead } from "../board-reads.ts";
+import type { SendBackCounts } from "../../ticket-mode/paperwork/send-backs.ts";
 import { attentionItems, type LanedItem } from "../needs-attention.ts";
 import { HELD_BY_BOARD, queuedReason, WAITS_ITS_TURN } from "../queued-reason.ts";
 import type { CheckInReads } from "./check-in-reads.ts";
@@ -23,6 +24,8 @@ export type Attention = Readonly<{ items: readonly LanedItem[]; counts: Readonly
 export type CheckIn = Readonly<{
   since: number; attention: Attention | null; changes: readonly RunChange[]; running: readonly RunningRow[]; queued: readonly QueuedRow[];
   holding: Readonly<{ why: string; runs: number }> | null; errors: readonly RepeatedError[];
+  /** The send-backs by kind and the heads held back, null when the board cannot give them. */
+  sendBacks: SendBackCounts | null;
 }>;
 
 /**
@@ -34,7 +37,7 @@ export type CheckIn = Readonly<{
 export function checkInOf(reads: CheckInReads, since: number, now: number): CheckIn {
   const queue = reads.queue.value;
   return {
-    since, attention: attentionOf(reads, now), changes: reads.changes.value?.changes ?? [], errors: reads.errors.value?.errors ?? [],
+    since, attention: attentionOf(reads, now), changes: reads.changes.value?.changes ?? [], errors: reads.errors.value?.errors ?? [], sendBacks: reads.changes.value?.sendBacks ?? null,
     running: queue === null ? [] : liveRuns(queue).map((entry) => runningRow(entry, reads, now)),
     ...queuedOf(reads),
   };

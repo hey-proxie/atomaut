@@ -1,6 +1,7 @@
 /**
  * Nothing here reads a row, a ticket or a git tree: the callers hand over every fact.
  */
+import { splitRegionEntry } from "../specs/region-paths.ts";
 import { ACCEPTANCE_DIR } from "../specs/acceptance-file.ts";
 import { CHANGESET_SCAFFOLD } from "../host/scaffold-dirs.ts";
 import { regionCovers, regionCoversIn } from "../specs/region-paths.ts";
@@ -29,6 +30,22 @@ export const REGION_EXEMPT = [
 const OUTSIDE_REGION_LINE = /^\s*(?:[-*>]\s+)?(?:\*\*|__)?Outside-Region:(?:\*\*|__)?\s*(.*)$/i;
 /** `<path> — <reason>`: an EM DASH, and a reason. A hyphen or two is `Closes: none`'s spelling and does not clear. */
 const OUTSIDE_REGION_SHAPE = /^`?([^\s`]+)`?\s+—\s+(\S.*)$/;
+
+/**
+ * The Region of `declared` and the body's `Outside-Region:` lines, as one tree reads them: a bare entry is `tree`'s, and an escape keyed to another repository clears nothing here.
+ * @param tree the clone name of the repository the diff is of
+ * @param declared the Region's entries, as declared
+ * @param body the pull request's body
+ */
+export function regionScopeOf(tree: string, declared: readonly string[], body: string) {
+  const region = declared.map((entry) => (splitRegionEntry(entry).key === "" ? `${tree}:${entry}` : entry));
+  const escapes = outsideRegionDeclarations(body);
+  const escaped = escapes.declared
+    .map(({ path }) => splitRegionEntry(path))
+    .filter(({ key }) => key === "" || key === tree)
+    .map(({ path }) => ({ path }));
+  return { tree, region, escaped, malformed: escapes.malformed };
+}
 
 /**
  * THE ESCAPE -- every `Outside-Region: <path> — <reason>` line in the body. `malformed` keeps the lines that

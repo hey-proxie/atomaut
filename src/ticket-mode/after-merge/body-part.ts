@@ -242,3 +242,63 @@ function withFenceClosed(body: string): string {
 function itemsOf(unnamed: readonly NumberedRun[], hows: ReadonlyMap<number, string>): string {
   return unnamed.map(({ number, quoted, who }) => `- "${quoted}"\n  - **Who:** ${who}\n  - **How:** ${hows.get(number)}`).join("\n");
 }
+
+/**
+ * The ticket's After-merge lines that no After-merge section of the body quotes, each with the part `pr:open` would write for it (HEY-343). PURE.
+ * @param body the pull request's body
+ * @param runs the ticket's After-merge lines, each with who runs it
+ * @param keywords the tracker's two words
+ */
+export function unquotedAfterMergeLines(body: string, runs: readonly AfterMergeRun[], keywords: Keywords): { line: string; part: string }[] {
+  const read = linesOf(body);
+  const quoted = lineKey(quotable(afterMergeSections(read).map(({ from, to }) => joined(read.slice(from, to))).join("\n"), keywords));
+  return runs.map((run, at) => ({ ...run, number: at + 1, quoted: quotable(run.line, keywords) }))
+    .filter((line) => !quoted.includes(lineKey(line.quoted)))
+    .map((line) => ({ line: line.quoted, part: `${PART_HEADING}\n\n${itemsOf([line], new Map([[line.number, "<how it is run>"]]))}` }));
+}
+
+const WHO_OR_HOW = /^\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\*\*|__)?(?:Who|How):/i;
+const ITEM_START = /^(?:[-*+]|\d+[.)])\s/;
+const HOW_LABEL = /\bHow\b[^:.\n]{0,60}:/;
+const NONE_STATED = /^\s*(?:[-*+]\s+)?(?:\*\*|__|_)?none\b(?![^\n]*<[^<>\n]*>)/i;
+
+/** Whether `body` has an After-merge section, outside a fence. PURE. */
+export const hasAfterMergeSection = (body: string): boolean => afterMergeSections(linesOf(body)).length > 0;
+
+/**
+ * The first line of each item of an After-merge section that lacks a filled `Who:` or `How:`; a section that states `None — <why>` lacks nothing. PURE.
+ * @param body the pull request's body
+ */
+export function unfilledAfterMergeItems(body: string): string[] {
+  const lines = linesOf(body);
+  return afterMergeSections(lines).flatMap(({ from, to }) => unfilledIn(lines.slice(from + 1, to), lines[from].text));
+}
+
+/** The items of the section `under` the heading `heading` that lack who or how, a label above the first item counting for each. PURE. */
+function unfilledIn(under: readonly Line[], heading: string): string[] {
+  const whole = joined(under);
+  if (NONE_STATED.test(whole.replace(HTML_COMMENT, "").trim())) return [];
+  const items = sectionItems(under);
+  const lead = whole.slice(0, whole.indexOf(items[0]));
+  const lacks = (item: string): boolean => {
+    const isUnnamed = isEmptyHow(labelled(item, "Who")) && isEmptyHow(labelled(lead, "Who"));
+    return isUnnamed || (isEmptyHow(labelled(item, "How")) && !HOW_LABEL.test(lead));
+  };
+  return items.filter(lacks).map((item) => item.trim().split("\n")[0] || heading);
+}
+
+/**
+ * The items of one After-merge section, each a bullet with what follows it; an item that is only a `Who:` or `How:` label belongs to the one before, and a section with no bullet is one item. PURE.
+ * @param lines the section's lines, its heading left out
+ */
+function sectionItems(lines: readonly Line[]): string[] {
+  const starts = lines.flatMap(({ text, fenced }, at) => (!fenced && ITEM_START.test(text) && !WHO_OR_HOW.test(text) ? [at] : []));
+  if (starts.length === 0) return [joined(lines)];
+  return starts.map((from, at) => joined(lines.slice(from, starts[at + 1] ?? lines.length)));
+}
+
+/** The words after the `label` (`Who:` or `How:`) in `item`, up to the next label, or "" for none. PURE. */
+function labelled(item: string, label: "Who" | "How"): string {
+  const found = new RegExp(`(?:\\*\\*|__)?\\b${label}\\b[^:.\\n]{0,60}:(?:\\*\\*|__)?([\\s\\S]*?)(?=(?:\\*\\*|__)?\\b(?:Who|How)\\b[^:.\\n]{0,60}:|$)`).exec(item);
+  return (found?.[1] ?? "").replace(HTML_COMMENT, "").trim();
+}

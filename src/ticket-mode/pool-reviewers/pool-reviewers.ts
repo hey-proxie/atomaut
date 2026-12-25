@@ -21,7 +21,7 @@ import { isReviewBlocked, rememberReviewers, type ReviewedHead, decisionsChangeS
 import { oneLookAtATime, decisionsLookOf, bodyChangeSince, leaveIfTaken } from "./rereview-starts.ts";
 import { wroteVerdictSinceStart, keepBlock } from "./unposted-verdicts.ts";
 import { lookAt, CLAIM_PROBLEM, showStartRefusals } from "./reviewer-look.ts";
-export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, reviewLabel, adoptRememberedReviewers } from "./reviewer-start-attempts.ts";
+export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, stillBlockedAt, reviewLabel, adoptRememberedReviewers } from "./reviewer-start-attempts.ts";
 export type { ReviewedHead } from "./reviewer-start-attempts.ts";
 export { namedCommitOf, sayOnce, oneLookAtATime, bodyChangedSinceReview } from "./rereview-starts.ts";
 export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS, isRefusedOverEarlier, rereviewOnAsk, rereviewAgain } from "./unposted-verdicts.ts";
@@ -439,8 +439,8 @@ export async function releaseReviewers(ctx: PoolContext): Promise<void> {
   if (reviewer === undefined) return;
   for (const [key, ref] of [...closing]) await closeAwaitingVerdict({ closing, reviewer, key, ref });
   const pulls = new Set([...reviewerStarted, ...reviewerRereviewed, ...ctx.reviewerMemory.carried.keys()].map((key) => key.slice(0, key.lastIndexOf("@"))));
-  for (const url of reviewHeldPulls(ctx.settings.stateDir)) pulls.add(url);
-  for (const url of await reviewer.listedPulls()) pulls.add(url);
+  for (const url of [...reviewHeldPulls(ctx.settings.stateDir), ...await reviewer.listedPulls()]) pulls.add(url);
+  for (const [key, { blocked }] of ctx.reviewerReposts) if (blocked?.misses !== undefined) pulls.add(key.slice(0, key.lastIndexOf("@")));
   for (const url of pulls) await retireIfClosed({ ctx, reviewer, url });
 }
 
