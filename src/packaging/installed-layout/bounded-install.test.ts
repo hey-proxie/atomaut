@@ -45,5 +45,6 @@ test("a program that cannot be started is reported by the reason, not by an empt
 });
 
 test("the helper is named as test support, so the scans of the product leave it out", () => {
-  assert.deepEqual(withoutTestSupport([fileURLToPath(new URL("./bounded-install.test.support.ts", import.meta.url))]), []);
+  const supportFile = fileURLToPath(new URL("./bounded-install.test.support.ts", import.meta.url));
+  assert.deepEqual(withoutTestSupport([supportFile]), []);
 });

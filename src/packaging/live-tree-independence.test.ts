@@ -59,7 +59,7 @@ const CONVERTED_FILES: readonly string[] = [
   "org-health-fleet-idle",
   "acceptance-commands",
   "gh-token-jobs",
-  "keyed-repo-review",
+  "keyed-repository-review",
 ];
 
 /**

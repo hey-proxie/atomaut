@@ -17,7 +17,7 @@ const PACKAGE_IMPORT = /^(?:import (?:(?!type\b)[^;"]*? from )?|export (?:\*|\{)
  * @param source the file's text
  */
 function packagesOf(source: string): string[] {
-  const names = [...source.matchAll(PACKAGE_IMPORT)].map((match) => match[1] ?? match[2] ?? "");
+  const names = source.matchAll(PACKAGE_IMPORT).map((match) => match[1] ?? match[2] ?? "").toArray();
   return names.filter((name) => !name.startsWith("node:")).map((name) => name.split("/").slice(0, name.startsWith("@") ? 2 : 1).join("/"));
 }
 
