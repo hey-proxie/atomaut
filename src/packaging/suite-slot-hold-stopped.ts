@@ -4,6 +4,8 @@
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import type { CaseBody } from "./suite-slot-hold.types.ts";
+
 /**
  * How long a holder the file stopped stays stopped when the run of the file is killed: a resumer outside the run's
  * process group sends it `SIGCONT` then. Far above the case's own 3 s window, so a resume cannot free a slot the case
@@ -41,7 +43,7 @@ const signalIfAlive = (pid: number, signal: NodeJS.Signals): void => {
 };
 
 /** Stop `holder`, wait out the test-only hold if one is set, then run `body`. */
-const stopThen = async (holder: number, body: () => Promise<void>): Promise<void> => {
+const stopThen = async (holder: number, body: CaseBody): Promise<void> => {
   process.kill(holder, "SIGSTOP");
   await sleep(Number(process.env[STOP_HOLD_ENV] ?? 0));
   await body();
@@ -51,7 +53,7 @@ const stopThen = async (holder: number, body: () => Promise<void>): Promise<void
  * Run `body` with the holder `holder` stopped, and leave it resumed: the resumer is started first, so no moment has a
  * stopped holder that nothing will resume, and `finally` frees both on a pass and on a failed assertion.
  */
-export const whileStopped = async (holder: number, body: () => Promise<void>): Promise<void> => {
+export const whileStopped = async (holder: number, body: CaseBody): Promise<void> => {
   const resumer = startResumer(holder);
   try {
     await stopThen(holder, body);
