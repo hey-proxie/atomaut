@@ -18,7 +18,6 @@ import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { readTicketComments } from "../ticket-source/ticket-comments.ts";
 import { findFolderSession, findTranscript } from "../pool/pool-transcripts.ts";
 import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
-import { ticketDirectory as ticketDir } from "../ticket-source/ticket-paths.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { batchPlanBriefText, BRIEF_FILE, briefText, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OUTCOME_FILE, planBriefText, PLANNING_DENY, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, PROTECTED_FILE, protectedPaths, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE, reviewBriefText, STOP_COUNT_FILE, TALK_FILE, workerSettings, WORKING_STOP_FILE } from "../worker-files/worker-files.ts";
@@ -49,7 +48,7 @@ import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../round-limits/cycle-f
 import { addProcessesSection } from "../ticket-process/brief-section.ts";
 import { writeCapPlanBrief, writeCycleBrief, writeStandoffPlanBrief, emptyPlanDirectory } from "./planner-round-briefs.ts";
 import { writeCapMark, writeCycleMark, writeStandoffMarks } from "./round-marks.ts";
-import type { BatchBriefGiven, BoardRunFilesGiven, GatheredRun, PlannerRoundGiven, PreparedRun, RunFolders } from "./pool-prepare.types.ts";
+import type { BatchBriefGiven, BoardRunFilesGiven, DescriptionChange, GatheredRun, PlannerRoundGiven, PreparedRun, RunFolders } from "./pool-prepare.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { FindingsGiven } from "../plan-claims/blocker-findings-check.types.ts";
@@ -135,7 +134,7 @@ async function writeBrief(context: PoolContext, entry: Entry, run: GatheredRun):
   if (entry.review !== undefined && isCapPlanner(entry)) return capRoundBrief(context, entry, run);
   if (entry.review !== undefined && isStandoffPlanner(entry)) return standoffRoundBrief(context, entry, run);
   if (entry.review !== undefined) return reviewRound(context, entry, run);
-  if (isPlanning(context, entry) && context.settings.planner) await plannerRound({ ctx: context, entry, run, planner: context.settings.planner });
+  if (isPlanning(context, entry) && context.settings.planner) await plannerRound({ context, entry, run, planner: context.settings.planner });
   else await workerRound(context, entry, run);
   return run.resume;
 }
@@ -144,8 +143,9 @@ async function reviewRound(context: PoolContext, entry: Entry, run: GatheredRun)
   const { settings } = context;
   const { ticket, folder, dir: directory, notes, connectors, read, replaced } = run;
   const resumed = replaced === undefined ? sessionToResume(context, entry) : undefined;
+  const boardRecords = boardRecordsOf(context.store.get(), ticket.key);
   writeFileSync(join(directory, BRIEF_FILE), reviewBriefText({ ticket, folder, ticketDir: directory, prs: openPulls(entry), notes, reviewNotes: notesFile(settings.review, "tickets.review"),
-    connectors, resumed: resumed !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, replaced, boardRecords: boardRecordsOf(context.store.get(), ticket.key) }));
+    connectors, resumed: resumed !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, replaced, boardRecords }));
   await writeDecisionsMark(context, entry, { dir: directory, text: { briefed: entry.briefedAgainst, read } });
   writeFileSync(join(directory, REVIEW_FILE), `${JSON.stringify(listedOpenPulls(entry))}\n`);
   return resumed;
@@ -164,10 +164,10 @@ async function standoffRoundBrief(context: PoolContext, entry: Entry, run: Gathe
 }
 
 /** A description's change, `from` one text `to` the next, as a planner is shown it: the board's own entries (`records`) are no part of what changed. */
-const withoutRecordsIn = ({ from, to }: Readonly<{ from: string; to: string }>, records: readonly string[]): Readonly<{ from: string; to: string }> =>
+const withoutRecordsIn = ({ from, to }: DescriptionChange, records: readonly string[]): DescriptionChange =>
   ({ from: withoutBoardRecords(from, records), to: withoutBoardRecords(to, records) });
 
-async function plannerRound({ ctx: context, entry, run, planner }: PlannerRoundGiven): Promise<void> {
+async function plannerRound({ context, entry, run, planner }: PlannerRoundGiven): Promise<void> {
   const { ticket, dir: directory, attachments, parent, notes, connectors, read, findings, closed: isClosed, replaced } = run;
   const planDirectory = emptyPlanDirectory(directory);
   const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: withoutRecordsIn(entry.ticketChange, boardRecordsOf(context.store.get(), ticket.key)) } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), findings: findings.length > 0 };
@@ -412,7 +412,7 @@ export async function prepareBatch(context: PoolContext, members: readonly Entry
   if (settings.planner === null) throw new Error("this machine names no planner");
   clearRunDirectory(context, folder, directory);
   const tickets = await batchTickets(context, members);
-  await writeBatchBrief({ ctx: context, members, tickets, dir: directory, planner: settings.planner });
+  await writeBatchBrief({ context, members, tickets, dir: directory, planner: settings.planner });
   await writeRunFiles(context, lead, { folder, dir: directory });
   recordPluginCopies(context, members.map((member) => member.ticket.key), folder);
   return { folder, dir: directory };
@@ -438,7 +438,7 @@ async function batchTicketOf(context: PoolContext, member: Entry): Promise<Batch
   return { ticket, attachments, parent, read, comments, blockers: member.blockers, findings: findingsOf(member), closed: closedWorkOf(own) };
 }
 
-async function writeBatchBrief({ ctx: context, members, tickets, dir: directory, planner }: BatchBriefGiven): Promise<void> {
+async function writeBatchBrief({ context, members, tickets, dir: directory, planner }: BatchBriefGiven): Promise<void> {
   const { settings, store } = context;
   const planDirectory = emptyPlanDirectory(directory);
   const claims = heldClaims(store.get().entries, members); const batchRepos = members.map(repositoryOf);

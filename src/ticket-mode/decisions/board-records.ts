@@ -3,6 +3,7 @@
  * module: the Decisions entries the board wrote for the record alone, an arm or a disarm above all (HEY-406). Each asks nothing of a worker or a reviewer, so whatever asks what changed in a ticket compares both texts without them.
  * The board knows its own entries by the text it kept as it wrote them, never by how an entry opens, so a person's decision that begins "Arm" counts.
  */
+import type { QueueStore } from "../pool/pool-context.types.ts";
 import { replace, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { bulletOf, wordsOf } from "./answer-decision.ts";
@@ -17,7 +18,7 @@ const ENTRY_END = /^(?:(?:[*+-]|\d+[.)])\s|#{1,6}\s)/;
 const LINK = /\[([^\]]*)\]\((?:<[^>]*>|[^)]*)\)/g;
 
 /** The `recorded` hook of a board whose queue `store` holds: each text it is told of goes on the record of its ticket's run. */
-export const boardRecorderOf = (store: Readonly<{ get: () => Queue; set: (queue: Queue) => void }>) =>
+export const boardRecorderOf = (store: QueueStore) =>
   (key: string, text: string): void => store.set(withBoardRecord(store.get(), key, text));
 
 /** `queue` with `text` on the record of each run that compares the text of ticket `key`: its own run, and every Grill of it. Unchanged when the board has no such run. PURE. */
@@ -26,7 +27,7 @@ export const withBoardRecord = (queue: Queue, key: string, text: string): Queue 
 /** `queue` with `text` on the record of the run of ticket `key`; unchanged when it has no run of that key, or the record holds the text already. */
 function onRunRecord(queue: Queue, key: string, text: string): Queue {
   const records = boardRecordsOf(queue, key);
-  if (records.includes(text) || !queue.entries.some(({ ticket }) => ticket.key === key)) return queue;
+  if (records.includes(text) || queue.entries.every(({ ticket }) => ticket.key !== key)) return queue;
   return replace(queue, key, (entry) => ({ ...entry, boardRecords: [...records, text] }));
 }
 
@@ -64,10 +65,13 @@ export function withoutBoardRecords(description: string, records: readonly strin
   return lines.filter((_, at) => !dropped.has(at)).map(({ text }) => text).join("\n").trimEnd();
 }
 
-const entryWords = (entry: string): string => wordsOf(entry.replace(LINK, "$1"));
+const entryWords = (entry: string): string => wordsOf(entry.replaceAll(LINK, "$1"));
 
-const isRecordedAt = (lines: readonly Line[], at: number, recorded: ReadonlySet<string>): boolean =>
-  !lines[at].fenced && ENTRY_START.test(lines[at].text) && recorded.has(entryWords(lines.slice(at, textEnd(lines, at)).map(({ text }) => text).join("\n")));
+const isRecordedAt = (lines: readonly Line[], at: number, recorded: ReadonlySet<string>): boolean => {
+  if (lines[at].fenced || !ENTRY_START.test(lines[at].text)) return false;
+  const entry = lines.slice(at, textEnd(lines, at)).map(({ text }) => text).join("\n");
+  return recorded.has(entryWords(entry));
+};
 
 /** The index past the last line of text of the entry of `lines` whose bullet is at `from`: it ends before the next top-level bullet or heading outside a fence, and the blank lines before that one are not its own. */
 function textEnd(lines: readonly Line[], from: number): number {

@@ -24,7 +24,6 @@ import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
 import type { AttachedRecord, Moving, MoveWrite, PlanFilesRequest, QueueChange, TakenPlanOptions, TicketWrite } from "./plan-writes.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 
 /**
  * The run's copy of ticket `key` moved on to `stamped`, the text its plan was stamped with, when that is the board's own rewrite and not the text the run was briefed with (`briefed`). What the run was briefed

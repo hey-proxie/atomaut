@@ -71,7 +71,7 @@ export function sweepMergeHolds(context: PoolContext): Promise<void> | null {
   return count === 0 ? null : joinRunning(SWEEPING, context, () => applyLogged(context, changes, answers));
 }
 
-/** The session's answers of the board at `stateDir`, or null, said on the log, when they cannot be read: then no hold is placed or lifted. */
+/** The session's answers of the board at `stateDirectory`, or null, said on the log, when they cannot be read: then no hold is placed or lifted. */
 function readAnswers(stateDirectory: string): AnswersFile | null {
   const read = attempt(() => loadAnswers(sessionAnswersPath(stateDirectory)));
   if (read.ok) return read.value;

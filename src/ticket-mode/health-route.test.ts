@@ -19,7 +19,7 @@ import { measuredOver } from "./instance-health/health-fixture.ts";
 import { figuresOf, snapshotOf } from "./board-thread.ts";
 import { cachedWatchdogView, emptyRecord, VIEW_CACHE_MS, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
 import { HEALTH_SITES, healthView, memoOver, requestHealthView, startRequestHealth } from "./health-route.ts";
-import type { HealthView } from "./health-route.types.ts";
+import type { HealthSource, HealthView } from "./health-route.types.ts";
 import type { LoopReading } from "./instance-health/loop-delay.types.ts";
 import { createBoard, intervalMs } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
@@ -43,11 +43,11 @@ test("the health view is the loop's reading as board's, and the ten sites that h
 });
 
 /** A board over a throwaway state folder, with `health` when one is given. */
-function boardWith(health?: () => HealthView) {
-  const dir = temporaryDirectory("ticket-health-");
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir });
+function boardWith(health?: HealthSource) {
+  const directory = temporaryDirectory("ticket-health-");
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory });
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
-  return createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool, version: null, next: () => null,
+  return createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, version: null, next: () => null,
     ...(health === undefined ? {} : { health }) });
 }
 
@@ -81,7 +81,7 @@ test("the request thread counts and says each synchronous spawn after it listens
   const real = childProcess.spawnSync;
   childProcess.spawnSync = (() => ({ status: 0 })) as unknown as typeof childProcess.spawnSync;
   const said: string[] = [];
-  const health = startRequestHealth({ latest: () => ({ snapshot: { loop: READING, blocking: [], githubCalls: null }, receivedAt: 0 }), now: () => 0, err: (line) => said.push(line) });
+  const health = startRequestHealth({ latest: () => ({ snapshot: { loop: READING, blocking: [], githubCalls: null }, receivedAt: 0 }), now: () => 0, err: (line) => { said.push(line); } });
   childProcess.spawnSync("sh", ["-c", "true"]);
   assert.equal(health.view().requestThreadSyncCalls, 0, "a spawn before it listens is its start's");
   assert.deepEqual(said, []);

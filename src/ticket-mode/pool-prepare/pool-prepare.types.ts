@@ -11,14 +11,17 @@ export type PreparedRun = { folder: string; dir: string; resume?: string };
 /** The folder of a run, and the run folder inside it. */
 export type RunFolders = { folder: string; dir: string };
 
+/** A description's change, from one text to the next. */
+export type DescriptionChange = Readonly<{ from: string; to: string }>;
+
 /** The gathered facts of a run, as the pool reads them to write its brief. */
 export type GatheredRun = Awaited<ReturnType<typeof gatherRun>>;
 
 /** What the planner's round of one ticket is given: the pool, the run, and the planner that runs it. */
-export type PlannerRoundGiven = Readonly<{ ctx: PoolContext; entry: Entry; run: GatheredRun; planner: NonNullable<PoolContext["settings"]["planner"]> }>;
+export type PlannerRoundGiven = Readonly<{ context: PoolContext; entry: Entry; run: GatheredRun; planner: NonNullable<PoolContext["settings"]["planner"]> }>;
 
 /** What the planner's round of a batch is given: the pool, the members and tickets of the batch, its folder and its planner. */
-export type BatchBriefGiven = Readonly<{ ctx: PoolContext; members: readonly Entry[]; tickets: BatchTicket[]; dir: string; planner: NonNullable<PoolContext["settings"]["planner"]> }>;
+export type BatchBriefGiven = Readonly<{ context: PoolContext; members: readonly Entry[]; tickets: BatchTicket[]; dir: string; planner: NonNullable<PoolContext["settings"]["planner"]> }>;
 
 /** What writing the files of a board run is given: the commands it may run, the directories it may read, its model and its tracker writer. */
 export type BoardRunFilesGiven = Readonly<{
