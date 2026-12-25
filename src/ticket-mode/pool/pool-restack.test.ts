@@ -1,18 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the sweep over the fake code host: a stack world is seeded in memory, and the branch is brought up to date only through the fake's `updateBranch`
+import { mkdirSync } from "node:fs";
+import { stackedRepoStandIn } from "./stacked-repo-stand-in.test.support.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { rebaseStacked, retargetStacked } from "../pool-tracker/pool-tracker.ts";
-import { defaultGit } from "../worktree-ready/worktree.ts";
 import { retargetNote } from "../board-view/pull-status-and-notes.ts";
 
 const REPOSITORY = "a11ign/agent-org";
@@ -362,50 +360,22 @@ test("A11-248: a note about a pull request's base comes first, and the pull requ
   assert.deepEqual(run().retargets, { [NEXT]: stale });
 });
 
-/**
- * Real git with every `GIT_*` scrubbed, for the test's own setup.
- * @param cwd the directory git runs in
- * @param args the git arguments
- */
-const gitSync = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-const commit = (cwd: string, change: Readonly<{ file: string; text: string; message: string }>) => {
-  const { file, text, message } = change;
-  writeFileSync(join(cwd, file), text);
-  gitSync(cwd, ["add", file]);
-  gitSync(cwd, ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m", message]);
-};
-
 test("A11-248: the member above the restacked one follows its branch: agent-org's merge of a moved blocker branch brings the default branch up the stack", async () => {
   const root = tmpDir("restack-climb-");
-  const origin = join(root, "origin.git");
-  const seed = join(root, "seed");
-  gitSync(root, ["init", "-q", "--bare", "-b", "main", origin]);
-  gitSync(root, ["init", "-q", "-b", "main", seed]);
-  commit(seed, { file: "base.txt", text: "base\n", message: "base" });
-  gitSync(seed, ["remote", "add", "origin", origin]);
-  gitSync(seed, ["push", "-q", "origin", "main"]);
-  gitSync(seed, ["checkout", "-q", "-b", NEXT_BRANCH]);
-  commit(seed, { file: "next.txt", text: "next\n", message: "the next member's work" });
-  gitSync(seed, ["push", "-q", "origin", NEXT_BRANCH]);
-  const clone = join(root, "clone");
-  gitSync(root, ["clone", "-q", origin, clone]);
-  const worktree = join(root, "worktrees", "A11-3", "agent-org");
-  gitSync(clone, ["worktree", "add", "-q", "-b", "a11-3-work", worktree, `origin/${NEXT_BRANCH}`]);
-  const sha = gitSync(clone, ["rev-parse", `origin/${NEXT_BRANCH}`]);
-  commit(worktree, { file: "top.txt", text: "top\n", message: "the top member's work" });
-  gitSync(worktree, ["push", "-q", "origin", "HEAD:a11-3-work"]);
+  const repo = stackedRepoStandIn({ blocker: NEXT_BRANCH, own: "a11-3-work" });
+  const [clone, worktree] = [join(root, "clone"), join(root, "worktrees", "A11-3", "agent-org")];
+  [clone, worktree].forEach((path) => mkdirSync(path, { recursive: true }));
+  const sha = repo.branchedAt;
   const top = stackedRun({ key: "A11-3", url: TOP, blocker: { key: "A11-2", branch: NEXT_BRANCH } });
   const { host, ctx, run, sweep } = world({ entries: ({ bottom, next }) => [bottom, next, { ...top, stackBase: { ...top.stackBase!, sha } }] });
-  Object.assign(ctx, { git: defaultGit, settings: { clones: { "agent-org": clone }, worktreeRoot: join(root, "worktrees"), stateDir: join(root, "state") } });
+  Object.assign(ctx, { git: repo.git, settings: { clones: { "agent-org": clone }, worktreeRoot: join(root, "worktrees"), stateDir: join(root, "state") } });
 
   await sweep();
   assert.deepEqual(host.branchUpdates.asked.map(({ url }) => url), [NEXT], "atomaut restacked the member above the merged one");
-  commit(seed, { file: "main.txt", text: "main moved\n", message: "main merged into the next member" });
-  gitSync(seed, ["push", "-q", "origin", NEXT_BRANCH]);
-  const moved = gitSync(seed, ["rev-parse", "HEAD"]);
+  const moved = repo.moveBlocker("main.txt", "main moved\n");
 
   await rebaseStacked(ctx);
-  assert.equal(gitSync(origin, ["rev-parse", "refs/heads/a11-3-work^2"]), moved, "the restacked member's new head is merged into the member above it");
+  assert.equal(repo.parents(repo.onOrigin("a11-3-work"))[1], moved, "the restacked member's new head is merged into the member above it");
   assert.equal(host.branchUpdates.asked.length, 1, "and the code host was not asked to update it");
   assert.equal(run("A11-3").stackBase!.sha, moved, "and the run is branched from that head now");
 });

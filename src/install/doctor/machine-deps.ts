@@ -34,7 +34,7 @@ import { pluginProblems } from "../../ticket-mode/plugin-settings/plugins.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
 import { readOrganisation, unclonedOf } from "../../ticket-mode/worktree-ready/org-repos.ts";
-import { warmOrigins, readReviewerMemory, reviewerMemoryPath, splitHeadKey } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
+import { warmOrigins, readReviewerMemory, reviewerMemoryPath, splitHeadKey, realOriginRun } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
 import { flakesViewOf, flakesPath } from "../../ticket-mode/pull-reading/flakes.ts";
 import { chromiumReport } from "../programs/chromium.ts";
 import { readEventTunnel } from "./doctor-event-tunnel.ts";
@@ -116,7 +116,7 @@ function boardReadings(): Pick<DoctorDeps, "runs" | "longWaits" | "waitDays" | "
 function repositoryReadings(): Pick<DoctorDeps, "unclonedRepositories" | "currentRepositoryName" | "declaredRepositories" | "cloneRemotes" | "declaredProject"> {
   return {
     unclonedRepositories: unclonedRepositoriesOf, currentRepositoryName: (repository) => currentNameOf(repository),
-    declaredRepositories: async () => (await import("../../project/project-config.ts")).homeProjectDeclaration().code, cloneRemotes: (clones) => warmOrigins(clones),
+    declaredRepositories: async () => (await import("../../project/project-config.ts")).homeProjectDeclaration().code, cloneRemotes: (clones) => warmOrigins(clones, realOriginRun),
     declaredProject: readDeclarationNow,
   };
 }

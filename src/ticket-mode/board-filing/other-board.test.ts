@@ -15,6 +15,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { Connection } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
+import { realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import type { Entry, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OwningBoardDeps } from "../repo-holds/owning-board.ts";
 import type { ForwardRequest } from "../remote-access/remote-proxy.ts";
@@ -46,7 +47,7 @@ function boardOf(found: unknown, connections: readonly Connection[] = [OWNER]) {
   const queue = { entries: [entry], repoHolds: { "agent-org": TRANSFER } };
   const settings = { stateDir, filing: { afterHours: 6, dailyCap: 10 }, clones: { plugin: cloneOf("a11ign/plugin"), atomaut: cloneOf(THEIRS) } };
   const codeHost = { readPullMerge: async () => ({ state: "merged" }) };
-  const ctx = { source: tracker, codeHost, store: { get: () => queue }, settings, now: () => NOW } as unknown as PoolContext;
+  const ctx = { deps: { originRun: realOriginRun }, source: tracker, codeHost, store: { get: () => queue }, settings, now: () => NOW } as unknown as PoolContext;
   const sent: ForwardRequest[] = [];
   let listed = connections;
   const owning: OwningBoardDeps = {

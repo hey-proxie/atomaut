@@ -1,8 +1,8 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the gate runs an injected executor; the real one is driven with `true`, `false`, `echo` and `sleep`, never `gh` or the tracker
+// no-token: none -- the gate runs an injected executor; the real one is driven in `preflight.e2e.test.ts`
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createGate, firstLine, reasonOf, runPreflights, shellPreflight, REASON_CHARS, type Preflight, type PreflightExec } from "./preflight.ts";
+import { createGate, firstLine, reasonOf, runPreflights, REASON_CHARS, type Preflight, type PreflightExec } from "./preflight.ts";
 
 const check = (name: string, run = name): Preflight => ({ name, run, timeoutSeconds: 5 });
 const exits = (table: Record<string, { status: number | null; output?: string; timedOut?: boolean }>): PreflightExec => async (command) => {
@@ -81,21 +81,4 @@ test("createGate: with no commands it passes and runs nothing", async () => {
   const gate = createGate([], async () => { runs += 1; return { status: 1, timedOut: false, output: "" }; });
   assert.deepEqual(await gate.check(), { ok: true });
   assert.deepEqual([runs, gate.held()], [0, null]);
-});
-
-test("shellPreflight: exit status and output of a real shell command, in the instance's own environment", async () => {
-  assert.deepEqual(await shellPreflight("true", 5000), { status: 0, timedOut: false, output: "" });
-  assert.deepEqual(await shellPreflight("echo hello; exit 3", 5000), { status: 3, timedOut: false, output: "hello\n" });
-  assert.equal((await shellPreflight("echo oops >&2; exit 1", 5000)).output, "oops\n", "what a command prints on stderr is read too");
-  assert.equal((await shellPreflight("echo $PREFLIGHT_PROBE", 5000)).output, "\n", "a variable the instance does not have is empty");
-});
-
-test("shellPreflight: a command that outlives its time is stopped and says it timed out", async () => {
-  const run = await shellPreflight("sleep 5", 200);
-  assert.equal(run.timedOut, true);
-});
-
-test("shellPreflight: a command is given no input to wait on", async () => {
-  const run = await shellPreflight("cat; echo done", 5000);
-  assert.deepEqual([run.status, run.output], [0, "done\n"]);
 });

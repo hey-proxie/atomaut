@@ -13,6 +13,7 @@ import { corePolicy } from "../../plugins/policy.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { settledGreenOf, unrequiredRedOf } from "../reviewer-gate/verdict-orders.ts";
+import { programStandIns } from "./program-stand-ins.test.support.ts";
 
 const run = (name: string, conclusion: string, minute: number) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, startedAt: `2026-12-23T05:${minute}:00Z`, completedAt: `2026-12-23T05:${minute}:30Z`, detailsUrl: null });
 
@@ -45,7 +46,7 @@ testEach("HEY-329: with 128 checks, the newest gate on page two decides whether 
 ], async ({ newest, starts }) => {
   await loadReviewerGate();
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false } });
-  const repo = reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones)).find((each) => each.endsWith("/nbl-ui-netbox"))!;
+  const repo = reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones, programStandIns().originRun)).find((each) => each.endsWith("/nbl-ui-netbox"))!;
   const { url, codeHost } = hostOver(repo, pagesOf(newest));
   const reviewer = createFakeReviewer();
   await reviewer.load();

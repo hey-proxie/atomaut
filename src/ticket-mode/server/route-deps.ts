@@ -9,7 +9,7 @@ import { type McpRouteDeps } from "../board-routes/mcp-routes.ts";
 import { releaseWait } from "../queue/queue-blocker-wait.ts";
 import { type MoveRouteDeps } from "../repo-holds/move-route.ts";
 import { fileOnOwningBoard, movedRepoNamed, owningBoardDeps, type OwningBoardDeps } from "../repo-holds/owning-board.ts";
-import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { reviewedRepositoriesOf, warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import { hostFilePath, type TicketSettings } from "../settings/settings.ts";
 import type { View } from "../settings-view/settings-view.ts";
 import { pageAddressOf } from "../board-routes/page-address-route.ts";
@@ -83,7 +83,7 @@ function limitNotesOf({ settings: { stateDir }, now }: Pick<Board, "settings" | 
  */
 async function gateRepositories(clones: TicketSettings["clones"]): Promise<readonly string[]> {
   try {
-    return reviewedRepositoriesOf(clones, await warmOrigins(clones));
+    return reviewedRepositoriesOf(clones, await warmOrigins(clones, realOriginRun));
   } catch (err) {
     void err;
     return [];

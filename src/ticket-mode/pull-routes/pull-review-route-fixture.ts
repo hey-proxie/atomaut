@@ -10,7 +10,7 @@ import type { PoolDeps } from "../pool/pool.ts";
 import { pullRoute } from "./pull-route.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "../queue/queue-held-text.ts";
-import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
 
 export type Said = Readonly<{ said?: string; error?: string }>;
 
@@ -95,7 +95,7 @@ function askersOf({ host, repo, url }: Awaited<ReturnType<typeof seededPull>>, p
  * never listed the hardcoded one, and a test waited three days for its read). Asked of the gate, so after {@link reviewerPostsAs} has loaded it.
  */
 async function sweptBy(clones: Readonly<Record<string, string>>) {
-  const listed = reviewedRepositoriesOf(clones, await warmOrigins(clones));
+  const listed = reviewedRepositoriesOf(clones, await warmOrigins(clones, realOriginRun));
   const repo = listed.find((repository) => repository.endsWith("/nbl-ui-netbox"));
   assert.ok(repo, `the sweep lists no nbl-ui-netbox: ${listed.join(", ")}`);
   return { listed, repo };

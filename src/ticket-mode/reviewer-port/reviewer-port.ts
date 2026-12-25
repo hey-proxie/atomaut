@@ -285,6 +285,9 @@ const ORIGIN_TIMEOUT_MS = 3000;
 const ORIGIN_KEPT_MS = 300_000;
 const origins = new Map<string, { at: number; url: string | undefined }>();
 
+/** `git remote get-url origin` in the clone at `path`: its exit status, null when it did not start or was cut off, and what it printed. It never rejects. */
+export type OriginRun = (path: string) => Promise<Readonly<{ status: number | null; stdout: string }>>;
+
 /** The `origin` URL of the clone at a path, or undefined when it has none or is not a clone. */
 export type OriginReader = (path: string) => string | undefined;
 
@@ -294,16 +297,15 @@ export type OriginReader = (path: string) => string | undefined;
  * from the cache. Never rejects: a clone it cannot read is kept as having none, but a `git` that was cut off or did not start says nothing, and the answer before it stands. THE READER IS THE ANSWER (A11-433): the lookups that need an origin take it as an argument, so none can read the cache before it is warmed.
  *
  * @param clones the host's clones, by key
+ * @param run asks one clone for its `origin`; {@link realOriginRun} on a machine
  * @param now the clock, in epoch ms
  */
-export async function warmOrigins(clones: Clones, now: () => number = Date.now): Promise<OriginReader> {
+export async function warmOrigins(clones: Clones, run: OriginRun, now: () => number = Date.now): Promise<OriginReader> {
   const stale = [...new Set(Object.values(clones))].filter((path) => {
     const held = origins.get(path);
     return held === undefined || now() - held.at >= ORIGIN_KEPT_MS;
   });
-  const env = sandboxGitEnv();
-  const withoutEnv = Object.keys(process.env).filter((name) => !(name in env));
-  await Promise.all(stale.map((path) => warmOrigin(path, { now, env, withoutEnv })));
+  await Promise.all(stale.map((path) => warmOrigin(path, { now, run })));
   return keptOriginOf;
 }
 
@@ -314,14 +316,25 @@ export async function warmOrigins(clones: Clones, now: () => number = Date.now):
  * @param path the clone's checkout
  * @param reads what the sweep reads a clone with
  * @param reads.now the clock, in epoch ms
- * @param reads.env the sandboxed git environment
- * @param reads.withoutEnv the variables `git` is not given
+ * @param reads.run runs `git remote get-url origin` there
  */
-async function warmOrigin(path: string, reads: { now: () => number; env: ReturnType<typeof sandboxGitEnv>; withoutEnv: string[] }): Promise<void> {
-  if (!existsSync(path)) return void origins.set(path, { at: reads.now(), url: undefined });
-  const answer = await realExecAsync("git", ["-C", path, "remote", "get-url", "origin"], { env: Object.fromEntries(Object.entries(reads.env).filter((pair): pair is [string, string] => pair[1] !== undefined)), withoutEnv: reads.withoutEnv, timeoutMs: ORIGIN_TIMEOUT_MS });
-  origins.set(path, { at: reads.now(), url: originIn(answer, origins.get(path)?.url) });
+async function warmOrigin(path: string, { now, run }: { now: () => number; run: OriginRun }): Promise<void> {
+  if (!existsSync(path)) return void origins.set(path, { at: now(), url: undefined });
+  const answer = await run(path);
+  origins.set(path, { at: now(), url: originIn(answer, origins.get(path)?.url) });
 }
+
+/**
+ * The one real {@link OriginRun}: the clone's `git`, cut off after {@link ORIGIN_TIMEOUT_MS}, with every `GIT_*` variable taken off.
+ *
+ * @param path the clone's checkout
+ */
+export const realOriginRun: OriginRun = (path) => {
+  const env = sandboxGitEnv();
+  const withoutEnv = Object.keys(process.env).filter((name) => !(name in env));
+  const kept = Object.fromEntries(Object.entries(env).filter((pair): pair is [string, string] => pair[1] !== undefined));
+  return realExecAsync("git", ["-C", path, "remote", "get-url", "origin"], { env: kept, withoutEnv, timeoutMs: ORIGIN_TIMEOUT_MS });
+};
 
 /** The origin URL a `git remote get-url` that ended with `status` and printed `stdout` says, or the one read `before` for a `git` that ended with no status. PURE. */
 function originIn({ status, stdout }: Readonly<{ status: number | null; stdout: string }>, before: string | undefined): string | undefined {

@@ -14,6 +14,7 @@ import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { recordPullStates } from "../queue/queue-transitions.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { programStandIns } from "./program-stand-ins.test.support.ts";
 
 /** The world, with its code host able to be asked about every repository the board reviews, and `person`: the pull request a person opened in the first of them (#2311, the open one of the incident). */
 type Reviewing = World & Readonly<{ person: string; repository: string }>;
@@ -21,7 +22,7 @@ type Reviewing = World & Readonly<{ person: string; repository: string }>;
 async function reviewing(now?: () => number): Promise<Reviewing> {
   await loadReviewerGate();
   const made = world(now);
-  const repositories = reviewedRepositoriesOf(made.settings.clones, await warmOrigins(made.settings.clones));
+  const repositories = reviewedRepositoriesOf(made.settings.clones, await warmOrigins(made.settings.clones, programStandIns().originRun));
   for (const repository of repositories) made.codeHost.seedRepository(repository);
   return { ...made, person: `https://github.com/${repositories[0]}/pull/2311`, repository: repositories[0] };
 }

@@ -17,7 +17,7 @@ import { runTmpName } from "../test-host/session-tmp.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { SWEEP_GRACE_MS } from "./run-environment/run-isolation.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { gitStandIn } from "./pool/git-stand-in.test.support.ts";
+import { programStandIns } from "./pool/program-stand-ins.test.support.ts";
 
 const SYNCHRONOUS = "synchronous herdr called";
 /** A synchronous herdr call holds the board's loop, which the board counts for calls of 100 ms or more, so this throws to catch any site still making one. */
@@ -85,7 +85,7 @@ function dialogOnScreen() {
 
 /** The context of a pool built over `made`, with the same deps `asyncOnly` gives. */
 function contextOver(made: ReturnType<typeof poolFixture>): PoolContext {
-  return newPoolContext(made.store, { settings: made.settings, source: createFakeTracker([fakeTicket(KEY)]), codeHost: {} as never, git: gitStandIn(), hook: { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" }, herdr: synchronous,
+  return newPoolContext(made.store, { settings: made.settings, source: createFakeTracker([fakeTicket(KEY)]), codeHost: {} as never, ...programStandIns(), hook: { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" }, herdr: synchronous,
     herdrAsync: async (args) => made.herdr.run(args), restartReads: { bootId: () => "boot-1", herdrStart: () => "1" }, now: () => 100, wait: async () => {} });
 }
 

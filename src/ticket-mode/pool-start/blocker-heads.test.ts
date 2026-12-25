@@ -1,0 +1,19 @@
+/** module: the head a stacked blocker's branch keeps when the remote cannot say where it is (A11-116). The git is the stand-in, so no program is started. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
+import { readHeads } from "./blocker-and-plan-reads.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+
+const HEAD = "a".repeat(40);
+const BLOCKER = { key: "NBF-0", state: "started", status: "In Progress", branch: "nbf-0-fit", pulls: {}, head: HEAD };
+
+test("A11-116: a remote that cannot say where a blocker's branch is leaves the head the blocker last had", async () => {
+  const fixture = poolFixture({ clones: { "nbl-ui-netbox": tmpDir("blocker-heads-") } });
+  fixture.store.set({ ...fixture.store.get(), entries: fixture.store.get().entries.map((entry) => ({ ...entry, plannedRepo: "nbl-ui-netbox", blockers: [BLOCKER] })) });
+  const ctx = newPoolContext(fixture.store, fixture.deps({ ...programStandIns() }));
+  await readHeads(ctx, ["NBF-1"]);
+  assert.deepEqual(fixture.entry("NBF-1").blockers?.map(({ head }) => head), [HEAD]);
+});

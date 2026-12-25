@@ -99,7 +99,7 @@ async function namingPullsOf(ctx: PoolContext, key: string): Promise<readonly Na
 async function listNamingPulls(ctx: PoolContext, key: string): Promise<readonly NamingPull[]> {
   const { codeHost, settings } = ctx;
   if (codeHost.pullsNaming === undefined) return [];
-  const found = await codeHost.pullsNaming(key, reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones)));
+  const found = await codeHost.pullsNaming(key, reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, ctx.deps.originRun)));
   if (found === null) {
     log(`${key}: the pull requests that name it could not be listed, so none is told to its worker or answered by Respond`);
     return [];
