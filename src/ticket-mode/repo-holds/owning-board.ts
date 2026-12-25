@@ -30,11 +30,21 @@ export type FiledElsewhere = Readonly<{ key: string; url: string; board: string 
 /** A ticket of the owning board that already names the filing's title, so nothing was filed (HEY-218): its key and the connection that names that board. */
 export type CoveredElsewhere = Readonly<{ key: string; board: string }>;
 
-/** What a filing on the owning board came to: the ticket, the ticket that covers it, or why there is none. `unowned` says no connection names the repository, so nothing was sent; `unanswered` that it was sent and no answer came, so it may have been filed. */
-export type OwnerAnswer = Readonly<{ filed: FiledElsewhere }> | Readonly<{ covered: CoveredElsewhere }> | Readonly<{ refused: string; unowned: boolean; unanswered?: true }>;
+/** What a filing on the owning board came to: the ticket, the ticket that covers it, or why there is none. `unowned` says no connection names the repository, so nothing was sent; `unanswered` that it was sent and no answer came, so it may have been filed; `failed` that the board answered with a server error, which its own tracker's lost response also gives. */
+export type OwnerAnswer = Readonly<{ filed: FiledElsewhere }> | Readonly<{ covered: CoveredElsewhere }> | Readonly<{ refused: string; unowned: boolean; unanswered?: true; failed?: true }>;
+
+/**
+ * Whether the owning board may hold the ticket although it answered with none. PURE.
+ *
+ * @param answer what the send came to
+ */
+export const mayHaveFiled = (answer: OwnerAnswer): boolean => "refused" in answer && (answer.unanswered === true || answer.failed === true);
 
 /** A filing that came to no ticket. */
 type NotFiled = Extract<OwnerAnswer, { refused: string }>;
+
+/** The first status that says the answering board failed, not that it refused. */
+const SERVER_ERROR = 500;
 
 /** How the owning board is found and reached: the connections file as read, what reaches each connection, and how a request is sent to it. */
 export type OwningBoardDeps = Readonly<{
@@ -222,7 +232,8 @@ function answerOf(board: string, status: number, body: string): OwnerAnswer {
   const { key, url, error, covered } = parsedObject(body);
   if (status === 200 && typeof key === "string" && covered === true) return { covered: { key, board } };
   if (status === 200 && typeof key === "string" && typeof url === "string") return { filed: { key, url, board } };
-  return notFiled(`${board} did not file it: ${typeof error === "string" ? error : `it answered ${status} with no ticket`}`);
+  const refusal = notFiled(`${board} did not file it: ${typeof error === "string" ? error : `it answered ${status} with no ticket`}`);
+  return status >= SERVER_ERROR ? { ...refusal, failed: true } : refusal;
 }
 
 /**

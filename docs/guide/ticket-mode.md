@@ -417,7 +417,7 @@ Ticket mode is two services, both on `127.0.0.1`:
   clears it when it can push again (`release_repo` refuses it). A run whose repository nobody has named is told in its brief which clones the board cannot push to.
   **The board moves such a ticket itself**, at a tracker refresh, to the board whose connection lists the repository, as `move_ticket` does. It moves a queued run only when every repository it names is one the board cannot
   push to and one connection owns them, this process read the refusal within the hour, the code host lists no open pull request naming the ticket, and the run has no pull request, merged plan step or worktree.
-  Otherwise the run stays queued and its `needs_attention` item says why. A send to the other board that got no answer is never repeated (`unconfirmed-moves.json`): look on that board first. The board finishes only a move it began: one you began with `move_ticket` waits for you to call it again.
+  Otherwise the run stays queued and its `needs_attention` item says why. A send to the other board that got no answer, or a server error, is never repeated (`unconfirmed-moves.json`): look on that board first. The board finishes only a move it began: one you began with `move_ticket` waits for you to call it again.
   `atomaut doctor` warns of each clone whose origin redirects, with the new name.
 - **Planned to run side by side (A11-212).** A planning brief lists the paths every other queued and running ticket holds, grouped by repository, and asks for the narrowest claim that
   holds the change: files, or a folder only this ticket writes into, never a repository's whole `test/` or `captures/`. It asks the plan to avoid the held paths where the design allows

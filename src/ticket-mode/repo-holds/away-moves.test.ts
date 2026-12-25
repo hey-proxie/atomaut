@@ -29,7 +29,7 @@ const FILED = { status: 200, body: JSON.stringify({ key: "B-9", url: "https://tr
 const DESCRIPTION = "## Problem\n\nIt is red.\n\n## Decisions (the chairman, 2026-12-15)\n\n* **Decision:** keep it small\n";
 const PULL = { url: "https://code.example.invalid/pull/7", repo: NAME, state: "open", body: "Refs X-1" } as NamingPull;
 
-type Options = Readonly<{ entry?: Partial<Entry>; connections?: readonly Connection[]; pulls?: readonly NamingPull[] | null; unanswered?: boolean; checked?: boolean }>;
+type Options = Readonly<{ entry?: Partial<Entry>; connections?: readonly Connection[]; pulls?: readonly NamingPull[] | null; unanswered?: boolean; status?: number; checked?: boolean }>;
 
 /**
  * A board holding one queued run of a repository it cannot push to.
@@ -57,7 +57,7 @@ async function boardOf(options: Options = {}) {
     forward: async (_target, request) => {
       sent.push(request.body ?? "");
       if (options.unanswered === true) throw new Error("socket hang up");
-      return FILED;
+      return options.status === undefined ? FILED : { status: options.status, body: JSON.stringify({ error: "the tracker did not file the ticket: socket hang up" }) };
     },
   };
   const sweep = async () => {
@@ -154,4 +154,15 @@ test("HEY-392: a person's move that stopped half way is left for them, with the 
   await board.sweep();
   assert.equal(board.tracker.ticketOf("X-1")?.status, "Todo");
   assert.equal(board.entries().length, 1);
+});
+
+testEach("HEY-392: an owning board's error answer is sent again only when it says nothing was filed", [
+  { name: "a 502, which its tracker's lost response also gives", status: 502, sends: 1, noted: ["X-1"] },
+  { name: "a 400, which is a refusal", status: 400, sends: 2, noted: [] },
+], async ({ status, sends, noted }) => {
+  const board = await boardOf({ status: status as number });
+  await board.sweep();
+  await board.sweep();
+  assert.equal(board.sent.length, sends);
+  assert.deepEqual([...unconfirmedMoves(board.stateDir)], noted);
 });

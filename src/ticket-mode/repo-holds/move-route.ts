@@ -26,7 +26,7 @@ import { PRIORITIES, type Priority, type Ticket, type TicketSource } from "../ti
 import { type Answer, commonRefusal, TITLE_CHARS, whoOf } from "../board-routes/tracker-write-route.ts";
 import { dropMoveRecord, moveRecordOf, type Refiled, saveMoveRecord } from "./move-record.ts";
 import { dropUnconfirmed, noteUnconfirmed } from "./unconfirmed-moves.ts";
-import { type ElsewhereFiling, fileOnOwningBoard, movedRepoOf, type OwnerAnswer, ownerWanted, type OwningBoardDeps, owningConnection, startedWorkOf } from "./owning-board.ts";
+import { type ElsewhereFiling, fileOnOwningBoard, mayHaveFiled, movedRepoOf, type OwnerAnswer, ownerWanted, type OwningBoardDeps, owningConnection, startedWorkOf } from "./owning-board.ts";
 import { type Elsewhere, hasMoved, namedRepositories, repositoryOwner } from "./repository-owner.ts";
 
 /** What the route acts on: the queue, the tracker, the clock, the pool's Remove, Dismiss and hold on starts, the pool's wake, the owning board, and the state directory. */
@@ -299,7 +299,7 @@ async function sendCopy(asked: Asked, copy: Copy): Promise<Refiled | Refused> {
 }
 
 /**
- * File on the owning board, with the send recorded until it answers, so one that got no answer is never repeated by the board (HEY-392).
+ * File on the owning board, with the send recorded until it answers, so one that got no answer, or a server error, is never repeated by the board (HEY-392).
  *
  * @param deps what the route acts on
  * @param key the ticket's key
@@ -308,7 +308,7 @@ async function sendCopy(asked: Asked, copy: Copy): Promise<Refiled | Refused> {
 async function fileNoted(deps: MoveRouteDeps, key: string, send: Readonly<{ movedTo: string; filing: ElsewhereFiling }>): Promise<OwnerAnswer> {
   noteUnconfirmed(deps.stateDir, key);
   const answer = await fileOnOwningBoard(deps.owning, send.movedTo, send.filing);
-  if (!("unanswered" in answer && answer.unanswered === true)) dropUnconfirmed(deps.stateDir, [key]);
+  if (!mayHaveFiled(answer)) dropUnconfirmed(deps.stateDir, [key]);
   return answer;
 }
 
