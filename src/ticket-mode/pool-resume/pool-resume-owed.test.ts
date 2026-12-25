@@ -1,14 +1,18 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the clock, the code host and the restart reads are injected; the pool is driven over fakes and nothing is spawned
 import { test } from "node:test";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { herdrName } from "../pool/pool.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { RESTARTS_FILE, RESUME_PROMPT } from "./pool-resume.ts";
-import { owedAfter, stillOwed, type OwedRuns } from "./owed-runs.ts";
+import { owedAfter, isStillOwed } from "./owed-runs.ts";
+import type { OwedRuns } from "./owed-runs.types.ts";
 import { T0, MIN, PANES, createdWith, liveRuns } from "./pool-resume-fixture.ts";
+import type { Run } from "./pool-resume-owed.types.ts";
+import type { OwedFile } from "./pool-resume-owed.types.ts";
 
 const FOUR = ["NBF-1", "NBF-2", "NBF-3", "NBF-4"] as const;
 
@@ -17,16 +21,17 @@ const OUTSIDE = [{ pullRequest: "https://github.com/a11ign/nbl-ui-netbox/pull/7"
 
 const UNTIL = new Date(T0 + 60 * MIN).toISOString();
 
-type Run = Awaited<ReturnType<typeof liveRuns>>;
-
 const restartsFile = (run: Run): string => join(run.settings.stateDir, "tickets", RESTARTS_FILE);
 
-const owedKeys = (run: Run): string[] => Object.keys((JSON.parse(readFileSync(restartsFile(run), "utf8")) as { owed?: object }).owed ?? {});
+const owedKeys = (run: Run): string[] => {
+  const file = JSON.parse(readFileSync(restartsFile(run), "utf8")) as OwedFile;
+  return Object.keys(file.owed ?? {});
+};
 
 /** The tickets whose workspaces `run` opened after its first `before`. */
-const startedFor = (run: Run, before: number): string[] => createdWith(run.herdr.calls).slice(before).map((env) => env.ATOMAUT_TICKET).sort();
+const startedFor = (run: Run, before: number): string[] => createdWith(run.herdr.calls).slice(before).map((environment) => environment.ATOMAUT_TICKET).toSorted(compareCodeUnits);
 
-const agentStarts = (run: Run): string[] => run.herdr.calls.filter((args) => args[2] === "agent" && args[3] === "start").map((args) => args.join(" "));
+const agentStarts = (run: Run): string[] => run.herdr.calls.filter((arguments_) => arguments_[2] === "agent" && arguments_[3] === "start").map((arguments_) => arguments_.join(" "));
 
 async function assertAllFourResumed(note: Record<string, unknown>): Promise<void> {
   const { run, before } = await twoOfFourStartedAgain(note);
@@ -41,12 +46,13 @@ async function assertAllFourResumed(note: Record<string, unknown>): Promise<void
  * @param note what each run's `working` outcome holds beside its reason
  */
 async function twoOfFourStartedAgain(note: Record<string, unknown>) {
-  const herdr = { run: (_args: string[]): string => "", closes: 0, held: () => {}, holding: false };
+  const herdr = { run: (_arguments: string[]): string => "", closes: 0, held: () => {}, holding: false };
   const third = new Promise<void>((resolve) => { herdr.held = resolve; });
-  const herdrAsync = (args: string[]): Promise<string> => {
-    const closing = herdr.holding && args[2] === "workspace" && args[3] === "close";
+  const herdrAsync = (arguments_: string[]): Promise<string> => {
+    const closing = herdr.holding && arguments_[2] === "workspace" && arguments_[3] === "close";
     if (closing) herdr.closes += 1;
-    if (!closing || herdr.closes < 3) return Promise.resolve().then(() => herdr.run(args));
+    // eslint-disable-next-line unicorn/prefer-promise-try, unicorn/prefer-await -- the call must run on a later turn, as the order of the herdr calls in this test expects
+    if (!closing || herdr.closes < 3) return Promise.resolve().then(() => herdr.run(arguments_));
     herdr.held();
     return new Promise<string>(() => {});
   };
@@ -184,8 +190,8 @@ test("HEY-357: a herdr start adds its runs to what a boot owes, which stays owed
   const expected: OwedRuns = { "NBF-1": { restart: "boot", at: T0 + MIN }, "NBF-2": { restart: "herdr", at: T0 + MIN } };
   assert.deepEqual(owed, expected);
   assert.equal(owedAfter(owed, { restart: "instance", entries, at: T0 + 2 * MIN }), owed);
-  assert.equal(stillOwed(run.entry("NBF-1"), owed["NBF-1"]), true);
-  assert.equal(stillOwed({ ...run.entry("NBF-1"), startedAt: T0 + 2 * MIN }, owed["NBF-1"]), false);
+  assert.equal(isStillOwed(run.entry("NBF-1"), owed["NBF-1"]), true);
+  assert.equal(isStillOwed({ ...run.entry("NBF-1"), startedAt: T0 + 2 * MIN }, owed["NBF-1"]), false);
 });
 
 test("HEY-357: a run with no outcome file whose boot prompt herdr refused is not ended or replaced while the retry waits", async () => {

@@ -24,6 +24,9 @@ import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE } from "../background-work/background-transcript-fixture.ts";
 import { MIN, T0, INTERRUPTED, PANES, writeTranscript, stopOnIdleWatchRead, liveRuns, movableReads } from "./pool-resume-fixture.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import type { DuringReadAct, FakeHerdrRun } from "./pool-resume.types.ts";
+
+const entry = (working?: Entry["working"]) => ({ ...poolFixture().entry("NBF-1"), ...(working === undefined ? {} : { working }) }) as Entry;
 
 test("A11-279: herdr restarts under two live runs: both are resumed at their panes in the next pass, carry on, and end on their own outcomes, with no person", async () => {
   const run = await liveRuns();
@@ -45,7 +48,7 @@ test("A11-279: herdr restarts under two live runs: both are resumed at their pan
   await run.advance(30_000);
   for (const key of ["NBF-1", "NBF-2"]) assert.deepEqual([run.entry(key).phase, run.entry(key).outcome?.kind, run.entry(key).resume], ["finished", "checked", undefined], key);
   assert.ok(run.agentCalls().length > 0);
-  for (const args of run.agentCalls()) assert.match(args[4] ?? "", /^w\d+:p\d+$/, args.join(" "));
+  for (const arguments_ of run.agentCalls()) assert.match(arguments_[4] ?? "", /^w\d+:p\d+$/, arguments_.join(" "));
 });
 
 test("A11-279: an instance that starts up resumes the idle run with no outcome and leaves the working one alone, and does not end the idle one for having none", async () => {
@@ -58,7 +61,7 @@ test("A11-279: an instance that starts up resumes the idle run with no outcome a
   clock += MIN;
   const next = made.restart({});
   await next.tick();
-  const prompts = (pane: string) => made.herdr.calls.filter((args) => args[3] === "prompt" && args[4] === pane);
+  const prompts = (pane: string) => made.herdr.calls.filter((arguments_) => arguments_[3] === "prompt" && arguments_[4] === pane);
   assert.equal(prompts("w1:p1").length, 1, "the idle run is resumed");
   assert.equal(prompts("w2:p1").length, 0, "the working run is sent nothing");
   assert.deepEqual([made.entry("NBF-1").phase, made.entry("NBF-1").resume?.after], ["running", "restart"], "not ended `no-outcome` by the status read before its prompt");
@@ -106,7 +109,7 @@ test("A11-279, A11-490: an idle run with no outcome is resumed once after ten mi
   assert.equal(run.resumes("w1:p1").length, 1, "resumed once only");
   await run.advance(1);
   const replacedAt = resumedAt + IDLE_RESUME_MS;
-  assert.ok(run.herdr.calls.some((args) => args[2] === "workspace" && args[3] === "close" && args[4] === "w1"), "the idle agent's workspace is closed");
+  assert.ok(run.herdr.calls.some((arguments_) => arguments_[2] === "workspace" && arguments_[3] === "close" && arguments_[4] === "w1"), "the idle agent's workspace is closed");
   assert.ok(logOf(run.store.get(), "NBF-1").some((event) => event.kind === "requeued" && event.why === "fallback" && event.at === replacedAt), "the requeue is logged as a fallback");
   assert.equal(logOf(run.store.get(), "NBF-1").some((event) => event.kind === "needs-you"), false, "no person is asked");
   await run.advance(MIN);
@@ -183,15 +186,15 @@ test("HEY-5: a run that ends while its pane is read for background work is not m
 });
 
 test("HEY-5: a run a person types into while its pane is read is not sent the resume prompt as well", async () => {
-  let fake: { run: (args: string[]) => string } | undefined;
-  let duringRead: (() => Promise<unknown>) | undefined;
-  const herdrAsync = async (args: string[]): Promise<string> => {
-    const act = args[2] === "agent" && args[3] === "read" ? duringRead : undefined;
+  let fake: FakeHerdrRun | undefined;
+  let duringRead: DuringReadAct | undefined;
+  const herdrAsync = async (arguments_: string[]): Promise<string> => {
+    const act = arguments_[2] === "agent" && arguments_[3] === "read" ? duringRead : undefined;
     if (act !== undefined) {
       duringRead = undefined;
       await act();
     }
-    return fake!.run(args);
+    return fake!.run(arguments_);
   };
   const run = await liveRuns(["NBF-1"], { herdrAsync, wait: async () => {} }, (herdr) => { fake = herdr; });
   run.status.set(herdrName("NBF-1"), "idle");
@@ -223,17 +226,17 @@ test("A11-279: a resume prompt herdr refuses is on the card, is not counted as t
 test("A11-279: the restart is read from the boot id and herdr's start: the instance's first pass, then each change once, and nothing in between", async () => {
   const made = poolFixture();
   const { held, reads } = movableReads();
-  const ctx = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" }, restartReads: reads });
-  assert.equal(await readRestart(ctx), "instance");
-  assert.equal(await readRestart(ctx), null);
+  const context = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" }, restartReads: reads });
+  assert.equal(await readRestart(context), "instance");
+  assert.equal(await readRestart(context), null);
   held.herdr = "2";
-  assert.equal(await readRestart(ctx), "herdr");
-  assert.equal(await readRestart(ctx), null);
+  assert.equal(await readRestart(context), "herdr");
+  assert.equal(await readRestart(context), null);
   held.boot = "boot-2";
   held.herdr = "3";
-  assert.equal(await readRestart(ctx), "boot", "a boot starts herdr too: it is said as the boot");
+  assert.equal(await readRestart(context), "boot", "a boot starts herdr too: it is said as the boot");
   const unread: RestartReads = { bootId: () => null, herdrStart: () => null };
-  const blind = newPoolContext(made.store, { ...ctx.deps, restartReads: unread });
+  const blind = newPoolContext(made.store, { ...context.deps, restartReads: unread });
   assert.equal(await readRestart(blind), "instance", "a new instance is a restart whatever it can read");
   assert.equal(await readRestart(blind), null, "a value that cannot be read is no change");
 });
@@ -241,19 +244,18 @@ test("A11-279: the restart is read from the boot id and herdr's start: the insta
 test("A11-279: an agent is reached by its pane, or the root pane of the workspace herdr lists under its label, and never by its name", async () => {
   const made = poolFixture();
   made.status.set("t-nbf-7", "idle");
-  const ctx = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" }, herdr: made.herdr.run });
-  assert.equal(await agentTargetAsync(ctx, { name: "t-nbf-7", pane: "w3:p1" }), "w3:p1");
-  assert.equal(await agentTargetAsync(ctx, { name: "t-nbf-7" }), "w7:p1");
-  await assert.rejects(agentTargetAsync(ctx, { name: "t-nbf-8" }), /herdr lists no workspace for t-nbf-8/);
-  assert.equal(await sendToAgentAsync(ctx, { name: "t-nbf-7" }, "hello"), null);
+  const context = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" }, herdr: made.herdr.run });
+  assert.equal(await agentTargetAsync(context, { name: "t-nbf-7", pane: "w3:p1" }), "w3:p1");
+  assert.equal(await agentTargetAsync(context, { name: "t-nbf-7" }), "w7:p1");
+  await assert.rejects(agentTargetAsync(context, { name: "t-nbf-8" }), /herdr lists no workspace for t-nbf-8/);
+  assert.equal(await sendToAgentAsync(context, { name: "t-nbf-7" }, "hello"), null);
   assert.deepEqual(made.herdr.calls.at(-1), ["--session", "tickets", "agent", "prompt", "w7:p1", "hello"]);
-  assert.match(await sendToAgentAsync(ctx, { name: "t-nbf-8" }, "hello") ?? "", /no workspace for t-nbf-8/, "a run herdr does not list is a refusal, not a throw");
-  const refusing = newPoolContext(made.store, { ...ctx.deps, herdr: () => { throw Object.assign(new Error("herdr exited 1"), { stderr: "error: agent_blocked\n" }); } });
+  assert.match(await sendToAgentAsync(context, { name: "t-nbf-8" }, "hello") ?? "", /no workspace for t-nbf-8/, "a run herdr does not list is a refusal, not a throw");
+  const refusing = newPoolContext(made.store, { ...context.deps, herdr: () => { throw Object.assign(new Error("herdr exited 1"), { stderr: "error: agent_blocked\n" }); } });
   assert.equal(await sendToAgentAsync(refusing, { name: "t-nbf-7", pane: "w7:p1" }, "hello"), "error: agent_blocked", "herdr's own reason");
 });
 
 test("A11-279: the resume prompt is one line, and names a declared wait or a job the worker waits on", () => {
-  const entry = (working?: Entry["working"]) => ({ ...poolFixture().entry("NBF-1"), ...(working === undefined ? {} : { working }) }) as Entry;
   assert.equal(resumePrompt(entry()), RESUME_PROMPT);
   assert.equal(RESUME_PROMPT.includes("\n"), false, "a new line typed into a pane would submit it early");
   assert.equal(resumePrompt(entry({ reason: "r", at: 1, waits: [{ kind: "ciRun", repository: "a11ign/agent-org", runId: 9 }] })), `${RESUME_PROMPT} You declared a wait on: CI run a11ign/agent-org#9. Check each again before you declare it again.`);
@@ -350,9 +352,9 @@ test("A11-279: a run whose workspace came back under a new id is reached at its 
   run.status.delete(label);
   run.status.set("t-nbf-31", status);
   const listing = run.herdr.run;
-  const moved = (args: string[]): string => {
-    const out = listing(args);
-    if (!(args.includes("workspace") && args.includes("list"))) return out;
+  const moved = (arguments_: string[]): string => {
+    const out = listing(arguments_);
+    if (!(arguments_.includes("workspace") && arguments_.includes("list"))) return out;
     const parsed = JSON.parse(out);
     for (const w of parsed.result.workspaces) if (w.label === "t-nbf-31") w.label = label;
     return JSON.stringify(parsed);
@@ -369,13 +371,13 @@ test("A11-279: a run whose workspace came back under a new id is reached at its 
 test("A11-279: a restart read that fails once keeps the record, so the next good read is no restart", async () => {
   const made = poolFixture();
   let herdr: string | null = "1";
-  const ctx = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" },
+  const context = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" },
     restartReads: { bootId: () => "boot-1", herdrStart: () => herdr } });
-  assert.equal(await readRestart(ctx), "instance");
+  assert.equal(await readRestart(context), "instance");
   herdr = null;
-  assert.equal(await readRestart(ctx), null);
+  assert.equal(await readRestart(context), null);
   herdr = "1";
-  assert.equal(await readRestart(ctx), null, "the service manager timed out once: herdr did not restart");
+  assert.equal(await readRestart(context), null, "the service manager timed out once: herdr did not restart");
 });
 
 test("HEY-143: a run frozen for the host's memory is not idle-resumed, and its idle clock starts again once it is thawed", async () => {

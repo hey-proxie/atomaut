@@ -4,8 +4,9 @@
 import { wasJustLooked, runPlace } from "../pool/pool-state.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { answerStartDialog } from "../pool-start/pool-start.ts";
-import { declineSafetyPrompt, readPane, type PaneRead } from "../pool-resume/pool-decline.ts";
-import { dialogGone, heldForPass, restartOnDialog } from "../pool-resume/pool-dialog-restart.ts";
+import { declineSafetyPrompt, readPane } from "../pool-resume/pool-decline.ts";
+import type { PaneRead } from "../pool-resume/pool-decline.types.ts";
+import { dialogGone, isHeldForPass, restartOnDialog } from "../pool-resume/pool-dialog-restart.ts";
 import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { type RunWatch, stillRunning } from "./run-state.ts";
@@ -27,7 +28,7 @@ export async function answerRunDialogs(ctx: PoolContext, run: RunWatch, seen: st
   const read = sitting ? await readPane(ctx, runPlace(ctx, run.entry)) : null;
   const prompt = read?.read === "shown" ? read.prompt : null;
   if (prompt !== null && await declineOnce(ctx, run, prompt)) { dialogGone(ctx, run.entry); return null; }
-  const onDialog = run.quick ? heldForPass : restartOnDialog;
+  const onDialog = run.quick ? isHeldForPass : restartOnDialog;
   if (!stillRunning(ctx, run.entry.ticket.key) || onDialog(ctx, run.entry, prompt)) return null;
   return { read, prompt };
 }

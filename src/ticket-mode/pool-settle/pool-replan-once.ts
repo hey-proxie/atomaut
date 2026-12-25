@@ -12,7 +12,7 @@ import { basename, join } from "node:path";
 import { PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
 import { isFallbackLeft, withFallback } from "../outside-calls/fallback-once.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { answeredByPerson, boardsOwnRun, closeReplaced, replaceable } from "../pool-resume/pool-fresh-agent.ts";
+import { isAnsweredByPerson, doesBoardOwnRun, closeReplaced, isReplaceable } from "../pool-resume/pool-fresh-agent.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { recordReplacedRound } from "./pool-settle.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
@@ -50,17 +50,17 @@ function endReplaced(ctx: PoolContext, live: Entry): void {
 }
 
 /**
- * Whether the single-ticket planning run `entry` may be re-planned: its ticket has its fresh planner left, and it is a live run the board may replace (`replaceable`), or a finished one of the board's own, such as a run whose
+ * Whether the single-ticket planning run `entry` may be re-planned: its ticket has its fresh planner left, and it is a live run the board may replace (`isReplaceable`), or a finished one of the board's own, such as a run whose
  * unreadable outcome was corrected to `planned`, which has no planner to replace. PURE.
  */
 const replannable = (entry: Entry): boolean =>
-  isFallbackLeft(entry, "fresh-planner") && (entry.phase === "running" ? replaceable(entry) : entry.phase === "finished" && boardsOwnRun(entry));
+  isFallbackLeft(entry, "fresh-planner") && (entry.phase === "running" ? isReplaceable(entry) : entry.phase === "finished" && doesBoardOwnRun(entry));
 
 /**
  * Whether the batch member `member`, whose plan its batch's run could not attach, gets a fresh planning run of its own (A11-492): its ticket has its fresh planner left, and the run is no talk session, no wait cycle's planner
  * round, and no run a person answered. PURE.
  */
-export const freshPlannerLeft = (member: Entry): boolean => isFallbackLeft(member, "fresh-planner") && member.talk !== true && member.cycleRound === undefined && !answeredByPerson(member);
+export const freshPlannerLeft = (member: Entry): boolean => isFallbackLeft(member, "fresh-planner") && member.talk !== true && member.cycleRound === undefined && !isAnsweredByPerson(member);
 
 /**
  * Ticket `key` in `queue` queued again as a planning run of its own with a fresh planner (A11-492), at `at`: with no session to resume, the fresh planner's fallback recorded as taken, and `copies` and `refusal` for its

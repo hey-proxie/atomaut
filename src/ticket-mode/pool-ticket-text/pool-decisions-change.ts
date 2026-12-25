@@ -81,7 +81,7 @@ export function decisionLanded(queue: Queue, written: Pick<Ticket, "key" | "desc
 
 /**
  * Leave beside a review round's outcome file the lines of the Decisions its brief opens with and the head each pull request has now, for the Stop hook to judge a `reviewed` by. A round whose brief names no change leaves
- * none (`clearRunDir` removed the last run's), and so does a change that only takes lines out. A pull request the code host cannot read is recorded with no head, and the hook then allows the stop out loud.
+ * none (`clearRunDirectory` removed the last run's), and so does a change that only takes lines out. A pull request the code host cannot read is recorded with no head, and the hook then allows the stop out loud.
  * The Stop hook compares these heads with the pull requests later, so they are read afresh, not as the sweep read them.
  * @param ctx the pool's context, for the code host
  * @param entry the run whose open pull requests are read

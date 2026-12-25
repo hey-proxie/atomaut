@@ -18,19 +18,19 @@ import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { readTicketComments } from "../ticket-source/ticket-comments.ts";
 import { findFolderSession, findTranscript } from "../pool/pool-transcripts.ts";
 import { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
-import { DEFAULT_KEYWORDS, type Ticket, type TrackerWriting } from "../ticket-source/source.ts";
+import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-source/source.ts";
 import { batchPlanBriefText, type BatchTicket, BRIEF_FILE, briefText, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OUTCOME_FILE, type ParentTicket, planBriefText, PLANNING_DENY, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, PROTECTED_FILE, protectedPaths, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE, reviewBriefText, STOP_COUNT_FILE, TALK_FILE, workerSettings, WORKING_STOP_FILE } from "../worker-files/worker-files.ts";
 import { join } from "node:path";
 import { LOCAL_REVIEW_FILE } from "../pull-opening/local-review-record.ts";
 import { unclonedNames } from "./pool-org-repos.ts";
 import { isPlanning, runChoice, runPlace, update } from "../pool/pool-state.ts";
 import { heldClaims } from "../board-view/overlap-hold.ts";
+import type { BatchBriefGiven, BoardRunFilesGiven, GatheredRun, PlannerRoundGiven, PreparedRun, RunFolders } from "./pool-prepare.types.ts";
 import { repoOf, stackedOn } from "../board-view/pull-status-and-notes.ts";
 import { STACK_BASE_FILE } from "../stacked-pulls/stack-rebase.ts";
 import { pluginProblems } from "../plugin-settings/plugins.ts";
 import { hostFactsOf } from "../plugin-settings/plugin-contract.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
-import { type DenyRule } from "../settings/settings.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { openedPullsOf } from "../pull-reading/opened-pulls.ts";
 import { pluginCopiesOf } from "./pool-pin.ts";
@@ -57,29 +57,29 @@ const SETTINGS_FILE = ".claude/settings.local.json";
 /**
  * The Claude session a talk session resumes: the one its run ended in, while its transcript is still there, or else the newest one Claude Code kept for the
  * folder the run's agent started in, which for a batch's run is the batch's folder. Undefined when there is none.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param entry The run's queue entry.
  */
-export function talkSession(ctx: PoolContext, entry: Entry): string | undefined {
-  const { transcripts } = ctx;
+export function talkSession(context: PoolContext, entry: Entry): string | undefined {
+  const { transcripts } = context;
   if (entry.session !== undefined && findTranscript(transcripts, entry.session) !== null) return entry.session;
-  return findFolderSession(transcripts, runPlace(ctx, entry).folder) ?? undefined;
+  return findFolderSession(transcripts, runPlace(context, entry).folder) ?? undefined;
 }
 
 /**
  * The ticket's folder, its brief, its copy of this machine's refusals and its settings file. The folder sits among the person's repositories
  * (under `worktreeRoot`), so the worker starts with the workspace's own `CLAUDE.md` around it, and it is no repository itself: the worker makes
  * its worktrees inside it with `ticket:worktree` once it has decided where the work lands. A fresh agent the board put in place of a stuck one (A11-490) resumes no session, not the run's nor the folder's last one, and its brief or its planner's feedback says why. Throws, with the reason, when any of it cannot be made, and before making any of it when a plugin the worker needs would not load in that folder.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param entry The run's queue entry.
  */
-export async function prepare(ctx: PoolContext, entry: Entry): Promise<{ folder: string; dir: string; resume?: string }> {
-  const run = await gatherRun(ctx, entry);
-  const resume = await writeBrief(ctx, entry, run);
-  addProcessesSection(join(run.dir, BRIEF_FILE), run.dir, { key: run.ticket.key, now: ctx.now() });
-  update(ctx, (queue) => (isPlannersRound(entry) ? recordPlannerRead(queue, run.ticket.key, run.read) : recordBriefed(queue, [run.ticket.key], run.read)));
-  await writeRunFiles(ctx, entry, { folder: run.folder, dir: run.dir });
-  recordPluginCopies(ctx, [entry.ticket.key], run.folder);
+export async function prepare(context: PoolContext, entry: Entry): Promise<PreparedRun> {
+  const run = await gatherRun(context, entry);
+  const resume = await writeBrief(context, entry, run);
+  addProcessesSection(join(run.dir, BRIEF_FILE), run.dir, { key: run.ticket.key, now: context.now() });
+  update(context, (queue) => (isPlannersRound(entry) ? recordPlannerRead(queue, run.ticket.key, run.read) : recordBriefed(queue, [run.ticket.key], run.read)));
+  await writeRunFiles(context, entry, { folder: run.folder, dir: run.dir });
+  recordPluginCopies(context, [entry.ticket.key], run.folder);
   return { folder: run.folder, dir: run.dir, ...(resume ? { resume } : {}) };
 }
 
@@ -88,133 +88,133 @@ export async function prepare(ctx: PoolContext, entry: Entry): Promise<{ folder:
  * of this ticket held when they were closed without merging, which the board listed (A11-249), are accounted for by the plan and the pull request. A run the
  * board stopped resumes its own Claude session, whatever kind of run it was: on the new version after an update (A11-169), or once the tickets its worker
  * waited on are done (A11-272).
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param entry The run's queue entry.
  */
-async function gatherRun(ctx: PoolContext, entry: Entry) {
-  const ticket = await current(ctx, entry.ticket);
-  const read = ticketReadOf(ticket, ctx.now());
+export async function gatherRun(context: PoolContext, entry: Entry) {
+  const ticket = await current(context, entry.ticket);
+  const read = ticketReadOf(ticket, context.now());
   const findings = findingsOf(entry);
-  const { dir, folder, closed } = clearedRunFolder(ctx, ticket);
-  const attachments = await ctx.source.download(ticket, dir);
-  const parent = await parentOf(ctx, ticket, dir);
-  const notes = notesFile(ctx.settings.brief, "tickets.brief");
+  const { dir: directory, folder, closed: isClosed } = clearedRunFolder(context, ticket);
+  const attachments = await context.source.download(ticket, directory);
+  const parent = await parentOf(context, ticket, directory);
+  const notes = notesFile(context.settings.brief, "tickets.brief");
   const replaced = replacedThisStart(entry);
-  const resume = resumesStoppedSession(entry) ? sessionToResume(ctx, entry) : undefined;
-  return { ticket, read, findings, dir, folder, closed, attachments, parent, notes, connectors: ctx.settings.connectors, replaced, resume };
+  const resume = resumesStoppedSession(entry) ? sessionToResume(context, entry) : undefined;
+  return { ticket, read, findings, dir: directory, folder, closed: isClosed, attachments, parent, notes, connectors: context.settings.connectors, replaced, resume };
 }
 
-function clearedRunFolder(ctx: PoolContext, ticket: Ticket) {
-  const { settings } = ctx;
-  const dir = ticketDir(settings, ticket.key);
-  const closed = closedWorkOf(dir);
+function clearedRunFolder(context: PoolContext, ticket: Ticket) {
+  const { settings } = context;
+  const directory = ticketDir(settings, ticket.key);
+  const isClosed = closedWorkOf(directory);
   const folder = ticketFolder(settings, ticket.key);
-  clearRunDir(ctx, folder, dir);
-  return { dir, folder, closed };
+  clearRunDirectory(context, folder, directory);
+  return { dir: directory, folder, closed: isClosed };
 }
 
-type GatheredRun = Awaited<ReturnType<typeof gatherRun>>;
 
 /**
  * Writes the brief of the round the run starts as, and returns the Claude session the run resumes. A planner's round for a wait cycle of blockers alone
  * (A11-497), for a run at the board's round cap (A11-343) and for a stand-off (A11-290) is a planner of its own and resumes no session. The planner's round
  * for a run at the round cap is a planner and not the worker resumed.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param entry The run's queue entry.
  * @param run The run as gatherRun read it.
  */
-async function writeBrief(ctx: PoolContext, entry: Entry, run: GatheredRun): Promise<string | undefined> {
+async function writeBrief(context: PoolContext, entry: Entry, run: GatheredRun): Promise<string | undefined> {
   if (entry.cycleRound !== undefined) {
-    writeCycleBrief(ctx, entry.cycleRound, run);
+    writeCycleBrief(context, entry.cycleRound, run);
     return undefined;
   }
-  if (entry.review !== undefined && isCapPlanner(entry)) return capRoundBrief(ctx, entry, run);
-  if (entry.review !== undefined && isStandoffPlanner(entry)) return standoffRoundBrief(ctx, entry, run);
-  if (entry.review !== undefined) return reviewRound(ctx, entry, run);
-  if (isPlanning(ctx, entry) && ctx.settings.planner) await plannerRound({ ctx, entry, run, planner: ctx.settings.planner });
-  else await workerRound(ctx, entry, run);
+  if (entry.review !== undefined && isCapPlanner(entry)) return capRoundBrief(context, entry, run);
+  if (entry.review !== undefined && isStandoffPlanner(entry)) return standoffRoundBrief(context, entry, run);
+  if (entry.review !== undefined) return reviewRound(context, entry, run);
+  if (isPlanning(context, entry) && context.settings.planner) await plannerRound({ ctx: context, entry, run, planner: context.settings.planner });
+  else await workerRound(context, entry, run);
   return run.resume;
 }
 
-async function reviewRound(ctx: PoolContext, entry: Entry, run: GatheredRun): Promise<string | undefined> {
-  const { settings } = ctx;
-  const { ticket, folder, dir, notes, connectors, read, replaced } = run;
-  const resumed = replaced === undefined ? sessionToResume(ctx, entry) : undefined;
-  writeFileSync(join(dir, BRIEF_FILE), reviewBriefText({ ticket, folder, ticketDir: dir, prs: openPulls(entry), notes, reviewNotes: notesFile(settings.review, "tickets.review"),
+async function reviewRound(context: PoolContext, entry: Entry, run: GatheredRun): Promise<string | undefined> {
+  const { settings } = context;
+  const { ticket, folder, dir: directory, notes, connectors, read, replaced } = run;
+  const resumed = replaced === undefined ? sessionToResume(context, entry) : undefined;
+  writeFileSync(join(directory, BRIEF_FILE), reviewBriefText({ ticket, folder, ticketDir: directory, prs: openPulls(entry), notes, reviewNotes: notesFile(settings.review, "tickets.review"),
     connectors, resumed: resumed !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, replaced }));
-  await writeDecisionsMark(ctx, entry, { dir, text: { briefed: entry.briefedAgainst, read } });
-  writeFileSync(join(dir, REVIEW_FILE), `${JSON.stringify(listedOpenPulls(entry))}\n`);
+  await writeDecisionsMark(context, entry, { dir: directory, text: { briefed: entry.briefedAgainst, read } });
+  writeFileSync(join(directory, REVIEW_FILE), `${JSON.stringify(listedOpenPulls(entry))}\n`);
   return resumed;
 }
 
-async function capRoundBrief(ctx: PoolContext, entry: Entry, run: GatheredRun): Promise<undefined> {
-  await writeCapPlanBrief(ctx, entry, run);
+async function capRoundBrief(context: PoolContext, entry: Entry, run: GatheredRun): Promise<undefined> {
+  await writeCapPlanBrief(context, entry, run);
   writeFileSync(join(run.dir, REVIEW_FILE), `${JSON.stringify(entry.review)}\n`);
   return undefined;
 }
 
-async function standoffRoundBrief(ctx: PoolContext, entry: Entry, run: GatheredRun): Promise<undefined> {
-  await writeStandoffPlanBrief(ctx, entry, run);
+async function standoffRoundBrief(context: PoolContext, entry: Entry, run: GatheredRun): Promise<undefined> {
+  await writeStandoffPlanBrief(context, entry, run);
   writeFileSync(join(run.dir, REVIEW_FILE), `${JSON.stringify(entry.review)}\n`);
   return undefined;
 }
 
-async function plannerRound({ ctx, entry, run, planner }: Readonly<{ ctx: PoolContext; entry: Entry; run: GatheredRun; planner: NonNullable<PoolContext["settings"]["planner"]> }>): Promise<void> {
-  const { ticket, dir, attachments, parent, notes, connectors, read, findings, closed, replaced } = run;
-  const planDir = emptyPlanDirectory(dir);
+async function plannerRound({ ctx: context, entry, run, planner }: PlannerRoundGiven): Promise<void> {
+  const { ticket, dir: directory, attachments, parent, notes, connectors, read, findings, closed: isClosed, replaced } = run;
+  const planDirectory = emptyPlanDirectory(directory);
   const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: entry.ticketChange } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), findings: findings.length > 0 };
-  const claims = heldClaims(ctx.store.get().entries, [entry]);
-  writeFileSync(join(dir, BRIEF_FILE), planBriefText({ ticket, ticketDir: dir, planDir, attachments, parent, clones: ctx.settings.clones, uncloned: await unclonedNames(ctx), run: planner.run,
-    notes, connectors, read, comments: await readTicketComments(ctx.source, ticket.key), blockers: entry.blockers, findings, closed, claims, ...(replan ? { replan } : {}), replaced, lessons: lessonsFor(ctx, [repoOf(entry)]) }));
-  writeClaimsGiven(dir, claims);
+  const claims = heldClaims(context.store.get().entries, [entry]); const lessonRepos = [repoOf(entry)];
+  writeFileSync(join(directory, BRIEF_FILE), planBriefText({ ticket, ticketDir: directory, planDir: planDirectory, attachments, parent, clones: context.settings.clones, uncloned: await unclonedNames(context), run: planner.run,
+    notes, connectors, read, comments: await readTicketComments(context.source, ticket.key), blockers: entry.blockers, findings, closed: isClosed, claims, ...(replan ? { replan } : {}), replaced, lessons: lessonsFor(context, lessonRepos) }));
+  writeClaimsGiven(directory, claims);
   const urls = findings.map(({ url }) => url);
-  writeFindingsGiven(dir, [{ key: ticket.key, planDir, urls }]);
-  update(ctx, (queue) => recordFindingsGiven(queue, ticket.key, urls));
+  writeFindingsGiven(directory, [{ key: ticket.key, planDir: planDirectory, urls }]);
+  update(context, (queue) => recordFindingsGiven(queue, ticket.key, urls));
 }
 
 /**
  * The review of the worker's local diff before its pull request opens (A11-440) is asked for only on a machine that turns it on.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param entry The run's queue entry.
  * @param run The run as gatherRun read it.
  */
-async function workerRound(ctx: PoolContext, entry: Entry, run: GatheredRun): Promise<void> {
-  const { hook, settings, source, store } = ctx;
-  const { ticket, folder, dir, attachments, parent, notes, connectors, read, findings, closed, replaced } = run;
-  const worktreeCommand = `${hook.node} ${hook.bin} ticket:worktree`;
-  const prOpenCommand = `${hook.node} ${hook.bin} pr:open`;
+async function workerRound(context: PoolContext, entry: Entry, run: GatheredRun): Promise<void> {
+  const { hook, settings, source, store } = context;
+  const { ticket, folder, dir: directory, attachments, parent, notes, connectors, read, findings, closed: isClosed, replaced } = run;
+  const worktreeCommand = `${hook.node} ${hook.bin} ticket:worktree`; const prOpenCommand = `${hook.node} ${hook.bin} pr:open`;
   const localReviewCommand = settings.localReview === true ? { localReviewCommand: `${hook.node} ${hook.bin} ticket:review-local` } : {};
-  writeFileSync(join(dir, BRIEF_FILE), briefText({ ticket, folder, ticketDir: dir, attachments, parent, blockers: entry.blockers,
-    stackedOn: stackedOn(entry, store.get().entries), ...(entry.overlapStack === undefined ? {} : { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues === undefined ? {} : { continues: entry.continues }), ...(entry.stepBase === undefined ? {} : { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repoOf(entry), unpushable: unpushableClones(store.get()),
+  const snapshot = store.get(); const lessonRepos = [repoOf(entry), ...entry.repos];
+  writeFileSync(join(directory, BRIEF_FILE), briefText({ ticket, folder, ticketDir: directory, attachments, parent, blockers: entry.blockers,
+    stackedOn: stackedOn(entry, snapshot.entries), ...(entry.overlapStack === undefined ? {} : { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues === undefined ? {} : { continues: entry.continues }), ...(entry.stepBase === undefined ? {} : { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repoOf(entry), unpushable: unpushableClones(snapshot),
     notes, connectors, planned: entry.planned === true, drafts: settings.drafts, designTools: settings.designTools, capture: settings.capture, prReview: settings.prReview, keywords: source.keywords ?? DEFAULT_KEYWORDS,
-    read, comments: await readTicketComments(source, ticket.key), findings, closed, numberedSteps: startedSteps(store.get().entries, entry), opened: await openedPullsOf(ctx, entry), held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, lost: lostBeforeThisStart(entry), replaced, ...localReviewCommand,
-    lessons: lessonsFor(ctx, [repoOf(entry), ...entry.repos]) }));
+    // eslint-disable-next-line unicorn/max-nested-calls -- this read comes after the awaits in the brief, so it sees the store as they leave it
+    read, comments: await readTicketComments(source, ticket.key), findings, closed: isClosed, numberedSteps: hasStartedSteps(store.get().entries, entry), opened: await openedPullsOf(context, entry), held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, lost: lostBeforeThisStart(entry), replaced, ...localReviewCommand,
+    lessons: lessonsFor(context, lessonRepos) }));
 }
 
 /**
  * The ticket this one is part of, with its files in `<dir>/parent`, or `null`. A child's binding decisions are often in its parent's plan. A run queued before tickets carried a parent has none recorded.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param ticket The ticket the run is for.
- * @param dir The run's folder.
+ * @param directory The run's folder.
  */
-async function parentOf(ctx: PoolContext, ticket: Ticket, dir: string): Promise<ParentTicket | null> {
-  const { source } = ctx;
+async function parentOf(context: PoolContext, ticket: Ticket, directory: string): Promise<ParentTicket | null> {
+  const { source } = context;
   if (!ticket.parent) return null;
   const parent = await source.read(ticket.parent);
   if (parent === null) return null;
-  const parentDir = join(dir, "parent");
-  mkdirSync(parentDir, { recursive: true });
-  return { ticket: parent, attachments: await source.download(parent, parentDir) };
+  const parentDirectory = join(directory, "parent");
+  mkdirSync(parentDirectory, { recursive: true });
+  return { ticket: parent, attachments: await source.download(parent, parentDirectory) };
 }
 
 /**
  * The ticket as the tracker has it now, so an edit made after it was queued reaches the worker. Its branch stays the one it was queued with,
  * which a retry's worktree is already on. A ticket the tracker no longer has is briefed as it was queued.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param queued The ticket as it was queued.
  */
-export async function current(ctx: PoolContext, queued: Ticket): Promise<Ticket> {
-  const { source } = ctx;
+export async function current(context: PoolContext, queued: Ticket): Promise<Ticket> {
+  const { source } = context;
   const fresh = await source.read(queued.key);
   return fresh === null ? queued : { ...fresh, branch: queued.branch };
 }
@@ -222,11 +222,11 @@ export async function current(ctx: PoolContext, queued: Ticket): Promise<Ticket>
 /**
  * The Claude session a review run resumes: the one its last run ended in, while its transcript is still there, or else the newest one Claude
  * Code kept for the ticket's folder. Undefined when there is none, and the review run starts a fresh worker.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param entry The run's queue entry.
  */
-export function sessionToResume(ctx: PoolContext, entry: Entry): string | undefined {
-  const { settings, transcripts } = ctx;
+export function sessionToResume(context: PoolContext, entry: Entry): string | undefined {
+  const { settings, transcripts } = context;
   if (entry.session !== undefined && findTranscript(transcripts, entry.session) !== null) return entry.session;
   return findFolderSession(transcripts, ticketFolder(settings, entry.ticket.key)) ?? undefined;
 }
@@ -267,7 +267,7 @@ function lessonsFor({ settings }: PoolContext, repos: readonly (string | null)[]
  * @param ticket The ticket the run is for.
  * @param ticket.ticket The ticket the run is for.
  */
-const startedSteps = (entries: readonly Entry[], { ticket }: Entry): boolean => (entries.find((e) => e.ticket.key === ticket.key)?.plannedSteps ?? []).length > 0;
+const hasStartedSteps = (entries: readonly Entry[], { ticket }: Entry): boolean => (entries.find((error) => error.ticket.key === ticket.key)?.plannedSteps ?? []).length > 0;
 
 /**
  * Make a run's folder ready, with nothing left of an earlier run in it. Throws, before making any of it, when a plugin the worker needs would
@@ -277,37 +277,37 @@ const startedSteps = (entries: readonly Entry[], { ticket }: Entry): boolean => 
  * and an earlier review or publish run's mark would lift a refusal for it. The files of an earlier run's pre-PR review log (A11-86) and its stacked branch
  * (A11-116) are not this run's either, nor are the pull requests and paths its planning brief and retries recorded (A11-207, A11-212), the count of
  * After-merge refusals sent back to its planner (A11-288), or the one send-back of a refused outcome (A11-489).
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param folder The run's agent folder.
- * @param dir The run's folder.
+ * @param directory The run's folder.
  */
-export function clearRunDir(ctx: PoolContext, folder: string, dir: string): void {
-  const { deps, settings } = ctx;
-  const { unreachable, rows } = pluginProblems({ wanted: settings.plugins, folder, host: hostFactsOf(settings) }, { record: deps.pluginRecord, agentOrgVersion: deps.agentOrgVersion });
+export function clearRunDirectory(context: PoolContext, folder: string, directory: string): void {
+  const { deps: dependencies, settings } = context;
+  const { unreachable, rows } = pluginProblems({ wanted: settings.plugins, folder, host: hostFactsOf(settings) }, { record: dependencies.pluginRecord, agentOrgVersion: dependencies.agentOrgVersion });
   const problems = [...unreachable, ...rows.map(({ why }) => why)];
   if (problems.length > 0) throw new Error(problems.join(" "));
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(directory, { recursive: true });
   for (const file of [OUTCOME_FILE, STOP_COUNT_FILE, WORKING_STOP_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, SENT_BACK_FILE, OUTCOME_SENT_BACK_FILE, REVIEW_FILE, PUBLISH_FILE, OPENED_FILE, TALK_FILE, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, STACK_BASE_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE, STANDOFF_DECISION_FILE, CAP_PLANNER_FILE, CAP_DECISION_FILE, CYCLE_PLANNER_FILE, CYCLE_DECISION_FILE, DECISIONS_ROUND_FILE]) {
-    rmSync(join(dir, file), { force: true });
+    rmSync(join(directory, file), { force: true });
   }
 }
 
 /**
  * The pull requests each ticket of a planning run was told need a line in its plan, written beside the run's outcome file for the stop hook to check the plan against (A11-207).
- * @param dir The run's folder.
+ * @param directory The run's folder.
  * @param given What was given.
  */
-function writeFindingsGiven(dir: string, given: FindingsGiven): void {
-  writeFileSync(join(dir, FINDINGS_GIVEN_FILE), `${JSON.stringify(given)}\n`);
+function writeFindingsGiven(directory: string, given: FindingsGiven): void {
+  writeFileSync(join(directory, FINDINGS_GIVEN_FILE), `${JSON.stringify(given)}\n`);
 }
 
 /**
  * The paths other tickets held when a planning brief was written, beside the run's outcome file for the stop hook and the settle step to check the plan's folder claims against (A11-212).
- * @param dir The run's folder.
+ * @param directory The run's folder.
  * @param claims The paths other tickets held, as the claims list them.
  */
-function writeClaimsGiven(dir: string, claims: readonly HeldClaim[]): void {
-  writeFileSync(join(dir, CLAIMS_GIVEN_FILE), `${JSON.stringify(claims)}\n`);
+function writeClaimsGiven(directory: string, claims: readonly HeldClaim[]): void {
+  writeFileSync(join(directory, CLAIMS_GIVEN_FILE), `${JSON.stringify(claims)}\n`);
 }
 
 /**
@@ -318,54 +318,54 @@ export const isStandoffPlanner = (entry: Entry): boolean => entry.standoff?.stag
 
 /**
  * The conventions plugins' installs this start's session gets, noted on the run for `doctor` (A11-169). Best effort: the install record is read, and never refuses a start.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param keys The keys of the tickets the run is recorded for.
  * @param folder The run's agent folder.
  */
-function recordPluginCopies(ctx: PoolContext, keys: readonly string[], folder: string): void {
-  const { deps, settings } = ctx;
-  update(ctx, (queue) => recordPluginCopy(queue, keys, pluginCopiesOf(settings.plugins, folder, deps.pluginRecord)));
+function recordPluginCopies(context: PoolContext, keys: readonly string[], folder: string): void {
+  const { deps: dependencies, settings } = context;
+  update(context, (queue) => recordPluginCopy(queue, keys, pluginCopiesOf(settings.plugins, folder, dependencies.pluginRecord)));
 }
 
 /**
  * Whether a run is one that opens pull requests: a worker's, in a first run or a round, and no planner's of any kind.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param entry The run's queue entry.
  */
-const opensPullRequests = (ctx: PoolContext, entry: Entry): boolean => !isPlanning(ctx, entry) && !isStandoffPlanner(entry) && !isCapPlanner(entry);
+const doesOpenPullRequests = (context: PoolContext, entry: Entry): boolean => !isPlanning(context, entry) && !isStandoffPlanner(entry) && !isCapPlanner(entry);
 
 /**
  * Beside a run's brief, its copy of this machine's refusals and its connectors, and in the folder its agent starts in, its settings file. Exported for a talk session whose pinned version folder was
  * pruned while the run was finished: its hooks must name a folder that exists (A11-169). A talk session has a person in its terminal, so its stop is not held to the escalation list (A11-257); no other run is.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param entry The run's queue entry.
  * @param given The run's agent folder and folder.
  * @param given.folder The run's agent folder.
  * @param given.dir The run's folder.
  */
-export async function writeRunFiles(ctx: PoolContext, entry: Entry, given: { folder: string; dir: string }): Promise<void> {
-  const { folder, dir } = given;
-  writeRefusalFiles(ctx, entry, dir);
-  writeTalkMark(entry, dir);
-  await writeStandoffMarks(ctx, entry, dir);
-  writeCapMark(entry, dir);
-  writeCycleMark(entry, dir);
-  writeGateFiles(ctx, entry, dir);
+export async function writeRunFiles(context: PoolContext, entry: Entry, given: RunFolders): Promise<void> {
+  const { folder, dir: directory } = given;
+  writeRefusalFiles(context, entry, directory);
+  writeTalkMark(entry, directory);
+  await writeStandoffMarks(context, entry, directory);
+  writeCapMark(entry, directory);
+  writeCycleMark(entry, directory);
+  writeGateFiles(context, entry, directory);
   mkdirSync(join(folder, ".claude"), { recursive: true });
-  writeFileSync(join(folder, SETTINGS_FILE),
-    `${JSON.stringify(workerSettings({ model: runChoice(ctx, entry).model, ticketDir: dir, readDirs: Object.values(ctx.settings.clones), hook: ctx.hook, plugins: ctx.settings.plugins }), null, 2)}\n`);
+  const settingsText = JSON.stringify(workerSettings({ model: runChoice(context, entry).model, ticketDir: directory, readDirs: Object.values(context.settings.clones), hook: context.hook, plugins: context.settings.plugins }), null, 2);
+  writeFileSync(join(folder, SETTINGS_FILE), `${settingsText}\n`);
 }
 
-function writeTalkMark(entry: Entry, dir: string): void {
-  if (entry.talk === true) writeFileSync(join(dir, TALK_FILE), "\n");
-  else rmSync(join(dir, TALK_FILE), { force: true });
+function writeTalkMark(entry: Entry, directory: string): void {
+  if (entry.talk === true) writeFileSync(join(directory, TALK_FILE), "\n");
+  else rmSync(join(directory, TALK_FILE), { force: true });
 }
 
-function writeRefusalFiles(ctx: PoolContext, entry: Entry, dir: string): void {
-  const { settings } = ctx;
-  writeFileSync(join(dir, DENY_FILE), `${JSON.stringify(isPlanning(ctx, entry) || isStandoffPlanner(entry) || isCapPlanner(entry) ? [...settings.deny, ...PLANNING_DENY] : settings.deny)}\n`);
-  writeFileSync(join(dir, CONNECTORS_FILE), `${JSON.stringify(settings.connectors)}\n`);
-  writeFileSync(join(dir, PROTECTED_FILE), `${JSON.stringify(protectedPaths(settings.binDir))}\n`);
+function writeRefusalFiles(context: PoolContext, entry: Entry, directory: string): void {
+  const { settings } = context;
+  writeFileSync(join(directory, DENY_FILE), `${JSON.stringify(isPlanning(context, entry) || isStandoffPlanner(entry) || isCapPlanner(entry) ? [...settings.deny, ...PLANNING_DENY] : settings.deny)}\n`);
+  writeFileSync(join(directory, CONNECTORS_FILE), `${JSON.stringify(settings.connectors)}\n`);
+  writeFileSync(join(directory, PROTECTED_FILE), `${JSON.stringify(protectedPaths(settings.binDir))}\n`);
 }
 
 /**
@@ -375,77 +375,77 @@ function writeRefusalFiles(ctx: PoolContext, entry: Entry, dir: string): void {
  * that review on (A11-440); only a worker's first start is briefed to run it (step 5b of `briefText`), so a feedback round is not held to it. The record of
  * the pull requests the run opened is the run's own, what the entry holds, which a round carries, and not an earlier run's (A11-358). The pre-PR review
  * skill is the gate's for a worker's pushes and a review run's, which push fixes; a planning run pushes nothing.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param entry The run's queue entry.
- * @param dir The run's folder.
+ * @param directory The run's folder.
  */
-function writeGateFiles(ctx: PoolContext, entry: Entry, dir: string): void {
-  const { settings } = ctx;
-  if (!settings.drafts && opensPullRequests(ctx, entry)) writeFileSync(join(dir, READY_FILE), "\n");
-  else rmSync(join(dir, READY_FILE), { force: true });
-  if (settings.localReview === true && entry.review === undefined && opensPullRequests(ctx, entry)) writeFileSync(join(dir, LOCAL_REVIEW_FILE), "\n");
-  else rmSync(join(dir, LOCAL_REVIEW_FILE), { force: true });
-  if (entry.opened === undefined || entry.opened.length === 0) rmSync(join(dir, OPENED_FILE), { force: true });
-  else writeFileSync(join(dir, OPENED_FILE), entry.opened.map((pull) => `${JSON.stringify(pull)}\n`).join(""));
-  if (settings.prReview !== null && !isPlanning(ctx, entry)) writeFileSync(join(dir, PR_REVIEW_FILE), `${JSON.stringify(settings.prReview)}\n`);
-  else rmSync(join(dir, PR_REVIEW_FILE), { force: true });
+function writeGateFiles(context: PoolContext, entry: Entry, directory: string): void {
+  const { settings } = context;
+  if (!settings.drafts && doesOpenPullRequests(context, entry)) writeFileSync(join(directory, READY_FILE), "\n");
+  else rmSync(join(directory, READY_FILE), { force: true });
+  if (settings.localReview === true && entry.review === undefined && doesOpenPullRequests(context, entry)) writeFileSync(join(directory, LOCAL_REVIEW_FILE), "\n");
+  else rmSync(join(directory, LOCAL_REVIEW_FILE), { force: true });
+  if (entry.opened === undefined || entry.opened.length === 0) rmSync(join(directory, OPENED_FILE), { force: true });
+  else writeFileSync(join(directory, OPENED_FILE), entry.opened.map((pull) => `${JSON.stringify(pull)}\n`).join(""));
+  if (settings.prReview === null || isPlanning(context, entry)) {rmSync(join(directory, PR_REVIEW_FILE), { force: true });}
+  else {writeFileSync(join(directory, PR_REVIEW_FILE), `${JSON.stringify(settings.prReview)}\n`);}
 }
 
 /**
  * A batch's run folder, its brief and its files, for the tickets in `members`, the first of which is in the batch. Each ticket's files are
  * downloaded into its own {@link ticketDir}, as a run of its own would have them. Throws, with the reason, when any of it cannot be made.
- * @param ctx The pool context.
+ * @param context The pool context.
  */
-export async function prepareBatch(ctx: PoolContext, members: readonly Entry[]): Promise<{ folder: string; dir: string }> {
-  const { settings } = ctx;
+export async function prepareBatch(context: PoolContext, members: readonly Entry[]): Promise<RunFolders> {
+  const { settings } = context;
   const [lead] = members;
-  const { dir, folder } = runPlace(ctx, lead);
+  const { dir: directory, folder } = runPlace(context, lead);
   if (settings.planner === null) throw new Error("this machine names no planner");
-  clearRunDir(ctx, folder, dir);
-  const tickets = await batchTickets(ctx, members);
-  await writeBatchBrief({ ctx, members, tickets, dir, planner: settings.planner });
-  await writeRunFiles(ctx, lead, { folder, dir });
-  recordPluginCopies(ctx, members.map((member) => member.ticket.key), folder);
-  return { folder, dir };
+  clearRunDirectory(context, folder, directory);
+  const tickets = await batchTickets(context, members);
+  await writeBatchBrief({ ctx: context, members, tickets, dir: directory, planner: settings.planner });
+  await writeRunFiles(context, lead, { folder, dir: directory });
+  recordPluginCopies(context, members.map((member) => member.ticket.key), folder);
+  return { folder, dir: directory };
 }
 
-async function batchTickets(ctx: PoolContext, members: readonly Entry[]): Promise<BatchTicket[]> {
+async function batchTickets(context: PoolContext, members: readonly Entry[]): Promise<BatchTicket[]> {
   const tickets: BatchTicket[] = [];
   for (const member of members) {
-    tickets.push(await batchTicketOf(ctx, member));
+    tickets.push(await batchTicketOf(context, member));
   }
   return tickets;
 }
 
-async function batchTicketOf(ctx: PoolContext, member: Entry): Promise<BatchTicket> {
-  const { settings, source } = ctx;
-  const ticket = await current(ctx, member.ticket);
+async function batchTicketOf(context: PoolContext, member: Entry): Promise<BatchTicket> {
+  const { settings, source } = context;
+  const ticket = await current(context, member.ticket);
   const own = ticketDir(settings, ticket.key);
   mkdirSync(own, { recursive: true });
   const attachments = await source.download(ticket, own);
-  const parent = await parentOf(ctx, ticket, own);
-  const read = ticketReadOf(ticket, ctx.now());
+  const parent = await parentOf(context, ticket, own);
+  const read = ticketReadOf(ticket, context.now());
   const comments = await readTicketComments(source, ticket.key);
   return { ticket, attachments, parent, read, comments, blockers: member.blockers, findings: findingsOf(member), closed: closedWorkOf(own) };
 }
 
-async function writeBatchBrief({ ctx, members, tickets, dir, planner }: Readonly<{ ctx: PoolContext; members: readonly Entry[]; tickets: BatchTicket[]; dir: string; planner: NonNullable<PoolContext["settings"]["planner"]> }>): Promise<void> {
-  const { settings, store } = ctx;
-  const planDir = emptyPlanDirectory(dir);
-  const claims = heldClaims(store.get().entries, members);
-  writeFileSync(join(dir, BRIEF_FILE), batchPlanBriefText({ tickets, runDir: dir, planDir, clones: settings.clones, uncloned: await unclonedNames(ctx), run: planner.run,
-    notes: notesFile(settings.brief, "tickets.brief"), connectors: settings.connectors, claims, lessons: lessonsFor(ctx, members.map(repoOf)) }));
-  writeClaimsGiven(dir, claims);
-  writeFindingsGiven(dir, tickets.map(({ ticket, findings = [] }) => ({ key: ticket.key, planDir: join(planDir, ticket.key), urls: findings.map(({ url }) => url) })));
+async function writeBatchBrief({ ctx: context, members, tickets, dir: directory, planner }: BatchBriefGiven): Promise<void> {
+  const { settings, store } = context;
+  const planDirectory = emptyPlanDirectory(directory);
+  const claims = heldClaims(store.get().entries, members); const batchRepos = members.map(repoOf);
+  writeFileSync(join(directory, BRIEF_FILE), batchPlanBriefText({ tickets, runDir: directory, planDir: planDirectory, clones: settings.clones, uncloned: await unclonedNames(context), run: planner.run,
+    notes: notesFile(settings.brief, "tickets.brief"), connectors: settings.connectors, claims, lessons: lessonsFor(context, batchRepos) }));
+  writeClaimsGiven(directory, claims);
+  writeFindingsGiven(directory, tickets.map(({ ticket, findings = [] }) => ({ key: ticket.key, planDir: join(planDirectory, ticket.key), urls: findings.map(({ url }) => url) })));
   for (const { ticket, read, findings } of tickets) {
-    update(ctx, (queue) => recordFindingsGiven(recordBriefed(queue, [ticket.key], read!), ticket.key, (findings ?? []).map(({ url }) => url)));
+    update(context, (queue) => recordFindingsGiven(recordBriefed(queue, [ticket.key], read!), ticket.key, (findings ?? []).map(({ url }) => url)));
   }
 }
 
 /**
  * The files a run the board starts for itself (a publish or a new-ticket run) is given beside its brief: its refusals, this machine's connectors, the
  * host's protected programs, and its settings file in the folder its agent starts in, which gives the worker the `readDirs`, `model` and `writer` it is passed. The caller writes its own mark first.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param place The run's place.
  * @param deny The deny rules.
  * @param deny.deny The deny rules the worker is given.
@@ -453,10 +453,8 @@ async function writeBatchBrief({ ctx, members, tickets, dir, planner }: Readonly
  * @param deny.model The model the run starts with.
  * @param deny.writer The tracker writer, when the run may write to it.
  */
-export function writeBoardRunFiles(ctx: PoolContext, place: RunPlace, { deny, readDirs, model, writer = null }: Readonly<{
-  deny: readonly DenyRule[]; readDirs: readonly string[]; model: string; writer?: Pick<TrackerWriting, "createTool"> | null;
-}>): void {
-  const { hook, settings } = ctx;
+export function writeBoardRunFiles(context: PoolContext, place: RunPlace, { deny, readDirs, model, writer = null }: BoardRunFilesGiven): void {
+  const { hook, settings } = context;
   writeFileSync(join(place.dir, DENY_FILE), `${JSON.stringify(deny)}\n`);
   writeFileSync(join(place.dir, CONNECTORS_FILE), `${JSON.stringify(settings.connectors)}\n`);
   writeFileSync(join(place.dir, PROTECTED_FILE), `${JSON.stringify(protectedPaths(settings.binDir))}\n`);
@@ -471,4 +469,4 @@ export function writeBoardRunFiles(ctx: PoolContext, place: RunPlace, { deny, re
  * @param queue the queue holding the repositories
  */
 const unpushableClones = (queue: Queue): Readonly<Record<string, string>> =>
-  Object.fromEntries(Object.entries(queue.repoHolds ?? {}).flatMap(([repo, hold]) => (hold.kind === "access" ? [[repo, heldName(repo, hold)]] : [])));
+  Object.fromEntries(Object.entries(queue.repoHolds ?? {}).flatMap(([repository, hold]) => (hold.kind === "access" ? [[repository, heldName(repository, hold)]] : [])));

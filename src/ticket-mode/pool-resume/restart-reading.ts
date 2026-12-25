@@ -11,7 +11,8 @@ import { log, runMembers } from "../pool/pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { writeFileAtomic } from "../../crash-recover.ts";
-import { owedAfter, refusedSince, without, type OwedRun, type OwedRuns, type Restart, type RestartRead } from "./owed-runs.ts";
+import { owedAfter, hasRefusedSince, without } from "./owed-runs.ts";
+import type { OwedRun, OwedRuns, Restart, RestartRead } from "./owed-runs.types.ts";
 
 /** The file in the state folder that holds what the board last read of a restart. */
 export const RESTARTS_FILE = "restarts.json";
@@ -22,7 +23,6 @@ export type RestartReads = Readonly<{ bootId: () => string | null | Promise<stri
 /** What `restarts.json` holds. */
 type RestartRecord = Readonly<{ bootId: string | null; herdrStartedAt: string | null; owed?: OwedRuns; reviewers?: OwedRun }>;
 
-export { type Restart, type RestartRead };
 
 /**
  * When `atomaut-herdr.service` last started, on the monotonic clock of this boot; null when it is not running under systemd, or the service manager cannot be asked. It is asked on every watch pass, and a
@@ -83,7 +83,7 @@ function recordRestart(request: Readonly<{ ctx: PoolContext; bootId: string | nu
   return { restart: seen, owed, reviewers };
 }
 
-/** Which restart this pass of `ctx` comes after, by the record `before` and the values `now`: the instance's first pass is one when nothing else is. */
+/** Which restart this pass of `context` comes after, by the record `before` and the values `now`: the instance's first pass is one when nothing else is. */
 function restartSeen(ctx: PoolContext, before: RestartRecord | null, now: RestartRecord): Restart | null {
   const first = ctx.restart.isFirst();
   ctx.restart.pass();
@@ -123,7 +123,7 @@ export function settleResumed(ctx: PoolContext, key: string): void {
   const owed = readRestartRecord(restartsPath(ctx))?.owed?.[key];
   const entry = ctx.store.get().entries.find((e) => e.ticket.key === key);
   if (owed === undefined || entry === undefined) return;
-  if (owed.restart === "boot" && refusedSince(entry.resume, owed)) return;
+  if (owed.restart === "boot" && hasRefusedSince(entry.resume, owed)) return;
   settleRun(ctx, entry);
 }
 

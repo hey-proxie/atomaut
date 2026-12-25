@@ -7,7 +7,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { agentTargetAsync } from "./pool-resume.ts";
 import { declineMessage, readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
-import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
+import type { DeclineMessageGiven, DeclineSafetyGiven, PaneRead, RetellGiven, SafetyPrompt } from "./pool-decline.types.ts";
 
 /** The safety prompts the pool answers No to on one run. The next is left for a person, who sees its first line. */
 export const MAX_SAFETY_DECLINES = 3;
@@ -18,24 +18,19 @@ export const MAX_SAFETY_DECLINES = 3;
  */
 export const TELL_WINDOW_MS = 5 * 60_000;
 
-/** What the board got from the pane of the run's agent: herdr's refusal, or the text it returned and the dialog the board read in it (null when it shows none it knows). */
-export type PaneRead =
-  | { read: "failed"; why: string }
-  | { read: "shown"; pane: string; prompt: PanePrompt | null };
-
 /**
  * Read the pane of the run's agent, saying which it was: a read herdr refused (with its reason), or a pane that was read (with its text and any dialog in it).
  * The start dialogs are answered first, by `answerStartDialog`, so they are never read here as safety prompts.
- * @param ctx the pool
+ * @param context the pool
  * @param place where the run's files are
  */
-export async function readPane(ctx: PoolContext, place: RunPlace): Promise<PaneRead> {
-  const { herdrCall, settings } = ctx;
+export async function readPane(context: PoolContext, place: RunPlace): Promise<PaneRead> {
+  const { herdrCall, settings } = context;
   try {
-    const pane = await herdrCall(["--session", settings.herdrSession, "agent", "read", await agentTargetAsync(ctx, place), "--source", "visible"], HERDR_CALL_MS);
+    const pane = await herdrCall(["--session", settings.herdrSession, "agent", "read", await agentTargetAsync(context, place), "--source", "visible"], HERDR_CALL_MS);
     return { read: "shown", pane, prompt: readSafetyPrompt(pane) };
-  } catch (err) {
-    return { read: "failed", why: herdrRefusal(err) };
+  } catch (error) {
+    return { read: "failed", why: herdrRefusal(error) };
   }
 }
 
@@ -43,7 +38,7 @@ export async function readPane(ctx: PoolContext, place: RunPlace): Promise<PaneR
  * A run is declined for while a person is not at its terminal and it has declines left. A talk session is never declined, since a person is at its terminal. PURE.
  * @param entry the run
  */
-const mayDecline = (entry: Entry): boolean => entry.talk !== true && (entry.declined?.count ?? 0) < MAX_SAFETY_DECLINES;
+const canDecline = (entry: Entry): boolean => entry.talk !== true && (entry.declined?.count ?? 0) < MAX_SAFETY_DECLINES;
 
 /**
  * Answer a safety prompt No on this run's agent, and record it on every member of the run. True when it did, so the run is not waiting on a person. A prompt the pool does not
@@ -51,85 +46,85 @@ const mayDecline = (entry: Entry): boolean => entry.talk !== true && (entry.decl
  * Claude Code asks a person before some commands even with permissions bypassed, and nobody answers on an unattended run, so the pool answers No with Esc, the key the prompt names for its No choice, never Enter and never a digit.
  * A subagent's prompt is declined the same way, since Claude Code stops on it in the same pane and the one Esc denies that tool call.
  * Only ticket runs are watched (`watchRunning`), so writer and publish runs are left as they are.
- * @param ctx the pool
+ * @param context the pool
  * @param entry the run whose agent is declined
  * @param given the run's files and the safety prompt read from the pane
  * @param given.place where the run's files are
  * @param given.prompt the safety prompt read from the pane
  */
-export async function declineSafetyPrompt(ctx: PoolContext, entry: Entry, given: { place: RunPlace; prompt: PanePrompt }): Promise<boolean> {
+export async function declineSafetyPrompt(context: PoolContext, entry: Entry, given: DeclineSafetyGiven): Promise<boolean> {
   const { place, prompt } = given;
-  if (prompt.kind !== "safety" || !mayDecline(entry)) return false;
-  const refusal = await sendEsc(ctx, place);
+  if (prompt.kind !== "safety" || !canDecline(entry)) return false;
+  const refusal = await sendEsc(context, place);
   if (refusal !== null) {
     log(`${entry.batch ?? entry.ticket.key}: its safety prompt on \`${prompt.command}\` could not be declined (${refusal})`);
     return false;
   }
-  recordDecline(ctx, entry, prompt);
-  await tellDeclined(ctx, entry, place);
+  recordDecline(context, entry, prompt);
+  await tellDeclined(context, entry, place);
   return true;
 }
 
 /**
  * Press Esc on the run's agent: why herdr refused it, or null when it was sent.
- * @param ctx the pool
+ * @param context the pool
  * @param place where the run's files are
  */
-async function sendEsc(ctx: PoolContext, place: RunPlace): Promise<string | null> {
-  const { herdrCall, settings } = ctx;
+async function sendEsc(context: PoolContext, place: RunPlace): Promise<string | null> {
+  const { herdrCall, settings } = context;
   try {
-    await herdrCall(["--session", settings.herdrSession, "agent", "send-keys", await agentTargetAsync(ctx, place), "esc"], HERDR_CALL_MS);
+    await herdrCall(["--session", settings.herdrSession, "agent", "send-keys", await agentTargetAsync(context, place), "esc"], HERDR_CALL_MS);
     return null;
-  } catch (err) {
-    return herdrRefusal(err);
+  } catch (error) {
+    return herdrRefusal(error);
   }
 }
 
-function recordDecline(ctx: PoolContext, entry: Entry, prompt: Extract<PanePrompt, { kind: "safety" }>): void {
-  const { now } = ctx;
+function recordDecline(context: PoolContext, entry: Entry, prompt: SafetyPrompt): void {
+  const { now } = context;
   const { command, warning, agent } = prompt;
-  updateEach(ctx, runMembers(ctx, entry), (queue, key) => declinedPrompt(queue, key, { prompt: { command, warning, ...(agent === undefined ? {} : { agent }) }, now: now() }));
+  updateEach(context, runMembers(context, entry), (queue, key) => declinedPrompt(queue, key, { prompt: { command, warning, ...(agent === undefined ? {} : { agent }) }, now: now() }));
   log(`${entry.batch ?? entry.ticket.key}: declined a Claude Code safety prompt${agent === undefined ? "" : ` from the ${agent} subagent`} on \`${command}\`${warning === "" ? "" : ` ("${warning}")`}`);
 }
 
 /**
  * Whether the agent of this run has a decline it was not yet told about, inside the window it is still told in.
- * @param ctx the pool
+ * @param context the pool
  * @param entry the run
  */
-export const untoldDecline = (ctx: PoolContext, entry: Entry): boolean =>
-  entry.declined !== undefined && !entry.declined.told && ctx.now() - entry.declined.at < TELL_WINDOW_MS;
+export const isUntoldDecline = (context: PoolContext, entry: Entry): boolean =>
+  entry.declined !== undefined && !entry.declined.told && context.now() - entry.declined.at < TELL_WINDOW_MS;
 
 /**
  * Did herdr refuse because the agent still reads `blocked`? It says `agent_blocked`, on stdout or stderr. PURE.
- * @param err what herdr threw
+ * @param error what herdr threw
  */
-const refusedAsBlocked = (err: unknown): boolean => ["stdout", "stderr", "message"].some((field) => String((err as Record<string, unknown> | null)?.[field] ?? "").includes("agent_blocked"));
+const isRefusedAsBlocked = (error: unknown): boolean => ["stdout", "stderr", "message"].some((field) => String((error as Record<string, unknown> | null)?.[field] ?? "").includes("agent_blocked"));
 
 /**
  * Send the agent of a run its decline's message, once: which command was refused and why. A message herdr refuses leaves the decline untold, for the next pass that finds the
  * agent not blocked ({@link retellDeclined}). True when the message was sent.
  * It goes to the run's agent, the only one herdr can message, and names the subagent. The entry the caller holds may predate the decline it records, so the queue's is read.
- * @param ctx the pool
+ * @param context the pool
  * @param entry the run
  * @param place where the run's files are
  */
-export async function tellDeclined(ctx: PoolContext, entry: Entry, place: RunPlace): Promise<boolean> {
-  const current = ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key) ?? entry;
-  if (!untoldDecline(ctx, current) || current.declined === undefined) return false;
-  const sent = await sendDeclineMessage({ ctx, entry, place, declined: current.declined });
+export async function tellDeclined(context: PoolContext, entry: Entry, place: RunPlace): Promise<boolean> {
+  const current = context.store.get().entries.find((error) => error.ticket.key === entry.ticket.key) ?? entry;
+  if (!isUntoldDecline(context, current) || current.declined === undefined) return false;
+  const sent = await sendDeclineMessage({ ctx: context, entry, place, declined: current.declined });
   if (!sent) return false;
-  updateEach(ctx, runMembers(ctx, current), toldDeclined);
+  updateEach(context, runMembers(context, current), toldDeclined);
   return true;
 }
 
-async function sendDeclineMessage({ ctx, entry, place, declined }: { ctx: PoolContext; entry: Entry; place: RunPlace; declined: NonNullable<Entry["declined"]> }): Promise<boolean> {
-  const { herdrCall, settings } = ctx;
+async function sendDeclineMessage({ ctx: context, entry, place, declined }: DeclineMessageGiven): Promise<boolean> {
+  const { herdrCall, settings } = context;
   try {
-    await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(ctx, place), declineMessage(declined)], HERDR_CALL_MS);
+    await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(context, place), declineMessage(declined)], HERDR_CALL_MS);
     return true;
-  } catch (err) {
-    if (!refusedAsBlocked(err)) log(`${entry.batch ?? entry.ticket.key}: its agent could not be told its safety prompt was declined (${herdrRefusal(err)})`);
+  } catch (error) {
+    if (!isRefusedAsBlocked(error)) log(`${entry.batch ?? entry.ticket.key}: its agent could not be told its safety prompt was declined (${herdrRefusal(error)})`);
     return false;
   }
 }
@@ -137,12 +132,12 @@ async function sendDeclineMessage({ ctx, entry, place, declined }: { ctx: PoolCo
 /**
  * The pass that finds a run's agent not blocked sends the message an earlier pass could not (herdr refuses a message to a blocked agent). True when it sent it: the status read
  * before the message is not the agent's answer to it, so that pass ends nothing.
- * @param ctx the pool
+ * @param context the pool
  * @param entry the run
  * @param given where the run's files are and the agent's status
  * @param given.place where the run's files are
  * @param given.seen the agent's status as the pass read it
  */
-export async function retellDeclined(ctx: PoolContext, entry: Entry, given: { place: RunPlace; seen: string }): Promise<boolean> {
-  return given.seen !== "blocked" && await tellDeclined(ctx, entry, given.place);
+export async function retellDeclined(context: PoolContext, entry: Entry, given: RetellGiven): Promise<boolean> {
+  return given.seen !== "blocked" && await tellDeclined(context, entry, given.place);
 }

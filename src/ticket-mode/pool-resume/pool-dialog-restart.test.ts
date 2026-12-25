@@ -36,18 +36,18 @@ async function blockedOn(pane: string) {
   return { ...made, run: () => made.entry(KEY) };
 }
 
-const keysSent = (calls: readonly string[][]): string[][] => calls.filter((args) => args.includes("send-keys"));
-const closed = (calls: readonly string[][], workspace: string): boolean => calls.some((args) => args.includes("workspace") && args.includes("close") && args.includes(workspace));
-const dialogLogged = (lines: readonly string[], text: string): boolean => lines.some((line) => line.includes(`${KEY}: its pane stopped on a dialog the board cannot classify: ${text}`));
+const keysSent = (calls: readonly string[][]): string[][] => calls.filter((arguments_) => arguments_.includes("send-keys"));
+const isClosed = (calls: readonly string[][]): boolean => calls.some((arguments_) => arguments_.includes("workspace") && arguments_.includes("close") && arguments_.includes("w1"));
+const isDialogLogged = (lines: readonly string[], text: string): boolean => lines.some((line) => line.includes(`${KEY}: its pane stopped on a dialog the board cannot classify: ${text}`));
 
 test("A11-496: a dialog the board cannot classify, seen on two passes, gets the run one fresh agent in a fresh pane, with the dialog's text logged and nothing pressed", async () => {
   const made = await blockedOn(ASK_USER);
   const first = await boardLogOf(() => made.pool.tick());
-  assert.ok(dialogLogged(first, ASK_TEXT), "the dialog's whole text is logged when it is first seen");
+  assert.ok(isDialogLogged(first, ASK_TEXT), "the dialog's whole text is logged when it is first seen");
   assert.deepEqual([made.run().phase, made.run().waiting, made.run().fallbacks], ["running", undefined, undefined], "one pass is not enough, since the start path may be answering it, and no person is asked meanwhile");
   const second = await boardLogOf(() => made.pool.tick());
-  assert.ok(!dialogLogged(second, ASK_TEXT), "the same dialog in the same pane is logged once");
-  assert.ok(closed(made.herdr.calls, "w1"), "the stuck pane's workspace is closed");
+  assert.ok(!isDialogLogged(second, ASK_TEXT), "the same dialog in the same pane is logged once");
+  assert.ok(isClosed(made.herdr.calls), "the stuck pane's workspace is closed");
   const events = logOf(made.store.get(), KEY);
   const requeued = events.findIndex((event) => event.kind === "requeued" && event.why === "fallback");
   assert.ok(requeued > 0, "the requeue is logged as a fallback");
@@ -56,10 +56,11 @@ test("A11-496: a dialog the board cannot classify, seen on two passes, gets the 
   const fresh = made.run();
   assert.deepEqual([fresh.phase, fresh.fallbacks, fresh.freshAgent?.why, fresh.session], ["running", ["unknown-dialog"], WHY, undefined]);
   assert.notEqual(fresh.workspace, "w1", "a fresh pane, in a workspace of its own");
-  const starts = made.herdr.calls.filter((args) => args.includes("workspace") && args.includes("create"));
+  const starts = made.herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("create"));
   assert.equal(starts.length, 2);
   assert.ok(!starts[1].join(" ").includes("--resume"), "the fresh agent resumes no session");
-  assert.ok(readFileSync(join(ticketDir(made.settings, KEY), BRIEF_FILE), "utf8").includes(replacedLine(WHY)), "its brief says why, with the dialog's first line");
+  const brief = readFileSync(join(ticketDir(made.settings, KEY), BRIEF_FILE), "utf8");
+  assert.ok(brief.includes(replacedLine(WHY)), "its brief says why, with the dialog's first line");
   assert.deepEqual(keysSent(made.herdr.calls), [], "nothing is pressed in the dialog");
 });
 
@@ -73,9 +74,9 @@ test("A11-496: the same dialog on the fresh agent's pane is not restarted again:
   const lines = await boardLogOf(async () => {
     for (let pass = 0; pass < 3; pass += 1) await made.pool.tick();
   });
-  assert.ok(dialogLogged(lines, ASK_TEXT), "the fresh pane's dialog is logged too");
+  assert.ok(isDialogLogged(lines, ASK_TEXT), "the fresh pane's dialog is logged too");
   assert.deepEqual([made.run().phase, made.run().waiting, made.run().prompt, made.run().fallbacks], ["running", true, ASKED, ["unknown-dialog"]], "Needs you, as before");
-  assert.equal(made.herdr.calls.filter((args) => args.includes("workspace") && args.includes("create")).length, 2, "no third agent");
+  assert.equal(made.herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("create")).length, 2, "no third agent");
   assert.deepEqual(keysSent(made.herdr.calls), []);
 });
 
@@ -97,7 +98,7 @@ test("A11-496: a start dialog still standing after the board's four answers gets
   await made.pool.tick();
   await made.pool.tick();
   assert.equal(keysSent(made.herdr.calls).length, 4, "no fifth answer");
-  assert.ok(closed(made.herdr.calls, "w1"));
+  assert.ok(isClosed(made.herdr.calls));
   assert.deepEqual(made.run().fallbacks, ["unknown-dialog"]);
 });
 
@@ -123,9 +124,9 @@ test("A11-496: a talk session on a dialog the board cannot classify is not resta
   const lines = await boardLogOf(async () => {
     for (let pass = 0; pass < 3; pass += 1) await made.pool.tick();
   });
-  assert.ok(dialogLogged(lines, ASK_TEXT));
+  assert.ok(isDialogLogged(lines, ASK_TEXT));
   assert.deepEqual([made.run().workspace, made.run().fallbacks, made.run().waiting], ["w1", undefined, true], "a person is at its terminal");
-  assert.equal(closed(made.herdr.calls, "w1"), false);
+  assert.equal(isClosed(made.herdr.calls), false);
 });
 
 test("A11-496: a dialog whose first line changes from pass to pass, such as one with a clock, still gets its fresh agent on the second pass", async () => {
@@ -139,6 +140,6 @@ test("A11-496: a dialog whose first line changes from pass to pass, such as one 
 test("A11-496: the dialog's text is logged with private addresses redacted", async () => {
   const made = await blockedOn(BOX(`Capture from the worker at ${PRIVATE_ADDRESS}?`, "❯ 1. Yes", "  2. Pick another"));
   const lines = await boardLogOf(() => made.pool.tick());
-  assert.ok(dialogLogged(lines, "Capture from the worker at [redacted: private LAN IPv4 address]?"));
-  assert.ok(!lines.some((line) => line.includes(PRIVATE_ADDRESS)));
+  assert.ok(isDialogLogged(lines, "Capture from the worker at [redacted: private LAN IPv4 address]?"));
+  assert.ok(lines.every((line) => !line.includes(PRIVATE_ADDRESS)));
 });

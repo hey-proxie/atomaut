@@ -19,7 +19,7 @@ async function blockedOn(name: PaneFixture) {
   await made.pool.tick();
   made.status.set(herdrName(KEY), "blocked");
   made.herdr.screens.set("w1:p1", paneFixture(name));
-  const calls = (word: string): string[][] => made.herdr.calls.filter((args) => args.includes(word));
+  const calls = (word: string): string[][] => made.herdr.calls.filter((arguments_) => arguments_.includes(word));
   return { ...made, run: () => made.entry(KEY), keys: () => calls("send-keys"), prompts: () => calls("prompt") };
 }
 
@@ -33,7 +33,7 @@ for (const { pane, raisedBy } of PANES) {
   test(`HEY-139: ${pane} is answered esc and told to rewrite the command, with no card`, async () => {
     const made = await blockedOn(pane);
     await made.pool.tick();
-    assert.deepEqual(made.keys().map((args) => args.slice(-2)), [["w1:p1", "esc"]]);
+    assert.deepEqual(made.keys().map((arguments_) => arguments_.slice(-2)), [["w1:p1", "esc"]]);
     assert.equal(made.prompts().length, 1, "one message");
     const message = made.prompts()[0].join(" ");
     for (const part of ["${VAR:?}", "possibly-empty variable path"]) assert.ok(message.includes(part), part);

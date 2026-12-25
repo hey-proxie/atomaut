@@ -8,7 +8,7 @@ import { markWriterRunning, markWriterStarting, recordWriterPin, writerFailed, w
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify.ts";
 import { checkRunBrief } from "../pool-tracker/pool-check-runs.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
-import { clearRunDir, writeBoardRunFiles } from "../pool-prepare/pool-prepare.ts";
+import { clearRunDirectory, writeBoardRunFiles } from "../pool-prepare/pool-prepare.ts";
 import { messageOf, publishPlace, update, writerPlace } from "../pool/pool-state.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import { recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
@@ -87,7 +87,7 @@ async function writeWriterFiles(ctx: PoolContext, { queued, writer, checkRun }: 
 }
 
 function writeWriterTexts({ ctx, queued, writer, checkRun, place, writing, boardFiles, grilled }: WriterTexts): void {
-  clearRunDir(ctx, place.folder, place.dir);
+  clearRunDirectory(ctx, place.folder, place.dir);
   const brief = checkRun ? checkRunBrief(ctx, queued, place.dir) : writerBriefText({ run: writer!.run, request: queued.request, mode: queued.mode as TicketWriterMode, placement: queued.placement, form: queued.form, clones: ctx.settings.clones,
     dir: place.dir, team: queued.team ?? null, pickTeam: pickTeamOf(ctx.settings.pick), writing: writing!, boardFiles, ...(grilled === undefined ? {} : { ticket: grilled }) });
   writeFileSync(join(place.dir, BRIEF_FILE), brief);
@@ -150,7 +150,7 @@ function writePublishRun(ctx: PoolContext, queued: PublishRun): Readonly<{ place
   if (publisher === undefined || settings.publish === null) throw new Error("this machine names no tickets.publish");
   const place = publishPlace(ctx, queued);
   const { model, effort } = publisher.agent();
-  clearRunDir(ctx, place.folder, place.dir);
+  clearRunDirectory(ctx, place.folder, place.dir);
   rmSync(join(place.dir, PUBLISHED_FILE), { force: true });
   writeFileSync(join(place.dir, BRIEF_FILE), publisher.briefText({ dir: place.dir, prs: queued.prs, run: settings.publish.run }));
   writeFileSync(join(place.dir, PUBLISH_FILE), `${JSON.stringify({ connectors: publisher.connectors() })}\n`);

@@ -14,6 +14,11 @@ const KEY = "A11-510";
 const BASE = { key: "A11-509", repo: "agent-org", branch: "admin/a11-509", sha: "1".repeat(40) };
 const FEEDBACK = "New review feedback on https://github.com/a11ign/agent-org/pull/1, the newest from a-human.";
 
+const git = async (_cwd: string, arguments_: readonly string[]): Promise<string> => {
+  if (arguments_[0] === "ls-remote") return `${"2".repeat(40)}\trefs/heads/${BASE.branch}\n`;
+  throw new Error("could not read from remote repository");
+};
+
 /**
  * A queued review round of `KEY` stacked on `BASE`, whose blocker branch moved on and whose fetch fails, so the board's merge of it is held (not a conflict); `fallbacks` are those the ticket has taken.
  * @param fallbacks the fallback sites the ticket has taken
@@ -22,10 +27,6 @@ async function heldMergeRound(fallbacks?: readonly FallbackSite[]) {
   const fixture = poolFixture({ keys: [KEY], clones: { "agent-org": "/repos/agent-org" } });
   fixture.store.set({ ...fixture.store.get(), entries: fixture.store.get().entries.map((entry) => ({ ...entry, blockers: [], blockersReadAt: Date.now(), stackBase: BASE, feedback: FEEDBACK,
     review: [{ repo: "agent-org", url: "https://github.com/a11ign/agent-org/pull/1" }], ...(fallbacks === undefined ? {} : { fallbacks }) })) });
-  const git = async (_cwd: string, args: readonly string[]): Promise<string> => {
-    if (args[0] === "ls-remote") return `${"2".repeat(40)}\trefs/heads/${BASE.branch}\n`;
-    throw new Error("could not read from remote repository");
-  };
   const pool = fixture.restart({ git });
   await pool.tick();
   return { ...fixture, entry: () => fixture.entry(KEY) };

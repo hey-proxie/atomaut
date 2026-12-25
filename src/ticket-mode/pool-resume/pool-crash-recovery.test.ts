@@ -4,6 +4,7 @@
  * A run that crashed on transient network errors past its retries is started again once the board's own network calls succeed.
  */
 import { test } from "node:test";
+import type { CrashFailures } from "./pool-crash-recovery.types.ts";
 import assert from "node:assert/strict";
 import { RECOVERY_RESTARTS, RECOVERY_WINDOW_MS } from "../outside-calls/crash-retry.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -126,7 +127,7 @@ async function crashedThrice() {
  * NBF-1 queued over a tracker whose read of the ticket throws what `failures()` gives while `failing.on` is set. `tick(after)` moves the pool's clock and runs a pass; `reads` counts the starts that got as far as the read.
  * @param failures makes the error the tracker's read throws while the network is failing
  */
-async function crashing(failures: () => unknown = reset) {
+async function crashing(failures: CrashFailures = reset) {
   const tracker = createFakeTracker([fakeTicket(KEY)]);
   const failing = { on: true };
   const reads = { count: 0 };

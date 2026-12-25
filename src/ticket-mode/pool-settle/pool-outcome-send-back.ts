@@ -6,7 +6,7 @@
  * the board does not take, used to park its run Off the escalation list at once: a person was asked to fix what the worker could. The board now tells the live worker what was wrong and which kinds its run can end on, marks
  * the outcome stale so the stop hook asks for a new one, and leaves the run running. The second refused outcome of the same run parks it, with the reason the board always gave.
  *
- * ONCE PER RUN. The count is a file in the run's folder ({@link OUTCOME_SENT_BACK_FILE}), which `clearRunDir` removes when a run starts, as it removes the plan send-back's count. It is written before the prompt goes, so a
+ * ONCE PER RUN. The count is a file in the run's folder ({@link OUTCOME_SENT_BACK_FILE}), which `clearRunDirectory` removes when a run starts, as it removes the plan send-back's count. It is written before the prompt goes, so a
  * restart in the middle of a send-back never sends it twice. A talk session, whose stop waits in a person's terminal anyway, and a prompt herdr refuses, park as they always did.
  */
 import { existsSync, statSync, writeFileSync } from "node:fs";

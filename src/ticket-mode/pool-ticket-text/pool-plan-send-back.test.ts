@@ -12,7 +12,7 @@ import { batchDirectory, herdrName, type QueueStore } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section.ts";
 import { CONVERT_TO_AGENT, MAX_SEND_BACKS, SENT_BACK_FILE } from "./pool-plan-send-back.ts";
-import { clearRunDir } from "../pool-prepare/pool-prepare.ts";
+import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
 import { waitingRuns } from "../session-asks/session-answers.ts";
 import { escalationReason, OFF_LIST_PREFIX } from "../decisions/escalation.ts";
 import { firingWaits, unroutedWaits, WAIT_LIMIT_MS } from "../unrouted-waits/detect.ts";
@@ -330,8 +330,8 @@ test("A11-288: a new run starts again at no send-backs: its folder is cleared of
   const run = await planning();
   await run.writes({ [KEY]: TOO_LONG });
   assert.equal(existsSync(join(run.dir, SENT_BACK_FILE)), true);
-  const ctx = { settings: run.settings, deps: { pluginRecord: join(run.root, "no-plugin-record.json") } } as Parameters<typeof clearRunDir>[0];
-  clearRunDir(ctx, run.ctxFolder, run.dir);
+  const ctx = { settings: run.settings, deps: { pluginRecord: join(run.root, "no-plugin-record.json") } } as Parameters<typeof clearRunDirectory>[0];
+  clearRunDirectory(ctx, run.ctxFolder, run.dir);
   assert.equal(existsSync(join(run.dir, SENT_BACK_FILE)), false);
 });
 

@@ -7,7 +7,7 @@
  */
 
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { type PaneRead } from "./pool-decline.ts";
+import type { PaneRead } from "./pool-decline.types.ts";
 import { redactForLog, stripAnsi } from "../pane-screen/pane-redact.ts";
 import { log } from "../pool/pool-state.ts";
 import { DIALOG_TEXT_CHARS } from "../pane-screen/safety-prompt.ts";
@@ -24,7 +24,7 @@ export const PANE_TAIL_LINES = 20;
  * @param read what the pane read gave, or null when the pane was not read because the agent is not sitting
  */
 export function logUnreadBlock(entry: Entry, seen: string, read: PaneRead | null): void {
-  if (read === null || entryWaits(entry) || showsDialog(read)) return;
+  if (read === null || doesEntryWait(entry) || doesShowDialog(read)) return;
   const who = entry.batch ?? entry.ticket.key;
   log(read.read === "failed" ? `${who}: its agent reads ${seen} and its pane could not be read (${read.why})` : noDialogLine(who, seen, read.pane));
 }
@@ -34,14 +34,14 @@ export function logUnreadBlock(entry: Entry, seen: string, read: PaneRead | null
  *
  * @param entry the run
  */
-const entryWaits = (entry: Entry): boolean => entry.waiting === true;
+const doesEntryWait = (entry: Entry): boolean => entry.waiting === true;
 
 /**
  * Whether the pane read found a dialog the board recognises, which its own module logs. PURE.
  *
  * @param read what the pane read gave
  */
-const showsDialog = (read: PaneRead): boolean => read.read === "shown" && read.prompt !== null;
+const doesShowDialog = (read: PaneRead): boolean => read.read === "shown" && read.prompt !== null;
 
 /**
  * What the log says of a pane that was read and shows no dialog. PURE.

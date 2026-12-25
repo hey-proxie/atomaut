@@ -9,6 +9,7 @@ import { messageOf } from "../pool/pool-state.ts";
 import { replace, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { adoptCrashed } from "../queue/queue-readopt.ts";
 import { finishCrashed } from "./pool-crash-retry.ts";
+import type { ErrorSource, FailureSource } from "./pool-crash-retry.types.ts";
 import { logOf } from "../queue/run-log.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
@@ -19,6 +20,8 @@ const START = Date.now() + HOUR;
 const FIRST_WAIT = 30_000;
 const SECOND_WAIT = 120_000;
 const staleSocket = () => new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+
+const coded = (code: string) => () => Object.assign(new Error(`${code}`), { code });
 
 test("a run that crashed on fetch failed is queued again once the back-off has passed, and the retry is on its log", async () => {
   const run = await crashing(staleSocket);
@@ -58,7 +61,7 @@ test("a crash for any other reason is not retried once the ticket has used its o
   for (const failure of [() => new Error("the plan could not be read"), () => new TypeError("Failed to parse URL"), () => Object.assign(new Error("Linear answered 400: invalid"), { status: 400 })]) await assertNoRetryAfterRetried(failure);
 });
 
-async function assertNoRetryAfterRetried(failure: () => Error): Promise<void> {
+async function assertNoRetryAfterRetried(failure: ErrorSource): Promise<void> {
   const run = await crashing(failure);
   run.store.set(replace(run.store.get(), KEY, (entry) => ({ ...entry, fallbacks: ["failed-retry"] })));
   await run.tick();
@@ -70,11 +73,10 @@ async function assertNoRetryAfterRetried(failure: () => Error): Promise<void> {
 }
 
 test("each kind of transient error is retried: fetch failed, ECONNRESET, ETIMEDOUT, EAI_AGAIN, an undici code and a 5xx", async () => {
-  const coded = (code: string) => () => Object.assign(new Error(`${code}`), { code });
   for (const failure of [() => new TypeError("fetch failed"), coded("ECONNRESET"), coded("ETIMEDOUT"), coded("EAI_AGAIN"), coded("UND_ERR_CONNECT_TIMEOUT"), () => Object.assign(new Error("Linear answered 502"), { status: 502 })]) await assertRetriedAfterFirstWait(failure);
 });
 
-async function assertRetriedAfterFirstWait(failure: () => Error): Promise<void> {
+async function assertRetriedAfterFirstWait(failure: ErrorSource): Promise<void> {
   const run = await crashing(failure);
   await run.tick();
   await run.tick(FIRST_WAIT);
@@ -85,7 +87,7 @@ async function assertRetriedAfterFirstWait(failure: () => Error): Promise<void> 
  * NBF-1 queued over a tracker whose read of the ticket throws `failure` while `failing.on` is set, as Linear's does in a burst of dropped connections. The run's start reads the ticket first, so a failed read crashes the start.
  * `tick(after)` moves the pool's clock `after` milliseconds and runs a pass. `reads` counts the starts that got as far as the read.
  */
-async function crashing(failure: () => unknown) {
+async function crashing(failure: FailureSource) {
   const tracker = createFakeTracker([fakeTicket(KEY)]);
   const failing = { on: true };
   const reads = { count: 0 };
@@ -120,8 +122,10 @@ test("a person's Retry gives a run that used its retries a fresh set", async () 
 test("the board's log line for a network error names the code under it", () => {
   assert.equal(messageOf(staleSocket()), "fetch failed (UND_ERR_SOCKET)");
   assert.equal(messageOf(new TypeError("fetch failed")), "fetch failed", "no cause, no code");
-  assert.equal(messageOf(new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) })), "fetch failed (ECONNRESET)");
-  assert.equal(messageOf(Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" })), "ENOENT: no such file", "an error's own code is not added");
+  const reset = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
+  assert.equal(messageOf(new TypeError("fetch failed", { cause: reset })), "fetch failed (ECONNRESET)");
+  const enoent = Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" });
+  assert.equal(messageOf(enoent), "ENOENT: no such file", "an error's own code is not added");
   assert.equal(messageOf("plain"), "plain");
 });
 

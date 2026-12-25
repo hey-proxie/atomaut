@@ -6,7 +6,7 @@ import { end, recordWrittenStep, resettleRefusedPlans, settle, isRoundBeingCheck
 import { worktreesIn } from "../pool/pool-paths.ts";
 import { observe, recordRepos } from "../queue/queue-transitions.ts";
 import { logUnreadBlock } from "../pool-resume/pool-blocked-read.ts";
-import { retellDeclined, untoldDecline } from "../pool-resume/pool-decline.ts";
+import { retellDeclined, isUntoldDecline } from "../pool-resume/pool-decline.ts";
 import { trustDefectLine } from "../run-environment/trust-defect.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
@@ -242,5 +242,5 @@ function endWithNoOutcome(ctx: PoolContext, entry: Entry): void {
 function stoppedWithNoOutcome(ctx: PoolContext, entry: Entry, seen: string): boolean {
   if (seen === "done") return true;
   if (seen !== "idle" || entry.seenWorking !== true) return false;
-  return !untoldDecline(ctx, entry);
+  return !isUntoldDecline(ctx, entry);
 }
