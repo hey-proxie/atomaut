@@ -186,19 +186,19 @@ function recordCorrection(index: IndexDb, { id, offset, length }: Intent): void 
  * Appends to the store at `path` what it does not hold of `events`, and corrects what it holds differently. The intent to correct is committed BEFORE the append, so a run killed between the append and the
  * commit is finished by the next catch-up; hence a first `locked` transaction that only records intents, which `persist` makes durable, and a second that appends.
  */
-function upsertInto({ locked, persist }: Writer, path: string, events: TraceEvent[]): Upserted {
+function upsertInto(writer: Writer, path: string, events: TraceEvent[]): Upserted {
   const batch = new Map(events.map((event) => [event.id, event]));
   if (batch.size === 0) return { added: 0, superseded: 0, skipped: events.length };
-  const done = writtenInTurns({ locked, persist }, path, batch);
+  const done = writtenInTurns(writer, path, batch);
   return { ...done, skipped: events.length - done.added - done.superseded };
 }
 
-/** Transactions of an upsert of `batch` into the store at `path` until one appends: each one before it left intents of `locked` work, which `persist` makes durable. */
-function writtenInTurns({ locked, persist }: Writer, path: string, batch: Map<string, TraceEvent>): Omit<Upserted, "skipped"> {
-  const done = locked((view) => writeBatch(view, path, batch));
+/** Transactions of an upsert of `batch` into the store at `path` until one appends: each one before it left intents, which `writer` makes durable. */
+function writtenInTurns(writer: Writer, path: string, batch: Map<string, TraceEvent>): Omit<Upserted, "skipped"> {
+  const done = writer.locked((view) => writeBatch(view, path, batch));
   if (done !== null) return done;
-  persist();
-  return writtenInTurns({ locked, persist }, path, batch);
+  writer.persist();
+  return writtenInTurns(writer, path, batch);
 }
 
 /** One transaction of an upsert of `batch` through `view`, into the store at `path`: null when it recorded intents, which must be committed before anything is appended. */
