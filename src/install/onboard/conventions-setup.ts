@@ -3,19 +3,23 @@
  */
 import { join } from "node:path";
 import { readPluginContract, type Contract } from "../../ticket-mode/plugin-settings/plugin-contract.ts";
-import type { OnboardOutput } from "./onboard-output.ts";
-import type { Profile } from "./onboard-profile.ts";
-import { type ConventionsStep, installConventions, stateOfRecord } from "../programs/plugin-install.ts";
-import type { Session } from "./run-inputs.ts";
+import type { OnboardOutput } from "./onboard-output.types.ts";
+import type { Profile } from "./onboard-profile.types.ts";
+import { installConventions, stateOfRecord } from "../programs/plugin-install.ts";
+import type { ConventionsStep } from "../programs/plugin-install.types.ts";
+import type { Session } from "./run-inputs.types.ts";
+import type { ConventionSettings, ConventionsSetup } from "./conventions-setup.types.ts";
 
 /**
  * Installs the conventions plugin `profile` names and reads what came of it: `plugin` is the install step, null when `profile` names no conventions, and
- * `contract` what the installed plugin provides, null when it has none. `profile` is the profile being set up and `deps` the session's dependencies.
+ * `contract` what the installed plugin provides, null when it has none. `profile` is the profile being set up and `dependencies` the session's dependencies.
+ * @param profile the profile being set up, or null for none
+ * @param dependencies the session's dependencies
  */
-export function conventionsSetup(profile: Profile | null, deps: Session): { plugin: ConventionsStep | null; contract: Contract | null } {
-  const plugin = profile?.conventions === undefined ? null : installPlugin(profile.conventions, deps);
-  if (plugin !== null) sayConventions(profile?.conventions?.plugin ?? "", plugin, deps.say);
-  const contract = plugin?.installPath === null || plugin === null ? null : contractOf(plugin.installPath, deps);
+export function conventionsSetup(profile: Profile | null, dependencies: Session): ConventionsSetup {
+  const plugin = profile?.conventions === undefined ? null : installPlugin(profile.conventions, dependencies);
+  if (plugin !== null) sayConventions(profile?.conventions?.plugin ?? "", plugin, dependencies.say);
+  const contract = plugin === null || plugin.installPath === null ? null : contractOf(plugin.installPath, dependencies);
   return { plugin, contract };
 }
 
@@ -23,8 +27,8 @@ export function conventionsSetup(profile: Profile | null, deps: Session): { plug
  * The settings the conventions plugin adds to the tickets onboard writes: `pluginKeys` are the contract's keys, empty when no plugin is installed, and
  * `prReview` the skill the profile asks for when it sets `prReview`. `profile` is the profile, `plugin` the install step and `contract` what it provides.
  */
-export function conventionSettings(profile: Profile | null, plugin: ConventionsStep | null, contract: Contract | null): { pluginKeys: Record<string, unknown>; prReview: string | undefined } {
-  const pluginKeys = plugin?.installPath === null || plugin === null ? {} : conventionKeys(profile?.conventions?.plugin ?? "", contract);
+export function conventionSettings(profile: Profile | null, plugin: ConventionsStep | null, contract: Contract | null): ConventionSettings {
+  const pluginKeys = plugin === null || plugin.installPath === null ? {} : conventionKeys(profile?.conventions?.plugin ?? "", contract);
   const prReview = profile?.conventions?.prReview === true ? contract?.provides.prReview?.skill : undefined;
   return { pluginKeys, prReview };
 }
@@ -40,7 +44,7 @@ function conventionKeys(plugin: string, contract: Contract | null): Record<strin
   return {
     plugins: [plugin],
     ...(planner === undefined ? {} : {
-      plan: "-plan-[^/]*\\.md$",
+      plan: String.raw`-plan-[^/]*\.md$`,
       planner: { run: `Run the ${planner.skill} skill with this request: unattended: plan {keys} into {dir}` },
     }),
     ...(writer === undefined ? {} : { writer: { run: `Run the ${writer.skill} skill for this request: {request}. Write each draft under {dir}/drafts.` } }),
@@ -50,12 +54,12 @@ function conventionKeys(plugin: string, contract: Contract | null): Record<strin
 /**
  * The contract the plugin declares in its installed manifest, or null when it declares none this reads; a malformed one is said, and not used.
  * @param installPath the folder the plugin is installed in
- * @param deps the session's dependencies
+ * @param dependencies the session's dependencies
  */
-function contractOf(installPath: string, deps: Session): Contract | null {
-  const read = readPluginContract(installPath, { read: deps.readFile });
+function contractOf(installPath: string, dependencies: Session): Contract | null {
+  const read = readPluginContract(installPath, { read: dependencies.readFile });
   if (read.kind === "found") return read.contract;
-  if (read.kind === "malformed") deps.say.failed("The conventions plugin's skills are not set", `its declared contract is malformed: ${read.why}`);
+  if (read.kind === "malformed") dependencies.say.failed("The conventions plugin's skills are not set", `its declared contract is malformed: ${read.why}`);
   return null;
 }
 
@@ -73,11 +77,11 @@ function sayConventions(plugin: string, step: ConventionsStep, say: OnboardOutpu
 /**
  * The conventions plugin's install, as onboard runs it: from its repository, for every session, and read back (`plugin-install.ts`).
  * @param conventions the profile's conventions plugin, with its marketplace
- * @param deps the session's dependencies
+ * @param dependencies the session's dependencies
  */
-function installPlugin(conventions: NonNullable<Profile["conventions"]>, deps: Session): ConventionsStep {
+function installPlugin(conventions: NonNullable<Profile["conventions"]>, dependencies: Session): ConventionsStep {
   return installConventions({ plugin: conventions.plugin, repo: conventions.marketplace }, {
-    run: deps.run,
-    stateOf: stateOfRecord(deps.home, { read: deps.readFile, exists: deps.exists, record: join(deps.home, ".claude", "plugins", "installed_plugins.json") }),
-  }, deps.ghAs({}));
+    run: dependencies.run,
+    stateOf: stateOfRecord(dependencies.home, { read: dependencies.readFile, exists: dependencies.exists, record: join(dependencies.home, ".claude", "plugins", "installed_plugins.json") }),
+  }, dependencies.ghAs({}));
 }

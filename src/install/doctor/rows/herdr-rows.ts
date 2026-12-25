@@ -13,13 +13,14 @@ import { guardedRepair, programRepair } from "../doctor-repair.ts";
 import { type Runnable } from "../doctor-repair.types.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { ServiceState } from "../../service.ts";
-import type { HerdrPlace } from "../../herdr/herdr-place.ts";
+import type { HerdrPlace } from "../../herdr/herdr-place.types.ts";
 import { registeredCheck } from "./service-rows.ts";
 import { startRepair, toolRepair, updateRepair } from "../atomaut-repairs.ts";
 import { herdrCopiesChecks } from "../../herdr/herdr-copies.ts";
 import { wantedIntegrations } from "../../herdr/herdr-integrations-wanted.ts";
-import { HERDR_INTEGRATIONS, integrationInstallCommand, integrationStates, type HerdrIntegration, type HerdrStatusFile, herdrVersionOf, herdrBehind, HERDR_PLUGINS, pluginEntries, describeInstalled, missingBuild, isBehind, pluginInstallCommand, type InstalledPlugin, isInstallCommand, describeMissing, pluginUninstallCommand } from "../../herdr-upkeep.ts";
-import { unknownToHerdr } from "../../herdr/herdr-status.ts";
+import { HERDR_INTEGRATIONS, integrationInstallCommand, integrationStates, type HerdrIntegration, type HerdrStatusFile, herdrVersionOf, isHerdrBehind, HERDR_PLUGINS, pluginEntries, describeInstalled, missingBuild, isBehind, pluginInstallCommand, isInstallCommand, describeMissing, pluginUninstallCommand } from "../../herdr-upkeep.ts";
+import type { InstalledPlugin } from "../../herdr/herdr-plugins.types.ts";
+import { isUnknownToHerdr } from "../../herdr/herdr-status.ts";
 
 /**
  * The `herdr` row and the `herdr version` row, read the way `diagnose` reads them and with no status file (HEY-19): what the rest of the report says of herdr is not asked. A herdr that is not on PATH is
@@ -143,7 +144,7 @@ function herdrIntegrationChecks(dependencies: DoctorDependencies): Check[] {
 function integrationCheck(state: ReturnType<typeof integrationStates>[number], dependencies: DoctorDependencies): Check {
   const row = `herdr ${state.name} integration`;
   if (state.state === "current") return ok(row, state.detail);
-  if (unknownToHerdr(state)) return warned(row, `not listed by herdr: this herdr build predates the ${state.name} integration, so no ${state.name} worker can run on it`, pinnedHerdrStep(dependencies));
+  if (isUnknownToHerdr(state)) return warned(row, `not listed by herdr: this herdr build predates the ${state.name} integration, so no ${state.name} worker can run on it`, pinnedHerdrStep(dependencies));
   return withRepair(failed(row, state.detail, `run \`${integrationInstallCommand(state.name)}\`, which \`atomaut update\` also runs`), integrationsRepair([state.name], dependencies));
 }
 
@@ -176,7 +177,7 @@ function herdrVersionCheck(dependencies: Pick<DoctorDependencies, "herdrVersion"
   if (installed === null) return [ok(name, "herdr's version could not be read")];
   if (installed !== TOOL_HERDR_VERSION) return [withRepair(warned(name, `herdr ${installed}, this release pins ${TOOL_HERDR_VERSION}`, pinnedHerdrStep(dependencies)), { item: "frozen", says: pinnedHerdrStep(dependencies) })];
   const newest = status.kind === "status" && "newest" in status.status.herdr ? status.status.herdr.newest : null;
-  const out = newest !== null && herdrBehind(installed, newest) ? ` (herdr ${newest} is out; the pin moves with an atomaut release)` : "";
+  const out = newest !== null && isHerdrBehind(installed, newest) ? ` (herdr ${newest} is out; the pin moves with an atomaut release)` : "";
   return [ok(name, `herdr ${installed}, the version this release pins${out}`)];
 }
 

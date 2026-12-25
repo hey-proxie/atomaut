@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { listenerWanted } from "../messaging/listener-wanted.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { onboard } from "./onboard.ts";
-import { deps as onboardWorld, KEY, options } from "./onboard/onboard-world-fixture.ts";
+import { onboardWorld, KEY, options } from "./onboard/onboard-world-fixture.ts";
 import { listenerPlist, switchListenerWith } from "./listener-switch.ts";
 import { keepListener } from "./listener-upkeep.ts";
 import { unitFor } from "./service.ts";

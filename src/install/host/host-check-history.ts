@@ -12,22 +12,14 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { agentOrgHome, hostFilePath, readOrNull } from "../paths.ts";
-import type { Env } from "../paths.types.ts";
-import { runProgram, type ConventionsUpdate } from "../programs/plugin-install.ts";
+import type { Env as Environment } from "../paths.types.ts";
+import { runProgram } from "../programs/plugin-install.ts";
+import type { ConventionsUpdate } from "../programs/plugin-install.types.ts";
 import type { RunResult } from "../service.ts";
+import type { EntryInput, HistoryEntry, HistoryFinding, HostCheckRequest, ReadingCandidate, Reading, Seams, UnvalidatedReport } from "./host-check-history.types.ts";
 import { currentLink } from "../tool-copy/tool-versions.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import { attempt } from "../../lib/attempt.ts";
-
-export type HistoryFinding = Readonly<{ unit: string; problem: string }>;
-
-export type Reading = Readonly<{ ok: true; findings: readonly HistoryFinding[] }> | Readonly<{ ok: false; why: string }>;
-
-/** One update that moved `current`: when it was read, the release before (null when there was none), the release after, and what that release's `host:check` said. */
-export type HistoryEntry = Readonly<{ at: number; from: string | null; to: string; reading: Reading }>;
-
-/** What `current` was before an update and what it is after. */
-export type Move = Readonly<{ from: string | null; to: string }>;
 
 /** A file of more lines than this is cut to its newest {@link TRIM_TO_LINES}. */
 export const TRIM_ABOVE_LINES = 1000;
@@ -36,7 +28,7 @@ export const TRIM_TO_LINES = 500;
 /** The mode of the history file: the person's, like the status file. */
 const FILE_MODE = 0o644;
 
-export const hostCheckHistoryPath = (env: Env, home: string): string => join(agentOrgHome(env, home), "host-check-history.jsonl");
+export const hostCheckHistoryPath = (environment: Environment, home: string): string => join(agentOrgHome(environment, home), "host-check-history.jsonl");
 
 const linesOf = (text: string): string[] => text.split("\n").filter((line) => line.trim() !== "");
 
@@ -55,7 +47,7 @@ function isEntry(value: unknown): value is HistoryEntry {
 }
 
 function isReading(value: unknown): value is Reading {
-  const reading = value as Readonly<{ ok?: unknown; why?: unknown; findings?: unknown }> | null | undefined;
+  const reading = value as ReadingCandidate | null | undefined;
   if (reading?.ok === false) return typeof reading.why === "string";
   return reading?.ok === true && Array.isArray(reading.findings) && reading.findings.every(isFinding);
 }
@@ -65,15 +57,13 @@ function isFinding(value: unknown): value is HistoryFinding {
   return typeof finding?.unit === "string" && typeof finding.problem === "string";
 }
 
-type Seams = Readonly<{ run?: typeof runProgram; now?: () => number; node?: string; env?: NodeJS.ProcessEnv }>;
-
 /**
  * The update's last step after a `move` of `current`: run the NEW release's `host:check --json` from `tool` as a program of its own (the code running this update is the previous release's), and keep what it said at `path`. A reading
- * that failed is kept as failed. Never throws: a history that cannot be written is one failed line, and fails nothing. The program runner `run`, the clock `now`, the `node` binary and the environment `env` are this machine's unless given.
+ * that failed is kept as failed. Never throws: a history that cannot be written is one failed line, and fails nothing. The program runner `run`, the clock `now`, the `node` binary and the environment `environment` are this machine's unless given.
  */
-export function recordHostCheck({ tool, path, move }: Readonly<{ tool: string; path: string; move: Move }>, { run = runProgram, now = Date.now, node = process.execPath, env = process.env }: Seams = {}): ConventionsUpdate {
+export function recordHostCheck({ tool, path, move }: HostCheckRequest, { run = runProgram, now = Date.now, node = process.execPath, env: environment = process.env }: Seams = {}): ConventionsUpdate {
   const kept = attempt(() => {
-    const result = run(node, [join(currentLink(tool), "src", "bin.ts"), "host:check", "--json"], { ATOMAUT_HOST: hostFilePath(env) });
+    const result = run(node, [join(currentLink(tool), "src", "bin.ts"), "host:check", "--json"], { ATOMAUT_HOST: hostFilePath(environment) });
     const entry = historyEntry({ at: now(), move, result });
     appendHistory(path, entry);
     return entry;
@@ -85,14 +75,14 @@ export function recordHostCheck({ tool, path, move }: Readonly<{ tool: string; p
 }
 
 /** The entry for the `move` read at `at`, from the `result` of the `host:check` process. PURE. */
-export const historyEntry = ({ at, move, result }: Readonly<{ at: number; move: Move; result: RunResult }>): HistoryEntry => ({ at, ...move, reading: readingOf(result) });
+export const historyEntry = ({ at, move, result }: EntryInput): HistoryEntry => ({ at, ...move, reading: readingOf(result) });
 
 /** The reading that `host:check --json`'s process holds: its `stdout` is read whatever the exit `status`, and its `stderr` says why when there is no report. PURE. */
 export function readingOf({ status, stdout, stderr }: RunResult): Reading {
   const why = (said: string): Reading => ({ ok: false, why: [said, ...tellingLines(stderr)].join(": ") });
   if (status === null) return why("host:check did not run to an end");
   const parsed = attempt((): unknown => JSON.parse(stdout));
-  const report = parsed.ok ? (parsed.value as Readonly<{ asked?: unknown; why?: unknown; findings?: unknown }> | null) : null;
+  const report = parsed.ok ? (parsed.value as UnvalidatedReport | null) : null;
   if (report?.asked === false) return { ok: false, why: `not asked: ${typeof report.why === "string" ? report.why : "no systemd user manager"}` };
   if (report?.asked !== true || !Array.isArray(report.findings) || !report.findings.every(isFinding)) return why(`host:check exited ${status} without a report`);
   return { ok: true, findings: report.findings.map(({ unit, problem }) => ({ unit, problem })) };

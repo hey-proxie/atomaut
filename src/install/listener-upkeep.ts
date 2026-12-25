@@ -6,8 +6,8 @@
 import { attempt, messageOf } from "../lib/attempt.ts";
 import { listenerWanted } from "../messaging/listener-wanted.ts";
 import { hostFilePath } from "./paths.ts";
-import type { ConventionsUpdate } from "./programs/plugin-install.ts";
-import { type ServiceDeps as ServiceDependencies, unloadLaunchdService } from "./service.ts";
+import type { ConventionsUpdate } from "./programs/plugin-install.types.ts";
+import { type ServiceDeps as ServiceDependencies, didUnloadLaunchdService } from "./service.ts";
 
 const NOTHING: ConventionsUpdate = Object.freeze({ said: [], failed: [] });
 
@@ -24,7 +24,7 @@ export function keepListener(services: ServiceDependencies): ConventionsUpdate {
 function unloadWhereOff(services: ServiceDependencies): ConventionsUpdate {
   const hostPath = hostFilePath(services.env, services.home, services.read);
   const wanted = listenerWanted({ hostPath, home: services.home, read: (path) => textOf(services, path) });
-  if (wanted !== "off" || !unloadLaunchdService("listener", services)) return NOTHING;
+  if (wanted !== "off" || !didUnloadLaunchdService("listener", services)) return NOTHING;
   return { said: [`unloaded the listener service: no messaging is set in ${hostPath}. \`atomaut plugin install voice\` sets it up and starts it again`], failed: [] };
 }
 

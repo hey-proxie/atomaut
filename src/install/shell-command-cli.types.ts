@@ -1,5 +1,5 @@
-import type { FixDependencies } from "./shell-command/shell-command-fix.ts";
-import type { CommandCheck, ShellContext, ShellDependencies } from "./shell-command/shell-command.ts";
+import type { FixDependencies } from "./shell-command/shell-command-fix.types.ts";
+import type { CommandCheck, ShellContext, ShellDependencies } from "./shell-command/shell-command.types.ts";
 
 /** The clock a fix reads the time from. */
 export type Clock = () => Date;

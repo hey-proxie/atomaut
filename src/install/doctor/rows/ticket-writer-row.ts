@@ -4,19 +4,20 @@
  */
 
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
-import type { PluginProblems, PluginContract } from "../../../ticket-mode/plugin-settings/plugins.ts";
-import type { DoctorDeps } from "../doctor-dependencies.types.ts";
+import type { PluginProblems } from "../../../ticket-mode/plugin-settings/plugins.ts";
+import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { ok, failed, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
-import { providesSkill, notProvidedWhy, type SkillRef, skillRefs, hostFactsOf } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
+import { providesSkill, notProvidedWhy, skillRefs, hostFactsOf } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
 import { fixOf } from "./claude-plugin-rows.ts";
 import type { Repair } from "../../../plugins/manifest.ts";
 import { guardedRepair } from "../doctor-repair.ts";
 import type { Edit } from "../../../ticket-mode/settings-view/json-edit.ts";
 import { isRecord, namedBlock } from "./host-file-rows.ts";
 import { trackerWritingOf } from "../../../plugins/registry.ts";
+import type { ConnectorList, NamedWriter } from "./ticket-writer-row.types.ts";
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegExp = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
 /**
  * The ticket writer. Always informational when `tickets.writer` is absent, which hides New ticket on the board. When it is named, it fails
@@ -25,21 +26,21 @@ const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/
  * that does not provide the skill fails it, and one that provides it says which plugin does.
  * @param settings the tickets settings of the host file, or null when it did not parse
  * @param plugins the problems and contracts of the loaded plugins, or null when none were read
- * @param deps the repairs the row may carry
+ * @param dependencies the repairs the row may carry
  */
-export function writerCheck(settings: TicketSettings | null, plugins: PluginProblems | null, deps: DoctorDeps): Check {
+export function writerCheck(settings: TicketSettings | null, plugins: PluginProblems | null, dependencies: DoctorDependencies): Check {
   if (settings === null) return ok("ticket writer", "not checked: the host file did not parse");
   if (settings.writer === null) return ok("ticket writer", "no: New ticket is hidden, since tickets.writer is not named");
   const writing = writingOf(settings);
   if (typeof writing === "string") return failed("ticket writer", `yes, but ${writing}`, "name a tracker plugin that declares writer tooling in tickets.providers.tracker");
   const reads = settings.connectors.some((pattern) => writing.readTools.some((tool) => new RegExp(pattern).test(tool)));
-  if (!reads) return unreadTrackerCheck(writing, deps);
+  if (!reads) return unreadTrackerCheck(writing, dependencies);
   return writerSkillCheck(settings, plugins);
 }
 
-function unreadTrackerCheck(writing: Exclude<ReturnType<typeof writingOf>, string>, deps: DoctorDeps): Check {
+function unreadTrackerCheck(writing: Exclude<ReturnType<typeof writingOf>, string>, dependencies: DoctorDependencies): Check {
   return withRepair(failed("ticket writer", `yes, but no tickets.connectors entry lets it read a ${writing.label} ticket, so it cannot check a new ticket for duplicates`,
-    `run \`atomaut onboard\`, which names the ${writing.label} reads in tickets.connectors`), connectorsRepair(writing.readTools, deps));
+    `run \`atomaut onboard\`, which names the ${writing.label} reads in tickets.connectors`), connectorsRepair(writing.readTools, dependencies));
 }
 
 function writerSkillCheck(settings: TicketSettings, plugins: PluginProblems | null): Check {
@@ -59,10 +60,10 @@ function unprovidedSkillCheck({ entry, ref }: ReturnType<typeof namedWriters>[nu
 /**
  * The ticket writer's repair: the tracker's read tools named in its connectors, as onboard names them, each as a pattern that lets exactly that tool through.
  * @param readTools the tracker's read tools
- * @param deps the repairs that edit the host file
+ * @param dependencies the repairs that edit the host file
  */
-function connectorsRepair(readTools: readonly string[], deps: DoctorDeps): Repair | undefined {
-  const { repairs } = deps;
+function connectorsRepair(readTools: readonly string[], dependencies: DoctorDependencies): Repair | undefined {
+  const { repairs } = dependencies;
   if (repairs === undefined) return undefined;
   const patterns = readTools.map((tool) => `^${escapeRegExp(tool)}$`);
   return guardedRepair(`add ${patterns.join(", ")} to the tracker's connectors in the host file`, () => {
@@ -79,13 +80,11 @@ function connectorsRepair(readTools: readonly string[], deps: DoctorDeps): Repai
  * @param patterns the connector patterns to add
  */
 export function connectorEdits(host: Readonly<Record<string, unknown>>, patterns: readonly string[]): Edit[] {
-  return connectorListsOf(host).flatMap(([path, list]) => {
-    const missing = patterns.filter((pattern) => !list.includes(pattern));
-    return missing.length === 0 ? [] : [{ path, value: [...list, ...missing] }];
-  });
+  return connectorListsOf(host)
+    .map(([path, list]) => ({ path, list, missing: patterns.filter((pattern) => !list.includes(pattern)) }))
+    .filter(({ missing }) => missing.length > 0)
+    .map(({ path, list, missing }) => ({ path, value: [...list, ...missing] }));
 }
-
-type ConnectorList = [string[], readonly unknown[]];
 
 function connectorListsOf(host: Readonly<Record<string, unknown>>): ConnectorList[] {
   const tracker = namedBlock(host, "tracker");
@@ -110,7 +109,7 @@ function presentConnectorLists(host: Readonly<Record<string, unknown>>, tracker:
  * @param settings the tickets settings of the host file
  * @param plugins the problems and contracts of the loaded plugins, or null when none were read
  */
-function namedWriters(settings: TicketSettings, plugins: PluginProblems | null): (PluginContract & { ref: SkillRef })[] {
+function namedWriters(settings: TicketSettings, plugins: PluginProblems | null): NamedWriter[] {
   const contracts = plugins?.contracts ?? [];
   const named = skillRefs(hostFactsOf(settings)).filter(({ key }) => key === "writer");
   return named.flatMap((ref) => contracts.filter(({ name }) => name === ref.plugin).map((contract) => ({ ...contract, ref })));

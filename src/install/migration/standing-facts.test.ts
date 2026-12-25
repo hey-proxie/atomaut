@@ -5,16 +5,16 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { migrateStateDirs } from "./state-dir-migration.ts";
+import { migrateStateDirectories } from "./state-dir-migration.ts";
 import { standingFacts, standingFactsPath } from "./standing-facts.ts";
 
 /** A home where both state directories stand under both names, and what an update says of it. */
 function bothStanding() {
   const home = tmpDir("standing-facts-");
-  for (const dir of [".local/state/agent-org/kept", ".local/state/atomaut", ".atomaut"]) mkdirSync(join(home, dir), { recursive: true });
+  for (const directory of [".local/state/agent-org/kept", ".local/state/atomaut", ".atomaut"]) mkdirSync(join(home, directory), { recursive: true });
   const update = () => {
     const warned: string[] = [];
-    migrateStateDirs({ home, hostPath: join(home, "host.json"), warn: (line) => void warned.push(line) });
+    migrateStateDirectories({ home, hostPath: join(home, "host.json"), warn: (line) => void warned.push(line) });
     return warned;
   };
   return { home, update };
@@ -39,8 +39,9 @@ test("HEY-364: a record that cannot be read or written means the fact is said, a
   const said: string[] = [];
   const standing = standingFacts(standingFactsPath(home));
   for (let update = 0; update < 2; update += 1) standing("key", "held", (words) => void said.push(words));
-  assert.deepEqual([said.length, existsSync(dirname(standingFactsPath(home)))], [2, false]);
-  mkdirSync(dirname(standingFactsPath(home)));
+  const recordFolder = dirname(standingFactsPath(home));
+  assert.deepEqual([said.length, existsSync(recordFolder)], [2, false]);
+  mkdirSync(recordFolder);
   writeFileSync(standingFactsPath(home), "not JSON");
   standing("key", "held", (words) => void said.push(words));
   assert.equal(said.length, 3);

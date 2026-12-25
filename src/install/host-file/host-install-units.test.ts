@@ -27,7 +27,8 @@ const found = (root: string) => hostFilePath({}, root);
 const fallback = (root: string) => join(root, ".atomaut", "host.json");
 
 test("HEY-383: a host:install unit names the host file, unquoted as it is rendered", () => {
-  assert.equal(found(home({ "acme-work-tick.service": told("/srv/project.json") })), "/srv/project.json");
+  const projectUnit = told("/srv/project.json");
+  assert.equal(found(home({ "acme-work-tick.service": projectUnit })), "/srv/project.json");
 });
 
 test("HEY-383: the variable, onboard's record and the instance unit still win over a host:install unit", () => {
@@ -51,7 +52,8 @@ test("HEY-383: a drop-in overrides the unit, the drop-ins apply in name order, a
 
 test("HEY-383: work-tick answers before the other services, which answer when it names nothing", () => {
   const other = { "acme-event-receiver.service": told("/srv/receiver.json") };
-  assert.equal(found(home({ ...other, "acme-work-tick.service": told("/srv/tick.json") })), "/srv/tick.json");
+  const tickUnit = told("/srv/tick.json");
+  assert.equal(found(home({ ...other, "acme-work-tick.service": tickUnit })), "/srv/tick.json");
   assert.equal(found(home(other)), "/srv/receiver.json");
   assert.equal(found(home({ ...other, "acme-work-tick.service": "[Service]\n" })), "/srv/receiver.json");
 });

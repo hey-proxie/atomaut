@@ -30,7 +30,7 @@ export { UpdateRefusal, type Channel, type UpdateDependencies, type UpdateLock }
 
 async function updateFromArgv(arguments_: string[]): Promise<number> {
   const asked = updateOptions(arguments_);
-  const upkeep = await pluginUpkeep(hostSettings(), process.env, { hostText: readOrNull(hostFilePath(process.env)) });
+  const upkeep = await pluginUpkeep(hostSettings(), { env: process.env, hostText: readOrNull(hostFilePath(process.env)) });
   const newestHerdr = await fetchHerdrNewest(runHerdr);
   return await runUpdate(asked, defaultUpdateDependencies(upkeep, newestHerdr), (work) => withUpdateLock(toolDir(process.env, homedir()), work));
 }

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { findBun } from "../install/programs/bun.ts";
-import { isWholeRelease, pluginRelease, stagedReleaseDir, type PluginRelease } from "../install/terminal-holder/terminal-release.ts";
+import { isWholeRelease, pluginRelease, stagedReleaseDirectory, type PluginRelease } from "../install/terminal-holder/terminal-release.ts";
 import { readOrNull } from "../install/paths.ts";
 import { servicePath } from "../install/service.ts";
 import { herdrConfigDirectory, localTerminalPort, pluginRoot, terminalPairProgram } from "../install/terminal.ts";
@@ -160,7 +160,7 @@ export function terminalPair(settings: TicketSettings, port: number, deps: Termi
 
 /** The folder the terminal runs `release` from, found with `deps`: its copy when the service has made it, else the plugin's own. Pairing copies nothing. */
 function servedRelease(release: PluginRelease, deps: TerminalDeps): string {
-  const staged = stagedReleaseDir(deps.env, deps.home, release.name);
+  const staged = stagedReleaseDirectory(deps.env, deps.home, release.name);
   return isWholeRelease(staged, deps.exists) ? staged : release.directory;
 }
 

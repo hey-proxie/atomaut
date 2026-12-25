@@ -7,7 +7,8 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSy
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { assetName } from "../../../scripts/ui-asset.ts";
-import { bsdtarLikeExec, tarFailure, type ReleaseServer } from "../fixtures/release-server.ts";
+import { bsdtarLikeExec, tarFailure } from "../fixtures/release-server.ts";
+import type { ReleaseServer } from "../fixtures/release-server.types.ts";
 import { memoryExec, publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
 import { declaresUiBuild, declaresUiBuildIn, ensureUiBuild, hasUiBuild, releasesUrl, uiAssetName, uiBuildAttached, type UiSource } from "./ui-asset.ts";
 import { swapCurrent } from "../tool-copy/tool-install.ts";

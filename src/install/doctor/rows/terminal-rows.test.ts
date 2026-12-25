@@ -3,7 +3,7 @@
  */
 
 import { test } from "node:test";
-import { byName, dependencies } from "../fake-machine-fixture.ts";
+import { byName, dependencies as dependencies } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
 
@@ -20,14 +20,16 @@ test("doctor fails a missing tickets.terminal, a terminal not registered, and on
   assert.match(checks["terminal answering"].detail, /http:\/\/127\.0\.0\.1:7318\/api\/health/);
 });
 
+/** A host file whose tickets name the terminal address `terminal`. */
+const hostWithTerminal = (terminal: string) => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { linearKey: { keychain: "agent-org-linear" }, terminal } });
+
 test("doctor asks the health route on the port tickets.terminal names, and leaves a terminal served elsewhere to that machine", async () => {
-  const at = (terminal: string) => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { linearKey: { keychain: "agent-org-linear" }, terminal } });
   const asked: number[] = [];
-  const own = byName(await diagnose(dependencies({ readFile: () => at("http://localhost:7400/?pane={pane}"), healthy: async (port) => { asked.push(port); return true; } })));
+  const own = byName(await diagnose(dependencies({ readFile: () => hostWithTerminal("http://localhost:7400/?pane={pane}"), healthy: async (port) => { asked.push(port); return true; } })));
   assert.deepEqual(asked, [7400]);
   assert.equal(own["terminal answering"].ok, true);
-  const elsewhere = await diagnose(dependencies({ readFile: () => at("https://agents.example.ts.net/?pane={pane}"), healthy: async () => false }));
-  const names = elsewhere.map((check) => check.name);
-  assert.ok(names.includes("terminal address") && !names.includes("terminal answering"));
+  const elsewhere = await diagnose(dependencies({ readFile: () => hostWithTerminal("https://agents.example.ts.net/?pane={pane}"), healthy: async () => false }));
+  const names = new Set(elsewhere.map((check) => check.name));
+  assert.ok(names.has("terminal address") && !names.has("terminal answering"));
   assert.equal(byName(elsewhere)["terminal address"].ok, true);
 });

@@ -1,5 +1,5 @@
 import type { migrateInstall } from "./tool-copy/tool-migrate.ts";
-import type { Run } from "./programs/plugin-install.ts";
+import type { Run } from "./programs/plugin-install.types.ts";
 
 /** The program a migration runs: its file, its arguments, and the environment it runs with when one is given. */
 export type RunProgram = (file: string, arguments_: string[], environment?: Record<string, string | undefined>) => ReturnType<Run>;

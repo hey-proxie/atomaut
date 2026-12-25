@@ -1,5 +1,5 @@
-import type { PluginFailure } from "./herdr/herdr-status.ts";
-import type { InstalledPlugin, PluginEntries } from "./herdr/herdr-plugins.ts";
+import type { PluginFailure } from "./herdr/herdr-status.types.ts";
+import type { InstalledPlugin, PluginEntries } from "./herdr/herdr-plugins.types.ts";
 import type { HerdrIntegration } from "./herdr-upkeep.ts";
 
 /** One herdr integration as herdr reports it now: its name, whether it is current, outdated or missing, and the detail it printed. */

@@ -10,7 +10,7 @@ import { cgroupPath, hostHerdrPlace } from "./herdr/herdr-place.ts";
 import { REFUSED_EXIT } from "./refused-exit.ts";
 import { readOrNull, TOOL_ROOT } from "./paths.ts";
 import type { Env as Environment } from "./paths.types.ts";
-import type { UnitEnvironment } from "./service/unit-environment.ts";
+import type { UnitEnvironment } from "./service/unit-environment.types.ts";
 import type { Cli, HerdrStart, MainOptions, RenameOptions, RenameSeams, WarnLine } from "./service.types.ts";
 import { procPortHost } from "./terminal-holder/proc-host.ts";
 import { toolEntryOf } from "./tool-copy/tool-versions.ts";
@@ -19,8 +19,10 @@ import { ServiceRefusal } from "./service/service-refusal.ts";
 import { defaultRun } from "./service/command-runs.ts";
 import { herdrSessionOfHost } from "./service/host-file-reads.ts";
 import { isLoaded, isOwnUpdaterJob, LABEL_NOT_LOADED } from "./service/launchd-control.ts";
-import { areUpdatesMarkedOff, hasOldUnit, ioWeightWarning, isOldScheduleActive, oldUnitEnv as oldUnitEnvironment, oldUnitNames, serviceName, serviceState, unitProblem } from "./service/service-state.ts";
-import { SERVICE_NAMES, UPDATER, type LaunchdAgent, type ServiceDeps as ServiceDependencies, type ServiceName, type ServiceState } from "./service/service-types.ts";
+import { areUpdatesMarkedOff, hasOldUnit, ioWeightWarning, isOldScheduleActive, oldUnitNames, serviceName, serviceState, unitProblem } from "./service/service-state.ts";
+import { oldUnitEnvironment } from "./service/service-state.ts";
+import { SERVICE_NAMES, UPDATER, type ServiceName } from "./service/service-types.ts";
+import type { LaunchdAgent, ServiceDeps as ServiceDependencies, ServiceState } from "./service/index.types.ts";
 import { unitFor } from "./service/unit-files.ts";
 import { installUnit, startService, stopService } from "./service/unit-install.ts";
 
@@ -28,16 +30,17 @@ export { ServiceRefusal } from "./service/service-refusal.ts";
 export { UPDATE_INTERVAL_SECONDS } from "./tool-copy/tool-versions.ts";
 export { SERVICE_COMMANDS, WATCHDOG_INTERVAL_SECONDS, servicePath, updateChannel, updateChannelPath } from "./service/unit-programs.ts";
 export { SERVICE_NAMES, TOOL_SERVICES, UPDATER } from "./service/service-types.ts";
-export type { Companion, DisabledProbe, Run, RunResult, ScheduleNames, ServiceDeps, ServiceName, ServiceState, Started, Unit, UpdateChannel } from "./service/service-types.ts";
+export type { ServiceName } from "./service/service-types.ts";
+export type { Companion, DisabledProbe, Run, RunResult, ScheduleNames, ServiceDeps, ServiceState, Started, Unit, UpdateChannel } from "./service/index.types.ts";
 export { runWithin } from "./service/command-runs.ts";
 export { herdrSessionOfHost } from "./service/host-file-reads.ts";
 export { CLAUDE_ENV_LINE, CLAUDE_ENV_UNITS, unitFor } from "./service/unit-files.ts";
-export { reloadRewrittenLaunchd } from "./service/launchd-control.ts";
-export { activeForMs, areUpdatesMarkedOff, areUpdatesOff, disabledProbe, hasOldUnit, ioWeightWarning, oldUnitEnv, oldUnitNames, serviceName, serviceState, serviceStateAsync, unitProblem, UPDATER_NAMES } from "./service/service-state.ts";
+export { didReloadRewrittenLaunchd } from "./service/launchd-control.ts";
+export { activeForMs, areUpdatesMarkedOff, areUpdatesOff, disabledProbe, hasOldUnit, ioWeightWarning, oldUnitEnvironment, oldUnitNames, serviceName, serviceState, serviceStateAsync, unitProblem, UPDATER_NAMES } from "./service/service-state.ts";
 export { keepRunsSlice, resetFailed } from "./service/systemd-control.ts";
 export { reapplyServes, TailnetRefusal } from "./service/exposure-serving.ts";
-export type { ServeCheck } from "./service/exposure-serving.ts";
-export { prepareUnit, registerService, reloadService, restartFreedTerminal, restartService, runAutoUpdateNow, startService, stopService, unloadLaunchdService } from "./service/unit-install.ts";
+export type { ServeCheck } from "./service/exposure-serving.types.ts";
+export { prepareUnit, registerService, reloadService, restartFreedTerminal, restartService, runAutoUpdateNow, startService, stopService, didUnloadLaunchdService } from "./service/unit-install.ts";
 
 /**
  * The rename migration an update runs: each service whose OLD-named unit is on this machine has it stopped, its new-named unit written, enabled
@@ -210,8 +213,8 @@ function commandLineOf(argv: string[]) {
  * @param dependencies.move whether the herdr service is moved as well as started
  */
 async function startHerdrService({ move }: HerdrStart, { deps: dependencies, out, moveDeps }: Cli): Promise<number> {
-  const { defaultMoveDeps, startHerdr } = await import("./herdr/herdr-move.ts");
-  const started = await startHerdr({ move }, moveDeps ?? defaultMoveDeps(dependencies), (line) => out.log(line));
+  const { defaultMoveDependencies, startHerdr } = await import("./herdr/herdr-move.ts");
+  const started = await startHerdr({ move }, moveDeps ?? defaultMoveDependencies(dependencies), (line) => out.log(line));
   if (!move) out.log(`started the herdr service (${started.manager} ${started.id}), logging to ${started.log ?? "`journalctl --user -u atomaut-herdr`"}`);
   for (const line of ioWeightWarning(dependencies)) out.error(`atomaut: ${line}`);
   return 0;

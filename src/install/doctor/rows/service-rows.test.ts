@@ -3,7 +3,7 @@
  */
 
 import { test } from "node:test";
-import { byName, dependencies } from "../fake-machine-fixture.ts";
+import { byName, dependencies as dependencies } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
 import { report } from "../report.ts";
@@ -64,7 +64,8 @@ test("HEY-280: doctor passes an auto-update service that is not registered when 
 });
 
 test("doctor reports the auto-update service as registered or not", async () => {
-  assert.match(byName(await diagnose(dependencies()))["auto-update service"].detail, /every ten minutes/);
+  const registered = byName(await diagnose(dependencies()))["auto-update service"];
+  assert.match(registered.detail, /every ten minutes/);
   const off = byName(await diagnose(dependencies({ serviceState: (name) => (name === "auto-update" ? "not-registered" : "running") })))["auto-update service"];
   assert.equal(off.ok, false);
   assert.equal(off.fix, "run `atomaut start auto-update`");

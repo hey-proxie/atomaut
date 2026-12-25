@@ -18,7 +18,7 @@ import { isStandingPair } from "../migration/folder-move.ts";
 import { stateFolders } from "../migration/state-dir-migration.ts";
 import { toolHomeFolder } from "../tool-copy/tool-home-migration.ts";
 import { runHerdr, readHerdrStatus, herdrStatusPath } from "../herdr-upkeep.ts";
-import { readShellCommand, realShellDeps as realShellDependencies } from "../shell-command/shell-command.ts";
+import { readShellCommand, realShellDependencies as realShellDependencies } from "../shell-command/shell-command.ts";
 import { toolDir, versionNameOf, runningToolVersion } from "../tool-copy/tool-versions.ts";
 import { readOrNull, TOOL_ROOT, hostFilePath } from "../paths.ts";
 import type { Env as Environment } from "../paths.types.ts";

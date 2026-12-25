@@ -13,32 +13,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Check } from "../doctor/rows/check-row.types.ts";
-
-/** One installation folder, `<plugin>/<generation>`, under the plugin folder it is in (`devswha.ovis`). */
-export type HerdrCopy = Readonly<{ path: string; plugin: string }>;
-
-/**
- * What herdr's installations folder holds: the folder, the copies herdr would free, how many folders it never frees, and the size of the copies (null when it could not be measured).
- * An installation with no `.in-use` file is `untracked`: herdr's cleanup skips it, so it is not in `left`.
- */
-export type HerdrCopies = Readonly<{ dir: string; left: readonly HerdrCopy[]; untracked: number; bytes: number | null; unreadable: readonly Unreadable[] }>;
-
-/** A folder that exists but could not be read (`why` is the error code, such as `EACCES`), so what is in it is not known. */
-export type Unreadable = Readonly<{ path: string; why: string }>;
-
-/** What listing a folder found: its folders, nothing there at all, or something there that could not be read. */
-export type Folders = Readonly<{ kind: "folders"; names: readonly string[] }> | Readonly<{ kind: "absent" }> | Readonly<{ kind: "unreadable"; why: string }>;
-
-/** What reading the installations asks of the machine. A test builds a real tree and passes the defaults, or stands in for the disk usage. */
-export type HerdrCopiesDeps = Readonly<{
-  /** The folders directly in a path. A path that is not there, or is not a folder, is `absent`; one that is there and cannot be read is `unreadable`, never taken for empty. */
-  folders: (path: string) => Folders;
-  exists: (path: string) => boolean;
-  /** The canonical path, or null when nothing is there. */
-  realpath: (path: string) => string | null;
-  /** The bytes the folders take, or null when that could not be read in time. */
-  usage: (paths: readonly string[]) => number | null;
-}>;
+import type { Folders, Found, HerdrCopies, HerdrCopiesDependencies, HerdrCopy, Unreadable } from "./herdr-copies.types.ts";
 
 const INSTALLATIONS = join("plugins", "github-installations");
 const IN_USE = ".in-use";
@@ -57,40 +32,59 @@ const FREE_STEP = "at a quiet moment, with no live run on the board, run `atomau
 
 /**
  * The installations herdr would free, by herdr's own cleanup rule: an installation is current when the canonical `plugin_root` of any entry of `pluginsJson` is inside its `checkout`, and every other one with
- * an `.in-use` file is left. One with no `.in-use` file is never reclaimed by herdr, so it is only counted. `configDir` is herdr's configuration folder; `deps` reads the machine's disk unless a test hands in its own.
+ * an `.in-use` file is left. One with no `.in-use` file is never reclaimed by herdr, so it is only counted. `configDirectory` is herdr's configuration folder; `dependencies` reads the machine's disk unless a test hands in its own.
  *
  * Null when there is nothing to say: herdr before 0.9.5 has no `github-installations`, and a missing or unreadable `plugins.json` leaves nothing to call left (herdr's own cleanup is as careful).
  * A `github-installations` folder, or a plugin folder in it, that is there and cannot be read is not empty: it is in `unreadable`, and the row says it cannot count. Nothing is changed on disk.
+ * @param configDirectory herdr's configuration folder
+ * @param pluginsJson the text of `plugins.json`, or null when there is none
+ * @param dependencies what reading the installations asks of the machine
  */
-export function readHerdrCopies(configDir: string, pluginsJson: string | null, deps: HerdrCopiesDeps = realHerdrCopiesDeps): HerdrCopies | null {
-  const dir = join(configDir, INSTALLATIONS);
-  const plugins = deps.folders(dir);
+export function readHerdrCopies(configDirectory: string, pluginsJson: string | null, dependencies: HerdrCopiesDependencies = realHerdrCopiesDependencies): HerdrCopies | null {
+  const directory = join(configDirectory, INSTALLATIONS);
+  const plugins = dependencies.folders(directory);
   if (plugins.kind === "absent") return null;
-  if (plugins.kind === "unreadable") return { dir, left: [], untracked: 0, bytes: 0, unreadable: [{ path: dir, why: plugins.why }] };
-  const roots = pluginsJson === null ? null : protectedRoots(pluginsJson, deps);
-  return roots === null ? null : copiesIn(installationsIn(dir, plugins.names, deps), roots, deps);
+  if (plugins.kind === "unreadable") return { dir: directory, left: [], untracked: 0, bytes: 0, unreadable: [{ path: directory, why: plugins.why }] };
+  const roots = pluginsJson === null ? null : protectedRoots(pluginsJson, dependencies);
+  return roots === null ? null : copiesIn(installationsIn(directory, plugins.names, dependencies), roots, dependencies);
 }
 
-/** The copies among the `installations` of a `dir` (with its `unreadable` folders), given the canonical `roots` `plugins.json` lists: the ones herdr would free, how many it never frees, and the folders that could not be read. `deps` reads the disk. */
-function copiesIn({ dir, installations, unreadable }: Found, roots: readonly string[], deps: HerdrCopiesDeps): HerdrCopies {
-  const waiting = installations.filter((installation) => !isCurrent(installation, roots, deps));
-  const left = waiting.filter(({ path }) => deps.exists(join(path, IN_USE)));
-  const bytes = left.length === 0 ? 0 : deps.usage(left.map(({ path }) => path));
-  return { dir, left, untracked: waiting.length - left.length, bytes, unreadable };
+/**
+ * The copies among the `installations` of a `dir` (with its `unreadable` folders), given the canonical `roots` `plugins.json` lists: the ones herdr would free, how many it never frees, and the folders that could not be read.
+ * @param found the installations and unreadable folders under the installations folder
+ * @param found.dir the installations folder
+ * @param found.installations the copies found under it
+ * @param found.unreadable the plugin folders that could not be read
+ * @param roots the canonical roots `plugins.json` lists
+ * @param dependencies what reading the installations asks of the machine
+ */
+function copiesIn({ dir: directory, installations, unreadable }: Found, roots: readonly string[], dependencies: HerdrCopiesDependencies): HerdrCopies {
+  const waiting = installations.filter((installation) => !isCurrent(installation, roots, dependencies));
+  const left = waiting.filter(({ path }) => dependencies.exists(join(path, IN_USE)));
+  const bytes = left.length === 0 ? 0 : dependencies.usage(left.map(({ path }) => path));
+  return { dir: directory, left, untracked: waiting.length - left.length, bytes, unreadable };
 }
 
-/** The canonical `plugin_root` of every entry `pluginsJson` lists, whatever its source (herdr protects every listed entry, not one per repository), or null when it is not a list. `deps` reads the disk. */
-function protectedRoots(pluginsJson: string, deps: HerdrCopiesDeps): string[] | null {
+/**
+ * The canonical `plugin_root` of every entry `pluginsJson` lists, whatever its source (herdr protects every listed entry, not one per repository), or null when it is not a list.
+ * @param pluginsJson the text of `plugins.json`
+ * @param dependencies what the disk answers, for the canonical paths
+ */
+function protectedRoots(pluginsJson: string, dependencies: HerdrCopiesDependencies): string[] | null {
   const roots = parsedList(pluginsJson)?.flatMap(rootOf);
-  return roots === undefined ? null : roots.map((root) => canonicalPath(root, deps));
+  return roots === undefined ? null : roots.map((root) => canonicalPath(root, dependencies));
 }
 
-/** `path` through its nearest existing ancestor's canonical path, read through `deps`, so a root and a checkout that are not there yet are compared on the same footing as ones that are. */
-function canonicalPath(path: string, deps: HerdrCopiesDeps): string {
-  const real = deps.realpath(path);
+/**
+ * `path` through its nearest existing ancestor's canonical path, read through `dependencies`, so a root and a checkout that are not there yet are compared on the same footing as ones that are.
+ * @param path the path to make canonical
+ * @param dependencies what the disk answers, for the canonical paths
+ */
+function canonicalPath(path: string, dependencies: HerdrCopiesDependencies): string {
+  const real = dependencies.realpath(path);
   if (real !== null) return real;
   const parent = dirname(path);
-  return parent === path ? resolve(path) : join(canonicalPath(parent, deps), basename(path));
+  return parent === path ? resolve(path) : join(canonicalPath(parent, dependencies), basename(path));
 }
 
 function parsedList(text: string): unknown[] | null {
@@ -110,22 +104,30 @@ function rootOf(entry: unknown): string[] {
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null;
 
-/** The installations under `dir`, and the plugin folders among them that could not be read. */
-type Found = Readonly<{ dir: string; installations: HerdrCopy[]; unreadable: Unreadable[] }>;
-
-/** Every `<plugin>/<generation>` folder of `plugins` under `dir`, and the plugin folders that could not be read, listed through `deps`. */
-function installationsIn(dir: string, plugins: readonly string[], deps: HerdrCopiesDeps): Found {
-  const reads = plugins.map((plugin) => ({ path: join(dir, plugin), plugin, read: deps.folders(join(dir, plugin)) }));
+/**
+ * Every `<plugin>/<generation>` folder of `plugins` under `directory`, and the plugin folders that could not be read, listed through `dependencies`.
+ * @param directory the installations folder
+ * @param plugins the plugin folders in it
+ * @param dependencies what reading the installations asks of the machine
+ */
+function installationsIn(directory: string, plugins: readonly string[], dependencies: HerdrCopiesDependencies): Found {
+  const reads = plugins.map((plugin) => ({ path: join(directory, plugin), plugin, read: dependencies.folders(join(directory, plugin)) }));
   return {
-    dir,
+    dir: directory,
     installations: reads.flatMap(({ path, plugin, read }) => (read.kind === "folders" ? read.names.map((generation) => ({ path: join(path, generation), plugin })) : [])),
-    unreadable: reads.flatMap(({ path, read }) => (read.kind === "unreadable" ? [{ path, why: read.why }] : [])),
+    unreadable: reads.flatMap(({ path, read }) => (read.kind === "unreadable" ? { path, why: read.why } : [])),
   };
 }
 
-/** Whether a root of `roots` (canonical, from `plugins.json`) is inside the `checkout` of the installation at `path`, compared as herdr does, by canonical paths read through `deps`. */
-function isCurrent({ path }: HerdrCopy, roots: readonly string[], deps: HerdrCopiesDeps): boolean {
-  const canonicalCheckout = canonicalPath(join(path, CHECKOUT), deps);
+/**
+ * Whether a root of `roots` (canonical, from `plugins.json`) is inside the `checkout` of the installation at `path`, compared as herdr does, by canonical paths read through `dependencies`.
+ * @param installation the installation to check
+ * @param installation.path the folder of the installation
+ * @param roots the canonical roots `plugins.json` lists
+ * @param dependencies what reading the installations asks of the machine
+ */
+function isCurrent({ path }: HerdrCopy, roots: readonly string[], dependencies: HerdrCopiesDependencies): boolean {
+  const canonicalCheckout = canonicalPath(join(path, CHECKOUT), dependencies);
   return roots.some((root) => isInside(root, canonicalCheckout));
 }
 
@@ -163,8 +165,8 @@ const passing = (detail: string): Check => ({ name: ROW, ok: true, detail, fix: 
 
 /** Whether the `left` copies reach three, or their `bytes` a gibibyte, whichever comes first. */
 function shouldWarn({ left, bytes }: HerdrCopies): boolean {
-  const heavy = bytes !== null && bytes >= GIB;
-  return left.length >= WARN_COPIES || heavy;
+  const isHeavy = bytes !== null && bytes >= GIB;
+  return left.length >= WARN_COPIES || isHeavy;
 }
 
 function warning(copies: HerdrCopies): Check {
@@ -182,10 +184,14 @@ function waiting(copies: HerdrCopies): Check {
   return passing(`${older} ${plural(left.length, "waits", "wait")} for herdr to free ${plural(left.length, "it", "them")} when it next starts${untrackedSentence(copies)}`);
 }
 
-/** What is said of the `untracked` folders under `dir` that herdr never frees: nothing when there are none. */
-function untrackedSentence({ dir, untracked }: HerdrCopies): string {
+/**
+ * What is said of the `untracked` folders under `dir` that herdr never frees: nothing when there are none.
+ * @param copies the copies whose untracked folders are said
+ */
+function untrackedSentence(copies: HerdrCopies): string {
+  const { dir: directory, untracked } = copies;
   if (untracked === 0) return "";
-  return `; ${untracked} ${plural(untracked, "folder herdr will not free (no .in-use file) is", "folders herdr will not free (no .in-use file) are")} under ${dir}`;
+  return `; ${untracked} ${plural(untracked, "folder herdr will not free (no .in-use file) is", "folders herdr will not free (no .in-use file) are")} under ${directory}`;
 }
 
 const plural = (count: number, one: string, many: string): string => (count === 1 ? one : many);
@@ -197,8 +203,8 @@ export function formatBytes(bytes: number): string {
   return "under 1 MB";
 }
 
-/** This machine's disk. */
-export const realHerdrCopiesDeps: HerdrCopiesDeps = { folders: folderNames, exists: existsSync, realpath: canonical, usage: duBytes };
+/** What reading the installations asks of this machine's disk. */
+export const realHerdrCopiesDependencies: HerdrCopiesDependencies = { folders: folderNames, exists: existsSync, realpath: canonical, usage: duBytes };
 
 function folderNames(path: string): Folders {
   try {

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hostHistoryRows } from "../../install/doctor/doctor-host-history.ts";
-import type { HistoryEntry } from "../../install/host/host-check-history.ts";
+import type { HistoryEntry } from "../../install/host/host-check-history.types.ts";
 import { doctorLineOf } from "./host-doctor.ts";
 import { parseObserve, watchWindows, type ObserveFacts } from "./observe.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";

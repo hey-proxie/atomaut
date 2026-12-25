@@ -14,7 +14,7 @@ const NODE = "/opt/node/bin/node";
 const BESIDE = "/opt/node/lib/node_modules/corepack/dist/corepack.js";
 const NPM_CLI = npmCliScriptCandidates("npm")[0];
 const PINNED = `pnpm@${TOOL_PNPM_VERSION}`;
-const search = (present: string[], path = "/usr/local/bin:/opt/homebrew/bin") => ({ node: NODE, path, exists: (file: string) => present.includes(file) });
+const search = (present: string[]) => ({ node: NODE, path: "/usr/local/bin:/opt/homebrew/bin", exists: (file: string) => present.includes(file) });
 
 test("one pnpm version: the one the releases are built with, which CI repeats and install.sh installs with", () => {
   assert.equal(/pnpm-version:\s*['"]?([\d.]+)/.exec(read(".github/workflows/release.yml"))?.[1], TOOL_PNPM_VERSION, "release.yml");

@@ -2,6 +2,7 @@
 import { dirname } from "node:path";
 import { writeAtomic } from "../write-atomic.ts";
 import { currentLink } from "../tool-copy/tool-versions.ts";
+import type { LauncherPaths } from "./launcher.types.ts";
 
 const LAUNCHER_MODE = 0o755;
 
@@ -31,7 +32,7 @@ export const shimTextFor = (tool: string): string => launcherText({ agentOrgHome
  * @param options.agentOrgHome the agent-org home folder the shim points at
  * @param options.current the path of the current tool version the shim runs
  */
-export function launcherText({ agentOrgHome, current }: Readonly<{ agentOrgHome: string; current: string }>): string {
+export function launcherText({ agentOrgHome, current }: LauncherPaths): string {
   return `#!/bin/sh
 # The atomaut command, written by atomaut's install.sh. Running install.sh again rewrites it.
 if [ -z "\${ATOMAUT_HOME:-}" ]; then ATOMAUT_HOME='${agentOrgHome}'; fi

@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { crc32, inflateRawSync } from "node:zlib";
 import { delimiter, join } from "node:path";
-import type { Env } from "../paths.types.ts";
+import type { BunDependencies, BunInstall, DirectoryRecord, PathCheck } from "./bun.types.ts";
 import { writeAtomic } from "../write-atomic.ts";
 
 export class BunRefusal extends Error {}
@@ -23,20 +23,8 @@ const DEFLATED = 8;
 /** The end record is 22 bytes and may be followed by a comment of up to 65535. */
 const EOCD_SEARCH = 22 + 0xffff;
 
-export type BunDeps = Readonly<{
-  home: string;
-  env: Env;
-  platform: NodeJS.Platform;
-  arch: string;
-  exists: (path: string) => boolean;
-  /** The body at `url`, following redirects. */
-  download: (url: string) => Promise<Buffer>;
-  /** Write an executable file, mode 755. */
-  writeExecutable: (path: string, data: Buffer) => void;
-}>;
-
 /** The real seams for the `machine` (its home, env, platform and CPU): bun's release zip fetched over HTTPS, and the binary written with mode 755. Onboard and `doctor --fix`'s reinstall of a herdr plugin (A11-500) install bun with them. */
-export function realBunDependencies(machine: Pick<BunDeps, "home" | "env" | "platform" | "arch">): BunDeps {
+export function realBunDependencies(machine: Pick<BunDependencies, "home" | "env" | "platform" | "arch">): BunDependencies {
   return {
     ...machine,
     exists: existsSync,
@@ -52,16 +40,16 @@ export function realBunDependencies(machine: Pick<BunDeps, "home" | "env" | "pla
 /**
  * The `bun` this machine has, installing it into `~/.bun/bin` when it has none. It is installed for the web terminal service, since the herdr web ui runs on bun.
  * It writes only `~/.bun/bin/bun`, where bun's installer puts it, so a later `bun upgrade` finds it.
- * @param deps the machine's home, env and platform, and the seams that fetch and write bun
+ * @param dependencies the machine's home, env and platform, and the seams that fetch and write bun
  * @returns its path, and whether this call installed it
  */
-export async function ensureBun(deps: BunDeps): Promise<{ path: string; installed: boolean }> {
-  const found = findBun(deps.home, deps.env.PATH, deps.exists);
+export async function ensureBun(dependencies: BunDependencies): Promise<BunInstall> {
+  const found = findBun(dependencies.home, dependencies.env.PATH, dependencies.exists);
   if (found !== null) return { path: found, installed: false };
-  const asset = bunAsset(deps.platform, deps.arch);
-  const zip = await deps.download(bunReleaseUrl(asset));
-  const path = bunHomePath(deps.home);
-  deps.writeExecutable(path, zipEntry(zip, "bun"));
+  const asset = bunAsset(dependencies.platform, dependencies.arch);
+  const zip = await dependencies.download(bunReleaseUrl(asset));
+  const path = bunHomePath(dependencies.home);
+  dependencies.writeExecutable(path, zipEntry(zip, "bun"));
   return { path, installed: true };
 }
 
@@ -91,9 +79,6 @@ function endRecordAt(zip: Buffer): number {
   throw new BunRefusal("the download is not a zip file");
 }
 
-/** What the zip's directory says of one entry, and where the directory's next record starts. */
-type DirectoryRecord = Readonly<{ entry: string; method: number; crc: number; size: number; local: number; next: number }>;
-
 function directoryRecord(zip: Buffer, at: number): DirectoryRecord {
   if (zip.readUInt32LE(at) !== CENTRAL) throw new BunRefusal("the zip's directory is damaged");
   return {
@@ -108,9 +93,9 @@ function directoryRecord(zip: Buffer, at: number): DirectoryRecord {
 
 function entryData(zip: Buffer, { entry, method, crc, size, local }: DirectoryRecord): Buffer {
   if (zip.readUInt32LE(local) !== LOCAL) throw new BunRefusal(`the zip's entry ${entry} is damaged`);
+  if (method !== STORED && method !== DEFLATED) throw new BunRefusal(`the zip's entry ${entry} uses compression method ${method}`);
   const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
   const raw = zip.subarray(start, start + size);
-  if (method !== STORED && method !== DEFLATED) throw new BunRefusal(`the zip's entry ${entry} uses compression method ${method}`);
   const data = method === STORED ? Buffer.from(raw) : inflateRawSync(raw);
   if (crc32(data) !== crc) throw new BunRefusal(`the zip's entry ${entry} does not match its checksum: the download was cut short`);
   return data;
@@ -120,11 +105,11 @@ function entryData(zip: Buffer, { entry, method, crc, size, local }: DirectoryRe
  * The `bun` the terminal service runs: `~/.bun/bin/bun`, else the first on `path`, else null.
  * @param home the machine's home directory
  * @param path the machine's PATH, or undefined when it has none
- * @param exists whether a file is there
+ * @param isPresent whether a file is there
  */
-export function findBun(home: string, path: string | undefined, exists: (path: string) => boolean): string | null {
-  const candidates = [bunHomePath(home), ...(path ?? "").split(delimiter).filter((dir) => dir.startsWith("/")).map((dir) => join(dir, "bun"))];
-  return candidates.find((candidate) => exists(candidate)) ?? null;
+export function findBun(home: string, path: string | undefined, isPresent: PathCheck): string | null {
+  const candidates = [bunHomePath(home), ...(path ?? "").split(delimiter).filter((directory) => directory.startsWith("/")).map((directory) => join(directory, "bun"))];
+  return candidates.find((candidate) => isPresent(candidate)) ?? null;
 }
 
 /**
@@ -133,8 +118,8 @@ export function findBun(home: string, path: string | undefined, exists: (path: s
  * @param arch the machine's CPU, as node names it
  */
 export function bunAsset(platform: NodeJS.Platform, arch: string): string {
-  const os = platform === "darwin" ? "darwin" : platform === "linux" ? "linux" : null;
-  const cpu = arch === "arm64" ? "aarch64" : arch === "x64" ? "x64" : null;
+  const os = platform === "darwin" ? "darwin" : (platform === "linux" ? "linux" : null);
+  const cpu = arch === "arm64" ? "aarch64" : (arch === "x64" ? "x64" : null);
   if (os === null || cpu === null) throw new BunRefusal(`bun publishes no build for ${platform} on ${arch}: install bun yourself, then run onboard again`);
   return `bun-${os}-${cpu}`;
 }

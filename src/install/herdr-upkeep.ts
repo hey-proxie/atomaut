@@ -22,15 +22,18 @@ import { execFileSync } from "node:child_process";
 import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/release-tag.ts";
 import { firstLine } from "./herdr/herdr-program.ts";
-export { fetchHerdrNewest, herdrBehind, herdrVersionOf, runHerdr, type HerdrNewest, type HerdrRun } from "./herdr/herdr-program.ts";
-import { pluginEntries, type InstalledPlugin } from "./herdr/herdr-plugins.ts";
-export { installedPlugin, pluginEntries, type InstalledPlugin } from "./herdr/herdr-plugins.ts";
-export type { PluginEntries } from "./herdr/herdr-plugins.ts";
+export { fetchHerdrNewest, isHerdrBehind, herdrVersionOf, runHerdr } from "./herdr/herdr-program.ts";
+import type { HerdrNewest, HerdrRun } from "./herdr/herdr-program.types.ts";
+import { pluginEntries } from "./herdr/herdr-plugins.ts";
+export { installedPlugin, pluginEntries } from "./herdr/herdr-plugins.ts";
+import type { InstalledPlugin } from "./herdr/herdr-plugins.types.ts";
+export type { PluginEntries } from "./herdr/herdr-plugins.types.ts";
 import { TERMINAL_PLUGIN } from "./terminal.ts";
-import { type HerdrStatus, type HerdrStatusFile, type PluginFailure, type PluginRecord, unknownToHerdr } from "./herdr/herdr-status.ts";
-import { describeInstalled, missingBuild, movePlugin, restartOwed, settlePlugin } from "./herdr-upkeep/plugin-moves.ts";
+import { isUnknownToHerdr } from "./herdr/herdr-status.ts";
+import type { HerdrStatus, HerdrStatusFile, PluginFailure, PluginRecord } from "./herdr/herdr-status.types.ts";
+import { describeInstalled, missingBuild, movePlugin, isRestartOwed, settlePlugin } from "./herdr-upkeep/plugin-moves.ts";
 import { levelLine } from "../lib/level-line.ts";
-import type { HerdrUpkeepDependencies, Lines, PluginReinstallDependencies } from "./herdr-upkeep/upkeep-seams.ts";
+import type { HerdrUpkeepDependencies, Lines, PluginReinstallDependencies } from "./herdr-upkeep/upkeep-seams.types.ts";
 import type { HerdrUpkeep, IntegrationRead, IntegrationState, NewestTagResult, PluginKeepRequest, PluginNewestRead, PluginStanding, PluginUpkeepRequest, RemoteTagsReader } from "./herdr-upkeep.types.ts";
 
 /** The herdr integrations atomaut needs: the agents it runs (`opencode` since 2026-12-06, when a row could first name it; herdr 0.9.3 lists it `current (v13)`). */
@@ -71,9 +74,10 @@ export const newestReleaseTag = (lsRemote: string): string | null =>
 export const gitRemoteTags = (repository: string): string =>
   execFileSync("git", ["ls-remote", "--tags", `https://github.com/${repository}`], { encoding: "utf8", env: sandboxGitEnvironment(), timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
 
-export { herdrStatusPath, readHerdrStatus, writeHerdrStatus, type HerdrStatus, type HerdrStatusFile, type PluginFailure, type PluginRecord } from "./herdr/herdr-status.ts";
+export { herdrStatusPath, readHerdrStatus, writeHerdrStatus } from "./herdr/herdr-status.ts";
+export type { HerdrStatus, HerdrStatusFile, PluginFailure, PluginRecord } from "./herdr/herdr-status.types.ts";
 
-export type { HerdrUpkeepDependencies, PluginReinstallDependencies } from "./herdr-upkeep/upkeep-seams.ts";
+export type { HerdrUpkeepDependencies, PluginReinstallDependencies } from "./herdr-upkeep/upkeep-seams.types.ts";
 
 /** What upkeep did from what the run said in `lines`: its new failures counted. */
 const upkeepOf = (lines: Lines): HerdrUpkeep => ({ said: lines.said, failed: lines.failed, newFailures: lines.newlyFailed.length });
@@ -117,7 +121,7 @@ function keepIntegrations(dependencies: HerdrUpkeepDependencies, lines: Lines): 
   }
   const wanted = dependencies.integrations();
   noteOpencode(dependencies, lines, wanted);
-  const stale = read.states.filter((state) => wanted.includes(state.name) && state.state !== "current" && !unknownToHerdr(state));
+  const stale = read.states.filter((state) => wanted.includes(state.name) && state.state !== "current" && !isUnknownToHerdr(state));
   for (const before of stale) reinstallIntegration(dependencies, lines, before);
 }
 
@@ -218,7 +222,7 @@ const recordOf = (repository: string, known: PluginNewestRead, failed: PluginFai
 /**
  * One plugin: move it to the newest release tag when it is behind, or repair it where it is when it cannot run (A11-469: a root with no release, and no `node_modules` or no `dist`, whatever release
  * plugins.json says), make the terminal run it, then remove the stale copies a renamed id left. A failed step is recorded for its tag and said once. A restart or an uninstall is TRIED AGAIN by the next run,
- * which says nothing when it fails the same way (A11-500). An install that failed at a tag is not run again at that tag (HEY-78, `installTried`). plugins.json showing the plugin current and built, with no
+ * which says nothing when it fails the same way (A11-500). An install that failed at a tag is not run again at that tag (HEY-78, `isInstallTried`). plugins.json showing the plugin current and built, with no
  * stale copy and no restart owed, ends the record, as does a newer tag. A tag that cannot be read keeps the record whole.
  * @param dependencies what upkeep runs
  * @param lines what the run says
@@ -261,7 +265,7 @@ function upkeepPlugin(dependencies: HerdrUpkeepDependencies, lines: Lines, plugi
  * @returns whether upkeep owes the plugin nothing
  */
 function hasNothingOwed(seams: PluginStanding): boolean {
-  return !seams.isBehind && seams.missing.length === 0 && seams.stale.length === 0 && !restartOwed(seams.earlier);
+  return !seams.isBehind && seams.missing.length === 0 && seams.stale.length === 0 && !isRestartOwed(seams.earlier);
 }
 
 /**

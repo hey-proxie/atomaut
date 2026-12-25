@@ -19,8 +19,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/dir-command.ts";
-import { macStandIn, type MacStandIn } from "./herdr-move-mac.ts";
+import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/directory-command.ts";
+import { macStandIn } from "./herdr-move-mac.ts";
+import type { Case, Transcript, Written, WrittenTranscripts } from "./herdr-move-transcript.types.ts";
 import { main as serviceMain } from "../service.ts";
 import { MS_PER_SECOND, TimeLimitError, withinTime } from "../time-limit.ts";
 
@@ -33,17 +34,12 @@ const MOVE_LIMIT_MS = 30_000;
 const NEVER_SETTLES_LIMIT_MS = 1000;
 const OUTSIDE_SERVER = { kind: "elsewhere", where: "process group of pid 4242" } as const;
 
-type Case = Readonly<{ file: string; mac: Omit<MacStandIn, "home">; limitMs?: number }>;
-
 /** The three moves, success first. */
 const CASES: readonly Case[] = [
   { file: "herdr-move-macos.txt", mac: { from: OUTSIDE_SERVER } },
   { file: "herdr-move-macos-server-never-answers.txt", mac: { from: { kind: "none" }, afterStart: { kind: "none" } } },
   { file: "herdr-move-macos-start-never-settles.txt", mac: { from: OUTSIDE_SERVER, start: () => new Promise(() => undefined) }, limitMs: NEVER_SETTLES_LIMIT_MS },
 ];
-
-type Transcript = Readonly<{ lines: string[]; ended: boolean }>;
-type Written = Readonly<{ path: string; file: string; ended: boolean }>;
 
 /**
  * Prints the paths of the three transcripts it wrote into the directory `argv` names.
@@ -52,9 +48,9 @@ type Written = Readonly<{ path: string; file: string; ended: boolean }>;
  * @returns the exit code
  */
 export async function main(argv: string[], out: Pick<Console, "log" | "error"> = console): Promise<number> {
-  const dir = directoryOf(argv);
-  if (dir === null) return refuse(out);
-  const written = await writtenOrRefused(dir, out);
+  const directory = directoryOf(argv);
+  if (directory === null) return refuse(out);
+  const written = await writtenOrRefused(directory, out);
   if (written === null) return REFUSED;
   for (const path of written.paths) out.log(path);
   const { unfinished } = written;
@@ -65,14 +61,14 @@ export async function main(argv: string[], out: Pick<Console, "log" | "error"> =
 
 /**
  * What `writeHerdrMoveTranscripts` wrote into `dir`, or null after saying through `out` why a file system error (a file where the directory should be, no permission) stopped it.
- * @param dir where the transcripts go
+ * @param directory where the transcripts go
  * @param out where the reason is said
  */
-async function writtenOrRefused(dir: string, out: Pick<Console, "error">): Promise<Awaited<ReturnType<typeof writeHerdrMoveTranscripts>> | null> {
+async function writtenOrRefused(directory: string, out: Pick<Console, "error">): Promise<WrittenTranscripts | null> {
   try {
-    return await writeHerdrMoveTranscripts(dir);
-  } catch (err) {
-    return sayCannotWrite(err, { command: "herdr-move:transcript", dir }, out);
+    return await writeHerdrMoveTranscripts(directory);
+  } catch (error) {
+    return sayCannotWrite(error, { command: "herdr-move:transcript", dir: directory }, out);
   }
 }
 
@@ -83,12 +79,12 @@ function refuse(out: Pick<Console, "error">): number {
 
 /**
  * Makes `dir` if it is absent, and writes the three transcripts into it, replacing a file of the same name and touching nothing else.
- * @param dir where the transcripts go
+ * @param directory where the transcripts go
  * @param boundMs how long each move has to end; a test passes a short one
  * @returns the absolute path of each transcript in order, and the files of the moves that did not end within the bound
  */
-export async function writeHerdrMoveTranscripts(dir: string, boundMs: number = MOVE_LIMIT_MS): Promise<{ paths: string[]; unfinished: string[] }> {
-  const target = resolve(dir);
+export async function writeHerdrMoveTranscripts(directory: string, boundMs: number = MOVE_LIMIT_MS): Promise<WrittenTranscripts> {
+  const target = resolve(directory);
   mkdirSync(target, { recursive: true });
   const written: Written[] = [];
   for (const one of CASES) written.push(await writeTranscript(target, one, boundMs));
@@ -125,17 +121,17 @@ async function moveOnScratchHome(one: Case, boundMs: number): Promise<Transcript
 async function moveIn(home: string, one: Case, boundMs: number): Promise<Transcript> {
   const lines: string[] = [];
   const stand = macStandIn({ ...one.mac, home });
-  const deps = one.limitMs === undefined ? stand.deps : { ...stand.deps, limitMs: one.limitMs };
+  const dependencies = one.limitMs === undefined ? stand.deps : { ...stand.deps, limitMs: one.limitMs };
   try {
-    await withinTime(boundMs, "the move", serviceMain(["start", "herdr", "--move"], stand.services, { out: printerInto(lines), moveDeps: deps }));
+    await withinTime(boundMs, "the move", serviceMain(["start", "herdr", "--move"], stand.services, { out: printerInto(lines), moveDeps: dependencies }));
     return { lines, ended: true };
-  } catch (err) {
-    if (!(err instanceof TimeLimitError)) throw err;
+  } catch (error) {
+    if (!(error instanceof TimeLimitError)) throw error;
     return { lines: [...lines, `herdr-move:transcript: the move did not end within ${boundMs / MS_PER_SECOND}s`], ended: false };
   }
 }
 
-const printerInto = (lines: string[]): Pick<Console, "log" | "error"> => ({ log: (line: string) => lines.push(line), error: (line: string) => lines.push(line) });
+const printerInto = (lines: string[]): Pick<Console, "log" | "error"> => ({ log: (line: string) => { lines.push(line); }, error: (line: string) => { lines.push(line); } });
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   process.exitCode = await main(process.argv.slice(2));

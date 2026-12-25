@@ -7,7 +7,7 @@
  *
  * A11-222's After-merge check ("re-running onboard on the laptop reads cleanly from start to finish") needs a transcript, and no run can look at a terminal on the laptop or set a machine up to see one. This drives the REAL
  * `onboard()` twice, once as `linux` on `x64` and once as `darwin` on `arm64`, in a scratch world: the real prompts (`clackPrompts`) are fed the bytes a terminal sends and drawn on a `Screen`, the plugins' own steps print their
- * own wording, and everything machine-wide is a stand-in inside `OnboardDeps` (the Keychain is a map, Linear is a stubbed `fetch`, `exec` and `run` answer from memory, the services are reported as started), so NO program is spawned
+ * own wording, and everything machine-wide is a stand-in inside `OnboardDependencies` (the Keychain is a map, Linear is a stubbed `fetch`, `exec` and `run` answer from memory, the services are reported as started), so NO program is spawned
  * and nothing outside `<dir>` and a temporary home that is removed afterwards is written. It is the flow `onboard.test.ts` ("A11-222: the whole flow reads as a setup wizard") drives, written again here because a shipped file
  * cannot import a test file. A transcript shows wording, order and ending only: not the macOS prompt for the Keychain, launchd, or a real Linear key (the key is the fixed, visibly fake `FAKE_KEY`).
  *
@@ -22,13 +22,13 @@ import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import type { ChromiumReport } from "../programs/chromium.ts";
+import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { ProgramRunner } from "../gh-account.types.ts";
-import type { onboard as Onboard, OnboardDeps, OnboardOptions } from "../onboard.ts";
+import type { OnboardDependencies, OnboardOptions } from "../onboard.ts";
 import type { clackPrompts as ClackPrompts } from "../prompts.ts";
-import type { Prompts } from "../prompts.types.ts";
 import { Screen } from "../screen-fixture.ts";
 import type { RunResult } from "../service.ts";
+import type { AskedQuestion, Flow, FlowParts, KeepWaiting, Machine, Program, Terminal, TranscriptFailure, TranscriptResult, World } from "./onboard-transcript.types.ts";
 
 /** The key the transcripts' Linear accepts: a fixed string that is visibly fake, so a check can search a transcript for it. */
 export const FAKE_KEY = "lin_api_TRANSCRIPT_FAKE_KEY";
@@ -39,28 +39,15 @@ const PLATFORMS = [
   { platform: "darwin", arch: "arm64", file: "onboard-macos.txt" },
 ] as const;
 
-/** A flow that did not reach its end: the error says why, and `screen` what the screen showed until then. */
-export type TranscriptFailure = Error & Readonly<{ screen: string }>;
-/** The machine a flow runs as: its platform and CPU. */
-type Machine = Readonly<{ platform: NodeJS.Platform; arch: string }>;
-/** A machine with the scratch home that holds every file its flow reads and writes, and whether that home is still there: a flow that outlives its run writes nothing. */
-type World = Machine & Readonly<{ home: string; open: () => boolean }>;
-/** What a person sees and types on: the keys go in at `input`, the drawing comes out at `output` and is read back off `screen`, and the real `prompts` run on the first two. */
-type Terminal = Readonly<{ input: PassThrough; output: Writable; screen: Screen; prompts: Prompts }>;
-/** The two modules that draw with `@clack/prompts`, loaded by `loadFlow`. */
-type FlowParts = Readonly<{ onboard: typeof Onboard; clackPrompts: typeof ClackPrompts }>;
-/** A running `onboard()`: `ended` says whether it has returned or thrown, and `failure` is what it threw, or undefined. */
-type Flow = Readonly<{ ended: () => boolean; failure: () => unknown }>;
-/** A program a plugin's step runs: its name, its arguments, and what it was given on standard input. */
-type Program = Readonly<{ file: string; args: readonly string[]; input: string | undefined }>;
-
 /** The longest a prompt may take to be drawn before the flow is called stuck: the limit A11-222's test has. */
 const DRAW_LIMIT_MS = 5000;
 const KEY_GAP_MS = 20;
 const POLL_MS = 10;
 const SCREEN_COLUMNS = 100;
 const SCREEN_ROWS = 40;
-const [DOWN, ENTER, SPACE, BACKSPACE] = ["\x1b[B", "\r", " ", "\x7f"];
+const ESCAPE = "\u{1B}";
+const DELETE = "\u{7F}";
+const [DOWN, ENTER, SPACE, BACKSPACE] = [`${ESCAPE}[B`, "\r", " ", DELETE];
 const OK: RunResult = { status: 0, stdout: "", stderr: "" };
 const USAGE = "usage: atomaut onboard:transcript <dir>";
 const GH_STACK_LISTED = "gh stack  github/gh-stack  v0.2.1\n";
@@ -85,22 +72,23 @@ const BROWSERS_READY: ChromiumReport = {
   unchecked: null,
 };
 
-/** The command's exit code and what it prints: the two paths on stdout, or why it could not on stderr (`refused`). */
-export type TranscriptResult = Readonly<{ code: number; out: string; refused?: true }>;
-
 /** Whether `error` is a flow that did not reach its end, and so carries the screen so far. */
-export const isTranscriptFailure = (error: unknown): error is TranscriptFailure => error instanceof Error && typeof (error as Partial<TranscriptFailure>).screen === "string";
+export const isTranscriptFailure = (error: unknown): error is TranscriptFailure => Error.isError(error) && typeof (error as Partial<TranscriptFailure>).screen === "string";
 
 /** Run the command on its arguments `argv`: one directory, and nothing else. */
 export async function main(argv: readonly string[]): Promise<TranscriptResult> {
-  const [dir] = argv;
-  return argv.length !== 1 || dir === "" || dir.startsWith("-") ? { code: 2, out: USAGE, refused: true } : await writtenInto(dir);
+  const [directory = ""] = argv;
+  return directory !== "" && argv.length === 1 && !directory.startsWith("-") ? await writtenInto(directory) : { code: 2, out: USAGE, refused: true };
 }
 
-/** Writes both transcripts into `dir`, and says where, or why not. */
-async function writtenInto(dir: string): Promise<TranscriptResult> {
+/**
+ * Writes both transcripts into `directory`, and says where, or why not.
+ * @param directory the directory the transcripts are written into
+ */
+async function writtenInto(directory: string): Promise<TranscriptResult> {
   try {
-    return { code: 0, out: (await writeOnboardTranscripts(dir)).join("\n") };
+    const written = await writeOnboardTranscripts(directory);
+    return { code: 0, out: written.join("\n") };
   } catch (error) {
     return { code: 1, out: failureText(error), refused: true };
   }
@@ -109,15 +97,19 @@ async function writtenInto(dir: string): Promise<TranscriptResult> {
 /** What the command says of the `error` that stopped it: the reason, and the screen so far when a flow was the one that failed. */
 function failureText(error: unknown): string {
   const screen = isTranscriptFailure(error) ? `\n\nthe screen so far:\n${error.screen}` : "";
-  return `onboard:transcript: ${error instanceof Error ? error.message : String(error)}${screen}`;
+  return `onboard:transcript: ${Error.isError(error) ? error.message : String(error)}${screen}`;
 }
 
-/** Writes both transcripts into `dir` (made when absent), replacing the two files there and touching nothing else. Nothing is written when a flow fails. @returns the two absolute paths, Linux first */
-export async function writeOnboardTranscripts(dir: string): Promise<string[]> {
+/**
+ * Writes both transcripts into `directory` (made when absent), replacing the two files there and touching nothing else. Nothing is written when a flow fails.
+ * @param directory the directory the two transcripts are written into
+ * @returns the two absolute paths, Linux first
+ */
+export async function writeOnboardTranscripts(directory: string): Promise<string[]> {
   const texts: string[] = [];
   for (const platform of PLATFORMS) texts.push(await transcriptOf(platform));
-  mkdirSync(dir, { recursive: true });
-  return PLATFORMS.map(({ file }, index) => writeTranscript(join(resolve(dir), file), texts[index]));
+  mkdirSync(directory, { recursive: true });
+  return PLATFORMS.map(({ file }, index) => writeTranscript(join(resolve(directory), file), texts[index]));
 }
 
 /** Writes `text` at `path`. @returns `path` */
@@ -130,19 +122,19 @@ function writeTranscript(path: string, text: string): string {
  * The text of onboard's flow as `machine` (its platform and CPU), from its first line to its last, with `over` laid over the scratch world's deps (a test's seam). THROWS `TranscriptFailure` when the flow throws or a question
  * is not drawn in time. Its scratch home is removed in every case.
  */
-export async function transcriptOf(machine: Machine, over: Partial<OnboardDeps> = {}): Promise<string> {
+export async function transcriptOf(machine: Machine, over: Partial<OnboardDependencies> = {}): Promise<string> {
   const home = mkdtempSync(join(tmpdir(), "atomaut-onboard-transcript-"));
-  let open = true;
+  let isOpen = true;
   try {
-    return await recordFlow({ ...machine, home, open: () => open }, over);
+    return await recordFlow({ ...machine, home, open: () => isOpen }, over);
   } finally {
-    open = false;
+    isOpen = false;
     rmSync(home, { recursive: true, force: true });
   }
 }
 
 /** Runs `onboard()` on the scratch `world`, answers what it asks, and reads the screen. `over` replaces some of its deps. */
-async function recordFlow(world: World, over: Partial<OnboardDeps>): Promise<string> {
+async function recordFlow(world: World, over: Partial<OnboardDependencies>): Promise<string> {
   const parts = await loadFlow();
   const terminal = newTerminal(parts.clackPrompts);
   try {
@@ -160,11 +152,18 @@ async function loadFlow(): Promise<FlowParts> {
   const saved = process.env.TERM;
   try {
     process.env.TERM = "xterm-256color";
-    return { onboard: (await import("../onboard.ts")).onboard, clackPrompts: (await import("../prompts.ts")).clackPrompts };
+    return await importFlowParts();
   } finally {
     if (saved === undefined) delete process.env.TERM;
     else process.env.TERM = saved;
   }
+}
+
+/** Imports `onboard` and the real prompts, as they are now that TERM is set. */
+async function importFlowParts(): Promise<FlowParts> {
+  const onboardModule = await import("../onboard.ts");
+  const promptsModule = await import("../prompts.ts");
+  return { onboard: onboardModule.onboard, clackPrompts: promptsModule.clackPrompts };
 }
 
 /** A terminal with nothing drawn: the keys go in at its `input`, and what is drawn at its `output` is kept on its `screen`. The prompts are the real ones, made by `clackPrompts`. */
@@ -175,12 +174,16 @@ function newTerminal(clackPrompts: typeof ClackPrompts): Terminal {
   return { input, output, screen, prompts: clackPrompts({ input, output }) };
 }
 
-/** Starts the `onboard` flow with `deps`, as a person at a terminal runs it. */
-function startFlow(onboard: typeof Onboard, deps: OnboardDeps): Flow {
-  let ended = false;
+/**
+ * Starts the `onboard` flow with `dependencies`, as a person at a terminal runs it.
+ * @param onboard the flow's entry point
+ * @param dependencies the dependencies the flow runs with
+ */
+function startFlow(onboard: FlowParts["onboard"], dependencies: OnboardDependencies): Flow {
+  let isEnded = false;
   let failure: unknown;
-  void onboard(OPTIONS, deps).then(() => { ended = true; }, (error: unknown) => { ended = true; failure = error; });
-  return { ended: () => ended, failure: () => failure };
+  void onboard(OPTIONS, dependencies).then(() => { isEnded = true; }, (error: unknown) => { isEnded = true; failure = error; });
+  return { ended: () => isEnded, failure: () => failure };
 }
 
 /** Answers every question of the `flow` at `terminal`, and says what the screen shows when it ends. THROWS `TranscriptFailure` with the screen so far. */
@@ -189,7 +192,7 @@ async function converse(terminal: Terminal, flow: Flow): Promise<string> {
     await answerAll(terminal, flow);
     return `${transcriptOn(terminal.screen)}\n`;
   } catch (error) {
-    throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { screen: transcriptOn(terminal.screen) });
+    throw Object.assign(new Error(Error.isError(error) ? error.message : String(error)), { screen: transcriptOn(terminal.screen) });
   }
 }
 
@@ -204,13 +207,13 @@ async function answerAll(terminal: Terminal, flow: Flow): Promise<void> {
 }
 
 /** Waits until the `ask`ed question is on the screen of `terminal`, and sends the keys that answer it. THROWS when the `flow` fails meanwhile, or the question is not drawn within the limit. */
-async function answer(ask: { question: string; keys: readonly string[] }, terminal: Terminal, flow: Flow): Promise<void> {
+async function answer(ask: AskedQuestion, terminal: Terminal, flow: Flow): Promise<void> {
   for (let waited = 0; !transcriptOn(terminal.screen).includes(ask.question); waited += POLL_MS) await keepWaiting({ waited, expected: ask.question }, flow);
   for (const key of ask.keys) await typeKey(key, terminal.input);
 }
 
 /** Waits one poll for what the `wait` expects, or THROWS when the `flow` failed or the time already waited is past the limit. */
-async function keepWaiting(wait: { waited: number; expected: string }, flow: Flow): Promise<void> {
+async function keepWaiting(wait: KeepWaiting, flow: Flow): Promise<void> {
   if (flow.failure() !== undefined) throw flow.failure();
   if (wait.waited > DRAW_LIMIT_MS) throw new Error(`never reached: ${wait.expected}`);
   await pause(POLL_MS);
@@ -228,12 +231,12 @@ const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
  * The machine onboard runs on: a laptop whose folder `~/repos` holds two checkouts, and whose code host knows an organisation's four repositories. Every program is answered from memory and every file lives in the
  * scratch `world`'s home. `which` finds every program, so herdr is never installed and PATH never changed; both throw if they are asked. The person is at `terminal`.
  */
-function sceneOf(world: World, terminal: Terminal): OnboardDeps {
-  return { ...machineDeps(world), ...fileDeps(world), ...terminalDeps(terminal), ...programDeps(world.home), ...pluginDeps(world.home) };
+function sceneOf(world: World, terminal: Terminal): OnboardDependencies {
+  return { ...machineDependencies(world), ...fileDependencies(world), ...terminalDependencies(terminal), ...programDependencies(world.home), ...pluginDependencies(world.home) };
 }
 
 /** The deps that say which machine the `world` is, and that a person is at its terminal. */
-function machineDeps(world: World): Pick<OnboardDeps, "env" | "home" | "platform" | "arch" | "interactive" | "ask" | "now" | "color" | "cwd" | "isRoot"> {
+function machineDependencies(world: World): Pick<OnboardDependencies, "env" | "home" | "platform" | "arch" | "interactive" | "ask" | "now" | "color" | "cwd" | "isRoot"> {
   return {
     env: {}, home: world.home, platform: world.platform, arch: world.arch, interactive: true, ask: async () => "", now: () => new Date("2026-10-20T10:00:00.000Z"),
     color: false, cwd: join(world.home, "repos"), isRoot: () => false,
@@ -241,7 +244,7 @@ function machineDeps(world: World): Pick<OnboardDeps, "env" | "home" | "platform
 }
 
 /** The deps that read and write files: real files, and the writes only inside the scratch home of the `world`, while it is there. */
-function fileDeps(world: World): Pick<OnboardDeps, "readFile" | "writeFile" | "exists" | "isDirectory" | "listDir"> {
+function fileDependencies(world: World): Pick<OnboardDependencies, "readFile" | "writeFile" | "exists" | "isDirectory" | "listDir"> {
   return {
     readFile: (path) => readFileSync(path, "utf8"), writeFile: (path, text) => writeWhileOpen(world, path, text), exists: (path) => existsSync(path),
     isDirectory: (path) => { try { return statSync(path).isDirectory(); } catch { return false; } },
@@ -250,7 +253,7 @@ function fileDeps(world: World): Pick<OnboardDeps, "readFile" | "writeFile" | "e
 }
 
 /** The deps a person answers through: the real prompts on `terminal`, the hidden prompt, and the line printer, each drawn on its screen. */
-function terminalDeps(terminal: Terminal): Pick<OnboardDeps, "prompts" | "askHidden" | "out"> {
+function terminalDependencies(terminal: Terminal): Pick<OnboardDependencies, "prompts" | "askHidden" | "out"> {
   return {
     prompts: terminal.prompts,
     askHidden: async (question) => { terminal.screen.feed(`${question}\n`); return FAKE_KEY; },
@@ -259,24 +262,24 @@ function terminalDeps(terminal: Terminal): Pick<OnboardDeps, "prompts" | "askHid
 }
 
 /** The deps that would run a program or start a service: each answers from memory, so none starts anything. herdr lists its web terminal once a `herdr plugin install` was asked for it. The shell is read at `home`. */
-function programDeps(home: string): Pick<OnboardDeps, "exec" | "run" | "which" | "ghAs" | "shell" | "diagnose" | "chromium" | "fetch" | "startServices" | "keepListener" | "herdrPlugins"> {
+function programDependencies(home: string): Pick<OnboardDependencies, "exec" | "run" | "which" | "ghAs" | "shell" | "diagnose" | "chromium" | "fetch" | "startServices" | "keepListener" | "herdrPlugins"> {
   const keychain = new Map<string, string>();
-  let installed = false;
-  const run: OnboardDeps["run"] = (file, args) => { installed ||= file === "herdr" && args[0] === "plugin" && args[1] === "install"; return OK; };
+  let isInstalled = false;
+  const run: OnboardDependencies["run"] = (file, commandArguments) => { isInstalled ||= file === "herdr" && commandArguments[0] === "plugin" && commandArguments[1] === "install"; return OK; };
   return {
-    exec: (file, args, options) => execOf({ file, args, input: options?.input }, keychain, run), run, which: () => "/usr/local/bin/tool", ghAs: () => listedGh(),
+    exec: (file, commandArguments, options) => execOf({ file, args: commandArguments, input: options?.input }, keychain, run), run, which: () => "/usr/local/bin/tool", ghAs: () => listedGh(),
     shell: { env: {}, home, type: () => null, read: () => null, readlink: () => null, which: () => null, compare: () => ({ kind: "no-install" }), hasInstall: () => false },
-    diagnose: async () => [], chromium: () => BROWSERS_READY, fetch: linearKnowsTheKey, herdrPlugins: () => (installed ? HERDR_PLUGINS : null),
+    diagnose: async () => [], chromium: () => BROWSERS_READY, fetch: linearKnowsTheKey, herdrPlugins: () => (isInstalled ? HERDR_PLUGINS : null),
     keepListener: () => ({ said: [], failed: [] }),
     startServices: async (names) => names.map((name) => ({ name, ok: true, line: `started the ${name} service`, address: name === "ui" ? "http://127.0.0.1:4748/" : null })),
   };
 }
 
 /** The deps for the plugins and what they install: the code host knows an organisation's four repositories and the checkouts in `home`, and herdr and bun are there already, so neither is installed. */
-function pluginDeps(home: string): Pick<OnboardDeps, "catalog" | "loadPlugins" | "codeHost" | "ensureBun" | "installHerdr" | "putOnPath" | "newestPluginTag"> {
+function pluginDependencies(home: string): Pick<OnboardDependencies, "catalog" | "loadPlugins" | "codeHost" | "ensureBun" | "installHerdr" | "putOnPath" | "newestPluginTag"> {
   const host = codeHostWith(home);
   return {
-    catalog: defaultCatalog, loadPlugins: (providers, deps) => loadEnabled(providers, defaultCatalog(), { deps }), codeHost: () => host,
+    catalog: defaultCatalog, loadPlugins: (providers, dependencies) => loadEnabled(providers, defaultCatalog(), { deps: dependencies }), codeHost: () => host,
     ensureBun: async () => ({ path: "/h/.bun/bin/bun", installed: false }), newestPluginTag: () => "v0.4.13",
     installHerdr: async () => { throw new Error("must not be asked: herdr is on PATH"); }, putOnPath: () => { throw new Error("must not be asked: nothing was installed"); },
   };
@@ -292,14 +295,20 @@ function codeHostWith(home: string): ReturnType<typeof createFakeCodeHost> {
   return host;
 }
 
-/** The GitHub CLI as the flow sees it: the stacking extension is listed, and nothing else is asked. */
-const listedGh = (): ProgramRunner => (args: string[]) => ({ status: 0, stdout: args[1] === "list" ? GH_STACK_LISTED : "", stderr: "" });
+/**
+ * The GitHub CLI as the flow sees it: the stacking extension is listed, and nothing else is asked.
+ * @param commandArguments the arguments `gh` is run with
+ */
+const listGhStacks: ProgramRunner = (commandArguments: string[]) => ({ status: 0, stdout: commandArguments[1] === "list" ? GH_STACK_LISTED : "", stderr: "" });
+
+/** The GitHub CLI's answers for the stacking extension: `listGhStacks`. */
+const listedGh = (): ProgramRunner => listGhStacks;
 
 /** Linear knows the key: it is the viewer's, and the step says whose. */
 const linearKnowsTheKey: typeof fetch = async () => Response.json({ data: { viewer: { id: "u1", name: "Casey Chairman", email: "casey@example.com" } } }, { status: 200 });
 
 /** What the `program` a plugin's step runs answers: `security` is the Keychain held in `keychain`, `gh` lists the extension, `which codex` finds one, and every other program is `run`, which answers exit 0. */
-function execOf(program: Program, keychain: Map<string, string>, run: OnboardDeps["run"]): RunResult {
+function execOf(program: Program, keychain: Map<string, string>, run: OnboardDependencies["run"]): RunResult {
   if (program.file === "security") return keychainAnswer(program, keychain);
   if (program.file === "gh") return { status: 0, stdout: program.args[1] === "list" ? GH_STACK_LISTED : "", stderr: "" };
   if (program.file === "which" && program.args[0] === "codex") return { status: 0, stdout: "/usr/local/bin/codex\n", stderr: "" };

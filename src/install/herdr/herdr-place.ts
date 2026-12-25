@@ -2,46 +2,15 @@
 import { readdirSync } from "node:fs";
 import { basename } from "node:path";
 import { readOrNull } from "../paths.ts";
-import type { Run, ServiceDeps } from "../service.ts";
-
-/**
- * Where the server of a session runs. `where` names the cgroup or process group, so a failing row can say it.
- * Herdr holds every worker's pane, so a server in its own unit survives a restart of the instance, the ui or the terminal, while one inside the instance's cgroup dies with the instance and every pane with it.
- * A server elsewhere survives a restart, but one the instance started itself carries the instance's working directory.
- * A place that cannot be read is `unknown`, and `unknown` is never read as the unit.
- */
-export type HerdrPlace =
-  | { kind: "none" }
-  | { kind: "unit"; where: string }
-  | { kind: "instance"; where: string }
-  | { kind: "elsewhere"; where: string }
-  | { kind: "unknown"; why: string };
-
-/** A process: its id, and its argument vector. */
-export type Proc = { pid: number; argv: readonly string[] };
+import type { Run, ServiceDeps as ServiceDependencies } from "../service.ts";
+import type { CgroupJobs, ExitedRun, HerdrPlace, LaunchdJobs, PlaceOf, PlaceReads, Proc, ServerLocation, ServerPlace } from "./herdr-place.types.ts";
 
 /** The units the place is judged against: their names in the service manager. */
 export const HERDR_UNIT = { systemd: "atomaut-herdr.service", launchd: "io.github.atomaut.herdr" } as const;
 const INSTANCE_UNIT = { systemd: "atomaut-instance.service", launchd: "io.github.atomaut.instance" } as const;
 
-/** Every read the place check makes, each injected, so a test drives it without a host. */
-export type PlaceReads = Readonly<{
-  platform: NodeJS.Platform;
-  /** The herdr session the workers run in: `tickets.herdrSession`. */
-  session: string;
-  processes: () => readonly Proc[] | null;
-  /** Linux: a process's cgroup path, from the `0::` line of `/proc/<pid>/cgroup`, or null when it cannot be read. */
-  cgroupOf: (pid: number) => string | null;
-  /** Linux: a unit's control group, `""` when systemd gives it none (not running), or null when systemd cannot say. */
-  unitCgroup: (unit: string) => string | null;
-  /** macOS: a process's process group, or null when it cannot be read. */
-  groupOf: (pid: number) => number | null;
-  /** macOS: the pid launchd runs a job as, or null when it runs none. */
-  jobPid: (label: string) => number | null;
-}>;
-
 /** Whether the control group `cgroup` is that of `unit`, or inside it; never for a unit with none (`""`). */
-export const within = (cgroup: string, unit: string): boolean => unit !== "" && (cgroup === unit || cgroup.startsWith(`${unit}/`));
+export const isWithin = (cgroup: string, unit: string): boolean => unit !== "" && (cgroup === unit || cgroup.startsWith(`${unit}/`));
 
 /** How bad a place is for a restart of the instance: the worst of several servers is the one reported. */
 const SEVERITY: Readonly<Record<"unit" | "elsewhere" | "instance", number>> = { unit: 0, elsewhere: 1, instance: 2 };
@@ -51,14 +20,14 @@ const SEVERITY: Readonly<Record<"unit" | "elsewhere" | "instance", number>> = { 
  * @param services the platform, run, read and uid seams of the host
  * @param session the herdr session the workers run in
  */
-export const hostHerdrPlace = (services: Pick<ServiceDeps, "platform" | "run" | "read" | "uid">, session: string): HerdrPlace => herdrPlace(hostReads(services, session));
+export const hostHerdrPlace = (services: Pick<ServiceDependencies, "platform" | "run" | "read" | "uid">, session: string): HerdrPlace => herdrPlace(hostReads(services, session));
 
 /**
  * The reads of this host: `/proc` and systemd on Linux, `ps` and launchd on macOS.
  * @param services the platform, run, read and uid seams of the host
  * @param session the herdr session the workers run in
  */
-export function hostReads(services: Pick<ServiceDeps, "platform" | "run" | "read" | "uid">, session: string): PlaceReads {
+export function hostReads(services: Pick<ServiceDependencies, "platform" | "run" | "read" | "uid">, session: string): PlaceReads {
   const { platform, run } = services;
   return {
     platform, session,
@@ -70,7 +39,7 @@ export function hostReads(services: Pick<ServiceDeps, "platform" | "run" | "read
   };
 }
 
-function hostCgroupOf(services: Pick<ServiceDeps, "read">, pid: number): string | null {
+function hostCgroupOf(services: Pick<ServiceDependencies, "read">, pid: number): string | null {
   const text = services.read(`/proc/${pid}/cgroup`);
   return text === null ? null : cgroupPath(text);
 }
@@ -80,11 +49,11 @@ function systemdCgroupOf(run: Run, unit: string): string | null {
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
-function launchdPidOf(services: Pick<ServiceDeps, "run" | "uid">, label: string): number | null {
+function launchdPidOf(services: Pick<ServiceDependencies, "run" | "uid">, label: string): number | null {
   const { run } = services;
   const result = run("launchctl", ["print", `gui/${services.uid}/${label}`]);
   const match = /^\s*pid = (\d+)\s*$/m.exec(result.stdout);
-  return result.status === 0 && match !== null ? Number(match[1]) : null;
+  return match !== null && result.status === 0 ? Number(match[1]) : null;
 }
 
 /**
@@ -102,7 +71,7 @@ function linuxProcesses(): Proc[] | null {
   if (entries === null) return null;
   return entries.filter((entry) => /^\d+$/.test(entry)).flatMap((entry) => {
     const cmdline = readOrNull(`/proc/${entry}/cmdline`);
-    return cmdline === null ? [] : [{ pid: Number(entry), argv: cmdline.split("\0").filter((arg) => arg !== "") }];
+    return cmdline === null ? [] : { pid: Number(entry), argv: cmdline.split("\0").filter((argument) => argument !== "") };
   });
 }
 
@@ -123,11 +92,11 @@ function psProcesses(run: Run): Proc[] | null {
   if (result.status !== 0) return null;
   return result.stdout.split("\n").flatMap((line) => {
     const match = /^\s*(\d+)\s+(.*)$/.exec(line);
-    return match === null ? [] : [{ pid: Number(match[1]), argv: match[2].split(/\s+/) }];
+    return match === null ? [] : { pid: Number(match[1]), argv: match[2].split(/\s+/) };
   });
 }
 
-function numberOf(result: { status: number | null; stdout: string }): number | null {
+function numberOf(result: ExitedRun): number | null {
   const text = result.stdout.trim();
   return result.status === 0 && /^\d+$/.test(text) ? Number(text) : null;
 }
@@ -153,9 +122,7 @@ function inProcessGroup(servers: readonly Proc[], reads: PlaceReads): HerdrPlace
   return worstPlace(servers, (pid) => placeByGroup(pid, { herdrJob, herdrGroup, instanceGroup }, reads));
 }
 
-type Jobs = Readonly<{ herdrJob: number | null; herdrGroup: number | null; instanceGroup: number | null }>;
-
-function placeByGroup(pid: number, { herdrJob, herdrGroup, instanceGroup }: Jobs, reads: PlaceReads): ServerPlace {
+function placeByGroup(pid: number, { herdrJob, herdrGroup, instanceGroup }: LaunchdJobs, reads: PlaceReads): ServerPlace {
   const group = reads.groupOf(pid);
   if (group === null) return { kind: "unknown", why: `the process group of pid ${pid} cannot be read` };
   const where = `process group ${group}`;
@@ -165,22 +132,29 @@ function placeByGroup(pid: number, { herdrJob, herdrGroup, instanceGroup }: Jobs
   return { kind: "elsewhere", where };
 }
 
-type Found = { kind: "unit" | "elsewhere" | "instance"; where: string };
-type ServerPlace = Found | Extract<HerdrPlace, { kind: "unknown" }>;
-
 /** The worst of the places `placeOf` reads for `servers`, one by one: the first server that cannot be read ends it as `unknown`. */
-function worstPlace(servers: readonly Proc[], placeOf: (pid: number) => ServerPlace): HerdrPlace {
-  const places: Found[] = [];
-  for (const { pid } of servers) {
-    const place = placeOf(pid);
-    if (place.kind !== "unknown") places.push(place);
-    else return place;
+function worstPlace(servers: readonly Proc[], placeOf: PlaceOf): HerdrPlace {
+  const places: ServerLocation[] = [];
+  for (const place of placesOf(servers, placeOf)) {
+    if (place.kind === "unknown") return place;
+    places.push(place);
   }
   return worst(places);
 }
 
-function worst(places: readonly Found[]): HerdrPlace {
-  return places.reduce((a, b) => (SEVERITY[b.kind] > SEVERITY[a.kind] ? b : a));
+/** The places `placeOf` reads for `servers`, one by one, each read only when the one before it was located. */
+function* placesOf(servers: readonly Proc[], placeOf: PlaceOf): Generator<ServerPlace> {
+  for (const { pid } of servers) yield placeOf(pid);
+}
+
+function worst(places: readonly ServerLocation[]): HerdrPlace {
+  const [first, ...rest] = places;
+  if (first === undefined) throw new TypeError("no server place to take the worst of");
+  let chosen = first;
+  for (const place of rest) {
+    if (SEVERITY[place.kind] > SEVERITY[chosen.kind]) chosen = place;
+  }
+  return chosen;
 }
 
 function inCgroup(servers: readonly Proc[], reads: PlaceReads): HerdrPlace {
@@ -190,15 +164,15 @@ function inCgroup(servers: readonly Proc[], reads: PlaceReads): HerdrPlace {
   return worstPlace(servers, (pid) => placeByCgroup(pid, { herdr, instance }, reads));
 }
 
-function placeByCgroup(pid: number, { herdr, instance }: Readonly<{ herdr: string; instance: string }>, reads: PlaceReads): ServerPlace {
+function placeByCgroup(pid: number, { herdr, instance }: CgroupJobs, reads: PlaceReads): ServerPlace {
   const cgroup = reads.cgroupOf(pid);
   if (cgroup === null) return { kind: "unknown", why: `/proc/${pid}/cgroup cannot be read` };
-  if (within(cgroup, herdr)) return { kind: "unit", where: cgroup };
-  if (within(cgroup, instance)) return { kind: "instance", where: cgroup };
+  if (isWithin(cgroup, herdr)) return { kind: "unit", where: cgroup };
+  if (isWithin(cgroup, instance)) return { kind: "instance", where: cgroup };
   return { kind: "elsewhere", where: cgroup };
 }
 
 /** Whether `argv` is a herdr server of `session`: `herdr`, `server`, and `--session <session>`, as `herdr --session tickets server` is started. */
 export function isHerdrServer(argv: readonly string[], session: string): boolean {
-  return basename(argv[0] ?? "") === "herdr" && argv.includes("server") && argv.some((arg, index) => arg === "--session" && argv[index + 1] === session);
+  return basename(argv[0] ?? "") === "herdr" && argv.includes("server") && argv.some((argument, index) => argument === "--session" && argv[index + 1] === session);
 }

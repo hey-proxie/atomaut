@@ -1,4 +1,5 @@
-import type { InstalledPlugin, PluginEntries } from "../../herdr-upkeep.ts";
+import type { PluginEntries } from "../../herdr-upkeep.ts";
+import type { InstalledPlugin } from "../../herdr/herdr-plugins.types.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
 
 /** What a herdr plugin row reads, and what its repair runs on. */

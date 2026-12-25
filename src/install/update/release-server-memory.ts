@@ -5,7 +5,8 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { tarFailure, type ReleaseServer } from "../fixtures/release-server.ts";
+import { tarFailure } from "../fixtures/release-server.ts";
+import type { ReleaseServer } from "../fixtures/release-server.types.ts";
 
 /** A memory server: its folder, and the paths it was asked for. */
 type Served = Readonly<{ root: string; asked: string[] }>;

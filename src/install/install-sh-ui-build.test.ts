@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { publishUiAsset, startReleaseServer } from "./fixtures/release-server.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { ESCAPE, IS_SCRIPT_UTIL_LINUX, TOOLS, currentOf, fixture, install, installOnTerminal, lastLine, launch, programPath, shown, stub, uiRelease } from "./install-sh-fixture.ts";
 
 /**

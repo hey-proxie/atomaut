@@ -6,9 +6,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { appendHistory, hostCheckHistoryPath, parseHistory, readingOf, recordHostCheck, TRIM_ABOVE_LINES, TRIM_TO_LINES, type HistoryEntry } from "./host-check-history.ts";
+import { appendHistory, hostCheckHistoryPath, parseHistory, readingOf, recordHostCheck, TRIM_ABOVE_LINES, TRIM_TO_LINES } from "./host-check-history.ts";
+import type { HistoryEntry } from "./host-check-history.types.ts";
 
-const report = (value: unknown, status: number | null = 0, stderr = "") => ({ status, stdout: `${JSON.stringify(value)}\n`, stderr });
+const report = (value: unknown, status: number | null = 0) => ({ status, stdout: `${JSON.stringify(value)}\n`, stderr: "" });
 const NOT_ENABLED = { unit: "a11ign-work-tick.timer", problem: "NOT ENABLED", detail: "long prose", manualFix: true };
 const entry = (at: number, over: Partial<HistoryEntry> = {}): HistoryEntry => ({ at, from: "v0.1.0", to: "v0.2.0", reading: { ok: true, findings: [] }, ...over });
 const historyIn = (prefix: string) => join(tmpDir(prefix), "home", "host-check-history.jsonl");
@@ -51,8 +52,10 @@ test("a line cut short is skipped, and does not swallow the entry written after 
 
 test("a line that is no entry is skipped", () => {
   const no = [{}, { at: 1, from: null, to: "v1" }, { at: 1, from: 2, to: "v1", reading: { ok: false, why: "x" } }, { at: 1, from: null, to: "v1", reading: { ok: true, findings: [{}] } }];
-  assert.deepEqual(parseHistory(no.map((each) => JSON.stringify(each)).join("\n")), []);
-  assert.deepEqual(parseHistory(`not json\n${JSON.stringify(entry(1, { from: null }))}\n`), [entry(1, { from: null })]);
+  const text = no.map((each) => JSON.stringify(each)).join("\n");
+  assert.deepEqual(parseHistory(text), []);
+  const first = entry(1, { from: null });
+  assert.deepEqual(parseHistory(`not json\n${JSON.stringify(first)}\n`), [first]);
 });
 
 test("a file past the limit is cut to its newest lines, and one at the limit is left whole", () => {

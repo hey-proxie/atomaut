@@ -32,6 +32,16 @@ test("a count that went back drops the samples from before it", () => {
 
 const PRINTED = { darwin: ["\tstate = waiting", "\truns = 50", "\tlast exit code = 1"], linux: ["NRestarts=50", "ExecMainStatus=1", "ActiveState=failed"] };
 
+/**
+ * Each printed field is needed: without any one of them the job has no reading.
+ * @param platform the platform whose printed fields are checked
+ */
+function assertEachFieldNeeded(platform: "darwin" | "linux"): void {
+  const printedLines = PRINTED[platform];
+  assert.equal(readingsOf(platform, printedLines).length, 1, "control: every field printed");
+  for (const missing of printedLines) assert.deepEqual(readingsOf(platform, printedLines.filter((line) => line !== missing)), [], `${platform} without ${missing.trim()}`);
+}
+
 /** What is read of a looping listener or instance on `platform` when the service manager prints `lines`. */
 function readingsOf(platform: "darwin" | "linux", lines: readonly string[]) {
   const made = machine({ [platform === "darwin" ? "listener" : "instance"]: 50 }, { platform });
@@ -40,15 +50,14 @@ function readingsOf(platform: "darwin" | "linux", lines: readonly string[]) {
 }
 
 test("a job whose runs, last exit or state is not printed has no reading", () => {
-  for (const platform of ["darwin", "linux"] as const) {
-    assert.equal(readingsOf(platform, PRINTED[platform]).length, 1, "control: every field printed");
-    for (const missing of PRINTED[platform]) assert.deepEqual(readingsOf(platform, PRINTED[platform].filter((line) => line !== missing)), [], `${platform} without ${missing.trim()}`);
-  }
+  for (const platform of ["darwin", "linux"] as const) assertEachFieldNeeded(platform);
 });
+
+const neverExitedRun = () => ({ status: 0, stdout: "\tstate = running\n\truns = 1\n\tlast exit code = (never exited)\n", stderr: "" });
 
 test("a job that launchd says never exited is read, with no error", () => {
   const made = machine({ listener: 1 });
-  const run = () => ({ status: 0, stdout: "\tstate = running\n\truns = 1\n\tlast exit code = (never exited)\n", stderr: "" });
+  const run = neverExitedRun;
   assert.deepEqual(readServices({ ...made.seams.services, run }).map(({ service, lastExit }) => [service, lastExit]), [["listener", 0]]);
 });
 

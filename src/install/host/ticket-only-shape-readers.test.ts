@@ -12,15 +12,16 @@ import { loadEnabled } from "../../plugins/loader.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { COMMANDS } from "../../commands.ts";
 import { diagnose } from "../doctor/diagnose.ts";
-import type { DoctorDeps } from "../doctor/doctor-dependencies.types.ts";
+import type { DoctorDeps as DoctorDependencies } from "../doctor/doctor-dependencies.types.ts";
 import { planHostFix } from "../migration/migrate-host.ts";
-import { onboard, type OnboardDeps, type OnboardOptions } from "../onboard.ts";
-import { realShellDeps, shellContext } from "../shell-command/shell-command.ts";
+import { onboard, type OnboardDependencies, type OnboardOptions } from "../onboard.ts";
+import { realShellDependencies, shellContext } from "../shell-command/shell-command.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
 import type { Prompts } from "../prompts.types.ts";
-import { unitFor, type RunResult, type ServiceDeps } from "../service.ts";
+import type { QueryBody, ShimOutcome, ToolPointer } from "./ticket-only-shape-readers.types.ts";
+import { unitFor, type RunResult, type ServiceDeps as ServiceDependencies } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import type { ChromiumReport } from "../programs/chromium.ts";
+import type { ChromiumReport } from "../programs/chromium.types.ts";
 
 const TICKETS = { dependencyEpic: "FAKE-1", providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" }, exposure: { provider: "local", port: 4800, uiPort: 4801 } } };
 /** A ticket-only host's file, as the chairman's work Mac holds it: the clones and the tickets, and nothing of a project. */
@@ -36,22 +37,28 @@ const BROWSERS_READY: ChromiumReport = {
 const CODEX_HOME = tmpDirForFile("shape-readers-codex-");
 writeFileSync(join(CODEX_HOME, "config.toml"), '[projects."/src/netbox"]\ntrust_level = "trusted"\n');
 
+/** The `gh` answer of a run where the gh stack extension is listed: a successful run, with its one line. */
+const ghStackRun = () => ({ status: 0, stdout: "gh stack  github/gh-stack  v0.2.1\n", stderr: "" });
+
+/** Whether the shell command's context for `host` owns a launcher for an organisation host: a host file with a `primary`, or with projects. */
+const isOrgHost = (host: object | null): boolean => shellContext({}, "/home/me", host === null ? null : JSON.stringify(host)).orgHost;
+
 /** Linear as the tracker's rows ask it: the workspace's one team, FAKE, and the ticket FAKE-1; `init` carries the query. Nothing reaches the network. */
 const linear: typeof fetch = async (_url, init) => {
-  const { query } = JSON.parse(String(init?.body)) as { query: string };
+  const { query } = JSON.parse(String(init?.body)) as QueryBody;
   const data = query.includes("issueLabels") ? { issueLabels: { nodes: [{ name: "Ticket mode", isGroup: false }] } }
-    : query.includes("issues(") ? { issues: { nodes: [{ id: "uuid-FAKE-1" }] } } : { teams: { nodes: [{ id: "t1", key: "FAKE" }] } };
+    : (query.includes("issues(") ? { issues: { nodes: [{ id: "uuid-FAKE-1" }] } } : { teams: { nodes: [{ id: "t1", key: "FAKE" }] } });
   return Response.json({ data }, { status: 200 });
 };
 
 /** The doctor's deps for a machine whose host file reads `host`, and a record of what it asked of the project: the host place and the declared repositories. */
 function doctorOf(host: object) {
   const asked: string[] = [];
-  const deps: DoctorDeps = {
+  const dependencies: DoctorDependencies = {
     env: { ATOMAUT_HOST: "/home/me/.agent-org/host.json", HOME: "/home/me", CODEX_HOME }, home: "/home/me",
     nodeVersion: () => "v24.7.0", which: (name) => `/home/me/.local/bin/${name}`,
     readFile: (path) => { if (path.endsWith("/linear-calls.json")) throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" }); return JSON.stringify(host); },
-    exec: (file, args) => (file === "security" && args[0] === "find-generic-password" ? { status: 0, stdout: `${KEY}\n`, stderr: "" } : { status: null, stdout: "", stderr: `${file} cannot start` }),
+    exec: (file, arguments_) => (file === "security" && arguments_[0] === "find-generic-password" ? { status: 0, stdout: `${KEY}\n`, stderr: "" } : { status: null, stdout: "", stderr: `${file} cannot start` }),
     mode: () => 0o600, serviceState: () => "running", answers: async () => true, pnpmVersion: () => ({ version: "10.34.5", via: "npm exec" as const }),
     healthy: async () => true, unitProblem: () => null, probe: async () => 200, fetch: linear,
     hostPlace: async () => { asked.push("host place"); throw new Error("the host file declares projects and no `primary`\nsecond line"); },
@@ -64,7 +71,7 @@ function doctorOf(host: object) {
     reviewerRefusals: () => [], flakes: () => ({ limit: 3, days: 7, tests: [] }), chromium: () => BROWSERS_READY, agentOrgPlugins: fakeAgentOrgPlugins(), now: () => Date.parse("2026-10-18T10:00:00.000Z"),
     shellCommand: () => ({ kind: "file", said: "/home/me/.local/bin/atomaut", launcher: "/home/me/.local/bin/atomaut", copyRoot: "/home/me/.agent-org/tool/current", defined: { file: "/home/me/.local/bin/atomaut", line: null }, comparison: { kind: "installed" }, noInstall: false }),
   };
-  return { deps, asked };
+  return { deps: dependencies, asked };
 }
 
 test("HEY-151: doctor reads a host with `tickets`, no `primary` and projects as a project host: it asks the host place and the clone rows, and a ticket-only host as neither", async () => {
@@ -87,7 +94,8 @@ test("HEY-151: doctor --fix refuses a host with projects and no `primary` by nam
   const mixed = await planHostFix(aliased(MIXED));
   assert.deepEqual(mixed, { kind: "refused", reason: "the host file declares projects and no `primary`, so no reader can name its project: add `primary`, or remove `projects` for a ticket-only host; nothing is written" });
   assert.deepEqual(await planHostFix(JSON.stringify(MIXED)), mixed, "a host with projects and no `primary` is refused by name even when no alias needs moving");
-  assert.equal((await planHostFix(JSON.stringify(TICKET_ONLY))).kind, "nothing", "a ticket-only host with no alias to move is still `nothing`");
+  const ticketOnlyPlan = await planHostFix(JSON.stringify(TICKET_ONLY));
+  assert.equal(ticketOnlyPlan.kind, "nothing", "a ticket-only host with no alias to move is still `nothing`");
 });
 
 const done: RunResult = { status: 0, stdout: "", stderr: "" };
@@ -98,20 +106,20 @@ function checkoutInstall(host: object) {
   const home = tmpDir("shape-readers-migrate-");
   const tool = join(home, ".atomaut", "tool");
   const hostPath = join(home, ".atomaut", "host.json");
-  const binDir = join(home, ".local", "bin");
-  const launcher = join(binDir, "atomaut");
-  mkdirSync(binDir, { recursive: true });
+  const binDirectory = join(home, ".local", "bin");
+  const launcher = join(binDirectory, "atomaut");
+  mkdirSync(binDirectory, { recursive: true });
   mkdirSync(join(home, ".atomaut"), { recursive: true });
   writeFileSync(launcher, `#!/bin/sh\nexec node ${OLD_CHECKOUT}/src/bin.ts "$@"\n`, { mode: 0o755 });
   writeFileSync(hostPath, JSON.stringify({ ...host, tool: OLD_CHECKOUT }));
   const files = new Map<string, string>();
-  const services: ServiceDeps = {
+  const services: ServiceDependencies = {
     platform: "linux", env: { PATH: "/opt/bin:/usr/bin" }, home, uid: 1000, node: "/opt/node/bin/node", toolRoot: OLD_CHECKOUT, commands: COMMANDS, user: "alice",
     exists: (path) => files.has(path), read: (path) => files.get(path) ?? null, write: (path, text) => { files.set(path, text); }, run: () => done, pause: () => undefined,
   };
   for (const name of ["instance", "ui", "auto-update"] as const) files.set(unitFor(name, services).path, unitFor(name, services).text);
-  const migrate = () => migrateInstall({ oldRoot: OLD_CHECKOUT, tool, home, env: {}, services, hostPath, binDir, warn: () => undefined });
-  return { migrate, entry: join(tool, "current"), launcherText: () => readFileSync(launcher, "utf8"), toolOf: () => (JSON.parse(readFileSync(hostPath, "utf8")) as { tool: string }).tool };
+  const migrate = () => migrateInstall({ oldRoot: OLD_CHECKOUT, tool, home, env: {}, services, hostPath, binDir: binDirectory, warn: () => undefined });
+  return { migrate, entry: join(tool, "current"), launcherText: () => readFileSync(launcher, "utf8"), toolOf: () => (JSON.parse(readFileSync(hostPath, "utf8")) as ToolPointer).tool };
 }
 
 test("HEY-151: the install move from a checkout rewrites the launcher and `tool` of a ticket-only host, and neither of a host with projects and no `primary`", () => {
@@ -135,10 +143,10 @@ const NO_PROMPTS: Prompts = {
 };
 
 /** Onboard on a fake home with an installed tool and the host file `host`, run unattended: the shim it writes is the thing seen. */
-async function onboardedWith(host: object): Promise<{ shim: string; wrote: boolean }> {
+async function onboardedWith(host: object): Promise<ShimOutcome> {
   const home = tmpDir("shape-readers-onboard-");
-  const repo = join(home, "src", "netbox");
-  mkdirSync(repo, { recursive: true });
+  const repository = join(home, "src", "netbox");
+  mkdirSync(repository, { recursive: true });
   const tool = join(home, ".atomaut", "tool");
   mkdirSync(join(tool, "versions", "v0.304.1", "src"), { recursive: true });
   writeFileSync(join(tool, "versions", "v0.304.1", "src", "bin.ts"), "");
@@ -146,16 +154,16 @@ async function onboardedWith(host: object): Promise<{ shim: string; wrote: boole
   writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify(host));
   const shim = join(home, ".local", "bin", "atomaut");
   const stored = new Map<string, string>([["keychain:agent-org-linear", KEY]]);
-  const shell = { ...realShellDeps({ SHELL: "/bin/zsh" }, home, tool), type: () => (existsSync(shim) ? `atomaut is ${shim}\n` : "atomaut not found\n"), compare: () => ({ kind: "installed" as const }) };
-  const deps: OnboardDeps = {
+  const shell = { ...realShellDependencies({ SHELL: "/bin/zsh" }, home, tool), type: () => (existsSync(shim) ? `atomaut is ${shim}\n` : "atomaut not found\n"), compare: () => ({ kind: "installed" as const }) };
+  const dependencies: OnboardDependencies = {
     env: {}, home, platform: "linux", arch: "x64", interactive: false, ask: async () => "", askHidden: async () => KEY,
-    exec: (file, args) => {
-      if (file === "security" && args[0] === "find-generic-password") return { status: 0, stdout: `${stored.get(`keychain:${args[2]}`)}\n`, stderr: "" };
-      if (file === "gh") return { status: 0, stdout: args[1] === "list" ? "gh stack  github/gh-stack  v0.2.1\n" : "", stderr: "" };
-      if (file === "which" && args[0] === "codex") return { status: 0, stdout: "/usr/local/bin/codex\n", stderr: "" };
+    exec: (file, arguments_) => {
+      if (file === "security" && arguments_[0] === "find-generic-password") return { status: 0, stdout: `${stored.get(`keychain:${arguments_[2]}`)}\n`, stderr: "" };
+      if (file === "gh") return { status: 0, stdout: arguments_[1] === "list" ? "gh stack  github/gh-stack  v0.2.1\n" : "", stderr: "" };
+      if (file === "which" && arguments_[0] === "codex") return { status: 0, stdout: "/usr/local/bin/codex\n", stderr: "" };
       return done;
     },
-    catalog: defaultCatalog, loadPlugins: (providers, pluginDeps) => loadEnabled(providers, defaultCatalog(), { deps: pluginDeps }),
+    catalog: defaultCatalog, loadPlugins: (providers, pluginDependencies) => loadEnabled(providers, defaultCatalog(), { deps: pluginDependencies }),
     readFile: (path) => readFileSync(path, "utf8"),
     writeFile: (path, text) => { mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, text, { mode: 0o600 }); },
     exists: (path) => existsSync(path), now: () => new Date("2026-10-20T10:00:00.000Z"),
@@ -164,23 +172,23 @@ async function onboardedWith(host: object): Promise<{ shim: string; wrote: boole
     cwd: join(home, "repos"), codeHost: () => { const fake = createFakeCodeHost(); fake.seedOwners(null); return fake; }, prompts: NO_PROMPTS,
     ensureBun: async () => ({ path: "/h/.bun/bin/bun", installed: false }),
     installHerdr: async () => { throw new Error("must not be asked: herdr is on PATH"); }, putOnPath: () => { throw new Error("must not be asked"); },
-    herdrPlugins: () => null, newestPluginTag: () => "v0.4.13", run: () => done, which: () => "/usr/local/bin/tool", ghAs: () => () => ({ status: 0, stdout: "gh stack  github/gh-stack  v0.2.1\n", stderr: "" }),
+    herdrPlugins: () => null, newestPluginTag: () => "v0.4.13", run: () => done, which: () => "/usr/local/bin/tool", ghAs: () => ghStackRun,
     diagnose: async () => [], shell, chromium: () => BROWSERS_READY, isRoot: () => false, startServices: async () => [], keepListener: () => ({ said: [], failed: [] }),
     fetch: linear, color: false, out: { log: () => undefined },
   };
-  await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false }), deps);
+  await onboard(options({ repos: [`netbox=${repository}`], keychain: "agent-org-linear", start: false }), dependencies);
   return { shim, wrote: existsSync(shim) && readFileSync(shim, "utf8") === shimTextFor(tool) };
 }
 
 test("HEY-151: onboard writes the atomaut shim for a ticket-only host, and refuses a host with projects and no `primary` by name, writing none", async () => {
-  assert.equal((await onboardedWith({ tickets: {} })).wrote, true, "the host file onboard writes holds `tickets`, so a ticket-only host gets the shim");
+  const { wrote } = await onboardedWith({ tickets: {} });
+  assert.equal(wrote, true, "the host file onboard writes holds `tickets`, so a ticket-only host gets the shim");
   await assert.rejects(onboardedWith({ tickets: {}, projects: [{ id: "p" }] }), /declares projects and no `primary`/);
 });
 
 test("HEY-151: the shell command's context owns no launcher for a ticket-only host or none, and does for a host with a `primary` or with projects and no `primary`", () => {
-  const orgHostOf = (host: object | null): boolean => shellContext({}, "/home/me", host === null ? null : JSON.stringify(host)).orgHost;
-  assert.deepEqual([orgHostOf(TICKET_ONLY), orgHostOf(null), orgHostOf({})], [false, false, false]);
-  assert.deepEqual([orgHostOf({ ...TICKET_ONLY, primary: "p" }), orgHostOf(MIXED)], [true, true]);
+  assert.deepEqual([isOrgHost(TICKET_ONLY), isOrgHost(null), isOrgHost({})], [false, false, false]);
+  assert.deepEqual([isOrgHost({ ...TICKET_ONLY, primary: "p" }), isOrgHost(MIXED)], [true, true]);
 });
 
 test("HEY-151: doctor --fix keeps naming the ticket settings a host file refuses, and not its projects, when it declares none", async () => {

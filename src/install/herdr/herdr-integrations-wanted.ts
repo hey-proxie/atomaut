@@ -5,10 +5,7 @@
  */
 import { delimiter, isAbsolute, join } from "node:path";
 import { HERDR_INTEGRATIONS, type HerdrIntegration } from "../herdr-upkeep.ts";
-import type { Env } from "../paths.types.ts";
-
-/** What says whether a host has opencode: the environment, the person's home and whether a path exists. */
-export type OpencodeHost = Readonly<{ env: Env; home: string; exists: (path: string) => boolean }>;
+import type { OpencodeHost } from "./herdr-integrations-wanted.types.ts";
 
 /** The integrations of `HERDR_INTEGRATIONS` that `host` wants. PURE. */
 export const wantedIntegrations = (host: OpencodeHost): readonly HerdrIntegration[] => HERDR_INTEGRATIONS.filter((name) => name !== "opencode" || hasOpencode(host));
@@ -20,6 +17,6 @@ export const wantedIntegrations = (host: OpencodeHost): readonly HerdrIntegratio
 function hasOpencode({ env, home, exists }: OpencodeHost): boolean {
   const xdg = env.XDG_CONFIG_HOME;
   const config = join(xdg !== undefined && isAbsolute(xdg) ? xdg : join(home, ".config"), "opencode");
-  const programs = (env.PATH ?? "").split(delimiter).filter((dir) => dir !== "").map((dir) => join(dir, "opencode"));
+  const programs = (env.PATH ?? "").split(delimiter).filter((directory) => directory !== "").map((directory) => join(directory, "opencode"));
   return [config, ...programs].some(exists);
 }

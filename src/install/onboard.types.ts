@@ -1,10 +1,10 @@
 import type { Contract } from "../ticket-mode/plugin-settings/plugin-contract.ts";
-import type { ChromiumReport } from "./programs/chromium.ts";
-import type { ConventionsStep } from "./programs/plugin-install.ts";
-import type { HouseNotes } from "./host/house-notes.ts";
-import type { OnboardOptions, Session } from "./onboard/run-inputs.ts";
-import type { PlannedBlocks } from "./onboard/provider-blocks.ts";
-import type { Profile } from "./onboard/onboard-profile.ts";
+import type { ChromiumReport } from "./programs/chromium.types.ts";
+import type { ConventionsStep } from "./programs/plugin-install.types.ts";
+import type { HouseNotes } from "./host/house-notes.types.ts";
+import type { OnboardOptions, Session } from "./onboard/run-inputs.types.ts";
+import type { PlannedBlocks } from "./onboard/provider-blocks.types.ts";
+import type { Profile } from "./onboard/onboard-profile.types.ts";
 import type { UpdateChannel } from "./service.ts";
 
 /** What the settings of a run are made from: the options, the saved profile, the host file and the clones made. */

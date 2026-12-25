@@ -8,14 +8,25 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { shimTextFor } from "./launcher.ts";
 import type { CopyComparison } from "../tool-copy/tool-copy.ts";
 import { checkCommand, outcomeLines } from "../shell-command-cli.ts";
-import { fixShellCommand, type FixDependencies } from "./shell-command-fix.ts";
-import { judgeShellCommand, readShellCommand, realShellDeps, shellContext, type ShellDependencies } from "./shell-command.ts";
+import { fixShellCommand } from "./shell-command-fix.ts";
+import type { FixDependencies } from "./shell-command-fix.types.ts";
+import { judgeShellCommand, readShellCommand, realShellDependencies, shellContext } from "./shell-command.ts";
+import type { CheckOptions, CommandCheck, Confirm, FixCase, ShellContext, ShellDependencies, ShellOptions, WordingCase } from "./shell-command.types.ts";
 
 const OLD: CopyComparison = { kind: "older", copy: "v0.276.0", installed: "v0.304.1" };
 const NEWER: CopyComparison = { kind: "newer-or-same", copy: "main@1a2b3c4", installed: "v0.304.1" };
 const NOW = new Date("2026-10-25T19:30:00.000Z");
 
 const ZSHRC_WITH_ALIAS = (lines: number) => `${"# a line of the person's own\n".repeat(lines - 1)}alias atomaut='node ~/old/agent-org/src/bin.ts'\nexport EDITOR=vim\n`;
+
+/** The judgement of what the shell reads from `shell`, against `context`. */
+const readAndJudge = (shell: ShellDependencies, context: ShellContext): CommandCheck => judgeShellCommand(readShellCommand(shell), context);
+
+/** The first backup in `directory`, as a path. */
+const backupPath = (directory: string): string => join(directory, backupsIn(directory)[0]);
+
+/** The environment of a zsh login: `SHELL` only. */
+const ZSH_ENVIRONMENT: Record<string, string | undefined> = { SHELL: "/bin/zsh" };
 
 test("an alias to an old checkout fails doctor and names the line, both versions, and the exact fix", () => {
   const sandbox = world();
@@ -24,7 +35,7 @@ test("an alias to an old checkout fails doctor and names the line, both versions
   assert.equal(row.ok, false);
   assert.equal(row.name, "atomaut command");
   assert.match(row.detail, /an alias, defined at ~\/\.zshrc:42/);
-  assert.match(row.detail, new RegExp(`runs ~/old/agent-org \\(v0\\.276\\.0, against the installed v0\\.304\\.1\\)`));
+  assert.match(row.detail, new RegExp(String.raw`runs ~/old/agent-org \(v0\.276\.0, against the installed v0\.304\.1\)`));
   assert.match(row.detail, /not the installed tool \(~\/\.atomaut\/tool\/current\)/);
   assert.equal(row.fix, "run `node ~/.atomaut/tool/current/src/bin.ts command:check --fix`, which comments out that definition (a backup of the file is kept) and installs ~/.local/bin/atomaut, the shim that always runs ~/.atomaut/tool/current");
 });
@@ -33,7 +44,7 @@ test("the shim passes: a file on PATH whose text is the installed shim runs the 
   const sandbox = world();
   const shim = join(sandbox.binDir, "atomaut");
   writeFileSync(shim, shimTextFor(sandbox.tool), { mode: 0o755 });
-  const row = judgeShellCommand(readShellCommand(sandbox.shell(`atomaut is ${shim}\n`, () => ({ kind: "installed" }))), sandbox.context);
+  const row = judgeShellCommand(readShellCommand(sandbox.shell(`atomaut is ${shim}\n`, { compare: () => ({ kind: "installed" }) })), sandbox.context);
   assert.equal(row.ok, true, row.detail);
   assert.match(row.detail, /runs the installed tool through ~\/\.atomaut\/tool\/current/);
 });
@@ -41,7 +52,7 @@ test("the shim passes: a file on PATH whose text is the installed shim runs the 
 test("an alias to the current link passes, which is how the chairman's alias was fixed by hand", () => {
   const sandbox = world();
   sandbox.rc(".zshrc", `alias atomaut='node ${sandbox.tool}/current/src/bin.ts'\n`);
-  const row = judgeShellCommand(readShellCommand(sandbox.shell(`atomaut is an alias for node ${sandbox.tool}/current/src/bin.ts\n`, () => ({ kind: "installed" }))), sandbox.context);
+  const row = judgeShellCommand(readShellCommand(sandbox.shell(`atomaut is an alias for node ${sandbox.tool}/current/src/bin.ts\n`, { compare: () => ({ kind: "installed" }) })), sandbox.context);
   assert.equal(row.ok, true, row.detail);
   assert.match(row.detail, /an alias \(~\/\.zshrc:1\) runs the installed tool/);
 });
@@ -50,7 +61,7 @@ test("an alias to the version folder fails even while current names it: the next
   const sandbox = world();
   const versionBin = `${sandbox.tool}/versions/v0.304.1/src/bin.ts`;
   sandbox.rc(".zshrc", `alias atomaut='node ${versionBin}'\n`);
-  const row = judgeShellCommand(readShellCommand(sandbox.shell(`atomaut is an alias for node ${versionBin}\n`, () => ({ kind: "installed" }))), sandbox.context);
+  const row = judgeShellCommand(readShellCommand(sandbox.shell(`atomaut is an alias for node ${versionBin}\n`, { compare: () => ({ kind: "installed" }) })), sandbox.context);
   assert.equal(row.ok, false);
   assert.match(row.detail, /which `current` names today but will leave behind at the next update/);
 });
@@ -61,15 +72,15 @@ test("a development checkout passes only when host.json names it as devTool and 
   const typed = `atomaut is an alias for node ${checkout}/src/bin.ts\n`;
   sandbox.rc(".zshrc", `alias atomaut='node ${checkout}/src/bin.ts'\n`);
   const named = { ...sandbox.context, devTool: checkout };
-  assert.equal(judgeShellCommand(readShellCommand(sandbox.shell(typed, () => NEWER)), named).ok, true, "named and newer");
-  assert.equal(judgeShellCommand(readShellCommand(sandbox.shell(typed, () => OLD)), named).ok, false, "named but older");
-  const unnamed = judgeShellCommand(readShellCommand(sandbox.shell(typed, () => NEWER)), sandbox.context);
+  assert.equal(readAndJudge(sandbox.shell(typed, { compare: () => NEWER }), named).ok, true, "named and newer");
+  assert.equal(readAndJudge(sandbox.shell(typed, { compare: () => OLD }), named).ok, false, "named but older");
+  const unnamed = judgeShellCommand(readShellCommand(sandbox.shell(typed, { compare: () => NEWER })), sandbox.context);
   assert.equal(unnamed.ok, false, "newer but not named");
   assert.match(unnamed.detail, /allowed when host\.json names it as `devTool`/);
-  assert.equal(judgeShellCommand(readShellCommand(sandbox.shell(typed, () => ({ kind: "unknown", copy: "main@1a2b3c4", installed: "v0.304.1", reason: "x", fix: "y" }))), named).ok, false, "named but unknown");
+  assert.equal(readAndJudge(sandbox.shell(typed, { compare: () => ({ kind: "unknown", copy: "main@1a2b3c4", installed: "v0.304.1", reason: "x", fix: "y" }) }), named).ok, false, "named but unknown");
 });
 
-const WORDINGS: ReadonlyArray<{ name: string; typed: string; kind: string }> = [
+const WORDINGS: readonly WordingCase[] = [
   { name: "zsh alias", typed: "atomaut is an alias for node ~/old/agent-org/src/bin.ts\n", kind: "alias" },
   { name: "bash alias", typed: "atomaut is aliased to `node ~/old/agent-org/src/bin.ts'\n", kind: "alias" },
   { name: "zsh function", typed: "atomaut is a shell function from /h/.zshrc\n", kind: "function" },
@@ -129,15 +140,15 @@ test("with SHELL unset the first atomaut on PATH is read, as a file", () => {
   const sandbox = world();
   const shim = join(sandbox.binDir, "atomaut");
   writeFileSync(shim, shimTextFor(sandbox.tool), { mode: 0o755 });
-  const deps: ShellDependencies = { ...sandbox.shell(null, () => ({ kind: "installed" }), {}), which: () => shim };
-  assert.equal(judgeShellCommand(readShellCommand(deps), sandbox.context).ok, true);
+  const dependencies: ShellDependencies = { ...sandbox.shell(null, { compare: () => ({ kind: "installed" }), environment: {} }), which: () => shim };
+  assert.equal(judgeShellCommand(readShellCommand(dependencies), sandbox.context).ok, true);
 });
 
 test("a symlink to bin.ts is followed one link at a time: one to current passes, one to a checkout fails", () => {
   const sandbox = world();
   const viaCurrent = join(sandbox.binDir, "atomaut");
   symlinkSync(`${sandbox.tool}/current/src/bin.ts`, viaCurrent);
-  assert.equal(judgeShellCommand(readShellCommand(sandbox.shell(`atomaut is ${viaCurrent}\n`, () => ({ kind: "installed" }))), sandbox.context).ok, true);
+  assert.equal(readAndJudge(sandbox.shell(`atomaut is ${viaCurrent}\n`, { compare: () => ({ kind: "installed" }) }), sandbox.context).ok, true);
   const other = join(sandbox.home, "other-bin");
   mkdirSync(other);
   symlinkSync(`${sandbox.home}/old/agent-org/src/bin.ts`, join(other, "atomaut"));
@@ -155,8 +166,11 @@ test("shellContext reads binDir and devTool from the host file, and binDir from 
   assert.equal(shellContext({}, "/h", JSON.stringify({ devTool: "relative" })).devTool, null, "a relative devTool is no setting");
 });
 
-/** The files in `dir` that are backups of start-up files. */
-const backupsIn = (dir: string): string[] => readdirSync(dir).filter((name) => name.includes(".before-atomaut-"));
+/**
+ * The files in `directory` that are backups of start-up files.
+ * @param directory the folder to list
+ */
+const backupsIn = (directory: string): string[] => readdirSync(directory).filter((name) => name.includes(".before-atomaut-"));
 
 test("the fix comments out an alias line under a marker, backs the whole file up with its original bytes, and installs the shim", () => {
   const sandbox = world();
@@ -184,7 +198,7 @@ test("the fix comments out a function from its first line to its closing brace, 
   assert.equal(fixShellCommand(reading, sandbox.fix).refused, null);
   const lines = readFileSync(rc, "utf8").split("\n");
   assert.deepEqual(lines.slice(1, 7).map((line) => line.replace(/^(# atomaut \(A11-285\).*)$/, "MARKER")), ["MARKER", "# function atomaut {", "#   node ~/old/agent-org/src/bin.ts \"$@\"", "# }", "export B=2", ""]);
-  assert.equal(readFileSync(join(sandbox.home, backupsIn(sandbox.home)[0]), "utf8"), original);
+  assert.equal(readFileSync(backupPath(sandbox.home), "utf8"), original);
 });
 
 test("a function whose body never closes on a line of its own is left as it is, and the fix says so", () => {
@@ -217,7 +231,7 @@ test("a file on PATH that is not the shim is renamed to its backup and the shim 
   const result = fixShellCommand(reading, sandbox.fix);
   assert.equal(result.refused, null);
   assert.equal(readFileSync(stale, "utf8"), shimTextFor(sandbox.tool));
-  assert.match(readFileSync(join(sandbox.binDir, backupsIn(sandbox.binDir)[0]), "utf8"), /old\/agent-org\/src\/bin\.ts/);
+  assert.match(readFileSync(backupPath(sandbox.binDir), "utf8"), /old\/agent-org\/src\/bin\.ts/);
   const system = tmpDir("shell-command-usr-");
   writeFileSync(join(system, "agent-org"), `#!/bin/sh\nexec node '${sandbox.home}/old/agent-org/src/bin.ts' "$@"\n`);
   const outside = fixShellCommand(readShellCommand(sandbox.shell(`atomaut is ${system}/agent-org\n`)), sandbox.fix);
@@ -226,7 +240,7 @@ test("a file on PATH that is not the shim is renamed to its backup and the shim 
   assert.deepEqual(readdirSync(system), ["agent-org"]);
 });
 
-const checkOver = (sandbox: ReturnType<typeof world>, confirm: () => boolean | null) => ({ shell: fakeShell(sandbox), context: sandbox.context, fix: sandbox.fix, confirm });
+const checkOver = (sandbox: ReturnType<typeof world>, confirm: Confirm) => ({ shell: fakeShell(sandbox), context: sandbox.context, fix: sandbox.fix, confirm });
 
 /**
  * A home with an install at v0.304.1 (`current` names its folder), the shim's directory, and no start-up file yet.
@@ -235,21 +249,21 @@ const checkOver = (sandbox: ReturnType<typeof world>, confirm: () => boolean | n
 function world() {
   const home = tmpDir("shell-command-");
   const tool = join(home, ".atomaut", "tool");
-  const binDir = join(home, ".local", "bin");
+  const binDirectory = join(home, ".local", "bin");
   mkdirSync(join(tool, "versions", "v0.304.1", "src"), { recursive: true });
   writeFileSync(join(tool, "versions", "v0.304.1", "src", "bin.ts"), "");
   symlinkSync("versions/v0.304.1", join(tool, "current"));
-  mkdirSync(binDir, { recursive: true });
-  const context = { tool, binDir, devTool: null, home, orgHost: false };
-  const fix: FixDependencies = { home, binDir, tool, now: () => NOW, orgHost: false, accepts: () => true };
-  const shell = (typed: string | null, compare: ShellDependencies["compare"] = () => OLD, env: Record<string, string | undefined> = { SHELL: "/bin/zsh" }): ShellDependencies => ({
-    ...realShellDeps(env, home, tool), type: () => typed, compare,
+  mkdirSync(binDirectory, { recursive: true });
+  const context = { tool, binDir: binDirectory, devTool: null, home, orgHost: false };
+  const fix: FixDependencies = { home, binDir: binDirectory, tool, now: () => NOW, orgHost: false, accepts: () => true };
+  const shell = (typed: string | null, { compare = () => OLD, environment = ZSH_ENVIRONMENT }: ShellOptions = {}): ShellDependencies => ({
+    ...realShellDependencies(environment, home, tool), type: () => typed, compare,
   });
   const rc = (name: string, text: string): string => {
     writeFileSync(join(home, name), text);
     return join(home, name);
   };
-  return { home, tool, binDir, context, shell, rc, fix };
+  return { home, tool, binDir: binDirectory, context, shell, rc, fix };
 }
 
 /**
@@ -267,7 +281,7 @@ function fakeShell(sandbox: ReturnType<typeof world>): ShellDependencies {
 }
 
 /** A home whose `.zshrc` holds the old alias on line 2, and the outcome of `command:check` over it with `options`, answering `confirm` when asked. */
-async function checkedOver(options: { fix: boolean; ask: boolean }, confirm: () => boolean | null) {
+async function checkedOver(options: CheckOptions, confirm: Confirm) {
   const sandbox = world();
   const original = ZSHRC_WITH_ALIAS(2);
   sandbox.rc(".zshrc", original);
@@ -296,7 +310,7 @@ test("--fix --ask with nobody to ask replaces the alias and says it did, ending 
   assert.equal(outcome.unasked, true);
   assert.equal(outcome.after.ok, true, outcome.after.detail);
   assert.match(outcomeLines(outcome).join("\n"), /no terminal to ask on, so it is replaced without asking\n {2}fixed: commented out ~\/\.zshrc:2 \(the whole file is kept as ~\/\.zshrc\.before-atomaut-/);
-  assert.equal(readFileSync(join(sandbox.home, backupsIn(sandbox.home)[0]), "utf8"), original);
+  assert.equal(readFileSync(backupPath(sandbox.home), "utf8"), original);
   assert.equal(readFileSync(join(sandbox.binDir, "atomaut"), "utf8"), shimTextFor(sandbox.tool));
 });
 
@@ -337,7 +351,7 @@ test("an alias or a wrapper that names the install through $ATOMAUT_HOME, or run
   assert.equal(viaHomeAlias.ok, true, viaHomeAlias.detail);
   const wrapper = join(sandbox.binDir, "atomaut");
   writeFileSync(wrapper, `#!/bin/sh\nexec "$NODE" '${sandbox.tool}/current/src/bin.ts' "$@"\n`, { mode: 0o755 });
-  assert.equal(judgeShellCommand(readShellCommand(sandbox.shell(`atomaut is ${wrapper}\n`, () => ({ kind: "installed" }))), sandbox.context).ok, true);
+  assert.equal(readAndJudge(sandbox.shell(`atomaut is ${wrapper}\n`, { compare: () => ({ kind: "installed" }) }), sandbox.context).ok, true);
 });
 
 test("on an org host the launcher host:install owns is not rewritten by the fix: the row names host:install, and the fix refuses", () => {
@@ -355,7 +369,7 @@ test("on an org host the launcher host:install owns is not rewritten by the fix:
   assert.deepEqual(backupsIn(sandbox.binDir), []);
 });
 
-const FIX_CASES: ReadonlyArray<{ name: string; rc: string; typed: string; why: RegExp }> = [
+const FIX_CASES: readonly FixCase[] = [
   { name: "an alias that shares its line with another command", rc: "alias atomaut='node ~/old/agent-org/src/bin.ts'; export KEEP=1\n", typed: "atomaut is an alias for node ~/old/agent-org/src/bin.ts\n", why: /shares its line with other commands/ },
   { name: "an alias that continues on the next line", rc: "alias atomaut='node ~/old/agent-org/src/bin.ts' \\\n  --flag\n", typed: "atomaut is an alias for node ~/old/agent-org/src/bin.ts\n", why: /shares its line with other commands, or runs past it/ },
   { name: "a function whose first line opens a ${...} and never closes", rc: "atomaut() { node ${TOOL}/src/bin.ts \"$@\" ;\n  echo more ; }\n", typed: "atomaut is a shell function from /h/.zshrc\n", why: /no closing `\}` line of its own/ },
@@ -393,7 +407,7 @@ test("the file's bytes survive: a byte that is not UTF-8 is the same byte in the
   writeFileSync(file, original);
   const result = fixShellCommand(readShellCommand(sandbox.shell("atomaut is an alias for node ~/old/agent-org/src/bin.ts\n")), sandbox.fix);
   assert.equal(result.refused, null);
-  assert.deepEqual(readFileSync(join(sandbox.home, backupsIn(sandbox.home)[0])), original, "the backup is the file's own bytes");
+  assert.deepEqual(readFileSync(backupPath(sandbox.home)), original, "the backup is the file's own bytes");
   const edited = readFileSync(file);
   assert.deepEqual(edited.subarray(0, 6), original.subarray(0, 6), "the byte before the edit is untouched");
   assert.equal(edited.at(5), 0xe9);
@@ -406,13 +420,15 @@ test("a start-up file that is a link is edited where it lives when that is insid
   writeFileSync(target, ZSHRC_WITH_ALIAS(1));
   symlinkSync(target, join(sandbox.home, ".zshrc"));
   const typed = "atomaut is an alias for node ~/old/agent-org/src/bin.ts\n";
-  assert.equal(fixShellCommand(readShellCommand(sandbox.shell(typed)), sandbox.fix).refused, null);
+  const reading = readShellCommand(sandbox.shell(typed));
+  assert.equal(fixShellCommand(reading, sandbox.fix).refused, null);
   assert.match(readFileSync(target, "utf8"), /^# atomaut \(A11-285\)/);
   assert.equal(statSync(join(sandbox.home, ".zshrc")).isFile(), true, "the link is still a link to the same file");
   const other = world();
   const elsewhere = tmpDir("shell-command-store-");
   writeFileSync(join(elsewhere, "zshrc"), ZSHRC_WITH_ALIAS(1));
   symlinkSync(join(elsewhere, "zshrc"), join(other.home, ".zshrc"));
-  assert.match(fixShellCommand(readShellCommand(other.shell(typed)), other.fix).refused ?? "", /outside your home folder/);
+  const otherReading = readShellCommand(other.shell(typed));
+  assert.match(fixShellCommand(otherReading, other.fix).refused ?? "", /outside your home folder/);
   assert.equal(readFileSync(join(elsewhere, "zshrc"), "utf8"), ZSHRC_WITH_ALIAS(1));
 });

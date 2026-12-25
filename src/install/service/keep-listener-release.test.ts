@@ -8,11 +8,12 @@ import type { ListenOptions } from "../../messaging/providers/provider-contract.
 import type { Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { pruneVersions } from "../tool-copy/tool-install.ts";
 import { versionsInUse } from "../update.ts";
+import type { PrunedTool } from "./keep-listener-release.types.ts";
 
 const EMPTY_QUEUE: Queue = { entries: [], max: 1, paused: false };
 
 /** The update's prune of `tool` at the clock `now`, with every process alive: the releases it removed. */
-const prune = (tool: Readonly<{ root: string; state: string }>, now: number): string[] =>
+const prune = (tool: PrunedTool, now: number): string[] =>
   pruneVersions({ tool: tool.root, inUse: versionsInUse(EMPTY_QUEUE, { state: tool.state, now, alive: () => true }) ?? [], self: join(tool.root, "elsewhere") });
 
 /** A tool folder with releases v1 and v2, `current` on v2: an update has just moved it off v1. Its state folder, for the listener's note. */

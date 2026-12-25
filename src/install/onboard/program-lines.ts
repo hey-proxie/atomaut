@@ -3,4 +3,4 @@
  */
 import type { RunResult } from "../service.ts";
 
-export const firstLine = (result: RunResult) => (result.stderr || result.stdout).trim().split("\n")[0] || `exit ${result.status}`;
+export const firstLine = (result: RunResult) => (result.stderr || result.stdout).trim().split("\n", 1)[0] || `exit ${result.status}`;

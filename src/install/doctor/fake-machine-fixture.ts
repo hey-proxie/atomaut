@@ -4,7 +4,7 @@
  * THE FAKE MACHINE the doctor's tests read: every dependency of `diagnose` answered in memory, as a working install answers it.
  */
 
-import type { HerdrPlace } from "../herdr/herdr-place.ts";
+import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
 import type { ReviewerHelpers } from "../../plugins/manifest.ts";
 import type { DoctorDeps } from "./doctor-dependencies.types.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
@@ -12,14 +12,14 @@ import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { diagnose } from "./diagnose.ts";
-import type { ChromiumReport } from "../programs/chromium.ts";
+import type { ChromiumReport } from "../programs/chromium.types.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.ts";
 import type { Check } from "./rows/check-row.types.ts";
 import assert from "node:assert/strict";
 import { report } from "./report.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
-import type { ShellReading } from "../shell-command/shell-command.ts";
+import type { ShellReading } from "../shell-command/shell-command.types.ts";
 import type { RepairSeams } from "./doctor-repair.types.ts";
 import type { Answer, ExecOptions, FailedPluginInstall, GraphqlBody, MergeFlow, PluginsAsOptions, RecordedSeams, RepositoryStacks, RowExpectation } from "./fake-machine-fixture.types.ts";
 

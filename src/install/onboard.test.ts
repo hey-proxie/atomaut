@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONNECTORS as LINEAR_CONNECTORS } from "../../plugins/linear/connectors.ts";
 import { onboard } from "./onboard.ts";
-import { KEY, TERMINAL, options, deps as dependencies } from "./onboard/onboard-world-fixture.ts";
+import { KEY, TERMINAL, options, onboardWorld as dependencies } from "./onboard/onboard-world-fixture.ts";
 
 test("onboard writes clones and the key source from flags, keeps the host file's other keys in their blocks, and starts the instance service", async () => {
   const { deps: onboardDependencies, home, repo, stored, printed, started } = dependencies();

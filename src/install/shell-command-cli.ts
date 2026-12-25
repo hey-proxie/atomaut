@@ -5,8 +5,11 @@ import { closeSync, openSync, readSync, realpathSync, writeSync } from "node:fs"
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import { fixShellCommand, type FixDependencies } from "./shell-command/shell-command-fix.ts";
-import { judgeShellCommand, readShellCommand, realShellDeps as realShellDependencies, shellContext, syntaxOk, type CommandCheck, type ShellContext } from "./shell-command/shell-command.ts";
+import { fixShellCommand } from "./shell-command/shell-command-fix.ts";
+import type { FixDependencies } from "./shell-command/shell-command-fix.types.ts";
+import { judgeShellCommand, readShellCommand, shellContext, isSyntaxOk } from "./shell-command/shell-command.ts";
+import { realShellDependencies } from "./shell-command/shell-command.ts";
+import type { CommandCheck, ShellContext } from "./shell-command/shell-command.types.ts";
 import { hostFilePath, readOrNull } from "./paths.ts";
 import type { CheckIo, CheckOptions, CheckOutcome, Clock, FixProgress } from "./shell-command-cli.types.ts";
 import type { Env as Environment } from "./paths.types.ts";
@@ -40,7 +43,7 @@ async function checkFromCommandLine(): Promise<number> {
  * @param now the clock the fix uses
  */
 export const fixDependenciesFor = (context: ShellContext, environment: Environment, now: Clock): FixDependencies => ({
-  home: context.home, binDir: context.binDir, tool: context.tool, now, orgHost: context.orgHost, accepts: (file) => syntaxOk(environment.SHELL ?? "", file),
+  home: context.home, binDir: context.binDir, tool: context.tool, now, orgHost: context.orgHost, accepts: (file) => isSyntaxOk(environment.SHELL ?? "", file),
 });
 
 /** Asks on the terminal itself (not stdin, which `curl | bash` has taken). Null when there is no terminal. */

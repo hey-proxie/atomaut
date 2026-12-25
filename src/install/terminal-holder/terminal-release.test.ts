@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { missingPluginBuild, pluginRelease, stagedReleaseDir, stageRelease } from "./terminal-release.ts";
+import { missingPluginBuild, pluginRelease, stagedReleaseDirectory, stageRelease } from "./terminal-release.ts";
 import { addRelease } from "./terminal-release-fixture.ts";
 
 const ON_DISK = { exists: existsSync };
@@ -89,7 +89,7 @@ test("HEY-78: the release is copied under the agent-org home once, and the copy 
   const release = pluginRelease(root, ON_DISK)!;
   const staged = stageRelease(release, env, home);
   assert.equal(staged, join(env.ATOMAUT_HOME, "terminal", "releases", "0.5.16-aaaa"));
-  assert.equal(staged, stagedReleaseDir(env, home, release.name));
+  assert.equal(staged, stagedReleaseDirectory(env, home, release.name));
   assert.equal(statSync(join(staged, "bin", "ovis-launcher")).mode & 0o777, statSync(join(release.directory, "bin", "ovis-launcher")).mode & 0o777);
   writeFileSync(join(staged, "ovis-server"), "as copied the first time");
   assert.equal(stageRelease(release, env, home), staged);

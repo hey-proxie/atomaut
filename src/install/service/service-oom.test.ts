@@ -70,9 +70,9 @@ test("HEY-141: starting herdr writes the runs slice before the reload, and start
   await startService("instance", made.services);
   assert.equal(made.files.has(slice), false);
   let atReload: string | undefined;
-  const run = (file: string, args: string[]) => {
-    if (args.includes("daemon-reload")) atReload = made.files.get(slice);
-    return made.services.run(file, args);
+  const run = (file: string, arguments_: string[]) => {
+    if (arguments_.includes("daemon-reload")) atReload = made.files.get(slice);
+    return made.services.run(file, arguments_);
   };
   await startService("herdr", { ...made.services, run });
   assert.equal(atReload, RUNS_SLICE_TEXT);
@@ -81,7 +81,7 @@ test("HEY-141: starting herdr writes the runs slice before the reload, and start
 
 test("HEY-143: herdr starts though a running slice's caps cannot be lifted", async () => {
   const made = stubServices(tmpDir("service-oom-"));
-  const run = (file: string, args: string[]) => (args.includes("set-property") ? { status: 1, stdout: "", stderr: "Access denied" } : made.services.run(file, args));
+  const run = (file: string, arguments_: string[]) => (arguments_.includes("set-property") ? { status: 1, stdout: "", stderr: "Access denied" } : made.services.run(file, arguments_));
   await startService("herdr", { ...made.services, run });
   assert.deepEqual(made.calls.slice(-1), ["systemctl --user start atomaut-herdr.service"]);
 });
@@ -110,7 +110,7 @@ test("HEY-159: the runs weigh 25 against the board's 100, in a drop-in of the sl
 
 test("HEY-159: a weight the slice refuses is said with systemd's words", () => {
   const made = installed(["herdr"]);
-  const refusing = { ...made.services, run: (file: string, args: string[]) => (args.includes("IOWeight=25") ? { status: 1, stdout: "", stderr: "Access denied" } : made.services.run(file, args)) };
+  const refusing = { ...made.services, run: (file: string, arguments_: string[]) => (arguments_.includes("IOWeight=25") ? { status: 1, stdout: "", stderr: "Access denied" } : made.services.run(file, arguments_)) };
   assert.throws(() => keepRunsSlice(refusing), /Access denied/);
 });
 
@@ -166,6 +166,6 @@ test("HEY-141: the update writes the slice and says so, and a refused reload is 
   assert.deepEqual(runsSliceWiring(failing).runsSlice(), { said: [], failed: ["the runs' slice could not be set up: systemctl --user daemon-reload failed: Failed to connect to bus"] });
 
   const unlifted = installed(["herdr"]);
-  const refusing = { ...unlifted.services, run: (file: string, args: string[]) => (args.includes("set-property") ? { status: 1, stdout: "", stderr: "Access denied" } : unlifted.services.run(file, args)) };
+  const refusing = { ...unlifted.services, run: (file: string, arguments_: string[]) => (arguments_.includes("set-property") ? { status: 1, stdout: "", stderr: "Access denied" } : unlifted.services.run(file, arguments_)) };
   assert.match(runsSliceWiring(refusing).runsSlice().failed[0]!, /set-property --runtime agent-org-runs\.slice .*failed: Access denied$/);
 });

@@ -9,7 +9,9 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { type Folders, formatBytes, type HerdrCopies, type HerdrCopiesDeps, herdrCopiesChecks, readHerdrCopies, realHerdrCopiesDeps } from "./herdr-copies.ts";
+import { formatBytes, herdrCopiesChecks, readHerdrCopies, realHerdrCopiesDependencies } from "./herdr-copies.ts";
+import type { Folders, GenerationOptions, HerdrCopies, HerdrCopiesDependencies } from "./herdr-copies.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const PLUGIN = "devswha.ovis";
 const GIB = 1024 ** 3;
@@ -17,7 +19,7 @@ const MIB = 1024 ** 2;
 
 /**
  * A herdr configuration folder. Its `generation` makes the installation `<plugin>/<generation>` as herdr 0.9.5 does, with a `checkout/` and, unless `inUse` is false, an `.in-use` lease file, and returns
- * the checkout. Its `read` runs `readHerdrCopies` with a `plugins.json` that lists each of `roots`, through `deps`.
+ * the checkout. Its `read` runs `readHerdrCopies` with a `plugins.json` that lists each of `roots`, through `dependencies`.
  */
 function herdrConfig() {
   const config = tmpDir("herdr-copies-");
@@ -25,24 +27,24 @@ function herdrConfig() {
   return {
     config,
     installations,
-    generation(generation: string, { inUse = true, plugin = PLUGIN }: { inUse?: boolean; plugin?: string } = {}): string {
+    generation(generation: string, { inUse = true, plugin = PLUGIN }: GenerationOptions = {}): string {
       const folder = join(installations, plugin, generation);
       mkdirSync(join(folder, "checkout"), { recursive: true });
       writeFileSync(join(folder, "checkout", "herdr-plugin.toml"), "id = 'x'\n");
       if (inUse) writeFileSync(join(folder, ".in-use"), "");
       return join(folder, "checkout");
     },
-    read(roots: readonly string[], deps?: HerdrCopiesDeps): HerdrCopies | null {
-      return readHerdrCopies(config, JSON.stringify(roots.map((plugin_root) => ({ plugin_id: PLUGIN, plugin_root }))), deps);
+    read(roots: readonly string[], dependencies?: HerdrCopiesDependencies): HerdrCopies | null {
+      return readHerdrCopies(config, JSON.stringify(roots.map((plugin_root) => ({ plugin_id: PLUGIN, plugin_root }))), dependencies);
     },
   };
 }
 
-const sizes = (bytes: number | null): HerdrCopiesDeps => ({ ...realHerdrCopiesDeps, usage: () => bytes });
+const sizes = (bytes: number | null): HerdrCopiesDependencies => ({ ...realHerdrCopiesDependencies, usage: () => bytes });
 
 /** Every path under `root`, sorted, so two reads of a tree can be compared. */
 function listing(root: string): string[] {
-  return readdirSync(root, { recursive: true }).map(String).sort();
+  return readdirSync(root, { recursive: true }).map(String).toSorted(compareCodeUnits);
 }
 
 test("HEY-87: of one current generation, three left ones and one with no .in-use file, the three are left, the one without a lease is only counted, and the current one is never left", () => {
@@ -52,7 +54,7 @@ test("HEY-87: of one current generation, three left ones and one with no .in-use
   for (const generation of ["200-0", "200-1", "300-0"]) herdr.generation(generation);
   herdr.generation("400-0", { inUse: false });
   const copies = herdr.read([current], sizes(7));
-  assert.deepEqual(copies?.left.map(({ path }) => path).sort(), left);
+  assert.deepEqual(copies?.left.map(({ path }) => path).toSorted(compareCodeUnits), left);
   assert.deepEqual(copies?.left.map(({ plugin }) => plugin), [PLUGIN, PLUGIN, PLUGIN]);
   assert.equal(copies?.untracked, 1);
   assert.equal(copies?.dir, herdr.installations);
@@ -122,7 +124,7 @@ test("HEY-87: no github-installations folder (herdr up to 0.9.4) gives null, and
 });
 
 /** The real disk with the folders at `blocked` (paths) read as `Folders` says. */
-const blocking = (blocked: Readonly<Record<string, Folders>>): HerdrCopiesDeps => ({ ...sizes(1), folders: (path) => blocked[path] ?? realHerdrCopiesDeps.folders(path) });
+const blocking = (blocked: Readonly<Record<string, Folders>>): HerdrCopiesDependencies => ({ ...sizes(1), folders: (path) => blocked[path] ?? realHerdrCopiesDependencies.folders(path) });
 
 const DENIED: Folders = { kind: "unreadable", why: "EACCES" };
 
@@ -157,10 +159,10 @@ test("HEY-87: a plugin folder that cannot be read is said beside the count of th
 test("HEY-87: the real folder reading says absent for a path that is not there or not a folder, and unreadable, with the error code, for one it may not read", { skip: process.getuid?.() === 0 }, () => {
   const herdr = herdrConfig();
   const current = herdr.generation("100-0");
-  assert.deepEqual(realHerdrCopiesDeps.folders(join(herdr.config, "no-such-folder")), { kind: "absent" });
-  assert.deepEqual(realHerdrCopiesDeps.folders(join(current, "herdr-plugin.toml")), { kind: "absent" }, "a file");
+  assert.deepEqual(realHerdrCopiesDependencies.folders(join(herdr.config, "no-such-folder")), { kind: "absent" });
+  assert.deepEqual(realHerdrCopiesDependencies.folders(join(current, "herdr-plugin.toml")), { kind: "absent" }, "a file");
   chmodSync(herdr.installations, 0o000);
-  const read = realHerdrCopiesDeps.folders(herdr.installations);
+  const read = realHerdrCopiesDependencies.folders(herdr.installations);
   const copies = herdr.read([current]);
   chmodSync(herdr.installations, 0o700);
   assert.deepEqual(read, { kind: "unreadable", why: "EACCES" });
@@ -171,13 +173,13 @@ test("HEY-87: the disk usage is asked once, for the left folders only, and not a
   const herdr = herdrConfig();
   const current = herdr.generation("100-0");
   const asked: (readonly string[])[] = [];
-  const spy: HerdrCopiesDeps = { ...realHerdrCopiesDeps, usage: (paths) => { asked.push(paths); return 5; } };
+  const spy: HerdrCopiesDependencies = { ...realHerdrCopiesDependencies, usage: (paths) => { asked.push(paths); return 5; } };
   assert.equal(herdr.read([current], spy)?.bytes, 0);
   assert.deepEqual(asked, [], "nothing left, no du");
   herdr.generation("200-0");
   herdr.generation("300-0");
   assert.equal(herdr.read([current], spy)?.bytes, 5);
-  assert.deepEqual(asked.map((paths) => [...paths].sort()), [[join(herdr.installations, PLUGIN, "200-0"), join(herdr.installations, PLUGIN, "300-0")]]);
+  assert.deepEqual(asked.map((paths) => [...paths].toSorted(compareCodeUnits)), [[join(herdr.installations, PLUGIN, "200-0"), join(herdr.installations, PLUGIN, "300-0")]]);
   assert.equal(herdr.read([current], sizes(null))?.bytes, null);
 });
 
@@ -193,12 +195,12 @@ test("HEY-87: the real disk usage keeps the size of a folder it could not read i
   mkdirSync(locked);
   writeFileSync(join(locked, "inside"), Buffer.alloc(MIB));
   chmodSync(locked, 0o000);
-  const partial = realHerdrCopiesDeps.usage([first]);
+  const partial = realHerdrCopiesDependencies.usage([first]);
   chmodSync(locked, 0o700);
   const reading = process.getuid?.() === 0 ? "root reads it all" : "partial";
   assert.ok((partial ?? 0) >= 2 * MIB, `${reading}: du counted ${partial}`);
-  assert.equal(realHerdrCopiesDeps.usage([join(herdr.config, "no-such-folder")]), null);
-  assert.equal(realHerdrCopiesDeps.usage([]), 0);
+  assert.equal(realHerdrCopiesDependencies.usage([join(herdr.config, "no-such-folder")]), null);
+  assert.equal(realHerdrCopiesDependencies.usage([]), 0);
 });
 
 test("HEY-87: reading changes nothing on disk", () => {

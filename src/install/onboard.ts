@@ -9,40 +9,47 @@ import { join } from "node:path";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
-import { chromiumProblems, lacksLibraries, PLAYWRIGHT_CLI } from "./programs/chromium.ts";
+import { chromiumProblems, hasMissingLibraries, PLAYWRIGHT_CLI } from "./programs/chromium.ts";
 import { UPDATES_OFF_TEXT, updatesOffPath } from "./update/update-safety.ts";
 import { defaultServiceDependencies, updateChannelPath } from "./service.ts";
 import { hostFilePath, hostPointerPath } from "./paths.ts";
 import type { Check } from "./doctor/rows/check-row.types.ts";
 import { report } from "./doctor/report.ts";
-import { onboardOutput, type OnboardOutput } from "./onboard/onboard-output.ts";
+import { onboardOutput } from "./onboard/onboard-output.ts";
+import type { OnboardOutput } from "./onboard/onboard-output.types.ts";
 import { shimTextFor, writeLauncher } from "./shell-command/launcher.ts";
 import { checkCommand, fixDependenciesFor } from "./shell-command-cli.ts";
-import { COMMAND_CHECK_NAME, shellContext, type ShellContext } from "./shell-command/shell-command.ts";
+import { COMMAND_CHECK_NAME, shellContext } from "./shell-command/shell-command.ts";
+import type { ShellContext } from "./shell-command/shell-command.types.ts";
 import { currentLink } from "./tool-copy/tool-versions.ts";
-import { houseNotes, type HouseNotes } from "./host/house-notes.ts";
-import { askProfile, parseProfile, profilePathOf, type Profile, type ProfileRepo as ProfileRepository, ProfileRefusal, profileText, providerBlocksOf } from "./onboard/onboard-profile.ts";
+import { houseNotes } from "./host/house-notes.ts";
+import type { HouseNotes } from "./host/house-notes.types.ts";
+import { askProfile, parseProfile, profilePathOf, ProfileRefusal, profileText, providerBlocksOf } from "./onboard/onboard-profile.ts";
+import type { Profile, ProfileRepository } from "./onboard/onboard-profile.types.ts";
 import type { ChromiumStep, FinishOnboardInput, HostFilesInput, SavedProfileInput, SettingsInput, SettingsResult, WrittenSettingsInput } from "./onboard.types.ts";
-import { OnboardRefusal, type OnboardDeps as OnboardDependencies, type OnboardOptions, type Session } from "./onboard/run-inputs.ts";
-import { ensureHerdr, refuseWithoutHerdr, setUpHerdrIntegrations, setUpTerminal } from "./onboard/herdr-setup.ts";
-import { machineDeps as machineDependencies } from "./onboard/machine-deps.ts";
-import { onboardServices, sayServices, type ServiceOutcome } from "./onboard/service-starts.ts";
+import { OnboardRefusal } from "./onboard/run-inputs.ts";
+import type { OnboardDependencies, OnboardOptions, Session } from "./onboard/run-inputs.types.ts";
+import { ensureHerdr, refuseWithoutHerdr, setUpHerdrIntegrations, isTerminalSetUp } from "./onboard/herdr-setup.ts";
+import { machineDependencies } from "./onboard/machine-dependencies.ts";
+import { onboardServices, sayServices } from "./onboard/service-starts.ts";
+import type { ServiceOutcome } from "./onboard/service-starts.types.ts";
 import { conventionSettings, conventionsSetup } from "./onboard/conventions-setup.ts";
 import { consentOf, offerRepairs } from "./onboard/repair-offers.ts";
 import { currentHost, heldClones, readHostText, ticketsOf } from "./onboard/host-file.ts";
-import { askRepositories, cloneOrganisationAnswer, clonesOf, parseRepo as parseRepository, pickedRepositories } from "./onboard/repository-clones.ts";
+import { askRepositories, cloneOrganisationAnswer, clonesOf, pickedRepositories } from "./onboard/repository-clones.ts";
+import { parseRepository } from "./onboard/repository-clones.ts";
 import { inHome } from "./onboard/home-paths.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { firstLine } from "./onboard/program-lines.ts";
 import { runPluginSteps } from "./onboard/plugin-steps.ts";
 import { blocksOf, fill, providersWith } from "./onboard/provider-blocks.ts";
 
-export type { HerdrStepDeps, OnboardDeps, OnboardOptions } from "./onboard/run-inputs.ts";
+export type { HerdrStepDependencies, OnboardDependencies, OnboardOptions } from "./onboard/run-inputs.types.ts";
 export { OnboardRefusal } from "./onboard/run-inputs.ts";
-export type { ServiceOutcome } from "./onboard/service-starts.ts";
+export type { ServiceOutcome } from "./onboard/service-starts.types.ts";
 export { onboardServices, startEach, startServices } from "./onboard/service-starts.ts";
 export { herdrStep } from "./onboard/herdr-setup.ts";
-export { whichOn } from "./onboard/machine-deps.ts";
+export { whichOn } from "./onboard/machine-dependencies.ts";
 
 /** The command line's flags. */
 const FLAGS = {
@@ -92,7 +99,7 @@ async function settingsOf({ options, profile, host, clones }: SettingsInput, dep
   const existing = resolveProviders(host, dependencies.catalog()).blocks;
   const planned = profile === null ? null : providerBlocksOf(profile);
   const stepped = await runPluginSteps({ options, host, tickets, planned, answered: profile !== null, clones, existing }, dependencies);
-  const terminal = options.terminal && await setUpTerminal(dependencies);
+  const terminal = options.terminal && await isTerminalSetUp(dependencies);
   setUpHerdrIntegrations(dependencies);
   const isCapture = isChromiumSetUp(dependencies);
   const { plugin, contract } = conventionsSetup(profile, dependencies);
@@ -290,7 +297,7 @@ function isChromiumReady(problems: readonly string[], notes: readonly string[], 
  */
 function chromiumAfterLibraries(dependencies: Session): ChromiumStep {
   const report = dependencies.chromium();
-  if (!lacksLibraries(report) || !canInstallLibraries(dependencies)) return { report, notes: [] };
+  if (!hasMissingLibraries(report) || !canInstallLibraries(dependencies)) return { report, notes: [] };
   const notes = installLibraries(dependencies);
   return { report: dependencies.chromium(), notes };
 }

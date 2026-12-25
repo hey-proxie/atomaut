@@ -17,18 +17,18 @@ import { defaultDoctorDependencies } from "../doctor/machine-dependencies.ts";
 import { diagnose } from "../doctor/diagnose.ts";
 import { installHerdr, realHerdrInstallDependencies } from "../herdr/herdr-install.ts";
 import { newestPluginTag } from "../herdr-upkeep.ts";
-import { defaultMoveDeps, startHerdr } from "../herdr/herdr-move.ts";
+import { defaultMoveDependencies, startHerdr } from "../herdr/herdr-move.ts";
 import { clackPrompts } from "../prompts.ts";
 import { runProgram } from "../programs/plugin-install.ts";
 import { readOrNull } from "../paths.ts";
-import type { Env } from "../paths.types.ts";
+import type { Env as Environment } from "../paths.types.ts";
 import { keepListener } from "../listener-upkeep.ts";
-import { type ServiceDeps, startService } from "../service.ts";
-import { realShellDeps } from "../shell-command/shell-command.ts";
+import { type ServiceDeps as ServiceDependencies, startService } from "../service.ts";
+import { realShellDependencies } from "../shell-command/shell-command.ts";
 import { herdrConfigDirectory } from "../terminal.ts";
-import { toolDir } from "../tool-copy/tool-versions.ts";
+import { toolDir as toolDirectory } from "../tool-copy/tool-versions.ts";
 import { writeAtomic } from "../write-atomic.ts";
-import type { OnboardDeps } from "./run-inputs.ts";
+import type { OnboardDependencies } from "./run-inputs.types.ts";
 import { startEach } from "./service-starts.ts";
 
 /**
@@ -37,58 +37,58 @@ import { startEach } from "./service-starts.ts";
  * @param home the person's home folder
  * @param services the service deps that start each service
  */
-export function machineDeps(home: string, services: ServiceDeps): OnboardDeps {
+export function machineDependencies(home: string, services: ServiceDependencies): OnboardDependencies {
   return {
-    ...processDeps(home), ...diskDeps(), ...promptingDeps(), ...installDeps(home), ...programDeps(home),
-    startServices: (names) => startEach(names, async (name) => (name === "herdr" ? startHerdr({ move: false }, defaultMoveDeps(services)) : startService(name, services))),
+    ...processDependencies(home), ...diskDependencies(), ...promptingDependencies(), ...installDependencies(home), ...programDependencies(home),
+    startServices: (names) => startEach(names, async (name) => (name === "herdr" ? startHerdr({ move: false }, defaultMoveDependencies(services)) : startService(name, services))),
     keepListener: () => keepListener(services),
     out: console,
   };
 }
 
-function processDeps(home: string) {
+function processDependencies(home: string) {
   return {
     env: process.env, home, platform: process.platform, arch: process.arch, interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
-    ask, askHidden, exec: realExec, catalog: defaultCatalog, loadPlugins: (providers, pluginDeps) => loadEnabled(providers, defaultCatalog(), { deps: pluginDeps }),
-  } satisfies Partial<OnboardDeps>;
+    ask, askHidden, exec: realExec, catalog: defaultCatalog, loadPlugins: (providers, pluginDependencies) => loadEnabled(providers, defaultCatalog(), { deps: pluginDependencies }),
+  } satisfies Partial<OnboardDependencies>;
 }
 
-function diskDeps() {
+function diskDependencies() {
   return {
     readFile: (path) => readFileSync(path, "utf8"), writeFile: (path, text) => writeAtomic(path, text, 0o600),
     exists: (path) => existsSync(path),
     isDirectory: (path) => existsSync(path) && statSync(path).isDirectory(),
     listDir: (path) => readdirSync(path),
-  } satisfies Partial<OnboardDeps>;
+  } satisfies Partial<OnboardDependencies>;
 }
 
-function promptingDeps() {
+function promptingDependencies() {
   return {
     cwd: process.cwd(), codeHost: () => loadedCodeHost(process.env), prompts: clackPrompts(), now: () => new Date(), fetch: (input, init) => fetch(input, init),
     color: Boolean(process.stdout.isTTY) && !process.env.NO_COLOR,
-  } satisfies Partial<OnboardDeps>;
+  } satisfies Partial<OnboardDependencies>;
 }
 
-function installDeps(home: string) {
+function installDependencies(home: string) {
   return {
     ensureBun: () => ensureBun(realBunDependencies({ home, env: process.env, platform: process.platform, arch: process.arch })),
     installHerdr: () => installHerdr(realHerdrInstallDependencies({ home, env: process.env, platform: process.platform, arch: process.arch })),
-    putOnPath: (dir) => { process.env.PATH = [process.env.PATH, dir].filter(Boolean).join(delimiter); },
+    putOnPath: (directory) => { process.env.PATH = [process.env.PATH, directory].filter(Boolean).join(delimiter); },
     herdrPlugins: () => readOrNull(join(herdrConfigDirectory(process.env, home), "plugins.json")),
-    newestPluginTag: (repo) => newestPluginTag(repo),
-  } satisfies Partial<OnboardDeps>;
+    newestPluginTag: (repository) => newestPluginTag(repository),
+  } satisfies Partial<OnboardDependencies>;
 }
 
-function programDeps(home: string) {
+function programDependencies(home: string) {
   return {
     run: runProgram,
     which: (name) => whichOn(name, process.env),
     ghAs: (account) => asAccount(defaultGh, account),
-    shell: realShellDeps(process.env, home, toolDir(process.env, home)),
+    shell: realShellDependencies(process.env, home, toolDirectory(process.env, home)),
     diagnose: () => diagnose(defaultDoctorDependencies()),
     chromium: () => chromiumReport(),
     isRoot: () => process.getuid?.() === 0,
-  } satisfies Partial<OnboardDeps>;
+  } satisfies Partial<OnboardDependencies>;
 }
 
 /**
@@ -96,11 +96,11 @@ function programDeps(home: string) {
  * @param question the question to ask
  */
 async function askHidden(question: string): Promise<string> {
-  let muted = false;
-  const output = new Writable({ write(chunk, _encoding, done) { if (!muted) process.stdout.write(chunk); done(); } });
+  let isMuted = false;
+  const output = new Writable({ write(chunk, _encoding, done) { if (!isMuted) process.stdout.write(chunk); done(); } });
   const lines = createInterface({ input: process.stdin, output, terminal: true });
   try {
-    return await questionThenMute(lines, question, () => { muted = true; });
+    return await questionThenMute(lines, question, () => { isMuted = true; });
   } finally {
     process.stdout.write("\n");
     lines.close();
@@ -126,7 +126,7 @@ async function ask(question: string): Promise<string> {
 /**
  * The first executable called `name` on the PATH of `env`, or null.
  * @param name the program's file name
- * @param env the environment whose `PATH` is searched, not this process's
+ * @param environment the environment whose `PATH` is searched, not this process's
  */
-export const whichOn = (name: string, env: Env): string | null => (env.PATH ?? "").split(delimiter).filter((dir) => dir !== "")
-  .map((dir) => join(dir, name)).find((path) => existsSync(path)) ?? null;
+export const whichOn = (name: string, environment: Environment): string | null => (environment.PATH ?? "").split(delimiter).filter((directory) => directory !== "")
+  .map((directory) => join(directory, name)).find((path) => existsSync(path)) ?? null;

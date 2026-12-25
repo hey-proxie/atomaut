@@ -5,26 +5,28 @@ import { join } from "node:path";
 import { CONNECTORS as LINEAR_CONNECTORS } from "../../../plugins/linear/connectors.ts";
 import { onboard, OnboardRefusal } from "../onboard.ts";
 import { diagnose } from "../doctor/diagnose.ts";
-import { KEY, PEM, PLUGIN, TERMINAL, options, pluginWorld, hostOf, deps, snapshot, seedProfile, laptop } from "./onboard-world-fixture.ts";
+import { KEY, PEM, PLUGIN, TERMINAL, options, pluginWorld, hostOf, onboardWorld, snapshot, seedProfile, laptop } from "./onboard-world-fixture.ts";
 import { greenDoctor } from "./onboard-doctor-fixture.ts";
+
+const byCharacterOrder = (a: string, b: string): number => Number(a > b) - Number(a < b);
 
 test("A11-145: a complete profile sets everything but the secrets: asks for the App's key file and the Linear key only, writes the exact set of files, and the doctor is green", async () => {
   let home = "";
   const plugin = pluginWorld(() => home);
   const answers: string[] = [];
-  const base = deps({ platform: "linux", interactive: true, diagnose: () => diagnose(greenDoctor(base.home)) }, answers, plugin.runOver);
+  const base = onboardWorld({ platform: "linux", interactive: true, diagnose: () => diagnose(greenDoctor(base.home)) }, answers, plugin.runOver);
   home = base.home;
-  const { deps: onboardDeps, repo, printed, asked, hidden, written } = base;
+  const { deps: onboardDependencies, repo, printed, asked, hidden, written } = base;
   const pem = join(home, "keys", "example-reviewer.pem");
   mkdirSync(join(home, "keys"), { recursive: true });
   writeFileSync(pem, PEM);
   answers.push(pem);
   seedProfile(home, repo);
-  await onboard(options({ profile: "example-laptop" }), onboardDeps);
+  await onboard(options({ profile: "example-laptop" }), onboardDependencies);
 
   assert.deepEqual(asked, ["Path to the downloaded private key (.pem) of the reviewer App example-reviewer, or an empty line to add it later: "]);
   assert.equal(hidden.length, 1, "the Linear key is asked for once, hidden");
-  assert.deepEqual(written.map((path) => path.slice(home.length + 1)).sort(), [
+  assert.deepEqual(written.map((path) => path.slice(home.length + 1)).toSorted(byCharacterOrder), [
     ".atomaut/apps/example-reviewer.pem",
     ".atomaut/host-file",
     ".atomaut/host.json",
@@ -43,7 +45,7 @@ test("A11-145: a complete profile sets everything but the secrets: asks for the 
   });
   assert.deepEqual(host.tickets.pick, { team: "ZZ" });
   assert.deepEqual(host.tickets.plugins, [PLUGIN]);
-  assert.equal(host.tickets.plan, "-plan-[^/]*\\.md$");
+  assert.equal(host.tickets.plan, String.raw`-plan-[^/]*\.md$`);
   assert.deepEqual(host.tickets.planner, { run: "Run the example:create-ticket skill with this request: unattended: plan {keys} into {dir}" });
   assert.deepEqual(host.tickets.writer, { run: "Run the example:create-ticket skill for this request: {request}. Write each draft under {dir}/drafts." });
   assert.equal(host.tickets.brief, join(home, ".atomaut", "worker-notes.md"));
@@ -58,36 +60,36 @@ test("A11-145: a second run on the same home changes no file and runs no marketp
   let home = "";
   const plugin = pluginWorld(() => home);
   const answers: string[] = [];
-  const onboardDeps = deps({ platform: "linux", interactive: true }, answers, plugin.runOver);
-  home = onboardDeps.home;
-  const { repo } = onboardDeps;
+  const onboardDependencies = onboardWorld({ platform: "linux", interactive: true }, answers, plugin.runOver);
+  home = onboardDependencies.home;
+  const { repo } = onboardDependencies;
   const pem = join(home, "example-reviewer.pem");
   writeFileSync(pem, PEM);
   answers.push(pem);
   seedProfile(home, repo);
-  await onboard(options({ profile: "example-laptop", start: false }), onboardDeps.deps);
+  await onboard(options({ profile: "example-laptop", start: false }), onboardDependencies.deps);
   const before = snapshot(join(home, ".atomaut"));
   const callsBefore = plugin.calls.length;
-  await onboard(options({ profile: "example-laptop", start: false }), onboardDeps.deps);
+  await onboard(options({ profile: "example-laptop", start: false }), onboardDependencies.deps);
   assert.deepEqual(snapshot(join(home, ".atomaut")), before, "every file is byte-identical");
   const second = plugin.calls.slice(callsBefore);
-  assert.ok(!second.some((line) => line.includes("marketplace add") || line.includes("plugin install")), `second run: ${second.join(", ")}`);
+  assert.ok(second.every((line) => !(line.includes("marketplace add") || line.includes("plugin install"))), `second run: ${second.join(", ")}`);
 });
 
 test("A11-145: a profile that is absent, with no terminal, is refused by name, with the file it would be written to and what it holds", async () => {
-  const { deps: onboardDeps, home, repo } = deps();
-  await assert.rejects(onboard(options({ profile: "absent-laptop", repos: [repo] }), onboardDeps), (err: Error) => {
-    assert.ok(err.message.includes(join(home, ".atomaut", "profiles", "absent-laptop.json")), err.message);
-    assert.match(err.message, /copy one from another machine/);
-    assert.match(err.message, /no secret/);
+  const { deps: onboardDependencies, home, repo } = onboardWorld();
+  await assert.rejects(onboard(options({ profile: "absent-laptop", repos: [repo] }), onboardDependencies), (error: Error) => {
+    assert.ok(error.message.includes(join(home, ".atomaut", "profiles", "absent-laptop.json")), error.message);
+    assert.match(error.message, /copy one from another machine/);
+    assert.match(error.message, /no secret/);
     return true;
   });
 });
 
 test("A11-145: a profile that is absent, at a terminal, is asked for and written, mode 600, and the questions are the profile's", async () => {
   const answers = ["ZZ", "none", "none", "none", "local"];
-  const { deps: onboardDeps, home, repo, asked, printed } = deps({ interactive: true, platform: "linux" }, answers);
-  await onboard(options({ profile: "new-laptop", repos: [repo], start: false }), onboardDeps);
+  const { deps: onboardDependencies, home, repo, asked, printed } = onboardWorld({ interactive: true, platform: "linux" }, answers);
+  await onboard(options({ profile: "new-laptop", repos: [repo], start: false }), onboardDependencies);
   assert.equal(asked.length, 5, `asked: ${asked.join(" | ")}`);
   const profilePath = join(home, ".atomaut", "profiles", "new-laptop.json");
   assert.equal(statSync(profilePath).mode & 0o777, 0o600);
@@ -99,11 +101,11 @@ test("A11-145: a profile that is absent, at a terminal, is asked for and written
 });
 
 test("A11-145: an old host file is moved to its provider blocks with a backup, as doctor --fix moves it, and its key is read from the moved place", async () => {
-  const { deps: onboardDeps, home, repo, stored } = deps();
+  const { deps: onboardDependencies, home, repo, stored } = onboardWorld();
   stored.set("keychain:agent-org-linear", KEY);
   mkdirSync(join(home, ".atomaut"), { recursive: true });
   writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify({ clones: { netbox: repo }, tickets: { linearKey: { keychain: "agent-org-linear" }, terminal: TERMINAL } }));
-  await onboard(options({ repos: [repo], start: false }), onboardDeps);
+  await onboard(options({ repos: [repo], start: false }), onboardDependencies);
   const host = hostOf(home);
   assert.deepEqual(host.tickets.providers.tracker.key, { keychain: "agent-org-linear" });
   assert.equal(host.tickets.providers.exposure.terminal, TERMINAL);
@@ -114,10 +116,10 @@ test("A11-145: an old host file is moved to its provider blocks with a backup, a
 
 async function assertRefusedBeforeAsking(text: string, said: RegExp): Promise<void> {
   const answers = ["ZZ", "none", "none", "none", "local"];
-  const { deps: onboardDeps, home, asked, written } = laptop({}, answers);
+  const { deps: onboardDependencies, home, asked, written } = laptop({}, answers);
   mkdirSync(join(home, ".atomaut"), { recursive: true });
   writeFileSync(join(home, ".atomaut", "host.json"), text);
-  await assert.rejects(onboard(options({ profile: "new-laptop", start: false }), onboardDeps), (error: unknown) => error instanceof OnboardRefusal && said.test(error.message));
+  await assert.rejects(onboard(options({ profile: "new-laptop", start: false }), onboardDependencies), (error: unknown) => error instanceof OnboardRefusal && said.test(error.message));
   assert.deepEqual(asked, [], "no profile question was asked");
   assert.deepEqual(written, []);
   assert.ok(!existsSync(join(home, ".atomaut", "profiles", "new-laptop.json")));
@@ -127,9 +129,9 @@ test("A11-186: a host file that is not JSON, or cannot be read, refuses an absen
   for (const [text, said] of [["{ not json", /is not valid JSON, so onboard will not write over it/], ["[1]", /does not hold a JSON object/]] as const) {
     await assertRefusedBeforeAsking(text, said);
   }
-  const { deps: onboardDeps, home, written } = laptop({ readFile: (path) => { if (path.endsWith("host.json")) throw new Error("EACCES: permission denied"); return readFileSync(path, "utf8"); } });
+  const { deps: onboardDependencies, home, written } = laptop({ readFile: (path) => { if (path.endsWith("host.json")) throw new Error("EACCES: permission denied"); return readFileSync(path, "utf8"); } });
   mkdirSync(join(home, ".atomaut"), { recursive: true });
   writeFileSync(join(home, ".atomaut", "host.json"), "{}");
-  await assert.rejects(onboard(options({ profile: "new-laptop", start: false }), onboardDeps), (error: unknown) => error instanceof OnboardRefusal && /cannot be read \(EACCES: permission denied\), so onboard will not write over it/.test(error.message));
+  await assert.rejects(onboard(options({ profile: "new-laptop", start: false }), onboardDependencies), (error: unknown) => error instanceof OnboardRefusal && /cannot be read \(EACCES: permission denied\), so onboard will not write over it/.test(error.message));
   assert.deepEqual(written, []);
 });

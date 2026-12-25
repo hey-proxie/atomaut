@@ -6,13 +6,12 @@
 import { existsSync, lstatSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { Warn } from "../migration/folder-move.ts";
+import type { Warn } from "../migration/index.types.ts";
+import type { OldLauncher } from "./old-launcher.types.ts";
 
 const OLD_NAME = "agent-org";
 const NEW_NAME = "atomaut";
 
-/** What says whether the old launcher can go: where it is, the homes the tool has had, and the version folders the queue's runs hold, or null when the queue cannot be read. */
-type OldLauncher = Readonly<{ binDir: string; toolHomes: readonly string[]; toolRootsInUse: () => readonly string[] | null }>;
 
 /**
  * Remove the `agent-org` command when it is the tool's own, `atomaut` stands beside it and no run needs it.

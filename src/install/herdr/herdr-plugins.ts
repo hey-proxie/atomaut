@@ -1,27 +1,11 @@
 // @ts-check
 import { isAbsolute } from "node:path";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
-
-/** What herdr's `plugins.json` says of one installed copy of a plugin. */
-export type InstalledPlugin = Readonly<{
-  /** The manifest id herdr keys the copy by; the argument of `herdr plugin uninstall`. */
-  pluginId: string;
-  /** The ref it was asked for (null for none, or the default branch). */
-  ref: string | null;
-  /** The commit it resolved to. */
-  commit: string | null;
-  /** Where it is installed (`plugin_root`), when that is an absolute path. */
-  root: string | null;
-}>;
-
-/** Every copy of one repository: the one that counts, and the superseded ones a release's id rename left behind. */
-export type PluginEntries = Readonly<{ current: InstalledPlugin; stale: readonly InstalledPlugin[] }>;
-
-type Candidate = Readonly<{ plugin: InstalledPlugin; installedAt: number; index: number }>;
+import type { Candidate, InstalledPlugin, PluginEntries } from "./herdr-plugins.types.ts";
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-const sourceRepo = (source: unknown): string | null => (isObject(source) && typeof source.owner === "string" && typeof source.repo === "string" ? `${source.owner}/${source.repo}`.toLowerCase() : null);
+const sourceRepository = (source: unknown): string | null => (isObject(source) && typeof source.owner === "string" && typeof source.repo === "string" ? `${source.owner}/${source.repo}`.toLowerCase() : null);
 
 /**
  * Whether the entry was installed from `wanted` (`owner/repo`, lower case) by its `source`.
@@ -29,7 +13,7 @@ const sourceRepo = (source: unknown): string | null => (isObject(source) && type
  * @param entry an entry of herdr's `plugins.json`
  * @param wanted the repository to match, as `owner/repo` in lower case
  */
-const installedFrom = (entry: unknown, wanted: string): boolean => isObject(entry) && sourceRepo(entry.source) === wanted;
+const isInstalledFrom = (entry: unknown, wanted: string): boolean => isObject(entry) && sourceRepository(entry.source) === wanted;
 
 /**
  * Whether the entry has no `source` and its id is the repository's (`owner.repo`): linked by hand, or an old fixture.
@@ -38,8 +22,8 @@ const installedFrom = (entry: unknown, wanted: string): boolean => isObject(entr
  * @param entry an entry of herdr's `plugins.json`
  * @param wanted the repository to match, as `owner/repo` in lower case
  */
-const namedFor = (entry: unknown, wanted: string): boolean =>
-  isObject(entry) && sourceRepo(entry.source) === null && typeof entry.plugin_id === "string" && entry.plugin_id.toLowerCase() === wanted.replace("/", ".");
+const isNamedFor = (entry: unknown, wanted: string): boolean =>
+  isObject(entry) && sourceRepository(entry.source) === null && typeof entry.plugin_id === "string" && entry.plugin_id.toLowerCase() === wanted.replace("/", ".");
 
 const tagOf = (candidate: Candidate): string | null => (candidate.plugin.ref !== null && isReleaseTag(candidate.plugin.ref) ? candidate.plugin.ref : null);
 
@@ -47,23 +31,23 @@ const tagOf = (candidate: Candidate): string | null => (candidate.plugin.ref !==
  * The copy of `repo` that counts, or null when it is not installed or the file is not herdr's.
  *
  * @param pluginsJson the text of herdr's `plugins.json`, or null when there is none
- * @param repo the repository, as `owner/repo`
+ * @param repository the repository, as `owner/repo`
  */
-export const installedPlugin = (pluginsJson: string | null, repo: string): InstalledPlugin | null => pluginEntries(pluginsJson, repo)?.current ?? null;
+export const installedPlugin = (pluginsJson: string | null, repository: string): InstalledPlugin | null => pluginEntries(pluginsJson, repository)?.current ?? null;
 
 /**
  * The copies of `repo` (`owner/repo`, any case) in the text of herdr's `plugins.json`, or null when it is not installed or the file is not herdr's.
  * herdr keys an install by the manifest id, which a release can rename, leaving the old copy beside the new one with the same source. So copies are matched by the repository they were installed from, the stable key, and every reader of `plugins.json` goes through here so they all pick the same entry.
  *
  * @param pluginsJson the text of herdr's `plugins.json`, or null when there is none
- * @param repo the repository, as `owner/repo`
+ * @param repository the repository, as `owner/repo`
  */
-export function pluginEntries(pluginsJson: string | null, repo: string): PluginEntries | null {
+export function pluginEntries(pluginsJson: string | null, repository: string): PluginEntries | null {
   const plugins = listed(pluginsJson);
   if (plugins === null) return null;
-  const wanted = repo.toLowerCase();
-  const bySource = plugins.flatMap((entry, index) => (installedFrom(entry, wanted) ? (candidateOf(entry, index) ?? []) : []));
-  const found = (bySource.length > 0 ? bySource : plugins.flatMap((entry, index) => (namedFor(entry, wanted) ? (candidateOf(entry, index) ?? []) : []))).toSorted(compareCandidates);
+  const wanted = repository.toLowerCase();
+  const bySource = plugins.flatMap((entry, index) => (isInstalledFrom(entry, wanted) ? (candidateOf(entry, index) ?? []) : []));
+  const found = (bySource.length > 0 ? bySource : plugins.flatMap((entry, index) => (isNamedFor(entry, wanted) ? (candidateOf(entry, index) ?? []) : []))).toSorted(compareCandidates);
   const current = found.at(-1);
   return current === undefined ? null : { current: current.plugin, stale: found.slice(0, -1).map(({ plugin }) => plugin) };
 }

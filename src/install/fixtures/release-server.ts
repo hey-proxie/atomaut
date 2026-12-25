@@ -7,6 +7,8 @@ import { join, normalize } from "node:path";
 import type { Readable } from "node:stream";
 import { afterEach } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import type { AddressInfo } from "node:net";
+import type { ExecRunner, ReleaseServer, UiAssetPaths } from "./release-server.types.ts";
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const [root = "", log = ""] = process.argv.slice(2);
@@ -16,9 +18,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 function serveReleases(root: string, log: string): void {
   const server = createServer((request, response) => {
     appendFileSync(log, `${request.url}\n`);
-    answerWithFile(response, root, join(root, normalize(String(request.url))));
+    const file = join(root, normalize(String(request.url)));
+    answerWithFile(response, root, file);
   });
-  server.listen(0, "127.0.0.1", () => console.log(`listening ${(server.address() as { port: number }).port}`));
+  server.listen(0, "127.0.0.1", () => console.log(`listening ${(server.address() as AddressInfo).port}`));
 }
 
 function answerWithFile(response: ServerResponse, root: string, file: string): void {
@@ -29,9 +32,6 @@ function answerWithFile(response: ServerResponse, root: string, file: string): v
   response.writeHead(200, { "Content-Type": "application/octet-stream" });
   createReadStream(file).pipe(response);
 }
-
-/** A running stand-in: where it answers, what it was asked, and how to stop it. */
-export type ReleaseServer = Readonly<{ url: string; root: string; requests: () => string[]; stop: () => void }>;
 
 /** Every server a test started, stopped after the test: `afterEach` comes from `node:test` as an ESM import, as `tmp-fixture.ts` explains, so rstest hooks it. */
 const started = new Set<ReleaseServer>();
@@ -57,19 +57,22 @@ export async function startReleaseServer(root: string): Promise<ReleaseServer> {
 function listeningPort(child: ChildProcessByStdio<null, Readable, null>): Promise<number> {
   return new Promise<number>((resolve, reject) => {
     child.once("error", reject);
-    child.stdout.once("data", (chunk: Buffer) => resolve(Number(/listening (\d+)/.exec(String(chunk))?.[1])));
+    child.stdout.once("data", (chunk: Buffer) => {
+      const listening = /listening (\d+)/.exec(String(chunk));
+      resolve(Number(listening?.[1]));
+    });
   });
 }
 
-/** Put a release's UI asset where the server serves it: `<root>/<tag>/agent-org-ui-<tag>.tar.gz` and its `.sha256`, packed from `dist` by the release's own `scripts/ui-asset.ts pack`.
+/** Put a release's UI asset where the server serves it: `<root>/<tag>/agent-org-ui-<tag>.tar.gz` and its `.sha256`, packed from `distribution` by the release's own `scripts/ui-asset.ts pack`.
  * @param root the directory the server serves
  * @param tag the release tag, which names the folder the asset goes in
- * @param dist the built UI folder to pack
+ * @param distribution the built UI folder to pack
  */
-export function publishUiAsset(root: string, tag: string, dist: string): { tarball: string; checksum: string } {
+export function publishUiAsset(root: string, tag: string, distribution: string): UiAssetPaths {
   const out = join(root, tag);
   const script = fileURLToPath(new URL("../../../scripts/ui-asset.ts", import.meta.url));
-  execFileSync(process.execPath, [script, "pack", dist, tag, out], { stdio: "pipe" });
+  execFileSync(process.execPath, [script, "pack", distribution, tag, out], { stdio: "pipe" });
   return { tarball: join(out, `atomaut-ui-${tag}.tar.gz`), checksum: join(out, `atomaut-ui-${tag}.tar.gz.sha256`) };
 }
 
@@ -82,15 +85,15 @@ export const tarFailure = (stderr: string): Error => Object.assign(new Error(`Co
  * @param calls collects each `tar` argument list
  * @param run runs what bsdtar would not refuse; the real programs by default, and the in-memory stand-in in a unit test
  */
-export function bsdtarLikeExec(calls: string[][] = [], run: (file: string, args: string[], options: object) => unknown = execFileSync): (file: string, args: string[], options: object) => unknown {
-  return (file, args, options) => {
-    if (file === "curl") return run("curl", args, options);
+export function bsdtarLikeExec(calls: string[][] = [], run: ExecRunner = execFileSync): ExecRunner {
+  return (file, arguments_, options) => {
+    if (file === "curl") return run("curl", arguments_, options);
     if (file !== "tar") throw new Error(`the bsdtar stand-in runs curl and tar, not ${file}`);
-    calls.push(args);
-    const longOption = args.find((arg) => arg.startsWith("--"));
+    calls.push(arguments_);
+    const longOption = arguments_.find((argument) => argument.startsWith("--"));
     if (longOption !== undefined) throw tarFailure(`tar: Option ${longOption} is not supported\nUsage:\n  List: tar -tf <archive-filename>\n`);
-    const unknown = args.filter((arg) => /^-[a-zA-Z]/.test(arg)).flatMap((arg) => [...arg.slice(1)]).find((letter) => !"xzfC".includes(letter));
+    const unknown = arguments_.filter((argument) => /^-[a-zA-Z]/.test(argument)).flatMap((argument) => [...argument].slice(1)).find((letter) => !"xzfC".includes(letter));
     if (unknown !== undefined) throw tarFailure(`tar: Unrecognized option -${unknown}\n`);
-    return run("tar", args, options);
+    return run("tar", arguments_, options);
   };
 }

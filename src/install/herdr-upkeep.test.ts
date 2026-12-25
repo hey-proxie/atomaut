@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import type { RunResult } from "./service.ts";
 import {
-  describeInstalled, fetchHerdrNewest, reinstallPlugin, herdrBehind, herdrOutput, herdrStatusPath, herdrUpkeep, herdrVersionOf, installedPlugin, integrationStates, isBehind, newestPluginTag, newestReleaseTag, pluginEntries,
+  describeInstalled, fetchHerdrNewest, reinstallPlugin, isHerdrBehind, herdrOutput, herdrStatusPath, herdrUpkeep, herdrVersionOf, installedPlugin, integrationStates, isBehind, newestPluginTag, newestReleaseTag, pluginEntries,
   readHerdrStatus, writeHerdrStatus, type HerdrStatus, type HerdrStatusFile, type PluginFailure,
 } from "./herdr-upkeep.ts";
 import type { PluginIdentity } from "./herdr-upkeep.types.ts";
@@ -52,7 +52,7 @@ test("A11-184: the newest release tag is numeric and release-only: a branch, a p
 test("A11-184: herdr is behind when its bare version is older than the newest; a version that is not x.y.z is not known, never behind", () => {
   assert.equal(herdrVersionOf("herdr 0.9.3\n"), "0.9.3");
   assert.equal(herdrVersionOf("no version"), null);
-  assert.deepEqual([herdrBehind("0.9.3", "0.9.5"), herdrBehind("0.9.5", "0.9.5"), herdrBehind("0.10.0", "0.9.5"), herdrBehind("0.9.3", "0.9.5-rc1"), herdrBehind("x", "0.9.5")], [true, false, false, false, false]);
+  assert.deepEqual([isHerdrBehind("0.9.3", "0.9.5"), isHerdrBehind("0.9.5", "0.9.5"), isHerdrBehind("0.10.0", "0.9.5"), isHerdrBehind("0.9.3", "0.9.5-rc1"), isHerdrBehind("x", "0.9.5")], [true, false, false, false, false]);
 });
 
 test("A11-184: auto-update re-installs an outdated claude integration, says what changed, and does not touch a current codex or opencode integration", () => {

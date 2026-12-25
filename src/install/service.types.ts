@@ -1,5 +1,6 @@
-import type { MoveDependencies } from "./herdr/herdr-move.ts";
-import type { ServiceDeps, ServiceName } from "./service/service-types.ts";
+import type { MoveDependencies } from "./herdr/herdr-move.types.ts";
+import type { ServiceName } from "./service/service-types.ts";
+import type { ServiceDeps } from "./service/index.types.ts";
 
 /** Where a warning line goes. */
 export type WarnLine = (line: string) => void;

@@ -3,12 +3,40 @@
  */
 
 import { test } from "node:test";
-import type { ChromiumReport } from "../../programs/chromium.ts";
-import { BROWSERS_READY, byName, dependencies, HOST, OLD_ALIAS } from "../fake-machine-fixture.ts";
+import type { ChromiumReport } from "../../programs/chromium.types.ts";
+import { BROWSERS_READY, byName, HOST, OLD_ALIAS } from "../fake-machine-fixture.ts";
+import { dependencies } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
-import type { ShellReading } from "../../shell-command/shell-command.ts";
-import type { DoctorDeps } from "../doctor-dependencies.types.ts";
+import type { ShellReading } from "../../shell-command/shell-command.types.ts";
+import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+
+/**
+ * The doctor's checks on the given readings, by name.
+ * @param over the readings that replace the stand-in's own
+ */
+const checksOf = async (over?: Parameters<typeof dependencies>[0]) => byName(await diagnose(dependencies(over)));
+
+/**
+ * The `test programs` row for a clone whose package is named `name`, with `which` answering for the tools.
+ * @param name the package name the clone reads
+ */
+const readWith = (name: string) => (path: string): string => (path === "/src/netbox/package.json" ? JSON.stringify({ name }) : HOST);
+
+/**
+ * Which tools are on PATH: every one but jq is.
+ * @param name the tool asked for
+ */
+const noJq = (name: string): string | null => (name === "jq" ? null : `/home/me/.local/bin/${name}`);
+
+/**
+ * The `pnpm` row on the given pnpm reading.
+ * @param reading what the pnpm answers with
+ */
+const pnpmRow = async (reading: ReturnType<DoctorDependencies["pnpmVersion"]>) => {
+  const checks = await checksOf({ pnpmVersion: () => reading });
+  return checks["pnpm"];
+};
 
 test("doctor checks each Chromium build, and fails the one that lacks libraries with the install command", async () => {
   const lacking: ChromiumReport = { builds: [BROWSERS_READY.builds[0], { build: "chromium-headless-shell", binary: "/cache/shell", missing: ["libatk-1.0.so.0", "libcups.so.2"] }], unchecked: null };
@@ -29,13 +57,14 @@ test("doctor fails a Chromium build with no binary by the browser install, which
 });
 
 test("HEY-238: diagnose adds the `test programs` warning on a host whose clone is atomaut's and which has no jq, and no row when the clone is another repository", async () => {
-  const readWith = (name: string) => (path: string): string => (path === "/src/netbox/package.json" ? JSON.stringify({ name }) : HOST);
-  const noJq = (name: string): string | null => (name === "jq" ? null : `/home/me/.local/bin/${name}`);
-  const warns = byName(await diagnose(dependencies({ readFile: readWith("atomaut"), which: noJq })))["test programs"];
+  const withJq = await checksOf({ readFile: readWith("atomaut"), which: noJq });
+  const warns = withJq["test programs"];
   assert.deepEqual([warns.ok, warns.warning], [true, true]);
   assert.match(warns.detail, /jq is not on PATH/);
-  assert.equal(byName(await diagnose(dependencies({ readFile: readWith("atomaut") })))["test programs"].detail, "jq is at /home/me/.local/bin/jq");
-  assert.equal(byName(await diagnose(dependencies({ readFile: readWith("netbox"), which: noJq })))["test programs"], undefined);
+  const atomaut = await checksOf({ readFile: readWith("atomaut") });
+  assert.equal(atomaut["test programs"].detail, "jq is at /home/me/.local/bin/jq");
+  const netbox = await checksOf({ readFile: readWith("netbox"), which: noJq });
+  assert.equal(netbox["test programs"], undefined);
 });
 
 test("doctor passes both Chromium builds when they start", async () => {
@@ -54,7 +83,6 @@ test("doctor reports a missing Node, and one older than 24, as failures with the
 });
 
 test("doctor checks the pinned pnpm install and update run, names the runner, and never says to reinstall Node", async () => {
-  const pnpmRow = async (reading: { version: string | null; via: "corepack beside node" | "corepack on PATH" | "npm exec" | null }) => byName(await diagnose(dependencies({ pnpmVersion: () => reading })))["pnpm"];
   const ran = await pnpmRow({ version: "10.34.5", via: "npm exec" });
   assert.deepEqual([ran.ok, ran.detail], [true, "10.34.5 through npm exec, which install and update use"]);
   const broken = await pnpmRow({ version: null, via: "npm exec" });
@@ -63,7 +91,8 @@ test("doctor checks the pinned pnpm install and update run, names the runner, an
   assert.deepEqual([none.ok, none.fix], [false, "run `brew install corepack` or `npm install -g corepack`"]);
   assert.match(none.detail, /there is no corepack beside node or on PATH, and no npm/);
   for (const check of [broken, none]) assert.doesNotMatch(`${check.detail} ${check.fix}`, /[Rr]einstall/);
-  assert.equal((await pnpmRow({ version: "12.4.2", via: "corepack on PATH" })).ok, false, "another version answering is not the pinned one");
+  const another = await pnpmRow({ version: "12.4.2", via: "corepack on PATH" });
+  assert.equal(another.ok, false, "another version answering is not the pinned one");
 });
 
 test("A11-285: doctor's `atomaut command` row comes straight after the launcher row, and passes for the shim", async () => {
@@ -79,7 +108,10 @@ test("A11-285: doctor's `atomaut command` row comes straight after the launcher 
  * @param reading what the shell answers when asked what `atomaut` is
  * @param over the doctor dependencies that replace the stand-in's own
  */
-const commandRow = async (reading: ShellReading, over: Partial<DoctorDeps> = {}) => byName(await diagnose(dependencies({ shellCommand: () => reading, ...over })))["atomaut command"];
+const commandRow = async (reading: ShellReading, over: Partial<DoctorDependencies> = {}) => {
+  const checks = await checksOf({ shellCommand: () => reading, ...over });
+  return checks["atomaut command"];
+};
 
 test("A11-285: an alias to an old checkout fails doctor, naming the line, both versions and the fix", async () => {
   const row = await commandRow(OLD_ALIAS);
@@ -95,8 +127,9 @@ test("A11-285: a shell that cannot be asked is a warning row that passes, with t
 });
 
 test("A11-285: a development checkout host.json names as devTool passes when it is at least as new, and fails when it is not named", async () => {
-  const dev: ShellReading = { ...OLD_ALIAS, copyRoot: "/home/me/src/agent-org", comparison: { kind: "newer-or-same", copy: "main@1a2b3c4", installed: "v0.304.1" } };
-  const named = await commandRow(dev, { readFile: () => JSON.stringify({ ...JSON.parse(HOST), devTool: "/home/me/src/agent-org" }) });
+  const development: ShellReading = { ...OLD_ALIAS, copyRoot: "/home/me/src/agent-org", comparison: { kind: "newer-or-same", copy: "main@1a2b3c4", installed: "v0.304.1" } };
+  const named = await commandRow(development, { readFile: () => JSON.stringify({ ...JSON.parse(HOST), devTool: "/home/me/src/agent-org" }) });
   assert.equal(named.ok, true, named.detail);
-  assert.equal((await commandRow(dev)).ok, false);
+  const unnamed = await commandRow(development);
+  assert.equal(unnamed.ok, false);
 });

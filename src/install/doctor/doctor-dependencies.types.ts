@@ -4,10 +4,10 @@ import type { Env as Environment } from "../paths.types.ts";
 import type { ServiceName, ServiceState, RunResult } from "../service.ts";
 import type { PluginDeps as PluginDependencies, ProbeRequest, HostPlaceReading, ReviewerHelpers, DeclaredProject, Catalog } from "../../plugins/manifest.ts";
 import type { PnpmRunner } from "../programs/pnpm.ts";
-import type { HerdrPlace } from "../herdr/herdr-place.ts";
+import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
 import type { StatusFile } from "../update/update-safety.ts";
-import type { ShellReading } from "../shell-command/shell-command.ts";
-import type { HerdrCopies } from "../herdr/herdr-copies.ts";
+import type { ShellReading } from "../shell-command/shell-command.types.ts";
+import type { HerdrCopies } from "../herdr/herdr-copies.types.ts";
 import type { PluginFiles } from "../terminal-holder/terminal-release.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
 import type { Drain } from "../update/update-drain.ts";
@@ -20,8 +20,8 @@ import type { Watch } from "../../ticket-mode/reliability/watch.ts";
 import type { WatchdogView } from "../../ticket-mode/instance-health/watchdog-record.ts";
 import type { DeclaredRepository } from "../../project/declared-clone.ts";
 import type { FlakesView } from "../../ticket-mode/pull-reading/flakes.ts";
-import type { FolderPaths } from "../migration/folder-move.ts";
-import type { ChromiumReport } from "../programs/chromium.ts";
+import type { FolderPaths } from "../migration/folder-move.types.ts";
+import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { EventTunnelReading } from "./doctor-event-tunnel.types.ts";
 import type { HostFacts } from "../../ticket-mode/plugin-settings/plugin-contract.ts";
 import type { PluginProblems } from "../../ticket-mode/plugin-settings/plugins.ts";
@@ -29,7 +29,7 @@ import type { Providers, ProviderBlock } from "../../ticket-mode/providers/provi
 import type { LoadResult } from "../../plugins/loader.ts";
 import type { MessagingState } from "../../plugins/view.ts";
 import type { Check } from "./rows/check-row.types.ts";
-import type { Restarting } from "../restart-watch/finding.ts";
+import type { Restarting } from "../restart-watch/finding.types.ts";
 import type { RepairSeams } from "./doctor-repair.types.ts";
 
 /** The board UI's build as this machine has it (A11-191): the folder `/` is served from, or null; whether the running version's release ships one; and where it is looked for. */

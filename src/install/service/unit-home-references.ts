@@ -5,17 +5,11 @@ import { nameStamp, replaceKeepingCopy } from "../write-atomic.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { hasMoved } from "../migration/folder-move.ts";
 import { NEW_HOME, OLD_HOME, toolHomeFolder } from "../tool-copy/tool-home-migration.ts";
-import type { ServiceDeps } from "../service.ts";
+import type { WarnLine } from "./index.types.ts";
+import type { Machine, Pass } from "./unit-home-references.types.ts";
 
 /** systemd's specifier for the person's home directory. */
 const HOME_SPECIFIER = "%h";
-
-type Warn = (line: string) => void;
-
-/** What a pass over the units works with: the person's home, the stamp its copies are named by, and where a file it could not re-point is said. */
-type Pass = Readonly<{ home: string; stamp: string; warn: Warn }>;
-
-type Machine = Pick<ServiceDeps, "platform" | "home">;
 
 /**
  * Point each unit and drop-in of the person's systemd directory that names a missing path of the old home at the same path of the new one, keeping a copy of what it was. Nothing is started or
@@ -28,27 +22,35 @@ type Machine = Pick<ServiceDeps, "platform" | "home">;
  * @param leave the names of units about to be deleted, which are left as they are
  * @returns one line per file rewritten
  */
-export function repointUnitHomes(services: Machine, warn: Warn, leave: readonly string[] = []): string[] {
+export function repointUnitHomes(services: Machine, warn: WarnLine, leave: readonly string[] = []): string[] {
   if (services.platform !== "linux") return [];
   const pass = { home: services.home, stamp: nameStamp(), warn };
   return unitFiles(join(services.home, ".config", "systemd", "user"), warn).filter((file) => !leave.includes(basename(file))).flatMap((file) => repointFile(file, pass));
 }
 
-/** The units in `dir` and the drop-ins of its `*.service.d` directories; none when there is no `dir`. A directory that cannot be listed is said on `warn`. */
-function unitFiles(dir: string, warn: Warn): string[] {
-  return listed(dir, warn).flatMap((name) => {
-    if (name.endsWith(".service")) return [join(dir, name)];
-    return name.endsWith(".service.d") ? dropInsOf(join(dir, name), warn) : [];
+/**
+ * The units in `directory` and the drop-ins of its `*.service.d` directories; none when there is no `directory`. A directory that cannot be listed is said on `warn`.
+ * @param directory the folder to read the units from
+ * @param warn where a folder that cannot be listed is said
+ */
+function unitFiles(directory: string, warn: WarnLine): string[] {
+  return listed(directory, warn).flatMap((name) => {
+    if (name.endsWith(".service")) return [join(directory, name)];
+    return name.endsWith(".service.d") ? dropInsOf(join(directory, name), warn) : [];
   });
 }
 
-const dropInsOf = (dir: string, warn: Warn): string[] => listed(dir, warn).filter((name) => name.endsWith(".conf")).map((name) => join(dir, name));
+const dropInsOf = (directory: string, warn: WarnLine): string[] => listed(directory, warn).filter((name) => name.endsWith(".conf")).map((name) => join(directory, name));
 
-/** The names in `dir`, sorted; none when it is not there, or cannot be listed, which is said on `warn`. */
-function listed(dir: string, warn: Warn): string[] {
-  const names = attempt(() => (existsSync(dir) ? readdirSync(dir).sort() : []));
+/**
+ * The names in `directory`, sorted; none when it is not there, or cannot be listed, which is said on `warn`.
+ * @param directory the folder to list
+ * @param warn where a folder that cannot be listed is said
+ */
+function listed(directory: string, warn: WarnLine): string[] {
+  const names = attempt(() => (existsSync(directory) ? readdirSync(directory).toSorted((a, b) => (a < b ? -1 : Number(a > b))) : []));
   if (names.ok) return names.value;
-  warn(`atomaut update: ${dir} was not read: ${messageOf(names.error)}`);
+  warn(`atomaut update: ${directory} was not read: ${messageOf(names.error)}`);
   return [];
 }
 
@@ -86,15 +88,15 @@ function rewrite(file: string, next: string, { home, stamp }: Pass): string {
 
 /** `text` with each moved path of the old home, as `home` or `%h` spells it, named under the new one. Comment lines are left as they are. */
 function repointed(text: string, home: string): string {
-  const oldPath = new RegExp(`(?<![\\w./%])(${escaped(home)}|${HOME_SPECIFIER})/${escaped(OLD_HOME)}(?=[/\\s"':;,]|$)([^\\s"':;,\\\\]*)`, "g");
-  const newPath = (path: string, root: string, rest: string): string => (pathHasMoved(rest, home) ? `${root}/${NEW_HOME}${rest}` : path);
+  const oldPath = new RegExp(String.raw`(?<![\w./%])(${escaped(home)}|${HOME_SPECIFIER})/${escaped(OLD_HOME)}(?=[/\s"':;,]|$)([^\s"':;,\\]*)`, "g");
+  const newPath = (path: string, root: string, rest: string): string => (hasPathMoved(rest, home) ? `${root}/${NEW_HOME}${rest}` : path);
   return text.split("\n").map((line) => (/^\s*[#;]/.test(line) ? line : line.replace(oldPath, newPath))).join("\n");
 }
 
 /** Whether the path `rest` of a tool home is gone from the old home under `home`, or is there only through the link a move leaves, and stands in the new one. */
-function pathHasMoved(rest: string, home: string): boolean {
+function hasPathMoved(rest: string, home: string): boolean {
   const { old, next } = toolHomeFolder(home);
   return (hasMoved({ old, next }) || !existsSync(join(old, rest))) && existsSync(join(next, rest));
 }
 
-const escaped = (literal: string): string => literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escaped = (literal: string): string => RegExp.escape(literal);

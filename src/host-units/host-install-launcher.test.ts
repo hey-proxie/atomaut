@@ -23,7 +23,7 @@ import { shippedScriptText } from "./shipped-unit-texts-and-declarations.ts";
 import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { shimTextFor } from "../install/shell-command/launcher.ts";
-import { judgeShellCommand, readShellCommand, realShellDeps, shellContext } from "../install/shell-command/shell-command.ts";
+import { judgeShellCommand, readShellCommand, realShellDependencies, shellContext } from "../install/shell-command/shell-command.ts";
 import { currentLink } from "../install/tool-copy/tool-versions.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
@@ -64,7 +64,7 @@ function orgHost({ namesTool = true }: { namesTool?: boolean } = {}) {
   const shipped = () => shippedScriptText("atomaut", { host, env: rig.env } as never);
   const commandRow = () => {
     const env = { ...rig.env, PATH: rig.binDir, SHELL: "" };
-    return judgeShellCommand(readShellCommand(realShellDeps(env, rig.home, rig.tool)), shellContext(env, rig.home, json));
+    return judgeShellCommand(readShellCommand(realShellDependencies(env, rig.home, rig.tool)), shellContext(env, rig.home, json));
   };
   const writeLauncherText = (text: string) => writeFileSync(launcher, text, { mode: 0o755 });
   rig.release("0.1.0");

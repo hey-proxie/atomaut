@@ -1,4 +1,4 @@
-import type { HistoryFinding } from "../host/host-check-history.ts";
+import type { HistoryFinding } from "../host/host-check-history.types.ts";
 
 /** Something that fails the row: when it was read, and what the row says of it. */
 export type Breach = Readonly<{ at: number; words: string }>;

@@ -7,7 +7,8 @@ import { dirname, join } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { updatesOffPath } from "./update/update-safety.ts";
 import { activeForMs, areUpdatesOff, main, registerService, serviceState, serviceStateAsync, startService, stopService, unitFor, unitProblem, type ServiceDeps as ServiceDependencies } from "./service.ts";
-import { Answer, done, absent, withTerminal, deps as dependencies } from "./service/service-rig-fixture.ts";
+import { done, absent, withTerminal, dependencies } from "./service/service-rig-fixture.ts";
+import type { Answer } from "./service/service-rig-fixture.types.ts";
 import type { ProbeCase } from "./service.types.ts";
 
 test("start ui writes a unit that runs ticket:ui, and start instance one that runs ticket:serve", async () => {
@@ -20,7 +21,7 @@ test("start ui writes a unit that runs ticket:ui, and start instance one that ru
 });
 
 test("start writes the unit and enables and starts it; status reads running; stop disables it", async () => {
-  const { deps: serviceDependencies, files, calls } = dependencies("linux", { "systemctl --user": (arguments_) => done(arguments_[1] === "is-active" ? "active\n" : "") });
+  const { deps: serviceDependencies, files, calls } = dependencies("linux", { answers: { "systemctl --user": (arguments_) => done(arguments_[1] === "is-active" ? "active\n" : "") } });
   await startService("instance", serviceDependencies);
   assert.ok(files.has(unitFor("instance", serviceDependencies).path));
   assert.deepEqual(calls, ["systemctl --user daemon-reload", "systemctl --user enable atomaut-instance.service", "systemctl --user reset-failed atomaut-instance.service", "systemctl --user restart atomaut-instance.service"]);
@@ -32,7 +33,7 @@ test("start writes the unit and enables and starts it; status reads running; sto
 
 test("on launchd, start boots a loaded agent out before bootstrapping the new plist", async () => {
   const prints = [done("state = running\n"), absent];
-  const { deps: serviceDependencies, calls } = dependencies("darwin", { "launchctl print": () => prints.shift() ?? done("state = running\n") }, { pause: () => {} });
+  const { deps: serviceDependencies, calls } = dependencies("darwin", { answers: { "launchctl print": () => prints.shift() ?? done("state = running\n") }, overrides: { pause: () => {} } });
   await startService("instance", serviceDependencies);
   assert.deepEqual(calls, [
     "launchctl enable gui/501/io.github.atomaut.instance", "launchctl print gui/501/io.github.atomaut.instance",
@@ -43,7 +44,7 @@ test("on launchd, start boots a loaded agent out before bootstrapping the new pl
 });
 
 test("status tells registered-and-stopped from not registered, and exits 3 for both", async () => {
-  const { deps: serviceDependencies, files } = dependencies("darwin", { "launchctl print": () => absent });
+  const { deps: serviceDependencies, files } = dependencies("darwin", { answers: { "launchctl print": () => absent } });
   const lines: string[] = [];
   const out = { log: (line: string) => { lines.push(line); }, error: (line: string) => { lines.push(line); } };
   assert.equal(await main(["status"], serviceDependencies, { out }), 3);
@@ -72,16 +73,16 @@ test("start refuses without a host file, and an unknown service or platform, wit
  */
 // eslint-disable-next-line unicorn/prefer-options-parameter -- a test helper whose two optional arguments read best in order at its eight calls
 function onDisk(platform: NodeJS.Platform = "linux", answers: Record<string, Answer> = {}) {
-  const made = dependencies(platform, answers, {
+  const made = dependencies(platform, { answers: answers, overrides: {
     exists: existsSync, read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
     write: (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); },
-  });
+  } });
   made.deps.write(join(made.home, ".atomaut", "host.json"), "{}");
   return made;
 }
 
 test("start, stop and status take the terminal by name", async () => {
-  const { deps: serviceDependencies, calls } = withTerminal("linux", {}, { "systemctl --user": (arguments_) => done(arguments_[1] === "is-active" ? "active\n" : "") });
+  const { deps: serviceDependencies, calls } = withTerminal("linux", { host: {}, answers: { "systemctl --user": (arguments_) => done(arguments_[1] === "is-active" ? "active\n" : "") } });
   const lines: string[] = [];
   const out = { log: (line: string) => { lines.push(line); }, error: (line: string) => { lines.push(line); } };
   assert.equal(await main(["start", "terminal"], serviceDependencies, { out }), 0);
@@ -116,7 +117,7 @@ test("auto-update follows main when the update-channel file says so, and on laun
   const linux = dependencies("linux");
   linux.files.set(join(linux.home, ".atomaut", "update-channel"), "main\n");
   assert.match(unitFor("auto-update", linux.deps).companion?.text ?? "", /"update" "--channel" "main"$/m);
-  const { deps: serviceDependencies, files, home } = dependencies("darwin", { "launchctl print": () => done("state = not running\n") });
+  const { deps: serviceDependencies, files, home } = dependencies("darwin", { answers: { "launchctl print": () => done("state = not running\n") } });
   files.set(join(home, ".atomaut", "update-channel"), "nonsense");
   const plist = unitFor("auto-update", serviceDependencies);
   assert.match(plist.text, /<key>StartInterval<\/key>\n {2}<integer>600<\/integer>\n {2}<key>RunAtLoad<\/key>\n {2}<false\/>/);
@@ -208,7 +209,7 @@ test("the watchdog on launchd is an interval job of 60 s that does not run at lo
 test("a version without the watchdog's command refuses the service by name, and registerService writes both units, enables and restarts the timer without any exposure", () => {
   const commands = { ...COMMANDS } as Record<string, string>;
   delete commands["ticket:watchdog"];
-  assert.throws(() => unitFor("watchdog", dependencies("linux", {}, { commands }).deps), /runs `atomaut ticket:watchdog`, which this version of atomaut does not have/);
+  assert.throws(() => unitFor("watchdog", dependencies("linux", { answers: {}, overrides: { commands } }).deps), /runs `atomaut ticket:watchdog`, which this version of atomaut does not have/);
   const { deps: serviceDependencies, files, calls, home } = dependencies("linux");
   registerService("watchdog", serviceDependencies);
   assert.ok(files.has(join(home, ".config", "systemd", "user", "atomaut-watchdog.timer")) && files.has(join(home, ".config", "systemd", "user", "atomaut-watchdog.service")));
@@ -216,10 +217,10 @@ test("a version without the watchdog's command refuses the service by name, and 
 });
 
 test("activeForMs is how long the instance's unit has been active against the machine's uptime, and null for a unit that is not running", () => {
-  const running = dependencies("linux", { "systemctl --user": (arguments_) => (done(arguments_[1] === "is-active" ? "active\n" : "3000000000\n")) });
+  const running = dependencies("linux", { answers: { "systemctl --user": (arguments_) => (done(arguments_[1] === "is-active" ? "active\n" : "3000000000\n")) } });
   running.files.set(unitFor("instance", running.deps).path, "x");
   assert.equal(activeForMs("instance", running.deps, 3_090_000), 90_000, "active since 3000 s of uptime, now 3090 s: 90 s");
-  const stopped = dependencies("linux", { "systemctl --user": () => done("inactive\n") });
+  const stopped = dependencies("linux", { answers: { "systemctl --user": () => done("inactive\n") } });
   stopped.files.set(unitFor("instance", stopped.deps).path, "x");
   assert.equal(activeForMs("instance", stopped.deps, 3_090_000), null);
   assert.equal(activeForMs("instance", dependencies("linux").deps, 3_090_000), null, "not registered");
@@ -227,10 +228,10 @@ test("activeForMs is how long the instance's unit has been active against the ma
 
 test("a unit systemd reads as bad-setting is said with the line systemd-analyze refused, and status names start as the fix", async () => {
   const refused = "/u/.config/systemd/user/atomaut-instance.service:6: WorkingDirectory= path is not absolute, ignoring: \"/home/agent/repos/agent-org\"";
-  const { deps: serviceDependencies, files } = dependencies("linux", {
+  const { deps: serviceDependencies, files } = dependencies("linux", { answers: {
     "systemctl --user": (arguments_) => done(arguments_[1] === "show" ? "bad-setting\n" : (arguments_[1] === "is-active" ? "inactive\n" : "")),
     "systemd-analyze --user": () => ({ status: 1, stdout: "", stderr: `${refused}\natomaut-instance.service: Unit configuration has fatal error, unit will not be started.\nunrelated line\n` }),
-  });
+  } });
   assert.equal(unitProblem("instance", serviceDependencies), null, "an unregistered unit has no load state to report");
   files.set(unitFor("instance", serviceDependencies).path, "[Service]\nWorkingDirectory=\"/home/agent/repos/agent-org\"\n");
   const problem = unitProblem("instance", serviceDependencies) ?? "";
@@ -243,7 +244,7 @@ test("a unit systemd reads as bad-setting is said with the line systemd-analyze 
 });
 
 test("a loaded unit, and any unit under launchd, has no load problem", () => {
-  const { deps: serviceDependencies, files } = dependencies("linux", { "systemctl --user": () => done("loaded\n") });
+  const { deps: serviceDependencies, files } = dependencies("linux", { answers: { "systemctl --user": () => done("loaded\n") } });
   files.set(unitFor("instance", serviceDependencies).path, "");
   assert.equal(unitProblem("instance", serviceDependencies), null);
   const mac = dependencies("darwin");
@@ -273,7 +274,7 @@ test("A11-478: serviceStateAsync reads what serviceState reads with its one call
 });
 
 async function assertAsyncReadMatches([platform, file, answer, interval]: ProbeCase) {
-  const made = dependencies(platform, { [`${file} ${file === "systemctl" ? "--user" : "print"}`]: () => done(answer) });
+  const made = dependencies(platform, { answers: { [`${file} ${file === "systemctl" ? "--user" : "print"}`]: () => done(answer) } });
   const name = interval ? "auto-update" : "instance";
   made.files.set(unitFor(name, made.deps).path, "unit");
   const sync = serviceState(name, made.deps);
