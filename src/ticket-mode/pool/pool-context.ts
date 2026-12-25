@@ -22,7 +22,7 @@ import type { StackMergeAsk } from "../stacked-pulls/stack-merge.types.ts";
 import type { RestackDone } from "../stacked-pulls/stack-restack.types.ts";
 import { livePaneClaudeStart } from "../run-environment/claude-process-start.ts";
 import { sharedFleetReads } from "../wait-on/fleet-reads.ts";
-import type { FleetReads } from "../wait-on/fleet-reads.ts";
+import type { FleetReads } from "../wait-on/fleet-reads.types.ts";
 import { fleetJobStatusVia, fleetLeasesVia } from "../wait-on/wait-read.ts";
 import { FillLog } from "../instance-health/fill-log.ts";
 import { FirstPass } from "./first-pass.ts";

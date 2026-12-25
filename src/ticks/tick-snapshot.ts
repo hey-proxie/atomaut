@@ -6,7 +6,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { countSuppressed, driftOf, fileDrift, isNoContentChange, suppressedPath } from "../events/event-drift.ts";
-import type { Facts, FileDrift } from "../events/event-drift.types.ts";
+import type { Facts } from "../events/event-drift.types.ts";
 import { rows } from "../plugins/rows.ts";
 import type { TickEvents, Held, RepositoryRead, ReadContext, WriteContext, ProbeAnswer, ProbeRequest, GenerationStamp, RepositoryWriteResult, DriftFilingContext, RefreshTickSnapshotOptions, ExitStatusError } from "./tick-snapshot.types.ts";
 

@@ -32,13 +32,13 @@ test("HEY-267: state:path prints the default when the host declares no stateDir"
 test("HEY-267: state:path answers from a directory that holds no project", () => {
   const where = site(projectHost("/srv/state"));
   assert.equal(existsSync(join(where.cwd, ".agent-org")), false);
-  const run = statePath(where, BIN, ["state:path", "events/queue.jsonl"]);
+  const run = statePath(where, ["state:path", "events/queue.jsonl"]);
   assert.deepEqual([run.status, run.stdout], [0, "/srv/state/events/queue.jsonl\n"], run.stderr);
 });
 
 test("HEY-267: state:path never answers the default for a host file it cannot read", () => {
   assert.throws(() => parseHostConfig("{"), /host\.json/);
-  const run = statePath(site(projectHost("relative/state")), BIN, ["state:path", "lab-jobs"]);
+  const run = statePath(site(projectHost("relative/state")), ["state:path", "lab-jobs"]);
   assert.notEqual(run.status, 0);
   assert.equal(run.stdout, "");
   assert.match(run.stderr, /host\.json/, "the refusal names the host file, so it is the command's own reading that failed");
@@ -50,12 +50,12 @@ function projectHost(stateDir?: string): string {
   return JSON.stringify(stateDir === undefined ? host : { ...host, stateDir });
 }
 
-/** `program` with `args`, from `cwd`, with `ATOMAUT_HOST` unset so the host file is the one under `home`. */
-function statePath({ home, cwd }: ReturnType<typeof site>, program: string, args: string[]) {
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home };
-  delete env.ATOMAUT_HOST;
-  delete env.ATOMAUT_HOME;
-  const { status, stdout, stderr } = spawnSync(process.execPath, [program, ...args], { cwd, env, encoding: "utf8", timeout: RUN_LIMIT_MS });
+/** The state command with `commandArguments`, from `cwd`, with `ATOMAUT_HOST` unset so the host file is the one under `home`. */
+function statePath({ home, cwd }: ReturnType<typeof site>, commandArguments: string[]) {
+  const environment: NodeJS.ProcessEnv = { ...process.env, HOME: home };
+  delete environment.ATOMAUT_HOST;
+  delete environment.ATOMAUT_HOME;
+  const { status, stdout, stderr } = spawnSync(process.execPath, [BIN, ...commandArguments], { cwd, env: environment, encoding: "utf8", timeout: RUN_LIMIT_MS });
   return { status, stdout, stderr };
 }
 

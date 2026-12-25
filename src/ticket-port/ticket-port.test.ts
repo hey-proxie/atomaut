@@ -93,7 +93,8 @@ test("#484 port.ts names no `gh` call and imports no adapter", () => {
   assert.deepEqual(ghFindings(portSource), []);
   assert.deepEqual(adapterImportsOf(portSource), []);
   assert.deepEqual(importsOf(portSource), ["./port.types.ts"], "it reads its own types and nothing else: a type file with a dependency is a type file with a coupling");
-  assert.deepEqual(importsOf(readFileSync(new URL("port.types.ts", import.meta.url), "utf8")), [], "and those types import nothing at all");
+  const typesSource = readFileSync(new URL("port.types.ts", import.meta.url), "utf8");
+  assert.deepEqual(importsOf(typesSource), [], "and those types import nothing at all");
 });
 
 test("#484 no file under src/ticket-port spawns `gh` or imports an adapter: the adapter is the GitHub plugin's, and the delegate that keeps its path takes it from the code host", () => {

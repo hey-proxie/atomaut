@@ -19,13 +19,14 @@ test("(f) the command runs with no gh call: a gh on PATH that records a call is 
   const calls = join(bin, "calls");
   writeFileSync(join(bin, "gh"), `#!/bin/sh\necho called >> "${calls}"\nexit 9\n`);
   chmodSync(join(bin, "gh"), 0o755);
-  const run = (args: string[]) => inProcess(() => main(args, { root: state }), { PATH: `${bin}:${process.env.PATH}` }, state);
+  const run = (commandArguments: string[]) => inProcess(() => main(commandArguments, { root: state }), { PATH: `${bin}:${process.env.PATH}` }, state);
 
   const prs = await run(["prs", "--repo", REPO, "--state", state]);
   assert.equal(prs.status, 0, prs.stderr);
   assert.match(prs.stdout, /ago, 2 item\(s\)/);
   assert.match(prs.stdout, /#1520 Manager reads/);
-  assert.equal((await run(["rows", "--repo", REPO, "--state", state])).status, 0);
+  const rowsRun = await run(["rows", "--repo", REPO, "--state", state]);
+  assert.equal(rowsRun.status, 0);
   assert.equal(existsSync(calls), false, "the reader made no gh call");
 });
 

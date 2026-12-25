@@ -70,13 +70,16 @@ const command = (...flags: string[]) => inProcess(() => main(flags));
 test("run as a command it reads `--store`, prints the figures as text or `--json`, and names the unmeasured run", async () => {
   const store = join(temporaryDirectory("check-time-"), "events.ndjson");
   writeFileSync(store, STORE.map((event) => `${JSON.stringify(event)}\n`).join(""));
-  assert.deepEqual(JSON.parse((await command("--store", store, "--json")).stdout), checkTime(STORE));
-  const text = (await command("--store", store)).stdout;
+  const jsonRun = await command("--store", store, "--json");
+  assert.deepEqual(JSON.parse(jsonRun.stdout), checkTime(STORE));
+  const textRun = await command("--store", store);
+  const text = textRun.stdout;
   assert.match(text, /Runs unmeasured \(stored before the field, or Codex\): 1: worker-3\./);
   assert.match(text, /\| all \| 2 \| 55\.0 s \| 70\.0 s \| 125\.0 s \|/);
 });
 
 test("run as a command it refuses a store that is not there and a time it cannot read", async () => {
-  await assert.rejects(command("--store", join(temporaryDirectory("check-time-"), "none.ndjson")), /no trace store at/);
+  const missing = join(temporaryDirectory("check-time-"), "none.ndjson");
+  await assert.rejects(command("--store", missing), /no trace store at/);
   await assert.rejects(command("--store", import.meta.filename, "--since", "tuesday"), /--since is not an ISO time/);
 });

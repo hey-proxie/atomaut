@@ -11,7 +11,7 @@ import { subjectOf, subjectsOf as subjectsOfKey } from "./store.ts";
 import { declaredRegionFiles } from "../specs/region-paths.ts";
 import { readGithubEvents } from "./github-events.ts";
 import { rowTracker } from "../row-tracker.ts";
-import { BUDGET_SPENT, isSpent, budgetedGh } from "./github-budget.ts";
+import { BUDGET_SPENT, isSpent } from "./github-budget.ts";
 import type { ProjectDeclaration } from "../project/project-config.types.ts";
 import type { KeptValidators, ListedRowsInput, PagedList, ListingsInput, ListingStop, MergedInput, MergedPullsInput, MergedReading, MovesInput, NamedEventsInput, NamedFailure, NamedFailureInput, NamedOutcome, NamedPath, NamedRead, Named, OpenRowsInput, PagedListInput, Pending, PendingPullInput, PendingRowsInput, PendingSink, PullEventsInput, PullRead, ReplayOptions, TrackersInput } from "./github-merged-reads.types.ts";
 
