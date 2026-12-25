@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { batchDir, herdrName, type QueueStore } from "./pool.ts";
+import { batchDirectory, herdrName, type QueueStore } from "./pool.ts";
 import { fakeHerdr } from "./pool-fixture.ts";
 import { workingNote } from "../board-view/pull-status-and-notes.ts";
 import { ATTACH_WAITS_MS } from "../outside-calls/attach-retry.ts";
@@ -87,7 +87,7 @@ async function planning(attempt: Attempt, { keys = ["NBF-1"], batch = false, spe
   await pool.tick();
   store.set(pauseQueue(store.get()));
   const entry = (key: string) => queue.entries.find((e) => e.ticket.key === key)!;
-  const dir = batch ? batchDir(settings, "b0-0") : ticketDir(settings, keys[0]);
+  const dir = batch ? batchDirectory(settings, "b0-0") : ticketDir(settings, keys[0]);
   const planFile = join(dir, "plan", ...(batch ? [keys[0]] : []), PLAN_FILE);
   for (const key of keys) writePlanFile(join(dir, "plan", ...(batch ? [key] : [])), key);
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));

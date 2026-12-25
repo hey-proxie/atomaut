@@ -12,7 +12,8 @@ import { recordCommittedFiles } from "../queue/queue-overlap-stack.ts";
 import { markRunning, markStarting, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { gitStandIn, type Repository } from "./git-stand-in.test.support.ts";
+import { gitStandIn } from "./git-stand-in.test.support.ts";
+import type { Repository } from "./git-stand-in.test.support.types.ts";
 
 const REPO = "agent-org";
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

@@ -50,7 +50,7 @@ test("A11-206: a sweep records what each merged pull request of a blocker declar
     3: "Refs A11-165\n\nPartial: step 1 of 2: the control pull request", 4: "Closes A11-165", 5: "no declaration here", 6: "Refs A11-165\n\nPartial: the sibling pull request",
   });
   const made = setup(1, ["NBF-1", "NBF-2"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1", "NBF-2"], gh });
-  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((e) => (e.ticket.key === "NBF-2" ? { ...e, review: [{ url: EMULATOR_PULL(3), repo: "announcement-emulator" }] } : e)) });
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((storeEntry) => (storeEntry.ticket.key === "NBF-2" ? { ...storeEntry, review: [{ url: EMULATOR_PULL(3), repo: "announcement-emulator" }] } : storeEntry)) });
   await made.pool.refreshTracker();
   const expected = { [EMULATOR_PULL(3)]: { kind: "partial", remains: "step 1 of 2: the control pull request" }, [EMULATOR_PULL(4)]: { kind: "closes" }, [EMULATOR_PULL(5)]: { kind: "none" }, [EMULATOR_PULL(6)]: { kind: "none" } };
   assert.deepEqual(made.entry("NBF-1").blockersDeclared, expected, "a work run; a Partial: line in free words beside other pull requests is none (A11-181)");
@@ -141,10 +141,10 @@ test("a plan the stamp would push past the size every reader skips beyond is att
   const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"] });
   await made.pool.tick();
   made.store.set(pauseQueue(made.store.get()));
-  const dir = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDir(made.settings, "NBF-1");
   const body = `${PLAN_BODY}\n${"y".repeat(999_950 - PLAN_BODY.length)}\n`;
-  writeFileSync(join(dir, "plan", PLAN_NAME("NBF-1")), body);
-  await endWith(made, { dir: dir, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
+  writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), body);
+  await endWith(made, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
   await settled();
   assert.equal(world.files.get("NBF-1")!.get(PLAN_NAME("NBF-1")), body);
   assert.equal(made.entry("NBF-1").plannedAgainst, undefined);
@@ -189,7 +189,7 @@ test("a parked batch answered in its terminal settles its remaining tickets, rea
   assert.deepEqual([...relations], [["NBF-2", ["NBF-1"]], ["NBF-3", ["NBF-2"]]], "the order was read against every ticket it planned, and recorded only for NBF-3");
   assert.deepEqual([entry("NBF-3").phase, entry("NBF-3").planned, entry("NBF-3").plannedRepo, entry("NBF-3").batch], ["queued", true, "nbl-ui-netbox", undefined]);
   assert.deepEqual([entry("NBF-4").phase, entry("NBF-4").workspace, entry("NBF-4").batch, entry("NBF-4").outcome?.kind], ["finished", "w1", BATCH, "needs-human"], "the ticket still asking stays parked on the pane");
-  assert.equal(store.get().entries.find((e) => e.ticket.key === "NBF-4")?.phase, "finished");
+  assert.equal(store.get().entries.find((storeEntry) => storeEntry.ticket.key === "NBF-4")?.phase, "finished");
 });
 
 test("a queued talk session or round never closes a parked run's pane: it waits, saying so", async () => {
@@ -199,7 +199,7 @@ test("a queued talk session or round never closes a parked run's pane: it waits,
   mkdirSync(join(root, "transcripts", "-Users-me-work"), { recursive: true });
   writeFileSync(join(root, "transcripts", "-Users-me-work", "session-t-nbf-1.jsonl"), "{}\n");
   const finishedNbf2 = { ...entry("NBF-2"), phase: "finished" as const, outcome: { kind: "needs-human", reason: "q" } as Outcome, session: "session-t-nbf-1", finishedAt: 5 };
-  store.set({ ...store.get(), max: 2, entries: store.get().entries.map((e) => (e.ticket.key === "NBF-2" ? finishedNbf2 : e)) });
+  store.set({ ...store.get(), max: 2, entries: store.get().entries.map((storeEntry) => (storeEntry.ticket.key === "NBF-2" ? finishedNbf2 : storeEntry)) });
   pool.talk("NBF-2");
   fakeHerdr.extra.push(talkLeftover("idle", { workspace_id: "w9", label: "claude", name: null }));
   fakeHerdr.calls.length = 0;
@@ -211,19 +211,19 @@ test("a queued talk session or round never closes a parked run's pane: it waits,
 });
 
 test("Talk twice opens one pane", async () => {
-  const { pool, fakeHerdr, entry, status, dir } = await draftOfNbf1();
+  const { pool, fakeHerdr, entry, status, dir: directory } = await draftOfNbf1();
   pool.talk("NBF-1");
   await pool.tick();
-  assert.equal(fakeHerdr.calls.filter((args) => args.includes("create")).length, 1, "the first press opens a pane");
+  assert.equal(fakeHerdr.calls.filter((commandArguments) => commandArguments.includes("create")).length, 1, "the first press opens a pane");
   pool.talk("NBF-1");
   await pool.tick();
-  assert.equal(fakeHerdr.calls.filter((args) => args.includes("create")).length, 1, "a second press while it runs opens none, and is not refused");
-  await endWith({ pool, status }, { dir: dir, name: herdrName("NBF-1"), outcome: { kind: "needs-human", reason: "waiting for the person in the terminal" } });
+  assert.equal(fakeHerdr.calls.filter((commandArguments) => commandArguments.includes("create")).length, 1, "a second press while it runs opens none, and is not refused");
+  await endWith({ pool, status }, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "needs-human", reason: "waiting for the person in the terminal" } });
   assert.equal(isParked(entry("NBF-1")), true, "the agent waits for the person");
   pool.talk("NBF-1");
   await pool.tick();
-  assert.equal(fakeHerdr.calls.filter((args) => args.includes("create")).length, 1, "a press while it waits for the person opens none either");
-  assert.equal(fakeHerdr.calls.filter((args) => args.includes("start")).length, 1, "and the session was started once");
+  assert.equal(fakeHerdr.calls.filter((commandArguments) => commandArguments.includes("create")).length, 1, "a press while it waits for the person opens none either");
+  assert.equal(fakeHerdr.calls.filter((commandArguments) => commandArguments.includes("start")).length, 1, "and the session was started once");
 });
 
 test("Talk on two tickets of one batch opens one pane for both", async () => {
@@ -233,7 +233,7 @@ test("Talk on two tickets of one batch opens one pane for both", async () => {
   pool.talk("NBF-3");
   assert.deepEqual(["NBF-3", "NBF-4"].map((key) => [entry(key).phase, entry(key).talk]), [["queued", true], ["queued", true]], "Talk on one is Talk on both");
   await pool.tick();
-  const batchCalls = (verb: string) => fakeHerdr.calls.filter((args) => args.includes(verb) && args.includes(herdrName(BATCH)));
+  const batchCalls = (verb: string) => fakeHerdr.calls.filter((commandArguments) => commandArguments.includes(verb) && commandArguments.includes(herdrName(BATCH)));
   assert.equal(batchCalls("create").length, 1, "one pane");
   const starts = batchCalls("start");
   assert.deepEqual([starts.length, starts[0].includes("--resume"), starts[0].includes("session-batch")], [1, true, true], "resuming the batch's saved session");

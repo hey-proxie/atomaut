@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { batchDir, herdrName, type QueueStore } from "./pool.ts";
+import { batchDirectory, herdrName, type QueueStore } from "./pool.ts";
 import { fakeHerdr } from "./pool-fixture.ts";
 import { ATTACH_WAITS_MS } from "../outside-calls/attach-retry.ts";
 import { MOVED_HEADING } from "../pool-ticket-text/after-merge-move.ts";
@@ -66,7 +66,7 @@ async function planned(plan: string, { batch = false, ...tracking }: Tracking & 
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const dir = batch ? batchDir(settings, "b0-0") : ticketDir(settings, KEY);
+  const dir = batch ? batchDirectory(settings, "b0-0") : ticketDir(settings, KEY);
   const planOf = (key: string): string => join(dir, "plan", ...(batch ? [key] : []), `${key}-0001-plan-fit.md`);
   for (const key of keys) {
     mkdirSync(join(planOf(key), ".."), { recursive: true });

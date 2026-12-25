@@ -9,7 +9,7 @@ import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { stackBaseFile, writeStackBase } from "../stacked-pulls/stack-rebase.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";
-import { createPool, herdrName, publishDir, ticketDir } from "./pool.ts";
+import { createPool, herdrName, publishDirectory, ticketDir } from "./pool.ts";
 import { approve, queuePublish, pauseQueue } from "../queue/queue-transitions.ts";
 import { recordPullHeads } from "../queue/queue-pull-heads.ts";
 import { type Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -258,7 +258,7 @@ export async function publishing() {
   ctx.fakeHerdr.calls.length = 0;
   await pool.tick();
   const publish = store.get().publish!;
-  return { ...ctx, publish, name: herdrName(`publish-${publish.id}`), pdir: publishDir(settings, publish.id) };
+  return { ...ctx, publish, name: herdrName(`publish-${publish.id}`), pdir: publishDirectory(settings, publish.id) };
 }
 /**
  * NBF-1 Ready to merge at 100, its review run ended, watched with `gh`.

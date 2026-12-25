@@ -32,9 +32,9 @@ test("a tick starts as many as `max` allows, each in ticket mode's own herdr ses
   const { pool, fakeHerdr, entry, settings } = setup(2);
   await pool.tick();
   assert.deepEqual(["NBF-1", "NBF-2", "NBF-3"].map((k) => entry(k).phase), ["running", "running", "queued"]);
-  assert.ok(fakeHerdr.calls.every((args) => args[0] === "--session" && args[1] === "tickets"), "never the org's session");
-  assert.ok(fakeHerdr.calls.some((args) => args.includes("start") && args.includes("t-nbf-1")), "herdr's agent name is the key in lower case, which herdr requires");
-  const start = fakeHerdr.calls.find((args) => args.includes("start") && args.includes("t-nbf-1"))!;
+  assert.ok(fakeHerdr.calls.every((commandArguments) => commandArguments[0] === "--session" && commandArguments[1] === "tickets"), "never the org's session");
+  assert.ok(fakeHerdr.calls.some((commandArguments) => commandArguments.includes("start") && commandArguments.includes("t-nbf-1")), "herdr's agent name is the key in lower case, which herdr requires");
+  const start = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes("t-nbf-1"))!;
   const tail = start.slice(start.indexOf("--") + 1);
   assert.equal(tail[0], `Read ${ticketDir(settings, "NBF-1")}/brief.md and follow it.`);
   assert.deepEqual(tail.slice(-2), ["--disallowedTools", "AskUserQuestion"]);
@@ -44,7 +44,7 @@ test("a tick starts as many as `max` allows, each in ticket mode's own herdr ses
   assert.equal(written.permissions.defaultMode, "bypassPermissions", "the settings sit in the ticket's folder, where the worker starts");
   assert.deepEqual(worktreesIn(folder), [], "no worktree is made for it: the worker chooses the repository");
   assert.ok(existsSync(join(ticketDir(settings, "NBF-1"), "brief.md")));
-  const create = fakeHerdr.calls.find((args) => args.includes("create") && args.includes("t-nbf-1"))!;
+  const create = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("create") && commandArguments.includes("t-nbf-1"))!;
   assert.ok(create.includes("--cwd") && create.includes(folder), "the worker starts in the ticket's folder");
   for (const pair of ["ATOMAUT_TICKET=NBF-1", "ATOMAUT_TICKET_BRANCH=nbf-1", "ATOMAUT_TICKET_HOST=/work/.agent-org/host.json"]) {
     assert.ok(create.includes(pair), `its shell carries ${pair}, which ticket:worktree reads`);
@@ -54,21 +54,21 @@ test("a tick starts as many as `max` allows, each in ticket mode's own herdr ses
 test("each run's brief carries the machine's notes, and its ticket dir a copy of the machine's refusals", async () => {
   const notes = join(tmpDir("ticket-notes-"), "notes.md");
   writeFileSync(notes, "Start apps with `npm run dev:atomic`.\n");
-  const deny = [{ pattern: "\\bnpm\\s+run\\s+dev\\b(?!:atomic)", reason: "a fixed port collides with other workers" }];
+  const deny = [{ pattern: String.raw`\bnpm\s+run\s+dev\b(?!:atomic)`, reason: "a fixed port collides with other workers" }];
   const { pool, settings } = setup(1, ["NBF-1"], { tickets: { brief: notes, deny } });
   await pool.tick();
-  const dir = ticketDir(settings, "NBF-1");
-  assert.match(readFileSync(join(dir, "brief.md"), "utf8"), /## On this machine\n\nStart apps with `npm run dev:atomic`\./);
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, "deny.json"), "utf8")), deny);
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, "connectors.json"), "utf8")), [], "a machine that names no connectors allows none");
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, "protected-paths.json"), "utf8")), [join(settings.binDir, "gh"), join(settings.binDir, "atomaut")]);
+  const directory = ticketDir(settings, "NBF-1");
+  assert.match(readFileSync(join(directory, "brief.md"), "utf8"), /## On this machine\n\nStart apps with `npm run dev:atomic`\./);
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, "deny.json"), "utf8")), deny);
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, "connectors.json"), "utf8")), [], "a machine that names no connectors allows none");
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, "protected-paths.json"), "utf8")), [join(settings.binDir, "gh"), join(settings.binDir, "atomaut")]);
 });
 
 test("a run's brief names the connectors the machine allows, and its ticket dir holds the copy the hook reads", async () => {
   const connectors = ["^mcp__claude_ai_Linear__(get|list|search|extract)_"];
-  const { dir } = await startedRun({ connectors });
-  assert.match(readFileSync(join(dir, "brief.md"), "utf8"), /## Connectors\n\nThis machine lets you call/);
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, "connectors.json"), "utf8")), connectors);
+  const { dir: directory } = await startedRun({ connectors });
+  assert.match(readFileSync(join(directory, "brief.md"), "utf8"), /## Connectors\n\nThis machine lets you call/);
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, "connectors.json"), "utf8")), connectors);
 });
 
 test("a ticket's parent joins its brief, quoted, with the parent's files in a folder of their own", async () => {
@@ -80,20 +80,20 @@ test("a ticket's parent joins its brief, quoted, with the parent's files in a fo
       reads.push(key);
       return key === "NBF-100" ? { ...ticket(key), description: "Every app moves to error." } : null;
     },
-    download: async (toDownload, dir) => {
-      downloads.push(`${toDownload.key} ${dir}`);
-      return [join(dir, `attachment-1-${toDownload.key}-0001-plan.md`)];
+    download: async (toDownload, directory) => {
+      downloads.push(`${toDownload.key} ${directory}`);
+      return [join(directory, `attachment-1-${toDownload.key}-0001-plan.md`)];
     },
   };
   const { pool, settings } = setup(3, ["NBF-1", "NBF-2", "NBF-3"], { tickets: {}, source: tracker, parents: { "NBF-1": "NBF-100", "NBF-2": "NBF-404" } });
   await pool.tick();
-  const dir = ticketDir(settings, "NBF-1");
-  const brief = readFileSync(join(dir, "brief.md"), "utf8");
+  const directory = ticketDir(settings, "NBF-1");
+  const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.match(brief, /## The parent ticket\n\nNBF-100: NBF-100\n/);
   assert.match(brief, /\n> Every app moves to error\.\n/);
-  assert.ok(brief.includes(join(dir, "parent", "attachment-1-NBF-100-0001-plan.md")), "the parent's plan is named in the brief");
-  assert.ok(brief.includes(join(dir, "attachment-1-NBF-1-0001-plan.md")), "and so is the ticket's own");
-  assert.ok(downloads.includes(`NBF-100 ${join(dir, "parent")}`), "the parent's files land beside the ticket's, not over them");
+  assert.ok(brief.includes(join(directory, "parent", "attachment-1-NBF-100-0001-plan.md")), "the parent's plan is named in the brief");
+  assert.ok(brief.includes(join(directory, "attachment-1-NBF-1-0001-plan.md")), "and so is the ticket's own");
+  assert.ok(downloads.includes(`NBF-100 ${join(directory, "parent")}`), "the parent's files land beside the ticket's, not over them");
   assert.equal(readFileSync(join(ticketDir(settings, "NBF-2"), "brief.md"), "utf8").includes("## The parent ticket"), false, "a parent the tracker has no ticket for adds nothing");
   assert.ok(reads.includes("NBF-404"), "a parent the tracker has no ticket for is still asked for");
   assert.ok(reads.every((key) => typeof key === "string"), "a run queued before tickets carried a parent asks for none");
@@ -110,7 +110,7 @@ test("a run is briefed from its ticket as the tracker has it now, on the branch 
   assert.match(brief, /^# NBF-1: Edited title\n/);
   assert.ok(brief.includes("Edited after it was queued."));
   assert.ok(brief.includes("`nbf-1`") && !brief.includes("nbf-1-edited-title"), "Linear renames the branch with the title; a retry's worktree is on the queued one");
-  assert.ok(fakeHerdr.calls.find((args) => args.includes("create") && args.includes("ATOMAUT_TICKET=NBF-1"))!.includes("ATOMAUT_TICKET_BRANCH=nbf-1"));
+  assert.ok(fakeHerdr.calls.find((commandArguments) => commandArguments.includes("create") && commandArguments.includes("ATOMAUT_TICKET=NBF-1"))!.includes("ATOMAUT_TICKET_BRANCH=nbf-1"));
   assert.match(readFileSync(join(ticketDir(settings, "NBF-2"), "brief.md"), "utf8"), /^# NBF-2: NBF-2\n/, "a ticket the tracker no longer has is briefed as queued");
 });
 
@@ -150,9 +150,9 @@ test("a run resumed for round 2 in the same session records each round's own tok
   const { pool, status, entry, settings, root, store, fakeHerdr } = setup(1, ["NBF-1"], { tickets: {}, now: () => clock.at });
   await pool.tick();
   status.set(herdrName("NBF-1"), "idle");
-  const dir = ticketDir(settings, "NBF-1");
+  const directory = ticketDir(settings, "NBF-1");
   const file = writeTranscript(root, "session-t-nbf-1", [turnLine("m1", 150, { input_tokens: 10, output_tokens: 1 }), turnLine("m1", 160, { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 7 })]);
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [{ repo: "nbl-ui-netbox", url: "https://github.com/x/pull/1" }] }));
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [{ repo: "nbl-ui-netbox", url: "https://github.com/x/pull/1" }] }));
   clock.at = 1_000;
   await pool.tick();
   assert.deepEqual(entry("NBF-1").outcomeRun?.rounds.map(({ tokens }) => tokens?.["claude-sonnet-5-5"]), [{ input: 10, output: 7, cacheRead: 5, cacheWrite5m: 0, cacheWrite1h: 0 }]);
@@ -162,7 +162,7 @@ test("a run resumed for round 2 in the same session records each round's own tok
   assert.equal(entry("NBF-1").phase, "running", "round 2 resumed the same session");
   fakeHerdr.extra.push({ workspace_id: entry("NBF-1").workspace ?? "", label: "round-2", name: null, session: "session-t-nbf-1", status: "idle" });
   writeFileSync(file, `${[turnLine("m1", 160, { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 7 }), turnLine("m2", 1_500, { input_tokens: 2, output_tokens: 3 })].join("\n")}\n`);
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
   clock.at = 2_000;
   await pool.tick();
   const records = readOutcomes(outcomesPath(settings.stateDir));
@@ -192,25 +192,25 @@ test("a run whose transcript cannot be read reports it on the run and writes no 
 test("an approved run starts a review run that resumes the worker's own session, told it was approved, with the machine's review notes", async () => {
   const notes = join(tmpDir("ticket-review-notes-"), "review.md");
   writeFileSync(notes, "Wait for the github-actions[bot] comment that starts \"Claude finished\".\n");
-  const { tail, dir, entry } = await approvedRun({ review: notes });
+  const { tail, dir: directory, entry } = await approvedRun({ review: notes });
   assert.equal(entry("NBF-1").phase, "running");
-  assert.equal(tail[0], `A person reviewed this ticket's pull requests and approved them. Read ${dir}/brief.md and follow it.`);
+  assert.equal(tail[0], `A person reviewed this ticket's pull requests and approved them. Read ${directory}/brief.md and follow it.`);
   assert.deepEqual(tail.slice(tail.indexOf("--resume"), tail.indexOf("--resume") + 2), ["--resume", "session-t-nbf-1"]);
-  const brief = readFileSync(join(dir, "brief.md"), "utf8");
+  const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.match(brief, /review round for NBF-1/);
   assert.match(brief, /You wrote these pull requests earlier in this conversation\./);
   assert.ok(brief.includes(approvedPr.url));
   assert.match(brief, /## How this machine reviews\n\nWait for the github-actions\[bot\] comment/);
-  assert.ok(existsSync(join(dir, "review-run")), "the hook's mark that this run may mark its pull requests ready");
+  assert.ok(existsSync(join(directory, "review-run")), "the hook's mark that this run may mark its pull requests ready");
 });
 
 test("A11-86: with tickets.prReview named, a worker's and a review run's folder carry the skill for the gate, and a run without it carries none", async () => {
   const skill = "a11ign:clean-code-review";
   const { pool, settings } = setup(1, ["NBF-1"], { tickets: { prReview: skill } });
   await pool.tick();
-  const dir = ticketDir(settings, "NBF-1");
-  assert.equal(readFileSync(join(dir, "pr-review.json"), "utf8"), `"${skill}"\n`, "the gate's copy of the setting");
-  assert.match(readFileSync(join(dir, "brief.md"), "utf8"), /call the Skill tool with `a11ign:clean-code-review`/);
+  const directory = ticketDir(settings, "NBF-1");
+  assert.equal(readFileSync(join(directory, "pr-review.json"), "utf8"), `"${skill}"\n`, "the gate's copy of the setting");
+  assert.match(readFileSync(join(directory, "brief.md"), "utf8"), /call the Skill tool with `a11ign:clean-code-review`/);
   const plain = await approvedRun({});
   assert.equal(existsSync(join(plain.dir, "pr-review.json")), false, "POSITIVE CONTROL: with no setting, no copy");
   const named = await approvedRun({ prReview: skill });
@@ -226,26 +226,26 @@ test("A11-86: a planning run pushes nothing, so it is given no copy of the setti
 test("A11-86: a run starts with its earlier pre-PR review log cleared, since a new session has not reviewed what it commits", async () => {
   const { pool, status, store, settings } = setup(1, ["NBF-1"], { tickets: { prReview: "a11ign:clean-code-review" } });
   await pool.tick();
-  const dir = ticketDir(settings, "NBF-1");
-  writeFileSync(join(dir, "pr-review-log"), "review\n");
+  const directory = ticketDir(settings, "NBF-1");
+  writeFileSync(join(directory, "pr-review-log"), "review\n");
   status.set(herdrName("NBF-1"), "idle");
   store.set(retry(finish(store.get(), "NBF-1", { outcome: { kind: "crashed", reason: "x" }, now: 300 }), "NBF-1", { now: 301 }));
   status.delete(herdrName("NBF-1"));
   await pool.tick();
-  assert.equal(existsSync(join(dir, "pr-review-log")), false, "the next run's log starts empty");
-  assert.ok(existsSync(join(dir, "pr-review.json")), "and the setting is still given to it");
+  assert.equal(existsSync(join(directory, "pr-review-log")), false, "the next run's log starts empty");
+  assert.ok(existsSync(join(directory, "pr-review.json")), "and the setting is still given to it");
 });
 
 test("a review run whose worker's session is gone starts a fresh worker, told to read the pull requests first", async () => {
-  const { tail, dir } = await approvedRun({}, { transcript: false });
+  const { tail, dir: directory } = await approvedRun({}, { transcript: false });
   assert.equal(tail.includes("--resume"), false);
-  assert.match(readFileSync(join(dir, "brief.md"), "utf8"), /Another worker wrote these pull requests/);
+  assert.match(readFileSync(join(directory, "brief.md"), "utf8"), /Another worker wrote these pull requests/);
 });
 
 test("a review run ends Ready to merge with the pull requests the person approved, and the next run of the ticket loses the review mark", async () => {
-  const { pool, status, entry, dir, store } = await approvedRun();
+  const { pool, status, entry, dir: directory, store } = await approvedRun();
   status.set(herdrName("NBF-1"), "idle");
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
   await pool.tick();
   assert.deepEqual(entry("NBF-1").outcome, { kind: "reviewed", prs: [approvedPr] });
   assert.equal(runStatus(entry("NBF-1")), "awaiting-review", "reviewed says the round ended: no watch has read the pull requests yet");
@@ -254,7 +254,7 @@ test("a review run ends Ready to merge with the pull requests the person approve
   const plain = { ...entry("NBF-1"), review: undefined };
   store.set({ ...store.get(), entries: [plain] });
   await pool.tick();
-  assert.equal(existsSync(join(dir, "review-run")), false, "a run that is not a review run may not mark pull requests ready");
+  assert.equal(existsSync(join(directory, "review-run")), false, "a run that is not a review run may not mark pull requests ready");
 });
 
 test("a reviewed outcome from a run that was not a review run hands the run back once its one send-back is spent", async () => {

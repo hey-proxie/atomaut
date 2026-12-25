@@ -17,7 +17,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stopVerdict } from "../hook.ts";
-import { batchDir, herdrName, ticketDir } from "./pool.ts";
+import { batchDirectory, herdrName, ticketDir } from "./pool.ts";
+import type { GivenUrls } from "./blocker-findings-in-plans.types.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { retry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
@@ -34,7 +35,7 @@ import { sentBackWords, endWith } from "./tracker-and-writer-fixture.test.suppor
  * The addresses a brief's fenced line form holds: the ones the plan must name.
  * @param brief the brief the run was given
  */
-const formAddresses = (brief: string): string[] => [...(/```markdown\n## What the blockers found\n\n([\s\S]*?)\n```/.exec(brief)?.[1] ?? "").matchAll(/^- (\S+): </gm)].map((match) => match[1]);
+const formAddresses = (brief: string): string[] => (/```markdown\n## What the blockers found\n\n([\s\S]*?)\n```/.exec(brief)?.[1] ?? "").matchAll(/^- (\S+): </gm).map((match) => match[1]).toArray();
 const OPEN_BLOCKER_PULL = "https://github.com/a11ign/announcement-emulator/pull/4";
 
 test("A11-207: the planning brief lists every blocker and pull request with its state, title and address, and the addresses its line form holds are the ones the plan is checked against", async () => {
@@ -43,34 +44,34 @@ test("A11-207: the planning brief lists every blocker and pull request with its 
   const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
   await made.pool.refreshTracker();
   await made.pool.tick();
-  const dir = ticketDir(made.settings, "NBF-1");
-  const brief = readFileSync(join(dir, "brief.md"), "utf8");
+  const directory = ticketDir(made.settings, "NBF-1");
+  const brief = readFileSync(join(directory, "brief.md"), "utf8");
   for (const line of ["- A11-165, Done:", `  - merged, "feat: scripted replay", ${ANNOUNCEMENT_PULL}: needs a line.`, `  - open, "feat: next step", ${OPEN_BLOCKER_PULL}: needs no line.`, "- A11-170, Done: no pull request linked: needs no line."]) {
     assert.ok(brief.includes(line), `the brief says ${line}`);
   }
   assert.deepEqual(formAddresses(brief), [ANNOUNCEMENT_PULL], "the form holds the check's own list");
   assert.deepEqual(made.entry("NBF-1").findingsGiven, formAddresses(brief), "which is what the settle step checks");
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, FINDINGS_GIVEN_FILE), "utf8")), [{ key: "NBF-1", planDir: join(dir, "plan"), urls: [ANNOUNCEMENT_PULL] }], "and what the stop hook checks");
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, FINDINGS_GIVEN_FILE), "utf8")), [{ key: "NBF-1", planDir: join(directory, "plan"), urls: [ANNOUNCEMENT_PULL] }], "and what the stop hook checks");
 });
 /**
  * The planner writing its outcome again after the hook's retry, as the refusal tells it to: a file newer than the stale mark the retry left.
- * @param dir the run's folder
+ * @param directory the run's folder
  */
-function plannerWritesAgain(dir: string): void {
+function plannerWritesAgain(directory: string): void {
   const later = Date.now() / 1000 + 5;
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
-  utimesSync(join(dir, "outcome.json"), later, later);
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
+  utimesSync(join(directory, "outcome.json"), later, later);
 }
 
 test("A11-207: a plan that misses a blocker pull request is sent back once in its own session by the stop hook, and the plan it then writes is attached with no one asked", async () => {
-  const { made, world, dir, plan, end } = await plannedWithFindings("");
-  const refused = stopVerdict(dir);
+  const { made, world, dir: directory, plan, end } = await plannedWithFindings("");
+  const refused = stopVerdict(directory);
   assert.equal(refused.code, 2, "the hook refuses the stop before the planner ends");
   assert.ok(refused.say.join("\n").includes(ANNOUNCEMENT_PULL), "naming the pull request it misses");
   assert.equal(made.entry("NBF-1").phase, "running", "nothing has gone to a person");
-  writeFileSync(plan, PLAN_BODY.replace("## Paths", `${NAMES_PULL}## Paths`));
-  plannerWritesAgain(dir);
-  assert.equal(stopVerdict(dir).code, 0, "the planner's second plan is allowed");
+  writeFileSync(plan, PLAN_BODY.replace("## Paths", () => `${NAMES_PULL}## Paths`));
+  plannerWritesAgain(directory);
+  assert.equal(stopVerdict(directory).code, 0, "the planner's second plan is allowed");
   await end();
   assert.equal(made.entry("NBF-1").phase, "queued", "and attached");
   assert.equal(made.entry("NBF-1").outcome, undefined, "with no Needs you");
@@ -78,13 +79,13 @@ test("A11-207: a plan that misses a blocker pull request is sent back once in it
 });
 
 test("A11-207: a second miss is sent back to the planner by the board (A11-484), naming the pull request and that one automatic retry was made", async () => {
-  const { made, world, dir, end } = await plannedWithFindings("");
-  assert.equal(stopVerdict(dir).code, 2, "the one retry");
-  plannerWritesAgain(dir);
-  assert.equal(stopVerdict(dir).code, 0, "the plan still misses it, and the stop is allowed");
+  const { made, world, dir: directory, end } = await plannedWithFindings("");
+  assert.equal(stopVerdict(directory).code, 2, "the one retry");
+  plannerWritesAgain(directory);
+  assert.equal(stopVerdict(directory).code, 0, "the plan still misses it, and the stop is allowed");
   await end();
   assert.equal(made.entry("NBF-1").outcome, undefined, "no Needs-you card");
-  const reason = sentBackWords(dir);
+  const reason = sentBackWords(directory);
   assert.ok(reason.includes(`has no "## What the blockers found" section, though it was given what its blockers' pull requests found (${ANNOUNCEMENT_PULL})`), reason);
   assert.ok(reason.includes(`One automatic retry was made, naming ${ANNOUNCEMENT_PULL}, and the plan still misses ${ANNOUNCEMENT_PULL}`), reason);
   assert.equal(world.files.get("NBF-1")!.size, 0, "nothing is attached");
@@ -96,35 +97,35 @@ test("A11-207: a second miss is sent back to the planner by the board (A11-484),
 });
 
 test("A11-207: a plan refused with no retry made says nothing of a retry", async () => {
-  const { dir, end } = await plannedWithFindings("");
+  const { dir: directory, end } = await plannedWithFindings("");
   await end();
-  const reason = sentBackWords(dir);
+  const reason = sentBackWords(directory);
   assert.ok(reason.includes(ANNOUNCEMENT_PULL) && !reason.includes("automatic retry"), reason);
 });
 
 test("A11-207: a new planning run of the same ticket gets its own single retry: the mark belongs to the run it was made in", async () => {
-  const { made, dir } = await plannedWithFindings("");
-  assert.equal(stopVerdict(dir).code, 2);
-  assert.ok(existsSync(join(dir, FINDINGS_RETRIED_FILE)));
+  const { made, dir: directory } = await plannedWithFindings("");
+  assert.equal(stopVerdict(directory).code, 2);
+  assert.ok(existsSync(join(directory, FINDINGS_RETRIED_FILE)));
   made.pool.stop("NBF-1");
   made.store.set(resumeQueue(retry(made.store.get(), "NBF-1", { now: 200 })));
   await made.pool.refreshTracker();
   await made.pool.tick();
   assert.equal(made.entry("NBF-1").phase, "running");
-  assert.equal(existsSync(join(dir, FINDINGS_RETRIED_FILE)), false, "the new run starts without it");
-  assert.deepEqual((JSON.parse(readFileSync(join(dir, FINDINGS_GIVEN_FILE), "utf8")) as { urls: string[] }[]).map(({ urls }) => urls), [[ANNOUNCEMENT_PULL]], "and with the list its brief wrote");
-  writeFileSync(join(dir, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
-  assert.equal(stopVerdict(dir).code, 2, "so the planner is sent back once again");
+  assert.equal(existsSync(join(directory, FINDINGS_RETRIED_FILE)), false, "the new run starts without it");
+  assert.deepEqual((JSON.parse(readFileSync(join(directory, FINDINGS_GIVEN_FILE), "utf8")) as GivenUrls[]).map(({ urls }) => urls), [[ANNOUNCEMENT_PULL]], "and with the list its brief wrote");
+  writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
+  assert.equal(stopVerdict(directory).code, 2, "so the planner is sent back once again");
 });
 
 test("A11-207: a blocker with no pull requests needs no line: its plan with no section is neither sent back nor refused", async () => {
-  const { made, world, dir, end } = await plannedWithFindings("", [blocks("A11-165", "completed", { status: "Done" })]);
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, FINDINGS_GIVEN_FILE), "utf8")), [{ key: "NBF-1", planDir: join(dir, "plan"), urls: [] }]);
-  const brief = readFileSync(join(dir, "brief.md"), "utf8");
+  const { made, world, dir: directory, end } = await plannedWithFindings("", [blocks("A11-165", "completed", { status: "Done" })]);
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, FINDINGS_GIVEN_FILE), "utf8")), [{ key: "NBF-1", planDir: join(directory, "plan"), urls: [] }]);
+  const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.ok(brief.includes("- A11-165, Done: no pull request linked: needs no line.") && brief.includes("the plan needs no `## What the blockers found` section"));
-  assert.equal(stopVerdict(dir).code, 0, "not sent back");
-  assert.equal(existsSync(join(dir, FINDINGS_RETRIED_FILE)), false);
+  assert.equal(stopVerdict(directory).code, 0, "not sent back");
+  assert.equal(existsSync(join(directory, FINDINGS_RETRIED_FILE)), false);
   await end();
   assert.equal(made.entry("NBF-1").phase, "queued", "and not refused by the board either");
   assert.equal(world.files.get("NBF-1")!.size, 1);
@@ -138,12 +139,12 @@ test("A11-207: a batch's run writes one list entry per ticket with its own plan 
   const made = setup(1, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: world.tracker, planFirst: ["NBF-1", "NBF-2"], batch: true, gh: { run: () => "", calls: [], codeHost: host, host } as World });
   await made.pool.refreshTracker();
   await made.pool.tick();
-  const run = batchDir(made.settings, BATCH);
+  const run = batchDirectory(made.settings, BATCH);
   const plan = join(run, "plan");
   assert.deepEqual(JSON.parse(readFileSync(join(run, FINDINGS_GIVEN_FILE), "utf8")), [
     { key: "NBF-1", planDir: join(plan, "NBF-1"), urls: [ANNOUNCEMENT_PULL] }, { key: "NBF-2", planDir: join(plan, "NBF-2"), urls: [ANNOUNCEMENT_PULL] }]);
   assert.ok(readFileSync(join(run, "brief.md"), "utf8").includes("### Its blockers and what they found"));
-  put(join(plan, "NBF-1", PLAN_NAME("NBF-1")), PLAN_BODY.replace("## Paths", `${NAMES_PULL}## Paths`));
+  put(join(plan, "NBF-1", PLAN_NAME("NBF-1")), PLAN_BODY.replace("## Paths", () => `${NAMES_PULL}## Paths`));
   put(join(plan, "NBF-2", PLAN_NAME("NBF-2")), PLAN_BODY);
   writeFileSync(join(run, "outcome.json"), JSON.stringify({ kind: "planned" }));
   const refused = stopVerdict(run);
@@ -169,9 +170,9 @@ test("a dependent planned before its blocker merged is re-planned with the findi
   const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
   await made.pool.tick();
   made.store.set(pauseQueue(made.store.get()));
-  const dir = ticketDir(made.settings, "NBF-1");
-  writeFileSync(join(dir, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
-  await endWith(made, { dir: dir, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
+  const directory = ticketDir(made.settings, "NBF-1");
+  writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
+  await endWith(made, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
   await settled();
   assert.equal(made.entry("NBF-1").phase, "queued");
   assert.equal(made.entry("NBF-1").learned, undefined);
@@ -186,7 +187,7 @@ test("a dependent planned before its blocker merged is re-planned with the findi
   await settled();
   assert.deepEqual(world.detached.map(({ key }) => key), ["NBF-1"], "the plan written before the merge is detached");
   assert.deepEqual([made.entry("NBF-1").phase, made.entry("NBF-1").plan !== undefined], ["running", true]);
-  const brief = readFileSync(join(dir, "brief.md"), "utf8");
+  const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.ok(brief.includes("## This is a re-plan") && brief.includes("A pull request of a blocker merged after that plan was written") && brief.includes("## Its blockers and what they found"));
   assert.equal(brief.includes("These lines differ"), false, "no description change is claimed");
 });
@@ -196,7 +197,7 @@ test("a plan stamped and attached by another instance, that names the pull reque
   world.text.set("NBF-1", { description: FIT, updatedAt: T09 });
   world.files.set("NBF-1", new Map());
   const section = `## What the blockers found\n\n- ${ANNOUNCEMENT_PULL}: cookie dialogs drop pages, so the replay clears them first.\n\n`;
-  world.files.get("NBF-2")!.set(PLAN_NAME("NBF-2"), stampedPlan(PLAN_BODY.replace("## Paths", `${section}## Paths`), { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME("NBF-2")], description: FIT }));
+  world.files.get("NBF-2")!.set(PLAN_NAME("NBF-2"), stampedPlan(PLAN_BODY.replace("## Paths", () => `${section}## Paths`), { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME("NBF-2")], description: FIT }));
   const made = await queuedBehind(world, { gh });
   assert.deepEqual(made.entry("NBF-2").plannedAgainst?.named, [ANNOUNCEMENT_PULL], "the stamp is read with the pull requests the plan's section names");
   await made.pool.refreshTracker();
@@ -223,15 +224,15 @@ test("a re-plan that cannot detach the stale plan ends the run crashed, saying s
 
 test("a run an update stopped while it worked is not planned again for a change its worker was told of, and a live worker that is waiting on a dialog is not prompted", async () => {
   const { made } = await editedBehind();
-  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((e) => (e.ticket.key === "NBF-2" ? { ...e, stoppedForUpdate: { at: 5, target: "v0.280.0" } } : e)) });
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((storeEntry) => (storeEntry.ticket.key === "NBF-2" ? { ...storeEntry, stoppedForUpdate: { at: 5, target: "v0.280.0" } } : storeEntry)) });
   await made.pool.refreshTracker();
   assert.equal(made.entry("NBF-2").ticketChange, undefined, "no stale mark");
   await freeTheSlot(made);
   assert.equal(made.entry("NBF-2").plan, undefined, "it resumes on the plan it has");
-  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((e) => (e.ticket.key === "NBF-2" ? { ...e, waiting: true } : e)) });
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((storeEntry) => (storeEntry.ticket.key === "NBF-2" ? { ...storeEntry, waiting: true } : storeEntry)) });
   made.fakeHerdr.calls.length = 0;
   await made.pool.refreshTracker();
-  assert.equal(made.fakeHerdr.calls.some((args) => args.includes("prompt")), false, "a worker waiting on a dialog is not typed into");
+  assert.equal(made.fakeHerdr.calls.some((commandArguments) => commandArguments.includes("prompt")), false, "a worker waiting on a dialog is not typed into");
 });
 
 test("a re-plan detaches the file that carries the stamp last, so an attempt cut off part way leaves the stamp", async () => {

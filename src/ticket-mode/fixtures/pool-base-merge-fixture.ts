@@ -4,7 +4,8 @@
  */
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { gitStandIn, type Repository } from "../pool/git-stand-in.test.support.ts";
+import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
+import type { Repository } from "../pool/git-stand-in.test.support.types.ts";
 import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { finishedWith, nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";

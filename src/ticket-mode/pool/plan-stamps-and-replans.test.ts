@@ -29,19 +29,29 @@ import { startedRun, PLANNER, setup, settled, approvedPr, captureStderr, blocks 
 import { endWith, sentBackWords } from "./tracker-and-writer-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";
 
+/**
+ * Plans a run over the blocker findings given, and ends it.
+ * @param section the section of blocker findings the plan carries
+ */
+const planWith = async (section: string) => {
+  const planned = await plannedWithFindings(section);
+  await planned.end();
+  return planned;
+};
+
 test("the planning brief carries the ticket as the tracker has it at start, with its updatedAt", async () => {
   const world = followed(["NBF-1"]);
   world.edit("NBF-1", FIT_AND_REPLAY, T11);
-  const { dir } = await startedRun(PLANNER, { source: world.tracker, planFirst: ["NBF-1"], now: () => Date.UTC(2026, 9, 21, 12, 0, 0) });
-  const brief = readFileSync(join(dir, "brief.md"), "utf8");
+  const { dir: directory } = await startedRun(PLANNER, { source: world.tracker, planFirst: ["NBF-1"], now: () => Date.UTC(2026, 9, 21, 12, 0, 0) });
+  const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.ok(brief.includes(`Read from the tracker at 2026-10-21T12:00:00.000Z; the ticket was last updated ${T11}.\n\n${FIT_AND_REPLAY}`), "the text the tracker has now, not the empty one the ticket was queued with");
 });
 
 test("the worker brief carries the ticket text as read at start, with its updatedAt, and the run is recorded as briefed against it", async () => {
   const world = followed(["NBF-1"]);
   world.edit("NBF-1", FIT_AND_REPLAY, T11);
-  const { dir, entry } = await startedRun({}, { source: world.tracker, now: () => Date.UTC(2026, 9, 21, 12, 0, 0) });
-  const brief = readFileSync(join(dir, "brief.md"), "utf8");
+  const { dir: directory, entry } = await startedRun({}, { source: world.tracker, now: () => Date.UTC(2026, 9, 21, 12, 0, 0) });
+  const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.ok(brief.includes(`Read from the tracker at 2026-10-21T12:00:00.000Z; the ticket was last updated ${T11}.\n\n${FIT_AND_REPLAY}`));
   assert.ok(brief.includes(`Worked against the ticket as updated ${T11}`));
   assert.deepEqual(entry("NBF-1").briefedAgainst, ticketReadOf({ description: FIT_AND_REPLAY, updatedAt: T11 }, Date.UTC(2026, 9, 21, 12, 0, 0)));
@@ -53,10 +63,10 @@ test("an attached plan is stamped with the updatedAt and description hash its pl
   await made.pool.tick();
   made.store.set(pauseQueue(made.store.get()));
   world.edit("NBF-1", FIT_AND_REPLAY);
-  const dir = ticketDir(made.settings, "NBF-1");
-  writeFileSync(join(dir, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
-  writeFileSync(join(dir, "plan", "NBF-1-adr-0001-zoom.md"), "# ADR\n");
-  await endWith(made, { dir: dir, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
+  const directory = ticketDir(made.settings, "NBF-1");
+  writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
+  writeFileSync(join(directory, "plan", "NBF-1-adr-0001-zoom.md"), "# ADR\n");
+  await endWith(made, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
   await settled();
   const plan = world.files.get("NBF-1")!.get(PLAN_NAME("NBF-1"))!;
   const stamp = parseStamp(plan)!;
@@ -74,9 +84,9 @@ test("a ticket edited after planning is re-planned before its worker starts, and
   const { pool, store, entry, settings, fakeHerdr } = made;
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const dir = ticketDir(settings, "NBF-1");
-  writeFileSync(join(dir, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
-  await endWith(made, { dir: dir, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
+  const directory = ticketDir(settings, "NBF-1");
+  writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
+  await endWith(made, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
   await settled();
   assert.equal(entry("NBF-1").phase, "queued");
   assert.equal(entry("NBF-1").ticketChange, undefined, "the ticket has not changed since its plan");
@@ -93,20 +103,20 @@ test("a ticket edited after planning is re-planned before its worker starts, and
   await settled();
   assert.equal(entry("NBF-1").phase, "running");
   assert.deepEqual(entry("NBF-1").plan, { model: "opus", effort: "max" }, "a planning run, on the model it was first planned with");
-  const start = fakeHerdr.calls.find((args) => args.includes("start"))!;
+  const start = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start"))!;
   assert.deepEqual([start[start.indexOf("--model") + 1], start[start.indexOf("--effort") + 1]], ["opus", "max"]);
   assert.equal(reasonOf(entry("NBF-1")).line, "planning (ticket changed)");
-  const brief = readFileSync(join(dir, "brief.md"), "utf8");
+  const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.match(brief, /^# Plan NBF-1: NBF-1\n/);
   assert.ok(brief.includes("## This is a re-plan") && brief.includes("- Done-when: it fits.\n+ Done-when: it fits, and it replays."), "the planner is shown what changed");
   assert.ok(brief.includes(`the ticket was last updated ${T11}.\n\n${FIT_AND_REPLAY}`), "and the latest text");
-  writeFileSync(join(dir, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
-  await endWith(made, { dir: dir, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
+  writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
+  await endWith(made, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
   await settled();
   const stamp = parseStamp(world.files.get("NBF-1")!.get(PLAN_NAME("NBF-1"))!)!;
   assert.deepEqual([stamp.hash, stamp.updatedAt], [descriptionHash(FIT_AND_REPLAY), T11]);
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-1").plan, entry("NBF-1").ticketChange], ["running", undefined, undefined], "the worker runs on the new plan, the mark gone");
-  assert.ok(readFileSync(join(dir, "brief.md"), "utf8").includes(FIT_AND_REPLAY), "and is briefed with the new text");
+  assert.ok(readFileSync(join(directory, "brief.md"), "utf8").includes(FIT_AND_REPLAY), "and is briefed with the new text");
 });
 
 test("a re-plan detaches the stale plan and the files its stamp lists, and no other, and gives the planner a copy and the diff", async () => {
@@ -119,12 +129,12 @@ test("a re-plan detaches the stale plan and the files its stamp lists, and no ot
   assert.equal(reasonOf(made.entry("NBF-2")).line, "ticket changed since plan, re-planning first");
   await freeTheSlot(made);
   assert.deepEqual(world.detached, [{ key: "NBF-2", titles: ["NBF-2-adr-0001-zoom.md", PLAN_NAME("NBF-2")] }], "the two files its stamp lists, the stamped plan last");
-  assert.deepEqual([...world.files.get("NBF-2")!.keys()], ["notes.md"], "a person's own attachment is left alone");
-  const dir = ticketDir(made.settings, "NBF-2");
-  assert.equal(readFileSync(join(dir, "previous-plan", PLAN_NAME("NBF-2")), "utf8"), stampedPlan(PLAN_BODY, { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME("NBF-2"), "NBF-2-adr-0001-zoom.md"], description: FIT }), "the planner is given a copy");
-  assert.equal(readFileSync(join(dir, "previous-plan", "NBF-2-adr-0001-zoom.md"), "utf8"), "# ADR\n");
-  const brief = readFileSync(join(dir, "brief.md"), "utf8");
-  assert.ok(brief.includes(`- \`${join(dir, "previous-plan", PLAN_NAME("NBF-2"))}\``) && brief.includes("+ Done-when: it fits, and it replays."));
+  assert.deepEqual(world.files.get("NBF-2")!.keys().toArray(), ["notes.md"], "a person's own attachment is left alone");
+  const directory = ticketDir(made.settings, "NBF-2");
+  assert.equal(readFileSync(join(directory, "previous-plan", PLAN_NAME("NBF-2")), "utf8"), stampedPlan(PLAN_BODY, { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME("NBF-2"), "NBF-2-adr-0001-zoom.md"], description: FIT }), "the planner is given a copy");
+  assert.equal(readFileSync(join(directory, "previous-plan", "NBF-2-adr-0001-zoom.md"), "utf8"), "# ADR\n");
+  const brief = readFileSync(join(directory, "brief.md"), "utf8");
+  assert.ok(brief.includes(`- \`${join(directory, "previous-plan", PLAN_NAME("NBF-2"))}\``) && brief.includes("+ Done-when: it fits, and it replays."));
   assert.equal(made.entry("NBF-2").plan !== undefined && made.entry("NBF-2").phase === "running", true);
 });
 
@@ -168,33 +178,33 @@ test("a description change while a worker runs is prompted to it, and its next r
   const world = followed(["NBF-1"]);
   const { pool, fakeHerdr, entry, status, settings, root, store } = setup(1, ["NBF-1"], { tickets: {}, source: world.tracker, now: () => Date.UTC(2026, 9, 21, 14, 5, 0) });
   await pool.tick();
-  const dir = ticketDir(settings, "NBF-1");
+  const directory = ticketDir(settings, "NBF-1");
   fakeHerdr.calls.length = 0;
   await pool.refreshTracker();
-  assert.equal(fakeHerdr.calls.some((args) => args.includes("prompt")), false, "an unchanged ticket sends nothing");
+  assert.equal(fakeHerdr.calls.some((commandArguments) => commandArguments.includes("prompt")), false, "an unchanged ticket sends nothing");
   world.edit("NBF-1", FIT_AND_REPLAY);
   await pool.refreshTracker();
-  const prompts = fakeHerdr.calls.filter((args) => args.includes("prompt"));
+  const prompts = fakeHerdr.calls.filter((commandArguments) => commandArguments.includes("prompt"));
   assert.equal(prompts.length, 1);
   assert.deepEqual(prompts[0].slice(0, 5), ["--session", "tickets", "agent", "prompt", "w1:p1"]);
-  assert.ok(prompts[0][5].includes(join(dir, "ticket-changed-1.md")), "the message names the file");
-  const file = readFileSync(join(dir, "ticket-changed-1.md"), "utf8");
+  assert.ok(prompts[0][5].includes(join(directory, "ticket-changed-1.md")), "the message names the file");
+  const file = readFileSync(join(directory, "ticket-changed-1.md"), "utf8");
   assert.ok(file.includes("- Done-when: it fits.\n+ Done-when: it fits, and it replays.") && file.includes(`last updated ${T11}`) && file.includes(`## The description now\n\n${FIT_AND_REPLAY}`));
   assert.deepEqual(entry("NBF-1").ticketChanges, [{ at: Date.UTC(2026, 9, 21, 14, 5, 0), from: FIT, to: FIT_AND_REPLAY }]);
   assert.equal(reasonOf(entry("NBF-1")).line, `ticket changed: sent to the worker at ${clock(Date.UTC(2026, 9, 21, 14, 5, 0))}`);
   await pool.refreshTracker();
-  assert.equal(fakeHerdr.calls.filter((args) => args.includes("prompt")).length, 1, "the same change is sent once");
+  assert.equal(fakeHerdr.calls.filter((commandArguments) => commandArguments.includes("prompt")).length, 1, "the same change is sent once");
   status.set(herdrName("NBF-1"), "idle");
   mkdirSync(join(root, "transcripts", "-Users-me-work"), { recursive: true });
   writeFileSync(join(root, "transcripts", "-Users-me-work", "session-t-nbf-1.jsonl"), "{}\n");
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
   await pool.tick();
   status.delete(herdrName("NBF-1"));
   world.edit("NBF-1", `${FIT_AND_REPLAY}\nAnd it is quick.`, "2026-10-21T15:00:00.000Z");
   store.set(approve(store.get(), "NBF-1", 200));
   await pool.tick();
-  const round = readFileSync(join(dir, "brief.md"), "utf8");
-  assert.ok(round.includes(`the ticket was last updated 2026-10-21T15:00:00.000Z.\n\n> ${FIT_AND_REPLAY.split("\n").join("\n> ").replace(/\n> \n/g, "\n>\n")}\n> And it is quick.`), "the round carries the latest text, with its updatedAt");
+  const round = readFileSync(join(directory, "brief.md"), "utf8");
+  assert.ok(round.includes(`the ticket was last updated 2026-10-21T15:00:00.000Z.\n\n> ${FIT_AND_REPLAY.replaceAll('\n', '\n> ').replaceAll('\n> \n', "\n>\n")}\n> And it is quick.`), "the round carries the latest text, with its updatedAt");
   assert.ok(round.includes("### The ticket changed since your last round") && round.includes("+ And it is quick."), "and what changed since the text the last round was sent");
 });
 
@@ -219,7 +229,7 @@ test("a planning run is not prompted when its ticket changes: its plan is stampe
   made.fakeHerdr.calls.length = 0;
   world.edit("NBF-1", FIT_AND_REPLAY);
   await made.pool.refreshTracker();
-  assert.equal(made.fakeHerdr.calls.some((args) => args.includes("prompt")), false);
+  assert.equal(made.fakeHerdr.calls.some((commandArguments) => commandArguments.includes("prompt")), false);
   assert.equal(made.entry("NBF-1").ticketChanges, undefined);
 });
 
@@ -234,8 +244,8 @@ test("a blocker's merged findings appear in the dependent's planning brief, and 
   await made.pool.refreshTracker();
   assert.equal(gh.host.calls.filter((call) => call === `readMergedFindings ${ANNOUNCEMENT_PULL}`).length, 1, "read once");
   await made.pool.tick();
-  const dir = ticketDir(made.settings, "NBF-1");
-  const brief = readFileSync(join(dir, "brief.md"), "utf8");
+  const directory = ticketDir(made.settings, "NBF-1");
+  const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.ok(brief.includes(`## Its blockers and what they found`) && brief.includes(`  - merged, "feat: scripted replay", ${ANNOUNCEMENT_PULL}: needs a line. What it found is in \`${file}\`.`));
   assert.ok(brief.includes("`## What the blockers found` section, before `## Paths`"));
   const saved = readFileSync(file, "utf8");
@@ -256,11 +266,6 @@ test("a blocker pull request that is not merged, or that the host cannot read, g
 });
 
 test("a plan given blocker findings without a What the blockers found section naming each is refused, and one that names each is attached", async () => {
-  const planWith = async (section: string) => {
-    const planned = await plannedWithFindings(section);
-    await planned.end();
-    return planned;
-  };
   const without = await planWith("");
   assert.equal(without.made.entry("NBF-1").outcome, undefined, "sent back to its planner, not to a person (A11-484)");
   assert.match(sentBackWords(without.dir), /has no "## What the blockers found" section.*pull\/3/);

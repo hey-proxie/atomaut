@@ -11,7 +11,7 @@ import { finishCrashed, retryClosedRun } from "../pool-resume/pool-crash-retry.t
 import { type PoolContext } from "../pool/pool-context.ts";
 import { herdrName } from "../pool/pool.ts";
 import { writerDir as writerDirectory } from "../ticket-source/ticket-paths.ts";
-import { publishDir as publishDirectory } from "../pool/pool-paths.ts";
+import { publishDirectory as publishDirectory } from "../pool/pool-paths.ts";
 import { emptyQueue, queueWriter, writerOf, writerToStart } from "../queue-store/queue.ts";
 import { find, replace, type PublishRun, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { finish, markStarting } from "../queue/queue-transitions.ts";

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { batchDir, herdrName, type QueueStore } from "../pool/pool.ts";
+import { batchDirectory, herdrName, type QueueStore } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section.ts";
 import { CONVERT_TO_AGENT, MAX_SEND_BACKS, SENT_BACK_FILE } from "./pool-plan-send-back.ts";
@@ -404,7 +404,7 @@ async function planning({ batch = false, asyncPrompts = false, description = DES
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const dir = batch ? batchDir(settings, "b0-0") : ticketDir(settings, KEY);
+  const dir = batch ? batchDirectory(settings, "b0-0") : ticketDir(settings, KEY);
   const planOf = (key: string): string => join(dir, "plan", ...(batch ? [key] : []), `${key}-0001-plan-fit.md`);
   let written = Date.now() + 1000;
   const writes = async (plans: Readonly<Record<string, string>>) => {

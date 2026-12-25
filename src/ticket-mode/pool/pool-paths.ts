@@ -10,7 +10,7 @@ import { existsSync, readdirSync } from "node:fs";
  * @param settings the ticket settings, which hold the state folder
  * @param batch the batch's name
  */
-export const batchDir = (settings: TicketSettings, batch: string): string => join(settings.stateDir, "tickets", "batches", batch);
+export const batchDirectory = (settings: TicketSettings, batch: string): string => join(settings.stateDir, "tickets", "batches", batch);
 
 /**
  * The folder a batch's planning run starts in, among the person's repositories as a ticket's is.
@@ -26,7 +26,7 @@ export const batchFolder = (settings: TicketSettings, batch: string): string => 
  * @param settings the ticket settings, which hold the state folder
  * @param id the publish run's id
  */
-export const publishDir = (settings: TicketSettings, id: string): string => join(settings.stateDir, "tickets", "publish", id);
+export const publishDirectory = (settings: TicketSettings, id: string): string => join(settings.stateDir, "tickets", "publish", id);
 
 /**
  * The folder every publish run starts in, one at a time: it reads no repository.

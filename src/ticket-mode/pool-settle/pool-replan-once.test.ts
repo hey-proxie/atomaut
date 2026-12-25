@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { batchDir, herdrName, type QueueStore } from "../pool/pool.ts";
+import { batchDirectory, herdrName, type QueueStore } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
 import { ATTACH_TRIES, ATTACH_WAITS_MS } from "../outside-calls/attach-retry.ts";
 import { MAX_SEND_BACKS, SENT_BACK_FILE } from "../pool-ticket-text/pool-plan-send-back.ts";
@@ -73,7 +73,7 @@ async function planning({ batch = false, attempt = () => {}, description = DESCR
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const runDir = batch ? batchDir(settings, "b0-0") : ticketDir(settings, KEY);
+  const runDir = batch ? batchDirectory(settings, "b0-0") : ticketDir(settings, KEY);
   let written = Date.now() + 1000;
   const writes = async (plans: Readonly<Record<string, string>>, own?: string) => {
     const inBatch = batch && own === undefined;
