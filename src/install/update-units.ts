@@ -6,6 +6,8 @@
  * `ui` plist, say) waited for the NEXT update, or for `atomaut start`. So the update runs the migration as a program of `<tool>/current`, as `hostInstallUpkeep` runs `host:install` (A11-354): the new
  * release's code writes the new release's units, and loads each one again (`migrateInstall`).
  *
+ * IT ALSO RUNS THE HOST FILE'S NUMBERED MIGRATIONS (HEY-399, `migration/host-format.ts`), after the units, for the same reason: the new release's code has to write its own shape.
+ *
  * IT IS RUN BY PATH, `node <tool>/current/src/install/update-units.ts --from <oldRoot>`, and is no command: nothing in `src/commands.ts`, nothing a person types. It takes no update lock, because the update
  * that runs it holds it. A `current` that does not have this file (a move back to an older release) is migrated in-process, as before. A program that FAILS is said and not replaced by the in-process
  * migration: that code is the older release's, and would write the older units back over a half-done rewrite. The update goes on; the next one tries again.
@@ -19,7 +21,8 @@ import { hostSettings } from "./instance-queue.ts";
 import { hostFilePath } from "./paths.ts";
 import { runProgram, type Run } from "./programs/plugin-install.ts";
 import { defaultServiceDeps } from "./service.ts";
-import { migrateInstall } from "./tool-copy/tool-migrate.ts";
+import { migrateHostFormat } from "./migration/host-format.ts";
+import { hostAfterMove, migrateInstall } from "./tool-copy/tool-migrate.ts";
 import { currentLink, toolDir } from "./tool-copy/tool-versions.ts";
 
 const PROGRAM = join("src", "install", "update-units.ts");
@@ -65,15 +68,15 @@ function saidBy(result: ReturnType<Run>, current: string, warn: (line: string) =
 type Overrides = Partial<Parameters<typeof migrateInstall>[0]>;
 
 /**
- * The program: migrate the install from `--from`, printing one line per thing rewritten.
+ * The program: migrate the install from `--from` and then the host file's format, printing one line per thing rewritten.
  * @param argv the arguments after the file
  * @param out where the lines go
  * @param overrides replace the host's own arguments (a test's)
  * @returns the exit code: 0, or 1 with the message on `out.error`
  */
-export function main(argv: string[], out: Pick<Console, "log" | "error"> = console, overrides: Overrides = {}): number {
+export async function main(argv: string[], out: Pick<Console, "log" | "error"> = console, overrides: Overrides = {}): Promise<number> {
   try {
-    migrateFrom(argv, out, overrides).forEach((line) => out.log(line));
+    (await migrateFrom(argv, out, overrides)).forEach((line) => out.log(line));
     return 0;
   } catch (err) {
     out.error((err as Error).message);
@@ -82,19 +85,21 @@ export function main(argv: string[], out: Pick<Console, "log" | "error"> = conso
 }
 
 /**
- * The lines `migrateInstall` returns for the code `--from` names, its warnings said on `out.error`.
+ * The lines `migrateInstall` and then the host file's migrations return for the code `--from` names, their warnings said on `out.error`.
  * @param argv the program's arguments
  * @param out where the warnings go
  * @param overrides replace the host's own arguments
  */
-function migrateFrom(argv: string[], out: Pick<Console, "error">, overrides: Overrides): string[] {
+async function migrateFrom(argv: string[], out: Pick<Console, "error">, overrides: Overrides): Promise<string[]> {
   const { values } = parseArgs({ args: argv, options: { from: { type: "string" } } });
   if (values.from === undefined) throw new Error("--from <the root of the code that runs the update> is required");
   const home = homedir();
-  return migrateInstall({
+  const install = {
     oldRoot: values.from, tool: toolDir(process.env, home), home, env: process.env, services: defaultServiceDeps(), hostPath: hostFilePath(process.env),
-    binDir: hostSettings()?.binDir ?? join(home, ".local", "bin"), warn: (line) => out.error(line), ...overrides,
-  });
+    binDir: hostSettings()?.binDir ?? join(home, ".local", "bin"), warn: (line: string) => out.error(line), ...overrides,
+  };
+  const units = migrateInstall(install);
+  return [...units, ...(await migrateHostFormat({ ...hostAfterMove(install), now: () => new Date(), warn: install.warn }))];
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) process.exitCode = main(process.argv.slice(2));
+if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) process.exitCode = await main(process.argv.slice(2));

@@ -206,7 +206,7 @@ class HostDraft {
    * @param provider the provider the block is created with
    */
   #blockFor(block: ProviderBlock, provider: string): Host {
-    const tickets = this.#host.tickets as Host;
+    const tickets = (this.#host.tickets ??= {}) as Host;
     const providers = isObject(tickets.providers) ? tickets.providers : {};
     tickets.providers = providers;
     if (!isObject(providers[block])) providers[block] = { provider };
