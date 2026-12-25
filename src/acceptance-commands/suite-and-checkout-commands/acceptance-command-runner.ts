@@ -11,6 +11,11 @@ import { sandboxGitEnv } from "../../lib/git-env.ts";
  */
 const RUN_LEADING_CD = /^(\s*(?:(?:ba|z)?sh\s+-\w*c\s+['"]\s*)?cd\s+)("[^"]*"|'[^']*'|[^\s&;|'")]+)/;
 
+/** The two programs the runner starts, which a test of its decisions answers for. `dirsOf` is git's lines: the top level of `cwd`'s working tree, then its common git directory. */
+export type RunnerActs = Readonly<{ dirsOf: (cwd: string) => readonly string[]; exitStatus: (command: string, where: { cwd: string; env?: NodeJS.ProcessEnv }) => number }>;
+
+const liveActs: RunnerActs = { dirsOf: gitDirsOf, exitStatus: commandExitStatus };
+
 /**
  * Runs one Acceptance command FOR REAL, in the top level of the worktree the process was started in, and prints the rewrite line first when a
  * leading `cd` into the primary checkout was pointed at that worktree. The ONE runner: `pr-open.ts`'s check and CI's `main` both call it.
@@ -18,14 +23,15 @@ const RUN_LEADING_CD = /^(\s*(?:(?:ba|z)?sh\s+-\w*c\s+['"]\s*)?cd\s+)("[^"]*"|'[
  * so the Acceptance would test the wrong tree.
  *
  * @param command the Acceptance command to run
- * @param [options] the run's seams: the child's environment and where the process was started
+ * @param [options] the run's seams: the child's environment, where the process was started, and what starts the programs
  * @param options.env the child's environment (the process's, when absent)
  * @param options.cwd where the process was started, and is the
  *   directory the command runs in when it is no working tree at all
+ * @param options.acts what starts git and bash
  * @returns the command's exit code
  */
-export function runAcceptanceCommand(command: string, { env, cwd = process.cwd() }: { env?: NodeJS.ProcessEnv; cwd?: string; } = {}): number {
-  const tree = acceptanceTree(cwd);
+export function runAcceptanceCommand(command: string, { env, cwd = process.cwd(), acts = liveActs }: { env?: NodeJS.ProcessEnv; cwd?: string; acts?: RunnerActs; } = {}): number {
+  const tree = acceptanceTree(cwd, acts.dirsOf);
   let toRun = command;
   if (tree?.primary) {
     const rewrite = rewriteLeadingCd(command, tree.primary, tree.worktree);
@@ -34,7 +40,7 @@ export function runAcceptanceCommand(command: string, { env, cwd = process.cwd()
       console.log(rewrite.line);
     }
   }
-  return commandExitStatus(toRun, { cwd: tree?.worktree ?? cwd, env });
+  return acts.exitStatus(toRun, { cwd: tree?.worktree ?? cwd, env });
 }
 
 function commandExitStatus(command: string, { cwd, env }: { cwd: string; env?: NodeJS.ProcessEnv; }): number {
@@ -84,18 +90,23 @@ export function insidePrimary(target: string, primary: string): string | null {
  * The top level of the git working tree `cwd` is in, and the PRIMARY checkout of the repository that tree belongs to (the parent of its
  * common `.git`, which is the primary checkout for a linked worktree too). `null` is "cannot tell" -- `cwd` is no working tree -- and the
  * callers then run as they always did; `primary` is `null` for a bare or separate-git-dir repository, which has no such checkout to name.
+ *
+ * `cwd` is where it is asked from, and `dirsOf` what answers for git there.
  */
-export function acceptanceTree(cwd: string = process.cwd()): { worktree: string; primary: string | null; } | null {
+export function acceptanceTree(cwd: string = process.cwd(), dirsOf: RunnerActs["dirsOf"] = gitDirsOf): { worktree: string; primary: string | null; } | null {
   try {
-    return gitTreeOf(cwd);
+    return treeOf(dirsOf(cwd));
   } catch {
     return null;
   }
 }
 
-function gitTreeOf(cwd: string): { worktree: string; primary: string | null; } | null {
-  const [worktree, common] = execFileSync("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
-    { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "ignore"] }).split("\n");
+function treeOf([worktree, common]: readonly string[]): { worktree: string; primary: string | null; } | null {
   if (!worktree) return null;
   return { worktree, primary: basename(common ?? "") === ".git" ? dirname(common) : null };
+}
+
+function gitDirsOf(cwd: string): string[] {
+  return execFileSync("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
+    { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "ignore"] }).split("\n");
 }
