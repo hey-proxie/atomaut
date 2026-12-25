@@ -66,6 +66,10 @@ function inDir(cwd: string, mode: "run" | "resolve" | "pr-open", arg: string) {
   return { status: child.status, lines: child.stdout.split("\n").filter(Boolean), stderr: child.stderr };
 }
 
+test("git started by the fixture helper has its own upkeep off, so nothing changes a repository while it is copied", () => {
+  assert.deepEqual(fixtureGit(primary, "config", "--get-regexp", "^(maintenance|gc)[.]auto$").trim().split("\n"), ["maintenance.auto false", "gc.auto 0"]);
+});
+
 test("an Acceptance that prints its own cwd prints the worktree's top level, from the top and from a subdirectory", () => {
   const top = inDir(worktree, "run", "pwd");
   assert.deepEqual([top.status, top.lines], [0, [worktree]], top.stderr);
