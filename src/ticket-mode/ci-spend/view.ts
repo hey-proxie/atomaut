@@ -9,7 +9,7 @@ import { runFiguresOf, ticketFiguresOf } from "./total.ts";
  *
  * @param entry the run, whose first start and latest start set when its CI count begins
  */
-export const ciSinceOf = (entry: Pick<Entry, "ciSince" | "startedAt">): number => entry.ciSince ?? entry.startedAt ?? Number.POSITIVE_INFINITY;
+export const ciSinceOf = (entry: Pick<Entry, "ciSince" | "startedAt">): number => entry.ciSince ?? entry.startedAt ?? Infinity;
 
 /**
  * The run's CI for the page, or undefined for a ticket the board has read no workflow run of (nothing has run, or its code host reads none). An advisory ticket is never `held`, since the board holds no run of it. The page is sent a few numbers per run and not every workflow run, so `Queue.ciSpend` is not sent. PURE.
@@ -23,6 +23,6 @@ export function ciViewOf(queue: Queue, entry: Entry, budget: number): CiView | u
   if (record === undefined || !hasRun(record)) return undefined;
   const ticket = ticketFiguresOf(record);
   const state = budgetState(ticket.weighted, budget);
-  const advisory = record.advisory === true;
-  return { run: runFiguresOf(record, ciSinceOf(entry)), ticket, budget, state: advisory && state === "held" ? "over" : state };
+  const isAdvisory = record.advisory === true;
+  return { run: runFiguresOf(record, ciSinceOf(entry)), ticket, budget, state: isAdvisory && state === "held" ? "over" : state };
 }

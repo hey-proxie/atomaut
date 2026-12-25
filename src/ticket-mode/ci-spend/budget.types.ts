@@ -1,4 +1,4 @@
-import type { TicketCi } from "./store.ts";
+import type { TicketCi } from "./store.types.ts";
 
 /** What the board does about a ticket's CI at `weighted` minutes: nothing, the one warning, or a hold at `multiple` times the budget (2 for the first hold). */
 export type BudgetStep = Readonly<{ kind: "none" }> | Readonly<{ kind: "warn" }> | Readonly<{ kind: "hold"; multiple: number }>;

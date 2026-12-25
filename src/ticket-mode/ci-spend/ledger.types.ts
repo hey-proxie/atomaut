@@ -1,6 +1,6 @@
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
-import type { CountedRun } from "./total.ts";
-import type { RunnerOs, Spend } from "./weigh.ts";
+import type { CountedRun } from "./total.types.ts";
+import type { RunnerOs, Spend } from "./weigh.types.ts";
 
 /** One UTC day's work: its spend, in total and by runner kind, and the commits its runs were on. A head is one push. */
 export type DayCi = Spend & Readonly<{ heads: readonly string[]; byOs: Readonly<Record<RunnerOs, Spend>> }>;

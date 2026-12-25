@@ -5,20 +5,9 @@
  * jobs of every attempt, needs to know what is new: of a run in the total, the jobs that started after its last counted one, and a push only for a commit the total does not have.
  */
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
-import type { TicketCi } from "./store.ts";
+import type { TicketCi } from "./store.types.ts";
 import { runsSince, startedAfter, totalsOf } from "./weigh.ts";
-
-/** What the page shows of some CI: its pushes (distinct heads), jobs and weighted minutes. */
-export type CiFigures = Readonly<{ pushes: number; jobs: number; weighted: number }>;
-
-/** A counted run, of a ticket's total or of the CI ledger: its newest counted attempt, and when the last of its counted jobs started. */
-export type CountedRun = Readonly<{ attempt: number; through: number }>;
-
-/**
- * The counted runs of a ticket: each by its id, their commits, and the figures of all of them (`ticket`) and of those that belong to the run on the board that counts from `since` (`run`). `newer` is the weighted minutes of the jobs that started
- * after the time `since` in it, the last hold or the first full read: they are new to the next hold (`budget.ts`).
- */
-export type CiTotal = Readonly<{ runs: Readonly<Record<string, CountedRun>>; heads: readonly string[]; since: number; newer: Readonly<{ since: number; weighted: number }>; ticket: CiFigures; run: CiFigures }>;
+import type { CiFigures, CountedRun, CiTotal, RunIsDone } from "./total.types.ts";
 
 /**
  * `record` with the runs that `isDone` says nothing reads moved into its total, or `record` itself when there are none. PURE.
@@ -27,7 +16,7 @@ export type CiTotal = Readonly<{ runs: Readonly<Record<string, CountedRun>>; hea
  * @param since when the ticket's latest run began to count (`ciSinceOf`), or now when it has not
  * @param isDone whether nothing reads a run's jobs any more
  */
-export function withTotal(record: TicketCi, since: number, isDone: (run: BranchCiRun) => boolean): TicketCi {
+export function withTotal(record: TicketCi, since: number, isDone: RunIsDone): TicketCi {
   const runs = Object.values(record.runs);
   const done = runs.filter(isDone);
   if (done.length === 0) return record;
@@ -47,9 +36,16 @@ function totalOf(counted: TicketCi, since: number): CiTotal {
 
 const byId = (runs: readonly BranchCiRun[]): Record<string, BranchCiRun> => Object.fromEntries(runs.map((run) => [run.id, run]));
 
-/** `run` as a count knows it, `before` being what it knew of it. A job whose start cannot be read moves nothing on. PURE. */
-export const countedRun = (run: BranchCiRun, before: CountedRun | undefined): CountedRun =>
-  ({ attempt: run.attempt ?? 1, through: Math.max(before?.through ?? 0, ...run.jobs.map(({ startedAt }) => Date.parse(startedAt ?? "")).filter(Number.isFinite)) });
+/** What a count knows of a run it has not counted before. */
+const NOTHING_COUNTED: CountedRun = { attempt: 0, through: 0 };
+
+/**
+ * `run` as a count knows it, `before` being what it knew of it. A job whose start cannot be read moves nothing on. PURE.
+ */
+export const countedRun = (run: BranchCiRun, before: CountedRun = NOTHING_COUNTED): CountedRun => {
+  const { attempt = 1, jobs } = run;
+  return { attempt, through: Math.max(before.through, ...jobs.map(({ startedAt }) => Date.parse(String(startedAt))).filter(Number.isFinite)) };
+};
 
 /** `run` with only its completed jobs, which are all that is counted of it: a completed run's read can hold a job of its next attempt that is still running, and that job must stay new until it has its minutes. PURE. */
 export const withCompletedJobs = (run: BranchCiRun): BranchCiRun => ({ ...run, jobs: run.jobs.filter(({ completedAt }) => completedAt !== null) });
@@ -74,8 +70,11 @@ export function runFiguresOf(record: TicketCi, since: number): CiFigures {
   return total?.since === since ? figuresOf(own, total.run, total.heads) : figuresOf(own);
 }
 
+/** The figures of no run at all, the start of a count. */
+const NO_FIGURES: CiFigures = { pushes: 0, jobs: 0, weighted: 0 };
+
 /** The figures of `runs` on top of those `counted` already, whose commits, `heads`, are no new push. PURE. */
-function figuresOf(runs: readonly BranchCiRun[], counted: CiFigures = { pushes: 0, jobs: 0, weighted: 0 }, heads: readonly string[] = []): CiFigures {
+function figuresOf(runs: readonly BranchCiRun[], counted: CiFigures = NO_FIGURES, heads: readonly string[] = []): CiFigures {
   const { jobs, weighted } = totalsOf(runs);
   const { pushes } = totalsOf(runs.filter(({ headSha }) => !heads.includes(headSha)));
   return { pushes: counted.pushes + pushes, jobs: counted.jobs + jobs, weighted: counted.weighted + weighted };

@@ -6,7 +6,8 @@
  * the board would not hold. THE TOKEN ROW NEVER PUTS THE TOKEN INTO ITS TEXT: it reads the file's lines only to match the name before the `=`, and says nothing of what follows it. It is a warning, never a failure: an interactive
  * login works until it runs out.
  */
-import { AUTH_STATUS_ARGS, loginFromStatus, type LoginRead } from "../../ticket-mode/claude-account/claude-login.ts";
+import { AUTH_STATUS_ARGS, loginFromStatus } from "../../ticket-mode/claude-account/claude-login.ts";
+import type { LoginRead } from "../../ticket-mode/claude-account/claude-login.types.ts";
 import type { Check } from "./rows/check-row.ts";
 import type { DoctorDeps } from "./doctor-deps.ts";
 

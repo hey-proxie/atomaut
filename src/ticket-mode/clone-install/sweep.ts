@@ -18,7 +18,8 @@ import { registryPublishedAt } from "../../release-age/release-age.ts";
 import { log } from "../pool/pool-state.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { projectCheckoutPass } from "../project-checkout/mover.ts";
-import { refreshClone, type RefreshDeps } from "./refresh.ts";
+import { refreshClone } from "./refresh.ts";
+import type { RefreshDependencies } from "./refresh.types.ts";
 
 /** How often the sweep runs: ten minutes. */
 export const CLONE_INSTALL_MS = 600_000;
@@ -33,7 +34,7 @@ const STOP_SIGNAL_MS = 500;
 type BoardStop = Readonly<{ isStopping: () => boolean; settle: () => Promise<unknown> }>;
 
 /** What the sweep acts on: the `clones` by repository, `refresh` (how a refresh reaches git, pnpm, the registry and the host's projects), `projectCheckouts` (the pass that moves each project's checkout, HEY-247), and `say`, where a line goes. */
-export type CloneInstallDeps = Readonly<{ clones: () => Readonly<Record<string, string>>; refresh?: RefreshDeps; projectCheckouts?: () => Promise<void>; say?: (line: string) => void } & Partial<BoardStop>>;
+export type CloneInstallDeps = Readonly<{ clones: () => Readonly<Record<string, string>>; refresh?: RefreshDependencies; projectCheckouts?: () => Promise<void>; say?: (line: string) => void } & Partial<BoardStop>>;
 
 /**
  * The sweep over `deps`, for `startFeedbackSweeps`.
@@ -63,7 +64,7 @@ export function cloneInstallSweep({ clones, refresh = liveRefresh(), projectChec
  * @param sweeping.refresh the refresh seams
  * @param sweeping.stop whether the board is stopping
  */
-async function lineOf({ repo, clone, refresh, stop }: Readonly<{ repo: string; clone: string; refresh: RefreshDeps; stop: BoardStop }>): Promise<string | null> {
+async function lineOf({ repo, clone, refresh, stop }: Readonly<{ repo: string; clone: string; refresh: RefreshDependencies; stop: BoardStop }>): Promise<string | null> {
   const done = await refreshClone(repo, clone, refresh).catch(async (error: unknown) => ({ kind: "failed" as const, line: await failureLine(stop, error, `clone-install: ${repo}: failed: ${messageOf(error).split("\n")[0]}`) }));
   return done.kind === "current" ? null : done.line;
 }
@@ -88,7 +89,7 @@ function onceSaid(say: (line: string) => void): (repo: string, line: string | nu
  * The seams on this machine: real git, the corepack or PATH pnpm the workers use, the npm registry, the clock, and the host file's projects.
  * @returns the seams
  */
-export function liveRefresh(): RefreshDeps {
+export function liveRefresh(): RefreshDependencies {
   return { git: defaultGit, published: registryPublishedAt(), now: Date.now, beforeTickOf: declaredBeforeTick, installArgv: () => ["pnpm", "install", "--frozen-lockfile"], run: runInstall };
 }
 

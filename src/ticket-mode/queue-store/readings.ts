@@ -7,7 +7,7 @@
  * A READING THAT HOLDS WHEN THE BOARD FIRST SAW SOMETHING IS NOT HERE, since no later read gives that back: `pullStates` (a pull request once read open is a blocker, `blocker-cleared.ts`), `pullHeads` (`blockedSince`) and a CI record's
  * `historyReadAt`.
  */
-import type { TicketCi } from "../ci-spend/store.ts";
+import type { TicketCi } from "../ci-spend/store.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { changedFields } from "./settle.ts";
 

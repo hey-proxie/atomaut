@@ -6,6 +6,7 @@ import { WORKER_NOTES } from "../../install/host/house-notes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { briefText, reviewBriefText } from "../worker-files/worker-files.ts";
 import { ACCEPTANCE_INSTALL_RULE, CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "./rules.ts";
+import type { BriefOptions } from "./rules.types.ts";
 
 const ticket = { key: "A11-1", title: "t", description: "d", url: "https://linear.app/x/issue/A11-1", branch: "a11-1-t", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 3, parent: null } as Ticket;
 
@@ -15,7 +16,7 @@ test("A11-261: the rule says to test locally, push once per meaningful change, n
   }
 });
 
-const briefWith = ({ drafts }: { drafts?: boolean } = {}): string =>
+const briefWith = ({ drafts }: BriefOptions = {}): string =>
   briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { repo: "/work/repo" }, worktreeCommand: "w", prOpenCommand: "p", ...(drafts === undefined ? {} : { drafts }) });
 
 test("A11-261: every worker's brief carries the rule, in the step that tells it to commit and push, with drafts on or off", () => {

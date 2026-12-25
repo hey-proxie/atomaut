@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { FEEDBACK_MS, startFeedbackSweeps } from "../server.ts";
-import type { RefreshDeps } from "./refresh.ts";
+import type { RefreshDependencies } from "./refresh.types.ts";
 import { CLONE_INSTALL_MS, cloneInstallSweep } from "./sweep.ts";
 
 const idle = (): void => {};
@@ -47,7 +47,7 @@ async function saidOfAFailedFetch(isStopping: () => boolean, signal: string | nu
  * @param installs where the folder of each install is recorded
  * @returns the deps
  */
-function fake(installs: string[]): RefreshDeps {
+function fake(installs: string[]): RefreshDependencies {
   return {
     git: async (cwd, args) => {
       if (cwd === "/r/down") throw new Error("could not resolve host");
@@ -84,7 +84,7 @@ test("HEY-247: the project-checkout pass runs before the clones, and a pass that
   const order: string[] = [];
   const said: string[] = [];
   const refresh = fake([]);
-  const watched: RefreshDeps = { ...refresh, git: async (cwd, args) => { order.push("clone"); return refresh.git(cwd, args); } };
+  const watched: RefreshDependencies = { ...refresh, git: async (cwd, args) => { order.push("clone"); return refresh.git(cwd, args); } };
   const up = tmpDir("clone-sweep-");
   const sweep = cloneInstallSweep({ clones: () => ({ up }), refresh: watched, projectCheckouts: async () => { order.push("project"); throw new Error("git is gone\nsecond line"); }, say: (line) => said.push(line) });
   await sweep();

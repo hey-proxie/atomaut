@@ -1,6 +1,7 @@
 import { find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueStopped } from "../queue/queue-pins.ts";
-import { HOLD_PASSES, type CiHold } from "./store.ts";
+import { HOLD_PASSES } from "./store.ts";
+import type { CiHold } from "./store.types.ts";
 import type { StopOrder } from "./hold.types.ts";
 
 const hold = (reason: string, at: number): CiHold => ({ reason, at, passes: 0 });

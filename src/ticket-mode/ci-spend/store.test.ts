@@ -18,7 +18,7 @@ const queued = (...keys: string[]) => enqueue(emptyQueue(3), keys.map(ticket), {
 
 test("A11-261: runs read are recorded by ticket, and only a completed run is settled", () => {
   const queue = recordRuns(queued("NBF-1"), "NBF-1", { read: [run(2, "in_progress"), run(1, "completed")], now: 10 });
-  assert.deepEqual(runsOf(queue, "NBF-1").map(({ id }) => id).sort(), [1, 2]);
+  assert.deepEqual(runsOf(queue, "NBF-1").map(({ id }) => id).toSorted((a, b) => a - b), [1, 2]);
   assert.deepEqual([...settledAttempts(queue, "NBF-1")], [[1, 1]], "a completed run with no attempt is held at attempt 1");
   assert.deepEqual([...settledAttempts(queue, "NBF-2")], [], "a ticket nothing was read for has none");
   assert.deepEqual(runsOf(queue, "NBF-2"), []);
@@ -54,7 +54,7 @@ test("HEY-198: a newer attempt that lists no jobs is recorded, so it is not read
 
 test("A11-261: a run the read no longer lists stays: the ticket's total never falls because the host's list was cut", () => {
   const queue = recordRuns(recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed"), run(2, "completed")], now: 10 }), "NBF-1", { read: [run(2, "completed", [])], now: 20 });
-  assert.deepEqual(runsOf(queue, "NBF-1").map(({ id }) => id).sort(), [1, 2]);
+  assert.deepEqual(runsOf(queue, "NBF-1").map(({ id }) => id).toSorted((a, b) => a - b), [1, 2]);
 });
 
 test("A11-261: the warning and the hold are recorded on the ticket; the warning is kept when the hold is recorded after it", () => {
@@ -75,15 +75,17 @@ test("A11-261: a ticket's record outlives its entry, and the records of tickets 
   for (let n = 0; n < GONE_TICKETS_MAX + 5; n++) gone = recordRuns(gone, `OLD-${n}`, { read: [run(n, "completed")], now: 100 + n });
   assert.equal(Object.keys(gone.ciSpend!).length, GONE_TICKETS_MAX);
   assert.ok(!("NBF-1" in gone.ciSpend!), "the least recently read is dropped");
-  assert.ok(`OLD-${GONE_TICKETS_MAX + 4}` in gone.ciSpend!, "the most recent is kept");
+  assert.ok(Object.hasOwn(gone.ciSpend!, `OLD-${GONE_TICKETS_MAX + 4}`), "the most recent is kept");
   const onQueue = recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 1 });
-  const still = Object.keys(recordRuns({ ...onQueue, ciSpend: Object.fromEntries(Array.from({ length: GONE_TICKETS_MAX + 5 }, (_, n) => [`OLD-${n}`, { runs: {}, readAt: n }])) }, "NBF-1", { read: [], now: 2 }).ciSpend!);
+  const oldTickets = Object.fromEntries(Array.from({ length: GONE_TICKETS_MAX + 5 }, (_, n) => [`OLD-${n}`, { runs: {}, readAt: n }]));
+  const still = Object.keys(recordRuns({ ...onQueue, ciSpend: oldTickets }, "NBF-1", { read: [], now: 2 }).ciSpend!);
   assert.ok(still.includes("NBF-1"), "a ticket still on the queue is never cut");
 });
 
 test("A11-261: the record is saved with the queue and read back from it", () => {
   const path = join(tmpDir("ci-store-"), "queue.json");
-  saveQueue(path, recordBudgetStep(recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 10 }), "NBF-1", { warned: 5, held: 2 }));
+  const withRun = recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 10 });
+  saveQueue(path, recordBudgetStep(withRun, "NBF-1", { warned: 5, held: 2 }));
   const loaded = loadQueue(path, 3);
   assert.deepEqual(runsOf(loaded, "NBF-1").map(({ id }) => id), [1]);
   assert.deepEqual([loaded.ciSpend!["NBF-1"]!.warned, loaded.ciSpend!["NBF-1"]!.held], [5, 2]);

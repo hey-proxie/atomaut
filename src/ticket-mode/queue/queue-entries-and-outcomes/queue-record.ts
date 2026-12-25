@@ -1,6 +1,6 @@
 /** The queue as a whole (`Queue`): its entries and the records kept beside them, with the publish run and the repository holds it carries. Types only. */
 import type { RunEvent } from "../run-log.ts";
-import type { TicketCi } from "../../ci-spend/store.ts";
+import type { TicketCi } from "../../ci-spend/store.types.ts";
 import type { Interventions } from "../interventions.ts";
 import type { PullRequest } from "./run-outcome-types.ts";
 import type { Entry, Phase } from "./queue-entry.ts";

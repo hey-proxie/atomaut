@@ -18,7 +18,7 @@ import type { ApprovedPull } from "../run-log.ts";
 import type { FindingRounds } from "../queue-finding-rounds.ts";
 import type { CapRound, TicketWait } from "../queue-cap.ts";
 import type { BrokenBlocker, CycleRound } from "../queue-cycle.ts";
-import type { CiHold } from "../../ci-spend/store.ts";
+import type { CiHold } from "../../ci-spend/store.types.ts";
 import type { AutoAnswer } from "../auto-answer-record.ts";
 import type { OutcomeRun } from "../../outcomes/outcome-record.ts";
 import type { FallbackSite, FreshAgent } from "../../outside-calls/fallback-once.ts";

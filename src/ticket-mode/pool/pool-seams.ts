@@ -20,7 +20,7 @@ import { type TicketSource } from "../ticket-source/source.ts";
 import type { Answerer } from "../decisions/auto-answer.ts";
 import type { AutoUpdateSeams } from "../auto-update-watch/reads.types.ts";
 import type { BoardLoadView } from "../board-load/board-load.types.ts";
-import type { ClaudeLoginReads } from "../claude-account/claude-login.ts";
+import type { ClaudeLoginReads } from "../claude-account/claude-login.types.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { HealthFigures } from "../instance-health/health-figures.ts";
 import type { HerdrEvents } from "../herdr-events/subscription.ts";

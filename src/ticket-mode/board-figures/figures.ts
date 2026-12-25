@@ -3,7 +3,7 @@
  * The board's figures for "what holds us back" (HEY-338): the slots in use, the runs by state, and the queued tickets by the one reason that holds each. PURE. No ticket key, title or other text is in them: the
  * only labels are `host`, `state` and `reason`, the last two from the lists here.
  */
-import { loginHolds } from "../claude-account/claude-login.ts";
+import { hasLoginHold } from "../claude-account/claude-login.ts";
 import type { Sample } from "../failure-alerts/remote-write.ts";
 import { isCiHeld } from "../ci-spend/hold.ts";
 import { isStepPaused } from "../board-view/step-stack.ts";
@@ -96,7 +96,7 @@ const isBlocked = (entry: Entry, queue: Queue): boolean => !isCyclePlanner(entry
 function isHeldOtherwise(entry: Entry, reads: FigureReads): boolean {
   const { queue, now } = reads;
   const isUnread = !isCyclePlanner(entry) && (entry.pathsFailure !== undefined || startReadHold(entry, now) !== null);
-  const boardShut = entry.talk !== true && (allowanceHolds(queue, now) || loginHolds(queue));
+  const boardShut = entry.talk !== true && (allowanceHolds(queue, now) || hasLoginHold(queue));
   return isUnread || boardShut || reads.isStartShut || entry.sessionWait !== undefined || isCiHeld(entry) || heldRepositoryOf(entry, queue) !== undefined;
 }
 
