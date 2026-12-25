@@ -6,22 +6,24 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import type { OnboardStepDeps } from "../../src/plugins/manifest.ts";
+import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import type { OnboardStepDeps as OnboardStepDependencies } from "../../src/plugins/manifest.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
+import type { ClonesConfigText, TrustLevelEntry } from "./onboard.types.ts";
+
+const refused = async (): Promise<string> => { throw new Error("the Codex trust step asks nothing"); };
 
 const step = ONBOARD_STEPS.find(({ name }) => name === "codex trust")!;
 
-function machine(config: ((clones: Record<string, string>) => string) | null = null) {
+function machine(config: ClonesConfigText | null = null) {
   const root = tmpDir("codex-trust-onboard-");
   const clones = { alpha: join(root, "repos", "alpha"), beta: join(root, "repos", "beta"), gamma: join(root, "repos", "gamma") };
   for (const clone of Object.values(clones)) mkdirSync(clone, { recursive: true });
   const codexHome = join(root, "codex");
   const file = join(codexHome, "config.toml");
   if (config !== null) { mkdirSync(codexHome); writeFileSync(file, config(clones)); }
-  const refused = async (): Promise<string> => { throw new Error("the Codex trust step asks nothing"); };
-  const deps: OnboardStepDeps = { ...fakePluginDeps({ env: { CODEX_HOME: codexHome }, clones }), interactive: true, answered: false, ask: refused, askSecret: refused, writeFile: () => undefined, platform: "linux", home: join(root, "home"), agentOrgHome: join(root, "home", ".agent-org"), flags: {} };
-  return { clones, file, deps, root };
+  const dependencies: OnboardStepDependencies = { ...fakePluginDependencies({ env: { CODEX_HOME: codexHome }, clones }), interactive: true, answered: false, ask: refused, askSecret: refused, writeFile: () => undefined, platform: "linux", home: join(root, "home"), agentOrgHome: join(root, "home", ".agent-org"), flags: {} };
+  return { clones, file, deps: dependencies, root };
 }
 
 test("the plugin's onboard steps are the codex step, then the codex trust step", () => {
@@ -35,7 +37,7 @@ test("onboard trusts every chosen repository: it adds an entry for each clone mi
   assert.deepEqual(answer, { ok: true, detail: [`Codex trusts ${workstation.clones.alpha}: done`, `Codex trusts ${workstation.clones.beta}: left as set (untrusted)`, `Codex trusts ${workstation.clones.gamma}: trusted now`].join("\n") });
   const after = readFileSync(workstation.file, "utf8");
   assert.equal(after, `${before}\n[projects."${workstation.clones.gamma}"]\ntrust_level = "trusted"\n`, "only the missing entry is added, at the end");
-  assert.deepEqual(Object.entries(parse(after).projects as Record<string, { trust_level: string }>).map(([root, { trust_level }]) => [root, trust_level]),
+  assert.deepEqual(Object.entries(parse(after).projects as Record<string, TrustLevelEntry>).map(([root, { trust_level }]) => [root, trust_level]),
     [[workstation.clones.alpha, "trusted"], [workstation.clones.beta, "untrusted"], [workstation.clones.gamma, "trusted"]]);
 });
 
@@ -68,5 +70,6 @@ test("with no CODEX_HOME, onboard writes under the home it is given", async () =
   const workstation = machine();
   const answer = await step.run({}, { ...workstation.deps, env: {} });
   assert.equal(answer.ok, true);
-  assert.deepEqual(Object.keys(parse(readFileSync(join(workstation.root, "home", ".codex", "config.toml"), "utf8")).projects as object).length, 3);
+  const config = readFileSync(join(workstation.root, "home", ".codex", "config.toml"), "utf8");
+  assert.deepEqual(Object.keys(parse(config).projects as object).length, 3);
 });

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { PR_URL, claiming, ghFor, herdr, atomicReviewerPort } from "./port-fixture.ts";
+import type { TrustingPortOptions } from "./codex-trust-start.types.ts";
 
 /**
  * A port whose Codex trust is `answer` for the root `rootOf` finds, with the order in which the trust, the claim and the spawn happened.
@@ -11,7 +12,7 @@ import { PR_URL, claiming, ghFor, herdr, atomicReviewerPort } from "./port-fixtu
  * @param options.root the repository root Codex is asked to trust, or null for none
  * @param options.answer what Codex answers when asked to trust a root
  */
-function trustingPort({ root = "/repos/alpha" as string | null, answer }: { root?: string | null; answer: (root: string) => import("../codex-trust.ts").Ensured }) {
+function trustingPort({ root = "/repos/alpha" as string | null, answer }: TrustingPortOptions) {
   const herd = herdr(new Map());
   const fake = ghFor({ head: "h1" });
   const events: string[] = [];
@@ -20,7 +21,7 @@ function trustingPort({ root = "/repos/alpha" as string | null, answer }: { root
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(fake),
     spawn: async (order) => { events.push(`spawn (${fake.pr.statuses?.length ?? 0} claim statuses)`); return { label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }; },
     checkout: async () => ({ path: "/work/pr-7", head: "h1" }),
-    codexTrust: { rootOf: async (tree) => { asked.push(tree); return root; }, ensure: (found) => { events.push(`trust ${found} (${fake.pr.statuses?.length ?? 0} claim statuses)`); return answer(found); }, log: (line) => logged.push(line) } });
+    codexTrust: { rootOf: async (tree) => { asked.push(tree); return root; }, ensure: (found) => { events.push(`trust ${found} (${fake.pr.statuses?.length ?? 0} claim statuses)`); return answer(found); }, log: (line) => { logged.push(line); } } });
   return { port, events, logged, asked, herd, statuses: () => fake.pr.statuses ?? [] };
 }
 
@@ -51,5 +52,5 @@ test("A11-221: a Codex config that cannot be used refuses the start, naming the 
   assert.equal("refusal" in started ? started.refusal : "", `no reviewer for ${PR_URL}: /home/me/.codex/config.toml does not parse as TOML`);
   assert.deepEqual(made.events, ["trust /repos/alpha (0 claim statuses)"]);
   assert.deepEqual(made.statuses(), [], "no claim is written");
-  assert.equal(made.herd.calls.some((args) => args.includes("prompt")), false);
+  assert.equal(made.herd.calls.some((arguments_) => arguments_.includes("prompt")), false);
 });

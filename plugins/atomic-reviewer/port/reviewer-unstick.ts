@@ -3,11 +3,13 @@
  */
 import type { PromptAnswer, ReviewerDialog, ReviewerRef } from "../../../src/plugins/contracts/reviewer.ts";
 import type { ReviewerBoard } from "../../../src/plugins/manifest.ts";
-import { answerDialog, readPaneDialog, type PaneDialog } from "../reviewer-dialog.ts";
+import { answerDialog, readPaneDialog } from "../reviewer-dialog.ts";
+import type { PaneDialog } from "../reviewer-dialog.types.ts";
 import { listedOf, readPane } from "./herdr-reads.ts";
 import { BLOCKED_STATUS, forgetIdle, isSeatWorking } from "./reviewer-status.ts";
 import { seatOf } from "./seats.ts";
-import { boardOf, sleepOf, type Context, type Seat } from "./port-context.ts";
+import { boardOf, sleepOf } from "./port-context.ts";
+import type { Context, Seat } from "./port-context.types.ts";
 
 /** What the reviewer a stalled one is continued with is told (HEY-260). */
 export const CONTINUE_WORDS = "Continue the review of this head from where you stopped, in the same checkout. Run a long command so that it prints progress while it runs. Post your verdict through the door as you were first asked.";

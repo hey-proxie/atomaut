@@ -8,7 +8,7 @@ import { SEARCH_RULE } from "../search-rule.ts";
 import { BLOCKED_RULE, closingWords, DECISION_RULE, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_TICKET_LINE, POST_MERGE_RULE, SEND_BACK_RULE, RATCHET_RULE, reviewDiffRule, reviewDiffWords, unrequiredRedWords } from "../prompt.ts";
 import { DECLARED_GAP_RULE } from "../declared-gap-rule.ts";
 import { TESTS_KEPT_RULE } from "../tests-kept-rule.ts";
-import type { Seams } from "../port.ts";
+import type { Seams } from "./port-context.types.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
 import { PR_URL, at, refusalOf, review, claiming, ghFor, startingPort, herdr, atomicReviewerPort, DONE_WHEN, BLOCK_STATUS, FIRST_CLAIM, REPLY } from "./port-fixture.ts";
 

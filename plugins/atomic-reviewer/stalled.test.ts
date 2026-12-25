@@ -8,8 +8,10 @@ import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
-import { atomicReviewerPort, CONTINUE_WORDS, type ReviewerSettings, type Seams } from "./port.ts";
+import { atomicReviewerPort, CONTINUE_WORDS } from "./port.ts";
+import type { ReviewerSettings, Seams } from "./port/port-context.types.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
+import type { FallbackHow, ModelOrder, PortForOptions, SeatStatus } from "./stalled.types.ts";
 
 const PR = `https://github.com/${REPO}/pull/7`;
 const LABEL = "reviewer-7";
@@ -17,21 +19,21 @@ const REF = { pr: PR, head: "h1" };
 const CAPACITY = readFileSync(new URL("./fixtures/capacity-pane.txt", import.meta.url), "utf8");
 
 /** A port with `settings` and `seams` over a herdr that lists the status of `seat` for the reviewer and shows the capacity pane; an `esc` leaves it idle. Every herdr call is kept. */
-function portFor(seat: { status: string | null }, { settings = {}, seams = {} }: Readonly<{ settings?: ReviewerSettings; seams?: Seams }> = {}) {
+function portFor(seat: SeatStatus, { settings = {}, seams = {} }: PortForOptions = {}) {
   const calls: string[][] = [];
   const listed = { ...seat };
-  const run = async (args: string[]): Promise<string> => {
-    calls.push(args);
-    if (args.includes("send-keys")) listed.status = "idle";
-    if (args.includes("agent") && args.includes("read")) return CAPACITY;
-    if (args.includes("workspace") && args.includes("list")) return JSON.stringify({ result: { workspaces: listed.status === null ? [] : [{ label: LABEL, workspace_id: "w7", agent_status: listed.status }] } });
+  const run = async (arguments_: string[]): Promise<string> => {
+    calls.push(arguments_);
+    if (arguments_.includes("send-keys")) listed.status = "idle";
+    if (arguments_.includes("agent") && arguments_.includes("read")) return CAPACITY;
+    if (arguments_.includes("workspace") && arguments_.includes("list")) return JSON.stringify({ result: { workspaces: listed.status === null ? [] : [{ label: LABEL, workspace_id: "w7", agent_status: listed.status }] } });
     return JSON.stringify({ result: {} });
   };
   const codeHost = createFakeCodeHost("worker-bot");
   codeHost.seedPull(REPO, 7, { head: "h1", state: "open", trust: "inside", settled: true, reviews: [] });
   const helpers = reviewingHelpers({ session: "tickets", run: () => "", runAsync: run, codeHost: () => codeHost, clones: {}, instance: "work", heads: new Map([[LABEL, "h1"]]) });
   const port = atomicReviewerPort(helpers, { reviewDiff: answeredReviewDiff().reviewDiff, sleep: async () => {}, ...seams }, settings);
-  const sent = () => calls.filter((args) => args.includes("send-keys") || args.includes("prompt")).map((args) => args.at(-1));
+  const sent = () => calls.filter((arguments_) => arguments_.includes("send-keys") || arguments_.includes("prompt")).map((arguments_) => arguments_.at(-1));
   return { port, calls, sent };
 }
 
@@ -70,13 +72,13 @@ test("retire refuses a working reviewer, and takes a stalled one", async () => {
   assert.match(JSON.stringify(await healthy.port.retire(PR)), /is still working, and is retired once it is not/);
   const stalled = portFor({ status: "working" }, { seams });
   assert.deepEqual(await stalled.port.retire(PR, { stalled: true }), { retired: true, report: null });
-  assert.ok(stalled.calls.some((args) => args.includes("close")), "its workspace is closed");
+  assert.ok(stalled.calls.some((arguments_) => arguments_.includes("close")), "its workspace is closed");
 });
 
 test("start uses the fallback model only when it is asked and set", async () => {
   await loadReviewerGate();
-  const started = async (settings: ReviewerSettings, how?: { fallback: true }) => {
-    const orders: { model?: string }[] = [];
+  const started = async (settings: ReviewerSettings, how?: FallbackHow) => {
+    const orders: ModelOrder[] = [];
     const { port } = portFor({ status: null }, { settings, seams: {
       spawn: async (order) => { orders.push(order); return { label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }; },
       checkout: async () => ({ path: "/work/pr-7", head: "h1" }), mint: async () => null,

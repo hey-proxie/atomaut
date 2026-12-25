@@ -4,7 +4,8 @@
  */
 import type { OnboardStep, StepResult } from "../../src/plugins/manifest.ts";
 import { codexPath, codexStatus } from "./checks.ts";
-import { ensureTrusted, hostRepositories, type Ensured } from "./codex-trust.ts";
+import { ensureTrusted, hostRepositories } from "./codex-trust.ts";
+import type { Ensured } from "./codex-trust.types.ts";
 
 /**
  * What onboard says of one repository it asked Codex to trust.
@@ -27,22 +28,22 @@ export const ONBOARD_STEPS: readonly OnboardStep[] = [
   {
     name: "codex",
     explain: "Says what is left of Codex, which the atomic reviewer runs on: installed, and logged in. It installs and logs in to neither, and asks nothing.",
-    async run(_settings, deps): Promise<StepResult> {
-      const installed = codexPath(deps) !== null;
-      const loggedIn = installed && codexStatus(deps) === 0;
+    async run(_settings, dependencies): Promise<StepResult> {
+      const isInstalled = codexPath(dependencies) !== null;
+      const isLoggedIn = isInstalled && codexStatus(dependencies) === 0;
       const lines = [
-        installed ? "Codex is installed: done" : "install Codex, which the atomic reviewer runs on: `npm install -g @openai/codex`",
-        loggedIn ? "Codex is logged in: done" : "log in to Codex: `codex login`, with the account the reviewer should use",
+        isInstalled ? "Codex is installed: done" : "install Codex, which the atomic reviewer runs on: `npm install -g @openai/codex`",
+        isLoggedIn ? "Codex is logged in: done" : "log in to Codex: `codex login`, with the account the reviewer should use",
       ];
-      return { ok: loggedIn, detail: lines.join("\n") };
+      return { ok: isLoggedIn, detail: lines.join("\n") };
     },
   },
   {
     name: "codex trust",
     explain: "Makes Codex trust every repository the host file names, so a review there does not stop on Codex's \"Trust this folder?\" dialog. It adds the entries that are missing, leaves the ones a person set, and asks nothing.",
-    async run(_settings, deps): Promise<StepResult> {
-      const seams = { env: { ...deps.env, HOME: deps.env.HOME ?? deps.home }, clones: deps.clones };
-      const roots = hostRepositories(deps.clones);
+    async run(_settings, dependencies): Promise<StepResult> {
+      const seams = { env: { ...dependencies.env, HOME: dependencies.env.HOME ?? dependencies.home }, clones: dependencies.clones };
+      const roots = hostRepositories(dependencies.clones);
       if (roots.length === 0) return { ok: true, detail: "the host file names no repositories, so Codex has none to trust" };
       const answers = roots.map((root) => ({ root, answer: ensureTrusted(root, seams) }));
       return { ok: answers.every(({ answer }) => answer.kind !== "refused"), detail: answers.map(({ root, answer }) => trustLine(root, answer)).join("\n") };

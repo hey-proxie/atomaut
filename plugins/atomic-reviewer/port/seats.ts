@@ -1,7 +1,8 @@
 /**
  * Which reviewer seat a pull request has, and the repository, clone key, environment and checkout root that seat's reviewer is run with.
  */
-import { boardOf, gateOf, type Clones, type Context, type Seat } from "./port-context.ts";
+import { boardOf, gateOf } from "./port-context.ts";
+import type { Clones, Context, Seat } from "./port-context.types.ts";
 import { listedOf } from "./herdr-reads.ts";
 
 /**

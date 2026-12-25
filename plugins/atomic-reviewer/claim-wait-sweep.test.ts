@@ -24,6 +24,8 @@ import { poolFixture } from "../../src/ticket-mode/pool/pool-fixture.ts";
 import { MAX_FEEDBACK_ROUNDS } from "../../src/ticket-mode/queue/queue-transitions.ts";
 import type { Outcome } from "../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
 import type { HostView } from "../../src/ticket-mode/host-pressure/admission.ts";
+import type { LogAct } from "./index.types.ts";
+import type { RestoreLog, SlowPoolOptions, StatusWrite, UntilCondition } from "./claim-wait-sweep.types.ts";
 import { FLOOR, GB, hostSample } from "../../src/ticket-mode/host-pressure/samples.test.support.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
@@ -40,14 +42,14 @@ const NOW = Date.UTC(2026, 11, 23, 9);
 const ROOM_FOR_ONE = 4;
 
 /** A herdr that lists each label in `running` as a working agent. */
-const herdrOf = (running: Set<string>) => (args: string[]): string => {
+const herdrOf = (running: Set<string>) => (arguments_: string[]): string => {
   const listed = [...running].map((label) => ({ label, workspace_id: `w-${label}`, agent_status: "working", name: null, agent_session: { value: `session-${label}` } }));
-  if (args.includes("list")) return JSON.stringify({ result: { agents: listed, workspaces: listed } });
+  if (arguments_.includes("list")) return JSON.stringify({ result: { agents: listed, workspaces: listed } });
   return JSON.stringify({ type: "ok" });
 };
 
 /** One pool over the real port, with the claim on `SLOW`'s head hidden and the port's waits held until `letGo`, on the host `hostView` shows when one is given. */
-async function slowClaimPool({ hostView }: { hostView?: () => HostView } = {}) {
+async function slowClaimPool({ hostView }: SlowPoolOptions = {}) {
   await loadReviewerGate();
   const hidden = new Set([headOf(SLOW)]);
   const github = githubOf(hidden);
@@ -58,7 +60,7 @@ async function slowClaimPool({ hostView }: { hostView?: () => HostView } = {}) {
   const seen = new Map<string, number>();
   const heads = new Map<string, string>();
   const herdr = herdrOf(running);
-  const helpers = reviewingHelpers({ session: "tickets", instance: "pool-a", heads, seen, run: herdr, runAsync: async (args) => herdr(args), codeHost: () => github.host, clones: settings.clones });
+  const helpers = reviewingHelpers({ session: "tickets", instance: "pool-a", heads, seen, run: herdr, runAsync: async (arguments_) => herdr(arguments_), codeHost: () => github.host, clones: settings.clones });
   const port = atomicReviewerPort(helpers, {
     reviewDiff: answeredReviewDiff().reviewDiff, mint: async () => null, now: () => NOW, sleep: () => held.promise,
     checkout: async ({ pr }) => ({ path: `/work/pr-${pr}`, head: headOf(Number(pr)) }),
@@ -75,14 +77,13 @@ async function slowClaimPool({ hostView }: { hostView?: () => HostView } = {}) {
 
 /** A promise and the call that resolves it. */
 function gate() {
-  let resolve = (): void => {};
-  const promise = new Promise<void>((done) => { resolve = () => done(); });
-  return { promise, resolve };
+  const { promise, resolve } = Promise.withResolvers<void>();
+  return { promise, resolve: () => resolve() };
 }
 
 /** A GitHub with two green pull requests, whose reads show no status on the heads in `hidden`. */
 function githubOf(hidden: Set<string>) {
-  const statuses: { sha: string; description: string }[] = [];
+  const statuses: StatusWrite[] = [];
   const host = createFakeCodeHost();
   for (const number of [SLOW, NEXT]) host.seedPull(REPO, number, { head: headOf(number), settled: true, trust: "inside" });
   host.readReviewClaims = async (_repository, head) => ({
@@ -93,16 +94,21 @@ function githubOf(hidden: Set<string>) {
   return { host, statuses };
 }
 
-/** Turns the loop until `done`, or fails after many turns, saying `what` was expected. */
-async function until(done: () => boolean, what: string): Promise<void> {
-  for (let turns = 0; turns < 1_000 && !done(); turns += 1) await turn();
-  assert.ok(done(), what);
+/**
+ * Turns the loop until `isDone`, or fails after many turns, saying `what` was expected.
+ * @param isDone the condition the loop waits for
+ * @param what what was expected, when the loop runs out of turns
+ */
+async function until(isDone: UntilCondition, what: string): Promise<void> {
+  for (let turns = 0; turns < 1_000 && !isDone(); turns += 1) await turn();
+  assert.ok(isDone(), what);
 }
 
 /** `sweep`, and whether it has settled. */
 function watched(sweep: Promise<void>) {
   const state = { settled: false, done: sweep };
   const settle = (): void => { state.settled = true; };
+  // eslint-disable-next-line unicorn/prefer-await -- watched returns its state at once, so it cannot await the sweep; both outcomes are handled by settle
   sweep.then(settle, settle);
   return state;
 }
@@ -259,13 +265,29 @@ test("HEY-337: the port says once that it waits, however many waits follow", asy
   assert.equal(said, 1);
 });
 
+const fail = (what: string) => async (): Promise<void> => { throw new Error(what); };
+
 /** What the board's log says while `act` runs. */
-async function logged(act: () => Promise<void>): Promise<string[]> {
+async function logged(act: LogAct): Promise<string[]> {
   const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  await act().finally(() => { process.stderr.write = write; });
+  await actThenRestore(act, captureStderrInto(written));
   return written;
+}
+
+/** Swaps the board's log (stderr) for one that pushes each chunk to `written`, and returns the function that puts it back. */
+function captureStderrInto(written: string[]): RestoreLog {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
+}
+
+/** Runs `act`, then `restore`, whether `act` returned or threw. */
+async function actThenRestore(act: LogAct, restore: RestoreLog): Promise<void> {
+  try {
+    await act();
+  } finally {
+    restore();
+  }
 }
 
 test("HEY-337: a claim that never shows logs one line with its reason and the next try, and the next sweep starts it once it shows", async () => {
@@ -302,7 +324,6 @@ test("HEY-337: a look left behind that fails is reported once the sweep has wait
 });
 
 test("HEY-337: every failure of a sweep after its first is logged, not lost", async () => {
-  const fail = (what: string) => async (): Promise<void> => { throw new Error(what); };
   const pool = {};
   const lines = await logged(async () => {
     await assert.rejects(goingOnWhileClaimsWait(pool, async (take) => {

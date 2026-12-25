@@ -5,9 +5,7 @@
  * herdr reports a Codex that is retrying a provider error as `working`, so its status says nothing. The pane does, but its status row carries an elapsed timer and a retry count, which would read as output for ever: both are left out.
  */
 import { createHash } from "node:crypto";
-
-/** What one read of a pane shows: `output` is a digest, and `error` the provider error line, or null. */
-export type PaneProgress = Readonly<{ output: string; error: string | null }>;
+import type { PaneProgress } from "./progress.types.ts";
 
 /** How many non-blank lines from the end of a pane the composer is looked for in: it sits above its footer and nothing else. */
 const COMPOSER_WINDOW = 8;

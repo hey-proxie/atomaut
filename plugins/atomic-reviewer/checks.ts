@@ -1,6 +1,7 @@
 // @ts-check
-import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginCheck, PluginDeps as PluginDependencies, PluginSettings } from "../../src/plugins/manifest.ts";
 import { hostRepositories, untrustedHostRepositories } from "./codex-trust.ts";
+import type { UntrustedRepository } from "./codex-trust.types.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
@@ -10,9 +11,9 @@ export const CODEX_MS = 60_000;
 
 /**
  * The exit status of `codex login status`, or null when it cannot run.
- * @param deps the process runner, as `exec`
+ * @param dependencies the process runner, as `exec`
  */
-export const codexStatus = (deps: Pick<PluginDeps, "exec">): number | null => deps.exec("codex", ["login", "status"], { timeoutMs: CODEX_MS }).status;
+export const codexStatus = (dependencies: Pick<PluginDependencies, "exec">): number | null => dependencies.exec("codex", ["login", "status"], { timeoutMs: CODEX_MS }).status;
 
 /**
  * The entry Codex's config needs for a root, as the words of a fix.
@@ -23,22 +24,22 @@ const entryOf = (root: string): string => `\`[projects."${root}"]\``;
 /**
  * The gate's check (its modules must load, or no reviewer starts a run), Codex's checks and Codex's trust of the host file's repositories. They are asked only of an enabled atomic reviewer, since a disabled one needs neither the gate nor Codex.
  * @param _settings the plugin's settings, which these checks do not read
- * @param deps the reviewer's gate, the process runner and the environment
+ * @param dependencies the reviewer's gate, the process runner and the environment
  */
-export async function atomicChecks(_settings: PluginSettings, deps: PluginDeps): Promise<readonly PluginCheck[]> {
-  await deps.reviewing.loadGate();
-  const refusal = deps.reviewing.gateRefusal();
+export async function atomicChecks(_settings: PluginSettings, dependencies: PluginDependencies): Promise<readonly PluginCheck[]> {
+  await dependencies.reviewing.loadGate();
+  const refusal = dependencies.reviewing.gateRefusal();
   const gate = refusal === null ? ok("reviewer gate", "the gate's modules load") : failed("reviewer gate", refusal, "fix what it names: no reviewer starts while the gate does not load");
-  return [gate, ...codexChecks(deps), ...trustChecks(deps)];
+  return [gate, ...codexChecks(dependencies), ...trustChecks(dependencies)];
 }
 
 /**
  * Whether Codex trusts every repository the host file names: an untrusted one stops a review on Codex's "Trust this folder?" dialog. Reads Codex's config and never writes it.
- * @param deps the environment and the clones the host file's repositories are read from
+ * @param dependencies the environment and the clones the host file's repositories are read from
  */
-export function trustChecks(deps: Pick<PluginDeps, "env" | "clones">): PluginCheck[] {
-  if (hostRepositories(deps.clones).length === 0) return [ok("codex trust", "the host file names no repositories, so Codex has none to trust")];
-  const found = untrustedHostRepositories(deps);
+export function trustChecks(dependencies: Pick<PluginDependencies, "env" | "clones">): PluginCheck[] {
+  if (hostRepositories(dependencies.clones).length === 0) return [ok("codex trust", "the host file names no repositories, so Codex has none to trust")];
+  const found = untrustedHostRepositories(dependencies);
   if ("refusal" in found) return [failed("codex trust", found.refusal, `fix ${found.file} (or move it aside so Codex writes a new one), then run \`atomaut doctor\` again`)];
   if (found.untrusted.length === 0) return [ok("codex trust", `Codex trusts every repository the host file names (${found.file})`)];
   const named = found.untrusted.map(({ root, level }) => (level === "absent" ? `${root} (no entry)` : `${root} (${level})`));
@@ -50,7 +51,7 @@ export function trustChecks(deps: Pick<PluginDeps, "env" | "clones">): PluginChe
  * @param untrusted the repositories Codex does not trust, each with its trust level
  * @param file the Codex config file the entries are in
  */
-function trustFixOf(untrusted: readonly { root: string; level: string }[], file: string): string {
+function trustFixOf(untrusted: readonly UntrustedRepository[], file: string): string {
   const absent = untrusted.filter(({ level }) => level === "absent").map(({ root }) => entryOf(root));
   const set = untrusted.filter(({ level }) => level !== "absent");
   const adding = absent.length === 0 ? [] : [`run \`atomaut onboard\` again, or add ${absent.join(" and ")} with \`trust_level = "trusted"\` to ${file}`];
@@ -60,23 +61,23 @@ function trustFixOf(untrusted: readonly { root: string; level: string }[], file:
 
 /**
  * Codex, which the atomic reviewer runs on: on the path, and logged in. Onboard installs neither Codex nor its login, since that needs the person's account, so each failure names the one thing to do. Codex has a pinned version, so installing it is a change to a pinned tool, which the fleet makes as one whole run. A login is the account the reviewer runs as: a person's.
- * @param deps the process runner, as `exec`
+ * @param dependencies the process runner, as `exec`
  */
-export function codexChecks(deps: Pick<PluginDeps, "exec">): PluginCheck[] {
-  const path = codexPath(deps);
+export function codexChecks(dependencies: Pick<PluginDependencies, "exec">): PluginCheck[] {
+  const path = codexPath(dependencies);
   if (path === null) {
     return [{ ...failed("codex", "`codex` is not on PATH, so the atomic reviewer cannot run", "install Codex (`npm install -g @openai/codex`), then run `codex login`"), repair: { item: "frozen", says: "install the Codex the pin names" } }];
   }
-  const status = codexStatus(deps);
+  const status = codexStatus(dependencies);
   if (status === 0) return [ok("codex", `${path}, logged in`)];
   return [{ ...failed("codex", status === null ? `${path} could not run \`codex login status\`` : "Codex is not logged in", "run `codex login`, then `atomaut doctor` again"), repair: { item: "access", says: "log in to Codex" } }];
 }
 
 /**
  * Where `codex` is on the path, or null when it is not.
- * @param deps the process runner, as `exec`
+ * @param dependencies the process runner, as `exec`
  */
-export function codexPath(deps: Pick<PluginDeps, "exec">): string | null {
-  const found = deps.exec("which", ["codex"]);
-  return found.status === 0 && found.stdout.trim() !== "" ? found.stdout.trim().split("\n")[0] : null;
+export function codexPath(dependencies: Pick<PluginDependencies, "exec">): string | null {
+  const found = dependencies.exec("which", ["codex"]);
+  return found.status === 0 && found.stdout.trim() !== "" ? found.stdout.trim().split("\n", 1)[0] : null;
 }

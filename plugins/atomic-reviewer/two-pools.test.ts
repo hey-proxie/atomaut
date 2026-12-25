@@ -18,7 +18,9 @@ import { createFakeTracker } from "../../src/plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { reviewerOver } from "../../src/plugins/fakes/reviewer.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
-import { atomicReviewerPort as portOver, type Seams } from "./port.ts";
+import { atomicReviewerPort as portOver } from "./port.ts";
+import type { LogAct } from "./index.types.ts";
+import type { ClockTime, GithubOptions, GithubStatus, LaggingPoolOptions, RefusedPoolOptions, RestoreLog, TwoPoolsPortOptions } from "./two-pools.types.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
 import { programStandIns } from "../../src/ticket-mode/pool/program-stand-ins.test.support.ts";
 
@@ -55,8 +57,8 @@ function twoPoolsOf(root: string) {
  * @param given the options: whether a rival holds a second pull request
  * @param given.rival true for the second pull request, held by `RIVAL`
  */
-function githubOf(clock: { now: number }, { rival = false }: { rival?: boolean } = {}) {
-  const statuses: { id: number; sha: string; context: string; created_at: string; description: string; hiddenReads?: number }[] = [];
+function githubOf(clock: ClockTime, { rival = false }: GithubOptions = {}) {
+  const statuses: GithubStatus[] = [];
   const state = { refuse: null as string | null, hideForReads: 0, writes: [] as string[] };
   const host = createFakeCodeHost();
   if (rival) {
@@ -125,16 +127,15 @@ function poolOf({ instance, github, status, spawns, clock, root, refuseSpawn, wa
  * @param given.heads the record of each reviewer's start, shared with the pool
  * @param given.seams the other collaborators: the clock, the wait, the checkout, the spawn and the mint
  */
-function atomicReviewerPort({ session, run, codeHost, clones, instance, seen = new Map<string, number>(), heads = new Map<string, string>(), ...seams }: Seams & Readonly<{ session: string; run: (args: string[]) => string; codeHost: ReturnType<typeof createFakeCodeHost>;
-  clones: Record<string, string>; instance: string; seen?: Map<string, number>; heads?: Map<string, string> }>) {
-  return portOver(reviewingHelpers({ session, run, runAsync: async (args) => run(args), codeHost: () => codeHost, clones, instance, heads, seen }), { reviewDiff: answeredReviewDiff().reviewDiff, ...seams });
+function atomicReviewerPort({ session, run, codeHost, clones, instance, seen = new Map<string, number>(), heads = new Map<string, string>(), ...seams }: TwoPoolsPortOptions) {
+  return portOver(reviewingHelpers({ session, run, runAsync: async (arguments_) => run(arguments_), codeHost: () => codeHost, clones, instance, heads, seen }), { reviewDiff: answeredReviewDiff().reviewDiff, ...seams });
 }
 
 /** A herdr that lists each label in `status` as a running agent, and answers the workspace calls a close makes. */
 function herdrOf(status: Map<string, string>) {
-  const run = (args: string[]) => {
-    if (args.includes("agent") && args.includes("list")) return JSON.stringify({ result: { agents: [...status].map(([label]) => ({ name: null, workspace_id: `w${label.replace(/\D/g, "")}`, agent_session: { value: `session-${label}` } })) } });
-    if (args.includes("list")) return JSON.stringify({ result: { workspaces: [...status].map(([label, s]) => ({ label, workspace_id: `w${label.replace(/\D/g, "")}`, agent_status: s })) } });
+  const run = (arguments_: string[]) => {
+    if (arguments_.includes("agent") && arguments_.includes("list")) return JSON.stringify({ result: { agents: [...status].map(([label]) => ({ name: null, workspace_id: `w${label.replaceAll(/\D/g, "")}`, agent_session: { value: `session-${label}` } })) } });
+    if (arguments_.includes("list")) return JSON.stringify({ result: { workspaces: [...status].map(([label, s]) => ({ label, workspace_id: `w${label.replaceAll(/\D/g, "")}`, agent_status: s })) } });
     return JSON.stringify({ type: "ok" });
   };
   return run;
@@ -183,7 +184,7 @@ test("A11-149: a reviewer that cannot start gives its claim up, so another insta
 });
 
 /** One pool on its own GitHub, whose statuses the first `hideForReads` reads after each write do not show, with the waits its port asks for; the gate is loaded first. */
-async function laggingPoolOf({ hideForReads }: { hideForReads: number }) {
+async function laggingPoolOf({ hideForReads }: LaggingPoolOptions) {
   await loadReviewerGate();
   const clock = { now: Date.UTC(2026, 11, 23, 9) };
   const github = githubOf(clock);
@@ -233,10 +234,10 @@ test("HEY-337: a claim that never shows starts none, is released and logged, and
  * One pool alone on its GitHub, over a pull request whose claim GitHub refuses to write, with a second pull request held by `RIVAL` when `rival`; the gate is loaded first.
  * @param given the options: whether a rival holds a second pull request, and the state directory
  * @param given.rival true when a second pull request is held by `RIVAL`
- * @param given.root the state directory, a new temporary one unless given
  */
-async function refusedPoolOf({ rival, root = tmpDir("review-claim-refused-") }: { rival: boolean; root?: string }) {
+async function refusedPoolOf({ rival }: RefusedPoolOptions) {
   await loadReviewerGate();
+  const root = tmpDir("review-claim-refused-");
   const clock = { now: Date.UTC(2026, 9, 22, 12) };
   const github = githubOf(clock, { rival });
   github.state.refuse = FORBIDDEN;
@@ -254,7 +255,8 @@ test("A11-172: a claim GitHub refuses is not recorded as started: the head is tr
   await reviewNewHeads(pool);
   assert.deepEqual(spawns, [], "a second instance is in sight, so no reviewer starts without a claim");
   assert.equal(pool.reviewerStarted.has(key), false, "the head is not in the pool's started set");
-  assert.equal(readReviewerMemory(reviewerMemoryPath(join(root, "pool-a"))).memory.started.has(key), false, "and not on disk, where a restart or `ticket:review` reads it");
+  const onDisk = readReviewerMemory(reviewerMemoryPath(join(root, "pool-a"))).memory.started;
+  assert.equal(onDisk.has(key), false, "and not on disk, where a restart or `ticket:review` reads it");
   assert.equal(claimAttempts(github), 1);
   await reviewNewHeads(pool);
   assert.equal(claimAttempts(github), 2, "the next sweep writes the claim again");
@@ -303,7 +305,7 @@ test("A11-172: a head that cannot be claimed shows on its pull request's line, a
 });
 
 /** Runs `act` with the board's log (stderr) captured, and returns the lines it wrote. */
-async function logged(act: () => Promise<void>): Promise<string[]> {
+async function logged(act: LogAct): Promise<string[]> {
   const written: string[] = [];
   const restore = captureStderrInto(written);
   await actThenRestore(act, restore);
@@ -311,14 +313,14 @@ async function logged(act: () => Promise<void>): Promise<string[]> {
 }
 
 /** Swaps the board's log (stderr) for one that pushes each chunk to `written`, and returns the function that puts it back. */
-function captureStderrInto(written: string[]): () => void {
+function captureStderrInto(written: string[]): RestoreLog {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
 /** Runs `act`, then `restore`, whether `act` returned or threw. */
-async function actThenRestore(act: () => Promise<void>, restore: () => void): Promise<void> {
+async function actThenRestore(act: LogAct, restore: RestoreLog): Promise<void> {
   try {
     await act();
   } finally {
@@ -336,7 +338,8 @@ test("A11-172: the claim problem is said once in the log for all its pull reques
   await logged(() => reviewNewHeads(pool));
   github.state.refuse = FORBIDDEN;
   github.host.seedPull(REPO, 7, { head: "h1b", settled: true, trust: "inside" });
-  assert.equal((await logged(() => reviewNewHeads(pool))).filter((line) => line === problem).length, 1, "mended, then broken again on a new head: said again");
+  const lines = await logged(() => reviewNewHeads(pool));
+  assert.equal(lines.filter((line) => line === problem).length, 1, "mended, then broken again on a new head: said again");
 });
 
 test("A11-172: a lone instance whose claim cannot be written starts the reviewer anyway, and the board says so", async () => {
@@ -345,7 +348,8 @@ test("A11-172: a lone instance whose claim cannot be written starts the reviewer
   await reviewNewHeads(pool);
   assert.deepEqual(spawns, ["reviewer-7"], "no other instance is seen, so nobody else can review the head twice");
   assert.equal(pool.reviewerStarted.has(key), true, "it is recorded as started, as any started reviewer is");
-  assert.equal(readReviewerMemory(reviewerMemoryPath(join(root, "pool-a"))).memory.started.has(key), true);
+  const onDisk = readReviewerMemory(reviewerMemoryPath(join(root, "pool-a"))).memory.started;
+  assert.equal(onDisk.has(key), true);
   assert.equal(pullReviewText(pool.pullReads.get(PR_URL)!), "reviewing without a claim: gh: Resource not accessible by integration (HTTP 403)");
   assert.equal(claimWarningOf(pool), "Reviews start without a claim on GitHub: gh: Resource not accessible by integration (HTTP 403) (1 pull request); no other instance is seen. Run atomaut doctor.");
   assert.equal(github.statuses.length, 0, "nothing was written, so nothing is released");
@@ -419,7 +423,7 @@ test("A11-172: a sighting of another instance older than the lease is neither ad
   const { clock, pool, root } = await refusedPoolOf({ rival: true });
   await reviewNewHeads(pool);
   const path = reviewerMemoryPath(join(root, "pool-a"));
-  assert.deepEqual([...readReviewerMemory(path).memory.seen.keys()], [RIVAL]);
+  assert.deepEqual(readReviewerMemory(path).memory.seen.keys().toArray(), [RIVAL]);
   clock.now += LEASE;
   await reviewNewHeads(pool);
   assert.deepEqual([...readReviewerMemory(path).memory.seen], [], "the old sighting is not kept");

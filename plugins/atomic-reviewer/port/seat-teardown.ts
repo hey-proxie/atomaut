@@ -4,7 +4,8 @@
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
 import type { CloseAnswer, RetireAnswer, ReviewerRef } from "../../../src/plugins/contracts/reviewer.ts";
 import type { ReviewerBoard } from "../../../src/plugins/manifest.ts";
-import { boardOf, existsOf, gateOf, onClone, removeCheckoutOf, uncommittedPathsOf, type Context, type Seat } from "./port-context.ts";
+import { boardOf, existsOf, gateOf, onClone, removeCheckoutOf, uncommittedPathsOf } from "./port-context.ts";
+import type { Context, Seat } from "./port-context.types.ts";
 import { herdrOf, listedOf } from "./herdr-reads.ts";
 import { rootOf } from "./seats.ts";
 

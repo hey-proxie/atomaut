@@ -11,13 +11,15 @@
  * `wake.ts`, with its trust rules (`review-trust.ts`) and its verdict door, in the tickets' herdr session. Nothing here copies that code: THE GATE STAYS CORE'S, shared with the org's own
  * reviewer, and reaches this plugin through `deps.reviewing` (a plugin imports core's types only, ADR 0001). The reviewer posts as the reviewer App the host declares (`a11ign-reviewer` when it declares none).
  */
-import type { CloseAnswer, PromptAnswer, RetireAnswer, RetireHow, ReviewBrief, ReviewerPort, ReviewerRef, StartHow } from "../../src/plugins/contracts/reviewer.ts";
+import type { CloseAnswer, PromptAnswer, RetireAnswer, RetireHow, ReviewerPort, ReviewerRef } from "../../src/plugins/contracts/reviewer.ts";
 import type { ReviewerHelpers } from "../../src/plugins/manifest.ts";
 import { blockedFileIn } from "./blocked-file.ts";
-import { boardOf, checkoutPathOf, type Context, type ReviewerSettings, type Seams, type SeatWork } from "./port/port-context.ts";
+import { boardOf, checkoutPathOf } from "./port/port-context.ts";
+import type { Context, QueuedWork, ReviewerSettings, Seams } from "./port/port-context.types.ts";
+import type { GateRefusal, HoldingSeatOptions, LoadGate, StartOnceOptions } from "./port.types.ts";
 import { closeHeld, retireHeld } from "./port/seat-teardown.ts";
 import { listedPullUrls, seatOf } from "./port/seats.ts";
-import { forgetIdle, liveReviewer, progressOfReviewer, settledReviewer } from "./port/reviewer-status.ts";
+import { forgetIdle, isLiveReviewer, progressOfReviewer, settledReviewer } from "./port/reviewer-status.ts";
 import { continueHeld, unblockReviewer } from "./port/reviewer-unstick.ts";
 import { repromptReviewer, startReviewer } from "./port/review-start.ts";
 import { repostReviewerVerdict } from "./port/verdict-posting.ts";
@@ -28,7 +30,6 @@ export { CONTINUE_WORDS } from "./port/reviewer-unstick.ts";
 export { REVIEWER_ENDED_CONFIRM_MS } from "./port/reviewer-status.ts";
 export { clonedSeatOf } from "./port/seats.ts";
 export { verdictFileIn } from "./port/verdict-files.ts";
-export type { ReviewerSettings, Seams } from "./port/port-context.ts";
 
 /**
  * The atomic adapter: the gate's codex reviewer, started in the tickets' herdr session. The gate's functions name the org's session, so the calls they make are retargeted to the board's session
@@ -37,6 +38,7 @@ export type { ReviewerSettings, Seams } from "./port/port-context.ts";
  * starts a reviewer again only for a head it has not reviewed. It refuses a head whose checks have not settled green: the gate's verdict is asked only of settled checks.
  * `settings` is what the host file sets for it. `helpers` is what the port reads of the board and the gate, and `seams` what it runs through, each defaulting to the gate's own.
  */
+// eslint-disable-next-line unicorn/prefer-options-parameter -- the port is built as atomicReviewerPort(helpers, seams, settings) by every caller in the plugin and its tests, so its positional order is kept
 export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams = {}, settings: ReviewerSettings = {}): ReviewerPort {
   const context: Context = { helpers, seams, settings, trustAnswers: new Map(), holding: new Map(), checkouts: new Map(), idleSince: new Map() };
   return { ...reviewerReadsOf(context), ...reviewerCallsOf(context) };
@@ -44,7 +46,7 @@ export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams = {}, 
 
 function reviewerReadsOf(context: Context): Pick<ReviewerPort, "live" | "progress" | "settled" | "verdictFileOf" | "blockedOf" | "listedPulls"> {
   return {
-    live: (ref) => liveReviewer(context, ref),
+    live: (ref) => isLiveReviewer(context, ref),
     progress: (ref) => progressOfReviewer(context, ref),
     settled: (ref) => settledReviewer(context, ref),
     verdictFileOf: (ref) => verdictFileOfReviewer(context, ref),
@@ -80,7 +82,7 @@ function blockedFileOfReviewer(context: Context, { pr, head }: ReviewerRef) {
  * reads as "try on a later sweep". The seat leaves the set when its start ends, whatever it came to. A start that went ahead is a new turn, so the seat's idle time is forgotten (A11-519): what was read of its last reviewer
  * says nothing of this one. A refused start began none, and the old reviewer's time stands. `context` is the port's, `ref` the pull request and head, `brief` what the reviewer is told, and `how` which model it starts on.
  */
-async function startReviewerOnce({ context, ref, brief, how }: { context: Context; ref: ReviewerRef; brief: ReviewBrief | undefined; how?: StartHow }): ReturnType<ReviewerPort["start"]> {
+async function startReviewerOnce({ context, ref, brief, how }: StartOnceOptions): ReturnType<ReviewerPort["start"]> {
   const seat = seatOf(context, ref.pr);
   if ("refusal" in seat) return seat;
   const doing = context.holding.get(seat.label);
@@ -94,13 +96,13 @@ async function startReviewerOnce({ context, ref, brief, how }: { context: Contex
  * Runs `work` with the seat held for `doing`, and lets it go however `work` ends. The loop runs between the steps of a start, a close or a retire, so a second call for the seat could begin in the middle of the first: callers ask
  * `holding` before they hold (A11-379). `context` is the port's and `label` the seat's.
  */
-async function holdingSeat<T>({ context, label, doing, work }: { context: Context; label: string; doing: SeatWork; work: () => Promise<T> }): Promise<T> {
+async function holdingSeat<T>({ context, label, doing, work }: HoldingSeatOptions<T>): Promise<T> {
   context.holding.set(label, doing);
   return runReleasingSeat(context, label, work);
 }
 
 /** Runs `work`, then lets the seat `label` go from `context`'s `holding`, whether `work` returned or threw. */
-async function runReleasingSeat<T>(context: Context, label: string, work: () => Promise<T>): Promise<T> {
+async function runReleasingSeat<T>(context: Context, label: string, work: QueuedWork<T>): Promise<T> {
   try {
     return await work();
   } finally {
@@ -140,14 +142,12 @@ async function retireReviewer(context: Context, pr: string, how?: RetireHow): Pr
  * The port for a host where the gate does not load (a host with no `primary`): it starts nothing and holds nothing, answering as an empty session would, so a caller that asks before it reads
  * `refusal()` gets an answer and not the gate's own exception. `refusal` is asked at each call, so a gate that loads later is the port again. `port` is the port the gate's calls are made through.
  */
-export function portWhereGateLoads(port: ReviewerPort, refusal: () => string | null): ReviewerPort {
+export function portWhereGateLoads(port: ReviewerPort, refusal: GateRefusal): ReviewerPort {
   const refused = (pr: string): string => `no reviewer for ${pr}: the reviewer's gate does not load on this host: ${refusal()}`;
-  const loads = (): boolean => refusal() === null;
-  const gate: LoadGate = { loads, refused };
+  const doesLoad = (): boolean => refusal() === null;
+  const gate: LoadGate = { loads: doesLoad, refused };
   return { ...gatedReadsOf(port, gate), ...gatedCallsOf(port, gate) };
 }
-
-type LoadGate = Readonly<{ loads: () => boolean; refused: (pr: string) => string }>;
 
 function gatedReadsOf(port: ReviewerPort, { loads }: LoadGate): Pick<ReviewerPort, "live" | "progress" | "settled" | "verdictFileOf" | "blockedOf" | "listedPulls"> {
   return {
