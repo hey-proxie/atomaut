@@ -2,7 +2,7 @@
  * THE AGENT LABEL: WHICH PRODUCT A ROW IS ASSIGNED TO (2026-12-06). A row labelled `agent:opencode/<provider/model>` or `agent:codex/<model>` is spawned as THAT product, not as
  * the org's claude engineers. The label spells the model because the row must: nothing here hardcodes anyone's model -- `agent:codex/<model>`'s model reaches the worker as `-m`
  * (a spawned worker does not depend on a config file it did not write), and `agent:opencode`'s is what the row EXPECTS its host's opencode config to serve, because the TUI takes
- * no measured `--model` flag (`agent-kinds.ts`'s `opencodeArgs`). Routes (#4629) cannot carry this: `ROUTES` are claude tiers ("haiku/high", "sonnet/medium", "sonnet/high"),
+ * no measured `--model` flag (`agent-kinds.ts`'s `opencodeArguments`). Routes (#4629) cannot carry this: `ROUTES` are claude tiers ("haiku/high", "sonnet/medium", "sonnet/high"),
  * one product's cost rungs, not another's.
  *
  * THE RULES, all fail-safe: no label is the common case and is silent; every refusal is logged with the fix and yields the ordinary profile, so a mislabelled row still spawns --
@@ -12,6 +12,7 @@ import {
   AUTOCOMPACT_WINDOW_TOKENS, clampWindow, EFFORTS, HAIKU_TIER_LABEL, ordinaryWorkerEffort, type TierProfile, whyLoweringRefused,
 } from "../worker-profile.ts";
 import { modelRefusal } from "./agent-kinds.ts";
+import type { AgentKind, AgentRow, AgentTierOptions, Log, ParsedAgentLabel, SplitLabel } from "./agent-label.types.ts";
 
 /** The label prefix that names a row's agent. */
 export const AGENT_LABEL_PREFIX = "agent:";
@@ -19,12 +20,9 @@ export const AGENT_LABEL_PREFIX = "agent:";
 /** The kinds an `agent:` label may name: the products a row can be assigned to beside the org's own claude engineers. */
 export const AGENT_KINDS = Object.freeze(["opencode", "codex"] as const);
 
-type AgentKind = (typeof AGENT_KINDS)[number];
-type AgentRow = { number: number; labels: readonly string[]; body: string };
-type Log = (line: string) => void;
 
 /** Whether any of `labels` names an agent: the one test the tick and the spawn share, so both read the label the same way. */
-export function namesAgent(labels: readonly string[]): boolean {
+export function hasAgentLabel(labels: readonly string[]): boolean {
   return labels.some((label) => label.startsWith(AGENT_LABEL_PREFIX));
 }
 
@@ -34,7 +32,7 @@ export function namesAgent(labels: readonly string[]): boolean {
  * it, because an agent label and a cost tier is a contradiction a person must resolve, and silently giving the labelled row `tier:haiku`'s claude profile would resolve it by
  * ignoring the label.
  */
-export function agentTierProfile(row: AgentRow, { log = () => {} }: { log?: Log } = {}): TierProfile | null {
+export function agentTierProfile(row: AgentRow, { log = () => {} }: AgentTierOptions = {}): TierProfile | null {
   const named = [...new Set(row.labels.filter((label) => label.startsWith(AGENT_LABEL_PREFIX)))];
   if (named.length === 0) return null;
   const parsed = parseAgentLabel(row, named);
@@ -50,7 +48,7 @@ export function agentTierProfile(row: AgentRow, { log = () => {} }: { log?: Log 
  * (`whyLoweringRefused`, PR review 2026-12-06): a tier lowers cost, never what a row is allowed to touch -- and an agent worker is the LESS trusted product, an OpenCode one started
  * with `--auto` approving every permission itself, so a `needs-chairman` or CI-touching row given to one breaks the rule harder than a cheap claude tier would.
  */
-function parseAgentLabel(row: AgentRow, named: readonly string[]): { label: string; kind: AgentKind; model: string } | string {
+function parseAgentLabel(row: AgentRow, named: readonly string[]): ParsedAgentLabel | string {
   if (named.length > 1) return `it names ${named.length} agents (${named.join(", ")}) -- one row, one agent; a person must resolve it`;
   const [label] = named;
   const { kind, model } = splitLabel(label);
@@ -62,7 +60,7 @@ function parseAgentLabel(row: AgentRow, named: readonly string[]): { label: stri
 }
 
 /** The kind and model `label` spells: `agent:<kind>/<model>`, the model being everything after the first `/` (an opencode model holds slashes of its own). */
-function splitLabel(label: string): { kind: string; model: string } {
+function splitLabel(label: string): SplitLabel {
   const rest = label.slice(AGENT_LABEL_PREFIX.length);
   const cut = rest.indexOf("/");
   return cut === -1 ? { kind: rest, model: "" } : { kind: rest.slice(0, cut), model: rest.slice(cut + 1) };
@@ -76,7 +74,7 @@ function kindRefusal(kind: string): string | null {
 }
 
 /** The profile for the parsed `label`'s `kind` and `model`, with its effort said through `log` when it had to be substituted. */
-function agentProfile({ label, kind, model }: { label: string; kind: AgentKind; model: string }, log: Log): TierProfile {
+function agentProfile({ label, kind, model }: ParsedAgentLabel, log: Log): TierProfile {
   const hostDefault = "; the worker runs its host's opencode DEFAULT model -- the TUI takes no measured --model flag -- and this is the model the row expects that default to be";
   return { kind, model, effort: agentEffortFor(kind, log), autocompactWindow: clampWindow(model, AUTOCOMPACT_WINDOW_TOKENS),
     why: `the row carries ${label}${kind === "opencode" ? hostDefault : ""}` };
@@ -95,7 +93,7 @@ function agentEffortFor(kind: AgentKind, log: Log): string {
   const allowed = EFFORTS[kind] as readonly string[];
   const ordinary = ordinaryWorkerEffort();
   if (allowed.length === 1 || allowed.includes(ordinary)) return allowed.length === 1 ? allowed[0] : ordinary;
-  const highest = allowed[allowed.length - 1];
+  const highest = allowed.at(-1) ?? ordinary;
   log(`worker-profile: the ordinary effort "${ordinary}" is not one of ${allowed.join(", ")} for a ${kind} worker; the kind's highest, "${highest}", is used`);
   return highest;
 }

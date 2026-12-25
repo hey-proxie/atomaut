@@ -2,9 +2,10 @@
  * The tier question of a decision run: a class's question is asked through `decide`, and the provider's answer decides whether the run starts at Sonnet.
  * Nothing here starts a process or reaches the tracker: the provider and the ticket port are handed in, and a run starts at Haiku when nothing asks.
  */
-import { decide as decideDefault, type Answer, type Question } from "../decisions/decision-provider.ts";
-import type { BriefQuestion } from "../decision-run/brief.ts";
+import { decide as decideDefault } from "../decisions/decision-provider.ts";
 import type { TierInput } from "./serve-by-run-tier.types.ts";
+import type { Answer, Question } from "../decisions/decision-provider.types.ts";
+import type { BriefQuestion } from "../decision-run/brief.types.ts";
 
 /**
  * Whether the run starts at Sonnet rather than Haiku: it does when the class's tier question picked Sonnet or the provider answered it under its floor (low confidence is "ask the larger model").

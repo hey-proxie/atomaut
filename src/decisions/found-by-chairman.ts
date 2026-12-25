@@ -1,6 +1,7 @@
 // @ts-check
-import type { FailureEntry } from "../failures/failure-ledger.ts";
+import type { FailureEntry } from "../failures/failure-ledger.types.ts";
 import { verdictFor } from "../org-retro/journal-stats-and-verdicts.ts";
+import type { Day, DailyCorrections, DayCount, FoundByChairmanReport, Row, Week, WeekPair } from "./found-by-chairman.types.ts";
 
 /** `ceo` and `product-manager` apply the label by hand, so a row they do not label is not counted. */
 export const LABEL = "found-by-chairman";
@@ -13,11 +14,6 @@ const MS_PER_DAY = 86_400_000;
 const DAYS_PER_WEEK = 7;
 const DAY_LENGTH = "YYYY-MM-DD".length;
 const COUNT_ID = "foundByChairman";
-
-/** `since` inclusive, `until` exclusive, both midnight UTC */
-export type Week = { since: string, until: string };
-/** an issue as `board-data.ts`'s `issues()` returns it */
-export type Row = { number: number, createdAt?: string, labelNames: string[] };
 
 /** @param date @returns {string} `YYYY-MM-DDT00:00:00Z` */
 const midnight = (date: Date): string => `${date.toISOString().slice(0, DAY_LENGTH)}T00:00:00Z`;
@@ -46,7 +42,7 @@ export function foundByChairmanLine(report: ReturnType<typeof foundByChairman>):
  * @param rows every issue of the tracker, the listing `issues()` proved complete
  * @param now the moment the two weeks are counted back from
  */
-export function foundByChairman(rows: Row[], now: Date): { week: Week; previousWeek: Week; count: number | null; numbers: number[]; previousCount: number | null; verdict: string; } {
+export function foundByChairman(rows: Row[], now: Date): FoundByChairmanReport {
   const { current, previous } = weeksBefore(now);
   const numbers = opened(rows, current);
   const previousNumbers = opened(rows, previous);
@@ -61,7 +57,7 @@ export function foundByChairman(rows: Row[], now: Date): { week: Week; previousW
  * The seven whole UTC days before `now`'s day (`scripts/ci-health.mjs`'s `weeklyWindow`, so a Monday run reads Monday to Sunday), and the seven before those.
  * @param now @returns {{ current: Week, previous: Week }}
  */
-export function weeksBefore(now: Date): { current: Week; previous: Week; } {
+export function weeksBefore(now: Date): WeekPair {
   const today = Date.parse(midnight(now));
   const at = (weeksBack: number) => midnight(new Date(today - weeksBack * DAYS_PER_WEEK * MS_PER_DAY));
   return { current: { since: at(1), until: at(0) }, previous: { since: at(2), until: at(1) } };
@@ -76,12 +72,8 @@ function opened(rows: Row[], week: Week): number[] | null {
   const labelled = rows.filter((r) => r.labelNames.includes(LABEL));
   const times = labelled.map((r) => Date.parse(r.createdAt ?? ""));
   if (times.some(Number.isNaN)) return null;
-  return labelled.filter((_, i) => times[i] >= Date.parse(week.since) && times[i] < Date.parse(week.until)).map((r) => r.number).sort((a, b) => a - b);
+  return labelled.filter((_, i) => times[i] >= Date.parse(week.since) && times[i] < Date.parse(week.until)).map((r) => r.number).toSorted((a, b) => a - b);
 }
-
-/** What a day's count can be besides a number: the ledger could not be read, or the day is before the ledger's first line. */
-export type DayCount = number | "unknown" | "no baseline";
-export type Day = { day: string, count: DayCount };
 
 /**
  * The ledger key this metric counts, and only this one. `unidentified-caller-order` is a proxy for a chairman order, not a correction, so it is not counted here.
@@ -105,7 +97,7 @@ export function correctionsLine({ days, verdict }: ReturnType<typeof corrections
  * No recorder writes `chairman-correction` yet, so a day printed 0 means only that the ledger holds no such entry.
  * @param entries the parsed ledger, `null` when unreadable @param {Date} now
  */
-export function correctionsPerDay(entries: FailureEntry[] | null, now: Date): { days: Day[]; verdict: string; } {
+export function correctionsPerDay(entries: FailureEntry[] | null, now: Date): DailyCorrections {
   const today = Date.parse(midnight(now));
   const first = entries === null || entries.length === 0 ? Infinity : Math.min(...entries.map((entry) => entry.at));
   const days = Array.from({ length: DAYS_PER_WEEK }, (_, dayIndex) => {

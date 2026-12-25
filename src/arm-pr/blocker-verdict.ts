@@ -1,14 +1,16 @@
-import { reads, type Run } from "./code-host-reads.ts";
+import { reads } from "./code-host-reads.ts";
 import { closedRowReferences } from "./closed-rows.ts";
+import type { RowReference } from "./closed-rows.types.ts";
+import type { BlockerVerdict, BlockerVerdictOptions, ClosingRowsOptions, OpenBlockerReading, OpenBlockerVerdict, ReadOpenBlockersOptions } from "./blocker-verdict.types.ts";
 
 /**
  * `#7`, or `owner/repo#7` when the row is not in the PR's own repository.
  * @param row the row this PR closes
  * @param row.repo the repository the row lives in
  * @param row.number the row's number in that repository
- * @param prRepo the repository the PR lives in
+ * @param prRepository the repository the PR lives in
  */
-const rowName = (row: { repo: string; number: number; }, prRepo: string) => (row.repo === prRepo ? `closing row #${row.number}` : `closing row ${row.repo}#${row.number}`);
+const rowName = (row: RowReference, prRepository: string) => (row.repo === prRepository ? `closing row #${row.number}` : `closing row ${row.repo}#${row.number}`);
 
 /**
  * #3544: THE ONE PLACE THE ARMING PATHS ASK "DOES A ROW THIS PR CLOSES STILL HAVE AN OPEN BLOCKER?" -- `arm-pr` and the
@@ -30,7 +32,7 @@ const rowName = (row: { repo: string; number: number; }, prRepo: string) => (row
  * @param pr.prBody the string or literal
  * @param pr.run `run` is the caller's own `gh`, or absent: the code host runs it
  */
-export function blockerVerdict({ repo, prBody, run }: { repo: string; prBody: string | null | undefined; run?: (ghArgs: string[]) => string; }): { kind: "clear"; } | { kind: "open-blocker"; why: string; blockers: number[]; } | { kind: "cannot-ask"; why: string; } {
+export function blockerVerdict({ repo, prBody, run }: BlockerVerdictOptions): BlockerVerdict {
   if (typeof prBody !== "string") return { kind: "cannot-ask", why: "the PR body was not read, so the rows it closes are unknown" };
   const readings = readClosingRows({ repo, prBody, run });
   const blocked = readings.filter((reading) => reading.open !== null && reading.open.length > 0);
@@ -40,14 +42,15 @@ export function blockerVerdict({ repo, prBody, run }: { repo: string; prBody: st
   return { kind: "cannot-ask", why: unread.map(({ row, failure }) => `could not read ${rowName(row, repo)}'s blocked-by edges: ${failure}`).join("; ") };
 }
 
-function openBlockerVerdict(blocked: ReturnType<typeof readClosingRows>, repo: string): { kind: "open-blocker"; why: string; blockers: number[]; } {
+function openBlockerVerdict(blocked: ReturnType<typeof readClosingRows>, repository: string): OpenBlockerVerdict {
   const blockers = [...new Set(blocked.flatMap((reading) => reading.open ?? []))];
-  const sentences = blocked.map(({ row, open }) => `${rowName(row, repo)} is blocked by open ${(open ?? []).map((n) => `#${n}`).join(", ")}`);
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- `open` is null only where the filter above removed the row, and `??` also covers null, which a default parameter does not
+  const sentences = blocked.map(({ row, open }) => `${rowName(row, repository)} is blocked by open ${(open ?? []).map((n) => `#${n}`).join(", ")}`);
   return { kind: "open-blocker", blockers, why: `${sentences.join("; ")}. Declared order is enforced: it arms on the tick after `
       + `${blockers.length === 1 ? "that blocker closes" : "those blockers close"}` };
 }
 
-function readClosingRows({ repo, prBody, run }: { repo: string; prBody: string; run?: Run; }) {
+function readClosingRows({ repo, prBody, run }: ClosingRowsOptions) {
   const closing = closedRowReferences(prBody, repo);
   const closedTogether = new Set(closing.map((row) => `${row.repo}#${row.number}`));
   return closing.map((row) => {
@@ -59,16 +62,14 @@ function readClosingRows({ repo, prBody, run }: { repo: string; prBody: string; 
 /**
  * One `gh issue view` per row. `open` is `null` with the `failure` when the read threw, was not JSON, or carried no usable edge list.
  * @param args the closed row, and the runner
- * @param args.row the closed row
- * @param args.row.repo the repository the row lives in
- * @param args.row.number the row's number
+ * @param args.row the closed row, with the repository it lives in and its number
  * @param args.run the caller's `gh` runner, or absent when the code host runs it
  */
-function readOpenBlockers({ row, run }: { row: { repo: string; number: number; }; run?: (ghArgs: string[]) => string; }): { open: number[] | null; failure: string | null; } {
+function readOpenBlockers({ row, run }: ReadOpenBlockersOptions): OpenBlockerReading {
   try {
     const open = reads.openBlockersOfRow({ repo: row.repo, number: row.number, run });
-    return open === null ? { open, failure: "the API returned no complete blocked-by list" } : { open, failure: null };
-  } catch (cause) {
-    return { open: null, failure: (cause as Error).message };
+    return { open, failure: open === null ? "the API returned no complete blocked-by list" : null };
+  } catch (error) {
+    return { open: null, failure: (error as Error).message };
   }
 }

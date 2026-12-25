@@ -1,4 +1,5 @@
-import type { CiFailure, classifyCiFailure, Gh, readCiFailure } from "../ci/ci-failure-class.ts";
+import type { CiFailure, classifyCiFailure, readCiFailure } from "../ci/ci-failure-class.ts";
+import type { Gh } from "../ci/ci-failure-class.types.ts";
 import type { Depth, readDepthState, reviewDepth } from "../review/review-depth.ts";
 import type { redPullRequestOf } from "./exit-and-limits.ts";
 import type { Enrichable } from "./exit-and-limits.types.ts";

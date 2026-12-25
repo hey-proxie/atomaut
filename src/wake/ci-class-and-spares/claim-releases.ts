@@ -8,7 +8,7 @@ import { SESSION_PREFIX, READY_LABEL } from "../../project/project-vocabulary.ts
 import { holderWorkAtRisk, workAtRisk, gitRun, KEPT_CLAIMS_FILE, readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import type { LiveAgent } from "../index.types.ts";
 import type { ReleasePlan } from "./release-row-comments.types.ts";
-import { pathExists, statMtime, writeJsonObject } from "../../claims/claim-stall.ts";
+import { statMtime, writeJsonObject, doesPathExist } from "../../claims/claim-stall.ts";
 import { firstLine, herdrAgentName } from "../../agents/herdr-agents.ts";
 import { guardedGh, rowMention } from "../exit-and-limits.ts";
 import type { SpareInstance } from "../exit-and-limits.types.ts";
@@ -99,7 +99,7 @@ function releaseRunnersOf(): Pick<ReleaseDependencies, "run" | "exec" | "io" | "
   return {
     run: defaultRun,
     exec: defaultExec,
-    io: { git: gitRun, exists: pathExists, mtime: statMtime },
+    io: { git: gitRun, exists: doesPathExist, mtime: statMtime },
     isSpare: (label) => isSpareRole(label),
     env: spawnEnvironment(),
     gh: guardedGh,

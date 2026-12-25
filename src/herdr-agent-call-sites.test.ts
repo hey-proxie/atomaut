@@ -19,7 +19,7 @@ import { withMachineryFlag } from "./org-health.ts";
 import { tellBlocked } from "./agents/worker-state.ts";
 import { tidyRoster } from "./work-tick.ts";
 import { clearContext, promptTarget, readAgent } from "./wake/fyi-queue.ts";
-import { hostSeams } from "./agents/agent-tool-update.ts";
+import { hostSeams } from "./agent-tool-update/host-seams.ts";
 import { assistantTimestamps, performRelease } from "./wake/ci-class-and-spares.ts";
 import { substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";

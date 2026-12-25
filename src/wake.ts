@@ -10,7 +10,6 @@ import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { haikuDefaultOn } from "./routes/engineer-route.ts";
 import { decisionLogPathFrom, decisionSwitchesPath } from "./decisions/decision-provider.ts";
 import { JUDGMENT_CAUSES } from "./failures/cause-declaration.ts";
 import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-auth.ts";
@@ -36,6 +35,7 @@ import { refreshLiveReviewerTokens, registerReviewer, reviewerPathsFrom, reviewe
 import { claimOrdersText, escalatedRoutes, performEscalations, isInstanceRefused } from "./wake/haiku-escalation.ts";
 import { orderStallOrdersNow, panePromptOrdersNow } from "./wake/org-health-tick-readings.ts";
 import type { DeliverOptions, DeliverNowInput, DeliverySpawningWiring, ClaimerInput, EscalationInput, FinishTickInput, LogLine, OrderSendOptions, QueuedWorkScope, ReadyOrdersInput, RelaneFacts, RoutedTodoInput, RouteTickInput, TickFiles, TickWiring } from "./wake.types.ts";
+import { isHaikuDefaultOn } from "./routes/engineer-route.ts";
 export { escalatedRoutes, escalationsNow, performEscalations, isInstanceRefused } from "./wake/haiku-escalation.ts";
 export { orderStallOrdersNow, panePromptOrdersNow, PROMPT_SCREENS, promptOnScreen, readPromptPanes } from "./wake/org-health-tick-readings.ts";
 export type { EscalationDependencies, HaikuDefaultEvidence } from "./wake/haiku-escalation.types.ts";
@@ -116,7 +116,7 @@ function performGateActions({ ledgerPath, hostLayout }: TickPaths, { gateOrders,
   const { orders, failed: releasesNotDone, goneSeats: released } = performReleases(gateOrders, agents, { ledgerPath, hostLayout });
   const accountPause = limitMenuTick(agents);
   const escalated = performEscalations(agents.map((a) => a.label), { run: defaultRun, gh: defaultGh, post: guardedGh, ledgerPath, worktreesDir: hostLayout.worktreesDir, launch: hostLayout,
-    haikuDefault: { on: haikuDefaultOn({ switchesPath: decisionSwitchesPath(HOME_SETTINGS) }), refused: (label) => isInstanceRefused(label) }, accountPause });
+    haikuDefault: { on: isHaikuDefaultOn({ switchesPath: decisionSwitchesPath(HOME_SETTINGS) }), refused: (label) => isInstanceRefused(label) }, accountPause });
   for (const line of escalated.lines) process.stdout.write(`${line}\n`);
   return { agents, orders, releasesNotDone, released, accountPause, escalated };
 }

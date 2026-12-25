@@ -1,5 +1,5 @@
 
-import { READS_OUTSIDE, touchesDiff } from "../../ci/ci-failure-class.ts";
+import { READS_OUTSIDE, isTouchingDiff } from "../../ci/ci-failure-class.ts";
 import { UNQUEUED_MINUTES } from "../../org-health.ts";
 import { machineryFlagOn, type CanaryState } from "../../org-health/fleet-build-readings.ts";
 import { ejectionQueryArgs, queueEjectionOf } from "../../pulls/pr-armed-state.ts";
@@ -417,7 +417,7 @@ function sourceFileOn(line: string): string | undefined {
 }
 
 /**
- * PURE. Does the failure of an ejected run sit OUTSIDE the pull request's diff? Every failing job must name a file, and none of those files may be one the PR changes or the one beside it (`touchesDiff`, and the
+ * PURE. Does the failure of an ejected run sit OUTSIDE the pull request's diff? Every failing job must name a file, and none of those files may be one the PR changes or the one beside it (`isTouchingDiff`, and the
  * same stem). ONE OWN FILE IS OWN; no failing job, one log that names no file or a diff that could not be listed is UNKNOWN: neither is ever `outside`.
  * INFRASTRUCTURE is every failing job having failed in an install step on the network or the registry, and it is asked AFTER own: a file the PR changes outranks it.
  * @param input the failing jobs of the ejected run, and the files the pull request changes
@@ -429,7 +429,7 @@ export function ownershipOfFailure({ failures, changed }: { failures: readonly J
   if (changed === null) return { kind: "unknown", why: "the pull request's changed files could not be listed whole" };
   const unnamed = failures.find((failure) => failure.file === null);
   const files = failures.flatMap((failure) => (failure.file === null ? [] : [failure.file]));
-  const own = files.find((file) => touchesDiff(file, changed) || changed.some((path) => stemOf(path) === stemOf(file)));
+  const own = files.find((file) => isTouchingDiff(file, changed) || changed.some((path) => stemOf(path) === stemOf(file)));
   if (own !== undefined) return { kind: "own", why: `it fails in ${own}, which the pull request changes or covers` };
   const lines = failures.flatMap((failure) => (failure.network === undefined ? [] : [failure.network]));
   if (lines.length === failures.length) return { kind: "infrastructure", why: `the install step of \`${failures.map((failure) => failure.job).join("`, `")}\` failed on the network or the registry (${lines[0]})`, line: lines[0] };

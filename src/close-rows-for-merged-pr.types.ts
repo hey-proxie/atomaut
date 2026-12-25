@@ -1,4 +1,5 @@
-import type { ClosesNonePlan, ClosureBasis, closurePlan } from "./close-rows-for-merged-pr/closure-plan.ts";
+import type { closurePlan } from "./close-rows-for-merged-pr/closure-plan.ts";
+import type { ClosesNonePlan, ClosureBasis } from "./close-rows-for-merged-pr/closure-plan.types.ts";
 import type { Refusal, SettleOutcome } from "./settle-closed-status.types.ts";
 import type { LabelledRow, LeftoverRow, OwedAnswer } from "./index.types.ts";
 

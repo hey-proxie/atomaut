@@ -22,9 +22,9 @@ import { closedClaimOrders, writeJsonObject } from "../../claims/claim-stall.ts"
  * @param options.read reads the lines memory
  * @param options.write writes the lines memory
  */
-export function closedClaimsNow(closed: { rows: import("../../claims/claim-stall.ts").ClosedClaimedRow[] | null; agents: { label: string; status: string; }[] | null; } | null, { repo = REPO_CHECKOUT, isInstance = (session) => familyNumber(session) !== null,
+export function closedClaimsNow(closed: { rows: import("../../claims/claim-stall.types.ts").ClosedClaimedRow[] | null; agents: { label: string; status: string; }[] | null; } | null, { repo = REPO_CHECKOUT, isInstance = (session) => familyNumber(session) !== null,
   log = (line) => process.stderr.write(line), trackerRepo, stateDir, read = (path) => readJsonObject(path), write = (path, lines) => writeJsonObject(path, lines) }: { repo?: string; isInstance?: (session: string) => boolean; log?: (line: string) => void; trackerRepo?: string;
-  stateDir?: string; read?: (path: string) => ClosedLines; write?: (path: string, lines: ClosedLines) => void; } = {}): import("../../claims/claim-stall.ts").StallOrder[] {
+  stateDir?: string; read?: (path: string) => ClosedLines; write?: (path: string, lines: ClosedLines) => void; } = {}): import("../../claims/claim-stall.types.ts").StallOrder[] {
   if (closed === null) return [];
   if (stateDir === undefined || closed.rows === null) return closedClaimOrders({ ...closed, repo, isInstance, log, trackerRepo }).orders;
   const path = `${stateDir}/${CLOSED_CLAIM_LINES_FILE}`;

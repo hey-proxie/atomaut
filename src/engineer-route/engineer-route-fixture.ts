@@ -4,12 +4,13 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { decisionLogPathFrom, decisionSwitchesPath, type DecisionDeps } from "../decisions/decision-provider.ts";
+import { decisionLogPathFrom, decisionSwitchesPath } from "../decisions/decision-provider.ts";
 import { QUESTIONS, type Answers, type Route, type RouteRow } from "../routes/engineer-route.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { ABSENT_ROUTING, type RoutingDeclaration } from "../project/project-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { freshState } from "../routes/triage-provider.ts";
+import type { BodyOptions, CountCall, FakeInit, Given, LogEntry, PostedQuestion, QuestionsBody, RepliedBody, RigDependencies, RigDependencyInput, RigOptions, Schema } from "./engineer-route-fixture.types.ts";
 
 export const SECRET_BODY_TEXT = "SECRET-BODY-TEXT-never-sent";
 export const HOST = JSON.stringify({
@@ -19,13 +20,10 @@ export const HOST = JSON.stringify({
 export const withTriage = (triage?: unknown) => parseHostConfig(triage === undefined ? HOST : JSON.stringify({ ...JSON.parse(HOST), triage }));
 export const JEV = { provider: "jev", keyPath: "/fake/key", minConfidence: 0.9 };
 
-export const bodyOf = ({ region = ["src/a.ts", "src/a.test.ts"], acceptance = "pnpm test", doneWhen = ["1. The Acceptance passes."], extra = "" }: { region?: string[]; acceptance?: string | null; doneWhen?: string[]; extra?: string } = {}) =>
+export const bodyOf = ({ region = ["src/a.ts", "src/a.test.ts"], acceptance = "pnpm test", doneWhen = ["1. The Acceptance passes."], extra = "" }: BodyOptions = {}) =>
   `${extra}## Region\n\n\`\`\`\n${region.join("\n")}\n\`\`\`\n\n## Acceptance\n\n${acceptance === null ? "Acceptance: none -- a docs row" : `\`\`\`bash\n${acceptance}\n\`\`\``}\n\n## Done-when\n\n${doneWhen.join("\n")}\n`;
 export const rowOf = (over: Partial<RouteRow> = {}): RouteRow => ({ number: 4999, title: "Rename a helper", labels: ["ready"], body: bodyOf(), ...over });
 
-/** The probabilities a test sets directly (#4875): P(yes) for a yes/no question and P(level) for the score, keyed by its 1-based level. */
-export type Distribution = { mechanical?: number; subsystems?: number; debugging?: number; score?: Record<number, number> };
-export type Given = Partial<Record<keyof Answers, string | number>> & { confidence?: number; low?: keyof Answers; p?: Distribution };
 export const CLEAN_HAIKU = { mechanical: "yes", subsystems: "no", debugging: "no", score: 2 };
 /**
  * The API's score is the level's position from zero and fractional: level 2 comes back as `1.04`.
@@ -46,7 +44,6 @@ export const confidenceOf = (pMax: number, n: number): number => (pMax - 1 / n) 
  * description is a string, an object or an array (a choice's may also be null); `type` is the constant. One invalid question rejects the whole request, so {@link violation}
  * returns the first, or `null`.
  */
-export type Schema = { type?: string; const?: unknown; anyOf?: Schema[]; properties?: Record<string, Schema>; required?: string[]; items?: Schema; additionalProperties?: Schema | boolean; minItems?: number };
 export const TEXT_OBJECT_OR_ARRAY: Schema[] = [{ type: "string" }, { type: "object", additionalProperties: true }, { type: "array", items: {} }];
 export const OPENAPI_QUESTIONS: Readonly<Record<"choice" | "score", Schema>> = {
   choice: { type: "object", required: ["criteria", "type"], properties: { type: { type: "string", const: "choice" }, instructions: { anyOf: [...TEXT_OBJECT_OR_ARRAY, { type: "null" }] },
@@ -55,7 +52,7 @@ export const OPENAPI_QUESTIONS: Readonly<Record<"choice" | "score", Schema>> = {
     criteria: { type: "array", minItems: 1, items: { anyOf: TEXT_OBJECT_OR_ARRAY } } } },
 };
 
-export const kindOf = (value: unknown): string => (value === null ? "null" : Array.isArray(value) ? "array" : typeof value);
+export const kindOf = (value: unknown): string => (value === null ? "null" : (Array.isArray(value) ? "array" : typeof value));
 
 export const ON = JSON.stringify({ "model-routing": true });
 
@@ -66,7 +63,7 @@ export const choice = (value: string) => ({ type: "choice", choice: value, confi
  * @param body.answers the reply's answers, by question
  * @param name the question whose probabilities are emptied
  */
-export const withoutProbabilities = (body: { answers: Record<string, object> }, name: string) => ({ ...body, answers: { ...body.answers, [name]: { ...body.answers[name], probabilities: {} } } });
+export const withoutProbabilities = (body: RepliedBody, name: string) => ({ ...body, answers: { ...body.answers, [name]: { ...body.answers[name], probabilities: {} } } });
 
 /**
  * The OUTCOME line, as against the REQUEST line: a request line's `outcome` is the provider having been asked, not a route.
@@ -74,61 +71,60 @@ export const withoutProbabilities = (body: { answers: Record<string, object> }, 
  * @param entry.outcome the line's outcome, when it has one
  * @param entry.answers the provider's answers, which a request line carries
  */
-export const isOutcomeLine = (entry: { outcome?: string; answers?: unknown }): boolean => entry.outcome !== undefined && entry.answers === undefined;
+export const isOutcomeLine = (entry: LogEntry): boolean => entry.outcome !== undefined && entry.answers === undefined;
 
 /**
  * The outcome line `routeEngineer` appended for the row, as a person reads it.
  * @param r the rig whose log is read
  */
-export const outcomeOf = (r: ReturnType<typeof rig>): string => r.log().filter(isOutcomeLine).at(-1).outcome;
-type RigOpts = { triage?: unknown; switches?: string; body?: unknown; haikuSwitch?: string; throws?: boolean; validates?: boolean; fetch?: unknown };
+export const outcomeOf = (r: ReturnType<typeof rig>): string => r.log().findLast(isOutcomeLine).outcome;
 
 /**
  * A fake provider: with `validates`, a body the API's schema would refuse gets HTTP 422, as the API answers it. The routing is pinned to the absent declaration, because routeEngineer otherwise reads the home project's routing block.
- * @param opts the provider's reply and the switches it runs under
- * @param opts.triage the host's triage provider, when one is declared
- * @param opts.switches the decision switches file's contents, when there is one
- * @param opts.body the reply the fake provider sends
- * @param opts.haikuSwitch the Haiku switch file's contents
- * @param opts.throws whether the fake provider fails the call
- * @param opts.validates whether the fake checks each request against the API's schema
- * @param opts.fetch a fetch to use in place of the fake
+ * @param options the provider's reply and the switches it runs under
+ * @param options.triage the host's triage provider, when one is declared
+ * @param options.switches the decision switches file's contents, when there is one
+ * @param options.body the reply the fake provider sends
+ * @param options.haikuSwitch the Haiku switch file's contents
+ * @param options.throws whether the fake provider fails the call
+ * @param options.validates whether the fake checks each request against the API's schema
+ * @param options.fetch a fetch to use in place of the fake
  */
-export function rig(opts: RigOpts = {}) {
-  const dir = tmpDir("engineer-route-");
-  const haikuSwitch = writeRigFiles(dir, opts);
+export function rig(options: RigOptions = {}) {
+  const directory = tmpDir("engineer-route-");
+  const haikuSwitch = writeRigFiles(directory, options);
   let calls = 0;
-  const countCall = () => (calls += 1);
+  const countCall: CountCall = () => (calls += 1);
   const sent: unknown[] = [];
   const reads: string[] = [];
-  const logPath = decisionLogPathFrom(join(dir, "state", "wake-ledger"));
-  const deps = rigDeps({ dir, opts, haikuSwitch, reads, logPath, fake: fakeFetchOf(opts, sent, countCall) });
-  return { deps, calls: () => calls, sent, reads, log: () => readLog(logPath), logPath };
+  const logPath = decisionLogPathFrom(join(directory, "state", "wake-ledger"));
+  const dependencies = rigDependencies({ directory, options, haikuSwitch, reads, logPath, fake: fakeFetchOf(options, sent, countCall) });
+  return { deps: dependencies, calls: () => calls, sent, reads, log: () => readLog(logPath), logPath };
 }
 
-function writeRigFiles(dir: string, opts: RigOpts): string {
-  if (opts.switches !== undefined) {
-    mkdirSync(join(dir, ".agent-org"));
-    writeFileSync(decisionSwitchesPath(dir), opts.switches);
+function writeRigFiles(directory: string, options: RigOptions): string {
+  if (options.switches !== undefined) {
+    mkdirSync(join(directory, ".agent-org"));
+    writeFileSync(decisionSwitchesPath(directory), options.switches);
   }
-  const haikuSwitch = join(dir, "haiku-tier.json");
-  writeFileSync(haikuSwitch, opts.haikuSwitch ?? '{ "enabled": true }');
+  const haikuSwitch = join(directory, "haiku-tier.json");
+  writeFileSync(haikuSwitch, options.haikuSwitch ?? '{ "enabled": true }');
   return haikuSwitch;
 }
 
-function fakeFetchOf(opts: RigOpts, sent: unknown[], countCall: () => number): typeof fetch {
-  return (async (_url: string, init: { body: string }) => {
+function fakeFetchOf(options: RigOptions, sent: unknown[], countCall: CountCall): typeof fetch {
+  return (async (_url: string, init: FakeInit) => {
     countCall();
-    if (opts.throws) throw new Error("connection refused");
+    if (options.throws) throw new Error("connection refused");
     sent.push(JSON.parse(init.body));
-    if (opts.validates && violation(sent.at(-1)) !== null) return { ok: false, status: 422, json: async () => ({ detail: [{ type: "missing", msg: violation(sent.at(-1)) }] }) };
-    return { ok: true, status: 200, json: async () => opts.body ?? reply({}) };
+    if (options.validates && violation(sent.at(-1)) !== null) return { ok: false, status: 422, json: async () => ({ detail: [{ type: "missing", msg: violation(sent.at(-1)) }] }) };
+    return { ok: true, status: 200, json: async () => options.body ?? reply({}) };
   }) as unknown as typeof fetch;
 }
 
-function rigDeps({ dir, opts, haikuSwitch, reads, logPath, fake }: { dir: string; opts: RigOpts; haikuSwitch: string; reads: string[]; logPath: string; fake: typeof fetch }): DecisionDeps & { haikuSwitchPath: string; routing: RoutingDeclaration } {
+function rigDependencies({ directory, options, haikuSwitch, reads, logPath, fake }: RigDependencyInput): RigDependencies {
   return {
-    host: withTriage(opts.triage), fetch: opts.fetch === undefined ? fake : opts.fetch as typeof fetch, state: freshState(), timeoutMs: 50, diagnostic: () => {}, switchesPath: decisionSwitchesPath(dir), logPath, now: () => 1_000,
+    host: withTriage(options.triage), fetch: options.fetch === undefined ? fake : options.fetch as typeof fetch, state: freshState(), timeoutMs: 50, diagnostic: () => {}, switchesPath: decisionSwitchesPath(directory), logPath, now: () => 1_000,
     readKey: (path) => readFakeKey(reads, path), haikuSwitchPath: haikuSwitch, routing: ABSENT_ROUTING,
   };
 }
@@ -166,7 +162,7 @@ export function reply(given: Given) {
 export function scoreReply(level: number, confidence: number, levels?: Record<number, number>) {
   const pMax = levels === undefined ? 0.2 + 0.8 * confidence : Math.max(...Object.values(levels));
   const by = Object.fromEntries(SCORE_LEVELS.map((at) => [at, levels === undefined ? (at === level ? pMax : (1 - pMax) / (SCORE_LEVELS.length - 1)) : levels[at] ?? 0]));
-  const top = Number(Object.entries(by).sort(([, a], [, b]) => b - a)[0][0]);
+  const top = Number(Object.entries(by).toSorted(([, a], [, b]) => b - a)[0][0]);
   const probabilities = Object.fromEntries(Object.entries(by).map(([at, p]) => [String(Number(at) - 1), p]));
   return { type: "score", score: positionOf(top), confidence: levels === undefined ? confidence : confidenceOf(pMax, SCORE_LEVELS.length), probabilities };
 }
@@ -184,7 +180,7 @@ export function choiceReply(chosen: string, confidence: number, pYes?: number) {
 }
 
 export function violation(sent: unknown): string | null {
-  const questions = (sent as { questions?: Record<string, { type?: string; instructions?: unknown }> } | null)?.questions;
+  const questions = (sent as QuestionsBody | null)?.questions;
   if (typeof questions !== "object" || questions === null) return "questions: required";
   for (const [name, question] of Object.entries(questions)) {
     const found = questionViolation(name, question);
@@ -193,7 +189,7 @@ export function violation(sent: unknown): string | null {
   return null;
 }
 
-function questionViolation(name: string, question: { type?: string; instructions?: unknown }): string | null {
+function questionViolation(name: string, question: PostedQuestion): string | null {
   if (typeof question?.instructions !== "string") return `${name}.instructions: required`;
   if (question.type !== "score" && question.type !== "choice") return `${name}.type: not a question type`;
   return mismatch(question, OPENAPI_QUESTIONS[question.type], name);
@@ -255,7 +251,7 @@ export const CHOICE: RoutingDeclaration = { ...ABSENT_ROUTING, question: "choice
  * @param over the other answers, as `reply` takes them
  */
 export function routeReply(given: Record<string, number>, over: Given = {}) {
-  const [pick, pMax] = Object.entries(given).sort(([, a], [, b]) => b - a)[0];
+  const [pick, pMax] = Object.entries(given).toSorted(([, a], [, b]) => b - a)[0];
   const route = { type: "choice", choice: pick, confidence: confidenceOf(pMax, 3), probabilities: given };
   return { answers: { ...reply(over).answers, route } };
 }

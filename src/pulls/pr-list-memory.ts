@@ -3,7 +3,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { Scope } from "../events/event-queue.ts";
+import type { Scope } from "../events/event-queue.types.ts";
 import { attempt } from "../lib/attempt.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 

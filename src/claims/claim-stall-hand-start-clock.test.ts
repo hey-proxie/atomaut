@@ -3,9 +3,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { claimRecordComment } from "../row-claim.ts";
-import { claimFactsFrom, readClaim, STALL_INTERVAL_MS, type HostReads, type Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import { claimFactsFrom, readClaim, STALL_INTERVAL_MS, type Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import type { HostReads } from "../claim-stall/stall-causes-and-claim-readings/git-reads.types.ts";
+import type { ReadOptions } from "./claim-stall-hand-start-clock.types.ts";
 import { claimStallTick } from "../work-gate/claim-stall-tick.ts";
-import type { LabelEvent } from "./claim-provenance.ts";
+import type { LabelEvent } from "./claim-provenance.types.ts";
 
 const ROW = 4524;
 const SESSION = "worker-4524";
@@ -30,8 +32,8 @@ const labelled = (minutes: number, session = SESSION): LabelEvent => ({ event: "
 const base: Pick<HostReads, "git" | "exists" | "mtime"> = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 const PREVIOUS = [record(0)];
 
-function assertNudged(name: string, args: Parameters<typeof read>[0]) {
-  const { facts, reading } = read(args);
+function assertNudged(name: string, commandArguments: Parameters<typeof read>[0]) {
+  const { facts, reading } = read(commandArguments);
   assert.equal(facts.claimedAt, T0, name);
   assert.equal(reading.kind, "nudge", `${name}: ${JSON.stringify(reading)}`);
 }
@@ -51,7 +53,7 @@ function assertClockHeld(name: string, labelEvents: HostReads["labelEvents"], un
  * @param opts.now the moment the pass reads the row at
  * @param opts.withNow whether the facts are given `now`; false is a caller that gives none
  */
-function read({ comments = PREVIOUS, labelEvents, now = NOW, withNow = true }: { comments?: object[]; labelEvents?: HostReads["labelEvents"]; now?: number; withNow?: boolean } = {}) {
+function read({ comments = PREVIOUS, labelEvents, now = NOW, withNow = true }: ReadOptions = {}) {
   const io: HostReads = labelEvents === undefined ? base : { ...base, labelEvents };
   const facts = claimFactsFrom({ row: ROW, session: SESSION, waiting: null, blockedBy: [], comments, openPrs: [], mergedPrs: [], repo: REPO,
     trackerRepo: "a11ign/a11ign", sessionRows: 1, ...(withNow ? { now } : {}) }, io);
@@ -68,7 +70,7 @@ test("a hand start ten hours after the previous record reads `moving` at its fir
 });
 
 test("negative control: the unfixed reading (no label dating) nudges the same row at its first tick", () => {
-  for (const [name, args] of [["no seam", {}], ["a caller that gives no `now`", { labelEvents: () => [labelled(START)], withNow: false }]] as const) assertNudged(name, args);
+  for (const [name, commandArguments] of [["no seam", {}], ["a caller that gives no `now`", { labelEvents: () => [labelled(START)], withNow: false }]] as const) assertNudged(name, commandArguments);
 });
 
 test("a row-claim claim (a fresh record beside its label) reads exactly as before", () => {
@@ -117,7 +119,7 @@ test("the live tick passes its own `now`, so the clock is dated in production (a
   const row = { number: ROW, title: "a row", labels: [{ name: "in-progress" }, { name: `session:${SESSION}` }], body: "", blockedBy: { nodes: [] } };
   const tick = (labelEvents: HostReads["labelEvents"]) => claimStallTick({ rows: [row], claimedComments: [{ number: ROW, comments: PREVIOUS }], openPrs: [], mergedPrs: [],
     io: { ...base, ...(labelEvents === undefined ? {} : { labelEvents }) }, repo: REPO, now: NOW, restartAt: null, agents: null, stateDir: "/state", ledger: () => "",
-    log: (line: string) => log.push(line), read: () => ({}), write: () => {} });
+    log: (line: string) => { log.push(line); }, read: () => ({}), write: () => {} });
   assert.deepEqual(tick(() => [labelled(0), labelled(START)]), [], "dated: moving, so no order");
   assert.equal(log.filter((line) => /clock kept/.test(line)).length, 0);
   const unfixed = tick(() => [labelled(0, "worker-9")]);

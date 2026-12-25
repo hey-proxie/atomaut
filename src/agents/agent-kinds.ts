@@ -8,6 +8,8 @@
  * honest vocabulary is therefore the one entry a profile may declare: an opencode profile says `none`,
  * and a variant that encodes thinking lives in the model, not in this table.
  */
+import type { ClaimedLaunch, ProfileModel } from "./agent-kinds.types.ts";
+
 export const OPENCODE_EFFORTS = Object.freeze(["none"]);
 
 /**
@@ -43,7 +45,7 @@ export function modelRefusal(kind: "claude" | "codex" | "opencode", model: strin
  * the repository's own guards. A REVIEWER is given no claimed tree and keeps its workspace-write bytes byte for byte: it reads, it never commits, and it runs today. FOLLOW-UP: if a
  * codex release makes `workspace-write` admit git's lock creation again, the sandboxed engineer posture returns here with the measurement that re-admits it.
  */
-export function codexArgs(profile: { model: string; effort: string }, launch: { claimedWorktree?: string }): string[] {
+export function codexArguments(profile: ProfileModel, launch: ClaimedLaunch): string[] {
   const sandbox = launch.claimedWorktree === undefined ? "workspace-write" : "danger-full-access";
   return ["-m", profile.model, "-c", `model_reasoning_effort="${profile.effort}"`, "-c", 'approval_policy="never"', "-c", `sandbox_mode="${sandbox}"`];
 }
@@ -59,6 +61,6 @@ export function codexArgs(profile: { model: string; effort: string }, launch: { 
  * alike), so no reading of this CLI can tell acceptance from refusal. The model reaches the session through the host's own opencode config, and an `agent:`-labelled row's model is
  * the row's declared expectation of it (`agent-label.ts`). FOLLOW-UP: measure `--model` on a real tty; if it is accepted, pass the profile's model here and say so with the date.
  */
-export function opencodeArgs(): string[] {
+export function opencodeArguments(): string[] {
   return ["--auto"];
 }

@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { basename, delimiter, join } from "node:path";
+import type { Found, InstalledPlace, NodeSearch, NodesInUse, PathLister } from "./nodes-in-use.types.ts";
 
 /** How long one Node may take to say its version. */
 export const VERSION_TIMEOUT_MS = 5_000;
@@ -13,26 +14,13 @@ export const VERSION_TIMEOUT_MS = 5_000;
 const NODE_NAME = "node";
 
 /** Where an installed `node` is looked for, besides every directory on `PATH`: THE ONE LIST. Each answers the candidate paths it names for a home. */
-const INSTALLED_PLACES: readonly ((home: string) => string[])[] = [
+const INSTALLED_PLACES: readonly InstalledPlace[] = [
   (home) => [join(home, ".local", "bin", NODE_NAME)],
   (home) => entriesOf(join(home, ".nvm", "versions", "node")).map((version) => join(home, ".nvm", "versions", "node", version, "bin", NODE_NAME)),
   (home) => unitNodes(join(home, ".config", "systemd", "user"), home),
 ];
 
-/** The versions found (`24.21.0`), and why the search cannot be trusted when it cannot: then no folder is taken whole. */
-export type NodesInUse = Readonly<{ versions: ReadonlySet<string>; unsure: readonly string[] }>;
-
-export type NodeSearch = Readonly<{
-  home: string;
-  pathEnv: string;
-  procRoot?: string;
-  /** The output of `<path> --version`. */
-  versionOf?: (path: string) => string;
-}>;
-
 const askVersion = (path: string): string => execFileSync(path, ["--version"], { encoding: "utf8", timeout: VERSION_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] });
-
-type Found = { versions: Set<string>; unsure: string[]; asked: Set<string>; versionOf: (path: string) => string };
 
 /** Every version the `search` finds, running under its `/proc` or installed for its home. */
 export function nodesInUse(search: NodeSearch): NodesInUse {
@@ -44,7 +32,7 @@ export function nodesInUse(search: NodeSearch): NodesInUse {
 }
 
 /** Asks each path `paths` answers for its version, into `found`; `what` names the place when it cannot be read. */
-function askEach(found: Found, what: string, paths: () => string[]): void {
+function askEach(found: Found, what: string, paths: PathLister): void {
   try {
     for (const path of paths()) ask(found, path);
   } catch (error) {
@@ -88,15 +76,19 @@ function isNodeLink(exe: string): boolean {
   }
 }
 
-/** A `node` in each directory of `pathEnv`, and in each of the {@link INSTALLED_PLACES} of `home`. */
-function installedNodes(home: string, pathEnv: string): string[] {
-  const onPath = pathEnv.split(delimiter).filter(Boolean).map((dir) => join(dir, NODE_NAME));
+/**
+ * A `node` in each directory of `pathEnv`, and in each of the {@link INSTALLED_PLACES} of `home`.
+ * @param home the home directory
+ * @param pathEnvironment the PATH to search, as one string
+ */
+function installedNodes(home: string, pathEnvironment: string): string[] {
+  const onPath = pathEnvironment.split(delimiter).filter(Boolean).map((directory) => join(directory, NODE_NAME));
   return [...onPath, ...INSTALLED_PLACES.flatMap((place) => place(home))];
 }
 
-/** Every `node` an `ExecStart=` of a user service in `unitDir` names, for `home`. */
-function unitNodes(unitDir: string, home: string): string[] {
-  return entriesOf(unitDir).filter((name) => name.endsWith(".service")).flatMap((name) => execStartNodes(textOf(join(unitDir, name)), home));
+/** Every `node` an `ExecStart=` of a user service in `unitDirectory` names, for `home`. */
+function unitNodes(unitDirectory: string, home: string): string[] {
+  return entriesOf(unitDirectory).filter((name) => name.endsWith(".service")).flatMap((name) => execStartNodes(textOf(join(unitDirectory, name)), home));
 }
 
 /** The text of the unit at `path`; nothing for a link that leads nowhere, which starts no program. */
@@ -109,10 +101,10 @@ function textOf(path: string): string {
   }
 }
 
-/** The names in `dir`, none when it is not there. */
-function entriesOf(dir: string): string[] {
+/** The names in `directory`, none when it is not there. */
+function entriesOf(directory: string): string[] {
   try {
-    return readdirSync(dir);
+    return readdirSync(directory);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw error;
@@ -123,8 +115,8 @@ function entriesOf(dir: string): string[] {
 export function execStartNodes(unitText: string, home: string): string[] {
   return unitText.split("\n").filter((line) => /^\s*ExecStart=/.test(line))
     .flatMap((line) => line.slice(line.indexOf("=") + 1).split(/\s+/))
-    .map((word) => word.replace(/^[-@+!:|]+/, "").replace(/^["']|["']$/g, "").replaceAll("%h", home))
+    .map((word) => word.replace(/^[-@+!:|]+/, "").replaceAll(/^["']|["']$/g, "").split("%h").join(home))
     .filter((word) => word.startsWith("/") && basename(word) === NODE_NAME);
 }
 
-const firstLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).split("\n")[0]!;
+const firstLine = (error: unknown): string => (Error.isError(error) ? error.message : String(error)).split("\n", 1)[0]!;

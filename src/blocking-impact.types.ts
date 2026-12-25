@@ -1,6 +1,6 @@
-import { type Held, type Ref, type Resolver, type Shelved } from "./blocking-impact/shelving-references.ts";
+import type { Held, Ref, Resolver, Shelved } from "./blocking-impact/shelving-references.types.ts";
 import type { DeadlockMove, BrokenDeadlock, Deadlock, DeadlockEpisode, Sighting } from "./readings/b4-cycle.types.ts";
-import { type Incident, type PullRequestState } from "./blocking-impact/gate-messages.ts";
+import type { Incident, PullRequestState } from "./blocking-impact/gate-messages.types.ts";
 import type { BlockingRecord, Episode, Holding } from "./index.types.ts";
 import type { recordFailure } from "./failures/failure-ledger.ts";
 

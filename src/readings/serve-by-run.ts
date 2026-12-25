@@ -10,16 +10,19 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { decisionLogPathFrom, decisionsIn } from "../decisions/decision-provider.ts";
-import { applyDecision, leaseItem, releaseItem, type LeaseResult } from "../decision-run/apply.ts";
+import { applyDecision, leaseItem, didReleaseItem } from "../decision-run/apply.ts";
 import { BriefTooLargeError, BriefUnreadableItemError, buildBrief } from "../decision-run/brief.ts";
-import { DecisionClassError, loadClasses, type DecisionClass, type DecisionOrder } from "../decision-run/registry.ts";
-import { runDecision, type ExecOptions, type ExecResult } from "../decision-run/run.ts";
+import { DecisionClassError, loadClasses } from "../decision-run/registry.ts";
+import { runDecision } from "../decision-run/run.ts";
 import { seatModeOf, seatsPath } from "../seat/seat-mode.ts";
 import { githubTicketAdapter } from "../ticket-port/github-adapter.ts";
 import type { ItemRef, TicketPort } from "../ticket-port/port.ts";
 import { isSonnetTier } from "./serve-by-run-tier.ts";
 import { applicable } from "../serve-by-run/row-plans.ts";
 import type { ApplyPlansInput, BriefBound, BuiltBrief, Decided, DecideInput, FallbackReason, FinishInput, LeaseInput, LeasedInput, LeasedWithIdInput, LoggedLinesOf, PlansInput, PortOf, PreparedRun, RecordServed, RoleExcerptOf, Say, ScopeOf, Seats, ServedOutcome, ServedRecord, ServeByRunDependencies, ServeInOrderInput, ServeOneInput, ServeOrder, ServeOrdersOptions, ServeResult, WatchChildInput, OutputWatch } from "./serve-by-run.types.ts";
+import type { LeaseResult } from "../decision-run/apply.types.ts";
+import type { DecisionClass, DecisionOrder } from "../decision-run/registry.types.ts";
+import type { ExecOptions, ExecResult } from "../decision-run/run.types.ts";
 
 /** The tiers a run is started at: model aliases `claude --model` reads. A run is NEVER a standing seat, so there is no tier above Sonnet here. */
 export const TIER_HAIKU = "haiku";
@@ -261,7 +264,7 @@ async function serveWhileLeased(input: LeasedWithIdInput): Promise<ServeResult> 
   try {
     return await serveLeased(input);
   } finally {
-    releaseItem(input.deps.stateDir, input.ref, input.leaseId);
+    didReleaseItem(input.deps.stateDir, input.ref, input.leaseId);
   }
 }
 

@@ -6,22 +6,25 @@ import type { ClaimOrdersRead, CloseFailure, CommentOnRowInput, EscalatedClaim, 
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt } from "../lib/attempt.ts";
-import { HAIKU_DEFAULT_CI_FAILURES, type Routed } from "../routes/engineer-route.ts";
+import { HAIKU_DEFAULT_CI_FAILURES } from "../routes/engineer-route.ts";
+import type { Routed } from "../routes/engineer-route.ts";
 import { DEFAULT_CAPS, ESCALATION_KIND, ESCALATION_USE, claimFacts, escalationLogLine, haikuStarts, isHaiku, decideEscalation } from "../routes/engineer-escalation.ts";
-
 import { decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { REPO } from "../project/project-identity.ts";
 import { rows } from "../plugins/rows.ts";
 import { claimRecordOf } from "../claims/claim-record.ts";
 import { firstLine } from "../agents/herdr-agents.ts";
-import { type Escalation, workspaceIdOf } from "./ci-class-and-spares.ts";
+import type { Escalation } from "./ci-class-and-spares.ts";
+import { workspaceIdOf } from "./ci-class-and-spares.ts";
 import { CONTEXT_ACTION, TRANSCRIPT_READER, newestTranscriptRead } from "./fyi-delivery-and-limits.ts";
 import { claimOrdersPath, instanceCounts } from "./merge-queue-wait.ts";
-import { type ClaimedRow, type SpawnClaimer, spawnEnvironment, spawnWorker } from "./pull-request-spawn-orders.ts";
+import type { ClaimedRow, SpawnClaimer } from "./pull-request-spawn-orders.ts";
+import { spawnEnvironment, spawnWorker } from "./pull-request-spawn-orders.ts";
 import { SPAWN_CAUSES } from "./exit-and-limits.ts";
-
 import { promptTarget, wakeIdOf } from "./fyi-queue.ts";
 import type { RouteKey } from "./release-line-and-seats.ts";
+
+
 
 /**
  * THE ROWS WHOSE LATER START MUST BE SONNET, from the record: every row with an `escalation` line. Layered over the tick's routes so that the gate's own respawn of an

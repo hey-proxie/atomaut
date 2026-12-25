@@ -5,6 +5,7 @@ import { REPO } from "../project/project-identity.ts";
 import { rows } from "../plugins/rows.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { describeGraphqlErrors, graphqlErrors, graphqlErrorFromFailedRun } from "./graphql-error-reading.ts";
+import type { BoardItem, GhRequest, ProjectItemNode, ProjectItemsPage, TouchedItemsDependencies, TouchedItemsReading } from "./touched-item-reading.types.ts";
 
 /**
  * The board is the organization's Project, not a user's: a user-level Project stays behind when a repository moves.
@@ -17,16 +18,6 @@ export const PROJECT_OWNER = homeProjectDeclaration().boardOwner;
 export const PROJECT_NUMBER = homeProjectDeclaration().boardNumber;
 
 /**
- * One `gh` invocation without `gh` itself: its arguments in, its stdout out. `board-snapshot.ts` supplies a request that runs `gh` with these arguments. A failure throws with the failed process's stdout on `.stdout`, as `execFileSync` does, so GraphQL's own error is still read (#555).
- */
-export type GhRequest = (args: string[]) => string;
-
-/**
- * `state` is read so the health check can ask whether a CLOSED row still advertises live work.
- */
-export type BoardItem = { itemId: string, number: number | null, title: string | null, status: string | null, state: string | null };
-
-/**
  * #1275: THE ITEMS A MUTATION TOUCHES, ONE REQUEST EACH, AND NOTHING ELSE ON THE BOARD. No floor applies here: the
  * floor exists because `fieldValues` shares a 100-item page's budget, and one issue's `fieldValueByName` shares its
  * request with nothing. A failed request THROWS.
@@ -34,7 +25,7 @@ export type BoardItem = { itemId: string, number: number | null, title: string |
  * @param deps the request the items are read through
  * @param deps.request the code host's request, through which each item is read
  */
-export function readTouchedItems(issueNumbers: number[], { request }: { request: GhRequest; }): { items: BoardItem[]; notOnBoard: number[]; } {
+export function readTouchedItems(issueNumbers: number[], { request }: TouchedItemsDependencies): TouchedItemsReading {
   const items: BoardItem[] = [];
   const notOnBoard: number[] = [];
   for (const issue of issueNumbers) {
@@ -48,10 +39,10 @@ export function readTouchedItems(issueNumbers: number[], { request }: { request:
 function readTouchedItemText(issue: number, request: GhRequest): string {
   try {
     return rows().touchedItemTextOf({ owner: PROJECT_OWNER, repo: REPO, project: PROJECT_NUMBER, issue, run: request });
-  } catch (cause) {
-    const graphqlDetail = graphqlErrorFromFailedRun(cause);
+  } catch (error) {
+    const graphqlDetail = graphqlErrorFromFailedRun(error);
     throw new Error(`board-snapshot: could not read Project ${PROJECT_NUMBER}'s item for #${issue} -- refusing `
-      + `to mutate without a snapshot. ${graphqlDetail ?? (cause as Error).message}`, { cause });
+      + `to mutate without a snapshot. ${graphqlDetail ?? (error as Error).message}`, { cause: error });
   }
 }
 
@@ -74,9 +65,9 @@ function parseTouchedItem(raw: string, issueNumber: number): BoardItem | null {
   };
 }
 
-function itemIdOf(node: { id?: unknown }, issueNumber: number): string {
+function itemIdOf(node: ProjectItemNode, issueNumber: number): string {
   if (typeof node.id !== "string") {
-    throw new Error(`board-snapshot: #${issueNumber}'s item has no id -- refusing to guess. `
+    throw new TypeError(`board-snapshot: #${issueNumber}'s item has no id -- refusing to guess. `
       + `Got: ${JSON.stringify(node).slice(0, 300)}`);
   }
   return node.id;
@@ -111,7 +102,7 @@ function refuseUnexpectedShape(parsed: unknown, issueNumber: number) {
   }
 }
 
-function refusePartialItemList(itemsNode: { nodes: unknown[]; totalCount: number }, issueNumber: number) {
+function refusePartialItemList(itemsNode: ProjectItemsPage, issueNumber: number) {
   if (itemsNode.nodes.length < itemsNode.totalCount) {
     throw new Error(`board-snapshot: #${issueNumber}'s project items came back ${itemsNode.nodes.length} of `
       + `${itemsNode.totalCount} -- refusing to read a partial list as "not on the board".`);
@@ -138,8 +129,8 @@ function parseTouchedResponse(raw: string, issueNumber: number): unknown {
 function parseTouchedJson(raw: string, issueNumber: number): unknown {
   try {
     return JSON.parse(raw);
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`board-snapshot: gh's response for #${issueNumber} was not JSON -- refusing to guess. `
-      + `First 200 chars: ${raw.slice(0, 200)}`, { cause });
+      + `First 200 chars: ${raw.slice(0, 200)}`, { cause: error });
   }
 }

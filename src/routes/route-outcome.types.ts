@@ -1,4 +1,4 @@
-import type { DecisionDeps as DecisionDependencies } from "../decisions/decision-provider.ts";
+import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
 import type { Diagnostic } from "./index.types.ts";
 import type { RouteOutcome } from "./route-outcome.ts";
 

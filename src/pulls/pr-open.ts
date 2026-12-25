@@ -38,7 +38,7 @@ export { EXIT_NOTHING_SENT, EXIT_USAGE, EXIT_LANDED_THEN_FAILED, EXIT_QUEUED } f
 export { bodyFromArgs } from "../pr-open/invocation-args.ts";
 export { loginThrough, localDiffReading, diffBaseOf } from "../pr-open/git-and-row-reads.ts";
 export { MACHINERY_PATHS, machineryFilesIn, machineryRefusal, machineryDeclarationProblems } from "../pr-open/machinery-declaration.ts";
-export { checkRegion, originRepoOf } from "../pr-open/region-and-claim-checks.ts";
+export { checkRegion, originRepositoryOf } from "../pr-open/region-and-claim-checks.ts";
 export type { OpenPull } from "../pr-open/region-and-claim-checks.ts";
 export { draftRefusal, editTreeRefusal, authorshipRefusal, otherRepositoryOf, headTreeRefusal, unstampableRefusal } from "../pr-open/tree-and-author-refusals.ts";
 export { ownerOfPr, rowOwnerLabel } from "../pr-open/pr-owner.ts";

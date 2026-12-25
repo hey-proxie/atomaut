@@ -8,17 +8,16 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { buildHistory, type FixtureCommit } from "./clone-history-fixture.ts";
+import { buildHistory } from "./clone-history-fixture.ts";
+import type { FixtureCommit } from "./clone-history-fixture.types.ts";
 import { cloneGitCli } from "./clone-git-cli.ts";
-import { memoryClone, type MemoryCloneState, type MemoryHistory } from "./clone-git-memory.ts";
-import type { CloneGit } from "./clone-git.ts";
+import { memoryClone } from "./clone-git-memory.ts";
+import type { MemoryCloneState, MemoryHistory } from "./clone-git-memory.types.ts";
+import type { CaseCheck, World, WorldMaker } from "./clone-git.types.ts";
 
 /** c0 - c1 - c2 - c4(merge of c2 and the side c3, itself on c1), with a lightweight tag on c1 and an annotated one on c2. */
 const HISTORY: FixtureCommit[] = [{}, { tag: "lightweight" }, { tag: "annotated" }, { parents: [2] }, { parents: [3, 4] }];
 const ABSENT = "f".repeat(40);
-
-/** The clone under test, the same clone before any tag reached it, one with no `origin`, and one that can answer nothing. */
-type World = { shas: string[]; clone: CloneGit; untagged: CloneGit; alone: CloneGit; broken: CloneGit };
 
 const repositories = copiedRepository("clone-git-contract-", (root) => {
   const full = join(root, "full");
@@ -35,7 +34,7 @@ function memoryWorld(shas: string[]): World {
   return { shas, clone: memoryClone(state({})), untagged: memoryClone(state({ tags: new Map(), origin: full() })), alone: memoryClone(state({})), broken: memoryClone(state({ broken: true })) };
 }
 
-const CASES: [string, (world: World) => void][] = [
+const CASES: [string, CaseCheck][] = [
   ["a commit is held or not", ({ clone, shas }) => assert.deepEqual([clone.holds(shas[0]), clone.holds(ABSENT)], [true, false])],
   ["ancestry is yes, no, or a throw for a commit not held", ({ clone, shas }) => {
     assert.deepEqual([clone.isAncestor(shas[1], shas[2]), clone.isAncestor(shas[2], shas[2]), clone.isAncestor(shas[3], shas[2])], [true, true, false]);
@@ -71,7 +70,7 @@ function realWorld(): World {
   return { shas, clone: cloneGitCli(full), untagged: cloneGitCli(untagged), alone: cloneGitCli(full), broken: cloneGitCli(nowhere) };
 }
 
-const worlds: [string, () => World][] = [["git", realWorld], ["memory", () => memoryWorld(repositories().shas)]];
+const worlds: [string, WorldMaker][] = [["git", realWorld], ["memory", () => memoryWorld(repositories().shas)]];
 
 for (const [name, world] of worlds) {
   for (const [what, assertCase] of CASES) test(`${name}: ${what}`, () => assertCase(world()));

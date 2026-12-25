@@ -12,8 +12,9 @@ import type { ClaimOrders } from "../fyi-delivery-and-limits.types.ts";
 import { defaultRun } from "../exit-and-limits.ts";
 import { AGENT_ABSENT, NO_CLEAR_NOTE, wakeIdOf } from "../../ticket-mode/seat-prompt/seat-delivery.ts";
 import { contextBefore, promptTarget } from "./prompt-delivery.ts";
-
 import type { ArmNote, ClearedContext, ContinuationNote, Continuation, DeliverDependencies, DeliverResult, DeliverySeats, DeliveryState, DeliveryTail, GateOrder, GoneSeatInput, LandedNote, LiveSeat, RefusedSeat, RoutedOrder, RoutedTarget } from "./order-delivery.types.ts";
+import type { OrderClock } from "../fyi-delivery-and-limits.ts";
+
 
 /**
  * Deliver each order, and say what happened to every one of them.

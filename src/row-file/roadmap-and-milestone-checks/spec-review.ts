@@ -5,7 +5,8 @@ import { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
-import { decide, decisionLogPathFrom, decisionSwitchesPath, type DecisionDeps } from "../../decisions/decision-provider.ts";
+import type { DecisionDependencies } from "../../decisions/decision-provider.types.ts";
+import { decide, decisionLogPathFrom, decisionSwitchesPath } from "../../decisions/decision-provider.ts";
 import { homeHostConfig, primarySettingsOf, stateEntryPath } from "../../host/host-config.ts";
 import { answerLabelRefusal } from "../../ownership/answer-label-guard.ts";
 import { githubTicketAdapter, TRACKER as TICKET_TRACKER } from "../../ticket-port/github-adapter.ts";
@@ -24,7 +25,7 @@ export type SpecReviewDeps = {
   /** Jev as `reviewSpec` asks it. Absent, `decide("spec-review", ...)`. */
   ask?: Parameters<typeof reviewSpec>[1];
   /** The decision seam's own deps (a test's fake network). Absent, this host's provider, switches and log. */
-  decision?: DecisionDeps;
+  decision?: DecisionDependencies;
 };
 
 /**
@@ -83,7 +84,7 @@ async function reviewAndRaise(issueNumber: number, writes: SpecReviewWrites, { a
  * @param given the decision seams, or none to use this host's
  * @returns the answer, bound for `reviewSpec`
  */
-function providerAsk(issueNumber: number, given?: DecisionDeps): Parameters<typeof reviewSpec>[1] {
+function providerAsk(issueNumber: number, given?: DecisionDependencies): Parameters<typeof reviewSpec>[1] {
   return async (question, specText) => {
     const deps = given ?? hostDecisionDeps();
     const decision = await decide("spec-review", { state: { spec: specText }, questions: { spec: question }, deps: { id: `${REPO}#${issueNumber}`, ...deps } });
@@ -95,7 +96,7 @@ function providerAsk(issueNumber: number, given?: DecisionDeps): Parameters<type
 /**
  * This host's decision seams. `.agent-org/decisions.json` is in the primary project's settings, so the switches are read from there.
  */
-function hostDecisionDeps(): DecisionDeps {
+function hostDecisionDeps(): DecisionDependencies {
   const host = homeHostConfig();
   const projectDir = primarySettingsOf(host) ?? process.cwd();
   return { host, switchesPath: decisionSwitchesPath(projectDir), logPath: decisionLogPathFrom(stateEntryPath("wake-ledger")) };

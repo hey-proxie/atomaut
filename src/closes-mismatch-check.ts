@@ -82,10 +82,13 @@ import { lookupClosingIssues, lookupRecentClosesPrs } from "./merge-guard/lookup
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { claimRecordOf } from "./claims/claim-record.ts";
 import { consumerDeclarationStep, lookupConsumerFile } from "./closes-mismatch/consumer-declaration-check.ts";
-import { lookupClaimedRowsOfTrackers, lookupPrHead, trackerReposFor, type ClaimedBranchReads, type ClaimedRow, type PrHead } from "./closes-mismatch/claimed-branch-reads.ts";
+import { lookupClaimedRowsOfTrackers, lookupPrHead, trackerReposFor } from "./closes-mismatch/claimed-branch-reads.ts";
 import type { ClaimedBranchOptions, ClaimedBranchReport, ClaimedBranchPr, ClosesFacts, ClosesSibling, ClosesVerdict, ClosesVerdictOptions, CannotRuleOutInput, ClosingPhrase, DeclaredKey, EarlierDirections, EarlierDirectionsInput, HeadClaimInput, HolderRefusalInput, MismatchOfInput, MismatchReport, MismatchReportOptions, RecentClosesPr, RefusalVerdict, RefusedMismatch, ReasonsOfMismatchInput, ResolvedIssue, RowKey, SkippedVerdict, UnderTest, VerdictResult, AccidentalReasonInput } from "./closes-mismatch-check.types.ts";
-export { lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, lookupPrHead, trackerReposFor, type ClaimedBranchReads, type ClaimedRow, type ClaimedRows, type PrHead } from "./closes-mismatch/claimed-branch-reads.ts";
-export { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, lookupConsumerFile, type ConsumerDeclarationReport, type ConsumerFileReader } from "./closes-mismatch/consumer-declaration-check.ts";
+import type { ClaimedBranchReads, ClaimedRow, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
+export { lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, lookupPrHead, trackerReposFor } from "./closes-mismatch/claimed-branch-reads.ts";
+export { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, lookupConsumerFile } from "./closes-mismatch/consumer-declaration-check.ts";
+export type { ClaimedBranchReads, ClaimedRow, ClaimedRows, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
+export type { ConsumerDeclarationReport, ConsumerFileReader } from "./closes-mismatch/consumer-declaration-check.types.ts";
 
 /**
  * GitHub's closing keywords. They are used only to locate the phrase in a refusal message, never to decide the verdict: GitHub's own `closingIssuesReferences` answer decides, and it applies this matching and more.

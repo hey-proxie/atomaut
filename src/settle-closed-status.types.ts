@@ -5,7 +5,7 @@ export type Refusal = { row: number, cause: "project-unreadable" | "other", mess
 export type SettleOutcome = { settled: boolean, refused: Refusal[] };
 
 /** One item of the board as the board read reports it. */
-export type BoardItem = import("./board/board-status-health.ts").BoardItem;
+export type BoardItem = import("./board/board-status-health.types.ts").BoardItem;
 
 /** A closed row that still needs its Status settled: its number and the Status it holds now. */
 export type SettleableRow = { number: number, status: string | null };

@@ -2,8 +2,9 @@
 // no-token: none -- a class file: it builds a question and maps an answer to port changes; it spawns nothing and reaches no tracker.
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import type { ItemRef } from "../../ticket-port/port.ts";
-import type { BriefQuestion } from "../brief.ts";
-import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";
+import type { BriefQuestion } from "../brief.types.ts";
+import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.types.ts";
+import type { OrgHealthAnswer, OrgHealthReading, QuestionState, RecordRepository } from "./org-health.types.ts";
 
 export const CAUSE = "org-health";
 export const POSTED = "posted";
@@ -17,7 +18,7 @@ export const RECORD_ID = 928;
  * Where the record issue's repository is read from. A project that declares none, or a host this process cannot read the declaration of, is `null` (could not determine, never a
  * guessed repository): no item, and so no action. It is an object so a test can hand it a fixture instead of a host file.
  */
-export const recordRepo: { read: () => string | null } = {
+export const recordRepository: RecordRepository = {
   read: () => {
     try {
       return homeProjectDeclaration().tracker.find((t) => t.key === "")?.repo ?? null;
@@ -61,7 +62,7 @@ const SCHEMA = {
 export const FIX_PATTERN = /(?:gh\s+(?:issue|project)\s+(?:edit|item-edit)|item-edit|--add-label|--remove-label|remove the label|add the label|set the (?:field|state)|close (?:the )?row)/i;
 
 /** What `buildQuestion` learned about an order, for `actionsFor`, which is not given the item. Keyed by the order, overwritten each time it is asked. */
-const read = new Map<string, { flagHeld: boolean }>();
+const read = new Map<string, OrgHealthReading>();
 
 /**
  * The flag the order puts on the record issue: `org-health:<session>`, the session the order is addressed to.
@@ -80,8 +81,8 @@ export function itemOf(order: Pick<DecisionOrder, "causeKey">): ItemRef | null {
 
 /** The record issue, in the repository the project declares for its first tracker (`key: ""`). `null` when none is declared: no item, and so no action (#2616). */
 export function recordItem(): ItemRef | null {
-  const repo = recordRepo.read();
-  return repo === null ? null : { tracker: "github", scope: repo, id: RECORD_ID };
+  const repository = recordRepository.read();
+  return repository === null ? null : { tracker: "github", scope: repository, id: RECORD_ID };
 }
 
 /**
@@ -93,14 +94,14 @@ export function buildQuestion(order: DecisionOrder, port: Parameters<DecisionCla
   const record = recordItem();
   const item = record === null ? null : port.readItem(record);
   const flag = flagOf(order);
-  const flagHeld = item !== null && flag !== null && (item.flags as readonly string[]).includes(flag);
-  read.set(order.causeKey, { flagHeld });
-  return { text: questionText(order, { flag, flagHeld }), default: ESCALATE, allowed: flagHeld ? [...ALLOWED] : [ESCALATE] };
+  const isFlagHeld = item !== null && flag !== null && (item.flags as readonly string[]).includes(flag);
+  read.set(order.causeKey, { flagHeld: isFlagHeld });
+  return { text: questionText(order, { flag, flagHeld: isFlagHeld }), default: ESCALATE, allowed: isFlagHeld ? [...ALLOWED] : [ESCALATE] };
 }
 
-function questionText(order: DecisionOrder, { flag, flagHeld }: { flag: string | null; flagHeld: boolean }): string {
+function questionText(order: DecisionOrder, { flag, flagHeld }: QuestionState): string {
   return [
-    `The gate's org-health reading tripped and \`${flag ?? "org-health:<session>"}\` is on the record issue. The order said: ${order.prompt ?? "(no text)"}`,
+    `The gate's org-health reading tripped and \`${flag === null ? "org-health:<session>" : flag}\` is on the record issue. The order said: ${order.prompt ?? "(no text)"}`,
     "If the table is complete and no row needs a field written, answer `posted` with the table in `text`. If any row needs a fix, or any check is unread, answer `escalate` naming the row in `row`: you read, the standing seat writes.",
     ...(flagHeld ? [] : ["This item must be `escalate`: the order's flag is no longer on it, so there is nothing to decide."]),
   ].join("\n");
@@ -123,14 +124,18 @@ export function tierQuestion(): BriefQuestion {
  */
 export function actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAction[] {
   if (typeof answer !== "object" || answer === null) return [];
-  const { answer: chosen, text } = answer as { answer?: unknown; text?: unknown };
+  const { answer: chosen, text } = answer as OrgHealthAnswer;
   if (chosen !== POSTED) return [];
   const seen = read.get(order.causeKey);
-  if (seen === undefined || !seen.flagHeld || flagOf(order) === null) return [];
-  if (typeof text !== "string" || text.trim() === "" || FIX_PATTERN.test(text)) return [];
+  const isOwed = seen !== undefined && seen.flagHeld && flagOf(order) !== null;
+  if (!isOwed || !isPostableText(text)) return [];
   const record = recordItem();
   if (record === null) return [];
   return [{ type: "post", item: record, kind: "board-truth", text }];
+}
+
+function isPostableText(text: unknown): text is string {
+  return typeof text === "string" && text.trim() !== "" && !FIX_PATTERN.test(text);
 }
 
 /** Nothing here switches the class on: `seatModeOf("org-health")` stays `seat` until a project says otherwise. */

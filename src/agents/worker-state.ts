@@ -8,11 +8,10 @@
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { DEFAULT_ANSWERER } from "../decisions/decided-by.ts";
+export { DEFAULT_ANSWERER } from "../decisions/decided-by.ts";
 import { main } from "../worker-state/command.ts";
 
 /** {@link DEFAULT_ANSWERER} is defined in `decided-by.ts`, a leaf the gate's readers can import without this file; re-exported here for the modules that name it from `worker-state`. */
-export { DEFAULT_ANSWERER };
 export type { ClaimContext, Declaration, DeclarationReading, DeclaredState, DoneWhenReading, Gh, PrFact, PrRef, Refusal, RowComment, RowFact, RowLook } from "../worker-state/declaration-shapes.ts";
 export { DECLARED_STATES } from "../worker-state/declaration-shapes.ts";
 export { WORKER_STATE_DIR, declarationPath, readDeclarations, writeDeclaration } from "../worker-state/declaration-store.ts";
@@ -24,8 +23,9 @@ export { parseDeclaration, parseMet, splitArgs } from "../worker-state/declare-p
 export { main } from "../worker-state/command.ts";
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  main().then((code) => process.exit(code), (err) => {
-    process.stderr.write(`worker:state failed: ${String(err?.message ?? err)}\n`);
+  // eslint-disable-next-line unicorn/prefer-await, unicorn/prefer-top-level-await -- a top-level await would make every module that imports this file wait for the command, which only the entry point runs
+  main().then((code) => process.exit(code), (error) => {
+    process.stderr.write(`worker:state failed: ${String(error?.message ?? error)}\n`);
     process.exit(2);
   });
 }

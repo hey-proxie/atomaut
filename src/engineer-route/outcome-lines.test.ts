@@ -3,6 +3,10 @@ import { test } from "node:test";
 import { recordRouteOutcome, routeEngineer, type RouteRow } from "../routes/engineer-route.ts";
 import { spawnClaimer } from "../wake/release-line-and-seats.ts";
 import { JEV, ON, bodyOf, isOutcomeLine, outcomeOf, reply, rig, rowOf, withoutProbabilities } from "./engineer-route-fixture.ts";
+import type { FallsBackCase, OutcomeLine, ReasonLine, StderrAction } from "./outcome-lines.types.ts";
+
+const routes = (lines: OutcomeLine[]) => lines.filter(isOutcomeLine).map((entry) => [entry.id, entry.outcome]);
+const reasons = (lines: ReasonLine[]) => lines.filter(isOutcomeLine).map((entry) => entry.reason);
 
 test("every route is a decision-log line, in the fallback, override, refused and provider cases, and the outcome lands beside it", async () => {
   const rigged = rig({ triage: JEV, switches: ON });
@@ -11,13 +15,11 @@ test("every route is a decision-log line, in the fallback, override, refused and
   await routeEngineer(rowOf({ number: 2, labels: ["tier:haiku"] }), rigged.deps);
   await routeEngineer(rowOf({ number: 3, labels: ["lane:ceo"] }), rigged.deps);
   await routeEngineer(rowOf({ number: 4 }), off.deps);
-  const routes = (lines: { id?: string; outcome?: string }[]) => lines.filter(isOutcomeLine).map((entry) => [entry.id, entry.outcome]);
   assert.deepEqual(routes(rigged.log()), [
     ["row-1", "route haiku/high window 130k via jev (the provider's probabilities: P(mechanical=yes)=0.975, P(subsystems=yes)=0.025, P(debugging=yes)=0.025, P(score<=3)=0.980) [fallback would be sonnet/medium]"],
     ["row-2", "route haiku/high window 130k via override (tier:haiku)"],
     ["row-3", "route sonnet/high window 200k via refused (the row carries lane:ceo)"]]);
   assert.deepEqual(routes(off.log()), [["row-4", "route sonnet/medium window 200k via fallback (no triage provider is declared)"]]);
-  const reasons = (lines: { outcome?: string; reason?: string }[]) => lines.filter(isOutcomeLine).map((entry) => entry.reason);
   assert.deepEqual(reasons(rigged.log()), [undefined, undefined, "the row carries lane:ceo"]);
   assert.deepEqual(reasons(off.log()), ["no triage provider is declared"]);
   assert.ok(rigged.log().some((entry) => entry.use === "model-routing" && entry.answers !== undefined), "the provider's own line (the answers) is there too");
@@ -27,10 +29,12 @@ test("every route is a decision-log line, in the fallback, override, refused and
 
 test("the outcome line reads `route <route> via <via> (<why>)`, and what <why> says is the reason for each via: jev, fallback, refused, override", async () => {
   const given = rig({ triage: JEV, switches: ON });
-  assert.equal((await routeEngineer(rowOf(), given.deps)).via, "jev");
+  const viaJev = await routeEngineer(rowOf(), given.deps);
+  assert.equal(viaJev.via, "jev");
   assert.equal(outcomeOf(given), "route haiku/high window 130k via jev (the provider's probabilities: P(mechanical=yes)=0.975, P(subsystems=yes)=0.025, P(debugging=yes)=0.025, P(score<=3)=0.980) [fallback would be sonnet/medium]");
   const held = rig({ triage: JEV, switches: ON, body: withoutProbabilities(reply({}), "mechanical") });
-  assert.equal((await routeEngineer(rowOf(), held.deps)).route, "haiku/high");
+  const heldRouted = await routeEngineer(rowOf(), held.deps);
+  assert.equal(heldRouted.route, "haiku/high");
   assert.match(outcomeOf(held), /^route haiku\/high window 130k via jev \(the provider's probabilities: P\(mechanical=yes\)=not given \(the answer carried no readable probabilities\), P\(subsystems=yes\)=0\.025, .*\) \[fallback would be sonnet\/medium\]$/);
   const failed = rig({ triage: JEV, switches: ON });
   failed.deps.fetch = (async () => ({ ok: false, status: 422, json: async () => ({}) })) as unknown as typeof fetch;
@@ -57,7 +61,7 @@ const redirectStderr = (written: string[]) => {
   return write;
 };
 
-const withStderrCaptured = (written: string[], action: () => void) => {
+const withStderrCaptured = (written: string[], action: StderrAction) => {
   const write = redirectStderr(written);
   try {
     action();
@@ -77,9 +81,9 @@ test("a route the provider did not decide: the work tick's journal line prints t
   assert.equal(outcomeOf(rigged), "route sonnet/medium window 200k via fallback (the use is switched off)");
 });
 
-const assertFallsBack = async ({ label, rigged, row, reason }: { label: string; rigged: ReturnType<typeof rig>; row: RouteRow; reason: string }) => {
+const assertFallsBack = async ({ label, rigged, row, reason }: FallsBackCase) => {
   const routed = await routeEngineer(row, rigged.deps);
-  const outcome = rigged.log().filter(isOutcomeLine).at(-1);
+  const outcome = rigged.log().findLast(isOutcomeLine);
   assert.equal(routed.via, "fallback", label);
   assert.equal(routed.reason, reason, label);
   assert.equal(outcome.reason, reason, `${label}: the outcome line carries it`);

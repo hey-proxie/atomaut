@@ -3,10 +3,9 @@
  */
 import { MEDIAN, MINUTE_MS } from "../board/board-data.ts";
 import { READY_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { AGING_DAYS, FLOW_DAYS, YOUNG_DAYS, londonDay, type flowReadings } from "./queue-flow-readings.ts";
-
-type Latency = ReturnType<typeof flowReadings>["latency"];
-type DayCount = { day: string; filed: number; closed: number };
+import { AGING_DAYS, FLOW_DAYS, YOUNG_DAYS, londonDay } from "./queue-flow-readings.ts";
+import type { DayCount } from "./queue-flow-readings.types.ts";
+import type { CapNoteInput, Latency } from "./queue-flow-section.types.ts";
 
 const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
@@ -23,11 +22,8 @@ const LATENCY_FLOOR_NOTE = "**The row listing is at its cap, so a claim on a row
  * @param lines the report's lines, appended to in place
  */
 export function flow(factSet: any, lines: string[]) {
-  lines.push("");
-  lines.push("## Queue flow");
-  lines.push("**This report sets no threshold and proposes no ceiling.** It prints three readings so a ceiling on "
-    + "open rows, if one is ever ruled, is ruled by `ceo` from two weeks of them and not from a feeling.");
-  lines.push("");
+  lines.push("", "## Queue flow", "**This report sets no threshold and proposes no ceiling.** It prints three readings so a ceiling on "
+    + "open rows, if one is ever ruled, is ruled by `ceo` from two weeks of them and not from a feeling.", "");
   flowPerDay(factSet, lines);
   flowLatency(factSet, lines);
   flowAges(factSet, lines);
@@ -39,12 +35,9 @@ export function flow(factSet: any, lines: string[]) {
  */
 export function flowAges(factSet: any, lines: string[]) {
   const { ages, now } = factSet.flow;
-  lines.push(`### Age of open rows — from \`createdAt\` to ${new Date(now).toISOString()}`);
-  lines.push("Meta rows excluded, as in the Queue section, so the three groups sum to its **Open** count.");
+  lines.push(`### Age of open rows — from \`createdAt\` to ${new Date(now).toISOString()}`, "Meta rows excluded, as in the Queue section, so the three groups sum to its **Open** count.");
   if (factSet.flow.capped) lines.push(AGES_FLOOR_NOTE);
-  lines.push("");
-  lines.push(`| group | under ${YOUNG_DAYS} days | ${YOUNG_DAYS} to ${AGING_DAYS} days | over ${AGING_DAYS} days |`);
-  lines.push("|---|---|---|---|");
+  lines.push("", `| group | under ${YOUNG_DAYS} days | ${YOUNG_DAYS} to ${AGING_DAYS} days | over ${AGING_DAYS} days |`, "|---|---|---|---|");
   for (const [name, a] of Object.entries(ages) as [string, any][]) lines.push(`| ${name} | ${a.young} | ${a.aging} | ${a.old} |`);
   lines.push("");
 }
@@ -55,8 +48,7 @@ export function flowAges(factSet: any, lines: string[]) {
  */
 export function flowLatency(factSet: any, lines: string[]) {
   const { latency, capped } = factSet.flow;
-  lines.push(`### Ready-to-claim latency — claims that began in the last ${FLOW_DAYS} days`);
-  lines.push(latencyStatement(latency));
+  lines.push(`### Ready-to-claim latency — claims that began in the last ${FLOW_DAYS} days`, latencyStatement(latency));
   if (capped && latency.status === "read") lines.push(LATENCY_FLOOR_NOTE);
   lines.push("");
 }
@@ -78,10 +70,10 @@ function noWaitsStatement(unmeasurable: number): string {
 }
 
 function measuredLatency(waitsMs: number[], unmeasurable: number): string {
-  const sorted = [...waitsMs].sort((a, b) => a - b);
+  const sorted = waitsMs.toSorted((a, b) => a - b);
   const median = nearestRank(sorted, MEDIAN);
   return `**${sorted.length}** claim${sorted.length === 1 ? "" : "s"}: median **${duration(median)}**, `
-    + `worst **${duration(sorted[sorted.length - 1])}**. Read from the repository's whole label-event log `
+    + `worst **${duration(sorted.at(-1) ?? NaN)}**. Read from the repository's whole label-event log `
     + `(paginated, not a sample): the time from a row's latest \`${READY_LABEL}\` label to the \`${SESSION_PREFIX}\` label that `
     + `claimed it. ${unmeasurable} claim${unmeasurable === 1 ? "" : "s"} in the window `
     + `had no \`${READY_LABEL}\` event before them or no recorded start, and are left out of these figures, not counted as zero.`;
@@ -109,21 +101,19 @@ function duration(ms: number) {
  */
 export function flowPerDay(factSet: any, lines: string[]) {
   const { perDay, listed, capped, source } = factSet.flow;
-  lines.push(`### Filed and closed per day — last ${FLOW_DAYS} London days, today partial`);
-  lines.push(`Read from ${source}, which returned **${listed}** rows. `
+  lines.push(`### Filed and closed per day — last ${FLOW_DAYS} London days, today partial`,
+    `Read from ${source}, which returned **${listed}** rows. `
     + (capped ? capNote(factSet.flow) : "That listing is complete, so neither column is a floor for that reason.")
     + " **Closed counts every close** (sweeps and not-planned included) by each row's latest `closedAt`, "
-    + "so it is not engineer throughput.");
-  lines.push("");
+    + "so it is not engineer throughput.", "");
   perDayTable(perDay, lines);
   lines.push("");
 }
 
 function perDayTable(perDay: DayCount[], lines: string[]): void {
   const total = (k: "filed" | "closed"): number => perDay.reduce((n, x) => n + x[k], 0);
-  lines.push("| day (London) | filed | closed | net |");
-  lines.push("|---|---|---|---|");
-  for (const { day, filed, closed } of perDay) lines.push(`| ${day} | ${filed} | ${closed} | ${filed - closed >= 0 ? "+" : ""}${filed - closed} |`);
+  lines.push("| day (London) | filed | closed | net |", "|---|---|---|---|");
+  for (const { day, filed, closed } of perDay) lines.push(`| ${day} | ${filed} | ${closed} | ${filed >= closed ? "+" : ""}${filed - closed} |`);
   lines.push(`| **total** | **${total("filed")}** | **${total("closed")}** | **${total("filed") - total("closed")}** |`);
 }
 
@@ -133,10 +123,10 @@ function perDayTable(perDay: DayCount[], lines: string[]): void {
  * @param given.oldestListed the creation time of the oldest row listed, or null
  * @param given.perDay the filed and closed count of each day of the window
  */
-function capNote({ oldestListed, perDay }: { oldestListed: string | null; perDay: { day: string; }[]; }) {
-  const reaches = oldestListed !== null && (londonDay(oldestListed) ?? "") < perDay[0].day;
+function capNote({ oldestListed, perDay }: CapNoteInput) {
+  const isReaches = oldestListed !== null && (londonDay(oldestListed) ?? "") < perDay[0].day;
   return "**That is AT the cap, so the listing may be truncated.** "
-    + (reaches
+    + (isReaches
       ? `**Filed is complete** (the listing reaches back to a row created ${oldestListed}, before the window's `
         + "first day) and **CLOSED IS A FLOOR** (a row created before that and closed inside the window is missed)."
       : `**BOTH columns are FLOORS** (the listing reaches back only to a row created ${oldestListed}, inside `

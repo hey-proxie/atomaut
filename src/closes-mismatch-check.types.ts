@@ -1,8 +1,8 @@
 import type { ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
 import type { extractClosesDeclaration } from "./acceptance-commands/acceptance-report-and-closure.ts";
 import type { lookupRecentClosesPrs } from "./merge-guard/lookups.ts";
-import type { ClaimedBranchReads, ClaimedRow, ClaimedRows, PrHead } from "./closes-mismatch/claimed-branch-reads.ts";
-import type { ConsumerFileReader } from "./closes-mismatch/consumer-declaration-check.ts";
+import type { ClaimedBranchReads, ClaimedRow, ClaimedRows, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
+import type { ConsumerFileReader } from "./closes-mismatch/consumer-declaration-check.types.ts";
 import type { trackerReposFor } from "./closes-mismatch/claimed-branch-reads.ts";
 
 /** A verdict of the mismatch check: passed, refused with reasons, or not asked, with the reason it could not be. */

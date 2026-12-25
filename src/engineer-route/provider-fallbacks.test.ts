@@ -38,7 +38,8 @@ test("provider on but KEY MISSING, USE OFF, REFUSING or TIMING OUT: each takes t
   const off = rig({ triage: JEV });
   const refusing = rig({ triage: JEV, switches: ON, body: { error: "refused" } });
   const failing = rig({ triage: JEV, switches: ON, throws: true });
-  for (const [name, rigged] of Object.entries({ keyMissing, off, refusing, failing })) {
+  const rigs = Object.entries({ keyMissing, off, refusing, failing });
+  for (const [name, rigged] of rigs) {
     const routed = await routeEngineer(rowOf(), rigged.deps);
     assert.deepEqual([routed.route, routed.via], ["sonnet/medium", "fallback"], name);
   }
@@ -50,5 +51,6 @@ test("a composed Haiku is still refused by the Haiku switch: switch off gives So
   const off = await routeEngineer(rowOf(), rig({ triage: JEV, switches: ON, haikuSwitch: '{ "enabled": false }' }).deps);
   assert.deepEqual([off.route, off.profile], ["sonnet/high", null]);
   assert.match(off.why, /switch is off/);
-  assert.equal((await routeEngineer(rowOf(), rig({ triage: JEV, switches: ON }).deps)).route, "haiku/high");
+  const composed = await routeEngineer(rowOf(), rig({ triage: JEV, switches: ON }).deps);
+  assert.equal(composed.route, "haiku/high");
 });

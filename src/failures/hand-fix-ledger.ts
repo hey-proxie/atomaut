@@ -5,20 +5,24 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { lastRun, markRun, recordFailures, type FailureEvent } from "./failure-ledger.ts";
+import { lastRun, markRun, recordFailures } from "./failure-ledger.ts";
+import type { FailureEvent } from "./failure-ledger.types.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { ORG_LOGINS } from "../messaging/sources/readers.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+export { type Run } from "../hand-fix-ledger/base-freshness.ts";
+export { assertBaseIsLive } from "../hand-fix-ledger/base-freshness.ts";
 import { rows } from "../plugins/rows.ts";
 import { assertBaseIsLive, hostRun, type Run } from "../hand-fix-ledger/base-freshness.ts";
 import { declarationsIn, NOT_A_HAND_FIX } from "../hand-fix-ledger/declaration-reading.ts";
+import type { ChangeLists, ChangeReader, ChangeVerdict, ChangesOrWhyInput, Change, CountedVerdict, CountedVerdictInput, DateRange, ExcludedChange, ExcludedVerdict, ExclusionReason, FirstParentCommit, GatherChangesInput, HandFixMainSeams, LedgerEntry, MergedPullRead, ParentedCommit, ReadingInput, ReadLedgerInput, RecordCommitInput, RecordHandReroutesInput, RefusedReadingInput, RerouteRecording, UnreadChange, UnreadVerdict, WindowInput } from "./hand-fix-ledger.types.ts";
 export { declarationRefusal, declarationsIn, HAND_FIX_FORMAT, NOT_A_HAND_FIX, NOT_A_HAND_FIX_FORMAT } from "../hand-fix-ledger/declaration-reading.ts";
 
 const DAY_MS = 86_400_000;
-export type { Run };
-export { assertBaseIsLive };
+
 export const WINDOW_DAYS = 14;
 
 /**
@@ -37,7 +41,7 @@ export const UNREAD_SHARE_BOUND = 0.1;
  * current one. The list is `readers.ts`'s (the one list, agent-org#797): it is a leaf and this file is not, so it is imported and not restated. A renamed
  * account reads as a human until that list moves, which RAISES the count, so the failure is loud and not a silent zero.
  */
-export { ORG_LOGINS };
+export { ORG_LOGINS } from "../messaging/sources/readers.ts";
 
 /**
  * Automation and agent commit identities that are not a person: the merge queue's committer, the Actions bot, and
@@ -58,19 +62,12 @@ export const AUTOMATION_LOGINS = Object.freeze(["a11ign-ci", "github-actions[bot
  */
 const UNATTRIBUTABLE_LOGINS = Object.freeze(["web-flow"]);
 
-/**
- * one unit of work that reached `main`: a pull request with the commits it carried, or a commit nothing groups.
- */
-export type Change = { key: string; number: number | null; title: string; at: string; author: string | null; actors: (string | null)[]; body: string | null };
-
-export type LedgerEntry = { key: string; number: number | null; title: string; at: string; humanAuthored: boolean; via: "derived" | "declared" | "both"; humans: string[]; declared: { did: string, gate: string }[] };
-
 
 /**
  * `git` run IN `cwd`, which the caller must name (#3363). The tick's working directory is the TOOL's checkout, so a `git` with no `cwd` answered about `a11ign/agent-org` while `gh` answered about the project: two repositories, one count, and a refusal on every tick.
  */
-const gitIn = (cwd: string): Run => (args) =>
-  execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: sandboxGitEnv() });
+const gitIn = (cwd: string): Run => (arguments_) =>
+  execFileSync("git", arguments_, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: sandboxGitEnvironment() });
 
 /** Pages of 100 merged pull requests read for the ledger's window: 5,000, the limit the search was given. */
 const MERGED_WINDOW_PAGES = 50;
@@ -92,18 +89,16 @@ export const HAND_REROUTE_READ_EVERY_MS = DAY_MS;
  * @param options.report receives each refusal
  * @returns how many events were appended
  */
-export function recordHandReroutes({ logPath, markerPath, now, read = gatherChanges(), report = (line) => process.stderr.write(`${line}\n`) }: { logPath: string; markerPath: string; now: number; read?: ReturnType<typeof gatherChanges>; report?: (line: string) => void; }): number {
+export function recordHandReroutes({ logPath, markerPath, now, read = gatherChanges(), report = (line) => process.stderr.write(`${line}\n`) }: RecordHandReroutesInput): number {
   try {
     return recordReroutesOnce({ logPath, markerPath, now, read, report });
-  } catch (cause) {
-    report(`failure-ledger: hand-reroute recorder failed: ${String((cause as Error)?.message ?? cause).split("\n")[0]}`);
+  } catch (error) {
+    report(`failure-ledger: hand-reroute recorder failed: ${String((error as Error)?.message ?? error).split("\n", 1)[0]}`);
     return 0;
   }
 }
 
-function recordReroutesOnce({ logPath, markerPath, now, read, report }: {
-    logPath: string; markerPath: string; now: number; read: (range: { from: Date; to: Date; }) => Change[]; report: (line: string) => void;
-}): number {
+function recordReroutesOnce({ logPath, markerPath, now, read, report }: RerouteRecording): number {
   if (now - lastRun(markerPath) < HAND_REROUTE_READ_EVERY_MS) return 0;
   markRun(markerPath, now);
   const reading = readLedger({ read, now: new Date(now) });
@@ -119,38 +114,30 @@ function recordReroutesOnce({ logPath, markerPath, now, read, report }: {
  * @param options.now the time of this reading
  * @param options.days the length of each window, in days
  * @param options.lists the logins that differ from the defaults, if any
- * @param options.lists.org the org's own logins
- * @param options.lists.automation the automation logins
  */
-export function readLedger({ read, now = new Date(), days = WINDOW_DAYS, lists }: {
-        read: (range: { from: Date; to: Date; }) => Change[]; now?: Date; days?: number;
-        lists?: { org?: readonly string[]; automation?: readonly string[]; };
-    }) {
+export function readLedger({ read, now = new Date(), days = WINDOW_DAYS, lists }: ReadLedgerInput) {
   const { from, mid, to } = windowsOf({ now, days });
   const changes = changesOrWhy({ read, range: { from, to } });
   if (typeof changes === "string") return refusedReading({ why: changes, days });
   return readingOf({ changes, from, mid, to, days, lists });
 }
 
-function windowsOf({ now, days }: { now: Date; days: number; }) {
+function windowsOf({ now, days }: WindowInput) {
   const to = now;
   const mid = new Date(now.getTime() - days * DAY_MS);
   const from = new Date(mid.getTime() - days * DAY_MS);
   return { from, mid, to };
 }
 
-function changesOrWhy({ read, range }: { read: (range: { from: Date; to: Date; }) => Change[]; range: { from: Date; to: Date; }; }): Change[] | string {
+function changesOrWhy({ read, range }: ChangesOrWhyInput): Change[] | string {
   try {
     return read(range);
-  } catch (cause) {
-    return String((cause as Error).message ?? cause).split("\n")[0];
+  } catch (error) {
+    return String((error as Error).message ?? error).split("\n", 1)[0];
   }
 }
 
-function readingOf({ changes, from, mid, to, days, lists }: {
-    changes: Change[]; from: Date; mid: Date; to: Date; days: number;
-    lists?: { org?: readonly string[]; automation?: readonly string[]; };
-}) {
+function readingOf({ changes, from, mid, to, days, lists }: ReadingInput) {
   const current = buildLedger(inWindow(changes, { from: mid, to }), lists);
   const before = buildLedger(inWindow(changes, { from, to: mid }), lists);
   const untrusted = unreadRefusal(current, "current") ?? unreadRefusal(before, "previous");
@@ -159,7 +146,7 @@ function readingOf({ changes, from, mid, to, days, lists }: {
     trend: trendOf(before.count, current.count), why: null, days, current };
 }
 
-function refusedReading({ why, days }: { why: string; days: number; }) {
+function refusedReading({ why, days }: RefusedReadingInput) {
   return { status: ("unknown" as const), count: null, previous: null, trend: ("unknown" as const), why, days, current: null };
 }
 
@@ -170,7 +157,7 @@ function refusedReading({ why, days }: { why: string; days: number; }) {
  * @param options.from the window's start, inclusive
  * @param options.to the window's end, exclusive
  */
-export function inWindow(changes: Change[], { from, to }: { from: Date; to: Date; }): Change[] {
+export function inWindow(changes: Change[], { from, to }: DateRange): Change[] {
   return changes.filter((c) => new Date(c.at) >= from && new Date(c.at) < to);
 }
 
@@ -180,7 +167,7 @@ export function inWindow(changes: Change[], { from, to }: { from: Date; to: Date
  */
 export function trendOf(previous: number | null, current: number | null): "falling" | "flat" | "rising" | "unknown" {
   if (previous === null || current === null) return "unknown";
-  return current < previous ? "falling" : current > previous ? "rising" : "flat";
+  return current < previous ? "falling" : (current > previous ? "rising" : "flat");
 }
 
 /**
@@ -190,20 +177,20 @@ export function trendOf(previous: number | null, current: number | null): "falli
  * @param lists.org the readonly list of string
  * @param lists.automation the readonly list of string
  */
-export function buildLedger(changes: Change[], lists?: { org?: readonly string[]; automation?: readonly string[]; }) {
+export function buildLedger(changes: Change[], lists?: ChangeLists) {
   const { counted, excluded, unread } = sortByVerdict(changes, lists);
-  const entries = [...counted.values()];
-  const via = (kind: string) => entries.filter((e) => e.via === kind).length;
-  const latest = entries.map((e) => e.at).sort().at(-1) ?? null;
+  const entries = counted.values().toArray();
+  const via = (kind: string) => entries.filter((entry) => entry.via === kind).length;
+  const latest = entries.map((entry) => entry.at).toSorted(compareCodeUnits).at(-1) ?? null;
   return { count: entries.length, derived: via("derived"), declared: via("declared"), both: via("both"),
-    humanAuthored: entries.filter((e) => e.humanAuthored).length, latest, entries, excluded, unread,
+    humanAuthored: entries.filter((entry) => entry.humanAuthored).length, latest, entries, excluded, unread,
     examined: changes.length };
 }
 
-function sortByVerdict(changes: Change[], lists?: { org?: readonly string[]; automation?: readonly string[]; }) {
+function sortByVerdict(changes: Change[], lists?: ChangeLists) {
   const counted: Map<string, LedgerEntry> = new Map();
-  const excluded: { key: string; kind: string; reason: string; }[] = [];
-  const unread: { key: string; why: string; }[] = [];
+  const excluded: ExcludedChange[] = [];
+  const unread: UnreadChange[] = [];
   for (const change of changes) {
     const judged = judgeChange(change, lists);
     if (judged.verdict === "counted") counted.set(judged.entry.key, judged.entry);
@@ -220,8 +207,7 @@ function sortByVerdict(changes: Change[], lists?: { org?: readonly string[]; aut
  * @param lists.org the readonly list of string
  * @param lists.automation the readonly list of string
  */
-export function judgeChange(change: Change, lists?: { org?: readonly string[]; automation?: readonly string[]; }): { verdict: "counted"; entry: LedgerEntry; } | { verdict: "excluded"; key: string; kind: string; reason: string; } |
-{ verdict: "unread"; key: string; why: string; } | { verdict: "clean"; } {
+export function judgeChange(change: Change, lists?: ChangeLists): ChangeVerdict {
   const humans = [...new Set(change.actors.filter((a) => classifyLogin(a, lists) === "human"))].map(String);
   const { handFixes, notHandFixes } = declarationsIn(change.body);
   if (humans.length > 0 && handFixes.length === 0 && notHandFixes.length > 0) return excludedVerdict(change, notHandFixes[0]);
@@ -229,20 +215,17 @@ export function judgeChange(change: Change, lists?: { org?: readonly string[]; a
   return unreadVerdict(change, lists) ?? { verdict: "clean" };
 }
 
-function excludedVerdict(change: Change, first: { kind: string; reason: string; }): { verdict: "excluded"; key: string; kind: string; reason: string; } {
+function excludedVerdict(change: Change, first: ExclusionReason): ExcludedVerdict {
   return { verdict: "excluded", key: change.key, kind: first.kind, reason: first.reason };
 }
 
-function countedVerdict({ change, humans, handFixes, lists }: {
-    change: Change; humans: string[]; handFixes: { did: string; gate: string; }[];
-    lists?: { org?: readonly string[]; automation?: readonly string[]; };
-}): { verdict: "counted"; entry: LedgerEntry; } {
+function countedVerdict({ change, humans, handFixes, lists }: CountedVerdictInput): CountedVerdict {
   const via = humans.length > 0 ? (handFixes.length > 0 ? "both" : "derived") : "declared";
   return { verdict: "counted", entry: { key: change.key, number: change.number, title: change.title, at: change.at,
     humanAuthored: classifyLogin(change.author, lists) === "human", via, humans, declared: handFixes } };
 }
 
-function unreadVerdict(change: Change, lists?: { org?: readonly string[]; automation?: readonly string[]; }): { verdict: "unread"; key: string; why: string; } | null {
+function unreadVerdict(change: Change, lists?: ChangeLists): UnreadVerdict | null {
   if (change.actors.some((a) => classifyLogin(a, lists) === "unknown") || change.actors.length === 0) {
     return { verdict: "unread", key: change.key, why: "a commit of this change has an author GitHub resolves to no account (an unlinked email, or `web-flow`)" };
   }
@@ -257,7 +240,7 @@ function unreadVerdict(change: Change, lists?: { org?: readonly string[]; automa
  * @param lists.org the readonly list of string
  * @param lists.automation the readonly list of string
  */
-export function classifyLogin(login: string | null | undefined, { org = ORG_LOGINS, automation = AUTOMATION_LOGINS }: { org?: readonly string[]; automation?: readonly string[]; } = {}): "org" | "automation" | "human" | "unknown" {
+export function classifyLogin(login: string | null | undefined, { org = ORG_LOGINS, automation = AUTOMATION_LOGINS }: ChangeLists = {}): "org" | "automation" | "human" | "unknown" {
   if (!login || UNATTRIBUTABLE_LOGINS.includes(login)) return "unknown";
   if (org.includes(login)) return "org";
   if (automation.includes(login) || DEPENDENCY_BOT_LOGIN.test(login)) return "automation";
@@ -296,21 +279,18 @@ export function handRerouteEvents(reading: ReturnType<typeof readLedger>): Failu
  * @param seams.repo the repository whose `main` is read
  * @param seams.base the ref whose first-parent line is read
  */
-export function gatherChanges({ checkout = HOME_CHECKOUT, git = gitIn(checkout), repo = REPO, base = "origin/main" }: { checkout?: string; git?: Run; repo?: string; base?: string; } = {}): (range: { from: Date; to: Date; }) => Change[] {
+export function gatherChanges({ checkout = HOME_CHECKOUT, git = gitIn(checkout), repo: repository = REPO, base = "origin/main" }: GatherChangesInput = {}): ChangeReader {
   return ({ from }) => {
-    assertBaseIsLive({ git, repo, base });
-    const prs = mergedPullRequests(repo, from);
-    const logins = loginsBySha(repo, from);
+    assertBaseIsLive({ git, repo: repository, base });
+    const prs = mergedPullRequests(repository, from);
+    const logins = loginsBySha(repository, from);
     const changes: Map<string, Change> = new Map();
     for (const commit of firstParentLine(git, base, from)) recordCommit({ git, commit, prs, logins, changes });
-    return [...changes.values()];
+    return changes.values().toArray();
   };
 }
 
-function recordCommit({ git, commit, prs, logins, changes }: {
-    git: Run; commit: { sha: string; parents: string[]; subject: string; at: string; };
-    prs: Map<number, { author: string | null; title: string; body: string; }>; logins: Map<string, string | null>; changes: Map<string, Change>;
-}): void {
+function recordCommit({ git, commit, prs, logins, changes }: RecordCommitInput): void {
   const number = pullRequestNumber(commit);
   const pr = number === null ? undefined : prs.get(number);
   const key = number === null ? `commit:${commit.sha}` : `pr:${number}`;
@@ -326,7 +306,7 @@ function recordCommit({ git, commit, prs, logins, changes }: {
  * @param base the ref whose first-parent line is read
  * @param since the earliest commit time to read
  */
-function firstParentLine(git: Run, base: string, since: Date): { sha: string; parents: string[]; subject: string; at: string; }[] {
+function firstParentLine(git: Run, base: string, since: Date): FirstParentCommit[] {
   const raw = git(["log", base, "--first-parent", `--since=${since.toISOString()}`, "--format=%H%x09%P%x09%cI%x09%s"]);
   return raw.split("\n").filter(Boolean).map((row) => {
     const [sha, parents, at, ...subject] = row.split("\t");
@@ -336,22 +316,22 @@ function firstParentLine(git: Run, base: string, since: Date): { sha: string; pa
 
 /**
  * sha -> GitHub login for every commit on `main` since `since`; an unmatched email gives an EMPTY login, kept as null. The login comes from GitHub's commits API, because the git author name and email are the committer's local config and can name a bot for a session's own work.
- * @param repo the repository
+ * @param repository the repository whose main-branch commit logins are read
  * @param since the earliest commit time to read
  */
-function loginsBySha(repo: string, since: Date): Map<string, string | null> {
-  return new Map(rows().mainCommitLoginsSince({ repo, since, run: hostRun }).map((commit) => [commit.sha, commit.login]));
+function loginsBySha(repository: string, since: Date): Map<string, string | null> {
+  return new Map(rows().mainCommitLoginsSince({ repo: repository, since, run: hostRun }).map((commit) => [commit.sha, commit.login]));
 }
 
 /**
  * Merged pull requests since `since`: author, title and body. No `commits` connection -- GraphQL refuses it at this page size (measured 2026-10-01: 1,000,000 nodes against a 500,000 limit).
  * It reads a connection, not a GitHub search: 50 pages of 100 is the 5,000 the search was given, and a window past them is refused, not cut.
- * @param repo the repository
+ * @param repository the repository whose merged pull requests are read
  * @param since the earliest merge time to read
  * @returns the pull requests by number, with their author, title and body
  */
-function mergedPullRequests(repo: string, since: Date): Map<number, { author: string | null; title: string; body: string; }> {
-  const merged = rows().mergedPullsSince({ repo, since, maxPages: MERGED_WINDOW_PAGES, run: hostRun });
+function mergedPullRequests(repository: string, since: Date): Map<number, MergedPullRead> {
+  const merged = rows().mergedPullsSince({ repo: repository, since, maxPages: MERGED_WINDOW_PAGES, run: hostRun });
   return new Map(merged.map((pull) => [pull.number, { author: pull.author, title: pull.title, body: pull.body }]));
 }
 
@@ -365,7 +345,7 @@ function mergedPullRequests(repo: string, since: Date): Map<number, { author: st
  * @param commit.parents its parent shas
  * @param commit.subject its subject line
  */
-function carriedShas(git: Run, commit: { sha: string; parents: string[]; subject: string; }): string[] {
+function carriedShas(git: Run, commit: ParentedCommit): string[] {
   if (!MERGE_SUBJECT.test(commit.subject) || commit.parents.length !== 2) return [commit.sha];
   return git(["log", `${commit.parents[0]}..${commit.parents[1]}`, "--no-merges", "--format=%H"]).split("\n").filter(Boolean);
 }
@@ -376,7 +356,7 @@ function carriedShas(git: Run, commit: { sha: string; parents: string[]; subject
  * @param commit.subject its subject line
  * @param commit.parents its parent shas
  */
-function pullRequestNumber({ subject, parents }: { subject: string; parents: string[]; }): number | null {
+function pullRequestNumber({ subject, parents }: ParentedCommit): number | null {
   const merge = MERGE_SUBJECT.exec(subject);
   const squash = parents.length < 2 ? SQUASH_SUBJECT.exec(subject) : null;
   const named = merge ?? squash;
@@ -391,12 +371,13 @@ function pullRequestNumber({ subject, parents }: { subject: string; parents: str
  * @param deps.now the time of this run
  * @param deps.out where the printed lines go
  */
-export function main(argv: string[] = process.argv.slice(2), { read = gatherChanges(), now = new Date(), out = console.log }: { read?: ReturnType<typeof gatherChanges>; now?: Date; out?: (s: string) => void; } = {}): number {
-  const { days, json, list } = parseArgs(argv);
+// eslint-disable-next-line unicorn/prefer-options-parameter -- argv is the command line the script runs with, and the seams follow it as the second parameter
+export function main(argv: string[] = process.argv.slice(2), { read = gatherChanges(), now = new Date(), out = console.log }: HandFixMainSeams = {}): number {
+  const { days, json, list } = parseArguments(argv);
   const reading = readLedger({ read, now, days });
   out(json ? JSON.stringify(reading, null, 2) : ledgerLine(reading));
   if (list && !json && reading.current) {
-    for (const e of reading.current.entries) out(`  ${e.key} [${e.via}] ${e.humans.join(",")} ${e.title.slice(0, 70)}`);
+    for (const entry of reading.current.entries) out(`  ${entry.key} [${entry.via}] ${entry.humans.join(",")} ${entry.title.slice(0, 70)}`);
   }
   return reading.status === "read" ? 0 : 1;
 }
@@ -405,10 +386,10 @@ export function main(argv: string[] = process.argv.slice(2), { read = gatherChan
  * Parse `--days N`, `--json` and `--list`; the rest is refused rather than ignored.
  * @param argv the command-line arguments, after the program name
  */
-function parseArgs(argv: string[]) {
+function parseArguments(argv: string[]) {
   const days = argv.includes("--days") ? Number(argv[argv.indexOf("--days") + 1]) : WINDOW_DAYS;
   const unknown = argv.filter((a, i) => !["--days", "--json", "--list"].includes(a) && argv[i - 1] !== "--days");
-  if (!Number.isInteger(days) || days < 1 || unknown.length > 0) {
+  if (!Number.isSafeInteger(days) || days < 1 || unknown.length > 0) {
     throw new Error(`usage: hand-fix-ledger.ts [--days N] [--json] [--list]${unknown.length > 0 ? ` (unknown: ${unknown.join(" ")})` : ""}`);
   }
   return { days, json: argv.includes("--json"), list: argv.includes("--list") };

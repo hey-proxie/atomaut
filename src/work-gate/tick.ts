@@ -134,7 +134,7 @@ function addKeyedRow(keyed: Map<string, { repo: string; rows: KeyedClosedClaimed
  *
  * @param keyed each other tracker's closed rows and agents, by tracker key
  */
-function keyedClosedClaimOrders(keyed: ReturnType<typeof splitClosedClaimsByTracker>["keyed"]): import("../claims/claim-stall.ts").StallOrder[] {
+function keyedClosedClaimOrders(keyed: ReturnType<typeof splitClosedClaimsByTracker>["keyed"]): import("../claims/claim-stall.types.ts").StallOrder[] {
   return [...keyed].flatMap(([key, { repo, rows, agents }]) => closedClaimsNow({ rows, agents }, { trackerRepo: repo, stateDir: REVIEWER_STATE_DIR, isInstance: (session) => familyMember(session) !== null })
     .map((order) => {
       const row = /^row-(\d+)$/.exec(order.subject)?.[1];

@@ -6,47 +6,9 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { JsonSchema } from "../lib/json-schema-check.ts";
-import type { ItemRef, StateChange, TicketPort } from "../ticket-port/port.ts";
-import type { BriefQuestion } from "./brief.ts";
+import type { DecisionClass, ImportedClass, ModuleDefault, ReadErrorCode, Registry } from "./registry.types.ts";
 
-/** The part of a gate order a class reads: the cause it is woken for and who it was addressed to. `GateOrder` and `shadow-gate`'s `Order` both satisfy it. */
-export type DecisionOrder = Readonly<{ causeKey: string; cause?: string; session?: string; subject?: string; discriminator?: string; prompt?: string }>;
-
-/** What a decision turns into, applied by the caller through the ticket port; the class never writes anything itself. */
-export type DecisionAction =
-  | Readonly<{ type: "post"; item: ItemRef; kind: string; text: string }>
-  | Readonly<{ type: "change"; item: ItemRef; change: StateChange }>;
-
-/**
- * A class is a file whose default export is a DecisionClass, so adding one touches no line another class lives on.
- */
-export type DecisionClass = Readonly<{
-  /** The wake cause this class serves, as `seats.json` names it. */
-  cause: string;
-  /** The JSON schema the run's answer is checked against (`runDecision`). */
-  schema: JsonSchema;
-  /** The answers the class permits. */
-  allowed: readonly string[];
-  /**
-   * The question for this order, built from the item as the port reads it.
-   * @param order the gate order being served
-   * @param port the port the item is read through
-   */
-  buildQuestion(order: DecisionOrder, port: Pick<TicketPort, "readItem">): BriefQuestion;
-  /**
-   * The question that picks the model tier for this order; a class without one runs at the caller's default tier.
-   * @param order the gate order being served
-   * @param port the port the item is read through
-   */
-  tierQuestion?(order: DecisionOrder, port: Pick<TicketPort, "readItem">): BriefQuestion;
-  /**
-   * What a schema-checked answer asks to be done. An answer outside `allowed` is the class's to turn into no action.
-   * @param answer the answer, checked against the schema
-   * @param order the gate order being served
-   */
-  actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAction[];
-}>;
+const compareCodeUnits = (a: string, b: string): number => Number(a > b) - Number(a < b);
 
 /** A class file that was refused, and the file's name: the caller serves the cause by its standing seat. */
 export class DecisionClassError extends Error {
@@ -63,42 +25,40 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isClassFile = (name: string): boolean => name.endsWith(".ts") && !name.endsWith(".test.ts") && !name.endsWith(".d.ts");
 
 /**
- * Every class in `dir`, by cause. An absent directory is no classes. Files are imported in name order, so which file a duplicate is reported against
+ * Every class in `directory`, by cause. An absent directory is no classes. Files are imported in name order, so which file a duplicate is reported against
  * is the same on every machine. Throws {@link DecisionClassError} on the first file that cannot be a class. A refusal is what the caller's fall-back to the standing seat is for, since a half-registered class would be served by the wrong brief.
- * @param dir the directory of class files
+ * @param directory the directory of class files
  */
-export async function loadClasses(dir: string): Promise<ReadonlyMap<string, DecisionClass>> {
+export async function loadClasses(directory: string): Promise<ReadonlyMap<string, DecisionClass>> {
   const registry: Registry = { classes: new Map(), fileOf: new Map() };
-  for (const name of classFileNames(dir)) {
-    const cls = await importClass(dir, name);
+  for (const name of classFileNames(directory)) {
+    const cls = await importClass(directory, name);
     register(registry, name, cls);
   }
   return registry.classes;
 }
 
-type Registry = { classes: Map<string, DecisionClass>; fileOf: Map<string, string> };
-
-function classFileNames(dir: string): string[] {
+function classFileNames(directory: string): string[] {
   try {
-    return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && isClassFile(e.name)).map((e) => e.name).sort();
-  } catch (err) {
-    if ((err as { code?: string })?.code === "ENOENT") return [];
-    throw err;
+    return readdirSync(directory, { withFileTypes: true }).filter((entry) => entry.isFile() && isClassFile(entry.name)).map((entry) => entry.name).toSorted(compareCodeUnits);
+  } catch (error) {
+    if ((error as ReadErrorCode)?.code === "ENOENT") return [];
+    throw error;
   }
 }
 
-async function importClass(dir: string, name: string): Promise<DecisionClass> {
-  const { exported } = await importDefaultExport(dir, name);
+async function importClass(directory: string, name: string): Promise<DecisionClass> {
+  const { exported } = await importDefaultExport(directory, name);
   const why = whyNotClass(exported);
   if (why !== null) throw new DecisionClassError(name, `its default export is not a DecisionClass: ${why}`);
   return exported as DecisionClass;
 }
 
-async function importDefaultExport(dir: string, name: string): Promise<{ exported: unknown }> {
+async function importDefaultExport(directory: string, name: string): Promise<ImportedClass> {
   try {
-    return { exported: (await import(pathToFileURL(join(dir, name)).href) as { default?: unknown }).default };
-  } catch (err) {
-    throw new DecisionClassError(name, `it could not be imported (${err instanceof Error ? err.message : "not an Error"})`);
+    return { exported: (await import(pathToFileURL(join(directory, name)).href) as ModuleDefault).default };
+  } catch (error) {
+    throw new DecisionClassError(name, `it could not be imported (${Error.isError(error) ? error.message : "not an Error"})`);
   }
 }
 

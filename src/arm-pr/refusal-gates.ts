@@ -1,8 +1,8 @@
 import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
-import { crossRepoRedVerdict } from "../pulls/cross-repo-red.ts";
+import { crossRepoRedVerdict as crossRepositoryRedVerdict } from "../pulls/cross-repo-red.ts";
 import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 import { trimmedRunOrOwn } from "../plugins/rows.ts";
-import { type Run } from "./code-host-reads.ts";
+import type { BlockerGateInput, CrossRedGateInput, DeliberateGateInput, DisarmAndAnnounceInput, GateTarget, RefusalGatesInput } from "./refusal-gates.types.ts";
 import { EXIT } from "./exit-codes.ts";
 import { blockerVerdict } from "./blocker-verdict.ts";
 import { announceBlocked } from "./announce.ts";
@@ -21,9 +21,7 @@ import { disarmRedLeg } from "./disarm.ts";
  * @param args.deliberate the deliberate-refusal verdict reader, or absent for the real one
  * @returns the exit code the refusal ends the run with, or `null` when every gate is clear and the run goes on to arm.
  */
-export function refusalGatesBeforeArm({ number, repo, author, prBody, run, log, error, deliberate: deliberateVerdict = deliberateRefusalVerdict }: {
-  number: string; repo: string; author: string | null | undefined; prBody: string | null; run?: Run; log: (line: string) => void; error: (line: string) => void; deliberate?: typeof deliberateRefusalVerdict;
-}): number | null {
+export function refusalGatesBeforeArm({ number, repo, author, prBody, run, log, error, deliberate: deliberateVerdict = deliberateRefusalVerdict }: RefusalGatesInput): number | null {
   const runner = trimmedRunOrOwn(run);
   const ejectionRefusal = ejectionGate({ number, repo, run, log, error });
   if (ejectionRefusal !== null) return ejectionRefusal;
@@ -45,12 +43,12 @@ export function refusalGatesBeforeArm({ number, repo, author, prBody, run, log, 
  * @param args.error the seam a refused line is said through
  * @returns the exit code the refusal ends the run with, or `null` when the gate is clear
  */
-function ejectionGate({ number, repo, run, log, error }: { number: string; repo: string; run?: Run; log: (line: string) => void; error: (line: string) => void; }): number | null {
+function ejectionGate({ number, repo, run, log, error }: GateTarget): number | null {
   const ejection = ejectionVerdict({ number, repo, run });
   if (ejection.kind === "clear") return null;
-  const cannotAsk = ejection.kind === "cannot-ask";
-  (cannotAsk ? error : log)(`arm-pr: NOT arming #${number} -- ${ejection.why}`);
-  return cannotAsk ? EXIT.CANNOT_ASK : EXIT.DONE;
+  const isCannotAsk = ejection.kind === "cannot-ask";
+  (isCannotAsk ? error : log)(`arm-pr: NOT arming #${number} -- ${ejection.why}`);
+  return isCannotAsk ? EXIT.CANNOT_ASK : EXIT.DONE;
 }
 
 /**
@@ -64,13 +62,13 @@ function ejectionGate({ number, repo, run, log, error }: { number: string; repo:
  * @param args.error the seam a refused line is said through
  * @returns the exit code the refusal ends the run with, or `null` when the gate is clear
  */
-function blockerGate({ number, repo, prBody, run, log, error }: { number: string; repo: string; prBody: string | null; run?: Run; log: (line: string) => void; error: (line: string) => void; }): number | null {
+function blockerGate({ number, repo, prBody, run, log, error }: BlockerGateInput): number | null {
   const blocker = blockerVerdict({ repo, prBody, run });
   if (blocker.kind === "clear") return null;
-  const cannotAsk = blocker.kind === "cannot-ask";
-  (cannotAsk ? error : log)(`arm-pr: NOT arming #${number} -- ${blocker.why}`);
+  const isCannotAsk = blocker.kind === "cannot-ask";
+  (isCannotAsk ? error : log)(`arm-pr: NOT arming #${number} -- ${blocker.why}`);
   if (blocker.kind === "open-blocker") announceBlocked({ number, repo, verdict: blocker, run, error });
-  return cannotAsk ? EXIT.CANNOT_ASK : EXIT.DONE;
+  return isCannotAsk ? EXIT.CANNOT_ASK : EXIT.DONE;
 }
 
 /**
@@ -86,15 +84,15 @@ function blockerGate({ number, repo, prBody, run, log, error }: { number: string
  * @param args.error the seam a refused line is said through
  * @returns the exit code the refusal ends the run with, or `null` when the gate is clear
  */
-function crossRedGate({ number, repo, prBody, run, runner, log, error }: { number: string; repo: string; prBody: string | null; run?: Run; runner: Run; log: (line: string) => void; error: (line: string) => void; }): number | null {
-  const crossRed = crossRepoRedVerdict({ number, repo, prBody, run: runner });
+function crossRedGate({ number, repo, prBody, run, runner, log, error }: CrossRedGateInput): number | null {
+  const crossRed = crossRepositoryRedVerdict({ number, repo, prBody, run: runner });
   if (crossRed.kind === "clear") return null;
-  const cannotAsk = crossRed.kind === "cannot-ask";
-  (cannotAsk ? error : log)(`arm-pr: NOT arming #${number} -- ${crossRed.why}`);
-  if (crossRed.kind !== "cross-repo-red") return cannotAsk ? EXIT.CANNOT_ASK : EXIT.DONE;
+  const isCannotAsk = crossRed.kind === "cannot-ask";
+  (isCannotAsk ? error : log)(`arm-pr: NOT arming #${number} -- ${crossRed.why}`);
+  if (crossRed.kind !== "cross-repo-red") return isCannotAsk ? EXIT.CANNOT_ASK : EXIT.DONE;
   const stuck = disarmAndAnnounce({ number, repo, run, log, error, crossRed });
   if (stuck !== null) return stuck;
-  return cannotAsk ? EXIT.CANNOT_ASK : EXIT.DONE;
+  return isCannotAsk ? EXIT.CANNOT_ASK : EXIT.DONE;
 }
 
 /**
@@ -106,12 +104,9 @@ function crossRedGate({ number, repo, prBody, run, runner, log, error }: { numbe
  * @param args.log the seam a line is said through
  * @param args.error the seam a refused line is said through
  * @param args.crossRed the red-leg verdict
- * @param args.crossRed.kind the verdict's kind
- * @param args.crossRed.why why the legs are red
- * @param args.crossRed.files the files the red legs change
  * @returns `EXIT.CANNOT_ASK` when the PR is still armed or queued after the disarm, else `null` and the gate falls through
  */
-function disarmAndAnnounce({ number, repo, run, log, error, crossRed }: { number: string; repo: string; run?: Run; log: (line: string) => void; error: (line: string) => void; crossRed: { kind: "cross-repo-red"; why: string; files: string[]; }; }): number | null {
+function disarmAndAnnounce({ number, repo, run, log, error, crossRed }: DisarmAndAnnounceInput): number | null {
   const disarm = disarmRedLeg({ number, repo, run });
   (disarm.disarmed ? log : error)(`arm-pr: ${disarm.disarmed ? "disarmed" : "NOT disarmed"} #${number} -- ${disarm.outcome}`);
   announceBlocked({ number, repo, verdict: crossRed, run, error,
@@ -133,11 +128,11 @@ function disarmAndAnnounce({ number, repo, run, log, error, crossRed }: { number
  * @param args.deliberateVerdict the deliberate-refusal verdict reader
  * @returns the exit code the refusal ends the run with, or `null` when the gate is clear
  */
-function deliberateGate({ number, repo, author, runner, log, error, deliberateVerdict }: { number: string; repo: string; author: string | null | undefined; runner: Run; log: (line: string) => void; error: (line: string) => void; deliberateVerdict: typeof deliberateRefusalVerdict; }): number | null {
+function deliberateGate({ number, repo, author, runner, log, error, deliberateVerdict }: DeliberateGateInput): number | null {
   const deliberate = deliberateVerdict({ number, repo, author, run: runner });
   if (deliberate.kind === "clear") return null;
-  const cannotAsk = deliberate.kind === "cannot-ask";
-  (cannotAsk ? error : log)(`arm-pr: NOT arming #${number} -- ${deliberate.why}`);
-  if (!cannotAsk) announceBlocked({ number, repo, verdict: { why: deliberate.why, deliberate: true }, run: runner, error });
-  return cannotAsk ? EXIT.CANNOT_ASK : EXIT.DONE;
+  const isCannotAsk = deliberate.kind === "cannot-ask";
+  (isCannotAsk ? error : log)(`arm-pr: NOT arming #${number} -- ${deliberate.why}`);
+  if (!isCannotAsk) announceBlocked({ number, repo, verdict: { why: deliberate.why, deliberate: true }, run: runner, error });
+  return isCannotAsk ? EXIT.CANNOT_ASK : EXIT.DONE;
 }

@@ -1,4 +1,4 @@
-import type { SpareFamily } from "../arm-pr/session-roster.ts";
+import type { SpareFamily } from "../arm-pr/session-roster.types.ts";
 import type { CommandRunner, LabelReading, RefusalOutcome } from "./index.types.ts";
 import type { AfterClaim, CausedFreshOrder, FreshOrder, InvocationSeam, OwnRowOrder, PaneRef, PilotOrder, RoleOutcome, SpawnWorkerOptions, SpawnWorkerOrder, StartedWorker, WhyNoSpawnOptions } from "./pull-request-spawn-orders.types.ts";
 import { flagValue } from "../lib/cli-flags.ts";

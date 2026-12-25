@@ -3,12 +3,15 @@
  */
 
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
-import { DAY_MS, HANDOFF_GRACE_MS, PROSE_QUESTIONS, type BoardFacts, type BoardRow, type Finding, type ProseEvidence, type RowComment } from "./board-truth-shapes.ts";
+import { DAY_MS, HANDOFF_GRACE_MS, PROSE_QUESTIONS } from "./board-truth-shapes.ts";
+import type { BoardFacts, BoardRow, Finding, ProseEvidence } from "./board-truth-shapes.types.ts";
+import type { HandoffMention, JudgedComment, ProseAuditResult, ProseFindingInput, ProseReader } from "./prose-questions.types.ts";
 import { finding, ownerOf } from "./row-readings.ts";
 
+const TICK = "`";
 /** The sessions a sentence can hand off to; a `goes to <word>` that is not one of these is a function or a file, not a handoff. */
-const SESSION_NAME = "[`*]*(product-manager|orchestrator|ceo|(?:worker|reviewer|engineer)-\\d+)(?![\\w-])[`*]*";
-const HANDOFF_PHRASES = [`goes to ${SESSION_NAME}`, `${SESSION_NAME}\\s+will file`, `${SESSION_NAME}\\s+to file`, `for ${SESSION_NAME}\\s+to\\b`, `I will ask ${SESSION_NAME}`,
+const SESSION_NAME = String.raw`[${TICK}*]*(product-manager|orchestrator|ceo|(?:worker|reviewer|engineer)-\d+)(?![\w-])[${TICK}*]*`;
+const HANDOFF_PHRASES = [`goes to ${SESSION_NAME}`, String.raw`${SESSION_NAME}\s+will file`, String.raw`${SESSION_NAME}\s+to file`, String.raw`for ${SESSION_NAME}\s+to\b`, `I will ask ${SESSION_NAME}`,
   `Asked of ${SESSION_NAME}`].map((source) => new RegExp(source, "i"));
 
 const READING_COMMENT = /\breading \d+ of \d+\b|^\W*ruling\b/im;
@@ -22,9 +25,7 @@ const FENCED_BLOCK = /^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[^\n]*$|(?
  * @param text the comment's body
  * @returns the text outside its fenced blocks
  */
-const outsideFences = (text: string): string => text.replace(FENCED_BLOCK, "");
-
-export type JudgedComment = { row: BoardRow, comment: RowComment, author: string, at: number, text: string };
+const outsideFences = (text: string): string => text.replaceAll(FENCED_BLOCK, "");
 
 /**
  * @param given the judged comment and what it answers
@@ -33,7 +34,7 @@ export type JudgedComment = { row: BoardRow, comment: RowComment, author: string
  * @param given.field the field to fix
  * @param given.detail what disagrees, in words
  */
-const proseFinding = ({ judged, question, field, detail }: { judged: JudgedComment; question: string; field: string; detail: string; }): Finding => {
+const proseFinding = ({ judged, question, field, detail }: ProseFindingInput): Finding => {
   const { row, comment, author } = judged;
   return finding(row, { question, field, detail: `${detail} (${author}, ${comment.createdAt}${comment.url ? `, ${comment.url}` : ""})`, route: authorSessionOf(comment.body ?? "", row) });
 };
@@ -76,20 +77,19 @@ function followedUp({ row, author, at }: JudgedComment, session: string, evidenc
     const elapsed = Date.parse(when) - at;
     return elapsed >= 0 && elapsed <= HANDOFF_GRACE_MS;
   };
-  const cites = (text: string | undefined) => new RegExp(`#${row.number}(?!\\d)`).test(text ?? "");
-  return evidence.rows.some((filed) => filed.author === author && within(filed.createdAt) && cites(filed.text))
-    || evidence.labelEvents.some((e) => e.number === row.number && e.actor === author && e.label === `${ANSWER_PREFIX}${session}` && within(e.createdAt));
+  const isCited = (text = "") => new RegExp(String.raw`#${row.number}(?!\d)`).test(text);
+  return evidence.rows.some((filed) => filed.author === author && within(filed.createdAt) && isCited(filed.text))
+    || evidence.labelEvents.some((labelEvent) => labelEvent.number === row.number && labelEvent.actor === author && labelEvent.label === `${ANSWER_PREFIX}${session}` && within(labelEvent.createdAt));
 }
 
 /**
  * @param text the comment's body, outside its fenced blocks
  * @returns one per session the comment hands off to, by the first phrase naming it
  */
-export function handoffsIn(text: string): { phrase: string; session: string; }[] {
-  const found = HANDOFF_PHRASES.flatMap((pattern) => {
-    const match = pattern.exec(text);
-    return match ? [{ phrase: match[0].trim(), session: match[1].toLowerCase() }] : [];
-  });
+export function handoffsIn(text: string): HandoffMention[] {
+  const found = HANDOFF_PHRASES.map((pattern) => pattern.exec(text))
+    .filter((match): match is RegExpExecArray => match !== null)
+    .map((match) => ({ phrase: match[0].trim(), session: match[1].toLowerCase() }));
   return found.filter((h, i) => found.findIndex((other) => other.session === h.session) === i);
 }
 
@@ -102,32 +102,42 @@ export function handoffsIn(text: string): { phrase: string; session: string; }[]
  * @param facts.now the clock, in epoch ms
  */
 export function commentsToJudge({ openRows, now }: BoardFacts): JudgedComment[] {
-  return openRows.filter((row) => row.state !== "CLOSED").flatMap((row) => (row.comments ?? []).flatMap((comment) => {
-    const at = Date.parse(comment.createdAt ?? "");
-    const author = comment.author?.login ?? "";
-    const aged = Number.isFinite(at) && now - at >= HANDOFF_GRACE_MS && now - at <= DAY_MS;
-    return aged && ORG_ACCOUNT.test(author) ? [{ row, comment, author, at, text: outsideFences(comment.body ?? "") }] : [];
-  }));
+  const judged = openRows.filter((row) => row.state !== "CLOSED").flatMap((row) => (row.comments ?? []).map((comment) => judgedOf(row, comment, now)));
+  return judged.filter((found): found is JudgedComment => found !== null);
+}
+
+/**
+ * The comment as a judged one, when it is an org account's comment old enough to judge and within the day.
+ * @param row the row the comment is on
+ * @param comment the comment as the row carries it
+ * @param now the clock, in epoch ms
+ */
+function judgedOf(row: JudgedComment["row"], comment: JudgedComment["comment"], now: number): JudgedComment | null {
+  const at = Date.parse(comment.createdAt ?? "");
+  const author = comment.author?.login ?? "";
+  const isAged = Number.isFinite(at) && now - at >= HANDOFF_GRACE_MS && now - at <= DAY_MS;
+  if (!isAged || !ORG_ACCOUNT.test(author)) return null;
+  return { row, comment, author, at, text: outsideFences(comment.body ?? "") };
 }
 
 /**
  * @param text the comment's body, outside its fenced blocks
  * @returns a reading comment carrying no `Defect-row:` line
  */
-export const readingWithoutField = (text: string): boolean => READING_COMMENT.test(text) && !DEFECT_ROW_LINE.test(text);
+export const isReadingWithoutField = (text: string): boolean => READING_COMMENT.test(text) && !DEFECT_ROW_LINE.test(text);
 
 /**
  * @param facts the board's facts
  */
 function readingsWithoutField(facts: BoardFacts): Finding[] {
   if (facts.proseEvidence === undefined) return [];
-  return commentsToJudge(facts).filter(({ text }) => readingWithoutField(text)).map((judged) => proseFinding({
+  return commentsToJudge(facts).filter(({ text }) => isReadingWithoutField(text)).map((judged) => proseFinding({
     judged, question: PROSE_QUESTIONS.READING_FIELD, field: "`Defect-row: #N` or `Defect-row: none -- <reason>` line",
     detail: "a reading with no `Defect-row:` field, which the org cannot read as prose",
   }));
 }
 
-export const PROSE_READERS: [string, (facts: BoardFacts) => Finding[], (facts: BoardFacts) => boolean][] = [
+export const PROSE_READERS: ProseReader[] = [
   [PROSE_QUESTIONS.HANDOFF, handoffsInProse, (f) => f.proseEvidence !== null],
   [PROSE_QUESTIONS.READING_FIELD, readingsWithoutField, () => true],
 ];
@@ -136,7 +146,7 @@ export const PROSE_READERS: [string, (facts: BoardFacts) => Finding[], (facts: B
  * THE TWO COMMENT QUESTIONS ALONE, over the facts `readProseFacts` built: the day's table adds them to the tick's audit, because asking them of the tick's rows would run the other eight over rows made of comments.
  * @param facts the facts `readProseFacts` built
  */
-export function proseAudit(facts: BoardFacts): { findings: Finding[]; unread: string[]; } {
-  const findings = PROSE_READERS.flatMap(([, ask]) => ask(facts)).sort((a, b) => a.number - b.number || a.question.localeCompare(b.question));
-  return { findings, unread: PROSE_READERS.filter(([, , read]) => !read(facts)).map(([question]) => question) };
+export function proseAudit(facts: BoardFacts): ProseAuditResult {
+  const findings = PROSE_READERS.flatMap(([, ask]) => ask(facts)).toSorted((a, b) => a.number - b.number || a.question.localeCompare(b.question));
+  return { findings, unread: PROSE_READERS.filter((reader) => !reader[2](facts)).map((reader) => reader[0]) };
 }

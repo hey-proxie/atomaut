@@ -3,6 +3,8 @@
  */
 import { statedWritingTime } from "../board/board-summary-check.ts";
 import { editionDay, todaysEditionExists } from "../board/board-discussion.ts";
+import type { EditionSummary } from "./index.types.ts";
+import type { LateEditionRefusalInput } from "./late-edition-gate.types.ts";
 
 export const LATE_EDITION_EARLIEST = 7 * 60 + 30;
 export const LATE_EDITION_CUTOFF = 12 * 60;
@@ -14,7 +16,7 @@ export const LATE_EDITION_CUTOFF = 12 * 60;
  * @param summary the edition's summary, or null when there is none
  * @returns London's `HH:MM` at this moment, for the header
  */
-export function requireLateEditionPermitted(summary: { text: string; } | null | undefined): string {
+export function requireLateEditionPermitted(summary: EditionSummary | null | undefined): string {
   const lateAt = londonNowHHMM();
   const refusal = lateEditionRefusal({ summary,
     stated: summary ? (statedWritingTime(summary.text, lateAt)?.stated ?? null) : null,
@@ -48,10 +50,7 @@ const EDITION_EXISTS_REFUSAL = "REFUSING a late edition: today's edition already
  * @param given.editionExists whether today's edition already exists
  * @param given.londonNow London's wall clock as HH:MM
  */
-export function lateEditionRefusal({ summary, stated, editionExists, londonNow }: {
-        summary: { text: string; } | null | undefined; stated: string | null;
-        editionExists: boolean; londonNow: string;
-    }): string | null {
+export function lateEditionRefusal({ summary, stated, editionExists, londonNow }: LateEditionRefusalInput): string | null {
   if (!summary) return NO_SUMMARY_REFUSAL;
   const statedMinutes = minutesOfDay(stated);
   if (statedMinutes === null) return unstatedRefusal();

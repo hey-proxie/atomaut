@@ -5,6 +5,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { AccountLimit, AccountLimits } from "./account-limit-record.types.ts";
+
+export type { AccountLimit, AccountLimits } from "./account-limit-record.types.ts";
 
 export const ACCOUNT_LIMIT_FLAG = "gate.accountLimitPause";
 /** The record of each account's pause, keyed by account. */
@@ -12,21 +15,18 @@ export const ACCOUNT_LIMIT_FILE = "account-limit.json";
 /** The `seenOn` of a pause held because the record cannot be read. It is never written: it holds until the file is repaired, or the flag is switched off. */
 export const UNREADABLE_RECORD = "unreadable record";
 
-export type AccountLimit = { limitedUntil: number; seenOn: string; text: string; };
-export type AccountLimits = Record<string, AccountLimit>;
-
 /** The pause held while the record cannot be read: no end, so it holds until the file is repaired or the flag is switched off. */
 export const UNREADABLE_PAUSE: AccountLimit = { limitedUntil: Infinity, seenOn: UNREADABLE_RECORD, text: `${ACCOUNT_LIMIT_FILE} cannot be read` };
 
 /**
- * The pause the record in `dir` holds at `now`, with the flag not read: the one reader both the gate and the canary use.
+ * The pause the record in `directory` holds at `now`, with the flag not read: the one reader both the gate and the canary use.
  * A record that cannot be read is not the allowance being back, so it holds {@link UNREADABLE_PAUSE} until the file is repaired or removed.
  * @param now the time the pause is checked at
- * @param dir the directory holding `account-limit.json`
+ * @param directory the directory holding `account-limit.json`
  * @param account the account the record is keyed by, the home directory by default
  */
-export function pauseRecorded(now: number, dir: string, account: string = homedir()): AccountLimit | null {
-  const limits = readAccountLimits(join(dir, ACCOUNT_LIMIT_FILE));
+export function pauseRecorded(now: number, directory: string, account: string = homedir()): AccountLimit | null {
+  const limits = readAccountLimits(join(directory, ACCOUNT_LIMIT_FILE));
   if (limits === null) return UNREADABLE_PAUSE;
   return pausedAt(limits, now, account);
 }

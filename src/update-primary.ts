@@ -18,8 +18,8 @@ import { changedFiles } from "./lib/changed-files.ts";
 import { statusPaths } from "./lib/status-paths.ts";
 import { projectRootOrRefuse } from "./lib/settings-root.ts";
 import type { BuildStamp, ChangedPaths, ChildFailure, GitRunner, MoveSeams, MovedCommits, PrimaryDrift, ToolRunner, UpdatePrimaryOptions } from "./update-primary.types.ts";
-
 export { primaryToUpdate } from "./checkout/primary-to-update.ts";
+
 
 
 /** `--drift`: print where the host's primary stands against `origin/main`, and exit. */

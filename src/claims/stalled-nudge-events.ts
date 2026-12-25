@@ -1,8 +1,11 @@
 /**
  * The failure ledger's events for a claimed worker whose nudge went unanswered: one event per unanswered nudge, and the class key they are filed under.
  */
-import { recordFailures, type FailureEvent, type RecordResult } from "../failures/failure-ledger.ts";
-import type { ClaimFacts, Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import { recordFailures } from "../failures/failure-ledger.ts";
+import type { FailureEvent, RecordResult } from "../failures/failure-ledger.types.ts";
+import type { Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import type { LogSink, ReadingOfClaim } from "./claim-stall.types.ts";
+import type { RecordStalledNudgesInput } from "./stalled-nudge-events.types.ts";
 
 /**
  * The failure ledger's class key for a claimed worker that stopped (epic #4437). It is a constant of this file and not an entry of the ledger's seeded
@@ -20,18 +23,16 @@ export const CLAIMED_WORKER_STALLED = "claimed-worker-stalled";
  * @param given.record appends the events, `recordFailures` unless a test passes its own
  * @param given.report says a line of text, on stderr unless a test passes its own
  */
-export function recordStalledNudges({ readings, now, logPath, record = recordFailures, report = (line) => process.stderr.write(`${line}\n`) }: {
-        readings: { facts: ClaimFacts; reading: Reading; }[] | undefined; now: number; logPath: string; record?: typeof recordFailures; report?: (line: string) => void;
-    }): RecordResult {
+export function recordStalledNudges({ readings, now, logPath, record = recordFailures, report = (line) => process.stderr.write(`${line}\n`) }: RecordStalledNudgesInput): RecordResult {
   try {
     return record({ logPath, events: stalledNudgeEvents(readings, now), now, report });
-  } catch (cause) {
-    return notRecorded(cause, report);
+  } catch (error) {
+    return notRecorded(error, report);
   }
 }
 
-function notRecorded(cause: unknown, report: (line: string) => void): RecordResult {
-  const refused = String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160);
+function notRecorded(cause: unknown, report: LogSink): RecordResult {
+  const refused = String((cause as Error)?.message ?? cause).split("\n", 1)[0].slice(0, 160);
   report(`${CLAIMED_WORKER_STALLED}: NOT RECORDED: ${refused}`);
   return { appended: 0, skipped: 0, refused };
 }
@@ -55,11 +56,14 @@ function notRecorded(cause: unknown, report: (line: string) => void): RecordResu
  * @param readings the claim readings of this tick
  * @param now the tick's time, epoch ms
  */
-export function stalledNudgeEvents(readings: { facts: ClaimFacts; reading: Reading; }[] | undefined, now: number): FailureEvent[] {
-  return (readings ?? []).flatMap(({ facts, reading }) => {
+export function stalledNudgeEvents(readings: ReadingOfClaim[] | undefined, now: number): FailureEvent[] {
+  const events: FailureEvent[] = [];
+  const pairs = readings ?? [];
+  for (const { facts, reading } of pairs) {
     const unanswered = unansweredNudgeOf(reading);
-    return unanswered === null ? [] : [{ classKey: CLAIMED_WORKER_STALLED, ref: `${facts.session}/#${facts.row}/${unanswered}`, at: now }];
-  });
+    if (unanswered !== null) events.push({ classKey: CLAIMED_WORKER_STALLED, ref: `${facts.session}/#${facts.row}/${unanswered}`, at: now });
+  }
+  return events;
 }
 
 /**

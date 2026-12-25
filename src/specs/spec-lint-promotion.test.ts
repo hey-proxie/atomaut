@@ -17,7 +17,8 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { REPO } from "../project/project-identity.ts";
-import { DECISION_USES, decisionSwitchesPath, decisionLogPathFrom, type DecisionDeps } from "../decisions/decision-provider.ts";
+import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
+import { DECISION_USES, decisionSwitchesPath, decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
 import { parseHostConfig, SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
@@ -189,7 +190,7 @@ function rig(opts: { triage?: unknown; switches?: string; reply?: { status?: num
     return { ok: (reply.status ?? 200) < 400, status: reply.status ?? 200, json: async () => reply.body };
   }) as unknown as typeof globalThis.fetch;
   const logPath = decisionLogPathFrom(join(dir, "state", "wake-ledger"));
-  const decision: DecisionDeps = {
+  const decision: DecisionDependencies = {
     host: parseHostConfig(JSON.stringify(opts.triage === undefined ? HOST : { ...HOST, triage: opts.triage })), fetch, state: freshState(), timeoutMs: 50,
     diagnostic: () => {}, readKey: () => "tsk-FAKE-0123456789", switchesPath: decisionSwitchesPath(dir), logPath, id: `a11ign/agent-org#${ROW}`, now: () => 1_000,
   };

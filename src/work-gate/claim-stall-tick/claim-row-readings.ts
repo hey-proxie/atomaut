@@ -8,7 +8,7 @@ import { withChecksPending } from "../reads/read-memo-and-exit.ts";
 import { claimFactsFrom, readClaim, Unreadable } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { nudgeDeliveredAt, nudgeKey } from "../../claims/claim-stall.ts";
 import { subjectMention } from "../../review/review-attribution.ts";
-import { type VerifiedCloseOrder } from "../../claims/idle-claimant.ts";
+import type { VerifiedCloseOrder } from "../../claims/idle-claimant.types.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { answersOwedBy } from "../../holds/waiting-condition.ts";
 import { type WaitFacts } from "../../holds/wait-condition.ts";
@@ -32,14 +32,14 @@ export type ClaimMoves = { claimedAt: number, comment: number | null, commit: nu
 export type ClaimFactsOfTick = { moves: Map<number, ClaimMoves>, skipped: Map<number, string> };
 type ReadClaimsOptions = {
   held: any[]; byRow: Map<number, any[]>; openPrs: any[]; mergedPrs: any[] | null;
-  elsewhere?: import("../../claim-stall/stall-causes-and-claim-readings.ts").ElsewherePrs; io: import("../../claim-stall/stall-causes-and-claim-readings.ts").HostReads; repo: string; now: number; restart: number | null;
+  elsewhere?: import("../../claim-stall/stall-causes-and-claim-readings.ts").ElsewherePrs; io: import("../../claim-stall/stall-causes-and-claim-readings/git-reads.types.ts").HostReads; repo: string; now: number; restart: number | null;
   agents: { label: string; status: string; }[] | null;
   before: import("../../claim-stall/stall-causes-and-claim-readings.ts").StallState; log: (line: string) => void; ledger: () => string; declarations: ReturnType<typeof readDeclarations>;
   key: string; trackerRepo: string; heldBy: Map<string, number>;
   waitFacts: WaitFacts | null;
   watching: ReadonlySet<string> | null;
 };
-type ClaimReadings = { readings: { facts: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; reading: import("../../claim-stall/stall-causes-and-claim-readings.ts").Reading; }[]; skipped: Map<number, string>; closes: import("../../claims/claim-stall.ts").StallOrder[]; };
+type ClaimReadings = { readings: { facts: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; reading: import("../../claim-stall/stall-causes-and-claim-readings.ts").Reading; }[]; skipped: Map<number, string>; closes: import("../../claims/claim-stall.types.ts").StallOrder[]; };
 type HeldRowsScan = ReadClaimsOptions & { where: string; mention: (row: number) => string; sink: ClaimReadings };
 /**
  * The readings of one tracker's held rows: each row's facts and its reading from the memory, the rows whose facts could not be built with the reason, and the verified closes.

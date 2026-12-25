@@ -7,7 +7,7 @@ import { LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, MINUTES_PER_HOUR, MINUTES_PER_D
 export function frequencyText(frequency: any): string {
   const days = Object.entries(frequency.perDay).filter(([, n]) => (n as number) > 0).map(([date, n]) => `${date.slice(5)} x${n}`);
   const missed = frequency.missedDays === null ? "; days a releasable change merged with no release: unknown (merged pull requests unreadable)"
-    : frequency.missedDays.length === 0 ? "" : `; MISSED (a releasable change merged, nothing shipped): ${frequency.missedDays.map((d: string) => d.slice(5)).join(", ")}`;
+    : (frequency.missedDays.length === 0 ? "" : `; MISSED (a releasable change merged, nothing shipped): ${frequency.missedDays.map((d: string) => d.slice(5)).join(", ")}`);
   return `${frequency.value} release${frequency.value === 1 ? "" : "s"} in ${LOOKBACK_DAYS} days${days.length === 0 ? "" : ` (${days.join(", ")})`}${missed}`;
 }
 

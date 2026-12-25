@@ -11,10 +11,11 @@
  * THE CALLER IS `wake.ts` (#4888), where a reviewer's order is delivered and its instance started: {@link readDepthState} reads the diff there (REST, the core pool), and {@link depthEffort}
  * is the effort the reviewer is started with. The gate is synchronous and a provider call is not, so the gate cannot be the caller.
  */
-import { decide, recordOutcome, type DecisionDeps, type Question } from "../decisions/decision-provider.ts";
+import type { DecisionDependencies, Question } from "../decisions/decision-provider.types.ts";
+import { decide, recordOutcome } from "../decisions/decision-provider.ts";
 import { regionEntries } from "../routes/engineer-route.ts";
 import { splitRegionEntry } from "../specs/region-paths.ts";
-import type { Gh } from "../ci/ci-failure-class.ts";
+import type { Gh } from "../ci/ci-failure-class.types.ts";
 import { rows } from "../plugins/rows.ts";
 export { depthEffort } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 
@@ -70,7 +71,7 @@ const contradicted = (state: DepthState, docsOrTestsOnly: unknown): boolean => d
  * the provider's wiring. A low confidence, a refusal or a missing provider on ANY question is `normal`: a router that is unsure must not
  * lighten a review.
  */
-export async function reviewDepth(state: DepthState, deps: DecisionDeps): Promise<ReviewDepth> {
+export async function reviewDepth(state: DepthState, deps: DecisionDependencies): Promise<ReviewDepth> {
   const risky = fullByCode(state);
   if (risky !== undefined) {
     if (deps.id !== undefined) recordOutcome(USE, deps.id, { outcome: "full-by-code", deps });

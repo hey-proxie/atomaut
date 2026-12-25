@@ -1,11 +1,12 @@
-import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome, type Question } from "./decisions/decision-provider.ts";
+import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome } from "./decisions/decision-provider.ts";
 import { printDiagnostic, processState } from "./routes/triage-provider.ts";
 import { readFileSync } from "node:fs";
-import { DUPLICATE_SIMILARITY, namesDifferentRepos, similarity, wordsOf } from "./board/board-truth-audit.ts";
+import { DUPLICATE_SIMILARITY, similarity, wordsOf, doesNameDifferRepos } from "./board/board-truth-audit.ts";
 import { rows } from "./plugins/rows.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import type { Candidate, CandidateOptions, CandidateVerdict, ChoiceAnswer, DistinctFromFlags, DuplicateCheck, DuplicateInput, RefusalTextInput, RowRef, Verdict } from "./duplicate-row.types.ts";
 import { extractRegionSection, regionPathsFromBody } from "./specs/region-paths.ts";
+import type { Question } from "./decisions/decision-provider.types.ts";
 
 export const DISTINCT_FROM_FLAG = "--distinct-from=";
 /** At most this many candidates are asked about: each costs three questions and a row read. */
@@ -169,7 +170,7 @@ function openRows(repository: string, run: RowsRun | undefined): RowRef[] | null
 export function candidatesFor(title: string, open: readonly RowRef[], { skip = [] }: CandidateOptions = {}): Candidate[] {
   const wanted = wordsOf(title);
   return open
-    .filter((row) => !skip.includes(row.number) && !namesDifferentRepos({ number: 0, title }, { number: row.number, title: row.title }))
+    .filter((row) => !skip.includes(row.number) && !doesNameDifferRepos({ number: 0, title }, { number: row.number, title: row.title }))
     .map((row) => ({ ...row, overlap: similarity(wanted, wordsOf(row.title)) }))
     .filter((row) => wanted.size > 0 && row.overlap >= CANDIDATE_OVERLAP)
     .toSorted((a, b) => b.overlap - a.overlap || a.number - b.number)

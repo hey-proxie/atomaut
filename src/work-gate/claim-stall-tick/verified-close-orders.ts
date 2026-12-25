@@ -4,7 +4,8 @@
  */
 import { Unreadable, withRedChecks } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { claimRecordOf } from "../../claims/claim-record.ts";
-import { idleClaimantReading, verifiedCloseOrder, type VerifiedCloseOrder } from "../../claims/idle-claimant.ts";
+import { idleClaimantReading, verifiedCloseOrder } from "../../claims/idle-claimant.ts";
+import type { VerifiedCloseOrder } from "../../claims/idle-claimant.types.ts";
 
 /**
  * (agent-org#1536) THE ORDER a {@link VerifiedCloseOrder} becomes: a prompt to `product-manager` (the reader that closes rows the claimant read as done), naming the
@@ -15,7 +16,7 @@ import { idleClaimantReading, verifiedCloseOrder, type VerifiedCloseOrder } from
  * @param options.subject the row's subject, as the prompt names it
  * @param options.now the tick's time, in milliseconds
  */
-export function verifiedCloseOrderOf(close: VerifiedCloseOrder, { session, subject, now }: { session: string; subject: string; now: number; }): import("../../claims/claim-stall.ts").StallOrder {
+export function verifiedCloseOrderOf(close: VerifiedCloseOrder, { session, subject, now }: { session: string; subject: string; now: number; }): import("../../claims/claim-stall.types.ts").StallOrder {
   const minutes = Math.floor((now - close.verifiedAt) / 60_000);
   return { session: close.to, cause: "verified-close", subject, discriminator: close.note, causeKey: `verified-close:${close.row}`,
     prompt: `${subject} IS CLAIMED BY ${session}, WHICH WROTE "VERIFIED" (OR ITS DONE-WHEN ITEMS AS MET) ON IT ${minutes} MINUTES AGO AT ${close.note}, AND HAS BEEN IDLE SINCE. `

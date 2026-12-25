@@ -14,6 +14,7 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { collect, ROOT, HOURS_MS, issues, achievementsWhoseWorldMoved } from "./board-data.ts";
 import { toHtml } from "./board-markdown.ts";
 import { editionDay, editionUrlIfPublished, outsideBoardOn, scheduledRunFindsWorkDone } from "./board-discussion.ts";
+import type { ChromeDependencies, MessageCarrier, NameLookup, PathCheck, PdfEditionOptions } from "./board-document.types.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { requirePublishedSummary, previewSummary } from "../board-document/summary-requirements.ts";
 import { requireBodyWithinCap } from "../board-document/body-word-cap.ts";
@@ -103,8 +104,8 @@ function main() {
  * @param argv the command line's arguments
  */
 function publishedUrlFor(argv: string[]) {
-  const discussion = argv.includes("--discussion");
-  return discussion && scheduledRunFindsWorkDone({ on: outsideBoardOn() }) ? editionUrlIfPublished({ day: editionDay() }) : null;
+  const isDiscussion = argv.includes("--discussion");
+  return isDiscussion && scheduledRunFindsWorkDone({ on: outsideBoardOn() }) ? editionUrlIfPublished({ day: editionDay() }) : null;
 }
 
 /**
@@ -112,10 +113,10 @@ function publishedUrlFor(argv: string[]) {
  * @param argv the command line's arguments
  */
 function editionMarkdownFor(argv: string[]) {
-  const late = argv.includes("--late-edition");
-  const wantsPublishedSummary = argv.includes("--pdf") || argv.includes("--release") || argv.includes("--discussion") || late;
-  const summary = wantsPublishedSummary ? requirePublishedSummary() : previewSummary();
-  const lateAt = late ? requireLateEditionPermitted(summary) : undefined;
+  const isLate = argv.includes("--late-edition");
+  const isWantsPublishedSummary = argv.includes("--pdf") || argv.includes("--release") || argv.includes("--discussion") || isLate;
+  const summary = isWantsPublishedSummary ? requirePublishedSummary() : previewSummary();
+  const lateAt = isLate ? requireLateEditionPermitted(summary) : undefined;
   const factSet = collect(flagValueOf(argv, "--since") ?? new Date(Date.now() - 24 * HOURS_MS).toISOString());
   refuseIfTheWorldMoved(factSet.achievements);
   const md = document(factSet, summary, { lateAt });
@@ -138,13 +139,13 @@ function flagValueOf(argv: string[], name: string): string | undefined {
  * @param argv the command line's arguments
  */
 function deliverEdition(md: string, argv: string[]) {
-  const discussion = argv.includes("--discussion");
-  if (!argv.includes("--pdf") && !discussion) {
+  const isDiscussion = argv.includes("--discussion");
+  if (!isDiscussion && !argv.includes("--pdf")) {
     process.stdout.write(md + "\n");
     return;
   }
   const stamped = stampedForPublishing(md, { allowDirty: argv.includes("--allow-dirty-read-set") });
-  if (discussion) publishDiscussion(stamped);
+  if (isDiscussion) publishDiscussion(stamped);
   if (argv.includes("--pdf")) {
     renderPdfEdition(stamped, { outFlag: flagValueOf(argv, "--out"), release: argv.includes("--release") });
   }
@@ -208,13 +209,13 @@ function reportMoved(moved: ReturnType<typeof movedAchievements>) {
  * @param opts.outFlag the folder given on the command line, or undefined
  * @param opts.release whether the PDF is also put on a draft release
  */
-function renderPdfEdition(stamped: string, { outFlag, release }: { outFlag: string | undefined; release: boolean; }) {
-  const outDir = outFlag
+function renderPdfEdition(stamped: string, { outFlag, release }: PdfEditionOptions) {
+  const outDirectory = outFlag
     ?? path.join(process.env.HOME ?? ROOT, "Documents", `${path.basename(HOME_CHECKOUT)}-board-reports`);
-  mkdirSync(outDir, { recursive: true });
+  mkdirSync(outDirectory, { recursive: true });
   const stem = `a11ign-board-${editionDay()}`;
-  const html = writeTempHtml(stamped, stem);
-  const pdf = path.join(outDir, `${stem}.pdf`);
+  const html = writeTemporaryHtml(stamped, stem);
+  const pdf = path.join(outDirectory, `${stem}.pdf`);
   renderPdfWithChrome(html, pdf);
   process.stdout.write(`${pdf}\n`);
   if (release) publishToDraftRelease(pdf);
@@ -225,8 +226,9 @@ function renderPdfEdition(stamped: string, { outFlag, release }: { outFlag: stri
  * @param stamped the edition's Markdown, already stamped for publishing
  * @param stem the file name without its extension
  */
-function writeTempHtml(stamped: string, stem: string) {
-  const html = path.join(mkdtempSync(path.join(tmpdir(), "board-")), `${stem}.html`);
+function writeTemporaryHtml(stamped: string, stem: string) {
+  const directory = mkdtempSync(path.join(tmpdir(), "board-"));
+  const html = path.join(directory, `${stem}.html`);
   writeFileSync(html, `<!doctype html><meta charset="utf-8"><title>${stem}</title>`
     + `<style>${PAGE_CSS}</style>${toHtml(stamped)}`);
   return html;
@@ -251,8 +253,8 @@ function renderPdfWithChrome(html: string, pdf: string) {
 function chromeOrRefuse(): string {
   try {
     return resolveChromeBinary();
-  } catch (e) {
-    console.error(`REFUSING to render: ${(e as { message?: string }).message}`);
+  } catch (error) {
+    console.error(`REFUSING to render: ${(error as MessageCarrier).message}`);
     process.exit(2);
   }
 }
@@ -274,18 +276,18 @@ function chromeOrRefuse(): string {
  * Injectable for the "not found" and "found on PATH" branches, which cannot be exercised
  * deterministically against this machine's REAL filesystem and PATH -- this Mac has the real Chrome
  * installed at the real candidate path, so a test asserting "not found" would have to delete it.
- * @param deps the stand-ins for the environment, for tests
- * @param deps.env the environment variables, process.env by default
- * @param deps.exists the function that says whether a path exists
- * @param deps.which the function that finds a name on PATH
+ * @param dependencies the stand-ins for the environment, for tests
+ * @param dependencies.env the environment variables, process.env by default
+ * @param dependencies.exists the function that says whether a path exists
+ * @param dependencies.which the function that finds a name on PATH
  */
-export function resolveChromeBinary(deps: { env?: NodeJS.ProcessEnv; exists?: (p: string) => boolean; which?: (name: string) => string; } = {}) {
-  const env = deps.env ?? process.env;
-  const exists = deps.exists ?? existsSync;
-  const which = deps.which ?? ((name) => spawnSync("which", [name], { encoding: "utf8" }).stdout?.trim() ?? "");
-  const override = env[CHROME_ENV_VAR];
-  if (override) return checkedOverride(override, exists);
-  const found = chromeCandidateOnDisk(exists) ?? chromeOnPath(which);
+export function resolveChromeBinary(dependencies: ChromeDependencies = {}) {
+  const environment = dependencies.env ?? process.env;
+  const doesExist = dependencies.exists ?? existsSync;
+  const which = dependencies.which ?? ((name) => spawnSync("which", [name], { encoding: "utf8" }).stdout?.trim() ?? "");
+  const override = environment[CHROME_ENV_VAR];
+  if (override) return checkedOverride(override, doesExist);
+  const found = chromeCandidateOnDisk(doesExist) ?? chromeOnPath(which);
   if (found) return found;
   throw new Error("No Chrome or Chromium found. Checked the usual macOS and Linux install locations, plus "
     + `PATH for ${CHROME_PATH_NAMES.join(", ")}. Install one, or set ${CHROME_ENV_VAR} to its path.`);
@@ -294,10 +296,10 @@ export function resolveChromeBinary(deps: { env?: NodeJS.ProcessEnv; exists?: (p
 /**
  * The override the environment names, which must exist: it is never silently replaced by the search.
  * @param override the path the environment variable names
- * @param exists the function that says whether a path exists
+ * @param doesExist the function that says whether a path exists
  */
-function checkedOverride(override: string, exists: (p: string) => boolean) {
-  if (!exists(override)) {
+function checkedOverride(override: string, doesExist: PathCheck) {
+  if (!doesExist(override)) {
     throw new Error(`${CHROME_ENV_VAR}=${override} does not exist. Unset it to use the built-in search, `
       + "or point it at a real Chrome/Chromium executable.");
   }
@@ -306,11 +308,11 @@ function checkedOverride(override: string, exists: (p: string) => boolean) {
 
 /**
  * The first fixed candidate path that exists, or undefined.
- * @param exists the function that says whether a path exists
+ * @param doesExist the function that says whether a path exists
  */
-function chromeCandidateOnDisk(exists: (p: string) => boolean) {
+function chromeCandidateOnDisk(doesExist: PathCheck) {
   for (const candidate of CHROME_CANDIDATES) {
-    if (exists(candidate)) return candidate;
+    if (doesExist(candidate)) return candidate;
   }
   return undefined;
 }
@@ -319,7 +321,7 @@ function chromeCandidateOnDisk(exists: (p: string) => boolean) {
  * The first fixed name that PATH resolves to a binary, or undefined.
  * @param which the function that finds a name on PATH
  */
-function chromeOnPath(which: (name: string) => string) {
+function chromeOnPath(which: NameLookup) {
   for (const name of CHROME_PATH_NAMES) {
     const found = which(name);
     if (found) return found;

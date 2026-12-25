@@ -1,6 +1,7 @@
 /** The types of tick-events.ts. */
 import type { HostConfig } from "../host/host-config.ts";
-import type { ReadResult, Scope } from "../events/event-queue.ts";
+import type { Scope } from "../events/event-queue.ts";
+import type { ReadResult } from "../events/event-queue.types.ts";
 import type { TickEvents } from "../ticks/tick-snapshot.ts";
 
 /** What the event queue says this tick: the events and the repositories changed, the say line, the cursor's ack, and the scopes. */

@@ -8,8 +8,8 @@
  *
  * @param body @returns {string | null}
  */
-export function decidedBy(body: unknown): string | null {
-  const marks = [...String(body ?? "").matchAll(/<!--\s*decided-by:\s*([A-Za-z0-9._-]+)(?:\s+run:\s*\S+)?\s*-->/g)];
+export function decidedBy(body: unknown = ""): string | null {
+  const marks = String(body).matchAll(/<!--\s*decided-by:\s*([A-Za-z0-9._-]+)(?:\s+run:\s*\S+)?\s*-->/g).toArray();
   return marks.at(-1)?.[1] ?? null;
 }
 

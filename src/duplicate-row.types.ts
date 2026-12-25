@@ -1,4 +1,4 @@
-import type { DecisionDeps as DecisionDependencies } from "./decisions/decision-provider.ts";
+import type { DecisionDependencies } from "./decisions/decision-provider.types.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 
 /** A row as the duplicate check names it: its number and its title. */

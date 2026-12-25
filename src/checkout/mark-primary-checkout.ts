@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 
 const KEY = "a11y.primaryCheckout";
 
@@ -17,7 +17,7 @@ function main() {
   const set = process.argv.includes("--set");
   const unset = process.argv.includes("--unset");
   if (set && unset) refuseBothFlags();
-  if (set) execFileSync("git", ["config", "--local", KEY, "true"], { env: sandboxGitEnv() });
+  if (set) execFileSync("git", ["config", "--local", KEY, "true"], { env: sandboxGitEnvironment() });
   if (unset) unsetMark();
   reportMark();
 }
@@ -29,7 +29,7 @@ function refuseBothFlags() {
 
 function unsetMark() {
   try {
-    execFileSync("git", ["config", "--local", "--unset", KEY], { env: sandboxGitEnv() });
+    execFileSync("git", ["config", "--local", "--unset", KEY], { env: sandboxGitEnvironment() });
   } catch {
     // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // `--unset` on an absent key exits 5, which is the state being asked for
@@ -78,7 +78,7 @@ function unmarkedReport(): string {
 function isLinkedWorktree() {
   try {
     const top = execFileSync("git", ["rev-parse", "--show-toplevel"],
-      { encoding: "utf8", env: sandboxGitEnv() }).trim();
+      { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
     return !statSync(`${top}/.git`).isDirectory();
   } catch {
     return false;
@@ -93,7 +93,7 @@ function isLinkedWorktree() {
  */
 export function isMarked() {
   try {
-    return execFileSync("git", ["config", "--local", "--get", KEY], { encoding: "utf8", env: sandboxGitEnv() }).trim() === "true";
+    return execFileSync("git", ["config", "--local", "--get", KEY], { encoding: "utf8", env: sandboxGitEnvironment() }).trim() === "true";
   } catch {
     return false;
   }

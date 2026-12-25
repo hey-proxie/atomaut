@@ -4,27 +4,29 @@
  * The audit is read as text, since importing it resolves the host's checkout at load, which this file must not need.
  */
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import orgHealth, {
-  ALLOWED, ESCALATE, RECORD_ID, recordItem, recordRepo, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, TIER_DEFAULT, TIER_LARGER, actionsFor, buildQuestion, itemOf, tierQuestion,
-} from "./org-health.ts";
-import { loadClasses, whyNotClass, type DecisionOrder } from "../registry.ts";
+import { loadClasses, whyNotClass } from "../registry.ts";
 import { serveByRun } from "../../readings/serve-by-run.ts";
 import type { ServeOrder } from "../../readings/serve-by-run.types.ts";
 import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
+import type { DecisionOrder } from "../registry.types.ts";
+import type { CheckBlock } from "./org-health.types.ts";
+import assert from "node:assert/strict";
+import orgHealth, {
+  ALLOWED, ESCALATE, RECORD_ID, recordItem, recordRepository, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, TIER_DEFAULT, TIER_LARGER, actionsFor, buildQuestion, itemOf, tierQuestion,
+} from "./org-health.ts";
 
 const ROOT = mkdtempSync(join(tmpdir(), "org-health-906-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));
-let made = 0;
-const fresh = (): string => { const dir = join(ROOT, `case-${made += 1}`); mkdirSync(dir, { recursive: true }); return dir; };
+const made = { count: 0 };
+const fresh = (): string => { const directory = join(ROOT, `case-${(made.count += 1)}`); mkdirSync(directory, { recursive: true }); return directory; };
 
 /** The record repository is a fixture, since the declaration it is read from is a host file this test must not need. */
-const declared = recordRepo.read;
-recordRepo.read = () => "fixture-owner/record-repo";
-after(() => { recordRepo.read = declared; });
+const declared = recordRepository.read;
+recordRepository.read = () => "fixture-owner/record-repo";
+after(() => { recordRepository.read = declared; });
 const RECORD_ITEM = recordItem() as ItemRef;
 const ORDER: ServeOrder = {
   session: "ceo", cause: "org-health", causeKey: "ceo/org-health/board-disagrees@2026-10-12",
@@ -61,7 +63,8 @@ test("POSITIVE CONTROL: the question holds the order, the default and the allowe
 
 test("POSITIVE CONTROL: the file is a loadable class, the role excerpt is under its cap, and the tier question defaults to Haiku", async () => {
   assert.equal(whyNotClass(orgHealth), null);
-  assert.equal((await loadClasses(import.meta.dirname)).get("org-health")?.cause, "org-health");
+  const classes = await loadClasses(import.meta.dirname);
+  assert.equal(classes.get("org-health")?.cause, "org-health");
   assert.ok(Buffer.byteLength(ROLE_EXCERPT, "utf8") <= ROLE_EXCERPT_CAP_BYTES, "under the named cap");
   assert.match(ROLE_EXCERPT, /you never do/);
   assert.deepEqual(tierQuestion(), { text: tierQuestion().text, default: TIER_DEFAULT, allowed: [TIER_DEFAULT, TIER_LARGER] });
@@ -96,36 +99,38 @@ test("NEGATIVE CONTROL: a `posted` that directs a per-row write yields no action
   }
 });
 
+/** Runs the order through `serveByRun` with a run that answers `structured`, against the record issue. */
+async function runServed(structured: unknown) {
+  const directory = fresh();
+  writeFileSync(join(directory, "seats.json"), JSON.stringify({ "org-health": "run" }));
+  const { port, log } = stubPort(itemWith());
+  const result = await serveByRun(ORDER, {
+    classes: new Map([["org-health", orgHealth]]), seats: { path: join(directory, "seats.json") }, itemOf: () => RECORD_ITEM, port: () => port, stateDir: fresh(),
+    roleExcerpt: () => ROLE_EXCERPT, now: () => NOW,
+    run: { cwd: directory, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: structured, session_id: "run-1" }), timedOut: false }) },
+  });
+  return { result, log };
+}
+
 test("through serveByRun: the table is posted and nothing else is written; an escalate writes nothing and falls back to the seat", async () => {
-  const run = async (structured: unknown) => {
-    const dir = fresh();
-    writeFileSync(join(dir, "seats.json"), JSON.stringify({ "org-health": "run" }));
-    const { port, log } = stubPort(itemWith());
-    const result = await serveByRun(ORDER, {
-      classes: new Map([["org-health", orgHealth]]), seats: { path: join(dir, "seats.json") }, itemOf: () => RECORD_ITEM, port: () => port, stateDir: fresh(),
-      roleExcerpt: () => ROLE_EXCERPT, now: () => NOW,
-      run: { cwd: dir, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: structured, session_id: "run-1" }), timedOut: false }) },
-    });
-    return { result, log };
-  };
-  const posted = await run({ answer: "posted", text: TABLE });
+  const posted = await runServed({ answer: "posted", text: TABLE });
   assert.equal(posted.result.outcome, "served");
   assert.equal(posted.log.posts.length, 1);
   assert.deepEqual(posted.log.changes, []);
-  const escalated = await run({ answer: "escalate", text: "Row 7 needs a label.", row: "#7" });
+  const escalated = await runServed({ answer: "escalate", text: "Row 7 needs a label.", row: "#7" });
   assert.deepEqual(escalated.result, { outcome: "fallback", reason: "no-action" });
   assert.deepEqual(escalated.log, { posts: [], changes: [] });
 });
 
 test("NEGATIVE CONTROL: the tier is Haiku with no provider configured and Sonnet for a low-confidence pick", async () => {
   const tierOf = async (decide?: NonNullable<Parameters<typeof serveByRun>[1]["decide"]>) => {
-    const dir = fresh();
-    writeFileSync(join(dir, "seats.json"), JSON.stringify({ "org-health": "run" }));
+    const directory = fresh();
+    writeFileSync(join(directory, "seats.json"), JSON.stringify({ "org-health": "run" }));
     const { port } = stubPort(itemWith());
     const result = await serveByRun(ORDER, {
-      classes: new Map([["org-health", orgHealth]]), seats: { path: join(dir, "seats.json") }, itemOf: () => RECORD_ITEM, port: () => port, stateDir: fresh(),
+      classes: new Map([["org-health", orgHealth]]), seats: { path: join(directory, "seats.json") }, itemOf: () => RECORD_ITEM, port: () => port, stateDir: fresh(),
       roleExcerpt: () => ROLE_EXCERPT, now: () => NOW, decisionDeps: { host: {} }, ...(decide === undefined ? {} : { decide }),
-      run: { cwd: dir, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: { answer: "posted", text: TABLE }, session_id: "r" }), timedOut: false }) },
+      run: { cwd: directory, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: { answer: "posted", text: TABLE }, session_id: "r" }), timedOut: false }) },
     });
     assert.equal(result.outcome, "served");
     return result.outcome === "served" ? result.tier : "";
@@ -137,22 +142,23 @@ test("NEGATIVE CONTROL: the tier is Haiku with no provider configured and Sonnet
 });
 
 test("NEGATIVE CONTROL: a project whose declaration cannot be read has no record issue, so no item and no action", () => {
-  withUnreadableRecordRepo(() => {
+  withUnreadableRecordRepository(() => {
     assert.equal(recordItem(), null);
     assert.equal(itemOf(ORDER), null);
-    assert.deepEqual(buildQuestion(ORDER, portOf(itemWith())).allowed, [ESCALATE]);
+    const question = buildQuestion(ORDER, portOf(itemWith()));
+    assert.deepEqual(question.allowed, [ESCALATE]);
     assert.deepEqual(actionsFor({ answer: "posted", text: TABLE }, ORDER), []);
   });
   withoutHostInEnvironment(() => assert.doesNotThrow(() => declared()));
 });
 
-function withUnreadableRecordRepo(check: () => void): void {
-  const was = recordRepo.read;
+function withUnreadableRecordRepository(check: CheckBlock): void {
+  const was = recordRepository.read;
   try {
-    recordRepo.read = () => null;
+    recordRepository.read = () => null;
     check();
   } finally {
-    recordRepo.read = was;
+    recordRepository.read = was;
   }
 }
 
@@ -160,7 +166,7 @@ function withUnreadableRecordRepo(check: () => void): void {
  * The real reader never throws, and answers `null` with no host in the environment.
  * @param check the assertions to run with the host removed from the environment
  */
-function withoutHostInEnvironment(check: () => void): void {
+function withoutHostInEnvironment(check: CheckBlock): void {
   const host = process.env.ATOMAUT_HOST;
   try {
     delete process.env.ATOMAUT_HOST;

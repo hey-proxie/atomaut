@@ -2,12 +2,14 @@
  * The context window a route starts with: the Region's own size first, then the provider's `score` and `subsystems` answers one rung either way, read only while the window switch is on. The model's ceiling has the last word, in the caller.
  */
 import { readFileSync } from "node:fs";
-import { readSwitches, type Answer } from "../decisions/decision-provider.ts";
+import type { Answer } from "../decisions/decision-provider.types.ts";
+import { readSwitches } from "../decisions/decision-provider.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, MIN_WORKING_ROOM_TOKENS, ordinaryTierProfile, SONNET_WINDOW_RUNGS, type TierProfile } from "../worker-profile.ts";
 import { regionSize } from "./route-row-reading.ts";
-import type { Answers, Provided, Routed, RouteDeps, RouteRow } from "./route-shapes.ts";
+import type { Answers, Provided, Routed, RouteDependencies, RouteRow } from "./route-shapes.types.ts";
+import type { Sizing, WindowSize } from "./route-window-sizing.types.ts";
 
 /**
  * THE WINDOW. A route sets the context window as well as the model and effort, because a row that touches many files compacts mid-edit in the ordinary one. It is sized in two steps:
@@ -32,11 +34,9 @@ const TOKENS_PER_K = 1_000;
 
 export const windowLabel = (tokens: number): string => `${Math.round(tokens / TOKENS_PER_K)}k`;
 
-type Sizing = { tokens: number; basis: string; /** The provider's answers were read, so the line says what they did even when they moved nothing. */ provider: boolean };
-
-export function sizeOf(row: RouteRow, provided: Provided | null, deps: RouteDeps): Sizing {
+export function sizeOf(row: RouteRow, provided: Provided | null, dependencies: RouteDependencies): Sizing {
   const base = fallbackWindow(row.body);
-  if (provided === null || !windowSwitchOn(deps)) return { ...base, provider: false };
+  if (provided === null || !isWindowSwitchOn(dependencies)) return { ...base, provider: false };
   const tokens = adjustWindow(base.tokens, provided.answers);
   const held = (["score", "subsystems"] as const).filter((name) => provided.answers[name] === null).map((name) => `${name}: ${provided.notGiven[name] ?? "no reason"}`);
   const moved = tokens === base.tokens ? `kept it at ${windowLabel(tokens)}` : `${tokens > base.tokens ? "raised" : "lowered"} it from ${windowLabel(base.tokens)}`;
@@ -48,16 +48,16 @@ export function sizeOf(row: RouteRow, provided: Provided | null, deps: RouteDeps
  * WITH NO PROVIDER: the ordinary window for a row under {@link LARGE_ROW_FILES} files and {@link MULTI_REPOSITORIES} repositories, the next rung from either, the largest from {@link LARGEST_ROW_FILES} or {@link LARGEST_REPOSITORIES}.
  * @param body the row's body text
  */
-export function fallbackWindow(body: string): { tokens: number; basis: string } {
+export function fallbackWindow(body: string): WindowSize {
   const { files, repositories } = regionSize(body);
   const [ordinaryRung, largeRung, largestRung] = SONNET_WINDOW_RUNGS;
-  const largest = files >= LARGEST_ROW_FILES || repositories >= LARGEST_REPOSITORIES;
-  const large = files >= LARGE_ROW_FILES || repositories >= MULTI_REPOSITORIES;
-  return { tokens: largest ? largestRung : large ? largeRung : ordinaryRung, basis: `the Region names files=${files} repositories=${repositories}` };
+  const isLargest = files >= LARGEST_ROW_FILES || repositories >= LARGEST_REPOSITORIES;
+  const isLarge = files >= LARGE_ROW_FILES || repositories >= MULTI_REPOSITORIES;
+  return { tokens: isLargest ? largestRung : (isLarge ? largeRung : ordinaryRung), basis: `the Region names files=${files} repositories=${repositories}` };
 }
 
-function windowSwitchOn(deps: RouteDeps): boolean {
-  const switches = deps.switches ?? (deps.switchesPath === undefined ? {} : readSwitches(deps.switchesPath, { diagnostic: deps.diagnostic ?? printDiagnostic, state: deps.state ?? processState, read: deps.read ?? readFileSync }));
+function isWindowSwitchOn(dependencies: RouteDependencies): boolean {
+  const switches = dependencies.switches ?? (dependencies.switchesPath === undefined ? {} : readSwitches(dependencies.switchesPath, { diagnostic: dependencies.diagnostic ?? printDiagnostic, state: dependencies.state ?? processState, read: dependencies.read ?? readFileSync }));
   return (switches as Record<string, boolean | undefined>)[WINDOW_SWITCH] === true;
 }
 
@@ -70,10 +70,10 @@ function windowSwitchOn(deps: RouteDeps): boolean {
  * @param answers.subsystems whether the row spans interacting modules, when it was given
  */
 function adjustWindow(tokens: number, { score, subsystems }: Pick<Answers, "score" | "subsystems">): number {
-  const larger = subsystems === true || (score !== null && score >= LARGER_SCORE);
-  const smaller = subsystems === false && score !== null && score <= SMALLER_SCORE;
+  const isLarger = subsystems === true || (score !== null && score >= LARGER_SCORE);
+  const isSmaller = subsystems === false && score !== null && score <= SMALLER_SCORE;
   const at = Math.max(0, SONNET_WINDOW_RUNGS.indexOf(tokens));
-  const moved = Math.min(Math.max(at + (larger ? 1 : smaller ? -1 : 0), 0), SONNET_WINDOW_RUNGS.length - 1);
+  const moved = Math.min(Math.max(at + (isLarger ? 1 : (isSmaller ? -1 : 0)), 0), SONNET_WINDOW_RUNGS.length - 1);
   return SONNET_WINDOW_RUNGS[moved];
 }
 
@@ -95,7 +95,7 @@ export function profileAt(routed: Routed, tokens: number): TierProfile | null {
   return ordinaryTierProfile({ autocompactWindow: tokens, why: `the ordinary profile at a ${windowLabel(tokens)} window (${homeProjectDeclaration().tracker[0].repo}#4738)` });
 }
 
-const asBool = (value: unknown): boolean | null => (value === "yes" ? true : value === "no" ? false : null);
+const asBool = (value: unknown): boolean | null => (value === "yes" ? true : (value === "no" ? false : null));
 
 /**
  * THE WINDOW'S ANSWERS (unchanged by #4875): the values given at or over the floor, and why each one that was not given was not. The confidence floor applies to the window and every

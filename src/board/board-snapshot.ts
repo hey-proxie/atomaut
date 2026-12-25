@@ -20,7 +20,11 @@ import { PROJECT_OWNER, PROJECT_NUMBER, SNAPSHOT_DIR, snapshotStamp,
   scopedStatusOf, readUnlessProjectUnreadable,
   readTouchedItems }
   from "./board-snapshot-scope.ts";
-import { parsePage, type PageReading } from "../board-snapshot/item-page-parsing.ts";
+import { parsePage } from "../board-snapshot/item-page-parsing.ts";
+import type { PageReading } from "../board-snapshot/item-page-parsing.types.ts";
+import type { GhRun } from "./board-data.types.ts";
+import type { Mutation } from "./board-snapshot-scope.types.ts";
+import type { AbsentRowsClassification, AbsentRowsRead, BoardItem, BoardItemsDependencies, HeldSnapshotReuse, MissingStatusCauses, NumberedEntry, PathCheck, ProcessSnapshot, ReadyIssueOptions, ReadyRowsMissingStatus, ScopedMutationPlan, ScopedStatusDependencies, SnapshotDependencies, SnapshotPlan, SnapshotValidity, UnaccountedReadyRowsOptions, WriteSnapshotDependencies } from "./board-snapshot.types.ts";
 
 export { PROJECT_OWNER, PROJECT_NUMBER, SNAPSHOT_DIR, snapshotStamp } from "./board-snapshot-scope.ts";
 
@@ -30,34 +34,30 @@ export { PROJECT_OWNER, PROJECT_NUMBER, SNAPSHOT_DIR, snapshotStamp } from "./bo
 export const SNAPSHOT_MAX_AGE_MS = 5 * 60 * 1000;
 
 /** The snapshot this process has already taken. */
-let processSnapshot: { path: string; takenAt: Date; } | null = null;
+let processSnapshot: ProcessSnapshot | null = null;
 
-const defaultRun: RowsRun = (args) => rows().runnerWith({})(args);
+const defaultRun: RowsRun = (commandArguments) => rows().runnerWith({})(commandArguments);
 
-export type BoardItem = import("./board-snapshot-scope.ts").BoardItem;
 
 /**
  * Reads issue N's Status through the same request and validity rule as `withBoardSnapshot`'s scoped route, so the move that follows reuses this read. It throws when the read fails, so `settleClosedStatus` refuses with the cause.
  *
  * @param issueNumber the issue whose Status is read
- * @param deps the seams, all optional
- * @param deps.run runs a `gh` request and returns its output
- * @param deps.log writes one log line
- * @param deps.exists says whether a path is on disk
- * @param deps.writeFile writes the snapshot file
- * @param deps.mkdir creates the snapshot directory
- * @param deps.now returns the current time
+ * @param dependencies the seams, all optional
+ * @param dependencies.run runs a `gh` request and returns its output
+ * @param dependencies.log writes one log line
+ * @param dependencies.exists says whether a path is on disk
+ * @param dependencies.writeFile writes the snapshot file
+ * @param dependencies.mkdir creates the snapshot directory
+ * @param dependencies.now returns the current time
  * @returns the issue's Status name, or null
  */
-export function scopedStatus(issueNumber: number, deps: {
-    run?: typeof defaultRun; log?: (line: string) => void; exists?: (path: string) => boolean;
-    writeFile?: (path: string, data: string) => void; mkdir?: (path: string) => void; now?: () => Date;
-} = {}): string | null {
-  const { run = defaultRun, log = (line) => process.stderr.write(`${line}\n`), exists = existsSync, writeFile, mkdir,
-    now = () => new Date() } = deps;
+export function scopedStatus(issueNumber: number, dependencies: ScopedStatusDependencies = {}): string | null {
+  const { run = defaultRun, log = (line) => process.stderr.write(`${line}\n`), exists: isOnDisk = existsSync, writeFile, mkdir,
+    now = () => new Date() } = dependencies;
   const at = now();
   return scopedStatusOf(issueNumber, { request: run, log, at, now,
-    maxAgeMs: SNAPSHOT_MAX_AGE_MS, stillValid: snapshotStillValid(at, exists), writeFile, mkdir });
+    maxAgeMs: SNAPSHOT_MAX_AGE_MS, stillValid: snapshotStillValid(at, isOnDisk), writeFile, mkdir });
 }
 
 /**
@@ -65,34 +65,12 @@ export function scopedStatus(issueNumber: number, deps: {
  * Shared by `withBoardSnapshot` and `scopedStatus`, so a move can reuse the read `scopedStatus` makes.
  *
  * @param at the time the check is made
- * @param exists says whether a path is on disk
+ * @param isOnDisk says whether a path is on disk
  */
-function snapshotStillValid(at: Date, exists: (path: string) => boolean): (snapshot: { path: string; takenAt: Date; } | null | undefined) => boolean {
-  return (snapshot) => snapshot !== null && snapshot !== undefined && exists(snapshot.path)
+function snapshotStillValid(at: Date, isOnDisk: PathCheck): SnapshotValidity {
+  return (snapshot) => snapshot !== null && snapshot !== undefined && isOnDisk(snapshot.path)
     && at.getTime() - snapshot.takenAt.getTime() < SNAPSHOT_MAX_AGE_MS;
 }
-
-type BoardItemsDeps = {
-    run?: typeof defaultRun; fetchReady?: typeof fetchReadyIssueNumbers;
-    readTouched?: typeof readTouchedItems; excludeIssueNumber?: number | null;
-};
-
-type WriteSnapshotDeps = {
-    run?: typeof defaultRun; fetchReady?: typeof fetchReadyIssueNumbers;
-    writeFile?: (path: string, data: string) => void; mkdir?: (path: string) => void; now?: () => Date;
-    excludeIssueNumber?: number | null;
-};
-
-type SnapshotDeps = {
-    run?: typeof defaultRun; fetchReady?: typeof fetchReadyIssueNumbers;
-    writeFile?: (path: string, data: string) => void; mkdir?: (path: string) => void; now?: () => Date;
-    log?: (line: string) => void; exists?: (path: string) => boolean;
-    excludeIssueNumber?: number | null; touches?: number | number[];
-};
-
-type SnapshotPlan = {
-    snapshotDeps: Omit<SnapshotDeps, "log" | "exists" | "touches">; now: () => Date; at: Date; log: (line: string) => void;
-};
 
 /**
  * Wraps a board-mutating call so it runs only once a real snapshot has been written. Every board mutation goes through this wrapper: `mutate` is never invoked if the snapshot write throws, and a mutation that bypasses it loses that guarantee.
@@ -102,45 +80,46 @@ type SnapshotPlan = {
  *
  * @template T
  * @param mutate the actual board-mutating call
- * @param deps the seams and options for the snapshot
- * @param deps.run runs a `gh` request and returns its output
- * @param deps.fetchReady lists the open ready issue numbers
- * @param deps.writeFile writes the snapshot file
- * @param deps.mkdir creates the snapshot directory
- * @param deps.now returns the current time
- * @param deps.log writes one log line
- * @param deps.exists says whether a path is on disk
- * @param deps.excludeIssueNumber the issue whose own Status this call is fixing, or null; set by that caller and not interpreted here
- * @param deps.touches the issue number(s) `mutate` changes, or absent for a full sweep; an empty or non-integer value refuses, since a mutation cannot touch nothing
+ * @param dependencies the seams and options for the snapshot
+ * @param dependencies.run runs a `gh` request and returns its output
+ * @param dependencies.fetchReady lists the open ready issue numbers
+ * @param dependencies.writeFile writes the snapshot file
+ * @param dependencies.mkdir creates the snapshot directory
+ * @param dependencies.now returns the current time
+ * @param dependencies.log writes one log line
+ * @param dependencies.exists says whether a path is on disk
+ * @param dependencies.excludeIssueNumber the issue whose own Status this call is fixing, or null; set by that caller and not interpreted here
+ * @param dependencies.touches the issue number(s) `mutate` changes, or absent for a full sweep; an empty or non-integer value refuses, since a mutation cannot touch nothing
  * @returns whatever `mutate` returns
  */
-export function withBoardSnapshot<T>(mutate: () => T, deps: SnapshotDeps = {}): T {
-  const { log = (line) => process.stdout.write(`${line}\n`), exists = existsSync, touches, ...snapshotDeps } = deps;
+export function withBoardSnapshot<T>(mutate: Mutation<T>, dependencies: SnapshotDependencies = {}): T {
+  const { log = (line) => process.stdout.write(`${line}\n`), exists: isOnDisk = existsSync, touches, ...snapshotDependencies } = dependencies;
   const issues = touchedIssues(touches);
-  const now = snapshotDeps.now ?? (() => new Date());
+  const now = snapshotDependencies.now ?? (() => new Date());
   const at = now();
-  const stillValid = snapshotStillValid(at, exists);
+  const stillValid = snapshotStillValid(at, isOnDisk);
   const held = processSnapshot;
   const route = snapshotRoute({ touchedIssues: issues, fullSnapshotValid: held !== null && stillValid(held) });
-  if (route === "reuse-full") return reuseHeldSnapshot(held as { path: string, takenAt: Date }, { at, log, mutate });
-  if (route === "scoped") return withScopedMutation(mutate, issues as number[], { snapshotDeps, now, at, log, stillValid });
-  return withFullSnapshot(mutate, { snapshotDeps, now, at, log });
+  if (route === "reuse-full") return reuseHeldSnapshot(held as ProcessSnapshot, { at, log, mutate });
+  if (route === "scoped") return withScopedMutation(mutate, issues as number[], { snapshotDeps: snapshotDependencies, now, at, log, stillValid });
+  return withFullSnapshot(mutate, { snapshotDeps: snapshotDependencies, now, at, log });
 }
 
-function reuseHeldSnapshot<T>(reused: { path: string, takenAt: Date }, { at, log, mutate }: { at: Date; log: (line: string) => void; mutate: () => T }): T {
+function reuseHeldSnapshot<T>(reused: ProcessSnapshot, { at, log, mutate }: HeldSnapshotReuse<T>): T {
   log(`board-snapshot: reusing ${reused.path}, taken ${describeAge(at, reused.takenAt)} before this `
     + "mutation -- one sweep per process (#852)");
   return mutate();
 }
 
-function withScopedMutation<T>(mutate: () => T, issues: number[], plan: SnapshotPlan & { stillValid: ReturnType<typeof snapshotStillValid> }): T {
+function withScopedMutation<T>(mutate: Mutation<T>, issues: number[], plan: ScopedMutationPlan): T {
   const { run = defaultRun, writeFile, mkdir } = plan.snapshotDeps;
   return withScopedSnapshot(mutate, issues, { request: run, log: plan.log, at: plan.at,
     now: plan.now, maxAgeMs: SNAPSHOT_MAX_AGE_MS, stillValid: plan.stillValid, writeFile, mkdir });
 }
 
-function withFullSnapshot<T>(mutate: () => T, { snapshotDeps, now, at, log }: SnapshotPlan): T {
+function withFullSnapshot<T>(mutate: Mutation<T>, { snapshotDeps, now, at, log }: SnapshotPlan): T {
   const path = readUnlessProjectUnreadable(() => writeBoardSnapshot({ ...snapshotDeps, now }), "the board");
+  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the snapshot taken by the first mutation is remembered for the whole process on purpose (#852)
   processSnapshot = { path, takenAt: at };
   log(`board-snapshot: wrote ${path} before mutating`);
   return mutate();
@@ -151,18 +130,18 @@ function withFullSnapshot<T>(mutate: () => T, { snapshotDeps, now, at, log }: Sn
  * It throws, rather than swallowing, if the fetch or the write fails, because a caller who cannot get a real snapshot must not proceed to the mutation it protects.
  * `runs/` is gitignored because a snapshot is a recovery artefact, not history: the tracker itself is the record.
  *
- * @param deps the seams, all optional
- * @param deps.run runs a `gh` request and returns its output
- * @param deps.fetchReady lists the open ready issue numbers
- * @param deps.writeFile writes the snapshot file
- * @param deps.mkdir creates the snapshot directory
- * @param deps.now returns the time the snapshot is taken
- * @param deps.excludeIssueNumber the issue whose own Status this call is fixing, kept out of the floor, or null
+ * @param dependencies the seams, all optional
+ * @param dependencies.run runs a `gh` request and returns its output
+ * @param dependencies.fetchReady lists the open ready issue numbers
+ * @param dependencies.writeFile writes the snapshot file
+ * @param dependencies.mkdir creates the snapshot directory
+ * @param dependencies.now returns the time the snapshot is taken
+ * @param dependencies.excludeIssueNumber the issue whose own Status this call is fixing, kept out of the floor, or null
  * @returns the path written
  */
-export function writeBoardSnapshot(deps: WriteSnapshotDeps = {}): string {
+export function writeBoardSnapshot(dependencies: WriteSnapshotDependencies = {}): string {
   const { run = defaultRun, fetchReady = fetchReadyIssueNumbers, writeFile = (path, data) => writeFileSync(path, data, "utf8"),
-    mkdir = (path) => mkdirSync(path, { recursive: true }), now = () => new Date(), excludeIssueNumber = null } = deps;
+    mkdir = (path) => mkdirSync(path, { recursive: true }), now = () => new Date(), excludeIssueNumber = null } = dependencies;
   const items = fetchBoardItems({ run, fetchReady, excludeIssueNumber });
   const takenAt = now();
   const path = `${SNAPSHOT_DIR}/${snapshotStamp(takenAt)}.json`;
@@ -184,24 +163,24 @@ function snapshotRecordOf(items: BoardItem[], takenAt: Date) {
  * Every OPEN issue carrying `ready`, the independent population the floor in `fetchBoardItems` checks the snapshot against. It is read as a plain top-level connection, never nested inside another, because only a connection sharing a budget with sibling rows in the same request is narrowed; a search would spend the installation's own allowance instead.
  * Returning exactly `limit` rows is indistinguishable from a truncated result, so that is refused rather than reported as complete.
  *
- * @param deps the seams and the read's limit
- * @param deps.run runs a `gh` request and returns its output
- * @param deps.limit the most rows the read may return
+ * @param dependencies the seams and the read's limit
+ * @param dependencies.run runs a `gh` request and returns its output
+ * @param dependencies.limit the most rows the read may return
  * @returns the issue numbers
  */
-export function fetchReadyIssueNumbers({ run = defaultRun, limit = 500 }: { run?: typeof defaultRun; limit?: number; } = {}): number[] {
+export function fetchReadyIssueNumbers({ run = defaultRun, limit = 500 }: ReadyIssueOptions = {}): number[] {
   const parsed = readReadyRows(run);
   refuseAtLimit(parsed, limit);
   return issueNumbersOf(parsed);
 }
 
-function readReadyRows(run: typeof defaultRun): unknown[] {
+function readReadyRows(run: RowsRun): unknown[] {
   try {
     return readRowsByLabel({ label: READY_LABEL, state: "OPEN", select: "number", repo: REPO, run });
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`board-snapshot: could not list open ${READY_LABEL} issues from ${REPO} -- refusing `
       + `to guess whether the snapshot's Status coverage is complete. `
-      + `${(cause as Error).message}`, { cause });
+      + `${(error as Error).message}`, { cause: error });
   }
 }
 
@@ -215,9 +194,9 @@ function refuseAtLimit(parsed: unknown[], limit: number): void {
 
 function issueNumbersOf(parsed: unknown[]): number[] {
   return parsed.map((entry: unknown, position: number) => {
-    const number = (entry as { number?: unknown })?.number;
+    const number = (entry as NumberedEntry)?.number;
     if (typeof number !== "number") {
-      throw new Error(`board-snapshot: ${READY_LABEL}-issue list entry ${position} has no number -- refusing `
+      throw new TypeError(`board-snapshot: ${READY_LABEL}-issue list entry ${position} has no number -- refusing `
         + `to guess. Got: ${JSON.stringify(entry).slice(0, 300)}`);
     }
     return number;
@@ -230,15 +209,15 @@ function issueNumbersOf(parsed: unknown[]): number[] {
  * A ready row that comes back with no Status is refused: `fieldValues` is nested in `items`, which GitHub can narrow to a shared budget without reporting it, so only an independent population can catch a truncated read. The refusal names the cause it found, since a ready row absent from the pages is either off the board or not yet indexed.
  * Status contradictions are reported rather than refused, because a refusal would brick every snapshot and row-filing until somebody repaired the board by hand. Every page carries the same Status option list, so the first one that answers is the answer.
  *
- * @param deps the seams, all optional
- * @param deps.run runs a `gh` request and returns its output
- * @param deps.fetchReady lists the open ready issue numbers
- * @param deps.readTouched the per-issue read, injected so a test never reaches the real `gh`
- * @param deps.excludeIssueNumber the issue whose own Status is being set, kept out of the floor, or null
+ * @param dependencies the seams, all optional
+ * @param dependencies.run runs a `gh` request and returns its output
+ * @param dependencies.fetchReady lists the open ready issue numbers
+ * @param dependencies.readTouched the per-issue read, injected so a test never reaches the real `gh`
+ * @param dependencies.excludeIssueNumber the issue whose own Status is being set, kept out of the floor, or null
  * @returns the board's items
  */
 export function fetchBoardItems({ run = defaultRun, fetchReady = fetchReadyIssueNumbers,
-  readTouched = readTouchedItems, excludeIssueNumber = null }: BoardItemsDeps = {}): BoardItem[] {
+  readTouched = readTouchedItems, excludeIssueNumber = null }: BoardItemsDependencies = {}): BoardItem[] {
   const pages = readAllBoardPages(run);
   const items = pages.flatMap((page) => page.items);
   const statusOptions = pages.find((page) => page.statusOptions !== null)?.statusOptions ?? null;
@@ -248,7 +227,7 @@ export function fetchBoardItems({ run = defaultRun, fetchReady = fetchReadyIssue
   return items;
 }
 
-function readAllBoardPages(run: typeof defaultRun): PageReading[] {
+function readAllBoardPages(run: RowsRun): PageReading[] {
   let page = parsePage(readBoardPageRaw(null, run));
   const pages = [page];
   while (page.hasNextPage) {
@@ -258,13 +237,13 @@ function readAllBoardPages(run: typeof defaultRun): PageReading[] {
   return pages;
 }
 
-function readBoardPageRaw(cursor: string | null, run: typeof defaultRun): string {
+function readBoardPageRaw(cursor: string | null, run: RowsRun): string {
   try {
     return rows().boardItemsPageOf({ owner: PROJECT_OWNER, number: PROJECT_NUMBER, cursor, run });
-  } catch (cause) {
-    const graphqlDetail = graphqlErrorFromFailedRun(cause);
+  } catch (error) {
+    const graphqlDetail = graphqlErrorFromFailedRun(error);
     throw new Error(`board-snapshot: could not read Project ${PROJECT_NUMBER} items -- refusing to `
-      + `snapshot a partial board. ${graphqlDetail ?? (cause as Error).message}`, { cause });
+      + `snapshot a partial board. ${graphqlDetail ?? (error as Error).message}`, { cause: error });
   }
 }
 
@@ -285,15 +264,12 @@ function reportContradictions(items: BoardItem[]): void {
  *
  * @param items the board's items as the page returned them
  * @param readyNumbers the numbers the ready query returned
- * @param deps the discriminating read's seams
- * @param deps.run how an absent ready row's issue is read
- * @param deps.readTouched how a touched issue is read
- * @param deps.excludeIssueNumber the issue number kept out of the floor
+ * @param dependencies the discriminating read's seams
+ * @param dependencies.run how an absent ready row's issue is read
+ * @param dependencies.readTouched how a touched issue is read
+ * @param dependencies.excludeIssueNumber the issue number kept out of the floor
  */
-function refuseUnaccountedReadyRows(items: BoardItem[], readyNumbers: number[], { run, readTouched, excludeIssueNumber }: {
-        run: typeof defaultRun; readTouched: typeof readTouchedItems;
-        excludeIssueNumber: number | null;
-    }) {
+function refuseUnaccountedReadyRows(items: BoardItem[], readyNumbers: number[], { run, readTouched, excludeIssueNumber }: UnaccountedReadyRowsOptions) {
   const { absentFromItems, boardedWithoutStatus } =
     readyRowsMissingStatus(items, readyNumbers, excludeIssueNumber);
   const refusal = missingStatusRefusal({
@@ -313,7 +289,7 @@ function refuseUnaccountedReadyRows(items: BoardItem[], readyNumbers: number[], 
  * @param excludeIssueNumber the issue whose own Status this call is fixing, or null to exclude nothing
  * @returns `absentFromItems` is every ready row the items connection did not carry; `boardedWithoutStatus` is every ready row it carried with no Status
  */
-export function readyRowsMissingStatus(items: BoardItem[], readyIssueNumbers: number[], excludeIssueNumber: number | null = null): { absentFromItems: number[]; boardedWithoutStatus: number[]; } {
+export function readyRowsMissingStatus(items: BoardItem[], readyIssueNumbers: number[], excludeIssueNumber: number | null = null): ReadyRowsMissingStatus {
   const statusByNumber = new Map(
     items.filter((i) => i.number !== null).map((i) => [i.number, i.status]));
   const absentFromItems: number[] = [];
@@ -326,27 +302,22 @@ export function readyRowsMissingStatus(items: BoardItem[], readyIssueNumbers: nu
   return { absentFromItems, boardedWithoutStatus };
 }
 
-type AbsentRowsClassification = {
-    offBoard: number[]; boardedButNotEnumerated: number[]; undecided: number[];
-    undecidedReason: string | null;
-};
-
 /**
  * One request per absent row, and only on the refusal path, so a clean snapshot costs nothing. `readTouchedItems` is the same per-issue read a scoped mutation already makes, so there is no second way of asking. It names the Project in its request, so an item on some other project cannot fool it, and it refuses a list shorter than its own `totalCount` rather than reading it as off the board.
  * A failed read is `undecided`, loudly, never one arm or the other, and both arms still refuse: the read only says which cause to name.
  *
  * @param absentFromItems the ready rows the items connection did not carry
- * @param deps the discriminating read
- * @param deps.request runs a `gh` request and returns its output
- * @param deps.readTouched the per-issue read
+ * @param dependencies the discriminating read
+ * @param dependencies.request runs a `gh` request and returns its output
+ * @param dependencies.readTouched the per-issue read
  * @returns the rows off the board, the rows on the board but not yet enumerated, and the rows the read could not decide, with the reason it failed
  */
-export function classifyAbsentReadyRows(absentFromItems: number[], { request, readTouched = readTouchedItems }: { request: (args: string[]) => string; readTouched?: typeof readTouchedItems; }): AbsentRowsClassification {
+export function classifyAbsentReadyRows(absentFromItems: number[], { request, readTouched = readTouchedItems }: AbsentRowsRead): AbsentRowsClassification {
   if (absentFromItems.length === 0) return noAbsentRows();
   return readAbsentRows(absentFromItems, request, readTouched);
 }
 
-function readAbsentRows(absentFromItems: number[], request: (args: string[]) => string, readTouched: typeof readTouchedItems): AbsentRowsClassification {
+function readAbsentRows(absentFromItems: number[], request: GhRun, readTouched: typeof readTouchedItems): AbsentRowsClassification {
   try {
     const { items, notOnBoard } = readTouched(absentFromItems, { request });
     return {
@@ -354,19 +325,14 @@ function readAbsentRows(absentFromItems: number[], request: (args: string[]) => 
       offBoard: notOnBoard,
       boardedButNotEnumerated: (items.map((i) => i.number).filter((n) => n !== null) as number[]),
     };
-  } catch (cause) {
-    return { ...noAbsentRows(), undecided: absentFromItems, undecidedReason: (cause as Error).message };
+  } catch (error) {
+    return { ...noAbsentRows(), undecided: absentFromItems, undecidedReason: (error as Error).message };
   }
 }
 
 function noAbsentRows(): AbsentRowsClassification {
   return { offBoard: [], boardedButNotEnumerated: [], undecided: [], undecidedReason: null };
 }
-
-type MissingStatusCauses = {
-    offBoard: number[]; boardedButNotEnumerated: number[]; boardedWithoutStatus: number[];
-    undecided: number[]; undecidedReason: string | null;
-};
 
 /**
  * The refusal, one line per cause, or null when every ready row is accounted for. It names each cause it actually found and no cause it did not: one sentence covering three populations once read as reassurance over the one that was a real board defect.
@@ -470,6 +436,7 @@ function describeAge(at: Date, takenAt: Date) {
  * Forgets the process's snapshot. For tests only: module state that survives between cases is how one test's arrangement becomes another's silent precondition.
  */
 export function forgetProcessSnapshot() {
+  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- forgetting the process's own snapshot is this function's whole job, for tests (#852)
   processSnapshot = null;
   forgetScopedSnapshots();
 }

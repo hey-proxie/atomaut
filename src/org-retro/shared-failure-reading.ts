@@ -1,7 +1,7 @@
 /**
  * The red PRs the gate held for a shared failure and released, and the shared-failure incidents closed as not the same failure, read from the gate's log lines and the closed rows.
  */
-import type { FailureEvent } from "../failures/failure-ledger.ts";
+import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { utcDate } from "./retro-window-and-journal-patterns.ts";
 
 /** The gate's `ci-shared-failure: holding N red order(s) of a shared failure: <subjects>` line (`ci-failure-class.ts`), whose subjects are space-separated. */

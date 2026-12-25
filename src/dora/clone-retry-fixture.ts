@@ -6,6 +6,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
+import type { CloneFailure, CloneMaker, RetryAttempt } from "./clone-retry-fixture.types.ts";
 
 /** `git clone --no-tags` of `from` into `to`. */
 export const cloneNoTags = (from: string, to: string): void => void execFileSync("git", ["clone", "-q", "--no-tags", from, to], { cwd: dirname(to), env: sandboxGitEnv(), stdio: ["ignore", "ignore", "pipe"] });
@@ -16,7 +17,7 @@ export const cloneNoTags = (from: string, to: string): void => void execFileSync
  * @param to the directory the clone is made in
  * @param clone makes the clone; the default runs `git clone --no-tags`
  */
-export function cloneWithoutTags(from: string, to: string, clone: (from: string, to: string) => void = cloneNoTags): void {
+export function cloneWithoutTags(from: string, to: string, clone: CloneMaker = cloneNoTags): void {
   for (let attempt = 1; ; attempt += 1) {
     rmSync(to, { recursive: true, force: true });
     try { clone(from, to); return; } catch (error) {
@@ -26,17 +27,17 @@ export function cloneWithoutTags(from: string, to: string, clone: (from: string,
 }
 
 /**
- * Rethrows `error` unless `attempt` is still under the retry budget and the clone directory was removed under git -- the only retry `retryAfterRemovedClone` allows.
+ * Rethrows `error` unless `attempt` is still under the retry budget and the clone directory was removed under git -- the only retry `isRetryAfterRemovedClone` allows.
  * @param attempt the clone's attempt number, counted from 1
  * @param error what the clone threw
  */
 function rethrowUnlessRetryable(attempt: number, error: unknown): void {
-  if (!retryAfterRemovedClone({ attempt, error })) throw error;
+  if (!isRetryAfterRemovedClone({ attempt, error })) throw error;
 }
 
-function retryAfterRemovedClone({ attempt, error }: { attempt: number; error: unknown }): boolean {
-  const removedUnderIt = /failed to copy file to .*: No such file or directory/.test(String((error as { stderr?: unknown }).stderr ?? error));
-  return attempt < 2 && removedUnderIt;
+function isRetryAfterRemovedClone({ attempt, error }: RetryAttempt): boolean {
+  const isRemovedUnderIt = /failed to copy file to .*: No such file or directory/.test(String((error as CloneFailure).stderr ?? error));
+  return attempt < 2 && isRemovedUnderIt;
 }
 
 const FIXTURE = fileURLToPath(new URL("../lib/tmp-fixture.ts", import.meta.url));

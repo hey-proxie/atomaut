@@ -119,9 +119,9 @@ export function releaseDateSection(factSet: any) {
  * @param days the days until the due date, or undefined when there is none
  * @param unbounded how many open items have no known size, or undefined
  */
-function releaseDaysLine(count: number, days: number | undefined, unbounded: number | undefined) {
+function releaseDaysLine(count: number, days: number | undefined, unbounded = 0) {
   return `${count} pieces of work must finish before we can publish, and ${days} days remain. `
-    + `${(unbounded ?? 0) > 0 ? "One has no known size." : "Every one has a next step whose size we know."}`;
+    + `${unbounded > 0 ? "One has no known size." : "Every one has a next step whose size we know."}`;
 }
 
 /** ON TRACK / AT RISK / SLIPPED, from stated criteria rather than from a feeling.

@@ -4,6 +4,7 @@ import { rows } from "../plugins/rows.ts";
 import { gh } from "./code-host-call.ts";
 import { rowNumberFromBranch } from "./closure-plan.ts";
 import { prName } from "./row-names.ts";
+import type { OrphanedRowEffects, OrphanedRowFacts, OrphanedRowPullRequest, OrphanedRowReport, OrphanedRowReportInput, RowState } from "./orphan-row-report.types.ts";
 
 /**
  * #2036: the report's one lookup and its one comment, wired. Split from `main` for the same reason
@@ -24,10 +25,7 @@ import { prName } from "./row-names.ts";
  * @param effects.comment posts the report on the row
  * @returns the row reported on, or `null` when nothing was said
  */
-export function reportOrphanedRow({ branch, prNumber, sha, declaration }: { branch: string | null; prNumber: string; sha: string; declaration: string; }, { lookupRow, comment }: {
-        lookupRow: (n: number) => { number: number; state: string; labels: string[]; } | null;
-        comment: (n: number, text: string) => void;
-    }): number | null {
+export function reportOrphanedRow({ branch, prNumber, sha, declaration }: OrphanedRowPullRequest, { lookupRow, comment }: OrphanedRowEffects): number | null {
   const rowNumber = rowNumberFromBranch(branch);
   if (rowNumber === null) return null;
   const report = orphanedRowReport({ row: lookupRow(rowNumber), prNumber, sha, branch: (branch as string), declaration });
@@ -75,17 +73,12 @@ function notReportedRow(branch: string | null, rowNumber: number): null {
  * @param given.declaration the body's `Closes:` line, as written
  * @returns what to post, or `null` to stay silent
  */
-export function orphanedRowReport({ row, prNumber, sha, branch, declaration }: {
-        row: { number: number; state: string; labels: string[]; } | null; prNumber: string;
-        sha: string; branch: string; declaration: string;
-    }): { number: number; comment: string; } | null {
-  if (row === null) return null;
-  if (row.state !== "OPEN") return null;
-  if (!row.labels.includes(CLAIM_LABEL)) return null;
+export function orphanedRowReport({ row, prNumber, sha, branch, declaration }: OrphanedRowReportInput): OrphanedRowReport | null {
+  if ((row === null) || (row.state !== "OPEN") || !row.labels.includes(CLAIM_LABEL)) return null;
   return { number: row.number, comment: orphanedRowFacts({ prNumber, sha, branch, declaration }) + orphanedRowAdvice(sha) };
 }
 
-function orphanedRowFacts({ prNumber, sha, branch, declaration }: { prNumber: string; sha: string; branch: string; declaration: string; }): string {
+function orphanedRowFacts({ prNumber, sha, branch, declaration }: OrphanedRowFacts): string {
   return `**PR ${prName(prNumber)} was built for this row and has merged, but it `
     + `closed no row -- so this row is still open and still \`${CLAIM_LABEL}\`.**\n\n`
     + `- PR: ${prName(prNumber)}, merged as \`${sha}\`\n`
@@ -119,6 +112,7 @@ function orphanedRowAdvice(sha: string): string {
  *
  * @param body @returns {string} the declaration as written, or a stated absence -- never a guess
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null body (GitHub's answer for an empty body) must read as no body, and a default parameter would only take undefined
 export function declarationLine(body: string): string {
   const line = (body ?? "").split(/\r?\n/).map((bodyLine) => bodyLine.trim()).find((bodyLine) => /^closes:/i.test(bodyLine));
   return line ? `\`${line}\`` : "_(no `Closes:` line found in the PR body)_";
@@ -129,32 +123,29 @@ export function declarationLine(body: string): string {
  * gives. `lookupRow` reads `null` for a row that could not be read AT ALL -- a number the branch happened
  * to end in that is no issue here, a lookup that failed -- which `orphanedRowReport` then stays silent
  * about, because "could not ask" is never "nothing to say".
- * @param repo the repository the row is in
+ * @param repository the repository the row is in
  * @returns the lookup and the comment, both bound to the repository
  */
-export function liveOrphanEffects(repo: string): {
-    lookupRow: (n: number) => { number: number; state: string; labels: string[]; } | null;
-    comment: (n: number, text: string) => void;
-} {
+export function liveOrphanEffects(repository: string): OrphanedRowEffects {
   return {
-    lookupRow: (rowNumber) => lookupRowOrSay(repo, rowNumber),
-    comment: (rowNumber, text) => commentOrSay(repo, rowNumber, text),
+    lookupRow: (rowNumber) => lookupRowOrSay(repository, rowNumber),
+    comment: (rowNumber, text) => commentOrSay(repository, rowNumber, text),
   };
 }
 
-function lookupRowOrSay(repo: string, rowNumber: number): { number: number; state: string; labels: string[]; } | null {
+function lookupRowOrSay(repository: string, rowNumber: number): RowState | null {
   try {
-    return rows().rowNumberStateAndLabelsOf({ repo, number: rowNumber, run: gh });
-  } catch (cause) {
-    console.log(`CLOSE-ROWS: could not read #${rowNumber} to report on it -- ${cause instanceof Error ? cause.message : cause}`);
+    return rows().rowNumberStateAndLabelsOf({ repo: repository, number: rowNumber, run: gh });
+  } catch (error) {
+    console.log(`CLOSE-ROWS: could not read #${rowNumber} to report on it -- ${Error.isError(error) ? error.message : error}`);
     return null;
   }
 }
 
-function commentOrSay(repo: string, rowNumber: number, text: string): void {
+function commentOrSay(repository: string, rowNumber: number, text: string): void {
   const reported = attempt(() => {
-    rows().commentOnIssue({ repo, issue: rowNumber, body: text, run: gh });
+    rows().commentOnIssue({ repo: repository, issue: rowNumber, body: text, run: gh });
     console.log(`CLOSE-ROWS: #${rowNumber} REPORTED -- its PR merged closing no row (#2036).`);
   });
-  if (!reported.ok) console.log(`CLOSE-ROWS: #${rowNumber} could not be reported on -- ${reported.error instanceof Error ? reported.error.message : reported.error}`);
+  if (!reported.ok) console.log(`CLOSE-ROWS: #${rowNumber} could not be reported on -- ${Error.isError(reported.error) ? reported.error.message : reported.error}`);
 }

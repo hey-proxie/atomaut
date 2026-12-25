@@ -1,24 +1,21 @@
 // @ts-check
+import type { CommandRunner, FailedRunOutput, GraphqlPoolReading, LoginBody, Pool, PoolDiagnosis, PoolDiagnosisOptions, RefusalFacts } from "./api-pool.types.ts";
+export type { Pool } from "./api-pool.types.ts";
 /**
  * This module is a leaf that imports nothing but node's own modules: `work-gate.ts` must run before any `pnpm install` or build, and it runs 720 times a day, so it cannot pay the import graph of the module that owns the pool reading.
  * A second copy of the pool reading is refused, because two readers could silently disagree about what "exhausted" looks like.
  */
-
-/**
- * How a budget line reads. A remaining count with no window is not a measurement -- 4000 left with fifty minutes to go and 4000 left with two are different states -- so the reset is always beside it. The gate's refusal has to name WHICH pool refused and WHEN it comes back in absolute terms: a reader arriving at the journal an hour later cannot use "in 52m", because the minutes were counted when the line was written, not when it is read. `resource` and `resetAt` are OPTIONAL, and that is not laxity. Every pool this module READS carries both; a pool built by hand to exercise the rendering does not, and `renderBudget` has never needed either. Optional says exactly that, and it keeps the existing budget-line tests about the words they were written to protect.
- */
-export type Pool = {remaining: number, limit: number, used: number, resetInMinutes: number | null, resource?: string | null, resetAt?: string | null};
 
 const MS_PER_MINUTE = 60_000;
 
 /**
  * One pool, from a call made here.
  *
- * @param args the arguments of the `gh` call
+ * @param commandArguments the arguments of the `gh` call
  * @param run runs a command and returns its output
  */
-export function poolFromHeaders(args: string[], run: (args: string[]) => string): Pool | null {
-  return poolFromResponse(rawResponse(args, run));
+export function poolFromHeaders(commandArguments: string[], run: CommandRunner): Pool | null {
+  return poolFromResponse(rawResponse(commandArguments, run));
 }
 
 /**
@@ -55,7 +52,7 @@ function resetFields(reset: number | null, now: number) {
  * @param name the header's name, matched without regard to case
  */
 function header(raw: string, name: string): string | null {
-  const found = new RegExp(`^${name}:[ \\t]*(.+?)[ \\t]*$`, "im").exec(raw);
+  const found = new RegExp(String.raw`^${name}:[ \t]*(.+?)[ \t]*$`, "im").exec(raw);
   return found ? found[1] : null;
 }
 
@@ -75,14 +72,14 @@ function numericHeader(raw: string, name: string): number | null {
  *
  * The response is read even when the call fails, because the rate-limit headers come back on the failing call that exhausts the pool. Reading only successful calls would report that alarming state as no state.
  *
- * @param args the arguments of the `gh` call
+ * @param commandArguments the arguments of the `gh` call
  * @param run runs a command and returns its output
  */
-export function rawResponse(args: readonly string[], run: (args: string[]) => string): string | null {
+export function rawResponse(commandArguments: readonly string[], run: CommandRunner): string | null {
   try {
-    return run([...args]) || null;
+    return run([...commandArguments]) || null;
   } catch (error) {
-    return (error as {stdout?: string}).stdout || null;
+    return (error as FailedRunOutput).stdout || null;
   }
 }
 
@@ -95,9 +92,9 @@ export function rawResponse(args: readonly string[], run: (args: string[]) => st
  *
  * @param data a parsed GraphQL response's `data`
  */
-export function poolFromRateLimitField(data: any): { account: string | null; resource: string; remaining: number; limit: number; resetAt: string | null; } | null {
+export function poolFromRateLimitField(data: any): GraphqlPoolReading | null {
   const field = data?.rateLimit;
-  if (!Number.isInteger(field?.remaining) || !Number.isInteger(field?.limit)) return null;
+  if (!Number.isSafeInteger(field?.remaining) || !Number.isSafeInteger(field?.limit)) return null;
   return {
     account: typeof data?.viewer?.login === "string" ? data.viewer.login : null,
     resource: "graphql",
@@ -120,7 +117,7 @@ export function poolFromRateLimitField(data: any): { account: string | null; res
  * @param options.run runs a command and returns its output
  * @param options.probe the arguments of the probe the code host names
  */
-export function poolDiagnosis({ run, probe }: { run: (args: string[]) => string; probe: readonly string[]; }): { login: string | null; userId: string | null; pool: Pool | null; calls: number; } {
+export function poolDiagnosis({ run, probe }: PoolDiagnosisOptions): PoolDiagnosis {
   refuseMissingRun(run);
   const raw = rawResponse(probe, run);
   return {
@@ -133,7 +130,7 @@ export function poolDiagnosis({ run, probe }: { run: (args: string[]) => string;
 
 function refuseMissingRun(run: unknown) {
   if (typeof run !== "function") {
-    throw new Error("poolDiagnosis: no run given -- it is required, because a defaulted one is a live gh "
+    throw new TypeError("poolDiagnosis: no run given -- it is required, because a defaulted one is a live gh "
       + "call (#1405: apiBudget's default reached them on every run of queue-table.test.ts).");
   }
 }
@@ -185,7 +182,7 @@ function loginFromBody(body: string): string | null {
   }
 }
 
-function loginNamedBy(parsed: { data?: { viewer?: { login?: unknown } }; login?: unknown } | null): string | null {
+function loginNamedBy(parsed: LoginBody | null): string | null {
   const login = parsed?.data?.viewer?.login ?? parsed?.login;
   return typeof login === "string" && login ? login : null;
 }
@@ -202,7 +199,7 @@ function loginNamedBy(parsed: { data?: { viewer?: { login?: unknown } }; login?:
  * @param given.userId the user ID the response named, or null
  * @param given.pool the pool the probe read, or null when it could not be read
  */
-export function refusalPoolLine({ login, userId = null, pool }: { login: string | null; userId?: string | null; pool: Pool | null; }): string {
+export function refusalPoolLine({ login, userId = null, pool }: RefusalFacts): string {
   const account = accountPhrase(login, userId);
   if (pool === null) {
     return `REFUSED ON: ${account}, pool UNREADABLE -- the probe could not be read either, so this tick `

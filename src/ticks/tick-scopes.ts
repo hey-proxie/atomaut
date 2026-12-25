@@ -3,7 +3,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { Scope } from "../events/event-queue.ts";
+import type { Scope } from "../events/event-queue.types.ts";
 
 const VERSION = 1;
 const NUMBERED = ["pr", "issue"];

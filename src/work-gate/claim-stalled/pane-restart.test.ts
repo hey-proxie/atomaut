@@ -88,7 +88,7 @@ import {
 
 
 
-import { paneInterrupted, paneThrashed, killedDeliveries, readHerdrRestart, statMtime, pathExists } from "../../claims/claim-stall.ts";
+import { isPaneInterrupted, isPaneThrashed, killedDeliveries, readHerdrRestart, statMtime, doesPathExist } from "../../claims/claim-stall.ts";
 
 
 
@@ -106,19 +106,19 @@ import { BOX, INTERRUPTED_LINE, MIN, NOW, key, pane } from "./claim-stalled-fixt
 afterEach(() => forgetActivation());
 
 test("#2470 (9) a pane whose LAST line is `Interrupted` is read as interrupted; an ordinary idle pane is not", () => {
-  assert.equal(paneInterrupted(pane("● Reading the row", INTERRUPTED_LINE)), true);
-  assert.equal(paneInterrupted(pane("● Done.", "", "✻ Cooked for 1m 52s · done 15:56")), false, "CONTROL: a finished turn's pane");
-  assert.equal(paneInterrupted(pane("※ recap: Goal: land draft PR #2497", "new task? /clear to save 142.9k tokens")), false, "CONTROL: worker-9's real idle pane");
-  assert.equal(paneInterrupted(null), false);
-  assert.equal(paneInterrupted(""), false);
+  assert.equal(isPaneInterrupted(pane("● Reading the row", INTERRUPTED_LINE)), true);
+  assert.equal(isPaneInterrupted(pane("● Done.", "", "✻ Cooked for 1m 52s · done 15:56")), false, "CONTROL: a finished turn's pane");
+  assert.equal(isPaneInterrupted(pane("※ recap: Goal: land draft PR #2497", "new task? /clear to save 142.9k tokens")), false, "CONTROL: worker-9's real idle pane");
+  assert.equal(isPaneInterrupted(null), false);
+  assert.equal(isPaneInterrupted(""), false);
 });
 
 test("#2470 (9) the needle is anchored to the LAST line: a session that QUOTES the sentence, or has moved on since, is not resumed", () => {
-  assert.equal(paneInterrupted(pane(INTERRUPTED_LINE, "● Resumed. Reading the row again.")), false, "an old interruption with output after it");
-  assert.equal(paneInterrupted(pane(`● The row says "${INTERRUPTED_TEXT}" is what a killed pane prints`, "● Done.")), false, "a quotation earlier in the output");
-  assert.equal(paneInterrupted(`${INTERRUPTED_LINE}\n\n`), true, "a pane with NO input box is read from its own last line");
+  assert.equal(isPaneInterrupted(pane(INTERRUPTED_LINE, "● Resumed. Reading the row again.")), false, "an old interruption with output after it");
+  assert.equal(isPaneInterrupted(pane(`● The row says "${INTERRUPTED_TEXT}" is what a killed pane prints`, "● Done.")), false, "a quotation earlier in the output");
+  assert.equal(isPaneInterrupted(`${INTERRUPTED_LINE}\n\n`), true, "a pane with NO input box is read from its own last line");
   const typing = [INTERRUPTED_LINE, "", BOX, "❯ some half-typed prompt", BOX, "  status"].join("\n");
-  assert.equal(paneInterrupted(typing), true);
+  assert.equal(isPaneInterrupted(typing), true);
 });
 
 /**
@@ -182,20 +182,20 @@ const THRASH_MESSAGE = [
 ].join("\n");
 
 test("#2745 (1,2) a pane whose last TURN ended in the thrash guard is read as thrashed; an ordinary idle pane is not", () => {
-  assert.equal(paneThrashed(pane(THRASH_MESSAGE, "✻ Baked for 7s · done 9:56")), true);
-  assert.equal(paneThrashed(pane("● Done.", "", "✻ Cooked for 1m 52s · done 15:56")), false, "CONTROL: a finished turn's pane");
-  assert.equal(paneThrashed(pane("※ recap: Goal: land draft PR #2497", "new task? /clear to save 142.9k tokens")), false, "CONTROL: an ordinary idle pane");
-  assert.equal(paneThrashed(pane(INTERRUPTED_LINE)), false, "CONTROL: an interrupted pane is not a thrashed one");
-  assert.equal(paneThrashed(null), false);
-  assert.equal(paneThrashed(""), false);
+  assert.equal(isPaneThrashed(pane(THRASH_MESSAGE, "✻ Baked for 7s · done 9:56")), true);
+  assert.equal(isPaneThrashed(pane("● Done.", "", "✻ Cooked for 1m 52s · done 15:56")), false, "CONTROL: a finished turn's pane");
+  assert.equal(isPaneThrashed(pane("※ recap: Goal: land draft PR #2497", "new task? /clear to save 142.9k tokens")), false, "CONTROL: an ordinary idle pane");
+  assert.equal(isPaneThrashed(pane(INTERRUPTED_LINE)), false, "CONTROL: an interrupted pane is not a thrashed one");
+  assert.equal(isPaneThrashed(null), false);
+  assert.equal(isPaneThrashed(""), false);
 });
 
 test("#2745 (2) the needle is anchored to the LAST paragraph, past Claude Code's own completion footer, not the last line", () => {
-  assert.equal(paneThrashed(THRASH_MESSAGE), true, "a pane with NO input box, and no footer, is read from its own last paragraph");
-  assert.equal(paneThrashed(`${THRASH_MESSAGE}\n\n`), true, "trailing blank lines are not the paragraph");
-  assert.equal(paneThrashed(pane(`● The row says \`${THRASH_TEXT}\` is what the guard prints`, "", "● Done.")), false, "a quotation earlier in the output");
+  assert.equal(isPaneThrashed(THRASH_MESSAGE), true, "a pane with NO input box, and no footer, is read from its own last paragraph");
+  assert.equal(isPaneThrashed(`${THRASH_MESSAGE}\n\n`), true, "trailing blank lines are not the paragraph");
+  assert.equal(isPaneThrashed(pane(`● The row says \`${THRASH_TEXT}\` is what the guard prints`, "", "● Done.")), false, "a quotation earlier in the output");
   const typing = [THRASH_MESSAGE, "", BOX, "❯ some half-typed prompt", BOX, "  status"].join("\n");
-  assert.equal(paneThrashed(typing), true);
+  assert.equal(isPaneThrashed(typing), true);
 });
 
 test("#2745 (3,4) a thrashed pane is NEVER answered with the same order it just got: it is not resumed, and `product-manager` is told instead", () => {
@@ -373,7 +373,7 @@ function assertGitReadsMatchRealRepo(dir: string) {
   git("commit", "-q", "-m", "base");
   git("update-ref", "refs/remotes/origin/main", "HEAD");
   git("checkout", "-q", "-b", "agent/x-1");
-  const io = { git: gitRun, exists: pathExists, mtime: statMtime };
+  const io = { git: gitRun, exists: doesPathExist, mtime: statMtime };
   assert.equal(gitRun(dir, ["status", "--porcelain", "--untracked-files=all", "-z"]).status, 0, "real git accepts the argv every reader here builds");
   assert.deepEqual(workAtRisk(io, { worktree: dir, branch: "agent/x-1", repo: dir }), { state: "none", dirty: 0, unpushed: 0 }, "clean, and nothing ahead");
   assert.equal(newestOwnCommit(gitRun, dir, "agent/x-1"), null, "a branch not ahead of main has NO commit of its own: its tip's date is main's");

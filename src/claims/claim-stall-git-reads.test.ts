@@ -13,7 +13,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { claimRecordComment } from "../row-claim.ts";
-import { claimFactsFrom, readClaim, type ClaimFacts, type HostReads } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import { claimFactsFrom, readClaim, type ClaimFacts } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import type { FactsOverride, MovesSeen, WhyOf } from "./claim-stall-git-reads.types.ts";
+import type { HostReads } from "../claim-stall/stall-causes-and-claim-readings/git-reads.types.ts";
 import { claimStallTick } from "../work-gate/claim-stall-tick.ts";
 
 const MIN = 60_000;
@@ -36,12 +38,12 @@ const MERGED = [{ number: 77, headRefName: BRANCH, mergedAt: new Date(NOW - 100 
  */
 function host({ dirty = [] as string[], broken = null as string | null } = {}) {
   const calls: string[] = [];
-  const git: HostReads["git"] = (_dir, args) => {
-    calls.push(args[0]);
-    if (broken !== null && args[0] === broken) return { status: null, out: "" };
-    if (args[0] === "status") return { status: 0, out: dirty.map((d) => ` M ${d}\0`).join("") };
-    if (args[0] === "rev-list") return { status: 0, out: "0\n" };
-    if (args[0] === "worktree") return { status: 0, out: "" };
+  const git: HostReads["git"] = (_directory, commandArguments) => {
+    calls.push(commandArguments[0]);
+    if (broken !== null && commandArguments[0] === broken) return { status: null, out: "" };
+    if (commandArguments[0] === "status") return { status: 0, out: dirty.map((d) => ` M ${d}\0`).join("") };
+    if (commandArguments[0] === "rev-list") return { status: 0, out: "0\n" };
+    if (commandArguments[0] === "worktree") return { status: 0, out: "" };
     return { status: 0, out: "" };
   };
   const io: HostReads = { git, exists: (p) => p === WT, mtime: () => NOW - MIN, cloneOf: (key) => ({ clone: `/home/agent/repos/${key}` }) };
@@ -54,7 +56,7 @@ function askEachReading(facts: ReturnType<typeof factsOf>) {
   facts.file();
 }
 
-function factsOf(io: HostReads, over: { openPrs?: object[]; mergedPrs?: object[] } = {}): ClaimFacts {
+function factsOf(io: HostReads, over: FactsOverride = {}): ClaimFacts {
   const built = claimFactsFrom({ row: 4001, session: SESSION, waiting: null, blockedBy: [], comments: [record], openPrs: (over.openPrs ?? []) as never,
     mergedPrs: (over.mergedPrs ?? []) as never, repo: REPO, trackerRepo: "a11ign/agent-org", sessionRows: 1 }, io);
   if ("skip" in built) throw new Error(`skipped: ${built.skip}`);
@@ -74,7 +76,7 @@ test("a row an open pull request owns issues no git at all, and the same row wit
 
   const quiet = host();
   assert.equal(readClaim(factsOf(quiet.io), CTX).kind, "nudge");
-  assert.deepEqual([...new Set(quiet.calls)].sort(), ["log", "rev-parse", "status"], "the quiet row reads its own commits and its worktree, and no `rev-list`");
+  assert.deepEqual([...new Set(quiet.calls)].toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["log", "rev-parse", "status"], "the quiet row reads its own commits and its worktree, and no `rev-list`");
 });
 
 test("a row whose work() is never called issues no `rev-list`; the merged row's single call issues one", () => {
@@ -118,12 +120,12 @@ test("a commit read that git will not answer HOLDS the row: it is neither nudged
   const counting = host({ broken: "rev-parse" });
   const reading = readClaim(factsOf(counting.io), CTX);
   assert.equal(reading.kind, "holding");
-  assert.match((reading as { why: string }).why, /git rev-parse .* exited null/);
+  assert.match((reading as WhyOf).why, /git rev-parse .* exited null/);
 });
 
 test("the tick's moves leave out a row whose commit could not be read, and say why in `skipped` (as the build-time read did)", () => {
   const counting = host({ broken: "rev-parse" });
-  const seen: { moves: Map<number, unknown>; skipped: Map<number, string> }[] = [];
+  const seen: MovesSeen[] = [];
   const row = { number: 4001, title: "row", labels: [{ name: "in-progress" }, { name: `session:${SESSION}` }], body: "", blockedBy: { nodes: [] } };
   const orders = claimStallTick({ rows: [row], claimedComments: [{ number: 4001, comments: [record] }], openPrs: [], mergedPrs: [], io: counting.io, repo: REPO,
     now: NOW, restartAt: null, agents: null, stateDir: "/state", ledger: () => "", log: () => {}, read: () => ({}), write: () => {},

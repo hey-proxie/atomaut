@@ -34,9 +34,9 @@ process.env.PATH = `${SCRATCH}:${process.env.PATH}`;
  * @param io the seams that replace the tick's default reads
  */
 function tick(openRowsRead: any[] | null, io: Record<string, any> = {}) {
-  const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: openRowsRead ?? [], primaryDrift: null, claimRefusals: [] };
+  const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: openRowsRead ?? [], primaryDrift: null, claimRefusals: [] };
   const waits = { facts: { items: {} }, stale: [], bare: [], manual: [], umbrella: [] };
-  return orgHealthNow(({ prsRead: [], readyRead: [], openRowsRead, decideArgs, decided: [] } as any), ({ now: NOW, lastMergedAt: () => NOW,
+  return orgHealthNow(({ prsRead: [], readyRead: [], openRowsRead, decideArgs: decideArguments, decided: [] } as any), ({ now: NOW, lastMergedAt: () => NOW,
     readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess: () => undefined, readWaits: () => waits,
     readHolderAgents: () => null, ...io } as any));
 }
@@ -44,6 +44,15 @@ function tick(openRowsRead: any[] | null, io: Record<string, any> = {}) {
 const boardTruthOrders = (orders: any[]) => orders.filter((o) => o.subject === SIGNALS.BOARD_TRUTH);
 
 const wire = (over: any = {}) => ({ repo: "a/b", agents: () => [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }, { label: "worker-11", status: "working" }], post: () => "posted", log: () => {}, ...over });
+
+const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
+
+const real = () => ({ readBoardTruth: (input: any) => boardTruthNow(input, wire()) });
+
+const readings = (rows: any, io: any) => orgHealthReadings(({ now: NOW, lastMergedAt: NOW, work: null, redPrs: [], refusals: [], drift: null, since: null,
+  ...boardTruthFact({ openRowsRead: rows, waitFacts: null, now: NOW }, io) } as any)).find((r) => r.signal === SIGNALS.BOARD_TRUTH);
+
+const wiredAudit = (input: any) => boardTruthNow(input, wire());
 
 /**
  * The tick's row as `readOpenRows` returns it: labels are objects, and there is no `state` and no `comments`.
@@ -56,18 +65,15 @@ const tickRow = (number: number, labels: string[], more: Record<string, any> = {
 
 test("tick: rows that disagree pass a boardTruth that trips, rows that agree pass one that is clear, a refused open-row read passes null (unknown), and a caller that does not ask gets none", () => {
   holdAll(tracker().world, [tickRow(13, ["lane:any"]), tickRow(10, ["ready"])]);
-  const real = (over: any = {}) => ({ readBoardTruth: (input: any) => boardTruthNow(input, wire(over)) });
   const trips = boardTruthOrders(tick([tickRow(13, ["lane:any"])], real()));
-  assert.deepEqual(trips.map((o) => o.session).sort(), ["ceo", "product-manager"]);
+  assert.deepEqual(trips.map((o) => o.session).toSorted(compareCodeUnits), ["ceo", "product-manager"]);
   assert.match(trips[0].prompt, /#13/);
-  assert.deepEqual(boardTruthOrders(tick([tickRow(10, ["ready"])], real())), [], "an agreeing board raises nothing");
-  const readings = (rows: any, io: any) => orgHealthReadings(({ now: NOW, lastMergedAt: NOW, work: null, redPrs: [], refusals: [], drift: null, since: null,
-    ...boardTruthFact({ openRowsRead: rows, waitFacts: null, now: NOW }, io) } as any)).find((r) => r.signal === SIGNALS.BOARD_TRUTH);
-  const audit = (input: any) => boardTruthNow(input, wire());
-  assert.equal(readings([tickRow(13, ["lane:any"])], audit)?.status, "tripped");
+  const agreeing = boardTruthOrders(tick([tickRow(10, ["ready"])], real()));
+  assert.deepEqual(agreeing, [], "an agreeing board raises nothing");
+  assert.equal(readings([tickRow(13, ["lane:any"])], wiredAudit)?.status, "tripped");
   assert.equal(readings([tickRow(10, ["ready"])], (input: any) => boardTruthNow({ ...input, waitFacts: { items: {} } }, wire()))?.status, "clear");
   assert.equal(readings(null, () => { throw new Error("a refused read is not read"); })?.status, "unknown");
-  assert.equal(readings(undefined, audit), undefined, "OMITTED when the caller does not ask");
+  assert.equal(readings(undefined, wiredAudit), undefined, "OMITTED when the caller does not ask");
   assert.equal(tick([tickRow(13, ["lane:any"])]).some((r) => r.signal === SIGNALS.BOARD_TRUTH), false, "the seam's default asks for nothing");
 });
 
@@ -131,7 +137,8 @@ test("the poster asks the record by the day's own heading, and posts nothing it 
     [{ repo: "a/b", row: TABLE_ROW, since: "2026-10-07T00:00:00Z", heading: "### Board against reality, 2026-10-08" }], "one page of the record from the day before, by the day's heading");
   const quiet = tracker("a/b");
   assert.equal(postDaysTable({ audit: null, day: DAY, repo: "a/b" }), "no-audit");
-  assert.equal(postDaysTable({ audit: boardTruthAudit(facts({ closedRows: null })), day: DAY, repo: "a/b" }), "unread", "a table carrying NOT READ would stand for the day");
+  const unreadAudit = boardTruthAudit(facts({ closedRows: null }));
+  assert.equal(postDaysTable({ audit: unreadAudit, day: DAY, repo: "a/b" }), "unread", "a table carrying NOT READ would stand for the day");
   assert.deepEqual(quiet.calls, [], "neither asked nor posted");
   const refused = tracker("a/b");
   held({ world: refused.world, number: Number(TABLE_ROW), labels: ["meta"] });
@@ -149,7 +156,7 @@ test("the tick posts through boardTruthNow once, a failed post never stops the t
   assert.deepEqual(posts, ["2026-10-09"], "the day is London's: 23:30 UTC on 8 October is already the 9th in BST");
   assert.equal(audit.findings.length, 0);
   const said: any[] = [];
-  const failing = boardTruthNow({ openRowsRead: [tickRow(13, [])], waitFacts: null, now: NOW }, wire({ post: () => { throw new Error("HTTP 502\nbody"); }, log: (message: string) => said.push(message) }));
+  const failing = boardTruthNow({ openRowsRead: [tickRow(13, [])], waitFacts: null, now: NOW }, wire({ post: () => { throw new Error("HTTP 502\nbody"); }, log: (message: string) => { said.push(message); } }));
   assert.equal(failing.findings.length, 1, "the audit is returned all the same");
   assert.match(said.join(""), /not posted \(HTTP 502\); the next tick asks again/);
   const gate = workGateSource();

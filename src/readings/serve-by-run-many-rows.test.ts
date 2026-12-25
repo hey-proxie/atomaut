@@ -1,16 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every `claude` call is an injected stub and every tracker call is a stub port; nothing here reaches a tracker, a model or a pane.
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyDecision } from "../decision-run/apply.ts";
-import type { DecisionAction, DecisionClass } from "../decision-run/registry.ts";
 import { serveByRun } from "./serve-by-run.ts";
 import type { ServeOrder } from "./serve-by-run.types.ts";
 import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.ts";
 import type { PostedChange, PostedDecision, ServeOverrides } from "./serve-by-run-many-rows.types.ts";
+import type { DecisionAction, DecisionClass } from "../decision-run/registry.types.ts";
+import assert from "node:assert/strict";
 
 const ROOT = mkdtempSync(join(tmpdir(), "serve-by-run-1133-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));

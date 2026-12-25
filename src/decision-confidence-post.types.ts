@@ -1,7 +1,7 @@
 import type { createMessenger } from "./messaging/core.ts";
 import type { MessagingOn } from "./messaging/config.ts";
 import type { createLedger } from "./messaging/ledger/ledger.ts";
-import type { ConfidenceReading } from "./decisions/provider-confidence.ts";
+import type { ConfidenceReading } from "./decisions/provider-confidence.types.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 
 /** Where the day's reading is posted: the announcements channel, the chairman's chat, or a comment on the tracker epic. */

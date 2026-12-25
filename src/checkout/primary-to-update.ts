@@ -2,18 +2,7 @@ import { basename, dirname } from "node:path";
 import { flagValue } from "../lib/cli-flags.ts";
 import { hostFilePath } from "../install/paths.ts";
 
-/**
- * The seams `primaryToUpdate` reads through: `git` runs git in a directory and throws as `execFileSync` does, `readHost` answers a host file's
- * parsed JSON or `null` when it cannot be read, and `homeCheckout` answers the host's primary project (`project-config.ts`'s `HOME_CHECKOUT`).
- */
-export type PrimaryToUpdateSeams = {
-  argv: readonly string[];
-  env: Record<string, string | undefined>;
-  cwd: string;
-  git: (args: string[], cwd: string) => string;
-  readHost: (path: string) => unknown;
-  homeCheckout?: () => Promise<string>;
-};
+import type { GitFailure, PrimaryToUpdateSeams } from "./primary-to-update.types.ts";
 
 /**
  * WHICH CHECKOUT `primary:update` MOVES (HEY-224), in this order:
@@ -46,7 +35,8 @@ export async function primaryToUpdate(seams: PrimaryToUpdateSeams): Promise<stri
  * run whose shell has no `$ATOMAUT_HOST`, so nothing in `update-primary.ts` imports it statically.
  */
 export async function hostPrimaryCheckout(): Promise<string> {
-  return (await import("../project/project-config.ts")).HOME_CHECKOUT;
+  const project = await import("../project/project-config.ts");
+  return project.HOME_CHECKOUT;
 }
 
 /** The absolute git common directory of the repository `cwd` is in, asked of `git`, or `null` when it is in none (git's exit 128). Any other failure is thrown. */
@@ -54,7 +44,7 @@ function gitCommonDirectory(git: PrimaryToUpdateSeams["git"], cwd: string): stri
   try {
     return git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd).trim();
   } catch (error) {
-    if ((error as { status?: number }).status === 128) return null;
+    if ((error as GitFailure).status === 128) return null;
     throw error;
   }
 }
@@ -67,17 +57,22 @@ function checkoutOf(common: string, cwd: string): string {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-const nonEmptyString = (value: unknown): value is string => typeof value === "string" && value !== "";
+const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value !== "";
 
-/** The checkout the host file names for `name`: from its `clones`, else from the `projects[]` with that id. The host file is the one `env` names (see `primaryToUpdate`), read through `readHost`. */
-function namedCheckout(name: string, env: PrimaryToUpdateSeams["env"], readHost: PrimaryToUpdateSeams["readHost"]): string {
-  const hostPath = env.ATOMAUT_TICKET_HOST || env.ATOMAUT_HOST || hostFilePath(env);
+/**
+ * The checkout the host file names for `name`: from its `clones`, else from the `projects[]` with that id. The host file is the one `environment` names (see `primaryToUpdate`), read through `readHost`.
+ * @param name the repository name `--repo` gives
+ * @param environment the environment that names the host file
+ * @param readHost reads a host file
+ */
+function namedCheckout(name: string, environment: PrimaryToUpdateSeams["env"], readHost: PrimaryToUpdateSeams["readHost"]): string {
+  const hostPath = environment.ATOMAUT_TICKET_HOST || environment.ATOMAUT_HOST || hostFilePath(environment);
   const host = readHost(hostPath);
   if (!isRecord(host)) throw new Error(`--repo=${name}: the host file ${hostPath} cannot be read, so no repository is known by that name.`);
   const clones = isRecord(host.clones) ? host.clones : {};
   const projects = Array.isArray(host.projects) ? host.projects.filter(isRecord) : [];
   const found = clones[name] ?? projects.find((project) => project.id === name)?.checkout;
-  if (nonEmptyString(found)) return found;
+  if (isNonEmptyString(found)) return found;
   const known = [...Object.keys(clones), ...projects.map((project) => String(project.id))];
   throw new Error(`--repo=${name}: the host file ${hostPath} names no such repository. It holds: ${known.length === 0 ? "(none)" : known.join(", ")}.`);
 }

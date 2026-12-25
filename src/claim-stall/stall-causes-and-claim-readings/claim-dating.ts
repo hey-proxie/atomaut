@@ -1,16 +1,17 @@
 /** When a claim's stall clock starts and which merged pull request counts as its holder's landed work: the claim record, the session label's date and the holder's comments. */
 
 import { CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";
-import type { ClaimRecord, RowComment } from "../../claims/claim-record.ts";
-import type { LabelEvent } from "../../claims/claim-provenance.ts";
+import type { ClaimRecord, RowComment } from "../../claims/claim-record.types.ts";
+import type { LabelEvent } from "../../claims/claim-provenance.types.ts";
 import { decidedBy } from "../../decisions/decided-by.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { subjectMention } from "../../review/review-attribution.ts";
 import { PluginActivationRefusal } from "../../plugins/code-host-slot.ts";
 import { rows } from "../../plugins/rows.ts";
-import { ownsPr } from "../../pulls/pr-ownership.ts";
-import type { ClaimInput, MergedPr } from "./claim-types.ts";
-import type { HostReads } from "./git-reads.ts";
+import { ownsPr, type Claim } from "../../pulls/pr-ownership.ts";
+import type {
+  ClaimClock, ClockInput, LandedWork, LandedWorkInput, MergedPrWithRepository, NewestMerged, CommandRun,
+} from "./claim-dating.types.ts";
 import { STALL_INTERVAL_MS } from "./stall-constants.ts";
 
 /** @param times @returns {number | null} */
@@ -45,8 +46,8 @@ export function commentMove(comments: RowComment[], record: ClaimRecord, session
 }
 
 function isHolderProse(comment: RowComment, record: ClaimRecord, session: string): boolean {
-  const ownAccount = record.author !== null && comment.author?.login === record.author;
-  if (!ownAccount && decidedBy(comment.body) !== session) return false;
+  const isOwnAccount = record.author !== null && comment.author?.login === record.author;
+  if (!isOwnAccount && decidedBy(comment.body) !== session) return false;
   return !String(comment.body ?? "").includes(CLAIM_RECORD_MARKER);
 }
 
@@ -66,7 +67,7 @@ function isHolderProse(comment: RowComment, record: ClaimRecord, session: string
  * @param given.io the host reads
  * @param given.labelledAt the reader of when the session label was added, or null when it cannot be read
  */
-export function landedWork({ merged, claimant, record, io, labelledAt: labelledAtOf }: { merged: (MergedPr & { repoKey?: string; })[]; claimant: import("../../pulls/pr-ownership.ts").Claim; record: ClaimRecord; io: HostReads; labelledAt: () => number | null; }): { merged: ReturnType<typeof newestMergedAfter>; held: string | null; } {
+export function landedWork({ merged, claimant, record, io, labelledAt: labelledAtOf }: LandedWorkInput): LandedWork {
   const fromRecord = newestMergedAfter(merged, claimant, record.at);
   if (fromRecord === null || io.labelEvents === undefined) return { merged: fromRecord, held: null };
   const labelledAt = labelledAtOf();
@@ -91,7 +92,7 @@ export function landedWork({ merged, claimant, record, io, labelledAt: labelledA
  * @param args.io the HostReads
  * @param args.labelledAt the function
  */
-export function claimClock({ record, input, io, labelledAt }: { record: ClaimRecord; input: ClaimInput; io: HostReads; labelledAt: () => number | null; }): { at: number; held: string | null; } {
+export function claimClock({ record, input, io, labelledAt }: ClockInput): ClaimClock {
   if (io.labelEvents === undefined || input.now === undefined) return { at: record.at, held: null };
   if (input.now - record.at < (input.intervalMs ?? STALL_INTERVAL_MS)) return { at: record.at, held: null };
   const at = labelledAt();
@@ -111,7 +112,7 @@ export function claimClock({ record, input, io, labelledAt }: { record: ClaimRec
 export function sessionLabelAddedAt(events: LabelEvent[] | null, session: string): number | null {
   if (events === null) return null;
   const label = `${SESSION_PREFIX}${session}`;
-  const times = events.filter((e) => e.event === "labeled" && e.label === label).map((e) => Date.parse(e.at)).filter(Number.isFinite);
+  const times = events.filter((labelEvent) => labelEvent.event === "labeled" && labelEvent.label === label).map((labelEvent) => Date.parse(labelEvent.at)).filter(Number.isFinite);
   return times.length === 0 ? null : Math.max(...times);
 }
 
@@ -123,12 +124,12 @@ const LABEL_EVENTS_TIMEOUT_MS = 20_000;
  * request of its own after the record, so a quiet org spends none (and the REST core pool, not GraphQL's). The code host asks (`labelEventsOf`); this
  * keeps the bound on the call and the rule that a read which will not answer is `null`. A code host that serves no rows is refused by name, not read as a failed call.
  * @param row the row's issue number
- * @param repo `owner/repo` of the tracker, whose issue numbers the row is
+ * @param repository `owner/repo` of the tracker, whose issue numbers the row is
  * @param run the caller's own executor, which throws when `gh` refuses
  */
-export function readLabelEvents(row: number, repo: string, run?: (args: string[]) => string): LabelEvent[] | null {
+export function readLabelEvents(row: number, repository: string, run?: CommandRun): LabelEvent[] | null {
   try {
-    return rows().labelEventsOf({ repo, row, run: run ?? ((args) => rows().gateRun({ timeoutMs: LABEL_EVENTS_TIMEOUT_MS, capture: true })(args)) });
+    return rows().labelEventsOf({ repo: repository, row, run: run ?? ((arguments_) => rows().gateRun({ timeoutMs: LABEL_EVENTS_TIMEOUT_MS, capture: true })(arguments_)) });
   } catch (error) {
     if (error instanceof PluginActivationRefusal) throw error;
     return null;
@@ -142,9 +143,9 @@ export function readLabelEvents(row: number, repo: string, run?: (args: string[]
  * @param claimant the claim whose ownership a pull request must match
  * @param since the time after which a merge counts
  */
-function newestMergedAfter(merged: (MergedPr & { repoKey?: string; })[], claimant: import("../../pulls/pr-ownership.ts").Claim, since: number): { number: number; mergedAt: string; repoKey?: string; headRefName?: string; } | null {
+function newestMergedAfter(merged: MergedPrWithRepository[], claimant: Claim, since: number): NewestMerged | null {
   const after = merged.filter((p) => ownsPr(claimant, p) !== null && Date.parse(String(p.mergedAt ?? "")) > since);
-  const [newest] = after.sort((a, b) => Date.parse(String(b.mergedAt)) - Date.parse(String(a.mergedAt)));
+  const [newest] = after.toSorted((a, b) => Date.parse(String(b.mergedAt)) - Date.parse(String(a.mergedAt)));
   return newest === undefined ? null : { number: newest.number, mergedAt: String(newest.mergedAt), repoKey: newest.repoKey, headRefName: newest.headRefName };
 }
 
@@ -153,8 +154,8 @@ function newestMergedAfter(merged: (MergedPr & { repoKey?: string; })[], claiman
  * opens the home repository's. Every spelling of a release's pull request -- the order's prompt here, the comment `wake.ts` leaves on the row --
  * goes through this and the two below, so no sentence can name one without saying which repository it is in.
  * @param number the pull request's number
- * @param repoKey the key of the repository it is in, or undefined for the home repository
+ * @param repositoryKey the key of the repository it is in, or undefined for the home repository
  */
-export function prMention(number: number, repoKey: string | undefined): string {
-  return subjectMention({ repoKey, number });
+export function prMention(number: number, repositoryKey: string | undefined): string {
+  return subjectMention({ repoKey: repositoryKey, number });
 }

@@ -2,14 +2,12 @@
  * Reads the decision log back into one entry per routing, whichever shape wrote its lines. `decision-provider.ts` writes the lines; this module only reads them.
  */
 import { isRecord } from "../lib/is-record.ts";
+import type { LogLine, LogLineReading, LoggedDecision, PairedLineInput } from "./decision-log-reading.types.ts";
 
 /** The `outcome` of a REQUEST line: the provider was asked and nothing has come of it. An OUTCOME line's is the caller's label, and a still-open decision reads as this one. */
 export const OUTCOME_ASKED = "asked";
 
-/** One routing as the log reads: `at` is the REQUEST's when there was one, `asked` says whether the provider was ever asked, and `outcome` is {@link OUTCOME_ASKED} while none has come. */
-export type LoggedDecision = { use: string; id?: string; at: number; asked: boolean; outcome: string; reason?: string };
-
-const isLine = (value: unknown): value is Record<string, unknown> & { use: string; at: number } =>
+const isLine = (value: unknown): value is LogLine =>
   isRecord(value) && typeof value.use === "string" && typeof value.at === "number";
 
 /**
@@ -29,7 +27,7 @@ export function decisionsIn(lines: readonly unknown[]): LoggedDecision[] {
   return decisions;
 }
 
-function readLogLine({ decisions, open, line }: { decisions: LoggedDecision[]; open: Map<string, LoggedDecision[]>; line: unknown; }): void {
+function readLogLine({ decisions, open, line }: LogLineReading): void {
   if (!isLine(line)) return;
   const id = typeof line.id === "string" ? line.id : undefined;
   const key = `${line.use}\0${id ?? ""}`;
@@ -51,7 +49,7 @@ function readLogLine({ decisions, open, line }: { decisions: LoggedDecision[]; o
  * @param seams.id the line's `id`, when it names one
  * @param seams.key the line's pairing key, `use` and `id`
  */
-function openRequestLine({ decisions, open, line, id, key }: { decisions: LoggedDecision[]; open: Map<string, LoggedDecision[]>; line: Record<string, unknown> & { use: string; at: number; }; id: string | undefined; key: string; }): void {
+function openRequestLine({ decisions, open, line, id, key }: PairedLineInput): void {
   const request: LoggedDecision = { use: line.use, ...(id === undefined ? {} : { id }), at: line.at, asked: true, outcome: OUTCOME_ASKED };
   decisions.push(request);
   if (id !== undefined) open.set(key, [...(open.get(key) ?? []), request]);
@@ -68,11 +66,11 @@ function openRequestLine({ decisions, open, line, id, key }: { decisions: Logged
  * @param seams.id the line's `id`, when it names one
  * @param seams.key the line's pairing key, `use` and `id`
  */
-function closeOutcomeLine({ decisions, open, line, id, key }: { decisions: LoggedDecision[]; open: Map<string, LoggedDecision[]>; line: Record<string, unknown> & { use: string; at: number; }; id: string | undefined; key: string; }): void {
+function closeOutcomeLine({ decisions, open, line, id, key }: PairedLineInput): void {
   const outcome = typeof line.outcome === "string" ? line.outcome : undefined;
   if (outcome === undefined) return;
   const reason = typeof line.reason === "string" ? { reason: line.reason } : {};
   const request = id === undefined ? undefined : open.get(key)?.shift();
-  if (request !== undefined) Object.assign(request, { outcome, ...reason });
-  else decisions.push({ use: line.use, ...(id === undefined ? {} : { id }), at: line.at, asked: false, outcome, ...reason });
+  if (request === undefined) decisions.push({ use: line.use, ...(id === undefined ? {} : { id }), at: line.at, asked: false, outcome, ...reason });
+  else Object.assign(request, { outcome, ...reason });
 }

@@ -1,4 +1,4 @@
-import type { DeclaredClones, MergedPr, Readers, Release, Repository } from "../dora/reading-shapes.ts";
+import type { DeclaredClones, MergedPr, Readers, Release, Repository } from "../dora/index.types.ts";
 import type { cloneReader } from "../dora/clone-ancestry.ts";
 import type { dora, measureRepository, measureScope, readScope } from "./dora.ts";
 

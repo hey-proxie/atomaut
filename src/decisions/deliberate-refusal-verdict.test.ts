@@ -3,26 +3,28 @@ import assert from "node:assert/strict";
 import { closesVerdictOf } from "../closes-mismatch-check.ts";
 import { deliberateRefusalVerdict } from "./deliberate-refusal.ts";
 import { REPO } from "../project/project-identity.ts";
+import type { HostFacts } from "./deliberate-refusal-verdict.types.ts";
 
 const BRANCH = "agent/a-pull-request-that-4770";
 const HEAD = "a".repeat(40);
 const OTHER_TIP = "b".repeat(40);
 const AGENT = "a11ign-ai-workers";
 
+/** The closes facts a test gives the comparison, resolving the issues it names as `resolved`. */
+const facts = (resolved: number[] | null) => ({
+  resolved: () => resolved, claimed: { head: () => ({ branch: BRANCH, fork: false }), rows: () => [] }, acceptance: () => ({ text: "", named: "the body" }),
+  consumerFile: () => null, recent: () => null,
+});
+
 const whyOf = (verdict: ReturnType<typeof deliberateRefusalVerdict>): string => (verdict.kind === "clear" ? "" : verdict.why);
 
-type Host = {
-  author?: string; state?: string; headSha?: string; headRef?: string; headRepo?: string; baseRepo?: string; labels?: string[]; body?: string;
-  tip?: string | null; resolved?: number[] | null; pull?: "unreadable" | "ok";
-};
-
-function host(fact: Host = {}) {
+function host(fact: HostFacts = {}) {
   const pullFacts = { author: AGENT, state: "open", headSha: HEAD, headRef: "agent/a-row-1501", headRepo: REPO, baseRepo: REPO, labels: [] as string[],
     body: "Closes #1", tip: HEAD as string | null, resolved: [1] as number[] | null, pull: "ok", ...fact };
   const asked: string[][] = [];
-  const run = (args: string[]): string => {
-    asked.push(args);
-    const path = args[0] === "api" ? args[args.length > 1 && args[1] === "--paginate" ? 2 : 1] : "";
+  const run = (arguments_: string[]): string => {
+    asked.push(arguments_);
+    const path = arguments_[0] === "api" ? arguments_[arguments_.length > 1 && arguments_[1] === "--paginate" ? 2 : 1] : "";
     if (path === `repos/${REPO}/pulls/7`) {
       if (pullFacts.pull === "unreadable") throw new Error("HTTP 502");
       return JSON.stringify({ state: pullFacts.state, user: { login: pullFacts.author }, labels: pullFacts.labels.map((name) => ({ name })), body: pullFacts.body,
@@ -32,7 +34,7 @@ function host(fact: Host = {}) {
       if (pullFacts.tip === null) throw new Error("HTTP 404");
       return JSON.stringify({ object: { sha: pullFacts.tip } });
     }
-    if (args.some((arg) => arg.includes("closingIssuesReferences"))) {
+    if (arguments_.some((argument) => argument.includes("closingIssuesReferences"))) {
       if (pullFacts.resolved === null) throw new Error("HTTP 502");
       return JSON.stringify({ data: { repository: { pullRequest: { closingIssuesReferences: { nodes: pullFacts.resolved.map((number) => (
         { number, title: "a row", repository: { nameWithOwner: REPO }, labels: { nodes: [] } })) } } } } });
@@ -70,7 +72,7 @@ test("#1501: a `Closes` GitHub will not honour -- declared #1, resolved none -- 
 });
 
 test("#1501: a read that failed is CANNOT-ASK, never clear -- the pull, the branch tip, and GitHub's closing references", () => {
-  for (const fact of [{ pull: "unreadable" }, { tip: null }, { resolved: null }] as Host[]) {
+  for (const fact of [{ pull: "unreadable" }, { tip: null }, { resolved: null }] as HostFacts[]) {
     const out = host(fact).verdict();
     assert.equal(out.kind, "cannot-ask", `${JSON.stringify(fact)} -> ${JSON.stringify(out)}`);
   }
@@ -102,14 +104,10 @@ test("#1501: a pull request that is no longer open asks nothing and is clear", (
 });
 
 test("#1501: the verdict is the CLI's own -- `closesVerdictOf` prints exactly the lines `closes-mismatch-check` would, and exits as it would", () => {
-  const facts = (resolved: number[] | null) => ({
-    resolved: () => resolved, claimed: { head: () => ({ branch: BRANCH, fork: false }), rows: () => [] }, acceptance: () => ({ text: "", named: "the body" }),
-    consumerFile: () => null, recent: () => null,
-  });
   assert.deepEqual(closesVerdictOf("Closes #1", 7, { prRepo: REPO, facts: facts([1]) }), { exit: 0, lines: ["CLOSES MISMATCH: ok -- declared and resolved agree"] });
   const refused = closesVerdictOf("Closes #1", 7, { prRepo: REPO, facts: facts([]) });
   assert.equal(refused.exit, 1);
   assert.equal(closesVerdictOf("Closes #1", 7, { prRepo: REPO, facts: facts(null) }).exit, 2);
   const viaHost = host({ resolved: [] }).verdict();
-  assert.equal(whyOf(viaHost).split("\n")[0], refused.lines[0]);
+  assert.equal(whyOf(viaHost).split("\n", 1)[0], refused.lines[0]);
 });

@@ -17,7 +17,7 @@ import type { Refusal } from "./settle-closed-status.types.ts";
 import { readMergedPullRequests } from "./ticket-port/rows-since.ts";
 import { rows } from "./plugins/rows.ts";
 import type { LabelledRow } from "./index.types.ts";
-import type { ClosesNonePlan } from "./close-rows-for-merged-pr/closure-plan.ts";
+import type { ClosesNonePlan } from "./close-rows-for-merged-pr/closure-plan.types.ts";
 import type { ClosingRead, ClosesNoneSweepFacts, ClosedRowCommentInput, CloseOnePrDependencies, CloseReadArguments, CloseRowsArguments, CloseSweptRowInput, ClosingRowBuild, FailedAttempt, MergedPr, OwnRowPlan, Pause, PlannedPr, ReadAttempt, StripAndSettleDependencies, StripAndSettleInput, SweepExitInput, SweepExitReport, SweepOutcome, VerifyRowsOfPrOptions } from "./close-rows-sweep.types.ts";
 
 /**

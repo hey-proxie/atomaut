@@ -9,19 +9,19 @@ import type { DeadlockEpisode, DeadlockMove, Shelving, Sighting } from "./readin
 import { FAILURE_LEDGER_FILE, recordFailure } from "./failures/failure-ledger.ts";
 import { attempt } from "./lib/attempt.ts";
 import { refOfShelving, rowKey, TOUCHED_FILES } from "./blocking-impact/shelving-references.ts";
-import type { Held, Resolver, Shelved, Waits } from "./blocking-impact/shelving-references.ts";
 import { BLOCKING_MIN_MINUTES, deadlockRowComment, escalationRowComment, rowComment, rowList } from "./blocking-impact/gate-messages.ts";
-import type { Incident, PullRequestState } from "./blocking-impact/gate-messages.ts";
-import type { BlockingOrder } from "./blocking-impact/gate-orders.ts";
 import { deadlockOrder, episodeRef, escalationOrder, minutesSince, wakeOrder } from "./blocking-impact/gate-orders.ts";
 import type { AdvanceResult, BlockingIo, BlockingTickInput, DeadlockCycles, DeadlockEscalation, DeadlockRows, Due, EpisodeCheck, EscalationRaising, HeldResolver, HoldOneInput, HoldingsResult, IncidentRaising, KeptOrdersInput, LedgerSeams, NamedPullRequest, NextEpisodesInput, RecordTick, Sample, TickHoldings, TickInput, TickReadings, TickStep, TrackedDeadlock, UnattributedReadings } from "./blocking-impact.types.ts";
 import type { DeadlockSummary, TopBlocker, BlockingRecord, Episode, Holding } from "./index.types.ts";
+import type { Held, Resolver, Shelved, Waits } from "./blocking-impact/shelving-references.types.ts";
+import type { Incident, PullRequestState } from "./blocking-impact/gate-messages.types.ts";
+import type { BlockingOrder } from "./blocking-impact/gate-orders.types.ts";
 export { BLOCKING_ESCALATION_SESSION, BLOCKING_MIN_MINUTES, DEADLOCK_ESCALATION_SESSION, deadlockEscalationText, deadlockRowComment, deadlockWakeText, escalationRowComment, escalationText, rowComment, wakeText } from "./blocking-impact/gate-messages.ts";
-export type { Incident, PullRequestState } from "./blocking-impact/gate-messages.ts";
-export type { BlockingOrder } from "./blocking-impact/gate-orders.ts";
 export { deadlockOrder, episodeRef, escalationOrder, wakeOrder } from "./blocking-impact/gate-orders.ts";
 export { heldRefOf, resolverOf } from "./blocking-impact/shelving-references.ts";
-export type { Held, Ref, Resolver, Shelved, Waits } from "./blocking-impact/shelving-references.ts";
+export type { Incident, PullRequestState } from "./blocking-impact/gate-messages.types.ts";
+export type { BlockingOrder } from "./blocking-impact/gate-orders.types.ts";
+export type { Held, Ref, Resolver, Shelved, Waits } from "./blocking-impact/shelving-references.types.ts";
 
 export const BLOCKING_MIN_ROWS = 5;
 /** The failure-ledger class key (`FAILURE_KINDS` is the closed list of the first move; this is the third fix's own key, read by `class-repeat` as any ledger key is). */

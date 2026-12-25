@@ -2,8 +2,9 @@
  * The shapes of the data a DORA reading is built from: repositories, releases, merged pull requests, regression rows, the readers that fetch them, and the ranges they compare.
  */
 
-import type { CloneGit } from "./clone-git.ts";
+import type { CloneGit } from "./clone-git.types.ts";
 
+/** A repository the DORA reading covers: its GitHub name, how it is released, and the paths whose changes are releasable. */
 export type Repository = { repo: string, release: { kind: "npm", package: string } | { kind: "tag" }, releasablePaths: string[] };
 /**
  * `commit` is null when it could not be resolved, and for a release older than the window, which no change in it can be in

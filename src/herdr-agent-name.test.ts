@@ -4,11 +4,11 @@
  * herdr refuses an agent name that is not `^[a-z][a-z0-9_-]{0,31}$`, so every `herdr agent` call passes its label through `herdrAgentName`, which these tests hold to that rule.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { HERDR_AGENT_NAME, agentStartArgs as agentStartArguments, herdrAgentName } from "./agents/herdr-agents.ts";
+import { HERDR_AGENT_NAME, agentStartArguments, herdrAgentName } from "./agents/herdr-agents.ts";
 import { reviewerInstance, reviewerSeat, seatName } from "./review/review-attribution.ts";
 import { dialogOrder } from "./sessions/pane-dialog.ts";
 import { herdrName } from "./ticket-mode/pool/pool-herdr.ts";
+import assert from "node:assert/strict";
 
 const LONG_KEY = "announcement-emulator-with-a-very-long-repository-name";
 

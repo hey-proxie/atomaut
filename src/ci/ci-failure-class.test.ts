@@ -8,9 +8,12 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
   CI_FAILURE_CLASSES, MAX_ERROR_LINES, classLine, classNote, classifyCiFailure, fallbackClass, readCiFailure, routeFor, trimErrorLines,
-  SHARED_FAILURE_LABEL, holdSharedFailures, notedAs, readSignature, refreshFixed, sharedFailureGroups, sharedFailureTick, type CiFailure, type FailureSignature, type RedCheck, type CiFailureClass, type RedPr, type Run,
+  SHARED_FAILURE_LABEL, holdSharedFailures, notedAs, readSignature, refreshFixed, sharedFailureGroups, sharedFailureTick, type CiFailureClass,
 } from "./ci-failure-class.ts";
-import { MAX_STATE_BYTES, type DecisionDeps } from "../decisions/decision-provider.ts";
+import type { FailureSignature, RedCheck, RedPr, Run } from "../ci-failure-class/shared-failure-groups.types.ts";
+import type { CiFailure, ClosedIncident, FakeCall, Job, OpenBehindOptions, OrderPrompt, Reply, RigOptions } from "./ci-failure-class.types.ts";
+import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
+import { MAX_STATE_BYTES } from "../decisions/decision-provider.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { freshState } from "../routes/triage-provider.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
@@ -18,6 +21,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
+const ESC = "\u{1B}";
 
 const HOST = JSON.stringify({
   schema: 1, home: "/h", binDir: "/h/bin", primary: "a", projects: [{ id: "a", checkout: "/h/a" }],
@@ -32,8 +36,9 @@ const failure = (over: Partial<CiFailure> = {}): CiFailure => ({
   ...over,
 });
 
-type Reply = { status?: number; body?: unknown; throws?: boolean };
 const answer = (choice: string, confidence = 0.95) => ({ answers: { class: { type: "choice", choice, probabilities: {}, confidence } } });
+
+const byText = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
 
 async function assertAbsentProviderTakesRule(triage: unknown) {
   const { deps, net, lines } = rig({ triage });
@@ -43,23 +48,23 @@ async function assertAbsentProviderTakesRule(triage: unknown) {
   assert.deepEqual(lines, []);
 }
 
-function rig(opts: { triage?: unknown; on?: boolean; reply?: Reply; readKey?: (path: string) => string } = {}) {
-  const net = fakeFetch(opts.reply ?? { body: answer("flaky") });
+function rig(options: RigOptions = {}) {
+  const net = fakeFetch(options.reply ?? { body: answer("flaky") });
   const lines: string[] = [];
-  const deps: DecisionDeps = {
-    host: withTriage("triage" in opts ? opts.triage : JEV), fetch: net.fn, state: freshState(), timeoutMs: 50, diagnostic: (line) => lines.push(line),
-    readKey: opts.readKey ?? (() => "FAKE-KEY"), switches: { "ci-failure-class": opts.on ?? true },
+  const dependencies: DecisionDependencies = {
+    host: withTriage("triage" in options ? options.triage : JEV), fetch: net.fn, state: freshState(), timeoutMs: 50, diagnostic: (line) => { lines.push(line); },
+    readKey: options.readKey ?? (() => "FAKE-KEY"), switches: { "ci-failure-class": options.on ?? true },
   };
-  return { deps, net, lines };
+  return { deps: dependencies, net, lines };
 }
 function fakeFetch(reply: Reply) {
-  const calls: { body: any }[] = [];
-  const fn = (async (_url: string, init: any) => {
+  const calls: FakeCall[] = [];
+  const function_ = (async (_url: string, init: any) => {
     calls.push({ body: JSON.parse(init.body) });
     if (reply.throws) throw new Error("connection refused");
     return { ok: (reply.status ?? 200) < 400, status: reply.status ?? 200, json: async () => reply.body };
   }) as unknown as typeof fetch;
-  return { fn, calls };
+  return { fn: function_, calls };
 }
 
 test("the rule with no provider: red on main is another repository, a rate limit is infrastructure, everything else is the PR's own", () => {
@@ -73,7 +78,8 @@ test("the rule with no provider: red on main is another repository, a rate limit
 test("each class has its own route, and a flaky failure is rerun once and never a second time", () => {
   assert.deepEqual(CI_FAILURE_CLASSES.map((c) => routeFor(c, { rerunAlready: false })), ["owner", "rerun-once", "cross-repo-incident", "rerun-after-reset", "push-or-update-branch"]);
   assert.equal(routeFor("flaky", { rerunAlready: true }), "owner");
-  for (const c of CI_FAILURE_CLASSES.filter((k) => k !== "flaky")) assert.equal(routeFor(c, { rerunAlready: true }), routeFor(c, { rerunAlready: false }));
+  const notFlaky = CI_FAILURE_CLASSES.filter((k) => k !== "flaky");
+  for (const c of notFlaky) assert.equal(routeFor(c, { rerunAlready: true }), routeFor(c, { rerunAlready: false }));
 });
 
 test("provider absent: no triage block, or provider none, asks nobody and takes the rule", async () => {
@@ -114,7 +120,7 @@ test("provider on: the request carries the trimmed state and the four criteria (
   const { deps, net } = rig();
   await classifyCiFailure(failure({ redOnOtherPrs: true }), deps);
   const sent = net.calls[0].body;
-  assert.deepEqual(Object.keys(sent.state).sort(), ["errorLines", "readsOutsideRepository", "rateLimitOrRunnerLost", "redOnMain", "redOnOtherPrs"].sort());
+  assert.deepEqual(Object.keys(sent.state).toSorted(byText), ["errorLines", "readsOutsideRepository", "rateLimitOrRunnerLost", "redOnMain", "redOnOtherPrs"].toSorted(byText));
   assert.equal(sent.state.redOnOtherPrs, true);
   assert.deepEqual(Object.keys(sent.questions.class.criteria), CI_FAILURE_CLASSES.filter((failureClass) => failureClass !== "stale-merge-ref"));
 });
@@ -142,10 +148,10 @@ test("every way the provider can fail takes the rule: a refusal, a timeout, a th
 });
 
 test("trimming: at most 40 non-blank lines, colour codes stripped, each line cut, and the state fits the seam's limit", () => {
-  const long = Array.from({ length: 100 }, (_, i) => `\u001b[31mline ${i}\u001b[0m ${"x".repeat(500)}`);
-  const kept = trimErrorLines(["", "   ", ...long]);
+  const long = Array.from({ length: 100 }, (_, i) => `${ESC}[31mline ${i}${ESC}[0m ${"x".repeat(500)}`);
+  const kept = trimErrorLines(["", " ".repeat(3), ...long]);
   assert.ok(kept.length > 0 && kept.length <= MAX_ERROR_LINES);
-  assert.ok(kept.every((line) => line.length <= 160 && !line.includes("\u001b")));
+  assert.ok(kept.every((line) => line.length <= 160 && !line.includes(ESC)));
   assert.ok(kept[0].startsWith("line 0"));
   assert.ok(Buffer.byteLength(JSON.stringify({ errorLines: kept })) < MAX_STATE_BYTES);
   assert.equal(trimErrorLines(Array.from({ length: 100 }, (_, i) => `e${i}`)).length, MAX_ERROR_LINES);
@@ -173,15 +179,14 @@ test("the classes are the four the first row named and the one #1524 added", () 
 
 const SHA = "abcdef12".padEnd(40, "0");
 const NOW = Date.parse("2026-10-10T12:00:00Z");
-const ESC = "\u001b";
 const PR = { repo: "o/r", number: 77, head8: "abcdef12" };
 
 /** The runner the live tool hands the code host's operations. The fake acts on its world and never calls it, so it throws if it ever is. */
 const NO_GH: Run = () => { throw new Error("the fake code host runs nothing"); };
 
 /** The fake code host in place with the red check of pull request #77 of o/r at `SHA`: a workflow run of `attempt` attempts, and a job whose log is `log`. What `readCiFailure` reads of GitHub is this. */
-function redLog(log: string, attempt = 1): Run {
-  codeHost().tail.classes.failingChecksOf.set("o/r#77", { headSha: SHA, read: { branch: "agent/x-77", workflow: "CI", runAttempt: attempt, log } });
+function redLog(log: string): Run {
+  codeHost().tail.classes.failingChecksOf.set("o/r#77", { headSha: SHA, read: { branch: "agent/x-77", workflow: "CI", runAttempt: 1, log } });
   return NO_GH;
 }
 
@@ -248,11 +253,10 @@ test("a head that moved, or a red check that is not a workflow job, is no failur
 });
 
 const INSTALL_ERROR = "2026-10-11T09:42:11.123Z ##[error]npm ERR! 404 Not Found - GET https://registry/agent-org-0.155.4.tgz";
-type Job = { steps: { name: string; conclusion: string }[]; log: string };
 const jobUrl = (job: number) => `https://github.com/a11ign/a11ign/actions/runs/${job + 1000}/job/${job}`;
-const redPr = (number: number, job: number, check = "checks"): RedPr =>
-  ({ ref: `pr-${number}`, repo: "a11ign/a11ign", number, checks: [{ name: check, detailsUrl: jobUrl(job), completedAt: "2026-10-11T09:50:00Z" }] });
+const redPr = (number: number, job: number): RedPr => ({ ref: `pr-${number}`, repo: "a11ign/a11ign", number, checks: [{ name: "checks", detailsUrl: jobUrl(job), completedAt: "2026-10-11T09:50:00Z" }] });
 const redOrder = (number: number) => ({ cause: "pr-checks-failing", subject: `pr-${number}`, session: `worker-${number}`, discriminator: "red" });
+const namedPr = (n: number, name: string): RedPr => ({ ref: `pr-${n}`, repo: "a11ign/a11ign", number: n, checks: [{ name, detailsUrl: jobUrl(n) }] });
 
 /**
  * The step a job failed at, which is what the code host reads of a job's steps.
@@ -262,7 +266,7 @@ const failedStepOf = (job: Job): string | null => job.steps.find((step) => step.
 const seedJobs = (world: FakeRowsWorld, jobs: Record<number, Job>): void => {
   for (const [id, job] of Object.entries(jobs)) world.tail.classes.jobs.set(id, { failedStep: failedStepOf(job), log: job.log });
 };
-const incidentsOf = (world: FakeRowsWorld) => [...world.rows.values()].filter((row) => row.labels.includes(SHARED_FAILURE_LABEL));
+const incidentsOf = (world: FakeRowsWorld) => world.rows.values().filter((row) => row.labels.includes(SHARED_FAILURE_LABEL)).toArray();
 /**
  * An open pull request of the project that is `behind` commits behind its base.
  * @param world the fake code host's world
@@ -271,7 +275,7 @@ const incidentsOf = (world: FakeRowsWorld) => [...world.rows.values()].filter((r
  * @param options.behind how many commits behind their base the pull requests are
  * @param options.refuse the refusal message of each pull request that refuses an update, by ref
  */
-function openBehind(world: FakeRowsWorld, refs: string[], { behind = 3, refuse = {} }: { behind?: number; refuse?: Record<string, string> } = {}): void {
+function openBehind(world: FakeRowsWorld, refs: string[], { behind = 3, refuse = {} }: OpenBehindOptions = {}): void {
   for (const ref of refs) world.tail.classes.refreshPulls.set(ref, { open: true, mergedAt: null, behindBy: behind, updateRefusal: refuse[ref] ?? null });
 }
 /**
@@ -280,13 +284,13 @@ function openBehind(world: FakeRowsWorld, refs: string[], { behind = 3, refuse =
  * @param incident the closed row and the pull request that closed it
  * @param incident.number the row's number
  * @param incident.body the row's body
- * @param incident.fix the number of the closing pull request, in `a11ign/agent-org`
  * @param incident.mergedAt when that pull request merged, or null if it did not
  */
-function closedIncident(world: FakeRowsWorld, { number, body, fix, mergedAt }: { number: number; body: string; fix: number; mergedAt: string | null }): void {
-  world.rows.set(number, fakeRow(world, number, { state: "CLOSED", body, labels: [SHARED_FAILURE_LABEL], closedAt: new Date(world.now()).toISOString() }));
-  world.tail.classes.closedBy.set(number, [{ number: fix, repo: "a11ign/agent-org" }]);
-  world.tail.classes.refreshPulls.set(`a11ign/agent-org#${fix}`, { open: false, mergedAt, behindBy: 0, updateRefusal: null });
+function closedIncident(world: FakeRowsWorld, { number, body, mergedAt }: ClosedIncident): void {
+  const closedAt = new Date(world.now()).toISOString();
+  world.rows.set(number, fakeRow(world, number, { state: "CLOSED", body, labels: [SHARED_FAILURE_LABEL], closedAt }));
+  world.tail.classes.closedBy.set(number, [{ number: 5004, repo: "a11ign/agent-org" }]);
+  world.tail.classes.refreshPulls.set("a11ign/agent-org#5004", { open: false, mergedAt, behindBy: 0, updateRefusal: null });
 }
 const installJob = (): Job => ({ steps: [{ name: "Set up job", conclusion: "success" }, { name: "Install agent-org", conclusion: "failure" }], log: `${INSTALL_ERROR}\n` });
 const log = () => {};
@@ -350,7 +354,7 @@ test("#1557 POSITIVE: an open, UNCLAIMED incident row 16 minutes old (the shape 
   const { world, prs, orders } = fourRedHolds();
   sharedFailureTick(orders, { prs, run: NO_GH, log });
   const logs: string[] = [];
-  const later = sharedFailureTick(orders, { prs, run: NO_GH, log: (line) => logs.push(line), nowMs: Date.now() + 16 * 60_000 });
+  const later = sharedFailureTick(orders, { prs, run: NO_GH, log: (line) => { logs.push(line); }, nowMs: Date.now() + 16 * 60_000 });
   assert.equal(incidentsOf(world).length, 1, "one row, not joined to a second");
   assert.deepEqual(later.orders, [], "no worker is woken for the row's failure at 16 minutes");
   assert.deepEqual(later.released, []);
@@ -367,13 +371,13 @@ test("#1557 NEGATIVE: an incident row CLOSED by its fix releases its four held P
   const after = sharedFailureTick(orders, { prs, run: NO_GH, log, nowMs: Date.now() + 60_000 });
   assert.equal(after.orders.length, 4, "the closed row's holds are over: each worker is told the failure is its own to read");
   assert.equal(after.released.length, 4);
-  assert.ok(after.orders.every((o) => String((o as { prompt?: string }).prompt).includes(`SHARED-FAILURE HOLD RELEASED (#${row.number}: its incident row was closed)`)));
+  assert.ok(after.orders.every((o) => String((o as OrderPrompt).prompt).includes(`SHARED-FAILURE HOLD RELEASED (#${row.number}: its incident row was closed)`)));
 });
 
 test("the fix refreshes its victims: merging the incident's PR updates both branches, once, with no worker turn", () => {
   const body = ["Check: checks", "First error line: npm ERR! # Not Found - GET https://registry/agent-org-#.#.#.tgz", "Shared-failure-prs: a11ign/a11ign#4969, a11ign/a11ign#4977"].join("\n");
   const world = ciWorld();
-  closedIncident(world, { number: 4988, body, fix: 5004, mergedAt: "2026-10-11T10:32:00Z" });
+  closedIncident(world, { number: 4988, body, mergedAt: "2026-10-11T10:32:00Z" });
   openBehind(world, ["a11ign/a11ign#4969", "a11ign/a11ign#4977"]);
   const out = refreshFixed({ run: NO_GH, log, nowMs: Date.parse("2026-10-11T10:33:00Z") });
   assert.deepEqual(out.refreshed, ["a11ign/a11ign#4969", "a11ign/a11ign#4977"]);
@@ -387,16 +391,16 @@ test("the fix refreshes its victims: merging the incident's PR updates both bran
 test("the fix is not merged, or a PR is not behind, or the refresh is refused: nothing is updated, and a conflict is the worker's again", () => {
   const body = "Check: checks\nFirst error line: x\nShared-failure-prs: a11ign/a11ign#1, a11ign/a11ign#2";
   const unmerged = ciWorld();
-  closedIncident(unmerged, { number: 7, body, fix: 5004, mergedAt: null });
+  closedIncident(unmerged, { number: 7, body, mergedAt: null });
   openBehind(unmerged, ["a11ign/a11ign#1", "a11ign/a11ign#2"]);
   assert.deepEqual(refreshFixed({ run: NO_GH, log }).refreshed, []);
   assert.deepEqual([unmerged.tail.classes.branchUpdates, unmerged.rows.get(7)!.body], [[], body], "nothing was updated and the row was not stamped");
   const upToDate = ciWorld();
-  closedIncident(upToDate, { number: 7, body, fix: 5004, mergedAt: "2026-10-11T10:32:00Z" });
+  closedIncident(upToDate, { number: 7, body, mergedAt: "2026-10-11T10:32:00Z" });
   openBehind(upToDate, ["a11ign/a11ign#1", "a11ign/a11ign#2"], { behind: 0 });
   assert.deepEqual(refreshFixed({ run: NO_GH, log }).refreshed, []);
   const conflict = ciWorld();
-  closedIncident(conflict, { number: 7, body, fix: 5004, mergedAt: "2026-10-11T10:32:00Z" });
+  closedIncident(conflict, { number: 7, body, mergedAt: "2026-10-11T10:32:00Z" });
   openBehind(conflict, ["a11ign/a11ign#1", "a11ign/a11ign#2"], { refuse: { "a11ign/a11ign#2": "422 merge conflict" } });
   const out = refreshFixed({ run: NO_GH, log });
   assert.deepEqual([out.refreshed, out.refused], [["a11ign/a11ign#1"], ["a11ign/a11ign#2"]]);
@@ -409,7 +413,7 @@ test("the detector: a PR red before the fix merged, unnoted, is refreshed only 1
   const body = "Check: checks\nFirst error line: npm ERR! # Not Found - GET https://registry/agent-org-#.#.#.tgz\nShared-failure-prs: a11ign/a11ign#4969";
   const mk = () => {
     const world = ciWorld({ 12: installJob() });
-    closedIncident(world, { number: 4988, body, fix: 5004, mergedAt: "2026-10-11T10:32:00Z" });
+    closedIncident(world, { number: 4988, body, mergedAt: "2026-10-11T10:32:00Z" });
     openBehind(world, ["a11ign/a11ign#4969", "a11ign/a11ign#4977"]);
     return world;
   };
@@ -420,7 +424,6 @@ test("the detector: a PR red before the fix merged, unnoted, is refreshed only 1
   const late = refreshFixed({ run: NO_GH, log, nowMs: Date.parse("2026-10-11T10:43:00Z"), open: [redPr(4977, 12)] });
   assert.deepEqual(late.refreshed, ["a11ign/a11ign#4969", notedAs(redPr(4977, 12))]);
 });
-
 
 /** The fake code host in place with job 77: it failed at `failedStep` and its log is `log`. */
 const jobRun = (failedStep: string, ...log: string[]): Run => {
@@ -443,9 +446,8 @@ test("#5098 a package manager's WARN line, a command echoed by the runner and th
 
 test("#5098 the roll-up is no cause: by its name, by the step it fails, and by the line its script prints", () => {
   const install: FailureSignature = { check: "gate", step: "Install agent-org", line: "npm ERR!", file: null };
-  const pr = (n: number, name: string): RedPr => ({ ref: `pr-${n}`, repo: "a11ign/a11ign", number: n, checks: [{ name, detailsUrl: jobUrl(n) }] });
-  assert.deepEqual(sharedFailureGroups([pr(1, "gate"), pr(2, "gate")], () => install), []);
-  assert.equal(sharedFailureGroups([pr(1, "checks"), pr(2, "checks")], () => ({ ...install, check: "checks" })).length, 1, "positive control: the same pair on a real job IS grouped");
+  assert.deepEqual(sharedFailureGroups([namedPr(1, "gate"), namedPr(2, "gate")], () => install), []);
+  assert.equal(sharedFailureGroups([namedPr(1, "checks"), namedPr(2, "checks")], () => ({ ...install, check: "checks" })).length, 1, "positive control: the same pair on a real job IS grouped");
   assert.equal(readSignature(checkOf("ci-ok"), jobRun("Every job ran, and ran clean", "##[error]boom")), null);
   assert.equal(readSignature(checkOf("ci-ok"), jobRun("Every job that ran, ran clean", "##[error]boom")), null, "the other spelling of the roll-up step, as the row names it");
   assert.equal(readSignature(checkOf("ci-ok"), jobRun("Check results", "##[error]a job reported 'failure', not success")), null);
@@ -460,7 +462,6 @@ test("a check whose address names no workflow job, or whose job has no failed st
   ciWorld();
   assert.equal(readSignature(checkOf("checks"), NO_GH), null, "a refused read is unclassified, never 'shared'");
 });
-
 
 const STALE_LOG = [
   "ACCEPTANCE-SOURCE: none (the diff could not be read, so no file added under .acceptance/ was found and its author a11ign-workers[bot] is not exempt)",
@@ -494,6 +495,7 @@ test("#1524 the rule: stale-merge-ref comes after a lost runner and before main,
   assert.ok(!Object.keys(without.net.calls[0].body.questions.class.criteria).includes("stale-merge-ref"));
   assert.equal(out.failureClass, "own-defect", "an answer outside the offered classes is the rule's");
   const withFact = rig({ reply: { body: answer("stale-merge-ref") } });
-  assert.equal((await classifyCiFailure(failure({ staleMergeRef: true }), withFact.deps)).failureClass, "stale-merge-ref");
+  const decided = await classifyCiFailure(failure({ staleMergeRef: true }), withFact.deps);
+  assert.equal(decided.failureClass, "stale-merge-ref");
   assert.equal(withFact.net.calls[0].body.state.staleMergeRef, true);
 });

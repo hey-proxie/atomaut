@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT, homeProjectDeclaration } from "../project/project-config.ts";
 import { roleBriefPath } from "../project/project-roles.ts";
+import type { DeclaredKeysReader, FamilyMember, SessionRoster, SpareFamily } from "./session-roster.types.ts";
 
 /**
  * Pure: given the `session:*` labels of every row this PR closes (one label-array per row, in
@@ -33,14 +34,13 @@ import { roleBriefPath } from "../project/project-roles.ts";
  * by LABEL), never this file's to remember -- which is why the type below names `name` and nothing else.
  */
 const SESSIONS = (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? { live: [], retired: [] }
-  : JSON.parse(readFileSync(roleBriefPath("sessions.json").absolute, "utf8"))) as { live: { name: string, family?: SpareFamily }[], retired: { name: string }[] };
+  : JSON.parse(readFileSync(roleBriefPath("sessions.json").absolute, "utf8"))) as SessionRoster;
 /** The `live` entries that are ONE ADDRESS each -- a family entry (#2403) is a rule for many, listed in {@link SPARE_FAMILIES}. */
 export const LIVE_SESSIONS = SESSIONS.live.filter((s) => s.family === undefined).map((s) => s.name);
 
 /**
  * #2403: A SPARE FAMILY IS A FACT ABOUT A ROLE, NOT A LONGER LIST. `{ prefix: "worker-", from: 4 }` says every `worker-<n>` for n from 4 is an instance of the entry's role, so the allocator can name `worker-9` and `worker-10` without a committed edit for each. Read from the same file as the names, so no reader types one.
  */
-export type SpareFamily = { prefix: string, from: number };
 export const SPARE_FAMILIES: SpareFamily[] = SESSIONS.live.flatMap((s) => (s.family === undefined ? [] : [s.family]));
 
 /**
@@ -74,7 +74,7 @@ export function familyNumber(name: string, families: readonly SpareFamily[] = SP
  * @param families the spare families the address may belong to
  * @param keys the keys of the trackers the project declares
  */
-export function familyMember(name: string, families: readonly SpareFamily[] = SPARE_FAMILIES, keys: () => readonly string[] = declaredTrackerKeys): { key: string; number: number; } | null {
+export function familyMember(name: string, families: readonly SpareFamily[] = SPARE_FAMILIES, keys: DeclaredKeysReader = declaredTrackerKeys): FamilyMember | null {
   for (const family of families) {
     const member = memberOfFamily(name, family, keys);
     if (member !== null) return member;
@@ -82,7 +82,7 @@ export function familyMember(name: string, families: readonly SpareFamily[] = SP
   return null;
 }
 
-function memberOfFamily(name: string, { prefix, from }: SpareFamily, keys: () => readonly string[]): { key: string; number: number; } | null {
+function memberOfFamily(name: string, { prefix, from }: SpareFamily, keys: DeclaredKeysReader): FamilyMember | null {
   const found = name.startsWith(prefix) ? /^(?:([a-z0-9-]+)-)?([1-9]\d*)$/.exec(name.slice(prefix.length)) : null;
   if (found === null) return null;
   const key = found[1] ?? "";
@@ -110,7 +110,7 @@ function declaredTrackerKeys(): readonly string[] {
  * @param families the spare families the address may belong to
  * @param keys the keys of the trackers the project declares
  */
-export function undeclaredFamilyKey(name: string, families: readonly SpareFamily[] = SPARE_FAMILIES, keys: () => readonly string[] = declaredTrackerKeys): string | null {
+export function undeclaredFamilyKey(name: string, families: readonly SpareFamily[] = SPARE_FAMILIES, keys: DeclaredKeysReader = declaredTrackerKeys): string | null {
   for (const { prefix } of families) {
     const found = name.startsWith(prefix) ? /^([a-z0-9-]+)-([1-9]\d*)$/.exec(name.slice(prefix.length)) : null;
     if (found !== null && !/-\d+$/.test(found[1]) && !keys().includes(found[1])) return found[1];

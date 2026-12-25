@@ -7,54 +7,41 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { access, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { agentOrgHome } from "../install/paths.ts";
-import type { Env } from "../install/paths.types.ts";
-import { type Figure } from "./figures.ts";
+import type { Env as Environment } from "../install/paths.types.ts";
+import type { Figure } from "./figures.types.ts";
+import type { CompileCacheRead, CompileCacheStatus, LastSetAside } from "./status.types.ts";
 
 const PERMISSION_TEXT = "The compile-cache pile may be cleared on this host. `atomaut prune-compile-cache --hold-clearing` takes it back.\n";
 
-/** The last run of the timer: what the next one reads to know whether to start. */
-export type TimerPass = Readonly<{ endedAt: string; complete: boolean; removed: number }>;
-
-/** The latest used folder that was set aside: its name before the rename, when, and the size its index had. */
-export type LastSetAside = Readonly<{ folder: string; at: string; indexBytes: number }>;
+/**
+ * The status file of the atomaut home that `env` and `home` name.
+ * @param environment the environment the atomaut home is read from
+ * @param home the home directory
+ */
+export const statusPath = (environment: Environment, home: string): string => join(agentOrgHome(environment, home), "compile-cache-status.json");
 
 /**
- * `removed` is what this run took, `waiting` the part of the pile that only the permission lets go, and `left` every other entry still there. An incomplete run counted only what it reached,
- * so its figures are "at least". `bytesEstimated`: a folder counted whole is sized from 1 entry in 200.
+ * The file whose being there allows the timer to clear the pile. In the atomaut home of `env` and `home`, outside the install, so an update keeps it.
+ * @param environment the environment the atomaut home is read from
+ * @param home the home directory
  */
-export type CompileCacheStatus = Readonly<{
-  firstRunAt: string;
-  startedAt?: string;
-  endedAt?: string;
-  complete?: boolean;
-  removed?: Figure;
-  left?: Figure;
-  waiting?: Figure;
-  bytesEstimated?: boolean;
-  lastTimerPass?: TimerPass;
-  lastSetAside?: LastSetAside;
-}>;
+export const clearingAllowedPath = (environment: Environment, home: string): string => join(agentOrgHome(environment, home), "compile-cache-clearing-allowed");
 
-/** The status file as the board serves it (`GET /api/host`), with whether the pile may be cleared. */
-export type CompileCacheRead = Readonly<{ clearingAllowed: boolean }> & (Readonly<{ kind: "absent" }> | Readonly<{ kind: "unreadable"; why: string }> | Readonly<{ kind: "status"; status: CompileCacheStatus }>);
+export const isClearingAllowed = (environment: Environment, home: string): boolean => existsSync(clearingAllowedPath(environment, home));
 
-/** The status file of the atomaut home that `env` and `home` name. */
-export const statusPath = (env: Env, home: string): string => join(agentOrgHome(env, home), "compile-cache-status.json");
-
-/** The file whose being there allows the timer to clear the pile. In the atomaut home of `env` and `home`, outside the install, so an update keeps it. */
-export const clearingAllowedPath = (env: Env, home: string): string => join(agentOrgHome(env, home), "compile-cache-clearing-allowed");
-
-export const isClearingAllowed = (env: Env, home: string): boolean => existsSync(clearingAllowedPath(env, home));
-
-/** Allows the clearing in the atomaut home of `env` and `home`, and lets the timer's next start go at once. */
-export function allowClearing(env: Env, home: string): void {
-  const path = clearingAllowedPath(env, home);
+/**
+ * Allows the clearing in the atomaut home of `env` and `home`, and lets the timer's next start go at once.
+ * @param environment the environment the atomaut home is read from
+ * @param home the home directory
+ */
+export function allowClearing(environment: Environment, home: string): void {
+  const path = clearingAllowedPath(environment, home);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, PERMISSION_TEXT);
-  endRest(statusPath(env, home));
+  endRest(statusPath(environment, home));
 }
 
-export const holdClearing = (env: Env, home: string): void => rmSync(clearingAllowedPath(env, home), { force: true });
+export const holdClearing = (environment: Environment, home: string): void => rmSync(clearingAllowedPath(environment, home), { force: true });
 
 /** Forgets the last timer pass of the status at `path`. */
 function endRest(path: string): void {
@@ -62,11 +49,15 @@ function endRest(path: string): void {
   if (status !== null) writeStatus(path, { ...status, lastTimerPass: undefined });
 }
 
-/** What the board reads of the janitor in the atomaut home of `env` and `home`, asynchronously: the board's own loop answers with it. */
-export async function readCompileCache(env: Env, home: string): Promise<CompileCacheRead> {
-  const clearingAllowed = await access(clearingAllowedPath(env, home)).then(() => true, () => false);
+/**
+ * What the board reads of the janitor in the atomaut home of `env` and `home`, asynchronously: the board's own loop answers with it.
+ * @param environment the environment the atomaut home is read from
+ * @param home the home directory
+ */
+export async function readCompileCache(environment: Environment, home: string): Promise<CompileCacheRead> {
+  const clearingAllowed = await isPresent(clearingAllowedPath(environment, home));
   try {
-    return { clearingAllowed, kind: "status", status: parseServed(await readFile(statusPath(env, home), "utf8")) };
+    return { clearingAllowed, kind: "status", status: parseServed(await readFile(statusPath(environment, home), "utf8")) };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { clearingAllowed, kind: "absent" };
     return { clearingAllowed, kind: "unreadable", why: (error as Error).message };
@@ -98,7 +89,7 @@ function isSetAside(value: unknown): boolean {
 /** The status `text` holds. THROWS for text that is none. PURE. */
 function parseStatus(text: string): CompileCacheStatus {
   const parsed = JSON.parse(text) as CompileCacheStatus;
-  if (Number.isNaN(Date.parse(parsed?.firstRunAt))) throw new Error("it has no firstRunAt date");
+  if (Number.isNaN(Date.parse(parsed?.firstRunAt))) throw new TypeError("it has no firstRunAt date");
   return parsed;
 }
 
@@ -117,4 +108,13 @@ export function writeStatus(path: string, status: CompileCacheStatus): void {
   const half = `${path}.${process.pid}.tmp`;
   writeFileSync(half, `${JSON.stringify(status)}\n`);
   renameSync(half, path);
+}
+
+async function isPresent(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
 }

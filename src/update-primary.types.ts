@@ -1,4 +1,4 @@
-import type { PrimaryToUpdateSeams } from "./checkout/primary-to-update.ts";
+import type { PrimaryToUpdateSeams } from "./checkout/primary-to-update.types.ts";
 
 /** Runs a git command in a checkout and returns its output. */
 export type GitRunner = (commandArguments: string[]) => string;

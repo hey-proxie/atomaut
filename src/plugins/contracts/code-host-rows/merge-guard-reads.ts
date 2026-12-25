@@ -1,5 +1,5 @@
 // @ts-check
-import type { Pool as PoolReading } from "../../../gh/api-pool.ts";
+import type { Pool as PoolReading } from "../../../gh/api-pool.types.ts";
 import type { RowsRun, At, ArmedNode, OpenPullNode, QueueEjection, ArmingPullRead, QueueSeat, SweepFacts, GuardCheckRun, ClosingIssue, RecentClosesPull, GuardPullRead, OutcomeRead, BranchPull, QueuePull, ArmMergeSeams, AimedRun, GateRunOptions, BatchCall, BatchAnswer } from "./record-shapes.ts";
 
 /**

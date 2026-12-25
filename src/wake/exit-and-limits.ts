@@ -1,11 +1,12 @@
-import type { SpareFamily } from "../arm-pr/session-roster.ts";
+import type { SpareFamily } from "../arm-pr/session-roster.types.ts";
 import type { CommandRunner, LabelReading, LiveAgent, RefusalOutcome, SeatLabel } from "./index.types.ts";
 import type { DeferralInput, EligibilityDependencies, EligibilityOptions, Enrichable, FallbackOrder, FinishingOrder, FirstFreeEngineerInput, FreeLimitMenuOptions, LimitMenuReadSeams, OrderCauseKey, RedPullRequest, RelaneSeams, RelanedTarget, RosterRoute, SeatHold } from "./exit-and-limits.types.ts";
 import { homedir } from "node:os";
 import { ORDER_STALL_MINUTES } from "../org-health/thresholds.ts";
 import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
-import { accountLimitFlag, type AccountLimit } from "../accounts/account-limit.ts";
+import { accountLimitFlag } from "../accounts/account-limit.ts";
+import type { AccountLimit } from "../accounts/account-limit-record.types.ts";
 
 /** The message and its reset are read in one leaf, which ticket mode reads too (A11-434); re-exported here so the gate's importers keep their names. */
 export { LIMIT_UNREADABLE_HOLD_MS, lastSaidIn, limitResetAt } from "../accounts/account-limit-message.ts";

@@ -2,9 +2,10 @@
 // no-token: none -- a class file: it builds a question and maps an answer to port changes; it spawns nothing and reaches no tracker but through the port it is handed.
 /** Nothing here switches the class on: `seatModeOf("ready-queue-empty")` stays `seat` until a project says otherwise. */
 import type { ItemRef, TicketItem } from "../../ticket-port/port.ts";
-import type { BriefQuestion } from "../brief.ts";
-import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";
 import { homeProjectDeclaration, toolRepositoryIn } from "../../project/project-config.ts";
+import type { BriefQuestion } from "../brief.types.ts";
+import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.types.ts";
+import type { ReadyQueueAnswer, ReadyQueuePort, ReadyQueueReading, ReadyQueueState, RowActionCall, ShelvedRow } from "./ready-queue-empty.types.ts";
 
 export const CAUSE = "ready-queue-empty";
 export const NONE_PROMOTABLE = "none-promotable";
@@ -64,10 +65,8 @@ export const HEAD_PATTERN = /^\s*(?:main\s+)?head:\s*`?([0-9a-f]{7,40})`?\s*$/im
 export const OPEN_CHECK_PATTERN = /^\s*(?:#+\s*)?open-check\b/im;
 const SHELVED = new Set<TicketItem["state"]>(["backlog", null]);
 
-type Port = Parameters<DecisionClass["buildQuestion"]>[1];
 /** What `buildQuestion` learned about an order, for `actionsFor`, which is not given the item. Keyed by the order, overwritten each time it is asked. */
-type Read = Readonly<{ port: Port; head: string | null; anchored: boolean; nowMs: number }>;
-const read = new Map<string, Read>();
+const read = new Map<string, ReadyQueueReading>();
 
 /**
  * The item a `ready-queue-empty` order is served on: the record issue. An order that is not this cause's is no item.
@@ -85,14 +84,14 @@ const headOf = (order: DecisionOrder): string | null => HEAD_PATTERN.exec(order.
  * @param port the tracker port the rows are read through
  * @param nowMs the time the question is asked at, in ms since the epoch
  */
-export function buildQuestion(order: DecisionOrder, port: Port, nowMs: number = Date.now()): BriefQuestion {
-  const anchored = port.readItem(RECORD_ITEM) !== null;
+export function buildQuestion(order: DecisionOrder, port: ReadyQueuePort, nowMs: number = Date.now()): BriefQuestion {
+  const isAnchored = port.readItem(RECORD_ITEM) !== null;
   const head = headOf(order);
-  read.set(order.causeKey, { port, head, anchored, nowMs });
-  return { text: questionText(order, { anchored, head }), default: NONE_PROMOTABLE, allowed: allowedAnswers({ anchored, head }) };
+  read.set(order.causeKey, { port, head, anchored: isAnchored, nowMs });
+  return { text: questionText(order, { anchored: isAnchored, head }), default: NONE_PROMOTABLE, allowed: allowedAnswers({ anchored: isAnchored, head }) };
 }
 
-function questionText(order: DecisionOrder, { anchored, head }: { anchored: boolean; head: string | null }): string {
+function questionText(order: DecisionOrder, { anchored, head }: ReadyQueueState): string {
   return [
     `The Ready queue has nothing an engineer may take. The order said: ${order.prompt ?? "(no text)"}`,
     "Answer `none-promotable` with the reason in `text` (posted on each row in `rows`), `promote` for the rows in `rows` you re-read at the head you were given (`openCheckHead`), or `escalate`.",
@@ -102,10 +101,9 @@ function questionText(order: DecisionOrder, { anchored, head }: { anchored: bool
   ].join("\n");
 }
 
-function allowedAnswers({ anchored, head }: { anchored: boolean; head: string | null }): readonly string[] {
-  return anchored && head !== null ? ALLOWED
-    : anchored ? [NONE_PROMOTABLE, ESCALATE]
-    : [ESCALATE];
+function allowedAnswers({ anchored, head }: ReadyQueueState): readonly string[] {
+  if (anchored && head !== null) return ALLOWED;
+  return anchored ? [NONE_PROMOTABLE, ESCALATE] : [ESCALATE];
 }
 
 /** The question that picks the tier. The default is Haiku; `serveByRun` moves to Sonnet when the provider picks it or answers under its confidence floor. */
@@ -124,7 +122,7 @@ export function tierQuestion(): BriefQuestion {
  */
 export function actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAction[] {
   if (typeof answer !== "object" || answer === null) return [];
-  const { answer: chosen, text, rows, openCheckHead } = answer as { answer?: unknown; text?: unknown; rows?: unknown; openCheckHead?: unknown };
+  const { answer: chosen, text, rows, openCheckHead } = answer as ReadyQueueAnswer;
   if (typeof text !== "string" || text.trim() === "") return [];
   const seen = read.get(order.causeKey);
   if (seen === undefined || !seen.anchored) return [];
@@ -132,18 +130,18 @@ export function actionsFor(answer: unknown, order: DecisionOrder): readonly Deci
   return rowActions({ chosen, text, rows, openCheckHead }, seen);
 }
 
-function rowActions({ chosen, text, rows, openCheckHead }: { chosen: typeof NONE_PROMOTABLE | typeof PROMOTE; text: string; rows: unknown; openCheckHead: unknown }, seen: Read): readonly DecisionAction[] {
+function rowActions({ chosen, text, rows, openCheckHead }: RowActionCall, seen: ReadyQueueReading): readonly DecisionAction[] {
   const examined = shelvedRows(rows, seen.port);
   if (examined === null) return [];
   if (chosen === NONE_PROMOTABLE) return examined.map(({ ref }) => ({ type: "post", item: ref, kind: "none-promotable", text }));
-  if (!headAgrees(seen.head, openCheckHead)) return [];
+  if (!doesHeadAgree(seen.head, openCheckHead)) return [];
   return promoteActions(examined, seen.nowMs, text);
 }
 
 function promoteActions(examined: readonly ShelvedRow[], nowMs: number, text: string): readonly DecisionAction[] {
-  const promotable = examined.every(({ item }) => OPEN_CHECK_PATTERN.test(item.body) && edgesClosed(item, nowMs)
-    && !item.flags.some((f) => f === "hold" || f.startsWith("answer-owed:")));
-  if (!promotable) return [];
+  const isPromotable = examined.every(({ item }) => OPEN_CHECK_PATTERN.test(item.body) && areEdgesClosed(item, nowMs)
+    && item.flags.every((f) => !(f === "hold" || f.startsWith("answer-owed:"))));
+  if (!isPromotable) return [];
   return examined.flatMap(({ ref }): DecisionAction[] => [
     { type: "post", item: ref, kind: "promote", text },
     { type: "change", item: ref, change: { state: "ready" } },
@@ -155,9 +153,9 @@ function promoteActions(examined: readonly ShelvedRow[], nowMs: number, text: st
  * @param head the seat's recorded head, `null` when the seat has none
  * @param openCheckHead the answer's open-check head text
  */
-function headAgrees(head: string | null, openCheckHead: unknown): boolean {
+function doesHeadAgree(head: string | null, openCheckHead: unknown): boolean {
   if (head === null || typeof openCheckHead !== "string" || openCheckHead.trim() === "") return false;
-  const said = openCheckHead.trim().toLowerCase().replace(/`/g, "");
+  const said = openCheckHead.trim().toLowerCase().replaceAll('`', "");
   return head.startsWith(said) || said.startsWith(head);
 }
 
@@ -166,20 +164,26 @@ function headAgrees(head: string | null, openCheckHead: unknown): boolean {
  * @param rows the answer's `rows` field, expected to be a list of row mentions
  * @param port the tracker port the rows are read through
  */
-function shelvedRows(rows: unknown, port: Port): { ref: ItemRef; item: TicketItem }[] | null {
+function shelvedRows(rows: unknown, port: ReadyQueuePort): ShelvedRow[] | null {
   const isMalformedRows = !Array.isArray(rows) || rows.length === 0 || rows.length > MAX_ROWS || rows.some((r) => typeof r !== "string");
   if (isMalformedRows) return null;
-  return (rows as string[]).reduce<ShelvedRow[] | null>((listed, mention) => (listed === null ? null : withShelvedRow(listed, mention, port)), []);
+  let listed: ShelvedRow[] | null = [];
+  for (const mention of rows as string[]) {
+    if (listed === null) break;
+    listed = withShelvedRow(listed, mention, port);
+  }
+  return listed;
 }
 
-type ShelvedRow = { ref: ItemRef; item: TicketItem };
-
-function withShelvedRow(listed: ShelvedRow[], mention: string, port: Port): ShelvedRow[] | null {
+function withShelvedRow(listed: ShelvedRow[], mention: string, port: ReadyQueuePort): ShelvedRow[] | null {
   const ref = refOf(mention);
   const item = ref === null ? null : port.readItem(ref);
-  if (ref === null || item === null || !SHELVED.has(item.state)) return null;
-  if (listed.some((o) => o.ref.scope === ref.scope && o.ref.id === ref.id)) return null;
+  if (ref === null || !isShelved(item) || listed.some((o) => o.ref.scope === ref.scope && o.ref.id === ref.id)) return null;
   return [...listed, { ref, item }];
+}
+
+function isShelved(item: TicketItem | null): item is TicketItem {
+  return item !== null && SHELVED.has(item.state);
 }
 
 /**
@@ -197,7 +201,7 @@ export function refOf(mention: string): ItemRef | null {
  * @param item the row as the port read it
  * @param nowMs the time the edges are judged at, in ms since the epoch
  */
-function edgesClosed(item: TicketItem, nowMs: number): boolean {
+function areEdgesClosed(item: TicketItem, nowMs: number): boolean {
   const relations = item.relations;
   if (relations.blockedBy.length > 0 || relations.waitingFor.length > 0) return false;
   if (relations.notBefore === null) return true;

@@ -2,7 +2,8 @@
  * The failure ledger's counts for the report: the spec lint's refusals, the emergency-priority uses and misuses, each read from the ledger's entries in the window.
  */
 import { attempt } from "../lib/attempt.ts";
-import { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND, SPEC_LINT_REFUSED_KIND, parseFailureLedger, type FailureEntry } from "../failures/failure-ledger.ts";
+import { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND, SPEC_LINT_REFUSED_KIND, parseFailureLedger } from "../failures/failure-ledger.ts";
+import type { FailureEntry } from "../failures/failure-ledger.types.ts";
 import { UNNAMED_FIELD } from "../specs/spec-lint.ts";
 
 /** The spec lint's refusals in a window (agent-org#1017): the DISTINCT rows, and the lines by field. A line's ref is `#<row> <field> <rule>`. */

@@ -13,6 +13,7 @@ import {
   GRACE_HOURS, VERDICT, ciHealthLiveness, ciHealthOrders, declarationFrom, headingForRun, latestSlot, readCiHealth, readingLine, slotFromWorkflow,
 } from "./ci-health-liveness.ts";
 import * as everyTracker from "./ci-health-liveness.ts";
+import type { PipelineReport } from "./ci-health-liveness.types.ts";
 import { homeHostConfig } from "../host/host-config.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -189,7 +190,8 @@ test("the gate's offer: SILENT and NO COMMENT each order product-manager once, k
 
 test("no order for PRESENT, NOT YET or CANNOT TELL", () => {
   assert.deepEqual(ciHealthOrders(read({ runs: [SCHEDULE_RUN], comments: [COMMENT] })), []);
-  assert.deepEqual(ciHealthOrders(read({ now: new Date("2026-10-05T12:42:00Z") })), []);
+  const afterTheWeek = new Date("2026-10-05T12:42:00Z");
+  assert.deepEqual(ciHealthOrders(read({ now: afterTheWeek })), []);
   assert.deepEqual(ciHealthOrders(read({ runs: null })), []);
 });
 
@@ -250,7 +252,8 @@ test("the heading, the seven-day window and the reading contract are still the s
  * The runner serves the fixture project, which has no scripts/ci-health.ts, so the pin above skips unless a checkout is named on purpose. The variable is in the next test's name because rstest lists a skipped test by name and drops its reason.
  */
 const PIN_NOT_ASKED_FOR = `${PROJECT_TREE_ENV} is unset, so the runner serves the fixture project, which has no scripts/ci-health.ts: ${HOW_TO_RUN_THE_PIN}`;
-test(`the script pin RAN: the checkout ${PROJECT_TREE_ENV} names has the project's script`, { skip: process.env[PROJECT_TREE_ENV] ? false : PIN_NOT_ASKED_FOR }, () => {
+const PROJECT_TREE_PATH = process.env[PROJECT_TREE_ENV];
+test(`the script pin RAN: the checkout ${PROJECT_TREE_ENV} names has the project's script`, { skip: PROJECT_TREE_PATH ? false : PIN_NOT_ASKED_FOR }, () => {
   assert.ok(SCRIPT, `${PROJECT_TREE_ENV} is set but the checkout it names has no scripts/ci-health.ts: the pin above skipped`);
 });
 
@@ -292,39 +295,39 @@ const PLANTED_FILES: [string, string][] = [
 ];
 
 function assertThePipelineWroteAReading(checkout: string): void {
-  const dir = mkdtempSync(join(tmpdir(), "ci-health-reading-"));
+  const directory = mkdtempSync(join(tmpdir(), "ci-health-reading-"));
   try {
-    runAndAssert(dir, checkout);
+    runAndAssert(directory, checkout);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function runAndAssert(dir: string, checkout: string): void {
-  plantTheScript(dir, checkout);
-  const reported = runThePipeline(dir);
-  const text = readFileSync(join(dir, "reading.json"), "utf8");
+function runAndAssert(directory: string, checkout: string): void {
+  plantTheScript(directory, checkout);
+  const reported = runThePipeline(directory);
+  const text = readFileSync(join(directory, "reading.json"), "utf8");
   assertItIsTheReading(text, reported);
   assert.ok(!parseReadingText(text.replace('"schema": 1', '"schema": 2')).ok, "a reading of another schema is refused, so the parse above is not vacuous");
 }
 
-function plantTheScript(dir: string, checkout: string): void {
-  for (const rel of SCRIPT_IMPORTS) {
-    mkdirSync(dirname(join(dir, rel)), { recursive: true });
-    copyFileSync(join(checkout, rel), join(dir, rel));
+function plantTheScript(directory: string, checkout: string): void {
+  for (const relative of SCRIPT_IMPORTS) {
+    mkdirSync(dirname(join(directory, relative)), { recursive: true });
+    copyFileSync(join(checkout, relative), join(directory, relative));
   }
-  for (const [rel, text] of PLANTED_FILES) {
-    mkdirSync(dirname(join(dir, rel)), { recursive: true });
-    writeFileSync(join(dir, rel), text);
+  for (const [relative, text] of PLANTED_FILES) {
+    mkdirSync(dirname(join(directory, relative)), { recursive: true });
+    writeFileSync(join(directory, relative), text);
   }
 }
 
-function runThePipeline(dir: string): { name: string } {
-  const out = execFileSync(process.execPath, [join(dir, "harness.mjs"), join(dir, "reading.json")], { cwd: dir, env: { PATH: process.env.PATH, HOME: process.env.HOME, AGENT_ORG_TOOL: join(dir, "tool") }, encoding: "utf8", timeout: 60_000 });
+function runThePipeline(directory: string): PipelineReport {
+  const out = execFileSync(process.execPath, [join(directory, "harness.mjs"), join(directory, "reading.json")], { cwd: directory, env: { PATH: process.env.PATH, HOME: process.env.HOME, AGENT_ORG_TOOL: join(directory, "tool") }, encoding: "utf8", timeout: 60_000 });
   return JSON.parse(out.trim().split("\n").pop() ?? "{}");
 }
 
-function assertItIsTheReading(text: string, reported: { name: string }): void {
+function assertItIsTheReading(text: string, reported: PipelineReport): void {
   const parsed = parseReadingText(text);
   assert.ok(parsed.ok, parsed.ok ? "" : parsed.reason);
   assert.equal(parsed.reading.name, "ci-health");
@@ -334,12 +337,12 @@ function assertItIsTheReading(text: string, reported: { name: string }): void {
 }
 
 const CHECKOUT = SCRIPT === null ? "" : dirname(dirname(SCRIPT.path));
-const MISSING_IMPORTS = SCRIPT === null ? [] : SCRIPT_IMPORTS.filter((rel) => !existsSync(join(CHECKOUT, rel)));
+const MISSING_IMPORTS = SCRIPT === null ? [] : SCRIPT_IMPORTS.filter((relative) => !existsSync(join(CHECKOUT, relative)));
 const RUNTIME_SKIP = SCRIPT === null
   ? `the host names no primary checkout with scripts/ci-health.ts: ${HOW_TO_RUN_THE_PIN}`
-  : MISSING_IMPORTS.length > 0
+  : (MISSING_IMPORTS.length > 0
     ? `the checkout ${CHECKOUT} lacks ${MISSING_IMPORTS.join(", ")}: the pipeline test below skips as the pin does (docs/project-tree-dependency.md)`
-    : false;
+    : false);
 
 test("the reading the script's pipeline writes is one this repo's reader accepts", { skip: RUNTIME_SKIP }, () => {
   assertThePipelineWroteAReading(CHECKOUT);
@@ -351,11 +354,11 @@ const TWO_TRACKERS = { tracker: [{ key: "", repo: "a11ign/a11ign" }, { key: "age
  * The fake code host with each tracker seeded as the answers say. A repository not listed has no workflow, as a tracker without one does.
  * @param answers each repository's state: `"present"`, `"silent"` (no run), or `"refused"` (every read is refused)
  */
-function hostPerRepo(answers: Record<string, string>): FakeRowsWorld {
+function hostPerRepository(answers: Record<string, string>): FakeRowsWorld {
   const world = codeHost();
-  for (const [repo, mode] of Object.entries(answers)) {
-    if (mode === "refused") refuseRepository(world, repo);
-    seedTracker(world, repo, mode === "present" ? { runs: [SCHEDULE_RUN], comments: [[COMMENT, "2026-10-05T07:30:00Z"]] } : {});
+  for (const [repository, mode] of Object.entries(answers)) {
+    if (mode === "refused") refuseRepository(world, repository);
+    seedTracker(world, repository, mode === "present" ? { runs: [SCHEDULE_RUN], comments: [[COMMENT, "2026-10-05T07:30:00Z"]] } : {});
   }
   return world;
 }
@@ -363,26 +366,26 @@ function hostPerRepo(answers: Record<string, string>): FakeRowsWorld {
 /**
  * Every read of the repository is refused with a rate limit, as a repository the account has no budget left for.
  * @param world the fake code host
- * @param repo the repository whose reads are refused
+ * @param repository the repository whose reads are refused
  */
-function refuseRepository(world: FakeRowsWorld, repo: string): void {
-  for (const operation of ["workflowDefinitionOf", "rawFileTextOf", "scheduledRunsOf", "reportCommentBodiesOf"]) world.failures.set(`${operation} ${repo}`, RATE_LIMIT);
+function refuseRepository(world: FakeRowsWorld, repository: string): void {
+  for (const operation of ["workflowDefinitionOf", "rawFileTextOf", "scheduledRunsOf", "reportCommentBodiesOf"]) world.failures.set(`${operation} ${repository}`, RATE_LIMIT);
 }
 
 /**
  * Seeds the repository as a tracker with the CI-health workflow, its file, the runs a schedule started and the report issue's comments. The comments are posted at the given times (ISO); the report issue is row 928.
  * A repository a test does not seed has no workflow, as a tracker without one does (HTTP 404).
  * @param world the fake code host
- * @param repo the tracker's repository
+ * @param repository the tracker's repository
  * @param seed what the tracker holds, all optional
  * @param seed.runs the workflow's scheduled runs
  * @param seed.comments the report issue's comments, each as its body and creation time
  * @param seed.workflow the workflow's file name, ci-health.yml by default
  */
-function seedTracker(world: FakeRowsWorld, repo: string, { runs = [] as object[], comments = [] as [string, string][], workflow = "ci-health.yml" } = {}): void {
-  world.tail.readouts.workflows.set(`${repo}/${workflow}`, { path: WORKFLOW_PATH, state: "active", scheduledRuns: runs as never });
-  world.tail.readouts.files.set(`${repo}:${WORKFLOW_PATH}`, CRON_TEXT);
-  world.foreignRows.set(`${repo}#928`, fakeRow(world, 928, { comments: comments.map(([body, createdAt], id) => ({ id, body, createdAt })) }));
+function seedTracker(world: FakeRowsWorld, repository: string, { runs = [] as object[], comments = [] as [string, string][], workflow = "ci-health.yml" } = {}): void {
+  world.tail.readouts.workflows.set(`${repository}/${workflow}`, { path: WORKFLOW_PATH, state: "active", scheduledRuns: runs as never });
+  world.tail.readouts.files.set(`${repository}:${WORKFLOW_PATH}`, CRON_TEXT);
+  world.foreignRows.set(`${repository}#928`, fakeRow(world, 928, { comments: comments.map(([body, createdAt], id) => ({ id, body, createdAt })) }));
 }
 
 /** The fake code host the reads ask: nothing is held, so every read is a refusal until a test seeds a repository. */
@@ -400,14 +403,14 @@ test("#4080: the declaration yields one lookup per tracker, the second tracker's
 
 test("#4080: a report that exists ONLY in the second tracker's repository is found there", () => {
   const where = declarationFrom(JSON.stringify(TWO_TRACKERS));
-  hostPerRepo({ "a11ign/a11ign": "silent", "a11ign/agent-org": "present" });
+  hostPerRepository({ "a11ign/a11ign": "silent", "a11ign/agent-org": "present" });
   const readings = everyTracker.readCiHealthAll(where, AFTER_GRACE);
   assert.deepEqual(readings.map((r) => [r.repo, r.reading.verdict]), [["a11ign/a11ign", VERDICT.SILENT], ["a11ign/agent-org", VERDICT.PRESENT]]);
 });
 
 test("#4080: the same issue number in both trackers stays two questions, told apart by repository in the line and in the order's key", () => {
   const where = declarationFrom(JSON.stringify(TWO_TRACKERS));
-  hostPerRepo({ "a11ign/a11ign": "silent", "a11ign/agent-org": "silent" });
+  hostPerRepository({ "a11ign/a11ign": "silent", "a11ign/agent-org": "silent" });
   const readings = everyTracker.readCiHealthAll(where, AFTER_GRACE);
   const lines = readings.map(({ repo, reading }) => readingLine(reading, repo));
   assert.match(lines[0], /^ci-health liveness \(a11ign\/a11ign\): SILENT/);
@@ -418,7 +421,7 @@ test("#4080: the same issue number in both trackers stays two questions, told ap
 
 test("#4080: a lookup refused on the second tracker names that tracker, and the first tracker's reading is still reported", () => {
   const where = declarationFrom(JSON.stringify(TWO_TRACKERS));
-  hostPerRepo({ "a11ign/a11ign": "present", "a11ign/agent-org": "refused" });
+  hostPerRepository({ "a11ign/a11ign": "present", "a11ign/agent-org": "refused" });
   const readings = everyTracker.readCiHealthAll(where, AFTER_GRACE);
   assert.equal(readings[0].reading.verdict, VERDICT.PRESENT);
   assert.equal(readings[1].repo, "a11ign/agent-org");
@@ -427,8 +430,9 @@ test("#4080: a lookup refused on the second tracker names that tracker, and the 
   assert.equal(everyTracker.exitFor(readings.map((r) => r.reading)), 2, "one tracker PRESENT does not excuse the other's CANNOT TELL");
 });
 
+const exit = (...verdicts: string[]) => everyTracker.exitFor(verdicts.map((verdict) => ({ ...read({}), verdict })));
+
 test("#4080: the exit is the most alarming reading: a finding, then CANNOT TELL, then NOT YET, and only all PRESENT is 0", () => {
-  const exit = (...verdicts: string[]) => everyTracker.exitFor(verdicts.map((verdict) => ({ ...read({}), verdict })));
   assert.equal(exit(VERDICT.PRESENT), 0);
   assert.equal(exit(VERDICT.PRESENT, VERDICT.NOT_YET), 3);
   assert.equal(exit(VERDICT.NOT_YET, VERDICT.CANNOT_TELL), 2);
@@ -438,7 +442,7 @@ test("#4080: the exit is the most alarming reading: a finding, then CANNOT TELL,
 
 test("#4080: with ONE declared tracker the reading, the line and the order are the ones they were before", () => {
   const where = declarationFrom(JSON.stringify({ ...TWO_TRACKERS, tracker: [TWO_TRACKERS.tracker[0]] }));
-  hostPerRepo({ "a11ign/a11ign": "silent" });
+  hostPerRepository({ "a11ign/a11ign": "silent" });
   const all = everyTracker.readCiHealthAll(where, AFTER_GRACE);
   assert.ok("declared" in where);
   assert.deepEqual(all.map((r) => r.reading), [readCiHealth({ declared: where.declared[0] }, AFTER_GRACE)]);

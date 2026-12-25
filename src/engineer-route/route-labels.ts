@@ -5,7 +5,8 @@ import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary
 import { HAIKU_TIER_LABEL } from "../worker-profile.ts";
 import { ROUTE_COST } from "./route-costs.ts";
 import { acceptanceCommands, regionEntries } from "./route-row-reading.ts";
-import type { Route, RouteRow } from "./route-shapes.ts";
+import type { Route, RouteRow } from "./route-shapes.types.ts";
+import type { LabelledRouteInput } from "../routes/engineer-route.types.ts";
 
 /**
  * The labels that name a route: `tier:haiku` is `haiku/high`'s since #4629, and `tier:<model>-<effort>` is every route's (#4904).
@@ -18,9 +19,9 @@ const labelsOf = (route: Route): string[] => [...(route === "haiku/high" ? [HAIK
  * @param labels the row's labels
  * @param routes the routes the project configured
  */
-export function labelledRoute(labels: readonly string[], routes: readonly Route[]): { route: Route; label: string } | null {
+export function labelledRoute(labels: readonly string[], routes: readonly Route[]): LabelledRouteInput | null {
   const named = routes.flatMap((route) => labelsOf(route).filter((label) => labels.includes(label)).map((label) => ({ route, label })));
-  return named.sort((a, b) => ROUTE_COST[b.route] - ROUTE_COST[a.route])[0] ?? null;
+  return named.toSorted((a, b) => ROUTE_COST[b.route] - ROUTE_COST[a.route])[0] ?? null;
 }
 
 /**

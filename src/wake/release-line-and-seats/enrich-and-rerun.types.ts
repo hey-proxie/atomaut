@@ -1,6 +1,6 @@
 /** The types of enrich-and-rerun.ts. */
 import type { routeEngineer } from "../../routes/engineer-route.ts";
-import type { Gh } from "../../ci/ci-failure-class.ts";
+import type { Gh } from "../../ci/ci-failure-class.types.ts";
 import type { rerunRedOn5xx } from "../../ci/ci-rerun-on-5xx.ts";
 import type { redRunOfHead } from "../../ticket-port/ci-reads.ts";
 

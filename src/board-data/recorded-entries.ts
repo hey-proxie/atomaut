@@ -5,6 +5,7 @@ import path from "node:path";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { latestVerdictGate } from "../board/board-gates.ts";
+import type { AchievementEntry, AchievementFinding, AchievementsInput, EntryFindingInput, EntryWithIssueState, IssueState, StaleFindingInput } from "./recorded-entries.types.ts";
 
 export const HOURS_MS = 3600_000;
 
@@ -37,41 +38,32 @@ export const REPORTED_KINDS = ["gates", "achievements"];
  * @param input.staleAfterHours how old an entry may be before it is refused
  */
 export function achievementsWhoseWorldMoved({ achievements, issueState, now = Date.now(),
-  staleAfterHours = 24 }: {
-        achievements: any[]; issueState: Record<string, { state: string; closedAt?: string | null; }>;
-        now?: number; staleAfterHours?: number;
-    }): { index: number; claim: string; why: string; }[] {
+  staleAfterHours = 24 }: AchievementsInput): AchievementFinding[] {
   const findings: AchievementFinding[] = [];
-  achievements.forEach((entry, index) => {
+  for (const [index, entry] of achievements.entries()) {
     findings.push(...findingsForEntry({ entry, index, issueState, now, staleAfterHours }));
-  });
+  }
   return findings;
 }
 
-type AchievementEntry = { issue?: unknown; at: string; boardClaim?: unknown; claim?: unknown; affirmed?: unknown; };
-
-type AchievementFinding = { index: number; claim: string; why: string; };
-
-type IssueState = { state: string; closedAt?: string | null; };
-
-function findingsForEntry({ entry, index, issueState, now, staleAfterHours }: { entry: AchievementEntry; index: number; issueState: Record<string, IssueState>; now: number; staleAfterHours: number; }): AchievementFinding[] {
+function findingsForEntry({ entry, index, issueState, now, staleAfterHours }: EntryFindingInput): AchievementFinding[] {
   const claim = String(entry.boardClaim ?? entry.claim ?? "(no claim text)").slice(0, 90);
-  const affirmed = affirmedOf(entry);
+  const isEntryAffirmed = isAffirmed(entry);
   const state: IssueState | undefined = issueState[String(entry.issue)];
   const worldFinding = unlistedIssueFinding({ entry, index, claim, state }) ?? movedFinding({ entry, index, claim, state });
-  const ageFinding = staleFinding({ entry, index, claim, affirmed, now, staleAfterHours });
+  const ageFinding = staleFinding({ entry, index, claim, isEntryAffirmed, now, staleAfterHours });
   return [worldFinding, ageFinding].filter((finding): finding is AchievementFinding => finding !== null);
 }
 
-function unlistedIssueFinding({ entry, index, claim, state }: { entry: AchievementEntry; index: number; claim: string; state: IssueState | undefined; }): AchievementFinding | null {
-  if (entry.issue === undefined || state !== undefined) return null;
+function unlistedIssueFinding({ entry, index, claim, state }: EntryWithIssueState): AchievementFinding | null {
+  if (state !== undefined || entry.issue === undefined) return null;
   return { index, claim,
     why: `cites issue #${entry.issue}, which the issue listing did not carry -- so whether it is `
       + "still open COULD NOT BE ASKED. Widen the listing or check by hand; do not assume." };
 }
 
-function movedFinding({ entry, index, claim, state }: { entry: AchievementEntry; index: number; claim: string; state: IssueState | undefined; }): AchievementFinding | null {
-  if (state === undefined || !closedAfterAffirmed(entry, state)) return null;
+function movedFinding({ entry, index, claim, state }: EntryWithIssueState): AchievementFinding | null {
+  if (state === undefined || !isClosedAfterAffirmed(entry, state)) return null;
   return { index, claim,
     why: `cites issue #${entry.issue}, which closed at ${state.closedAt} -- AFTER this entry was last `
       + `affirmed (${entry.at}). The claim may still be true, and a closed issue is the normal end of `
@@ -80,13 +72,14 @@ function movedFinding({ entry, index, claim, state }: { entry: AchievementEntry;
       + "`affirmed` field saying why it still stands, or retire the entry." };
 }
 
-function closedAfterAffirmed(entry: AchievementEntry, state: IssueState): boolean {
-  return state.state === "CLOSED" && !affirmedOf(entry) && Date.parse(entry.at) < Date.parse(state.closedAt ?? "");
+function isClosedAfterAffirmed(entry: AchievementEntry, state: IssueState): boolean {
+  return state.state === "CLOSED" && !isAffirmed(entry) && Date.parse(entry.at) < Date.parse(state.closedAt ?? "");
 }
 
-function staleFinding({ entry, index, claim, affirmed, now, staleAfterHours }: { entry: AchievementEntry; index: number; claim: string; affirmed: boolean; now: number; staleAfterHours: number; }): AchievementFinding | null {
+function staleFinding({ entry, index, claim, isEntryAffirmed, now, staleAfterHours }: StaleFindingInput): AchievementFinding | null {
   const ageHours = (now - Date.parse(entry.at)) / HOURS_MS;
-  if (!(Number.isFinite(ageHours) && ageHours > staleAfterHours && !affirmed)) return null;
+  const isOverdue = Number.isFinite(ageHours) && ageHours > staleAfterHours;
+  if (isEntryAffirmed || !isOverdue) return null;
   return { index, claim,
     why: `was reported ${ageHours.toFixed(0)}h ago, past the ${staleAfterHours}h freshness this file `
       + "already declares for a gate result. Same rule, same reason: a number nobody has re-read is "
@@ -106,10 +99,10 @@ export function reported() {
   const raw = { ...(existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : {}),
     ...Object.fromEntries(REPORTED_KINDS.map((kind) => [kind, readEntries(kind)])) };
   const staleMs = (raw.staleAfterHours ?? 24) * HOURS_MS;
-  const fresh = (entry: any) => Date.now() - Date.parse(entry.at) < staleMs;
+  const isFresh = (entry: any) => Date.now() - Date.parse(entry.at) < staleMs;
   const gates = (raw.gates ?? []).filter((g: any) => g.at && Number.isFinite(Date.parse(g.at)));
   const latest = latestVerdictGate(gates);
-  return { latestGate: latest, gateIsFresh: latest ? fresh(latest) : false, fleetHours: raw.fleetHours,
+  return { latestGate: latest, gateIsFresh: Boolean(latest) && isFresh(latest), fleetHours: raw.fleetHours,
     gates, achievements: raw.achievements ?? [] };
 }
 
@@ -122,17 +115,17 @@ export function reported() {
  * @param kind the subdirectory of REPORTED_DIR to read
  */
 function readEntries(kind: string) {
-  const dir = path.join(HOME_CHECKOUT, REPORTED_DIR, kind);
-  if (!existsSync(dir)) return [];
-  const entries = readdirSync(dir).filter((f) => f.endsWith(".json"))
-    .map((f) => ({ file: f, body: JSON.parse(readFileSync(path.join(dir, f), "utf8")) }));
+  const directory = path.join(HOME_CHECKOUT, REPORTED_DIR, kind);
+  if (!existsSync(directory)) return [];
+  const entries = readdirSync(directory).filter((f) => f.endsWith(".json"))
+    .map((f) => ({ file: f, body: JSON.parse(readFileSync(path.join(directory, f), "utf8")) }));
   return entries
-    .sort((a, b) => (a.body.order ?? Infinity) - (b.body.order ?? Infinity)
+    .toSorted((a, b) => (a.body.order ?? Infinity) - (b.body.order ?? Infinity)
       || a.file.localeCompare(b.file))
-    .map((e) => e.body);
+    .map((entry) => entry.body);
 }
 
 
-function affirmedOf(entry: AchievementEntry): boolean {
+function isAffirmed(entry: AchievementEntry): boolean {
   return typeof entry.affirmed === "string" && entry.affirmed.trim().length > 20;
 }

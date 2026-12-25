@@ -2,7 +2,9 @@ import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { roleBriefPath } from "../project/project-roles.ts";
 import { isLiveSession, LIVE_SESSIONS, SPARE_FAMILIES, RETIRED_SESSIONS } from "./session-roster.ts";
 import { closedRowReferences } from "./closed-rows.ts";
-import { reads, type Run } from "./code-host-reads.ts";
+import { reads } from "./code-host-reads.ts";
+import type { Run } from "./code-host-reads.types.ts";
+import type { ClosedRowRef, LabelArmInput, LabelOutcome, LabelsWantedInput, UnknownSessionLabel, WantedLabels } from "./session-labels.types.ts";
 
 /**
  * IMPURE: reads the label set of every row this PR closes and, in the SAME act as arming, puts each
@@ -23,7 +25,7 @@ import { reads, type Run } from "./code-host-reads.ts";
  * @param args.run the caller's `gh` runner, or absent when the code host runs it
  * @returns `refused` when a RETIRED session label stopped the arm (#1000)
  */
-export function labelArmedPr({ number, repo, prBody, run }: { number: string; repo: string; prBody: string | null | undefined; run?: Run; }): { refused: boolean; } {
+export function labelArmedPr({ number, repo, prBody, run }: LabelArmInput): LabelOutcome {
   const rows = closedRowReferences(prBody, repo);
   if (rows.length === 0) return { refused: false };
   const sessionLabels = sessionLabelsForArm(rows.map((row) => labelsOfRowOrNone(row, run)));
@@ -35,17 +37,17 @@ export function labelArmedPr({ number, repo, prBody, run }: { number: string; re
   return { refused: false };
 }
 
-function labelsOfRowOrNone(row: { repo: string; number: number; }, run?: Run): string[] {
+function labelsOfRowOrNone(row: ClosedRowRef, run?: Run): string[] {
   try {
     return readRowLabels(row, run);
-  } catch (cause) {
+  } catch (error) {
     console.error(`arm-pr: could not read row #${row.number}'s labels -- leaving the PR unlabelled `
-      + `for it: ${(cause as Error).message}`);
+      + `for it: ${(error as Error).message}`);
     return [];
   }
 }
 
-function refuseUnknownLabels(number: string, notLive: { label: string; retired: boolean; }[]): { refused: boolean; } {
+function refuseUnknownLabels(number: string, notLive: UnknownSessionLabel[]): LabelOutcome {
   const why = notLive.map(unknownLabelSentence).join("; ");
   console.error(`arm-pr: REFUSING to label #${number} -- ${why}.\n`
     + `  The ${LIVE_SESSIONS.length} live sessions (${roleBriefPath("sessions.json").relative}) are ${LIVE_SESSIONS.join(", ")}`
@@ -55,7 +57,7 @@ function refuseUnknownLabels(number: string, notLive: { label: string; retired: 
   return { refused: true };
 }
 
-function unknownLabelSentence({ label, retired }: { label: string; retired: boolean; }): string {
+function unknownLabelSentence({ label, retired }: UnknownSessionLabel): string {
   return retired
     ? `${label} is RETIRED (#913, the Org Reset of 2026-09-10) -- the label still exists because merged `
       + "PRs carry it as attribution, but nothing new may be given it"
@@ -77,7 +79,7 @@ function unknownLabelSentence({ label, retired }: { label: string; retired: bool
  * @param sessionLabels the session labels to check
  * @returns the labels that name no live session, each with whether it is retired
  */
-export function unknownSessionLabels(sessionLabels: string[]): { label: string; retired: boolean; }[] {
+export function unknownSessionLabels(sessionLabels: string[]): UnknownSessionLabel[] {
   return sessionLabels
     .filter((label) => !isLiveSession(label.slice(SESSION_PREFIX.length)))
     .map((label) => ({ label, retired: RETIRED_SESSIONS.includes(label.slice(SESSION_PREFIX.length)) }));
@@ -112,7 +114,7 @@ export function sessionLabelsOf(rowLabels: string[]): string[] {
  * @param row.number the row's number
  * @param run the caller's `gh` runner, or absent when the code host runs it
  */
-function readRowLabels(row: { repo: string; number: number; }, run?: Run): string[] {
+function readRowLabels(row: ClosedRowRef, run?: Run): string[] {
   return reads.labelsOfRow({ repo: row.repo, number: row.number, run });
 }
 
@@ -124,15 +126,15 @@ function readRowLabels(row: { repo: string; number: number; }, run?: Run): strin
  * @param args.prBody the PR's body, or null
  * @param args.run the caller's `gh` runner, or absent when the code host runs it
  */
-export function labelsWanted({ repo, prBody, run }: { repo: string; prBody: string | null; run?: Run; }): { labels: string[]; text: string; } {
+export function labelsWanted({ repo, prBody, run }: LabelsWantedInput): WantedLabels {
   try {
     return wantedFromRows(closedRowReferences(prBody, repo).map((row) => readRowLabels(row, run)));
-  } catch (cause) {
-    return { labels: [], text: `(could not re-read the rows' labels: ${(cause as Error).message})` };
+  } catch (error) {
+    return { labels: [], text: `(could not re-read the rows' labels: ${(error as Error).message})` };
   }
 }
 
-function wantedFromRows(lists: string[][]): { labels: string[]; text: string; } {
+function wantedFromRows(lists: string[][]): WantedLabels {
   const labels = sessionLabelsForArm(lists);
   return { labels, text: labels.length > 0 ? labels.join(", ") : "(none were wanted)" };
 }

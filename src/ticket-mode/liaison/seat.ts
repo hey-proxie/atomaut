@@ -22,7 +22,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentStartArgs, closedNoteAsync, herdrRefusal, openPaneAsync, readAgentsAsync, rootPaneOf, type ListedAgent } from "../../agents/herdr-agents.ts";
+import { agentStartArguments, closedNoteAsync, herdrRefusal, openPaneAsync, readAgentsAsync, rootPaneOf, type ListedAgent } from "../../agents/herdr-agents.ts";
 import { MCP_SERVER_NAME } from "../../mcp/tool-names.ts";
 import { parseTicketHostMessaging } from "../../messaging/config.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
@@ -268,7 +268,7 @@ class SeatKeeper {
    * @param stale the workspaces of a seat that died, which this replaces; none for a first start
    */
   async #launchIn(opened: OpenedPane, launch: readonly string[], stale: readonly ListedAgent[]): Promise<void> {
-    const refused = await this.#startAgent(agentStartArgs(LIAISON_SEAT, "claude", { pane: opened.pane, agentTail: [...launch], session: this.#session }));
+    const refused = await this.#startAgent(agentStartArguments(LIAISON_SEAT, "claude", { pane: opened.pane, agentTail: [...launch], session: this.#session }));
     if (refused !== null && !(await this.#listedUp())) return this.#say(`liaison: not started: herdr refused to start it (${herdrRefusal(refused)})${await closedNoteAsync(this.#call, opened.workspace, { session: this.#session })}`);
     const where = `in workspace ${opened.workspace} (session ${this.#session})`;
     this.#done(stale.length > 0 ? `liaison: started again ${where}` : `liaison: started ${where}`);

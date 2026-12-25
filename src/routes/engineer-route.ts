@@ -1,28 +1,30 @@
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { type Answer, type Decision, recordOutcome } from "../decisions/decision-provider.ts";
+import type { Answer, Decision } from "../decisions/decision-provider.types.ts";
+import { recordOutcome } from "../decisions/decision-provider.ts";
 import type { RoutingDeclaration } from "../project/project-config.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, clampWindow } from "../worker-profile.ts";
 import { QUESTIONS } from "../engineer-route/route-criteria.ts";
 import { fallbackRoute, isTestsFirst, regionFileCount, SMALL_ROW_FILES } from "../engineer-route/route-row-reading.ts";
 import { profileAt, sizeOf, windowAnswers, windowLabel, windowOf } from "../engineer-route/route-window-sizing.ts";
-import { acceptPick, haikuDefaultOn, haikuDefaultVerdict, pickedText, routeQuestion, routingOf } from "../engineer-route/route-pick.ts";
+import { acceptPick, isHaikuDefaultOn, haikuDefaultVerdict, pickedText, routeQuestion, routingOf } from "../engineer-route/route-pick.ts";
 import { atLeast, guardRouteCost } from "../engineer-route/route-costs.ts";
 import { labelledRoute, whyHeld } from "../engineer-route/route-labels.ts";
 import { haikuProfileOf, SONNET_MEDIUM, withPicked, withReason } from "../engineer-route/route-profiles.ts";
 import { decideOnce, REUSED_LINE } from "../engineer-route/route-memory.ts";
 import { readingsOf, scoreAtMost, showProbability, whyUnread } from "../engineer-route/route-probabilities.ts";
 import { windowReportMain } from "../engineer-route/route-window-report.ts";
-import { type Chosen, idOf, type Readings, type Route, type RouteDeps as RouteDependencies, type RouteRow, type Routed, type Via } from "../engineer-route/route-shapes.ts";
+import { idOf } from "../engineer-route/route-shapes.ts";
+import type { Chosen, Readings, Route, RouteDependencies, RouteRow, Routed, Via } from "../engineer-route/route-shapes.types.ts";
 import type { ChoiceTaking, LabelledRouteInput, ProfiledInput, RegionSize, UnansweredChoiceInput, VerdictTaking, WindowInput } from "./engineer-route.types.ts";
 
-export type { Answers, Readings, Route, RouteRow, Routed } from "../engineer-route/route-shapes.ts";
+export type { Answers, Readings, Route, RouteRow, Routed } from "../engineer-route/route-shapes.types.ts";
 export { DEBUGGING_DATA, MECHANICAL_DATA, QUESTIONS, ROUTE_DATA, SCORE_LEVEL_DATA, SUBSYSTEMS_DATA } from "../engineer-route/route-criteria.ts";
 export { doneWhenItems, fallbackRoute, isTestsFirst, regionEntries, regionSize, routeState, SMALL_ROW_FILES } from "../engineer-route/route-row-reading.ts";
 export { fallbackWindow, LARGE_ROW_FILES, LARGEST_ROW_FILES, windowOf } from "../engineer-route/route-window-sizing.ts";
 export { scoreAtMost } from "../engineer-route/route-probabilities.ts";
 export { GUARD_DECISIONS, ROUTE_COSTLIER_THAN_FALLBACK, routeCostEvents, routeCostReading } from "../engineer-route/route-costs.ts";
-export { acceptPick, HAIKU_DEFAULT_CI_FAILURES, haikuDefaultOn, pickedOf, routeQuestion } from "../engineer-route/route-pick.ts";
+export { acceptPick, HAIKU_DEFAULT_CI_FAILURES, isHaikuDefaultOn, pickedOf, routeQuestion } from "../engineer-route/route-pick.ts";
 export { isWindowTooSmall, recordRouteOutcome, recordWindowTooSmall, WINDOW_TOO_SMALL_COMPACTIONS, windowReadings, windowReportLines } from "../engineer-route/route-window-report.ts";
 
 /** The complexity `score` a Haiku row may be at most (3 since a11ign#4877, the chairman's direction on the trial report, a11ign#4627), and the one a Sonnet/medium row is. */
@@ -196,7 +198,7 @@ async function routeByChoice(row: RouteRow, routing: RoutingDeclaration, depende
   const fallback = fallbackRoute(row);
   const clock = dependencies.now ?? Date.now;
   const started = clock();
-  const defaulting = haikuDefaultOn(dependencies) && isTestsFirst(row);
+  const defaulting = isHaikuDefaultOn(dependencies) && isTestsFirst(row);
   const { decision, reused } = await decideOnce(row, { ...QUESTIONS, route: routeQuestion(routing, fallback) }, dependencies);
   const ms = Math.max(0, clock() - started);
   const answer = decision.via === "none" ? null : decision.answers.route;

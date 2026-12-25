@@ -4,7 +4,8 @@
  */
 import { readFileSync } from "node:fs";
 import { attempt } from "../lib/attempt.ts";
-import { decide, type Answer, type Decision, type Question } from "../decisions/decision-provider.ts";
+import type { Answer, Decision, Question } from "../decisions/decision-provider.types.ts";
+import { decide } from "../decisions/decision-provider.ts";
 // eslint-disable-next-line unicorn/name-replacements -- TriageDeps is imported by many files across the repository, so its rename is one repository-wide step, not this folder
 import type { AskGiven, Composed, PostGiven, ProviderBody, ProviderReply, ProviderRequest, ReadKey, Readings, OnFailure, Said, TimeoutHandle, Triage, TriageDeps, TriageOrder } from "./triage-provider.types.ts";
 

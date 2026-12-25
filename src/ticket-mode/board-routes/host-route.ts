@@ -1,7 +1,6 @@
 // @ts-check
 import { execFile } from "node:child_process";
 import { availableParallelism, homedir, loadavg } from "node:os";
-import type { CompileCacheRead } from "../../compile-cache/status.ts";
 import { readCompileCache } from "../../compile-cache/status.ts";
 import { defaultServiceDependencies, SERVICE_NAMES, serviceStateAsync } from "../../install/service.ts";
 import type { RunResult, ServiceName, ServiceState } from "../../install/service.ts";
@@ -16,6 +15,7 @@ import { freeTokens } from "../jobserver/ledger.ts";
 import type { Pressure, PressureState, SetAside } from "../host-pressure/state.ts";
 import { runLabel } from "../host-memory/words.ts";
 import type { StatusFile } from "../../install/update/update-safety.types.ts";
+import type { CompileCacheRead } from "../../compile-cache/status.types.ts";
 
 /** One service: its state, or `unknown` with why. */
 export type ServiceRow = Readonly<{ name: ServiceName; state: ServiceState | "unknown"; why?: string }>;

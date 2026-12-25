@@ -6,27 +6,28 @@
  * This file imports nothing from the tool but the modules in `src/dora/` and `release-behind-main.ts`, so `org-retro.ts` can import it and the test can run it with injected readers and no network.
  */
 import { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MS_PER_DAY, MINUTES_PER_DAY } from "../dora/reading-rules.ts";
-import type { Repository, Release, MergedPr, Readers } from "../dora/reading-shapes.ts";
 import { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS, attempt, timedOutCalls, withReadLimits } from "../dora/read-budget.ts";
 import { githubReaders } from "../dora/github-readers.ts";
 import { cloneReader, declaredClones } from "../dora/clone-ancestry.ts";
 import { ancestryOf, fixingReleases } from "../dora/ancestry-history.ts";
-import { publishesStraightToLatest, channelBlocks } from "../dora/promotion-waits.ts";
-import { utcDate, fixesOf, oldestCommit, regressionInScope, timeToRestore, changeFailure, leadTime, deploymentFrequency } from "../dora/metric-measures.ts";
+import { channelBlocks, isPublishingStraightToLatest } from "../dora/promotion-waits.ts";
+import { utcDate, fixesOf, oldestCommit, timeToRestore, changeFailure, leadTime, deploymentFrequency } from "../dora/metric-measures.ts";
+import { isRegressionInScope as regressionInScope } from "../dora/metric-measures.ts";
 import { frequencyText, leadText, duration, promotionText, qualifiedText, failureText, restoreText } from "../dora/reading-text.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { isShipped, noReleaseReason } from "../trunk/release-behind-main.ts";
 import type { AncestryField, ChannelBlocksInput, DoraDeclaration, DoraInput, DoraMetric, DoraReport, DoraReportInput, MeasureOptions, MeasureOrUnknownInput, MeasureScopeInput, MeasuredReading, MetricState, ReadDistributionTagsInput, ReadDoraInput, ReadPromotionsInput, ReadReleasesInput, ReadRepositoryInput, ReadScopeInput, ReadSourcesInput, ReadingOfInput, RepositoryReading, RepositoryReadings, SourcesOutcome, StampedRelease } from "./dora.types.ts";
-
+import type { Repository, Release, MergedPr, Readers } from "../dora/index.types.ts";
 export { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, FAILURE_FOLLOW_HOURS } from "../dora/reading-rules.ts";
 export { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS } from "../dora/read-budget.ts";
 export { isNameReservation, commitFromAttestations, npmReleasesFrom, tagReleasesFrom, promotionRecordsFrom, githubReaders } from "../dora/github-readers.ts";
 export { waitOf, promotionTimeFrom } from "../dora/promotion-waits.ts";
-export type { Repository, Release, MergedPr, Regression, Readers, ReleaseWindow, PromotionRecords, Range, DeclaredClones } from "../dora/reading-shapes.ts";
-export type { Context } from "../dora/ancestry-history.ts";
-export type { Wait } from "../dora/promotion-waits.ts";
-export type { CommitReaders } from "../dora/github-readers.ts";
+export type { Repository, Release, MergedPr, Regression, Readers, ReleaseWindow, PromotionRecords, Range, DeclaredClones } from "../dora/index.types.ts";
+export type { Context } from "../dora/ancestry-history.types.ts";
+export type { Wait } from "../dora/promotion-waits.types.ts";
+export type { CommitReaders } from "../dora/github-readers.types.ts";
+
 
 /** The chairman's targets (#3911): a merge is on `next` in under 30 minutes, and a version is on `latest` in under 24 hours. */
 const NEXT_TARGET_MINUTES = 30;
@@ -308,7 +309,7 @@ function unknownRepository(repository: Repository, reason: string) {
  */
 function channelBlocksOf({ repository, readers, windowStart, versions, now }: ChannelBlocksInput) {
   const tags = readDistributionTags({ repository, readers, versions });
-  const decided = tags === null || publishesStraightToLatest(tags);
+  const decided = tags === null || isPublishingStraightToLatest(tags);
   return channelBlocks({ repository, versions, tags, now, records: decided ? null : readPromotions({ repository, readers, windowStart, versions }) });
 }
 

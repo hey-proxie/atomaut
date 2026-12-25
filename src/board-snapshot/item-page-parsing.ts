@@ -3,7 +3,7 @@
  */
 import { describeGraphqlErrors, graphqlErrors, type BoardItem } from "../board/board-snapshot-scope.ts";
 
-export type PageReading = { items: BoardItem[]; statusOptions: string[] | null; hasNextPage: boolean; endCursor: string | null; };
+import type { PageReading } from "./item-page-parsing.types.ts";
 
 /**
  * One page of `gh api graphql`'s response, parsed into `BoardItem[]` plus pagination state. It throws on any shape it does not recognise, because a snapshot that silently records fewer items than the board holds looks complete.
@@ -28,9 +28,9 @@ export function parsePage(raw: string): PageReading {
 function parseJsonPage(raw: string): unknown {
   try {
     return JSON.parse(raw);
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`board-snapshot: gh's response was not JSON -- refusing to guess. `
-      + `First 200 chars: ${raw.slice(0, 200)}`, { cause });
+      + `First 200 chars: ${raw.slice(0, 200)}`, { cause: error });
   }
 }
 
@@ -66,7 +66,7 @@ function boardItemOf(node: unknown, index: number): BoardItem {
 
 function refuseItemWithoutId(node: unknown, index: number): void {
   if (typeof (node as any)?.id !== "string") {
-    throw new Error(`board-snapshot: item ${index} has no id -- refusing to guess. `
+    throw new TypeError(`board-snapshot: item ${index} has no id -- refusing to guess. `
       + `Got: ${JSON.stringify(node).slice(0, 300)}`);
   }
 }

@@ -10,6 +10,7 @@ import { basename, join } from "node:path";
 import { DOOMED_PREFIX } from "./cache-root.ts";
 import { runCommand } from "./command.ts";
 import { statusPath } from "./status.ts";
+import type { RenameUnderfoot } from "./set-aside.test.types.ts";
 import { aged, DAY, folder, host, noPile, NOW, status, timer, UNUSED, USED } from "./compile-cache.test.support.ts";
 
 const LIMIT = 64_000_000;
@@ -32,9 +33,9 @@ test("HEY-390: a used version's folder whose index is over 64 MB is set aside, e
 test("HEY-390: at exactly 64 MB of index only the old entries go, and the folder keeps its name", () => {
   const at = host({ indexBytes: indexOfUsed(LIMIT) });
   noPile(at);
-  const dir = folder(at.root, USED, { entries: { old: 30, young: 1 } });
+  const directory = folder(at.root, USED, { entries: { old: 30, young: 1 } });
   timer(at);
-  assert.deepEqual(readdirSync(dir), ["young"]);
+  assert.deepEqual(readdirSync(directory), ["young"]);
   assert.equal(status(at).lastSetAside, undefined);
 });
 
@@ -42,9 +43,9 @@ test("HEY-390: a folder is not set aside while a doomed one of its name is still
   const at = host({ indexBytes: indexOfUsed(LIMIT + 1) });
   noPile(at);
   mkdirSync(join(folder(at.root, DOOMED_USED, { entries: {} }), "sub"));
-  const dir = folder(at.root, USED, { entries: { old: 30, young: 1 } });
+  const directory = folder(at.root, USED, { entries: { old: 30, young: 1 } });
   const lines = timer(at);
-  assert.deepEqual(readdirSync(dir), ["young"]);
+  assert.deepEqual(readdirSync(directory), ["young"]);
   assert.equal(status(at).lastSetAside, undefined);
   assert.ok(lines.includes(`  ${USED} has an index of 64 MB, over the limit, and was not set aside: ${DOOMED_USED} is still there and is emptied first`), lines.join("\n"));
 });
@@ -61,12 +62,12 @@ test("HEY-390: a doomed folder that the pass finishes first does not hold the us
 
 test("HEY-390: a folder from before the first run waits for the permission to be set aside, and its expired entries newer than that run still go", () => {
   const at = host({ indexBytes: indexOfUsed(LIMIT + 1) });
-  const dir = folder(at.root, USED, { entries: { "old-pile": 30 } });
+  const directory = folder(at.root, USED, { entries: { "old-pile": 30 } });
   runCommand([], at.deps);
   const later = { ...at, deps: { ...at.deps, now: () => NOW + 20 * DAY } };
-  aged(join(dir, "newer"), -1);
+  aged(join(directory, "newer"), -1);
   const lines = timer(later);
-  assert.deepEqual(readdirSync(dir), ["old-pile"]);
+  assert.deepEqual(readdirSync(directory), ["old-pile"]);
   assert.deepEqual([status(at).waiting.entries, status(at).lastSetAside], [1, undefined]);
   assert.ok(lines.some((line) => line.endsWith("waits for: atomaut prune-compile-cache --allow-clearing")), lines.join("\n"));
 
@@ -80,9 +81,9 @@ test("HEY-390: when the rename fails the folder keeps its name, its old entries 
   const at = host({ indexBytes: indexOfUsed(LIMIT + 1) });
   noPile(at);
   writeFileSync(join(at.root, DOOMED_USED), "in the way");
-  const dir = folder(at.root, USED, { entries: { old: 30, young: 1 } });
+  const directory = folder(at.root, USED, { entries: { old: 30, young: 1 } });
   const lines = timer(at);
-  assert.deepEqual(readdirSync(dir), ["young"]);
+  assert.deepEqual(readdirSync(directory), ["young"]);
   assert.equal(status(at).lastSetAside, undefined);
   assert.ok(lines.some((line) => line.includes("was not set aside: ENOTDIR")), lines.join("\n"));
 });
@@ -111,9 +112,9 @@ test("HEY-390: what was set aside is in the status before anything is removed, a
 test("HEY-390: a listing sets nothing aside, and says so", () => {
   const at = host({ indexBytes: indexOfUsed(LIMIT + 1) });
   noPile(at);
-  const dir = folder(at.root, USED, { entries: { a: 1 } });
+  const directory = folder(at.root, USED, { entries: { a: 1 } });
   const lines = runCommand([], at.deps);
-  assert.deepEqual(readdirSync(dir), ["a"]);
+  assert.deepEqual(readdirSync(directory), ["a"]);
   assert.equal(status(at).lastSetAside, undefined);
   assert.ok(lines.some((line) => line.endsWith("was not set aside: a listing renames nothing")), lines.join("\n"));
 });
@@ -121,9 +122,9 @@ test("HEY-390: a listing sets nothing aside, and says so", () => {
 test("HEY-390: with no size given, the folder's own is what is compared with the limit", () => {
   const at = host();
   noPile(at);
-  const dir = folder(at.root, USED, { entries: { young: 1 } });
+  const directory = folder(at.root, USED, { entries: { young: 1 } });
   timer(at);
-  assert.deepEqual(readdirSync(dir), ["young"]);
+  assert.deepEqual(readdirSync(directory), ["young"]);
 });
 
 test("HEY-390: a listing says what would keep a folder from being set aside, and not only that it renames nothing", () => {
@@ -155,7 +156,7 @@ test("HEY-390: a listing whose unused folder the timer renames as it is opened f
 });
 
 /** A listing during which the used folder is renamed as it is opened, and `madeAgain` under its old name or not. */
-function assertCutShortByRename({ madeAgain }: { madeAgain: boolean }): void {
+function assertCutShortByRename({ madeAgain }: RenameUnderfoot): void {
   const at = host({ openDir: (path) => opendirSync(renamedUnderfoot(path, { madeAgain })) });
   noPile(at);
   folder(at.root, USED, { entries: { a: 1 } });
@@ -165,7 +166,7 @@ function assertCutShortByRename({ madeAgain }: { madeAgain: boolean }): void {
 }
 
 /** `path`, after renaming it as the timer would when it is the used folder; `madeAgain` says whether Node has made it anew by then. */
-function renamedUnderfoot(path: string, { madeAgain }: { madeAgain: boolean }): string {
+function renamedUnderfoot(path: string, { madeAgain }: RenameUnderfoot): string {
   if (basename(path) !== USED) return path;
   renameSync(path, join(path, "..", DOOMED_USED));
   if (madeAgain) mkdirSync(path);

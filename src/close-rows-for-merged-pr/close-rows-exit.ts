@@ -1,5 +1,5 @@
 import { unsettledVerdict } from "../settle-closed-status.ts";
-import type { Refusal } from "../settle-closed-status.types.ts";
+import type { CloseRowsExit, CloseRowsOutcome, NamedRow, UnsettledLinesInput } from "./close-rows-exit.types.ts";
 
 /**
  * Exit 1 names the rows it could not close, and exit 2 means a lookup failed: that is inconclusive, never fine.
@@ -26,7 +26,7 @@ export const EXIT = { DONE: 0, COULD_NOT_CLOSE: 1, CANNOT_ASK: 2, STATUS_NOT_MOV
  * @param prefix the log prefix -- `CLOSE-ROWS` for the immediate path, `SWEEP` for the backstop
  * @returns the exit code and the lines to print
  */
-export function closeRowsExit({ failed, unsettled }: { failed: number[]; unsettled: Refusal[]; }, prefix: string): { code: number; lines: string[]; } {
+export function closeRowsExit({ failed, unsettled }: CloseRowsOutcome, prefix: string): CloseRowsExit {
   const verdict = unsettledVerdict(unsettled);
   const lines = [...failedLines(failed, prefix), ...unsettledLines({ unsettled, verdict, prefix })];
   if (failed.length > 0) return { code: EXIT.COULD_NOT_CLOSE, lines };
@@ -38,7 +38,7 @@ function failedLines(failed: number[], prefix: string): string[] {
   return failed.length > 0 ? [`${prefix}: could not close ${failed.length}: ${failed.join(" ")}`] : [];
 }
 
-function unsettledLines({ unsettled, verdict, prefix }: { unsettled: Refusal[]; verdict: ReturnType<typeof unsettledVerdict>; prefix: string; }): string[] {
+function unsettledLines({ unsettled, verdict, prefix }: UnsettledLinesInput): string[] {
   if (verdict.degraded) {
     return [`${prefix}: DEGRADED -- closed, but Status NOT moved for ${unsettled.length}: ${namedRows(unsettled)} `
       + "-- every refusal was project-unreadable (the token cannot read the Project, #546)"];
@@ -50,6 +50,6 @@ function unsettledLines({ unsettled, verdict, prefix }: { unsettled: Refusal[]; 
   return [];
 }
 
-function namedRows(refusals: { row: number; }[]): string {
+function namedRows(refusals: NamedRow[]): string {
   return refusals.map((r) => `#${r.row}`).join(" ");
 }

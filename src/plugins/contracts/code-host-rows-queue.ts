@@ -1,5 +1,5 @@
 // @ts-check
-import type { Pool } from "../../gh/api-pool.ts";
+import type { Pool } from "../../gh/api-pool.types.ts";
 import type { At, RowsRun } from "./code-host-rows.ts";
 
 /**

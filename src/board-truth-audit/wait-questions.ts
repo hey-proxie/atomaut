@@ -5,7 +5,9 @@
 import { conditionHolds, declaredWaitsOf, waitItemOf } from "../holds/wait-condition.ts";
 import { notBeforeDate, notBeforeIso } from "../holds/waiting-condition.ts";
 import { ANSWER_PREFIX, BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
-import { QUESTIONS, type BoardFacts, type BoardRow, type Finding } from "./board-truth-shapes.ts";
+import { QUESTIONS } from "./board-truth-shapes.ts";
+import type { BoardFacts, BoardRow, Finding } from "./board-truth-shapes.types.ts";
+import type { BoardRowWithBlockers } from "./wait-questions.types.ts";
 import { finding, labelsOf } from "./row-readings.ts";
 
 const PARKED_LABEL = "parked";
@@ -25,7 +27,7 @@ export function waitsTrue(facts: BoardFacts): Finding[] {
  * @param facts.waitFacts the wait facts, or `null` when they were not read
  */
 function waitsTrueOf(row: BoardRow, { now, waitFacts }: BoardFacts): Finding[] {
-  if (!labelsOf(row).some((label) => PARKED_STATES.includes(label))) return [];
+  if (labelsOf(row).every((label) => !PARKED_STATES.includes(label))) return [];
   const notBefore = notBeforeDate(row.body);
   const passed = notBefore !== null && Date.parse(notBeforeIso(notBefore)) <= now ? [finding(row, { question: QUESTIONS.WAIT_TRUE, field: `\`Not-before: ${notBefore}\` line`, detail: `the date has passed, so the row waits on nothing` })] : [];
   const items = waitItemOf({ ...row, labels: labelsOf(row) }, "row");
@@ -38,14 +40,14 @@ function waitsTrueOf(row: BoardRow, { now, waitFacts }: BoardFacts): Finding[] {
  * ABSENCE IS NOT PROOF: a row read without its `blockedBy` edges cannot be called condition-less.
  * @param row the row, with its `blockedBy` edges when they were read
  */
-export const blockersRead = (row: BoardRow & { blockedBy?: unknown; }): boolean => row.blockedBy !== undefined && row.blockedBy !== null;
+export const isBlockersRead = (row: BoardRowWithBlockers): boolean => row.blockedBy !== undefined && row.blockedBy !== null;
 
 /**
  * The parked rows that would be findings on the label and the body alone, and need the edge read to be sure.
  * @param facts the board's facts
  * @param facts.openRows the open rows
  */
-export const parkedBare = ({ openRows }: BoardFacts): BoardRow[] => openRows.filter(parkedWithoutCondition);
+export const parkedBare = ({ openRows }: BoardFacts): BoardRow[] => openRows.filter(isParkedWithoutCondition);
 
 /**
  * RULE 1: `parked` REQUIRES A CONDITION THE GATE CAN READ. "Condition" is what the gate means by it: a `Not-before:` line, a `Waiting-for:` line
@@ -53,7 +55,7 @@ export const parkedBare = ({ openRows }: BoardFacts): BoardRow[] => openRows.fil
  * `needs:chairman` is rule 2's answer (the label plus its brief; whether the brief is well formed is a separate check). A `backlog` row is not asked: the rule is about `parked`.
  * @param row the open row
  */
-function parkedWithoutCondition(row: BoardRow): boolean {
+function isParkedWithoutCondition(row: BoardRow): boolean {
   const labels = labelsOf(row);
   if (!labels.includes(PARKED_LABEL) || labels.includes(NEEDS_CHAIRMAN_LABEL) || labels.some((label) => label.startsWith(ANSWER_PREFIX))) return false;
   const item = waitItemOf({ ...row, labels }, "row");
@@ -64,6 +66,6 @@ function parkedWithoutCondition(row: BoardRow): boolean {
  * @param facts the board's facts
  */
 export function parkedWithoutConditions(facts: BoardFacts): Finding[] {
-  return parkedBare(facts).filter(blockersRead).map((row) => finding(row, { question: QUESTIONS.PARKED_BARE, field: `\`Not-before:\` or \`Waiting-for:\` line`,
+  return parkedBare(facts).filter(isBlockersRead).map((row) => finding(row, { question: QUESTIONS.PARKED_BARE, field: `\`Not-before:\` or \`Waiting-for:\` line`,
     detail: `parked with no \`Not-before:\`, no \`Waiting-for:\`, no open \`blockedBy\` edge and no \`${ANSWER_PREFIX}<session>\`: give it one` }));
 }
