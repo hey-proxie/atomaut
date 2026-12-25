@@ -5,6 +5,7 @@ import type { OrchestratorOneShot } from "../sessions/orchestrator-one-shot.ts";
 import type { CeoOneShot } from "../sessions/ceo-one-shot.ts";
 import type { ClaimRefused, ClaimedRow, SpawnClaimer, ToolchainGate } from "./pull-request-spawn-orders.ts";
 import type { ReviewerDependencies } from "./reviewer-tokens-and-checkouts.types.ts";
+import type { ReleaseRequest } from "../claims/claim-stall.ts";
 
 /** The host's 1-minute load average and the cores it has, as read once by whoever asks ({@link hostLoadRefusal}). */
 export type HostLoad = {load: number, cores: number};
@@ -44,7 +45,7 @@ export type ClaimOrders = {counts: Map<string, number>, append: (entry: Record<s
 /**
  * `rows` is EVERY row the instance held, oldest first (#2407), and its ABSENCE is what marks a legacy line: one written before the field existed, which {@link consecutiveClean} counts for nothing. `released` (#2470, #2747) marks a line the GATE wrote when it took a claim back from a stalled, blocked, merged or gone holder: see {@link isReleaseLine}
  */
-export type SpareCycle = { role: string, row: number | null, at: number, clean: boolean, why: string, rows?: number[], released?: "stalled" | "blocked" | "merged" | "gone" | "closed" | "wait" };
+export type SpareCycle = { role: string, row: number | null, at: number, clean: boolean, why: string, rows?: number[], released?: ReleaseRequest["why"] };
 
 /** The options of {@link targetFor}: the roles that may be spawned, and the tick's seams. */
 export type TargetOptions = { roster: string[]; deps: TargetDependencies; };
