@@ -34,7 +34,8 @@ const only = <T>(all: readonly T[]): T => {
 
 for (const check of checks) {
   test(`HEY-369: red on ${check.job} and not edited needs you, saying what to add to the description`, async () => {
-    const item = only((await redOn(check, null)).items());
+    const red = await redOn(check, null);
+    const item = only(red.items());
     assert.equal(laneOf(item), "needs-you");
     assert.ok(item.reason.includes(`is red on its description: ${check.job}`), item.reason);
     assert.ok(item.act.startsWith(`add to the description: ${check.add}; the failed checks then rerun by themselves, with no commit;`), item.act);

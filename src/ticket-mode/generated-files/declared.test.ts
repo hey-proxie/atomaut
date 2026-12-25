@@ -29,7 +29,7 @@ const reasonFor = (path: string): string => {
 };
 
 test("A11-558: a directory, a pattern, an absolute path and a path with .. are each refused with a reason, never thrown", () => {
-  const refused = [["src/", "directory"], ["src/*.json", "pattern"], ["/etc/x", "absolute"], ["C:\\x", "absolute"], ["../x", "leaves"], ["a/../../x", "leaves"], ["", "empty"]] as const;
+  const refused = [["src/", "directory"], ["src/*.json", "pattern"], ["/etc/x", "absolute"], [String.raw`C:\x`, "absolute"], ["../x", "leaves"], ["a/../../x", "leaves"], ["", "empty"]] as const;
   assert.deepEqual(refused.map(([path, why]) => reasonFor(path).includes(why)), refused.map(() => true));
 });
 

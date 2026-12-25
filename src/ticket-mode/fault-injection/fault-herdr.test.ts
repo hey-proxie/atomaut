@@ -3,23 +3,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { faultyHerdr, INTERRUPTED_SCREEN, SERVER_GONE } from "./fault-herdr.ts";
+import type { HerdrRefusal } from "./fault-herdr.types.ts";
 
-const create = (label: string) => ["--session", "tickets", "workspace", "create", "--label", label, "--env", "ATOMAUT_TICKET=FIX-1"];
+const create = () => ["--session", "tickets", "workspace", "create", "--label", "t-fix-1", "--env", "ATOMAUT_TICKET=FIX-1"];
 
 test("a killed herdr refuses every call as its CLI does with no server, naming the command, until it is restarted", () => {
   const herdr = faultyHerdr();
-  herdr.run(create("t-fix-1"));
+  herdr.run(create());
   herdr.kill();
   assert.ok(herdr.isDown());
-  assert.throws(() => herdr.run(["--session", "tickets", "workspace", "list"]), (err: Error & { stderr?: string }) =>
-    err.message.startsWith("Command failed: herdr --session tickets workspace list") && err.stderr === `${SERVER_GONE}\n`);
+  assert.throws(() => herdr.run(["--session", "tickets", "workspace", "list"]), (error: HerdrRefusal) =>
+    error.message.startsWith("Command failed: herdr --session tickets workspace list") && error.stderr === `${SERVER_GONE}\n`);
   herdr.restart(new Map());
   assert.doesNotThrow(() => herdr.run(["--session", "tickets", "workspace", "list"]));
 });
 
 test("a restart is read as one, and restores each pane idle, interrupted and without the environment it was started with", () => {
   const herdr = faultyHerdr();
-  herdr.run(create("t-fix-1"));
+  herdr.run(create());
   herdr.status.set("t-fix-1", "working");
   assert.deepEqual(herdr.envs.get("w1:p1"), { ATOMAUT_TICKET: "FIX-1" });
   const before = herdr.restartReads.herdrStart();
@@ -33,7 +34,7 @@ test("a restart is read as one, and restores each pane idle, interrupted and wit
 
 test("each prompt the board sends is kept by its pane, and none is kept while herdr is down", () => {
   const herdr = faultyHerdr();
-  herdr.run(create("t-fix-1"));
+  herdr.run(create());
   herdr.run(["--session", "tickets", "agent", "prompt", "w1:p1", "carry on"]);
   herdr.kill();
   assert.throws(() => herdr.run(["--session", "tickets", "agent", "prompt", "w1:p1", "lost"]));

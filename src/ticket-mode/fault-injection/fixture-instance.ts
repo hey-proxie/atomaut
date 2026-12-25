@@ -11,17 +11,19 @@ import { join } from "node:path";
 import { captureHost } from "../ui-server/capture.ts";
 import { createCallLedger, type CallLedger } from "../outside-calls/call-outcomes.ts";
 import { createPool, herdrName, type Herdr, type PoolDeps, type QueueStore } from "../pool/pool.ts";
-import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { FEEDBACK_MS, TRACKER_MS } from "../server.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "../settings/settings.ts";
+import { HOST_FILE_ENV, readTicketSettings } from "../settings/settings.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import type { DrainStore } from "../pool-start/pool-drain.ts";
-import type { PullState, Ticket, TicketSource } from "../../plugins/contracts/tracker.ts";
+import type { Ticket } from "../../plugins/contracts/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { faultyTracker, type FaultSwitch } from "./fault-tracker.ts";
+import { faultyTracker } from "./fault-tracker.ts";
+import type { FaultSwitch } from "./fault-tracker.types.ts";
+import type { CodeHostWithRerunRuns, FixtureOptions, FixturePartBuilder, FixturePass, FixtureTracker, Clock, InstanceSetup, PoolAccessor, QueueHold, SweepWhenDue, ThrowawaySettings, TicketProviders, WorkersInput } from "./fixture-instance.types.ts";
 import { faultyHerdr, type FaultyHerdr } from "./fault-herdr.ts";
 import { pullWorld } from "./fault-pulls.ts";
 
@@ -52,28 +54,6 @@ class Life {
 }
 
 /**
- * A tracker the fixture's board reads in place of the contract's in-memory fake: the block the throwaway host file names it by, the source built from that block once the host file is read back,
- * and how the code host's links to its tickets are written, as GitHub writes them when a pull request is opened or merged.
- */
-export type FixtureTracker = Readonly<{
-  block: Readonly<Record<string, unknown>>;
-  build: (settings: TicketSettings) => TicketSource;
-  linkPull: (key: string, url: string, state: PullState) => void;
-}>;
-
-/**
- * What a scenario's fixture is made with: the tickets its scripted workers serve, how many runs may go at once, and the tracker. With the default tracker every key is queued from the start; with another one the queue
- * starts empty, and the test queues the tickets it read from that tracker (`enqueue`), as the board's Queue does.
- */
-export type FixtureOptions = Readonly<{ keys: readonly string[]; max?: number; tracker?: FixtureTracker }>;
-
-/** The queue file, held in memory: every instance of the fixture reads it, and the running one writes it. */
-type QueueHold = { current: Queue };
-
-/** The fixture's clock, which only a pass moves. */
-type Clock = { now: number };
-
-/**
  * The fixture instance: its board, its fakes, its faults, its clock and its scripted workers. The pool's git is refused, the throwaway clone answers that it is no repository when asked for its `origin`, and there is no fleet client. The clock's pass reads the board as a person would see it after that pass, so the reads it began and the sweeps due run within it.
  * @param options the keys the workers serve, how many runs may go at once, and the tracker, if not the default fake
  * @param options.keys the ticket keys the scripted workers serve
@@ -91,9 +71,9 @@ export function fixtureInstance({ keys, max = keys.length, tracker: chosen }: Fi
 }
 
 function fixtureFiles(chosen: FixtureOptions["tracker"]) {
-  const dir = mkdtempSync(join(tmpdir(), "agent-org-fault-"));
-  const { settings, hostPath } = removedOnThrow(dir, () => throwawaySettings(dir, chosen?.block));
-  return { dir, settings, hostPath };
+  const directory = mkdtempSync(join(tmpdir(), "agent-org-fault-"));
+  const { settings, hostPath } = removedOnThrow(directory, () => throwawaySettings(directory, chosen?.block));
+  return { dir: directory, settings, hostPath };
 }
 
 function fixtureClock() {
@@ -131,7 +111,7 @@ function fixtureFakes({ keys, chosen, files }: { keys: FixtureOptions["keys"]; c
 function fixtureCodeHost() {
   const codeHost = createFakeCodeHost("fixture-worker");
   const codeHostCannotRerunRuns = (): void => {
-    delete (codeHost as { rerunRuns?: unknown }).rerunRuns;
+    delete (codeHost as CodeHostWithRerunRuns).rerunRuns;
   };
   return { codeHost, codeHostCannotRerunRuns };
 }
@@ -150,29 +130,29 @@ function fixtureRuntime({ files, clock, switches, fakes, queueFile }: {
   files: ReturnType<typeof fixtureFiles>; clock: ReturnType<typeof fixtureClock>; switches: ReturnType<typeof fixtureSwitches>;
   fakes: ReturnType<typeof fixtureFakes>; queueFile: QueueStore;
 }) {
-  const deps = poolDepsOf({ files, clock, switches, fakes });
-  const instances = instancesOf({ queueFile, deps, herdr: fakes.herdr, dir: files.dir });
+  const dependencies = poolDependenciesOf({ files, clock, switches, fakes });
+  const instances = instancesOf({ queueFile, deps: dependencies, herdr: fakes.herdr, dir: files.dir });
   const sweepWhenDue = sweepsOf(clock.time, instances.pool);
   const pass = passOf({ advance: clock.advance, instances, sweepWhenDue, pulls: fakes.pulls });
-  return { deps, instances, pass };
+  return { deps: dependencies, instances, pass };
 }
 
-function poolDepsOf({ files, clock, switches, fakes }: {
+function poolDependenciesOf({ files, clock, switches, fakes }: {
   files: ReturnType<typeof fixtureFiles>; clock: ReturnType<typeof fixtureClock>; switches: ReturnType<typeof fixtureSwitches>; fakes: ReturnType<typeof fixtureFakes>;
 }): PoolDeps {
   return {
     settings: files.settings, source: faultyTracker(fakes.source, switches.linearDown, clock.calls), codeHost: fakes.codeHost, hook: { node: "/fixture/node", bin: join(files.dir, "tool", "src", "bin.ts") }, herdr: fakes.herdr.run, hostFile: files.hostPath, now: clock.now,
     load: () => ({ load: 1, cores: 8 }), transcriptsRoot: join(files.dir, "transcripts"), pluginRecord: join(files.dir, "no-plugin-record.json"), wait: async () => {},
     herdrService: { registered: () => true, start: () => { fakes.serviceStarts.push(clock.time.now); } },
-    git: async (_cwd, args) => { throw new Error(`the fixture runs no git (git ${args.join(" ")})`); },
+    git: async (_cwd, gitArguments) => { throw new Error(`the fixture runs no git (git ${gitArguments.join(" ")})`); },
     originRun: async () => ({ status: 128, stdout: "" }), fleetStatus: async () => { throw new FleetClientAbsent("the fixture has no fleet client"); },
     restartReads: fakes.herdr.restartReads, calls: clock.calls, paneEnv: (pane) => fakes.herdr.envs.get(pane) ?? null, drain: memoryDrain(), startUpdate: () => {},
   };
 }
 
 function passOf({ advance, instances, sweepWhenDue, pulls }: {
-  advance: (ms: number) => void; instances: ReturnType<typeof instancesOf>; sweepWhenDue: () => Promise<void>; pulls: ReturnType<typeof pullWorld>;
-}): (ms?: number) => Promise<void> {
+  advance: (ms: number) => void; instances: ReturnType<typeof instancesOf>; sweepWhenDue: SweepWhenDue; pulls: ReturnType<typeof pullWorld>;
+}): FixturePass {
   return async (ms = 0): Promise<void> => {
     advance(ms);
     await settlePass({ instances, sweepWhenDue });
@@ -180,16 +160,16 @@ function passOf({ advance, instances, sweepWhenDue, pulls }: {
   };
 }
 
-async function settlePass({ instances, sweepWhenDue }: { instances: ReturnType<typeof instancesOf>; sweepWhenDue: () => Promise<void>; }): Promise<void> {
+async function settlePass({ instances, sweepWhenDue }: { instances: ReturnType<typeof instancesOf>; sweepWhenDue: SweepWhenDue; }): Promise<void> {
   const life = instances.life();
   try {
     await tickAndSweep({ instances, sweepWhenDue });
-  } catch (err) {
-    if (life.alive) throw err;
+  } catch (error) {
+    if (life.alive) throw error;
   }
 }
 
-async function tickAndSweep({ instances, sweepWhenDue }: { instances: ReturnType<typeof instancesOf>; sweepWhenDue: () => Promise<void>; }): Promise<void> {
+async function tickAndSweep({ instances, sweepWhenDue }: { instances: ReturnType<typeof instancesOf>; sweepWhenDue: SweepWhenDue; }): Promise<void> {
   await instances.pool().tick();
   await instances.pool().startReadsSettled();
   await sweepWhenDue();
@@ -199,9 +179,10 @@ function fixtureApi({ keys, files, clock, switches, fakes, held, runtime }: {
   keys: FixtureOptions["keys"]; files: ReturnType<typeof fixtureFiles>; clock: ReturnType<typeof fixtureClock>; switches: ReturnType<typeof fixtureSwitches>;
   fakes: ReturnType<typeof fixtureFakes>; held: ReturnType<typeof fixtureHold>; runtime: ReturnType<typeof fixtureRuntime>;
 }) {
+  const dispose = (): void => rmSync(files.dir, { recursive: true, force: true });
   return {
     dir: files.dir, settings: files.settings, source: runtime.deps.source, queue: () => held.hold.current, queueTickets: held.queueTickets, entry: held.entry, pool: runtime.instances.pool, pass: runtime.pass, restartOnStart: runtime.instances.restartOnStart, restart: runtime.instances.restart, ...workersOf({ keys, settings: files.settings, herdr: fakes.herdr, clock: clock.time, hold: held.hold }),
-    herdr: fakes.herdr, tracker: fakes.tracker, codeHost: fakes.codeHost, pulls: fakes.pulls, calls: clock.calls, serviceStarts: fakes.serviceStarts, now: clock.now, dispose: (): void => rmSync(files.dir, { recursive: true, force: true }),
+    herdr: fakes.herdr, tracker: fakes.tracker, codeHost: fakes.codeHost, pulls: fakes.pulls, calls: clock.calls, serviceStarts: fakes.serviceStarts, now: clock.now, dispose, [Symbol.dispose]: dispose,
     linearGoesDown: switches.linearGoesDown, linearComesBack: switches.linearComesBack,
     codeHostCannotRerunRuns: fakes.codeHostCannotRerunRuns,
   };
@@ -225,8 +206,6 @@ function workersOf(input: WorkersInput) {
     restartHerdr: (): void => restartHerdrWith(input),
   };
 }
-
-type WorkersInput = { keys: readonly string[]; settings: TicketSettings; herdr: FaultyHerdr; clock: Clock; hold: QueueHold };
 
 function finishRun({ settings, herdr, clock }: WorkersInput, key: string, outcome: Readonly<Record<string, unknown>>): void {
   const file = join(ticketDir(settings, key), "outcome.json");
@@ -264,7 +243,7 @@ function paneOfKey(hold: QueueHold, key: string): string | undefined {
  * @param clock the fixture's clock, which says when each sweep is due
  * @param pool the running instance's pool, read when a sweep runs
  */
-function sweepsOf(clock: Clock, pool: () => ReturnType<typeof createPool>): () => Promise<void> {
+function sweepsOf(clock: Clock, pool: PoolAccessor): SweepWhenDue {
   const trackerDue = everyWhenDue(clock, TRACKER_MS, () => pool().refreshTracker());
   const feedbackDue = everyWhenDue(clock, FEEDBACK_MS, () => watchFeedbackOf(pool));
   return async () => {
@@ -273,26 +252,21 @@ function sweepsOf(clock: Clock, pool: () => ReturnType<typeof createPool>): () =
   };
 }
 
-function everyWhenDue(clock: Clock, every: number, run: () => Promise<void>): () => Promise<void> {
+function everyWhenDue(clock: Clock, every: number, run: SweepWhenDue): SweepWhenDue {
   let last = clock.now;
   return async () => {
-    if (clock.now - last >= every) {
-      last = clock.now;
-      await run();
+    if (!(clock.now - last >= every)) {
+      return;
     }
+
+    last = clock.now;
+    await run();
   };
 }
 
-async function watchFeedbackOf(pool: () => ReturnType<typeof createPool>): Promise<void> {
+async function watchFeedbackOf(pool: PoolAccessor): Promise<void> {
   await pool().watchFeedback();
   await pool().keptWatchDone();
-}
-
-interface InstanceSetup {
-  queueFile: QueueStore;
-  deps: PoolDeps;
-  herdr: FaultyHerdr;
-  dir: string;
 }
 
 /**
@@ -344,14 +318,14 @@ function poolMakerOf({ queueFile, deps, herdr, dir }: InstanceSetup, restart: Re
 }
 
 function herdrOf(life: Life, herdr: FaultyHerdr, restart: ReturnType<typeof restartStateOf>): Herdr {
-  return (args) => {
+  return (herdrArguments) => {
     const label = restart.label();
-    if (label !== null && args.includes("create") && args.includes(label)) {
+    if (label !== null && herdrArguments.includes("create") && herdrArguments.includes(label)) {
       restart.set(null);
       endInstance(life);
     }
     if (!life.alive) throw new Error(INSTANCE_GONE);
-    return herdr.run(args);
+    return herdr.run(herdrArguments);
   };
 }
 
@@ -361,33 +335,33 @@ function endInstance(life: Life): void {
 }
 
 /**
- * `make()`, with `dir` removed when it throws, so a fixture that could not be built leaves no folder behind.
- * @param dir the throwaway directory to remove when `make` throws
+ * `make()`, with `directory` removed when it throws, so a fixture that could not be built leaves no folder behind.
+ * @param directory the throwaway directory to remove when `make` throws
  * @param make the builder of the fixture's part, which may throw
  */
-function removedOnThrow<T>(dir: string, make: () => T): T {
+function removedOnThrow<T>(directory: string, make: FixturePartBuilder<T>): T {
   try {
     return make();
-  } catch (err) {
-    rmSync(dir, { recursive: true, force: true });
-    throw err;
+  } catch (error) {
+    rmSync(directory, { recursive: true, force: true });
+    throw error;
   }
 }
 
 /**
- * The throwaway host file, written into `dir` and read back the way the instance reads its own, so a key renamed in either `captureHost` (`capture.ts`) or the reader breaks the fixture and not a scenario.
- * @param dir the throwaway directory the host file and its folders are made in
+ * The throwaway host file, written into `directory` and read back the way the instance reads its own, so a key renamed in either `captureHost` (`capture.ts`) or the reader breaks the fixture and not a scenario.
+ * @param directory the throwaway directory the host file and its folders are made in
  * @param tracker the tracker block that replaces the default one, if any
  */
-function throwawaySettings(dir: string, tracker?: FixtureTracker["block"]): Readonly<{ settings: TicketSettings; hostPath: string }> {
-  const stateDir = join(dir, "state");
-  const binDir = join(dir, "bin");
-  const checkout = join(dir, "clone");
-  for (const made of [join(stateDir, "tickets"), binDir, checkout]) mkdirSync(made, { recursive: true });
-  const hostPath = join(dir, "host.json");
-  const host = captureHost({ checkout, stateDir, binDir, ...PORTS, keyPath: join(dir, "linear-key") });
+function throwawaySettings(directory: string, tracker?: FixtureTracker["block"]): ThrowawaySettings {
+  const stateDirectory = join(directory, "state");
+  const binDirectory = join(directory, "bin");
+  const checkout = join(directory, "clone");
+  for (const made of [join(stateDirectory, "tickets"), binDirectory, checkout]) mkdirSync(made, { recursive: true });
+  const hostPath = join(directory, "host.json");
+  const host = captureHost({ checkout, stateDir: stateDirectory, binDir: binDirectory, ...PORTS, keyPath: join(directory, "linear-key") });
   writeFileSync(hostPath, `${JSON.stringify(tracker === undefined ? host : withTracker(host, tracker), null, 2)}\n`, { mode: 0o600 });
-  return { settings: readTicketSettings({ [HOST_FILE_ENV]: hostPath }, undefined, dir), hostPath };
+  return { settings: readTicketSettings({ [HOST_FILE_ENV]: hostPath }, undefined, directory), hostPath };
 }
 
 /**
@@ -396,7 +370,7 @@ function throwawaySettings(dir: string, tracker?: FixtureTracker["block"]): Read
  * @param tracker the tracker block that replaces the host's
  */
 function withTracker(host: Record<string, unknown>, tracker: FixtureTracker["block"]): Record<string, unknown> {
-  const tickets = host.tickets as { providers: Record<string, unknown> };
+  const tickets = host.tickets as TicketProviders;
   return { ...host, tickets: { ...tickets, providers: { ...tickets.providers, tracker } } };
 }
 

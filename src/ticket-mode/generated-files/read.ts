@@ -6,7 +6,10 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Git } from "../worktree-ready/worktree.ts";
-import { type Generated, GENERATED_DECLARATION, parseGenerated, prefixedGenerated } from "./declared.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
+import { GENERATED_DECLARATION, parseGenerated, prefixedGenerated } from "./declared.ts";
+import type { Generated } from "./declared.types.ts";
+import type { Kept } from "./read.types.ts";
 
 /** How long the board keeps what it read of a repository's declaration before it reads it again. */
 export const GENERATED_TTL_MS = 10 * 60_000;
@@ -14,74 +17,71 @@ export const GENERATED_TTL_MS = 10 * 60_000;
 /** The remote-tracking refs a default branch is read from, in order: the one the clone knows as its default, then the two names a default branch has. */
 export const DEFAULT_BRANCH_REFS = ["origin/HEAD", "origin/main", "origin/master"] as const;
 
-/** What the board kept of one repository: when it was last asked for (moved back after a read that failed, so it is read again sooner), and the files the declaration named (none when it could not be read). */
-type Kept = Readonly<{ at: number; files: readonly Generated[] }>;
-
 /** What each pool (its context) kept, by repository. */
 const kept = new WeakMap<object, Map<string, Kept>>();
 
 /**
- * The generated files `repo` declares, as the pool `ctx` last read them (A11-558); none for a repository not read yet or whose declaration could not be read. A DECLARATION THE BOARD CANNOT READ COUNTS AS NONE: a missing file, an unreadable clone and
+ * The generated files `repository` declares, as the pool `context` last read them (A11-558); none for a repository not read yet or whose declaration could not be read. A DECLARATION THE BOARD CANNOT READ COUNTS AS NONE: a missing file, an unreadable clone and
  * a refused file each leave the repository with no generated files, so every file counts for overlap, and a bad declaration makes the board stricter, never looser.
  */
-export const generatedOf = (ctx: PoolContext, repo: string): readonly Generated[] => keptFor(ctx).get(repo)?.files ?? [];
+export const generatedOf = (context: PoolContext, repository: string): readonly Generated[] => keptFor(context).get(repository)?.files ?? [];
 
-/** Every file the pool `ctx` has read a declaration of, repository-prefixed (`<repo>:<path>`) as the overlap names them. */
-export const declaredPaths = (ctx: PoolContext): string[] => [...keptFor(ctx)].flatMap(([repo, { files }]) => prefixedGenerated(repo, files));
+/** Every file the pool `context` has read a declaration of, repository-prefixed (`<repo>:<path>`) as the overlap names them. */
+export const declaredPaths = (context: PoolContext): string[] => [...keptFor(context)].flatMap(([repository, { files }]) => prefixedGenerated(repository, files));
 
 /**
- * The repositories of the pool `ctx` whose declaration is to be read now: those a queued or live run, or a run with a pull request open, works in, that this machine has a clone of, and that were never read or were read {@link GENERATED_TTL_MS}
+ * The repositories of the pool `context` whose declaration is to be read now: those a queued or live run, or a run with a pull request open, works in, that this machine has a clone of, and that were never read or were read {@link GENERATED_TTL_MS}
  * ago (or {@link READ_RETRY_MS} ago, when the read failed). The time of the read is taken here, as it is begun, so the next pass does not ask again while it is out. The read is made beside the pass (`pool-start-reads.ts`), and the pass decides from what it last kept, so no start waits for git.
  */
-export function takeGeneratedToRead(ctx: PoolContext): string[] {
-  const at = ctx.now();
-  const due = [...reposAtWork(ctx)].filter((repo) => ctx.settings.clones[repo] !== undefined && at - (keptFor(ctx).get(repo)?.at ?? -Infinity) >= GENERATED_TTL_MS);
-  for (const repo of due) keptFor(ctx).set(repo, { at, files: generatedOf(ctx, repo) });
+export function takeGeneratedToRead(context: PoolContext): string[] {
+  const at = context.now();
+  const due = [...reposAtWork(context)].filter((repository) => context.settings.clones[repository] !== undefined && at - (keptFor(context).get(repository)?.at ?? -Infinity) >= GENERATED_TTL_MS);
+  for (const repository of due) keptFor(context).set(repository, { at, files: generatedOf(context, repository) });
   return due;
 }
 
-/** Read the declaration of each of `repos` at once, for the pool `ctx`, and keep what each says. Never throws. */
-export async function readGenerated(ctx: PoolContext, repos: readonly string[]): Promise<void> {
-  const read = await Promise.all(repos.map(async (repo) => [repo, await readOne(ctx, repo)] as const));
-  for (const [repo, files] of read) keptFor(ctx).set(repo, keptAfter(ctx.now(), files));
+/** Read the declaration of each of `repos` at once, for the pool `context`, and keep what each says. Never throws. */
+export async function readGenerated(context: PoolContext, repos: readonly string[]): Promise<void> {
+  const read = await Promise.all(repos.map(async (repository) => [repository, await readOne(context, repository)] as const));
+  for (const [repository, files] of read) keptFor(context).set(repository, keptAfter(context.now(), files));
 }
 
 /** What to keep of a read made at time `at`: its `files`, or, for a read that failed (null), no files and a time that makes the repository due again after {@link READ_RETRY_MS} and not after {@link GENERATED_TTL_MS}. PURE. */
 const keptAfter = (at: number, files: readonly Generated[] | null): Kept =>
   files === null ? { at: at - GENERATED_TTL_MS + READ_RETRY_MS, files: [] } : { at, files };
 
-/** What the pool `ctx` kept, by repository. */
-function keptFor(ctx: PoolContext): Map<string, Kept> {
-  const found = kept.get(ctx) ?? new Map<string, Kept>();
-  kept.set(ctx, found);
+/** What the pool `context` kept, by repository. */
+function keptFor(context: PoolContext): Map<string, Kept> {
+  const found = kept.get(context) ?? new Map<string, Kept>();
+  kept.set(context, found);
   return found;
 }
 
-/** The repositories the queued and live runs of the pool `ctx` work in, and those of the runs with a pull request still open. */
-const reposAtWork = (ctx: PoolContext): Set<string> =>
-  new Set(ctx.store.get().entries.flatMap((entry) => (entry.phase === "finished" && openPulls(entry).length === 0 ? [] : [repositoryOf(entry), ...(entry.repos ?? []), ...openPulls(entry).map(({ repo }) => repo)])).filter((repo): repo is string => typeof repo === "string"));
+/** The repositories the queued and live runs of the pool `context` work in, and those of the runs with a pull request still open. */
+const reposAtWork = (context: PoolContext): Set<string> =>
+  new Set(context.store.get().entries.flatMap((entry) => (entry.phase === "finished" && openPulls(entry).length === 0 ? [] : [repositoryOf(entry), ...(entry.repos ?? []), ...openPulls(entry).map(({ repo }) => repo)])).filter((repository): repository is string => typeof repository === "string"));
 
-/** What the declaration of `repo` says in the clone the pool `ctx` has of it: its files, or null, with the reason said, when it could not be read or was refused. */
-async function readOne(ctx: PoolContext, repo: string): Promise<readonly Generated[] | null> {
+/** What the declaration of `repository` says in the clone the pool `context` has of it: its files, or null, with the reason said, when it could not be read or was refused. */
+async function readOne(context: PoolContext, repository: string): Promise<readonly Generated[] | null> {
   try {
-    return filesIn(ctx, repo, await withinTime(ctx.readMs, `the read of ${repo}'s ${GENERATED_DECLARATION}`, declarationText(ctx.git, ctx.settings.clones[repo])));
-  } catch (err) {
-    return none(ctx, repo, `could not be read: ${messageOf(err)}`);
+    return filesIn(context, repository, await withinTime(context.readMs, `the read of ${repository}'s ${GENERATED_DECLARATION}`, declarationText(context.git, context.settings.clones[repository])));
+  } catch (error) {
+    return none(context, repository, `could not be read: ${messageOf(error)}`);
   }
 }
 
-/** The files the declaration `text` of `repo` names, none when it has no declaration (null), or null when the declaration is refused, which the pool `ctx` says. */
-function filesIn(ctx: PoolContext, repo: string, text: string | null): readonly Generated[] | null {
+/** The files the declaration `text` of `repository` names, none when it has no declaration (null), or null when the declaration is refused, which the pool `context` says. */
+function filesIn(context: PoolContext, repository: string, text: string | null): readonly Generated[] | null {
   if (text === null) return [];
   const declared = parseGenerated(text);
-  return declared.ok ? declared.files : none(ctx, repo, `refused: ${declared.reason}`);
+  return declared.ok ? declared.files : none(context, repository, `refused: ${declared.reason}`);
 }
 
-/** No answer for `repo`, because its declaration `why`: said once for the pool `ctx`, so the same reason is not logged again on the next read. Every file counts for overlap meanwhile. */
-function none(ctx: PoolContext, repo: string, why: string): null {
-  const said = `generated:${repo}:${why}`;
-  if (!ctx.recordSaid.has(said)) log(`${repo}: ${GENERATED_DECLARATION} ${why}; every file counts for overlap`);
-  ctx.recordSaid.add(said);
+/** No answer for `repository`, because its declaration `why`: said once for the pool `context`, so the same reason is not logged again on the next read. Every file counts for overlap meanwhile. */
+function none(context: PoolContext, repository: string, why: string): null {
+  const said = `generated:${repository}:${why}`;
+  if (!context.recordSaid.has(said)) log(`${repository}: ${GENERATED_DECLARATION} ${why}; every file counts for overlap`);
+  context.recordSaid.add(said);
   return null;
 }
 
@@ -91,7 +91,8 @@ function none(ctx: PoolContext, repo: string, why: string): null {
  */
 async function declarationText(git: Git, clone: string): Promise<string | null> {
   const ref = await defaultRef(git, clone);
-  const listed = (await git(clone, ["ls-tree", "--name-only", ref, "--", GENERATED_DECLARATION])).trim();
+  const output = await git(clone, ["ls-tree", "--name-only", ref, "--", GENERATED_DECLARATION]);
+  const listed = output.trim();
   return listed === "" ? null : git(clone, ["show", `${ref}:${GENERATED_DECLARATION}`]);
 }
 
@@ -102,4 +103,7 @@ async function defaultRef(git: Git, clone: string): Promise<string> {
 }
 
 /** Whether the `clone` has the `ref`, asked of `git`. */
-const hasRef = (git: Git, clone: string, ref: string): Promise<boolean> => git(clone, ["rev-parse", "--verify", "--quiet", ref]).then(() => true, () => false);
+const hasRef = async (git: Git, clone: string, ref: string): Promise<boolean> => {
+  const answer = await attemptAsync(() => git(clone, ["rev-parse", "--verify", "--quiet", ref]));
+  return answer.ok;
+};

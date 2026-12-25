@@ -5,7 +5,8 @@
  * The board keeps what is followed and looks at it on its own sweeps (`ticket-mode/followed-pulls/`); this tool only starts, ends and lists. A refusal is the route's own sentence. It is the person's: the ticket hook refuses it to every run
  * under any server name (`tool-names.ts`).
  */
-import { type FollowedLine, followedWords } from "../ticket-mode/followed-pulls/words.ts";
+import { followedWords } from "../ticket-mode/followed-pulls/words.ts";
+import type { FollowedLine } from "../ticket-mode/followed-pulls/words.types.ts";
 import { actionTool, type ActionDeps } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalFlag, optionalText } from "./args.ts";
 import { CONCISE_BYTES, fitLines, oneLine } from "./cap.ts";

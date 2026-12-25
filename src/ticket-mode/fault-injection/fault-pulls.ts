@@ -5,23 +5,11 @@
  * The code host is the contract's in-memory fake, unwrapped. Every fault is something GitHub says through the contract's own fields, and the fake passes the code host conformance suite (`fault-pulls.test.ts` runs it on a fake seeded this way), so no member of it is replaced.
  */
 import type { FailingCheck, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import { createFakeCodeHost, fakePullUrl, queueFailureKey } from "../../plugins/fakes/code-host.ts";
-import type { PullState } from "../../plugins/contracts/tracker.ts";
+import { fakePullUrl, queueFailureKey } from "../../plugins/fakes/code-host.ts";
+import type { FixtureCodeHost, FixtureWorld, Pull, PullLinks, Cancelling, EjectInput } from "./fault-pulls.types.ts";
 
 /** The repository the fixture's pull requests are opened in. */
 export const FIXTURE_REPOSITORY = "fixture/app";
-
-/** The fake code host a fixture instance's board reads. */
-type FixtureCodeHost = ReturnType<typeof createFakeCodeHost>;
-
-/** What a fault does to a pull request's check: cancelled once, so the board's rerun goes green, or cancelled on every run, so no rerun helps. */
-type Cancelling = "once" | "always";
-
-/** The tracker a fixture instance's board reads, as far as it links each pull request to its ticket: the contract's fake, or another tracker's world (`FixtureTracker` of `fixture-instance.ts`). */
-type PullLinks = Readonly<{ linkPull: (key: string, url: string, state: PullState) => void }>;
-
-/** A pull request of a run, as the fixture opened it: its ticket, its address, and the fault on its check, if any. */
-type Pull = { key: string; url: string; cancelling?: Cancelling };
 
 /** The account GitHub's merge queue removes pull requests as. */
 export const QUEUE_ACTOR = "github-merge-queue[bot]";
@@ -37,7 +25,7 @@ const REGISTRY_LOG = ["##[group]Run pnpm install --frozen-lockfile", " ERR_PNPM_
 const jobUrl = (number: number, run: number): string => `https://github.com/${FIXTURE_REPOSITORY}/actions/runs/${number}00${run}/job/${number}00${run}1`;
 
 /** The pull request number of `key`'s run: the digits of its key. PURE. */
-const numberOf = (key: string): number => Number(key.replace(/\D/g, ""));
+const numberOf = (key: string): number => Number(key.replaceAll(/\D/g, ""));
 
 /** The head commit of pull request `number`: a full commit id, so the card's short form names the pull request. PURE. */
 const headOf = (number: number): string => `f1c5${String(number).padStart(4, "0")}`.padEnd(40, "0");
@@ -60,12 +48,9 @@ export function pullWorld(host: FixtureCodeHost, tracker: PullLinks) {
     cancelCheck: (url: string, cancelling: Cancelling): void => cancelCheckOf(world, url, cancelling),
     eject: (url: string, removal: Pick<QueueRemoval, "reason" | "actor">, now: number): void => ejectPull(world, { url, removal, now }),
     step: (): void => stepWorld(world),
-    allMerged: (): boolean => allMergedIn(world),
+    allMerged: (): boolean => isAllMerged(world),
   };
 }
-
-/** What `pullWorld` keeps: the code host and the tracker, the pull requests it opened, and the counts of the reruns and re-arms the board has been answered for. */
-type FixtureWorld = Readonly<{ host: FixtureCodeHost; tracker: PullLinks; pulls: Map<string, Pull>; seen: { reruns: number; rearms: number } }>;
 
 function openPull({ host, tracker, pulls }: FixtureWorld, key: string, now: number): string {
   const number = numberOf(key);
@@ -86,7 +71,7 @@ function cancelCheckOf({ host, pulls }: FixtureWorld, url: string, cancelling: C
   Object.assign(pullAt(host, url).feedback, { blocked: true, cancelledRequired: [cancelled] });
 }
 
-function ejectPull({ host }: FixtureWorld, { url, removal, now }: Readonly<{ url: string; removal: Pick<QueueRemoval, "reason" | "actor">; now: number }>): void {
+function ejectPull({ host }: FixtureWorld, { url, removal, now }: EjectInput): void {
   const number = pullAt(host, url).number;
   const groupCommit = groupCommitOf(number);
   const job = jobUrl(number, 9);
@@ -106,27 +91,27 @@ function stepWorld(world: FixtureWorld): void {
 function stepPull({ host, tracker, seen }: FixtureWorld, pull: Pull): void {
   const held = pullAt(host, pull.url);
   if (held.state !== "open") return;
-  if (pull.cancelling === "once" && rerunAsked(host, pull.url, seen.reruns)) Object.assign(held.feedback, { blocked: false, cancelledRequired: [] });
-  if (rearmAsked(host, pull.url, seen.rearms)) held.queue = { queued: true, removals: held.queue?.removals ?? [] };
-  const blocked = held.feedback.blocked === true || held.queue?.queued === false;
-  if (blocked) return;
+  if (pull.cancelling === "once" && isRerunAsked(host, pull.url, seen.reruns)) Object.assign(held.feedback, { blocked: false, cancelledRequired: [] });
+  if (isRearmAsked(host, pull.url, seen.rearms)) held.queue = { queued: true, removals: held.queue?.removals ?? [] };
+  const isBlocked = held.feedback.blocked === true || held.queue?.queued === false;
+  if (isBlocked) return;
   held.state = "merged";
   tracker.linkPull(pull.key, pull.url, "merged");
 }
 
-function allMergedIn({ host, pulls }: FixtureWorld): boolean {
-  return [...pulls.values()].every(({ url }) => pullAt(host, url).state === "merged");
+function isAllMerged({ host, pulls }: FixtureWorld): boolean {
+  return pulls.values().every(({ url }) => pullAt(host, url).state === "merged");
 }
 
 function pullAt(host: FixtureCodeHost, url: string) {
   return host.pullAt(url)!;
 }
 
-function rerunAsked(host: FixtureCodeHost, url: string, seen: number): boolean {
-  return host.checksAndClaims.runReruns.slice(seen).flat().some((run) => run === jobUrl(pullAt(host, url).number, 1));
+function isRerunAsked(host: FixtureCodeHost, url: string, seen: number): boolean {
+  return host.checksAndClaims.runReruns.slice(seen).flat().includes(jobUrl(pullAt(host, url).number, 1));
 }
 
-function rearmAsked(host: FixtureCodeHost, url: string, seen: number): boolean {
+function isRearmAsked(host: FixtureCodeHost, url: string, seen: number): boolean {
   return host.stackMerges.requests.slice(seen).some((request) => fakePullUrl(request.repo, request.number) === url);
 }
 

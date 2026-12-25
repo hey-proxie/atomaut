@@ -31,13 +31,13 @@ async function assertStands(bad: string | Error): Promise<void> {
 
 /** A board whose fleet client answers `answer` (a string it prints, or an Error it fails with), on a clock a test moves; every call and every line said is kept. */
 function boardOver(answer: string | Error = TWO_BOXES) {
-  const dir = tmpDir("fleet-boxes-");
+  const directory = tmpDir("fleet-boxes-");
   const clock = { ms: NOW };
   const board = { answer, calls: 0 };
   const said: string[] = [];
-  const ctx = { settings: { stateDir: dir, fleetCommand: ["fleet"] }, now: () => clock.ms } as unknown as PoolContext;
-  const reads = { fleetStatus: async () => { board.calls += 1; if (board.answer instanceof Error) throw board.answer; return board.answer; }, say: (line: string) => { said.push(line); } };
-  return { dir, clock, said, board, ctx, sweep: () => syncFleetBoxes(ctx, reads), listed: () => loadSignals(dir) };
+  const context = { settings: { stateDir: directory, fleetCommand: ["fleet"] }, now: () => clock.ms } as unknown as PoolContext;
+  const reads = { fleetStatus: async () => { board.calls += 1; if (Error.isError(board.answer)) throw board.answer; return board.answer; }, say: (line: string) => { said.push(line); } };
+  return { dir: directory, clock, said, board, ctx: context, sweep: () => syncFleetBoxes(context, reads), listed: () => loadSignals(directory) };
 }
 
 test("HEY-209: a record of box 2 off the network for 50 h and box 11 off the build for 3 h is two needs-you signals, and needs_attention lists them", async () => {
@@ -53,9 +53,9 @@ test("HEY-209: a record of box 2 off the network for 50 h and box 11 off the bui
 test("a box that another check than the build sweep listed is said in that check's words, and is not sent to be converged", async () => {
   const board = boardOver(record({ box: "15", condition: "off-build", since: ago(4), check: "freeze", reason: "not frozen: a lever did\n not hold" }));
   await board.sweep();
-  const [{ reason, act }] = board.listed();
+  const [{ reason, act = "" }] = board.listed();
   assert.equal(reason, "the control plane's freeze check has failed on 15 for 4 h: not frozen: a lever did not hold");
-  assert.match(act ?? "", /^freeze: fix what the check says of 15.*converging the build does not clear it/);
+  assert.match(act, /^freeze: fix what the check says of 15.*converging the build does not clear it/);
 });
 
 test("a box the build sweep listed, or whose check gives no words, is still one to converge", async () => {
@@ -92,7 +92,8 @@ test("HEY-209: a box listed as both unreachable and off-build is one signal, the
 });
 
 test("HEY-209: a malformed entry is left out and said once; the rest are listed", async () => {
-  const board = boardOver(record({ box: 3, condition: "asleep", since: ago(1) }, { box: "", condition: "unreachable", since: ago(1) }, { box: 4, condition: "unreachable", since: "never" }, { box: 2, condition: "unreachable", since: Date.parse(ago(26)) }));
+  const malformed = record({ box: 3, condition: "asleep", since: ago(1) }, { box: "", condition: "unreachable", since: ago(1) }, { box: 4, condition: "unreachable", since: "never" }, { box: 2, condition: "unreachable", since: Date.parse(ago(26)) });
+  const board = boardOver(malformed);
   await board.sweep();
   assert.deepEqual(board.listed().map(({ target, reason }) => [target, reason]), [["fleet-box:2", "fleet box 2 has been off the network for 26 h"]]);
   assert.equal(board.said.length, 1);

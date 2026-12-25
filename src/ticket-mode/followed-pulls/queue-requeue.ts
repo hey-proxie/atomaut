@@ -14,28 +14,27 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { armBotRefusal, readFailed } from "../pool-merge-queue/pool-merge-queue.ts";
 import { log } from "../pool/pool-state.ts";
 import type { ReadJob } from "../pr-state-machine/pr-state-machine.ts";
-import type { FollowedRead } from "./problem.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { ejectionOf, ejections, notedRemoval, type QueueLook, type QueueWatch, requeueOwed, toldOf, watchAt } from "./queue-removal.ts";
+import { ejectionOf, ejections, notedRemoval, requeueOwed, toldOf, watchAt } from "./queue-removal.ts";
+import type { QueueLook, QueueWatch } from "./queue-removal.types.ts";
+import type { Watch, WatchQueueInput } from "./queue-requeue.types.ts";
 import { isFollowedPull, keepQueue } from "./store.ts";
-
-/** One followed pull request's look on the board, and how long (`retryMs`) a failed read of a run, or a refused ask, waits. */
-type Watch = Readonly<{ ctx: PoolContext; url: string; look: QueueLook; retryMs: number }>;
 
 /**
  * Answer the merge queue's removals of the followed pull request at `url`, and give what to keep of them. A host that reads no timeline changes nothing.
- * @param ctx the board
+ * @param context the board
  * @param url the pull request's address
  * @param found the look's reads, the record the last look kept, and how long a failed read or ask waits
  * @param found.read the look's reads
  * @param found.kept the record the last look kept, if any
  * @param found.retryMs how long a failed read of the run, or a refused ask, waits
  */
-export async function watchQueue(ctx: PoolContext, url: string, { read, kept, retryMs }: Readonly<{ read: FollowedRead; kept: QueueWatch | undefined; retryMs: number }>): Promise<QueueWatch | undefined> {
+export async function watchQueue(context: PoolContext, url: string, { read, kept, retryMs }: WatchQueueInput): Promise<QueueWatch | undefined> {
   const { queue } = read.feedback;
   if (queue === undefined) return kept === undefined ? undefined : watchAt(kept, read.state.head);
-  const watch: Watch = { ctx, url, retryMs, look: { read, canAsk: ctx.codeHost.requestStackMerge !== undefined, now: ctx.now() } };
-  return withTold(await answered(watch, notedRemoval(watchAt(kept, read.state.head), read.feedback)), watch.look);
+  const watch: Watch = { context, url, retryMs, look: { read, canAsk: context.codeHost.requestStackMerge !== undefined, now: context.now() } };
+  const removal = notedRemoval(watchAt(kept, read.state.head), read.feedback);
+  return withTold(await answered(watch, removal), watch.look);
 }
 
 /** The record after the reads and the ask that `watch` owes, from the `record` at this head. */
@@ -55,9 +54,9 @@ function withTold(record: QueueWatch, look: QueueLook): QueueWatch {
 
 /** `record` with the failed jobs of `removal`, read once on this `watch`, and again after the retry time while they cannot be read. */
 async function withFailure(watch: Watch, record: QueueWatch, removal: QueueRemoval): Promise<QueueWatch> {
-  const { ctx, url, look, retryMs } = watch;
+  const { context, url, look, retryMs } = watch;
   if (hasFailure(record, removal, look.now)) return record;
-  const { failure, jobs } = await readFailed(ctx, url, { removal, count: ejections(look.read.feedback.queue!), prior: undefined });
+  const { failure, jobs } = await readFailed(context, url, { removal, count: ejections(look.read.feedback.queue!), prior: undefined });
   const rest = withoutKeys(record, "readRetryAt");
   if (failure === null) return { ...rest, removedAt: removal.at, failed: null, readRetryAt: look.now + retryMs };
   return { ...rest, removedAt: removal.at, failed: jobs.length === 0 ? "its run names no failed job" : jobs.map(failedWords).join("; ") };
@@ -80,27 +79,27 @@ function failedWords({ job, check }: ReadJob): string {
 async function requeue(watch: Watch, record: QueueWatch, after: number | null): Promise<QueueWatch> {
   const stopped = await holdRefusal(watch);
   if (stopped !== null) return { ...record, stopped };
-  return isFollowedPull(watch.ctx.settings.stateDir, watch.url) ? askArmBot(watch, record, after) : record;
+  return isFollowedPull(watch.context.settings.stateDir, watch.url) ? askArmBot(watch, record, after) : record;
 }
 
 /** Ask the arm bot, with the ask kept in the `record` before it is made, and answer the removal at `after` with what came of it on this `watch`. */
 async function askArmBot(watch: Watch, record: QueueWatch, after: number | null): Promise<QueueWatch> {
-  const { ctx, url, look } = watch;
+  const { context, url, look } = watch;
   const rest = withoutKeys(record, "refused");
   const asking: QueueWatch = { ...rest, asked: { at: look.now, after } };
-  keepQueue(ctx.settings.stateDir, url, asking);
-  const why = await armBotRefusal(ctx, url);
+  keepQueue(context.settings.stateDir, url, asking);
+  const why = await armBotRefusal(context, url);
   if (why !== null) return refusedAsk(watch, record, why);
   say(url, record.head, `it was thrown out of the merge queue${after === null ? " at an earlier head" : ""}, and the arm bot was asked to queue it`);
   return asking;
 }
 
-/** The `record` of an ask the arm bot refused for `why`: the ask taken back, to be made again `retryMs` after the `look`'s time, kept for the pull request at `url` on `ctx`, and said when the reason changed. */
-function refusedAsk({ ctx, url, look, retryMs }: Watch, record: QueueWatch, why: string): QueueWatch {
+/** The `record` of an ask the arm bot refused for `why`: the ask taken back, to be made again `retryMs` after the `look`'s time, kept for the pull request at `url` on `context`, and said when the reason changed. */
+function refusedAsk({ context, url, look, retryMs }: Watch, record: QueueWatch, why: string): QueueWatch {
   const words = `the arm bot could not be asked (${why})`;
   if (record.refused?.words !== words) say(url, record.head, `${words}, asked again later`);
   const refused: QueueWatch = { ...record, refused: { words, retryAt: look.now + retryMs } };
-  keepQueue(ctx.settings.stateDir, url, refused);
+  keepQueue(context.settings.stateDir, url, refused);
   return refused;
 }
 
@@ -109,12 +108,12 @@ function say(url: string, head: string, what: string): void {
   log(`followed: ${pullLabel(url)} at ${head.slice(0, 8)}: ${what}`);
 }
 
-/** Why a review's or a person's hold on the pull request at `url`, or one that cannot be read through `ctx`, stops the ask, or null. A person's is read fresh, just before the ask. */
-async function holdRefusal({ ctx, url }: Watch): Promise<string | null> {
-  const recorded = handHoldWords(ctx.settings.stateDir, url) ?? reviewNoteOf(ctx.settings.stateDir, url);
+/** Why a review's or a person's hold on the pull request at `url`, or one that cannot be read through `context`, stops the ask, or null. A person's is read fresh, just before the ask. */
+async function holdRefusal({ context, url }: Watch): Promise<string | null> {
+  const recorded = handHoldWords(context.settings.stateDir, url) ?? reviewNoteOf(context.settings.stateDir, url);
   if (recorded !== null) return recorded;
-  ctx.codeHost.refreshPull?.(url);
-  const read = await readPersonHold(ctx, url);
+  context.codeHost.refreshPull?.(url);
+  const read = await readPersonHold(context, url);
   if (read === "unread") return "whether a person holds it could not be read";
   if (read === "untold" || read.hold === null) return null;
   return personHoldWords(read.hold);

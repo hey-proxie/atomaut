@@ -9,7 +9,6 @@ import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { CALL_SERVICES } from "../outside-calls/call-outcomes.ts";
 import type { MonitoringSettings } from "../settings/monitoring-settings.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { downTarget } from "../units-down/items.ts";
 import { unitItems } from "../units-down/sync.ts";
@@ -17,12 +16,11 @@ import { alertSignals, firingAlerts } from "./grafana.ts";
 import { withoutRemovedUnits } from "./removed-units.ts";
 import { sendSamples } from "./remote-write.ts";
 import type { Sample } from "./remote-write.types.ts";
+import type { Board, Stack } from "./sweep.types.ts";
 
 /** How long the last items stand while Grafana cannot be read, before one item says so. */
 export const UNREAD_AFTER_MS = 3_600_000;
 const SOURCE = "failure-alerts";
-
-type Board = Pick<PoolContext, "settings" | "now" | "calls" | "deps">;
 
 /** Since when each part of a board's stack has failed, so that a failure is logged once and its hour is counted. A restart forgets it, and starts the hour again. */
 const unreadSince = new WeakMap<Board, number>();
@@ -30,42 +28,40 @@ const unsent = new WeakSet<Board>();
 
 /**
  * Write the board's alert items and failed units, and send its counts.
- * @param ctx the board
+ * @param context the board
  */
-export async function syncFailureAlerts(ctx: Board): Promise<void> {
-  const { monitoring } = ctx.settings;
-  await Promise.all([syncItems(ctx, monitoring), sendCounts(ctx, monitoring)]);
+export async function syncFailureAlerts(context: Board): Promise<void> {
+  const { monitoring } = context.settings;
+  await Promise.all([syncItems(context, monitoring), sendCounts(context, monitoring)]);
 }
 
-/** Write the items of `ctx`'s board, with the stack `monitoring` names. One failure is one item: an alert that says a unit listed as failed has failed is left out. */
-async function syncItems(ctx: Board, monitoring: MonitoringSettings | null): Promise<void> {
-  const [alerts, units] = await Promise.all([alertItems(ctx, monitoring), unitItems(ctx, monitoring?.logs ?? null)]);
+/** Write the items of `context`'s board, with the stack `monitoring` names. One failure is one item: an alert that says a unit listed as failed has failed is left out. */
+async function syncItems(context: Board, monitoring: MonitoringSettings | null): Promise<void> {
+  const [alerts, units] = await Promise.all([alertItems(context, monitoring), unitItems(context, monitoring?.logs ?? null)]);
   const listedDown = new Set(units.map(({ target }) => `${target?.slice(downTarget().length)} unit-failed`));
-  write(ctx.settings.stateDir, [...alerts.filter(({ target }) => !listedDown.has(target ?? "")), ...units]);
+  write(context.settings.stateDir, [...alerts.filter(({ target = "" }) => !listedDown.has(target)), ...units]);
 }
 
-/** Where the alerts are read from, and the log store that says which of their units were removed. */
-type Stack = Readonly<{ grafana: string; tokenFile: string; logs: string | null }>;
-
-/** The items of what `monitoring`'s Grafana says fires now, or, with a note on `ctx`, what stands while it cannot be read. */
-async function alertItems(ctx: Board, monitoring: MonitoringSettings | null): Promise<BoardSignal[]> {
+/** The items of what `monitoring`'s Grafana says fires now, or, with a note on `context`, what stands while it cannot be read. */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- an absent monitoring is null, and a default parameter only replaces undefined
+async function alertItems(context: Board, monitoring: MonitoringSettings | null): Promise<BoardSignal[]> {
   const { grafana = null, tokenFile = null, logs = null } = monitoring ?? {};
-  return grafana === null || tokenFile === null ? [] : readAlerts(ctx, { grafana, tokenFile, logs });
+  return grafana === null || tokenFile === null ? [] : readAlerts(context, { grafana, tokenFile, logs });
 }
 
-/** The items of what `stack`'s Grafana says fires now, or, with a note on `ctx`, what stands while it cannot be read. */
-async function readAlerts(ctx: Board, stack: Stack): Promise<BoardSignal[]> {
+/** The items of what `stack`'s Grafana says fires now, or, with a note on `context`, what stands while it cannot be read. */
+async function readAlerts(context: Board, stack: Stack): Promise<BoardSignal[]> {
   try {
-    return await firingItems(ctx, stack);
+    return await firingItems(context, stack);
   } catch (error) {
-    return noteUnread(ctx, stack.grafana, error);
+    return noteUnread(context, stack.grafana, error);
   }
 }
 
-async function firingItems(ctx: Board, stack: Stack): Promise<BoardSignal[]> {
+async function firingItems(context: Board, stack: Stack): Promise<BoardSignal[]> {
   const firing = await firingAlerts(stack);
-  unreadSince.delete(ctx);
-  const alerts = await withoutRemovedUnits(firing, { logs: stack.logs, now: ctx.now(), board: ctx });
+  unreadSince.delete(context);
+  const alerts = await withoutRemovedUnits(firing, { logs: stack.logs, now: context.now(), board: context });
   return alertSignals(alerts, actWords(stack.grafana));
 }
 
@@ -73,21 +69,21 @@ const actWords = (grafana: string): string =>
   `open ${grafana}/d/hosts-and-failures (or run \`atomaut errors\`) to read its lines; then find the ticket that fixes it (search_tickets), or file one (file_ticket)`;
 
 /**
- * The last alert items of `ctx`'s board while `grafana` has not been read for under {@link UNREAD_AFTER_MS}, logging the first `error`; after that, one item says so in their place.
+ * The last alert items of `context`'s board while `grafana` has not been read for under {@link UNREAD_AFTER_MS}, logging the first `error`; after that, one item says so in their place.
  */
-function noteUnread(ctx: Board, grafana: string, error: unknown): BoardSignal[] {
-  const since = unreadSince.get(ctx);
-  if (since === undefined) startUnread(ctx, `monitoring: the alerts could not be read from ${grafana}: ${messageOf(error)}`);
-  else if (ctx.now() - since >= UNREAD_AFTER_MS) return [unreadItem(grafana, since, error)];
-  return lastAlertItems(ctx.settings.stateDir);
+function noteUnread(context: Board, grafana: string, error: unknown): BoardSignal[] {
+  const since = unreadSince.get(context);
+  if (since === undefined) startUnread(context, `monitoring: the alerts could not be read from ${grafana}: ${messageOf(error)}`);
+  else if (context.now() - since >= UNREAD_AFTER_MS) return [unreadItem(grafana, since, error)];
+  return lastAlertItems(context.settings.stateDir);
 }
 
-/** The items of alerts listed in `stateDir`: the failed units' are read again at every refresh, so they are not kept here. */
-const lastAlertItems = (stateDir: string): BoardSignal[] => loadSignals(stateDir).filter(({ kind, target }) => kind === "failure-repeats" && !target?.startsWith(downTarget()));
+/** The items of alerts listed in `stateDirectory`: the failed units' are read again at every refresh, so they are not kept here. */
+const lastAlertItems = (stateDirectory: string): BoardSignal[] => loadSignals(stateDirectory).filter(({ kind, target }) => kind === "failure-repeats" && !target?.startsWith(downTarget()));
 
-/** Count the hour of `ctx`'s unread Grafana from now, and say `line` once. */
-function startUnread(ctx: Board, line: string): void {
-  unreadSince.set(ctx, ctx.now());
+/** Count the hour of `context`'s unread Grafana from now, and say `line` once. */
+function startUnread(context: Board, line: string): void {
+  unreadSince.set(context, context.now());
   log(line);
 }
 
@@ -96,26 +92,27 @@ const unreadItem = (grafana: string, since: number, error: unknown): BoardSignal
   reason: `the monitoring alerts have not been read from ${grafana} since ${new Date(since).toISOString().slice(11, 16)}Z (${messageOf(error)}), so no failure is listed`,
   act: "check that Grafana runs and that tickets.monitoring names its address and token file (docs/guide/monitoring.md)" });
 
-const listed = (stateDir: string): boolean => loadSignals(stateDir).some(({ kind }) => kind === "failure-repeats");
+const isListed = (stateDirectory: string): boolean => loadSignals(stateDirectory).some(({ kind }) => kind === "failure-repeats");
 
-/** Write `signals` as this source's list in `stateDir`. Nothing is written while nothing is, and was not, listed; an empty list drops what an earlier setting left. */
-function write(stateDir: string, signals: readonly BoardSignal[]): void {
-  if (signals.length > 0 || listed(stateDir)) setSignals(stateDir, SOURCE, signals);
+/** Write `signals` as this source's list in `stateDirectory`. Nothing is written while nothing is, and was not, listed; an empty list drops what an earlier setting left. */
+function write(stateDirectory: string, signals: readonly BoardSignal[]): void {
+  if (signals.length > 0 || isListed(stateDirectory)) setSignals(stateDirectory, SOURCE, signals);
 }
 
-async function sendCounts(ctx: Board, monitoring: MonitoringSettings | null): Promise<void> {
+async function sendCounts(context: Board, monitoring: MonitoringSettings | null): Promise<void> {
   const metrics = monitoring?.metrics ?? null;
   if (metrics === null) return;
-  return trySend(ctx, metrics);
+  return trySend(context, metrics);
 }
 
-/** Send the counts of `ctx` to `metrics`, saying a failure once until one gets through. */
-async function trySend(ctx: Board, metrics: string): Promise<void> {
+/** Send the counts of `context` to `metrics`, saying a failure once until one gets through. */
+async function trySend(context: Board, metrics: string): Promise<void> {
   try {
-    await sendSamples(metrics, countsOf(ctx), ctx.now()).then(() => unsent.delete(ctx));
+    await sendSamples(metrics, countsOf(context), context.now());
+    unsent.delete(context);
   } catch (error) {
-    if (!unsent.has(ctx)) log(`monitoring: the board's counts could not be sent to ${metrics}: ${messageOf(error)}`);
-    unsent.add(ctx);
+    if (!unsent.has(context)) log(`monitoring: the board's counts could not be sent to ${metrics}: ${messageOf(error)}`);
+    unsent.add(context);
   }
 }
 

@@ -7,6 +7,7 @@ import { createFakeTracker, FAKE_TRACKER_WRITING, fakeTicket } from "../../plugi
 import { isTransient } from "../outside-calls/attach-retry.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { FAULT_STATUS, faultyTracker } from "./fault-tracker.ts";
+import type { StatusError } from "./fault-tracker.types.ts";
 
 const PROBE = { known: "FAKE-1", missing: "FAKE-404", other: "FAKE-2", closed: "FAKE-3", team: "FAKE" };
 const seeded = () => createFakeTracker([fakeTicket("FAKE-1"), fakeTicket("FAKE-2"), fakeTicket("FAKE-3", { status: "Done", statusType: "completed" })]);
@@ -23,7 +24,7 @@ test("with its fault on, every operation rejects as Linear's 5xx does, with the 
   const calls = createCallLedger();
   const tracker = faultyTracker(seeded(), fault, calls);
   for (const operation of [() => tracker.read("FAKE-1"), () => tracker.assigned(), () => tracker.comment!("FAKE-1", "hello")]) {
-    await assert.rejects(operation(), (err: Error & { status?: number }) => err.message === `Linear answered ${FAULT_STATUS}` && err.status === FAULT_STATUS && isTransient(err));
+    await assert.rejects(operation(), (error: StatusError) => error.message === `Linear answered ${FAULT_STATUS}` && error.status === FAULT_STATUS && isTransient(error));
   }
   assert.equal(calls.figures().linear.failures, 3, "each refused call is counted as a failed call to Linear, as the plugin counts it");
   assert.ok(calls.lastCalls("linear").failed !== undefined);
@@ -35,6 +36,7 @@ test("a fault turned off answers from the same tickets again, and the good call 
   const tracker = faultyTracker(seeded(), fault, calls);
   await assert.rejects(tracker.read("FAKE-1"));
   fault.on = false;
-  assert.equal((await tracker.read("FAKE-1"))?.key, "FAKE-1");
+  const ticket = await tracker.read("FAKE-1");
+  assert.equal(ticket?.key, "FAKE-1");
   assert.deepEqual(calls.figures().linear, { calls: 2, failures: 1, failuresPer100: 50 });
 });

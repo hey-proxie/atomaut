@@ -1,14 +1,9 @@
 // @ts-check
 import { attempt } from "../../lib/attempt.ts";
+import type { Declaration, Generated, PathRule } from "./declared.types.ts";
 
 /** Where a repository declares its generated files, relative to its root: the files no two tickets contest, because a command rebuilds each from the tree (A11-558). Nothing is built in, and a file not declared counts for overlap as it always did. */
 export const GENERATED_DECLARATION = ".agent-org/generated.json";
-
-/** One generated file: its path relative to the repository root, and the shell command a worker runs at that root to rebuild it. */
-export type Generated = Readonly<{ path: string; regenerate: string }>;
-
-/** What reading a declaration gave: the files it names, or why it was refused. */
-export type Declaration = Readonly<{ ok: true; files: readonly Generated[] }> | Readonly<{ ok: false; reason: string }>;
 
 /**
  * Read the `text` of `.agent-org/generated.json`, `{ "generated": [ { "path": "eslint-suppressions.json", "regenerate": "<command>" } ] }`. Refused, with a reason and no throw, for invalid JSON, a missing `generated` list, an entry without a
@@ -21,8 +16,13 @@ export function parseGenerated(text: string): Declaration {
   return filesOf(parsed.value.generated);
 }
 
-/** The declared files of `repo` as the overlap names them, `<repo>:<path>`, one for each of `files`. PURE. */
-export const prefixedGenerated = (repo: string, files: readonly Generated[]): string[] => files.map(({ path }) => `${repo}:${path}`);
+/**
+ * The declared files of `repository` as the overlap names them, `<repository>:<path>`, one for each of `files`. PURE.
+ *
+ * @param repository the repository the files are in
+ * @param files the declared files
+ */
+export const prefixedGenerated = (repository: string, files: readonly Generated[]): string[] => files.map(({ path }) => `${repository}:${path}`);
 
 /** Whether `value` is a plain object, and not null or an array. PURE. */
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -45,7 +45,7 @@ function entryOf(item: unknown, at: number): Generated | string {
 }
 
 /** What makes a path not one file inside the repository: a test of the path, and the words that say it. */
-const PATH_RULES: readonly (readonly [(path: string) => boolean, string])[] = [
+const PATH_RULES: readonly PathRule[] = [
   [(path) => path.trim() === "", "is empty"],
   [(path) => /^([\\/]|[A-Za-z]:)/.test(path), "is absolute"],
   [(path) => path.split(/[\\/]/).includes(".."), "leaves the repository"],

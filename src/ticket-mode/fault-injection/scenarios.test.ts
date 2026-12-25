@@ -3,8 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { faultInjection } from "./command.ts";
-import { KEYS, runScenario, SCENARIOS, type Scenario } from "./scenarios.ts";
-import { stuckOf, type ScenarioResult } from "./stuck-runs.ts";
+import { KEYS, runScenario, SCENARIOS } from "./scenarios.ts";
+import { stuckOf } from "./stuck-runs.ts";
+import type { AsyncWork, CommandRun, CountedFetchValue, FetchCounter, Scenario } from "./scenarios.types.ts";
+import type { ScenarioResult } from "./stuck-runs.types.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { FIXTURE_REPOSITORY } from "./fault-pulls.ts";
@@ -12,18 +14,20 @@ import { FIXTURE_REPOSITORY } from "./fault-pulls.ts";
 const scenarioNamed = (name: string): Scenario => SCENARIOS.find((scenario) => scenario.name === name)!;
 
 /** `run`, with `globalThis.fetch` replaced by one that counts its calls and refuses them; it is put back however `run` ends. */
-async function countingFetch<T>(run: () => Promise<T>): Promise<Readonly<{ value: T; fetches: number }>> {
+async function countingFetch<T>(run: AsyncWork<T>): Promise<CountedFetchValue<T>> {
   const real = globalThis.fetch;
   const counted = refuseCountingFetch();
   try {
     return { value: await run(), fetches: counted.fetches };
   } finally {
+    // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the test puts fetch back, and the counted refusal is the only way a call that tried to leave is seen
     globalThis.fetch = real;
   }
 }
 
-function refuseCountingFetch(): { fetches: number } {
-  const counted = { fetches: 0 };
+function refuseCountingFetch(): FetchCounter {
+  const counted: FetchCounter = { fetches: 0 };
+  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the test replaces fetch with a refusal that counts its calls, so that a call that tried to leave is seen
   globalThis.fetch = (async () => { counted.fetches += 1; throw new Error("the fault-injection fixture made a network call"); }) as typeof fetch;
   return counted;
 }
@@ -36,7 +40,7 @@ function refuseCountingFetch(): { fetches: number } {
  * @param expected the exit code it should end with
  * @param lines the lines its report should hold, each as a pattern
  */
-function assertReport({ stdout, code }: Readonly<{ stdout: string; code: number }>, expected: number, lines: readonly RegExp[]): void {
+function assertReport({ stdout, code }: CommandRun, expected: number, lines: readonly RegExp[]): void {
   assert.equal(code, expected);
   for (const line of lines) assert.match(stdout, line);
 }
@@ -44,7 +48,7 @@ function assertReport({ stdout, code }: Readonly<{ stdout: string; code: number 
 const NAMES = ["linear-5xx", "herdr-killed", "check-cancelled", "merge-queue-ejection", "update-during-run"];
 
 /** The pull request the fixture opens for `key`'s run. */
-const pullOf = (key: string): string => fakePullUrl(FIXTURE_REPOSITORY, Number(key.replace(/\D/g, "")));
+const pullOf = (key: string): string => fakePullUrl(FIXTURE_REPOSITORY, Number(key.replaceAll(/\D/g, "")));
 
 /**
  * The run log of `key`'s run, as the scenario left it.
@@ -57,7 +61,7 @@ test("the command runs every scenario, every run of each recovers or shows its r
   assert.deepEqual(SCENARIOS.map(({ name }) => name), NAMES);
   const { value, fetches } = await countingFetch(() => faultInjection(undefined));
   assert.equal(fetches, 0, "every fake is in memory");
-  assertReport(value, 0, [...NAMES.map((name) => new RegExp(`^${name} \\(.+\\): no stuck runs$`, "m")), /^No run was left stuck with no reason shown\.$/m]);
+  assertReport(value, 0, [...NAMES.map((name) => new RegExp(String.raw`^${name} \(.+\): no stuck runs$`, "m")), /^No run was left stuck with no reason shown\.$/m]);
 });
 
 test("Linear 5xx: the fault reaches the board, which says the tracker could not answer, and both runs end on their workers' outcomes once it is over", async () => {

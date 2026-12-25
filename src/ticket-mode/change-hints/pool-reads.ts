@@ -5,7 +5,8 @@
 import { attempt } from "../../lib/attempt.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { lookAtFollowed } from "../followed-pulls/look.ts";
-import { type FollowedPull, loadFollowed } from "../followed-pulls/store.ts";
+import { loadFollowed } from "../followed-pulls/store.ts";
+import type { FollowedPull } from "../followed-pulls/store.types.ts";
 import { boardPullsOf } from "../pull-reading/kept-pulls.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { startGreenReviewersOf } from "../pool-reviewers/pool-reviewers.ts";

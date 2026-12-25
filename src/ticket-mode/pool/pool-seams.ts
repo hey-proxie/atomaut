@@ -3,7 +3,7 @@
  */
 
 import type { OriginRun } from "../reviewer-port/reviewer-port.ts";
-import type { FleetBoxReads } from "../fleet-boxes/sweep.ts";
+import type { FleetBoxReads } from "../fleet-boxes/sweep.types.ts";
 import type { PaperworkReader } from "../paperwork/command-read.ts";
 import { type CallLedger } from "../outside-calls/call-outcomes.ts";
 import { type DrainStore } from "../pool-start/pool-drain.ts";

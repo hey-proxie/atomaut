@@ -32,9 +32,11 @@ test("a green followed pull request has its reviewer started at once, and once f
 test("following twice is the same as once, and survives a restart", async () => {
   const run = await followBoard();
   await run.follow();
-  assert.match((await run.follow())[1].said ?? "", /^already following .+: waits for its checks: no check has reported$/);
+  const [, again] = await run.follow();
+  assert.match(again.said ?? "", /^already following .+: waits for its checks: no check has reported$/);
   run.restartPool();
-  assert.deepEqual((await run.list()).map(({ state }) => state), ["waits for its checks: no check has reported"]);
+  const listed = await run.list();
+  assert.deepEqual(listed.map(({ state }) => state), ["waits for its checks: no check has reported"]);
   run.pull.settled = true;
   await run.sweep();
   assert.deepEqual(run.startedOn(), ["h1"]);
@@ -102,7 +104,8 @@ test("one that only waits, on its checks or its review, is no item", async () =>
 test("a refused start is said in the list, and asked again only later or at a new head", async () => {
   const run = await followBoard({ settled: true });
   run.reviewer.refuseWith("the clone could not be fetched");
-  assert.match((await run.follow())[1].said ?? "", /: no reviewer started: .+the clone could not be fetched$/);
+  const [, refused] = await run.follow();
+  assert.match(refused.said ?? "", /: no reviewer started: .+the clone could not be fetched$/);
   run.reviewer.refuseWith(null);
   await run.sweep();
   assert.deepEqual(run.startedOn(), []);
@@ -124,11 +127,11 @@ test("the board files no ticket and writes no ticketless item for a followed pul
   await run.follow();
   const calls: string[] = [];
   const source = { createTicket: async () => { calls.push("createTicket"); throw new Error("not in this test"); } };
-  const ctx = { settings: { stateDir: run.stateDir, filing: { dailyCap: 10 } }, source, deps: {}, reviewer: run.reviewer, codeHost: run.host, store: run.fixture.store, now: () => 10_000_000 } as never;
-  await syncTicketlessPulls(ctx, async () => [run.repo]);
+  const context = { settings: { stateDir: run.stateDir, filing: { dailyCap: 10 } }, source, deps: {}, reviewer: run.reviewer, codeHost: run.host, store: run.fixture.store, now: () => 10_000_000 } as never;
+  await syncTicketlessPulls(context, async () => [run.repo]);
   assert.deepEqual([calls, run.items().map(({ kind }) => kind)], [[], ["followed-pull"]]);
   writeFileSync(join(run.stateDir, FOLLOWED_FILE), "{}");
-  await syncTicketlessPulls(ctx, async () => [run.repo]);
+  await syncTicketlessPulls(context, async () => [run.repo]);
   assert.deepEqual(calls, [], "a record that cannot be read files no ticket either");
 });
 
@@ -159,7 +162,8 @@ testEach("a request that cannot be followed is refused, and nothing is recorded"
 test("one that is merged, or that cannot be read, is refused", async () => {
   const run = await followBoard({ state: "merged" });
   assert.deepEqual(await run.follow(), [409, { error: `${run.repo} #12 is merged, so there is nothing to follow` }]);
-  assert.equal((await run.follow({ pull: `${run.repo}#99` }))[0], 503);
+  const [status] = await run.follow({ pull: `${run.repo}#99` });
+  assert.equal(status, 503);
   assert.deepEqual(run.followed(), []);
 });
 

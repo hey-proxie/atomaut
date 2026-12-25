@@ -14,12 +14,10 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { RunStatus } from "../board-view/view-types-and-filters.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf, type RunEvent } from "../queue/run-log.ts";
+import type { RunVerdict, ScenarioResult } from "./stuck-runs.types.ts";
 
 /** The statuses that say by themselves where a run is: settled, or waiting on a review or a merge. */
 export const SELF_EXPLAINED: ReadonlySet<RunStatus> = new Set<RunStatus>(["completed", "checked", "cancelled", "awaiting-review", "not-merging", "ready-to-merge", "published"]);
-
-/** One run as the scenario left it: its key, its status, whether that status says by itself where the run is, the reason its card shows (null for none), and its run log. */
-export type RunVerdict = Readonly<{ key: string; status: RunStatus; explained: boolean; reason: string | null; log: readonly RunEvent[] }>;
 
 /**
  * Whether `status` says by itself where the run is: one of {@link SELF_EXPLAINED}, except Awaiting review over pull requests already approved at their heads. PURE.
@@ -27,13 +25,13 @@ export type RunVerdict = Readonly<{ key: string; status: RunStatus; explained: b
  * @param entry the run's entry in the queue
  * @param status the run's status, as runStatus gives it
  */
-const explainsItself = (entry: Entry, status: RunStatus): boolean => SELF_EXPLAINED.has(status) && !(status === "awaiting-review" && approvedAtHeads(entry));
+const isSelfExplained = (entry: Entry, status: RunStatus): boolean => SELF_EXPLAINED.has(status) && !(status === "awaiting-review" && isApprovedAtHeads(entry));
 
 /**
  * Whether every open pull request of the run was last read approved at its head. False for a run with none. PURE.
  * @param entry the run's entry in the queue
  */
-function approvedAtHeads(entry: Entry): boolean {
+function isApprovedAtHeads(entry: Entry): boolean {
   const heads = openPulls(entry).map(({ url }) => entry.pullHeads?.[url]);
   return heads.length > 0 && heads.every((head) => head?.approved === true || head?.review === "approved");
 }
@@ -42,7 +40,7 @@ function approvedAtHeads(entry: Entry): boolean {
 export function verdicts(queue: Queue, now: number): RunVerdict[] {
   return queue.entries.map((entry) => {
     const status = runStatus(entry, queue.entries);
-    return { key: entry.ticket.key, status, explained: explainsItself(entry, status), reason: shownReason(entry, queue.entries, now), log: logOf(queue, entry.ticket.key) };
+    return { key: entry.ticket.key, status, explained: isSelfExplained(entry, status), reason: shownReason(entry, queue.entries, now), log: logOf(queue, entry.ticket.key) };
   });
 }
 
@@ -81,9 +79,6 @@ export function cardLines(entry: Entry, entries: readonly Entry[], now: number):
  * @param verdict the run's verdict
  */
 export const isStuck = (verdict: RunVerdict): boolean => !verdict.explained && verdict.reason === null;
-
-/** One scenario's result: its name, what it injected, every run as it left it, and the lines the board wrote to its journal (stderr) while it ran. */
-export type ScenarioResult = Readonly<{ name: string; faults: string; runs: readonly RunVerdict[]; journal: readonly string[] }>;
 
 /**
  * The runs a scenario left stuck with no reason shown. PURE.

@@ -280,7 +280,7 @@ const noGit = async (): Promise<string> => { throw new Error("this test runs no 
 
 /** Pull request 11 of the finished run NBF-1, queued, with the reviewer's block at its head, after the passes that take it out and start the round; `card` passes again and reads the run's queue note. */
 async function ownPullSentBack() {
-  const run = await followBoard({ record: IDLE }, { git: noGit });
+  const run = await followBoard({ record: IDLE, dependencies: { git: noGit } });
   const own = run.host.pullAt(run.ref.pr)!;
   Object.assign(own, { reviews: [block("h1")], record: QUEUED });
   const entry = () => run.fixture.store.get().entries[0];

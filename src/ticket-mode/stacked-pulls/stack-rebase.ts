@@ -7,7 +7,7 @@ import { find, type Entry, type Queue } from "../queue/queue-entries-and-outcome
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
-import type { Generated } from "../generated-files/declared.ts";
+import type { Generated } from "../generated-files/declared.types.ts";
 import { regenerationWords } from "../generated-files/conflict-words.ts";
 import type { Git } from "../worktree-ready/worktree.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";

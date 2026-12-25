@@ -1,5 +1,5 @@
 // @ts-check
-import type { Generated } from "./declared.ts";
+import type { Generated } from "./declared.types.ts";
 
 /**
  * What a round is told when some of `files`, the files a merge conflicted in, are among the `generated` files its repository declares (A11-558), or null when none is. A GENERATED FILE'S CONFLICT IS RESOLVED BY REGENERATING IT: whichever side the merge

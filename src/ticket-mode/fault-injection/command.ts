@@ -1,11 +1,11 @@
 // @ts-check
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the scenarios run on fixture instances of in-memory fakes; nothing is spawned and no account is reached
-import { runScenario, SCENARIOS, type Scenario } from "./scenarios.ts";
-import { report, stuckOf, type ScenarioResult } from "./stuck-runs.ts";
-
-/** What the command prints, where, and the code it exits with. */
-export type CommandResult = Readonly<{ stdout: string; stderr: string; code: 0 | 1 | 2 }>;
+import { runScenario, SCENARIOS } from "./scenarios.ts";
+import { report, stuckOf } from "./stuck-runs.ts";
+import type { CommandResult, ScenarioChoice } from "./command.types.ts";
+import type { Scenario } from "./scenarios.types.ts";
+import type { ScenarioResult } from "./stuck-runs.types.ts";
 
 /** The exit code for `results`: 1 when any run is stuck with no reason shown, else 0. PURE. */
 export const exitCodeOf = (results: readonly ScenarioResult[]): 0 | 1 => (results.some((result) => stuckOf(result).length > 0) ? 1 : 0);
@@ -30,8 +30,8 @@ export async function faultInjection(names: readonly string[] | undefined, scena
  * @param names the scenario names asked for, or none
  * @param scenarios the scenarios that names are matched against
  */
-export function chosenScenarios(names: readonly string[] | undefined, scenarios: readonly Scenario[] = SCENARIOS): Readonly<{ chosen: Scenario[] } | { unknown: string[] }> {
+export function chosenScenarios(names: readonly string[] | undefined, scenarios: readonly Scenario[] = SCENARIOS): ScenarioChoice {
   if (names === undefined || names.length === 0) return { chosen: [...scenarios] };
-  const unknown = names.filter((name) => !scenarios.some((scenario) => scenario.name === name));
+  const unknown = names.filter((name) => scenarios.every((scenario) => scenario.name !== name));
   return unknown.length > 0 ? { unknown } : { chosen: scenarios.filter(({ name }) => names.includes(name)) };
 }

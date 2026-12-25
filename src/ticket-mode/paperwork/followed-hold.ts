@@ -1,7 +1,7 @@
 /**
  * What the look at a followed pull request says of its paperwork hold (HEY-393). No run holds such a pull request, so no worker is told of the hold: a person is, once it is {@link FOLLOWED_HOLD_MS} old.
  */
-import type { FollowedProblem } from "../followed-pulls/store.ts";
+import type { FollowedProblem } from "../followed-pulls/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { rememberReviewers } from "../pool-reviewers/reviewer-start-attempts.ts";
 import { isHeld } from "./holds.ts";
