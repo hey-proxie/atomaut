@@ -5,7 +5,6 @@ import { installConventions, marketplacesOf, pluginVersion, updateConventions } 
 import type { ConventionsDependencies, RecordedInstall, Run } from "./plugin-install.types.ts";
 import type { ProgramRunner } from "../gh-account.types.ts";
 import { conventionsWiring, didUpdate } from "../update.ts";
-import { didUpdate as update } from "../update.ts";
 import { updateFixture } from "../update/update-fixture.ts";
 import { pluginCopiesOf } from "../../ticket-mode/pool-prepare/pool-pin.ts";
 import { join } from "node:path";

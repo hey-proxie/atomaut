@@ -14,7 +14,7 @@ export async function closingAfter<T>(board: Readonly<ClosableBoard>, run: Pendi
   }
 }
 
-/** A host file in `stateDir` that names the board on `port`, and its page on `uiPort` when given. */
+/** A host file in `stateDirectory` that names the board on `port`, and its page on `uiPort` when given. */
 export function hostFileOn(port: number, stateDirectory: string, uiPort?: number): string {
   const host = join(stateDirectory, "host.json");
   writeFileSync(host, JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir: stateDirectory, tickets: { port, uiPort } }));
