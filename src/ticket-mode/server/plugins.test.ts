@@ -7,31 +7,33 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { board } from "./board-fixture.ts";
-
-type PluginsView = Awaited<ReturnType<import("../plugin-settings/plugins-api.ts").PluginsApi["read"]>>;
-type Acted = { said: string; changed: boolean; inForce: string[] };
+import type { ErrorBody } from "./http-access.types.ts";
+import type { Acted, PluginRef, PluginsView } from "./plugins.types.ts";
 
 const FRESH_BLOCKS = { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", port: 5000 } };
 /**
  * What the page reads of the plugins, and what it sends an action.
- * @param b the board the page reads its plugins from
+ * @param served the board the page reads its plugins from
  */
-const readPlugins = async (b: ReturnType<typeof pluginsBoard>) => (await b.api("GET", "/api/plugins", { body: {} }) as [number, PluginsView])[1];
+const readPlugins = async (served: ReturnType<typeof pluginsBoard>) => {
+  const [, view] = await served.api("GET", "/api/plugins", { body: {} }) as [number, PluginsView];
+  return view;
+};
 /**
  * A board over a scratch host file, with the plugins' seam replaced so no plugin module is imported and no program runs.
  * @param providers the blocks the scratch host file declares under tickets.providers
  */
 function pluginsBoard(providers: Record<string, unknown>) {
-  const dir = tmpDir("ticket-server-plugins-");
-  const hostPath = join(dir, "host.json");
-  const text = (blocks: Record<string, unknown>) => `${JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { providers: blocks } }, null, 2)}\n`;
+  const directory = tmpDir("ticket-server-plugins-");
+  const hostPath = join(directory, "host.json");
+  const text = (blocks: Record<string, unknown>) => `${JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { providers: blocks } }, null, 2)}\n`;
   writeFileSync(hostPath, text(providers));
   const released: string[] = [];
   const plugins = {
     load: async () => ({ loaded: [], unbuilt: [], refusals: [] }),
     messaging: { state: async () => ({ provider: null, why: "this machine declares no project, so messaging is not configured" }) as const, checks: async () => [] },
     version: "v1.2.3",
-    outgoing: async (plugin: { name: string }) => ({ machineName: null, release: () => { released.push(plugin.name); return { ok: true, detail: "" }; } }),
+    outgoing: async (plugin: PluginRef) => ({ machineName: null, release: () => { released.push(plugin.name); return { ok: true, detail: "" }; } }),
   };
   return { ...board({ port: 4747, ticketSettings: {}, extra: { hostPath, plugins } }), hostPath, released, text, plugins };
 }
@@ -42,7 +44,7 @@ const actOn = async <T = Acted>(b: ReturnType<typeof pluginsBoard>, body: Record
  * @param body the action's fields, as the page sends them
  */
 async function refusalOf(served: ReturnType<typeof pluginsBoard>, body: Record<string, unknown>): Promise<string> {
-  const [status, answer] = await actOn<{ error: string }>(served, body);
+  const [status, answer] = await actOn<ErrorBody>(served, body);
   assert.equal(status, 400);
   return answer.error;
 }
@@ -69,27 +71,28 @@ test("A11-163: GET /api/plugins answers every concern in order with each plugin'
   const [status, view] = await served.api("GET", "/api/plugins", { body: {} }) as [number, PluginsView];
   assert.equal(status, 200);
   assert.deepEqual(view.concerns.map(({ concern }) => concern), ["tracker", "codeHost", "publisher", "reviewer", "exposure", "messaging"]);
-  assert.deepEqual(["linear", "github", "tailscale", "local", "slack"].map((name) => { const e = entryOf(view, name); return [name, e.version, e.contract, e.state]; }),
+  assert.deepEqual(["linear", "github", "tailscale", "local", "slack"].map((name) => { const plugin = entryOf(view, name); return [name, plugin.version, plugin.contract, plugin.state]; }),
     [["linear", "v1.2.3", "1.16", "enabled"], ["github", "v1.2.3", "5.5", "enabled"], ["tailscale", "v1.2.3", "1.2", "enabled"], ["local", "v1.2.3", "1.1", "not installed"], ["slack", "v1.2.3", "1.1", "not installed"]]);
   assert.equal(view.concerns.find(({ concern }) => concern === "publisher")?.empty?.text, "None");
-  assert.deepEqual(Object.keys(view.bases).sort(), ["host.json"], "this machine declares no project, so only the host file has a base");
+  assert.deepEqual(Object.keys(view.bases), ["host.json"], "this machine declares no project, so only the host file has a base");
   assert.equal(view.note, null);
   assert.doesNotMatch(JSON.stringify(view), /lin_api_|BEGIN .*PRIVATE KEY/, "no secret is in the answer, only the commands that set one");
 });
 
 test("A11-163: the Plugins call does not wait on the rest of the page: /api/settings answers while the plugins are still loading, and fails alone", async () => {
   const served = pluginsBoard(FRESH_BLOCKS);
-  let release: () => void = () => undefined;
-  const gate = new Promise<void>((done) => { release = done; });
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
   const stuck = board({ port: 4747, ticketSettings: {}, extra: { hostPath: served.hostPath, plugins: { ...served.plugins, load: async () => { await gate; return { loaded: [], unbuilt: [], refusals: [] }; } } } });
   const pending = stuck.api("GET", "/api/plugins", { body: {} });
   const [status] = await stuck.api("GET", "/api/settings", { body: {} }) as [number, unknown];
   assert.equal(status, 200, "the settings are read while the plugins are not");
   release();
-  assert.equal((await pending)[0], 200);
+  const [pendingStatus] = await pending;
+  assert.equal(pendingStatus, 200);
   const broken = board({ port: 4747, ticketSettings: {}, extra: { hostPath: served.hostPath, plugins: { ...served.plugins, load: async () => { throw new Error("loader down"); } } } });
   await assert.rejects(broken.api("GET", "/api/plugins", { body: {} }), /loader down/);
-  assert.equal((await broken.api("GET", "/api/settings", { body: {} }))[0], 200, "a failed Plugins call leaves the settings readable");
+  const [settingsStatus] = await broken.api("GET", "/api/settings", { body: {} });
+  assert.equal(settingsStatus, 200, "a failed Plugins call leaves the settings readable");
 });
 
 test("A11-163: Disable and Enable round trip through the host file, keep the person's notes, and say the change is in force when the board restarts", async () => {
@@ -114,7 +117,7 @@ test("A11-161: the Settings page lists slack and atomic with their folders and s
   const publish = { provider: "slack", run: "post {prs} into {dir}", connectors: ["^mcp__chat__send"] };
   const served = pluginsBoard({ ...FRESH_BLOCKS, publish, reviewer: { provider: "atomic" } });
   const view = await readPlugins(served);
-  assert.deepEqual(["slack", "atomic"].map((name) => { const e = entryOf(view, name); return [name, e.where, e.contract, e.state]; }),
+  assert.deepEqual(["slack", "atomic"].map((name) => { const plugin = entryOf(view, name); return [name, plugin.where, plugin.contract, plugin.state]; }),
     [["slack", "plugins/slack", "1.1", "enabled"], ["atomic", "plugins/atomic-reviewer", "2.6", "enabled"]]);
   const hostBlock = (block: string) => JSON.parse(readFileSync(served.hostPath, "utf8")).tickets.providers[block];
   const off = await saidBy(served, { action: "disable", name: "slack", base: view.bases["host.json"] });
@@ -172,11 +175,15 @@ test("A11-163: an action sent for a file that changed since the page read it is 
 
 test("A11-163: an action is refused by name when its words are wrong: an unknown action, a plugin that does not exist, a missing base", async () => {
   const { served, base } = await opened();
-  const answer = (body: Record<string, unknown>) => actOn<{ error: string }>(served, body);
-  assert.match((await answer({ action: "delete", name: "linear", base }))[1].error, /^action must be one of install, enable, disable, uninstall/);
-  assert.match((await answer({ action: "enable", name: "nope", base }))[1].error, /^no plugin is named nope/);
-  assert.match((await answer({ action: "enable", name: "tailscale" }))[1].error, /^base must be the hash of the file as you read it/);
-  assert.match((await answer({ action: "install", name: "fake-exposure", base }))[1].error, /fake-exposure is an in-memory exposure for core's tests/);
+  const answer = (body: Record<string, unknown>) => actOn<ErrorBody>(served, body);
+  const [, unknownAction] = await answer({ action: "delete", name: "linear", base });
+  assert.match(unknownAction.error, /^action must be one of install, enable, disable, uninstall/);
+  const [, unknownPlugin] = await answer({ action: "enable", name: "nope", base });
+  assert.match(unknownPlugin.error, /^no plugin is named nope/);
+  const [, missingBase] = await answer({ action: "enable", name: "tailscale" });
+  assert.match(missingBase.error, /^base must be the hash of the file as you read it/);
+  const [, inMemory] = await answer({ action: "install", name: "fake-exposure", base });
+  assert.match(inMemory.error, /fake-exposure is an in-memory exposure for core's tests/);
 });
 
 test("A11-163: a host file the reader refuses is said in the plugins' answer, which then shows the defaults and carries no settings of the messaging key", async () => {

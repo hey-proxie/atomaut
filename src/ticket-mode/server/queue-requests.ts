@@ -5,13 +5,11 @@ import { type QueuedOrigin } from "../queue/run-log.ts";
 import { childOrder, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Json } from "../board-routes/local-http.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { queueView, type QueueView } from "../queue-view/queue-view.ts";
-import type { Board } from "./board-types.ts";
+import { queueView } from "../queue-view/queue-view.ts";
+import type { Board } from "./board-types.types.ts";
+import type { ChildTickets, QueueChildrenView } from "./queue-requests.types.ts";
 import { checkedForQueue, queuedTicket, refuseTaken } from "./queue-taken.ts";
 import { validRunChoice } from "./saved-choice.ts";
-
-/** What `/api/queue-children` answers: the queue after, the keys it queued, and a note on any it left out or ordered by identifier, or null. */
-export type QueueChildrenView = Readonly<{ queue: QueueView; keys: readonly string[]; note: string | null }>;
 
 /**
  * The queue's tickets: checked as the board checks them wherever it queues, then queued again on the request's choice, and answered as the queue's view with each ticket's choice.
@@ -76,7 +74,7 @@ async function openChildren(board: Board, key: string): Promise<readonly string[
  * @param key the parent's key
  * @param children the parent's open sub-issue keys
  */
-async function subIssueTickets(board: Board, key: string, children: readonly string[]): Promise<Readonly<{ tickets: Ticket[]; nested: readonly string[]; note: string | null }>> {
+async function subIssueTickets(board: Board, key: string, children: readonly string[]): Promise<ChildTickets> {
   const { source } = board;
   const order = childOrder(children, source.blockers ? await source.blockers(children) : null);
   const read: Ticket[] = [];

@@ -15,7 +15,6 @@ import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { effectiveTerminal } from "../../install/terminal.ts";
 import { createPool } from "../pool/pool.ts";
 import { boardWrites } from "../outside-calls/person-writes.ts";
-import type { QueuedWritten } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";
 import { defaultDrainStore, updateNoteOf } from "../pool-start/pool-drain.ts";
 import { runningToolVersion, toolDir } from "../../install/tool-copy/tool-versions.ts";
@@ -23,6 +22,7 @@ import { nextVersion, toolFolderReads } from "../ui-server/update-next.ts";
 import { queueOnChoice } from "../queue/queue-rechoose.ts";
 import { markQueuedBy } from "../queue/run-log.ts";
 import { enqueue, find, type PlanFirst } from "../queue/queue-entries-and-outcomes.ts";
+import type { QueuedWritten } from "../pool/pool-context.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import { claimantOf, hostFilePath, plansInBatches, type TicketSettings } from "../settings/settings.ts";
 import { pluginsApi } from "../plugin-settings/plugins-api.ts";
@@ -34,7 +34,8 @@ import { type Api, answerKeyed, plansOf, readChoice, trackerReads } from "../rea
 import { openQueueFiles } from "../queue-store/files.ts";
 import { sayCloningStopped } from "../worktree-ready/clone-organisation.ts";
 import { createQueueStore } from "../queue-store/store.ts";
-import type { Board, BoardDeps } from "./board-types.ts";
+import type { Board, BoardDeps } from "./board-types.types.ts";
+import type { ClaimantRead, NextVersionRead, PlanFirstGiven, QueueTicketsGiven, QueueWritten, QueueWrittenGiven, KeeperGiven, TerminalAddressRead, Wake, WarnNow } from "./create-board.types.ts";
 import { checkedForQueue, STOPPED_BEFORE_QUEUEING } from "./queue-taken.ts";
 import { routeRequest } from "./route-table.ts";
 
@@ -48,69 +49,67 @@ const BIN = join(HERE, "..", "..", "bin.ts");
  * The returned `known`, `terminalAddress` and `update` are what the board thread's snapshot reads, and `queueWritten` is returned so a test drives it as the pool does.
  * `readiness` is returned so a test can wait for its background scoring.
  *
- * @param deps the dependencies the board is made from, each of which a test may replace
+ * @param dependencies the dependencies the board is made from, each of which a test may replace
  */
-export function createBoard(deps: BoardDeps) {
-  const queueWritten: QueueWritten = (keys, after, stillWanted) => queueWrittenOf({ board, keys, after, stillWanted });
-  const { store, pool, queue } = queueSideOf(deps, queueWritten);
-  const board: Board = boardOf(deps, { store, pool, queue });
-  const writes = keeperOf({ queuePath: deps.queuePath, limits: deps.writeLimits, now: queue.now, run: (path, body) => routeRequest(board, store, { method: "POST", path, body, query: new URLSearchParams() }) });
+export function createBoard(dependencies: BoardDeps) {
+  const queueWritten: QueueWritten = (keys, after, isStillWanted) => queueWrittenOf({ board, keys, after, isStillWanted });
+  const { store, pool, queue } = queueSideOf(dependencies, queueWritten);
+  const board: Board = boardOf(dependencies, { store, pool, queue });
+  const writes = keeperOf({ queuePath: dependencies.queuePath, limits: dependencies.writeLimits, now: queue.now, run: (path, body) => routeRequest(board, store, { method: "POST", path, body, query: new URLSearchParams() }) });
   const api = apiOf(board, store, writes);
-  return { handle: handleOf(deps.settings, deps.key, api), api, resumeWrites: writes.resume, pool, store, queueTickets: queue.queueTickets, queueWritten, wake: queue.wake, plugins: board.plugins, known: queue.known, terminalAddress: queue.terminalAddress, update: board.update, readiness: board.readiness };
+  return { handle: handleOf(dependencies.settings, dependencies.key, api), api, resumeWrites: writes.resume, pool, store, queueTickets: queue.queueTickets, queueWritten, wake: queue.wake, plugins: board.plugins, known: queue.known, terminalAddress: queue.terminalAddress, update: board.update, readiness: board.readiness };
 }
-
-type QueueWritten = (keys: readonly string[], after: QueueAfter, stillWanted: () => boolean) => Promise<QueuedWritten>;
 
 /**
  * The store and the pool are made first, then the board's calls on the queue, in the order they were always made.
- * @param deps the dependencies the board is made from
+ * @param dependencies the dependencies the board is made from
  * @param queueWritten the board's queued writes, which the pool is given
  */
-function queueSideOf(deps: BoardDeps, queueWritten: QueueWritten) {
-  const now = deps.now ?? Date.now;
-  const store = storeOf(deps);
-  const pool = deps.pool ?? createPool(store, { queueWritten, ...deps.poolDeps, settings: deps.settings, source: deps.source, codeHost: deps.codeHost, hook: { node: process.execPath, bin: BIN } });
+function queueSideOf(dependencies: BoardDeps, queueWritten: QueueWritten) {
+  const now = dependencies.now ?? Date.now;
+  const store = storeOf(dependencies);
+  const pool = dependencies.pool ?? createPool(store, { queueWritten, ...dependencies.poolDeps, settings: dependencies.settings, source: dependencies.source, codeHost: dependencies.codeHost, hook: { node: process.execPath, bin: BIN } });
   const known = { tickets: new Map<string, Ticket>(), claims: new Map<string, string>() };
-  const claimant = claimantReader(deps.settings);
-  const terminalAddress = terminalAddressOf(deps);
+  const claimant = claimantReader(dependencies.settings);
+  const terminalAddress = terminalAddressOf(dependencies);
   const wake = wakerOf(pool);
-  const plans = plansOf(deps.settings, deps.source);
-  const queueTickets = queueTicketsOf({ settings: deps.settings, store, choicePath: deps.choicePath, now, wake, plans });
+  const plans = plansOf(dependencies.settings, dependencies.source);
+  const queueTickets = queueTicketsOf({ settings: dependencies.settings, store, choicePath: dependencies.choicePath, now, wake, plans });
   return { store, pool, queue: { now, known, claimant, plans, terminalAddress, wake, queueTickets } };
 }
 
-function storeOf(deps: BoardDeps) {
-  sayCloningStopped({ queuePath: deps.queuePath, cloneOrganisation: deps.settings.cloneOrganisation, say: log });
-  const files = openQueueFiles({ path: deps.queuePath, max: deps.settings.max, log });
-  return createQueueStore(files.queue, { save: files.save, changed: deps.queueChanged, err: log });
+function storeOf(dependencies: BoardDeps) {
+  sayCloningStopped({ queuePath: dependencies.queuePath, cloneOrganisation: dependencies.settings.cloneOrganisation, say: log });
+  const files = openQueueFiles({ path: dependencies.queuePath, max: dependencies.settings.max, log });
+  return createQueueStore(files.queue, { save: files.save, changed: dependencies.queueChanged, err: log });
 }
 
-function claimantReader(settings: TicketSettings): () => string {
+function claimantReader(settings: TicketSettings): ClaimantRead {
   let claimantName: string | undefined;
   return () => (claimantName ??= claimantOf(settings));
 }
 
-function terminalAddressOf(deps: BoardDeps): () => Promise<string | null> {
+function terminalAddressOf(dependencies: BoardDeps): TerminalAddressRead {
   const warnNoName = warnOnce("ticket:serve: the exposure cannot name this machine (is it running?), so the board is handed the stored terminal address\n");
   return async () => {
-    const ports = deps.exposure?.ports() ?? null;
-    if (deps.exposure === undefined || ports === null) return deps.settings.terminal;
-    const name = await deps.exposure.machineName();
+    const ports = dependencies.exposure?.ports() ?? null;
+    if (ports === null || dependencies.exposure === undefined) return dependencies.settings.terminal;
+    const name = await dependencies.exposure.machineName();
     if (name === null) warnNoName();
-    return effectiveTerminal(deps.settings.terminal, name === null ? null : deps.exposure.terminal({ name, port: ports.terminal }));
+    return effectiveTerminal(dependencies.settings.terminal, name === null ? null : dependencies.exposure.terminal({ name, port: ports.terminal }));
   };
 }
 
-function warnOnce(line: string): () => void {
-  let warned = false;
+function warnOnce(line: string): WarnNow {
+  let isWarned = false;
   return () => {
-    if (warned) return;
-    warned = true;
+    if (isWarned) return;
+    isWarned = true;
     process.stderr.write(line);
   };
 }
 
-function wakerOf(pool: Board["pool"]): () => void {
+function wakerOf(pool: Board["pool"]): Wake {
   return () => {
     boardWrites.background(() => {
       unwatched(() => {
@@ -120,7 +119,7 @@ function wakerOf(pool: Board["pool"]): () => void {
   };
 }
 
-function queueTicketsOf(given: Readonly<{ settings: TicketSettings; store: Board["store"]; choicePath: string; now: () => number; wake: () => void; plans: boolean }>): Board["queueTickets"] {
+function queueTicketsOf(given: QueueTicketsGiven): Board["queueTickets"] {
   const { settings, store, choicePath, now, wake, plans } = given;
   return (tickets, choice, { plan, again = false, keepExisting = false, origin }) => {
     const first = plan ? planFirstOf(tickets, { plans, settings, choicePath }) : null;
@@ -133,7 +132,7 @@ function queueTicketsOf(given: Readonly<{ settings: TicketSettings; store: Board
   };
 }
 
-function planFirstOf(tickets: readonly Ticket[], given: Readonly<{ plans: boolean; settings: TicketSettings; choicePath: string }>): PlanFirst | null {
+function planFirstOf(tickets: readonly Ticket[], given: PlanFirstGiven): PlanFirst | null {
   const { plans, settings, choicePath } = given;
   if (!plans || settings.plan === null) return null;
   const pattern = new RegExp(settings.plan);
@@ -142,13 +141,13 @@ function planFirstOf(tickets: readonly Ticket[], given: Readonly<{ plans: boolea
     batch: plansInBatches(settings.planner) };
 }
 
-function boardOf(deps: BoardDeps, side: ReturnType<typeof queueSideOf>): Board {
+function boardOf(dependencies: BoardDeps, side: ReturnType<typeof queueSideOf>): Board {
   const { store, pool, queue } = side;
-  const plugins = pluginsApi({ hostPath: deps.hostPath ?? hostFilePath(), settings: deps.settings, seam: deps.plugins, warm: deps.warmPlugins });
-  const update = updateReader(deps, store);
-  const paths = { hostPath: deps.hostPath, queuePath: deps.queuePath, choicePath: deps.choicePath, pluginRecord: deps.poolDeps?.pluginRecord };
-  const readiness = instanceReadiness(deps.settings.stateDir, deps.askReadiness);
-  return { deps, settings: deps.settings, source: deps.source, store, pool, ...queue, paths, update, plugins, readiness, health: deps.health, ...trackerReads(deps.source, deps.settings) };
+  const plugins = pluginsApi({ hostPath: dependencies.hostPath ?? hostFilePath(), settings: dependencies.settings, seam: dependencies.plugins, warm: dependencies.warmPlugins });
+  const update = updateReader(dependencies, store);
+  const paths = { hostPath: dependencies.hostPath, queuePath: dependencies.queuePath, choicePath: dependencies.choicePath, pluginRecord: dependencies.poolDeps?.pluginRecord };
+  const readiness = instanceReadiness(dependencies.settings.stateDir, dependencies.askReadiness);
+  return { deps: dependencies, settings: dependencies.settings, source: dependencies.source, store, pool, ...queue, paths, update, plugins, readiness, health: dependencies.health, ...trackerReads(dependencies.source, dependencies.settings) };
 }
 
 function apiOf(board: Board, store: ReturnType<typeof storeOf>, writes: Keeper): Api {
@@ -165,25 +164,25 @@ function handleOf(settings: TicketSettings, key: string, api: Api) {
 }
 
 /** The keeper of the writes this board accepted, those a POST with `answerWithin` asks for (HEY-272), saved beside the queue file at `queuePath`, told the time by `now`, with `limits` in place of its own, running each route by `run`. */
-function keeperOf({ queuePath, limits, now, run }: Readonly<{ queuePath: string; limits: BoardDeps["writeLimits"]; now: () => number; run: (path: string, body: Json) => Promise<[number, unknown]> }>): Keeper {
+function keeperOf({ queuePath, limits, now, run }: KeeperGiven): Keeper {
   return createKeeper({ ...limits, path: join(dirname(queuePath), "accepted-writes.json"), now, run: (path, body) => run(path, body as Json) });
 }
 
 /**
  * A new-ticket run's tickets queued as the run ends (A11-420): checked as `POST /api/queue` checks them, and added by `queueTickets` on the choice the request was stamped with. A
- * refusal, `refuseTaken`'s or the one `enqueue` throws (`refuseParents` and the rest), is answered as its sentence. A ticket that cannot be read throws. `stillWanted` is asked once the
+ * refusal, `refuseTaken`'s or the one `enqueue` throws (`refuseParents` and the rest), is answered as its sentence. A ticket that cannot be read throws. `isStillWanted` is asked once the
  * tracker has been read, just before the add, which nothing can come between: a request stopped while its tickets were being read queues none.
  *
  * @param request the request, with the fields named below
  * @param request.board the board the tickets are queued on
  * @param request.keys the keys of the tickets to queue
  * @param request.after the choice the tickets are queued on, and whether they are planned first
- * @param request.stillWanted answers whether the request still wants its tickets queued
+ * @param request.isStillWanted answers whether the request still wants its tickets queued
  */
-async function queueWrittenOf({ board, keys, after, stillWanted }: Readonly<{ board: Board; keys: readonly string[]; after: QueueAfter; stillWanted: () => boolean }>): Promise<QueuedWritten> {
+async function queueWrittenOf({ board, keys, after, isStillWanted }: QueueWrittenGiven): Promise<QueuedWritten> {
   const taken = await checkedForQueue(board, keys);
   if (taken.refusal !== null) return { refused: taken.refusal.error };
-  if (!stillWanted()) return { refused: STOPPED_BEFORE_QUEUEING };
+  if (!isStillWanted()) return { refused: STOPPED_BEFORE_QUEUEING };
   const refused = queueOrRefuse(board, taken.tickets, after);
   if (refused !== undefined) return { refused };
   return { queued: taken.tickets.length };
@@ -193,8 +192,8 @@ function queueOrRefuse(board: Board, tickets: readonly Ticket[], { model, effort
   try {
     board.queueTickets(tickets, { model, effort }, { plan });
     return undefined;
-  } catch (err) {
-    return String((err as Error)?.message ?? err);
+  } catch (error) {
+    return String((error as Error)?.message ?? error);
   }
 }
 
@@ -203,18 +202,18 @@ function queueOrRefuse(board: Board, tickets: readonly Ticket[], { model, effort
  * normal or breaking update is moving to while `atomaut update` holds its lock (A11-217), which the page reads to know a restart is an update's. A checkout install has no tool folder, so no `next`.
  * A folder that cannot be read while an update builds does not fail the queue read, so the page then has no target.
  *
- * @param deps the dependencies the board was made with
+ * @param dependencies the dependencies the board was made with
  * @param store the queue's store, read for the drain's note
  */
-function updateReader(deps: BoardDeps, store: Pick<Board["store"], "get">): Board["update"] {
-  const drainStore = deps.poolDeps?.drain ?? defaultDrainStore();
-  const version = deps.version === undefined ? runningToolVersion() : deps.version;
+function updateReader(dependencies: BoardDeps, store: Pick<Board["store"], "get">): Board["update"] {
+  const drainStore = dependencies.poolDeps?.drain ?? defaultDrainStore();
+  const version = dependencies.version === undefined ? runningToolVersion() : dependencies.version;
   const reads = toolFolderReads(toolDir(process.env, homedir()));
-  const next = deps.next ?? (() => nextVersion(version, reads));
+  const next = dependencies.next ?? (() => nextVersion(version, reads));
   return () => ({ version, note: updateNoteOf(drainStore.read(), store.get()), next: nextOrNull(next) });
 }
 
-function nextOrNull(next: () => string | null): string | null {
+function nextOrNull(next: NextVersionRead): string | null {
   try {
     return next();
   } catch {

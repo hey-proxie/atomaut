@@ -7,7 +7,7 @@ import { type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { EFFORTS, MODELS } from "../settings-view/settings-read.ts";
 import type { Json } from "../board-routes/local-http.ts";
 import { readChoice, type SavedChoice } from "../read-routes.ts";
-import type { Board } from "./board-types.ts";
+import type { Board } from "./board-types.types.ts";
 
 /**
  * A rule that also accepts "", which clears the part: the host file's value is in force again.

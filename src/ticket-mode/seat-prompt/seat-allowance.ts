@@ -17,19 +17,16 @@ import { reviewerInstance } from "../../review/review-attribution.ts";
 import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
 import { machineryFlagOn } from "./canary-state.ts";
 import type { CanaryState } from "./canary-state.types.ts";
+import type { AllowanceSaid, AssistantSaid, FlagReading, LimitTickDeps, PausedNowOptions, SeatRefusalCheck, SessionAllowance, SessionAllowanceOptions } from "./seat-allowance.types.ts";
 import { readReenqueueState, REVIEWER_STATE_DIR } from "./reenqueue-state.ts";
+
+export type { LimitTickDeps } from "./seat-allowance.types.ts";
 
 /** herdr's own id for a claude session is the transcript's file name; nothing else is let into a path. */
 export const SESSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** The only states that may receive a prompt. `blocked` is herdr's own refusal; `unknown` is no agent. */
 export const WAKEABLE = Object.freeze(["idle", "done"]);
-
-/** Whether the flag is on, off, or unknown because the canary state it is read from cannot be read. */
-export type FlagReading = "on" | "off" | "unknown";
-
-/** What the limit tick reads and writes, each defaulted to the production read. A test gives its own herdr, home, state directory and flag state. */
-export type LimitTickDeps = { now?: number; run?: (args: string[]) => string; home?: string; dir?: string; state?: CanaryState; say?: (line: string) => void; };
 
 /**
  * agent-org#1307: THE ACCOUNT'S PAUSE FOR THIS TICK, or `null`. ONE Claude seat that shows the allowance message is the account limited, because every
@@ -46,14 +43,14 @@ export type LimitTickDeps = { now?: number; run?: (args: string[]) => string; ho
  * @param options.session the herdr session the seats are asked in
  * @param options.say writes a line when the account's pause changes
  */
-export function accountPauseTick(labels: readonly string[], { now = Date.now(), run, home, dir = REVIEWER_STATE_DIR, state, session,
+export function accountPauseTick(labels: readonly string[], { now = Date.now(), run, home, dir: directory = REVIEWER_STATE_DIR, state, session,
   say = (line: string) => process.stdout.write(`${line}\n`) }: LimitTickDeps & SessionOption = {}): AccountLimit | null {
-  if (accountLimitFlag(dir, state) === "off") return null;
+  if (accountLimitFlag(directory, state) === "off") return null;
   const seen = labels.map((label) => {
     const allowance = sessionAllowance(label, { now, run, home, session });
     return allowance.state === "limited" ? { limitedUntil: allowance.until, seenOn: label, text: allowance.text } : null;
   }).find((limit) => limit !== null) ?? null;
-  return tickAccountLimit(seen, now, { say, dir, account: home });
+  return tickAccountLimit(seen, now, { say, dir: directory, account: home });
 }
 
 /**
@@ -61,7 +58,7 @@ export function accountPauseTick(labels: readonly string[], { now = Date.now(), 
  * holds, every Claude seat is refused for it (agent-org#1307) without being asked; a Codex reviewer is not a Claude seat. Otherwise the seat answers for
  * itself, through `unavailable`.
  */
-export function allowanceRefusal(pause: AccountLimit | null, unavailable: (label: string) => string | null = unavailableReason): (label: string) => string | null {
+export function allowanceRefusal(pause: AccountLimit | null, unavailable: SeatRefusalCheck = unavailableReason): SeatRefusalCheck {
   return (label) => pause !== null && reviewerInstance(label) === null ? pauseRefusal(pause) : unavailable(label);
 }
 
@@ -72,10 +69,10 @@ export function allowanceRefusal(pause: AccountLimit | null, unavailable: (label
  * existed, which is the safe direction here -- a wrong "limited" would strand work behind a session that is well, a
  * wrong "clear" costs one prompt. It is the tri-state above that keeps the two apart for a reader who needs to.
  * @param label the session's label
- * @param deps what {@link sessionAllowance} reads, given by a test
+ * @param dependencies what {@link sessionAllowance} reads, given by a test
  */
-export function unavailableReason(label: string, deps?: Parameters<typeof sessionAllowance>[1]): string | null {
-  const allowance = sessionAllowance(label, deps);
+export function unavailableReason(label: string, dependencies?: SessionAllowanceOptions): string | null {
+  const allowance = sessionAllowance(label, dependencies);
   return allowance.state === "limited"
     ? `"${label}" is out of usage allowance until ${new Date(allowance.until).toISOString()} ("${allowance.text}") `
       + "-- nothing sent and nothing counted as a delivery"
@@ -98,11 +95,12 @@ export function unavailableReason(label: string, deps?: Parameters<typeof sessio
  * @param options.now the time the reset is compared with, in milliseconds
  * @param options.session the herdr session the seat is asked in
  */
-export function sessionAllowance(label: string, { run = defaultRun, home = homedir(), now = Date.now(), session = ORG_SESSION }: { run?: (args: string[]) => string; home?: string; now?: number; session?: string; } = {}): { state: "limited"; until: number; text: string; } | { state: "clear"; } | { state: "unknown"; why: string; } {
+export function sessionAllowance(label: string, { run = defaultRun, home = homedir(), now = Date.now(), session = ORG_SESSION }: SessionAllowanceOptions = {}): SessionAllowance {
   try {
-    return allowanceOf(JSON.parse(run(["--session", session, "agent", "get", herdrAgentName(label)]))?.result?.agent, home, now);
-  } catch (err: any) {
-    return { state: "unknown", why: firstLine(err) };
+    const output = run(["--session", session, "agent", "get", herdrAgentName(label)]);
+    return allowanceOf(JSON.parse(output)?.result?.agent, home, now);
+  } catch (error: any) {
+    return { state: "unknown", why: firstLine(error) };
   }
 }
 
@@ -126,7 +124,7 @@ export function allowanceOf(agent: any, home: string, now: number): ReturnType<t
  * @param sessionId the session's id, which is its transcript's file name
  * @param home the home directory whose transcripts are read
  */
-export function limitSaidBy(sessionId: string, home: string): { text: string; until: number; } | null {
+export function limitSaidBy(sessionId: string, home: string): AllowanceSaid | null {
   const said = lastSaidBy(sessionId, home);
   return said === null ? null : spentIn(said);
 }
@@ -137,7 +135,7 @@ export function limitSaidBy(sessionId: string, home: string): { text: string; un
  * @param sessionId the session's id, which is its transcript's file name
  * @param home the home directory whose transcripts are read
  */
-export function lastSaidBy(sessionId: string, home: string): { text: string; at: number; } | null {
+export function lastSaidBy(sessionId: string, home: string): AssistantSaid | null {
   const path = transcriptOf(sessionId, home);
   const said = path === null ? null : lastSaidIn(path);
   return said?.role === "assistant" ? { text: said.text.trim(), at: said.at } : null;
@@ -150,14 +148,12 @@ export function lastSaidBy(sessionId: string, home: string): { text: string; at:
  */
 export function transcriptOf(sessionId: string, home: string): string | null {
   const root = join(home, ".claude", "projects");
-  for (const dir of readdirSync(root)) {
-    const candidate = join(root, dir, `${sessionId}.jsonl`);
+  for (const directory of readdirSync(root)) {
+    const candidate = join(root, directory, `${sessionId}.jsonl`);
     if (existsSync(candidate)) return candidate;
   }
   return null;
 }
-
-type PausedNowOptions = { dir?: string; state?: CanaryState; account?: string; };
 
 /**
  * The gate's pause for the tick that asks, or `null`. A flag that reads OFF holds nothing whatever the record says, so switching it off is the revert.
@@ -170,19 +166,21 @@ type PausedNowOptions = { dir?: string; state?: CanaryState; account?: string; }
  * @param options.account the account whose record is read, the home directory by default
  */
 export function pausedNow(now: number, options: PausedNowOptions = {}): AccountLimit | null {
-  const { dir = REVIEWER_STATE_DIR, state, account = homedir() } = options;
-  if (accountLimitFlag(dir, state) === "off") return null;
-  return pauseRecorded(now, dir, account);
+  const { dir: directory = REVIEWER_STATE_DIR, state, account = homedir() } = options;
+  if (accountLimitFlag(directory, state) === "off") return null;
+  return pauseRecorded(now, directory, account);
 }
 
 /**
  * The flag, read from the canary state at `dir` (or the `state` a test gives). `unknown` when that state cannot be read, which the flag's own reader reports
  * and reads OFF; an unknown flag is not a switched-off one.
+ * @param directory the state directory the canary is read from
+ * @param state the canary state a test gives, in place of reading it
  */
-export function accountLimitFlag(dir: string = REVIEWER_STATE_DIR, state?: CanaryState): FlagReading {
-  let unreadable = false;
-  const canary = state ?? readReenqueueState(dir, () => { unreadable = true; });
-  if (unreadable) return "unknown";
+export function accountLimitFlag(directory: string = REVIEWER_STATE_DIR, state?: CanaryState): FlagReading {
+  let isUnreadable = false;
+  const canary = state ?? readReenqueueState(directory, () => { isUnreadable = true; });
+  if (isUnreadable) return "unknown";
   return flagReadingOf(canary);
 }
 

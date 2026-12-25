@@ -8,12 +8,9 @@ import { approve, startAnyway } from "../queue/queue-transitions.ts";
 import type { Json } from "../board-routes/local-http.ts";
 import { paneInputRoute } from "../pane-screen/pane-input-route.ts";
 import { queueView } from "../queue-view/queue-view.ts";
-import type { Board } from "./board-types.ts";
+import type { Board } from "./board-types.types.ts";
 import { validChange } from "./saved-choice.ts";
-
-type Reply = { answer: string; who?: string };
-
-type AnswerFn = NonNullable<Board["pool"]["answer"]>;
+import type { AnswerGiven, OverrideGiven, QueueActionGiven, QueueMutationGiven, Reply, RunAct } from "./queue-run-actions.types.ts";
 
 /**
  * What one queued run's action does before the board's answer: the verbs that answer at once, the remove's refusal, and the retry's. Undefined when the run's own change is the one
@@ -27,13 +24,13 @@ type AnswerFn = NonNullable<Board["pool"]["answer"]>;
  * @param parts.key the run's key
  * @param parts.body the request's body
  */
-export async function queueActionOf({ board, verb, key, body }: Readonly<{ board: Board; verb: string; key: string; body: Json }>): Promise<[number, unknown] | undefined> {
+export async function queueActionOf({ board, verb, key, body }: QueueActionGiven): Promise<[number, unknown] | undefined> {
   const { store, pool } = board;
   if (verb === "answer") return answerRoute(board, key, body);
   if (verb === "input") return paneInputRoute(pool.typeIntoPane, key, body);
   if (writesDecisions(verb, body)) return decisionWritingRoute({ ...board, start: () => overrideOverlap({ board, key }), view: () => queueView(board) }, { verb, key, body });
   if (verb === "amend") store.set(amend(store.get(), key, validChange(body, ["model", "effort"])));
-  const refused = verb === "remove" ? await refusalOf(() => pool.remove(key)) : verb === "retry" ? await retryRun(pool, key) : undefined;
+  const refused = verb === "remove" ? await refusalOf(() => pool.remove(key)) : (verb === "retry" ? await retryRun(pool, key) : undefined);
   if (refused !== undefined) return refused;
   await queueMutationOf({ board, verb, key });
   return undefined;
@@ -46,7 +43,7 @@ async function retryRun(pool: Board["pool"], key: string): Promise<[number, unkn
 }
 
 /** Run `act`: the 409 that says why when it refuses, or undefined when it did what was asked. */
-async function refusalOf(act: () => Promise<void>): Promise<[number, unknown] | undefined> {
+async function refusalOf(act: RunAct): Promise<[number, unknown] | undefined> {
   try {
     await act();
     return undefined;
@@ -66,17 +63,17 @@ async function refusalOf(act: () => Promise<void>): Promise<[number, unknown] | 
  * @param parts.verb the run's action, from the path
  * @param parts.key the run's key
  */
-async function queueMutationOf({ board, verb, key }: Readonly<{ board: Board; verb: string; key: string }>): Promise<void> {
+async function queueMutationOf({ board, verb, key }: QueueMutationGiven): Promise<void> {
   const { store, pool, now } = board;
   if (verb === "approve") store.set(approve(store.get(), key, now()));
-  if (verb === "respond") await pool.respond(key);
-  if (verb === "talk") pool.talk?.(key);
-  if (verb === "start-anyway") await overrideOverlap({ board, key });
-  if (verb === "stop") pool.stop(key);
-  if (verb === "close") await pool.close(key);
-  if (verb === "dismiss") await pool.dismiss(key);
-  if (verb === "apply-edit") await pool.applyEdit(key);
-  if (verb === "discard-edit") pool.discardEdit(key);
+  else if (verb === "respond") await pool.respond(key);
+  else if (verb === "talk") pool.talk?.(key);
+  else if (verb === "start-anyway") await overrideOverlap({ board, key });
+  else if (verb === "stop") pool.stop(key);
+  else if (verb === "close") await pool.close(key);
+  else if (verb === "dismiss") await pool.dismiss(key);
+  else if (verb === "apply-edit") await pool.applyEdit(key);
+  else if (verb === "discard-edit") pool.discardEdit(key);
 }
 
 /**
@@ -86,10 +83,10 @@ async function queueMutationOf({ board, verb, key }: Readonly<{ board: Board; ve
  * @param parts.board the board the run is on
  * @param parts.key the run's key
  */
-async function overrideOverlap({ board, key }: Readonly<{ board: Board; key: string }>): Promise<void> {
+async function overrideOverlap({ board, key }: OverrideGiven): Promise<void> {
   const { store, now } = board;
   store.set(startAnyway(store.get(), key, now()));
-  process.stderr.write(`ticket:serve: ${key} starts anyway: a person overrode its overlap with ${store.get().entries.find((e) => e.ticket.key === key)?.overlapOverride?.holder ?? "a run"}\n`);
+  process.stderr.write(`ticket:serve: ${key} starts anyway: a person overrode its overlap with ${store.get().entries.find((entry) => entry.ticket.key === key)?.overlapOverride?.holder ?? "a run"}\n`);
 }
 
 /**
@@ -107,12 +104,12 @@ async function answerRoute(board: Board, key: string, body: Json): Promise<[numb
 }
 
 function replyOf(body: Json): Reply {
-  if (typeof body.answer !== "string") throw new Error("answer must be the text of the person's answer");
+  if (typeof body.answer !== "string") throw new TypeError("answer must be the text of the person's answer");
   if (body.who !== undefined && typeof body.who !== "string") throw new Error("who must be the name the answer is recorded under");
   return { answer: body.answer, ...(body.who === undefined ? {} : { who: body.who }) };
 }
 
-async function answeredOrNotDelivered({ board, answer, key, reply }: Readonly<{ board: Board; answer: AnswerFn; key: string; reply: Reply }>): Promise<[number, unknown]> {
+async function answeredOrNotDelivered({ board, answer, key, reply }: AnswerGiven): Promise<[number, unknown]> {
   try {
     const answered = await answerRun({ board, answer, key, reply });
     return [200, { ...queueView(board), ...answered }];
@@ -127,7 +124,7 @@ function notDelivered(board: Board, error: AnswerNotDelivered): [number, unknown
   return [502, { error: error.message, written: true, delivered: false }];
 }
 
-async function answerRun({ board, answer, key, reply }: Readonly<{ board: Board; answer: AnswerFn; key: string; reply: Reply }>) {
+async function answerRun({ board, answer, key, reply }: AnswerGiven) {
   const answered = await answer.call(board.pool, key, reply);
   board.wake();
   return answered;

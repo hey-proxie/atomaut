@@ -20,7 +20,8 @@ import { noteQueued } from "../tracker-upkeep/sweep.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";
 import { readChoice, type SavedChoice, writersViewOf } from "../read-routes.ts";
-import type { Board } from "./board-types.ts";
+import type { Board } from "./board-types.types.ts";
+import type { QueuedWriterParts, WriterChoice, WriterChoiceGiven } from "./new-ticket-requests.types.ts";
 
 const TICKET_KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 
@@ -71,11 +72,11 @@ function requestMode(body: Json, settings: TicketSettings): "quick" | "grill" {
  * @param parts.form the choices the form made
  * @param parts.placement who places the ticket
  */
-async function queuedWriterRequest({ board, body, request, mode, form, placement }: Readonly<{ board: Board; body: Json; request: string; mode: "quick" | "grill"; form: Readonly<Record<string, string | undefined>>; placement: Placement }>): Promise<[number, unknown]> {
+async function queuedWriterRequest({ board, body, request, mode, form, placement }: QueuedWriterParts): Promise<[number, unknown]> {
   const { deps, settings, source, store, now, wake } = board;
+  if (form.parent !== undefined && (await source.read(form.parent)) === null) throw new Error(`no ticket ${form.parent}`);
   const saved = readChoice(deps.choicePath);
   const queueAfter = queueAfterOf(body, saved);
-  if (form.parent !== undefined && (await source.read(form.parent)) === null) throw new Error(`no ticket ${form.parent}`);
   const { model, effort } = writerChoice({ settings, saved });
   const id = `w${now().toString(36)}`;
   store.set(queueWriter(store.get(), { id, request, mode, placement, form, model, effort, ...(queueAfter === undefined ? {} : { queueAfter }) }, now()));
@@ -146,13 +147,16 @@ export async function writerRunAction(board: Board, run: string, verb: string): 
   const { store, pool, wake } = board;
   if (writerOf(store.get(), run) === undefined) throw new Error(`no new-ticket request ${run}`);
   if (verb === "stop") pool.stopWriterRun(run);
-  if (verb === "dismiss") store.set(dismissWriter(store.get(), run));
+  else if (verb === "dismiss") store.set(dismissWriter(store.get(), run));
   wake();
   return [200, writersViewOf(store.get())];
 }
 
-/** Whether the upkeep's record in `stateDir` leaves an agent no room to file (HEY-293). */
-const hasNoFilingRoom = (stateDir: string): boolean => filingRoom(loadUpkeep(stateDir)) === 0;
+/**
+ * Whether the upkeep's record in `stateDirectory` leaves an agent no room to file (HEY-293).
+ * @param stateDirectory the state directory whose upkeep record is read
+ */
+const hasNoFilingRoom = (stateDirectory: string): boolean => filingRoom(loadUpkeep(stateDirectory)) === 0;
 
 /**
  * A failed request asked again by a person's session (HEY-285), which the daily cap does not count since the board failed it. A tracker with no filing room still holds it (HEY-293).
@@ -163,8 +167,8 @@ const hasNoFilingRoom = (stateDir: string): boolean => filingRoom(loadUpkeep(sta
  */
 export function writerRetryRoute(board: Board, run: string, body: Json): [number, unknown] {
   const { settings, store, now, wake } = board;
-  const agent = agentName(body.agent);
   if (hasNoFilingRoom(settings.stateDir)) return [429, { error: "held because the tracker is near or at its issue limit" }];
+  const agent = agentName(body.agent);
   const id = freshId(store.get(), now());
   store.set(askedAgain(store.get(), run, { agent, as: id, now: now() }));
   wake();
@@ -179,7 +183,7 @@ export function writerRetryRoute(board: Board, run: string, body: Json): [number
  * @param parts.settings the machine's ticket settings
  * @param parts.saved the saved choice, read now
  */
-function writerChoice({ settings, saved }: Readonly<{ settings: TicketSettings; saved: SavedChoice }>): Readonly<{ model: string; effort: string }> {
+function writerChoice({ settings, saved }: WriterChoiceGiven): WriterChoice {
   if (settings.writer === null) throw new Error("this machine names no tickets.writer, so it writes no tickets: name one in the host file");
   return { model: saved.writerModel ?? settings.writer.model, effort: saved.writerEffort ?? settings.writer.effort };
 }
@@ -227,18 +231,18 @@ function takePlaceAndAnswer(board: Board, id: string): unknown {
  * @param settings the instance's settings, whose clones name the repositories
  */
 function writerForm(body: Json, settings: TicketSettings): Readonly<Record<string, string | undefined>> {
-  const repo = formField(body, "repo");
-  if (repo !== undefined && !(repo in settings.clones)) throw new Error(`repo must be one of ${Object.keys(settings.clones).join(", ")}, not ${repo}`);
+  const repository = formField(body, "repo");
+  if (repository !== undefined && !Object.hasOwn(settings.clones, repository)) throw new Error(`repo must be one of ${Object.keys(settings.clones).join(", ")}, not ${repository}`);
   const priority = formField(body, "priority");
   if (priority !== undefined && !(PRIORITIES as readonly string[]).includes(priority)) throw new Error(`priority must be one of ${PRIORITIES.join(", ")}, not ${priority}`);
   const parent = formField(body, "parent");
   if (parent !== undefined && !TICKET_KEY.test(parent)) throw new Error(`parent must be a ticket's key, such as A11-12, not ${parent}`);
-  return Object.fromEntries(Object.entries({ project: formField(body, "project"), repo, goal: formField(body, "goal"), priority, parent }).filter(([, value]) => value !== undefined));
+  return Object.fromEntries(Object.entries({ project: formField(body, "project"), repo: repository, goal: formField(body, "goal"), priority, parent }).filter(([, value]) => value !== undefined));
 }
 
 function formField(body: Json, name: string): string | undefined {
   if (body[name] === undefined || body[name] === "") return undefined;
-  if (typeof body[name] !== "string") throw new Error(`${name} must be text`);
+  if (typeof body[name] !== "string") throw new TypeError(`${name} must be text`);
   return String(body[name]).trim() || undefined;
 }
 

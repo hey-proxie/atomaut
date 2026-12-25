@@ -10,7 +10,7 @@ import { queuePublish, setMax, pauseQueue, resumeQueue } from "../queue/queue-tr
 import type { Json } from "../board-routes/local-http.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.ts";
 import { queueView } from "../queue-view/queue-view.ts";
-import type { Board } from "./board-types.ts";
+import type { Board } from "./board-types.types.ts";
 
 /** How long herdr web ui may take to mint a terminal pairing code before the link goes out plain (A11-93). */
 const TERMINAL_PAIR_MS = 5_000;
@@ -49,7 +49,7 @@ export async function publishRoute(board: Board, body: Json): Promise<[number, u
  */
 export async function pausedRoute(board: Board, body: Json): Promise<[number, unknown]> {
   const { store, wake } = board;
-  if (typeof body.paused !== "boolean") throw new Error("paused must be true or false");
+  if (typeof body.paused !== "boolean") throw new TypeError("paused must be true or false");
   store.set(body.paused ? pauseQueue(store.get()) : resumeQueue(store.get()));
   wake();
   return [200, queueView(board)];

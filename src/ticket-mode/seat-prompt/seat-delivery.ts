@@ -19,7 +19,7 @@ import { CONTEXT_ACTION } from "./context-window.ts";
 import { addressed, engineerRoles } from "./delivered-text.ts";
 import { handoffBatches } from "./handoff-batch.ts";
 import { dropHandoffs, type readHandoffs } from "./handoff-queue.ts";
-import type { OrderClock } from "./order-clock.types.ts";
+import type { BatchOutcome, PreparedWindow, Refused, RosterAgent, SeatDelivery, SeatDeliveryReport, SeatTerminal, WakeBatch } from "./seat-delivery.types.ts";
 import { WAKEABLE } from "./seat-allowance.ts";
 
 /** What an instance's delivery line and ledger line say in place of a clear (#2483). */
@@ -34,37 +34,6 @@ export const wakeIdOf = (label: string, at: number) => `wake:${label}:${at}`;
  */
 export const AGENT_ABSENT = /agent_not_found/;
 
-/** What was done to the seat's window before a prompt: a {@link CONTEXT_ACTION} value, and a note for the delivered line. */
-type PreparedWindow = { context: string; note: string | null; };
-
-/** The seat delivered to, and what the delivery asks and writes. Each omitted read is the production one. */
-export type SeatDelivery = {
-  label: string;
-  queuePath: string;
-  run?: (args: string[]) => string;
-  /** The herdr session the seat is cleared and prompted in, `org` by default (HEY-103). */
-  session?: string;
-  /** Why the seat is out of allowance, or `null`. Absent, it is not asked. */
-  unavailable?: (label: string) => string | null;
-  /** When the seat was last sent an order, which decides whether its context is kept. */
-  clock?: OrderClock;
-  sleep?: (ms: number) => void;
-  contextRoot?: string;
-  /** The moment the orders' waits are measured from. */
-  now?: number;
-  budget?: number;
-  roster?: readonly string[];
-  drop?: typeof dropHandoffs;
-};
-
-type Batch = ReturnType<typeof handoffBatches>[number] & { resume?: boolean; };
-
-/** What one batch came to: the log line and the orders of one that landed, or the line that says why it was not typed. */
-type Outcome = { line: string; ids: string[]; } | { refusal: string; };
-
-/** What a prompt is typed through: the seat, the herdr it is asked through and that herdr's session. */
-type Terminal = { label: string; run: (args: string[]) => string; session: string; };
-
 /**
  * Types what `handoffs` holds for the seat, batched as the tick batches it, and drops from the queue what herdr accepted.
  *
@@ -74,8 +43,8 @@ type Terminal = { label: string; run: (args: string[]) => string; session: strin
  * @returns `sent` and `refused` are one log line a batch: a `sent` line is the tick's, a `refused` one says why in {@link promptable}'s words. `ids` is every order
  *   a delivery carried
  */
-export function deliverToSeat(handoffs: ReturnType<typeof readHandoffs>, agents: { label: string; status: string; }[] | null,
-  delivery: SeatDelivery): { sent: string[]; refused: string[]; ids: string[]; } {
+export function deliverToSeat(handoffs: ReturnType<typeof readHandoffs>, agents: RosterAgent[] | null,
+  delivery: SeatDelivery): SeatDeliveryReport {
   const { now = Date.now(), budget, roster = engineerRoles() } = delivery;
   const outcomes = handoffBatches(handoffs, { now, budget, roster }).map((batch) => deliverBatch(batch, agents, delivery));
   return {
@@ -92,7 +61,7 @@ export function deliverToSeat(handoffs: ReturnType<typeof readHandoffs>, agents:
  * @param agents herdr's roster, or `null`
  * @param delivery as {@link deliverToSeat} takes it
  */
-function deliverBatch(batch: Batch, agents: { label: string; status: string; }[] | null, delivery: SeatDelivery): Outcome {
+function deliverBatch(batch: WakeBatch, agents: RosterAgent[] | null, delivery: SeatDelivery): BatchOutcome {
   const typed = typeBatch(batch, agents, delivery);
   if ("refusal" in typed) return { refusal: `${batch.causeKey}: ${typed.refusal}` };
   const { label, queuePath, clock, drop = dropHandoffs } = delivery;
@@ -110,7 +79,7 @@ function deliverBatch(batch: Batch, agents: { label: string; status: string; }[]
  * @param delivery as {@link deliverToSeat} takes it
  * @returns what was done to the window before the prompt landed, or why nothing landed
  */
-function typeBatch(batch: Batch, agents: { label: string; status: string; }[] | null, delivery: SeatDelivery): PreparedWindow | { refusal: string; } {
+function typeBatch(batch: WakeBatch, agents: RosterAgent[] | null, delivery: SeatDelivery): PreparedWindow | Refused {
   const { label, run = defaultRun, session = ORG_SESSION, unavailable } = delivery;
   const blocked = promptable(label, agents) ?? unavailable?.(label) ?? null;
   if (blocked !== null) return { refusal: blocked };
@@ -135,7 +104,7 @@ function typeBatch(batch: Batch, agents: { label: string; status: string; }[] | 
  * @param agents herdr's roster, or `null` when it could not be asked
  * @returns the refusal, or `null` when the session may be prompted
  */
-export function promptable(label: string, agents: { label: string; status: string; }[] | null): string | null {
+export function promptable(label: string, agents: RosterAgent[] | null): string | null {
   if (agents === null) return `could not ask herdr which sessions exist -- refusing to type blind`;
   const found = agents.find((a) => a.label === label);
   if (!found) return `no session named "${label}" (herdr knows: ${agents.map((a) => a.label).join(", ")})`;
@@ -155,12 +124,12 @@ export function promptable(label: string, agents: { label: string; status: strin
  * @param terminal the seat and the herdr it is asked through
  * @param delivery its `clock`, `sleep` and `contextRoot` are what the decision reads
  */
-function contextBefore(batch: Batch, terminal: Terminal, delivery: SeatDelivery): PreparedWindow | { refusal: string; } {
+function contextBefore(batch: WakeBatch, terminal: SeatTerminal, delivery: SeatDelivery): PreparedWindow | Refused {
   if (batch.resume === true) return { context: CONTEXT_ACTION.KEPT, note: null };
   const { label, run, session } = terminal;
   const { clock, sleep, contextRoot } = delivery;
-  const { action, refusal, stateRefusal } = prepareContext(run, label, { sleep, contextRoot, clock, session });
-  if (refusal === null) return { context: action, note: stateRefusal ?? null };
+  const { action, refusal, stateRefusal = null } = prepareContext(run, label, { sleep, contextRoot, clock, session });
+  if (refusal === null) return { context: action, note: stateRefusal };
   return AGENT_ABSENT.test(refusal) ? { refusal } : { context: action, note: refusal };
 }
 
@@ -172,10 +141,13 @@ function contextBefore(batch: Batch, terminal: Terminal, delivery: SeatDelivery)
  * @param context what was done to the window, a {@link CONTEXT_ACTION} value
  * @returns why herdr refused it, or `null` when it landed
  */
-function typePrompt(batch: Batch, terminal: Terminal, context: string): string | null {
+function typePrompt(batch: WakeBatch, terminal: SeatTerminal, context: string): string | null {
   const { label, run, session } = terminal;
-  const typed = attempt(() => run(["--session", session, "agent", "prompt", herdrAgentName(label), addressed(batch, label, {
-    followUp: context !== CONTEXT_ACTION.CLEARED, context, orderId: wakeIdOf(label, Date.now()), blocking: readBlockingRecord(stateEntryPath("")),
-  })]));
+  const typed = attempt(() => {
+    const text = addressed(batch, label, {
+      followUp: context !== CONTEXT_ACTION.CLEARED, context, orderId: wakeIdOf(label, Date.now()), blocking: readBlockingRecord(stateEntryPath("")),
+    });
+    return run(["--session", session, "agent", "prompt", herdrAgentName(label), text]);
+  });
   return typed.ok ? null : `herdr refused the prompt to "${label}" (${firstLine(typed.error)})`;
 }

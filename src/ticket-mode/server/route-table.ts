@@ -23,11 +23,11 @@ import { readinessAnswer, readRoute, terminalRunFor } from "../read-routes.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import { boardWrites } from "../outside-calls/person-writes.ts";
 import { onceSaved, type SavingStore } from "../queue-store/store.ts";
-import type { Board } from "./board-types.ts";
+import type { Board } from "./board-types.types.ts";
 import { keysOnBoard, queueChildrenRoute, queueRoute } from "./queue-requests.ts";
 import { choiceRoute } from "./saved-choice.ts";
 import { maxRoute, pausedRoute, publishRoute, recordFix, terminalPairRoute } from "./board-controls.ts";
-import { mcpDepsOf, moveDepsOf } from "./route-deps.ts";
+import { mcpDependenciesOf, moveDependenciesOf } from "./route-dependencies.ts";
 import { queueActionOf } from "./queue-run-actions.ts";
 import { dismissFinishedRoute, grillTicketRoute, newTicketRequest, writerRetryRoute, writerRunAction } from "./new-ticket-requests.ts";
 
@@ -68,7 +68,7 @@ export async function routeApi(request: Readonly<{ board: Board; method: string;
   return (await readRoute(board, { method, path, query })) ?? (await postRoute({ board, method, path, body }))
     ?? (await writerRoute({ board, method, path, body })) ?? (await settingsEditRoute({ board, method, path, body }))
     ?? (await pluginActionRoute({ board, method, path, body })) ?? (await queueActionRoute({ board, method, path, body }))
-    ?? (await heldRepoRoutes(board, { method, path, body })) ?? (await mcpRoutes(mcpDepsOf(board), { method, path, body, query }))
+    ?? (await heldRepoRoutes(board, { method, path, body })) ?? (await mcpRoutes(mcpDependenciesOf(board), { method, path, body, query }))
     ?? budgetRoute(board.deps.budget, method, path) ?? readinessAnswer(board, { method, path, body })
     ?? storeRoute(board, { method, path, body, query }) ?? [404, { error: `no route ${method} ${path}` }];
 }
@@ -100,7 +100,7 @@ function storeRoute(board: Board, request: Readonly<{ method: string; path: stri
  */
 async function heldRepoRoutes(board: Board, request: MoveRequest): Promise<[number, unknown] | undefined> {
   const released = await repositoryHoldRoute({ store: board.store, clones: board.settings.clones, origins: () => warmOrigins(board.settings.clones, realOriginRun, board.now), wake: board.wake, view: () => queueView(board) }, request.method, request.path);
-  return released ?? moveRoute(moveDepsOf(board), request);
+  return released ?? moveRoute(moveDependenciesOf(board), request);
 }
 
 /**

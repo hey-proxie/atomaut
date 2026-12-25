@@ -39,9 +39,10 @@ import { historySweep } from "./queue-store/history.ts";
 import { REQUEST_THREAD } from "./thread-messages.ts";
 import { toolVersionOf } from "../plugins/health-read.ts";
 import { agentOrgVersionDefault } from "./plugin-settings/plugin-contract.ts";
-import type { BoardDeps } from "./server/board-types.ts";
+import type { BoardDeps } from "./server/board-types.types.ts";
 import { createBoard } from "./server/create-board.ts";
-import { type Instance, makeInstance } from "./server/instance.ts";
+import { makeInstance } from "./server/instance.ts";
+import type { Instance } from "./server/instance.types.ts";
 import { checkGhWrapperAtStart } from "./server/start-up-check.ts";
 import { FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
 
@@ -49,8 +50,8 @@ export type { QueueEntryView, QueueListEntry, QueueView, RunDetailEntry } from "
 export { holdsKey, type ConfigView, type PickView, type ProjectView, type SavedChoice, type TicketsPageView, type TicketView, type WritersView } from "./read-routes.ts";
 export { checkGhWrapperAtStart, createBoard, FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS, type BoardDeps };
 export type { ChoiceView } from "./server/saved-choice.ts";
-export type { QueueChildrenView } from "./server/queue-requests.ts";
-export type { Sweeping } from "./server/feedback-sweeps.ts";
+export type { QueueChildrenView } from "./server/queue-requests.types.ts";
+export type { Sweeping } from "./server/feedback-sweeps.types.ts";
 export { STOPPED_BEFORE_QUEUEING } from "./server/queue-taken.ts";
 export { runNodeProgram } from "./server/start-up-check.ts";
 

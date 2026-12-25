@@ -16,6 +16,12 @@ async function queueNbf1(served: ReturnType<typeof board>): Promise<[number, str
   return [status, answer.error];
 }
 
+/** The taken mark of the first ticket the page lists on board `served`, or undefined where no other instance holds it. */
+async function takenOf(served: ReturnType<typeof board>): Promise<string | undefined> {
+  const [first] = await listedTickets(served);
+  return first.taken;
+}
+
 /** The tickets the page lists on board `served`, each with `taken` where another instance holds it. */
 async function listedTickets(served: ReturnType<typeof board>): Promise<any[]> {
   const [, listed] = await served.api("GET", "/api/tickets", { body: {} }) as [number, any[]];
@@ -66,7 +72,7 @@ test("A11-168: a ticket In Progress from this instance's own dismissed run, clai
   assert.equal(listed[0].taken, undefined, "its latest claim names this instance");
   const [status, queue] = await served.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high" } }) as [number, any];
   assert.equal(status, 200);
-  assert.deepEqual(queue.entries.map((e: any) => e.ticket.key), ["NBF-1"]);
+  assert.deepEqual(queue.entries.map((entry: any) => entry.ticket.key), ["NBF-1"]);
 });
 
 test("A11-173: a stopped partial run on a plan with no remaining step is dismissed and its In Progress ticket, claimed by this instance, is queued again with no state move", async () => {
@@ -75,14 +81,14 @@ test("A11-173: a stopped partial run on a plan with no remaining step is dismiss
   tracker.setClaimant("NBF-1", claimantOf(served.settings));
   const url = "https://github.com/a11ign/agent-org/pull/1816";
   await queueFinished(served, { kind: "ready-pr", prs: [{ repo: "agent-org", url }], partial: "the docs" });
-  served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((e) => ({ ...e, pullStates: { [url]: "merged" as const }, partial: "the docs", planSteps: 0 })) });
+  served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((entry) => ({ ...entry, pullStates: { [url]: "merged" as const }, partial: "the docs", planSteps: 0 })) });
   assert.equal(runStatus(served.store.get().entries[0]), "needs-you", "the plan has no remaining step, so the run stops for a person");
   served.store.set(dismissRun(served.store.get(), "NBF-1"));
   assert.deepEqual(served.store.get().entries, [], "Dismiss takes it off the board");
   const before = tracker.ticketOf("NBF-1");
   const [status, queue] = await served.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high" } }) as [number, any];
   assert.equal(status, 200, "queued again with no one moving the ticket in the tracker");
-  assert.deepEqual(queue.entries.map((e: any) => [e.ticket.key, e.phase]), [["NBF-1", "queued"]]);
+  assert.deepEqual(queue.entries.map((entry: any) => [entry.ticket.key, entry.phase]), [["NBF-1", "queued"]]);
   assert.deepEqual(tracker.ticketOf("NBF-1"), before, "and the ticket is in the state it was in");
 });
 
@@ -102,7 +108,7 @@ test("A11-168: a ticket the list read as In Progress under another's claim, move
   tracker.seed({ ...ticket("NBF-1") });
   const [status, queue] = await served.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high" } }) as [number, any];
   assert.equal(status, 200, "the tracker says Todo now, so the page's old copy does not refuse it");
-  assert.deepEqual(queue.entries.map((e: any) => e.ticket.key), ["NBF-1"]);
+  assert.deepEqual(queue.entries.map((entry: any) => entry.ticket.key), ["NBF-1"]);
   const [, own] = await served.api("GET", "/api/queue/NBF-1", { body: {} }) as [number, any];
   assert.equal(own.entry.ticket.status, "Backlog", "and the entry holds the fresh copy");
 });
@@ -119,11 +125,11 @@ test("A11-168: a ticket the list read as claimed by another instance, claimed by
 test("A11-168: a tracker that cannot be asked who holds a ticket answers 503 naming why, never taken, and a list whose claims cannot be read marks nothing taken", async () => {
   const tracker = trackerClaimedBy(["NBF-1"], [inProgress("NBF-1")]);
   const served = board({ port: 4747, ticketSettings: {}, extra: {}, tracker });
-  assert.equal((await listedTickets(served))[0].taken, "In Progress");
+  assert.equal(await takenOf(served), "In Progress");
   tracker.claims = async () => { throw new Error("Linear answered 502"); };
   assert.deepEqual(await queueNbf1(served), [503, "could not ask the tracker who holds NBF-1: Linear answered 502"]);
   assert.deepEqual(served.store.get().entries, [], "nothing was queued");
-  assert.equal((await listedTickets(served))[0].taken, undefined, "a claim that could not be read is not another instance's");
+  assert.equal(await takenOf(served), undefined, "a claim that could not be read is not another instance's");
   assert.deepEqual(await queueNbf1(served), [503, "could not ask the tracker who holds NBF-1: Linear answered 502"], "and the queue does not take the empty answer for a free ticket: it asks again, and says it could not");
 });
 
