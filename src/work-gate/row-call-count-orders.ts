@@ -15,8 +15,10 @@ import { subjectMention } from "../review/review-attribution.ts";
 import { transcriptFiles, claudeTurns } from "../accounts/token-audit.ts";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ROW_CALL_COUNT_ASSESSED_MARKER, rowCallCountAssessedCalls, formatRowCallCountAssessment } from "./row-call-count-assessment.ts";
-export { ROW_CALL_COUNT_ASSESSED_MARKER, rowCallCountAssessedCalls, formatRowCallCountAssessment };
+import { rowCallCountAssessedCalls } from "./row-call-count-assessment.ts";
+import type { RunCommand } from "../org-health/index.types.ts";
+import type { ClaimAnchor, ClaimTime, LiveTurnsOptions, RowCallCountOrder, RowCallCountOptions, RowCallSignal, SignalContext, WaitCounting } from "./row-call-count-orders.types.ts";
+export { ROW_CALL_COUNT_ASSESSED_MARKER, rowCallCountAssessedCalls, formatRowCallCountAssessment } from "./row-call-count-assessment.ts";
 
 /**
  * #2691: A CLAIMED ROW'S SESSION PAST THIS MANY CALLS on its OWN live transcript is a split CANDIDATE for
@@ -36,18 +38,18 @@ export const ROW_CALL_COUNT_SPLIT_THRESHOLD = 100;
  * @param row the row, with its number and body
  * @param run runs a `gh` call and returns its output
  */
-export function readWaitClearedAt(row: any, run: (args: string[]) => string = defaultRun): number | null {
+export function readWaitClearedAt(row: any, run: RunCommand = defaultRun): number | null {
   try {
     return latestWaitClearedAt(row, run);
-  } catch (err) {
-    console.error(`row-call-count-signal: could not read when #${row?.number}'s wait was lifted (${err instanceof Error ? err.message : err}); counting from the claim`);
+  } catch (error) {
+    console.error(`row-call-count-signal: could not read when #${row?.number}'s wait was lifted (${Error.isError(error) ? error.message : error}); counting from the claim`);
     return null;
   }
 }
 
-function latestWaitClearedAt(row: Parameters<typeof readWaitClearedAt>[0], run: (args: string[]) => string): number {
+function latestWaitClearedAt(row: any, run: RunCommand): number {
   const lifted = rows().unlabeledEventsOf({ repo: repoNow(), number: Number(row.number), run })
-    .filter((e) => isWaitLabel(String(e.name))).map((e) => Date.parse(e.at));
+    .filter((event) => isWaitLabel(String(event.name))).map((event) => Date.parse(event.at));
   const declared = notBeforeDate(row?.body);
   const held = fleetHoldUntil(row?.body);
   const passed = [declared === null ? NaN : Date.parse(notBeforeIso(declared)), held === null ? NaN : Date.parse(held)];
@@ -95,7 +97,7 @@ const notRead = () => 0;
  *   make every caller's test a live read of this tracker's issues (#3384), so the default counts from the claim.
  * @returns most calls first
  */
-export function rowCallCountSignals(openRows: any[], turns: import("../accounts/token-audit.types.ts").Turn[], { claimedComments = [], threshold = ROW_CALL_COUNT_SPLIT_THRESHOLD, now = Date.now(), waitClearedAt = notRead }: { claimedComments?: any[] | null; threshold?: number; now?: number; waitClearedAt?: (row: any) => number | null; } = {}): { row: number; session: string; calls: number; }[] {
+export function rowCallCountSignals(openRows: any[], turns: import("../accounts/token-audit.types.ts").Turn[], { claimedComments = [], threshold = ROW_CALL_COUNT_SPLIT_THRESHOLD, now = Date.now(), waitClearedAt = notRead }: RowCallCountOptions = {}): RowCallSignal[] {
   const byRow = new Map((claimedComments ?? []).map((r) => [Number(r?.number), r?.comments ?? []]));
   const anchors = claimedRowAnchors(openRows, byRow);
   const signals = [];
@@ -103,14 +105,11 @@ export function rowCallCountSignals(openRows: any[], turns: import("../accounts/
     const signal = signalOfAnchor(anchor, { anchors, byRow, turns, now, threshold, waitClearedAt });
     if (signal !== null) signals.push(signal);
   }
-  return signals.sort((a, b) => b.calls - a.calls);
+  return signals.toSorted((a, b) => b.calls - a.calls);
 }
 
-type ClaimAnchor = ReturnType<typeof claimedRowAnchors>[number];
 
-type SignalContext = { anchors: ClaimAnchor[]; byRow: Parameters<typeof claimedRowAnchors>[1]; turns: import("../accounts/token-audit.types.ts").Turn[]; now: number; threshold: number; waitClearedAt: NonNullable<NonNullable<Parameters<typeof rowCallCountSignals>[2]>["waitClearedAt"]>; };
-
-function signalOfAnchor(anchor: ClaimAnchor, { anchors, byRow, turns, now, threshold, waitClearedAt }: SignalContext): { row: number; session: string; calls: number; } | null {
+function signalOfAnchor(anchor: ClaimAnchor, { anchors, byRow, turns, now, threshold, waitClearedAt }: SignalContext): RowCallSignal | null {
   if (rowDeclaresWait(anchor.record, now)) return null;
   const end = windowEnd(anchor, anchors);
   const count = (since: number) => turns.filter((t) => t.session === anchor.session && t.at >= since && t.at < end).length;
@@ -135,7 +134,7 @@ function signalOfAnchor(anchor: ClaimAnchor, { anchors, byRow, turns, now, thres
  * @param options.threshold the calls past which a row is a split candidate
  * @param options.waitClearedAt the clearing time of a row's last wait, or null when it is not read
  */
-function callsAfterWait(anchor: { row: number; at: number; record: any; }, { count, threshold, waitClearedAt }: { count: (since: number) => number; threshold: number; waitClearedAt: (row: any) => number | null; }) {
+function callsAfterWait(anchor: ClaimAnchor, { count, threshold, waitClearedAt }: WaitCounting) {
   const fromClaim = count(anchor.at);
   if (fromClaim <= threshold) return fromClaim;
   const cleared = waitClearedAt(anchor.record);
@@ -168,7 +167,7 @@ export function rowDeclaresWait(row: any, now: number) {
  * @param anchor.at the time of the claim, in epoch ms
  * @param anchors every claim of every open row
  */
-function windowEnd(anchor: { session: string; at: number; }, anchors: { session: string; at: number; }[]) {
+function windowEnd(anchor: ClaimTime, anchors: ClaimTime[]) {
   const laterOwnClaims = anchors.filter((a) => a.session === anchor.session && a.at > anchor.at).map((a) => a.at);
   return laterOwnClaims.length > 0 ? Math.min(...laterOwnClaims) : Infinity;
 }
@@ -182,7 +181,7 @@ function windowEnd(anchor: { session: string; at: number; }, anchors: { session:
  * @param openRows the open rows, each with its labels and number
  * @param byRow the comments of each claimed row, keyed by its number
  */
-function claimedRowAnchors(openRows: any[], byRow: Map<number, any[]>): { row: number; session: string; at: number; record: any; }[] {
+function claimedRowAnchors(openRows: any[], byRow: Map<number, any[]>): ClaimAnchor[] {
   const anchors = [];
   for (const row of openRows) {
     const anchor = claimAnchorOf(row, byRow);
@@ -191,7 +190,7 @@ function claimedRowAnchors(openRows: any[], byRow: Map<number, any[]>): { row: n
   return anchors;
 }
 
-function claimAnchorOf(row: Parameters<typeof claimedRowAnchors>[0][number], byRow: Parameters<typeof claimedRowAnchors>[1]): ClaimAnchor | null {
+function claimAnchorOf(row: any, byRow: Map<number, any[]>): ClaimAnchor | null {
   const session = claimedRowSession(row);
   if (session === null) return null;
   const record = claimRecordOf(byRow.get(Number(row.number)) ?? []);
@@ -224,13 +223,13 @@ export function claimedRowSession(row: any) {
  * reach the reader, in `prompt`; only the dedup key drops them.
  * @param signals the rows past the threshold, each with its call count
  */
-export function rowCallCountOrders(signals: { row: number; session: string; calls: number; }[] = []): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
+export function rowCallCountOrders(signals: RowCallSignal[] = []): RowCallCountOrder[] {
   if (signals.length === 0) return [];
-  const key = signals.map((s) => s.row).sort((a, b) => a - b).join(",");
+  const key = signals.map((s) => s.row).toSorted((a, b) => a - b).join(",");
   return [rowCallCountOrder(signals, key)];
 }
 
-function rowCallCountOrder(signals: { row: number; session: string; calls: number; }[], key: string): ReturnType<typeof rowCallCountOrders>[number] {
+function rowCallCountOrder(signals: RowCallSignal[], key: string): RowCallCountOrder {
   return {
     session: "product-manager",
     cause: "row-call-count-signal",
@@ -241,7 +240,7 @@ function rowCallCountOrder(signals: { row: number; session: string; calls: numbe
   };
 }
 
-function rowCallCountPrompt(signals: { row: number; session: string; calls: number; }[]): string {
+function rowCallCountPrompt(signals: RowCallSignal[]): string {
   const named = signals.map((s) => `${subjectMention({ number: s.row })} (${s.session}, ${s.calls} calls)`).join(", ");
   return `${signals.length} claimed row(s) have passed ${ROW_CALL_COUNT_SPLIT_THRESHOLD} calls on their `
     + `own session's live transcript, per the chairman's token-efficiency reading (#928, #2691): ${named}.\n`
@@ -270,17 +269,21 @@ export const LIVE_TRANSCRIPT_HORIZON_MS = 24 * 60 * 60 * 1000;
  * @param options.now A file not written within `horizonMs` of `now` is not read at all (`LIVE_TRANSCRIPT_HORIZON_MS`).
  * @param options.horizonMs A file not written within `horizonMs` of `now` is not read at all (`LIVE_TRANSCRIPT_HORIZON_MS`).
  */
-export function liveClaudeTurns(root: string = join(process.env.HOME ?? "", ".claude", "projects"), options: { now?: number; horizonMs?: number; } = {}) {
+// eslint-disable-next-line unicorn/prefer-options-parameter -- src/work-tick-cost/transcript-reads.test.ts is held and passes the root first, so the root stays positional
+export function liveClaudeTurns(root: string = join(process.env.HOME ?? "", ".claude", "projects"), options: LiveTurnsOptions = {}) {
   const { now = Date.now(), horizonMs = LIVE_TRANSCRIPT_HORIZON_MS } = options;
   const turns: ReturnType<typeof claudeTurns> = [];
-  transcriptFiles(root).forEach((file) => {
-    try {
-      if (statSync(file).mtimeMs < now - horizonMs) return;
-      turns.push(...claudeTurns(readFileSync(file, "utf8")));
-    } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-      // unreadable: this row's count under-reports, never guessed at
-    }
-  });
+  for (const file of transcriptFiles(root)) turns.push(...turnsOfLiveFile(file, now, horizonMs));
   return turns;
+}
+
+function turnsOfLiveFile(file: string, now: number, horizonMs: number): ReturnType<typeof claudeTurns> {
+  try {
+    if (statSync(file).mtimeMs < now - horizonMs) return [];
+    return claudeTurns(readFileSync(file, "utf8"));
+  } catch {
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // unreadable: this row's count under-reports, never guessed at
+    return [];
+  }
 }

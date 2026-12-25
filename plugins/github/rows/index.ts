@@ -24,8 +24,7 @@ import { commentOnIssue } from "./row-lifecycle/issue-comment.ts";
 import { openIncidentsOf } from "./reports/open-incidents.ts";
 import { readOpenPullHeads } from "./pulls/open-pull-heads.ts";
 import { openPullsOf as openPullBodiesOf } from "./pulls/open-pulls.ts";
-import { outsideArmListArguments, readyPullRequest } from "./outside-arm-calls.ts";
-import { outsideArmListArguments as outsideArmListArgs } from "./outside-arm-calls.ts";
+import { outsideArmListArguments, readyPullRequest, outsideArmListArguments as outsideArmListArgs } from "./outside-arm-calls.ts";
 import { ensureTriageLabel } from "./outside-idle-writes.ts";
 import { boardItemOf, isIssueOnBoard, PROJECT_ITEMS_PAGE } from "./row-lifecycle/project-membership.ts";
 import { pullRequestFieldsOf } from "./pulls/pull-request-fields.ts";
@@ -33,8 +32,7 @@ import { dequeuePullRequestOf, mergeGroupRunCountOf, queueEntriesOf } from "./ga
 import { closeIncident, closedIncidentsOf, createIncident, jobLogOf } from "./reports/release-incidents.ts";
 import { forgetRefusedReads, isRowsByLabelRead, readClaimedRows, readRowsByLabel, readUnlessRefused } from "./row-lifecycle/rows-by-label.ts";
 import { asListJson, foldPage, isSinceRead, parsePage, readMergedPullRequests, readRowsSince, readRowsSinceAsync, SINCE_PAGE_SIZE, sincePageArguments } from "./row-lifecycle/rows-since.ts";
-import { isArmedPull, isCrossRepositoryPull, isMergedPull, openPullRequestsQueryArguments, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";
-import { openPullRequestsQueryArguments as openPullRequestsQueryArgs } from "./sweep-reads.ts";
+import { isArmedPull, isCrossRepositoryPull, isMergedPull, openPullRequestsQueryArguments, readOpenPullNodes, readOutsideArmListed, readSweepFacts, openPullRequestsQueryArguments as openPullRequestsQueryArgs } from "./sweep-reads.ts";
 import { testsFirstReadsOf } from "./rules/tests-first-reads.ts";
 import { claimRows } from "./row-lifecycle/claim-rows.ts";
 import { filingRows } from "./row-lifecycle/filing-rows.ts";
@@ -177,9 +175,9 @@ function movedCallers(helpers: RowsHelpersOf, { own, queue }: RowsRunners): Omit
   };
 }
 
-function armingOperations(helpers: RowsHelpersOf, own: RowsRun): Pick<CodeHostRows, "armedQueryArgs" | "armedFromApi" | "armedReason" | "ejectionQueryArgs" | "queueEjectionOf" | "openBlockersOf" | "settledReason" | "dequeueByHandCommand" | "openPullRequestsQueryArgs" | "armedNodeOf" | "armedReasonOf" | "readQueueEjection" | "openBlockersOfRow" | "labelsOfRow" | "readPullComments" | "commentOnPull" | "addLabelsToPull" | "readPullForArming" | "pullStateOf" | "armPullAuto" | "armMergeOf" | "trunkRunsPage" | "readQueueSeat" | "jumpToFront" | "graphqlPoolOf"> {
+function armingOperations(helpers: RowsHelpersOf, own: RowsRun): Pick<CodeHostRows, "armedQueryArgs" | "armedFromApi" | "armedReason" | "ejectionQueryArgs" | "queueEjectionOf" | "openBlockersOf" | "settledReason" | "dequeueByHandCommand" | "openPullRequestsQueryArguments" | "armedNodeOf" | "armedReasonOf" | "readQueueEjection" | "openBlockersOfRow" | "labelsOfRow" | "readPullComments" | "commentOnPull" | "addLabelsToPull" | "readPullForArming" | "pullStateOf" | "armPullAuto" | "armMergeOf" | "trunkRunsPage" | "readQueueSeat" | "jumpToFront" | "graphqlPoolOf"> {
   return {
-    armedQueryArgs: armedQueryArguments, armedFromApi, armedReason, ejectionQueryArgs: ejectionQueryArguments, queueEjectionOf, openBlockersOf, settledReason, dequeueByHandCommand, openPullRequestsQueryArgs: openPullRequestsQueryArguments,
+    armedQueryArgs: armedQueryArguments, armedFromApi, armedReason, ejectionQueryArgs: ejectionQueryArguments, queueEjectionOf, openBlockersOf, settledReason, dequeueByHandCommand, openPullRequestsQueryArguments,
     armedNodeOf: withOwnRun(armedNodeOf, own), armedReasonOf: withOwnRun(armedReasonOf, own), readQueueEjection: withOwnRun(readQueueEjection, own),
     openBlockersOfRow: withOwnRun(openBlockersOfRow, own), labelsOfRow: withOwnRun(labelsOfRow, own), readPullComments: withOwnRun(readPullComments, own), commentOnPull: withOwnRun(commentOnPull, own),
     addLabelsToPull: withOwnRun(addLabelsToPull, own), readPullForArming: withOwnRun(readPullForArming, own), pullStateOf: withOwnRun(pullStateOf, own), armPullAuto: withOwnRun(armPullAuto, own),

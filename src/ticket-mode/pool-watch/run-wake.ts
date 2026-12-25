@@ -8,10 +8,10 @@ import { deadlineOf, wakeRefused } from "../wait-on/wait-note.ts";
 import { wakePrompt } from "../wait-on/wait-prompt.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import { askCut, WAIT_ITEM_SEPARATOR, waitLabel } from "../wait-on/wait-types.ts";
-import type { Woke } from "../wait-on/wait-types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
 import type { WakeWorkerInput, SentWake } from "./run-wake.types.ts";
+import type { Woke } from "../wait-on/index.types.ts";
 
 /** What the board tells a worker whose run is idle with no background work to wake it, once (A11-85). */
 const BACKGROUND_GONE_PROMPT = "your background work is gone; check it and carry on";

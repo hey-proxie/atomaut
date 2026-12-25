@@ -1,7 +1,7 @@
 import type { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
 import type { rowTracker } from "../../row-tracker.ts";
 import type { loadLanes } from "../../ownership/lane-ownership.ts";
-import type { BlastVerdict } from "../../trunk/blast-radius.ts";
+import type { BlastVerdict } from "../../trunk/blast-radius.types.ts";
 import type { defaultRun } from "../issue-body-and-region-checks.ts";
 import type { Tracker } from "../issue-body-and-region-checks.types.ts";
 import type { TrackerDeclaration } from "./index.types.ts";

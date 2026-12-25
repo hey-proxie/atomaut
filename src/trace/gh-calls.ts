@@ -2,9 +2,10 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { callerScript } from "../gh-ledger/top-callers.ts";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import { fingerprint, HEAD_BYTES, planRead } from "./ingest-state.ts";
-import type { FileState, IngestState } from "./ingest-state.ts";
+import type { FileState } from "./ingest-state.types.ts";
 import { appendToStore } from "./store.ts";
 import type { openStore, TraceEvent } from "./store.ts";
+import type { GhCallLinesInput, GhCallsInput, GhCallsReport, GhCallsResult, IngestRun, LedgerCalls, LedgerRead, LedgerSink, StateAfterRead } from "./gh-calls.types.ts";
 
 const MS_PER_SECOND = 1000;
 /** A second's lines are read together or not at all: a line is written when its call finishes, and identical lines of one second are told apart by their order, which a read that ended between them would break. */
@@ -17,9 +18,6 @@ const TOP_UNKEYED = 5;
  * What `keyed` decides, so a record that is keyed again starts from none of it. The last two fields belong to the retired time rule: a record written before it still carries them, so keying clears them.
  */
 const PLACEMENT = ["session", "row", "pr", "repo", "rows", "prs", "keyedBy", "unkeyed", "candidates", "viaShell"];
-
-export type GhCallsReport = { read: number; unchanged: number; absent: string[]; failed: string[]; calls: number; skippedLines: number; heldBack: number; bytes: number; reread: string[];
-  added: number; rekeyed: number; };
 
 /**
  * Ingest the ledgers, and key. The new calls are appended to the open store as ONE batch together with the calls already in it that are still unkeyed and could be: one that names a session (its next turn
@@ -35,19 +33,16 @@ export type GhCallsReport = { read: number; unchanged: number; absent: string[];
  * @param options.now the current time, in milliseconds
  * @param options.rekey whether stored unkeyed calls are re-keyed now, `true` by default
  */
-export function ingestGhCalls({ ledgers, store, state, now, rekey = true }: { ledgers: string[]; store: ReturnType<typeof openStore>; state: IngestState; now: number; rekey?: boolean; }): { report: GhCallsReport; state: IngestState; } {
+export function ingestGhCalls({ ledgers, store, state, now, rekey = true }: GhCallsInput): GhCallsResult {
   const files = { ...state.files };
   const report: GhCallsReport = { read: 0, unchanged: 0, absent: [], failed: [], calls: 0, skippedLines: 0, heldBack: 0, bytes: 0, reread: [], added: 0, rekeyed: 0 };
   const batch: Map<string, TraceEvent> = rekey ? unkeyedBatchOf(store) : new Map();
   const run: IngestRun = { state, now, batch, report, files };
   for (const file of ledgers) ingestOne(file, run);
-  const fresh = rekey ? [...batch.values()] : [...batch.values()].filter((call) => !store.at.has(call.id));
+  const fresh = rekey ? batch.values().toArray() : batch.values().filter((call) => !store.at.has(call.id)).toArray();
   const { added, superseded } = appendToStore(store, keyed(fresh, store.events));
   return { report: { ...report, added, rekeyed: superseded }, state: { ...state, files } };
 }
-
-/** What one read of the ledgers needs: the saved state, the time, and the batch, report and files it adds to. */
-type IngestRun = { state: IngestState; now: number; batch: Map<string, TraceEvent>; report: GhCallsReport; files: IngestState["files"]; };
 
 function unkeyedBatchOf(store: ReturnType<typeof openStore>): Map<string, TraceEvent> {
   const batch: Map<string, TraceEvent> = new Map(store.events.filter((event) => event.kind === "gh_call" && event.keyedBy === null && (event.sessionId || event.unkeyed !== "script")).map((event) => [event.id, event]));
@@ -66,12 +61,12 @@ function ingestFile(file: string, run: IngestRun): void {
   try {
     const next = ingestLedger({ file, entry: run.state.files[file], now: run.now }, { batch: run.batch, report: run.report });
     Object.assign(run.files, { [file]: next ?? run.files[file] });
-  } catch (cause) {
-    run.report.failed.push(`${file}: ${(cause as Error).message}`);
+  } catch (error) {
+    run.report.failed.push(`${file}: ${(error as Error).message}`);
   }
 }
 
-function ingestLedger(asked: Parameters<typeof readLedger>[0], { batch, report }: { batch: Map<string, TraceEvent>; report: GhCallsReport; }): FileState | null {
+function ingestLedger(asked: Parameters<typeof readLedger>[0], { batch, report }: LedgerSink): FileState | null {
   const done = readLedger(asked);
   if (!done) {
     Object.assign(report, { unchanged: report.unchanged + 1 });
@@ -93,12 +88,12 @@ function ingestLedger(asked: Parameters<typeof readLedger>[0], { batch, report }
  * @param asked.entry the state saved by the last read, if any
  * @param asked.now the current time, in milliseconds
  */
-function readLedger({ file, entry, now }: { file: string; entry: FileState | undefined; now: number; }) {
+function readLedger({ file, entry, now }: LedgerRead) {
   const stat = statSync(file);
   const bytes = readFileSync(file);
   const plan = planRead({ entry, stat: { size: bytes.length, mtimeMs: stat.mtimeMs }, now, headMatches: () => !entry || fingerprint(bytes.subarray(0, entry.headBytes)) === entry.headHash });
   if (plan.action === "skip") return null;
-  const start = plan.action === "resume" && entry ? entry.offset : 0;
+  const start = entry && plan.action === "resume" ? entry.offset : 0;
   const { settled, heldBack, settleAt } = holdBackUnsettled(wholeLinesFrom(bytes, start), now);
   const text = settled.map((line) => `${line}\n`).join("");
   const consumed = Buffer.byteLength(text);
@@ -110,7 +105,7 @@ function wholeLinesFrom(bytes: Buffer, start: number): string[] {
   return bytes.subarray(start, bytes.lastIndexOf(NEWLINE) + 1).toString("utf8").split("\n").slice(0, -1);
 }
 
-function stateAfterRead({ bytes, stat, entry, now, start, consumed, settleAt }: { bytes: Buffer; stat: { mtimeMs: number }; entry: FileState | undefined; now: number; start: number; consumed: number; settleAt: number | null; }): FileState {
+function stateAfterRead({ bytes, stat, entry, now, start, consumed, settleAt }: StateAfterRead): FileState {
   const head = start === 0 ? bytes.subarray(0, Math.min(HEAD_BYTES, consumed)) : null;
   return {
     offset: start + consumed, size: bytes.length, mtimeMs: stat.mtimeMs, firstReadAt: entry?.firstReadAt ?? now, settleAt, carry: NO_CARRY,
@@ -127,7 +122,7 @@ function holdBackUnsettled(lines: string[], now: number) {
   let kept = lines.length;
   while (kept > 0 && timeOfLine(lines[kept - 1]) > now - SETTLE_MS) kept -= 1;
   const heldBack = lines.length - kept;
-  const settleAt = heldBack > 0 ? timeOfLine(lines[lines.length - 1]) + SETTLE_MS : null;
+  const settleAt = heldBack > 0 ? timeOfLine(lines.at(-1) ?? "") + SETTLE_MS : null;
   return { settled: lines.slice(0, kept), heldBack, settleAt };
 }
 
@@ -141,11 +136,12 @@ function timeOfLine(line: string) {
  * record already held.
  * @param text the ledger's lines, read as one string, one call per line
  */
-export function callsOfLedgerText(text: string): { calls: TraceEvent[]; skipped: number; } {
+export function callsOfLedgerText(text: string): LedgerCalls {
   const seen: Map<string, number> = new Map();
   const calls: TraceEvent[] = [];
   let skipped = 0;
-  for (const line of text.split("\n").filter((each) => each !== "")) {
+  const lines = text.split("\n").filter((each) => each !== "");
+  for (const line of lines) {
     const entry = parseLine(line);
     if (entry === null) skipped += 1;
     else calls.push(callOf(entry, line, countOccurrence(seen, line)));
@@ -241,7 +237,7 @@ export function summarize(calls: TraceEvent[]) {
  * The `gh` call half of a report: the calls keyed to this row and the points they spent, then every call the store holds that is keyed to NO row, listed apart and never dropped, then from when the store
  * holds calls. `held` is every event of the store; `events` are the row's.
  */
-export function ghCallLines({ events, held }: { events: TraceEvent[]; held?: TraceEvent[]; }): string[] {
+export function ghCallLines({ events, held }: GhCallLinesInput): string[] {
   const rowCalls = events.filter((event) => event.kind === "gh_call");
   const out = [`GH CALLS keyed to this row (by the session id on the line; a LOWER BOUND, because a call with no id, from a unit or from before the wrapper wrote one, is keyed to no row): ${rowCalls.length === 0 ? "none" : summaryText(summarize(rowCalls))}`];
   if (!held) return out;
@@ -263,9 +259,11 @@ function unkeyedLines(everyCall: TraceEvent[]): string[] {
 function topCallers(unkeyed: TraceEvent[]) {
   const byCaller: Map<string, TraceEvent[]> = new Map();
   for (const call of unkeyed) byCaller.set(`${call.account} ${call.script}`, [...(byCaller.get(`${call.account} ${call.script}`) ?? []), call]);
-  return [...byCaller].map(([caller, calls]) => ({ caller, ...summarize(calls) })).sort((a, b) => b.points - a.points || b.calls - a.calls).slice(0, TOP_UNKEYED)
+  return [...byCaller].map(([caller, calls]) => ({ caller, ...summarize(calls) })).toSorted((a, b) => b.points - a.points || b.calls - a.calls).slice(0, TOP_UNKEYED)
     .map((top) => `    ${String(top.points).padStart(7)} pts ${String(top.calls).padStart(6)} calls  ${top.caller}`);
 }
+
+const iso = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DDTHH:MM".length);
 
 /**
  * The earliest call per account the store holds: a ledger is bounded, so a call older than its trim is gone and an absence before it is not "nothing was called".
@@ -273,9 +271,8 @@ function topCallers(unkeyed: TraceEvent[]) {
  */
 function heldFromLines(everything: TraceEvent[]) {
   const first: Map<string, number> = new Map();
-  for (const call of everything) if (call.kind === "gh_call") first.set(call.account ?? "?", Math.min(first.get(call.account ?? "?") ?? Number.POSITIVE_INFINITY, call.at));
-  const iso = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DDTHH:MM".length);
-  return [...first].sort(([, a], [, b]) => a - b).map(([account, at]) => `  ${account.padEnd(22)} held from ${iso(at)}Z`);
+  for (const call of everything) if (call.kind === "gh_call") first.set(call.account ?? "?", Math.min(first.get(call.account ?? "?") ?? Infinity, call.at));
+  return [...first].toSorted(([, a], [, b]) => a - b).map(([account, at]) => `  ${account.padEnd(22)} held from ${iso(at)}Z`);
 }
 
 /**

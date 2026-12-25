@@ -11,12 +11,13 @@
  * them is an armable pull request, which IS armed once its read-back says so, so the refusals are not a pass that never arms.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { outsideArmPass, openPullRequestsQueryArgs as openPullRequestsQueryArguments, type OutsideArmPr } from "../../../src/pulls/auto-arm-sweep.ts";
+import { outsideArmPass, openPullRequestsQueryArguments } from "../../../src/pulls/auto-arm-sweep.ts";
+import type { OutsideArmPr } from "../../../src/pulls/auto-arm-sweep.ts";
 import { armedQueryArgs as armedQueryArguments } from "../../../src/pulls/pr-armed-state.ts";
 import { outsideArmListArgs as outsideArmListArguments } from "../../../src/ticket-port/outside-arm-calls.ts";
 import type { Lane } from "../../../src/ownership/lane-ownership.ts";
 import type { View, World } from "./outside-arm-verdicts.types.ts";
+import assert from "node:assert/strict";
 
 const REPO = "a11ign/a11ign";
 const LAB = "a11ign/lab";

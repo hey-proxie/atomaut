@@ -6,6 +6,8 @@ import { test } from "node:test";
 import { countingGh, eventsOfCheckRuns, eventsOfTimeline, GITHUB_KINDS, readGithubEvents } from "./github-events.ts";
 import { appendEvents, eventsForRow, readStore, TraceEvent } from "./store.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { KindedEvent, OpenedOptions, PullEvent, RowEvent, RunFields, TimedEvent } from "./github-events.types.ts";
 
 /**
  * Fixtures only: nothing here reaches GitHub, and `gh` is an injected table.
@@ -31,7 +33,7 @@ const PR_TIMELINE = [
   { id: 32447042712, event: "head_ref_deleted", created_at: "2026-10-04T14:20:03Z", commit_id: null, actor: { login: "a11ign-ci" } },
   { id: 9, event: "cross-referenced", created_at: "2026-10-04T15:00:00Z", actor: { login: "someone" } },
 ];
-const run = (id: number, name: string, { status, conclusion, started, completed, sha = HEAD }: { status: string; conclusion: string|null; started: string; completed: string|null; sha?: string }) => ({ id, name, status, conclusion, started_at: started, completed_at: completed, head_sha: sha });
+const run = (id: number, name: string, { status, conclusion, started, completed, sha = HEAD }: RunFields) => ({ id, name, status, conclusion, started_at: started, completed_at: completed, head_sha: sha });
 const RUNS = {
   [HEAD]: [
     run(111453737726, "comment", { status: "completed", conclusion: "success", started: "2026-10-04T14:10:13Z", completed: "2026-10-04T14:10:18Z" }),
@@ -67,9 +69,9 @@ const ISSUES = {
  */
 const fakeGh = ({ runs = RUNS, pull = PR_TIMELINE, draft } = {}) => {
   const seen: any[] = [];
-  const gh = (args: string[]) => {
-    seen.push(args[0]);
-    const path = args[0].split("?")[0];
+  const gh = (commandArguments: string[]) => {
+    seen.push(commandArguments[0]);
+    const path = commandArguments[0].split("?", 1)[0];
     const issue = /issues\/(\d+)$/.exec(path);
     if (issue) return issue[1] === "3406" ? { ...ISSUES[3406], created_at: "2026-10-04T11:44:58Z" } : ISSUES[issue[1]];
     const ownRecord = /pulls\/(\d+)$/.exec(path);
@@ -84,8 +86,8 @@ const fakeGh = ({ runs = RUNS, pull = PR_TIMELINE, draft } = {}) => {
 };
 
 const read = (gh = fakeGh()) => readGithubEvents({ rows: [3508], prs: [3406], repo: REPO, gh });
-const pullKinds = (events: any[]) => events.filter((event: { pr: number; }) => event.pr === 3406).sort((a: { at: number; id: string; }, b: { at: number; id: any; }) => a.at - b.at || a.id.localeCompare(b.id)).map((event: { kind: any; }) => event.kind);
-const rowKinds = (events: any[]) => events.filter((event: { row: number; }) => event.row === 3508).sort((a: { at: number; }, b: { at: number; }) => a.at - b.at).map((event: { kind: any; }) => event.kind);
+const pullKinds = (events: any[]) => events.filter((event: PullEvent) => event.pr === 3406).toSorted((a: TimedEvent, b: TimedEvent) => a.at - b.at || a.id.localeCompare(b.id)).map((event: KindedEvent) => event.kind);
+const rowKinds = (events: any[]) => events.filter((event: RowEvent) => event.row === 3508).toSorted((a: TimedEvent, b: TimedEvent) => a.at - b.at).map((event: KindedEvent) => event.kind);
 
 /**
  * What the reader MUST find in the fixture. Every positive control below runs a reader that lacks one source through THIS and expects it to fail.
@@ -94,7 +96,7 @@ const rowKinds = (events: any[]) => events.filter((event: { row: number; }) => e
 function assertComplete(events: TraceEvent[]) {
   assert.deepEqual(rowKinds(events), ["filed", "labeled", "claimed", "unlabeled", "released"]);
   const kinds = pullKinds(events);
-  assert.deepEqual([...new Set(kinds)].sort(), ["added_to_merge_queue", "ci_run", "closed", "head_moved", "labeled", "merged", "opened", "ready_for_review", "removed_from_merge_queue",
+  assert.deepEqual([...new Set(kinds)].toSorted(compareCodeUnits), ["added_to_merge_queue", "ci_run", "closed", "head_moved", "labeled", "merged", "opened", "ready_for_review", "removed_from_merge_queue",
     "reviewed", "unlabeled"]);
   assert.equal(kinds.filter((kind: string) => kind === "ci_run").length, 5, "four runs of the first head and one of the second");
   assert.equal(kinds.filter((kind: string) => kind === "head_moved").length, 2, "the commit, and the force-push");
@@ -140,17 +142,19 @@ test("POSITIVE CONTROL: the same fixture through a reader that drops the check-r
   assert.throws(() => assertComplete(read(withoutRuns)), /ci_run|\b5\b|Expected values/, "no check-runs: the CI records are missing");
   const withoutReviews = fakeGh({ pull: PR_TIMELINE.filter((raw) => raw.event !== "reviewed") });
   assert.throws(() => assertComplete(read(withoutReviews)), /reviewed/, "no reviews");
-  const noClaims = readGithubEvents({ rows: [3508], prs: [3406], repo: REPO, gh: (args) => {
-    const reply = fakeGh()(args);
-    return /timeline/.test(args[0]) && Array.isArray(reply) ? reply.filter((raw) => raw.event !== "commented") : reply;
+  const noClaims = readGithubEvents({ rows: [3508], prs: [3406], repo: REPO, gh: (commandArguments) => {
+    const reply = fakeGh()(commandArguments);
+    return /timeline/.test(commandArguments[0]) && Array.isArray(reply) ? reply.filter((raw) => raw.event !== "commented") : reply;
   } });
   assert.throws(() => assertComplete(noClaims), "no claim records");
   assertComplete(read());
 });
 
+/** The review the pull request's timeline holds, read at the commit `commit`. */
+const review = (commit: string) => eventsOfTimeline({ subject: { number: 3406, isPull: true }, repo: REPO,
+  timeline: PR_TIMELINE.filter((raw) => raw.event === "reviewed").map((raw) => ({ ...raw, commit_id: commit })) })[0];
+
 test("ID: a `reviewed` event at another head is another record; the same read twice is the same ids", () => {
-  const review = (commit: string) => eventsOfTimeline({ subject: { number: 3406, isPull: true }, repo: REPO,
-    timeline: PR_TIMELINE.filter((raw) => raw.event === "reviewed").map((raw) => ({ ...raw, commit_id: commit })) })[0];
   assert.notEqual(review(HEAD).id, review(FORCED).id);
   assert.equal(review(HEAD).id, review(HEAD).id);
   assert.deepEqual(read().map((event) => event.id), read().map((event) => event.id));
@@ -171,7 +175,7 @@ test("STORE: ingesting twice adds nothing; a run seen going and later complete i
 
 test("KEYS: a row's events carry the row, a pull request's the pull request, so `eventsForRow` finds both and no other", () => {
   const events = read();
-  assert.deepEqual([...new Set(events.map((event) => `${event.row}/${event.pr}`))].sort(), ["3508/null", "null/3406"]);
+  assert.deepEqual([...new Set(events.map((event) => `${event.row}/${event.pr}`))].toSorted(compareCodeUnits), ["3508/null", "null/3406"]);
   assert.equal(eventsForRow(events, { rows: [3508], prs: [3406] }).length, events.length);
   assert.equal(eventsForRow(events, { rows: [3508], prs: [] }).every((event) => event.row === 3508), true);
 });
@@ -189,29 +193,31 @@ test("CALLS: only `gh api` REST paths, counted; the commits asked for are the he
   assert.deepEqual(gh.seen.filter((path) => /check-runs/.test(path)).map((path) => /commits\/(\w+)/.exec(path)[1]), [HEAD, FORCED]);
 });
 
+/** A `gh` that fails with HTTP 403 for any path that holds `needle`, and answers the rest as the fixture does. */
+const failing = (needle: string) => (commandArguments: (string|any[])[]) => {
+  if (commandArguments[0].includes(needle)) throw Object.assign(new Error("HTTP 403 rate limit"), { stderr: "HTTP 403" });
+  return fakeGh()(commandArguments);
+};
+
 test("FAILURE: a call that fails THROWS; an empty answer would have printed a trace without the reviews", () => {
-  const failing = (needle: string) => (args: (string|any[])[]) => {
-    if (args[0].includes(needle)) throw Object.assign(new Error("HTTP 403 rate limit"), { stderr: "HTTP 403" });
-    return fakeGh()(args);
-  };
   for (const needle of ["/issues/3406/timeline", "/check-runs", "/issues/3508", "/pulls/3406"]) {
     assert.throws(() => readGithubEvents({ rows: [3508], prs: [3406], repo: REPO, gh: failing(needle) }), /403/, needle);
   }
-  assert.throws(() => readGithubEvents({ rows: [], prs: [3406], repo: REPO, gh: (args) => (/timeline/.test(args[0]) ? { message: "x" } : fakeGh()(args)) }), /no list/);
+  assert.throws(() => readGithubEvents({ rows: [], prs: [3406], repo: REPO, gh: (commandArguments) => (/timeline/.test(commandArguments[0]) ? { message: "x" } : fakeGh()(commandArguments)) }), /no list/);
   const unplaceable = PR_TIMELINE.map((raw) => (raw.event === "merged" ? { ...raw, created_at: undefined } : raw));
   assert.throws(() => read(fakeGh({ pull: unplaceable })), /no readable time/);
 });
 
 test("PAGES: a list longer than a page is read whole, and one that never ends throws instead of printing half", () => {
   const many = Array.from({ length: 130 }, (_, index) => ({ id: 1000 + index, event: "labeled", created_at: "2026-10-04T10:00:00Z", label: { name: "hold:ceo" }, actor: { login: "x" } }));
-  const paged = (args: string[]) => {
-    const page = Number(/&page=(\d+)/.exec(args[0])?.[1]);
-    if (/timeline/.test(args[0])) return many.slice((page - 1) * 100, page * 100);
+  const paged = (commandArguments: string[]) => {
+    const page = Number(/&page=(\d+)/.exec(commandArguments[0])?.[1]);
+    if (/timeline/.test(commandArguments[0])) return many.slice((page - 1) * 100, page * 100);
     return ISSUES[3508];
   };
   const events = readGithubEvents({ rows: [3508], prs: [], repo: REPO, gh: paged });
   assert.equal(events.filter((event) => event.kind === "labeled").length, 130, "both pages");
-  const endless = (args: string[]) => (/timeline/.test(args[0]) ? many.slice(0, 100) : ISSUES[3508]);
+  const endless = (commandArguments: string[]) => (/timeline/.test(commandArguments[0]) ? many.slice(0, 100) : ISSUES[3508]);
   assert.throws(() => readGithubEvents({ rows: [3508], prs: [], repo: REPO, gh: endless }), /refusing to print a trace that stops part way/);
 });
 
@@ -222,7 +228,7 @@ test("A PULL REQUEST IS OPENED AT ITS OWN `created_at` (`pulls/{n}`), not its is
   assert.equal(read().find((event) => event.kind === "filed" && event.row === 3508).at, at("2026-10-04T17:54:45Z"), "a row has no pull record and is read from its issue");
 });
 
-const openedOf = (options: { runs?: { "0fde4737ea065e2d794cfab07b39373e715fede4": { id: any; name: any; status: any; conclusion: any; started_at: any; completed_at: any; head_sha: string; }[]; "9999999999999999999999999999999999999999": { id: any; name: any; status: any; conclusion: any; started_at: any; completed_at: any; head_sha: string; }[]; }|undefined; pull?: ({ event: string; sha: string; committer: { date: string; }; author: { date: string; }; id?: undefined; created_at?: undefined; commit_id?: undefined; label?: undefined; actor?: undefined; submitted_at?: undefined; state?: undefined; user?: undefined; }|{ id: number; event: string; created_at: string; commit_id: null; label: { name: string; }; actor: { login: string; }; sha?: undefined; committer?: undefined; author?: undefined; submitted_at?: undefined; state?: undefined; user?: undefined; }|{ id: number; event: string; created_at: string; label: { name: string; }; actor: { login: string; }; sha?: undefined; committer?: undefined; author?: undefined; commit_id?: undefined; submitted_at?: undefined; state?: undefined; user?: undefined; }|{ id: number; event: string; submitted_at: string; commit_id: string; state: string; user: { login: string; }; sha?: undefined; committer?: undefined; author?: undefined; created_at?: undefined; label?: undefined; actor?: undefined; }|{ id: number; event: string; created_at: string; commit_id: string; actor: { login: string; }; sha?: undefined; committer?: undefined; author?: undefined; label?: undefined; submitted_at?: undefined; state?: undefined; user?: undefined; }|{ id: number; event: string; created_at: string; commit_id: null; actor: { login: string; }; sha?: undefined; committer?: undefined; author?: undefined; label?: undefined; submitted_at?: undefined; state?: undefined; user?: undefined; }|{ id: number; event: string; created_at: string; actor: { login: string; }; sha?: undefined; committer?: undefined; author?: undefined; commit_id?: undefined; label?: undefined; submitted_at?: undefined; state?: undefined; user?: undefined; })[]|undefined; }|undefined) => read(fakeGh(options)).find((event) => event.kind === "opened" && event.pr === 3406);
+const openedOf = (options: OpenedOptions) => read(fakeGh(options)).find((event) => event.kind === "opened" && event.pr === 3406);
 const stamp = (event: string, id: number, created_at: string) => ({ id, event, created_at, commit_id: null, actor: { login: "a11ign-ai-workers" } });
 const NO_SWITCH = PR_TIMELINE.filter((raw) => raw.event !== "ready_for_review");
 

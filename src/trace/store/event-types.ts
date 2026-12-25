@@ -1,7 +1,8 @@
 /**
  * The shape of a store event, and the small types that the readers and writers of the store share.
  */
-import type { GithubKind } from "../github-events.ts";
+import type { GithubKind } from "../github-events.types.ts";
+import type { ToolCall, ToolRead, WakeOutcome } from "./index.types.ts";
 import type { Tokens } from "../tokens.ts";
 
 /**
@@ -23,10 +24,3 @@ export type TraceEvent = {
 
 export const NO_USAGE_RECORD = "no-usage-record";
 
-/** What a wake did (agent-org#487). On a `wake` event `outcome` is one of these or `null`; on a queue exit it is `merged` | `unmerged`: the kinds do not overlap. */
-export type WakeOutcome = "wrote" | "no-op" | "escalated";
-
-export type ToolRead = { tool: "Read" | "Grep" | "Glob" | "mixed"; tokens: number | null };
-
-/** `tools` names each call of a message, and `commands` the head (`commandHead`) of each `Bash` call among them. */
-export type ToolCall = { tools: string[]; commands: string[] };

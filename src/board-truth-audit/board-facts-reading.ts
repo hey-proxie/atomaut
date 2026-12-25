@@ -6,13 +6,13 @@ import { listingIsComplete, readAgents } from "../agents/herdr-agents.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
 import { TRACKER, githubTicketAdapter } from "../ticket-port/github-adapter.ts";
-import type { TicketItem } from "../ticket-port/port.ts";
 import type { GhRun } from "../board/board-data.types.ts";
 import { DAY_MS } from "./board-truth-shapes.ts";
 import type { BoardFacts, BoardRow, DeclaredTracker, EpicChildren, OtherTracker, RoadmapNode, RowRoadmaps } from "./board-truth-shapes.types.ts";
 import type { BoardFactsOptions, ChildRef, DayReadInput, EpicChildrenAccumulator, EpicChildrenInput, EpicChildrenOutcome, EpicChildrenRead, EpicChildrenScope, OtherTrackerReads, ProseFactsInput, ReadOutcome, ReadThunk } from "./board-facts-reading.types.ts";
 import { isEpicAllClosed, nonBuildKindOf, rulingUrlsOf } from "./row-readings.ts";
 import { commentsToJudge, handoffsIn, isReadingWithoutField } from "./prose-questions.ts";
+import type { TicketItem } from "../ticket-port/port.types.ts";
 
 /**
  * @param arguments_ the arguments of the `gh` call

@@ -17,9 +17,9 @@ import { serveByRun } from "../../readings/serve-by-run.ts";
 import type { ServeOrder } from "../../readings/serve-by-run.types.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { hasTierDecision } from "../../untiered-ready-rows.ts";
-import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
 import type { DecisionOrder } from "../registry.types.ts";
 import type { PostedDecision } from "./ready-rows-untiered.types.ts";
+import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.types.ts";
 import assert from "node:assert/strict";
 import readyRows, {
   ALLOWED, ESCALATE, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, SONNET_LINE, TIER_DEFAULT, TIER_LARGER, isAcceptanceCommand, actionsFor, buildQuestion, itemOf, reasonOf, tierQuestion,

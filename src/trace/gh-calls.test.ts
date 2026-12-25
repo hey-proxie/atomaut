@@ -10,6 +10,7 @@ import { emptyState } from "./ingest-state.ts";
 import { callsOfLedgerText, ghCallLines, ghIngestLines, ingestGhCalls, keyed, summarize } from "./gh-calls.ts";
 import { appendToStore, openStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
+import type { FindFields, GhCallsHost, LineFields, RekeyOption, TurnFields } from "./gh-calls.types.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
 const at = (iso: string): number => Date.parse(iso);
@@ -30,15 +31,13 @@ const TORCH = "0b5e7f10-0000-4a00-8000-0000000000aa";
  * @param fields.account the account the call ran as
  * @param fields.resource the pool the call spent: graphql, core, or graphql? when the wrapper could not tell
  * @param fields.cost the points the response carried, or empty when none
- * @param fields.status the exit status of the call
  * @param fields.command the gh command, as its first two words
  * @param fields.workspace the workspace the call ran in
  * @param fields.caller the calling process's command line
  * @param fields.sessionId the session id the wrapper wrote, when it wrote one
  */
-const line = ({ time, account = WORKERS, resource = "graphql", cost = "", status = 0, command = "issue view", workspace = "w1AX", caller = SHELL, sessionId }:
-  { time: string, account?: string, resource?: string, cost?: string | number, status?: number, command?: string, workspace?: string, caller?: string, sessionId?: string }): string =>
-  [time, account, resource, cost, status, command, workspace, caller, ...(sessionId === undefined ? [] : [sessionId])].join("\t");
+const line = ({ time, account = WORKERS, resource = "graphql", cost = "", command = "issue view", workspace = "w1AX", caller = SHELL, sessionId }: LineFields): string =>
+  [time, account, resource, cost, 0, command, workspace, caller, ...(sessionId === undefined ? [] : [sessionId])].join("\t");
 
 /**
  * One turn, as the store holds it.
@@ -48,7 +47,7 @@ const line = ({ time, account = WORKERS, resource = "graphql", cost = "", status
  * @param options.iso the time the turn ended, as an ISO string
  * @param options.transcript the id of the file it was read from
  */
-const turn = (session: string, row: number | null, { iso, transcript }: { iso: string; transcript: string }): TraceEvent => ({ id: `turn:${session}:${iso}`, kind: "turn", source: "transcript", at: at(iso), session, transcript, row, pr: null, repo: null, cause: null, causeKey: null, wakeId: "w" });
+const turn = (session: string, row: number | null, { iso, transcript }: TurnFields): TraceEvent => ({ id: `turn:${session}:${iso}`, kind: "turn", source: "transcript", at: at(iso), session, transcript, row, pr: null, repo: null, cause: null, causeKey: null, wakeId: "w" });
 
 /**
  * worker-9001 (row 9001): a turn at 10:00:10 and the next at 10:00:40, so a tool ran in between.
@@ -78,14 +77,13 @@ const calls = (text: string = LEDGER): TraceEvent[] => callsOfLedgerText(`${text
  * @param time the time of the call, as an ISO string
  * @param options the pool and the session the call names
  * @param options.resource the pool the call spent, when it matters
- * @param options.sessionId the session id the call names, when it matters
  */
-const find = (all: TraceEvent[], time: string, { resource, sessionId }: { resource?: string; sessionId?: string } = {}): TraceEvent => {
-  const hit = all.find((call) => call.at === at(time) && (resource === undefined || call.resource === resource) && (sessionId === undefined || call.sessionId === sessionId));
+const find = (all: TraceEvent[], time: string, { resource }: FindFields = {}): TraceEvent => {
+  const hit = all.find((call) => call.at === at(time) && (resource === undefined || call.resource === resource));
   assert.ok(hit, `no call at ${time}`);
   return hit;
 };
-const withTurns = (events: TraceEvent[] = TURNS): TraceEvent[] => keyed(calls(), events);
+const withTurns = (): TraceEvent[] => keyed(calls(), TURNS);
 
 test("KEYED: each call is one gh-ledger record on the session its line names, through that session's next turn, and a call no turn follows keeps row: null", () => {
   const all = withTurns();
@@ -128,7 +126,7 @@ test("KEYED: the turn that ISSUED a call is not its next turn: the call is keyed
 });
 
 /** A host: a scratch store and a ledger each of two accounts, written the way `plugins/github/wrapper/gh` appends. */
-function host(): { root: string, ledgers: Record<"workers" | "leads" | "absent", string>, store: ReturnType<typeof openStore>, state: { current: ReturnType<typeof emptyState> }, run: (now: number, files?: string[]) => ReturnType<typeof ingestGhCalls>["report"] } {
+function host(): GhCallsHost {
   const root = tmpDir("gh-calls-3516-");
   mkdirSync(join(root, "workers"));
   mkdirSync(join(root, "leads"));
@@ -202,7 +200,7 @@ test("INGEST: a call whose turn had not been read is keyed on a LATER run, once;
 
 test("INGEST: with `rekey` off a stored unkeyed call is left as it is and a new call is still appended; the next run with `rekey` on keys the stored one (A11-514)", () => {
   const { ledgers, store, state } = host();
-  const run = ({ rekey }: { rekey: boolean }) => {
+  const run = ({ rekey }: RekeyOption) => {
     const done = ingestGhCalls({ ledgers: [ledgers.workers], store, state: state.current, now: NOW, rekey });
     state.current = done.state;
     return done.report;

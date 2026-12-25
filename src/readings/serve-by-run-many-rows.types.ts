@@ -1,5 +1,5 @@
 import type { ServeByRunDependencies } from "./serve-by-run.types.ts";
-import type { TicketItem } from "../ticket-port/port.ts";
+import type { TicketItem } from "../ticket-port/port.types.ts";
 
 /** What a serve test's dependencies are overridden with: named items, and the tickets by number. */
 export type ServeOverrides = { named?: ServeByRunDependencies["namedItems"]; items?: Map<number, TicketItem> };

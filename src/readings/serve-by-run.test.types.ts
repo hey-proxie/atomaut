@@ -1,7 +1,7 @@
 import type { loadClasses } from "../decision-run/registry.ts";
 import type { serveOrdersByRun } from "./serve-by-run.ts";
 import type { ServeByRunDependencies } from "./serve-by-run.types.ts";
-import type { TicketItem, TicketPort } from "../ticket-port/port.ts";
+import type { TicketItem, TicketPort } from "../ticket-port/port.types.ts";
 
 /** What the stub port recorded: the posts it was asked to make and the changes it was asked to write. */
 export type PortLog = { posts: unknown[]; changes: unknown[] };

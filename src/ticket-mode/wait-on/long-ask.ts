@@ -4,7 +4,7 @@
  * for 2 hours. A session ask is for something the session does now; an observation over time is an After-merge check, which the org runs itself after release. The outcome check refuses a `working` outcome that declares
  * such an ask (`longAskRefusal`), which the Stop hook sends back; the board's own reread of an outcome already declared does not, so a run that waits on one when this ships keeps waiting.
  */
-import type { Wait } from "./wait-types.ts";
+import type { Wait } from "./index.types.ts";
 
 /** The longest watch a session ask may ask for: an hour, above `needs_attention`'s 20 minutes stuck and well above a command, a read of the board or a live check. */
 export const MAX_SESSION_WATCH_MS = 60 * 60_000;

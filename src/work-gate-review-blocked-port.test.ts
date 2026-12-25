@@ -1,7 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the ticket port is a fake and the pull requests are in memory; nothing here spawns `gh`
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { REVIEW_BLOCKED_SWITCH_ENV, staleRefusalOf, withStaleRefusals } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import type { StaleRefusalPort } from "./work-gate/tick/tick-decisions-and-flags/stale-refusal-record.types.ts";
 import { reviewBlocked } from "./work-gate/causes/pr-reviews.ts";
@@ -10,6 +9,7 @@ import { reviewBlockedOrders } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { CausedOrder, FakePortOptions, Pr, RecordedDecision, RefusedOptions, SessionOrder, WrittenDecision } from "./work-gate-review-blocked-port.types.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
+import assert from "node:assert/strict";
 
 const HOME = "a11ign/agent-org";
 const NOW = Date.parse("2026-10-10T17:00:00Z");

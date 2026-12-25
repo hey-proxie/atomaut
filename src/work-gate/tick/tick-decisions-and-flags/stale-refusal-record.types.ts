@@ -1,4 +1,4 @@
-import type { TicketPort } from "../../../ticket-port/port.ts";
+import type { TicketPort } from "../../../ticket-port/port.types.ts";
 import type { LineSink } from "../../index.types.ts";
 
 /** What `withStaleRefusals` is given for one repository: the ticket port's one write, the record on the pull request. */

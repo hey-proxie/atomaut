@@ -29,8 +29,9 @@ import type { QueuedOrigin } from "../queue/run-log.types.ts";
 import { claimantOf } from "../settings/settings.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { idleTooLong, observe, queued, READ_EVERY_MS } from "./detect.ts";
-import type { Listed, Reading, Seen } from "./detect.ts";
 import { load, save } from "./store.ts";
+import type { IdleTicket, Listed, Reading } from "./detect.types.ts";
+import type { Memory, SyncHalves } from "./sweep.types.ts";
 
 /** Who the board says queued a run it added because its blockers are done. */
 export const UNBLOCKED_ORIGIN: QueuedOrigin = { by: "board", reason: "unblocked" };
@@ -38,25 +39,15 @@ export const UNBLOCKED_ORIGIN: QueuedOrigin = { by: "board", reason: "unblocked"
 /** What the queue's answer is when the board was given no way to queue by itself. */
 const NO_WAY = "this board has no way to queue by itself";
 
-/** What the sweep remembers between passes, in memory: what it has seen, when the tracker was last read, the tickets and blockers it listed, who holds each, the queue's refusals and what it has already said. */
-type Memory = {
-  seen: Seen;
-  readAt: number | null;
-  listed: ReadonlyMap<string, Listed>;
-  heldBy: ReadonlyMap<string, string>;
-  refused: Map<string, string>;
-  said: Set<string>;
-};
-
 /**
  * The source of the board's signals that queues a ticket whose last blocker is done, lists one that waits, and lists the blockers nobody is working on: see the header. A read that fails is said once and tried again at the next refresh. Any
  * other failure of either half is thrown once both have run and what succeeded is written.
- * @param ctx the pool
+ * @param context the pool
  */
-export async function syncUnblocked(ctx: PoolContext): Promise<void> {
-  const unblocked = await attemptAsync(() => unblockedSignals(ctx));
-  const dead = await attemptAsync(() => syncDeadBlockers(ctx));
-  write(ctx, { unblocked: unblocked.ok ? unblocked.value : null, dead: dead.ok ? dead.value : null });
+export async function syncUnblocked(context: PoolContext): Promise<void> {
+  const unblocked = await attemptAsync(() => unblockedSignals(context));
+  const dead = await attemptAsync(() => syncDeadBlockers(context));
+  write(context, { unblocked: unblocked.ok ? unblocked.value : null, dead: dead.ok ? dead.value : null });
   if (!unblocked.ok && !dead.ok) log(`dead blockers: failed too: ${firstLine(dead.error)}`);
   if (!unblocked.ok) throw unblocked.error;
   if (!dead.ok) throw dead.error;
@@ -64,99 +55,99 @@ export async function syncUnblocked(ctx: PoolContext): Promise<void> {
 
 /**
  * The `unblocked` half: queue what is to be queued, and give the `unblocked-idle` signals. An instance with no ticket label has none.
- * @param ctx the pool
+ * @param context the pool
  */
-async function unblockedSignals(ctx: PoolContext): Promise<BoardSignal[]> {
-  if (ticketLabelOf(ctx) === null || ctx.source.labelled === undefined || ctx.source.blockers === undefined) return [];
-  const memory = memoryOf(ctx);
-  if (readDue(ctx, memory)) await readAndAct(ctx, memory);
-  return signalsOf(ctx, memory);
+async function unblockedSignals(context: PoolContext): Promise<BoardSignal[]> {
+  if (ticketLabelOf(context) === null || context.source.labelled === undefined || context.source.blockers === undefined) return [];
+  const memory = memoryOf(context);
+  if (isReadDue(context, memory)) await readAndAct(context, memory);
+  return signalsOf(context, memory);
 }
 
 /**
  * Whether the tracker is to be read now: it never was, five minutes have passed, or a pull request merged since.
- * @param ctx the pool
+ * @param context the pool
  * @param memory what the sweep remembers
  */
-function readDue(ctx: PoolContext, memory: Memory): boolean {
-  const merges = Object.values(ctx.store.get().runLog ?? {}).flatMap((events) => events.flatMap((event) => (event.kind === "merged" ? [event.at] : [])));
-  return memory.readAt === null || ctx.now() - memory.readAt >= READ_EVERY_MS || merges.some((at) => at > (memory.readAt ?? 0));
+function isReadDue(context: PoolContext, memory: Memory): boolean {
+  const merges = Object.values(context.store.get().runLog ?? {}).flatMap((events) => events.flatMap((event) => (event.kind === "merged" ? [event.at] : [])));
+  return memory.readAt === null || context.now() - memory.readAt >= READ_EVERY_MS || merges.some((at) => at > (memory.readAt ?? 0));
 }
 
 /**
  * Read the tracker, queue the tickets to queue, and keep what is seen. A read that fails leaves what was seen as it was.
- * @param ctx the pool
+ * @param context the pool
  * @param memory what the sweep remembers
  */
-async function readAndAct(ctx: PoolContext, memory: Memory): Promise<void> {
-  const reading = await attemptAsync(() => readTracker(ctx, memory));
+async function readAndAct(context: PoolContext, memory: Memory): Promise<void> {
+  const reading = await attemptAsync(() => readTracker(context, memory));
   if (!reading.ok) return sayOnce(memory, `unblocked: the tracker could not be read (${firstLine(reading.error)}); it tries again at the next refresh`);
-  for (const key of reading.value.toQueue) await queueOne(ctx, memory, key);
-  save(ctx.settings.stateDir, memory.seen);
+  for (const key of reading.value.toQueue) await queueOne(context, memory, key);
+  save(context.settings.stateDir, memory.seen);
 }
 
 /**
  * Read the tickets the tracker lists with the label, their blockers and who holds each, decide on them (`observe`), and keep what is seen. THROWS when the tracker cannot be asked, and keeps nothing.
- * @param ctx the pool
+ * @param context the pool
  * @param memory what the sweep remembers
  */
-async function readTracker(ctx: PoolContext, memory: Memory): Promise<Reading> {
-  const at = ctx.now();
-  const label = ticketLabelOf(ctx) ?? "";
-  const listed = await readListed(ctx, label);
-  const onBoard = new Set(ctx.store.get().entries.map(({ ticket }) => ticket.key));
+async function readTracker(context: PoolContext, memory: Memory): Promise<Reading> {
+  const at = context.now();
+  const label = ticketLabelOf(context) ?? "";
+  const listed = await readListed(context, label);
+  const onBoard = new Set(context.store.get().entries.map(({ ticket }) => ticket.key));
   const reading = observe(memory.seen, { listed, onBoard, label }, at);
-  const held = await heldBy(ctx, listed.map(({ ticket }) => ticket).filter((ticket) => isInWork(ticket, ctx.settings.takenStates)));
+  const held = await heldBy(context, listed.map(({ ticket }) => ticket).filter((ticket) => isInWork(ticket, context.settings.takenStates)));
   remember(memory, { seen: reading.seen, readAt: at, listed: new Map(listed.map((each) => [each.ticket.key, each])), heldBy: held });
   return reading;
 }
 
 /**
  * The tickets the tracker lists with the label, with the tickets that block each, in one batch. THROWS when the tracker cannot be asked.
- * @param ctx the pool
+ * @param context the pool
  * @param label the instance's ticket label
  */
-async function readListed(ctx: PoolContext, label: string): Promise<Listed[]> {
-  const tickets = (await ctx.source.labelled?.(label)) ?? [];
-  const blockers: ReadonlyMap<string, readonly Blocker[]> = tickets.length === 0 ? new Map() : ((await ctx.source.blockers?.(tickets.map(({ key }) => key))) ?? new Map());
+async function readListed(context: PoolContext, label: string): Promise<Listed[]> {
+  const tickets = (await context.source.labelled?.(label)) ?? [];
+  const blockers: ReadonlyMap<string, readonly Blocker[]> = tickets.length === 0 ? new Map() : ((await context.source.blockers?.(tickets.map(({ key }) => key))) ?? new Map());
   return tickets.map((ticket) => ({ ticket, blockers: blockers.get(ticket.key) ?? [] }));
 }
 
 /**
  * For each of `tickets` that another instance holds, the instance's name. A claim that cannot be read THROWS, and the pass queues nothing.
- * @param ctx the pool
+ * @param context the pool
  * @param tickets the tickets in a state another instance could hold them in
  */
-async function heldBy(ctx: PoolContext, tickets: readonly Ticket[]): Promise<ReadonlyMap<string, string>> {
-  if (ctx.source.claims === undefined || tickets.length === 0) return new Map();
-  const claims = await ctx.source.claims(tickets.map(({ key }) => key));
-  const self = claimantOf(ctx.settings);
-  const others = tickets.filter((ticket) => takenState(ticket, { takenStates: ctx.settings.takenStates, claimant: claims.get(ticket.key), self }) !== null);
+async function heldBy(context: PoolContext, tickets: readonly Ticket[]): Promise<ReadonlyMap<string, string>> {
+  if (context.source.claims === undefined || tickets.length === 0) return new Map();
+  const claims = await context.source.claims(tickets.map(({ key }) => key));
+  const self = claimantOf(context.settings);
+  const others = tickets.filter((ticket) => takenState(ticket, { takenStates: context.settings.takenStates, claimant: claims.get(ticket.key), self }) !== null);
   return new Map(others.map((ticket) => [ticket.key, claims.get(ticket.key) ?? ""]));
 }
 
 /**
  * Queue `key`'s ticket, now that its blockers are done, unless a person parked it: through the board's checked queue add, on the saved choice, planned first, and mark the run the board's. A refusal is kept for the signal and said once, and the
  * ticket stays seen blocked, so the next reading tries again.
- * @param ctx the pool
+ * @param context the pool
  * @param memory what the sweep remembers
  * @param key the ticket's key
  */
-async function queueOne(ctx: PoolContext, memory: Memory, key: string): Promise<void> {
-  if (parkedKeys(ctx.settings.stateDir).has(key) || parkedBecause(ctx, memory, key) !== null) return;
-  const asked = await attemptAsync(() => askQueue(ctx, key));
+async function queueOne(context: PoolContext, memory: Memory, key: string): Promise<void> {
+  if (parkedKeys(context.settings.stateDir).has(key) || parkedBecause(context, memory, key) !== null) return;
+  const asked = await attemptAsync(() => askQueue(context, key));
   const refusal = asked.ok ? asked.value : firstLine(asked.error);
-  if (refusal === null) markQueued(ctx, memory, key);
+  if (refusal === null) markQueued(context, memory, key);
   else refuse(memory, key, refusal);
 }
 
 /**
  * Ask the board to queue `key`'s ticket as a person's Queue does: on the saved choice, planned first. The sentence the queue refused it with, or null when it queued it. THROWS where the queue add does.
- * @param ctx the pool
+ * @param context the pool
  * @param key the ticket's key
  */
-async function askQueue(ctx: PoolContext, key: string): Promise<string | null> {
-  const { queueWritten, runChoice } = ctx.deps;
+async function askQueue(context: PoolContext, key: string): Promise<string | null> {
+  const { queueWritten, runChoice } = context.deps;
   if (queueWritten === undefined || runChoice === undefined) return NO_WAY;
   const answer = await queueWritten([key], { ...runChoice(), plan: true }, () => true);
   return "refused" in answer ? answer.refused : null;
@@ -164,12 +155,13 @@ async function askQueue(ctx: PoolContext, key: string): Promise<string | null> {
 
 /**
  * Mark `key`'s run as the board's, forget that the ticket waited, and say so.
- * @param ctx the pool
+ * @param context the pool
  * @param memory what the sweep remembers
  * @param key the ticket's key
  */
-function markQueued(ctx: PoolContext, memory: Memory, key: string): void {
-  ctx.store.set(markQueuedBy(ctx.store.get(), [key], { ...UNBLOCKED_ORIGIN, findings: findingKeys(ctx.settings.stateDir, ctx.store.get().entries) }));
+function markQueued(context: PoolContext, memory: Memory, key: string): void {
+  const findings = findingKeys(context.settings.stateDir, context.store.get().entries);
+  context.store.set(markQueuedBy(context.store.get(), [key], { ...UNBLOCKED_ORIGIN, findings }));
   memory.refused.delete(key);
   remember(memory, { seen: queued(memory.seen, key) });
   log(`${key}: queued by=${UNBLOCKED_ORIGIN.by} reason=${UNBLOCKED_ORIGIN.reason}: its blockers ${blockerKeys(memory, key)} are all done`);
@@ -188,25 +180,25 @@ function refuse(memory: Memory, key: string, sentence: string): void {
 
 /**
  * The `unblocked-idle` signals: one for each ticket that has stood with every blocker done, and on no queue, for more than 15 minutes, as the last read saw it.
- * @param ctx the pool
+ * @param context the pool
  * @param memory what the sweep remembers
  */
-function signalsOf(ctx: PoolContext, memory: Memory): BoardSignal[] {
-  const queue = ctx.store.get();
-  const parked = parkedKeys(ctx.settings.stateDir);
-  const waiting = idleTooLong(memory.seen, ctx.now()).filter(({ key }) => find(queue, key) === undefined && !parked.has(key));
-  return waiting.map(({ key, since }) => ({ kind: "unblocked-idle", key, since, target: key, reason: reasonOf(ctx, memory, { key, since }), act: `queue(keys: ["${key}"]) starts it; leave it if it was parked on purpose` }));
+function signalsOf(context: PoolContext, memory: Memory): BoardSignal[] {
+  const queue = context.store.get();
+  const parked = parkedKeys(context.settings.stateDir);
+  const waiting = idleTooLong(memory.seen, context.now()).filter(({ key }) => find(queue, key) === undefined && !parked.has(key));
+  return waiting.map(({ key, since }) => ({ kind: "unblocked-idle", key, since, target: key, reason: reasonOf(context, memory, { key, since }), act: `queue(keys: ["${key}"]) starts it; leave it if it was parked on purpose` }));
 }
 
 /**
  * Why `key`'s ticket is listed: its blockers are done and it has sat unqueued since `since`, and who parked it or what the queue refused it with.
- * @param ctx the pool
+ * @param context the pool
  * @param memory what the sweep remembers
  * @param idle the ticket's key and when it was first seen so (ms)
  */
-function reasonOf(ctx: PoolContext, memory: Memory, idle: Readonly<{ key: string; since: number }>): string {
+function reasonOf(context: PoolContext, memory: Memory, idle: IdleTicket): string {
   const { key, since } = idle;
-  const parked = parkedBecause(ctx, memory, key);
+  const parked = parkedBecause(context, memory, key);
   const refused = memory.refused.get(key);
   const why = parked === null ? "" : `; a person parked it (${parked})`;
   const asked = refused === undefined ? "" : `; the queue refused it: ${refused}`;
@@ -215,14 +207,14 @@ function reasonOf(ctx: PoolContext, memory: Memory, idle: Readonly<{ key: string
 
 /**
  * Why a person parked `key`'s ticket, or null when none did: the label `do not queue`, a last run left to a person (taken off the queue by hand, or ended `needs-human`), or another instance holding it.
- * @param ctx the pool
+ * @param context the pool
  * @param memory what the sweep remembers
  * @param key the ticket's key
  */
-function parkedBecause(ctx: PoolContext, memory: Memory, key: string): string | null {
+function parkedBecause(context: PoolContext, memory: Memory, key: string): string | null {
   const names = (memory.listed.get(key)?.ticket.labels ?? []).map(({ name }) => name.trim().toLowerCase());
   if (names.includes(DO_NOT_QUEUE)) return `it carries the label ${DO_NOT_QUEUE}`;
-  const left = leftToAPersonBy(ctx.store.get(), key);
+  const left = leftToAPersonBy(context.store.get(), key);
   if (left !== null) return left === "removed" ? "a person took it off the queue" : "its last run ended needs-human";
   const holder = memory.heldBy.get(key);
   return holder === undefined ? null : `${holder} holds it`;
@@ -237,21 +229,27 @@ const blockerKeys = (memory: Memory, key: string): string => (memory.listed.get(
 
 /**
  * The label the tracker block names the instance's tickets by (`tickets.providers.tracker.ticketLabel`), or null when it names none.
- * @param ctx the pool
+ * @param context the pool
  */
-function ticketLabelOf(ctx: PoolContext): string | null {
-  const label = ctx.settings.providers.blocks.tracker.settings.ticketLabel?.value;
+function ticketLabelOf(context: PoolContext): string | null {
+  const label = context.settings.providers.blocks.tracker.settings.ticketLabel?.value;
   return typeof label === "string" && label.trim() !== "" ? label.trim() : null;
 }
 
 /**
+ * Whether a signal is one of the dead blockers' own.
+ * @param signal the signal, whose target names the ticket it is about
+ * @param signal.target the ticket the signal is about
+ */
+const isDead = ({ target }: BoardSignal): boolean => target?.startsWith(DEAD_BLOCKER_TARGET) === true;
+
+/**
  * Replace the source's signals with the two halves', unless they are the ones written already. A half that is null failed, and its signals stay as they are.
- * @param ctx the pool
+ * @param context the pool
  * @param halves what each half gave
  */
-function write(ctx: PoolContext, halves: Readonly<{ unblocked: readonly BoardSignal[] | null; dead: readonly BoardSignal[] | null }>): void {
-  const { stateDir } = ctx.settings;
-  const isDead = ({ target }: BoardSignal): boolean => target?.startsWith(DEAD_BLOCKER_TARGET) === true;
+function write(context: PoolContext, halves: SyncHalves): void {
+  const { stateDir } = context.settings;
   const last = loadSignals(stateDir).filter((signal) => signal.kind === "unblocked-idle" || isDead(signal));
   const next = [...(halves.unblocked ?? last.filter((signal) => !isDead(signal))), ...(halves.dead ?? last.filter(isDead))];
   if (JSON.stringify(next) !== JSON.stringify(last)) setSignals(stateDir, "unblocked", next);
@@ -280,14 +278,14 @@ function remember(memory: Memory, changes: Partial<Memory>): void {
 const memories = new WeakMap<PoolContext, Memory>();
 
 /**
- * What the sweep of `ctx` remembers: made when it is first asked for, with what the state directory says was seen. A file that cannot be read THROWS.
- * @param ctx the pool
+ * What the sweep of `context` remembers: made when it is first asked for, with what the state directory says was seen. A file that cannot be read THROWS.
+ * @param context the pool
  */
-function memoryOf(ctx: PoolContext): Memory {
-  const kept = memories.get(ctx);
+function memoryOf(context: PoolContext): Memory {
+  const kept = memories.get(context);
   if (kept !== undefined) return kept;
-  const made: Memory = { seen: load(ctx.settings.stateDir), readAt: null, listed: new Map(), heldBy: new Map(), refused: new Map(), said: new Set() };
-  memories.set(ctx, made);
+  const made: Memory = { seen: load(context.settings.stateDir), readAt: null, listed: new Map(), heldBy: new Map(), refused: new Map(), said: new Set() };
+  memories.set(context, made);
   return made;
 }
 

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { holdingLines } from "../blocking-impact.ts";
 import type { Episode, Holding } from "../index.types.ts";
 import { loadAllowlist, normaliseLine, parseTicks, repeatingLines } from "./repeating-lines.ts";
+import type { ReadoutOptions } from "./repeating-lines-blocking-impact.types.ts";
 
 const TICKS = 40;
 const TICK_MINUTES = 2;
@@ -33,7 +34,7 @@ function ticksOf(line: string) {
  * @param options.heldRows the rows it is behind, which the readout names
  * @param options.open true when its episode is open
  */
-function readoutOf(holder: string, rows: number[], { heldRows = [], open = false }: { heldRows?: number[]; open?: boolean } = {}): string {
+function readoutOf(holder: string, rows: number[], { heldRows = [], open = false }: ReadoutOptions = {}): string {
   const holdings = new Map<string, Holding>([[holder, { rows, heldRows }]]);
   const episodes: Record<string, Episode> = open ? { [holder]: { since: 0, rows, heldRows, fired: true } } : {};
   const [line] = holdingLines(holdings, { episodes, unattributed: 0 });

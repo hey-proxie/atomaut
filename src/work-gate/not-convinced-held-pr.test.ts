@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { decide } from "./tick/tick-decisions-and-flags.ts";
 import { withClosingRowOwners } from "./pr-owners.ts";
+import type { Fixture } from "./not-convinced-held-pr.types.ts";
 
-type Fixture = Record<string, any>;
 
 const HEAD = "24b0e94f00000000";
 const NEW_HEAD = "9d1c2e7a00000000";
@@ -40,10 +40,11 @@ const pr = (over: Fixture = {}): Fixture => ({
  * The verdict orders a tick builds for these pull requests, through the same wiring `main` uses.
  *
  * @param prs the pull requests, in the shape `gh` gives them
- * @param openRows the open rows, each with the session that holds it
  */
-function verdictOrders(prs: Fixture[], openRows: Fixture[] = OPEN_ROWS): Fixture[] {
-  return decide({ prs: withClosingRowOwners(prs, openRows), readyRows: [], openRows, identities: DECLARED }).filter((order: Fixture) => order.cause === "verdict-not-convinced");
+const everything = (prs: Fixture[]) => decide({ prs: withClosingRowOwners(prs, OPEN_ROWS), readyRows: [], openRows: OPEN_ROWS, identities: DECLARED }).map((o: Fixture) => o.cause);
+
+function verdictOrders(prs: Fixture[]): Fixture[] {
+  return decide({ prs: withClosingRowOwners(prs, OPEN_ROWS), readyRows: [], openRows: OPEN_ROWS, identities: DECLARED }).filter((order: Fixture) => order.cause === "verdict-not-convinced");
 }
 
 test("POSITIVE CONTROL: a NOT CONVINCED pull request with no hold and no wait is ordered to the session its row holds", () => {
@@ -91,6 +92,5 @@ test("a CONVINCED verdict on a held pull request is left as it was: the hold cha
   const held = verdictOrders([pr({ comments: CONVINCED, labels: [{ name: "hold:orchestrator" }] })]);
   const unheld = verdictOrders([pr({ comments: CONVINCED })]);
   assert.deepEqual(held, unheld);
-  const everything = (prs: Fixture[]) => decide({ prs: withClosingRowOwners(prs, OPEN_ROWS), readyRows: [], openRows: OPEN_ROWS, identities: DECLARED }).map((o: Fixture) => o.cause);
   assert.deepEqual(everything([pr({ comments: CONVINCED, labels: [{ name: "hold:orchestrator" }] })]), everything([pr({ comments: CONVINCED })]));
 });

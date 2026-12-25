@@ -7,7 +7,8 @@ import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 import { BACKLOG_LABEL, LANE_PREFIX, OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
 import { createRow, editComment, keyedCommentsOf, postRowComment } from "../ticket-port/approved-unqueued-reads.ts";
-import { TICK_RECORD_MARKER, TICK_RECORD_ROW_TITLE, readTickRecordState, standingRowFor, tickRecordRowBody, type RecordIo } from "../ticks/work-tick-health.ts";
+import { TICK_RECORD_MARKER, TICK_RECORD_ROW_TITLE, readTickRecordState, standingRowFor, tickRecordRowBody } from "../ticks/work-tick-health.ts";
+import type { RecordIo } from "../ticks/work-tick-health.types.ts";
 import { ghRun } from "./code-host-runner.ts";
 import type { GhCommandRunner, TickRecordRefusal, TickRecordRow } from "./tick-record-io.types.ts";
 

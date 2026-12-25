@@ -1,6 +1,5 @@
 // @ts-check
-import type { ArmedNode, BranchPull, GuardPullRead, OpenPullNode, QueueEntry, QueuePull, QueueSeat } from "../contracts/code-host-rows.ts";
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { ArmedNode, BranchPull, GuardPullRead, OpenPullNode, QueueEntry, QueuePull, QueueSeat, CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
 import type { ArmedPullNode, ArmingOperations, DispatcherOperations, GuardOperations, NothingLeftToArm, PullTimeline, RowWithBlockers, StateSpelling, SweepOperations } from "./code-host-merge.types.ts";
 import { isClosedUnmerged } from "./pull-closed.ts";
@@ -280,9 +279,9 @@ function sweepOperations(world: FakeRowsWorld): SweepOperations {
   };
 }
 
-function sweepReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullRequestsQueryArgs" | "readOpenPullNodes" | "isMergedPull" | "isArmedPull" | "isCrossRepositoryPull" | "readOutsideArmListed"> {
+function sweepReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullRequestsQueryArguments" | "readOpenPullNodes" | "isMergedPull" | "isArmedPull" | "isCrossRepositoryPull" | "readOutsideArmListed"> {
   return {
-    openPullRequestsQueryArgs: (repository) => ["fake-open-pull-nodes", repository],
+    openPullRequestsQueryArguments: (repository) => ["fake-open-pull-nodes", repository],
     readOpenPullNodes: () => openPulls(world).filter((pull) => (pull.baseRefName ?? "main") === "main").map((pull): OpenPullNode => armedNodeOf(world, pull.number)),
     isMergedPull: ({ number }) => pullOf(world, number).merged,
     isArmedPull: ({ number }) => armedFromApi(armedNodeOf(world, number)),

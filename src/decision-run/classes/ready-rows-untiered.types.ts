@@ -1,4 +1,5 @@
-import type { ItemRef, TicketItem } from "../../ticket-port/port.ts";
+import type { ItemRef } from "../../ticket-port/port.ts";
+import type { TicketItem } from "../../ticket-port/port.types.ts";
 
 /** What `buildQuestion` learned about an order, for `actionsFor`: the row it reads, whether the row is open, and whether its acceptance is a command. */
 export type ReadyRowsReading = Readonly<{ ref: ItemRef | null; open: boolean; checkable: boolean }>;

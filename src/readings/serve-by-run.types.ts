@@ -10,7 +10,8 @@ import type { Brief } from "../decision-run/brief.types.ts";
 import type { DecisionClass, DecisionOrder } from "../decision-run/registry.types.ts";
 import type { DecisionRunDependencies, DecisionRunResult, ExecOptions, ExecResult } from "../decision-run/run.types.ts";
 import type { AccountLimit } from "../accounts/account-limit.ts";
-import type { ItemRef, TicketPort } from "../ticket-port/port.ts";
+import type { ItemRef } from "../ticket-port/port.ts";
+import type { TicketPort } from "../ticket-port/port.types.ts";
 import type { RowPlan } from "../serve-by-run/row-plans.types.ts";
 import type { claudeExec } from "./serve-by-run.ts";
 

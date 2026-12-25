@@ -5,7 +5,7 @@ import { MAX_ROW_ORDERS_PER_TICK } from "../vocabulary.ts";
 import { defaultRun, forgetReads, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { holdExcused } from "../../pulls/pr-hold-state.ts";
 import { subjectRef, subjectMention } from "../../review/review-attribution.ts";
-import { readReleaseFacts, remoteTagExists, umbrellaEdges, registryDistTags as registryDistributionTags } from "../held-on-satisfied-orders.ts";
+import { readReleaseFacts, remoteTagExists, umbrellaEdges, registryDistributionTags } from "../held-on-satisfied-orders.ts";
 import { referencesOf, waitItemOf, staleWaits, bareWaits, manualWaits, liftableHolds } from "../../holds/wait-condition.ts";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

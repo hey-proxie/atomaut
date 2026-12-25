@@ -1,7 +1,7 @@
 /**
  * The types of the `blocked` declaration's application: the dependencies it writes through, and the lines it returns.
  */
-import type { BlockerWriter } from "../ticket-port/port.ts";
+import type { BlockerWriter } from "../ticket-port/port.types.ts";
 import type { Declaration, Gh, RowComment } from "./index.types.ts";
 
 /** What `applyBlocked` writes through: the code host, the tracker, the answer prefix, the blocker writer and the row's comments. */

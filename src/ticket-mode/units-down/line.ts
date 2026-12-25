@@ -4,7 +4,7 @@
  * @module
  */
 import { isName } from "../failure-alerts/errors.ts";
-import type { DownUnit } from "./items.ts";
+import type { DownUnit } from "./items.types.ts";
 
 export const LINE_START = "units down: ";
 
@@ -28,7 +28,7 @@ function listedIn(message: string): DownUnit[] | null {
   return Array.isArray(units) && units.every(isDownUnit) ? units : null;
 }
 
-const isPositive = (value: unknown): boolean => value === undefined || (Number.isInteger(value) && (value as number) > 0);
+const isPositive = (value: unknown): boolean => value === undefined || (Number.isSafeInteger(value) && (value as number) > 0);
 const isUnitName = (value: unknown): boolean => typeof value === "string" && isName(value);
 
 function isDownUnit(value: unknown): value is DownUnit {

@@ -4,7 +4,9 @@ import { pathToFileURL } from "node:url";
 import { defaultStore } from "./otel-receiver.ts";
 import { readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
-import { allocate, byText } from "./triage-allocation.ts";
+import type { Args, Bar, BarVerdict, ClassCounts, CostText, FlagsAndCauses, Figures, KeyOf, LabelRow, LabelSheet, ProvenanceOptions, RandomStep, SampleInput, ScoredInput, TriageSample, WakeCost, WakeWindow, WindowTimes } from "./triage-sample.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { allocate } from "./triage-allocation.ts";
 
 export { allocate } from "./triage-allocation.ts";
 
@@ -34,23 +36,15 @@ export const BAR = Object.freeze({ minRows: 5, minWakeRows: 0 });
  * Under 20 is "not testable this window", a result and not a failure. `--labels` selects it; the frozen #4074 sheet keeps `BAR`, which its tests pin.
  */
 export const WEEK2_BAR = Object.freeze({ minRows: 0, minWakeRows: 20 });
-type Bar = Readonly<{ minRows: number; minWakeRows: number; }>;
 const LABELS_FILE = new URL("./triage-labels-4074.json", import.meta.url);
 const PERCENT = 100;
 const PERCENT_DECIMALS = 1;
 
-type LabelRow = { position: number; session: string; cause: string; causeKey: string; cost: string; label: string; excluded: boolean };
-type Figures = { n: number; agree: number; confusion: Record<string, Record<string, number>>; missedWakes: number[] };
 
 const percent = (part: number, whole: number): string => `${((PERCENT * part) / whole).toFixed(PERCENT_DECIMALS)}%`;
 
 /** Flags that take no value; every other flag takes the next argument, and `--cause` may repeat */
 const SWITCHES = new Set(["json", "prompt"]);
-
-export type Args = {
-  seed: string; size: number; from: number; to: number; store: string; json: boolean;
-  score: string | null; labels: string | null; causes: string[]; prompt: boolean;
-};
 
 const USAGE = `usage: node src/trace/triage-sample.ts --seed <text> [--size 100] [--from <iso>] [--to <iso>] [--store <path>] [--cause <class>]... [--json]
        node src/trace/triage-sample.ts --score <predictions.json> [--labels <labels.json>] [--json]   (no --labels: the frozen #4074 sheet; never draws)
@@ -59,11 +53,11 @@ const USAGE = `usage: node src/trace/triage-sample.ts --seed <text> [--size 100]
 
 async function main() {
   try {
-    const args = parseArgs(process.argv.slice(2));
-    if (args.prompt) process.stdout.write(renderPrompt(loadLabels()));
-    else process.stdout.write(args.score === null ? sampled(args) : scored({ predictionsPath: args.score, labelsPath: args.labels, json: args.json }));
+    const commandArguments = parseArguments(process.argv.slice(2));
+    if (commandArguments.prompt) process.stdout.write(renderPrompt(loadLabels()));
+    else process.stdout.write(commandArguments.score === null ? sampled(commandArguments) : scored({ predictionsPath: commandArguments.score, labelsPath: commandArguments.labels, json: commandArguments.json }));
   } catch (error) {
-    process.stderr.write(`triage-sample: ${error instanceof Error ? error.message : String(error)}\n${USAGE}`);
+    process.stderr.write(`triage-sample: ${Error.isError(error) ? error.message : String(error)}\n${USAGE}`);
     process.exitCode = 1;
   }
 }
@@ -72,7 +66,7 @@ async function main() {
  * @param file the sheet to read, the frozen #4074 one by default
  * @returns a labelled sheet, the frozen #4074 one by default. REFUSED unless it is whole: a score over a duplicated position, or a row no cause can explain, reads as a score over the sample.
  */
-export function loadLabels(file: string | URL = LABELS_FILE): { definitions: Record<string, string>; rows: LabelRow[]; } {
+export function loadLabels(file: string | URL = LABELS_FILE): LabelSheet {
   const sheet = JSON.parse(readFileSync(file, "utf8"));
   if (!sheet?.definitions || !Array.isArray(sheet.rows)) throw new Error(`${file} is not a labelled sheet: it needs "definitions" and "rows"`);
   const positions = new Set<number>();
@@ -95,7 +89,7 @@ function refuseBadRow(row: LabelRow, positions: Set<number>) {
  * @param options.labelsPath the labels file, or null for the frozen sheet
  * @param options.json whether the score is printed as JSON
  */
-function scored({ predictionsPath, labelsPath, json }: { predictionsPath: string; labelsPath: string | null; json: boolean; }): string {
+function scored({ predictionsPath, labelsPath, json }: ScoredInput): string {
   const bar = labelsPath === null ? BAR : WEEK2_BAR;
   const result = scoreTriage(loadLabels(labelsPath ?? undefined).rows, JSON.parse(readFileSync(predictionsPath, "utf8")), bar);
   return json ? `${JSON.stringify(result, null, 2)}\n` : renderScore(result);
@@ -135,7 +129,7 @@ function classesOf(readable: LabelRow[], predicted: Map<number, string>, bar: Ba
     const missedWakes = figuresOf(rows, predicted).missedWakes;
     const wakeRows = rows.filter((row) => row.label === "wake").length;
     return { cause, n: rows.length, wakeRows, missedWakes, bar: barFor({ n: rows.length, wakeRows, missed: missedWakes.length }, bar) };
-  }).sort((a, b) => b.n - a.n || byText(a.cause, b.cause));
+  }).toSorted((a, b) => b.n - a.n || compareCodeUnits(a.cause, b.cause));
 }
 
 /**
@@ -146,7 +140,7 @@ function classesOf(readable: LabelRow[], predicted: Map<number, string>, bar: Ba
  * @param bar the bar the class is read against
  * @returns the declared bar, applied: a missed wake fails whatever the count; a class too small to read is "not testable", not a failure
  */
-function barFor({ n: rowCount, wakeRows, missed }: { n: number; wakeRows: number; missed: number; }, bar: Bar): { passed: boolean; verdict: string; } {
+function barFor({ n: rowCount, wakeRows, missed }: ClassCounts, bar: Bar): BarVerdict {
   if (missed > 0) return { passed: false, verdict: "fail: missed a wake" };
   if (rowCount < bar.minRows) return { passed: false, verdict: `fail: fewer than ${bar.minRows} readable rows` };
   if (wakeRows < bar.minWakeRows) return { passed: false, verdict: `not testable this window: ${wakeRows} wake rows, need ${bar.minWakeRows}` };
@@ -160,7 +154,7 @@ function barFor({ n: rowCount, wakeRows, missed }: { n: number; wakeRows: number
  * @returns the predicted label by position
  */
 function predictedBy(rows: LabelRow[], predictions: unknown): Map<number, string> {
-  if (!Array.isArray(predictions)) throw new Error("predictions must be a JSON array of { position, label }");
+  if (!Array.isArray(predictions)) throw new TypeError("predictions must be a JSON array of { position, label }");
   if (predictions.length !== rows.length) throw new Error(`${predictions.length} predictions for ${rows.length} rows: a partial file is not scored`);
   const known = new Set(rows.map((row) => row.position));
   const predicted = new Map();
@@ -205,12 +199,12 @@ function describeBar(bar: Bar): string {
 }
 
 /**
- * @param args the parsed command line
+ * @param commandArguments the parsed command line
  * @returns the sampler's output: it is the only mode that reads the store
  */
-function sampled(args: Args): string {
-  const sample = drawTriageSample({ events: readStore(args.store), seed: args.seed, size: args.size, from: args.from, to: args.to, causes: args.causes });
-  return args.json ? `${JSON.stringify(sample, null, 2)}\n` : `${renderProvenance(sample, args)}\n\n${renderSheet(sample)}`;
+function sampled(commandArguments: Args): string {
+  const sample = drawTriageSample({ events: readStore(commandArguments.store), seed: commandArguments.seed, size: commandArguments.size, from: commandArguments.from, to: commandArguments.to, causes: commandArguments.causes });
+  return commandArguments.json ? `${JSON.stringify(sample, null, 2)}\n` : `${renderProvenance(sample, commandArguments)}\n\n${renderSheet(sample)}`;
 }
 
 /**
@@ -224,7 +218,7 @@ function sampled(args: Args): string {
  * @param input.sessions whose wakes are the population
  * @param input.causes the causes to restrict the draw to; all of them when none is named
  */
-export function drawTriageSample(input: { events: TraceEvent[]; seed: string; size?: number; from: number; to: number; sessions?: string[]; causes?: string[]; }): { rows: Array<{ wakeId: string; n: number; cause: string; causeKey: string | null; session: string; cost: { usd: number | null; state: string; turns: number; }; }>; strata: Array<{ cause: string; wakes: number; drawn: number; }>; population: number; causes: string[]; } {
+export function drawTriageSample(input: SampleInput): TriageSample {
   const { strata, size, seed, population } = checked(input);
   const turnsOf = turnsByWake(input.events);
   const counts = new Map([...strata].map(([cause, wakes]) => [cause, wakes.length]));
@@ -233,13 +227,13 @@ export function drawTriageSample(input: { events: TraceEvent[]; seed: string; si
   const rows = shuffled(drawn, `${seed}\torder`, (wake) => wake.id).map((wake, index) => ({
     wakeId: wake.id, n: index + 1, cause: causeOf(wake), causeKey: wake.causeKey, session: wake.session, cost: costOf(wake, turnsOf),
   }));
-  const strataReport = [...strata].map(([cause, wakes]) => ({ cause, wakes: wakes.length, drawn: quota.get(cause) ?? 0 })).sort((a, b) => b.wakes - a.wakes || byText(a.cause, b.cause));
+  const strataReport = [...strata].map(([cause, wakes]) => ({ cause, wakes: wakes.length, drawn: quota.get(cause) ?? 0 })).toSorted((a, b) => b.wakes - a.wakes || compareCodeUnits(a.cause, b.cause));
   return { rows, strata: strataReport, population, causes: input.causes ?? [] };
 }
 
-function checked({ events, seed, size = DEFAULT_SIZE, from, to, sessions = MANAGERS, causes = [] }: { events: TraceEvent[]; seed: string; size?: number; from: number; to: number; sessions?: string[]; causes?: string[]; }) {
+function checked({ events, seed, size = DEFAULT_SIZE, from, to, sessions = MANAGERS, causes = [] }: SampleInput) {
   if (typeof seed !== "string" || seed === "") throw new Error("a seed is required: an unseeded draw cannot be reproduced");
-  if (!Number.isInteger(size) || size < 1) throw new Error(`size must be a positive integer, got ${size}`);
+  if (!Number.isSafeInteger(size) || size < 1) throw new Error(`size must be a positive integer, got ${size}`);
   if (!(from < to)) throw new Error("the window is empty: `from` must be before `to`");
   const inWindow = managerWakes(events, { from, to, sessions });
   if (inWindow.length === 0) throw new Error("no manager wake in the window: there is nothing to draw, and an empty sample is not a sample of zero causes");
@@ -255,7 +249,7 @@ function checked({ events, seed, size = DEFAULT_SIZE, from, to, sessions = MANAG
  * @returns the wakes of the named causes, or all of them when none is named. A name no wake in the window carries is REFUSED: a typo would draw nothing, and an empty draw reads as a pass.
  */
 function restrictedTo(wakes: TraceEvent[], causes: string[]): TraceEvent[] {
-  const unknown = causes.filter((cause) => !wakes.some((wake) => causeOf(wake) === cause));
+  const unknown = causes.filter((cause) => wakes.every((wake) => causeOf(wake) !== cause));
   if (unknown.length > 0) throw new Error(`no manager wake in the window has cause ${unknown.join(", ")}: a typo would draw nothing`);
   return causes.length === 0 ? wakes : wakes.filter((wake) => causes.includes(causeOf(wake)));
 }
@@ -268,9 +262,9 @@ function restrictedTo(wakes: TraceEvent[], causes: string[]): TraceEvent[] {
  * @param options.sessions the sessions whose wakes are kept
  * @returns the manager wakes with `from <= at < to`, once per id
  */
-function managerWakes(events: TraceEvent[], { from, to, sessions }: { from: number; to: number; sessions: string[]; }): TraceEvent[] {
+function managerWakes(events: TraceEvent[], { from, to, sessions }: WakeWindow): TraceEvent[] {
   const wakes = events.filter((event) => event.kind === "wake" && sessions.includes(event.session) && event.at >= from && event.at < to);
-  return [...new Map(wakes.map((wake) => [wake.id, wake])).values()];
+  return new Map(wakes.map((wake) => [wake.id, wake])).values().toArray();
 }
 
 function strataOf(wakes: TraceEvent[]): Map<string, TraceEvent[]> {
@@ -297,7 +291,7 @@ function turnsByWake(events: TraceEvent[]): Map<string, TraceEvent[]> {
  * @param wake the wake whose cost is summed
  * @param turnsOf by wake id
  */
-function costOf(wake: TraceEvent, turnsOf: Map<string, TraceEvent[]>): { usd: number | null; state: string; turns: number; } {
+function costOf(wake: TraceEvent, turnsOf: Map<string, TraceEvent[]>): WakeCost {
   const turns = (turnsOf.get(wake.id) ?? []).filter((turn) => turn.session === wake.session);
   if (turns.length === 0) return { usd: null, state: COST.NO_TURN, turns: 0 };
   const priced = turns.filter((turn) => typeof turn.costUsd === "number");
@@ -312,12 +306,12 @@ function costOf(wake: TraceEvent, turnsOf: Map<string, TraceEvent[]>): { usd: nu
  * @param seed the text the shuffle is seeded from
  * @param keyOf the text each item is sorted by before the shuffle
  */
-function shuffled<T>(items: T[], seed: string, keyOf: (item: T) => string): T[] {
+function shuffled<T>(items: T[], seed: string, keyOf: KeyOf<T>): T[] {
   const next = generatorFor(seed);
-  const out = items.toSorted((a, b) => byText(keyOf(a), keyOf(b)));
+  let out = items.toSorted((a, b) => compareCodeUnits(keyOf(a), keyOf(b)));
   for (let last = out.length - 1; last > 0; last--) {
     const swap = Math.floor(next() * (last + 1));
-    [out[last], out[swap]] = [out[swap], out[last]];
+    out = out.with(last, out[swap]).with(swap, out[last]);
   }
   return out;
 }
@@ -327,7 +321,7 @@ function shuffled<T>(items: T[], seed: string, keyOf: (item: T) => string): T[] 
  * @param seed the text the generator's state is hashed from
  * @returns uniform in [0, 1)
  */
-function generatorFor(seed: string): () => number {
+function generatorFor(seed: string): RandomStep {
   let state = createHash("sha256").update(seed).digest().readUIntBE(0, SEED_BYTES);
   return () => {
     state = (state + 0x6d2b79f5) % UINT32;
@@ -349,7 +343,7 @@ export function renderSheet(sample: ReturnType<typeof drawTriageSample>): string
   return `${header}${lines.join("\n")}\n`;
 }
 
-function costText({ usd, state }: { usd: number | null; state: string; }): string {
+function costText({ usd, state }: CostText): string {
   if (usd === null) return state;
   return state === COST.PRICED ? `$${usd.toFixed(COST_DECIMALS)}` : `>= $${usd.toFixed(COST_DECIMALS)} (${state})`;
 }
@@ -362,7 +356,7 @@ function costText({ usd, state }: { usd: number | null; state: string; }): strin
  * @param options.from the window's start, epoch ms
  * @param options.to the window's end, epoch ms
  */
-export function renderProvenance(sample: ReturnType<typeof drawTriageSample>, { seed, from, to }: { seed: string; from: number; to: number; }): string {
+export function renderProvenance(sample: ReturnType<typeof drawTriageSample>, { seed, from, to }: ProvenanceOptions): string {
   const lines = sample.strata.map((one) => `  ${one.cause}: ${one.drawn} of ${one.wakes}`);
   const scope = sample.causes.length === 0 ? "manager wakes" : `manager wakes of cause ${sample.causes.join(", ")}`;
   return [
@@ -372,7 +366,7 @@ export function renderProvenance(sample: ReturnType<typeof drawTriageSample>, { 
   ].join("\n");
 }
 
-export function parseArgs(argv: string[]): Args {
+export function parseArguments(argv: string[]): Args {
   const { flags, causes } = flagsAndCausesOf(argv);
   const { from, to } = timesOf(flags);
   validFlags(flags, causes);
@@ -383,14 +377,14 @@ export function parseArgs(argv: string[]): Args {
   };
 }
 
-function flagsAndCausesOf(argv: string[]): { flags: Map<string, string>; causes: string[] } {
+function flagsAndCausesOf(argv: string[]): FlagsAndCauses {
   const flags = new Map<string, string>();
   const causes: string[] = [];
-  for (let argIndex = 0; argIndex < argv.length; argIndex++) {
-    const name = flagName(argv[argIndex]);
+  for (let argumentIndex = 0; argumentIndex < argv.length; argumentIndex++) {
+    const name = flagName(argv[argumentIndex]);
     if (SWITCHES.has(name)) flags.set(name, "true");
-    else if (name === "cause") causes.push(argv[++argIndex] ?? "");
-    else flags.set(name, argv[++argIndex]);
+    else if (name === "cause") causes.push(argv[++argumentIndex] ?? "");
+    else flags.set(name, argv[++argumentIndex]);
   }
   return { flags, causes };
 }
@@ -400,10 +394,10 @@ function flagsAndCausesOf(argv: string[]): { flags: Map<string, string>; causes:
  * @param flags the parsed command line
  * @returns the window's ends
  */
-function timesOf(flags: Map<string, string>): { from: number; to: number; } {
+function timesOf(flags: Map<string, string>): WindowTimes {
   const to = flags.has("to") ? Date.parse(flags.get("to") ?? "") : Date.now();
   const from = flags.has("from") ? Date.parse(flags.get("from") ?? "") : to - WEEK_DAYS * MS_PER_DAY;
-  if (Number.isNaN(to) || Number.isNaN(from)) throw new Error("--from and --to take an ISO time, e.g. 2026-10-01T08:40:00Z");
+  if (Number.isNaN(to) || Number.isNaN(from)) throw new TypeError("--from and --to take an ISO time, e.g. 2026-10-01T08:40:00Z");
   return { from, to };
 }
 
@@ -415,7 +409,7 @@ function timesOf(flags: Map<string, string>): { from: number; to: number; } {
 function validFlags(flags: Map<string, string>, causes: string[]): void {
   if (flags.has("score") && !flags.get("score")) throw new Error("--score takes a predictions file");
   if (flags.has("labels") && !flags.get("labels")) throw new Error("--labels takes a labels file");
-  if (causes.some((cause) => cause === "")) throw new Error("--cause takes a cause class name");
+  if (causes.includes("")) throw new Error("--cause takes a cause class name");
   if (flags.has("labels") && !flags.has("score")) throw new Error("--labels reads the labels a score is read against: it needs --score");
   if (causes.length > 0 && flags.has("score")) throw new Error("--cause restricts the draw: it has no meaning with --score");
 }
@@ -432,7 +426,7 @@ function flagName(flag: string) {
  * @param options.definitions the definition of each label
  * @param options.rows the rows, in the sheet's order
  */
-export function renderPrompt({ definitions, rows }: { definitions: Record<string, string>; rows: LabelRow[]; }): string {
+export function renderPrompt({ definitions, rows }: LabelSheet): string {
   const rules = LABELS.map((label) => `- ${label}: ${definitions[label]}`).join("\n");
   const lines = rows.map((row) => `${String(row.position).padStart(3)}.  ${row.session}  ${row.cause}  ${row.causeKey}  cost ${row.cost}`);
   return [

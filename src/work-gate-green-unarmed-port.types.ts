@@ -1,4 +1,5 @@
-import type { ChangeRef, Decision, ItemRef } from "./ticket-port/port.ts";
+import type { Decision, ItemRef } from "./ticket-port/port.ts";
+import type { ChangeRef } from "./ticket-port/port.types.ts";
 import type { ArmingPort } from "./work-gate/vocabulary.ts";
 
 /** A decision the gate records on a pull request, with the item it was recorded on. */

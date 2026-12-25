@@ -1,4 +1,4 @@
-import type { Woke } from "../wait-on/wait-types.ts";
+import type { Woke } from "../wait-on/index.types.ts";
 import type { Verdict } from "../../review/review-verdict.types.ts";
 import type { MergedStep } from "../board-view/plan-steps.types.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";

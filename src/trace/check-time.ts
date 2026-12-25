@@ -7,6 +7,8 @@ import { readStoreLight } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 import { CHECK_KINDS, checkKindOf } from "./check-kind.ts";
 import type { CheckKind } from "./check-kind.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { Figures, CheckTime, Window } from "./check-time.types.ts";
 
 export const DEFINITIONS = [
   "RUN: one session (`event.session`). Its turns are those in the window; a subagent's (sidechain) turns are left out.",
@@ -19,10 +21,6 @@ export const DEFINITIONS = [
 const MEDIAN = 50;
 const P90 = 90;
 const MS_PER_SECOND = 1000;
-
-export type Figures = { runsWithTime: number; medianMs: number | null; p90Ms: number | null; totalMs: number | null };
-export type CheckTime = { measuredRuns: number; unmeasuredRuns: string[]; kinds: Record<CheckKind | "all", Figures> };
-export type Window = { since?: number; until?: number };
 
 /**
  * HEY-134: how long a run spent in local checks. A turn's `toolMs` says how long its tool call took and `toolCall.commands` says what ran, and this sums the one by the other.
@@ -42,7 +40,7 @@ function main() {
 function timeFlag(name: string, value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
   const at = Date.parse(value);
-  if (Number.isNaN(at)) throw new Error(`check-time: --${name} is not an ISO time: ${value}`);
+  if (Number.isNaN(at)) throw new TypeError(`check-time: --${name} is not an ISO time: ${value}`);
   return at;
 }
 
@@ -54,13 +52,14 @@ export function checkTime(events: TraceEvent[], window: Window = {}): CheckTime 
   const runs = [...turnsByRun(events, window)];
   const unmeasured = runs.filter(([, turns]) => !isMeasured(turns));
   const measured = runs.filter(([, turns]) => isMeasured(turns)).map(([, turns]) => turns);
-  return { measuredRuns: measured.length, unmeasuredRuns: unmeasured.map(([session]) => session).sort(), kinds: kindFigures(measured) };
+  return { measuredRuns: measured.length, unmeasuredRuns: unmeasured.map(([session]) => session).toSorted(compareCodeUnits), kinds: kindFigures(measured) };
 }
 
 /** The main-thread turns of `events` from `since` to before `until`, by the session that took them. */
 function turnsByRun(events: TraceEvent[], { since = -Infinity, until = Infinity }: Window): Map<string, TraceEvent[]> {
   const runs = new Map<string, TraceEvent[]>();
-  for (const turn of events.filter((event) => event.kind === "turn" && event.sidechain !== true && event.at >= since && event.at < until)) {
+  const turnsInWindow = events.filter((event) => event.kind === "turn" && event.sidechain !== true && event.at >= since && event.at < until);
+  for (const turn of turnsInWindow) {
     const run = runs.get(turn.session);
     if (run) run.push(turn);
     else runs.set(turn.session, [turn]);

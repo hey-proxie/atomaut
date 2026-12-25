@@ -1,28 +1,20 @@
 /** The aggregate report: the store's events read for each week, from its rows, spend, repeats, phases, wakes and moves, and the comparison of the complete weeks. */
-import { eventsForRow, repriceEvents, type TraceEvent } from "../store.ts";
-import { mergedRows, type PullRequest, type RowReading } from "../../readings/wakes-per-row.ts";
+import { eventsForRow, repriceEvents } from "../store.ts";
+import { mergedRows } from "../../readings/wakes-per-row.ts";
 import { waterfall } from "../waterfall.ts";
 import { WEEK_MS } from "./constants.ts";
-import { inWeek, weekStart } from "./tallies.ts";
-import { type Keys, prRowsOf } from "./pull-keys.ts";
-import { dearest, dearestPhase, phaseShares, type Waterfall } from "./phases.ts";
-import { byRepository, claimsOf, perRowSpread, rowFigures, type cutFigures } from "./row-figures.ts";
+import { isInWeek, weekStart } from "./tallies.ts";
+import { prRowsOf } from "./pull-keys.ts";
+import { dearest, dearestPhase, phaseShares } from "./phases.ts";
+import type { Waterfall } from "./phases.types.ts";
+import { byRepository, claimsOf, perRowSpread, rowFigures } from "./row-figures.ts";
 import { moveOfWeek } from "./moves.ts";
 import { repeatClasses, repeatTotal } from "./repeat-classes.ts";
 import { compareWakes, storeWakeCounts } from "./wake-counts.ts";
-import { indexes, type Placed, type TurnsOf } from "./turn-index.ts";
+import { indexes } from "./turn-index.ts";
 import { spendFigures, spendOf } from "./spend.ts";
-import type { MergedRow, Move, Tally, TrackerClass } from "./report-types.ts";
-
-type ReadingInputs = { events: TraceEvent[]; pulls: PullRequest[]; rowRepo: string; now: number; held: { from: number | null; basis: string; }; readings: Map<number, RowReading[]>; unreadable: string[]; unreadRows: number[]; trackerOf: Map<number, TrackerClass> | null; moves: Move[]; pullPaths: Map<string, string[]>; };
-
-/** What every week of one reading is computed from. `events` are repriced. */
-type WeekContext = {
-  events: TraceEvent[]; traceEvents: TraceEvent[]; turns: TraceEvent[]; placed: Placed[]; turnsOf: TurnsOf; byRow: Map<number, Tally>; keys: Keys;
-  everyMerge: MergedRow[]; claims: Map<number, number>; wakeCounts: Map<number, number>; unreadSet: Set<number>; cutHeld: Parameters<typeof cutFigures>[1];
-  now: number; held: { from: number | null; basis: string; }; readings: Map<number, RowReading[]>; unreadable: string[];
-  trackerOf: Map<number, TrackerClass> | null; moves: Move[]; pullPaths: Map<string, string[]>;
-};
+import type { MergedRow, TrackerClass } from "./index.types.ts";
+import type { AggregateOptions, PartialReasonOptions, PhaseInputs, ReadingInputs, UnmergedInput, WeekContext } from "./report.types.ts";
 
 /**
  * Consecutive COMPLETE weeks only: a partial week is printed and never compared (a week the store holds half of would read as a saving).
@@ -60,8 +52,6 @@ function deltaOf(a: number | null, b: number | null) {
  * @param options.now the time of the reading
  * @param options.since the first day to report
  * @param options.held the store's first transcript time and why it is known
- * @param options.held.from the store's first transcript time, or `null` when unknown
- * @param options.held.basis why the store's first transcript time is known
  * @param options.readings wakes-per-row's readings by week start
  * @param options.unreadable the transcripts the ingest could not read
  * @param options.unreadRows the merged rows whose GitHub events were not read
@@ -70,11 +60,7 @@ function deltaOf(a: number | null, b: number | null) {
  * @param options.pullPaths the changed paths of each pull request, by `<repo>#<number>`
  * @param options.trackerOf each merged row's tracker, or `null` when the Regions were not read
  */
-export function aggregate({ events: stored, pulls, rowRepo, now, since, held, readings = new Map(), unreadable = [], unreadRows = [], openRows = null, moves = [], pullPaths = new Map(), trackerOf = null }: {
-        events: TraceEvent[]; pulls: PullRequest[]; rowRepo: string; now: number; since: number; held: { from: number | null; basis: string; };
-        readings?: Map<number, RowReading[]>; unreadable?: string[]; unreadRows?: number[]; openRows?: number[] | null; moves?: Move[]; pullPaths?: Map<string, string[]>;
-        trackerOf?: Map<number, TrackerClass> | null;
-    }) {
+export function aggregate({ events: stored, pulls, rowRepo, now, since, held, readings = new Map(), unreadable = [], unreadRows = [], openRows = null, moves = [], pullPaths = new Map(), trackerOf = null }: AggregateOptions) {
   const context = readingContext({
     events: stored, pulls, rowRepo, now, held, readings, unreadable, unreadRows, trackerOf, moves, pullPaths,
   });
@@ -84,7 +70,7 @@ export function aggregate({ events: stored, pulls, rowRepo, now, since, held, re
 
 function readingContext({ events: stored, pulls, rowRepo, now, held, readings, unreadable, unreadRows, trackerOf, moves, pullPaths }: ReadingInputs): WeekContext {
   const events = repriceEvents(stored);
-  const keys = { rowRepo, org: rowRepo.split("/")[0], prRows: prRowsOf(pulls, rowRepo) };
+  const keys = { rowRepo, org: rowRepo.split("/", 1)[0], prRows: prRowsOf(pulls, rowRepo) };
   const { turns, placed, byRow, turnsOf, firstWindows } = indexes({ events, keys });
   const everyMerge = mergedRows(pulls, { from: -Infinity, to: Infinity }, rowRepo);
   const context: WeekContext = {
@@ -103,12 +89,12 @@ function weeksOf(context: WeekContext, since: number) {
 
 function weekReport(start: number, context: WeekContext) {
   const merged = context.everyMerge.filter((entry) => entry.mergedAt >= start && entry.mergedAt < start + WEEK_MS);
-  const rows = merged.map((entry) => rowFigures(entry, context)).sort((a, b) => a.row - b.row);
+  const rows = merged.map((entry) => rowFigures(entry, context)).toSorted((a, b) => a.row - b.row);
   const classes = repeatClasses({ events: context.events, turns: context.turns, keys: context.keys, at: start, claimed: new Set(), turnsOf: context.turnsOf });
   return {
     start, end: start + WEEK_MS, ...completenessOf(merged, start, context), rows, perRow: perRowSpread(rows), mergedBy: mergedByTracker(merged, context.trackerOf),
     ...phaseFigures({ merged, rows }, context),
-    spend: spendFigures(spendOf(context.placed.filter((entry) => inWeek(entry.turn, start)), context.trackerOf ?? new Map()), context.unreadable), repeats: { classes, total: repeatTotal(classes) },
+    spend: spendFigures(spendOf(context.placed.filter((entry) => isInWeek(entry.turn, start)), context.trackerOf ?? new Map()), context.unreadable), repeats: { classes, total: repeatTotal(classes) },
     wakes: compareWakes({ merged, readings: context.readings.get(start) ?? null, wakeCounts: context.wakeCounts, claims: context.claims, heldFrom: context.held.from }),
     byRepo: byRepository(rows, context.cutHeld), moves: context.moves.map((move) => moveOfWeek({ move, start, rows, merged, rowRepo: context.keys.rowRepo, pullPaths: context.pullPaths, held: context.cutHeld })),
   };
@@ -126,9 +112,9 @@ function mergedByTracker(merged: MergedRow[], trackerOf: Map<number, TrackerClas
   return mergedBy;
 }
 
-function phaseFigures({ merged, rows }: { merged: MergedRow[]; rows: ReturnType<typeof rowFigures>[]; }, { traceEvents, now }: WeekContext) {
+function phaseFigures({ merged, rows }: PhaseInputs, { traceEvents, now }: WeekContext) {
   const waterfalls = new Map(merged.map((entry) => [entry.row, waterfall({ events: eventsForRow(traceEvents, { rows: [entry.row], prs: entry.pulls }), now })]));
-  const drawn = [...waterfalls.values()].filter((wf) => wf.start !== null);
+  const drawn = waterfalls.values().filter((wf) => wf.start !== null).toArray();
   return {
     dearest: dearest(rows).map((row) => ({ ...row, phase: dearestPhase((waterfalls.get(row.row) as Waterfall)) })),
     phases: { ...phaseShares(drawn), noRecord: merged.length - drawn.length },
@@ -141,12 +127,10 @@ function phaseFigures({ merged, rows }: { merged: MergedRow[]; rows: ReturnType<
  * @param week.start the Monday the week starts at, in milliseconds
  * @param week.now the time of the reading
  * @param week.held the store's first transcript time and why it is known
- * @param week.held.from the store's first transcript time, or `null` when unknown
- * @param week.held.basis why the store's first transcript time is known
  * @param week.unread the merged rows of the week whose GitHub events were not read
  * @param week.regionsUnread the merged rows of the week whose Region was not read
  */
-function partialReason({ start, now, held, unread, regionsUnread }: { start: number; now: number; held: { from: number | null; basis: string; }; unread: number; regionsUnread: number; }): string | null {
+function partialReason({ start, now, held, unread, regionsUnread }: PartialReasonOptions): string | null {
   const reasons = [];
   if (start + WEEK_MS > now) reasons.push("the week is not over");
   if (unread > 0) reasons.push(`GitHub's events are not yet read for ${unread} of its merged rows (a second run continues; the claims, reviews, queue entries and CI runs of those rows are missing)`);
@@ -164,12 +148,12 @@ function partialReason({ start, now, held, unread, regionsUnread }: { start: num
  * @param input.merged the merged rows of the reading
  * @param input.openRows the rows GitHub says are open, or `null` when not asked
  */
-export function unmerged({ byRow, merged, openRows }: { byRow: Map<number, Tally>; merged: MergedRow[]; openRows: number[] | null; }) {
+export function unmerged({ byRow, merged, openRows }: UnmergedInput) {
   const done = new Set(merged.map((entry) => entry.row));
   const stillOpen = new Set(openRows);
   const listed = [...byRow].filter(([row]) => !done.has(row)).map(([row, tally]) => ({
     row, status: (stillOpen.has(row) ? "open" : "outside") as "open" | "outside", turns: tally.turns, tokens: tally.tokens,
     dollars: tally.priced > 0 ? tally.dollars : null, floor: tally.unpriced > 0,
-  })).sort((a, b) => (b.dollars ?? -1) - (a.dollars ?? -1) || b.tokens - a.tokens || a.row - b.row);
+  })).toSorted((a, b) => (b.dollars ?? -1) - (a.dollars ?? -1) || b.tokens - a.tokens || a.row - b.row);
   return { open: listed.filter((entry) => entry.status === "open"), outside: listed.filter((entry) => entry.status === "outside"), openKnown: openRows !== null };
 }

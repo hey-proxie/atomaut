@@ -8,10 +8,9 @@ import type { Entry, WorkingNote } from "../queue/queue-entries-and-outcomes.ts"
 import { deadlineOf } from "../wait-on/wait-note.ts";
 import { sessionResultsFrom } from "../session-asks/session-answers.ts";
 import { fleetJobStatusVia, fleetLeasesVia } from "../wait-on/wait-read.ts";
-import type { WaitSeams } from "../wait-on/wait-read.ts";
 import { judgedWait, pollWhenDue } from "../wait-on/wait-watch.ts";
 import { FLEET_COMMAND_HINT, isSpawnFailure } from "../wait-on/wait-text.ts";
-import { readsFleetClient, subjectOf } from "../wait-on/wait-types.ts";
+import { subjectOf, isReadingFleetClient } from "../wait-on/wait-types.ts";
 import { isBackgroundShown } from "../background-work/background-work.ts";
 import { transcriptBackground } from "../background-work/transcript-background.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -20,6 +19,7 @@ import { HERDR_READ_MS } from "./herdr-listing.ts";
 import type { Background } from "../queue/queue-entries-and-outcomes.types.ts";
 import { isStoppedWorking } from "./run-state.ts";
 import type { StallNotes, BackgroundInput, WokenMark, UnreadableSaid } from "./run-stall.types.ts";
+import type { WaitSeams } from "../wait-on/wait-read.types.ts";
 
 
 /**
@@ -80,7 +80,7 @@ function isNewWake(before: WorkingNote | undefined, note: WorkingNote): note is 
  */
 function unreadableLine(said: UnreadableSaid): string {
   const { who, wait, why, until } = said;
-  const hint = readsFleetClient(wait) && isSpawnFailure(why) ? `: ${FLEET_COMMAND_HINT}` : "";
+  const hint = isReadingFleetClient(wait) && isSpawnFailure(why) ? `: ${FLEET_COMMAND_HINT}` : "";
   return `${who} cannot read its wait on ${subjectOf(wait)}: ${why}; it will wait to ${new Date(until).toISOString()}${hint}`;
 }
 

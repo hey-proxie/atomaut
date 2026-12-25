@@ -1,6 +1,6 @@
 import type { Entry, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
-import type { Judged } from "../wait-on/wait-verdict.ts";
-import type { Wait, Woke } from "../wait-on/wait-types.ts";
+import type { Judged } from "../wait-on/wait-verdict.types.ts";
+import type { Wait, Woke } from "../wait-on/index.types.ts";
 
 /** A run's working note before and after its stall watch, with the reads the changes need. */
 export type StallNotes = { entry: Entry; before: WorkingNote | undefined; note: WorkingNote | undefined; wasResumed: boolean; judged: Judged | null };

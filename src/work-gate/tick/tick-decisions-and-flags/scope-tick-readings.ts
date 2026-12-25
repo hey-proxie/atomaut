@@ -250,7 +250,7 @@ function scopeRepositoryOf(scope: Scope): string | undefined {
 function ownedPrsOf(scope: Scope, prs: any[], { own, home }: OwnedPrsSeams): OwnedPrs {
   const rows = scope.tracker === null ? home : { rows: own, repo: scope.tracker.repo, io: home?.io };
   if (rows === undefined) return { prs, defects: [] };
-  const owned = withWaitingEdges(withScopedPrOwners(prs, rows.rows, { rowsRepo: rows.repo, io: rows.io }), rows.rows, { rowsRepo: rows.repo, dir: REVIEWER_STATE_DIR });
+  const owned = withWaitingEdges(withScopedPrOwners(prs, rows.rows, { rowsRepo: rows.repo, io: rows.io }), rows.rows, { rowsRepository: rows.repo, directory: REVIEWER_STATE_DIR });
   return { prs: owned, defects: resolverDefectsOf(owned, rows.rows, rows.repo) };
 }
 

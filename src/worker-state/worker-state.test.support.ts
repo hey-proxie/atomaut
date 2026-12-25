@@ -6,13 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claimRecordComment } from "../row-claim.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import type { BlockerWriter } from "../ticket-port/port.ts";
-import { WORKER_STATE_DIR, main, parseDeclaration, resolveBlockedRow, resolveDone, writeDeclaration, type ClaimContext, type Declaration, type RowFact, type RowLook } from "../agents/worker-state.ts";
+import { WORKER_STATE_DIR, main, parseDeclaration, resolveBlockedRow, resolveDone, writeDeclaration } from "../agents/worker-state.ts";
+import type { ClaimContext, Declaration, RowFact, RowLook } from "../agents/worker-state.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import type { EdgeAttempt } from "./index.types.ts";
 import type { Asked, HostOperation, RecordedRequest, RefusalNamed, RunResult, StderrStream, TextSink } from "./worker-state.types.ts";
+import type { BlockerWriter } from "../ticket-port/port.types.ts";
 
 /** What `blocked` writes goes to the code host, whose fake acts on its own state: the executor handed to `applyBlocked` is never run. */
 export const NO_RUN = (): string => {

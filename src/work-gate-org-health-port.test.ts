@@ -5,7 +5,6 @@
  * The orders the settle leaves alone are told apart by their cause, not by a key that names `overdue`.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,9 +14,10 @@ import { orgHealthOrders } from "./org-health/fleet-build-readings.ts";
 import { overdueReading } from "./org-health/overdue-readings.ts";
 import type { OverdueCandidate } from "./org-health/overdue-readings.types.ts";
 import { OVERDUE_LAST_WRITTEN_FILE, OVERDUE_LIST_SWITCH_ENV, settleOverdueLists } from "./work-gate/tick.ts";
-import type { TicketPort } from "./ticket-port/port.ts";
 import type { FakePortOptions, PostedDecision } from "./work-gate-org-health-port.types.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
+import type { TicketPort } from "./ticket-port/port.types.ts";
+import assert from "node:assert/strict";
 
 const HOME = "a11ign/a11ign";
 const NOW = Date.parse("2026-10-10T12:00:00Z");

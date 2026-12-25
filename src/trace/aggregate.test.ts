@@ -54,7 +54,8 @@ test("TRACKER SPLIT, partial: a merged row whose Region is not read makes its we
   assert.match(String(week.partial), /the Region of 1 of its merged rows is not read/);
   assert.equal(week.spend.byTracker.product.turns, 0, "worker-201's turns are not put with product on a guess");
   assert.equal(week.spend.byTracker.unclassified.turns, 6);
-  assert.doesNotMatch(String(weekOf(report({ trackerOf: withoutRegion201 }), WEEK_A).partial), /Region/, "week A's rows all have a Region");
+  const weekA = weekOf(report({ trackerOf: withoutRegion201 }), WEEK_A);
+  assert.doesNotMatch(String(weekA.partial), /Region/, "week A's rows all have a Region");
 });
 
 test("TRACKER SPLIT: a run that does not read Regions (trackerOf not given) puts every merged row UNCLASSIFIED and names no Region gap", () => {

@@ -1,6 +1,6 @@
 // @ts-check
 /** The types of the board's check watches and the specs a plan gives them, with the facts the readers hand in. */
-import type { Wait } from "../../wait-on/wait-types.ts";
+import type { Wait } from "../../wait-on/index.types.ts";
 import type { CiLedger } from "../../ci-spend/ledger.types.ts";
 import type { Entry as DependencyEntry } from "../../dependency-updates/filed.types.ts";
 import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";

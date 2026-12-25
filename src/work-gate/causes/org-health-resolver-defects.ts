@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { stateEntryPath } from "../../host/host-config.ts";
 import { blockingImpactTick, resolverOf } from "../../blocking-impact.ts";
 import { resolverDefectKey, resolverDefectText, RESOLVER_DEFECT_LABEL } from "../pr-owners.ts";
-import type { ResolverDefect } from "../pr-owners.ts";
+import type { ResolverDefect } from "../pr-owners.types.ts";
 import { defaultRun } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { comparablePrFiles, labelledRows, sessionOf } from "../vocabulary.ts";

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { missingPluginBuild, pluginRelease, stagedReleaseDirectory, stageRelease } from "./terminal-release.ts";
 import { addRelease } from "./terminal-release-fixture.ts";
-import { byText } from "../../trace/triage-allocation.ts";
+import { byText } from "../../lib/by-text.ts";
 import assert from "node:assert/strict";
 
 const ON_DISK = { exists: existsSync };

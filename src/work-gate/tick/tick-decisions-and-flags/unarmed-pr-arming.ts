@@ -2,20 +2,19 @@
  * The arming of green pull requests nothing armed (agent-org#488): the arming read of one tick, and the settle that arms a lone unarmed
  * pull request through the code-host port and records it, leaving a manager woken only when every candidate is unarmed.
  */
-import type { ChangeRef } from "../../../ticket-port/port.ts";
 import { githubTicketAdapter, TRACKER } from "../../../ticket-port/github-adapter.ts";
-import { type UnarmedFacts, settleOutsideArm, settleOutsideRefusals } from "../../pr-orders/pr-gate-readings.ts";
+import type { UnarmedFacts } from "../../pr-orders/pr-gate-readings.ts";
+import { settleOutsideArm, settleOutsideRefusals } from "../../pr-orders/pr-gate-readings.ts";
 import { armedAlready, EXIT as ARM_EXIT, runArmPr } from "../../../pulls/arm-pr.ts";
 import { shouldBeMerging } from "../../causes/pr-checks.ts";
 import { readEjections, readReenqueueState, requeueEjected } from "../../causes/pr-ejected.ts";
 import { defaultRun, repoNow } from "../../reads/read-memo-and-exit.ts";
 import { readArming } from "../../reads.ts";
-import { type ArmingPort, REVIEWER_STATE_DIR } from "../../vocabulary.ts";
+import type { ArmingPort } from "../../vocabulary.ts";
+import { REVIEWER_STATE_DIR } from "../../vocabulary.ts";
 import { gateUnarmedOnAcceptance } from "./acceptance-gate-arming.ts";
-import type {
-  ArmCommandArguments, ArmEachArguments, ArmErrorArguments, ArmedCounts, ArmedReading, ArmingLog, ArmingOutcome, ArmingRun, ArmingSeams,
-  ArmOneArguments, LogSeam, NotArmedArguments, RecordedSuffixArguments, SettleUnarmedOptions, WithheldPr,
-} from "./unarmed-pr-arming.types.ts";
+import type { ArmCommandArguments, ArmEachArguments, ArmErrorArguments, ArmedCounts, ArmedReading, ArmingLog, ArmingOutcome, ArmingRun, ArmingSeams, ArmOneArguments, LogSeam, NotArmedArguments, RecordedSuffixArguments, SettleUnarmedOptions, WithheldPr } from "./unarmed-pr-arming.types.ts";
+import type { ChangeRef } from "../../../ticket-port/port.types.ts";
 
 /** agent-org#488: where the switch for `settleUnarmedPrs` is read; `off` restores the order as it was. */
 export const GREEN_UNARMED_SWITCH_ENV = "A11IGN_PR_GREEN_UNARMED_BY_GATE";

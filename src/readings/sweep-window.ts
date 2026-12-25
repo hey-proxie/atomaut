@@ -1,5 +1,5 @@
 // @ts-check
-import { declaresSweep, openRestListing } from "../trunk/blast-radius.ts";
+import { openRestListing, doesDeclareSweep } from "../trunk/blast-radius.ts";
 import { claimRecordOf } from "../claims/claim-record.ts";
 import type { RowComment } from "../claims/claim-record.types.ts";
 import { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND, recordFailures } from "../failures/failure-ledger.ts";
@@ -128,7 +128,7 @@ export function readSweepWindows({ run = gh, repo: repository = REPO, repos = ho
 }
 
 function claimedSweepRows({ run, repo, repos }: Required<SweepReads>): SweepRow[] {
-  const sweeps = listClaimedRows({ run, repo }).filter((row) => declaresSweep(String(row.body ?? "")));
+  const sweeps = listClaimedRows({ run, repo }).filter((row) => doesDeclareSweep(String(row.body ?? "")));
   if (sweeps.length === 0) return [];
   const regions = new Map((claimedRegionsOf(sweeps) ?? []).map((region) => [region.number, region.files]));
   const opened = prOpenTimes({ run, repo, repos });

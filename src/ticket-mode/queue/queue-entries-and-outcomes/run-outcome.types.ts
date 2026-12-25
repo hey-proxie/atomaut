@@ -1,5 +1,5 @@
 /** How a worker's run ends (`Outcome`), what it writes while it still works (`WorkingOutcome`), and the note the board keeps on a running run (`WorkingNote`). Types only. */
-import type { FedTrouble, Wait, Woke } from "../../wait-on/wait-types.ts";
+import type { FedTrouble, Wait, Woke } from "../../wait-on/index.types.ts";
 
 /** A pull request a run opened: the repository it is in and its web address. */
 export type PullRequest = Readonly<{ repo: string; url: string }>;

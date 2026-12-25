@@ -7,7 +7,6 @@ import { judgedWait } from "../../wait-on/wait-watch.ts";
 import { waitCycles } from "../../board-view/wait-cycles.ts";
 import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
 import { tellWaitCycles, isWaitCyclesDue } from "./pool-wait-cycles.ts";
-import type { TicketWait, Wait } from "../../wait-on/wait-types.ts";
 import { waitKey } from "../../wait-on/wait-types.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import type { Blocker } from "../../ticket-source/source.ts";
@@ -15,6 +14,7 @@ import { attemptAsync } from "../../../lib/attempt.ts";
 import { isClosedOrGone } from "../../pool-start/pool-drain.ts";
 import type { BlockerWait } from "../../queue/queue-blocker-wait.types.ts";
 import type { BehindBlocker, BlockerRelease, UnlistedRead, WaitSettlePlan } from "./pool-ticket-wait.types.ts";
+import type { TicketWait, Wait } from "../../wait-on/index.types.ts";
 
 const isTicketWait = (wait: Wait): wait is TicketWait => wait.kind === "ticket";
 

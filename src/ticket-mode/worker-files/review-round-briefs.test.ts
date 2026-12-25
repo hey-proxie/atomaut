@@ -7,6 +7,7 @@ import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { CONFLICT_LINE, briefText, conflictLine, conflictsIn, PLAN_DEVIATION, publishBriefText, reviewBriefText, reviewPrompt, UNMEETABLE_FINDING } from "./worker-files.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { ticket, clones, reviewed, review, PR_REVIEW, briefWith, REVIEWED_PR } from "./brief-fixture.ts";
+import type { PrReviewText } from "./review-round-briefs.types.ts";
 
 test("A11-306: a review round waits on its own processes in the foreground, each call under 10 minutes, and never ends its turn or a background task to wait; it waits on neither CI nor the review", () => {
   for (const brief of [review(), review("New review feedback on https://github.com/x/nbl-ui-netbox/pull/806, the newest from alice.")]) {
@@ -163,7 +164,7 @@ test("A11-306: every review round ends at the push, as the last step of its step
 function assertRoundEndsAtPush(why: string, brief: string): void {
   assert.ok(brief.includes(END_AT_PUSH), `${why}: the round carries the rule word for word`);
   const steps = brief.slice(brief.indexOf("## What to do"), brief.indexOf("## When no check has started"));
-  const last = steps.split("\n").filter((line) => /^\d+\. /.test(line)).at(-1) ?? "";
+  const last = steps.split("\n").findLast((line) => /^\d+\. /.test(line)) ?? "";
   assert.ok(last.includes("**End the round at the push.**"), `${why}: the last step ends the round at the push`);
   for (const waits of WAITS_ON_CI) assert.equal(waits.test(brief), false, `${why}: ${waits} is no instruction of the round`);
   assert.equal(/every check passed on (its|the) last commit/.test(brief), false, `${why}: reviewed does not wait for the checks of the push`);
@@ -194,7 +195,7 @@ test("A11-86: every review round runs the skill on the whole diff before its pus
   }
 });
 
-function assertReviewsBeforePush(name: string, roundWith: (prReview?: string | null) => string): void {
+function assertReviewsBeforePush(name: string, roundWith: PrReviewText): void {
   const named = roundWith(PR_REVIEW);
   assert.ok(named.includes(`BEFORE you push, review the whole diff of each pull request, base to head: call the Skill tool with \`${PR_REVIEW}\``), `${name} round: the review`);
   assert.ok(named.includes("The hook refuses a push until the skill has run since your last commit, so after you commit fixes run it again."), `${name} round: the gate`);
@@ -221,7 +222,7 @@ test("a review round whose ticket changed since the last round says what changed
 test("HEY-83: a feedback round is told to raise a finding it cannot meet as a session ask and not to end the round, with the outcome it writes", () => {
   const rounds = [review("New review feedback."), reviewBriefText({ ticket, folder: "/f", ticketDir: "/d", prs: reviewed, resumed: true, asked: true }),
     reviewBriefText({ ticket, folder: "/f", ticketDir: "/d", prs: reviewed, resumed: true, decisions: true })];
-  rounds.forEach(assertTellsOfUnmeetableFindings);
+  for (const round of rounds) assertTellsOfUnmeetableFindings(round);
   assert.match(UNMEETABLE_FINDING, /is not a reason to end the round/);
   assert.ok(UNMEETABLE_FINDING.includes('"escalation": "contradicts"'));
   assert.ok(UNMEETABLE_FINDING.includes("Never write `reviewed`"));

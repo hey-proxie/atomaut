@@ -2,13 +2,14 @@
  * Turns of a transcript, built from its records in one pass: the cost and the tool calls of each message, the time it ran, and the GitHub and repository writes it made.
  */
 import type { Rec } from "../../ticket-mode/outcomes/jsonl-records.types.ts";
-import type { Previous } from "../ingest-state.ts";
 import { commandHead } from "../command-head.ts";
 import { costOf } from "../prices.ts";
-import { type Tokens, tokensOf } from "../tokens.ts";
-import type { ToolCall, ToolRead, TraceEvent } from "./event-types.ts";
-
-export type MessageGroup = { id: string; first: number; last: number; record: any };
+import type { Tokens } from "../tokens.ts";
+import { tokensOf } from "../tokens.ts";
+import type { TraceEvent } from "./event-types.ts";
+import type { Previous } from "../ingest-state.types.ts";
+import type { ToolCall, ToolRead } from "./index.types.ts";
+import type { CallBefore, CallsBeforeInput, CallsBeforeResult, ClosedThreadInput, CommandCall, EffortField, GhWrite, ListedSubjects, MessageGroup, MessagePosition, NamedCall, ReadAndAdvanceInput, RecordRange, ThreadState, Threads, TouchedSubjects, TurnRead, TurnsReadInput, TurnWindow, TypedBlock } from "./turn-reading.types.ts";
 
 /**
  * The verbs of `gh issue` / `gh pr` that WRITE to the thing they name. A `view` is not here: a turn that only read a row was not what ruled on it, and a ruling's turn is
@@ -16,7 +17,7 @@ export type MessageGroup = { id: string; first: number; last: number; record: an
  */
 /** The verbs are a regex source, so none of them is a string literal that the vocabulary ratchet would take for the project's words. */
 export const GH_WRITE_VERBS = /edit|comment|close|reopen|ready|merge|review/.source.split("|");
-const GH_WRITES = new RegExp(`\\bgh\\s+(issue|pr)\\s+(?:${GH_WRITE_VERBS.join("|")})\\s+(\\d+)\\b([^\\n;&|]*)`, "g");
+const GH_WRITES = new RegExp(String.raw`\bgh\s+(issue|pr)\s+(?:${GH_WRITE_VERBS.join("|")})\s+(\d+)\b([^\n;&|]*)`, "g");
 
 /** Another repository's clone, named in a command: its `gh issue edit 187` is that repository's 187, not the primary's. */
 const OTHER_CLONE = /agent-org|screenreader-worker|documents/;
@@ -29,15 +30,13 @@ const GIT_WRITES = /\bgit\s+(?:-C\s+\S+\s+)?(?:commit|push)\b/;
 /** A `gh` at the start of a simple command: after a line start, `;`, `&`, `|`, `(`, `$(` or a backtick, as `gh issue view` or `gh api`. */
 const GH_COMMAND = /(?:^|[;&|(]\s*|\n\s*|\$\(\s*|`)gh\s+[a-z]/g;
 
-export type Owner = (at: number) => { id: string | null; row: number | null; pr: number | null; repo: string | null; rows?: number[]; prs?: number[]; cause: string | null; causeKey: string | null };
-
 /**
  * The several subjects a wake's key named, as event fields: present only when it named several, so an event with one subject is the shape it always was.
  * @param subjects the rows and pull requests a wake's key named
  * @param subjects.rows the rows the key named, when it named several
  * @param subjects.prs the pull requests the key named, when it named several
  */
-export const listedBy = ({ rows, prs }: { rows?: number[]; prs?: number[]; }) => ({ ...(rows ? { rows } : {}), ...(prs ? { prs } : {}) });
+export const listedBy = ({ rows, prs }: ListedSubjects) => ({ ...(rows ? { rows } : {}), ...(prs ? { prs } : {}) });
 
 /**
  * One turn per `message.id`, from its last record. `priorAt` is the time of the record before this read began, for the wall-clock of a turn that is the first thing in it, and `sinceCall`
@@ -50,18 +49,16 @@ export const listedBy = ({ rows, prs }: { rows?: number[]; prs?: number[]; }) =>
  * @param args.owner the wake a turn at a given time belongs to
  * @param args.priorAt the time of the record before this read began, or `null`
  * @param args.sinceCall what the read left of the call its first message may follow
- * @param args.rowRepo the name of the primary repository
+ * @param args.rowRepository the name of the primary repository
  * @param args.before the calls each message follows, by message id
  */
-export function turnsOf({ records, groups, session, transcript, owner, priorAt, sinceCall, rowRepo, before: callsBefore }: { records: Rec[]; groups: MessageGroup[]; session: string; transcript: string; owner: Owner; priorAt: number | null; sinceCall: Rec[]; rowRepo: string; before: Map<string, CallBefore>; }): TraceEvent[] {
+export function turnsOf({ records, groups, session, transcript, owner, priorAt, sinceCall, rowRepository, before: callsBefore }: TurnsReadInput): TraceEvent[] {
   const timeBefore = recordBefore(records, priorAt);
   const timeline = [...sinceCall, ...records];
   const assistantAt = assistantBefore(timeline, priorAt);
-  const read: TurnRead = { records, timeBefore, timeline, assistantAt, sinceCall, before: callsBefore, owner, session, transcript, rowRepo };
+  const read: TurnRead = { records, timeBefore, timeline, assistantAt, sinceCall, before: callsBefore, owner, session, transcript, rowRepository };
   return groups.map((group) => turnOf(group, read));
 }
-
-type TurnRead = { records: Rec[]; timeBefore: (number | null)[]; timeline: Rec[]; assistantAt: (number | null)[]; sinceCall: Rec[]; before: Map<string, CallBefore>; owner: Owner; session: string; transcript: string; rowRepo: string; };
 
 function turnOf(group: MessageGroup, read: TurnRead): TraceEvent {
   const { id: messageId, record } = group;
@@ -71,7 +68,7 @@ function turnOf(group: MessageGroup, read: TurnRead): TraceEvent {
     causeKey: own.causeKey, wakeId: own.id, model: record.message.model, tokens, costUsd: costOf(record.message.model, tokens), toolRead,
     wallClockMs, toolMs, toolCall: toolMs === null ? null : toolCall,
     sidechain: record.isSidechain === true, ...effortOf(record),
-    ...touchesOf(blocks, read.rowRepo), repoWrite: repoWriteOf(blocks), ghCommands: ghCommandsOf(blocks),
+    ...touchesOf(blocks, read.rowRepository), repoWrite: repoWriteOf(blocks), ghCommands: ghCommandsOf(blocks),
   };
 }
 
@@ -84,7 +81,7 @@ function turnParts({ id: messageId, first, last, record }: MessageGroup, read: T
   const inTimeline = read.sinceCall.length + first;
   const toolMs = toolMsBefore(read.timeline, inTimeline, read.assistantAt[inTimeline]);
   const { toolRead = null, toolCall = null } = read.before.get(messageId) ?? {};
-  return { endedAt, own, tokens, blocks, wallClockMs: previous !== null && !Number.isNaN(endedAt) ? Math.max(0, endedAt - previous) : null, toolMs, toolRead, toolCall };
+  return { endedAt, own, tokens, blocks, wallClockMs: previous === null || Number.isNaN(endedAt) ? null : Math.max(0, endedAt - previous), toolMs, toolRead, toolCall };
 }
 
 /**
@@ -96,11 +93,19 @@ function turnParts({ id: messageId, first, last, record }: MessageGroup, read: T
 export function ghCommandsOf(blocks: Rec[]): number {
   let count = 0;
   for (const { record } of blocks) {
-    (Array.isArray(record?.message?.content) ? record.message.content : []).forEach((block: any) => {
-      if (block?.type === "tool_use" && typeof block.input?.command === "string") count += block.input.command.match(GH_COMMAND)?.length ?? 0;
-    });
+    const content = Array.isArray(record?.message?.content) ? record.message.content : [];
+    for (const block of content) count += commandMatchesOf(block);
   }
   return count;
+}
+
+/**
+ * The `gh` commands a tool call of one block names, or 0 when the block is no command.
+ * @param block one block of a message's content
+ */
+function commandMatchesOf(block: any): number {
+  if (block?.type !== "tool_use" || typeof block.input?.command !== "string") return 0;
+  return block.input.command.match(GH_COMMAND)?.length ?? 0;
 }
 
 /**
@@ -121,25 +126,25 @@ export function repoWriteOf(blocks: Rec[]): boolean {
  * The rows and pull requests of the primary repository a turn WROTE to with `gh issue|pr <verb> <n>` (INFERRED from the command text: the harness records no cwd for a
  * command, so a command that names another clone or another `--repo` is left out, and a `gh api` write is not read). Present only when the turn wrote to one.
  * @param blocks the records of one API message
- * @param rowRepo the name of the primary repository
+ * @param rowRepository the name of the primary repository
  */
-export function touchesOf(blocks: Rec[], rowRepo: string): { touchedRows?: number[]; touchedPrs?: number[]; } {
-  const writes = blocks.flatMap(({ record }) => (Array.isArray(record?.message?.content) ? record.message.content : [])).flatMap((block: any) => ghWritesOf(block, rowRepo));
+export function touchesOf(blocks: Rec[], rowRepository: string): TouchedSubjects {
+  const writes = blocks.flatMap(({ record }) => (Array.isArray(record?.message?.content) ? record.message.content : [])).flatMap((block: any) => ghWritesOf(block, rowRepository));
   const rows = new Set(writes.filter(({ noun }) => noun === "issue").map(({ number }) => number));
   const prs = new Set(writes.filter(({ noun }) => noun === "pr").map(({ number }) => number));
-  return { ...(rows.size > 0 ? { touchedRows: [...rows].sort((a, b) => a - b) } : {}), ...(prs.size > 0 ? { touchedPrs: [...prs].sort((a, b) => a - b) } : {}) };
+  return { ...(rows.size > 0 ? { touchedRows: [...rows].toSorted((a, b) => a - b) } : {}), ...(prs.size > 0 ? { touchedPrs: [...prs].toSorted((a, b) => a - b) } : {}) };
 }
 
-function ghWritesOf(block: any, rowRepo: string): { noun: string; number: number; }[] {
+function ghWritesOf(block: any, rowRepository: string): GhWrite[] {
   const command = block?.type === "tool_use" && typeof block.input?.command === "string" ? block.input.command : "";
   if (OTHER_CLONE.test(command)) return [];
-  const here = [...command.matchAll(GH_WRITES)].filter(([, , , rest]) => namesNoOtherRepo(rest, rowRepo));
+  const here = (command as string).matchAll(GH_WRITES).filter((match) => namesNoOtherRepository(match[3], rowRepository)).toArray();
   return here.map(([, noun, number]) => ({ noun, number: Number(number) }));
 }
 
-function namesNoOtherRepo(rest: string, rowRepo: string) {
-  const repoFlag = /(?:--repo|-R)[ =](\S+)/.exec(rest)?.[1];
-  return !repoFlag || repoFlag === rowRepo;
+function namesNoOtherRepository(rest: string, rowRepository: string) {
+  const repositoryFlag = /(?:--repo|-R)[ =](\S+)/.exec(rest)?.[1];
+  return !repositoryFlag || repositoryFlag === rowRepository;
 }
 
 /**
@@ -147,22 +152,16 @@ function namesNoOtherRepo(rest: string, rowRepo: string) {
  * every one of 43,000+ assistant records and neither is on a record an older client wrote. Present only when the record carried one: an absent effort is unknown, never `low`.
  * @param record the transcript record of the turn
  */
-function effortOf(record: any): { effort?: string } {
+function effortOf(record: any): EffortField {
   const named = [record?.perTurnEffort, record?.effort].find((value) => typeof value === "string" && value !== "");
   return named === undefined ? {} : { effort: named };
 }
 
 /** The tools whose results the report calls READ tokens. */
-const READ_TOOLS = ["Read", "Grep", "Glob"];
+const READ_TOOLS = new Set(["Read", "Grep", "Glob"]);
 
 /** @param tokens the window a turn was sent: everything on the input side */
 const windowOf = (tokens: Tokens) => tokens.input + tokens.cacheRead + tokens.cacheWrite5m + tokens.cacheWrite1h;
-
-/** What the message before a turn, in its thread, did: the calls it made (`toolCall`) and what their results cost the window (`toolRead`). */
-type CallBefore = { toolRead: ToolRead | null; toolCall: ToolCall | null };
-
-type ThreadState = { prior: Previous | null; lastAt: number; };
-type Threads = { main: ThreadState; side: ThreadState; };
 
 /**
  * For each message, the calls of the message before it and what their results cost the window (`toolCall` and `toolRead`, defined in `DEFINITIONS`): a turn is sent the whole window
@@ -174,7 +173,7 @@ type Threads = { main: ThreadState; side: ThreadState; };
  * @param input.end where the settled records end
  * @param input.carried what the read before this one left, per thread, or null: a resumed read then derives its first turn the way one read of the whole file would have
  */
-export function callsBeforeOf({ records, groups, end, carried }: { records: Rec[]; groups: MessageGroup[]; end: number; carried: { main: Previous | null; side: Previous | null; } | null; }): { byMessage: Map<string, CallBefore>; previous: { main: Previous | null; side: Previous | null; }; } {
+export function callsBeforeOf({ records, groups, end, carried }: CallsBeforeInput): CallsBeforeResult {
   const threads: Threads = { main: { prior: carried?.main ?? null, lastAt: -1 }, side: { prior: carried?.side ?? null, lastAt: -1 } };
   const byMessage: Map<string, CallBefore> = new Map();
   for (const group of groups) {
@@ -184,7 +183,7 @@ export function callsBeforeOf({ records, groups, end, carried }: { records: Rec[
   return { byMessage, previous: { main: closedThread({ records, thread: "main", state: threads.main, end }), side: closedThread({ records, thread: "side", state: threads.side, end }) } };
 }
 
-function readAndAdvance(group: MessageGroup, { records, byMessage }: { records: Rec[]; byMessage: Map<string, CallBefore>; }, { prior, lastAt }: ThreadState): ThreadState {
+function readAndAdvance(group: MessageGroup, { records, byMessage }: ReadAndAdvanceInput, { prior, lastAt }: ThreadState): ThreadState {
   const clean = prior !== null && prior.clean && onlyToolResults(records, { from: lastAt + 1, to: group.first, side: group.record.isSidechain === true });
   const tokens = tokensOf(group.record.message.usage);
   const next: Previous = { window: windowOf(tokens), output: tokens.output, ...callsMade(records, group), clean: true };
@@ -192,12 +191,12 @@ function readAndAdvance(group: MessageGroup, { records, byMessage }: { records: 
   return { prior: next, lastAt: group.last };
 }
 
-function callBeforeOf(prior: Previous | null, { window: windowNow, clean }: { window: number; clean: boolean; }): CallBefore {
+function callBeforeOf(prior: Previous | null, { window: windowNow, clean }: TurnWindow): CallBefore {
   if (prior === null) return { toolRead: null, toolCall: null };
   return { toolRead: toolReadOf(prior, { window: windowNow, clean }), toolCall: prior.tools.length === 0 ? null : { tools: prior.tools, commands: prior.commands } };
 }
 
-function closedThread({ records, thread, state, end }: { records: Rec[]; thread: "main" | "side"; state: ThreadState; end: number; }): Previous | null {
+function closedThread({ records, thread, state, end }: ClosedThreadInput): Previous | null {
   const { prior, lastAt } = state;
   if (prior === null) return null;
   return { ...prior, clean: (lastAt >= 0 || prior.clean) && onlyToolResults(records, { from: lastAt + 1, to: end, side: thread === "side" }) };
@@ -211,7 +210,7 @@ function closedThread({ records, thread, state, end }: { records: Rec[]; thread:
  * @param group.first the position of its first block
  * @param group.last the position of its last block
  */
-function blocksOf(records: Rec[], { id, first, last }: { id: string; first: number; last: number; }): Rec[] {
+function blocksOf(records: Rec[], { id, first, last }: MessagePosition): Rec[] {
   return records.slice(first, last + 1).filter(({ record }) => record?.message?.id === id);
 }
 
@@ -223,10 +222,10 @@ function blocksOf(records: Rec[], { id, first, last }: { id: string; first: numb
 function callsMade(records: Rec[], group: MessageGroup): ToolCall {
   const calls = blocksOf(records, group)
     .flatMap(({ record }) => (Array.isArray(record.message.content) ? record.message.content : []))
-    .filter((block: { type?: string; }) => block?.type === "tool_use");
+    .filter((block: TypedBlock) => block?.type === "tool_use");
   return {
-    tools: calls.map((call: { name?: string; }) => String(call.name)),
-    commands: calls.filter((call: { name?: string; }) => call.name === "Bash").map((call: { input?: { command?: unknown; }; }) => commandHead(String(call.input?.command ?? ""))),
+    tools: calls.map((call: NamedCall) => String(call.name)),
+    commands: calls.filter((call: NamedCall) => call.name === "Bash").map((call: CommandCall) => commandHead(String(call.input?.command ?? ""))),
   };
 }
 
@@ -238,11 +237,15 @@ function callsMade(records: Rec[], group: MessageGroup): ToolCall {
  * @param range.to the position the stretch ends before
  * @param range.side whether the stretch is a subagent's, rather than the main thread's
  */
-function onlyToolResults(records: Rec[], { from, to, side }: { from: number; to: number; side: boolean; }) {
-  return records.slice(from, to).every(({ record }) => record?.type !== "user" || (record.isSidechain === true) !== side || holdsToolResult(record));
+function onlyToolResults(records: Rec[], { from, to, side }: RecordRange) {
+  return records.slice(from, to).every(({ record }) => {
+    if (record?.type !== "user") return true;
+    const isSide = record.isSidechain === true;
+    return isSide !== side || doesHoldToolResult(record);
+  });
 }
 
-export const holdsToolResult = (record: any): boolean => Array.isArray(record.message?.content) && record.message.content.some((block: { type?: string; }) => block?.type === "tool_result");
+export const doesHoldToolResult = (record: any): boolean => Array.isArray(record.message?.content) && record.message.content.some((block: TypedBlock) => block?.type === "tool_result");
 
 /**
  * What the message before a turn read, when it called a read tool.
@@ -252,8 +255,8 @@ export const holdsToolResult = (record: any): boolean => Array.isArray(record.me
  * @param turn.clean whether only tool results came between the two messages
  * @returns the read, or `null` when that message called no read tool
  */
-function toolReadOf(prior: Previous, { window, clean }: { window: number; clean: boolean; }): ToolRead | null {
-  if (!prior.tools.some((tool) => READ_TOOLS.includes(tool))) return null;
+function toolReadOf(prior: Previous, { window, clean }: TurnWindow): ToolRead | null {
+  if (prior.tools.every((tool) => !READ_TOOLS.has(tool))) return null;
   const distinct = [...new Set(prior.tools)];
   const grown = window - prior.window - prior.output;
   return { tool: distinct.length === 1 ? (distinct[0] as "Read" | "Grep" | "Glob") : "mixed", tokens: clean && grown >= 0 ? grown : null };
@@ -297,9 +300,9 @@ function assistantBefore(records: Rec[], priorAt: number | null) {
  */
 function toolMsBefore(records: Rec[], first: number, startedAt: number | null): number | null {
   const answers = userRecordsBefore(records, first);
-  if (!answers.every(({ record }) => holdsToolResult(record))) return null;
+  if (answers.some(({ record }) => !doesHoldToolResult(record))) return null;
   const times = answers.map(({ at }) => at).filter((at) => !Number.isNaN(at));
-  return startedAt === null || times.length === 0 ? null : Math.max(0, times.reduce((latest, at) => Math.max(latest, at)) - startedAt);
+  return startedAt === null || times.length === 0 ? null : Math.max(0, Math.max(...times) - startedAt);
 }
 
 /** The user records of `records` between position `first` and the assistant record before it. */

@@ -32,17 +32,20 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { rolloutId } from "./codex-turns.ts";
-import { hostEffects, INCIDENT_ROW, OWNER_SEAT, SENDER } from "./freshness-effects.ts";
+import { hostEffects, INCIDENT_ROW, OWNER_SEAT } from "./freshness-effects.ts";
+import type { Freshness, Owed } from "./freshness-reading.types.ts";
+import type { CheckInput, CheckResult, Chunk, IncidentEffectsInput, IncidentEffectsResult, IngestThenCheckInput, IngestThenCheckResult, OwedTurnsInput, SessionsWorkingInput, SplitLines, StoreFreshnessInput, StoredTurn, TimedRecord, TranscriptRoot, Wanted } from "./freshness.types.ts";
+import type { Episode } from "./episode-record.types.ts";
+import type { LogLine } from "./index.types.ts";
 import { leaseTrace } from "./memory-share.ts";
-import type { Deferral } from "./freshness-run.ts";
 import { QUIET_MS } from "./store.ts";
 import { attempt } from "../lib/attempt.ts";
-import { episodeFileFor, landed, NO_EPISODE, readEpisode, writeEpisode, type Episode } from "./episode-record.ts";
-import { incidentComment, incidentOrder, MS_PER_MINUTE, STALE_AFTER_MS, type Freshness, type Owed } from "./freshness-reading.ts";
+import { episodeFileFor, isLanded, NO_EPISODE, readEpisode, writeEpisode } from "./episode-record.ts";
+import { incidentComment, incidentOrder, MS_PER_MINUTE, STALE_AFTER_MS } from "./freshness-reading.ts";
 
-export { hostEffects, INCIDENT_ROW, OWNER_SEAT, SENDER };
-export { episodeFileFor, NO_EPISODE, type Episode } from "./episode-record.ts";
-export { freshnessLine, incidentComment, incidentOrder, INCIDENT_CLASS, STALE_AFTER_MS, type Freshness, type Owed } from "./freshness-reading.ts";
+export { hostEffects, INCIDENT_ROW, OWNER_SEAT, SENDER } from "./freshness-effects.ts";
+export { episodeFileFor, NO_EPISODE } from "./episode-record.ts";
+export { freshnessLine, incidentComment, incidentOrder, INCIDENT_CLASS, STALE_AFTER_MS } from "./freshness-reading.ts";
 
 /** The tail read first, and the largest chunk the read grows to while the newest turn found is older than the window or none is found (a long run of `gh_call`s, a cold start's old turns). */
 const TAIL_FIRST_BYTES = 1024 * 1024;
@@ -63,38 +66,33 @@ const OWED_WINDOW_MS = STALE_AFTER_MS;
 const INGEST_TIMEOUT_MS = 20 * MS_PER_MINUTE;
 const TRACE = join(dirname(fileURLToPath(import.meta.url)), "trace.ts");
 
-export type TranscriptRoot = { dir: string; depth: number; optional?: boolean };
-
 /**
  * A line the ingest turns into a `turn`: a Claude `assistant` line with its `message.usage` (the store builds the turn from it), or a Codex `token_usage_record` with its `response_id`. A user line, a tool's result included, makes no turn.
  * @param record one parsed line of a transcript
  */
-const producesTurn = (record: any): boolean => (record?.type === "assistant" && !!record.message?.usage) || (record?.type === "token_usage_record" && !!record.payload?.usage && !!record.payload?.response_id);
+const isTurnProducing = (record: any): boolean => (record?.type === "assistant" && !!record.message?.usage) || (record?.type === "token_usage_record" && !!record.payload?.usage && !!record.payload?.response_id);
 
-/** Each effect may be async and may throw; a refusal is the effect's own to name. */
-export type Effects = { comment: (body: string) => void | Promise<void>; order: (text: string) => void | Promise<void>; log: (line: string) => void };
+const log: LogLine = (line) => process.stderr.write(`${line}\n`);
 
 /** The unit (never awaited at the top level, since `freshness-run.ts` imports this module): lease, ingest, then check. The exit code is the ingest's, so a unit that cannot ingest shows FAILED; a stale store is reported by the incident and is not a failed unit, and neither is an ingest put off. */
 async function main() {
   const given = process.argv.slice(2).filter((word) => word !== "--");
   const storePath = await storePathOf(given);
-  const log = (line: string) => process.stderr.write(`${line}\n`);
   const { freshnessRun } = await import("./freshness-run.ts");
   const { said, failed } = await freshnessRun(freshnessInputs(storePath, log));
   process.stdout.write(`${said}\n`);
-  if (failed !== null) {
-    log(`trace freshness: ${failed}`);
-    process.exitCode = 1;
-  }
+  if (failed === null) return;
+  log(`trace freshness: ${failed}`);
+  process.exitCode = 1;
 }
 
 async function storePathOf(given: string[]): Promise<string> {
   const store = given.indexOf("--store");
   const { defaultStore } = await import("./otel-receiver.ts");
-  return store !== -1 ? given[store + 1] : defaultStore();
+  return store === -1 ? defaultStore() : given[store + 1];
 }
 
-function freshnessInputs(storePath: string, log: (line: string) => void) {
+function freshnessInputs(storePath: string, log: LogLine) {
   return {
     storePath, roots: transcriptRoots(), effects: hostEffects(log), lease: () => leaseTrace("trace-ingest"),
     ingest: () => spawnSync(process.execPath, [TRACE, "--", "--ingest", "--store", storePath], { stdio: "inherit", timeout: INGEST_TIMEOUT_MS }),
@@ -114,7 +112,7 @@ function freshnessInputs(storePath: string, log: (line: string) => void) {
  * @param options.ingest the ingest to run
  * @param options.clock the clock the reading is taken from
  */
-export async function ingestThenCheck<Ingested>({ storePath, roots, effects, ingest, clock = Date.now }: { storePath: string; roots: TranscriptRoot[]; effects: Effects; ingest: () => Ingested; clock?: () => number; }): Promise<{ reading: Freshness; raised: string[]; ingested: Ingested; }> {
+export async function ingestThenCheck<Ingested>({ storePath, roots, effects, ingest, clock = Date.now }: IngestThenCheckInput<Ingested>): Promise<IngestThenCheckResult<Ingested>> {
   const now = clock();
   const ingested = ingest();
   const { reading, raised } = await checkAndRaise({ storePath, now, roots, effects });
@@ -131,7 +129,7 @@ export async function ingestThenCheck<Ingested>({ storePath, roots, effects, ing
  * @param options.effects what the incident does
  * @param options.deferral the ingest put off, when it was
  */
-export async function checkAndRaise({ storePath, now, roots, effects, deferral }: { storePath: string; now: number; roots: TranscriptRoot[]; effects: Effects; deferral?: Deferral; }): Promise<{ reading: Freshness; episode: Episode; raised: string[]; }> {
+export async function checkAndRaise({ storePath, now, roots, effects, deferral }: CheckInput): Promise<CheckResult> {
   const reading = storeFreshness({ storePath, now, roots });
   const path = episodeFileFor(storePath);
   const episode = advance(readEpisode(path, effects.log), reading, now);
@@ -143,11 +141,11 @@ export async function checkAndRaise({ storePath, now, roots, effects, deferral }
   return { reading, episode: after, raised: sent.raised };
 }
 
-async function sendIncidentEffects({ reading, episode, since, deferral, effects }: { reading: Freshness; episode: Episode; since: number; deferral?: Deferral; effects: Effects; }): Promise<{ commented: boolean; ordered: boolean; raised: string[]; }> {
+async function sendIncidentEffects({ reading, episode, since, deferral, effects }: IncidentEffectsInput): Promise<IncidentEffectsResult> {
   const raised: string[] = [];
-  const commented = episode.commented || await landed(`comment on #${INCIDENT_ROW}`, () => effects.comment(incidentComment(reading, since, deferral)), effects.log);
+  const commented = episode.commented || await isLanded(`comment on #${INCIDENT_ROW}`, () => effects.comment(incidentComment(reading, since, deferral)), effects.log);
   if (commented && !episode.commented) raised.push("comment");
-  const ordered = episode.ordered || await landed(`order to ${OWNER_SEAT}`, () => effects.order(incidentOrder(reading, since, deferral)), effects.log);
+  const ordered = episode.ordered || await isLanded(`order to ${OWNER_SEAT}`, () => effects.order(incidentOrder(reading, since, deferral)), effects.log);
   if (ordered && !episode.ordered) raised.push("order");
   return { commented, ordered, raised };
 }
@@ -172,11 +170,11 @@ export function advance(previous: Episode, reading: Freshness, now: number): Epi
  * @param options.now the time of the reading, in milliseconds
  * @param options.roots the roots the transcripts live under
  */
-export function storeFreshness({ storePath, now, roots }: { storePath: string; now: number; roots: TranscriptRoot[]; }): Freshness {
+export function storeFreshness({ storePath, now, roots }: StoreFreshnessInput): Freshness {
   const newest = newestTurnAt(storePath, now);
   const ageMs = newest === null ? null : Math.max(0, now - newest);
   const unmet = unmetOwed(storePath, owedTurns({ roots, now }));
-  return { newestTurnAt: newest, ageMs, working: sessionsWorking({ roots, now }), unmet, stale: unmet.length > 0 };
+  return { newestTurnAt: newest, ageMs, working: areSessionsWorking({ roots, now }), unmet, stale: unmet.length > 0 };
 }
 
 /**
@@ -205,7 +203,7 @@ function newestOfLines(lines: readonly string[], newest: number | null): number 
   let found = newest;
   for (const line of lines) {
     const at = turnAtOf(line);
-    if (at !== null && newerThan(found, at)) found = at;
+    if (at !== null && isNewerThan(found, at)) found = at;
   }
   return found;
 }
@@ -213,7 +211,7 @@ function newestOfLines(lines: readonly string[], newest: number | null): number 
 function turnAtOf(line: string): number | null {
   try {
     const { at } = JSON.parse(line);
-    return line.includes(TURN_KIND) && typeof at === "number" ? at : null;
+    return typeof at === "number" && line.includes(TURN_KIND) ? at : null;
   } catch {
     return null;
   }
@@ -225,7 +223,7 @@ function turnAtOf(line: string): number | null {
  * @param at the turn time just read
  * @returns whether `at` is the newest
  */
-function newerThan(newest: number | null, at: number): boolean {
+function isNewerThan(newest: number | null, at: number): boolean {
   return newest === null || at > newest;
 }
 
@@ -251,9 +249,6 @@ function* chunksFromEnd(fd: number): Generator<string[]> {
   }
 }
 
-/** A chunk's whole `lines`, where the one before it stops (`end`), and `carry`: the head of the line this chunk began in the middle of, which that one finishes. */
-type Chunk = { end: number; carry: Buffer; lines: string[] };
-
 function chunkBefore(fd: number, { end, carry }: Chunk, window: number): Chunk {
   const start = Math.max(0, end - window);
   const bytes = Buffer.alloc(end - start);
@@ -261,16 +256,13 @@ function chunkBefore(fd: number, { end, carry }: Chunk, window: number): Chunk {
   return { end: start, ...splitAtFirstBreak(Buffer.concat([bytes, carry]), start) };
 }
 
-function splitAtFirstBreak(bytes: Buffer, start: number): { carry: Buffer; lines: string[] } {
+function splitAtFirstBreak(bytes: Buffer, start: number): SplitLines {
   const firstBreak = start > 0 ? bytes.indexOf(10) : -1;
   const carry = start > 0 ? bytes.subarray(0, firstBreak < 0 ? bytes.length : firstBreak) : Buffer.alloc(0);
   const whole = start > 0 ? (firstBreak < 0 ? "" : bytes.toString("utf8", firstBreak + 1)) : bytes.toString("utf8");
   return { carry, lines: whole.split("\n") };
 }
 
-
-type TimedRecord = { at: number; record: any };
-type Wanted = { by: number; wanted: (record: any) => boolean };
 
 
 /**
@@ -279,7 +271,7 @@ type Wanted = { by: number; wanted: (record: any) => boolean };
  * @param options.roots the roots the transcripts live under
  * @param options.now the time of the reading, in milliseconds
  */
-export function owedTurns({ roots, now }: { roots: TranscriptRoot[]; now: number; }): Owed[] {
+export function owedTurns({ roots, now }: OwedTurnsInput): Owed[] {
   const owed: Owed[] = [];
   for (const path of transcriptPaths(roots)) {
     const message = owedOf(path, now);
@@ -289,19 +281,20 @@ export function owedTurns({ roots, now }: { roots: TranscriptRoot[]; now: number
 }
 
 /**
- * Every `.jsonl` a root holds at its depth, as `sessionsWorking` walks them; an optional root that is absent holds none.
+ * Every `.jsonl` a root holds at its depth, as `areSessionsWorking` walks them; an optional root that is absent holds none.
  * @param roots the roots to walk
  */
 function* transcriptPaths(roots: TranscriptRoot[]): Generator<string> {
-  for (const { dir, depth, optional } of roots) {
-    if (optional && !existsSync(dir)) continue;
-    yield* jsonlPathsUnder(dir, depth);
+  for (const { dir: directory, depth, optional } of roots) {
+    if (optional && !existsSync(directory)) continue;
+    yield* jsonlPathsUnder(directory, depth);
   }
 }
 
-function* jsonlPathsUnder(dir: string, depth: number): Generator<string> {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
+function* jsonlPathsUnder(directory: string, depth: number): Generator<string> {
+  const entries = readdirSync(directory, { withFileTypes: true });
+  for (const entry of entries) {
+    const path = join(directory, entry.name);
     if (depth > 0 && entry.isDirectory()) yield* jsonlPathsUnder(path, depth - 1);
     else if (depth <= 0 && entry.name.endsWith(".jsonl")) yield path;
   }
@@ -331,10 +324,10 @@ function owedOf(path: string, now: number): Owed | null {
  */
 function newestTurnLine(path: string, by: number): ReturnType<typeof newestLineAt> {
   try {
-    return newestLineAt(path, by, producesTurn);
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException)?.code === "ENOENT") return null;
-    throw cause;
+    return newestLineAt(path, by, isTurnProducing);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return null;
+    throw error;
   }
 }
 
@@ -395,7 +388,7 @@ function acceptedRecord(record: any, { by, wanted }: Wanted): TimedRecord | null
 export function unmetOwed(storePath: string, owed: Owed[]): Owed[] {
   const unmet = new Map(owed.map((message) => [message.transcript, message]));
   if (unmet.size > 0 && existsSync(storePath)) dropUntilMet(storePath, unmet);
-  return [...unmet.values()];
+  return unmet.values().toArray();
 }
 
 function dropUntilMet(storePath: string, unmet: Map<string, Owed>): void {
@@ -404,8 +397,6 @@ function dropUntilMet(storePath: string, unmet: Map<string, Owed>): void {
     if (unmet.size === 0) break;
   }
 }
-
-type StoredTurn = { at: number; transcript?: string };
 
 function dropMet(unmet: Map<string, Owed>, turn: StoredTurn) {
   const message = turn.transcript === undefined ? undefined : unmet.get(turn.transcript);
@@ -440,20 +431,20 @@ function storedTurn(line: string): StoredTurn | null {
  * @param options.now the time the window is counted back from, in milliseconds
  * @param options.windowMs how far back a message may be, in milliseconds
  */
-export function sessionsWorking({ roots, now, windowMs = STALE_AFTER_MS }: { roots: TranscriptRoot[]; now: number; windowMs?: number; }): boolean {
+export function areSessionsWorking({ roots, now, windowMs = STALE_AFTER_MS }: SessionsWorkingInput): boolean {
   const since = now - windowMs;
-  const written = (dir: string, depth: number): boolean => readdirSync(dir, { withFileTypes: true }).some((entry) => {
-    const path = join(dir, entry.name);
-    if (depth > 0) return entry.isDirectory() && written(path, depth - 1);
-    return entry.name.endsWith(".jsonl") && wroteSettledMessage(path, since, now);
+  const hasSettledMessage = (directory: string, depth: number): boolean => readdirSync(directory, { withFileTypes: true }).some((entry) => {
+    const path = join(directory, entry.name);
+    if (depth > 0) return entry.isDirectory() && hasSettledMessage(path, depth - 1);
+    return entry.name.endsWith(".jsonl") && hasWrittenSettledMessage(path, since, now);
   });
-  return roots.some(({ dir, depth, optional }) => (optional && !existsSync(dir) ? false : written(dir, depth)));
+  return roots.some(({ dir: directory, depth, optional }) => !(optional && !existsSync(directory)) && hasSettledMessage(directory, depth));
 }
 
-function wroteSettledMessage(path: string, since: number, now: number): boolean {
+function hasWrittenSettledMessage(path: string, since: number, now: number): boolean {
   const modified = statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
   if (modified < since) return false;
-  return holdsMessageSince(path, since, now - QUIET_MS);
+  return hasMessageSince(path, since, now - QUIET_MS);
 }
 
 /**
@@ -463,12 +454,12 @@ function wroteSettledMessage(path: string, since: number, now: number): boolean 
  * @param since the earliest time a message may have, in milliseconds
  * @param by the newest time a message may have, in milliseconds
  */
-function holdsMessageSince(path: string, since: number, by: number): boolean {
+function hasMessageSince(path: string, since: number, by: number): boolean {
   try {
     return (newestMessageAt(path, by) ?? 0) >= since;
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException)?.code === "ENOENT") return false;
-    throw cause;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return false;
+    throw error;
   }
 }
 

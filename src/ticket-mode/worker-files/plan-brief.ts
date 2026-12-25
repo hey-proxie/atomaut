@@ -4,7 +4,7 @@
  * The planning brief: the brief of a run that plans one ticket, and of a batch of tickets planned together, with the repositories, claims and lessons it is given.
  */
 
-import type { Blocker, Ticket } from "../ticket-source/source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { claimsText } from "../plan-claims/path-claims.ts";
 import { closedWorkText } from "../brief-text/closed-work-account.ts";
 import { quoted, connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
@@ -16,55 +16,35 @@ import { MOVE_RULE } from "../pool-ticket-text/after-merge-move.ts";
 import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { lessonsText } from "../retro/lessons-brief.ts";
-import type { RepositoryLessons } from "../retro/lessons-brief.types.ts";
 import { findingsText, readLine, replanText } from "../brief-text/brief-ticket-text.ts";
 import { ORDER_FILE, QUESTION_FILE } from "./run-file-names.ts";
 import { PARENT_ONLY_PLAN, PATHS_RULE, PLANNER_DECISIONS } from "./planner-brief-rules.ts";
 import { filesText, parentText, replacedText, reposText, ticketCommentsText } from "./brief-sections.ts";
-import type { ParentTicket } from "./brief-sections.ts";
 import { instructionText } from "../brief-text/instruction-text.ts";
-import type { KeptClosedWork } from "../brief-text/closed-work-account.types.ts";
-import type { Replan, Finding } from "../brief-text/brief-ticket-text.types.ts";
 import { repositoryOfProject } from "../ticket-picking/project-repository.ts";
 import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
 import type { DenyRule } from "../settings/index.types.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
-import type { CommentsRead } from "../ticket-source/ticket-comments.types.ts";
-
-export type PlanBriefInputs = {
-  ticket: Ticket; ticketDir: string; planDir: string; attachments: readonly string[]; parent?: ParentTicket | null;
-  clones: Readonly<Record<string, string>>; uncloned?: readonly string[]; run: string; notes?: string; connectors?: readonly string[]; read?: TicketRead; comments?: CommentsRead; blockers?: readonly Blocker[]; findings?: readonly Finding[]; closed?: readonly KeptClosedWork[]; claims?: readonly HeldClaim[]; replan?: Replan;
-  lessons?: readonly RepositoryLessons[];
-  replaced?: string;
-};
-
-export type BatchBriefInputs = {
-  tickets: readonly BatchTicket[]; runDir: string; planDir: string; clones: Readonly<Record<string, string>>; uncloned?: readonly string[]; run: string; notes?: string; connectors?: readonly string[]; claims?: readonly HeldClaim[];
-  lessons?: readonly RepositoryLessons[];
-};
+import type { PlanBriefInputs, BatchBriefInputs, BatchTicket } from "./plan-brief.types.ts";
 
 /**
  * What a planning run may not do, beside the machine's own refusals: it reads the repositories and changes none. The git and `gh pr` rules are matched against the calls a command runs, so a search
  * that names one is a read. A command the reader cannot follow is matched as text as well (`unread-commands.ts`).
  */
 export const PLANNING_DENY: readonly DenyRule[] = Object.freeze([
-  { pattern: "\\bgit(?:\\s+-[Cc]\\s+\\S+|\\s+-[\\w-]+(?:=\\S+)?)*\\s+(?:commit|push|checkout|switch|worktree|add|reset|restore|stash|merge|rebase|cherry-pick|am|apply|rm|mv|clean|tag)\\b",
+  { pattern: String.raw`\bgit(?:\s+-[Cc]\s+\S+|\s+-[\w-]+(?:=\S+)?)*\s+(?:commit|push|checkout|switch|worktree|add|reset|restore|stash|merge|rebase|cherry-pick|am|apply|rm|mv|clean|tag)\b`,
     reason: "a planning run changes no repository: it reads them, and writes its plan's files and nothing else", readsCalls: true },
-  { pattern: "\\bgh\\s+pr\\s+(?:create|edit|ready|merge|close|comment|review)\\b", reason: "a planning run opens and changes no pull request: a worker does, once the plan is attached", readsCalls: true },
+  { pattern: String.raw`\bgh\s+pr\s+(?:create|edit|ready|merge|close|comment|review)\b`, reason: "a planning run opens and changes no pull request: a worker does, once the plan is attached", readsCalls: true },
   { pattern: "ticket:worktree", reason: "a planning run makes no worktree: it reads the repositories as they are" },
 ]);
-
-/** One ticket of a batch, as its planning brief names it: the ticket, its downloaded files, and the ticket it is part of. */
-export type BatchTicket = Readonly<{ ticket: Ticket; attachments: readonly string[]; parent: ParentTicket | null; read?: TicketRead; comments?: CommentsRead; blockers?: readonly Blocker[]; findings?: readonly Finding[]; closed?: readonly KeptClosedWork[] }>;
 
 /**
  * The host file's `tickets.planner.run` with the tickets it plans, comma-separated, and the folder their plans go in filled in.
  * @param run the host file's `tickets.planner.run` text, with its placeholders
  * @param keys the keys of the tickets the planner plans
- * @param dir the folder the plans go in
+ * @param directory the folder the plans go in
  */
-const plannerInstruction = (run: string, keys: readonly string[], dir: string): string =>
-  instructionText(run, { keys: keys.join(", "), key: keys.join(", "), dir });
+const plannerInstruction = (run: string, keys: readonly string[], directory: string): string =>
+  instructionText(run, { keys: keys.join(", "), key: keys.join(", "), dir: directory });
 
 /**
  * The `clones` keys, each quoted, for a brief that asks for one of them by name.
@@ -79,12 +59,12 @@ const cloneNames = (clones: Readonly<Record<string, string>>): string => Object.
  * @param clones the host file's clones: each repository's key and its checkout path
  * @param uncloned the organisation's repositories with no clone on this machine
  */
-const projectRepoLine = (ticket: Ticket, clones: Readonly<Record<string, string>>, uncloned: readonly string[] = []): string => {
-  const repo = repositoryOfProject(ticket.projectSummary, [...Object.keys(clones), ...uncloned]);
+const projectRepositoryLine = (ticket: Ticket, clones: Readonly<Record<string, string>>, uncloned: readonly string[] = []): string => {
+  const repository = repositoryOfProject(ticket.projectSummary, [...Object.keys(clones), ...uncloned]);
   const project = ticket.project === null ? "No project" : `Its project, ${ticket.project},`;
-  return repo === null
+  return repository === null
     ? `${project} names no repository on this machine, so the plan names the one its work lands in.`
-    : `${project} names the repository \`${repo}\`: the plan's \`repo\` is \`${repo}\` unless the work belongs in another repository, which the plan names.`;
+    : `${project} names the repository \`${repository}\`: the plan's \`repo\` is \`${repository}\` unless the work belongs in another repository, which the plan names.`;
 };
 
 /**
@@ -137,7 +117,7 @@ ${ticket.url}
 
 ${readLine(read)}${ticket.description.trim() || "(no description)"}
 
-${projectRepoLine(ticket, clones, uncloned)}
+${projectRepositoryLine(ticket, clones, uncloned)}
 ${ticketCommentsText({ comments, ticket, audience: "plan" })}
 `;
 }
@@ -330,7 +310,7 @@ ${ticket.url}
 
 ${readLine(read)}${quoted(ticket.description)}
 
-${projectRepoLine(ticket, clones, uncloned)}
+${projectRepositoryLine(ticket, clones, uncloned)}
 ${ticketCommentsText({ comments, ticket, audience: "plan", heading: `### Comments on ${ticket.key}` })}
 ### Files from ${ticket.key}
 

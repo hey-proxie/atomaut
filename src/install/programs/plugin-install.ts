@@ -6,7 +6,7 @@ import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.type
 import type { RunResult } from "../service.ts";
 import type { ProgramRunner } from "../gh-account.types.ts";
 import type { ConventionsDependencies, ConventionsStep, ConventionsTarget, ConventionsUpdate, FileReader, InstallStep, MarketplaceEntry, PluginRecord, PluginStateOf, PluginUpdate, Run } from "./plugin-install.types.ts";
-import { repoViewArgs as repositoryViewArguments } from "../../ticket-port/repo-args.ts";
+import { repositoryViewArguments } from "../../ticket-port/repository-arguments.ts";
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const firstLine = (result: RunResult) => (result.stderr || result.stdout).trim().split("\n", 1)[0] || `exit ${result.status}`;

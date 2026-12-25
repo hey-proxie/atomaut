@@ -1,12 +1,12 @@
 /** Sums of turns' tokens and dollars, the week's bounds, and the nearest-rank spread of a list of figures. */
 import type { Tokens, TraceEvent } from "../store.ts";
 import { DAYS_PER_WEEK, FIRST_RANK_PERCENT, LAST_RANK_PERCENT, MS_PER_DAY, PERCENT, THURSDAY, WEEK_MS } from "./constants.ts";
-import type { Tally } from "./report-types.ts";
+import type { Tally } from "./index.types.ts";
 
 export const spread = (values: number[]) => ({ n: values.length, p50: nearestRank(values, FIRST_RANK_PERCENT), p90: nearestRank(values, LAST_RANK_PERCENT) });
 export function nearestRank(values: number[], percent: number): number | null {
   if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = [...values].toSorted((a, b) => a - b);
   return sorted[Math.max(0, Math.ceil((percent / PERCENT) * sorted.length) - 1)];
 }
 
@@ -14,7 +14,7 @@ export const allTokens = (tokens: Tokens) => tokens.input + tokens.output + toke
 export const inputSide = (tokens: Tokens) => tokens.input + tokens.cacheRead + tokens.cacheWrite5m + tokens.cacheWrite1h;
 
 export const emptyTally = (): Tally => ({ dollars: 0, priced: 0, unpriced: 0, turns: 0, tokens: 0 });
-export const inWeek = (event: TraceEvent, at: number) => event.at >= at && event.at < at + WEEK_MS;
+export const isInWeek = (event: TraceEvent, at: number) => event.at >= at && event.at < at + WEEK_MS;
 
 export const total = (values: number[]) => values.reduce((sum, value) => sum + value, 0);
 

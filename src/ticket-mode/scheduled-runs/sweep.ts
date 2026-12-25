@@ -14,7 +14,7 @@ import { MAX_LINES } from "../dependency-updates/ticket-request.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { UNREAD_LINE } from "../release-runs/sweep.ts";
-import type { DeclaredIn } from "../workflow-startups/detect.ts";
+import type { DeclaredIn } from "../workflow-startups/detect.types.ts";
 import { declaredBy, servedRepositories } from "../workflow-startups/sweep.ts";
 import { judged } from "./judge.ts";
 import { forgetUnserved, forgetWorkflows, keptWorkflows, lookAtWaiting, waitingRuns } from "./unacquired.ts";

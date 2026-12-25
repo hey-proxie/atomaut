@@ -24,6 +24,7 @@ import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 import { WAIT_MARKER, waitItemOf, staleWaits } from "../holds/wait-condition.ts";
 import { postDaysTable } from "../board/board-truth-audit.ts";
 import { applyHoldLifts, boardTruthNow, liftResolvedHolds, liftableWaits, postBoardTruth, readBoardTruthAudit } from "./org-health.ts";
+import type { Fact, PostedAudit } from "./org-health-reads.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -32,8 +33,7 @@ const NOW = Date.parse("2026-10-03T16:00:00Z");
 const ISO = (ms: number) => new Date(ms).toISOString();
 const REPO = "a11ign/a11ign";
 
-type Fact = { state: "open" | "closed" | "merged"; labels: string[]; resolvedAt: number | null; changedAt: number | null };
-const resolved = (state: "closed" | "merged"): Fact => ({ state, labels: [], resolvedAt: NOW - HOUR_MS, changedAt: NOW - HOUR_MS });
+const resolved = (): Fact => ({ state: "closed", labels: [], resolvedAt: NOW - HOUR_MS, changedAt: NOW - HOUR_MS });
 
 const marker = (lines: string) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(NOW - 3 * HOUR_MS), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${lines}` });
 
@@ -42,11 +42,10 @@ const marker = (lines: string) => ({ author: { login: "a11ign-ai-workers" }, cre
  *
  * @param labels the label names on the pull request
  * @param waits the `Waiting-for:` items its hold marker declares, or none
- * @param extra fields to set on the pull request over the defaults
  */
-function heldPr(labels: string[], waits: string[], extra: Record<string, unknown> = {}) {
+function heldPr(labels: string[], waits: string[]) {
   return { number: 3155, labels: labels.map((name) => ({ name })), body: "", comments: waits.length > 0 ? [marker(waits.map((w) => `Waiting-for: ${w}`).join("\n"))] : [],
-    updatedAt: ISO(NOW - 2 * HOUR_MS), ...extra };
+    updatedAt: ISO(NOW - 2 * HOUR_MS) };
 }
 
 /** What the gate would find stale for `raw`, with `facts` as the referenced items. */
@@ -66,11 +65,11 @@ function recorder() {
   host.rowsWorld.rows.set(928, fakeRow(host.rowsWorld, 928, { title: "The record", labels: ["meta"], createdAt: ISO(NOW - 90 * HOUR_MS), updatedAt: ISO(NOW - 90 * HOUR_MS) }));
   const watched = watchedRows(host);
   substituteCodeHost(watched.host);
-  return { calls: watched.calls, writes: () => watched.calls.filter((call) => WRITES.has(call.op)), world: () => JSON.stringify([...host.rowsWorld.rows.values()]), host: watched.host };
+  return { calls: watched.calls, writes: () => watched.calls.filter((call) => WRITES.has(call.op)), world: () => JSON.stringify(host.rowsWorld.rows.values().toArray()), host: watched.host };
 }
 
 test("the lift's READ STEP performs no release: it names the lifts from the waits alone, and the same reading twice is the same reading", () => {
-  const stale = staleOf(heldPr(["hold:ceo"], ["closed #3220"]), { "#3220": resolved("closed") });
+  const stale = staleOf(heldPr(["hold:ceo"], ["closed #3220"]), { "#3220": resolved() });
   const first = liftableWaits(stale, NOW, new Set([REPO]));
   const second = liftableWaits(stale, NOW, new Set([REPO]));
   assert.deepEqual(first, second, "a read is a function of its inputs, with nothing released between two readings");
@@ -80,18 +79,18 @@ test("the lift's READ STEP performs no release: it names the lifts from the wait
 });
 
 test("the read step leaves a stale wait it may not lift in `remaining`, unreleased, as `liftResolvedHolds` always did", () => {
-  const stale = staleOf(heldPr(["answer:ceo"], ["closed #3220"]), { "#3220": resolved("closed") });
+  const stale = staleOf(heldPr(["answer:ceo"], ["closed #3220"]), { "#3220": resolved() });
   const read = liftableWaits(stale, NOW, new Set([REPO]));
   assert.equal(read.lifts.length, 0, "an answer label is the session's to give, so the read names no lift");
   assert.equal(read.remaining.length, 1, "and the wait stays in remaining for a session");
 });
 
 test("the effect step releases each held lift once per holder, in the order the read named them, and logs each lift that held", () => {
-  const stale = staleOf(heldPr(["hold:ceo", "hold:orchestrator"], ["closed #3220"]), { "#3220": resolved("closed") });
+  const stale = staleOf(heldPr(["hold:ceo", "hold:orchestrator"], ["closed #3220"]), { "#3220": resolved() });
   const { lifts, remaining } = liftableWaits(stale, NOW, new Set([REPO]));
   const asked: [number, string][] = [];
   const said: string[] = [];
-  const left = applyHoldLifts({ lifts, remaining }, { release: (n: number, s: string) => { asked.push([n, s]); return true; }, log: (line: string) => said.push(line) });
+  const left = applyHoldLifts({ lifts, remaining }, { release: (n: number, s: string) => { asked.push([n, s]); return true; }, log: (line: string) => { said.push(line); } });
   assert.deepEqual(asked, [[3155, "ceo"], [3155, "orchestrator"]], "one release per holder, in the holder order the read named");
   assert.equal(said.length, 1, "one line for the one pull request that lifted");
   assert.match(said[0], /^DID lift-hold pr-.* \(ceo, orchestrator\)/);
@@ -99,23 +98,23 @@ test("the effect step releases each held lift once per holder, in the order the 
 });
 
 test("a release that fails keeps its stale wait in `remaining`, after the waits the read never lifted, and logs nothing for it", () => {
-  const stale = staleOf(heldPr(["hold:ceo"], ["closed #3220"]), { "#3220": resolved("closed") });
+  const stale = staleOf(heldPr(["hold:ceo"], ["closed #3220"]), { "#3220": resolved() });
   const { lifts, remaining } = liftableWaits(stale, NOW, new Set([REPO]));
   const said: string[] = [];
-  const left = applyHoldLifts({ lifts, remaining }, { release: () => false, log: (line: string) => said.push(line) });
+  const left = applyHoldLifts({ lifts, remaining }, { release: () => false, log: (line: string) => { said.push(line); } });
   assert.equal(left.length, 1, "the failed lift is ordered to a session instead");
   assert.deepEqual(said, [], "no lift is logged for a release that did not hold");
 });
 
 test("`liftResolvedHolds` is the read step then the effect step, the same calls, the same log and the same return", () => {
-  const stale = staleOf(heldPr(["hold:ceo", "answer:ceo"], ["closed #3220"]), { "#3220": resolved("closed") });
+  const stale = staleOf(heldPr(["hold:ceo", "answer:ceo"], ["closed #3220"]), { "#3220": resolved() });
   const viaComposed: [number, string][] = [];
   const logComposed: string[] = [];
-  const composed = liftResolvedHolds(stale, { now: NOW, release: (n: number, s: string) => { viaComposed.push([n, s]); return true; }, log: (line: string) => logComposed.push(line), declared: new Set([REPO]) });
+  const composed = liftResolvedHolds(stale, { now: NOW, release: (n: number, s: string) => { viaComposed.push([n, s]); return true; }, log: (line: string) => { logComposed.push(line); }, declared: new Set([REPO]) });
   const viaSplit: [number, string][] = [];
   const logSplit: string[] = [];
   const { lifts, remaining } = liftableWaits(stale, NOW, new Set([REPO]));
-  const split = applyHoldLifts({ lifts, remaining }, { release: (n: number, s: string) => { viaSplit.push([n, s]); return true; }, log: (line: string) => logSplit.push(line) });
+  const split = applyHoldLifts({ lifts, remaining }, { release: (n: number, s: string) => { viaSplit.push([n, s]); return true; }, log: (line: string) => { logSplit.push(line); } });
   assert.deepEqual(viaComposed, viaSplit);
   assert.deepEqual(logComposed, logSplit);
   assert.deepEqual(composed, split);
@@ -123,6 +122,7 @@ test("`liftResolvedHolds` is the read step then the effect step, the same calls,
 
 const OPEN_ROW = { number: 4001, title: "a row", labels: [], body: "", comments: [], updatedAt: ISO(NOW - HOUR_MS) };
 const noRunner = () => assert.fail("the code host's rows are asked, not a runner");
+const readerWithEffect = () => { rows().commentOnIssue({ repo: REPO, issue: 4001, body: "a post", run: noRunner }); return {}; };
 
 test("the board truth READ STEP performs no effect: the audit is read through a watched code host that records every write", () => {
   const rec = recorder();
@@ -137,7 +137,6 @@ test("the board truth READ STEP performs no effect: the audit is read through a 
 test("POSITIVE CONTROL: a reader that performs an effect is caught by the watched code host, and the operation is recorded", () => {
   const rec = recorder();
   const before = rec.world();
-  const readerWithEffect = () => { rows().commentOnIssue({ repo: REPO, issue: 4001, body: "a post", run: noRunner }); return {}; };
   readerWithEffect();
   assert.deepEqual(rec.writes().map((call) => [call.op, call.request.issue, call.request.body]), [["commentOnIssue", 4001, "a post"]]);
   assert.notEqual(rec.world(), before, "and the world changed");
@@ -147,7 +146,7 @@ test("POSITIVE CONTROL: the effect step, `postBoardTruth`, is caught by the same
   const rec = recorder();
   const audit = readBoardTruthAudit({ openRowsRead: [OPEN_ROW], claimedComments: [], waitFacts: null, now: NOW }, { repo: REPO, run: noRunner, agents: () => [] });
   const logged: string[] = [];
-  postBoardTruth({ ...audit, unread: [] }, { now: NOW, repo: REPO, run: noRunner, post: postDaysTable, log: (line: string) => logged.push(line) });
+  postBoardTruth({ ...audit, unread: [] }, { now: NOW, repo: REPO, run: noRunner, post: postDaysTable, log: (line: string) => { logged.push(line); } });
   assert.ok(rec.writes().length > 0, `the day's table was the effect the watch caught: ${logged.join(" | ")}`);
   assert.deepEqual(rec.writes().map((call) => call.op), ["commentOnIssue"], "posted as a comment on the record row");
   assert.match(rec.writes()[0].request.body, /^### Board against reality/);
@@ -156,7 +155,7 @@ test("POSITIVE CONTROL: the effect step, `postBoardTruth`, is caught by the same
 test("`boardTruthNow` is the read step then the effect step: the post receives the very audit it returns, after the reads", () => {
   const rec = recorder();
   const order: string[] = [];
-  let posted: { audit: unknown } | null = null;
+  let posted: PostedAudit | null = null;
   let operationsBeforePost = -1;
   const returned = boardTruthNow({ openRowsRead: [OPEN_ROW], claimedComments: [], waitFacts: null, now: NOW }, {
     repo: REPO, run: noRunner, agents: () => [], log: () => {},

@@ -3,7 +3,9 @@
  * and hands them in with the time, and this judges them.
  */
 import type { CiJob, CiRun, RunArtifact } from "../../plugins/contracts/code-host.ts";
-import { type CiFacts, type CiRunWait, type Settled, oneLine } from "./wait-types.ts";
+import type { ArtifactFacts, CiJudged, CiSaid, JobsFacts, StuckAsk, StuckFacts } from "./ci-run-judge.types.ts";
+import { oneLine } from "./wait-types.ts";
+import type { CiFacts, CiRunWait } from "./index.types.ts";
 
 /** How long every unfinished job of a run has been queued, at the least, before the run reads as stuck. */
 export const STUCK_AFTER_MS = 15 * 60_000;
@@ -16,24 +18,11 @@ const MINUTE_MS = 60_000;
 /** A conclusion that is a pass. */
 const PASSING = new Set(["success", "skipped", "neutral"]);
 
-/** An item as judged: where it stands, and what the sentence about it needs. */
-export type CiJudged = Readonly<{ status: Settled; facts: CiFacts }>;
-
-/** A run as judged, which the words are made of. */
-export type CiSaid = Readonly<{ run: CiRun; status: Settled; facts?: CiFacts }>;
-
-/** When a whole run is judged, and whether its worker has been told that a run is stuck, by {@link stuckKey}. */
-export type StuckAsk = Readonly<{ now: number; told: (key: string) => boolean }>;
-
 /** The facts of a reading that says nothing beyond its run. */
 const WHOLE_RUN: CiFacts = { what: "run" };
 
-type StuckFacts = Extract<CiFacts, { what: "stuck" }>;
-type JobsFacts = Extract<CiFacts, { what: "job" }>;
-type ArtifactFacts = Extract<CiFacts, { what: "artifact" }>;
-
-const passes = (conclusion: string | null): boolean => conclusion !== null && PASSING.has(conclusion);
-const allCompleted = (jobs: readonly CiJob[]): boolean => jobs.length > 0 && jobs.every((job) => job.status === "completed");
+const isPassing = (conclusion: string | null): boolean => conclusion !== null && PASSING.has(conclusion);
+const isAllCompleted = (jobs: readonly CiJob[]): boolean => jobs.length > 0 && jobs.every((job) => job.status === "completed");
 
 /**
  * The key a stuck run is remembered as told by: the run and its attempt, since a re-run is a new set of jobs. PURE.
@@ -51,7 +40,7 @@ export const stuckKey = (wait: CiRunWait, attempt: number): string => `${wait.re
  * @returns the judged run
  */
 export function judgeWholeRun(wait: CiRunWait, run: CiRun, ask: StuckAsk): CiJudged {
-  if (run.status === "completed") return { status: passes(run.conclusion) ? "finished" : "failed", facts: WHOLE_RUN };
+  if (run.status === "completed") return { status: isPassing(run.conclusion) ? "finished" : "failed", facts: WHOLE_RUN };
   const facts = stuckFacts(wait, run, ask.now);
   return facts === null || ask.told(facts.key) ? { status: "pending", facts: WHOLE_RUN } : { status: "failed", facts };
 }
@@ -68,7 +57,7 @@ function stuckFacts(wait: CiRunWait, run: CiRun, now: number): StuckFacts | null
   const jobs = run.jobList ?? [];
   const done = jobs.filter((job) => job.status === "completed");
   const open = jobs.filter((job) => job.status !== "completed");
-  if (run.attempt === undefined || open.length === 0 || done.every((job) => passes(job.conclusion))) return null;
+  if (run.attempt === undefined || open.length === 0 || done.every((job) => isPassing(job.conclusion))) return null;
   const idle = open.map((job) => ({ name: job.name, forMs: queuedFor(job, now) }));
   return idle.every(({ forMs }) => forMs > STUCK_AFTER_MS) ? { what: "stuck", key: stuckKey(wait, run.attempt), attempt: run.attempt, done, idle } : null;
 }
@@ -79,7 +68,7 @@ function stuckFacts(wait: CiRunWait, run: CiRun, now: number): StuckFacts | null
  * @param now the time
  * @returns the milliseconds
  */
-const queuedFor = (job: CiJob, now: number): number => (job.status === "queued" && job.queuedAt !== null ? now - Date.parse(job.queuedAt) : Number.NaN);
+const queuedFor = (job: CiJob, now: number): number => (job.status === "queued" && job.queuedAt !== null ? now - Date.parse(job.queuedAt) : NaN);
 
 /**
  * One job of a run, by name: over when every job of that name has completed, and failed when any of them did not pass, or when the run completed without it. PURE.
@@ -91,7 +80,7 @@ const queuedFor = (job: CiJob, now: number): number => (job.status === "queued" 
 export function judgeJob(run: CiRun, jobs: readonly CiJob[], name: string): CiJudged {
   const named = jobs.filter((job) => job.name === name);
   const facts: CiFacts = { what: "job", jobs: named, all: [...new Set(jobs.map((job) => job.name))] };
-  if (allCompleted(named)) return { status: named.every((job) => passes(job.conclusion)) ? "finished" : "failed", facts };
+  if (isAllCompleted(named)) return { status: named.every((job) => isPassing(job.conclusion)) ? "finished" : "failed", facts };
   return { status: run.status === "completed" ? "failed" : "pending", facts };
 }
 
@@ -145,7 +134,7 @@ const goingLine = (subject: string, run: CiRun): string => `${subject} (${run.na
  */
 function jobLine(subject: string, said: CiSaid, facts: JobsFacts): string {
   const { run, status } = said;
-  if (allCompleted(facts.jobs)) return `${subject} concluded ${conclusionOf(facts.jobs)}: ${run.url}`;
+  if (isAllCompleted(facts.jobs)) return `${subject} concluded ${conclusionOf(facts.jobs)}: ${run.url}`;
   if (status === "pending") return `${subject} is ${jobState(facts.jobs)}: ${run.url}`;
   const without = facts.jobs.length > 0 ? "before the job finished" : `and has no job of that name; its jobs are ${listed(facts.all) || "none"}`;
   return `${subject}: the run concluded ${run.conclusion} ${without}: ${run.url}`;
@@ -176,7 +165,7 @@ function artifactLine(subject: string, said: CiSaid, facts: ArtifactFacts): stri
  * @returns the sentence
  */
 function stuckLine(subject: string, run: CiRun, facts: StuckFacts): string {
-  const failuresFirst = [...facts.done].sort((a, b) => Number(passes(a.conclusion)) - Number(passes(b.conclusion)));
+  const failuresFirst = facts.done.toSorted((a, b) => Number(isPassing(a.conclusion)) - Number(isPassing(b.conclusion)));
   const done = listed(failuresFirst.map((job) => `${job.name} (${job.conclusion})`));
   const idle = listed(facts.idle.map((job) => `${job.name} (queued ${Math.floor(job.forMs / MINUTE_MS)} min)`));
   return `${subject} (${run.name}) is stuck on attempt ${facts.attempt}: done: ${done}; no runner: ${idle}: ${run.url}`;
@@ -205,7 +194,7 @@ export function ciDetail(said: CiSaid): string {
  */
 function jobDetail(said: CiSaid, facts: JobsFacts): string {
   if (said.status === "pending") return `${jobState(facts.jobs)}; ${going(said.run)}`;
-  return allCompleted(facts.jobs) ? conclusionOf(facts.jobs) : "the run ended without it";
+  return isAllCompleted(facts.jobs) ? conclusionOf(facts.jobs) : "the run ended without it";
 }
 
 /**
@@ -238,7 +227,7 @@ function jobState(jobs: readonly CiJob[]): string {
  * @param jobs the jobs of the name, all completed
  * @returns the conclusion
  */
-const conclusionOf = (jobs: readonly CiJob[]): string => (jobs.find((job) => !passes(job.conclusion)) ?? jobs[0])?.conclusion ?? "with no conclusion";
+const conclusionOf = (jobs: readonly CiJob[]): string => (jobs.find((job) => !isPassing(job.conclusion)) ?? jobs[0])?.conclusion ?? "with no conclusion";
 
 /**
  * The first {@link NAMED_JOBS} of `items` on one line, with a count of the rest.

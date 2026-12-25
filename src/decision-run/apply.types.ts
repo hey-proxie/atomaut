@@ -1,4 +1,5 @@
-import type { ItemRef, StateChange } from "../ticket-port/port.ts";
+import type { ItemRef } from "../ticket-port/port.ts";
+import type { StateChange } from "../ticket-port/port.types.ts";
 
 /** What a lease request says: the run asking for the lease, and when */
 export type LeaseRequest = { runId: string; nowMs: number };

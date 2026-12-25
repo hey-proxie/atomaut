@@ -1,4 +1,5 @@
-import type { ItemRef, TicketItem } from "../../ticket-port/port.ts";
+import type { ItemRef } from "../../ticket-port/port.ts";
+import type { TicketItem } from "../../ticket-port/port.types.ts";
 import type { DecisionClass } from "../registry.types.ts";
 
 /** The port a class reads rows through: the one its question is built with. */

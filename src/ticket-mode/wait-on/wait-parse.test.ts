@@ -4,6 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MAX_WAITS, parseUntil, parseWaits } from "./wait-parse.ts";
 
+const fleetJobItems = (count: number) => Array.from({ length: count }, (_, index) => ({ fleetJob: `j${index}` }));
+
 const PULL = "https://github.com/a11ign/agent-org/pull/1872";
 
 test("A11-245: each of the four kinds is read as the event it names", () => {
@@ -28,8 +30,9 @@ test("A11-245: a pull request is one item per thing waited for, so merged and re
 test("A11-245: a list of 1 to 20 items is accepted, and nothing else is", () => {
   assert.equal(typeof parseWaits([]), "string");
   assert.match(parseWaits([]) as string, /at least one/);
-  assert.equal(Array.isArray(parseWaits(Array.from({ length: MAX_WAITS }, (_, index) => ({ fleetJob: `j${index}` })))), true);
-  assert.match(parseWaits(Array.from({ length: MAX_WAITS + 1 }, (_, index) => ({ fleetJob: `j${index}` }))) as string, /up to 20/);
+  const accepted = parseWaits(fleetJobItems(MAX_WAITS));
+  assert.equal(Array.isArray(accepted), true);
+  assert.match(parseWaits(fleetJobItems(MAX_WAITS + 1)) as string, /up to 20/);
   assert.match(parseWaits("two capture shells") as string, /needs a list of events.*you wrote "two capture shells"/);
   assert.match(parseWaits({ fleetJob: "a" }) as string, /you wrote an object/);
   assert.match(parseWaits(undefined) as string, /you wrote nothing/);

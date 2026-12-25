@@ -9,6 +9,7 @@ import { subjectRef } from "../review/review-attribution.ts";
 import { reviewGatedUnaskedReading, REVIEW_GATED_MINUTES } from "../org-health/overdue-readings.ts";
 import { reviewGatedFacts } from "./org-health.ts";
 import { forgetActivation } from "../plugins/active.ts";
+import type { PullRequestOptions } from "./pr-orders.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -29,46 +30,44 @@ const green = (name: string) => ({ name, status: "COMPLETED", conclusion: "SUCCE
  * @param options.markers the marker each check name carries, as it was read
  * @param options.markersHead the head the markers were read at
  * @param options.head the head the pull request is at
- * @param options.isDraft whether the pull request is a draft
  */
-function pullRequest({ rollup = [red("changeset"), red("gate")], markers = { changeset: "review", gate: "review" }, markersHead = HEAD, head = HEAD, isDraft = false }:
-  { rollup?: any[]; markers?: Record<string, string>; markersHead?: string; head?: string; isDraft?: boolean } = {}) {
-  return { number: 5528, repo: "a11ign/a11ign", repoKey: "a11ign/a11ign", isDraft, headRefOid: head,
+function pullRequest({ rollup = [red("changeset"), red("gate")], markers = { changeset: "review", gate: "review" }, markersHead = HEAD, head = HEAD }: PullRequestOptions = {}) {
+  return { number: 5528, repo: "a11ign/a11ign", repoKey: "a11ign/a11ign", isDraft: false, headRefOid: head,
     statusCheckRollup: rollup, reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED", labels: [],
     author: { login: "a11ign-bot" }, comments: [], files: [{ path: "src/a.ts", additions: 3, deletions: 1 }], changedFiles: 1,
     checkMarkers: markers, checkMarkersHead: markersHead };
 }
 
-const reviewerOrderFor = (pr: any, orders: any[]) => orders.some((o) => o.cause === "draft-awaiting-verdict" && o.subject === `pr-${subjectRef(pr.repoKey, pr.number)}`);
-const checksFailingOrderFor = (orders: any[]) => orders.some((o) => o.cause === "pr-checks-failing");
+const hasReviewerOrderFor = (pr: any, orders: any[]) => orders.some((o) => o.cause === "draft-awaiting-verdict" && o.subject === `pr-${subjectRef(pr.repoKey, pr.number)}`);
+const hasChecksFailingOrderFor = (orders: any[]) => orders.some((o) => o.cause === "pr-checks-failing");
 
 test("(a) a failing check whose remedy is a review is awaiting-review, with a reviewer ordered at the head and no pr-checks-failing", () => {
   const pr = pullRequest();
   assert.equal(stallReasonOf(pr, REQUIRED, NOW), "awaiting-review");
   const orders = perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW });
-  assert.equal(reviewerOrderFor(pr, orders), true);
-  assert.equal(checksFailingOrderFor(orders), false);
+  assert.equal(hasReviewerOrderFor(pr, orders), true);
+  assert.equal(hasChecksFailingOrderFor(orders), false);
   assert.ok(orders.some((o) => o.causeKey?.includes(HEAD.slice(0, 8))), "the reviewer's order is keyed on the head");
 });
 
 test("(b) a red check with no marker is red and pr-checks-failing, as before", () => {
   const pr = pullRequest({ markers: {} });
   assert.equal(stallReasonOf(pr, REQUIRED, NOW), "red");
-  assert.equal(checksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
+  assert.equal(hasChecksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
 });
 
 test("(c) one failing marked review and one failing unmarked check is red and pr-checks-failing", () => {
   const pr = pullRequest({ rollup: [red("changeset"), red("ts / run")], markers: { changeset: "review" } });
   assert.equal(reviewGateOf(pr, REQUIRED), null);
   assert.equal(stallReasonOf(pr, REQUIRED, NOW), "red");
-  assert.equal(checksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
+  assert.equal(hasChecksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
 });
 
 test("(e) a head that moved since the review is unmarked at the new head, so it is red again", () => {
   const pr = pullRequest({ head: MOVED, markersHead: HEAD });
   assert.equal(reviewGateOf(pr, REQUIRED), null);
   assert.equal(stallReasonOf(pr, REQUIRED, NOW), "red");
-  assert.equal(checksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
+  assert.equal(hasChecksFailingOrderFor(perPullRequestOrders([pr], REQUIRED, { baseTip: null, now: NOW })), true);
 });
 
 test("a marker naming an act the gate does not know (`edit`) is no marker", () => {

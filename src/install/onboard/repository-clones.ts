@@ -7,7 +7,7 @@ import type { ClonesInput, CloneOrganisationInput, PromptAction } from "./reposi
 import { isOrganisationCloneWanted, pickRepositories } from "./onboard-repos.ts";
 import type { PickedRepository, PickerDependencies } from "./onboard-repos.types.ts";
 import { PromptCancelled } from "../prompts.ts";
-import { repoCloneArgs as repositoryCloneArguments } from "../../ticket-port/repo-args.ts";
+import { repositoryCloneArguments } from "../../ticket-port/repository-arguments.ts";
 import { expandHome, inHome } from "./home-paths.ts";
 import { isObject, ticketsOf } from "./host-file.ts";
 import { firstLine } from "./program-lines.ts";

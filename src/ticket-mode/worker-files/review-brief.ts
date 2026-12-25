@@ -4,9 +4,6 @@
  * The review brief: the brief of a run that answers the review and feedback on pull requests, or a stand-off, or a change of the ticket's Decisions, and that ends with the outcome file the board reads.
  */
 
-import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
-import type { ReleasedWait } from "../queue/queue-blocker-wait.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { diffText, readLine } from "../brief-text/brief-ticket-text.ts";
 import { heldText } from "../ci-spend/rules.ts";
@@ -21,13 +18,9 @@ import { EVIDENCE_BUDGET_RULE } from "../brief-text/evidence-budget.ts";
 import { releasedWaitText, replacedText } from "./brief-sections.ts";
 import { CHECKS_NOT_STARTED, DECISIONS_REVIEWED, OWN_PROCESS_WAIT, UNMEETABLE_FINDING } from "./review-brief-rules.ts";
 import { PLAN_DEVIATION } from "./worker-brief-rules.ts";
-import { reviewRoundOf, type Round } from "./review-rounds.ts";
-
-export type ReviewBriefInputs = {
-  ticket: Ticket; folder: string; ticketDir: string; prs: readonly PullRequest[]; notes?: string; reviewNotes?: string;
-  connectors?: readonly string[]; resumed: boolean; feedback?: string; asked?: boolean; decisions?: boolean; standoff?: boolean; conflict?: string; prReview?: string | null; read?: TicketRead; previous?: TicketRead; held?: string; released?: readonly ReleasedWait[];
-  replaced?: string;
-};
+import { reviewRoundOf } from "./review-rounds.ts";
+import type { Round } from "./review-rounds.types.ts";
+import type { ReviewBriefInputs } from "./review-brief.types.ts";
 
 /**
  * A review run's brief, as markdown: the person approved `prs`, so mark each ready, answer what is on them, and fix what they
@@ -131,12 +124,14 @@ ${connectorsText(connectors)}${machineNotes(reviewNotes, notes)}
 }
 
 function reviewOutcomeText({ ticketDir }: ReviewBriefInputs, round: Round, change: DecisionsChange | null): string {
+  // eslint-disable-next-line unicorn/prefer-minimal-ternary -- the source test reads each listing of the kinds as written, so the two calls stay whole
+  const examples = round.answersReview === true ? outcomeExamples(["reviewed", "working", "needs-human"]) : outcomeExamples(["reviewed", "needs-human"]);
   return `## The outcome file
 
 Write \`${ticketDir}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:
 
 \`\`\`json
-${round.answersReview === true ? outcomeExamples(["reviewed", "working", "needs-human"]) : outcomeExamples(["reviewed", "needs-human"])}
+${examples}
 \`\`\`
 
 ${round.answersReview === true ? `${UNMEETABLE_FINDING}\n\n${PLAN_DEVIATION}\n\n` : ""}${round.reviewed}${change === null ? "" : ` ${DECISIONS_REVIEWED}`} A person may answer you here after a \`needs-human\` outcome. If one does, carry on with what they said, and write the outcome file again as the last thing you do.

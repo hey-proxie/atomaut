@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { CommitsOptions, ReleaseReader, SubjectOrder, World } from "./release-behind-main.test.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "release-behind-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -36,8 +37,6 @@ const WORKER_PATHS = ["src/", "packages/nvda-speech/"];
 const sha = (prefix: string) => prefix.padEnd(40, "0");
 const at = (iso: string) => Date.parse(iso);
 
-type File = { filename: string; previous_filename?: string };
-type World = { commits: { sha: string; at: string; files: File[]; body?: string | null; pr?: number; parents?: number }[]; releases?: { tag: string; at: string }[]; time?: Record<string, string>; registryStatus?: string };
 
 const REPLAY_COMMITS = [
   { sha: sha("6a943efd3"), at: "2026-10-08T09:45:15Z", pr: 25, files: [{ filename: "src/worker.ts" }], body: "no changeset" },
@@ -63,16 +62,15 @@ const factOf = (world: World, repository: any = WORKER_REPOSITORY) => readRepoFa
  */
 function fakes(worlds: Record<string, World>, { refuse = [] as string[] } = {}) {
   const host = createFakeCodeHost();
-  for (const [repo, world] of Object.entries(worlds)) {
-    host.rowsWorld.tail.readouts.histories.set(repo, {
+  for (const [repository, world] of Object.entries(worlds)) {
+    host.rowsWorld.tail.readouts.histories.set(repository, {
       releases: (world.releases ?? []).map((r) => ({ tag: r.tag, publishedAt: r.at })),
       commits: world.commits.map((c) => ({ sha: c.sha, at: c.at, parents: c.parents, files: c.files, pulls: c.pr === undefined ? [] : [{ number: c.pr, body: c.body ?? null }] })),
     });
   }
-  for (const repo of refuse) for (const operation of GH_OPERATIONS) host.rowsWorld.failures.set(`${operation} ${repo}`, new Error(`gh: HTTP 403 for ${repo}`));
+  for (const repository of refuse) for (const operation of GH_OPERATIONS) host.rowsWorld.failures.set(`${operation} ${repository}`, new Error(`gh: HTTP 403 for ${repository}`));
   substituteCodeHost(host);
   const registryCalls: string[] = [];
-  const gh = (args: string[]): string => { throw new Error(`the code host answers; no gh is run (${args.join(" ")})`); };
   const registry = (npmPackage: string) => {
     registryCalls.push(npmPackage);
     const world = Object.values(worlds).find((w) => w.time !== undefined);
@@ -82,6 +80,23 @@ function fakes(worlds: Record<string, World>, { refuse = [] as string[] } = {}) 
   return { gh, registry, calls: host.rowsWorld.calls, registryCalls, world: host.rowsWorld };
 }
 const readingsAt = (now: string, world: World) => releaseBehindReadings({ now: at(now), behind: [factOf(world)] });
+const gh = (commandArguments: string[]): string => { throw new Error(`the code host answers; no gh is run (${commandArguments.join(" ")})`); };
+const assertTripsOnTheClock = (kind: "npm" | "tag") => {
+  const [world, repository] = never(kind);
+  const [reading] = releaseBehindReadings({ now: at("2026-10-09T10:00:00Z"), behind: [factOf(world, repository)] });
+  assert.equal(reading.status, "tripped", kind);
+  assert.match(reading.detail, /latest release never released/, kind);
+  assert.equal(releaseBehindReadings({ now: at("2026-10-08T11:00:00Z"), behind: [factOf(world, repository)] })[0].status, "clear", kind);
+};
+
+const onlyCommit = (filename: string) => replayWorld({ commits: [{ sha: sha("aaa111111"), at: "2026-10-08T09:00:00Z", files: [{ filename }], pr: 1, body: "x" }] });
+const never = (kind: "npm" | "tag"): [World, any] => kind === "npm"
+  ? [replayWorld({ registryStatus: "404" }), WORKER_REPOSITORY]
+  : [replayWorld({ releases: [], time: undefined }), { repo: WORKER, release: { kind: "tag" }, releasablePaths: WORKER_PATHS }];
+const commits = ({ shippedFirst }: CommitsOptions) => Array.from({ length: 25 }, (_, i) => ({ sha: sha(`a${String(i).padStart(2, "0")}`), at: `2026-10-08T${String(i % 24).padStart(2, "0")}:00:00Z`,
+  pr: 100 + i, body: "", files: [{ filename: shippedFirst && i === 0 ? "src/real.ts" : `src/t${i}.test.ts` }] }))
+  .map((c, i) => ({ ...c, at: new Date(at("2026-10-07T00:00:00Z") + i * 60_000).toISOString() }));
+const ofSignal = (orders: SubjectOrder[]) => orders.filter((o) => o.subject === SIGNAL);
 
 test("the worker replay: a release older than the oldest unreleased commit by over 24 hours trips, naming 0.3.0 and 6a943efd3", () => {
   const [reading, ...rest] = readingsAt("2026-10-09T10:00:00Z", replayWorld());
@@ -124,10 +139,9 @@ test("the same state plus a release at 2026-10-08T11:52Z (0.4.0) is clear: a com
 });
 
 test("a commit only under src/x.test.ts, or only under .changeset/, is clear", () => {
-  const only = (filename: string) => replayWorld({ commits: [{ sha: sha("aaa111111"), at: "2026-10-08T09:00:00Z", files: [{ filename }], pr: 1, body: "x" }] });
-  for (const filename of ["src/x.test.ts", "src/deep/y.spec.mjs", "packages/nvda-speech/z.test.ts"]) assert.equal(readingsAt("2026-10-10T00:00:00Z", only(filename))[0].status, "clear", filename);
-  assert.equal(readingsAt("2026-10-10T00:00:00Z", only(".changeset/the-fix.md"))[0].status, "clear", ".changeset/ is not shipped");
-  assert.equal(readingsAt("2026-10-10T00:00:00Z", only("src/x.ts"))[0].status, "tripped", "CONTROL: the same commit on a non-test file trips");
+  for (const filename of ["src/x.test.ts", "src/deep/y.spec.mjs", "packages/nvda-speech/z.test.ts"]) assert.equal(readingsAt("2026-10-10T00:00:00Z", onlyCommit(filename))[0].status, "clear", filename);
+  assert.equal(readingsAt("2026-10-10T00:00:00Z", onlyCommit(".changeset/the-fix.md"))[0].status, "clear", ".changeset/ is not shipped");
+  assert.equal(readingsAt("2026-10-10T00:00:00Z", onlyCommit("src/x.ts"))[0].status, "tripped", "CONTROL: the same commit on a non-test file trips");
 });
 
 test("a commit touching a test file AND a shipped file counts; a rename OUT of src/ counts (it changes what ships)", () => {
@@ -177,23 +191,10 @@ test("the predicate agrees with the gate's: a11ign/toolchain scripts/changeset-r
 });
 
 test("a repository that never released says `never released` and trips on the same 24 h clock; one under 24 h is clear", () => {
-  const never = (kind: "npm" | "tag"): [World, any] => kind === "npm"
-    ? [replayWorld({ registryStatus: "404" }), WORKER_REPOSITORY]
-    : [replayWorld({ releases: [], time: undefined }), { repo: WORKER, release: { kind: "tag" }, releasablePaths: WORKER_PATHS }];
-  const assertTripsOnTheClock = (kind: "npm" | "tag") => {
-    const [world, repository] = never(kind);
-    const [reading] = releaseBehindReadings({ now: at("2026-10-09T10:00:00Z"), behind: [factOf(world, repository)] });
-    assert.equal(reading.status, "tripped", kind);
-    assert.match(reading.detail, /latest release never released/, kind);
-    assert.equal(releaseBehindReadings({ now: at("2026-10-08T11:00:00Z"), behind: [factOf(world, repository)] })[0].status, "clear", kind);
-  };
   for (const kind of ["npm", "tag"] as const) assertTripsOnTheClock(kind);
 });
 
 test("a long unreleased tail is bounded to the oldest 20: found in them it trips and says what it did not read; found in none it is UNKNOWN, never clear", () => {
-  const commits = ({ shippedFirst }: { shippedFirst: boolean }) => Array.from({ length: 25 }, (_, i) => ({ sha: sha(`a${String(i).padStart(2, "0")}`), at: `2026-10-08T${String(i % 24).padStart(2, "0")}:00:00Z`,
-    pr: 100 + i, body: "", files: [{ filename: shippedFirst && i === 0 ? "src/real.ts" : `src/t${i}.test.ts` }] }))
-    .map((c, i) => ({ ...c, at: new Date(at("2026-10-07T00:00:00Z") + i * 60_000).toISOString() }));
   const tripped = readingsAt("2026-10-10T00:00:00Z", replayWorld({ commits: commits({ shippedFirst: true }) }))[0];
   assert.equal(tripped.status, "tripped");
   assert.match(tripped.detail, /5 newer commit\(s\) not examined/);
@@ -219,7 +220,7 @@ test("an `npm` repository reads the registry and never the Releases; a registry 
   const fact = readRepoFact(io, WORKER_REPOSITORY) as any;
   assert.equal(fact.release.version, "0.3.0");
   assert.deepEqual(io.registryCalls, [PACKAGE]);
-  assert.ok(!io.calls.some((call) => call.startsWith("publishedReleasesOf")));
+  assert.ok(io.calls.every((call) => !call.startsWith("publishedReleasesOf")));
   const refused = factOf(replayWorld({ registryStatus: "500" })) as any;
   assert.match(refused.unreadable, /the registry answered HTTP 500 for @a11ign\/screenreader-worker/);
   assert.equal(releaseBehindReadings({ now: at("2026-10-10T00:00:00Z"), behind: [refused] })[0].status, "unknown");
@@ -249,42 +250,42 @@ test("an answer that is not a list is a stated gap, and so is a listing that can
 });
 
 test("two calls inside one hour make ONE read (the cache), a call an hour later makes another", () => {
-  const dir = mkdtempSync(join(SCRATCH, "state-"));
+  const directory = mkdtempSync(join(SCRATCH, "state-"));
   const t0 = at("2026-10-09T10:00:00Z");
   let reads = 0;
   const read = () => { reads += 1; return [factOf(replayWorld())]; };
-  const first = cachedReleaseBehind({ stateDir: dir, now: t0, read });
-  const second = cachedReleaseBehind({ stateDir: dir, now: t0 + 2 * 60_000, read });
+  const first = cachedReleaseBehind({ stateDir: directory, now: t0, read });
+  const second = cachedReleaseBehind({ stateDir: directory, now: t0 + 2 * 60_000, read });
   assert.equal(reads, 1, "the tick is every two minutes");
   assert.deepEqual(second, first);
-  cachedReleaseBehind({ stateDir: dir, now: t0 + READ_INTERVAL_MS - 1, read });
+  cachedReleaseBehind({ stateDir: directory, now: t0 + READ_INTERVAL_MS - 1, read });
   assert.equal(reads, 1, "CONTROL: a millisecond short of the hour is still the same read");
-  cachedReleaseBehind({ stateDir: dir, now: t0 + READ_INTERVAL_MS, read });
+  cachedReleaseBehind({ stateDir: directory, now: t0 + READ_INTERVAL_MS, read });
   assert.equal(reads, 2, "an hour later makes another");
 });
 
 test("the kept facts are judged against the clock of each tick: the line is crossed on the tick it is crossed, not on the next read", () => {
-  const dir = mkdtempSync(join(SCRATCH, "state-"));
+  const directory = mkdtempSync(join(SCRATCH, "state-"));
   let reads = 0;
   const read = () => { reads += 1; return [factOf(replayWorld())]; };
   const before = at("2026-10-09T09:30:00Z");
-  const status = (now: number) => releaseBehindReadings({ now, behind: cachedReleaseBehind({ stateDir: dir, now, read }) })[0].status;
+  const status = (now: number) => releaseBehindReadings({ now, behind: cachedReleaseBehind({ stateDir: directory, now, read }) })[0].status;
   assert.equal(status(before), "clear");
   assert.equal(status(before + 30 * 60_000), "tripped", "15 minutes past the line, from the facts read half an hour before");
   assert.equal(reads, 1);
 });
 
 test("a cache that is unreadable, from the future, or unwritable is a miss and never an error", () => {
-  const dir = mkdtempSync(join(SCRATCH, "state-"));
+  const directory = mkdtempSync(join(SCRATCH, "state-"));
   let reads = 0;
   const read = () => { reads += 1; return [factOf(replayWorld())]; };
-  writeFileSync(join(dir, CACHE_FILE), "not json");
-  cachedReleaseBehind({ stateDir: dir, now: at("2026-10-09T10:00:00Z"), read });
+  writeFileSync(join(directory, CACHE_FILE), "not json");
+  cachedReleaseBehind({ stateDir: directory, now: at("2026-10-09T10:00:00Z"), read });
   assert.equal(reads, 1);
-  writeFileSync(join(dir, CACHE_FILE), JSON.stringify({ readAt: at("2026-10-20T00:00:00Z"), facts: [] }));
-  assert.equal(cachedReleaseBehind({ stateDir: dir, now: at("2026-10-09T10:00:00Z"), read }).length, 1, "a readAt in the future is a miss, not a fact kept for ever");
+  writeFileSync(join(directory, CACHE_FILE), JSON.stringify({ readAt: at("2026-10-20T00:00:00Z"), facts: [] }));
+  assert.equal(cachedReleaseBehind({ stateDir: directory, now: at("2026-10-09T10:00:00Z"), read }).length, 1, "a readAt in the future is a miss, not a fact kept for ever");
   assert.equal(reads, 2);
-  assert.equal(cachedReleaseBehind({ stateDir: join(dir, "missing", "dir"), now: at("2026-10-09T10:00:00Z"), read }).length, 1);
+  assert.equal(cachedReleaseBehind({ stateDir: join(directory, "missing", "dir"), now: at("2026-10-09T10:00:00Z"), read }).length, 1);
   assert.equal(reads, 3);
 });
 
@@ -306,7 +307,8 @@ const QUIET = { now: at("2026-10-09T10:00:00Z"), lastMergedAt: at("2026-10-09T09
 test("the signal is in the readings only when the fact is given, and its order names what to do", () => {
   assert.equal(SIGNALS.RELEASE_BEHIND_MAIN, SIGNAL);
   assert.equal(orgHealthReadings({ ...QUIET, autoOff: { refusal: null, readAt: QUIET.now } } as never).some((r) => r.signal === SIGNAL), false, "an omitted fact is silent");
-  const orders = orgHealthOrders(orgHealthReadings({ ...QUIET, releaseBehind: [factOf(replayWorld())] } as never));
+  const readings = orgHealthReadings({ ...QUIET, releaseBehind: [factOf(replayWorld())] } as never);
+  const orders = orgHealthOrders(readings);
   assert.equal(orders.length, 1);
   assert.equal(orders[0].subject, SIGNAL);
   assert.equal(orders[0].session, "ceo");
@@ -319,20 +321,20 @@ test("the signal is in the readings only when the fact is given, and its order n
 
 test("the tick says an unread repository on stderr and offers nothing; a level one is silent", () => {
   const said: string[] = [];
-  const io = { log: (line: string) => said.push(line), readAutoOff: () => undefined as never };
+  const io = { log: (line: string) => { said.push(line); }, readAutoOff: () => undefined as never };
   assert.deepEqual(orgHealthTick({ ...QUIET, releaseBehind: null } as never, io), []);
   assert.match(said.join(""), /org-health: release-behind-main UNKNOWN -- the dora repositories could not be listed/);
   const silent: string[] = [];
-  assert.deepEqual(orgHealthTick({ ...QUIET, now: at("2026-10-08T11:00:00Z"), releaseBehind: [factOf(replayWorld())] } as never, { ...io, log: (line: string) => silent.push(line) }), []);
+  const silentTick = orgHealthTick({ ...QUIET, now: at("2026-10-08T11:00:00Z"), releaseBehind: [factOf(replayWorld())] } as never, { ...io, log: (line: string) => { silent.push(line); } });
+  assert.deepEqual(silentTick, []);
   assert.deepEqual(silent, []);
 });
 
 test("the gate's own path carries it: orgHealthNow with the fact orders it, and without the reader asks nothing", () => {
-  const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
-  const tick = (readReleaseBehind?: () => unknown) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs, decided: [] } as never,
+  const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+  const tick = (readReleaseBehind?: ReleaseReader) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided: [] } as never,
     { now: QUIET.now, lastMergedAt: () => QUIET.now, readCaptures: () => undefined, readRefusals: () => [], readLabJobs: () => [], log: () => {}, teamAccess: () => undefined,
-      readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }), ...(readReleaseBehind && { readReleaseBehind }) } as never) as { subject: string }[];
-  const ofSignal = (orders: { subject: string }[]) => orders.filter((o) => o.subject === SIGNAL);
+      readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }), ...(readReleaseBehind && { readReleaseBehind }) } as never) as SubjectOrder[];
   assert.equal(ofSignal(tick(() => [factOf(replayWorld())])).length, 1, "a repository behind its releases is offered by the tick");
   assert.deepEqual(ofSignal(tick()), [], "a caller that does not ask is silent");
   assert.deepEqual(ofSignal(tick(() => [factOf(replayWorld({ time: { ...NPM_TIMES, "0.4.0": "2026-10-08T11:52:00Z" } }))])), [], "a level repository is silent");

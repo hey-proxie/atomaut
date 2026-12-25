@@ -53,7 +53,8 @@ export function commandHead(command: string): string {
 
 /** The head of each command of the line `command` that is not setup, up to the first that cannot be read. */
 function* headsOf(command: string): Generator<string> {
-  for (const segment of segmentsOf(codeOf(command))) {
+  const segments = segmentsOf(codeOf(command));
+  for (const segment of segments) {
     if (segment === null) return;
     yield* headOfSegment(segment);
   }
@@ -70,11 +71,11 @@ const isCommand = (words: string[]) => words.length > 0 && !SETUP_COMMANDS.has(w
 /** The words of `segment` from the program it runs: none when it runs none. */
 function programWords(segment: string[]): string[] {
   let words = pastAssignments(segment.map((word, at) => (at === 0 ? word.replace(/^\(+/, "") : word)).filter((word) => word !== ""));
-  while (words.length > 0 && standsBefore(words[0])) words = pastAssignments(commandBehind(words));
+  while (words.length > 0 && isKeywordOrWrapper(words[0])) words = pastAssignments(commandBehind(words));
   return words;
 }
 
-const standsBefore = (word: string) => KEYWORDS.has(word) || WRAPPERS.has(baseName(word));
+const isKeywordOrWrapper = (word: string) => KEYWORDS.has(word) || WRAPPERS.has(baseName(word));
 
 /** The words that `before`, a keyword or a wrapper, runs: those of `rest`, past the flags of a wrapper and, for `timeout`, the duration. */
 function commandBehind([before, ...rest]: string[]): string[] {
@@ -111,30 +112,40 @@ const isUnclosed = (word: string) => occurrences(word, "(") > occurrences(word, 
 
 /** The head of a command from its `words`, the program first. */
 function headOf(words: string[]): string {
-  const [program, ...args] = words.flatMap(atRedirections).map((word) => unquote(word).replace(/\)+$/, ""));
+  const [program, ...commandArguments] = words.flatMap(atRedirections).map((word) => unquote(word).replace(/\)+$/, ""));
   const name = baseName(program);
-  return namesOf([name, ...namingWords(name, args)]).slice(0, HEAD_WORDS).map((word) => word.slice(0, MAX_WORD_LENGTH)).join(" ");
+  return namesOf([name, ...namingWords(name, commandArguments)]).slice(0, HEAD_WORDS).map((word) => word.slice(0, MAX_WORD_LENGTH)).join(" ");
 }
 
 const atRedirections = (word: string): string[] => (/^["']/.test(word) ? [word] : word.split(BEFORE_REDIRECTION));
 
-/** The words of `args` that name what `program` runs: none for a program no subcommand names, whose arguments are where a token or a password goes. */
-function namingWords(program: string, args: string[]): string[] {
-  if (PACKAGE_MANAGERS.has(program)) return managerWords(args);
-  if (program === "npx") return npxWords(args);
-  return NAMED_BY_SUBCOMMAND.has(program) ? args : [];
+/**
+ * The words of `commandArguments` that name what `program` runs: none for a program no subcommand names, whose arguments are where a token or a password goes.
+ * @param program the program's base name
+ * @param commandArguments the words after the program
+ */
+function namingWords(program: string, commandArguments: string[]): string[] {
+  if (PACKAGE_MANAGERS.has(program)) return managerWords(commandArguments);
+  if (program === "npx") return npxWords(commandArguments);
+  return NAMED_BY_SUBCOMMAND.has(program) ? commandArguments : [];
 }
 
-/** The verb in a package manager's `args` and, when the verb runs it, the word after: `pnpm -s run --dir ui test x` names `run test`. */
-function managerWords(args: string[]): string[] {
-  const [verb, ...rest] = pastFlags(args, RUNNER_VALUE_FLAGS);
+/**
+ * The verb in a package manager's `commandArguments` and, when the verb runs it, the word after: `pnpm -s run --dir ui test x` names `run test`.
+ * @param commandArguments the words after the package manager
+ */
+function managerWords(commandArguments: string[]): string[] {
+  const [verb, ...rest] = pastFlags(commandArguments, RUNNER_VALUE_FLAGS);
   if (verb === undefined) return [];
   return RUNS_THE_NEXT_WORD.has(verb) ? [verb, ...pastFlags(rest, RUNNER_VALUE_FLAGS).slice(0, 1)] : [verb];
 }
 
-/** The program that `npx`, given `args`, runs, then the words that name what that one runs. */
-function npxWords(args: string[]): string[] {
-  const [target, ...rest] = pastFlags(args, RUNNER_VALUE_FLAGS);
+/**
+ * The program that `npx`, given `commandArguments`, runs, then the words that name what that one runs.
+ * @param commandArguments the words after the runner
+ */
+function npxWords(commandArguments: string[]): string[] {
+  const [target, ...rest] = pastFlags(commandArguments, RUNNER_VALUE_FLAGS);
   return target === undefined ? [] : [target, ...namingWords(target, rest)];
 }
 

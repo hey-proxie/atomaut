@@ -1,14 +1,14 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the port is a recording stub and the lease lives in a temporary directory; nothing here spawns a process or reaches a tracker.
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LEASE_MS, applyDecision, leaseItem, leasePath, didReleaseItem } from "./apply.ts";
 import type { ApplyInput } from "./apply.types.ts";
-import type { ItemEvent, ItemRef, StateChange, TicketItem, TicketPort } from "../ticket-port/port.ts";
+import type { ItemEvent, ItemRef, StateChange, TicketItem, TicketPort } from "../ticket-port/port.types.ts";
+import assert from "node:assert/strict";
 
 const noUnsubscribe = (): void => {};
 

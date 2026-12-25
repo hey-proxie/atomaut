@@ -9,21 +9,20 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-
 import { declaredClosedRows } from "./row-claim/file-overlap-rule.ts";
 import { declaredGhAccount } from "./gh/gh-identity.ts";
 import { repeatingLinesTick } from "./ticks/repeating-lines.ts";
 import { readToolAgreement } from "./org-health/board-truth-and-access-readings.ts";
 import { fileReleaseIncidents } from "./org-health/sweep-readings.ts";
 import type { BoardSeen, HomeRead, OtherScopeRead, ReleaseSeen, RowPredicate, WaitReadsInput } from "./work-gate.types.ts";
-import { machineryFlagOn, type CanaryState } from "./org-health/fleet-build-readings.ts";
+import { machineryFlagOn } from "./org-health/fleet-build-readings.ts";
+import type { CanaryState } from "./org-health/fleet-build-readings.ts";
 import { stateEntryPath } from "./host/host-config.ts";
 import { TICK_RECORD_FILE, readTickRecordState } from "./ticks/work-tick-health.ts";
 import { tickHealthNow } from "./work-gate/tick-health-reading.ts";
 import { readFlagSwitchesFor } from "./flags/flag-switch-ledger.ts";
 import { readNodeStrips } from "./host/node-strips-types.ts";
 import { liveClassRepeatIo, readClassRepeat } from "./failures/class-repeat.ts";
-
 import { tapShadowReads } from "./readings/shadow-reads.ts";
 import { holdersOf } from "./pulls/pr-hold-state.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
@@ -31,7 +30,7 @@ import { verifyCheckoutOf, withVerifyStamps } from "./specs/verify-stamp.ts";
 import { readTrunkRed } from "./trunk/trunk-red.ts";
 import { requiredWhenNeeded, ownerOfPr } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { fileOutsideIdleTriage } from "./work-gate/pr-orders.ts";
-import { isPrOwnerRoutingFlagOn, ownerlessUnreached, outsideSessionPrFlagOn } from "./work-gate/tick/tick-decisions-and-flags.ts";
+import { isPrOwnerRoutingFlagOn, ownerlessUnreached, outsideSessionPrFlagOn, blockerClearedReading, decide, exitPartial, homeRowsOf, labJobRecordsOrSay, markOutageReads, otherScopeTicks, outageThisTick, promotedWhenUnblocked, pullRequestsOfOthers, readArmingOf, readHostDrift, recordTickFailures, rowsOffBoardOrSay, withEjections, withStaleRefusals, readLanes } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { sessionPrOutsideNow } from "./work-gate/outside-session-pr.ts";
 import { declaredIdentities, VERDICT_DELIVERY_FLAG } from "./review/review-trust.ts";
 import { orgHealthTogether, readSweepFact, rulingOrdersNow, waitTickFacts } from "./work-gate/org-health.ts";
@@ -40,9 +39,8 @@ import { recordRouteOutcomesOnHost } from "./work-gate/route-outcome-pass.ts";
 import { quietOrgHealth } from "./work-gate/org-health-suppression.ts";
 import { unparkOtherTrackers, unparkingWaits, withTrackerRows } from "./queue/unpark-satisfied.ts";
 import { withWaitingEdges } from "./work-gate/pr-waits.ts";
-import { withPrOwners } from "./work-gate/pr-owners.ts";
+import { withPrOwners, resolverDefectsOf } from "./work-gate/pr-owners.ts";
 import { rowCallCountSignals, liveClaudeTurns, readWaitClearedAt } from "./work-gate/row-call-count-orders.ts";
-
 import { performActions, reportWithheld } from "./work-gate/orders.ts";
 import { chainWaitOrders } from "./work-gate/causes/org-health-chain-wait.ts";
 import { authorFallbackTimes, holdForIncidentNow, startGithubStatus } from "./work-gate/causes/org-health-github-incident.ts";
@@ -52,41 +50,42 @@ import { blockingImpactOrders, fileResolverDefects } from "./work-gate/causes/or
 import { reviewerAuthTick } from "./work-gate/causes/org-health-reviewer-auth.ts";
 import { baseTipWhenRed } from "./work-gate/causes/pr-checks.ts";
 import { readReenqueueState } from "./work-gate/causes/pr-ejected.ts";
-
 import { stampLookup, withEvidenceLabelAges, withPatchIds, withCheckMarkers } from "./work-gate/causes/pr-reviews.ts";
 import { EXIT, defaultRun, draining, readPrs, releaseBehindNow, repoNow } from "./work-gate/reads/read-memo-and-exit.ts";
 import { claimedCommentsForClock, readBranchPrsOfUnclaimed, readReadyRows, readRowBranches, eventUnreadForTick, rememberOtherScopesRead, primaryDue } from "./work-gate/reads.ts";
 import { orgHealthSkipped, pacedUnread, primaryRefusedLanes, primaryUnread } from "./work-gate/pacing.ts";
 import { answerGivenOrders, bareAnswerLabelOrders, closedAnswerRows, endedSessionLabels, liveWorkspaceLabels, rowsOwingAnswers, withAnswerLabel } from "./work-gate/causes/rows-answers.ts";
-
 import { chairmanReadsRefused } from "./work-gate/causes/rows-chairman.ts";
 import { offeredRefusalStreaks, partitionUnclaimed } from "./work-gate/causes/rows-claims.ts";
-
 import { closedUnderHalfOrders } from "./work-gate/causes/rows-closed-under-half.ts";
 import { queueEntryNoRunOrders } from "./work-gate/causes/queue-entry-no-run.ts";
 import { epicRowsOf } from "./work-gate/causes/rows-epics.ts";
-
 import { engineerShareReads } from "./work-gate/causes/rows-offer.ts";
-import { blockerClearedReading, decide, exitPartial, homeRowsOf, labJobRecordsOrSay, markOutageReads, otherScopeTicks, outageThisTick, promotedWhenUnblocked, pullRequestsOfOthers, readArmingOf, readHostDrift, recordTickFailures, rowsOffBoardOrSay, withEjections, withStaleRefusals } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { boardingPortOf, claimStallsWithFacts, ghQueueTickOrSay, offerHierarchyNow, portOf, reportClearingDrops, settleCitedRepeatingLines, settleOffBoardRows, settleOverdueLists, withClosedClaims } from "./work-gate/tick.ts";
 import { REVIEWER_STATE_DIR, comparablePrFiles, labelsOf, scopesOf } from "./work-gate/vocabulary.ts";
 import { endGateSpan } from "./lib/spawn-census.ts";
 import { retrospectiveTick } from "./org-retro.ts";
-import { resolverDefectsOf } from "./work-gate/pr-owners.ts";
 import { holdHolderOrdersNow } from "./work-gate/causes/pr-holds.ts";
 import { partitionFleetBatch } from "./work-gate/causes/rows-fleet-batch.ts";
 import { repeatedOrdersTick } from "./ownership/order-verify.ts";
 import { conflictingIdleNow, pullReadOf, verdictUndeliveredNow } from "./pulls/verdict-delivery.ts";
-
-export { hostDriftOrders } from "./work-gate/host-drift-orders.ts";
-export { readLanesAfterOutageCheck, readOtherScopes, tickPacing } from "./work-gate/tick-lane-reads.ts";
 import { homeScopeOf, readLanesAfterOutageCheck, tickPacing } from "./work-gate/tick-lane-reads.ts";
-export { trackerReadings, readOpenRowFollowUps } from "./work-gate/row-follow-up-reads.ts";
-export { cannotAskExit, tickLanes } from "./work-gate/tick-lane-outcomes.ts";
-export { stripClosedClaims } from "./work-gate/closed-claim-labels.ts";
 import { stripClosedClaims } from "./work-gate/closed-claim-labels.ts";
 import { readOpenRowFollowUps } from "./work-gate/row-follow-up-reads.ts";
 import { cannotAskExit, tickLanes } from "./work-gate/tick-lane-outcomes.ts";
+export { hostDriftOrders } from "./work-gate/host-drift-orders.ts";
+export { readLanesAfterOutageCheck, readOtherScopes, tickPacing } from "./work-gate/tick-lane-reads.ts";
+export { trackerReadings, readOpenRowFollowUps } from "./work-gate/row-follow-up-reads.ts";
+export { cannotAskExit, tickLanes } from "./work-gate/tick-lane-outcomes.ts";
+export { stripClosedClaims } from "./work-gate/closed-claim-labels.ts";
+
+
+
+
+
+
+
+
 
 /**
  * #2161: the rows an open pull request DECLARES it closes -- the holders who have demonstrably acted.
@@ -226,7 +225,7 @@ function withPrReads({ openPrs, allOpen, required, armingSplit }: Pick<DecideLan
   const patched = endGateSpan("withPatchIds", withPatchIds(checked, defaultRun, required));
   const aged = endGateSpan("withEvidenceLabelAges", withEvidenceLabelAges(patched));
   const owned = endGateSpan("withPrOwners", withPrOwners(aged, allOpen, { stampOf: stampLookup(), io: { agents: liveWorkspaceLabels, ended: endedSessionLabels } }));
-  const waited = endGateSpan("withWaitingEdges", withWaitingEdges(owned, allOpen, { dir: REVIEWER_STATE_DIR }));
+  const waited = endGateSpan("withWaitingEdges", withWaitingEdges(owned, allOpen, { directory: REVIEWER_STATE_DIR }));
   const ejected = endGateSpan("withEjections", withEjections(waited, armingSplit?.ejections));
   const stamped = endGateSpan("withVerifyStamps", withVerifyStamps(ejected, { checkout: verifyCheckoutOf("") }));
   return endGateSpan("withStaleRefusals", withStaleRefusals(stamped, required));

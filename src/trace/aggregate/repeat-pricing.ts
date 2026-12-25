@@ -3,9 +3,8 @@ import { costOf } from "../store.ts";
 import type { Tokens, TraceEvent } from "../store.ts";
 import { allTokens, inputSide } from "./tallies.ts";
 import { NOT_DERIVABLE } from "./constants.ts";
-import type { RepeatClass, Share, Split } from "./report-types.ts";
-
-export type Priced = { dollars: number; tokens: number; floor: boolean; priced: number; unpriced: number; };
+import type { RepeatClass, Share, Split } from "./index.types.ts";
+import type { ClaimAndPriceOptions, ClassHead, Part, Priced } from "./repeat-pricing.types.ts";
 
 /**
  * Every turn unpriced is NOT zero dollars: it is not derivable.
@@ -28,7 +27,7 @@ export function priceOnce(turns: TraceEvent[], claimed: Set<string>, part: "whol
   return sum;
 }
 
-function claimAndPrice(turn: TraceEvent, { claimed, part, sum }: { claimed: Set<string>; part: "whole" | "input"; sum: Priced; }) {
+function claimAndPrice(turn: TraceEvent, { claimed, part, sum }: ClaimAndPriceOptions) {
   claimed.add(turn.id);
   const tokens = turn.tokens as Tokens;
   const cost = part === "whole" ? turn.costUsd ?? null : costOf(turn.model, { ...tokens, output: 0 });
@@ -54,11 +53,9 @@ export function addTokensAndCost(accumulator: Priced, tokens: number, cost: numb
  * @param head.count how many repeats the class has
  * @param priced the class's priced turns
  */
-export const classOf = (head: { id: string; label: string; count: number; }, priced: ReturnType<typeof priceOnce>): RepeatClass => ({ ...head, dollars: dollarsOf(priced), floor: priced.floor, tokens: priced.tokens, unpriced: priced.unpriced });
+export const classOf = (head: ClassHead, priced: ReturnType<typeof priceOnce>): RepeatClass => ({ ...head, dollars: dollarsOf(priced), floor: priced.floor, tokens: priced.tokens, unpriced: priced.unpriced });
 
 export const CHANGES = (["afterChange", "unchanged", "unexplained"] as const);
-
-export type Part = { count: number; priced: ReturnType<typeof priceOnce>; };
 
 const figuresOf = ({ count, priced }: Part): Share => ({ count, dollars: dollarsOf(priced), floor: priced.floor, tokens: priced.tokens, unpriced: priced.unpriced });
 
@@ -70,5 +67,14 @@ export const totalOf = (parts: Part[]): Part => ({ count: parts.reduce((sum, par
 
 export const splitOf = (parts: Record<typeof CHANGES[number], Part>): Split => (Object.fromEntries(CHANGES.map((change) => [change, figuresOf(parts[change])])) as Split);
 
-export const sumPriced = (tallies: ReturnType<typeof priceOnce>[]): ReturnType<typeof priceOnce> => tallies.reduce((sum, one) => ({ dollars: sum.dollars + one.dollars, tokens: sum.tokens + one.tokens, floor: sum.floor || one.floor, priced: sum.priced + one.priced, unpriced: sum.unpriced + one.unpriced }),
-  { dollars: 0, tokens: 0, floor: false, priced: 0, unpriced: 0 });
+export const sumPriced = (tallies: ReturnType<typeof priceOnce>[]): ReturnType<typeof priceOnce> => {
+  const sum: Priced = { dollars: 0, tokens: 0, floor: false, priced: 0, unpriced: 0 };
+  for (const one of tallies) Object.assign(sum, addPriced(sum, one));
+  return sum;
+};
+/**
+ * The sum of two tallies: their dollars, tokens, priced and unpriced turns, and a floor when either is one.
+ * @param sum the tally so far
+ * @param one the tally to add
+ */
+const addPriced = (sum: Priced, one: Priced): Priced => ({ dollars: sum.dollars + one.dollars, tokens: sum.tokens + one.tokens, floor: sum.floor || one.floor, priced: sum.priced + one.priced, unpriced: sum.unpriced + one.unpriced });

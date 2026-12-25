@@ -1,7 +1,7 @@
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import type { FedTrouble } from "../../wait-on/wait-types.ts";
-import type { PullTrouble } from "../../wait-on/wait-pulls.ts";
+import type { FedTrouble } from "../../wait-on/index.types.ts";
+import type { PullTrouble } from "../../wait-on/wait-pulls.types.ts";
 import type { PoolContext } from "../pool-context.ts";
 
 /** What the troubles of the pull requests a run waits on were found to be: the troubles, the pull requests that could not be read and the feedback read. */

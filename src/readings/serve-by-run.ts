@@ -16,13 +16,13 @@ import { DecisionClassError, loadClasses } from "../decision-run/registry.ts";
 import { runDecision } from "../decision-run/run.ts";
 import { seatModeOf, seatsPath } from "../seat/seat-mode.ts";
 import { githubTicketAdapter } from "../ticket-port/github-adapter.ts";
-import type { ItemRef, TicketPort } from "../ticket-port/port.ts";
 import { isSonnetTier } from "./serve-by-run-tier.ts";
 import { applicable } from "../serve-by-run/row-plans.ts";
 import type { ApplyPlansInput, BriefBound, BuiltBrief, Decided, DecideInput, FallbackReason, FinishInput, LeaseInput, LeasedInput, LeasedWithIdInput, LoggedLinesOf, PlansInput, PortOf, PreparedRun, RecordServed, RoleExcerptOf, Say, ScopeOf, Seats, ServedOutcome, ServedRecord, ServeByRunDependencies, ServeInOrderInput, ServeOneInput, ServeOrder, ServeOrdersOptions, ServeResult, WatchChildInput, OutputWatch } from "./serve-by-run.types.ts";
 import type { LeaseResult } from "../decision-run/apply.types.ts";
 import type { DecisionClass, DecisionOrder } from "../decision-run/registry.types.ts";
 import type { ExecOptions, ExecResult } from "../decision-run/run.types.ts";
+import type { ItemRef, TicketPort } from "../ticket-port/port.types.ts";
 
 /** The tiers a run is started at: model aliases `claude --model` reads. A run is NEVER a standing seat, so there is no tier above Sonnet here. */
 export const TIER_HAIKU = "haiku";

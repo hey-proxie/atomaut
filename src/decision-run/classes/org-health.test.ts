@@ -10,9 +10,9 @@ import { join } from "node:path";
 import { loadClasses, whyNotClass } from "../registry.ts";
 import { serveByRun } from "../../readings/serve-by-run.ts";
 import type { ServeOrder } from "../../readings/serve-by-run.types.ts";
-import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
 import type { DecisionOrder } from "../registry.types.ts";
 import type { CheckBlock } from "./org-health.types.ts";
+import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.types.ts";
 import assert from "node:assert/strict";
 import orgHealth, {
   ALLOWED, ESCALATE, RECORD_ID, recordItem, recordRepository, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, TIER_DEFAULT, TIER_LARGER, actionsFor, buildQuestion, itemOf, tierQuestion,

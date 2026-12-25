@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { stateEntryPath } from "../host/host-config.ts";
 import { messageOf } from "../lib/attempt.ts";
+import type { ExportContext, FailureContext, MadeEvent, OtelEvent, OtelExport, RejectedRecord, ReceiverArguments, ReceiverOptions } from "./otel-receiver.types.ts";
 
 /**
  * A transcript turn is attributed by the wake that opened it, so spend no wake explains belongs to no task; the exporter says per request which process spent it.
@@ -27,20 +28,6 @@ const HTTP = { ok: 200, badRequest: 400, notFound: 404, methodNotAllowed: 405, t
 
 /** The store's one default. It lives here, not in `trace.ts`, because importing that file would run the whole ingest's imports in a long-running service. */
 export const defaultStore = () => stateEntryPath("trace/events.ndjson");
-
-/**
- * No row or pull request is derived: the role is what the exporter knows, and joining it to a row is a reader's job.
- * No cost is recomputed: `clientCostUsd` is Claude Code's own estimate, kept apart from `PRICES` so the two can be compared, not merged.
- * `usage.cacheCreation` is unsplit, because OTLP carries no 5-minute and 1-hour split and the store's `Tokens` shape cannot be filled without guessing one.
- */
-export type OtelEvent = {
-  id: string; kind: "api_request"; source: "otel"; at: number; session: string; role: string; pane: string | null; row: null; pr: null; repo: null; cause: null; causeKey: null;
-  wakeId: null; requestId: string; promptId: string | null; sessionId: string | null; model: string | null;
-  usage: { input: number | null; output: number | null; cacheRead: number | null; cacheCreation: number | null };
-  clientCostUsd: number | null; durationMs: number | null; effort: string | null;
-  /** The subsystem that issued the request (`repl_main_thread`, `compact`, a subagent's name): what tells a compaction's summary call, which no transcript turn holds, from a turn (agent-org#478). */
-  querySource: string | null;
-};
 
 /** @param list an OTLP `KeyValue[]` */
 const attributesOf = (list: any): Record<string, any> => Object.fromEntries((Array.isArray(list) ? list : []).map((pair) => [pair?.key, anyValue(pair?.value)]));
@@ -74,7 +61,7 @@ class Refusal extends Error {
 }
 
 async function main() {
-  const { port, store } = parseArgs(process.argv.slice(2));
+  const { port, store } = parseArguments(process.argv.slice(2));
   const server = await createReceiver({ storePath: store });
   server.listen(port, LOOPBACK, () => process.stdout.write(`otel-receiver: listening on http://${LOOPBACK}:${port}/v1/logs, appending to ${store}\n`));
 }
@@ -83,13 +70,13 @@ async function main() {
  * An unknown flag is refused, not ignored: there is deliberately no `--host`, so `--host=0.0.0.0` must not look accepted.
  * @param argv the command-line arguments after the script's own path
  */
-export function parseArgs(argv: string[]): { port: number; store: string; } {
-  const flags = new Map(argv.map((arg) => [arg, /^--(port|store)=(.*)$/.exec(arg)]).map(([arg, match]) => {
-    if (match === null) throw new Error(`unknown argument ${arg}: node src/trace/otel-receiver.ts [--port=<n>] [--store=<path>]`);
+export function parseArguments(argv: string[]): ReceiverArguments {
+  const flags = new Map(argv.map((argument) => [argument, /^--(port|store)=(.*)$/.exec(argument)]).map(([argument, match]) => {
+    if (match === null) throw new Error(`unknown argument ${argument}: node src/trace/otel-receiver.ts [--port=<n>] [--store=<path>]`);
     return [match[1], match[2]];
   }));
   const port = flags.has("port") ? Number(flags.get("port")) : DEFAULT_PORT;
-  if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new Error(`--port=${flags.get("port")} is not a port`);
+  if (!Number.isSafeInteger(port) || port < 0 || port > 65_535) throw new Error(`--port=${flags.get("port")} is not a port`);
   return { port, store: flags.get("store") ?? defaultStore() };
 }
 
@@ -101,7 +88,7 @@ export function parseArgs(argv: string[]): { port: number; store: string; } {
  * @param options.log writes one line of receiver output, to stderr by default
  * @param options.maxBodyBytes the largest request body accepted, in bytes
  */
-export async function createReceiver({ storePath, log = (line) => process.stderr.write(`${line}\n`), maxBodyBytes = DEFAULT_MAX_BODY_BYTES }: { storePath: string; log?: (line: string) => void; maxBodyBytes?: number; }): Promise<Server> {
+export async function createReceiver({ storePath, log = (line) => process.stderr.write(`${line}\n`), maxBodyBytes = DEFAULT_MAX_BODY_BYTES }: ReceiverOptions): Promise<Server> {
   const seen = await loadSeenIds(storePath);
   const append = (events: OtelEvent[]): number => appendFreshEvents(storePath, seen, events);
   return createServer(async (request, response) => {
@@ -115,7 +102,7 @@ export async function createReceiver({ storePath, log = (line) => process.stderr
 }
 
 function appendFreshEvents(storePath: string, seen: Set<string>, events: OtelEvent[]): number {
-  const fresh = [...new Map(events.filter((event) => !seen.has(event.id)).map((event) => [event.id, event])).values()];
+  const fresh = new Map(events.filter((event) => !seen.has(event.id)).map((event) => [event.id, event])).values().toArray();
   if (fresh.length === 0) return 0;
   mkdirSync(dirname(storePath), { recursive: true });
   appendFileSync(storePath, fresh.map((event) => `${JSON.stringify(event)}\n`).join(""));
@@ -123,7 +110,7 @@ function appendFreshEvents(storePath: string, seen: Set<string>, events: OtelEve
   return fresh.length;
 }
 
-async function acceptExport(request: IncomingMessage, { append, log, maxBodyBytes }: { append: (events: OtelEvent[]) => number; log: (line: string) => void; maxBodyBytes: number; }): Promise<object> {
+async function acceptExport(request: IncomingMessage, { append, log, maxBodyBytes }: ExportContext): Promise<object> {
   checkRequest(request);
   const { events, rejected } = parseExport(await bodyOf(request, maxBodyBytes));
   const added = append(events);
@@ -132,7 +119,7 @@ async function acceptExport(request: IncomingMessage, { append, log, maxBodyByte
   return rejected.length === 0 ? {} : { partialSuccess: { rejectedLogRecords: rejected.length, errorMessage: rejected.join("; ") } };
 }
 
-function replyFailure(error: unknown, { reply, log }: { reply: (status: number, body: object) => unknown; log: (line: string) => void; }) {
+function replyFailure(error: unknown, { reply, log }: FailureContext) {
   const status = error instanceof Refusal ? error.status : HTTP.failed;
   log(`otel-receiver: ${status} ${messageOf(error)}`);
   reply(status, { error: messageOf(error) });
@@ -142,16 +129,16 @@ function parseExport(text: string): ReturnType<typeof eventsOfOtlpLogs> {
   const payload = jsonOfBody(text);
   try {
     return eventsOfOtlpLogs(payload);
-  } catch (cause) {
-    throw new Refusal(HTTP.badRequest, messageOf(cause));
+  } catch (error) {
+    throw new Refusal(HTTP.badRequest, messageOf(error));
   }
 }
 
 function jsonOfBody(text: string): unknown {
   try {
     return JSON.parse(text);
-  } catch (cause) {
-    throw new Refusal(HTTP.badRequest, `body is not JSON: ${messageOf(cause)}`);
+  } catch (error) {
+    throw new Refusal(HTTP.badRequest, `body is not JSON: ${messageOf(error)}`);
   }
 }
 
@@ -160,18 +147,16 @@ function jsonOfBody(text: string): unknown {
  * @param payload the parsed export body
  * @throws {TypeError} when the body is not an OTLP logs export at all
  */
-export function eventsOfOtlpLogs(payload: any): { events: OtelEvent[]; rejected: string[]; } {
+export function eventsOfOtlpLogs(payload: any): OtelExport {
   if (payload === null || typeof payload !== "object" || !Array.isArray(payload.resourceLogs)) throw new TypeError("not an OTLP logs export: no resourceLogs array");
-  const sorted: { events: OtelEvent[]; rejected: string[] } = { events: [], rejected: [] };
+  const sorted: OtelExport = { events: [], rejected: [] };
   for (const resourceLog of payload.resourceLogs) {
-    apiRequestsOf(resourceLog).forEach((record) => {
-      sortMade(eventOf(record, attributesOf(resourceLog?.resource?.attributes)), sorted);
-    });
+    for (const record of apiRequestsOf(resourceLog)) sortMade(eventOf(record, attributesOf(resourceLog?.resource?.attributes)), sorted);
   }
   return sorted;
 }
 
-function sortMade(made: ReturnType<typeof eventOf>, sorted: { events: OtelEvent[]; rejected: string[] }): void {
+function sortMade(made: MadeEvent | RejectedRecord, sorted: OtelExport): void {
   if ("event" in made) sorted.events.push(made.event);
   else sorted.rejected.push(made.rejected);
 }
@@ -187,7 +172,7 @@ function apiRequestsOf(resourceLog: any): any[] {
  * @param record one OTLP log record
  * @param resource the export's resource attributes
  */
-function eventOf(record: any, resource: Record<string, any>): { event: OtelEvent; } | { rejected: string; } {
+function eventOf(record: any, resource: Record<string, any>): MadeEvent | RejectedRecord {
   const attributes = { ...resource, ...attributesOf(record.attributes) };
   const requestId = textOrNull(attributes.request_id);
   if (requestId === null) return { rejected: "api_request with no request_id" };
@@ -227,7 +212,8 @@ function timeOf(record: any, attributes: Record<string, any>): number | null {
 export async function loadSeenIds(path: string): Promise<Set<string>> {
   const seen = new Set<string>();
   if (!existsSync(path)) return seen;
-  for await (const line of createInterface({ input: createReadStream(path, "utf8"), crlfDelay: Infinity })) {
+  const lines = createInterface({ input: createReadStream(path, "utf8"), crlfDelay: Infinity });
+  for await (const line of lines) {
     if (line.includes('"source":"otel"')) seen.add(JSON.parse(line).id);
   }
   return seen;

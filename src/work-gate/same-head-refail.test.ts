@@ -24,8 +24,8 @@ import { perPullRequestOrders } from "./pr-orders.ts";
 import { SAME_HEAD_REFAIL_FLAG } from "./pr-orders/pr-gate-readings.ts";
 import { readReenqueueState } from "./causes/pr-ejected.ts";
 import { decide, sameHeadRefailFlagOn } from "./tick/tick-decisions-and-flags.ts";
+import type { CheckRunTiming, RefailOrder, SameHeadRefailOptions, SameHeadRefailSwitch } from "./same-head-refail.types.ts";
 
-type Order = { session: string; cause: string; causeKey: string; prompt: string };
 
 const NOW = Date.parse("2026-10-13T12:00:00Z");
 const SESSION = "worker-agent-org-1185";
@@ -33,7 +33,7 @@ const quiet = () => undefined;
 const HEAD = "24b0e94f00000000";
 const KEY = "worker-7/pr-checks-failing/pr-1130/24b0e94f";
 
-const run = (job: number, conclusion: string, { minute, name = "suite" }: { minute: number; name?: string; }) => ({
+const run = (job: number, conclusion: string, { minute, name = "suite" }: CheckRunTiming) => ({
   name, status: "COMPLETED", conclusion, startedAt: `2026-10-13T11:${String(minute).padStart(2, "0")}:00Z`,
   completedAt: `2026-10-13T11:${String(minute + 5).padStart(2, "0")}:30Z`, detailsUrl: `https://github.com/o/r/actions/runs/555/job/${job}`,
 });
@@ -48,9 +48,9 @@ const FIRST = [run(666, "FAILURE", { minute: 10 })];
 const SECOND = [run(666, "FAILURE", { minute: 10 }), run(667, "FAILURE", { minute: 20 })];
 const THIRD = [...SECOND, run(668, "TIMED_OUT", { minute: 30 })];
 
-const ordersOf = (rollup: unknown[], { sameHeadRefail }: { sameHeadRefail?: boolean } = {}) => perPullRequestOrders([prOf(rollup)], null,
-  { baseTip: null, now: { nowMs: NOW, identities: {} as never, ...(sameHeadRefail === undefined ? {} : { sameHeadRefail }) } }) as Order[];
-const red = (orders: Order[]) => orders.filter((order) => order.cause === "pr-checks-failing");
+const ordersOf = (rollup: unknown[], { sameHeadRefail }: SameHeadRefailOptions = {}) => perPullRequestOrders([prOf(rollup)], null,
+  { baseTip: null, now: { nowMs: NOW, identities: {} as never, ...(sameHeadRefail === undefined ? {} : { sameHeadRefail }) } }) as RefailOrder[];
+const red = (orders: RefailOrder[]) => orders.filter((order) => order.cause === "pr-checks-failing");
 
 test("(1) FLAG OFF, today's code: the re-fail at the same head has the first failure's key, and the delivered ledger drops it", () => {
   const [first] = red(ordersOf(FIRST));
@@ -88,15 +88,15 @@ test("(4) FLAG ON: a CANCELLED earlier run is not a failure that was reported, s
 });
 
 test("(5) decide passes the reading through, and the flag's reader follows `machinery:flag`", () => {
-  const keyOf = ({ sameHeadRefail }: { sameHeadRefail: boolean }) => red(decide({ prs: [prOf(SECOND)], readyRows: [], nowMs: NOW, sameHeadRefail, prOwnerRouting: false }) as Order[])[0].causeKey;
+  const keyOf = ({ sameHeadRefail }: SameHeadRefailSwitch) => red(decide({ prs: [prOf(SECOND)], readyRows: [], nowMs: NOW, sameHeadRefail, prOwnerRouting: false }) as RefailOrder[])[0].causeKey;
   assert.equal(keyOf({ sameHeadRefail: true }), `${KEY}/refail-1`, "on");
   assert.equal(keyOf({ sameHeadRefail: false }), KEY, "off");
-  const dir = tmpDir("same-head-refail-flag-");
-  const read = () => readReenqueueState(dir, quiet);
+  const directory = tmpDir("same-head-refail-flag-");
+  const read = () => readReenqueueState(directory, quiet);
   assert.equal(sameHeadRefailFlagOn({ asked: undefined }, read), false, "POSITIVE CONTROL: no state file reads OFF");
-  assert.equal(machineryFlag(["on", SAME_HEAD_REFAIL_FLAG, `--session=${SESSION}`], { dir, now: NOW, out: quiet, err: quiet }), 0);
+  assert.equal(machineryFlag(["on", SAME_HEAD_REFAIL_FLAG, `--session=${SESSION}`], { dir: directory, now: NOW, out: quiet, err: quiet }), 0);
   assert.equal(sameHeadRefailFlagOn({ asked: undefined }, read), true, "after `machinery:flag on`, the reader says ON");
   assert.equal(sameHeadRefailFlagOn({ asked: false }, read), false, "a caller's own reading is not overridden by the file");
-  assert.equal(machineryFlag(["off", SAME_HEAD_REFAIL_FLAG, `--session=${SESSION}`], { dir, now: NOW, out: quiet, err: quiet }), 0);
+  assert.equal(machineryFlag(["off", SAME_HEAD_REFAIL_FLAG, `--session=${SESSION}`], { dir: directory, now: NOW, out: quiet, err: quiet }), 0);
   assert.equal(sameHeadRefailFlagOn({ asked: undefined }, read), false, "after `off`, OFF again");
 });

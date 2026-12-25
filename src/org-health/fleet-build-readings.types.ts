@@ -2,7 +2,6 @@ import type { NodeStripFact } from "../host/node-strips-types.types.ts";
 import type { boardTruthTable } from "../board/board-truth-audit.ts";
 import type { TickRecordState } from "../work-tick-health/tick-record-state.types.ts";
 import type { TickHealth } from "../work-tick-health/tick-reading.types.ts";
-import type { RepoFact as RepositoryFact } from "../trunk/release-behind-main.ts";
 import type { ClassRepeatFact } from "../failures/class-repeat.ts";
 import type { IdleRows } from "../idle-with-open-rows.types.ts";
 import type { ToolAgreement, RedPr, ReviewGatedPr } from "./index.types.ts";
@@ -16,6 +15,7 @@ import type { ReleaseFailureRead, ReleaseRuns } from "./release-run-readings.typ
 import type { SweepFact } from "./sweep-readings.types.ts";
 import type { BoardTruthPairIo } from "./board-truth-pairs.types.ts";
 import type { FlagLedger } from "../flags/flag-switch-ledger.types.ts";
+import type { RepositoryFact } from "../trunk/release-behind-main.types.ts";
 
 /** An open build incident, as `readFleetBuildIncidents` keeps it: its body was read for the line and is not kept. `createdAt` is ISO, as the API gives it. */
 export type FleetBuildIncident = { number: number; title: string; createdAt: string; };

@@ -13,7 +13,9 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { memoryDrain } from "../pool/pool-fixture.ts";
-import { nextVersion, toolFolderReads, type UpdateReads } from "./update-next.ts";
+import { nextVersion, toolFolderReads } from "./update-next.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { NextVersionRead, UpdateReads } from "./update-next.types.ts";
 
 /**
  * An update that holds its lock (process 4242, running) and is building `v0.280.0`, from an instance on `v0.273.0`; each field can be replaced.
@@ -62,7 +64,7 @@ test("A11-217: the tool folder's reads: the lock's process, the .partial folders
   symlinkSync(join("versions", "v0.273.0"), join(tool, "current"), "dir");
   writeFileSync(join(tool, "update.lock"), `${process.pid}\n`);
   assert.equal(read.lockHolder(), process.pid);
-  assert.deepEqual(read.building().toSorted(), ["v0.279.0", "v0.280.0"], "only the folders being built, not the tar beside one nor a UI download's staging folder");
+  assert.deepEqual(read.building().toSorted(compareCodeUnits), ["v0.279.0", "v0.280.0"], "only the folders being built, not the tar beside one nor a UI download's staging folder");
   assert.equal(read.current(), "v0.273.0");
   assert.equal(nextVersion("v0.273.0", read), "v0.280.0");
   writeFileSync(join(tool, "update.lock"), "not a number\n");
@@ -70,12 +72,12 @@ test("A11-217: the tool folder's reads: the lock's process, the .partial folders
 });
 
 /**
- * Points the board's home at `dir`, and returns the home it had before, for `restoreHome`.
- * @param dir the folder to use as the home
+ * Points the board's home at `directory`, and returns the home it had before, for `restoreHome`.
+ * @param directory the folder to use as the home
  */
-function useHome(dir: string): string | undefined {
+function useHome(directory: string): string | undefined {
   const kept = process.env.ATOMAUT_HOME;
-  process.env.ATOMAUT_HOME = dir;
+  process.env.ATOMAUT_HOME = directory;
   return kept;
 }
 
@@ -92,11 +94,11 @@ function restoreHome(kept: string | undefined): void {
  * A board over a throwaway state folder, told the version it runs and, through `next`, where an update is moving it.
  * @param next where an update is moving the instance: the version it names, none, or a read that throws
  */
-function boardWith(next: (() => string | null) | undefined) {
-  const dir = tmpDir("ticket-next-");
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir });
+function boardWith(next: NextVersionRead | undefined) {
+  const directory = tmpDir("ticket-next-");
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory });
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
-  return createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool, poolDeps: { drain: memoryDrain() },
+  return createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, poolDeps: { drain: memoryDrain() },
     version: "v0.273.0", ...(next === undefined ? {} : { next }) });
 }
 

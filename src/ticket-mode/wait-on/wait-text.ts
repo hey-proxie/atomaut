@@ -1,5 +1,7 @@
 import { ciDetail } from "./ci-run-judge.ts";
-import { type Progress, type Reading, type Wait, failedWord, heldWords, readsFleetClient, subjectOf } from "./wait-types.ts";
+import { failedWord, heldWords, isReadingFleetClient, subjectOf } from "./wait-types.ts";
+import type { Progress, Reading, Wait } from "./index.types.ts";
+import type { UnreadableReading, JobReading, PullReading } from "./wait-text.types.ts";
 
 const MINUTE_MS = 60_000;
 /** The time left is rounded to this many minutes, and to whole hours from {@link MINUTES_PER_HOUR} on. */
@@ -21,15 +23,6 @@ export const isSpawnFailure = (why: string): boolean => /\bspawn\b.*\b(?:ENOENT|
  */
 const itemOf = (reading: Reading, now: number): string => `${subjectOf(reading.wait)} (${detailOf(reading, now)})`;
 
-/** A reading of an item that could not be read: the board says why in brackets. */
-type UnreadableReading = Extract<Reading, { status: "unreadable"; }>;
-
-/** A reading of a fleet job: its state, progress and estimated finish. */
-type JobReading = Extract<Reading, { job: object; }>;
-
-/** A reading of a pull request: its state and the review on its head. */
-type PullReading = Extract<Reading, { pull: object; }>;
-
 /**
  * What a reading says in brackets after its item. PURE.
  * @param reading the latest reading of the item
@@ -42,7 +35,7 @@ function detailOf(reading: Reading, now: number): string {
   if ("pull" in reading) return pullDetail(reading);
   if ("held" in reading) return reading.status === "finished" ? (reading.wait.kind === "fleetLease" ? "no longer held" : "free") : heldWords(reading.held);
   if ("result" in reading) return reading.result === null ? "asked, no answer yet" : "answered";
-  return reading.status === "finished" ? "done" : reading.status === "failed" ? failedWord(reading.stateType) : reading.stateType;
+  return reading.status === "finished" ? "done" : (reading.status === "failed" ? failedWord(reading.stateType) : reading.stateType);
 }
 
 /**
@@ -51,7 +44,7 @@ function detailOf(reading: Reading, now: number): string {
  * @param reading the reading that could not be read
  */
 function unreadableDetail(reading: UnreadableReading): string {
-  return `could not read it: ${reading.why}${readsFleetClient(reading.wait) && isSpawnFailure(reading.why) ? `: ${FLEET_COMMAND_HINT}` : ""}`;
+  return `could not read it: ${reading.why}${isReadingFleetClient(reading.wait) && isSpawnFailure(reading.why) ? `: ${FLEET_COMMAND_HINT}` : ""}`;
 }
 
 /**

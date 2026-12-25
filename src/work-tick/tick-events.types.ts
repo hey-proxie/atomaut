@@ -2,7 +2,7 @@
 import type { HostConfig } from "../host/host-config.ts";
 import type { Scope } from "../events/event-queue.ts";
 import type { ReadResult } from "../events/event-queue.types.ts";
-import type { TickEvents } from "../ticks/tick-snapshot.ts";
+import type { TickEvents } from "../ticks/tick-snapshot.types.ts";
 
 /** What the event queue says this tick: the events and the repositories changed, the say line, the cursor's ack, and the scopes. */
 export type EventsTick = { events: TickEvents; say: string; ack: () => string | null; scopes: Scope[] | null; };

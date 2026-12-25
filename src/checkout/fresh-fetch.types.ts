@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import type { LookupFunction, Socket } from "node:net";
-import type { CallClock } from "../ticks/call-phases.ts";
+import type { CallClock } from "../ticks/call-phases.types.ts";
 
 /** The `fetch` `freshFetch` is built as: the same call and answer. */
 export type Fetch = typeof fetch;

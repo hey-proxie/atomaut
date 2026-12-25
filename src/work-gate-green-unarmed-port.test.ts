@@ -5,14 +5,14 @@
  * `armingPortOf` is the adapter where `runArmPr` is called, so it is the one place the tracker's CLI is reached.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { GREEN_UNARMED_SWITCH_ENV, readArmingOf, settleUnarmedPrs } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { greenUnarmedOrders } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { readArming, readUnarmed } from "./work-gate/reads.ts";
-import type { ChangeRef } from "./ticket-port/port.ts";
 import type { ArmingPort } from "./work-gate/vocabulary.ts";
 import type { FakePort, FakePortOptions, PostedDecision, SettledNumbers, TickOptions } from "./work-gate-green-unarmed-port.types.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
+import type { ChangeRef } from "./ticket-port/port.types.ts";
+import assert from "node:assert/strict";
 
 const HOME = "a11ign/a11ign";
 const NOW = Date.parse("2026-10-10T12:00:00Z");

@@ -1,4 +1,5 @@
-import type { Decision, ItemRef, StateChange } from "./ticket-port/port.ts";
+import type { Decision, ItemRef } from "./ticket-port/port.ts";
+import type { StateChange } from "./ticket-port/port.types.ts";
 
 /** The options of the fake port: which row changes fail, and whether comments fail. */
 export type FakePortOptions = { failChange?: number[]; failComment?: boolean };

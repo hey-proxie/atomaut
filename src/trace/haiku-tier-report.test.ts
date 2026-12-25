@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../worker-profile.ts";
 import { closedRowOf, closedRowOrUnresolved, closersOf, measuresOf, reportLines } from "./haiku-tier-report.ts";
 import type { TraceEvent } from "./store.ts";
+import type { FixtureCloser, GhRepository, StoredOptions } from "./haiku-tier-report.types.ts";
 
 const T0 = Date.UTC(2026, 9, 10);
 const HOUR = 3_600_000;
@@ -16,7 +17,7 @@ const closedAt = new Date(T0 + HOUR).toISOString();
  * That is the shape `gh issue list --json closedByPullRequestsReferences` returns, which has no `nameWithOwner`.
  */
 const ghRepository = { id: "R_kgDOfixture", name: "agent-org", owner: { id: "O_kgDOfixture", login: "a11ign" } };
-const ghIssue = (number: number, closer?: { number: number; repository?: object }, labels = [{ name: HAIKU_TIER_LABEL }]) =>
+const ghIssue = (number: number, closer?: FixtureCloser, labels = [{ name: HAIKU_TIER_LABEL }]) =>
   ({ number, labels, closedAt, ...(closer ? { closedByPullRequestsReferences: [closer] } : {}) });
 
 /**
@@ -25,7 +26,7 @@ const ghIssue = (number: number, closer?: { number: number; repository?: object 
  * @param options what the store holds for the row
  * @param options.merged whether the row's pull request is merged
  */
-const stored = (number: number, { merged }: { merged: boolean }): TraceEvent[] => [
+const stored = (number: number, { merged }: StoredOptions): TraceEvent[] => [
   { id: `t${number}`, kind: "turn", source: "transcript", at: T0 + number, session: `worker-${number}`, row: number, pr: null, repo: null, model: HAIKU_MODEL_ID,
     tokens: { input: 1000, output: 100, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 } },
   ...(merged ? [{ id: `gh:${REPO}#${number}:merged:m`, kind: "merged", source: "github", at: T0, session: "github", row: null, pr: number, repo: null }] : []),
@@ -46,8 +47,9 @@ test("the closing pull request's repo is read from owner.login and name, so its 
   assert.equal(row.unresolved, false);
   const events = stored(100, { merged: true });
   assert.equal(measuresOf(row, events).merged, true);
-  assert.match(haikuHeader(report([ghIssue(100, { number: 100, repository: ghRepository })], events)), /\(1 with a merged pull request, 0 with no closing pull request, 0 unresolved\)/);
-  const old = (ghRepository as { nameWithOwner?: string }).nameWithOwner ?? ghRepository.name;
+  const lines = report([ghIssue(100, { number: 100, repository: ghRepository })], events);
+  assert.match(haikuHeader(lines), /\(1 with a merged pull request, 0 with no closing pull request, 0 unresolved\)/);
+  const old = (ghRepository as GhRepository).nameWithOwner ?? ghRepository.name;
   assert.equal(old, "agent-org");
   assert.equal(measuresOf({ ...row, pr: { repo: old, number: 100 } }, events).merged, false);
 });

@@ -19,6 +19,7 @@ import type { DeclaredIdentities } from "../review/review-trust.types.ts";
 import { verdictAmong, verdictBearers } from "../review/review-verdict.ts";
 import { subjectRef } from "../review/review-attribution.ts";
 import { sessionOf } from "./vocabulary.ts";
+import type { SessionPrOutside, SessionPrOutsideSeams } from "./outside-session-pr.types.ts";
 
 /** agent-org#1667: the machinery flag behind both readers. Its switch is `machinery:flag`; OFF (absent, unreadable or malformed) is every order and signal as it was. */
 export const SESSION_PR_OUTSIDE_FLAG = "reviews.outsideSessionPr";
@@ -39,12 +40,12 @@ const FINDING = /^\s*(?:[-*•]|\d+[.)])\s+/;
 export function sessionPrVerdictWakes(prs: any[], declared: DeclaredIdentities): Set<string> {
   const wakes = new Set<string>();
   for (const pr of classedOutsideSessionPrs(prs, declared)) {
-    if (wakesOnNoAcceptanceRun(pr)) wakes.add(`pr-${subjectRef(pr.repoKey, pr.number)}`);
+    if (doesWakeOnNoAcceptanceRun(pr)) wakes.add(`pr-${subjectRef(pr.repoKey, pr.number)}`);
   }
   return wakes;
 }
 
-function wakesOnNoAcceptanceRun(pr: ReturnType<typeof classedOutsideSessionPrs>[number]): boolean {
+function doesWakeOnNoAcceptanceRun(pr: ReturnType<typeof classedOutsideSessionPrs>[number]): boolean {
   const head = String(pr.headRefOid ?? "");
   if (head === "") return false;
   const found = verdictAmong(pr, [head]);
@@ -84,9 +85,6 @@ export function onlyNoAcceptanceRun(body: string): boolean {
   return findings.length > 0 && findings.every((line) => NO_ACCEPTANCE_RUN.test(line));
 }
 
-/** A classed-OUTSIDE pull request as the signal and its named reading state it: the number, the author's login and the session its label names. */
-export type SessionPrOutside = { number: number; author: string; session: string; };
-
 /**
  * agent-org#1667, the signal's reader: the pull requests `classedOutsideSessionPrs` names, READ ONLY WHILE THE FLAG IS ON. `null` when it is OFF or
  * the pull requests are unread, so the canary keeps its clocks and trips nothing (as `conflictingIdleNow` does), and the named reading is unknown.
@@ -95,7 +93,7 @@ export type SessionPrOutside = { number: number; author: string; session: string
  * @param facts.prs the pull requests the gate reads, or `null` when they are unread
  * @param facts.declared the identities the host declares
  */
-export function sessionPrOutsideNow({ on, prs, declared }: { on: boolean; prs: any[] | null; declared: DeclaredIdentities; }): SessionPrOutside[] | null {
+export function sessionPrOutsideNow({ on, prs, declared }: SessionPrOutsideSeams): SessionPrOutside[] | null {
   if (!on || prs === null) return null;
   return classedOutsideSessionPrs(prs, declared).map((pr) => ({ number: pr.number, author: String(pr.author?.login ?? ""), session: String(sessionOf(pr)) }));
 }

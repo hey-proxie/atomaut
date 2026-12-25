@@ -1,6 +1,7 @@
 // eslint-disable-line unicorn/name-replacements -- the file name is the module path that the acceptance records and six importers name, so it stays
 import type { CiJob } from "../ticket-port/ci-reads.ts";
-import type { newestVerdictRun, TrunkSource } from "../trunk/trunk-red.ts";
+import type { newestVerdictRun } from "../trunk/trunk-red.ts";
+import type { TrunkSource } from "../trunk/trunk-red.types.ts";
 
 /** `gh` as the caller has it: arguments in, stdout out, a refusal THROWN. */
 export type Run = (ghArguments: string[]) => string;

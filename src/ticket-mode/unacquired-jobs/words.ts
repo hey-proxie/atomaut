@@ -1,6 +1,6 @@
 /** What `pr`, `follow_pr`, the needs-you item and the log say of a run held for a machine (HEY-394). PURE. */
 import { MAX_TRIES } from "./judge.ts";
-import type { UnacquiredRecord } from "./store.ts";
+import type { UnacquiredRecord } from "./store.types.ts";
 
 const clock = (ms: number): string => `${new Date(ms).toISOString().slice(11, 16)}Z`;
 const machine = ({ mac }: UnacquiredRecord): string => (mac ? "a Mac" : "a machine");

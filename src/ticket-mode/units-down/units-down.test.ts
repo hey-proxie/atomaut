@@ -2,9 +2,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- systemd, the journal, `/proc`, Grafana and the log store are stand-ins
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage } from "node:http";
+import { createServer } from "node:http";
+import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
 import { fakePortHost, oldCopy, UID } from "../../install/terminal-holder/port-host-fixture.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
@@ -13,10 +13,23 @@ import { loadSignals } from "../board-signals/store.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { syncFailureAlerts } from "../failure-alerts/sweep.ts";
 import type { MonitoringSettings } from "../settings/monitoring-settings.types.ts";
-import { AGAIN_MS, type UnitsDownSeams } from "./sync.ts";
+import { AGAIN_MS } from "./sync.ts";
+import type { AddressInfo } from "node:net";
+import type { UnitsDownSeams } from "./own-host.types.ts";
+import type { ClosableServer, LogRow, ShownFields } from "./units-down.types.ts";
+import assert from "node:assert/strict";
 
-const servers: { close: () => void }[] = [];
-after(() => servers.forEach((server) => server.close()));
+const servers: ClosableServer[] = [];
+
+/**
+ * How many items a sync lists, once it has run.
+ * @param pending the sync, as it is run
+ */
+const countOf = async (pending: Promise<readonly unknown[]>): Promise<number> => {
+  const listed = await pending;
+  return listed.length;
+};
+after(() => { for (const server of servers) server.close() });
 
 const START = Date.parse("2026-12-23T06:00:00Z");
 const DAY_MS = 86_400_000;
@@ -26,9 +39,7 @@ const TERMINAL = "atomaut-terminal.service";
 const SINCE = Date.parse("2026-12-23T05:24:00Z");
 const APP = "/user.slice/user-501.slice/user@501.service/app.slice";
 
-type Shown = Partial<Record<"ActiveState" | "UnitFileState" | "FragmentPath", string>>;
-
-const shownText = (name: string, over: Shown): string => Object.entries({
+const shownText = (name: string, over: ShownFields): string => Object.entries({
   Id: name, ActiveState: name.endsWith(".timer") ? "active" : "failed", UnitFileState: "enabled", FragmentPath: `${INSTALLED}/${name}`, InactiveEnterTimestamp: `@${SINCE / 1000}`, ...over,
 }).map(([key, value]) => `${key}=${value}`).join("\n");
 
@@ -41,14 +52,14 @@ function held(cgroup: string, uid = UID, pid: number | null = 4242) {
 
 /** A host named `host` with the port reads of `processes`, whose failed units are `units`, which a test changes as it goes. */
 function machine(host = "agents", processes = fakePortHost({ listeners: [] })) {
-  const state = { units: new Map<string, Shown>(), timers: new Map<string, string>(), line: "it broke", broken: false, said: [] as string[], journalReads: 0 };
+  const state = { units: new Map<string, ShownFields>(), timers: new Map<string, string>(), line: "it broke", broken: false, said: [] as string[], journalReads: 0 };
   const seams: UnitsDownSeams = {
     host, platform: "linux", uid: UID, installedDir: INSTALLED, prefix: "a11ign-",
-    systemctl: async (args) => {
+    systemctl: async (arguments_) => {
       if (state.broken) return { status: 1, stdout: "", stderr: "Failed to connect to bus" };
-      const stdout = args[1] === "list-units"
-        ? [...state.units.keys()].map((name) => `${name} loaded failed failed ${name}`).join("\n")
-        : args.slice(args.findIndex((arg) => arg.startsWith("--property=")) + 1)
+      const stdout = arguments_[1] === "list-units"
+        ? state.units.keys().map((name) => `${name} loaded failed failed ${name}`).toArray().join("\n")
+        : arguments_.slice(arguments_.findIndex((argument) => argument.startsWith("--property=")) + 1)
           .map((name) => shownText(name, name.endsWith(".timer") ? { UnitFileState: state.timers.get(name) ?? "" } : state.units.get(name) ?? {})).join("\n\n");
       return { status: 0, stdout, stderr: "" };
     },
@@ -60,18 +71,16 @@ function machine(host = "agents", processes = fakePortHost({ listeners: [] })) {
   return { state, seams, ports: processes.ports };
 }
 
-function board(seams: UnitsDownSeams, monitoring: MonitoringSettings | null = null, stateDir = tmpDir("units-down-")) {
+function board(seams: UnitsDownSeams, monitoring: MonitoringSettings | null = null, stateDirectory = tmpDir("units-down-")) {
   const clock = { at: START };
-  const ctx = { settings: { stateDir, monitoring }, now: () => clock.at, calls: createCallLedger(() => clock.at), deps: { unitsDown: seams } } as never;
-  const sync = async () => { await syncFailureAlerts(ctx); return loadSignals(stateDir); };
-  return { clock, sync, stateDir };
+  const context = { settings: { stateDir: stateDirectory, monitoring }, now: () => clock.at, calls: createCallLedger(() => clock.at), deps: { unitsDown: seams } } as never;
+  const sync = async () => { await syncFailureAlerts(context); return loadSignals(stateDirectory); };
+  return { clock, sync, stateDir: stateDirectory };
 }
-
-type Row = Readonly<{ host?: string; unit?: string; _msg: string; _time: string }>;
 
 /** A stand-in log store and Grafana: `lines` are the boards' newest lines, `own` what a listed unit's lines are. */
 async function store() {
-  const state = { lines: [] as Row[], own: [] as string[], status: 200, queries: [] as string[] };
+  const state = { lines: [] as LogRow[], own: [] as string[], status: 200, queries: [] as string[] };
   const server = createServer(async (request: IncomingMessage, response) => {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
@@ -82,7 +91,7 @@ async function store() {
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   servers.push(server);
-  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return { state, url, reading: { grafana: null, tokenFile: null, logs: url, metrics: null } satisfies MonitoringSettings };
 }
 
@@ -98,24 +107,24 @@ test("HEY-330: a unit that gave up is one item with its last line and since when
   assert.equal(item?.reason, `${SERVER_UNIT} on agents is failed and nothing will start it again; its last line: "it broke"`);
   assert.match(item?.act ?? "", new RegExp(`^on agents: journalctl --user -u ${SERVER_UNIT} -n 50.*reset-failed ${SERVER_UNIT}.*disable ${SERVER_UNIT} if it is not wanted$`));
   clock.at += 4 * DAY_MS;
-  assert.equal((await sync()).length, 1);
+  assert.equal(await countOf(sync()), 1);
 });
 
-([
+for (const [what, name, over] of ([
   ["disabled on purpose", SERVER_UNIT, { UnitFileState: "disabled" }],
   ["masked", SERVER_UNIT, { UnitFileState: "masked" }],
   ["static with no timer enabled", SERVER_UNIT, { UnitFileState: "static" }],
   ["running", SERVER_UNIT, { ActiveState: "active" }],
   ["not ours by its name", "other-thing.service", {}],
   ["not ours by its folder", SERVER_UNIT, { FragmentPath: `/usr/lib/systemd/user/${SERVER_UNIT}` }],
-] as const).forEach(([what, name, over]) => {
+] as const)) {
   test(`HEY-330: a unit that is ${what} is not listed`, async () => {
     const made = machine();
     made.state.units.set(name, over);
     made.state.timers.set("a11ign-event-receiver.timer", "disabled");
     assert.deepEqual(await board(made.seams).sync(), []);
   });
-});
+}
 
 test("HEY-344: a failed service that an enabled timer runs is listed, and its item never says to start it", async () => {
   const made = machine();
@@ -136,7 +145,8 @@ test("HEY-330: a unit of the tool's and one of the monitoring stack are ours, al
   made.state.units.set(TERMINAL, {});
   made.state.units.set(SERVER_UNIT, {});
   const seams = { ...made.seams, prefix: "" };
-  assert.deepEqual((await board(seams).sync()).map(({ target }) => target), ["unit-down agents monitoring-vector.service", `unit-down agents ${TERMINAL}`]);
+  const synced = await board(seams).sync();
+  assert.deepEqual(synced.map(({ target }) => target), ["unit-down agents monitoring-vector.service", `unit-down agents ${TERMINAL}`]);
 });
 
 test("HEY-330: a unit that runs again has no item at the next refresh, also while Grafana cannot be read", async () => {
@@ -147,7 +157,7 @@ test("HEY-330: a unit that runs again has no item at the next refresh, also whil
   const made = machine();
   made.state.units.set(SERVER_UNIT, {});
   const { sync } = board(made.seams, { grafana: grafana.url, tokenFile, logs: null, metrics: null });
-  assert.equal((await sync()).length, 1);
+  assert.equal(await countOf(sync()), 1);
   made.state.units.clear();
   assert.deepEqual(await sync(), []);
 });
@@ -161,7 +171,7 @@ test("HEY-330: a systemd that does not answer keeps the item, after a restart of
   made.state.said.length = 0;
   const restarted = board(made.seams, null, first.stateDir);
   await restarted.sync();
-  assert.equal((await restarted.sync()).length, 1);
+  assert.equal(await countOf(restarted.sync()), 1);
   assert.equal(made.state.said.length, 1, "said once, and no `units down:` line");
   assert.match(made.state.said[0] ?? "", /could not be read: systemctl list-units exited 1: Failed to connect to bus/);
 });
@@ -201,13 +211,13 @@ test("HEY-330: the terminal's item names who holds its port, and the one command
   assert.equal(item?.act, "ask the person first, since this ends ovis-tickets.service: on agents: systemctl --user disable --now ovis-tickets.service && atomaut start terminal");
 });
 
-["atomaut-herdr.service", "atomaut-instance.service", "tmux.service"].forEach((shared) => {
+for (const shared of ["atomaut-herdr.service", "atomaut-instance.service", "tmux.service"]) {
   test(`HEY-330: for a holder inside ${shared} only the process is ended, never the service`, async () => {
     const [item] = await board(held(`${APP}/${shared}`).seams).sync();
-    assert.match(item?.reason ?? "", new RegExp(`held by ${shared} \\(pid 4242\\)$`));
+    assert.match(item?.reason ?? "", new RegExp(String.raw`held by ${shared} \(pid 4242\)$`));
     assert.equal(item?.act, "ask the person first, since this ends pid 4242: on agents: kill 4242 && atomaut start terminal");
   });
-});
+}
 
 test("HEY-330: a holder that is this user's process outside any service is ended by its pid", async () => {
   const [item] = await board(held("/user.slice/user-501.slice/user@501.service/app.slice/run.scope").seams).sync();
@@ -215,16 +225,16 @@ test("HEY-330: a holder that is this user's process outside any service is ended
   assert.equal(item?.act, "ask the person first, since this ends pid 4242: on agents: kill 4242 && atomaut start terminal");
 });
 
-([
+for (const [what, made, words] of ([
   ["another user's process", held("/system.slice/web.service", 0, null), /held by a process that cannot be seen/],
   ["a service of the system's", held("/system.slice/web.service"), /held by web\.service, which no command of this user hands over$/],
-] as const).forEach(([what, made, words]) => {
+] as const)) {
   test(`HEY-330: for ${what} on the port the item says so and gives no hand-over command`, async () => {
     const [item] = await board(made.seams).sync();
     assert.match(item?.reason ?? "", words);
     assert.doesNotMatch(item?.act ?? "", /atomaut start terminal|kill |--now/);
   });
-});
+}
 
 test("HEY-330: the port's holder is looked up when the item is new and then at most every 10 minutes", async () => {
   const made = held(`${APP}/ovis-tickets.service`);
@@ -238,7 +248,7 @@ test("HEY-330: the port's holder is looked up when the item is new and then at m
 });
 
 /** A row of the store for the line `said` by the board of `host`, `ago` ms before the reading board's start. */
-const row = (host: string, said: string, ago = 0): Row => ({ host, _msg: `ticket:serve: ${said}`, _time: new Date(START - ago).toISOString() });
+const row = (host: string, said: string, ago = 0): LogRow => ({ host, _msg: `ticket:serve: ${said}`, _time: new Date(START - ago).toISOString() });
 
 test("HEY-330: the line one board writes gives the same item on the board that reads the store, and an empty list ends it", async () => {
   const there = held(`${APP}/ovis-tickets.service`);

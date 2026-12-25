@@ -2,7 +2,7 @@ import type { UnqueuedRepository } from "./code-host-unqueued.ts";
 /** Types of code-host. */
 
 import type { DEPENDENCY_PULL_AUTHOR } from "./code-host.ts";
-import type { CodeHostPort } from "../../ticket-port/port.ts";
+import type { CodeHostPort } from "../../ticket-port/port.types.ts";
 import type { GithubCallCounts } from "./call-counts.types.ts";
 import type { CodeHostRows } from "./code-host-rows.ts";
 import type { ReviewCommentMatcher } from "./review-comments.types.ts";

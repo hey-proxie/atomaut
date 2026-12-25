@@ -1,7 +1,7 @@
 import type { gatherRun } from "./pool-prepare.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { BatchTicket } from "../worker-files/plan-brief.ts";
+import type { BatchTicket } from "../worker-files/plan-brief.types.ts";
 import type { DenyRule } from "../settings/index.types.ts";
 import type { TrackerWriting } from "../../plugins/contracts/tracker-records.types.ts";
 

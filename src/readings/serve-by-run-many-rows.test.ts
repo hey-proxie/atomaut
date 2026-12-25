@@ -7,9 +7,9 @@ import { join } from "node:path";
 import { applyDecision } from "../decision-run/apply.ts";
 import { serveByRun } from "./serve-by-run.ts";
 import type { ServeOrder } from "./serve-by-run.types.ts";
-import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.ts";
 import type { PostedChange, PostedDecision, ServeOverrides } from "./serve-by-run-many-rows.types.ts";
 import type { DecisionAction, DecisionClass } from "../decision-run/registry.types.ts";
+import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.types.ts";
 import assert from "node:assert/strict";
 
 const ROOT = mkdtempSync(join(tmpdir(), "serve-by-run-1133-"));

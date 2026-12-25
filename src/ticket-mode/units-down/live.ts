@@ -10,7 +10,7 @@ import { realExecAsync } from "../../plugins/real-seams.ts";
 import { liveHostAlertReads } from "../run-environment/host-alerts.ts";
 import { stateCall } from "../board-routes/host-route.ts";
 import { log } from "../pool/pool-state.ts";
-import type { UnitsDownSeams } from "./own-host.ts";
+import type { UnitsDownSeams } from "./own-host.types.ts";
 
 const JOURNAL_MS = 10_000;
 
@@ -18,14 +18,14 @@ const JOURNAL_MS = 10_000;
 export function liveUnitsDownSeams(): UnitsDownSeams {
   return {
     host: hostname(), platform: process.platform, uid: process.getuid?.() ?? -1, installedDir: join(homedir(), ".config", "systemd", "user"),
-    prefix: liveHostAlertReads().unitPrefix ?? "", systemctl: (args) => stateCall("systemctl", args), journal, read, portHost: procPortHost(), say: log,
+    prefix: liveHostAlertReads().unitPrefix ?? "", systemctl: (arguments_) => stateCall("systemctl", arguments_), journal, read, portHost: procPortHost(), say: log,
   };
 }
 
 /** The newest entry the process of `unit` wrote; `_SYSTEMD_USER_UNIT` leaves out what systemd says about it. */
 async function journal(unit: string): Promise<string> {
-  const args = ["--user", `_SYSTEMD_USER_UNIT=${unit}`, "-n", "1", "-o", "cat", "--quiet", "--no-pager"];
-  const { status, stdout, stderr } = await realExecAsync("journalctl", args, { timeoutMs: JOURNAL_MS });
+  const arguments_ = ["--user", `_SYSTEMD_USER_UNIT=${unit}`, "-n", "1", "-o", "cat", "--quiet", "--no-pager"];
+  const { status, stdout, stderr } = await realExecAsync("journalctl", arguments_, { timeoutMs: JOURNAL_MS });
   if (status !== 0) throw new Error(stderr.trim());
   return stdout;
 }

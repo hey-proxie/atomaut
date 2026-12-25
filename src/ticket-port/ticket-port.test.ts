@@ -23,6 +23,7 @@ import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
 import { readRowsOffBoard } from "../work-gate/causes/rows-off-board.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
+import type { CodeHostWork } from "./ticket-port.types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -103,6 +104,11 @@ test("#484 no file under src/ticket-port spawns `gh` or imports an adapter: the 
 /** The tracker's CLI, kept out of a call-shaped literal so this file is not itself charged for spawning it (the fixtures below are the only place it is named). */
 const GH = "gh";
 
+/** A run that must not be made: the fake code host acts on its own state. */
+const refusingRun = (): string => {
+  throw new Error("the fake code host acts on its own state: no gh is run");
+};
+
 test("#484 NEGATIVE CONTROL: the source test reports a port file that spawns `gh` or imports its adapter", () => {
   const spawning = [
     ["execFileSync of gh", `import { execFileSync } from "node:child_process";\nexport const read = () => execFileSync(${JSON.stringify(GH)}, ["issue", "list"]);\n`, ["imports node:child_process", "calls execFileSync()", 'names the command "gh"']],
@@ -120,7 +126,7 @@ test("#484 NEGATIVE CONTROL: the source test reports a port file that spawns `gh
   assert.deepEqual(ghFindings(`import { exec } from "node:child_process";\nexec("gh issue list");\n`), ["imports node:child_process", "calls exec()", 'names the command "gh issue list"'], "and the imported one is");
 });
 
-function withCodeHost(host: Parameters<typeof substituteCodeHost>[0], work: () => void): void {
+function withCodeHost(host: Parameters<typeof substituteCodeHost>[0], work: CodeHostWork): void {
   try {
     substituteCodeHost(host);
     work();
@@ -147,23 +153,23 @@ function delegatedOperations(): Set<string> {
 /** The members of the rows that one file's `source` reaches. */
 function operationsReachedIn(source: string): string[] {
   const imported = /import \{([^}]*)\} from "[^"]*plugins\/rows\.ts"/.exec(source)?.[1];
-  const names = imported === undefined ? [] : [...imported.matchAll(/\brows(?:\s+as\s+(\w+))?/g)].map((match) => match[1] ?? "rows");
+  const names = imported === undefined ? [] : imported.matchAll(/\brows(?:\s+as\s+(\w+))?/g).map((match) => match[1] ?? "rows").toArray();
   const accessors = ["rows", "codeHostRows", ...names].join("|");
   const throughAliases = names.length > 0 ? membersThroughAliases(source, accessors) : [];
   return [...throughAliases, ...membersNamedDirectly(source, accessors)];
 }
 
 function membersThroughAliases(source: string, accessors: string): string[] {
-  const aliases = [...source.matchAll(new RegExp(`\\bconst (\\w+) = (?:${accessors})\\(\\)(?!\\.)`, "g"))];
-  return aliases.flatMap((alias) => [...source.matchAll(new RegExp(`(?<![.\\w])${alias[1]}\\.(\\w+)`, "g"))].map((member) => member[1]!));
+  const aliases = source.matchAll(new RegExp(String.raw`\bconst (\w+) = (?:${accessors})\(\)(?!\.)`, "g")).toArray();
+  return aliases.flatMap((alias) => source.matchAll(new RegExp(String.raw`(?<![.\w])${alias[1]}\.(\w+)`, "g")).map((member) => member[1]!).toArray());
 }
 
 function membersNamedDirectly(source: string, accessors: string): string[] {
-  const reaches = source.matchAll(new RegExp(`\\bdelegates?\\(([^)]*)\\)|\\b(?:${accessors})\\(\\)\\.(\\w+)|\\{([^{}]*)\\}\\s*=\\s*(?:${accessors})\\(\\)(?!\\.)`, "g"));
+  const reaches = source.matchAll(new RegExp(String.raw`\bdelegates?\(([^)]*)\)|\b(?:${accessors})\(\)\.(\w+)|\{([^{}]*)\}\s*=\s*(?:${accessors})\(\)(?!\.)`, "g"));
   return [...reaches].flatMap(([, delegated, member, destructured]) => {
     if (member !== undefined) return [member];
-    if (destructured !== undefined) return destructured.split(",").map((name) => name.split(":")[0]!.trim());
-    return [...delegated!.matchAll(/"(\w+)"/g)].map((name) => name[1]!);
+    if (destructured !== undefined) return destructured.split(",").map((name) => name.split(":", 1)[0]!.trim());
+    return delegated!.matchAll(/"(\w+)"/g).map((name) => name[1]!).toArray();
   });
 }
 
@@ -203,12 +209,9 @@ test("#484 consumer: readRowsOffBoard reads the tracker only through the port, a
   world.rows.set(2, fakeRow(world, 2, { title: "row 2", createdAt: created, onBoard: false }));
   world.rows.set(3, fakeRow(world, 3, { title: "row 3", createdAt: created, state: "CLOSED" }));
   world.budget = { account: "a11ign-ai-leads", resource: "graphql", remaining: 4000, limit: 5000, resetAt: "2026-10-10T13:00:00Z" };
-  const run = (): string => {
-    throw new Error("the fake code host acts on its own state: no gh is run");
-  };
   const pools: unknown[] = [];
   withCodeHost(host, () => {
-    const facts = readRowsOffBoard(run, pools as never);
+    const facts = readRowsOffBoard(refusingRun, pools as never);
     assert.deepEqual(facts, [
       { number: 1, title: "row 1", createdMs: Date.parse(created), onBoard: true },
       { number: 2, title: "row 2", createdMs: Date.parse(created), onBoard: false },
@@ -216,7 +219,7 @@ test("#484 consumer: readRowsOffBoard reads the tracker only through the port, a
     assert.deepEqual(pools, [world.budget], "the budget the tracker named reached the tick");
     world.budget = null;
     pools.length = 0;
-    readRowsOffBoard(run, pools as never);
+    readRowsOffBoard(refusingRun, pools as never);
     assert.deepEqual(pools, [], "CONTROL: a tracker that names none tells the tick none");
   });
 });

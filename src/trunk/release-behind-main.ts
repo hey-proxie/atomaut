@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { rows } from "../plugins/rows.ts";
+import type { AppendPageInput, BehindInput, CachedReleaseInput, Commit, Gh, NothingBehindInput, PathCommits, PathCommitsInput, PullFacts, ReadableFact, Registry, ReleaseBehindInput, ReleaseReaders, RepositoryFact, Repository, StampedCommit, TouchesInput, Verdict, Release, Attempt } from "./release-behind-main.types.ts";
 
 /** The age of the oldest unreleased commit past which the repository is behind. `ceo`'s figure (#4128); it would not have tripped on the 2 h gap of 2026-10-08, and says so on the row. */
 export const BEHIND_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -39,18 +40,6 @@ const PLACEHOLDER = "<reason>";
  */
 const isNameReservation = (version: string) => version.startsWith("0.0.0-");
 
-/** the latest release; `at` is epoch ms of its publish or release time */
-export type Release = { name: string, version: string, at: number };
-/**
- * a commit made after the release; `touches` is a non-test file under a releasable path; `declared` is the reason of a `no-release:` line in its pull request's body
- */
-export type Commit = { sha: string, at: number, pr: number | null, touches: boolean, declared: string | null };
-/** `release: null` is a repository that has never released, which is a reading and not a gap */
-export type RepoFact = { repo: string, release: Release | null, commits: Commit[], unexamined: number, truncated: boolean } | { repo: string, unreadable: string };
-export type Verdict = { repo: string, verdict: "tripped" | "clear" | "unknown", detail: string, discriminator?: string, firstTrippedAt?: number };
-/** a `dora` entry of `.agent-org/project.json` */
-export type Repository = { repo: string, release: { kind: "npm", package: string } | { kind: "tag" }, releasablePaths: string[] };
-
 /** @param at the instant, epoch ms @returns the instant as an ISO string, without milliseconds */
 const iso = (at: number): string => new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z");
 
@@ -68,7 +57,7 @@ const declaredText = (declared: Commit[]): string => (declared.length === 0 ? ""
   : `; ${declared.length} more DECLARED no-release and read as not behind: ${declared.slice(0, SHOWN).map((c) => `${c.sha.slice(0, SHORT_SHA)} ("${c.declared}")`).join(", ")}${declared.length > SHOWN ? ", ..." : ""}`);
 
 /** @param fact the repository's facts @returns what was not looked at, if anything, so a clear is never read as more than it is */
-const limitsText = (fact: Extract<RepoFact, { release: unknown; }>): string => [
+const limitsText = (fact: ReadableFact): string => [
   fact.unexamined > 0 ? `${fact.unexamined} newer commit(s) not examined` : "",
   fact.truncated ? `only the newest ${COMMIT_PAGE * MAX_PAGES} commits per path were listed` : "",
 ].filter(Boolean).join("; ");
@@ -83,7 +72,7 @@ const limitsText = (fact: Extract<RepoFact, { release: unknown; }>): string => [
  * @param now the time of this tick, epoch ms
  * @returns the repository's verdict, with what it rests on
  */
-export function repoVerdict(fact: RepoFact, now: number): Verdict {
+export function repoVerdict(fact: RepositoryFact, now: number): Verdict {
   const { repo } = fact;
   if ("unreadable" in fact) return { repo, verdict: "unknown", detail: `${repo}: ${fact.unreadable}` };
   const counting = fact.commits.filter((c) => c.touches);
@@ -96,23 +85,20 @@ export function repoVerdict(fact: RepoFact, now: number): Verdict {
   return behindVerdict({ fact, now, oldest, more, declared, limits });
 }
 
-function nothingBehindVerdict({ fact, declared, limits }: { fact: Extract<RepoFact, { release: unknown; }>; declared: Commit[]; limits: string; }): Verdict {
+function nothingBehindVerdict({ fact, declared, limits }: NothingBehindInput): Verdict {
   const note = `${fact.repo}: nothing unreleased counts since ${releaseText(fact.release)}${declaredText(declared)}${limits ? ` (${limits})` : ""}`;
   return { repo: fact.repo, verdict: fact.unexamined > 0 ? "unknown" : "clear", detail: fact.unexamined > 0 ? `${note}; the rest are unread` : note };
 }
 
-function behindVerdict({ fact, now, oldest, more, declared, limits }: { fact: Extract<RepoFact, { release: unknown; }>; now: number; oldest: Commit; more: Commit[]; declared: Commit[]; limits: string; }): Verdict {
+function behindVerdict({ fact, now, oldest, more, declared, limits }: BehindInput): Verdict {
   const { repo } = fact;
   return { repo, verdict: "tripped", firstTrippedAt: oldest.at + BEHIND_AFTER_MS, discriminator: `${repo}@${oldest.sha}`,
     detail: `${repo} is BEHIND ITS OWN main: latest release ${releaseText(fact.release)}; oldest unreleased commit on a releasable path ${commitText(oldest)}, `
       + `${daysOld(now - oldest.at)} days old; ${more.length} more unreleased${more.length > 0 ? ` (${more.slice(0, SHOWN).map((c) => c.sha.slice(0, SHORT_SHA)).join(", ")}${more.length > SHOWN ? ", ..." : ""})` : ""}${declaredText(declared)}${limits ? ` (${limits})` : ""}` };
 }
 
-/** @param err the error that stopped the read @returns the error's first line, cut to the reason limit */
-const firstLine = (err: unknown): string => String((err as any)?.message ?? err).split("\n")[0].slice(0, MAX_REASON_CHARS);
-
-export type Gh = (args: string[]) => string;
-export type Registry = (npmPackage: string) => { status: string, body: string };
+/** @param error the error that stopped the read @returns the error's first line, cut to the reason limit */
+const firstLine = (error: unknown): string => String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, MAX_REASON_CHARS);
 
 /**
  * @param input what is read, and with what
@@ -121,7 +107,7 @@ export type Registry = (npmPackage: string) => { status: string, body: string };
  * @param input.registry reads the npm registry for a package
  * @param input.repositories the declared repositories
  */
-export function readReleaseBehind({ gh, registry, repositories }: { gh: Gh; registry: Registry; repositories: Repository[]; }): RepoFact[] {
+export function readReleaseBehind({ gh, registry, repositories }: ReleaseBehindInput): RepositoryFact[] {
   return repositories.map((repository) => readRepoFact({ gh, registry }, repository));
 }
 
@@ -133,12 +119,12 @@ export function readReleaseBehind({ gh, registry, repositories }: { gh: Gh; regi
  * @param repository the repository to read, and where its release is found
  * @returns the repository's fact, or `unreadable` when its read failed
  */
-export function readRepoFact({ gh, registry }: { gh: Gh; registry: Registry; }, repository: Repository): RepoFact {
+export function readRepoFact({ gh, registry }: ReleaseReaders, repository: Repository): RepositoryFact {
   try {
     const release = repository.release.kind === "npm" ? npmRelease(registry, repository.release.package) : tagRelease(gh, repository.repo);
     return readCommits(gh, repository, release);
-  } catch (err) {
-    return { repo: repository.repo, unreadable: `could not be read (${firstLine(err)})` };
+  } catch (error) {
+    return { repo: repository.repo, unreadable: `could not be read (${firstLine(error)})` };
   }
 }
 
@@ -155,22 +141,22 @@ function npmRelease(registry: Registry, npmPackage: string): Release | null {
   const times = Object.entries(JSON.parse(body).time ?? {}).filter(([version]) => version !== "created" && version !== "modified" && !isNameReservation(version))
     .map(([version, at]) => ({ version, at: Date.parse(String(at)) }));
   if (times.some((t) => !Number.isFinite(t.at))) throw new Error(`${npmPackage}: a version has no parseable publish time`);
-  const newest = times.sort((a, b) => b.at - a.at)[0];
+  const newest = times.toSorted((a, b) => b.at - a.at)[0];
   return newest === undefined ? null : { name: npmPackage, version: newest.version, at: newest.at };
 }
 
 /**
  * THE LATEST GITHUB RELEASE that is not a draft, by its published time. An empty list is a repository that never released.
  * @param gh runs a `gh` command and returns its output
- * @param repo the repository whose releases are listed
+ * @param repository the repository whose releases are listed
  * @returns the newest release that is not a draft, or null when there is none
  */
-function tagRelease(gh: Gh, repo: string): Release | null {
-  const listed = rows().publishedReleasesOf({ repo, window: RELEASES_WINDOW, run: gh });
+function tagRelease(gh: Gh, repository: string): Release | null {
+  const listed = rows().publishedReleasesOf({ repo: repository, window: RELEASES_WINDOW, run: gh });
   const dated = listed.map((r) => ({ version: String(r.tag), at: Date.parse(r.at as string) }));
-  if (dated.some((r) => !Number.isFinite(r.at))) throw new Error(`${repo}: a release has no parseable published time`);
-  const newest = dated.sort((a, b) => b.at - a.at)[0];
-  return newest === undefined ? null : { name: repo, version: newest.version, at: newest.at };
+  if (dated.some((r) => !Number.isFinite(r.at))) throw new Error(`${repository}: a release has no parseable published time`);
+  const newest = dated.toSorted((a, b) => b.at - a.at)[0];
+  return newest === undefined ? null : { name: repository, version: newest.version, at: newest.at };
 }
 
 /**
@@ -180,26 +166,26 @@ function tagRelease(gh: Gh, repo: string): Release | null {
  * @param release the latest release, or null for a repository that never released
  * @returns the repository's fact, with its commits
  */
-function readCommits(gh: Gh, repository: Repository, release: Release | null): Extract<RepoFact, { release: unknown; }> {
+function readCommits(gh: Gh, repository: Repository, release: Release | null): ReadableFact {
   const since = release === null ? null : release.at;
   const listed = repository.releasablePaths.map((path) => pathCommits({ gh, repo: repository.repo, path, since }));
   const bySha = new Map(listed.flatMap((listing) => listing.commits).filter((c) => since === null || c.at > since).map((c) => [c.sha, c]));
-  const oldestFirst = [...bySha.values()].sort((a, b) => a.at - b.at);
+  const oldestFirst = bySha.values().toArray().toSorted((a, b) => a.at - b.at);
   const commits = oldestFirst.slice(0, MAX_EXAMINED).map((commit) => {
-    const touches = touchesShipped({ gh, repo: repository.repo, sha: commit.sha, releasablePaths: repository.releasablePaths });
-    return { sha: commit.sha, at: commit.at, touches, ...(touches ? pullOf(gh, repository.repo, commit.sha) : { pr: null, declared: null }) };
+    const isTouching = isTouchingShipped({ gh, repo: repository.repo, sha: commit.sha, releasablePaths: repository.releasablePaths });
+    return { sha: commit.sha, at: commit.at, touches: isTouching, ...(isTouching ? pullOf(gh, repository.repo, commit.sha) : { pr: null, declared: null }) };
   });
   return { repo: repository.repo, release, commits, unexamined: oldestFirst.length - commits.length, truncated: listed.some((listing) => listing.truncated) };
 }
 
 /**
  * @param gh runs a `gh` command and returns its output
- * @param repo the repository the commit is in
+ * @param repository the repository the commit is in
  * @param sha the commit's full sha
  * @returns the pull request(s) the commit came in by, and the first `no-release:` reason among them
  */
-function pullOf(gh: Gh, repo: string, sha: string): { pr: number | null; declared: string | null; } {
-  const pulls = rows().commitPullsOf({ repo, sha, run: gh });
+function pullOf(gh: Gh, repository: string, sha: string): PullFacts {
+  const pulls = rows().commitPullsOf({ repo: repository, sha, run: gh });
   const declared = pulls.map((p) => noReleaseReason(String(p.body ?? ""))).find((reason) => reason !== null) ?? null;
   return { pr: pulls[0]?.number ?? null, declared };
 }
@@ -221,7 +207,7 @@ export function noReleaseReason(body: string): string | null {
  * @param input.releasablePaths the paths whose files ship
  * @returns the commit touches a shipped file, a cut file list counting as yes
  */
-function touchesShipped({ gh, repo, sha, releasablePaths }: { gh: Gh; repo: string; sha: string; releasablePaths: string[]; }): boolean {
+function isTouchingShipped({ gh, repo, sha, releasablePaths }: TouchesInput): boolean {
   const files = rows().commitFilesOf({ repo, sha, run: gh });
   if (files.length >= FILE_LIST_LIMIT) return true;
   return files.some((f) => [f.filename, f.previous_filename].some((p) => typeof p === "string" && isShipped(p, releasablePaths)));
@@ -244,11 +230,11 @@ export function isShipped(path: string, releasablePaths: string[]): boolean {
  * @param input.path the releasable path whose commits are listed
  * @param input.since the release's time in epoch ms, or null for every commit
  */
-function pathCommits({ gh, repo, path, since }: { gh: Gh; repo: string; path: string; since: number | null; }): { commits: { sha: string; at: number; }[]; truncated: boolean; } {
-  const commits: { sha: string; at: number; }[] = [];
+function pathCommits({ gh, repo, path, since }: PathCommitsInput): PathCommits {
+  const commits: StampedCommit[] = [];
   for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const full = appendPageOfCommits({ gh, repo, path, page, since, into: commits });
-    if (!full) return { commits, truncated: false };
+    const isFull = appendPageOfCommits({ gh, repo, path, page, since, into: commits });
+    if (!isFull) return { commits, truncated: false };
   }
   return { commits, truncated: true };
 }
@@ -263,7 +249,7 @@ function pathCommits({ gh, repo, path, since }: { gh: Gh; repo: string; path: st
  * @param input.into the list the page's commits are added to
  * @returns whether the page was full, so another page may follow
  */
-function appendPageOfCommits({ gh, repo, path, page, since, into }: { gh: Gh; repo: string; path: string; page: number; since: number | null; into: { sha: string; at: number; }[]; }): boolean {
+function appendPageOfCommits({ gh, repo, path, page, since, into }: AppendPageInput): boolean {
   const listed = rows().pathCommitsPageOf({ repo, path, page, perPage: COMMIT_PAGE, since: since === null ? null : iso(since), run: gh });
   if (listed.some((r) => !Number.isFinite(Date.parse(r.at)))) throw new Error(`${repo}: a commit under ${path} has no parseable time`);
   into.push(...listed.filter((r) => r.parents <= 1).map((r) => ({ sha: String(r.sha), at: Date.parse(r.at) })));
@@ -292,7 +278,7 @@ export function npmRegistryRead(npmPackage: string) {
  * @param input.read reads the facts when the cache is missing or stale
  * @returns the facts, from the cache when it is fresh and read again when not
  */
-export function cachedReleaseBehind({ stateDir, now, read }: { stateDir: string; now: number; read: () => RepoFact[]; }): RepoFact[] {
+export function cachedReleaseBehind({ stateDir, now, read }: CachedReleaseInput): RepositoryFact[] {
   const path = join(stateDir, CACHE_FILE);
   const kept = attempt(() => JSON.parse(readFileSync(path, "utf8")));
   const isFresh = Array.isArray(kept?.facts) && Number.isFinite(kept.readAt) && kept.readAt <= now && now - kept.readAt < READ_INTERVAL_MS;
@@ -310,6 +296,6 @@ export function cachedReleaseBehind({ stateDir, now, read }: { stateDir: string;
  * @param read the action to try
  * @returns `null` for a file that cannot be read or parsed: a cache miss, never an error
  */
-function attempt<T>(read: () => T): T | null {
+function attempt<T>(read: Attempt<T>): T | null {
   try { return read(); } catch { return null; }
 }

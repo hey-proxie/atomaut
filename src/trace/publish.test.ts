@@ -5,7 +5,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync as rmSyncOf, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { CLOSED_ROWS_MAX_PAGES, conditionalReader, DEFAULT_MAX_AGE_MINUTES, indexPage, MAP_PAGE, pageStillHolds, parseArgs, parseReply, publish, readStamp, readValidators, recentClosedRows, ROW_PAGE_MAX_AGE_MS, runPublisher, saveValidators, Stamp, STAMP_FILE, VALIDATORS_FILE, WantedRow, whyRun } from "./publish.ts";
+import { CLOSED_ROWS_MAX_PAGES, conditionalReader, DEFAULT_MAX_AGE_MINUTES, indexPage, MAP_PAGE, pageStillHolds, parseArguments, parseReply, publish, readStamp, readValidators, recentClosedRows, ROW_PAGE_MAX_AGE_MS, runPublisher, saveValidators, STAMP_FILE, VALIDATORS_FILE, whyRun } from "./publish.ts";
+import type { IssuesAndServed, LogEntry, ReadingCounts, SinceCount, TestBody, TestIssue, TestPage, GoOptions, GhFixture, HoldsOverrides, ListReply, Reducer, NextNumber, EtagBody } from "./publish.types.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 
@@ -15,7 +16,33 @@ const HOUR = 60 * MINUTE;
 const repos = ["a11ign/a11ign", "a11ign/agent-org"];
 
 const scratch = () => tmpDir("trace-publish-");
-const heads = (a: string, b: string) => (repo: string) => (repo === repos[0] ? a : b);
+/**
+ * The order of names: the plain code-unit order a default sort gives.
+ * @param one the first name
+ * @param other the second name
+ */
+const byName = (one: string, other: string) => (one < other ? -1 : (one > other ? 1 : 0));
+/** A silent renderer: it writes nothing and exits cleanly. */
+const silent = () => {};
+/** A renderer that fails. */
+const unreachable = () => { throw new Error("gh: HTTP 502"); };
+/**
+ * A row's issue, for the fixture lists.
+ * @param number the issue's number
+ * @param closed_at the time it closed, as an ISO string
+ * @param extra the fields it adds
+ */
+const item = (number: number, closed_at: string|any[], extra = {}) => ({ number, closed_at, updated_at: `${closed_at.slice(0, 10)}T09:00:00Z`, ...extra });
+/** A full page of 100 closed issues from `from`. */
+const full = (from: number) => Array.from({ length: 100 }, (_, index) => ({ number: from + index, closed_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" }));
+/**
+ * The ETag of a body.
+ * @param body the body the ETag is of
+ */
+const etagOf = (body: EtagBody) => `W/"${createHash("sha1").update(JSON.stringify(body)).digest("hex")}"`;
+/** A broken renderer. */
+const broken = () => { throw new Error("trace exited 1"); };
+const heads = (a: string, b: string) => (repository: string) => (repository === repos[0] ? a : b);
 /** A lease that is always given. */
 const held = { close: () => {}, killed: () => {} };
 const lease = async () => held;
@@ -35,7 +62,7 @@ test("a run into an empty directory leaves both pages, an index that links them,
   const out = join(scratch(), "pages");
   const result = await run(out);
   assert.equal(result.ran, true);
-  assert.deepEqual(readdirSync(out).sort(), ["index.html", MAP_PAGE, "row-3406.html", "row-3512.html", STAMP_FILE].sort(), "the map, one swimlane per row, the index and the stamp, and no staging directory left behind");
+  assert.deepEqual(readdirSync(out).toSorted(byName), ["index.html", MAP_PAGE, "row-3406.html", "row-3512.html", STAMP_FILE].toSorted(byName), "the map, one swimlane per row, the index and the stamp, and no staging directory left behind");
   assert.match(readFileSync(join(out, MAP_PAGE), "utf8"), /<title>Across-rows process map<\/title>/);
   assert.match(readFileSync(join(out, "row-3406.html"), "utf8"), /<title>Swimlane row #3406<\/title>/);
   const index = readFileSync(join(out, "index.html"), "utf8");
@@ -52,7 +79,8 @@ test("a run with no merge since the last one does nothing: no render, no write (
   assert.equal(again.ran, false);
   assert.deepEqual(calls, [], "POSITIVE CONTROL: the renderer counts its calls (the first test's run made some), and it was not called");
   assert.equal(readFileSync(join(out, "index.html"), "utf8"), before, "the index is byte-identical: nothing was written");
-  assert.equal((await run(out, { render, now: T0 + 10 * MINUTE, readHead: heads("aaa111111", "ccc333333") })).ran, true, "POSITIVE CONTROL: a moved head in the SECOND repository does regenerate, so the case above is the stamp deciding");
+  const regenerated = await run(out, { render, now: T0 + 10 * MINUTE, readHead: heads("aaa111111", "ccc333333") });
+  assert.equal(regenerated.ran, true, "POSITIVE CONTROL: a moved head in the SECOND repository does regenerate, so the case above is the stamp deciding");
   assert.deepEqual(calls, ["map"], "the map is drawn again, and the rows are not: nothing they were drawn from moved (#4077)");
 });
 
@@ -69,14 +97,13 @@ test("the pages are regenerated at least hourly even when no merge moved a head,
 });
 
 test("a failure to write is an error, not an empty directory (#3515)", async () => {
-  const dir = scratch();
-  const blocker = join(dir, "not-a-directory");
+  const directory = scratch();
+  const blocker = join(directory, "not-a-directory");
   writeFileSync(blocker, "a file where the output directory should be");
   await assert.rejects(() => run(join(blocker, "pages")), /ENOTDIR|EEXIST/, "the output cannot be created, and that is thrown");
   assert.equal(existsSync(join(blocker, "pages")), false);
 
-  const out = join(dir, "pages");
-  const silent = () => {};
+  const out = join(directory, "pages");
   await assert.rejects(() => run(out, { render: silent }), /3 of 3 pages were not regenerated/, "a renderer that exits cleanly without writing is an error too");
   assert.equal(existsSync(join(out, STAMP_FILE)), false, "and no stamp is written, so the next run retries");
   assert.match(readFileSync(join(out, "index.html"), "utf8"), /Not regenerated/, "the page says which were not regenerated rather than looking complete");
@@ -85,18 +112,18 @@ test("a failure to write is an error, not an empty directory (#3515)", async () 
 test("one failed row does not hold back the others, and the run still fails and does not stamp (#3515)", async () => {
   const out = join(scratch(), "pages");
   const { render } = renderer();
-  const flaky = (page: { row: any; kind?: any; out?: any; }) => (page.row === 3512 ? (() => { throw new Error("trace exited 1: gh: HTTP 403"); })() : render(page));
+  const flaky = (page: TestPage) => (page.row === 3512 ? (() => { throw new Error("trace exited 1: gh: HTTP 403"); })() : render(page));
   await assert.rejects(() => run(out, { render: flaky }), /1 of 3 pages were not regenerated[\s\S]*row-3512\.html: trace exited 1: gh: HTTP 403/);
   assert.ok(existsSync(join(out, MAP_PAGE)) && existsSync(join(out, "row-3406.html")), "the pages that rendered are published");
   assert.equal(existsSync(join(out, "row-3512.html")), false);
   assert.equal(readStamp(out), null);
-  assert.equal((await run(out, { render })).ran, true, "the next run regenerates, because nothing was stamped");
+  const regenerated = await run(out, { render });
+  assert.equal(regenerated.ran, true, "the next run regenerates, because nothing was stamped");
 });
 
 test("a head that cannot be read is an error, never 'nothing moved' (#3515)", async () => {
   const out = join(scratch(), "pages");
   await run(out);
-  const unreachable = () => { throw new Error("gh: HTTP 502"); };
   await assert.rejects(() => run(out, { readHead: unreachable, now: T0 + MINUTE }), /HTTP 502/);
 });
 
@@ -105,7 +132,7 @@ test("a row that has fallen out of the recent set is retired, and nothing else i
   await run(out);
   writeFileSync(join(out, "notes.txt"), "not ours");
   await run(out, { rows: () => [wantedRows[1]], readHead: heads("new", "bbb222222"), now: T0 + MINUTE });
-  assert.deepEqual(readdirSync(out).sort(), ["index.html", MAP_PAGE, "notes.txt", "row-3512.html", STAMP_FILE].sort());
+  assert.deepEqual(readdirSync(out).toSorted(byName), ["index.html", MAP_PAGE, "notes.txt", "row-3512.html", STAMP_FILE].toSorted(byName));
 });
 
 test("an unreadable stamp regenerates, and an index escapes what it prints (#3515)", async () => {
@@ -117,7 +144,7 @@ test("an unreadable stamp regenerates, and an index escapes what it prints (#351
   assert.ok(page.includes("&lt;b&gt;x&lt;/b&gt;") && page.includes("a &amp; b") && page.includes("<code>abcdefghi</code>"));
 });
 
-async function withoutErrorLog(body: () => unknown) {
+async function withoutErrorLog(body: TestBody) {
   const loud = console.error;
   try {
     console.error = () => {};
@@ -132,19 +159,18 @@ async function withoutErrorLog(body: () => unknown) {
  * The list `since` selects by update time, so it returns a record closed long before `since`; only `closed_at` keeps that record out.
  * @param reply answers a request path with the items that path holds
  */
-const reading = (reply: { (): { number: any; closed_at: any; updated_at: string; }[]; (path: any): { number: any; updated_at: string; closed_at: string; }[]; (path: any): { number: any; updated_at: string; closed_at: string; }[]; (path: any): { pull_request?: {}|undefined; number: number; closed_at: string; updated_at: string; }[]; (path: any): { number: any; closed_at: string; updated_at: string; }[]; (): { number: any; closed_at: string; updated_at: string; }[]; (): { items: never[]; }; (arg0: any): any; }) => {
+const reading = (reply: ListReply) => {
   const asked: any[] = [];
-  return { asked, read: (path: any, reduce: (arg0: any) => any) => (asked.push(path), reduce(reply(path))) };
+  return { asked, read: (path: any, reduce: Reducer) => (asked.push(path), reduce(reply(path))) };
 };
 
 test("recentClosedRows reads the issues LIST for rows closed in the window, newest closing first, drops pull requests and a row only commented on; --recent 0 asks nothing (#3515, #3695)", async () => {
   const since = Date.parse("2026-09-28T12:00:00Z");
-  const item = (number: number, closed_at: string|any[], extra = {}) => ({ number, closed_at, updated_at: `${closed_at.slice(0, 10)}T09:00:00Z`, ...extra });
   const { asked, read } = reading(() => [item(7, "2026-10-02T00:00:00Z"), item(9, "2026-10-04T00:00:00Z", { pull_request: {} }), item(8, "2026-10-03T00:00:00Z"), item(6, "2026-09-12T04:42:49Z", { updated_at: "2026-10-05T11:59:00Z" }), item(5, "2026-10-01T00:00:00Z")]);
   assert.deepEqual(recentClosedRows("a11ign/a11ign", { count: 4, since }, read), [{ row: 8, input: "2026-10-03T09:00:00Z" }, { row: 7, input: "2026-10-02T09:00:00Z" }, { row: 5, input: "2026-10-01T09:00:00Z" }], "newest closing first, each with its updated_at; #9 is a pull request and #6, closed long before `since` and commented on all day, is not returned");
   assert.deepEqual(recentClosedRows("a11ign/a11ign", { count: 2, since }, read).map(({ row }) => row), [8, 7], "at most `count`");
   assert.ok(asked[0].startsWith("repos/a11ign/a11ign/issues?") && asked[0].includes("state=closed"), "the issues list, on the core pool");
-  assert.ok(!asked.some((path) => /search/.test(path)), "no search call");
+  assert.ok(asked.every((path) => !/search/.test(path)), "no search call");
   const before = asked.length;
   assert.deepEqual(recentClosedRows("a11ign/a11ign", { count: 0, since }, read), []);
   assert.equal(asked.length, before, "--recent 0 asks nothing");
@@ -155,7 +181,7 @@ test("recentClosedRows reads newest-UPDATED first and stops once nothing unread 
   const since = Date.parse("2026-09-28T12:00:00Z");
   const hours = (n: number) => new Date(Date.parse("2026-10-05T12:00:00Z") - n * 60 * MINUTE).toISOString();
     const page = (first: number) => Array.from({ length: 100 }, (_, index) => ({ number: first + index, updated_at: hours(first + index - 1000), closed_at: hours(first + index - 1000 + 1 / 6) }));
-  const first = reading((path: string) => (path.endsWith("page=1") ? page(1000) : page(1100)));
+  const first = reading((path: string) => page(path.endsWith("page=1") ? 1000 : 1100));
   const rows = recentClosedRows("a11ign/a11ign", { count: 3, since }, first.read).map(({ row }) => row);
   assert.deepEqual(rows, [1000, 1001, 1002]);
   assert.equal(first.asked.length, 1, "three rows are in hand and the page ends on an issue updated long before the third closing: nothing further down can be newer, so one page");
@@ -169,7 +195,7 @@ test("the early stop returns exactly what reading the whole list would, over man
   const since = Date.parse("2026-09-28T12:00:00Z");
   let seed = 7;
   const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
-  const reads: { asked: number; wholeList: number }[] = [];
+  const reads: ReadingCounts[] = [];
   for (let trial = 0; trial < 300; trial += 1) {
     const { issues, served } = shapedList(next, since);
     for (const count of [1, 3, 6, 40]) reads.push({ asked: pagesAskedForTheSameAnswer({ issues, served }, { since, count, label: `trial ${trial}, count ${count}` }), wholeList: Math.ceil(served.length / 100) });
@@ -180,29 +206,28 @@ test("the early stop returns exactly what reading the whole list would, over man
 });
 
 /** A list of up to 450 issues drawn from `next`, their closing times around `since`: as built, and as GitHub serves it (newest update first). */
-function shapedList(next: () => number, since: number) {
+function shapedList(next: NextNumber, since: number) {
   const length = Math.floor(next() * 450);
-  const slots = Array.from({ length }, (_, index) => index).sort(() => next() - 0.5);
-  const issues: { number: number; closed_at: string; updated_at: string; pull_request?: object }[] = slots.map((slot, index) => {
+  const slots = Array.from({ length }, (_, index) => index).toSorted(() => next() - 0.5);
+  const issues: TestIssue[] = slots.map((slot, index) => {
     const closed = since - 2 * 24 * 60 * MINUTE + slot * 11 * MINUTE;
     return { number: index + 1, closed_at: new Date(closed).toISOString(), updated_at: new Date(closed + Math.floor(next() * 3) * 7 * 60 * MINUTE + Math.floor(next() * 5) * MINUTE).toISOString(), ...(next() < 0.3 ? { pull_request: {} } : {}) };
   });
   issues.push({ number: 0, closed_at: "2026-09-12T04:42:49Z", updated_at: new Date(since + 90 * 24 * 60 * MINUTE).toISOString() });
-  return { issues, served: [...issues].sort((one, other) => Date.parse(other.updated_at) - Date.parse(one.updated_at)) };
+  return { issues, served: issues.toSorted((one, other) => Date.parse(other.updated_at) - Date.parse(one.updated_at)) };
 }
 
 /** Asserts, as `label`, that the newest `count` closed since `since` read from `served` match all of `issues` read whole; returns the pages asked for. */
-function pagesAskedForTheSameAnswer({ issues, served }: { issues: any[]; served: any[] }, { since, count, label }: { since: number; count: number; label: string }) {
-  const { asked, read } = reading((path: string) => { const at = Number(path.split("&page=")[1]); return served.slice((at - 1) * 100, at * 100); });
+function pagesAskedForTheSameAnswer({ issues, served }: IssuesAndServed, { since, count, label }: SinceCount) {
+  const { asked, read } = reading((path: string) => { const at = Number(path.split("&page=", 2)[1]); return served.slice((at - 1) * 100, at * 100); });
   const got = recentClosedRows("a11ign/a11ign", { count, since }, read).map(({ row }) => row);
-  const whole = issues.filter((one) => !one.pull_request && Date.parse(one.closed_at) >= since).sort((one, other) => Date.parse(other.closed_at) - Date.parse(one.closed_at)).slice(0, count).map(({ number }) => number);
+  const whole = issues.filter((one) => !one.pull_request && Date.parse(one.closed_at) >= since).toSorted((one, other) => Date.parse(other.closed_at) - Date.parse(one.closed_at)).slice(0, count).map(({ number }) => number);
   assert.deepEqual(got, whole, label);
   return asked.length;
 }
 
 test("recentClosedRows pages the list until a short page, and REFUSES a list it cannot finish rather than cutting it short (#3695)", async () => {
   const since = Date.parse("2026-09-28T12:00:00Z");
-  const full = (from: number) => Array.from({ length: 100 }, (_, index) => ({ number: from + index, closed_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" }));
   const twoPages = reading((path: string) => (path.endsWith("page=1") ? full(1000) : [{ number: 2000, closed_at: "2026-10-04T00:00:00Z", updated_at: "2026-10-04T00:00:00Z" }]));
   assert.deepEqual(recentClosedRows("a11ign/a11ign", { count: 2, since }, twoPages.read).map(({ row }) => row), [2000, 1000], "a row on the second page is found, and ties keep list order");
   assert.deepEqual(twoPages.asked.map((path) => path.split("&").pop()), ["page=1", "page=2"]);
@@ -223,13 +248,12 @@ const fixture = () => github({ heads: { [repos[0]]: "aaa111111", [repos[1]]: "bb
  * @param state.closed the closed issues of each repository, by repository name
  */
 function github({ heads: held, closed }) {
-  const log: { path: any; sent: any; status: number; }[] = [];
-  const etagOf = (body: any[]|{ commit: { sha: any; extra: string; }; }) => `W/"${createHash("sha1").update(JSON.stringify(body)).digest("hex")}"`;
+  const log: LogEntry[] = [];
   const bodyOf = (path: string) => {
     const head = /^repos\/(.+)\/branches\/main$/.exec(path);
     if (head) return { commit: { sha: held[head[1]], extra: "not kept" } };
     const list = /^repos\/(.+)\/issues\?.*page=(\d+)$/.exec(path);
-    if (list) return [...(closed[list[1]] ?? [])].sort((one, other) => Date.parse(other.updated_at) - Date.parse(one.updated_at)).slice((Number(list[2]) - 1) * 100, Number(list[2]) * 100);
+    if (list) return (closed[list[1]] ?? []).toSorted((one, other) => Date.parse(other.updated_at) - Date.parse(one.updated_at)).slice((Number(list[2]) - 1) * 100, Number(list[2]) * 100);
     throw new Error(`gh api ${path}: HTTP 404`);
   };
   const ask = (path: any, sent: string) => {
@@ -241,7 +265,7 @@ function github({ heads: held, closed }) {
   };
   return { ask, log, heads: held, closed };
 }
-const go = (out: string, gh: { ask: any; log?: any[]; heads?: any; closed?: any; }, { render, at = T0, over = {} }: { render: (({ kind,row,out }: { kind: any; row: any; out: any; }) => void)|(() => never); calls?: any[]; at?: number; over?: {} }) => runPublisher({ out, repos, trackerRepo: repos[0], recent: 6, rows: [], ask: gh.ask, render, lease, now: at, maxAgeMs: HOUR, minGapMs: 0, ...over });
+const go = (out: string, gh: GhFixture, { render, at = T0, over = {} }: GoOptions) => runPublisher({ out, repos, trackerRepo: repos[0], recent: 6, rows: [], ask: gh.ask, render, lease, now: at, maxAgeMs: HOUR, minGapMs: 0, ...over });
 const page = (out: string, file: string) => readFileSync(join(out, file), "utf8");
 
 test("a second run over unchanged responses sends the stored validators and, on a 304, rewrites no page (#4077)", async () => {
@@ -251,7 +275,7 @@ test("a second run over unchanged responses sends the stored validators and, on 
   await go(out, gh, first);
   assert.ok(gh.log.length > 0 && gh.log.every(({ sent }) => sent === null), "NEGATIVE CONTROL: the first run had nothing stored and sent no validator");
   assert.deepEqual(first.calls, ["map", "row 3512", "row 3406"], "the first run draws everything, newest closing first");
-  const before = readdirSync(out).sort().map((name) => [name, page(out, name)]);
+  const before = readdirSync(out).toSorted(byName).map((name) => [name, page(out, name)]);
   gh.log.length = 0;
   const second = numbered();
   const result = await go(out, gh, { ...second, at: T0 + 10 * MINUTE });
@@ -260,7 +284,7 @@ test("a second run over unchanged responses sends the stored validators and, on 
   assert.ok(gh.log.every(({ sent, status }) => sent !== null && status === 304), "every request carried the stored validator and was answered 304");
   assert.deepEqual({ asked: result.reads.asked, notModified: result.reads.notModified }, { asked: gh.log.length, notModified: gh.log.length });
   assert.deepEqual(second.calls, [], "no page was rendered");
-  assert.deepEqual(readdirSync(out).sort().map((name) => [name, page(out, name)]), before.map(([name, text]) => [name, name === VALIDATORS_FILE ? page(out, name) : text]), "and no page was rewritten, the index included");
+  assert.deepEqual(readdirSync(out).toSorted(byName).map((name) => [name, page(out, name)]), before.map(([name, text]) => [name, name === VALIDATORS_FILE ? page(out, name) : text]), "and no page was rewritten, the index included");
 });
 
 test("a changed input rewrites exactly the pages that read it, and a day later everything is drawn again (#4077)", async () => {
@@ -290,8 +314,8 @@ test("a moved head redraws the map and no row whose own input did not move; a ne
   const second = numbered();
   const result = await go(out, gh, { ...second, at: T0 + 5 * MINUTE });
   assert.deepEqual(second.calls, ["map", "row 3600"], "the map, and the row that was not on the page before");
-  assert.deepEqual(result.held.sort(), ["row-3406.html", "row-3512.html"]);
-  assert.deepEqual(readdirSync(out).filter((name) => name.startsWith("row-")).sort(), ["row-3406.html", "row-3512.html", "row-3600.html"]);
+  assert.deepEqual(result.held.toSorted(byName), ["row-3406.html", "row-3512.html"]);
+  assert.deepEqual(readdirSync(out).filter((name) => name.startsWith("row-")).toSorted(byName), ["row-3406.html", "row-3512.html", "row-3600.html"]);
 });
 
 test("a missing or corrupt validator store falls back to an unconditional request and never to a skipped page (#4077)", async () => {
@@ -352,13 +376,12 @@ test("a row named by --row that is not in the recent set is always drawn; one th
 test("the validators are written back when the publication fails, and an entry unused for two days is left out (#4077)", async () => {
   const out = join(scratch(), "pages");
   const gh = fixture();
-  const broken = () => { throw new Error("trace exited 1"); };
   await assert.rejects(() => go(out, gh, { render: broken }), /3 of 3 pages were not regenerated/);
   const kept = readValidators(out);
   assert.ok(kept.size > 0, "what GitHub said is kept though no page was");
   assert.equal(existsSync(join(out, `${VALIDATORS_FILE}.tmp`)), false, "and no temporary file is left behind");
   saveValidators({ out, held: new Map([...kept, ["repos/old/branches/main", { etag: "W/\"o\"", value: "o", used: T0 - 3 * ROW_PAGE_MAX_AGE_MS }]]), now: T0 });
-  assert.deepEqual([...readValidators(out).keys()].sort(), [...kept.keys()].sort(), "the stale entry was dropped, the fresh ones kept");
+  assert.deepEqual(readValidators(out).keys().toArray().toSorted(byName), kept.keys().toArray().toSorted(byName), "the stale entry was dropped, the fresh ones kept");
 });
 
 test("pageStillHolds: the same input, a young page and a file on disk, and nothing less (#4077)", async () => {
@@ -366,7 +389,7 @@ test("pageStillHolds: the same input, a young page and a file on disk, and nothi
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "row-7.html"), "<title>7</title>");
   const stamp = { at: T0, heads: {}, rows: { 7: { input: "u1", at: T0 } } };
-  const holds = (over: { wanted?: WantedRow|{ row: number; input: string; }|{ row: number; input: null; }|{ row: number; input: string; }; now?: number; stamp?: Stamp|null; out?: string; }) => pageStillHolds({ wanted: { row: 7, input: "u1" }, stamp, out, now: T0 + HOUR, ...over });
+  const holds = (over: HoldsOverrides) => pageStillHolds({ wanted: { row: 7, input: "u1" }, stamp, out, now: T0 + HOUR, ...over });
   assert.equal(holds({}), true);
   assert.equal(holds({ wanted: { row: 7, input: "u2" } }), false, "a moved input");
   assert.equal(holds({ wanted: { row: 7, input: null } }), false, "an unknown input");
@@ -386,12 +409,12 @@ test("parseReply reads the status line and not the exit code: a 200 with its ETa
 });
 
 test("parseArgs: defaults, repeated --row, and an unknown flag refused (#3515)", async () => {
-  const given = parseArgs(["--out", "/srv/x", "--row", "3406", "--row", "3512", "--recent", "2", "--max-age-minutes", "30"]);
+  const given = parseArguments(["--out", "/srv/x", "--row", "3406", "--row", "3512", "--recent", "2", "--max-age-minutes", "30"]);
   assert.deepEqual({ out: given.out, rows: given.rows, recent: given.recent, maxAgeMs: given.maxAgeMs }, { out: "/srv/x", rows: [3406, 3512], recent: 2, maxAgeMs: 30 * MINUTE });
-  assert.equal(parseArgs([]).maxAgeMs, HOUR);
-  assert.equal(parseArgs([]).out, stateEntryPath("trace-pages"));
-  assert.throws(() => parseArgs(["--recnet", "3"]), /unknown flag --recnet/);
-  assert.throws(() => parseArgs(["--recent", "-1"]), /whole number/);
+  assert.equal(parseArguments([]).maxAgeMs, HOUR);
+  assert.equal(parseArguments([]).out, stateEntryPath("trace-pages"));
+  assert.throws(() => parseArguments(["--recnet", "3"]), /unknown flag --recnet/);
+  assert.throws(() => parseArguments(["--recent", "-1"]), /whole number/);
 });
 
 test("HEY-249: a publication that is put off renders nothing, writes no stamp and says why; the next tick publishes", async () => {
@@ -400,7 +423,8 @@ test("HEY-249: a publication that is put off renders nothing, writes no stamp an
   const result = await run(out, { render, lease: async () => ({ putOff: "waits for memory: needs about 6.0 GB, 2.0 GB free" }) });
   assert.deepEqual([result.ran, result.putOff, calls], [false, "waits for memory: needs about 6.0 GB, 2.0 GB free", []]);
   assert.equal(existsSync(out), false, "nothing is written, the stamp included, so it still knows it owes a publication");
-  assert.equal((await run(out, { render })).ran, true);
+  const regenerated = await run(out, { render });
+  assert.equal(regenerated.ran, true);
 });
 
 test("HEY-249: an idle tick takes no lease, and a publication takes one for its whole batch and gives it back, failed or not", async () => {

@@ -1,4 +1,5 @@
-import type { Decision, ItemRef, TicketItem } from "./ticket-port/port.ts";
+import type { Decision, ItemRef } from "./ticket-port/port.ts";
+import type { TicketItem } from "./ticket-port/port.types.ts";
 
 /** A row of the open list the cite lookup is given. */
 export type Row = { number: number; title?: string; body?: string; repo?: string; };

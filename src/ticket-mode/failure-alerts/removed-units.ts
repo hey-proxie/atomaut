@@ -4,7 +4,8 @@
  * @module
  */
 import { log, messageOf } from "../pool/pool-state.ts";
-import { lastFailures, removals, type UnitAt } from "../units-down/store.ts";
+import {lastFailures, removals} from "../units-down/store.ts";
+import type { UnitAt } from "../units-down/store.types.ts";
 import { isName } from "./errors.ts";
 import type { Alert } from "./grafana.types.ts";
 import type { Ask, KnownStoreAsk, UnitKey } from "./removed-units.types.ts";

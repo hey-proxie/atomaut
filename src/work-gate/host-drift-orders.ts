@@ -2,8 +2,9 @@
  * The order the gate files when the agent host's installed units have drifted from the tree: the detector's findings, the instruction to read them before any remedy runs, and the key that keeps one drift set one question.
  */
 import { HOST_DRIFT_SESSION } from "./causes/org-health-host-drift.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
-type DriftFinding = { unit: string; problem: string; detail: string; manualFix?: boolean; };
+import type { DriftFinding, HostDriftOrder } from "./host-drift-orders.types.ts";
 
 const HOST_DRIFT_REMEDY_RULES = "THIS IS A DETECTOR, NOT AN INSTALLER. The tick deliberately does not run the remedy: "
   + "`host:install` DELETES every installed `a11ign-*` unit the tree does not ship, and a unit the "
@@ -94,18 +95,14 @@ const HOST_DRIFT_REMEDY_RULES = "THIS IS A DETECTOR, NOT AN INSTALLER. The tick 
  *
  *        @param drift `host:check --json`'s findings; `null` or omitted means not asked or refused and emits nothing, so a caller that cannot read the host never produces a false all-clear or a false alarm
  */
-export function hostDriftOrders(drift: DriftFinding[] | null | undefined): {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
+export function hostDriftOrders(drift: DriftFinding[] | null | undefined): HostDriftOrder[] {
   const findings = Array.isArray(drift) ? drift : [];
-  if (findings.length === 0) return [];
   if (findings.every((f) => f.manualFix)) return [];
   return [hostDriftOrder(findings)];
 }
 
 function hostDriftOrder(findings: DriftFinding[]) {
-  const key = findings.filter((f) => f.problem !== "UNIT FAILED").map((f) => `${f.unit}:${f.problem}`).sort().join(".");
+  const key = findings.filter((f) => f.problem !== "UNIT FAILED").map((f) => `${f.unit}:${f.problem}`).toSorted(compareCodeUnits).join(".");
   return {
     session: HOST_DRIFT_SESSION,
     cause: "host-units-stale",

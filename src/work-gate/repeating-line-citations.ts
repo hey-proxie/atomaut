@@ -1,8 +1,10 @@
 /**
  * The repeating log lines an open row already cites: the gate does not wake `orchestrator` for them again, and says so on the row at the counts that are doubled.
  */
-import { REPEAT_TICKS, normaliseLine, type RepeatingGroup } from "../ticks/repeating-lines.ts";
-import type { TicketPort } from "../ticket-port/port.ts";
+import { REPEAT_TICKS, normaliseLine } from "../ticks/repeating-lines.ts";
+import type { RepeatingGroup } from "../ticks/repeating-lines.types.ts";
+import type { CitedItem, CitedLineCheck, CitedRowSearch, CountWrite, OpenRowForCitation } from "./repeating-line-citations.types.ts";
+import type { TicketPort } from "../ticket-port/port.types.ts";
 import { TRACKER } from "../ticket-port/github-adapter.ts";
 import { repoNow } from "./reads/read-memo-and-exit.ts";
 
@@ -48,7 +50,7 @@ export const CITE_VERIFY_MAX = 3;
  *
  * @param count the number of ticks the run has lasted
  */
-export const isCountMilestone = (count: number): boolean => count >= REPEAT_TICKS && Number.isInteger(Math.log2(count / REPEAT_TICKS));
+export const isCountMilestone = (count: number): boolean => count >= REPEAT_TICKS && Number.isSafeInteger(Math.log2(count / REPEAT_TICKS));
 
 /**
  * The text a line is searched for in, normalised the way the line is.
@@ -57,7 +59,7 @@ export const isCountMilestone = (count: number): boolean => count >= REPEAT_TICK
  * @param item.title the row's title
  * @param item.body the row's body
  */
-const citeText = (item: { title?: string; body?: string; }): string => normaliseLine(`${item.title ?? ""}\n${item.body ?? ""}`);
+const citeText = (item: CitedItem): string => normaliseLine(`${item.title ?? ""}\n${item.body ?? ""}`);
 
 /**
  * The groups that STILL need `orchestrator`: those no open row cites. A cited group is said on stderr (`repeating-lines:` is the detector's own prefix, which it
@@ -68,30 +70,31 @@ const citeText = (item: { title?: string; body?: string; }): string => normalise
  * @param seams the rows to search, the port that re-reads them, and the switch, log and clock
  * @param seams.openRows the rows open this tick, whose titles and bodies are searched for the cited line
  * @param seams.portFor the ticket port of one tracker, by `owner/name`: the only way this function reaches a tracker
- * @param seams.env the environment the switch is read from
+ * @param seams.environment the environment the switch is read from
  * @param seams.log where a group the tick did not suppress is said
  * @param seams.now the clock the count comment's run id is stamped with
  */
-export function settleCitedRepeatingLines(groups: RepeatingGroup[], { openRows, portFor, env = process.env, log = (line) => process.stderr.write(line), now = Date.now() }: {
-  openRows: { number: number; title?: string; body?: string; repo?: string; }[]; portFor: (scope: string) => TicketPort;
-  env?: Record<string, string | undefined>; log?: (line: string) => void; now?: number;
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- src/work-gate-repeating-log-line-port.test.ts scans this function's text and needs its body to stay over 500 characters, which a named options type would cut below
+export function settleCitedRepeatingLines(groups: RepeatingGroup[], { openRows, portFor, environment = process.env, log = (line) => process.stderr.write(line), now = Date.now() }: {
+  openRows: OpenRowForCitation[]; portFor: (scope: string) => TicketPort;
+  environment?: Record<string, string | undefined>; log?: (line: string) => void; now?: number;
 }): RepeatingGroup[] {
-  if (env[REPEATING_LINE_SWITCH_ENV] === "off") return groups;
+  if (environment[REPEATING_LINE_SWITCH_ENV] === "off") return groups;
   const searchable = openRows.map((row) => ({ row, text: citeText(row) }));
-  return groups.filter((group) => !citedByAnOpenRow({ group, searchable, portFor, log, now }));
+  return groups.filter((group) => !isCitedByAnOpenRow({ group, searchable, portFor, log, now }));
 }
 
-function citedByAnOpenRow({ group, searchable, portFor, log, now }: { group: RepeatingGroup; searchable: { row: { number: number; repo?: string; }; text: string; }[]; portFor: (scope: string) => TicketPort; log: (line: string) => void; now: number; }): boolean {
+function isCitedByAnOpenRow({ group, searchable, portFor, log, now }: CitedRowSearch): boolean {
   const needle = citeNeedle(group.lines[0]);
   if (needle === null) return false;
-  const candidates = searchable.filter(({ text }) => text.includes(needle)).map(({ row }) => row).sort((a, b) => a.number - b.number).slice(0, CITE_VERIFY_MAX);
+  const candidates = searchable.filter(({ text }) => text.includes(needle)).map(({ row }) => row).toSorted((a, b) => a.number - b.number).slice(0, CITE_VERIFY_MAX);
   for (const row of candidates) {
-    if (citesThisLine({ row, needle, group, portFor, log, now })) return true;
+    if (isCitingThisLine({ row, needle, group, portFor, log, now })) return true;
   }
   return false;
 }
 
-function citesThisLine({ row, needle, group, portFor, log, now }: { row: { number: number; repo?: string; }; needle: string; group: RepeatingGroup; portFor: (scope: string) => TicketPort; log: (line: string) => void; now: number; }): boolean {
+function isCitingThisLine({ row, needle, group, portFor, log, now }: CitedLineCheck): boolean {
   const ref = { tracker: TRACKER, scope: row.repo ?? repoNow(), id: row.number };
   const port = portFor(ref.scope);
   const item = port.readItem(ref);
@@ -102,14 +105,14 @@ function citesThisLine({ row, needle, group, portFor, log, now }: { row: { numbe
   return true;
 }
 
-function writeCount({ group, headline, now, port, ref }: { group: RepeatingGroup; headline: string; now: number; port: TicketPort; ref: { tracker: string; scope: string; id: number; }; }): string {
+function writeCount({ group, headline, now, port, ref }: CountWrite): string {
   const quoted = headline.slice(0, 300).replaceAll("```", "'''");
-  const text = `**work-gate, repeating-log-line:** a line this row cites has repeated ${group.atLeast ? "at least " : ""}${group.count} consecutive ticks, first seen ${group.since}:\n\n` + "```\n" + quoted + "\n```\n\n" + "Because this row is open and cites it, the gate does not wake `orchestrator` for it again (agent-org#492). This is the count at this tick; the next comment is at twice it. If the fault is fixed the line stops repeating; if this row closes first, the line is offered again.";
+  const text = `**work-gate, repeating-log-line:** a line this row cites has repeated ${group.atLeast ? "at least " : ""}${group.count} consecutive ticks, first seen ${group.since}:\n\n\`\`\`\n` + quoted + '\n```\n\nBecause this row is open and cites it, the gate does not wake `orchestrator` for it again (agent-org#492). This is the count at this tick; the next comment is at twice it. If the fault is fixed the line stops repeating; if this row closes first, the line is offered again.';
   try {
     port.postDecision(ref, { role: "work-gate", runId: `tick-${now}`, kind: "repeating-line-count", text });
     return ", count written to the row";
-  } catch (err) {
-    return `, COULD NOT WRITE THE COUNT (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)})`;
+  } catch (error) {
+    return `, COULD NOT WRITE THE COUNT (${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 120)})`;
   }
 }
 

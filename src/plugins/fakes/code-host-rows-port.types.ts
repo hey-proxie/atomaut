@@ -1,4 +1,5 @@
-import type { ItemRef, PortEvent } from "../../ticket-port/port.ts";
+import type { ItemRef } from "../../ticket-port/port.ts";
+import type { PortEvent } from "../../ticket-port/port.types.ts";
 
 /** Which events a subscriber asks for: the kinds of event, and the one item, when it names either. */
 export type EventFilter = { kinds?: readonly string[]; ref?: ItemRef };

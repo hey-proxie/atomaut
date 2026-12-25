@@ -3,10 +3,11 @@
  */
 import { homeHostConfig, stateEntryPath } from "../host/host-config.ts";
 import { readTickScopes } from "../ticks/tick-scopes.ts";
-import type { Scope as TickScope } from "../events/event-queue.types.ts";
-import { type Pacing, GRAPHQL_SWEEP_MINUTES, OTHER_SCOPES_MEMORY, readOtherScopesMemory, rememberOtherScopes, scopesToRead } from "./pacing.ts";
+import { GRAPHQL_SWEEP_MINUTES, OTHER_SCOPES_MEMORY, readOtherScopesMemory, rememberOtherScopes, scopesToRead } from "./pacing.ts";
 import { TICK_SCOPES_ENV, isAmbientRun } from "./reads/read-memo-and-exit.ts";
 import type { Scope } from "./vocabulary.ts";
+import type { Pacing } from "./pacing.types.ts";
+import type { EventGate, EventUnreadInput, GateFacts, NullLanes, OtherScopesForTickInput, PrimaryLanesInput, RememberedRead, WebhookDeclaration } from "./event-gate.types.ts";
 
 /**
  * (agent-org#1417) THE OTHER REPOSITORIES AN AMBIENT TICK READS, given the pool it left: NONE below the floor (`belowFloor`), the event gate's list
@@ -19,7 +20,7 @@ import type { Scope } from "./vocabulary.ts";
  * @param tick.pacing the tick's pacing, read for `belowFloor`
  * @param tick.facts the event gate's facts; omitted, they are read from this host
  */
-export function otherScopesForTick(run: object, { scopes, pacing, facts }: { scopes: readonly Scope[]; pacing: Pick<Pacing, "belowFloor">; facts?: GateFacts }): Scope[] {
+export function otherScopesForTick(run: object, { scopes, pacing, facts }: OtherScopesForTickInput): Scope[] {
   return isAmbientRun(run) && pacing.belowFloor ? [] : otherScopesToRead(run, scopes, facts);
 }
 
@@ -37,12 +38,6 @@ export function otherScopesToRead(run: object, scopes: readonly Scope[], facts?:
   return gate === null ? [...scopes] : scopesToRead({ scopes, ...gate });
 }
 
-/** The facts an event gate is decided from: the flag, the host's declaration, the event queue's named scopes (`null`: none, so read all), the memory and the clock. */
-export type GateFacts = { on: boolean; webhook: boolean; tickScopesPath: string | undefined; memoryPath: string; nowMs: number; };
-
-/** What an event gate says a tick may read: the repositories it named and the memory of each one's last whole read. */
-export type EventGate = { named: readonly TickScope[]; lastReadAt: Readonly<Record<string, number>>; nowMs: number; };
-
 /**
  * (agent-org#1240) THE EVENT GATE THIS TICK APPLIES, or `null` for none: the run is not the gate's own, the host polls, or the event
  * queue's file cannot be read (which reads everything, as a poll tick does). The host's `webhook` declaration is the switch (agent-org#1353: behind `gate.graphqlPacing`, absent from the canary, the
@@ -50,11 +45,11 @@ export type EventGate = { named: readonly TickScope[]; lastReadAt: Readonly<Reco
  *
  * @param run the run asking; a run that is not ambient has no gate
  * @param facts the test's facts; omitted, they are read from this host
- * @param declaresWebhook whether this host declares webhook events
+ * @param isWebhookDeclared whether this host declares webhook events
  */
-export function eventGateOf(run: object, facts?: GateFacts, declaresWebhook: () => boolean = webhookMode): EventGate | null {
+export function eventGateOf(run: object, facts?: GateFacts, isWebhookDeclared: WebhookDeclaration = webhookMode): EventGate | null {
   if (!isAmbientRun(run)) return null;
-  const live = facts ?? (declaresWebhook() ? liveGateFacts() : null);
+  const live = facts ?? (isWebhookDeclared() ? liveGateFacts() : null);
   if (live === null || !live.on || !live.webhook) return null;
   const named = live.tickScopesPath === undefined ? null : readTickScopes(live.tickScopesPath);
   return named === null ? null : { named, lastReadAt: readOtherScopesMemory(live.memoryPath), nowMs: live.nowMs };
@@ -84,7 +79,7 @@ function liveGateFacts(): GateFacts {
  * @param asked.scopes the repositories the tick could read
  * @param asked.facts the event gate's facts; omitted, they are read from this host
  */
-export function eventUnreadForTick(pacing: Pick<Pacing, "belowFloor">, { run, scopes, facts }: { run: object; scopes: readonly Scope[]; facts?: GateFacts }): string[] {
+export function eventUnreadForTick(pacing: Pick<Pacing, "belowFloor">, { run, scopes, facts }: EventUnreadInput): string[] {
   return pacing.belowFloor ? [] : unreadScopes(run, scopes, facts);
 }
 
@@ -113,7 +108,7 @@ export function unreadScopes(run: object, scopes: readonly Scope[], facts?: Gate
  * @param options.skipped the lanes answered when the read is skipped
  * @param options.facts the event gate's facts; omitted, they are read from this host
  */
-export function primaryLanes<T extends object>(run: object, home: Scope | undefined, { read, skipped, facts }: { read: () => T; skipped: { [K in keyof T]: null }; facts?: GateFacts }): T | { [K in keyof T]: null } {
+export function primaryLanes<T extends object>(run: object, home: Scope | undefined, { read, skipped, facts }: PrimaryLanesInput<T>): T | NullLanes<T> {
   return primaryDue(run, home, facts) ? read() : skipped;
 }
 
@@ -137,7 +132,7 @@ export function primaryDue(run: object, home: Scope | undefined, facts?: GateFac
  *
  * @param reads each repository's scope and the lanes read for it
  */
-export function rememberOtherScopesRead(reads: { scope: Scope; read: { prs: unknown; readyRows: unknown; promotableRows: unknown; chairmanBlocked: unknown; openRows: unknown; }; }[], homeKey: string | null = null): void {
+export function rememberOtherScopesRead(reads: RememberedRead[], homeKey: string | null = null): void {
   if (!(webhookMode())) return;
   const answered = reads.filter(({ read }) => [read.prs, read.readyRows, read.promotableRows, read.chairmanBlocked, read.openRows].every((lane) => lane !== null)).map(({ scope }) => scope.key);
   const keys = homeKey === null ? answered : [homeKey, ...answered];
@@ -149,6 +144,6 @@ function rememberReadTimesOrSay(keys: string[]): void {
   try {
     rememberOtherScopes({ path: stateEntryPath(OTHER_SCOPES_MEMORY), keys, nowMs: Date.now() });
   } catch (error) {
-    process.stderr.write(`work-gate: the other repositories' read times could not be remembered (${String((error as Error).message).split("\n")[0]}); the next webhook tick reads them all\n`);
+    process.stderr.write(`work-gate: the other repositories' read times could not be remembered (${String((error as Error).message).split("\n", 1)[0]}); the next webhook tick reads them all\n`);
   }
 }

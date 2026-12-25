@@ -9,7 +9,9 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseHostConfig } from "../host/host-config.ts";
 import { freshState, JEV_MODEL, JEV_URL } from "../routes/triage-provider.ts";
-import { MAX_IN_FLIGHT, parseArgs, parseThreshold, renderRun, scoreSheet, thresholdFor, type Reading } from "./triage-jev.ts";
+import { MAX_IN_FLIGHT, parseArguments, parseThreshold, renderRun, scoreSheet, thresholdFor } from "./triage-jev.ts";
+import type { JevHostTriage, Reading } from "./triage-jev.types.ts";
+import type { AnswerFunction, Call, FakeFetchOptions, FixtureRow, Reply, RigOptions, Say } from "./triage-jev.test.types.ts";
 import { LABELS, loadLabels, scoreTriage } from "./triage-sample.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";
@@ -23,17 +25,12 @@ const FROZEN = loadLabels();
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 
 const made: string[] = [];
-after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
-const scratch = () => { const dir = mkdtempSync(join(tmpdir(), "triage-jev-")); made.push(dir); return dir; };
+after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
+const scratch = () => { const directory = mkdtempSync(join(tmpdir(), "triage-jev-")); made.push(directory); return directory; };
 
-type Row = { position: number; session: string; cause: string; causeKey: string; cost: string; label: string; excluded: boolean };
-const row = (position: number, over: Partial<Row> = {}): Row => ({ position, session: "ceo", cause: "answer-owed", causeKey: `ceo/answer-owed/row-${position}`, cost: "$0.1000", label: "wake", excluded: false, ...over });
-const sheetOf = (rows: Row[]) => ({ definitions: FROZEN.definitions, rows });
+const row = (position: number, over: Partial<FixtureRow> = {}): FixtureRow => ({ position, session: "ceo", cause: "answer-owed", causeKey: `ceo/answer-owed/row-${position}`, cost: "$0.1000", label: "wake", excluded: false, ...over });
+const sheetOf = (rows: FixtureRow[]) => ({ definitions: FROZEN.definitions, rows });
 
-type Say = { choice: string; confidence: number; usage?: boolean };
-type Reply = Say | { status: number } | { throws: true };
-/** The `state` a request carried, parsed from its body: the fake answers by the row's `causeKey`, so the answer does not depend on the order the pool sent them in. */
-type Call = { url: string; init: any; body: any };
 
 /**
  * Everything one run can leak through is collected here, so the key's text is searched for in ALL of it.
@@ -42,18 +39,18 @@ type Call = { url: string; init: any; body: any };
  * @param options.delayMs how long each reply waits, in milliseconds
  * @param options.readKey reads the key from a path, standing in for the key file
  */
-function rig(answer: (causeKey: string) => Reply, options: { delayMs?: number; readKey?: (path: string) => string } = {}) {
+function rig(answer: AnswerFunction, options: RigOptions = {}) {
   const net = fakeFetch(answer, options);
   const lines: string[] = [];
   const reads: string[] = [];
-  const deps = {
-    host: HOST, fetch: net.fn, state: freshState(), diagnostic: (line: string) => lines.push(line),
+  const dependencies = {
+    host: HOST, fetch: net.fn, state: freshState(), diagnostic: (line: string) => { lines.push(line); },
     readKey: options.readKey ?? ((path: string) => { reads.push(path); return FAKE_KEY; }),
   };
-  return { deps, net, lines, reads };
+  return { deps: dependencies, net, lines, reads };
 }
 
-function fakeFetch(answer: (causeKey: string) => Reply, { delayMs = 0 }: { delayMs?: number } = {}) {
+function fakeFetch(answer: AnswerFunction, { delayMs = 0 }: FakeFetchOptions = {}) {
   const calls: Call[] = [];
   const flight = { now: 0, max: 0 };
   const replyInFlight = async (causeKey: string) => {
@@ -64,14 +61,14 @@ function fakeFetch(answer: (causeKey: string) => Reply, { delayMs = 0 }: { delay
       flight.now -= 1;
     }
   };
-  const fn = (async (url: string, init: any) => {
+  const fetchStub = (async (url: string, init: any) => {
     const body = JSON.parse(init.body);
     calls.push({ url, init, body });
     flight.now += 1;
     flight.max = Math.max(flight.max, flight.now);
     return replyInFlight(body.state.causeKey);
   }) as unknown as typeof fetch;
-  return { fn, calls, flight };
+  return { fn: fetchStub, calls, flight };
 }
 
 function responseOf(reply: Reply) {
@@ -83,14 +80,15 @@ function responseOf(reply: Reply) {
 const by = (readings: Reading[], position: number) => readings.find((r) => r.position === position) as Reading;
 const say = (choice: string, confidence: number): Say => ({ choice, confidence });
 
+const dropOrDigest: AnswerFunction = (key) => (key.endsWith("row-1") ? say("drop", 0.89) : (key.endsWith("row-2") ? say("drop", 0.9) : say("digest", 0.97)));
+
 test("a row below the threshold is written wake, and its label and confidence stay beside it; at the threshold it keeps the label", async () => {
   const sheet = sheetOf([row(1), row(2), row(3)]);
-  const answer = (key: string): Reply => (key.endsWith("row-1") ? say("drop", 0.89) : key.endsWith("row-2") ? say("drop", 0.9) : say("digest", 0.97));
-  const { readings } = await scoreSheet({ sheet, deps: rig(answer).deps, threshold: THRESHOLD });
+  const { readings } = await scoreSheet({ sheet, deps: rig(dropOrDigest).deps, threshold: THRESHOLD });
   assert.deepEqual(by(readings, 1), { position: 1, label: "wake", asked: "drop", confidence: 0.89, outcome: "under", reason: "drop at 0.89, under the threshold 0.9" });
   assert.deepEqual([by(readings, 2).label, by(readings, 2).outcome], ["drop", "kept"], "exactly at the threshold the label is kept: the seam's floor is `<`");
   assert.deepEqual([by(readings, 3).label, by(readings, 3).confidence], ["digest", 0.97]);
-  const lowered = await scoreSheet({ sheet, deps: rig(answer).deps, threshold: 0.5 });
+  const lowered = await scoreSheet({ sheet, deps: rig(dropOrDigest).deps, threshold: 0.5 });
   assert.equal(by(lowered.readings, 1).label, "drop");
 });
 
@@ -104,16 +102,17 @@ test("a row with no cause is wake whatever the model says, and is not asked at a
   assert.equal(by(readings, 3).label, "drop");
 });
 
+const failingAnswer: AnswerFunction = (key) => {
+  if (key.endsWith("row-1")) return { status: 500 };
+  if (key.endsWith("row-2")) return { throws: true };
+  if (key.endsWith("row-3")) return say("maybe", 1);
+  if (key.endsWith("row-4")) return { choice: "drop", confidence: 7 };
+  return say("drop", 1);
+};
+
 test("a provider failure writes wake for that row, the other rows are still read, and the run finishes", async () => {
   const sheet = sheetOf([row(1), row(2), row(3), row(4), row(5)]);
-  const answer = (key: string): Reply => {
-    if (key.endsWith("row-1")) return { status: 500 };
-    if (key.endsWith("row-2")) return { throws: true };
-    if (key.endsWith("row-3")) return say("maybe", 1);
-    if (key.endsWith("row-4")) return { choice: "drop", confidence: 7 };
-    return say("drop", 1);
-  };
-  const { deps, lines } = rig(answer);
+  const { deps, lines } = rig(failingAnswer);
   const { readings, usage } = await scoreSheet({ sheet, deps, threshold: THRESHOLD });
   assert.deepEqual(readings.map((r) => [r.position, r.label, r.outcome]), [[1, "wake", "failed"], [2, "wake", "failed"], [3, "wake", "failed"], [4, "wake", "failed"], [5, "drop", "kept"]]);
   assert.match(by(readings, 1).reason, /HTTP 500/);
@@ -182,8 +181,8 @@ test("the predictions file is accepted by the unchanged --score, and one with a 
   const { deps } = rig(() => say("digest", 0.95));
   const { readings } = await scoreSheet({ sheet: FROZEN, deps, threshold: THRESHOLD });
   assert.equal(readings.length, FROZEN.rows.length);
-  const dir = scratch();
-  const good = join(dir, "predictions.json");
+  const directory = scratch();
+  const good = join(directory, "predictions.json");
   writeFileSync(good, JSON.stringify(readings));
   const score = (file: string) => spawnSync(process.execPath, [join(SCRIPTS, "triage-sample.ts"), "--score", file], { encoding: "utf8" });
   const accepted = score(good);
@@ -191,7 +190,7 @@ test("the predictions file is accepted by the unchanged --score, and one with a 
   assert.match(accepted.stdout, /WITHOUT them .*agreement \d+\/94/);
   assert.equal(scoreTriage(FROZEN.rows, readings).withExcluded.n, 100);
   assert.ok(FROZEN.rows.filter((r) => r.excluded).every((r) => by(readings, r.position).label === "wake"));
-  const bad = join(dir, "bad.json");
+  const bad = join(directory, "bad.json");
   writeFileSync(bad, JSON.stringify(readings.map((r, i) => (i === 0 ? { ...r, label: "maybe" } : r))));
   const refused = score(bad);
   assert.equal(refused.status, 1);
@@ -207,26 +206,27 @@ test("the threshold is a number from 0 to 1, defaulting to the host's declared m
     gh: { workers: "/h/w", leads: "/h/l", leadsHeader: [], leadsWorkspaces: [] }, triage: { provider: "jev", keyPath: KEY_PATH },
   }));
   assert.deepEqual(declared.triage, { provider: "jev", keyPath: KEY_PATH, minConfidence: 0.9 });
-  assert.equal(thresholdFor(null, declared.triage as { provider: "jev"; minConfidence: number }), 0.9);
-  assert.equal(thresholdFor(0.5, declared.triage as { provider: "jev"; minConfidence: number }), 0.5, "the flag wins");
-  assert.deepEqual(parseArgs(["--out", "p.json", "--threshold", "0.8"]), { input: null, out: "p.json", threshold: 0.8, host: null });
-  assert.throws(() => parseArgs([]), /--out .* is required/);
-  assert.throws(() => parseArgs(["--out", "p.json", "--seed", "1"]), /unexpected argument --seed/);
+  assert.equal(thresholdFor(null, declared.triage as JevHostTriage), 0.9);
+  assert.equal(thresholdFor(0.5, declared.triage as JevHostTriage), 0.5, "the flag wins");
+  assert.deepEqual(parseArguments(["--out", "p.json", "--threshold", "0.8"]), { input: null, out: "p.json", threshold: 0.8, host: null });
+  assert.throws(() => parseArguments([]), /--out .* is required/);
+  assert.throws(() => parseArguments(["--out", "p.json", "--seed", "1"]), /unexpected argument --seed/);
 });
 
 test("a host with no jev provider is refused before any request and writes no file", () => {
-  const dir = scratch();
-  const host = join(dir, "host.json");
+  const directory = scratch();
+  const host = join(directory, "host.json");
   writeFileSync(host, JSON.stringify({ schema: 1, home: "/h", binDir: "/h/bin", primary: "a", projects: [{ id: "a", checkout: "/h/a" }], gh: { workers: "/h/w", leads: "/h/l", leadsHeader: [], leadsWorkspaces: [] } }));
-  const out = join(dir, "predictions.json");
+  const out = join(directory, "predictions.json");
   const ran = spawnSync(process.execPath, [join(SCRIPTS, "triage-jev.ts"), "--out", out, "--host", host], { encoding: "utf8" });
   assert.equal(ran.status, 1);
   assert.match(ran.stderr, /declares no `jev` triage provider/);
   assert.equal(existsSync(out), false);
-  const declared = join(dir, "declared.json");
-  writeFileSync(declared, JSON.stringify({ ...JSON.parse(readFileSync(host, "utf8")), triage: { provider: "jev", keyPath: join(dir, "no-such-key") } }));
+  const declared = join(directory, "declared.json");
+  const hostConfig = JSON.parse(readFileSync(host, "utf8"));
+  writeFileSync(declared, JSON.stringify({ ...hostConfig, triage: { provider: "jev", keyPath: join(directory, "no-such-key") } }));
   const unread = spawnSync(process.execPath, [join(SCRIPTS, "triage-jev.ts"), "--out", out, "--host", declared], { encoding: "utf8" });
   assert.doesNotMatch(unread.stderr, /declares no `jev` triage provider/);
   assert.equal(unread.status, 1, "and with a key that cannot be read, nothing asked came back readable, so the run does not look like a result");
-  assert.ok(![unread.stdout, unread.stderr].join("").includes(join(dir, "no-such-key")), "the key's path is in no output");
+  assert.ok(![unread.stdout, unread.stderr].join("").includes(join(directory, "no-such-key")), "the key's path is in no output");
 });

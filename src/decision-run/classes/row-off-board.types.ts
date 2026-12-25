@@ -1,4 +1,5 @@
-import type { StateChange, ItemRef, TicketItem } from "../../ticket-port/port.ts";
+import type { ItemRef } from "../../ticket-port/port.ts";
+import type { StateChange, TicketItem } from "../../ticket-port/port.types.ts";
 import type { RowOffBoardAnswer } from "./row-off-board.ts";
 import type { DecisionRunDependencies } from "../run.types.ts";
 import type { DecisionOrder } from "../registry.types.ts";

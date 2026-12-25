@@ -5,7 +5,6 @@
  */
 import { moduleSource } from "../lib/source-text-reads.ts";
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,8 +16,9 @@ import { loadClasses } from "../decision-run/registry.ts";
 import { causeOfOrder, itemOfKey, serveByRun, serveOrdersByRun, servedByRunPathFrom } from "./serve-by-run.ts";
 import type { ServeByRunDependencies, ServeOrder } from "./serve-by-run.types.ts";
 import { servedWakeEvents } from "../trace/trace.ts";
-import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.ts";
 import type { ExecReply, PortLog, Scenario, SeatRefusal, SeenCall, ServedByField, StubPortResult, TierAnswer, UntouchedSources } from "./serve-by-run.test.types.ts";
+import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.types.ts";
+import assert from "node:assert/strict";
 
 const ROOT = mkdtempSync(join(tmpdir(), "serve-by-run-904-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));

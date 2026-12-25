@@ -5,7 +5,6 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUDGET_DEFER_MS, BUDGET_REFUSAL, fileDeferral } from "../unpark-satisfied/budget-deferral.ts";
-import type { Deferral } from "../unpark-satisfied/budget-deferral.ts";
 import { PARKED_LABEL, conditionHolds, declaredWaitsOf, isItemWait, waitFieldsOf, waitItemOf } from "../holds/wait-condition.ts";
 import { machineryFlagOn } from "../org-health/fleet-build-readings.ts";
 import type { CanaryState } from "../org-health/fleet-build-readings.ts";
@@ -20,9 +19,10 @@ import { rows } from "../plugins/rows.ts";
 import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import type { ClosedAtReader, ClosedDateInput, CommentInput, Condition, DeclaredVerdictInput, FactsCarrier, GitExec, GithubIoOptions, LabelShape, LandedInput, LandedLabels, LogLine, MergedCloser, OneRowInput, OtherTrackerScope, OtherTrackersInput, ParkedRowShape, PromotionResult, RowOutcome, RoutedInput, Satisfaction, SatisfactionOptions, TickWorktree, TickWorktreeOptions, TickWorktreeReader, TickWorktreeSetup, TransitionInput, TransitionOutcome, UnparkFailureInput, UnparkInput, UnparkIo, UnparkResult, UnparkRowInput, UnparkScopeInput, UnparkingOptions, WaitsReader } from "./unpark-satisfied.types.ts";
 import type { GitTextRunner } from "./index.types.ts";
+import type { Deferral } from "../unpark-satisfied/budget-deferral.types.ts";
 export { BUDGET_DEFER_MS, BUDGET_REFUSAL, DEFERRED_FILE, fileDeferral } from "../unpark-satisfied/budget-deferral.ts";
-export type { Deferral } from "../unpark-satisfied/budget-deferral.ts";
 export type { UnparkIo } from "./unpark-satisfied.types.ts";
+export type { Deferral } from "../unpark-satisfied/budget-deferral.types.ts";
 
 /** The label `work-gate.ts` exports as `PARKED_LABEL`; restated because that file imports this one. `unpark-satisfied.test.ts` pins the two equal. */
 export const PARKED = "parked";
@@ -415,7 +415,7 @@ export const AUTO_UNPARK_FLAG = "rows.autoUnpark";
  * @param options.log writes each line of the report
  * @param options.deferralOf the deferrals of one repository
  */
-export function unparkOtherTrackers({ state, scopes, facts, now, run, log, deferralOf = (repository) => fileDeferral(undefined, repository) }: OtherTrackersInput): void {
+export function unparkOtherTrackers({ state, scopes, facts, now, run, log, deferralOf = (repository) => fileDeferral({ repository }) }: OtherTrackersInput): void {
   if (!machineryFlagOn(state, AUTO_UNPARK_FLAG)) return;
   for (const { repo, rows } of scopes) unparkScope({ repo, rows, facts, now, run, log, deferralOf });
 }

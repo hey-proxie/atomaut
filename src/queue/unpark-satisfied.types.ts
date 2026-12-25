@@ -1,4 +1,4 @@
-import type { Deferral } from "../unpark-satisfied/budget-deferral.ts";
+import type { Deferral } from "../unpark-satisfied/budget-deferral.types.ts";
 import type { WaitFacts } from "../holds/wait-condition.ts";
 import type { WaitItem } from "../holds/wait-condition.types.ts";
 import type { CanaryState } from "../org-health/fleet-build-readings.ts";

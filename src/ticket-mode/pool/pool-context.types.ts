@@ -22,7 +22,7 @@ import type { ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import type { StackMergeAsk } from "../stacked-pulls/stack-merge.types.ts";
 import type { RestackDone } from "../stacked-pulls/stack-restack.types.ts";
-import type { WaitPolls } from "../wait-on/wait-watch.ts";
+import type { WaitPolls } from "../wait-on/wait-watch.types.ts";
 import type { WorkspaceCloses } from "./pool-close.types.ts";
 import type { PaneClaudeStart } from "../run-environment/claude-process-start.types.ts";
 import type { PaneEnvironment } from "../run-environment/run-environment.types.ts";

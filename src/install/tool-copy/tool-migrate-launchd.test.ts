@@ -8,7 +8,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { unitFor, type RunResult, type ServiceDeps as ServiceDependencies, type ServiceName } from "../service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 import type { OldMacOptions } from "./tool-migrate-launchd.types.ts";
-import { byText } from "../../trace/triage-allocation.ts";
+import { byText } from "../../lib/by-text.ts";
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 const absent: RunResult = { status: 113, stdout: "", stderr: "Could not find service" };

@@ -9,8 +9,8 @@ import { isFollowedPull } from "../followed-pulls/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { forget, lookAtRun, recordsOf, writeUnacquiredSignals } from "../unacquired-jobs/look.ts";
 import { recordKey } from "../unacquired-jobs/store.ts";
-import type { UnacquiredRecord } from "../unacquired-jobs/store.ts";
 import type { HeldCheck, KeptPullRun, RunWaits } from "./unacquired.types.ts";
+import type { UnacquiredRecord } from "../unacquired-jobs/store.types.ts";
 
 const ENDED_RED: ReadonlySet<string> = new Set(["failure", "cancelled"]);
 

@@ -1,4 +1,5 @@
-import type { PortEventKind, TicketItem, ItemRef } from "../ticket-port/port.ts";
+import type { ItemRef } from "../ticket-port/port.ts";
+import type { PortEventKind, TicketItem } from "../ticket-port/port.types.ts";
 import type { LoggedDecision } from "../decisions/decision-provider.ts";
 
 /** Whether a prefix of the body fits in the dynamic part's cap */

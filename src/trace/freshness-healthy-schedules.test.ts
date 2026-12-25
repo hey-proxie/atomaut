@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { stateFileFor } from "./ingest-state.ts";
 import { freshnessLine, storeFreshness } from "./freshness.ts";
-import type { Freshness } from "./freshness.ts";
+import type { Line, Schedule, Writing } from "./freshness-healthy-schedules.types.ts";
+import type { Freshness } from "./freshness-reading.types.ts";
 import { ingestTranscripts } from "./trace.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
@@ -29,25 +30,11 @@ assert.ok(OLD_TURNS * OLD_ID_TAIL.length > 1024 * 1024, "the old turns are more 
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const usage = (output: number) => ({ input_tokens: 2, output_tokens: output, cache_read_input_tokens: 6448, cache_creation_input_tokens: 100, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 100 } });
-const block = (timestamp: string, id: string, output = 50) => JSON.stringify({
-  type: "assistant", timestamp, requestId: `req_${id}`, message: { id, model: "claude-sonnet-5-5", role: "assistant", content: [{ type: "text", text: "x" }], usage: usage(output) },
+const block = (timestamp: string, id: string) => JSON.stringify({
+  type: "assistant", timestamp, requestId: `req_${id}`, message: { id, model: "claude-sonnet-5-5", role: "assistant", content: [{ type: "text", text: "x" }], usage: usage(50) },
 });
 const toolResult = (timestamp: string) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "ok" }] } });
-const bookkeeping = (k: number) => (k % 2 === 0 ? JSON.stringify({ type: "last-prompt", lastPrompt: "x", sessionId: "s" }) : JSON.stringify({ type: "cost-state", sessionId: "s", totalCostUSD: 1 }));
-
-/** One line of a transcript and the moment it is written. */
-type Line = { at: number; text: string };
-type Schedule = {
-  seed: number;
-  lines: Line[];
-  /** The #704 shape: the session finished at this moment and only its bookkeeping was rewritten after it. */
-  finishedAt: number | null;
-  /** The #709 shape: the state file and the store are lost just before the ingest at this tick, and the rebuild ends with an old Codex rollout. */
-  coldAt: number | null;
-  /** The start of each burst after the first, with the silence before it. */
-  restarts: { at: number; silence: number }[];
-  end: number;
-};
+const bookkeeping = (k: number) => JSON.stringify(k % 2 === 0 ? { type: "last-prompt", lastPrompt: "x", sessionId: "s" } : { type: "cost-state", sessionId: "s", totalCostUSD: 1 });
 
 /**
  * The healthy schedule of one seed: `CYCLES` bursts of 1 to 100 messages over up to ten minutes, each after a quiet of up to thirty minutes. With probability 0.3 the session
@@ -78,7 +65,6 @@ function schedule(seed: number): Schedule {
 }
 
 type Harness = ReturnType<typeof driver>;
-type Writing = { seed: number; int: (lo: number, hi: number) => number; lines: Line[]; id: number; last: number };
 
 function restartAfterQuiet(after: number, int: Writing["int"], restarts: Schedule["restarts"]) {
   const quiet = int(0, 30 * 60) * 1000;
@@ -94,7 +80,7 @@ function restartAfterQuiet(after: number, int: Writing["int"], restarts: Schedul
 function writeBurst(accumulator: Writing, clock: number) {
   const count = accumulator.int(1, 100);
   const span = accumulator.int(0, 10 * 60) * 1000;
-  const offsets = Array.from({ length: count }, () => accumulator.int(0, span)).sort((a, b) => a - b);
+  const offsets = Array.from({ length: count }, () => accumulator.int(0, span)).toSorted((a, b) => a - b);
   for (const [index, offset] of offsets.entries()) {
     writeMessage(accumulator, clock + offset);
     if (accumulator.id % 4 === 0 && index < offsets.length - 1 && offsets[index + 1] > offset + 1000) writeToolResult(accumulator, clock + offset + 1000);
@@ -145,7 +131,7 @@ function driver(timetable: Schedule) {
     utimesSync(disk.transcript, new Date(written), new Date(written));
   };
   const queue = (lines: Line[]) => {
-    pending = [...pending, ...lines].sort((a, b) => a.at - b.at);
+    pending = [...pending, ...lines].toSorted((a, b) => a.at - b.at);
   };
   const ingest = (now: number) => ingestTranscripts({ root: disk.root, codexRoot: disk.codexRoot, since: 0, ledger: [], rowRepo: ROW_REPO, storePath: disk.storePath, now });
   const check = (now: number): Freshness => storeFreshness({ storePath: disk.storePath, now, roots: [{ dir: disk.root, depth: 1 }] });
@@ -157,12 +143,12 @@ function driver(timetable: Schedule) {
  * @param seed the seed the temporary directory is named for
  */
 function world(seed: number) {
-  const dir = tmpDir(`freshness-healthy-${seed}-`);
-  const root = join(dir, "projects");
+  const directory = tmpDir(`freshness-healthy-${seed}-`);
+  const root = join(directory, "projects");
   mkdirSync(join(root, "-proj"), { recursive: true });
   const transcript = join(root, "-proj", "session.jsonl");
-  const storePath = join(dir, "events.ndjson");
-  return { root, codexRoot: join(dir, "codex"), transcript, storePath, statePath: stateFileFor(storePath) };
+  const storePath = join(directory, "events.ndjson");
+  return { root, codexRoot: join(directory, "codex"), transcript, storePath, statePath: stateFileFor(storePath) };
 }
 
 /**
@@ -171,11 +157,11 @@ function world(seed: number) {
  * @param codexRoot the Codex sessions directory
  */
 function oldRollout(codexRoot: string) {
-  const dir = join(codexRoot, "2026", "10", "02");
-  mkdirSync(dir, { recursive: true });
+  const day = join(codexRoot, "2026", "10", "02");
+  mkdirSync(day, { recursive: true });
   const base = Date.parse("2026-10-02T00:00:00Z");
   const lines = Array.from({ length: OLD_TURNS }, (_, k) => JSON.stringify({ type: "token_usage_record", timestamp: iso(base + k * 1000), payload: { response_id: `resp_old_${k}_${OLD_ID_TAIL}`, usage: { input_tokens: 2, cached_input_tokens: 0, output_tokens: 50 } } }));
-  appendFileSync(join(dir, "rollout-old.jsonl"), `${lines.join("\n")}\n`);
+  appendFileSync(join(day, "rollout-old.jsonl"), `${lines.join("\n")}\n`);
 }
 
 for (const seed of SEEDS) {

@@ -2,11 +2,14 @@
 /**
  * This file carries only what the Linear client uses of `fetch`: a method, headers, a string or bytes body, an abort signal and redirects.
  */
-import { request as httpRequest, type ClientRequest, type IncomingMessage } from "node:http";
+import { request as httpRequest } from "node:http";
+import type { ClientRequest, IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
-import { isIP, type LookupFunction } from "node:net";
-import { callClock, type CallClock } from "../ticks/call-phases.ts";
+import { isIP } from "node:net";
+import type { LookupFunction } from "node:net";
+import { callClock } from "../ticks/call-phases.ts";
 import type { Answer, ArmCallInput, Connecting, Fail, Fetch, Hop, Hopped, RedirectedCall, RedirectInput, RequestOfInput, Succeed } from "./fresh-fetch.types.ts";
+import type { CallClock } from "../ticks/call-phases.types.ts";
 
 /** How long one call may take, from the start to the last byte read, when the caller names none: under the outside client's 10 s, so this call's error, which names the phase, is the one logged. */
 export const FRESH_FETCH_TIMEOUT_MS = 9_500;

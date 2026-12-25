@@ -5,7 +5,8 @@ import { test } from "node:test";
 import { NOT_STARTABLE } from "./vocabulary.ts";
 import { testEach } from "../lib/test-each.ts";
 import { unclaimedBlockerClearedOrders, unclaimedClearings } from "./causes/rows-blocker-cleared.ts";
-import { PROMOTED_REASON, declaresReadyWhenUnblocked, promoteReadyWhenUnblocked, reportReadyWhenUnblocked } from "./ready-when-unblocked.ts";
+import { PROMOTED_REASON, hasReadyWhenUnblockedDeclaration, promoteReadyWhenUnblocked, reportReadyWhenUnblocked } from "./ready-when-unblocked.ts";
+import type { ReadyIo, ReadyWorldSetup, ReopenedEdgeCheck } from "./ready-when-unblocked.types.ts";
 
 const NOW = Date.parse("2026-10-11T00:05:00Z");
 const TODAY = "2026-10-11";
@@ -14,7 +15,7 @@ const LINE = "Ready-when-unblocked: yes";
 
 /** A body the claim rule accepts: Region, Acceptance and Open-check (a pasted transcript) each with content, and the declaration. */
 const COMPLETE = `## What it is\n\nthe work\n\n## Region\n\n\`\`\`\nsrc/thing.mjs\n\`\`\`\n\n## Acceptance\n\n\`\`\`bash\nnode --test src/thing.test.mjs\n\`\`\`\n\n## Open-check\n\n\`\`\`\n$ ls src/thing.mjs\nls: cannot access\n\`\`\`\n\n${LINE}\n`;
-const WITHOUT_OPEN_CHECK = `${COMPLETE.split("## Open-check")[0]}${LINE}\n`;
+const WITHOUT_OPEN_CHECK = `${COMPLETE.split("## Open-check", 1)[0]}${LINE}\n`;
 
 /**
  * @param number the row's number
@@ -45,10 +46,10 @@ function assertNotStartableLabelStops(label: string) {
  */
 function tick(setup: Parameters<typeof world>[0]) {
   const { io, calls } = world(setup);
-  const clearings = unclaimedClearings(setup.rows, TODAY, NOW).filter(({ row }) => declaresReadyWhenUnblocked(row.body));
+  const clearings = unclaimedClearings(setup.rows, TODAY, NOW).filter(({ row }) => hasReadyWhenUnblockedDeclaration(row.body));
   const result = promoteReadyWhenUnblocked({ clearings, notStartable: NOT_STARTABLE, now: NOW }, io);
   const log: string[] = [];
-  reportReadyWhenUnblocked(result, (line) => log.push(line));
+  reportReadyWhenUnblocked(result, (line) => { log.push(line); });
   const asked = unclaimedBlockerClearedOrders(setup.rows, TODAY, { now: NOW }).map((o) => o.subject);
   return { result, calls, log, asked };
 }
@@ -62,17 +63,25 @@ function tick(setup: Parameters<typeof world>[0]) {
  * @param setup.refuse the refusal a promotion of a row gives, by row number
  * @param setup.fail the names of the calls that throw (`read`)
  */
-function world({ rows, live = {}, merged = {}, refuse = {}, fail = [] }: { rows: any[]; live?: Record<number, { labels?: string[]; body?: string; state?: string; blockedBy?: any; }>; merged?: Record<number, { number: number; mergedAt: string; }>; refuse?: Record<number, string>; fail?: string[]; }) {
+function world({ rows, live = {}, merged = {}, refuse = {}, fail = [] }: ReadyWorldSetup) {
   const calls: string[] = [];
-  const io: import("./ready-when-unblocked.ts").ReadyIo = {
+  const io: ReadyIo = {
     read: (rowNumber) => {
       calls.push(`read ${rowNumber}`);
       if (fail.includes("read")) throw new Error(`HTTP 502 on read #${rowNumber}`);
       const row = rows.find((r) => r.number === rowNumber);
       return { labels: live[rowNumber]?.labels ?? row.labels.map((label: any) => label.name), state: live[rowNumber]?.state ?? "OPEN", body: live[rowNumber]?.body ?? row.body, blockedBy: live[rowNumber]?.blockedBy ?? row.blockedBy };
     },
-    mergedClosers: (n) => { calls.push(`mergedClosers ${n}`); return merged[n] ? [merged[n]] : []; },
-    promote: (n) => { calls.push(`promote ${n}`); return refuse[n] ? { ok: false, refusal: refuse[n] } : { ok: true }; },
+    mergedClosers: (rowNumber) => {
+      calls.push(`mergedClosers ${rowNumber}`);
+      const closer = merged[rowNumber];
+      return closer ? [closer] : [];
+    },
+    promote: (rowNumber) => {
+      calls.push(`promote ${rowNumber}`);
+      const refusal = refuse[rowNumber];
+      return refusal ? { ok: false, refusal } : { ok: true };
+    },
   };
   return { io, calls };
 }
@@ -107,16 +116,16 @@ test("NO DECLARATION: today's order, unchanged, and not one call is made", () =>
 
 test("ANY OTHER VALUE IS NOT A DECLARATION: `no`, prose about it, and a line inside a word", () => {
   for (const body of [COMPLETE.replace(LINE, "Ready-when-unblocked: no"), COMPLETE.replace(LINE, "Ready-when-unblocked: yes, probably"), COMPLETE.replace(LINE, "not-Ready-when-unblocked: yes")]) {
-    assert.equal(declaresReadyWhenUnblocked(body), false, body.slice(-40));
+    assert.equal(hasReadyWhenUnblockedDeclaration(body), false, body.slice(-40));
   }
-  assert.equal(declaresReadyWhenUnblocked(COMPLETE), true);
-  assert.equal(declaresReadyWhenUnblocked(COMPLETE.replace(LINE, "### Ready-when-unblocked: yes")), true);
+  assert.equal(hasReadyWhenUnblockedDeclaration(COMPLETE), true);
+  assert.equal(hasReadyWhenUnblockedDeclaration(COMPLETE.replace(LINE, "### Ready-when-unblocked: yes")), true);
 });
 
 test("THE BODY CHECK IS RE-RUN ON THE LIVE BODY: an Open-check lost since the tick read it is not promoted, and the order stays", () => {
   assert.notEqual(WITHOUT_OPEN_CHECK, COMPLETE, "the fixture really dropped the section");
   assert.ok(!/## Open-check/.test(WITHOUT_OPEN_CHECK));
-  assert.ok(declaresReadyWhenUnblocked(WITHOUT_OPEN_CHECK), "it still declares the line, so only the body check can stop it");
+  assert.ok(hasReadyWhenUnblockedDeclaration(WITHOUT_OPEN_CHECK), "it still declares the line, so only the body check can stop it");
   const { result, calls, log, asked } = tick({ rows: [tickRow(10)], live: { 10: { body: WITHOUT_OPEN_CHECK } } });
   assert.deepEqual(result.promoted, []);
   assert.match(result.kept[0].reason, /Open-check/);
@@ -134,7 +143,7 @@ test("THE DECLARATION IS RE-READ TOO: a line removed since the tick read the row
 
 type ReopenedRun = ReturnType<typeof tick>;
 
-const REOPENED_EDGE_CHECKS: { name: string; check: (run: ReopenedRun) => void }[] = [
+const REOPENED_EDGE_CHECKS: ReopenedEdgeCheck<ReopenedRun>[] = [
   { name: "promotes nothing", check: ({ result }) => assert.deepEqual(result.promoted, []) },
   { name: "keeps the row for the waiting reason", check: ({ result }) => assert.match(result.kept[0].reason, /waiting again \(row\)/) },
   { name: "writes no promotion", check: ({ calls }) => assert.ok(!calls.includes("promote 10")) },
@@ -155,7 +164,7 @@ testEach("AN EDGE THAT REOPENED SINCE THE TICK READ IT IS A WAIT AGAIN: the fres
 });
 
 test("a `Not-before:` still in the future is not promoted, whether the tick saw it or only the fresh read did", () => {
-  const dated = COMPLETE.replace(LINE, `Not-before: ${FUTURE}\n${LINE}`);
+  const dated = COMPLETE.replace(LINE, () => `Not-before: ${FUTURE}\n${LINE}`);
   const seen = tick({ rows: [tickRow(10, { body: dated })] });
   assert.deepEqual(seen.result, { promoted: [], kept: [], errors: [] }, "the tick's own waitingOn already excludes it");
   assert.deepEqual(seen.asked, []);
@@ -190,7 +199,7 @@ test("a failed read is an error NAMING the row, the order stays, and the next ro
   const { io, calls } = world({ rows: [tickRow(10), tickRow(11)], fail: ["read"] });
   const clearings = unclaimedClearings([tickRow(10), tickRow(11)], TODAY, NOW);
   const result = promoteReadyWhenUnblocked({ clearings, notStartable: NOT_STARTABLE, now: NOW }, io);
-  assert.deepEqual(result.errors.map((e) => e.number), [10, 11]);
+  assert.deepEqual(result.errors.map((error) => error.number), [10, 11]);
   assert.match(result.errors[0].message, /HTTP 502/);
   assert.deepEqual(calls, ["read 10", "read 11"]);
 });

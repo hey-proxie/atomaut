@@ -8,7 +8,7 @@ import { afterEach, test } from "node:test";
 import { boardTruthAudit, QUESTIONS } from "../board/board-truth-audit.ts";
 import { PARKED_LABEL } from "../work-gate/vocabulary.ts";
 import { MUTEX_LABELS } from "./ready-label-audit.ts";
-import { COMMENT_MARKER, NOT_PICKABLE_BESIDE_READY, PARKED, commentFor, githubIo, ineligibility, mergedClosersOf, readSatisfaction, reportUnpark, unparkSatisfied, unparkingWaits } from "./unpark-satisfied.ts";
+import { COMMENT_MARKER, NOT_PICKABLE_BESIDE_READY, PARKED, commentFor, githubIo, ineligibility, mergedClosersOf, readSatisfaction, reportUnpark, unparkSatisfied, unparkingWaits, BUDGET_DEFER_MS, BUDGET_REFUSAL, DEFERRED_FILE, fileDeferral } from "./unpark-satisfied.ts";
 import type { MemoryDeferral, PullFixtureOptions, UnparkIo, WorldFixture } from "./unpark-satisfied.types.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
@@ -16,7 +16,6 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { budgetOf, meteredRun } from "../gh/gh-conditional.ts";
-import { BUDGET_DEFER_MS, BUDGET_REFUSAL, DEFERRED_FILE, fileDeferral } from "./unpark-satisfied.ts";
 
 afterEach(() => forgetActivation());
 
@@ -355,15 +354,15 @@ test("(#1618) the deferral is kept in a file a LATER TICK (another process) read
 
 function assertDeferralKeptInFile(directory: string, path: string) {
   const horizon = Date.now() + BUDGET_DEFER_MS;
-  fileDeferral(path, "a11ign/agent-org").hold(40, horizon);
-  assert.equal(fileDeferral(path, "a11ign/agent-org").until(40), horizon, "a new instance (the next tick) reads it");
-  assert.equal(fileDeferral(path, "a11ign/other").until(40), null, "another repository's row 40 is not held");
-  assert.equal(fileDeferral(path, "a11ign/agent-org").until(41), null);
-  fileDeferral(path, "a11ign/agent-org").hold(42, 1);
-  fileDeferral(path, "a11ign/agent-org").hold(43, horizon);
+  fileDeferral({ path, repository: "a11ign/agent-org" }).hold(40, horizon);
+  assert.equal(fileDeferral({ path, repository: "a11ign/agent-org" }).until(40), horizon, "a new instance (the next tick) reads it");
+  assert.equal(fileDeferral({ path, repository: "a11ign/other" }).until(40), null, "another repository's row 40 is not held");
+  assert.equal(fileDeferral({ path, repository: "a11ign/agent-org" }).until(41), null);
+  fileDeferral({ path, repository: "a11ign/agent-org" }).hold(42, 1);
+  fileDeferral({ path, repository: "a11ign/agent-org" }).hold(43, horizon);
   const keys = Object.keys(JSON.parse(readFileSync(path, "utf8")));
   assert.deepEqual(keys.toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["a11ign/agent-org#40", "a11ign/agent-org#43"], "42 was past when 43 was written, so it is gone");
-  assert.equal(fileDeferral(join(directory, "absent.json"), "a11ign/agent-org").until(40), null, "no file is nothing held");
+  assert.equal(fileDeferral({ path: join(directory, "absent.json"), repository: "a11ign/agent-org" }).until(40), null, "no file is nothing held");
   writeFileSync(join(directory, "torn.json"), "{ not json");
-  assert.equal(fileDeferral(join(directory, "torn.json"), "a11ign/agent-org").until(40), null, "a torn file is nothing held, never a throw in the tick");
+  assert.equal(fileDeferral({ path: join(directory, "torn.json"), repository: "a11ign/agent-org" }).until(40), null, "a torn file is nothing held, never a throw in the tick");
 }

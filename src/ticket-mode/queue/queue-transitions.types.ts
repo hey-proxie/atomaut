@@ -1,7 +1,7 @@
 import type { PullRequest } from "./queue-entries-and-outcomes.ts";
 import type { RunWorker } from "./queue-run-detail.types.ts";
-import type { Wait } from "../wait-on/wait-types.ts";
-import type { Judged } from "../wait-on/wait-verdict.ts";
+import type { Wait } from "../wait-on/index.types.ts";
+import type { Judged } from "../wait-on/wait-verdict.types.ts";
 import type { Background } from "./queue-entries-and-outcomes.types.ts";
 
 /** How a respond is taken: when, and the pull requests found on the host that the board did not know. */

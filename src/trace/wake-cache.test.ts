@@ -88,6 +88,7 @@ const report = wakeCache({ events: EVENTS, window: WINDOW });
 const seat = (name: string, from = report) => from.seats.find((candidate) => candidate.seat === name);
 const action = (name: string, which: string) => seat(name).actions.find((candidate) => candidate.action === which);
 const gap = (name: string, which: string, bucket: string) => action(name, which).byGap.find((candidate) => candidate.gap === bucket);
+const rate = (which: string, bucket: string|undefined) => (bucket ? gap("ceo", which, bucket) : action("ceo", which)).cold;
 
 test("the first turn after each wake is counted once per wake, never every turn (positive control: counting every turn is RED)", () => {
   const ceo = seat("ceo");
@@ -165,7 +166,7 @@ test("a Codex reviewer request is counted apart and enters no figure, because it
 });
 
 test("ties break the same way twice: the order the store lists events in does not change the report", () => {
-  const again = wakeCache({ events: [...EVENTS].reverse(), window: WINDOW });
+  const again = wakeCache({ events: EVENTS.toReversed(), window: WINDOW });
   assert.deepEqual(again, report);
   assert.equal(JSON.stringify(wakeCache({ events: EVENTS, window: WINDOW })), JSON.stringify(report));
 });
@@ -207,7 +208,6 @@ test("a first request is cold when its write is MORE than half of input + read +
 });
 
 test("the cold rate is printed per window action, and a kept wake after a gap over 5 minutes is not cold unless the 1-hour cache lapsed too", () => {
-  const rate = (which: string, bucket: string|undefined) => (bucket ? gap("ceo", which, bucket) : action("ceo", which)).cold;
   assert.deepEqual([rate(ACTION.KEPT).cold, rate(ACTION.KEPT).wakes], [1, 3]);
   near(rate(ACTION.KEPT).rate, 1 / 3);
   assert.deepEqual([rate(ACTION.COMPACTED).cold, rate(ACTION.COMPACTED).wakes], [1, 1]);

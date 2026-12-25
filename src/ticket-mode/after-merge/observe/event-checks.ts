@@ -4,7 +4,8 @@ import type { Entry as DependencyEntry } from "../../dependency-updates/filed.ty
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../../queue/run-log.types.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
-import { subjectOf, WAIT_ITEM_SEPARATOR, type Wait } from "../../wait-on/wait-types.ts";
+import { subjectOf, WAIT_ITEM_SEPARATOR } from "../../wait-on/wait-types.ts";
+import type { Wait } from "../../wait-on/index.types.ts";
 import { closeCheck, EVIDENCE_CHARS, type CheckRecord, type ChecksFile } from "../checks.ts";
 import { earliestByRepository } from "../stack-merge.ts";
 import type { StackWatch } from "../stack-merge.types.ts";

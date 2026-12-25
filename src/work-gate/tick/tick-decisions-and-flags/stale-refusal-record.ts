@@ -5,7 +5,7 @@
 import { REVIEW_STATE, reviewStateOf } from "../../pr-state.ts";
 import { patchUnchangedSince, refusalCommitOf, reviewBlocked } from "../../causes/pr-reviews.ts";
 import { githubTicketAdapter, TRACKER } from "../../../ticket-port/github-adapter.ts";
-import { defaultRun, repoNow as repositoryNow } from "../../reads/read-memo-and-exit.ts";
+import { defaultRun, repoNow as repositoryNow, repoNow } from "../../reads/read-memo-and-exit.ts";
 import type { RecordedOrSaidInput, RecordStaleRefusalInput, StaleRefusalOptions, StaleRefusalPort, StampedNumbersInput, StampedRefusalInput } from "./stale-refusal-record.types.ts";
 
 /** agent-org#489: where the switch for `withStaleRefusals` is read; `off` restores the order as it was. */

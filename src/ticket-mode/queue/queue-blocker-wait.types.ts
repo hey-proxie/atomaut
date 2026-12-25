@@ -1,4 +1,4 @@
-import type { Wait } from "../wait-on/wait-types.ts";
+import type { Wait } from "../wait-on/index.types.ts";
 
 /** What ended a wait on a ticket (HEY-248): a person removed the relation (`unlink`), or added a decision to the ticket after the wait was declared (`decision`). */
 export type ReleaseCause = "unlink" | "decision";

@@ -13,19 +13,16 @@
  * The `waitingFor` list is fixed by the item, so nothing may trim it. The body-cap test uses two-byte characters, so the cap falls between characters only if the cut is careless.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
-import {
-  BODY_CAP_BYTES, BriefTooLargeError, BriefUnreadableItemError, DYNAMIC_BOUNDARY, DYNAMIC_CAP_BYTES, RECENT_DECISIONS, TRIM_BODY, TRIM_DECISIONS, TRIM_MEMORY,
-  buildBrief, truncateBytes,
-} from "./brief.ts";
+import { BODY_CAP_BYTES, BriefTooLargeError, BriefUnreadableItemError, DYNAMIC_BOUNDARY, DYNAMIC_CAP_BYTES, RECENT_DECISIONS, TRIM_BODY, TRIM_DECISIONS, TRIM_MEMORY, buildBrief, truncateBytes } from "./brief.ts";
 import type { BriefInput } from "./brief.types.ts";
 import type { ImportEdge } from "./brief.test.types.ts";
-import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.ts";
 import type { LoggedDecision } from "../decisions/decision-provider.ts";
+import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.types.ts";
+import assert from "node:assert/strict";
+import ts from "typescript";
 
 const compareCodeUnits = (a: string, b: string): number => Number(a > b) - Number(a < b);
 
@@ -245,7 +242,7 @@ test("#827 brief.ts imports no adapter, spawns nothing, and takes the port and t
   for (const [file, source] of Object.entries(sources)) assertPureModule(file, source);
   const imports = importsOf(briefSource);
   assert.ok(imports.length > 0, "the check found the imports it is about");
-  assert.ok(imports.some((i) => i.specifier === "../ticket-port/port.ts" && i.typeOnly), "and the port is one of them, as a type");
+  assert.ok(imports.some((i) => i.specifier === "../ticket-port/port.types.ts" && i.typeOnly), "and the port is one of them, as a type");
 });
 
 /** Asserts that `source`, the module `file`, imports no adapter, spawns nothing, and loads nothing at run time beyond this folder's own modules. */

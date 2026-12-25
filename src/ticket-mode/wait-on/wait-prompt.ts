@@ -1,5 +1,5 @@
-import type { Verdict } from "./wait-verdict.ts";
-import type { Woke } from "./wait-types.ts";
+import type { Verdict } from "./wait-verdict.types.ts";
+import type { Woke } from "./index.types.ts";
 
 /** What every wake ends with: act on it, and do not wait on the same thing again. */
 const ACT = "Act on it: write the outcome the run ended on, or a new working outcome for anything you still wait on, and do not declare the same wait again.";

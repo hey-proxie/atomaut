@@ -22,16 +22,16 @@ const KEY = `${REPOSITORY}#${RUN_ID}`;
 /** A board over the fake code host, on a clock a test moves, holding one `run`, whose Mac job was not taken. */
 function boardOver(run: CiRun = ciRun([macJob(REPOSITORY), gateJob(REPOSITORY)])) {
   const host = createFakeCodeHost();
-  const dir = tmpDir("unacquired-");
+  const directory = tmpDir("unacquired-");
   const clock = { ms: ENDED };
   const seed = (next: CiRun): void => { host.ciRuns.runs.set(KEY, next); };
   seed(run);
-  const context = () => ({ codeHost: { ...host } as CodeHost, settings: { stateDir: dir }, now: () => clock.ms });
+  const context = () => ({ codeHost: { ...host } as CodeHost, settings: { stateDir: directory }, now: () => clock.ms });
   const look = () => lookAtRun(context(), { repository: REPOSITORY, runId: RUN_ID, pull: PULL });
   const reruns = () => host.checksAndClaims.reruns.length;
-  const record = () => loadUnacquired(dir)[KEY];
-  const said = () => waitSentences(Object.values(loadUnacquired(dir)));
-  return { host, dir, clock, seed, look, reruns, record, said, context };
+  const record = () => loadUnacquired(directory)[KEY];
+  const said = () => waitSentences(Object.values(loadUnacquired(directory)));
+  return { host, dir: directory, clock, seed, look, reruns, record, said, context };
 }
 
 /** The run at `attempt`, its Mac job ended at `end`. */
@@ -55,7 +55,8 @@ test("HEY-394: a job no runner took is run again after 5, 15, 30 and then 60 min
   for (const [index, minutes] of waits.entries()) await tryAfter(minutes, index);
   board.seed(attemptEnded(9, end));
   board.clock.ms = end + 24 * 60 * MINUTE;
-  assert.equal((await board.look()).isHeld, true);
+  const looked = await board.look();
+  assert.equal(looked.isHeld, true);
   await board.look();
   assert.equal(board.reruns(), 8, "there is no ninth");
   const clockOfEnd = new Date(end).toISOString().slice(11, 16);
@@ -204,7 +205,8 @@ test("HEY-394: one read that cannot say long after the job ended keeps the count
 test("HEY-394: a real failure of a run still going is told, and the unacquired job beside it is not", async () => {
   const board = boardOver(ciRun([macJob(REPOSITORY), ranTests(REPOSITORY)], { status: "in_progress", conclusion: null }));
   board.seed(ciRun([macJob(REPOSITORY), { ...ranTests(REPOSITORY), createdAt: new Date(ENDED - MINUTE).toISOString() }], { status: "in_progress", conclusion: null }));
-  assert.deepEqual((await board.look()).hidden, ["demo (macos)"]);
+  const looked = await board.look();
+  assert.deepEqual(looked.hidden, ["demo (macos)"]);
 });
 
 test("HEY-394: two looks at once make one rerun", async () => {

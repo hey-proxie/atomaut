@@ -1,4 +1,4 @@
-import type { Wait } from "../wait-on/wait-types.ts";
+import type { Wait } from "../wait-on/index.types.ts";
 import type { OutcomeRead, StopIo, StopSubject } from "./stop-types.types.ts";
 import type { HookResult } from "./refusal.types.ts";
 

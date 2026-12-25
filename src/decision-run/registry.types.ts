@@ -1,5 +1,6 @@
 import type { JsonSchema } from "../lib/json-schema-check.types.ts";
-import type { ItemRef, StateChange, TicketPort } from "../ticket-port/port.ts";
+import type { ItemRef } from "../ticket-port/port.ts";
+import type { StateChange, TicketPort } from "../ticket-port/port.types.ts";
 import type { BriefQuestion } from "./brief.types.ts";
 
 /** The part of a gate order a class reads: the cause it is woken for and who it was addressed to. `GateOrder` and `shadow-gate`'s `Order` both satisfy it. */

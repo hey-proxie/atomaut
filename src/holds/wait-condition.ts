@@ -5,13 +5,12 @@
 
 import { notBeforeDate, fleetHoldUntil } from "./waiting-condition.ts";
 import { ANSWER_PREFIX, BLOCKED_LABEL, LANE_PREFIX, LANE_ANY_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
-import { linesOutsideFences, parseWaits, type ReadableWait, type NpmWait, type TagWait, type Wait } from "../wait-condition/waiting-for-parsing.ts";
-import type { StaleWait } from "./wait-condition.types.ts";
-import type { HoldLift } from "./wait-condition.types.ts";
-import type { BareWait } from "./wait-condition.types.ts";
-import type { WaitFacts } from "./wait-condition.types.ts";
-import type { WaitItem } from "./wait-condition.types.ts";
-import type { CommentFact, DeclaredWaits, ItemReference, ItemsAtClock, LiftableHolds, LiftClock, NamedDoneWhen, ReleaseReference, StaleWaitsInput, UmbrellaEdge, UmbrellaInput, WaitField } from "./wait-condition.types.ts";
+import { linesOutsideFences, parseWaits } from "../wait-condition/waiting-for-parsing.ts";
+import type { StaleWait, HoldLift, BareWait, WaitFacts, WaitItem, CommentFact, DeclaredWaits, ItemReference, ItemsAtClock, LiftableHolds, LiftClock, NamedDoneWhen, ReleaseReference, StaleWaitsInput, UmbrellaEdge, UmbrellaInput, WaitField } from "./wait-condition.types.ts";
+import type { ReadableWait, NpmWait, TagWait, Wait } from "../wait-condition/waiting-for-parsing.types.ts";
+export { parseWaits } from "../wait-condition/waiting-for-parsing.ts";
+export type { WaitFacts } from "./wait-condition.types.ts";
+export type { ReadableWait, ManualWait, UnreadableWait, NpmWait, TagWait, Wait } from "../wait-condition/waiting-for-parsing.types.ts";
 
 /** The label of a row held out of the queue on purpose; `work-gate.ts` exports the same string as `PARKED_LABEL`, restated because that file imports this one. */
 export const PARKED_LABEL = "parked";
@@ -54,8 +53,6 @@ export const WAIT_FIELDS = Object.freeze([
   { kind: "blockedBy", selfClears: true },
 ]);
 
-export { parseWaits } from "../wait-condition/waiting-for-parsing.ts";
-export type { ReadableWait, ManualWait, UnreadableWait, NpmWait, TagWait, Wait } from "../wait-condition/waiting-for-parsing.ts";
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(-[\w.-]+)?(?:\+[\w.-]+)?$/;
 
@@ -462,4 +459,3 @@ export const hoursSince = (at: number, now: number): number => Math.max(0, now -
  * @returns whether the grace after a condition became true has passed
  */
 export const isPastGrace = (at: number, now: number): boolean => now - at >= STALE_WAIT_GRACE_MINUTES * MS_PER_MINUTE;
-export type { WaitFacts } from "./wait-condition.types.ts";

@@ -1,9 +1,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { isArmedPull, isCrossRepositoryPull, isMergedPull, openPullRequestsQueryArguments, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";
 import { recording } from "./recording-run.test.support.ts";
+import assert from "node:assert/strict";
 
 /** A `gh` runner that is refused with a 502. */
 const refusingRun = () => recording(new Error("HTTP 502")).run;

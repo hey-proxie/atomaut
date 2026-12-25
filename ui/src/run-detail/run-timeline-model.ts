@@ -5,11 +5,11 @@ import { pullLabel } from "../../../src/ticket-mode/board-view/pull-label.ts";
 import { runTimeline } from "../../../src/ticket-mode/board-view/run-timeline.ts";
 import type { TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.types.ts";
 import { WAIT_ITEM_SEPARATOR } from "../../../src/ticket-mode/wait-on/wait-types.ts";
-import type { Wait } from "../../../src/ticket-mode/wait-on/wait-types.ts";
 import type { AnsweredBy, BaseMergeStep, RequeueWhy, RoundCause, RunEvent, TicketProcessStep, TrackerWriteStep } from "../../../src/ticket-mode/queue/run-log.types.ts";
 import { length, NOTE_JOIN, since } from "../runs/runs-model.ts";
 import type { DotTone, TimelineRow, StandoffStep, RereviewEvent, PushCheckStep, Context, ProcessStepWords, ApprovedPull, StartedEvent, FinishedEvent, RequeuedEvent, WakeEvent } from "./run-timeline-model.types.ts";
 import type { RunEntry } from "../runs/index.types.ts";
+import type { Wait } from "../../../src/ticket-mode/wait-on/index.types.ts";
 const SHORT_HEAD = 7;
 
 /** The cause of a round, in words: why the run was started again on its pull request. */

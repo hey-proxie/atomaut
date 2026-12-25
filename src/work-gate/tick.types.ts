@@ -2,7 +2,7 @@ import type { claimStallsNow } from "./claim-stall-tick.ts";
 import type { ClaimFactsOfTick } from "./claim-stall-tick/claim-row-readings.types.ts";
 import type { EmergencyPriorityOption } from "./cause-parts/emergency-priority-reading.types.ts";
 import type { KeyedClosedClaimedRow } from "./rows-claims-closed.types.ts";
-import type { TicketPort } from "../ticket-port/port.ts";
+import type { TicketPort } from "../ticket-port/port.types.ts";
 import type { WaitFacts } from "../holds/wait-condition.ts";
 import type { AgentListing, GhRun, GhRunInRepository, LineSink } from "./index.types.ts";
 import type { readOtherScopes } from "../work-gate.ts";

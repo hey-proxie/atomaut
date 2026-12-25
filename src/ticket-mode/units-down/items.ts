@@ -5,38 +5,27 @@
 import { secretPatterns } from "../../monitoring/journal.ts";
 import type { SecretPattern } from "../../monitoring/journal.types.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
+import type { DownUnit, Found, HandOver, LastLine } from "./items.types.ts";
 
 /** The terminal's unit, the one whose port's holder is looked for. */
 export const TERMINAL_UNIT = "atomaut-terminal.service";
-
-/**
- * A failed unit, as a board finds it and as it travels to another board. `port` is there when something holds the unit's port; then `holder` and `pid` say a service of this user (both), this user's process
- * outside any service (`pid`), a service no command of this user ends (`holder`), or a process that cannot be seen (neither). `timer` says a timer runs the unit.
- */
-export type DownUnit = Readonly<{ unit: string; since: number | null; timer?: true; port?: number; holder?: string; pid?: number }>;
-
-/** The newest line the unit's own process wrote, or why there is none to quote. */
-export type LastLine = Readonly<{ text: string }> | "secret" | "none" | "unread";
 
 const LINE_CHARS = 200;
 /** The services that run far more than whatever listens inside them (every pane, the board): only the holding process is ended, never the service. */
 const SHARED_SERVICE = /^((atomaut|agent-org)-(herdr|instance)|tmux)\.service$/;
 
-const matches = (line: string, { regex, ignoreCase }: SecretPattern): boolean => new RegExp(regex, ignoreCase ? "i" : "").test(line);
+const isMatch = (line: string, { regex, ignoreCase }: SecretPattern): boolean => new RegExp(regex, ignoreCase ? "i" : "").test(line);
 
 /** `output`'s last line as it may be shown: cut short, and left out whole when it may hold a secret. PURE. */
 export function lastLineOf(output: string): LastLine {
   const line = output.split("\n").map((each) => each.trim()).findLast((each) => each !== "");
   if (line === undefined) return "none";
-  if (secretPatterns().some((pattern) => matches(line, pattern))) return "secret";
+  if (secretPatterns().some((pattern) => isMatch(line, pattern))) return "secret";
   return { text: line.length <= LINE_CHARS ? line : `${line.slice(0, LINE_CHARS)}…` };
 }
 
 /** The start of the `target` of every item of a failed unit of `host`, or of any host. */
 export const downTarget = (host?: string): string => (host === undefined ? "unit-down " : `unit-down ${host} `);
-
-/** What an item is made of: the host, the unit, its last line, and, for a host that has been silent, when it last said so. */
-export type Found = Readonly<{ host: string; down: DownUnit; last: LastLine; saidAt?: number }>;
 
 /** The item of the one failed unit `found`. PURE. */
 export function downItem(found: Found): BoardSignal {
@@ -76,7 +65,7 @@ const timedWords = (host: string, unit: string): string =>
   `on ${host}: journalctl --user -u ${unit} -n 50, mend what it says, then systemctl --user reset-failed ${unit} and leave its timer to run it; or systemctl --user disable --now ${unit.replace(/\.service$/, ".timer")} && systemctl --user reset-failed ${unit} if it is not wanted`;
 
 /** The command that hands the terminal's port over, and what it ends; null when `down` gives none. */
-function handOver(down: DownUnit): Readonly<{ ends: string; command: string }> | null {
+function handOver(down: DownUnit): HandOver | null {
   const { port, holder, pid } = down;
   if (port === undefined || pid === undefined) return null;
   const isProcessAlone = holder === undefined || SHARED_SERVICE.test(holder);

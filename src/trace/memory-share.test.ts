@@ -9,24 +9,33 @@ import { GB, hostSample } from "../ticket-mode/host-pressure/samples.test.suppor
 import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import { closedAfter, madeUpDesk, socketPath, until } from "../ticket-mode/jobserver/desk.test.support.ts";
 import { serveJobserver } from "../ticket-mode/jobserver/socket.ts";
-import { leaseTrace, needOf, recordPeak, type TraceShareDeps } from "./memory-share.ts";
+import { leaseTrace, needOf, recordPeak } from "./memory-share.ts";
+import type { TraceShareDependencies, WorldOptions } from "./memory-share.types.ts";
 
 const DAY = 86_400_000;
+/** A host that cannot be read: no state, and no memory to count. */
+const unreadableHost = async () => ({ jobs: 4, memoryBytes: GB, state: null, reason: "local" });
 const NOW = Date.parse("2026-12-21T12:00:00Z");
 
-/** The dependencies over a made-up desk on a real socket (none when `served` is false), for a process in `env`, with `localBytes` for the local estimate. */
-async function world({ served = true, env = {}, localBytes = 20 * GB }: Readonly<{ served?: boolean; env?: NodeJS.ProcessEnv; localBytes?: number }> = {}) {
+/**
+ * The dependencies over a made-up desk on a real socket (none when `served` is false), for a process in `env`, with `localBytes` for the local estimate.
+ * @param options the world's options
+ * @param options.served whether the desk answers
+ * @param options.env the environment of the process
+ * @param options.localBytes the local estimate of the memory
+ */
+async function world({ served = true, env: environment = {}, localBytes = 20 * GB }: WorldOptions = {}) {
   const path = socketPath();
   const made = madeUpDesk();
   if (served) {
     const server = await serveJobserver(path, made.desk);
     closedAfter(() => server.close());
   }
-  const deps: TraceShareDeps = {
-    env, pid: 3, now: () => NOW, totalBytes: 32 * GB, file: join(tmpDir("trace-memory-"), "trace-memory.json"),
+  const dependencies: TraceShareDependencies = {
+    env: environment, pid: 3, now: () => NOW, totalBytes: 32 * GB, file: join(tmpDir("trace-memory-"), "trace-memory.json"),
     seams: { connect: () => connectJobserver(path), local: async () => ({ jobs: 4, memoryBytes: localBytes, state: "calm", reason: "local" }), err: () => {}, pause: async () => {} },
   };
-  return { ...made, deps };
+  return { ...made, deps: dependencies };
 }
 
 test("HEY-249: with no history a job is taken to need 6 GB, and never more than half the host", async () => {
@@ -69,10 +78,12 @@ test("HEY-249: a job that does not fit is put off with the board's reason", asyn
 });
 
 test("HEY-249: with a silent board a job goes ahead when the local estimate holds it, and is put off when it does not", async () => {
-  const share = await leaseTrace("trace-ingest", (await world({ served: false })).deps);
+  const silent = await world({ served: false });
+  const share = await leaseTrace("trace-ingest", silent.deps);
   assert.ok("close" in share);
   share.close();
-  const tight = await leaseTrace("trace-ingest", (await world({ served: false, localBytes: 2 * GB })).deps);
+  const tightWorld = await world({ served: false, localBytes: 2 * GB });
+  const tight = await leaseTrace("trace-ingest", tightWorld.deps);
   assert.deepEqual(tight, { putOff: "board not answering, and the local estimate has 2.0 GB of the 6.0 GB needed" });
 });
 
@@ -97,8 +108,7 @@ test("HEY-249: inside a budget run the trace takes no lease of its own", async (
 
 test("HEY-249: with a silent board a host that cannot be read holds no trace back", async () => {
   const { deps } = await world({ served: false });
-  const local = async () => ({ jobs: 4, memoryBytes: GB, state: null, reason: "local" });
-  const share = await leaseTrace("trace-ingest", { ...deps, seams: { ...deps.seams, local } });
+  const share = await leaseTrace("trace-ingest", { ...deps, seams: { ...deps.seams, local: unreadableHost } });
   assert.ok("close" in share);
   share.close();
 });

@@ -2,8 +2,8 @@
  * The row plans of one decision: each post of the class's answer with the change to its own row, checked whole before the first row is applied, so a refusal writes nothing.
  */
 import type { DecisionAction } from "../decision-run/registry.types.ts";
-import type { ItemRef } from "../ticket-port/port.ts";
 import type { AddPlanInput, ChangeAction, PostAction, RowPlan } from "./row-plans.types.ts";
+import type { ItemRef } from "../ticket-port/port.types.ts";
 
 const isSameItem = (a: ItemRef, b: ItemRef): boolean => a.tracker === b.tracker && a.scope === b.scope && a.id === b.id;
 

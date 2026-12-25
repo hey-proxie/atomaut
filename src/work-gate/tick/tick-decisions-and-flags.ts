@@ -3,7 +3,7 @@ import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { todayIso } from "../../holds/waiting-condition.ts";
 import { ownerlessRedPrs } from "../pr-orders.ts";
 import { readLabJobRecords, readDispatchedLabJobs } from "../lab-job-orders.ts";
-import { declaresReadyWhenUnblocked, githubReadyIo, promoteReadyWhenUnblocked, reportReadyWhenUnblocked } from "../ready-when-unblocked.ts";
+import { hasReadyWhenUnblockedDeclaration, githubReadyIo, promoteReadyWhenUnblocked, reportReadyWhenUnblocked } from "../ready-when-unblocked.ts";
 import { EXIT, defaultRun } from "../reads/read-memo-and-exit.ts";
 import { type Budget, budgetLine } from "../../gh/gh-conditional.ts";
 import { holderWaitingOn, unclaimedClearings } from "../causes/rows-blocker-cleared.ts";
@@ -281,7 +281,7 @@ export function exitPartial({ refused, paced }: UnreadLanes, delivered: number):
  */
 export function promotedWhenUnblocked(rows: any[]): any[] {
   const now = Date.now();
-  const clearings = unclaimedClearings(rows, todayIso(), now).filter(({ row }) => declaresReadyWhenUnblocked(row.body));
+  const clearings = unclaimedClearings(rows, todayIso(), now).filter(({ row }) => hasReadyWhenUnblockedDeclaration(row.body));
   if (clearings.length > 0) reportReadyWhenUnblocked(promoteReadyWhenUnblocked({ clearings, notStartable: NOT_STARTABLE, now }, githubReadyIo(defaultRun)), (line) => process.stderr.write(line));
   return rows;
 }

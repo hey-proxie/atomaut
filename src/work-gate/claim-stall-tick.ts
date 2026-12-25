@@ -17,9 +17,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { canaryWatching } from "./claim-stall-tick/declared-waits.ts";
 import { agentsFor, restartFor, readAckedSessions, writeAckedSessions, agentSessionsFor } from "./claim-stall-tick/herdr-reads-and-restart-memory.ts";
 import { unaskedSlots, scopedCauseKey, namespacedOrder, scopedUnder, scopedView, unscoped, trackerUnits } from "./claim-stall-tick/tracker-scopes.ts";
-import type { TrackerClaims, TrackerUnit } from "./claim-stall-tick/tracker-scopes.types.ts";
+import type { TrackerClaims } from "./claim-stall-tick/tracker-scopes.types.ts";
 import { readClaims, commentsByRow, movesOfTick } from "./claim-stall-tick/claim-row-readings.ts";
-import type { ClaimMoves, ClaimFactsOfTick } from "./claim-stall-tick/claim-row-readings.types.ts";
+import type { ClaimStallTickInputs, EvaluateClaimsInputs, HomeClaimsAsk, HomeUnreadAsk, LogLine, NoClaimAsk, OnClaimFacts, OthersReadAsk, SessionsAndOrders, SessionsAndOrdersAsk, SharedReads, SharedReadsTick, StallMergeState, TickReport, ToldUnit, TrackerClaimsSource, TrackerToldAsk, TrackerToldResult, UnitStateAsk, ClaimsRead, StallOrderEvaluation } from "./claim-stall-tick.types.ts";
+export { closedClaimsNow, CLOSED_CLAIM_LINES_FILE } from "./claim-stall-tick/closed-claim-lines.ts";
+export type { ClaimMoves } from "./claim-stall-tick/claim-row-readings.types.ts";
+export type { TrackerClaims } from "./claim-stall-tick/tracker-scopes.types.ts";
+export type { ClaimFactsOfTick } from "./claim-stall-tick/claim-row-readings.types.ts";
 
 /**
  * What the live tick reads the host with. `labelEvents` (#4789) is the tracker's row history, so a merge counts only from when THIS session's label
@@ -29,35 +33,7 @@ import type { ClaimMoves, ClaimFactsOfTick } from "./claim-stall-tick/claim-row-
 export const LIVE_HOST_READS: import("../claim-stall/stall-causes-and-claim-readings/git-reads.types.ts").HostReads = { git: gitRun, exists: doesPathExist, mtime: statMtime,
   labelEvents: (row: number) => readLabelEvents(row, homeProjectDeclaration().tracker[0].repo) };
 
-/** `null` is a tick that evaluated NO claim (a refused read), never "no claims" */
-export type OnClaimFacts = (facts: ClaimFactsOfTick | null) => void;
-
-/** A row's label history in ONE NAMED tracker: `io.labelEvents` is the home tracker's alone, and for another tracker's row number it would read the home row's. */
-export type LabelEventsOf = (row: number, repo: string) => ReturnType<NonNullable<import("../claim-stall/stall-causes-and-claim-readings/git-reads.types.ts").HostReads["labelEvents"]>>;
-
-/** `evaluateClaims`'s inputs: the rows and their comments, the reads and seams, and the home tracker's facts. */
-type EvaluateClaimsInputs = {
-  rows: any[]; claimedComments: any[] | null; openPrs: any[]; mergedPrs: any[] | null; restartAt?: number | null;
-  elsewhere?: import("../claim-stall/stall-causes-and-claim-readings.ts").ElsewherePrs; agents?: { label: string; status: string; }[] | null; agentSessions?: Map<string, string> | null;
-  ledger?: () => string; io: import("../claim-stall/stall-causes-and-claim-readings/git-reads.types.ts").HostReads; repo: string; now: number; stateDir: string;
-  log: (line: string) => void; read: typeof readStallState; write: typeof writeStallState; onFacts?: OnClaimFacts; record?: typeof recordStalledNudges;
-  trackers?: TrackerClaims[]; labelEventsOf?: LabelEventsOf; waitFacts?: WaitFacts | null;
-};
-
-/** What the home tracker's and every other tracker's claims are read with, beside their own rows and memory: the open pull requests and the merged ones, the repository and the tick, the declarations and the watching flags, and the ledger, restart, agents and held rows. */
-type SharedReads = {
-  openPrs: any[]; mergedPrs: any[] | null; elsewhere?: import("../claim-stall/stall-causes-and-claim-readings.ts").ElsewherePrs; repo: string; now: number; log: (line: string) => void;
-  declarations: ReturnType<typeof readDeclarations>; watching: ReturnType<typeof canaryWatching>; ledger: () => string;
-  restart: ReturnType<typeof restartFor>; agents: ReturnType<typeof agentsFor>; heldBy: ReturnType<typeof rowsPerSession>;
-};
-
-/** What one tracker's claims read gives: the readings, the rows whose facts could not be built with the reason, and the orders of the rows closed to `product-manager`. */
-type ClaimsRead = ReturnType<typeof readClaims>;
-
-/** One declared tracker's read: the unit and what its claims read gave. */
-type TrackerClaimsRead = { unit: TrackerUnit } & ClaimsRead;
-
-export const stallOrdersOrNone = (orders: import("../claims/claim-stall.types.ts").StallOrder[] | undefined) => orders ?? [];
+export const stallOrdersOrNone = (orders: import("../claims/claim-stall.types.ts").StallOrder[] = []) => orders;
 
 /**
  * `claimStallTick` with its API-facing inputs read HERE, so `main` stays a list of reads: the merged-PR list is paid only when some row is
@@ -89,7 +65,7 @@ export function claimStallsNow(rows: any[] | null, claimedComments: any[] | null
   return claimedTick({ rows, claimedComments, prs, tick, merged, elsewhere, onFacts, trackers, waitFacts });
 }
 
-function noClaimsSaid(refused: string, { log, onFacts }: Readonly<{ log: (line: string) => void; onFacts?: OnClaimFacts }>): never[] {
+function noClaimsSaid(refused: string, { log, onFacts }: TickReport): never[] {
   log(`claim-stall: ${refused}\n`);
   onFacts?.(null);
   return [];
@@ -97,39 +73,29 @@ function noClaimsSaid(refused: string, { log, onFacts }: Readonly<{ log: (line: 
 
 /** The tick over `ask`'s rows and pull requests: the merged and elsewhere reads are paid only when some row of either carries the claim label, and each seam is passed only where `ask`'s caller gave one. */
 function claimedTick(ask: { rows: any[]; claimedComments: any[] | null; prs: any[]; tick: typeof claimStallTick; merged: typeof readMergedPrs;
-  elsewhere: typeof readElsewherePrs; onFacts?: OnClaimFacts; trackers: (() => TrackerClaims[]) | undefined; waitFacts: WaitFacts | null | undefined; }) {
+  elsewhere: typeof readElsewherePrs; onFacts?: OnClaimFacts; trackers: TrackerClaimsSource | undefined; waitFacts: WaitFacts | null | undefined; }) {
   const others = otherTrackerClaims(ask.trackers);
-  const anyClaimed = anyRowClaimed(ask.rows, others);
-  return ask.tick({ rows: ask.rows, claimedComments: ask.claimedComments, openPrs: ask.prs, mergedPrs: anyClaimed ? ask.merged() : null, ...(anyClaimed ? { elsewhere: ask.elsewhere() } : {}),
+  const isAnyClaimed = isAnyRowClaimed(ask.rows, others);
+  return ask.tick({ rows: ask.rows, claimedComments: ask.claimedComments, openPrs: ask.prs, mergedPrs: isAnyClaimed ? ask.merged() : null, ...(isAnyClaimed ? { elsewhere: ask.elsewhere() } : {}),
     ...(ask.onFacts === undefined ? {} : { onFacts: ask.onFacts }), ...(others.length === 0 ? {} : { trackers: others }), ...(ask.waitFacts === undefined ? {} : { waitFacts: ask.waitFacts }) });
 }
 
 /** Why this tick evaluated no claim, per `ask`: the pacing skipped the open rows -- agent-org#1401, their `null` a skip and not a refusal -- or a read was refused; null when every read answered. */
-function noClaimReason(ask: { rows: any[] | null; prs: any[] | null; openRowsPaced: boolean }): string | null {
+function noClaimReason(ask: NoClaimAsk): string | null {
   if (ask.rows === null && ask.openRowsPaced && ask.prs !== null) return "the open rows were skipped by pacing this tick -- NO claim was evaluated.";
   if (ask.rows === null || ask.prs === null) return `the ${ask.rows === null ? "open rows" : "open pull requests"} could not be read -- NO claim was evaluated this tick.`;
   return null;
 }
 
 /** Every OTHER declared tracker's claimed rows, asked for by calling `trackers` here and not in `work-gate.ts`, so that what a tick reads is what it evaluates; empty when none are declared. A thrown read is a tracker said as unread (`rows: null`) by `claimStallTick`, and never an empty list. */
-function otherTrackerClaims(trackers: (() => TrackerClaims[]) | undefined): TrackerClaims[] {
+function otherTrackerClaims(trackers: TrackerClaimsSource | undefined): TrackerClaims[] {
   return trackers === undefined ? [] : trackers();
 }
 
 /** Whether some row of `rows` or of `others` carries the claim label: the merged and elsewhere reads are paid only then. */
-function anyRowClaimed(rows: any[], others: readonly TrackerClaims[]): boolean {
+function isAnyRowClaimed(rows: any[], others: readonly TrackerClaims[]): boolean {
   return rows.some((r) => labelsOf(r).includes(CLAIM_LABEL)) || others.some((t) => (t.rows ?? []).some((r) => labelsOf(r).includes(CLAIM_LABEL)));
 }
-
-type ClaimStallTickInputs = {
-        rows: any[]; claimedComments: any[] | null; openPrs: any[]; mergedPrs: any[] | null;
-        elsewhere?: import("../claim-stall/stall-causes-and-claim-readings.ts").ElsewherePrs; io?: import("../claim-stall/stall-causes-and-claim-readings/git-reads.types.ts").HostReads; repo?: string; now?: number; restartAt?: number | null;
-        agents?: { label: string; status: string; }[] | null; agentSessions?: Map<string, string> | null;
-        stateDir?: string; log?: (line: string) => void; ledger?: () => string;
-        read?: typeof readStallState; write?: typeof writeStallState; onFacts?: OnClaimFacts; record?: typeof recordStalledNudges;
-        trackers?: TrackerClaims[]; labelEventsOf?: LabelEventsOf;
-        waitFacts?: WaitFacts | null;
-    };
 
 /**
  * THE WHOLE OF `claim-stalled` FOR ONE TICK: read every claimed row, decide, keep the nudge memory, and return the orders
@@ -176,21 +142,21 @@ type ClaimStallTickInputs = {
  * @param options.labelEventsOf a row's label history in a named tracker
  * @param options.waitFacts the facts a body `Waiting-for:` is read against (absent or `null` reads no body wait, the gate's own rule for ready rows)
  */
-export function claimStallTick({ io = LIVE_HOST_READS, repo = REPO_CHECKOUT, now = Date.now(),
-  stateDir = REVIEWER_STATE_DIR, log = (line) => process.stderr.write(line), read = readStallState, write = writeStallState, ...inputs }: ClaimStallTickInputs): import("../claims/claim-stall.types.ts").StallOrder[] {
-  return evaluateOrReport(() => evaluateClaims({ labelEventsOf: io === LIVE_HOST_READS ? readLabelEvents : undefined, ...inputs, io, repo, now, stateDir, log, read, write }),
+export function claimStallTick({ io = LIVE_HOST_READS, repo: repository = REPO_CHECKOUT, now = Date.now(),
+  stateDir: stateDirectory = REVIEWER_STATE_DIR, log = (line) => process.stderr.write(line), read = readStallState, write = writeStallState, ...inputs }: ClaimStallTickInputs): import("../claims/claim-stall.types.ts").StallOrder[] {
+  return evaluateOrReport(() => evaluateClaims({ labelEventsOf: io === LIVE_HOST_READS ? readLabelEvents : undefined, ...inputs, io, repo: repository, now, stateDir: stateDirectory, log, read, write }),
     { log, onFacts: inputs.onFacts });
 }
 
-function evaluateOrReport(evaluate: () => import("../claims/claim-stall.types.ts").StallOrder[], report: Readonly<{ log: (line: string) => void; onFacts?: OnClaimFacts }>): import("../claims/claim-stall.types.ts").StallOrder[] {
+function evaluateOrReport(evaluate: StallOrderEvaluation, report: TickReport): import("../claims/claim-stall.types.ts").StallOrder[] {
   try {
     return evaluate();
-  } catch (err: any) {
-    return couldNotRun(String(err?.message ?? err).split("\n")[0], report);
+  } catch (error: any) {
+    return couldNotRun(String(error?.message ?? error).split("\n", 1)[0], report);
   }
 }
 
-function couldNotRun(reason: string, { log, onFacts }: Readonly<{ log: (line: string) => void; onFacts?: OnClaimFacts }>): never[] {
+function couldNotRun(reason: string, { log, onFacts }: TickReport): never[] {
   log(`claim-stall: could not run (${reason}) -- no claim-stalled order this tick.\n`);
   onFacts?.(null);
   return [];
@@ -241,11 +207,11 @@ function evaluateClaims(inputs: EvaluateClaimsInputs) {
 
 function heldOfTick({ rows, claimedComments, trackers = [], log, onFacts }: EvaluateClaimsInputs) {
   const held = rows.filter((r) => labelsOf(r).includes(CLAIM_LABEL));
-  const homeUnread = noteHomeUnread({ held, claimedComments, log, onFacts });
+  const isHomeUnread = noteHomeUnread({ held, claimedComments, log, onFacts });
   const units = trackerUnits(trackers, log);
   const readable = units.filter((unit) => unit.unread === null);
-  const everyHeld = [...(homeUnread ? [] : held), ...readable.flatMap((unit) => unit.held)];
-  return { held, homeUnread, units, readable, everyHeld };
+  const everyHeld = [...(isHomeUnread ? [] : held), ...readable.flatMap((unit) => unit.held)];
+  return { held, homeUnread: isHomeUnread, units, readable, everyHeld };
 }
 
 function readsOfTick(inputs: EvaluateClaimsInputs, tick: ReturnType<typeof heldOfTick>) {
@@ -261,19 +227,19 @@ function readsOfTick(inputs: EvaluateClaimsInputs, tick: ReturnType<typeof heldO
   return { statePath, before, homeBefore, home, others, wakeLedger };
 }
 
-function sharedReadsOf(inputs: EvaluateClaimsInputs, tick: { everyHeld: any[]; watching: SharedReads["watching"]; ledger: SharedReads["ledger"]; declarations: SharedReads["declarations"]; }): SharedReads {
+function sharedReadsOf(inputs: EvaluateClaimsInputs, tick: SharedReadsTick): SharedReads {
   logUnreadableDeclarations(tick.declarations, inputs.log);
   return { openPrs: inputs.openPrs, mergedPrs: inputs.mergedPrs, elsewhere: inputs.elsewhere, repo: inputs.repo, now: inputs.now, log: inputs.log, declarations: tick.declarations, watching: tick.watching, ledger: tick.ledger,
     restart: restartFor(tick.everyHeld, inputs.restartAt), agents: agentsFor(tick.everyHeld, inputs.agents), heldBy: rowsPerSession(tick.everyHeld) };
 }
 
-function othersReadOf({ labelEventsOf, io, log }: EvaluateClaimsInputs, { readable, shared, before }: { readable: TrackerUnit[]; shared: SharedReads; before: ReturnType<typeof readStallState>; }) {
+function othersReadOf({ labelEventsOf, io, log }: EvaluateClaimsInputs, { readable, shared, before }: OthersReadAsk) {
   return readable.map((unit) => {
-    const { key, repo: trackerRepo } = unit.tracker;
-    const read = readClaims({ ...shared, held: unit.held, byRow: commentsByRow(unit.tracker.claimedComments), key, trackerRepo, waitFacts: null,
-      io: { ...io, labelEvents: labelEventsOf === undefined ? undefined : (row: number) => labelEventsOf(row, trackerRepo) } as typeof io,
+    const { key, repo: trackerRepository } = unit.tracker;
+    const read = readClaims({ ...shared, held: unit.held, byRow: commentsByRow(unit.tracker.claimedComments), key, trackerRepo: trackerRepository, waitFacts: null,
+      io: { ...io, labelEvents: labelEventsOf === undefined ? undefined : (row: number) => labelEventsOf(row, trackerRepository) } as typeof io,
       before: scopedView(before, `${key}#`) });
-    if (unit.held.length > 0) log(`claim-stall: tracker \`${key}\` (${trackerRepo}): ${unit.held.length} claimed rows, ${read.readings.length} evaluated.\n`);
+    if (unit.held.length > 0) log(`claim-stall: tracker \`${key}\` (${trackerRepository}): ${unit.held.length} claimed rows, ${read.readings.length} evaluated.\n`);
     return { unit, ...read };
   });
 }
@@ -286,24 +252,22 @@ function settleTick(inputs: EvaluateClaimsInputs, tick: ReturnType<typeof heldOf
 }
 
 /** Whether the home tracker's claimed rows' comments could not be read, per `unread`'s rows and comments: said on stderr, with `unread`'s `onFacts` told as none, for a row read without them looks stalled when it may have been commented on a minute ago. */
-function noteHomeUnread(unread: { held: any[]; claimedComments: any[] | null; log: (line: string) => void; onFacts?: OnClaimFacts }): boolean {
-  const homeUnread = unread.held.length > 0 && unread.claimedComments === null;
-  if (homeUnread) {
+function noteHomeUnread(unread: HomeUnreadAsk): boolean {
+  const isHomeUnread = unread.held.length > 0 && unread.claimedComments === null;
+  if (isHomeUnread) {
     unread.log("claim-stall: the comments on the claimed rows could not be read -- NO claim was evaluated this tick.\n");
     unread.onFacts?.(null);
   }
-  return homeUnread;
+  return isHomeUnread;
 }
 
 /** Says, once per tick on `log`, the worker-state files `declarations` could not read (#460): those workers read as undeclared, absence not being proof. */
-function logUnreadableDeclarations(declarations: ReturnType<typeof readDeclarations>, log: (line: string) => void): void {
+function logUnreadableDeclarations(declarations: ReturnType<typeof readDeclarations>, log: LogLine): void {
   if (declarations !== null && declarations.unreadable.length > 0) log(`claim-stall: worker-state files that could not be read (those workers read as undeclared): ${declarations.unreadable.join(", ")}.\n`);
 }
 
 /** The home tracker's claims read, or the empty reading when `ask`'s comments could not be read; `ask`'s `onFacts` is told the moves of the tick when they were read. */
-function homeClaimsRead(ask: { homeUnread: boolean; shared: SharedReads; held: any[]; claimedComments: any[] | null;
-  homeBefore: import("../claim-stall/stall-causes-and-claim-readings.ts").StallState; waitFacts: WaitFacts | null;
-  io: import("../claim-stall/stall-causes-and-claim-readings/git-reads.types.ts").HostReads; onFacts?: OnClaimFacts }): ClaimsRead {
+function homeClaimsRead(ask: HomeClaimsAsk): ClaimsRead {
   if (ask.homeUnread) return { readings: [], skipped: new Map<number, string>(), closes: [] };
   const home = readClaims({ ...ask.shared, held: ask.held, byRow: commentsByRow(ask.claimedComments), key: "", trackerRepo: homeProjectDeclaration().tracker[0].repo, io: ask.io, before: ask.homeBefore, waitFacts: ask.waitFacts });
   ask.onFacts?.(movesOfTick(home));
@@ -311,8 +275,7 @@ function homeClaimsRead(ask: { homeUnread: boolean; shared: SharedReads; held: a
 }
 
 /** The stall state this tick writes: the home tracker's memory advanced by its readings -- or its own, when `state`'s comments could not be read -- each declared tracker's scoped slice likewise, and the scopes of trackers no longer declared carried over. */
-function mergeStallState(state: { homeUnread: boolean; homeBefore: import("../claim-stall/stall-causes-and-claim-readings.ts").StallState; home: ClaimsRead;
-  units: TrackerUnit[]; others: TrackerClaimsRead[]; before: import("../claim-stall/stall-causes-and-claim-readings.ts").StallState; now: number; }): import("../claim-stall/stall-causes-and-claim-readings.ts").StallState {
+function mergeStallState(state: StallMergeState): import("../claim-stall/stall-causes-and-claim-readings.ts").StallState {
   const after = { ...(state.homeUnread ? state.homeBefore : nextStallState(state.homeBefore, state.home.readings, state.now)) };
   for (const unit of state.units) {
     Object.assign(after, unitStateAfter({ before: state.before, others: state.others, now: state.now, unit }));
@@ -321,7 +284,7 @@ function mergeStallState(state: { homeUnread: boolean; homeBefore: import("../cl
   return after;
 }
 
-function unitStateAfter({ before, others, now, unit }: Readonly<{ before: import("../claim-stall/stall-causes-and-claim-readings.ts").StallState; others: TrackerClaimsRead[]; now: number; unit: TrackerUnit }>) {
+function unitStateAfter({ before, others, now, unit }: UnitStateAsk) {
   const prefix = `${unit.tracker.key}#`;
   const mine = others.find((o) => o.unit === unit);
   return scopedUnder(prefix, mine === undefined ? scopedView(before, prefix) : nextStallState(scopedView(before, prefix), mine.readings, now));
@@ -333,7 +296,7 @@ function unitStateAfter({ before, others, now, unit }: Readonly<{ before: import
  * restart memory and the failure ledger) are done by the caller only where one exists, so a tick run on a fixture with the `read`/`write` seams writes
  * nowhere; a failure of either is said and never stops the orders.
  */
-function sessionsAndOrders(tail: { stateDir: string; everyHeld: any[]; agentSessions: Map<string, string> | null | undefined; agents: unknown; homeUnread: boolean; home: ClaimsRead; units: TrackerUnit[]; others: TrackerClaimsRead[]; now: number; wakeLedger: () => string; }): { orders: import("../claims/claim-stall.types.ts").StallOrder[]; ackedAfter: Record<string, string>; sessionsPath: string; kept: boolean } {
+function sessionsAndOrders(tail: SessionsAndOrdersAsk): SessionsAndOrders {
   const kept = existsSync(tail.stateDir);
   const sessions = agentSessionsFor(tail.everyHeld, tail.agentSessions, tail.agents);
   const acked = kept ? readAckedSessions(`${tail.stateDir}/${AGENT_SESSIONS_FILE}`) : {};
@@ -347,7 +310,7 @@ function sessionsAndOrders(tail: { stateDir: string; everyHeld: any[]; agentSess
 }
 
 /** What each declared tracker in `told`'s rows was told and ordered this tick: the orders, namespaced by the tracker's key, and the acked-session entries they leave behind, scoped by the key. */
-function trackerTold(told: { units: TrackerUnit[]; others: TrackerClaimsRead[]; sessions: Map<string, string> | null; acked: Record<string, string>; now: number; wakeLedger: () => string; }): { orders: import("../claims/claim-stall.types.ts").StallOrder[]; ackedAfter: Record<string, string> } {
+function trackerTold(told: TrackerToldAsk): TrackerToldResult {
   const orders: import("../claims/claim-stall.types.ts").StallOrder[] = [];
   const ackedAfter: Record<string, string> = {};
   for (const unit of told.units) {
@@ -356,10 +319,8 @@ function trackerTold(told: { units: TrackerUnit[]; others: TrackerClaimsRead[]; 
   return { orders, ackedAfter };
 }
 
-type ToldUnit = Readonly<{ told: Parameters<typeof trackerTold>[0]; unit: TrackerUnit; orders: import("../claims/claim-stall.types.ts").StallOrder[]; ackedAfter: Record<string, string> }>;
-
 function tellUnit({ told, unit, orders, ackedAfter }: ToldUnit): void {
-  const { key, repo: trackerRepo } = unit.tracker;
+  const { key, repo: trackerRepository } = unit.tracker;
   const prefix = `${key}#`;
   const mine = told.others.find((o) => o.unit === unit);
   if (mine === undefined) {
@@ -368,7 +329,7 @@ function tellUnit({ told, unit, orders, ackedAfter }: ToldUnit): void {
   }
   const notified = restartNotices({ readings: mine.readings, sessions: told.sessions, acked: scopedView(told.acked, prefix), delivered: (causeKey) => nudgeDeliveredAt(told.wakeLedger(), scopedCauseKey(key, causeKey)) !== null });
   Object.assign(ackedAfter, scopedUnder(prefix, notified.after));
-  for (const order of [...claimStalledOrders(mine.readings, told.now), ...notified.orders, ...mine.closes]) orders.push(namespacedOrder(order, key, trackerRepo));
+  for (const order of [...claimStalledOrders(mine.readings, told.now), ...notified.orders, ...mine.closes]) orders.push(namespacedOrder(order, key, trackerRepository));
 }
 
 /**
@@ -390,7 +351,8 @@ function ledgerText(path: string) {
 function rowsPerSession(held: any[]): Map<string, number> {
   const counts = new Map();
   for (const row of held) {
-    for (const label of labelsOf(row).filter((n: string) => n.startsWith(SESSION_PREFIX))) {
+    const sessionLabels = labelsOf(row).filter((n: string) => n.startsWith(SESSION_PREFIX));
+    for (const label of sessionLabels) {
       const session = label.slice(SESSION_PREFIX.length);
       counts.set(session, (counts.get(session) ?? 0) + 1);
     }
@@ -398,9 +360,5 @@ function rowsPerSession(held: any[]): Map<string, number> {
   return counts;
 }
 
-export { closedClaimsNow, CLOSED_CLAIM_LINES_FILE } from "./claim-stall-tick/closed-claim-lines.ts";
-
-// The moved type stays importable from here: src/packaging/outcome-clock.test.ts is held and cannot change its import.
-export type { ClaimMoves } from "./claim-stall-tick/claim-row-readings.types.ts";
 
 

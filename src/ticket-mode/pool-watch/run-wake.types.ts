@@ -1,6 +1,6 @@
 import type { Entry, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
-import type { Judged } from "../wait-on/wait-verdict.ts";
-import type { Woke } from "../wait-on/wait-types.ts";
+import type { Judged } from "../wait-on/wait-verdict.types.ts";
+import type { Woke } from "../wait-on/index.types.ts";
 
 /** What wakeWorker reads of a run, its note and its judged wait. */
 export type WakeWorkerInput = { entry: Entry; note: WorkingNote; woke: Woke; judged: Judged | null };

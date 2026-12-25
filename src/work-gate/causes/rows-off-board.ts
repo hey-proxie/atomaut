@@ -2,7 +2,7 @@ import { READY_LABEL, CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../../project/project-vocabulary.ts";
 import { PROJECT_NUMBER } from "../../board/board-snapshot-scope.ts";
-import type { OpenItemsReader } from "../../ticket-port/port.ts";
+import type { OpenItemsReader } from "../../ticket-port/port.types.ts";
 import { githubTicketAdapter } from "../../ticket-port/github-adapter.ts";
 import { defaultRun, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
 import type { GhRun } from "../index.types.ts";

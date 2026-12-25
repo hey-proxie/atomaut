@@ -4,7 +4,9 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
-import { type DeclaredEvents, declaredEvents, STUCK_AFTER, stillStuck, stuckWorkflows, withoutUndeclared, workflowTarget } from "./detect.ts";
+import { declaredEvents, STUCK_AFTER, stillStuck, stuckWorkflows, withoutUndeclared, workflowTarget } from "./detect.ts";
+import type { DeclaredEvents } from "./detect.types.ts";
+import type { PackageDependencies, WorkflowSetup } from "./detect.types.ts";
 
 const MINUTE = 60 * 1000;
 const T0 = Date.parse("2026-12-04T18:29:00.000Z");
@@ -17,6 +19,12 @@ const run = (runId: number, minutes: number, conclusion: string | null): Workflo
 
 /** Three runs of one workflow, newest first, all `startup_failure`: the ticket's fixture. */
 const THREE_FAILED = [run(3, 20, "startup_failure"), run(2, 10, "startup_failure"), run(1, 0, "startup_failure")];
+
+const ciWorkflowRun = (runId: number, minutes: number, conclusion: string) => ({ ...run(runId, minutes, conclusion), workflow: ".github/workflows/ci.yml", name: "ci", event: "pull_request" });
+
+const autoArmRun = (runId: number, minutes: number) => ({ ...run(runId, minutes, "startup_failure"), workflow: ".github/workflows/auto-arm.yml", name: "auto-arm" });
+
+const declaredAs = (entry: ReadonlySet<string> | "missing" | null): DeclaredEvents => new Map([[WORKFLOW, entry]]);
 
 test("A11-534: three startup_failure runs of one workflow are one stuck workflow, naming it, its event, the oldest of the three as the first failing run, and the streak", () => {
   assert.equal(STUCK_AFTER, 3);
@@ -42,7 +50,7 @@ test("A11-534: two failures are not yet stuck, and a longer streak counts back t
 
 test("A11-534: a run still going says nothing and is passed over, and the runs are ordered by when they were created, not as listed", () => {
   assert.deepEqual(stuckWorkflows([run(4, 30, null), ...THREE_FAILED]).map(({ streak, newest }) => [streak, newest.runId]), [[3, 3]]);
-  assert.deepEqual(stuckWorkflows([...THREE_FAILED].reverse()).map(({ first, newest }) => [first.runId, newest.runId]), [[1, 3]]);
+  assert.deepEqual(stuckWorkflows(THREE_FAILED.toReversed()).map(({ first, newest }) => [first.runId, newest.runId]), [[1, 3]]);
 });
 
 test("A11-534: a trigger that never starts is found beside one of the same workflow that does, as dependabot-auto's pull_request_target was beside its workflow_run", () => {
@@ -52,9 +60,7 @@ test("A11-534: a trigger that never starts is found beside one of the same workf
 });
 
 test("A11-534: each stuck workflow of a repository is reported once, the most recently failing first, and a healthy one is not", () => {
-  const ci = (runId: number, minutes: number, conclusion: string) => ({ ...run(runId, minutes, conclusion), workflow: ".github/workflows/ci.yml", name: "ci", event: "pull_request" });
-  const arm = (runId: number, minutes: number) => ({ ...run(runId, minutes, "startup_failure"), workflow: ".github/workflows/auto-arm.yml", name: "auto-arm" });
-  const stuck = stuckWorkflows([arm(23, 50), ci(32, 45, "success"), arm(22, 40), ci(31, 35, "failure"), arm(21, 30), ...THREE_FAILED, ci(30, 5, "startup_failure")]);
+  const stuck = stuckWorkflows([autoArmRun(23, 50), ciWorkflowRun(32, 45, "success"), autoArmRun(22, 40), ciWorkflowRun(31, 35, "failure"), autoArmRun(21, 30), ...THREE_FAILED, ciWorkflowRun(30, 5, "startup_failure")]);
   assert.deepEqual(stuck.map(({ workflow }) => workflow), [".github/workflows/auto-arm.yml", WORKFLOW]);
 });
 
@@ -93,7 +99,7 @@ test("A11-605: declaredEvents reads the key `on` as the string \"on\", never the
 });
 
 /** The process warnings emitted while `work` runs and the event loop turns once more. */
-async function warningsDuring(work: () => void): Promise<string[]> {
+async function warningsDuring(work: WorkflowSetup): Promise<string[]> {
   const warnings: string[] = [];
   const listener = (warning: Error): void => void warnings.push(warning.message);
   process.on("warning", listener);
@@ -115,10 +121,10 @@ test("A11-605: declaredEvents answers null for text that does not parse, and for
 
 test("A11-605: withoutUndeclared drops a stuck trigger whose file is missing or whose `on:` lacks its event, and keeps one whose file declares it", () => {
   const [stuck] = stuckWorkflows(THREE_FAILED);
-  const declared = (entry: ReadonlySet<string> | "missing" | null): DeclaredEvents => new Map([[WORKFLOW, entry]]);
-  assert.deepEqual(withoutUndeclared([stuck], declared("missing")), []);
-  assert.deepEqual(withoutUndeclared([stuck], declared(new Set(["workflow_run"]))), []);
-  assert.deepEqual(withoutUndeclared([stuck], declared(new Set(["pull_request_target", "workflow_run"]))), [stuck]);
+  const keptBy = (entry: ReadonlySet<string> | "missing" | null) => withoutUndeclared([stuck], declaredAs(entry));
+  assert.deepEqual(keptBy("missing"), []);
+  assert.deepEqual(keptBy(new Set(["workflow_run"])), []);
+  assert.deepEqual(keptBy(new Set(["pull_request_target", "workflow_run"])), [stuck]);
 });
 
 test("A11-605: withoutUndeclared keeps a stuck trigger it could not tell about: a null entry, or no entry at all, and a file other than its own does not drop it", () => {
@@ -132,11 +138,13 @@ test("A11-605: withoutUndeclared judges each trigger on its own event: a workflo
   const onRun = THREE_FAILED.map((each) => ({ ...each, event: "workflow_run" }));
   const stuck = stuckWorkflows([...THREE_FAILED, ...onRun.map((each) => ({ ...each, runId: each.runId + 10 }))]);
   assert.equal(stuck.length, 2);
-  assert.deepEqual(withoutUndeclared(stuck, new Map([[WORKFLOW, new Set(["workflow_run"])]])).map(({ event }) => event), ["workflow_run"]);
+  const onlyWorkflowRun: DeclaredEvents = new Map([[WORKFLOW, new Set(["workflow_run"])]]);
+  const kept = withoutUndeclared(stuck, onlyWorkflowRun);
+  assert.deepEqual(kept.map(({ event }) => event), ["workflow_run"]);
 });
 
 test("A11-605: yaml is a runtime dependency, because detect.ts imports it and a host update installs with --prod", () => {
-  const manifest: { dependencies: Record<string, string>; devDependencies: Record<string, string> } = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8"));
+  const manifest: PackageDependencies = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8"));
   assert.match(manifest.dependencies.yaml ?? "", /^\^2\./);
   assert.equal(manifest.devDependencies.yaml, undefined);
 });

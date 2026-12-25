@@ -7,6 +7,8 @@
 /** The acts a check may name as its remedy. Anything else on the line (`edit`, a typo) names no act the gate knows, so it is no marker. */
 export const CLEARED_BY = Object.freeze({ REVIEW: "review", HUMAN: "human" });
 
+import type { CheckRun, NewestCheckRun } from "./review-gate.types.ts";
+
 /** A whole line, so a marker quoted inside a sentence does not count: the check must put it on a line of its own. */
 const MARKER_LINE = /^Cleared-by: (review|human)$/m;
 
@@ -17,7 +19,7 @@ const MARKER_LINE = /^Cleared-by: (review|human)$/m;
  * @param runs check runs as the REST API gives them: `id` (a larger one is newer), `name`, and `summary` (`output.summary`)
  * @returns name -> `review` | `human`, for the names that have one
  */
-export function checkMarkersOf(runs: { id?: number; name?: string; summary?: unknown }[]): Record<string, "review" | "human"> {
+export function checkMarkersOf(runs: CheckRun[]): Record<string, "review" | "human"> {
   const markers: Record<string, "review" | "human"> = {};
   for (const [name, run] of newestRunsOf(runs)) {
     const by = clearedByOf(run.summary);
@@ -26,13 +28,13 @@ export function checkMarkersOf(runs: { id?: number; name?: string; summary?: unk
   return markers;
 }
 
-function newestRunsOf(runs: { id?: number; name?: string; summary?: unknown }[]): Map<string, { id: number; summary?: unknown }> {
-  const newest = new Map<string, { id: number; summary?: unknown }>();
+function newestRunsOf(runs: CheckRun[]): Map<string, NewestCheckRun> {
+  const newest = new Map<string, NewestCheckRun>();
   for (const run of runs) keepNewerRun(newest, run);
   return newest;
 }
 
-function keepNewerRun(newest: Map<string, { id: number; summary?: unknown }>, run: { id?: number; name?: string; summary?: unknown }): void {
+function keepNewerRun(newest: Map<string, NewestCheckRun>, run: CheckRun): void {
   const name = String(run?.name ?? "");
   const id = Number(run?.id ?? 0);
   const seen = newest.get(name);
@@ -43,7 +45,7 @@ function keepNewerRun(newest: Map<string, { id: number; summary?: unknown }>, ru
  * @param summary a check run's `output.summary`, as the REST API gives it (`null` for a run that wrote none)
  * @returns `review` or `human` when the summary carries the marker line, else `null`
  */
-export function clearedByOf(summary: unknown): "review" | "human" | null {
-  const found = MARKER_LINE.exec(String(summary ?? ""));
+export function clearedByOf(summary: unknown = ""): "review" | "human" | null {
+  const found = MARKER_LINE.exec(String(summary));
   return found === null ? null : found[1] as "review" | "human";
 }

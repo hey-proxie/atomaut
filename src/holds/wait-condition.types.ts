@@ -1,7 +1,7 @@
-import type { Wait } from "../wait-condition/waiting-for-parsing.ts";
-import type { ReadableWait } from "../wait-condition/waiting-for-parsing.ts";
-import type { NpmWait } from "../wait-condition/waiting-for-parsing.ts";
-import type { TagWait } from "../wait-condition/waiting-for-parsing.ts";
+import type { Wait } from "../wait-condition/waiting-for-parsing.types.ts";
+import type { ReadableWait } from "../wait-condition/waiting-for-parsing.types.ts";
+import type { NpmWait } from "../wait-condition/waiting-for-parsing.types.ts";
+import type { TagWait } from "../wait-condition/waiting-for-parsing.types.ts";
 /** A wait that stands although its condition is true. */
 export type StaleWait = { item: WaitItem, wait: ReadableWait | NpmWait | TagWait, setter: string, remove: string[], resolvedAt: number | null };
 

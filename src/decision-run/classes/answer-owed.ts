@@ -4,10 +4,10 @@
  * Nothing here switches the class on: `seatModeOf("answer-owed")` stays `seat`.
  */
 import { homeProjectDeclaration } from "../../project/project-config.ts";
-import type { ItemRef, TicketItem } from "../../ticket-port/port.ts";
 import type { BriefQuestion } from "../brief.types.ts";
 import type { AnsweredCall, OwedAnswer, OwedReading, OwedRow, QuestionState, RelabelCall } from "./answer-owed.types.ts";
 import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.types.ts";
+import type { ItemRef, TicketItem } from "../../ticket-port/port.types.ts";
 
 export const CAUSE = "answer-owed";
 export const ANSWERED = "answered";

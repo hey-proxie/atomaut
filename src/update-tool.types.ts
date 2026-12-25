@@ -1,5 +1,5 @@
 import type { readdirSync, readFileSync } from "node:fs";
-import type { DependencyInstall } from "./update-tool/dependency-install.ts";
+import type { DependencyInstall } from "./update-tool/dependency-install.types.ts";
 import type { GitRunner } from "./update-primary.types.ts";
 import type { ReleaseWorld } from "./install/update/release-world.types.ts";
 import type { GitSandbox } from "./lib/git-sandbox.ts";

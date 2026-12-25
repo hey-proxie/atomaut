@@ -1,5 +1,6 @@
 import { parseLedger } from "../readings/wakes-per-row.ts";
 import { type TraceEvent, eventsOfTranscript } from "./store.ts";
+import type { BlockOptions, CollectedStream, PrintAction, Usage, UsageCounts } from "./trace-fixture.types.ts";
 
 export const ROW_REPO = "a11ign/a11ign";
 
@@ -13,9 +14,6 @@ export const toolResult = (timestamp: string) => JSON.stringify({ type: "user", 
 
 export const compactSummary = (timestamp: string) => JSON.stringify({ type: "user", timestamp, isCompactSummary: true, message: { role: "user", content: "This session is being continued" } });
 
-/** The usage record of one API message, as the transcript writes it. */
-export type Usage = { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number; cache_creation: { ephemeral_5m_input_tokens: number; ephemeral_1h_input_tokens: number; }; };
-
 /**
  * The usage of one API message.
  * @param counts the token counts
@@ -25,7 +23,7 @@ export type Usage = { input_tokens: number; output_tokens: number; cache_read_in
  * @param counts.write1h the tokens written to the cache with a 1-hour lifetime
  * @returns the usage record
  */
-export const usage = ({ input, output, read, write1h }: { input: number; output: number; read: number; write1h: number; }): Usage => ({
+export const usage = ({ input, output, read, write1h }: UsageCounts): Usage => ({
   input_tokens: input, output_tokens: output, cache_read_input_tokens: read, cache_creation_input_tokens: write1h,
   cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: write1h },
 });
@@ -40,7 +38,7 @@ export const usage = ({ input, output, read, write1h }: { input: number; output:
  * @param options.extra more fields spread onto the record
  * @returns the transcript line
  */
-export const block = ({ timestamp, id, model, tokens, extra = {} }: { timestamp: string; id: string; model: string; tokens: Usage; extra?: object; }) => JSON.stringify({
+export const block = ({ timestamp, id, model, tokens, extra = {} }: BlockOptions) => JSON.stringify({
   type: "assistant", timestamp, requestId: `req_${id}`, message: { id, model, role: "assistant", content: [{ type: "text", text: "x" }], usage: tokens }, ...extra,
 });
 
@@ -78,16 +76,18 @@ export const orchestrator = () => read(ORCHESTRATOR, "o.jsonl");
 
 export const turns = (events: TraceEvent[]) => events.filter((event) => event.kind === "turn");
 
-export function linesPrintedBy(stream: "log" | "error", act: () => void) {
+export function linesPrintedBy(stream: CollectedStream["stream"], act: PrintAction) {
   const lines: unknown[] = [];
   collectWhile({ stream, lines }, act);
   return lines;
 }
 
-export function collectWhile({ stream, lines }: { stream: "log" | "error"; lines: unknown[] }, act: () => void) {
+export function collectWhile({ stream, lines }: CollectedStream, act: PrintAction) {
   const original = console[stream];
   try {
-    console[stream] = (line: unknown) => lines.push(line);
+    console[stream] = (line: unknown) => {
+      lines.push(line);
+    };
     act();
   } finally {
     console[stream] = original;

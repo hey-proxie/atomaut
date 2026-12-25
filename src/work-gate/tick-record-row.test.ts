@@ -6,13 +6,13 @@
  * the way the tick used to (`lane:ceo` alone), which must still be flagged: a check that exempted everything would pass the first test too.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { rowOffBoardOrders } from "./causes/rows-off-board.ts";
 import type { BoardFacts } from "./rows-off-board.types.ts";
 import { settleOffBoardRows } from "./tick.ts";
-import type { TicketPort } from "../ticket-port/port.ts";
 import type { RecordedChange } from "./tick-record-row.types.ts";
 import { TICK_RECORD_ROW_LABELS, createTickRecordRow } from "../work-tick.ts";
+import type { TicketPort } from "../ticket-port/port.types.ts";
+import assert from "node:assert/strict";
 
 const HOME = "a11ign/a11ign";
 const NOW = Date.parse("2026-10-13T12:00:00Z");

@@ -4,9 +4,9 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BLAST_MAX_FILES, BLAST_MAX_OVERLAP, blastRadiusGate, blastRadiusVerdict, declaresSweep, ghBlastReads, measureBlastRadius, sweepVerdict,
-  type BlastReads, type OpenPr, type OpenRow,
+  BLAST_MAX_FILES, BLAST_MAX_OVERLAP, blastRadiusGate, blastRadiusVerdict, doesDeclareSweep, ghBlastReads, measureBlastRadius, sweepVerdict,
 } from "./blast-radius.ts";
+import type { BlastReads, CodeRun, OpenPr, OpenRow, ReadsInput, RowInput } from "./blast-radius.types.ts";
 import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -14,8 +14,8 @@ import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { noProgram, seedFiledRow } from "../packaging/fixtures/filing-world.test.support.ts";
 
 const regionOf = (...entries: string[]) => `## What it is\nx\n\n## Region\n\n\`\`\`\n${entries.join("\n")}\n\`\`\`\n\n## Acceptance\n\n\`\`\`\nnpx rstest run src/x.test.ts\n\`\`\`\n\n## Open-check\n\nn/a\n`;
-const treeOf = (count: number, under = "src/") => Array.from({ length: count }, (_, i) => `${under}file-${i}.ts`);
-const row = ({ number, region, labels = ["ready"], repo }: { number: number; region: string; labels?: string[]; repo?: string }): OpenRow =>
+const treeOf = (count: number) => Array.from({ length: count }, (_, i) => `src/file-${i}.ts`);
+const row = ({ number, region, labels = ["ready"], repo }: RowInput): OpenRow =>
   ({ number, labels: labels.map((name) => ({ name })), body: regionOf(region), ...(repo === undefined ? {} : { repo }) });
 const pr = (number: number, files: string[], extra: Partial<OpenPr> = {}): OpenPr => ({ number, files, ...extra });
 
@@ -27,7 +27,7 @@ const pr = (number: number, files: string[], extra: Partial<OpenPr> = {}): OpenP
  * @param given.rows the open rows, or `null` when the listing is unreadable
  * @param given.prs the open pull requests, or `null` when the listing is unreadable
  */
-function reads({ tree = treeOf(3), rows = [], prs = [] }: { tree?: string[] | null; rows?: OpenRow[] | null; prs?: OpenPr[] | null; } = {}) {
+function reads({ tree = treeOf(3), rows = [], prs = [] }: ReadsInput = {}) {
   const asked: string[] = [];
   const stub: BlastReads = {
     treeFiles: (key) => { asked.push(`tree:${key}`); return tree; },
@@ -91,8 +91,8 @@ test("what does NOT overlap is not counted: another file, another repository, a 
 });
 
 test("a directory against a file meets in BOTH directions", () => {
-  const dirRow = reads({ rows: [row({ number: 5, region: "agent-org:src/" })] });
-  assert.deepEqual(measureBlastRadius(regionOf("agent-org:src/a.ts"), dirRow.stub).overlaps, ["#5"]);
+  const directoryRow = reads({ rows: [row({ number: 5, region: "agent-org:src/" })] });
+  assert.deepEqual(measureBlastRadius(regionOf("agent-org:src/a.ts"), directoryRow.stub).overlaps, ["#5"]);
   const fileRow = reads({ rows: [row({ number: 6, region: "agent-org:src/a.ts" })], tree: treeOf(2) });
   assert.deepEqual(measureBlastRadius(SRC_DIR, fileRow.stub).overlaps, ["#6"]);
 });
@@ -102,7 +102,8 @@ test("a body carrying a Sweep: line files at 21 files and prints the numbers", (
   const verdict = blastRadiusGate(body, reads({ tree: treeOf(21) }).stub);
   assert.equal(verdict.refusal, null);
   assert.match(verdict.note ?? "", /SWEEP declared -- the Region expands to 21 file\(s\) \(limit 20\) and overlaps 0 open row\(s\)/);
-  assert.match(blastRadiusGate(SRC_DIR, reads({ tree: treeOf(21) }).stub).refusal ?? "", /REFUSING/, "and the same body without the line is the refusal");
+  const withoutLine = blastRadiusGate(SRC_DIR, reads({ tree: treeOf(21) }).stub);
+  assert.match(withoutLine.refusal ?? "", /REFUSING/, "and the same body without the line is the refusal");
 });
 
 test("the refusal names BOTH numbers, the first rows it overlaps, and BOTH ways out", () => {
@@ -117,19 +118,20 @@ test("the refusal names BOTH numbers, the first rows it overlaps, and BOTH ways 
 });
 
 test("either number alone refuses: 21 files with no overlap, and 6 overlaps of one file", () => {
-  assert.notEqual(blastRadiusGate(SRC_DIR, reads({ tree: treeOf(21) }).stub).refusal, null);
+  const byFiles = blastRadiusGate(SRC_DIR, reads({ tree: treeOf(21) }).stub);
+  assert.notEqual(byFiles.refusal, null);
   const rows = Array.from({ length: 6 }, (_, i) => row({ number: i + 1, region: "agent-org:src/a.ts" }));
   assert.notEqual(blastRadiusGate(regionOf("agent-org:src/a.ts"), reads({ rows }).stub).refusal, null);
 });
 
 test("declaresSweep: a Sweep: line, bold or not, and not one in a fence or mid-sentence", () => {
-  assert.equal(declaresSweep("x\nSweep: rename\n"), true);
-  assert.equal(declaresSweep("x\n**Sweep:** rename\n"), true);
-  assert.equal(declaresSweep("x\n  Sweep:\n"), true);
-  assert.equal(declaresSweep("x\n```\nSweep: quoted in a sample\n```\n"), false);
-  assert.equal(declaresSweep("a row that says a Sweep: line is needed\n"), false);
-  assert.equal(declaresSweep("x\nSweeps: plural\n"), false);
-  assert.equal(declaresSweep("x\n"), false);
+  assert.equal(doesDeclareSweep("x\nSweep: rename\n"), true);
+  assert.equal(doesDeclareSweep("x\n**Sweep:** rename\n"), true);
+  assert.equal(doesDeclareSweep("x\n  Sweep:\n"), true);
+  assert.equal(doesDeclareSweep("x\n```\nSweep: quoted in a sample\n```\n"), false);
+  assert.equal(doesDeclareSweep("a row that says a Sweep: line is needed\n"), false);
+  assert.equal(doesDeclareSweep("x\nSweeps: plural\n"), false);
+  assert.equal(doesDeclareSweep("x\n"), false);
 });
 
 test("explicit files are counted as files, de-duplicated, and a directory entry is read from the tree of ITS repository", () => {
@@ -150,7 +152,8 @@ test("a read that FAILED is unknown, never small: it warns, an over-limit number
   assert.equal(unreadRows.refusal, null);
   assert.match(unreadRows.warning ?? "", /did NOT complete: .*overlaps at least 0 open row\(s\).*UNREADABLE\. .*UNKNOWN, not small/);
   assert.match(blastRadiusGate(SRC_DIR, reads({ tree: null }).stub).warning ?? "", /expands to at least 0 file\(s\) \(limit 20\), a directory in it UNREADABLE/);
-  assert.match(blastRadiusGate(SRC_DIR, reads({ tree: treeOf(21), prs: null }).stub).refusal ?? "", /REFUSING/, "21 files is over whatever the pull requests say");
+  const overFiles = blastRadiusGate(SRC_DIR, reads({ tree: treeOf(21), prs: null }).stub);
+  assert.match(overFiles.refusal ?? "", /REFUSING/, "21 files is over whatever the pull requests say");
   const overlapOnly = blastRadiusGate(regionOf("agent-org:src/a.ts"), reads({ rows: Array.from({ length: 6 }, (_, i) => row({ number: i + 1, region: "agent-org:src/a.ts" })), prs: null }).stub);
   assert.match(overlapOnly.refusal ?? "", /overlaps at least 6 open row\(s\)/, "pull requests unread, rows already over: the floor is the refusal");
   assert.equal(overlapOnly.warning, null);
@@ -227,7 +230,7 @@ function fileThroughCreateIssue(body: string, treeSize: number) {
   return { code, created, stderr };
 }
 
-function withStderrCaptured(run: () => number) {
+function withStderrCaptured(run: CodeRun) {
   const capture = captureStderr();
   try {
     return { code: run(), stderr: capture.text() };

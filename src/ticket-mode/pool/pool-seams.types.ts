@@ -10,8 +10,6 @@ import type { Publisher } from "../../plugins/contracts/publisher.types.ts";
 import type { Reviewer } from "../../plugins/contracts/reviewer.types.ts";
 import type { RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { ServeCheck } from "../../install/service.ts";
-import type { UnitsDownSeams } from "../units-down/sync.ts";
-import type { WaitSeams } from "../wait-on/wait-read.ts";
 import type { FleetBoxReads } from "../fleet-boxes/sweep.types.ts";
 import type { Answerer } from "../decisions/auto-answer.types.ts";
 import type { AutoUpdateSeams } from "../auto-update-watch/reads.types.ts";
@@ -36,6 +34,8 @@ import type { PaneClaudeStart } from "../run-environment/claude-process-start.ty
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { ProcessSeams } from "../run-scope/end-left-processes.types.ts";
 import type { ScopeSeams } from "../run-scope/scope.types.ts";
+import type { UnitsDownSeams } from "../units-down/own-host.types.ts";
+import type { WaitSeams } from "../wait-on/wait-read.types.ts";
 
 /** What {@link PoolDeps.queueWritten} answers (A11-420): how many tickets it queued, or the sentence its refusal gave. */
 export type QueuedWritten = Readonly<{ queued: number } | { refused: string }>;

@@ -10,7 +10,8 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { MINUTE, NOW, turn, writeStore, message, setMtime, home } from "./freshness-fixture.ts";
-import type { Effects } from "./freshness.ts";
+import type { Effects } from "./freshness.types.ts";
+import type { RefusedEffects, SentEffects } from "./freshness-incident.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -25,7 +26,7 @@ test("the incident is raised ONCE over three consecutive stale checks, and again
   assert.equal(sent.comment.length, 1, "one comment on the standing row across three stale checks");
   assert.equal(sent.order.length, 1, "one order to the owning seat across the same three");
   assert.match(sent.comment[0], new RegExp(`class \`${INCIDENT_CLASS}\``));
-  assert.match(sent.order[0], new RegExp(`^Class: ${INCIDENT_CLASS}\\n`), "the order's first line is the class prompt:session records it under");
+  assert.match(sent.order[0], new RegExp(String.raw`^Class: ${INCIDENT_CLASS}\n`), "the order's first line is the class prompt:session records it under");
   assert.ok(sent.order[0].includes(`#${INCIDENT_ROW}`));
 
   appendFileSync(fakeHome.storePath, `${turn("t2", NOW + 14 * MINUTE, "session")}\n`);
@@ -43,7 +44,8 @@ test("a quiet check (nothing owed) neither opens an episode nor ends the open on
   const check = (now: number) => checkAndRaise({ storePath: fakeHome.storePath, now, roots: transcriptRoots(fakeHome.dir), effects });
   writeStore(fakeHome.storePath, [turn("t1", NOW - 11 * MINUTE)]);
   fakeHome.touch(60 * MINUTE, NOW);
-  assert.deepEqual((await check(NOW)).raised, [], "nothing owed, nothing raised");
+  const checked = await check(NOW);
+  assert.deepEqual(checked.raised, [], "nothing owed, nothing raised");
   fakeHome.touch(11 * MINUTE, NOW + MINUTE);
   await check(NOW + MINUTE);
   fakeHome.touch(60 * MINUTE, NOW + 2 * MINUTE);
@@ -96,12 +98,12 @@ async function runUnit(fakeHome: ReturnType<typeof home>, messageAgeAtIngestStar
  * @param refuse.comment whether the comment effect refuses
  * @param refuse.order whether the order effect refuses
  */
-function recorder(refuse: { comment?: boolean; order?: boolean } = {}) {
-  const sent: { comment: string[]; order: string[]; log: string[] } = { comment: [], order: [], log: [] };
+function recorder(refuse: RefusedEffects = {}) {
+  const sent: SentEffects = { comment: [], order: [], log: [] };
   const effects: Effects = {
     comment: (body) => { if (refuse.comment) throw new Error("gh: HTTP 502"); sent.comment.push(body); },
     order: (text) => { if (refuse.order) throw new Error("prompt:session refused"); sent.order.push(text); },
-    log: (line) => sent.log.push(line),
+    log: (line) => { sent.log.push(line); },
   };
   return { sent, effects, refuse };
 }
@@ -119,7 +121,8 @@ test("a11ign/agent-org#1091: a message 9:59 old when the ingest STARTED is not o
   assert.equal(ran.reading.stale, false);
   assert.deepEqual(ran.raised, []);
   assert.deepEqual(ran.sent.comment, [], "no incident is posted for a message the ingest was not yet owed");
-  assert.ok(!existsSync(episodeFileFor(fakeHome.storePath)) || JSON.parse(readFileSync(episodeFileFor(fakeHome.storePath), "utf8")).open === false, "no open episode was written for it");
+  const episodeFile = episodeFileFor(fakeHome.storePath);
+  assert.ok(!existsSync(episodeFile) || JSON.parse(readFileSync(episodeFile, "utf8")).open === false, "no open episode was written for it");
 });
 
 test("a11ign/agent-org#1091 POSITIVE CONTROL: a message 10:02 old when the ingest started was owed a turn and has none, so the same run reads STALE", async () => {
@@ -157,17 +160,18 @@ test("advance is pure: a stale store opens once, a current store with a turn ins
 test("the incident's comment is the code host's: it lands on the standing record row of the home tracker, and a refusal is said with the row it was for", async () => {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
-  const repo = homeProjectDeclaration().tracker[0].repo;
-  world.repo = repo;
+  const repository = homeProjectDeclaration().tracker[0].repo;
+  world.repo = repository;
   world.rows.set(Number(INCIDENT_ROW), fakeRow(world, Number(INCIDENT_ROW), { title: "the standing record" }));
   substituteCodeHost(host);
   const told: string[] = [];
-  await hostEffects((line) => told.push(line)).comment("the store has stopped");
+  await hostEffects((line) => { told.push(line); }).comment("the store has stopped");
   assert.deepEqual(world.rows.get(Number(INCIDENT_ROW))!.comments.map((comment) => comment.body), ["the store has stopped"]);
-  assert.deepEqual(world.reports.trace.inputComments, [{ repo, number: INCIDENT_ROW, body: "the store has stopped" }]);
+  assert.deepEqual(world.reports.trace.inputComments, [{ repo: repository, number: INCIDENT_ROW, body: "the store has stopped" }]);
 
   world.failures.set("commentOnRowByInput", new Error("HTTP 502: Bad Gateway"));
-  await assert.rejects(async () => hostEffects((line) => told.push(line)).comment("again"), new RegExp(`comment on ${repo.replace("/", "\\/")}#${INCIDENT_ROW}: HTTP 502: Bad Gateway`));
+  const separator = repository.replace("/", String.raw`\/`);
+  await assert.rejects(async () => hostEffects((line) => { told.push(line); }).comment("again"), new RegExp(`comment on ${separator}#${INCIDENT_ROW}: HTTP 502: Bad Gateway`));
   assert.equal(world.rows.get(Number(INCIDENT_ROW))!.comments.length, 1, "a refused comment is not on the row: the effect is not recorded as landed");
 });
 
@@ -205,10 +209,12 @@ test("HEY-249: a run that ingests clears the deferral, gives its lease back, and
   const { fakeHome, events, at } = putOffRig();
   await at(NOW, "put off");
   assert.ok(existsSync(putOffFileFor(fakeHome.storePath)));
-  assert.equal((await at(NOW + MINUTE, "given")).failed, null);
+  const first = await at(NOW + MINUTE, "given");
+  assert.equal(first.failed, null);
   assert.equal(existsSync(putOffFileFor(fakeHome.storePath)), false);
   assert.deepEqual(events, ["ingest", "close"]);
   events.length = 0;
-  assert.equal((await at(NOW + 2 * MINUTE, "given", "SIGKILL")).failed, "the ingest exited by SIGKILL");
+  const killed = await at(NOW + 2 * MINUTE, "given", "SIGKILL");
+  assert.equal(killed.failed, "the ingest exited by SIGKILL");
   assert.deepEqual(events, ["ingest", "killed ingest", "close"]);
 });

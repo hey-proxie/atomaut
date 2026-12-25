@@ -1,4 +1,4 @@
-import type { CodeHostPort, TicketPort } from "../ticket-port/port.ts";
+import type { CodeHostPort, TicketPort } from "../ticket-port/port.types.ts";
 import type { LabelledRead } from "../ticket-port/rows-by-label.ts";
 
 /** A holder a chairman row was offered OVER (#4524): a claimed row, or a pull request. */

@@ -1,12 +1,12 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure string building from values handed in; nothing here spawns a process, reads a file or reaches the tracker except through the port it is given.
-import type { ItemEvent, ItemRef, ItemRelations, TicketItem, TicketPort } from "../ticket-port/port.ts";
 import type { LoggedDecision } from "../decisions/decision-provider.ts";
 import { BriefTooLargeError } from "./brief-too-large-error.ts";
 import type { Brief, BriefEvent, BriefInput, BriefQuestion, Fit, PrefixFits, Trimmable } from "./brief.types.ts";
 import { refName } from "./item-ref-name.ts";
-
+import type { ItemEvent, ItemRef, ItemRelations, TicketItem, TicketPort } from "../ticket-port/port.types.ts";
 export { BriefTooLargeError } from "./brief-too-large-error.ts";
+
 
 /** The line that ends the prefix. A run's cache reads everything above it; everything below it is this run's. */
 export const DYNAMIC_BOUNDARY = "=== END OF SHARED BRIEF: EVERYTHING BELOW IS THIS RUN'S OWN ===";

@@ -1,6 +1,5 @@
 // @ts-check
-import type { ApiBudget, ChangeRef, Decision, EventFilter, ItemEvent, ItemRef, ItemRelations, OpenItemSummary, PortEvent,
-  StateChange, TicketFlag, TicketItem, TicketState } from "../../../src/ticket-port/port.ts";
+import type { ApiBudget, ChangeRef, Decision, EventFilter, ItemEvent, ItemRef, ItemRelations, OpenItemSummary, PortEvent, StateChange, TicketFlag, TicketItem, TicketState } from "../../../src/ticket-port/port.types.ts";
 import type { GithubAdapterOptions, GithubTicketAdapter, RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type { BudgetReporter, FlagEventsArguments, LabelEdits, PageCursor, Repository, StateEdit, StateTables, Subscriber, Vocab } from "./adapter.types.ts";
 

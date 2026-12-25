@@ -1,6 +1,10 @@
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import type { TraceEvent } from "./store.ts";
+import type { ClosedRow, Closers, GhIssue, GhRepository, GhRunner, PullOutcome, PullRequestRef, ReportInput, RowMeasures, Spend, StopRuleInput, TooFewInput, Verdict, WindowedMeasures } from "./haiku-tier-report.types.ts";
+
+/** The measures of one closed row, re-exported for the packaging tests that read them. */
+export type { RowMeasures } from "./haiku-tier-report.types.ts";
 import { eventsForRow, readStore, repriceEvents } from "./store.ts";
 import { defaultStore } from "./otel-receiver.ts";
 import { HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../worker-profile.ts";
@@ -19,23 +23,14 @@ export const MIN_SAVING_FRACTION = 0.4;
 const MS_PER_HOUR = 3_600_000;
 const PERCENT = 100;
 
-/** `pr` is null both where the row has no closing pull request and where it has one whose repository cannot be read; `unresolved` tells the two apart (agent-org#689), and a row built without it is not. */
-export type ClosedRow = { number: number; haiku: boolean; closedAt: number; pr: { repo: string; number: number } | null; unresolved?: boolean };
-export type RowMeasures = { number: number; haiku: boolean; merged: boolean; rejections: number; compactions: number; oversize: number; turns: number; costUsd: number; unpriced: number; effort: string };
-
 export const EFFORT_MIXED = "mixed";
 export const EFFORT_UNKNOWN = "unknown";
 
 type Summary = ReturnType<typeof summarise>;
-export type Verdict = { id: string; tripped: boolean | null; line: string };
 
 const rateText = (n: number, rate: number): string => (n < MIN_RATE_ROWS ? `n=${n}, not a rate` : `${(rate * PERCENT).toFixed(0)}% (n=${n})`);
 
 const EFFORT_ORDER = ["minimal", "low", "medium", "high", "xhigh", "max"];
-
-/** `repository` as `gh issue list --json closedByPullRequestsReferences` returns it: `{id, name, owner: {id, login}}`, with NO `nameWithOwner` (measured 2026-10-09, agent-org#530). */
-type GhRepository = { nameWithOwner?: string; name?: string; owner?: { login?: string } };
-type GhIssue = { number: number; labels?: { name: string }[]; closedAt: string; closedByPullRequestsReferences?: { number: number; repository?: GhRepository }[] };
 
 /** The strict reader (agent-org#530): a repository it cannot read throws with the row number and the keys seen. The report itself reads rows through `closedRowOrUnresolved`.
  * @param issue the closed issue, as gh lists it
@@ -52,15 +47,15 @@ export function closedRowOf(issue: GhIssue): ClosedRow {
  */
 export function closedRowOrUnresolved(issue: GhIssue): ClosedRow {
   const closer = (issue.closedByPullRequestsReferences ?? [])[0];
-  const repo = closer ? repoOf(closer.repository) : null;
+  const repository = closer ? repositoryOf(closer.repository) : null;
   return { number: issue.number, haiku: (issue.labels ?? []).some((label) => label.name === HAIKU_TIER_LABEL), closedAt: Date.parse(issue.closedAt),
-    pr: closer && repo ? { repo, number: closer.number } : null, unresolved: closer !== undefined && repo === null };
+    pr: closer && repository ? { repo: repository, number: closer.number } : null, unresolved: closer !== undefined && repository === null };
 }
 
 /** `owner/name`, the form the store's `gh:<repo>#<n>:` event ids carry. `null` where the repository names neither `nameWithOwner` nor `owner.login` and `name`.
  * @param repository the repository as gh lists it, if any
  */
-function repoOf(repository: GhRepository | undefined): string | null {
+function repositoryOf(repository: GhRepository | undefined): string | null {
   if (repository?.nameWithOwner) return repository.nameWithOwner;
   if (repository?.owner?.login && repository.name) return `${repository.owner.login}/${repository.name}`;
   return null;
@@ -70,9 +65,11 @@ function repoOf(repository: GhRepository | undefined): string | null {
 export const CLOSED_ROWS_LIMIT = 1000;
 const MS_PER_SECOND = 1000;
 
-/** Runs `gh` and returns its stdout; injected so a test can stand in for it. */
-export type GhRunner = (args: string[]) => string;
-const ghOutput: GhRunner = (args) => rows().runnerWith({})(args);
+/**
+ * Runs `gh` and returns its stdout; injected so a test can stand in for it.
+ * @param arguments_ the arguments to run `gh` with
+ */
+const ghOutput: GhRunner = (arguments_) => rows().runnerWith({})(arguments_);
 
 /** The selection of one closed row, as `closedRowOrUnresolved` reads it: the labels, and the closing pull request with the repository's owner and name. */
 const CLOSED_ROW_SELECT = "number closedAt labels(first:50){nodes{name}} closedByPullRequestsReferences(first:10){nodes{number repository{name owner{login}}}}";
@@ -82,9 +79,11 @@ const CLOSED_ROW_SELECT = "number closedAt labels(first:50){nodes{name}} closedB
  */
 const toSecond = (ms: number): number => Math.floor(ms / MS_PER_SECOND) * MS_PER_SECOND;
 
+const verdictText = (v: Verdict): string => `${v.tripped === null ? "UNREADABLE" : (v.tripped ? "STOP" : "ok")}  ${v.line}`;
+
 function main(): void {
   const flag = process.argv.indexOf("--store");
-  const storePath = flag !== -1 ? process.argv[flag + 1] : defaultStore();
+  const storePath = flag === -1 ? defaultStore() : process.argv[flag + 1];
   const events = readStore(storePath);
   const now = Date.now();
   const from = windowStartOf(events);
@@ -123,7 +122,7 @@ function issuesClosedBetween(from: number, to: number, gh: GhRunner): GhIssue[] 
  * @param events the store's events, of every kind
  */
 export function windowStartOf(events: TraceEvent[]): number | null {
-  const starts = events.filter((e) => e.kind === "turn" && e.model?.startsWith(HAIKU_MODEL_ID)).map((e) => e.at);
+  const starts = events.filter((event) => event.kind === "turn" && event.model?.startsWith(HAIKU_MODEL_ID)).map((event) => event.at);
   return starts.length === 0 ? null : Math.min(...starts);
 }
 
@@ -133,18 +132,17 @@ export function windowStartOf(events: TraceEvent[]): number | null {
  * @param options.events the store, repriced here
  * @param options.now the time the report is taken, in milliseconds
  */
-export function reportLines({ closed, events, now }: { closed: ClosedRow[]; events: TraceEvent[]; now: number }): string[] {
+export function reportLines({ closed, events, now }: ReportInput): string[] {
   const { started, inWindow, haiku, other } = windowedMeasuresOf({ closed, events, now });
   const closers = { haiku: closersOf(inWindow.filter((row) => row.haiku)), other: closersOf(inWindow.filter((row) => !row.haiku)) };
   const verdicts = stopRule({ haiku, other, closedInWindow: haiku.length, started, now });
-  const verdictText = (v: Verdict): string => `${v.tripped === null ? "UNREADABLE" : v.tripped ? "STOP" : "ok"}  ${v.line}`;
   return [`${HAIKU_TIER_LABEL} trial report (${homeProjectDeclaration().tracker[0].repo}#4382), window from ${started === null ? "no Haiku worker yet" : new Date(started).toISOString()} to ${new Date(now).toISOString()}`,
     `${HAIKU_TIER_LABEL} rows:`, ...groupLines(summarise(haiku), closers.haiku), ...effortLines(haiku),
     "other rows closed in the same window:", ...groupLines(summarise(other), closers.other), ...effortLines(other),
     "stop rule (STOP: set enabled to false in src/haiku-tier.json; UNREADABLE decides nothing):", ...verdicts.map(verdictText)];
 }
 
-function windowedMeasuresOf({ closed, events, now }: { closed: ClosedRow[]; events: TraceEvent[]; now: number }): { started: number | null; inWindow: ClosedRow[]; haiku: RowMeasures[]; other: RowMeasures[] } {
+function windowedMeasuresOf({ closed, events, now }: ReportInput): WindowedMeasures {
   const priced = repriceEvents(events);
   const started = firstHaikuStart(closed.filter((row) => row.haiku), priced);
   const inWindow = closed.filter((row) => started !== null && row.closedAt >= started && row.closedAt <= now);
@@ -171,7 +169,7 @@ export function measuresOf(row: ClosedRow, events: TraceEvent[]): RowMeasures {
  * @param events the store's events, of every kind
  * @param pr the pull request's repository and number, or `null` for a row with none
  */
-export function pullOutcome(events: TraceEvent[], pr: { repo: string; number: number } | null): { merged: boolean; rejections: number } {
+export function pullOutcome(events: TraceEvent[], pr: PullRequestRef | null): PullOutcome {
   const pull = pr === null ? [] : pullEvents(events, pr);
   return { merged: pull.some((event) => event.kind === "merged"),
     rejections: pull.filter((event) => event.kind === "reviewed" && event.state === "CHANGES_REQUESTED").length };
@@ -183,7 +181,7 @@ export function pullOutcome(events: TraceEvent[], pr: { repo: string; number: nu
  * @param pr.repo the repository the pull request is in
  * @param pr.number the pull request's number
  */
-function pullEvents(events: TraceEvent[], pr: { repo: string; number: number }): TraceEvent[] {
+function pullEvents(events: TraceEvent[], pr: PullRequestRef): TraceEvent[] {
   const prefix = `gh:${pr.repo}#${pr.number}:`;
   return events.filter((event) => event.source === "github" && event.id.startsWith(prefix));
 }
@@ -200,7 +198,7 @@ export function effortOfTurns(turns: TraceEvent[]): string {
 /** A row's spend: the cost of its priced turns, and how many turns have no price. A row with an unpriced turn is a floor, since its cost leaves that turn out.
  * @param turns the row's turns
  */
-function spend(turns: TraceEvent[]): { costUsd: number; unpriced: number } {
+function spend(turns: TraceEvent[]): Spend {
   const priced = turns.filter((turn) => typeof turn.costUsd === "number");
   return { costUsd: priced.reduce((sum, turn) => sum + (turn.costUsd as number), 0), unpriced: turns.length - priced.length };
 }
@@ -210,7 +208,8 @@ function spend(turns: TraceEvent[]): { costUsd: number; unpriced: number } {
  */
 function mostCompactions(rowEvents: TraceEvent[]): number {
   const perSession = new Map<string, number>();
-  for (const event of rowEvents.filter((e) => e.kind === "compaction")) perSession.set(event.session, (perSession.get(event.session) ?? 0) + 1);
+  const compactions = rowEvents.filter((event) => event.kind === "compaction");
+  for (const compaction of compactions) perSession.set(compaction.session, (perSession.get(compaction.session) ?? 0) + 1);
   return Math.max(0, ...perSession.values());
 }
 
@@ -227,7 +226,7 @@ export function summarise(rows: RowMeasures[]) {
 
 export function median(values: number[]): number | null {
   if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = values.toSorted((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
@@ -240,7 +239,7 @@ export function median(values: number[]): number | null {
  * @param options.started when the first Haiku worker started, or `null`
  * @param options.now the current time, in milliseconds
  */
-export function stopRule({ haiku, other, closedInWindow, started, now }: { haiku: RowMeasures[]; other: RowMeasures[]; closedInWindow: number; started: number | null; now: number }): Verdict[] {
+export function stopRule({ haiku, other, closedInWindow, started, now }: StopRuleInput): Verdict[] {
   const haikuSummary = summarise(haiku);
   const otherSummary = summarise(other);
   return [firstPassVerdict(haikuSummary, otherSummary), rejectionsVerdict(haikuSummary, otherSummary), thrashVerdict(haikuSummary), savingVerdict(haikuSummary, otherSummary), tooFewVerdict({ closedInWindow, started, now })];
@@ -252,11 +251,11 @@ export function stopRule({ haiku, other, closedInWindow, started, now }: { haiku
  * @param options.started when the first Haiku worker started, or `null`
  * @param options.now the current time, in milliseconds
  */
-function tooFewVerdict({ closedInWindow, started, now }: { closedInWindow: number; started: number | null; now: number }): Verdict {
+function tooFewVerdict({ closedInWindow, started, now }: TooFewInput): Verdict {
   if (started === null) return { id: "e", tripped: null, line: "(e) too few to read: no Haiku worker has started, so the clock is not running" };
-  const open = now < started + WINDOW_HOURS * MS_PER_HOUR;
+  const isOpen = now < started + WINDOW_HOURS * MS_PER_HOUR;
   const shown = `${closedInWindow} Haiku rows closed since the first worker started ${new Date(started).toISOString()} (stop below ${MIN_ROWS_IN_WINDOW} after ${WINDOW_HOURS} hours)`;
-  return { id: "e", tripped: open ? null : closedInWindow < MIN_ROWS_IN_WINDOW, line: `(e) too few to read: ${shown}${open ? " -- the window is still open" : ""}` };
+  return { id: "e", tripped: isOpen ? null : closedInWindow < MIN_ROWS_IN_WINDOW, line: `(e) too few to read: ${shown}${isOpen ? " -- the window is still open" : ""}` };
 }
 
 /** (d): cost per closed row not at least MIN_SAVING_FRACTION below the others' median.
@@ -275,8 +274,8 @@ function savingVerdict(haiku: Summary, other: Summary): Verdict {
  * @param haiku the Haiku arm's summary
  */
 function thrashVerdict(haiku: Summary): Verdict {
-  const tripped = haiku.mostCompactions > MAX_COMPACTIONS || haiku.oversize > 0;
-  return { id: "c", tripped, line: `(c) thrash or refusal: most compactions by one Haiku worker ${haiku.mostCompactions} (stop above ${MAX_COMPACTIONS}); `
+  const isTripped = haiku.mostCompactions > MAX_COMPACTIONS || haiku.oversize > 0;
+  return { id: "c", tripped: isTripped, line: `(c) thrash or refusal: most compactions by one Haiku worker ${haiku.mostCompactions} (stop above ${MAX_COMPACTIONS}); `
     + `Haiku turns recorded above the prompt ceiling ${haiku.oversize} (stop above 0; a refused turn leaves no record, so this is a floor) (n=${haiku.n})` };
 }
 
@@ -308,14 +307,14 @@ function firstPassVerdict(haiku: Summary, other: Summary): Verdict {
  */
 export function firstHaikuStart(haikuRows: ClosedRow[], events: TraceEvent[]): number | null {
   const numbers = new Set(haikuRows.map((row) => row.number));
-  const starts = events.filter((e) => e.kind === "turn" && e.row !== null && numbers.has(e.row) && e.model?.startsWith(HAIKU_MODEL_ID)).map((e) => e.at);
+  const starts = events.filter((event) => event.kind === "turn" && event.row !== null && numbers.has(event.row) && event.model?.startsWith(HAIKU_MODEL_ID)).map((event) => event.at);
   return starts.length === 0 ? null : Math.min(...starts);
 }
 
 /** The closed rows that have no merged pull request for a reason the merge count cannot show: no closing pull request at all, and one whose repository could not be read.
  * @param rows the closed rows of one arm
  */
-export function closersOf(rows: ClosedRow[]): { noPr: number; unresolved: number } {
+export function closersOf(rows: ClosedRow[]): Closers {
   return { noPr: rows.filter((row) => row.pr === null && !row.unresolved).length, unresolved: rows.filter((row) => row.unresolved).length };
 }
 
@@ -326,7 +325,7 @@ export function closersOf(rows: ClosedRow[]): { noPr: number; unresolved: number
  * @param closers.noPr the closed rows with no closing pull request
  * @param closers.unresolved the closed rows whose repository could not be read
  */
-function groupLines(summary: Summary, closers: { noPr: number; unresolved: number }): string[] {
+function groupLines(summary: Summary, closers: Closers): string[] {
   const none = closers.unresolved > 0 ? `none merged (${closers.unresolved} unresolved, so not a reading)` : "none merged";
   return [`  n=${summary.n} closed (${summary.nMerged} with a merged pull request, ${closers.noPr} with no closing pull request, ${closers.unresolved} unresolved)`,
     `  first-pass merge: ${summary.firstPassRate === null ? none : rateText(summary.nMerged, summary.firstPassRate)}`,
@@ -341,10 +340,10 @@ function groupLines(summary: Summary, closers: { noPr: number; unresolved: numbe
  */
 function effortLines(rows: RowMeasures[]): string[] {
   if (rows.length === 0) return ["  effort: no rows"];
-  const efforts = [...new Set(rows.map((row) => row.effort))].sort(byEffortOrder);
+  const efforts = [...new Set(rows.map((row) => row.effort))].toSorted(byEffortOrder);
   const groups = efforts.map((effort) => effortLineOf(rows, effort));
   return ["  effort of each row's turns (a row whose turns name none is `unknown`, not `low`):", ...groups,
-    `  per row: ${[...rows].sort((a, b) => a.number - b.number).map((row) => `#${row.number} ${row.effort}`).join(", ")}`];
+    `  per row: ${rows.toSorted((a, b) => a.number - b.number).map((row) => `#${row.number} ${row.effort}`).join(", ")}`];
 }
 
 function effortLineOf(rows: RowMeasures[], effort: string): string {
@@ -360,13 +359,17 @@ function effortLineOf(rows: RowMeasures[], effort: string): string {
  * @param right the second effort to compare
  */
 function byEffortOrder(left: string, right: string): number {
-  const rank = (effort: string): number => {
-    if (effort === EFFORT_UNKNOWN) return EFFORT_ORDER.length + 2;
-    if (effort === EFFORT_MIXED) return EFFORT_ORDER.length + 1;
-    const known = EFFORT_ORDER.indexOf(effort);
-    return known !== -1 ? known : EFFORT_ORDER.length;
-  };
-  return rank(left) - rank(right) || left.localeCompare(right);
+  return effortRank(left) - effortRank(right) || left.localeCompare(right);
+}
+
+/** The place an effort has in the report: `low` before `high`, then any other named effort, then `mixed` and `unknown` last.
+ * @param effort the effort to place
+ */
+function effortRank(effort: string): number {
+  if (effort === EFFORT_UNKNOWN) return EFFORT_ORDER.length + 2;
+  if (effort === EFFORT_MIXED) return EFFORT_ORDER.length + 1;
+  const known = EFFORT_ORDER.indexOf(effort);
+  return known === -1 ? EFFORT_ORDER.length : known;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();

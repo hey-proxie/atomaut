@@ -7,6 +7,7 @@ import { claimedRegionsOf, lookupOpenPrFiles, NO_CODE_LEFT_LABEL } from "../row-
 import { BACKLOG_LABEL } from "../project/project-vocabulary.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
 import { rows } from "../plugins/rows.ts";
+import type { AppendOpenRowsInput, BlastReads, BlastRadius, BlastVerdict, ExpandedFiles, GhDeclaration, GhRun, OpenPr, OpenRow, OpenRowsAcrossInput, RunCommand, TreeFilesForKeyInput, TreeFilesOfRepositoryInput } from "./blast-radius.types.ts";
 
 /** The most files a Region may expand to before the row must be split or declared a sweep. */
 export const BLAST_MAX_FILES = 20;
@@ -14,43 +15,13 @@ export const BLAST_MAX_FILES = 20;
 export const BLAST_MAX_OVERLAP = 5;
 
 /** The open rows that count as competitors: any of these states, as B4 will see them once one is claimed. */
-const COMPETING_STATES: readonly string[] = [READY_LABEL, CLAIM_LABEL, BACKLOG_LABEL];
+const COMPETING_STATES: ReadonlySet<string> = new Set([READY_LABEL, CLAIM_LABEL, BACKLOG_LABEL]);
 
 /** How many names a refusal lists before it says "and n more": the first rows are the message, a hundred are a wall. */
 const NAMED_OVERLAPS = 8;
 
 const SWEEP_LINE = /^[ \t]*(?:\*\*)?Sweep:(?:\*\*)?(?=\s|$)/;
 const FENCE_LINE = /^\s*(?:```|~~~)/;
-
-/** An open row, as the REST issues listing returns it (`number`, `labels` as `{name}`, `body`). */
-export type OpenRow = { number: number; labels?: { name: string; }[]; body?: string | null; repo?: string; };
-/** An open pull request in the shape `lookupOpenPrFiles` returns, narrowed to what the count reads. */
-export type OpenPr = { number: number; files: string[]; changedFiles?: number; closes?: number[]; repo?: string; repoKey?: string; };
-
-/**
- * THE THREE READS, each `null` when it could not be made -- INCONCLUSIVE, never "nothing there".
- * `treeFiles` is every tracked file of the code repository a Region key names (`""` is the first's).
- */
-export type BlastReads = {
-  treeFiles: (key: string) => string[] | null;
-  openRows: () => OpenRow[] | null;
-  openPrs: () => OpenPr[] | null;
-};
-
-export type BlastRadius = {
-  /** Files the Region expands to: the count of what could be listed, which is a FLOOR when `filesComplete` is false (a directory's tree failed to read). */
-  files: number;
-  filesComplete: boolean;
-  /** The open rows (`#n`) and pull requests (`PR #n`) that share a file with it: what could be read, a FLOOR when `overlapsComplete` is false. */
-  overlaps: string[];
-  overlapsComplete: boolean;
-};
-
-/**
- * What the filing does with a reading: refuse, or go on. `note` is the sweep's line, printed after the row is filed; `warning` says the
- * measurement could not be completed, printed before.
- */
-export type BlastVerdict = { refusal: string | null; note: string | null; warning: string | null };
 
 const entryKey = (key: string, path: string) => `${key}:${path}`;
 
@@ -82,7 +53,7 @@ const isUnread = ({ filesComplete, overlapsComplete }: BlastRadius) => !filesCom
  */
 export function blastRadiusGate(body: string, reads: BlastReads): BlastVerdict {
   const radius = measureBlastRadius(body, reads);
-  return declaresSweep(body) ? sweepVerdict(radius) : blastRadiusVerdict(radius);
+  return doesDeclareSweep(body) ? sweepVerdict(radius) : blastRadiusVerdict(radius);
 }
 
 /**
@@ -158,13 +129,13 @@ export function measureBlastRadius(body: string, reads: BlastReads): BlastRadius
  * @param entries the Region entries the row declares
  * @param treeFiles lists a repository key's tracked files, or null when they cannot be read
  */
-function expandedFiles(entries: string[], treeFiles: BlastReads["treeFiles"]): { files: Set<string>; complete: boolean; } {
+function expandedFiles(entries: string[], treeFiles: BlastReads["treeFiles"]): ExpandedFiles {
   const files = new Set<string>();
-  let complete = true;
+  let isComplete = true;
   for (const entry of entries) {
-    if (!addEntryFiles(files, entry, treeFiles)) complete = false;
+    if (!addEntryFiles(files, entry, treeFiles)) isComplete = false;
   }
-  return { files, complete };
+  return { files, complete: isComplete };
 }
 
 /**
@@ -181,7 +152,8 @@ function addEntryFiles(files: Set<string>, entry: string, treeFiles: BlastReads[
   }
   const tree = treeFiles(key);
   if (tree === null) return false;
-  tree.filter((f) => regionCovers(path, f)).forEach((file) => files.add(entryKey(key, file)));
+  const covered = tree.filter((f) => regionCovers(path, f));
+  for (const file of covered) files.add(entryKey(key, file));
   return true;
 }
 
@@ -194,11 +166,11 @@ function addEntryFiles(files: Set<string>, entry: string, treeFiles: BlastReads[
  */
 function overlappingRows(mine: string[], rows: OpenRow[]): OpenRow[] {
   return rows
-    .filter((row) => (row.labels ?? []).some((label) => COMPETING_STATES.includes(label.name)))
+    .filter((row) => (row.labels ?? []).some((label) => COMPETING_STATES.has(label.name)))
     .filter((row) => {
       const labels = [...(row.labels ?? []).filter((label) => label.name === NO_CODE_LEFT_LABEL), { name: CLAIM_LABEL }];
       const held = claimedRegionsOf([{ ...row, labels }]) ?? [];
-      return held.some((region) => region.files.some((theirs) => mine.some((entry) => entriesMeet(entry, theirs))));
+      return held.some((region) => region.files.some((theirs) => mine.some((entry) => doesEntriesMeet(entry, theirs))));
     });
 }
 
@@ -207,7 +179,7 @@ function overlappingRows(mine: string[], rows: OpenRow[]): OpenRow[] {
  * @param mine one of the row's Region entries
  * @param theirs one of an open row's Region entries
  */
-function entriesMeet(mine: string, theirs: string): boolean {
+function doesEntriesMeet(mine: string, theirs: string): boolean {
   const [mineRegion, theirsRegion] = [splitRegionEntry(mine), splitRegionEntry(theirs)];
   return mineRegion.key === theirsRegion.key && (regionCovers(mineRegion.path, theirsRegion.path) || regionCovers(theirsRegion.path, mineRegion.path));
 }
@@ -221,7 +193,7 @@ function entriesMeet(mine: string, theirs: string): boolean {
 function overlappingPrs(mine: string[], prs: OpenPr[], countedRows: ReadonlySet<number>): OpenPr[] {
   return prs
     .filter((pr) => pr.files.some((file) => mine.some((entry) => regionCoversIn(entry, pr.repoKey ?? "", file))))
-    .filter((pr) => !(pr.closes ?? []).some((row) => countedRows.has(row)));
+    .filter((pr) => (pr.closes ?? []).every((row) => !countedRows.has(row)));
 }
 
 /**
@@ -229,11 +201,11 @@ function overlappingPrs(mine: string[], prs: OpenPr[], countedRows: ReadonlySet<
  * that quotes the grammar in a code sample does not declare one. The sweep protocol reads this same parser.
  * @param body the row's markdown text
  */
-export function declaresSweep(body: string): boolean {
-  let inFence = false;
+export function doesDeclareSweep(body: string): boolean {
+  let isInFence = false;
   for (const line of body.split(/\r\n|\r|\n/)) {
-    if (FENCE_LINE.test(line)) inFence = !inFence;
-    else if (!inFence && SWEEP_LINE.test(line)) return true;
+    if (FENCE_LINE.test(line)) isInFence = !isInFence;
+    else if (!isInFence && SWEEP_LINE.test(line)) return true;
   }
   return false;
 }
@@ -246,9 +218,9 @@ export function declaresSweep(body: string): boolean {
  * @param declaration.code the code repositories, each with its Region key
  * @param declaration.tracker the tracker repositories whose rows are read
  */
-export function ghBlastReads(run: (cmd: string, args: string[]) => string,
-  declaration: { code: readonly { key: string; repo: string; }[]; tracker: readonly { repo: string; }[]; }): BlastReads {
-  const gh = (args: string[]) => rows().argumentsRunOf(run)(args);
+export function ghBlastReads(run: RunCommand,
+  declaration: GhDeclaration): BlastReads {
+  const gh = (commandArguments: string[]) => rows().argumentsRunOf(run)(commandArguments);
   return {
     treeFiles: (key) => treeFilesForKey({ key, code: declaration.code, gh }),
     openRows: () => openRowsAcross({ tracker: declaration.tracker, gh }),
@@ -256,13 +228,13 @@ export function ghBlastReads(run: (cmd: string, args: string[]) => string,
   };
 }
 
-function treeFilesForKey({ key, code, gh }: { key: string; code: readonly { key: string; repo: string; }[]; gh: (args: string[]) => string }): string[] | null {
-  const repo = code.find((r) => r.key === key)?.repo;
-  if (repo === undefined) return null;
-  return treeFilesOrNull({ repo, gh });
+function treeFilesForKey({ key, code, gh }: TreeFilesForKeyInput): string[] | null {
+  const repository = code.find((r) => r.key === key)?.repo;
+  if (repository === undefined) return null;
+  return treeFilesOrNull({ repo: repository, gh });
 }
 
-function treeFilesOrNull({ repo, gh }: { repo: string; gh: (args: string[]) => string }): string[] | null {
+function treeFilesOrNull({ repo, gh }: TreeFilesOfRepositoryInput): string[] | null {
   try {
     return rows().treeFilesOf({ repo, run: gh });
   } catch {
@@ -270,15 +242,15 @@ function treeFilesOrNull({ repo, gh }: { repo: string; gh: (args: string[]) => s
   }
 }
 
-function openRowsAcross({ tracker, gh }: { tracker: readonly { repo: string; }[]; gh: (args: string[]) => string }): OpenRow[] | null {
+function openRowsAcross({ tracker, gh }: OpenRowsAcrossInput): OpenRow[] | null {
   const all: OpenRow[] = [];
   for (const { repo } of tracker) {
-    if (!appendOpenRows(all, { repo, home: repo === tracker[0].repo, gh })) return null;
+    if (!didAppendOpenRows(all, { repo, home: repo === tracker[0].repo, gh })) return null;
   }
   return all;
 }
 
-function appendOpenRows(all: OpenRow[], { repo, home, gh }: { repo: string; home: boolean; gh: (args: string[]) => string }): boolean {
+function didAppendOpenRows(all: OpenRow[], { repo, home, gh }: AppendOpenRowsInput): boolean {
   try {
     all.push(...openRestListing<OpenRow>(gh, repo, "issues").map((row) => (home ? row : { ...row, repo })));
     return true;
@@ -292,9 +264,9 @@ function appendOpenRows(all: OpenRow[], { repo, home, gh }: { repo: string; home
  * session, while `gh api repos/...` is the core pool. An issues listing carries pull requests as well, so those entries are dropped.
  * THROWS when a page is not a list or the listing runs past the pages it may read. The code host reads it (`openRestListingOf`); this keeps the name its callers import.
  * @param run runs `gh` with the given arguments and returns its output
- * @param repo the repository to list
+ * @param repository the repository to list
  * @param kind whether to list issues or pull requests
  */
-export function openRestListing<T extends object>(run: (args: string[]) => string, repo: string, kind: "issues" | "pulls"): T[] {
-  return rows().openRestListingOf({ repo, kind, run }) as T[];
+export function openRestListing<T extends object>(run: GhRun, repository: string, kind: "issues" | "pulls"): T[] {
+  return rows().openRestListingOf({ repo: repository, kind, run }) as T[];
 }

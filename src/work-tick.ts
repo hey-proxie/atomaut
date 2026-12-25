@@ -2,12 +2,12 @@
 // @ts-check
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: work-tick -- one tick of the org: ask work-gate, hand the orders to wake. Runs on a timer.
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { spawnSync } from "node:child_process";
+import type { SpawnSyncReturns } from "node:child_process";
 import type { PaneDialogOrder, PhaseRecord, RunOutcome, WakeCommandOptions } from "./work-tick.types.ts";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { existsSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { tellBlocked, BLOCKED_TOLD_FILE } from "./agents/worker-state.ts";
 import { stateEntryPath } from "./host/host-config.ts";
@@ -15,11 +15,9 @@ import { defaultRun, promptOrQueue, STANCE, EXIT as PROMPT_EXIT } from "./sessio
 import { PANE_DIALOG_RAISED_FILE, raisePaneDialogs, readRaised, writeRaised } from "./sessions/pane-dialog.ts";
 import { completionPath, writeCompletion } from "./lib/tick-completion.ts";
 import { toolVersionLine } from "./lib/tool-version.ts";
-import { clearOwnMarker, deliverTickOrders, killedTickOrders, phaseMarker, readKilledTick, tickMarkerPath, writeStartMarker } from "./ticks/work-tick-health.ts";
-export {TICK_COST_FILE} from "./ticks/work-tick-health.ts";
+import { clearOwnMarker, killedTickOrders, phaseMarker, readKilledTick, tickMarkerPath, writeStartMarker, isTickOrderDelivered } from "./ticks/work-tick-health.ts";
 import { readHandoffs, handoffQueuePath, ledgerPathFrom, tearDownReviewers } from "./wake/seat-reset.ts";
 import { CENSUS_ENV, GATE_SPANS_ENV, installSpawnCensus, readCensus } from "./lib/spawn-census.ts";
-export {childrenCpuMs} from "./lib/spawn-census.ts";
 import { herdrAgentName, readAgents } from "./agents/herdr-agents.ts";
 import { tearDownSpares, recoverNow } from "./wake/ci-class-and-spares.ts";
 import { startAbsentSeats, checkChairmanPath } from "./wake/release-line-and-seats.ts";
@@ -33,7 +31,8 @@ import { writeHeartbeat } from "./work-tick/completion-heartbeat.ts";
 import { refreshSnapshotOrSay } from "./work-tick/snapshot-refresh.ts";
 import { whatGhSaid } from "./work-tick/tick-error-text.ts";
 import type { Memory } from "./sessions/pane-dialog.types.ts";
-
+export { TICK_COST_FILE } from "./ticks/work-tick-health.ts";
+export { childrenCpuMs } from "./lib/spawn-census.ts";
 export { EXIT, GATE, afterGate, githubStatusWallMs, wholeOrderLines } from "./work-tick/gate-outcome.ts";
 export { createMeter } from "./work-tick/tick-meter.ts";
 export type { Run, TickHands, TickRun } from "./work-tick/tick-run.types.ts";
@@ -45,6 +44,7 @@ export { HEARTBEAT_ACTIONS_NAME, HEARTBEAT_COMMENT_ID, HEARTBEAT_COMMENT_MARKER,
 export { TICK_SCOPES_ENTRY, TICK_SCOPES_ENV, refreshSnapshotOrSay } from "./work-tick/snapshot-refresh.ts";
 export type { HandedEnvironment } from "./work-tick/snapshot-refresh.types.ts";
 export { DUE_INDEX_ENTRY, DUE_TICK_ENTRY, eventsForTick } from "./work-tick/tick-events.ts";
+
 
 const CRASH_PRELOAD = ["--import", new URL("./lib/crash-exit.ts", import.meta.url).href];
 
@@ -329,7 +329,7 @@ function markTickStart(run: TickRun): void {
   const killed = readKilledTick(run.markerPath);
   writeStartMarker(run.markerPath, run.start);
   run.hands.atExit(() => clearOwnMarker(run.markerPath, process.pid));
-  deliverTickOrders(killedTickOrders(killed, { foundAt: Date.now(), costPath: run.costPath }), { ...run.wakeCommand, spawn: wakeSpawn(run.hands) });
+  isTickOrderDelivered(killedTickOrders(killed, { foundAt: Date.now(), costPath: run.costPath }), { ...run.wakeCommand, spawn: wakeSpawn(run.hands) });
 }
 
 /** `hands.wake` in the shape `deliverTickOrders` starts `wake` with, so the report of a killed tick goes the way the orders do. */

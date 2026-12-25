@@ -1,5 +1,5 @@
 // @ts-check
-export type { ChangeFacts, ChangeRef, CodeHostEvent, CodeHostEventKind, CodeHostPort } from "../../ticket-port/port.ts";
+export type { ChangeFacts, ChangeRef, CodeHostEvent, CodeHostEventKind, CodeHostPort } from "../../ticket-port/port.types.ts";
 export type { RoleIdentity, HostPlace, WrapperInputs, WrapperFile, WrapperWrite, CodeHostWrapper } from "./code-host-wrapper.types.ts";
 export type { FailingCheck, RunningCheck, ReviewDecision, QueueRemoval, PullQueue, PullFeedback } from "./code-host-pull-feedback.types.ts";
 export type { CiRun, CiJob, RunArtifact, BranchCiRun, WorkflowRunBrief } from "./code-host-ci-runs.types.ts";

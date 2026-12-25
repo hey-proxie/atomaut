@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aggregate, compareWeeks, DEFINITIONS, nearestRank, NOT_DERIVABLE, NOT_HELD, renderAggregate, weekStart } from "../aggregate.ts";
 import { ROW_REPO, at, WEEK_A, WEEK_B, NOW, HELD_FROM, assertNear, turn, wake, pull, PULLS, EVENTS, report, weekOf, reading, present } from "./aggregate-fixture.ts";
+import type { AnyRowEntry, IdEntry, NumberedRow, OverheadSessionFigures, SessionNamed, StringIdEntry, TokenEntry, WakeDifferenceEntry, WakeRowEntry } from "./weekly-figures.types.ts";
+
+const eventsFor = (order: any[]) => order.map((row: number) => turn({ when: "2026-09-22T10:00:00Z", session: `worker-${row}`, row, cost: row === 511 ? 9 : 1, tokens: [1, 1, 1, 0] }));
 
 test("WEEKS: Monday 00:00 UTC, and the two weeks of the fixture are the two the test names", () => {
   assert.equal(weekStart(at("2026-09-27T23:59:59Z")), WEEK_A);
@@ -30,7 +33,7 @@ test("OPEN ROW: in its own list and in NO average (positive control: row 301 is 
   const outside = report({ openRows: [] });
   assert.deepEqual([outside.open.length, outside.outside.map((row) => row.row)], [0, [301]]);
   assert.equal(report({ openRows: null }).openKnown, false, "unasked is not 'none are open'");
-  for (const week of result.weeks) assert.ok(!week.rows.some((row) => row.row === 301), "an open row is not among the merged rows");
+  for (const week of result.weeks) assert.ok(week.rows.every((row) => row.row !== 301), "an open row is not among the merged rows");
   assert.equal(weekOf(result, WEEK_B).perRow.rows, 2);
   assert.ok((weekOf(result, WEEK_B).perRow.dollars.p90) < 21);
   assert.ok(weekOf(result, WEEK_B).spend.dollars > 100);
@@ -38,9 +41,9 @@ test("OPEN ROW: in its own list and in NO average (positive control: row 301 is 
 
 test("FLOOR: a row with an unpriced turn is marked and its dollars are the priced part; a row with no priced turn has NO dollar figure", () => {
   const rows = weekOf(report(), WEEK_A).rows;
-  const flagged = rows.find((row: { row: number; }) => row.row === 102);
+  const flagged = rows.find((row: NumberedRow) => row.row === 102);
   assert.deepEqual([flagged.dollars, flagged.floor, flagged.unpriced], [5, true, 1]);
-  assert.equal(rows.find((row: { row: number; }) => row.row === 101).floor, false);
+  assert.equal(rows.find((row: NumberedRow) => row.row === 101).floor, false);
   const onlyUnpriced = aggregate({
     events: [turn({ when: "2026-09-22T10:00:00Z", session: "worker-9", row: 9, cost: null, model: "<synthetic>" })], pulls: [pull({ number: 1, row: 9, openedIso: "2026-09-21T10:00:00Z", mergedIso: "2026-09-23T10:00:00Z" })],
     rowRepo: ROW_REPO, now: NOW, since: WEEK_A, held: { from: HELD_FROM, basis: "t" },
@@ -58,7 +61,7 @@ test("NO TURN HELD: a merged row with no turn in the store has no figure (never 
 
 test("WALL-CLOCK: first claim to merge, per row; a row with no claim record has none and is counted", () => {
   const weekA = weekOf(report(), WEEK_A);
-  assert.equal(weekA.rows.find((row: { row: number; }) => row.row === 101).wallClockMs, at("2026-09-23T10:00:00Z") - at("2026-09-22T08:00:00Z"));
+  assert.equal(weekA.rows.find((row: NumberedRow) => row.row === 101).wallClockMs, at("2026-09-23T10:00:00Z") - at("2026-09-22T08:00:00Z"));
   const hour = 60 * 60 * 1000;
   assert.deepEqual([weekA.perRow.wallClock.n, weekA.perRow.noClaim, weekA.perRow.wallClock.p50 / hour], [2, 0, 26]);
   const unclaimed = weekOf(report({ events: EVENTS.filter((event) => !(event.kind === "claimed" && event.row === 101)) }), WEEK_A);
@@ -71,14 +74,14 @@ test("OVERHEAD: turns naming no row, with each standing session on its own line;
   assert.equal(overhead.tokens, 1340);
   assertNear((overhead.share.dollars), 6 / 15.5);
   assertNear((overhead.share.tokens), 1340 / 4090);
-  assert.deepEqual(overhead.bySession.map((own: { session: any; turns: any; dollars: any; onRows: { turns: any; dollars: any; }; }) => [own.session, own.turns, own.dollars, own.onRows.turns, own.onRows.dollars]), [["ceo", 1, 4, 0, 0], ["product-manager", 1, 2, 1, 0.5]]);
+  assert.deepEqual(overhead.bySession.map((own: OverheadSessionFigures) => [own.session, own.turns, own.dollars, own.onRows.turns, own.onRows.dollars]), [["ceo", 1, 4, 0, 0], ["product-manager", 1, 2, 1, 0.5]]);
 });
 
 test("UNMEASURED: a session no order named, and a transcript that could not be read, are NOT overhead (positive control: the overhead above is 6, not 7)", () => {
   const { spend } = weekOf(report(), WEEK_A);
   assert.deepEqual([spend.unmeasured.turns, spend.unmeasured.dollars], [1, 1]);
   assert.deepEqual(spend.unmeasured.unreadableTranscripts, ["/x/broken.jsonl"]);
-  assert.ok(!spend.overhead.bySession.some((own: { session: string; }) => own.session.startsWith("unnamed:")));
+  assert.ok(spend.overhead.bySession.every((own: SessionNamed) => !own.session.startsWith("unnamed:")));
 });
 
 test("CACHE-READ SHARE: cacheRead over the input side, against a hand-computed value", () => {
@@ -89,7 +92,7 @@ test("CACHE-READ SHARE: cacheRead over the input side, against a hand-computed v
 
 test("REPEAT CLASSES: each class's count and dollars, each turn priced once, and the two that have no dollars say why", () => {
   const { classes, total } = weekOf(report(), WEEK_B).repeats;
-  const byId = Object.fromEntries(classes.map((entry: { id: any; }) => [entry.id, entry]));
+  const byId = Object.fromEntries(classes.map((entry: IdEntry) => [entry.id, entry]));
   assert.deepEqual([byId.redelivered.count, byId.redelivered.dollars], [1, 0.5]);
   assert.equal(byId.preamble.count, 3);
   assertNear((byId.preamble.dollars), 0.012);
@@ -101,7 +104,7 @@ test("REPEAT CLASSES: each class's count and dollars, each turn priced once, and
   assert.deepEqual([byId["ci-rerun"].count, byId["ci-rerun"].dollars, byId["ci-rerun"].ms], [1, NOT_DERIVABLE, 15 * 60 * 1000]);
   assert.deepEqual([byId.deferred.count, byId.deferred.dollars], [0, NOT_HELD]);
   assertNear(total.dollars, 0.5 + 0.012 + 0.3 + 0.4 + 0.006);
-  assert.equal(total.tokens, classes.reduce((sum: any, entry: { tokens: any; }) => sum + entry.tokens, 0), "the headline's tokens are every class's, the not-derivable ones too");
+  assert.equal(total.tokens, classes.reduce((sum: any, entry: TokenEntry) => sum + entry.tokens, 0), "the headline's tokens are every class's, the not-derivable ones too");
   assert.equal(byId.compaction.unmeasured, 1);
   assert.equal(total.floor, true);
 });
@@ -111,17 +114,16 @@ test("REPEAT CLASSES: a class whose turns are all unpriced is not derivable (nev
   const { classes, total } = weekOf(report({ events: unpriced }), WEEK_B).repeats;
   assert.deepEqual([classes[0].dollars, classes[0].floor, classes[0].unpriced, classes[0].count], [NOT_DERIVABLE, true, 1, 1]);
   assert.equal(total.floor, true);
-  assert.equal(weekOf(report(), WEEK_A).repeats.classes.find((entry: { id: string; }) => entry.id === "redelivered").count, 0);
+  assert.equal(weekOf(report(), WEEK_A).repeats.classes.find((entry: StringIdEntry) => entry.id === "redelivered").count, 0);
 });
 
 test("TOP TEN: the ten dearest rows of a week, ties broken the same way twice and whatever order the rows arrive in", () => {
   const rows = Array.from({ length: 12 }, (_, index) => 500 + index);
-  const eventsFor = (order: any[]) => order.map((row: number) => turn({ when: "2026-09-22T10:00:00Z", session: `worker-${row}`, row, cost: row === 511 ? 9 : 1, tokens: [1, 1, 1, 0] }));
   const run = (order: any[]) => aggregate({
     events: eventsFor(order), pulls: order.map((row: number) => pull({ number: row + 1000, row: row, openedIso: "2026-09-21T10:00:00Z", mergedIso: "2026-09-23T10:00:00Z" })), rowRepo: ROW_REPO, now: NOW, since: WEEK_A, held: { from: HELD_FROM, basis: "t" },
   });
-  const first = weekOf(run(rows), WEEK_A).dearest.map((row: { row: any; }) => row.row);
-  const second = weekOf(run([...rows].reverse()), WEEK_A).dearest.map((row: { row: any; }) => row.row);
+  const first = weekOf(run(rows), WEEK_A).dearest.map((row: AnyRowEntry) => row.row);
+  const second = weekOf(run([...rows].toReversed()), WEEK_A).dearest.map((row: AnyRowEntry) => row.row);
   assert.deepEqual(first, [511, 500, 501, 502, 503, 504, 505, 506, 507, 508]);
   assert.deepEqual(second, first);
 });
@@ -129,10 +131,10 @@ test("TOP TEN: the ten dearest rows of a week, ties broken the same way twice an
 test("WAKES: the rows the store and wakes-per-row agree on, and a reason for each that they do not (positive control: no reason is empty)", () => {
   const weekAWakes = weekOf(report(), WEEK_A).wakes;
   assert.deepEqual([weekAWakes.rows, weekAWakes.agree], [2, 1]);
-  assert.deepEqual(weekAWakes.differ.map((entry: { row: any; store: any; wakesPerRow: any; }) => [entry.row, entry.store, entry.wakesPerRow]), [[102, 2, 3]]);
+  assert.deepEqual(weekAWakes.differ.map((entry: WakeDifferenceEntry) => [entry.row, entry.store, entry.wakesPerRow]), [[102, 2, 3]]);
   assert.match(weekAWakes.differ[0].reason, /^the store starts at its ingest window/);
   const weekBWakes = weekOf(report(), WEEK_B).wakes;
-  assert.deepEqual(weekBWakes.differ.map((entry: { row: any; wakesPerRow: any; }) => [entry.row, entry.wakesPerRow]), [[201, null], [202, 1]]);
+  assert.deepEqual(weekBWakes.differ.map((entry: WakeRowEntry) => [entry.row, entry.wakesPerRow]), [[201, null], [202, 1]]);
   assert.match(weekBWakes.differ[0].reason, /UNMEASURED \(worker-201: a transcript is unreadable\)/);
   assert.match(weekBWakes.differ[1].reason, /^UNEXPLAINED: the store holds 2 wakes and wakes-per-row 1/);
   for (const week of [weekAWakes, weekBWakes]) for (const entry of week.differ) assert.ok(entry.reason.length > 0, `row ${entry.row} differs with no explanation`);

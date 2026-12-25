@@ -10,6 +10,7 @@ import { after, afterEach, test } from "node:test";
 import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { readStore } from "./store.ts";
 import { forgetActivation } from "../plugins/active.ts";
+import type { UnreadableSource } from "./freshness-cli.types.ts";
 import { MINUTE, turn, writeStore, message, setMtime } from "./freshness-fixture.ts";
 
 afterEach(() => forgetActivation());
@@ -36,17 +37,17 @@ type CliHome = ReturnType<typeof cliHome>;
 
 /** A scratch HOME for the CLI: a wake ledger, one transcript of one turn, and the places a run would write. */
 function cliHome() {
-  const dir = mkdtempSync(join(SCRATCH, "home-"));
-  mkdirSync(join(dir, ".cache", "atomaut"), { recursive: true });
-  writeFileSync(join(dir, ".cache", "atomaut", "wake-ledger"), "");
-  mkdirSync(join(dir, ".claude", "projects", "-proj"), { recursive: true });
-  const transcript = join(dir, ".claude", "projects", "-proj", "worker.jsonl");
+  const directory = mkdtempSync(join(SCRATCH, "home-"));
+  mkdirSync(join(directory, ".cache", "atomaut"), { recursive: true });
+  writeFileSync(join(directory, ".cache", "atomaut", "wake-ledger"), "");
+  mkdirSync(join(directory, ".claude", "projects", "-proj"), { recursive: true });
+  const transcript = join(directory, ".claude", "projects", "-proj", "worker.jsonl");
   writeFileSync(transcript, `${[wakeRecord("2026-10-04T10:00:00.000Z", "worker-9001"), blockRecord("2026-10-04T10:00:04.000Z", "msg_w")].join("\n")}\n`);
-  const storePath = join(dir, "events.ndjson");
+  const storePath = join(directory, "events.ndjson");
   const run = (...flags: string[]) => spawnSync(process.execPath, [TRACE, "--", ...flags, "--store", storePath], {
-    encoding: "utf8", cwd: PROJECT, env: { PATH: `${GH_BIN}:/usr/bin:/bin`, HOME: dir, ATOMAUT_HOST: HOST_FILE },
+    encoding: "utf8", cwd: PROJECT, env: { PATH: `${GH_BIN}:/usr/bin:/bin`, HOME: directory, ATOMAUT_HOST: HOST_FILE },
   });
-  return { dir, transcript, storePath, run };
+  return { dir: directory, transcript, storePath, run };
 }
 
 test("`--ingest` adds the turn, a second run adds nothing, it prints one report line and the duplicate-id line, renders nothing and calls no GitHub", () => {
@@ -107,8 +108,8 @@ test("`--ingest` counts and exits on a failure of ANY source: an unreadable `gh`
   assert.match(control.stdout, /^ingest: 1 transcripts read, 0 unchanged, \d+ events added, 0 failed.* level=info$/m);
 
   const unreadable = [
-    { source: "gh call ledger", path: (dir: string) => join(dir, "workers", "gh", "gh-calls.tsv") },
-    { source: "deferral log", path: (dir: string) => join(dir, ".cache", "atomaut", DEFERRAL_LOG_FILE) },
+    { source: "gh call ledger", path: (directory: string) => join(directory, "workers", "gh", "gh-calls.tsv") },
+    { source: "deferral log", path: (directory: string) => join(directory, ".cache", "atomaut", DEFERRAL_LOG_FILE) },
   ];
   for (const failing of unreadable) assertCountedAsFailed(failing, cliHome(), since);
 });
@@ -121,11 +122,12 @@ test("`--ingest` counts and exits on a failure of ANY source: an unreadable `gh`
  * @param fakeHome the scratch home the run is made in
  * @param since the `--since` flag and its value, as the run takes them
  */
-function assertCountedAsFailed({ source, path }: { source: string; path: (dir: string) => string }, fakeHome: CliHome, since: string[]) {
+function assertCountedAsFailed({ source, path }: UnreadableSource, fakeHome: CliHome, since: string[]) {
   mkdirSync(path(fakeHome.dir), { recursive: true });
   const ran = fakeHome.run("--ingest", ...since);
   assert.match(ran.stdout, /^ingest: 1 transcripts read, 0 unchanged, \d+ events added, 1 failed.* level=error$/m, `${source}: the failure is counted\n${ran.stdout}${ran.stderr}`);
-  assert.match(ran.stdout, new RegExp(`^ {2}failed: ${path(fakeHome.dir).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "m"), `${source}: and named`);
+  const namedPath = RegExp.escape(path(fakeHome.dir));
+  assert.match(ran.stdout, new RegExp(`^ {2}failed: ${namedPath}`, "m"), `${source}: and named`);
   assert.equal(ran.status, 1, `${source}: and the exit code says so, so a unit over it shows FAILED`);
 }
 

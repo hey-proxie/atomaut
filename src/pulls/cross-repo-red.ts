@@ -3,9 +3,10 @@
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { checkRunsOfHead, failedLogOfRun, headOfChange, jobsOfRun, workflowRunsOf } from "../ticket-port/ci-reads.ts";
 import { isTicketKey } from "../ticket-mode/ticket-source/ticket-references.ts";
-import { byText } from "../trace/triage-allocation.ts";
-import { newestVerdictRun, trunkOfCodeRepository, type TrunkSource } from "../trunk/trunk-red.ts";
+import { byText } from "../lib/by-text.ts";
+import { newestVerdictRun, trunkOfCodeRepository } from "../trunk/trunk-red.ts";
 import type { Run, Leg, CrossRepositoryRedVerdict, DeclaredCodeRepository, CrossRepositoryRedInput, VerdictFromTrunkInput, FailedLegInput, FailedLegRead, DeclaredLegSourceRead, HeadLegRead, NewestTrunkReadInput, NewestTrunkRead, TrunkRunAndLeg, LegOwnFilesInput, LegOwnRead, InheritedArguments, InheritedAddedRead, InheritedFilesRead, PrBodyVerdictInput, FilesOfLegInput, LegFilesRead, DeclaredTickets } from "./cross-repo-red.types.ts";
+import type { TrunkSource } from "../trunk/trunk-red.types.ts";
 
 /**
  * THE LEG'S NAME RULE, the same one `trunk-red.ts` keeps as a private constant (`CROSS_REPO_LEG`): `cross-repo`, `checks (cross-repo)` or

@@ -4,6 +4,7 @@ import { dirname, extname, join, posix, resolve, sep } from "node:path";
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { versionNameOf } from "../../install/tool-copy/tool-versions.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
+import type { Located, ServedFileParts } from "./ui-build.types.ts";
 
 /** The folder beside the running version that a release's build is unpacked into. A11-191's install, auto-update and doctor import the name from here. */
 export const UI_BUILD_DIR = "ui-build";
@@ -52,14 +53,14 @@ export function buildCandidates(root: string = TOOL_ROOT): readonly string[] {
   return [join(root, UI_BUILD_DIR), join(root, DEV_BUILD_DIR)];
 }
 
-const within = (root: string, path: string): boolean => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
+const isWithin = (root: string, path: string): boolean => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
 
 /**
  * The first of `candidates` that holds `index.html`, or null: the build to serve. The lookup is cheap and the caller makes it on each request, so a build made while `ticket:ui` runs is served without a restart.
  * @param candidates the directories to look in, first to last
  */
 export function findBuild(candidates: readonly string[]): string | null {
-  return candidates.find((dir) => realFile(join(dir, "index.html")) !== null) ?? null;
+  return candidates.find((directory) => realFile(join(directory, "index.html")) !== null) ?? null;
 }
 
 /** The path of `file`'s real file, or null when it is not a file (or cannot be read: a missing file and a refused one are the same to a visitor). */
@@ -70,9 +71,6 @@ function realFile(file: string): string | null {
     return null;
   }
 }
-
-/** What a request path is answered with: the file to send, or nothing. `relative` is the file's path in the build, with `/`, which its headers are chosen by. */
-export type Located = Readonly<{ file: string; relative: string }> | null;
 
 /**
  * The file in the build at `root` that answers `path`, the request's path (empty, or starting with `/`; `/` is the root page). In order: the exact file, the directory's
@@ -85,7 +83,7 @@ export function locate(root: string, path: string): Located {
   const realRoot = realpathSync(root);
   const asked = text.replace(/^\/+/, "");
   const target = resolve(realRoot, asked);
-  if (!within(realRoot, target)) return null;
+  if (!isWithin(realRoot, target)) return null;
   const inBuild = posix.normalize(asked === "" ? "." : asked).replace(/\/$/, "");
   const found = firstServedFile({ realRoot, target, asked, inBuild });
   if (found !== null) return found;
@@ -100,8 +98,8 @@ export function locate(root: string, path: string): Located {
  * @param paths.asked the request's path without its leading slashes
  * @param paths.inBuild the request's path in the build, normalised
  */
-function firstServedFile({ realRoot, target, asked, inBuild }: Readonly<{ realRoot: string; target: string; asked: string; inBuild: string }>): Located {
-  const served = (file: string | null, relative: string): Located => (file !== null && within(realRoot, file) ? { file, relative } : null);
+function firstServedFile({ realRoot, target, asked, inBuild }: ServedFileParts): Located {
+  const served = (file: string | null, relative: string): Located => (file !== null && isWithin(realRoot, file) ? { file, relative } : null);
   return served(realFile(target), inBuild)
     ?? served(realFile(join(target, "index.html")), posix.join(inBuild, "index.html"))
     ?? (asked === "" ? null : served(realFile(`${target}.html`), `${inBuild}.html`));
@@ -112,7 +110,7 @@ function firstServedFile({ realRoot, target, asked, inBuild }: Readonly<{ realRo
  * @param path the request's path, from the build's root
  */
 export function isAssetPath(path: string): boolean {
-  return extname(path) !== "" || path.replace(/^\/+/, "").split("/")[0] === HASHED_DIR;
+  return extname(path) !== "" || path.replace(/^\/+/, "").split("/", 1)[0] === HASHED_DIR;
 }
 
 /**
@@ -122,20 +120,20 @@ export function isAssetPath(path: string): boolean {
  * @param relative the request's path in the build
  */
 function nearestPage(root: string, relative: string): Located {
-  for (let dir = posix.dirname(relative); ; dir = posix.dirname(dir)) {
-    const page = pageIn(root, dir);
-    if (page !== null || dir === ".") return page;
+  for (let directory = posix.dirname(relative); ; directory = posix.dirname(directory)) {
+    const page = pageIn(root, directory);
+    if (page !== null || directory === ".") return page;
   }
 }
 
 /**
- * The `index.html` of the directory `dir` in the build, when it is a file inside the build.
+ * The `index.html` of the directory `directory` in the build, when it is a file inside the build.
  * @param root the build's root folder
- * @param dir the directory, from the build's root
+ * @param directory the directory, from the build's root
  */
-function pageIn(root: string, dir: string): Located {
-  const file = realFile(join(root, dir, "index.html"));
-  return file !== null && within(root, file) ? { file, relative: posix.join(dir, "index.html") } : null;
+function pageIn(root: string, directory: string): Located {
+  const file = realFile(join(root, directory, "index.html"));
+  return file !== null && isWithin(root, file) ? { file, relative: posix.join(directory, "index.html") } : null;
 }
 
 /** `text` percent-decoded, or null when it is not valid or holds a NUL byte, which no file name does. */
@@ -166,10 +164,10 @@ export const isPage = (relative: string): boolean => extname(relative) === ".htm
  * @param relative the file's path in the build
  */
 export function fileHeaders(relative: string): Record<string, string> {
-  const hashed = relative.startsWith(`${HASHED_DIR}/`) && !isPage(relative);
+  const isHashed = relative.startsWith(`${HASHED_DIR}/`) && !isPage(relative);
   return {
     "Content-Type": CONTENT_TYPES[extname(relative).toLowerCase()] ?? "application/octet-stream",
-    "Cache-Control": hashed ? "public, max-age=31536000, immutable" : "no-cache",
+    "Cache-Control": isHashed ? "public, max-age=31536000, immutable" : "no-cache",
     "X-Content-Type-Options": "nosniff",
   };
 }

@@ -6,8 +6,9 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { countSuppressed, driftOf, fileDrift, isNoContentChange, suppressedPath } from "../events/event-drift.ts";
-import type { Drift, Facts, FileDrift } from "../events/event-drift.types.ts";
+import type { Facts, FileDrift } from "../events/event-drift.types.ts";
 import { rows } from "../plugins/rows.ts";
+import type { TickEvents, Held, RepositoryRead, ReadContext, WriteContext, ProbeAnswer, ProbeRequest, GenerationStamp, RepositoryWriteResult, DriftFilingContext, RefreshTickSnapshotOptions, ExitStatusError } from "./tick-snapshot.types.ts";
 
 /** A repository is re-read at least this often even when every probe says unchanged: what a probe cannot see (a non-Actions status) is bounded by it. */
 export const MAX_UNCHANGED_SECONDS = 300;
@@ -24,45 +25,32 @@ const ABSENT = "absent";
 /**
  * The REST paths whose ETags say a repository's pull requests, rows and runs have not moved. The issues probe asks for `state=all`, because a close must be seen and a closed item leaves an open list without changing it.
  * The runs probe is needed because a workflow run does not move a pull request's `updated_at`.
- * @param repo the repository the paths are of
+ * @param repository the repository the paths are of
  * @returns the paths to probe, in order
  */
-export const probePaths = (repo: string): string[] => [
-  `repos/${repo}/issues?state=all&sort=updated&direction=desc&per_page=5`,
-  `repos/${repo}/actions/runs?per_page=10`,
+export const probePaths = (repository: string): string[] => [
+  `repos/${repository}/issues?state=all&sort=updated&direction=desc&per_page=5`,
+  `repos/${repository}/actions/runs?per_page=10`,
 ];
 
 /**
  * The name `plugins/github/wrapper/gh` files a repository's entries under: `a11ign/agent-org` -> `a11ign_agent-org`; the empty slug is `default` (a call that names no repository).
- * @param repo the repository, `owner/name`, or the empty string for a call that names none
+ * @param repository the repository, `owner/name`, or the empty string for a call that names none
  */
-export const slugOf = (repo: string) => (repo === "" ? "default" : repo.replace(/[^A-Za-z0-9._-]/g, "_"));
+export const slugOf = (repository: string) => (repository === "" ? "default" : repository.replaceAll(/[^A-Za-z0-9._-]/g, "_"));
 
 /**
  * The runner the filing of a drift takes: the code host's, cut at the probe's bound, with what it prints on stderr kept off this process's own.
  * Its refusal is worded as the refusal always was, since `recordIncident` catches it and the caller retries.
- * @param args the arguments of the code host's command
+ * @param commandArguments the arguments of the code host's command
  */
-const incidentRunner = (args: string[]): string => {
+const incidentRunner = (commandArguments: string[]): string => {
   try {
-    return rows().runnerWith({ timeoutMs: PROBE_TIMEOUT_MS, maxBuffer: PROBE_MAX_BUFFER, echo: false })(args);
-  } catch (cause) {
-    throw new Error(`${rows().command} ${args.slice(0, 2).join(" ")} exited ${(cause as { status?: number | null }).status ?? "without a status"}`);
+    return rows().runnerWith({ timeoutMs: PROBE_TIMEOUT_MS, maxBuffer: PROBE_MAX_BUFFER, echo: false })(commandArguments);
+  } catch (error) {
+    throw new Error(`${rows().command} ${commandArguments.slice(0, 2).join(" ")} exited ${(error as ExitStatusError).status ?? "without a status"}`);
   }
 };
-
-/**
- * What the event queue told this tick (agent-org#981). `changed` is the repositories the consumed events named; `healthy` is the caller's verdict that the receiver is alive (the
- * heartbeat is younger than its limit), so the probes may be skipped; `reconcileEverySeconds` replaces `MAX_UNCHANGED_SECONDS` while it is.
- */
-export type TickEvents = { changed: ReadonlySet<string>, healthy: boolean, reconcileEverySeconds: number };
-
-/**
- * what is kept per repository: the tag each probe path last returned, and when its generation last moved. `facts` is the content each tag was read with (agent-org#1207), by
- * probe path; a tag held without it (a file written before this check) is a baseline, not a drift. `factsReadAt` is when that content was read (agent-org#1431): the window
- * a drift is judged over starts there, because an event moves `bumpedAt` past it without re-reading anything.
- */
-export type Held = { tags: Record<string, string>, bumpedAt: number, facts?: Record<string, Facts>, factsReadAt?: number };
 
 /**
  * Probe each repository once and move its generation. Returns one line per repository for the tick's log.
@@ -81,32 +69,32 @@ export type Held = { tags: Record<string, string>, bumpedAt: number, facts?: Rec
  * @param input.events `events` absent is the poll path, unchanged.
  * @param input.fileDrift the FileDrift
  */
-export function refreshTickSnapshot({ repos, homeRepo, configDir, nowMs = Date.now(), events, fileDrift: file = (drift) => fileDrift(drift, { run: incidentRunner }) }: { repos: string[]; homeRepo: string; configDir: string; nowMs?: number; events?: TickEvents; fileDrift?: FileDrift; }) {
+export function refreshTickSnapshot({ repos, homeRepo, configDir, nowMs = Date.now(), events, fileDrift: file = (drift) => fileDrift(drift, { run: incidentRunner }) }: RefreshTickSnapshotOptions) {
   const viaEvents = events !== undefined && events.healthy; assertReconcileSeconds(events);
-  const named = new Set([...(events?.changed ?? [])].map((repo) => repo.toLowerCase()));
+  const named = new Set([...(events?.changed ?? [])].map((repository) => repository.toLowerCase()));
   const reconcileSeconds = viaEvents ? events.reconcileEverySeconds : MAX_UNCHANGED_SECONDS;
   const root = join(configDir, "read-cache"); mkdirSync(join(root, "gen"), { recursive: true });
   const tagsPath = join(root, "etags.json"); const tags = readTags(tagsPath); const nowS = Math.floor(nowMs / MS);
-  const reads = repos.map((repo) => repoReadOf(repo, { tags, root, nowS, reconcileSeconds, viaEvents, named }));
-  const filed = fileDriftsAndCountSuppressed(reads, { file, root, nowMs });
-  const lines = []; const pass: WriteContext = { root, homeRepo, nowS, viaEvents, filed };
-  for (const { repo, entry, line } of reads.map((read) => writeRepoState(read, pass))) { tags[repo] = entry; lines.push(line); }
+  const reads = repos.map((repository) => repositoryReadOf(repository, { tags, root, nowS, reconcileSeconds, viaEvents, named }));
+  const isFiled = isFileDriftsAndCountSuppressed(reads, { file, root, nowMs });
+  const lines = []; const pass: WriteContext = { root, homeRepo, nowS, viaEvents, filed: isFiled }; const written = reads.map((read) => writeRepositoryState(read, pass));
+  for (const { repo, entry, line } of written) { tags[repo] = entry; lines.push(line); }
   writeWhole(tagsPath, JSON.stringify(tags)); return lines;
 }
 
 /**
  * Files the drifts of the pass as one incident, then counts the probes that found the same content, which are suppressed rather than filed.
  * @param reads every repository's read of this pass
- * @param ctx the filer, the read cache directory and the time of the pass
- * @param ctx.file the filer that files the drifts together
- * @param ctx.root the read cache directory the suppressions are counted in
- * @param ctx.nowMs the time of the pass in milliseconds
+ * @param context the filer, the read cache directory and the time of the pass
+ * @param context.file the filer that files the drifts together
+ * @param context.root the read cache directory the suppressions are counted in
+ * @param context.nowMs the time of the pass in milliseconds
  */
-function fileDriftsAndCountSuppressed(reads: RepoRead[], ctx: { file: FileDrift; root: string; nowMs: number }): boolean {
+function isFileDriftsAndCountSuppressed(reads: RepositoryRead[], context: DriftFilingContext): boolean {
   const drifts = reads.flatMap((r) => (r.drift === null ? [] : [r.drift]));
-  const filed = drifts.length === 0 ? true : ctx.file(drifts);
+  const filed = drifts.length === 0 ? true : context.file(drifts);
   const sameContent = reads.reduce((n, r) => n + r.sameContent, 0);
-  if (sameContent > 0) countSuppressed(suppressedPath(ctx.root), ctx.nowMs, sameContent);
+  if (sameContent > 0) countSuppressed(suppressedPath(context.root), context.nowMs, sameContent);
   return filed;
 }
 
@@ -120,18 +108,6 @@ function assertReconcileSeconds(events: TickEvents | undefined): void {
   }
 }
 
-/** One repository's probes as the pass ran them: the path, the tag held before it, the facts that tag was read with, and what the probe answered. */
-type RepoProbe = { path: string; held: string | undefined; heldFacts?: Facts; changed: boolean; etag: string | undefined; why: string; facts?: Facts; };
-
-/** One repository as the pass's read leaves it: what it held and what it answered, the drift it inferred, and the pieces the write and the tick line read. */
-type RepoRead = { repo: string; held: Held; before: { counter: number; verified: number; } | null; due: boolean; probes: RepoProbe[]; drift: Drift | null; sameContent: number; changed: boolean; eventNamed: boolean; readAt: number; };
-
-/** What a repository's read needs: the held tags, the cache root, the pass's time and reconcile window, whether events answer, and the event-named repositories. */
-type ReadContext = { tags: Record<string, Held>; root: string; nowS: number; reconcileSeconds: number; viaEvents: boolean; named: Set<string>; };
-
-/** What the pass writes each repository against: the cache root, the home repository, the pass's time, whether events answer, and whether the drifts filed. */
-type WriteContext = { root: string; homeRepo: string; nowS: number; viaEvents: boolean; filed: boolean; };
-
 /**
  * One repository's read: its held tags and generation line, whether a reconcile is due, the probes it ran, the drift it inferred, and what the pass files and says about it.
  * Nothing is filed or written here, so the drifts of the pass can be filed together (agent-org#1207).
@@ -140,20 +116,20 @@ type WriteContext = { root: string; homeRepo: string; nowS: number; viaEvents: b
  * The baseline's read time is the time the content was read. An event that named the repository after it has moved `bumpedAt` past it (`bumpedAt` only moves on an event or a
  * reconcile, and a reconcile that keeps the baseline does not move it), so that comparison is the question "did an event name this repository since the content was read?"
  * (agent-org#1431). A tag that moved over the same content is counted, not filed: the health signal stays visible without an incident per repository per window.
- * @param repo the repository whose read this is
- * @param ctx the held tags, the cache root, the pass's time and window, whether events answer, and the event-named repositories
+ * @param repository the repository whose read this is
+ * @param context the held tags, the cache root, the pass's time and window, whether events answer, and the event-named repositories
  * @returns what the pass's write and tick line read
  */
-function repoReadOf(repo: string, ctx: ReadContext): RepoRead {
-  const held: Held = ctx.tags[repo] ?? { tags: {}, bumpedAt: 0 }; const before = readGeneration(join(ctx.root, "gen", slugOf(repo)));
-  const due = before === null || ctx.nowS - held.bumpedAt >= ctx.reconcileSeconds; const eventNamed = ctx.named.has(repo.toLowerCase());
-  const probes = !ctx.viaEvents || due ? probePaths(repo).map((path) => ({ path, held: held.tags[path], heldFacts: held.facts?.[path], ...probeOnce({ path, held: held.tags[path] }) })) : [];
+function repositoryReadOf(repository: string, context: ReadContext): RepositoryRead {
+  const held: Held = context.tags[repository] ?? { tags: {}, bumpedAt: 0 }; const before = readGeneration(join(context.root, "gen", slugOf(repository)));
+  const isDue = before === null || context.nowS - held.bumpedAt >= context.reconcileSeconds; const eventNamed = context.named.has(repository.toLowerCase());
+  const probes = isDue || !context.viaEvents ? probePaths(repository).map((path) => ({ path, held: held.tags[path], heldFacts: held.facts?.[path], ...probeOnce({ path, held: held.tags[path] }) })) : [];
   const readAt = held.factsReadAt ?? held.bumpedAt; const namedSince = eventNamed || held.bumpedAt > readAt;
-  const drift = ctx.viaEvents && due ? driftOf({ repo, probes, namedSince, windowStartS: readAt, nowS: ctx.nowS }) : null;
-  const isUnchangedContent = ctx.viaEvents && due && drift === null && probes.some(isNoContentChange);
+  const drift = isDue && context.viaEvents ? driftOf({ repo: repository, probes, namedSince, windowStartS: readAt, nowS: context.nowS }) : null;
+  const isUnchangedContent = context.viaEvents && isDue && drift === null && probes.some(isNoContentChange);
   const sameContent = isUnchangedContent ? 1 : 0;
-  const changed = (ctx.viaEvents && eventNamed) || probes.some((p) => p.changed);
-  return { repo, held, before, due, probes, drift, sameContent, changed, eventNamed, readAt };
+  const changed = (context.viaEvents && eventNamed) || probes.some((p) => p.changed);
+  return { repo: repository, held, before, due: isDue, probes, drift, sameContent, changed, eventNamed, readAt };
 }
 
 /**
@@ -163,19 +139,20 @@ function repoReadOf(repo: string, ctx: ReadContext): RepoRead {
  * dead, where a difference reads as a change. The content each tag was read with is kept with it, so a kept tag and its facts are always the same read, and `factsReadAt` is the
  * time of that read (agent-org#1431).
  * @param read what the pass's read left for this repository
- * @param ctx the cache root, the home repository, the pass's time, whether events answer, and whether the drifts filed
+ * @param context the cache root, the home repository, the pass's time, whether events answer, and whether the drifts filed
  * @returns the repository, the tags entry to hold for it, and the tick line
  */
-function writeRepoState(read: RepoRead, ctx: WriteContext): { repo: string; entry: Held; line: string; } {
-  const { repo, held, due, probes, drift, changed, readAt } = read;
-  const unfiled = drift !== null && !ctx.filed; const counter = counterOf(read);
-  const keep = ctx.viaEvents && (!due || unfiled);
+function writeRepositoryState(read: RepositoryRead, context: WriteContext): RepositoryWriteResult {
+  const { repo, held, due, probes, changed, readAt } = read;
+  const isUnfiled = read.drift !== null && !context.filed; const counter = counterOf(read);
+  const keep = context.viaEvents && (!due || isUnfiled);
   const kept = keep ? held.tags : Object.fromEntries(probes.flatMap((p) => (p.etag === undefined ? [] : [[p.path, p.etag]])));
-  const keptFacts = keep ? held.facts : Object.fromEntries(probes.flatMap((probe): [string, Facts][] => { const facts = probe.facts ?? (probe.etag === probe.held ? probe.heldFacts : undefined); return probe.etag === undefined || facts === undefined ? [] : [[probe.path, facts]]; }));
-  const isBumped = !unfiled && (changed || due);
-  const bumpedAt = isBumped ? ctx.nowS : held.bumpedAt;
-  for (const slug of repo === ctx.homeRepo ? [slugOf(repo), slugOf("")] : [slugOf(repo)]) writeWhole(join(ctx.root, "gen", slug), `${counter} ${ctx.nowS}\n`);
-  return { repo, entry: { tags: kept, bumpedAt, facts: keptFacts, factsReadAt: keep ? readAt : ctx.nowS }, line: lineOf(read, ctx, counter) };
+  const keptFacts = keep ? held.facts : Object.fromEntries(probes.flatMap((probe): [string, Facts][] => { const facts = probe.facts ?? (probe.etag === probe.held ? probe.heldFacts : undefined); return facts === undefined || probe.etag === undefined ? [] : [[probe.path, facts]]; }));
+  const isBumped = !isUnfiled && (changed === true || due);
+  const bumpedAt = isBumped ? context.nowS : held.bumpedAt;
+  const slugs = repo === context.homeRepo ? [slugOf(repo), slugOf("")] : [slugOf(repo)];
+  for (const slug of slugs) writeWhole(join(context.root, "gen", slug), `${counter} ${context.nowS}\n`);
+  return { repo, entry: { tags: kept, bumpedAt, facts: keptFacts, factsReadAt: keep ? readAt : context.nowS }, line: lineOf(read, context, counter) };
 }
 
 /**
@@ -183,21 +160,21 @@ function writeRepoState(read: RepoRead, ctx: WriteContext): { repo: string; entr
  * @param read what the pass's read left for this repository
  * @returns the counter to write
  */
-function counterOf(read: RepoRead): number {
+function counterOf(read: RepositoryRead): number {
   return read.changed || read.due ? (read.before?.counter ?? 0) + 1 : (read.before?.counter ?? 1);
 }
 
 /**
  * The tick line of one repository: CHANGED or unchanged, why, a re-read due, the drift's note, and the generation it wrote.
  * @param read what the pass's read left for this repository
- * @param ctx the pass's time, whether events answer, and whether the drifts filed
+ * @param context the pass's time, whether events answer, and whether the drifts filed
  * @param counter the generation counter the pass wrote for it
  * @returns the line
  */
-function lineOf(read: RepoRead, ctx: WriteContext, counter: number): string {
+function lineOf(read: RepositoryRead, context: WriteContext, counter: number): string {
   const { repo, probes, drift, changed, eventNamed, due } = read;
-  const driftNote = drift === null ? "" : `; MISSED DELIVERY inferred from the ${drift.probe} probe, ${ctx.filed ? "incident filed" : "incident NOT filed, retried next tick"}`;
-  const why = ctx.viaEvents ? (eventNamed ? "event" : "no event") : probes.map((p) => p.why).join(", ");
+  const driftNote = drift === null ? "" : `; MISSED DELIVERY inferred from the ${drift.probe} probe, ${context.filed ? "incident filed" : "incident NOT filed, retried next tick"}`;
+  const why = context.viaEvents ? (eventNamed ? "event" : "no event") : probes.map((p) => p.why).join(", ");
   return `${repo}: ${changed || due ? "CHANGED" : "unchanged"} (${why}${due && !changed ? "; re-read due" : ""}${driftNote}) generation ${counter}`;
 }
 
@@ -207,9 +184,9 @@ function lineOf(read: RepoRead, ctx: WriteContext, counter: number): string {
  * @param text what to write
  */
 function writeWhole(path: string, text: string) {
-  const tmp = `${path}.${process.pid}`;
-  writeFileSync(tmp, text);
-  renameSync(tmp, path);
+  const temporary = `${path}.${process.pid}`;
+  writeFileSync(temporary, text);
+  renameSync(temporary, path);
 }
 
 /**
@@ -217,7 +194,7 @@ function writeWhole(path: string, text: string) {
  * @param path the generation file of the repository
  * @returns the counter and the time it was last verified
  */
-function readGeneration(path: string): { counter: number; verified: number; } | null {
+function readGeneration(path: string): GenerationStamp | null {
   try {
     const [counter, verified] = readFileSync(path, "utf8").trim().split(" ").map(Number);
     return Number.isFinite(counter) && Number.isFinite(verified) ? { counter, verified } : null;
@@ -247,7 +224,7 @@ function readTags(path: string): Record<string, Held> {
  * @param given.path the REST path to probe
  * @param given.held the tag held for the path, `ABSENT` when the endpoint does not exist, or undefined for none
  */
-export function probeOnce({ path, held }: { path: string; held: string | undefined; }): { changed: boolean; etag: string | undefined; why: string; facts?: Facts; } {
+export function probeOnce({ path, held }: ProbeRequest): ProbeAnswer {
   const answer = rows().conditionalProbeOf({ path, etag: held === ABSENT ? undefined : held, timeoutMs: PROBE_TIMEOUT_MS, maxBuffer: PROBE_MAX_BUFFER });
   if (answer.status === HTTP_NOT_MODIFIED) return { changed: false, etag: held, why: "304" };
   if (answer.status === HTTP_NOT_FOUND || answer.status === HTTP_GONE) return { changed: false, etag: ABSENT, why: String(answer.status) };

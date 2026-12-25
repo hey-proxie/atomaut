@@ -8,23 +8,13 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attempt } from "../lib/attempt.ts";
-import { checkAndRaise, type Effects, type Freshness, freshnessLine, ingestThenCheck, type TranscriptRoot } from "./freshness.ts";
-import type { Held, PutOff } from "./memory-share.ts";
-
-/** Since when the ingest has been put off, and why, in words. */
-export type Deferral = { since: number; reason: string };
+import { checkAndRaise, freshnessLine, ingestThenCheck } from "./freshness.ts";
+import type { Held } from "./memory-share.types.ts";
+import type { Freshness } from "./freshness-reading.types.ts";
+import type { Ingested, IngestCall, Run, Said } from "./freshness-run.types.ts";
 
 /** How long an ingest is put off before the store is checked again. Shorter would raise an incident during every long reading. */
 export const PUT_OFF_GRACE_MS = 2 * 60 * 60 * 1000;
-
-/** How an ingest's child ended. */
-type Ingested = { error?: Error; status: number | null; signal: NodeJS.Signals | null };
-
-/** What one run of the unit reads and does: the store, its lease and ingest, and the check's own. */
-type Run = { storePath: string; roots: TranscriptRoot[]; effects: Effects; lease: () => Promise<Held | PutOff>; ingest: () => Ingested; clock?: () => number };
-
-/** What a run has to say on its one line, and why it failed when it did. */
-type Said = { said: string; failed: string | null };
 
 /** The deferral's file: beside the store of `storePath`, named for it. */
 export const putOffFileFor = (storePath: string) => `${storePath}.put-off.json`;
@@ -43,7 +33,7 @@ async function ingestRun({ storePath, roots, effects, ingest, clock }: Run, shar
 }
 
 /** Run `ingest`, say so to its lease `share` when the kernel killed it, and give the lease back. */
-function underLease(ingest: () => Ingested, share: Held): Ingested {
+function underLease(ingest: IngestCall, share: Held): Ingested {
   try {
     return toldWhenKilled(ingest(), share);
   } finally {

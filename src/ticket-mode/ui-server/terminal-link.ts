@@ -1,14 +1,14 @@
 /**
  * The worker link's checks on the way to a worker's terminal: whether a link is the connection's own terminal address, whether an instance's answer is a run that has ended, and the run a link belongs to.
  */
-import type { Connections } from "../remote-access/connections.ts";
 import { proxy } from "../remote-access/remote-proxy.ts";
-import type { Forward } from "../remote-access/remote-proxy.types.ts";
 import type { TerminalRun } from "../remote-access/terminal-pair.types.ts";
 import type { EndedRun } from "./index.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { TerminalLookup } from "./terminal-link.types.ts";
 
-/** The lookup of a worker link's run: the connections, the transport, and the connection and link it is for. */
-export type TerminalLookup = Readonly<{ connections: Connections; forward: Forward | undefined; name: string; link: string }>;
+/** The sorted, space-joined query names of `url`, for comparing two links' query shapes. */
+const queryNamesOf = (url: URL): string => [...new Set(url.searchParams.keys())].toSorted(compareCodeUnits).join(" ");
 
 /**
  * `link` as the redirect may send it, normalised, or null: it must be a web address on `template`'s origin and path, with the same query names,
@@ -21,7 +21,7 @@ export function sameTerminal(link: string, template: string): string | null {
   const urls = parsedUrls(link, template);
   if (urls === null) return null;
   const [given, expected] = urls;
-  return sameLinkShape(given, expected) ? given.href : null;
+  return isSameLinkShape(given, expected) ? given.href : null;
 }
 
 /**
@@ -42,14 +42,12 @@ function parsedUrls(link: string, template: string): [URL, URL] | null {
  * @param given the worker link, parsed
  * @param expected the terminal address, parsed
  */
-function sameLinkShape(given: URL, expected: URL): boolean {
+function isSameLinkShape(given: URL, expected: URL): boolean {
   if (given.protocol !== "http:" && given.protocol !== "https:") return false;
-  if (given.origin !== expected.origin || given.pathname !== expected.pathname) return false;
-  const names = (url: URL) => [...new Set(url.searchParams.keys())].sort().join(" ");
-  if (names(given) !== names(expected)) return false;
+  if (given.origin !== expected.origin || given.pathname !== expected.pathname || queryNamesOf(given) !== queryNamesOf(expected)) return false;
   for (const [name, value] of expected.searchParams) {
-    const placeholder = /\{[a-z]+\}/.test(value);
-    if (placeholder ? given.searchParams.get(name) === "" : given.searchParams.get(name) !== value) return false;
+    const isPlaceholder = /\{[a-z]+\}/.test(value);
+    if (isPlaceholder ? given.searchParams.get(name) === "" : given.searchParams.get(name) !== value) return false;
   }
   return true;
 }
