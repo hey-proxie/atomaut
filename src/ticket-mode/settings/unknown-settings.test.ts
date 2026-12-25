@@ -14,7 +14,7 @@ test("takes out each name no row describes, at any depth and inside list items, 
 });
 
 test("keeps prose, a whole value, another tracker's setting and a value of the wrong shape, and answers the file as it is when nothing is unknown", () => {
-  const host = { tickets: { _note: "n", eventSources: { anything: "poll" }, messaging: { provider: "x", any: 1 }, deny: { not: "a list" }, idleFill: "no",
+  const host = { tickets: { _note: "n", liaison: { assistant: true, styleSkill: "a:b" }, eventSources: { anything: "poll" }, messaging: { provider: "x", any: 1 }, deny: { not: "a list" }, idleFill: "no",
     providers: { tracker: { provider: "linear", repo: "a/b" }, codeHost: { provider: "github", identity: { workers: { mode: "user-accounts" } } } } } };
   const { host: known, unknown } = knownHostFile(host);
   assert.deepEqual(unknown, []);

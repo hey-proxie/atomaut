@@ -9,6 +9,9 @@ import type { Catalog } from "../../plugins/manifest.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { KEYS as MONITORING_KEYS } from "./monitoring-settings.ts";
 
+/** A block read straight from the file (`liaison/seat.ts`, `liaison/seat-memory.ts`), with no schema row, since each row is one of the Settings page's. It is known as a whole. */
+const UNDESCRIBED_BLOCKS = ["tickets.liaison"];
+
 /**
  * The described keys as a tree of their segments. A node with no segment under it is a whole value: nothing inside it is judged. `*` stands for any one name (`<name>`, `<role>`),
  * and `[]` for a list item.
@@ -47,7 +50,7 @@ export function hostTreeOf(catalog: Catalog = defaultCatalog()): KnownTree {
   const held = memo.get(catalog);
   if (held !== undefined) return held;
   const rows = schemaOf(catalog).filter(({ file }) => file === "host.json").flatMap(({ key, also }) => [key, ...(also ?? [])]);
-  const tree = knownTreeOf([...rows, ...MONITORING_KEYS.map((key) => `tickets.monitoring.${key}`)]);
+  const tree = knownTreeOf([...rows, ...UNDESCRIBED_BLOCKS, ...MONITORING_KEYS.map((key) => `tickets.monitoring.${key}`)]);
   memo.set(catalog, tree);
   return tree;
 }

@@ -88,6 +88,7 @@ export const codeHostSettingSaying = (say: SayUnknown) => (host: Record<string, 
  */
 export const codeHostSetting = codeHostSettingSaying(sayUnknownSettings);
 
+/** The setting `name` of the known part of `host`, with a refusal raised as the declaration's of `source`, and the ignored settings said with `say`. */
 function settingOfKnown(host: unknown, { name, source, say }: Readonly<{ name: "gh" | "identity"; source: string; say: SayUnknown }>): Setting {
   try {
     return codeHostSettingIn(saidKnown(host, say), name);
