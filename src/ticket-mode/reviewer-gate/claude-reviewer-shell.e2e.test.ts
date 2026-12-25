@@ -42,7 +42,7 @@ test("the checkout is written and nothing else on the disk", { skip }, () => {
 
 test("the logins, the transcripts and the tickets folder cannot be read, and no API key is passed on", { skip }, () => {
   const { home, hidden, run } = laid();
-  const read = run(`cat ${home}/.claude/.credentials.json ${home}/.codex/auth.json; ${home}/.claude.json.backup ${home}/.ssh/id; ls ${home}/.claude/projects ${hidden}; echo "key=$ANTHROPIC_API_KEY"`);
+  const read = run(`cat ${home}/.claude/.credentials.json ${home}/.codex/auth.json ${home}/.claude.json.backup ${home}/.ssh/id; ls ${home}/.claude/projects ${hidden}; echo "key=$ANTHROPIC_API_KEY"`);
   assert.doesNotMatch(read.stdout, /login|transcript|brief/);
   assert.match(read.stdout, /key=$/m);
 });

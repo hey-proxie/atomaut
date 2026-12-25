@@ -44,8 +44,11 @@ const PROVIDER_ERRORS: readonly RegExp[] = [
   /^stream (?:disconnected|error)/i,
 ];
 
+/** Claude Code's line for a spent usage limit. */
+const CLAUDE_LIMIT = /^You(?:'|’)ve (?:hit|reached) your (?:[\w-]+ )?limit · resets /i;
+
 /** Claude Code's own, asked only of its pane: a Codex reviewer's command output may hold the same words. */
-const CLAUDE_ERRORS: readonly RegExp[] = [/^You(?:'|’)ve (?:hit|reached) your (?:[\w-]+ )?limit · resets /i, /^API Error: (?:429|5\d\d|Overloaded)/i];
+const CLAUDE_ERRORS: readonly RegExp[] = [CLAUDE_LIMIT, /^API Error: (?:429|5\d\d|Overloaded)/i];
 
 /** What is an error and what changes by itself in each engine's pane. */
 const READS: Readonly<Record<Engine, Readonly<{ errors: readonly RegExp[]; selfChanging: readonly RegExp[] }>>> = {
@@ -54,12 +57,12 @@ const READS: Readonly<Record<Engine, Readonly<{ errors: readonly RegExp[]; selfC
 };
 
 /**
- * Each engine's own line for a spent usage limit, as its pane draws it, mark and all: the words alone are also what a command's output shows when the code under review quotes them.
+ * Each engine's line for a spent usage limit, as its pane draws it, mark and all: the words alone are also what a command's output shows when the code under review quotes them.
  * Capacity, overload and `Rate limit reached` are not it.
  */
 const LIMIT_LINES: Readonly<Record<Engine, RegExp>> = {
   codex: /^\s*■\s*You(?:'|’)ve (?:hit|reached) your usage limit/i,
-  claude: /^\s*(?:⎿\s*)?You(?:'|’)ve (?:hit|reached) your (?:[\w-]+ )?limit · resets /i,
+  claude: new RegExp(`^\\s*(?:⎿\\s*)?${CLAUDE_LIMIT.source.slice(1)}`, "i"),
 };
 
 const bare = (line: string): string => line.replace(GLYPHS, "").trimEnd();
