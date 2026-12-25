@@ -169,12 +169,10 @@ function attributionParagraph(attribution: Attribution) {
  * The primary makes one runs call while its `main` is healthy, and the four that follow only for a red one (three where there is no re-check job). A refused one degrades that fact to `null` or `unknown`, and the order is still sent, because a red `main` with an unnamed test is still a red `main`.
  * A declared code repository makes one runs call per filter in `source.eventFilters`, and reads its newest verdict run's jobs even when green, because a `continue-on-error` leg reads red only there. Every runs read must answer, or the whole read is refused: a nightly read without the push after it would report a red that is already fixed.
  * A repository found to have no such workflow is not asked again for a day, because the call can never succeed.
- * @param run how `gh` is run
- * @param source the repository read; omitted for the primary project, whose calls are then exactly what they were
- * @param options where the markers live, and the clock and the line's destination
+ * @param options how `gh` is run (`run`); the repository read (`source`, omitted for the primary project, whose calls are then exactly what they were); where the markers live (`stateDir`); and the clock and the line's destination
  */
-export function readTrunkRed(run: RowsRun = defaultRun, source: TrunkSource = PRIMARY_TRUNK, options: TrunkReadOptions = {}): TrunkRedFacts | null | undefined {
-  const { now = Date.now(), report = (line) => process.stderr.write(`${line}\n`) } = options;
+export function readTrunkRed(options: TrunkReadOptions = {}): TrunkRedFacts | null | undefined {
+  const { run = defaultRun, source = PRIMARY_TRUNK, now = Date.now(), report = (line) => process.stderr.write(`${line}\n`) } = options;
   const markerPath = markerPathOf(source.repo, source.workflow, options.stateDir);
   const marker = readMarker(markerPath);
   if (marker?.state === "absent" && now - marker.at < NO_WORKFLOW_RECHECK_EVERY_MS) return null;

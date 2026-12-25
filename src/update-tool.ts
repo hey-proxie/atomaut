@@ -221,7 +221,7 @@ async function updateFromCommandLine(): Promise<void> {
  */
 function recordingInstaller(root: string, run: GitRunner): RecordingInstaller {
   const state = { installed: false };
-  const installDeps = (tag: string): DependencyInstall => {
+  const installDeclared = (tag: string): DependencyInstall => {
     const result = installDependencies({ root, tag, run });
     if (result.state === "installed") {
       state.installed = true;
@@ -229,7 +229,7 @@ function recordingInstaller(root: string, run: GitRunner): RecordingInstaller {
     }
     return result;
   };
-  return { installDeps, state };
+  return { installDeps: installDeclared, state };
 }
 
 /**
@@ -237,7 +237,7 @@ function recordingInstaller(root: string, run: GitRunner): RecordingInstaller {
  * The fetch NAMES TAGS (`--tags`): a release commit is reachable from no branch, so a plain fetch never brings its tag down. `--force`, since a tag
  * the remote moved is the remote's word and this clone has no tag of its own to protect.
  * The dependencies are installed BEFORE the checkout moves, and when it is already at the release too: what the new tree imports must be there before the new tree is.
- * @param [root] the tool's checkout; the one holding this file when left to default
+ * @param root the tool's checkout
  * @param [options] git, the release to hold the host at, what the move would take from the installed units, and the install; each defaulted
  * @param [options.run] git, run in `root`
  * @param [options.toolVersion] `"latest"`, or the release tag to hold the host at (`host.json`)
@@ -245,12 +245,12 @@ function recordingInstaller(root: string, run: GitRunner): RecordingInstaller {
  * @param [options.installDeps] puts the dependencies `tag` declares into `node_modules` BEFORE the checkout moves; nothing by default, so a caller that cannot install moves as before
  * @returns
  */
-export function updateTool(root: string = gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim(), options: UpdateToolOptions = {}): string {
-  const { run = gitIn(root), toolVersion = LATEST, lostByMove = () => [], installDeps = () => ({ state: "current" }) } = options;
+export function updateTool(root: string, options: UpdateToolOptions = {}): string {
+  const { run = gitIn(root), toolVersion = LATEST, lostByMove = () => [], installDeps: installDeclared = () => ({ state: "current" }) } = options;
   const tag = releaseToMove(root, run, toolVersion);
   const lost = lostByMove(tag);
   if (lost.length > 0) return heldRefusal(tag, run(["rev-parse", "HEAD"]).trim(), lost);
-  const install = installDeps(tag);
+  const install = installDeclared(tag);
   if (install.state === "failed") return heldOnInstall(tag, run(["rev-parse", "HEAD"]).trim(), install);
   run(["checkout", "--detach", `refs/tags/${tag}`, "--quiet"]);
   return `atomaut ${tag} (${run(["rev-parse", "HEAD"]).trim()})`;

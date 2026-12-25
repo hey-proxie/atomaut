@@ -12,6 +12,7 @@
  */
 import { mergedRows, rowsClosedBy } from "../readings/wakes-per-row.ts";
 import { nearestRank, weekStart } from "./aggregate.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { costOf } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 import type { PullRequest } from "../readings/wakes-per-row.ts";
@@ -303,10 +304,11 @@ function reviewLoops(prEvents: TraceEvent[]): [number, number][] {
 }
 
 /** What `values` holds across the unfiltered window, so a reader knows what to ask for. */
-function tally<T>(values: T[]): Tally<T>[] {
-  const counts = new Map();
+function tally<T extends string | number>(values: T[]): Tally<T>[] {
+  const counts = new Map<T, number>();
   for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
-  return [...counts].map(([value, rows]) => ({ value, rows })).toSorted((a, b) => (a.value < b.value ? -1 : 1));
+  const sizes = (left: Tally<T>, right: Tally<T>) => (typeof left.value === "number" && typeof right.value === "number" ? left.value - right.value : compareCodeUnits(String(left.value), String(right.value)));
+  return [...counts].map(([value, rows]) => ({ value, rows })).toSorted(sizes);
 }
 
 /** The causes the window's rows were woken by, from `population` and `wakes`, each counted once per row. A wake with no cause cannot be asked for with `--cause`, so it is not listed. */

@@ -96,7 +96,7 @@ export function recentOrderAction(label: string, clock: OrderClock, contextRoot?
   const last = clock.lastOrderAt(label);
   const age = last === null ? null : clock.now() - last;
   if (age === null || age < 0 || age > KEEP_WITHIN_MS) return { action: CONTEXT_ACTION.CLEARED, stateRefusal: null };
-  const tokens = instanceCacheRead(label, contextRoot);
+  const tokens = instanceCacheRead(label, { root: contextRoot });
   if (tokens === null) return { action: CONTEXT_ACTION.CLEARED, stateRefusal: null };
   if (tokens <= KEEP_FILL_TOKENS) return { action: CONTEXT_ACTION.KEPT, stateRefusal: null };
   const state = stateFileVerdict(label, clock);
@@ -116,14 +116,12 @@ export function recentOrderAction(label: string, clock: OrderClock, contextRoot?
  * `null` IS "CANNOT TELL", NEVER ZERO: an instance whose transcript this cannot find or read is not
  * assumed small, so it is never sent a `/compact` on that account.
  *
- *  @param label the session whose context this is
- *  @param [root] the instance's own transcripts; real `~/.claude/projects`
- *   by default, injectable for a test
- * @param [reader] the file reads, a seam so a test can count them
- * @param reader.readText the whole-file reads
- * @param reader.readHead the head reads, for learning whose a file is
+ * @param label the session whose context this is
+ * @param options the instance's own transcripts (`root`: real `~/.claude/projects` by default, injectable for a test) and the file reads (`reader`, a seam so a test can count them)
+ * @param options.root the instance's own transcripts
+ * @param options.reader the file reads: `readText` the whole-file reads, `readHead` the head reads, for learning whose a file is
  */
-export function instanceCacheRead(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: TranscriptReader = TRANSCRIPT_READER): number | null {
+export function instanceCacheRead(label: string, { root = join(process.env.HOME ?? "", ".claude", "projects"), reader = TRANSCRIPT_READER }: TurnSearchOptions = {}): number | null {
   return newestTranscriptRead(label, root, { reader, pick: (text) => claudeTurns(text, UNATTRIBUTED).findLast((t) => t.session === label)?.cacheRead ?? null });
 }
 

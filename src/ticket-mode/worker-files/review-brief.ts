@@ -126,7 +126,7 @@ ${connectorsText(connectors)}${machineNotes(reviewNotes, notes)}
 }
 
 function reviewOutcomeText({ ticketDir }: ReviewBriefInputs, round: Round, change: DecisionsChange | null): string {
-  const examples = round.answersReview === true ? outcomeExamples(["reviewed", "working", "needs-human"]) : outcomeExamples(["reviewed", "needs-human"]);
+  const examples = outcomeExamples(round.answersReview === true ? ["reviewed", "working", "needs-human"] : ["reviewed", "needs-human"]);
   return `## The outcome file
 
 Write \`${ticketDir}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:

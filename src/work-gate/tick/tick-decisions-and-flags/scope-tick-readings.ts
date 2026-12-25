@@ -78,7 +78,7 @@ export function otherScopeTicks({ drain, home }: OtherScopeTicksOptions, others:
  * @param [run] the runner the read goes through, when a test hands one
  */
 export function readScopeTrunkRed(scope: Scope, run?: GhRun) {
-  return scope.code === null ? undefined : readTrunkRed(run, trunkOfCodeRepository(scope.key, scope.code.repo));
+  return scope.code === null ? undefined : readTrunkRed({ run, source: trunkOfCodeRepository(scope.key, scope.code.repo) });
 }
 
 /**

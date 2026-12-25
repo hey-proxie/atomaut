@@ -35,7 +35,7 @@ const LOG = `gate\tThe tool's whole suite\t2026-10-02T20:06:19.1Z not ok 7 - ${T
 const PULLS = [{ number: 56, title: "claim release reads one repository", labels: [{ name: "session:worker-3075" }] }];
 
 const agentOrg = trunkOfCodeRepository("agent-org", REPO);
-const readRed = (runs: unknown, pulls?: PullFixture[]) => readTrunkRed(fakeGh({ runs, pulls }).gh, agentOrg);
+const readRed = (runs: unknown, pulls?: PullFixture[]) => readTrunkRed({ run: fakeGh({ runs, pulls }).gh, source: agentOrg });
 
 /** A map that notes each id it is asked for as `<line> <id>` in `calls`, the fake code host's record of what was read. */
 class Noted<T> extends Map<string, T> {
@@ -112,12 +112,12 @@ test("a cancelled or in-flight newest run is LOOKED THROUGH to the one before it
 
 test("the read asks for PUSH and SCHEDULE runs of `ci.yml` on main, in agent-org, and a healthy main costs two runs reads and one jobs read (agent-org#539)", () => {
   const healthy = fakeGh({ runs: { workflow_runs: [run({ id: 3, conclusion: "success", createdAt: "2026-10-02T21:03:33Z" })] } });
-  assert.equal(readTrunkRed(healthy.gh, agentOrg), null);
+  assert.equal(readTrunkRed({ run: healthy.gh, source: agentOrg }), null);
   const runsRead = (event: string) => `trunkRunsOf ${REPO} ci.yml event=${event}`;
   assert.deepEqual(healthy.calls, [runsRead("push"), runsRead("schedule"), "jobsOfRun 3"],
     "the jobs of the newest verdict run are read even when it is green: a `continue-on-error` leg reads red only there");
   const red = fakeGh({ runs: RED_NOW });
-  readTrunkRed(red.gh, agentOrg);
+  readTrunkRed({ run: red.gh, source: agentOrg });
   assert.deepEqual(red.calls.slice(2), ["jobsOfRun 1", "failedLogOfRun 1", `originPullOfCommit ${REPO} ${BAD}`],
   "jobs, the log, the merged PR; no annotations call, because there is no recheck job");
   assert.ok(red.calls.every((c) => !c.includes("a11ign/a11ign")), "nothing is asked of the primary's repository");
@@ -154,8 +154,8 @@ test("agent-org's order cannot collide with a11ign's, and the stuck breaker cann
 
 test("THE PRIMARY'S READ AND ORDER ARE UNCHANGED: the same calls, and the same prompt byte for byte", () => {
   const gh = fakeGh({ runs: { workflow_runs: [run({ id: 3, conclusion: "success", createdAt: "2026-10-02T21:03:33Z" })] } });
-  assert.equal(readTrunkRed(gh.gh), null);
-  assert.equal(readTrunkRed(gh.gh, PRIMARY_TRUNK), null, "omitted and explicit are one source");
+  assert.equal(readTrunkRed({ run: gh.gh }), null);
+  assert.equal(readTrunkRed({ run: gh.gh, source: PRIMARY_TRUNK }), null, "omitted and explicit are one source");
   assert.equal(gh.calls[0], `trunkRunsOf ${PRIMARY_TRUNK.repo} trunk.yml`, "no `event=push`, and `trunk.yml`");
   const [order] = trunkRedOrders({ runId: 1, url: "https://github.com/a11ign/a11ign/actions/runs/1", sha: "a1b2c3d4e5f6789012345678901234567890abcd",
     failedJobs: ["trunkBuildTest / run"], failingTests: ["the README's quickstart"], recheck: "pass", parentFailingTests: null,

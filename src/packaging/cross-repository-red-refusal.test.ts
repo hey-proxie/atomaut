@@ -95,7 +95,7 @@ function legNameVerdicts(names: string[], stateDirectory: string): LegNameVerdic
     for (const filter of lab.eventFilters) host.rowsWorld.tail.queue.trunkRuns.set(trunkRunsKey(LAB, lab.workflow, filter), [green]);
     host.rowsWorld.ci.jobs.set("1", [{ name, conclusion: "failure" }]);
     substituteCodeHost(host);
-    const red = readTrunkRed(() => { throw new Error("the fake code host acts on its own state: no run is made"); }, lab, { stateDir: stateDirectory, report: () => {} });
+    const red = readTrunkRed({ run: () => { throw new Error("the fake code host acts on its own state: no run is made"); }, source: lab, stateDir: stateDirectory, report: () => {} });
     return { name, theirs: red?.leg === name, ours: CROSS_REPO_LEG.test(name) };
   });
 }

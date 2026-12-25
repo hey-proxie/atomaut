@@ -58,8 +58,8 @@ const clearThenPrompt: typeof settlingClearThenPrompt = (...arguments_) => {
 function assertCacheReadFromTranscript(): void {
   const directory = transcriptRootFor("worker-11", 130_321);
   try {
-    assert.equal(instanceCacheRead("worker-11", directory), 130_321);
-    assert.equal(instanceCacheRead("worker-4", directory), null, "a different session's transcript says nothing about this one");
+    assert.equal(instanceCacheRead("worker-11", { root: directory }), 130_321);
+    assert.equal(instanceCacheRead("worker-4", { root: directory }), null, "a different session's transcript says nothing about this one");
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -189,7 +189,7 @@ test("#2483 the ledger line records no-clear after the recipient, and the key an
 
 test("#2688 instanceCacheRead: the live proxy read straight from the instance's own transcript, null when none names it", () => {
   assertCacheReadFromTranscript();
-  assert.equal(instanceCacheRead("worker-11", NO_TRANSCRIPTS), null, "no transcript at all is CANNOT TELL, never zero");
+  assert.equal(instanceCacheRead("worker-11", { root: NO_TRANSCRIPTS }), null, "no transcript at all is CANNOT TELL, never zero");
 });
 
 function assertNewerTranscriptWins(directory: string): void {
@@ -199,7 +199,7 @@ function assertNewerTranscriptWins(directory: string): void {
   writeTranscript(newer, 1_000);
   const past = new Date(Date.now() - 60_000);
   utimesSync(older, past, past);
-  assert.equal(instanceCacheRead("worker-11", directory), 1_000, "the newer, smaller figure wins over the older, larger one");
+  assert.equal(instanceCacheRead("worker-11", { root: directory }), 1_000, "the newer, smaller figure wins over the older, larger one");
 }
 
 /** One transcript file naming `worker-11`, reading `cacheRead`, written to `path` directly (no fresh temp directory). */

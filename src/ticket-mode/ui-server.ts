@@ -52,6 +52,7 @@ import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
 import { reportRoutes } from "./board-routes/ui-server-reports.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { healBuildOf, noBuildOf, PAGE_CSP, redirect, sendBuild } from "./ui-server/build-serving.ts";
+import { TOOL_ROOT } from "../install/paths.ts";
 import { proxyConnection, workerLink } from "./ui-server/relay.ts";
 import type { BoardLog, BoardStart, FailedRequest, PairBody, UiDependencies } from "./ui-server.types.ts";
 import type { Json, Served } from "./board-routes/local-http.types.ts";
@@ -192,7 +193,7 @@ export function createUi(dependencies: UiDependencies) {
 function boardContext(dependencies: UiDependencies) {
   const { port, key, sessions, read, connections } = dependencies;
   const pairing = dependencies.pairing ?? createPairing();
-  const heal = dependencies.healBuild ?? (dependencies.uiBuilds === undefined ? healBuildOf() : undefined);
+  const heal = dependencies.healBuild ?? (dependencies.uiBuilds === undefined ? healBuildOf(TOOL_ROOT) : undefined);
   const reports = reportRoutes(dependencies);
   return { deps: dependencies, port, key, sessions, read, connections, forward: dependencies.forward, lastKnown: dependencies.lastKnown, pairing, heal, reports };
 }

@@ -62,7 +62,7 @@ test("#3566: the newest transcript naming a session answers, and the older ones 
     { name: "older.jsonl", lines: [wakePrompt("worker-7"), billedTurn("d", 444)], mtime: 500 },
   ]);
   try {
-    assert.equal(instanceCacheRead("worker-7", root, reader), 222, "the newest file naming worker-7, not the newest file");
+    assert.equal(instanceCacheRead("worker-7", { root, reader }), 222, "the newest file naming worker-7, not the newest file");
     assert.deepEqual(whole, ["new.jsonl"], "worker-8's file is skipped on its head, and nothing older than the answer is opened");
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -83,9 +83,9 @@ test("#3566 CONTROL: a file whose head names nothing is still read whole, and a 
 function assertResumedTranscriptIsReadWhole(transcripts: ReturnType<typeof transcriptRoot>): void {
   const { root, reader, whole } = transcripts;
   const far = { ...reader, readHead: () => JSON.stringify({ type: "summary" }) };
-  assert.equal(instanceCacheRead("worker-7", root, far), 666);
+  assert.equal(instanceCacheRead("worker-7", { root, reader: far }), 666);
   assert.deepEqual(whole, ["resumed.jsonl"]);
-  assert.equal(instanceCacheRead("worker-nobody", root, reader), null);
+  assert.equal(instanceCacheRead("worker-nobody", { root, reader }), null);
 }
 
 /**
