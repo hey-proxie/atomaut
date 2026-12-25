@@ -45,7 +45,6 @@
     "src/host-units/host-install-unattended.test.ts",
     "src/host-units/launcher-render.test.ts",
     "src/host-units/unit-node.test.ts",
-    "src/host/disk-headroom.test.ts",
     "src/host/spawn-memory-floor.test.ts",
     "src/idle-with-open-rows.test.ts",
     "src/install/doctor/diagnose.test.ts",
