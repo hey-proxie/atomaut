@@ -1,57 +1,26 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `main` is handed `run`, `git`, `runAcceptance`, `prHead` and `verifyStamp` as seams, the gate marks pull requests ready through the fake code host's rows (A11-160, step 6), and the project is a throwaway git repository
+// no-token: gh -- `main` is handed `run`, `git`, `runAcceptance`, `prHead` and `verifyStamp` as seams, the gate marks pull requests ready through the fake code host's rows (A11-160, step 6), and the project is held in memory
+/**
+ * No repository and no process: the project is `memoryProject`, held to a real one by `verify-stamp-project.e2e.test.ts`.
+ * The gate's own git and shell are run in `pr-open-requires-verify-stamp.e2e.test.ts`.
+ */
 import { afterEach, test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
 import { EXIT_NOTHING_SENT, main } from "../pulls/pr-open.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { performActions } from "../work-gate/orders.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { VERIFY_STATE, readVerifyStamp, verifyDeclaration, withVerifyStamps, worktreeAtHead } from "../specs/verify-stamp.ts";
+import { VERIFY_STATE, readingFromCheck, verifyDeclaration, withVerifyStamps, worktreeAtHead } from "../specs/verify-stamp.ts";
+import { BODY, memoryProject as fixture, type StampOver, type StampProject } from "./verify-stamp-project.test.support.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
-const STEPS = ["changed", "ts", "agentOrg"];
-const ACCEPTANCE = 'Acceptance: node -e "process.exit(0)"';
-const CLOSES = "Closes: none — a reason";
-const BODY = [ACCEPTANCE, CLOSES, "Mutation: none -- the fixture changes no test"].join("\n\n");
-const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 /** The body is no longer an acceptance source, so the open's diff adds this file, and `readFile` returns the body's text as its content. */
 const ACCEPTANCE_FILE = ".acceptance/agent~x.md";
-
-/**
- * The project's `verify --check`: the contract `verify-stamp.ts` reads, in a script of its own so the spawn is the real one. It answers `--check` as the real one does, and the wording of its reasons is pinned by the project's own tests.
- */
-const VERIFY_MJS = `
-import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-
-const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
-const file = process.argv.find((arg) => arg.startsWith("--draft-body="))?.slice("--draft-body=".length);
-const body = file ? readFileSync(file, "utf8") : null;
-const head = git("rev-parse", "HEAD");
-const path = git("rev-parse", "--path-format=absolute", "--git-path", "verify-stamp.json");
-const reasons = [];
-if (!existsSync(path)) reasons.push("no stamp: \`pnpm run verify\` has not run on this worktree");
-else {
-  const stamp = JSON.parse(readFileSync(path, "utf8"));
-  if (stamp.head !== head) reasons.push(\`the stamp is for head \${stamp.head.slice(0, 9)}, this is \${head.slice(0, 9)}\`);
-  if (stamp.bodyHash !== (body === null ? "none" : createHash("sha256").update(body).digest("hex"))) reasons.push("the stamp is for another body than the one now");
-  for (const id of ${JSON.stringify(STEPS)}) if (stamp.steps?.[id]?.status !== "pass") reasons.push(\`step \${id}: \${stamp.steps?.[id]?.status ?? "did not run"}\`);
-}
-process.stdout.write(reasons.length === 0 ? "verify: GREEN\\n" : \`verify: RED\\n\${reasons.map((reason) => \`  - \${reason}\`).join("\\n")}\\n\`);
-process.exit(reasons.length === 0 ? 0 : 1);
-`;
-
-const git = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env: sandboxGitEnv() }).trim();
 
 test("#3215 (1): a READY open with no stamp is REFUSED naming the command that writes one; with a green stamp for this head it proceeds", () => {
   const project = fixture();
@@ -133,56 +102,24 @@ test("#3215 (6): a project that declares no verify command is NOT refused, and s
  * @param over.body the body the stamp is written for, in place of the default
  * @param over.steps the status of each step, in place of a pass
  */
-function openAfterStamp(project: ReturnType<typeof fixture>, head: string, over?: { body?: string, steps?: Record<string, string> }) {
+function openAfterStamp(project: StampProject, head: string, over?: StampOver) {
   project.stamp(head, over);
   return open(project, { draft: false });
 }
 
 /**
- * A project checkout with a commit, and the author's linked worktree on a branch of its own. The author's tree is a linked worktree, as the gate meets it: the stamp lives in git's per-worktree file, and the gate reads one it did not write.
- * @param options the fixture's settings
- * @param options.declares whether `package.json` has a `verify` script
- */
-function fixture({ declares = true } = {}) {
-  const root = tmpDir("verify-stamp-test-");
-  const checkout = join(root, "project");
-  execFileSync("git", ["init", "-q", "-b", "main", checkout], { env: sandboxGitEnv() });
-  git(checkout, "config", "user.email", "t@example.invalid");
-  git(checkout, "config", "user.name", "t");
-  writeFileSync(join(checkout, "package.json"), JSON.stringify({ name: "fixture-project", scripts: declares ? { verify: "node verify.mjs" } : {} }));
-  writeFileSync(join(checkout, "verify.mjs"), VERIFY_MJS);
-  git(checkout, "add", "-A");
-  git(checkout, "commit", "-q", "-m", "base");
-  const author = join(root, "wt-author");
-  git(checkout, "worktree", "add", "-q", "-b", "agent/x", author);
-  const commit = (message: string) => {
-    writeFileSync(join(author, "work.txt"), message);
-    git(author, "add", "-A");
-    git(author, "commit", "-q", "-m", message);
-    return git(author, "rev-parse", "HEAD");
-  };
-  const stamp = (head: string, over: { body?: string, steps?: Record<string, string>, bodyHash?: string } = {}) => {
-    const steps = Object.fromEntries(STEPS.map((id) => [id, { status: over.steps?.[id] ?? "pass", ms: 1 }]));
-    for (const [id, status] of Object.entries(over.steps ?? {})) if (status === "") delete (steps as Record<string, unknown>)[id];
-    const path = git(author, "rev-parse", "--path-format=absolute", "--git-path", "verify-stamp.json");
-    writeFileSync(path, JSON.stringify({ head, dirty: false, bodyHash: over.bodyHash ?? sha256(over.body ?? BODY), steps }));
-  };
-  return { checkout, author, commit, stamp };
-}
-
-/**
- * `pr-open create` from the author's tree, through the real reading of the fixture's stamp.
+ * `pr-open create` from the author's tree, through the reading of the fixture's stamp.
  * @param project the fixture project whose author's tree is opened from
  * @param options the open's settings
  * @param options.draft whether the open is a draft
  * @param options.body the pull request's body
  * @param options.acceptance the exit status the body's acceptance check answers with
  */
-function open(project: ReturnType<typeof fixture>, { draft, body = BODY, acceptance = 0 }: { draft: boolean, body?: string, acceptance?: number }) {
+function open(project: StampProject, { draft, body = BODY, acceptance = 0 }: { draft: boolean, body?: string, acceptance?: number }) {
   const sent: string[][] = [];
   const out: string[] = [];
   const err: string[] = [];
-  const head = git(project.author, "rev-parse", "HEAD");
+  const head = project.head();
   const code = main(["create", ...(draft ? ["--draft"] : []), "--head", "agent/x", "--body-file", "body.md", "--body", draft ? `${body}\nDraft-because: a test of the wrapper, not a review\n` : body], {
     run: (args) => { sent.push(args); },
     git: (args) => (args[0] === "diff" ? (args.includes("--diff-filter=A") ? ACCEPTANCE_FILE : `work.txt\0${ACCEPTANCE_FILE}`) : args.includes("--abbrev-ref") ? "agent/x" : head),
@@ -191,7 +128,7 @@ function open(project: ReturnType<typeof fixture>, { draft, body = BODY, accepta
     runAcceptance: () => acceptance,
     runMutation: () => 0,
     owner: () => "ceo",
-    verifyStamp: (text: string) => readVerifyStamp({ dir: project.author, body: text }),
+    verifyStamp: (text: string) => project.read({ dir: project.author, body: text }),
     out: (line) => { out.push(line); },
     err: (line) => { err.push(line); },
   });
@@ -210,8 +147,8 @@ const convincedDraft = (head: string, body = BODY) => ({
   comments: [{ body: `Review of #7 at \`${head.slice(0, 8)}\`, by \`reviewer\`: convinced.` }],
 });
 type Order = { session: string, cause: string, causeKey: string, prompt: string, action?: { kind: string, pr: number, repo?: string } };
-const ordersFrom = (project: ReturnType<typeof fixture>, pr: unknown) =>
-  decide({ prs: withVerifyStamps([pr as never], { checkout: project.checkout }), readyRows: [] }) as Order[];
+const stamped = (project: StampProject, prs: unknown[]) => withVerifyStamps(prs as never[], { checkout: project.checkout, git: project.git, read: project.read }) as any[];
+const ordersFrom = (project: StampProject, pr: unknown) => decide({ prs: stamped(project, [pr]), readyRows: [] }) as Order[];
 /**
  * What the gate asked the code host to mark ready, as the fake records it (`<repo>#<number>`, the repository empty for the primary's own).
  * @param orders the gate's decided orders, run against the fake code host
@@ -245,8 +182,8 @@ test("#3215 (5): the gate's `gh pr ready` is NOT run for a head with no green st
   assert.deepEqual(readyCalls(ordersFrom(project, convincedDraft(second))), [], "a stamp for another body is stale too");
 
   project.stamp(second);
-  const stamped = ordersFrom(project, convincedDraft(second));
-  assert.deepEqual(readyCalls(stamped), ["#7"], "POSITIVE CONTROL: the stamped head is marked ready, in the primary's own repository");
+  const afterStamp = ordersFrom(project, convincedDraft(second));
+  assert.deepEqual(readyCalls(afterStamp), ["#7"], "POSITIVE CONTROL: the stamped head is marked ready, in the primary's own repository");
   assert.deepEqual(readyCalls(ordersFrom(project, { ...convincedDraft(second), repo: "a11ign/agent-org" })), ["a11ign/agent-org#7"],
     "and a pull request of another repository is marked ready THERE");
 });
@@ -298,19 +235,48 @@ test("#3215 (7): the withheld ready is told to the AUTHOR once, and a pull reque
 test("#3215: a head with no worktree is red, an unreadable manifest is red and not a crash, and a pull request nobody read is not accused", () => {
   const project = fixture();
   const head = project.commit("one");
-  assert.equal(worktreeAtHead({ checkout: project.checkout, head, git: (args) => execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() }) }), project.author,
+  assert.equal(worktreeAtHead({ checkout: project.checkout, head, git: project.git }), project.author,
     "the linked worktree is found by its HEAD");
 
-  const [unknown] = withVerifyStamps([convincedDraft("f".repeat(40))], { checkout: project.checkout });
+  const [unknown] = stamped(project, [convincedDraft("f".repeat(40))]);
   assert.equal(unknown.verifyStamp.state, VERIFY_STATE.RED);
   assert.match(unknown.verifyStamp.reasons[0], /no worktree of fixture-project is at head fffffffff/);
 
   writeFileSync(join(project.checkout, "package.json"), "{ not json");
-  const [broken] = withVerifyStamps([convincedDraft(head)], { checkout: project.checkout });
+  const [broken] = stamped(project, [convincedDraft(head)]);
   assert.equal(broken.verifyStamp.state, VERIFY_STATE.RED);
   assert.match(broken.verifyStamp.reasons[0], /could not be read/);
 
   assert.equal(withVerifyStamps([convincedDraft(head)], { checkout: undefined })[0].verifyStamp, undefined, "no checkout to read: unstamped, accusing nobody");
   const ready = { ...convincedDraft(head), isDraft: false };
-  assert.equal(withVerifyStamps([ready], { checkout: project.checkout })[0].verifyStamp, undefined, "only drafts, the pull requests the ready action reaches");
+  assert.equal(stamped(project, [ready])[0].verifyStamp, undefined, "only drafts, the pull requests the ready action reaches");
+});
+
+test("the gate stamps the drafts of a list and leaves the ready pull requests beside them unstamped", () => {
+  const project = fixture();
+  const head = project.commit("one");
+  const [draft, ready] = stamped(project, [convincedDraft(head), { ...convincedDraft(head), isDraft: false }]);
+  assert.equal(draft.verifyStamp.state, VERIFY_STATE.RED);
+  assert.equal(ready.verifyStamp, undefined);
+});
+
+test("the gate stamps a draft of a project with no verify script as no-verify, not green", () => {
+  const project = fixture({ declares: false });
+  const [draft] = stamped(project, [convincedDraft(project.commit("one"))]);
+  assert.deepEqual(draft.verifyStamp, { state: VERIFY_STATE.NO_VERIFY, reasons: [], project: "fixture-project" });
+});
+
+test("a manifest that is there and cannot be opened is a refusal, never a project with no verify", () => {
+  const denied = () => { throw Object.assign(new Error("permission denied"), { code: "EACCES" }); };
+  assert.throws(() => verifyDeclaration("/somewhere/project", denied), /package\.json cannot be read: permission denied/);
+});
+
+test("a check that exits red and names no reason did not answer, and says what it printed last", () => {
+  const reading = readingFromCheck({ status: 1, stdout: "Error: cannot find verify\n", stderr: "" }, "p");
+  assert.deepEqual(reading.reasons, ["the project's verify check did not answer (exit 1): Error: cannot find verify"]);
+});
+
+test("a red check's reasons are the lines it lists on stdout, one for one", () => {
+  const reading = readingFromCheck({ status: 1, stdout: "verify: RED\n  - step ts: fail\n  - step changed: did not run\n", stderr: "warning: slow\n" }, "p");
+  assert.deepEqual(reading.reasons, ["step ts: fail", "step changed: did not run"]);
 });
