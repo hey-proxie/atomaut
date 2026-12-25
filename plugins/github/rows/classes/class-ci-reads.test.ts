@@ -8,6 +8,7 @@ import { connectionOf, readsRowsByLabel } from "../../../../src/packaging/rows-b
 import { createRows } from "../index.ts";
 import { changedFilesPageOf, fileSharedFailureRow, jobFailedStepOf, jobLogTextOf, jobOfCheckUrl, openPullBehindBy, pullMergedAtOf, recentRunsOf, redCheckOf, updatePullBranch } from "./class-ci-reads.ts";
 import { recording } from "../recording-run.test.support.ts";
+import type { RedRepositoryOptions } from "./class-ci-reads.types.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const SHA = "abcdef12".padEnd(40, "0");
@@ -25,7 +26,7 @@ const DETAILS = (job: string) => `https://github.com/o/r/actions/runs/555/job/${
  * @param input.attempt the run's attempt number
  */
 function redRepository({ log = "AssertionError: expected 3, got 4\n", checks = [{ name: "suite", conclusion: "failure", job: "666" }], head = SHA, attempt = 1 }:
-  { log?: string; checks?: { name: string; conclusion: string; job: string; details?: string }[]; head?: string; attempt?: number } = {}) {
+  RedRepositoryOptions = {}) {
   return recording((commandArguments: string[]) => {
     const path = commandArguments[1];
     if (path.endsWith("/pulls/77")) return { head: { sha: head, ref: "agent/x-77" } };

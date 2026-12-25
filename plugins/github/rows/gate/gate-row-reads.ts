@@ -1,11 +1,12 @@
-import type { AimedRun, RowsReadHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsReadHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { readUnlessRefused } from "../row-lifecycle/rows-by-label.ts";
+import type { CommentsQuery, IncidentItem, IncidentItemArguments, LabeledEventTimesArguments, NewestCommentsArguments, ReadAttempt, RecentlyClosedArguments, RecentlyClosedNode, RepositoryPageArguments, RowArguments, RowCommentActivity, RowForPromotion, RowLabelArguments, RowNumberArguments, RowStateAndNewestComment, RowTimelineEvent, TagExistsArguments, UnlabeledEvent, WaitRefRead } from "./gate-row-reads.types.ts";
 
 /**
  * The repository a literal path names, or `gh`'s placeholder when the caller names none. `{owner}/{repo}` is `gh`'s own placeholder, which it resolves from the repository the call is aimed at.
- * @param repo the repository as `owner/name`, or empty when the caller names none
+ * @param repository the repository as `owner/name`, or empty when the caller names none
  */
-const placeholderOr = (repo: string | undefined): string => (repo === undefined || repo === "" ? "{owner}/{repo}" : repo);
+const placeholderOr = (repository: string | undefined): string => (repository === undefined || repository === "" ? "{owner}/{repo}" : repository);
 
 /**
  * The lines `gh api --jq` printed, one JSON object per line.
@@ -20,7 +21,7 @@ const jsonLines = (out: string): any[] => out.split("\n").filter((line) => line.
  * @param args.number the row's number
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function unlabeledEventsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): { name: string; at: string }[] {
+export function unlabeledEventsOf({ repo, number, run }: RowArguments): UnlabeledEvent[] {
   return jsonLines(run(["api", `repos/${repo}/issues/${number}/events`, "--paginate", "--jq",
     '.[] | select(.event == "unlabeled") | {name: .label.name, at: .created_at}']));
 }
@@ -33,7 +34,7 @@ export function unlabeledEventsOf({ repo, number, run }: { repo: string; number:
  * @param args.label the label to look for
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function labeledEventTimesOf({ repo, number, label, run }: { repo?: string; number: number; label: string; run: RowsRun }): string[] {
+export function labeledEventTimesOf({ repo, number, label, run }: LabeledEventTimesArguments): string[] {
   const out = run(["api", `repos/${placeholderOr(repo)}/issues/${number}/events`, "--paginate", "--jq",
     `.[] | select(.event == "labeled" and .label.name == "${label}") | .created_at`]);
   return out.split("\n").map((line) => line.trim()).filter((line) => line !== "");
@@ -46,7 +47,7 @@ export function labeledEventTimesOf({ repo, number, label, run }: { repo?: strin
  * @param args.label the label to look for
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function newestLabellerOf({ number, label, run }: { number: number; label: string; run: RowsRun }): string | null {
+export function newestLabellerOf({ number, label, run }: RowLabelArguments): string | null {
   const out = run(["api", `repos/{owner}/{repo}/issues/${number}/events`, "--paginate", "--jq",
     `.[] | select(.event == "labeled" and .label.name == "${label}") | .actor.login`]);
   const newest = out.split("\n").map((line) => line.trim()).findLast((line) => line !== "") ?? null;
@@ -59,7 +60,7 @@ export function newestLabellerOf({ number, label, run }: { number: number; label
  * @param args.number the row's number
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function commentActivityOf({ number, run }: { number: number; run: RowsRun }): { author: string; at: string; body: string }[] {
+export function commentActivityOf({ number, run }: RowNumberArguments): RowCommentActivity[] {
   return jsonLines(run(["api", `repos/{owner}/{repo}/issues/${number}/comments`, "--paginate", "--jq",
     ".[] | {author: (.user.login // \"\"), at: .created_at, body: ((.body // \"\") | .[0:200])}"]));
 }
@@ -72,14 +73,11 @@ export function commentActivityOf({ number, run }: { number: number; run: RowsRu
  * @param args.number the row's number
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function rowTimelineOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): { event: string; label?: { name: string }; actor?: string; id?: number; created_at: string }[] {
+export function rowTimelineOf({ repo, number, run }: RowArguments): RowTimelineEvent[] {
   return jsonLines(run(["api", `repos/${repo}/issues/${number}/timeline`, "--paginate", "--jq",
     '.[] | select(.event == "labeled" or .event == "unlabeled" or .event == "commented") | '
     + '{event: .event, label: {name: .label.name}, actor: .actor.login, id: .id, created_at: .created_at}']));
 }
-
-/** An item a wait names, as `gh api repos/<r>/issues/<n>` states it for the fields a wait reads (`merged_at` is on a pull request's issue record only). */
-export type WaitRefRead = { state?: string; closed_at?: string | null; updated_at?: string | null; merged_at?: string | null; labels?: string[] };
 
 /**
  * The state of an item a wait names. `repo` absent is the repository the call is aimed at. A refused read throws, never an empty list.
@@ -88,7 +86,7 @@ export type WaitRefRead = { state?: string; closed_at?: string | null; updated_a
  * @param args.number the item's number
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function waitRefOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): WaitRefRead {
+export function waitRefOf({ repo, number, run }: RowArguments): WaitRefRead {
   return JSON.parse(run(["api", `repos/${repo}/issues/${number}`, "--jq",
     "{state, closed_at, updated_at, merged_at: .pull_request.merged_at, labels: [.labels[].name]}"]));
 }
@@ -99,7 +97,7 @@ export function waitRefOf({ repo, number, run }: { repo: string; number: number;
  * @param args.ref the item's reference, `#n` or `owner/repo#n`
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function incidentItemOf({ ref, run }: { ref: string; run: RowsRun }): { open: boolean; labels: string[]; body: string } {
+export function incidentItemOf({ ref, run }: IncidentItemArguments): IncidentItem {
   const [repository, number] = ref.split("#", 2);
   const item = JSON.parse(run(["api", `repos/${placeholderOr(repository)}/issues/${number}`, "--jq", "{state, body, labels: [.labels[].name]}"]));
   return { open: item?.state === "open", labels: Array.isArray(item?.labels) ? item.labels.map(String) : [], body: String(item?.body ?? "") };
@@ -111,7 +109,7 @@ export function incidentItemOf({ ref, run }: { ref: string; run: RowsRun }): { o
  * @param args.number the row's number
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function rowBodyOf({ number, run }: { number: number; run: RowsRun }): string {
+export function rowBodyOf({ number, run }: RowNumberArguments): string {
   return String(JSON.parse(run(["api", `repos/{owner}/{repo}/issues/${number}`, "--jq", "{body}"]))?.body ?? "");
 }
 
@@ -123,7 +121,7 @@ export function rowBodyOf({ number, run }: { number: number; run: RowsRun }): st
  * @param args.number the row's number
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function rowStateAndNewestComment({ repo, number, run }: { repo: string; number: number; run: RowsRun }): { state: string; lastComment: { body: string; createdAt: string } | null } | null {
+export function rowStateAndNewestComment({ repo, number, run }: RowArguments): RowStateAndNewestComment | null {
   return orNull(() => stateAndNewestCommentOf({ repo, number, run }));
 }
 
@@ -134,16 +132,13 @@ export function rowStateAndNewestComment({ repo, number, run }: { repo: string; 
  * @param args.number the row's number
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-function stateAndNewestCommentOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): { state: string; lastComment: { body: string; createdAt: string } | null } | null {
+function stateAndNewestCommentOf({ repo, number, run }: RowArguments): RowStateAndNewestComment | null {
   const { state, comments } = JSON.parse(run(["api", `repos/${repo}/issues/${number}`, "--jq", "{state: .state, comments: .comments}"]));
-  if (typeof state !== "string" || !Number.isInteger(comments)) return null;
+  if (typeof state !== "string" || !Number.isSafeInteger(comments)) return null;
   if (comments === 0) return { state, lastComment: null };
   const page = JSON.parse(run(["api", `repos/${repo}/issues/${number}/comments?per_page=1&page=${comments}`, "--jq", ".[0] | {body: .body, createdAt: .created_at}"]));
   return typeof page?.body === "string" ? { state, lastComment: { body: page.body, createdAt: page.createdAt } } : null;
 }
-
-/** A row as the promotion reads it: its labels, state, body and blocked-by edges. */
-export type RowForPromotion = { labels: string[]; state: string; body: string; blockedBy: { nodes?: { number?: number; state?: string }[] } };
 
 /**
  * The facts a `Ready-when-unblocked` promotion decides on. THROWS when the read is refused.
@@ -152,7 +147,7 @@ export type RowForPromotion = { labels: string[]; state: string; body: string; b
  * @param args.number the row's number
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function rowForPromotion({ repo, number, run }: { repo: string; number: number; run: RowsRun }): RowForPromotion {
+export function rowForPromotion({ repo, number, run }: RowArguments): RowForPromotion {
   const read = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "labels,state,body,blockedBy"]));
   return { labels: (read.labels ?? []).map((label: any) => String(label.name)), state: String(read.state), body: String(read.body ?? ""), blockedBy: read.blockedBy ?? {} };
 }
@@ -165,7 +160,7 @@ export function rowForPromotion({ repo, number, run }: { repo: string; number: n
  * @param args.pageSize how many events a page holds
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function issueEventsPage({ repo, page, pageSize, run }: { repo: string; page: number; pageSize: number; run: RowsRun }): unknown {
+export function issueEventsPage({ repo, page, pageSize, run }: RepositoryPageArguments): unknown {
   return JSON.parse(run(["api", `repos/${repo}/issues/events?per_page=${pageSize}&page=${page}`, "--jq",
     "[.[] | {at: .created_at, event: .event, label: (.label.name // \"\"), milestone: (.issue.milestone.number // 0), pr: (.issue.pull_request != null)}]"]));
 }
@@ -178,7 +173,7 @@ export function issueEventsPage({ repo, page, pageSize, run }: { repo: string; p
  * @param args.pageSize how many pull requests a page holds
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function closedPullsPage({ repo, page, pageSize, run }: { repo: string; page: number; pageSize: number; run: RowsRun }): unknown {
+export function closedPullsPage({ repo, page, pageSize, run }: RepositoryPageArguments): unknown {
   return JSON.parse(run(["api", `repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=${pageSize}&page=${page}`, "--jq",
     "[.[] | {at: .updated_at, closedAt: .closed_at, body: (.body // \"\")}]"]));
 }
@@ -190,7 +185,7 @@ export function closedPullsPage({ repo, page, pageSize, run }: { repo: string; p
  * @param args.tag the tag's name
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function tagExistsOn({ repo, tag, run }: { repo: string; tag: string; run: RowsRun }): boolean | null {
+export function tagExistsOn({ repo, tag, run }: TagExistsArguments): boolean | null {
   try {
     const refs = JSON.parse(run(["api", `repos/${repo}/git/matching-refs/tags/${tag}`]));
     return Array.isArray(refs) ? refs.some((r) => r?.ref === `refs/tags/${tag}`) : null;
@@ -207,7 +202,7 @@ export function tagExistsOn({ repo, tag, run }: { repo: string; tag: string; run
  * @param args.last how many of each row's newest comments to read
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function newestCommentsOf({ repo, numbers, last, run }: { repo: string; numbers: number[]; last: number; run: RowsRun }): Map<number, any[]> | null {
+export function newestCommentsOf({ repo, numbers, last, run }: NewestCommentsArguments): Map<number, any[]> | null {
   const [owner, name] = repo.split("/", 2);
   const fields = numbers.map((n) => `r${n}: issue(number: ${Number(n)}) { number comments(last: ${last}) { nodes { id body createdAt author { login } } } }`);
   return orNull(() => commentsOfRepository(run, { owner, name, fields }));
@@ -221,7 +216,7 @@ export function newestCommentsOf({ repo, numbers, last, run }: { repo: string; n
  * @param query.name the repository's name
  * @param query.fields the GraphQL field that asks for each row's comments
  */
-function commentsOfRepository(run: RowsRun, { owner, name, fields }: { owner: string; name: string; fields: string[] }): Map<number, any[]> | null {
+function commentsOfRepository(run: RowsRun, { owner, name, fields }: CommentsQuery): Map<number, any[]> | null {
   const parsed = JSON.parse(run(["api", "graphql", "-f", `query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields.join(" ")} } }`,
     "-F", `owner=${owner}`, "-F", `name=${name}`]));
   const repository = parsed?.errors ? null : parsed?.data?.repository;
@@ -234,16 +229,13 @@ function commentsOfRepository(run: RowsRun, { owner, name, fields }: { owner: st
  * What `attempt` returns, or `null` when it throws.
  * @param attempt the read to try
  */
-function orNull<T>(attempt: () => T): T | null {
+function orNull<T>(attempt: ReadAttempt<T>): T | null {
   try {
     return attempt();
   } catch {
     return null;
   }
 }
-
-/** The ordered closed rows the blocker backoff reads, as GitHub's connection returns them (`nodes`), or `null` when the answer carries none. */
-export type RecentlyClosedNode = { number: number; closedAt: string | null; updatedAt: string | null };
 
 /**
  * The `limit` most recently UPDATED closed rows of the repository the call is aimed at: a connection orders by the field, newest first, where `issue list` ordered by creation.
@@ -252,7 +244,7 @@ export type RecentlyClosedNode = { number: number; closedAt: string | null; upda
  * @param args.run runs `gh` with an argument list and returns what it printed
  * @param pool the request pool the read is counted against
  */
-export function recentlyClosedRowsOf({ limit, run }: { limit: number; run: AimedRun }, pool: RowsReadHelpers["pool"]): RecentlyClosedNode[] | null {
+export function recentlyClosedRowsOf({ limit, run }: RecentlyClosedArguments, pool: RowsReadHelpers["pool"]): RecentlyClosedNode[] | null {
   const query = "query($owner:String!,$name:String!,$first:Int!){repository(owner:$owner,name:$name){issues(states:CLOSED,first:$first,"
     + "orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number closedAt updatedAt}}}}";
   const commandArguments = ["api", "graphql", "-f", `query=${query}`, "-F", "owner={owner}", "-F", "name={repo}", "-F", `first=${limit}`];

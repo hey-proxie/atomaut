@@ -8,6 +8,7 @@ import { createRows } from "../index.ts";
 import { QUEUE_QUERY } from "./queue-rows.ts";
 import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
 import { recording } from "../recording-run.test.support.ts";
+import type { StderrError } from "./queue-rows.types.ts";
 
 const rows = (own?: RowsRun) => createRows(() => rowsReadHelpers() as unknown as RowsHelpers, own === undefined ? undefined : { own, queue: own });
 const REPO = "a11ign/a11ign";
@@ -26,7 +27,8 @@ test("checkRunTotalOf: `total_count` of the commit's check runs as a number; an 
   assert.equal(rows().checkRunTotalOf({ repo: REPO, sha: SHA, run }), 3);
   assert.deepEqual(asked, [["api", `repos/${REPO}/commits/${SHA}/check-runs`, "--jq", ".total_count"]]);
   assert.equal(rows().checkRunTotalOf({ repo: REPO, sha: SHA, run: recording("0\n").run }), 0, "zero is an answer");
-  assert.ok(Number.isNaN(rows().checkRunTotalOf({ repo: REPO, sha: SHA, run: recording("null\n").run })));
+  const total = rows().checkRunTotalOf({ repo: REPO, sha: SHA, run: recording("null\n").run });
+  assert.ok(Number.isNaN(total));
   assert.throws(() => rows().checkRunTotalOf({ repo: REPO, sha: SHA, run: recording(refusal("HTTP 404")).run }), /HTTP 404/);
 });
 
@@ -82,7 +84,7 @@ test("trunkRunsOf: an answer that carries no run list is null (the workflow exis
   assert.throws(() => rows().trunkRunsOf({ repo: REPO, workflow: "trunk.yml", eventFilter: null, run: recording("<html>").run }), SyntaxError);
   for (const stderr of ["gh: Not Found (HTTP 404)\n", "gh: Forbidden (HTTP 403)\n"]) {
     assert.throws(() => rows().trunkRunsOf({ repo: REPO, workflow: "trunk.yml", eventFilter: null, run: recording(refusal(stderr)).run }),
-      (error: unknown) => (error as { stderr?: string }).stderr === stderr, "the runner's own error reaches the caller untouched");
+      (error: unknown) => (error as StderrError).stderr === stderr, "the runner's own error reaches the caller untouched");
   }
 });
 
@@ -155,9 +157,8 @@ test("checkRunBriefsOf: every page of the commit's check runs, cut to a line eac
 /**
  * A `gh api ... -i` response: the rate-limit headers, a blank line, then the body.
  * @param remaining the calls the pool has left
- * @param limit the calls the pool allows in its window
  */
-const headers = (remaining: number, limit = 5000) => `HTTP/2.0 200 OK\nX-Ratelimit-Limit: ${limit}\nX-Ratelimit-Remaining: ${remaining}\n\n{}`;
+const headers = (remaining: number) => `HTTP/2.0 200 OK\nX-Ratelimit-Limit: 5000\nX-Ratelimit-Remaining: ${remaining}\n\n{}`;
 
 test("#1405 apiBudgetOf reads both pools through the given run, with the argv the live call used", () => {
   const { run, asked } = recording((commandArguments: string[]) => headers(commandArguments[1] === "graphql" ? 4990 : 4000));
@@ -183,8 +184,9 @@ test("#1405 an EXHAUSTED pool is read off the failed call's stdout -- gh exits n
   assert.equal(budget?.graphql?.used, 5000);
 });
 
+const fail = (): never => { throw Object.assign(new Error("gh: could not connect"), { stdout: "" }); };
+
 test("#1405 a call that fails with no headers is UNREADABLE, and both failing is null -- never a zero, and it never throws", () => {
-  const fail = (): never => { throw Object.assign(new Error("gh: could not connect"), { stdout: "" }); };
   assert.equal(rows().apiBudgetOf({ repo: REPO, run: fail }), null);
   const oneOnly = rows().apiBudgetOf({ repo: REPO, run: (commandArguments) => (commandArguments[1] === "graphql" ? fail() : headers(4000)) });
   assert.equal(oneOnly?.graphql, null);

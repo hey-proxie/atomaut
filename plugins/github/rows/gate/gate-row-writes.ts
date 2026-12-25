@@ -1,4 +1,4 @@
-import type { AimedRun, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { AddLabelByApiArguments, AddRowToProjectArguments, CommentOnRowArguments, EnsureLabelArguments, FileLabelledRowArguments, MarkPullReadyArguments, RowBodyArguments, RowLabelArguments, RowRefArguments, SetProjectStatusArguments } from "./gate-row-writes.types.ts";
 
 /**
  * Posts `body` as a comment on row `number` of the repository the call is aimed at (`aim`, else the executor's own).
@@ -8,7 +8,7 @@ import type { AimedRun, RowsRun } from "../../../../src/plugins/contracts/code-h
  * @param input.aim the repository the gate's executor aims the call at (`GH_REPO`), or none for the executor's own
  * @param input.run the runner the gate hands over
  */
-export function commentOnRow({ number, body, aim, run }: { number: number | string; body: string; aim?: string; run: AimedRun }): void {
+export function commentOnRow({ number, body, aim, run }: CommentOnRowArguments): void {
   run(["issue", "comment", String(number), "--body", body], aim);
 }
 
@@ -18,7 +18,7 @@ export function commentOnRow({ number, body, aim, run }: { number: number | stri
  * @param input.number the row's number
  * @param input.run the runner the gate hands over
  */
-export function commentBodiesOfRow({ number, run }: { number: number | string; run: RowsRun }): string[] {
+export function commentBodiesOfRow({ number, run }: RowRefArguments): string[] {
   const { comments } = JSON.parse(run(["issue", "view", String(number), "--json", "comments"]));
   return Array.isArray(comments) ? comments.map((comment) => String(comment?.body ?? "")) : [];
 }
@@ -30,7 +30,7 @@ export function commentBodiesOfRow({ number, run }: { number: number | string; r
  * @param input.label the label to put on
  * @param input.run the runner the gate hands over
  */
-export function addLabelToRow({ number, label, run }: { number: number | string; label: string; run: RowsRun }): void {
+export function addLabelToRow({ number, label, run }: RowLabelArguments): void {
   run(["issue", "edit", String(number), "--add-label", label]);
 }
 
@@ -41,7 +41,7 @@ export function addLabelToRow({ number, label, run }: { number: number | string;
  * @param input.label the label to take off
  * @param input.run the runner the gate hands over
  */
-export function removeLabelFromRow({ number, label, run }: { number: number | string; label: string; run: RowsRun }): void {
+export function removeLabelFromRow({ number, label, run }: RowLabelArguments): void {
   run(["issue", "edit", String(number), "--remove-label", label]);
 }
 
@@ -52,7 +52,7 @@ export function removeLabelFromRow({ number, label, run }: { number: number | st
  * @param input.body the new body
  * @param input.run the runner the gate hands over
  */
-export function setRowBody({ number, body, run }: { number: number | string; body: string; run: RowsRun }): void {
+export function setRowBody({ number, body, run }: RowBodyArguments): void {
   run(["issue", "edit", String(number), "--body", body]);
 }
 
@@ -63,7 +63,7 @@ export function setRowBody({ number, body, run }: { number: number | string; bod
  * @param input.description the label's description
  * @param input.run the runner the gate hands over
  */
-export function ensureLabel({ name, description, run }: { name: string; description: string; run: RowsRun }): void {
+export function ensureLabel({ name, description, run }: EnsureLabelArguments): void {
   run(["label", "create", name, "--force", "--description", description]);
 }
 
@@ -75,7 +75,7 @@ export function ensureLabel({ name, description, run }: { name: string; descript
  * @param input.body the row's body
  * @param input.run the runner the gate hands over
  */
-export function fileLabelledRow({ title, label, body, run }: { title: string; label: string; body: string; run: RowsRun }): string {
+export function fileLabelledRow({ title, label, body, run }: FileLabelledRowArguments): string {
   return run(["issue", "create", "--title", title, "--label", label, "--body", body]);
 }
 
@@ -87,7 +87,7 @@ export function fileLabelledRow({ title, label, body, run }: { title: string; la
  * @param input.label the label to add
  * @param input.run the runner the gate hands over
  */
-export function addLabelToRowByApi({ repo, number, label, run }: { repo: string; number: number; label: string; run: RowsRun }): void {
+export function addLabelToRowByApi({ repo, number, label, run }: AddLabelByApiArguments): void {
   run(["api", `repos/${repo}/issues/${number}/labels`, "-f", `labels[]=${label}`]);
 }
 
@@ -98,7 +98,7 @@ export function addLabelToRowByApi({ repo, number, label, run }: { repo: string;
  * @param input.repo the repository, or none for the one the call is aimed at
  * @param input.run the runner the gate hands over
  */
-export function markPullReady({ number, repo, run }: { number: number | string; repo?: string; run: RowsRun }): void {
+export function markPullReady({ number, repo, run }: MarkPullReadyArguments): void {
   run(["pr", "ready", String(number), ...(repo === undefined ? [] : ["--repo", repo])]);
 }
 
@@ -110,7 +110,7 @@ export function markPullReady({ number, repo, run }: { number: number | string; 
  * @param input.url the issue's address
  * @param input.run the runner the gate hands over
  */
-export function addRowToProject({ owner, projectNumber, url, run }: { owner: string; projectNumber: number; url: string; run: RowsRun }): void {
+export function addRowToProject({ owner, projectNumber, url, run }: AddRowToProjectArguments): void {
   run(["project", "item-add", String(projectNumber), "--owner", owner, "--url", url]);
 }
 
@@ -123,6 +123,6 @@ export function addRowToProject({ owner, projectNumber, url, run }: { owner: str
  * @param input.status the status to set
  * @param input.run the runner the gate hands over
  */
-export function setProjectStatus({ owner, projectNumber, url, status, run }: { owner: string; projectNumber: number; url: string; status: string; run: RowsRun }): void {
+export function setProjectStatus({ owner, projectNumber, url, status, run }: SetProjectStatusArguments): void {
   run(["project", "item-edit", String(projectNumber), "--owner", owner, "--url", url, "--field", "Status", "--value", status]);
 }

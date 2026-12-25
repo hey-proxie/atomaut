@@ -1,7 +1,5 @@
-import type { QueueEjection, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-
-/** A pull request node as the armed query returns it. */
-export type ArmedNode = { merged?: boolean; autoMergeRequest?: unknown; mergeQueueEntry?: unknown } | null;
+import type { QueueEjection } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ArmedNode, ArmedNodeArguments, ArmedQueryRequest, PullTimeline } from "./armed-state.types.ts";
 
 /**
  * The armed query is GraphQL rather than REST, because `mergeQueueEntry` exists on neither the REST pull request nor `gh pr view --json`: a REST read cannot see the queued state.
@@ -38,7 +36,7 @@ export function armedFromApi(pr: ArmedNode): boolean {
  * @param ask.repo the repository, as `owner/name`
  * @param ask.run the runner the caller hands the read to
  */
-export function armedNodeOf({ number, repo, run }: { number: string | number; repo: string; run: RowsRun }): ArmedNode {
+export function armedNodeOf({ number, repo, run }: ArmedNodeArguments): ArmedNode {
   return JSON.parse(run(armedQueryArgs({ number, repo })));
 }
 
@@ -48,7 +46,7 @@ export function armedNodeOf({ number, repo, run }: { number: string | number; re
  * @param ask.number the pull request's number
  * @param ask.repo the repository, as `owner/name`
  */
-export function armedQueryArgs({ number, repo }: { number: string | number; repo: string }): string[] {
+export function armedQueryArgs({ number, repo }: ArmedQueryRequest): string[] {
   const [owner, name] = String(repo).split("/", 2);
   return ["api", "graphql", "-f", `query=${ARMED_QUERY}`, "-f", `o=${owner}`, "-f", `r=${name}`,
     "-F", `n=${number}`, "--jq", ".data.repository.pullRequest"];
@@ -87,8 +85,9 @@ const QUEUE_EVENTS = new Set(["AddedToMergeQueueEvent", "RemovedFromMergeQueueEv
  * @param ask.repo the repository, as `owner/name`
  * @param ask.run the runner the caller hands the read to
  */
-export function readQueueEjection({ number, repo, run }: { number: string | number; repo: string; run: RowsRun }): QueueEjection | null {
-  return queueEjectionOf(JSON.parse(run(ejectionQueryArgs({ number, repo }))));
+export function readQueueEjection({ number, repo, run }: ArmedNodeArguments): QueueEjection | null {
+  const answer = run(ejectionQueryArgs({ number, repo }));
+  return queueEjectionOf(JSON.parse(answer));
 }
 
 /**
@@ -103,8 +102,6 @@ export function queueEjectionOf(pr: PullTimeline | null): QueueEjection | null {
   const ejection = ejectionIn(pr, nodes);
   return Array.isArray(events) && typeof pr?.headRefOid === "string" ? { ...ejection, holdEvents: { head: pr.headRefOid, events } } : ejection;
 }
-
-type PullTimeline = { mergeQueueEntry?: unknown; timelineItems?: { nodes?: unknown }; headRefOid?: unknown; holdEvents?: { nodes?: unknown } };
 
 /** PURE. The ejection alone, from the queue and push events `nodes` of `pr`. */
 function ejectionIn(pr: PullTimeline | null, nodes: any[]): QueueEjection {
@@ -123,7 +120,7 @@ function ejectionIn(pr: PullTimeline | null, nodes: any[]): QueueEjection {
  * @param ask.number the pull request's number
  * @param ask.repo the repository, as `owner/name`
  */
-export function ejectionQueryArgs({ number, repo }: { number: string | number; repo: string }): string[] {
+export function ejectionQueryArgs({ number, repo }: ArmedQueryRequest): string[] {
   const [owner, name] = String(repo).split("/", 2);
   return ["api", "graphql", "-f", `query=${EJECTION_QUERY}`, "-f", `o=${owner}`, "-f", `r=${name}`,
     "-F", `n=${number}`, "--jq", ".data.repository.pullRequest"];

@@ -1,8 +1,7 @@
-import type { AimedRun, ClosedLabelledRow, CodeHostRows, RowsReadHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-
-/** A closed row that still carries the claim, with the comments the claim record is read from and the pull requests that cross-reference it. */
-type ClosedClaimedRead = ReturnType<CodeHostRows["closedClaimedRowsOf"]>[number];
+import type { ClosedLabelledRow, RowsReadHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { readUnlessRefused } from "../row-lifecycle/rows-by-label.ts";
+import type { ReadAttempt } from "./gate-row-reads.types.ts";
+import type { ClosedClaimedRead, ClosedClaimedRowsArguments, ClosedLabelledRowsArguments, CrossReferencingPull, FailedCallDetail, IssueLabel, RestPageReader, RestReader } from "./gate-closed-reads.types.ts";
 
 /**
  * The rows among `numbers` that are CLOSED and still carry `claimLabel`, over REST (the GraphQL pool can run dry while REST's does not): each with its labels, the comments the claim record is read from and the pull
@@ -14,7 +13,7 @@ import { readUnlessRefused } from "../row-lifecycle/rows-by-label.ts";
  * @param query.claimLabel the label that marks a row as claimed
  * @param query.run the runner the reads are made through
  */
-export function closedClaimedRowsOf({ repo, aim, numbers, claimLabel, run }: { repo: string; aim?: string; numbers: number[]; claimLabel: string; run: AimedRun }): ClosedClaimedRead[] {
+export function closedClaimedRowsOf({ repo, aim, numbers, claimLabel, run }: ClosedClaimedRowsArguments): ClosedClaimedRead[] {
   const api = (path: string, flags: string[] = []) => json(run(["api", ...flags, `repos/${repo}/${path}`], aim));
   const rows: ClosedClaimedRead[] = [];
   for (const number of numbers) {
@@ -25,9 +24,9 @@ export function closedClaimedRowsOf({ repo, aim, numbers, claimLabel, run }: { r
 }
 
 /** Row `number` as a closed row that still carries `claimLabel`, or `null` for one `api` answers 404 for, that is not closed, or that does not carry the label. */
-function closedClaimedRowOf(number: number, claimLabel: string, api: (path: string, flags?: string[]) => any): ClosedClaimedRead | null {
+function closedClaimedRowOf(number: number, claimLabel: string, api: RestReader): ClosedClaimedRead | null {
   const issue = absentIsNull(() => api(`issues/${number}`));
-  if (issue === null || issue.state !== "closed" || issue.labels.every((label: { name: string }) => label.name !== claimLabel)) return null;
+  if (issue === null || issue.state !== "closed" || issue.labels.every((label: IssueLabel) => label.name !== claimLabel)) return null;
   return { number, labels: issue.labels, comments: commentsOf(api, number, issue.comments), closedByPullRequestsReferences: closingPullRequestsOf(api, number) };
 }
 
@@ -38,13 +37,13 @@ function closedClaimedRowOf(number: number, claimLabel: string, api: (path: stri
  * @param api the reader that answers a REST path of the repository
  * @param number the row's number
  */
-function closingPullRequestsOf(api: (path: string, flags?: string[]) => any, number: number) {
+function closingPullRequestsOf(api: RestReader, number: number) {
   const events: any[] = (api(`issues/${number}/timeline`, ["--paginate", "--slurp"]) as any[][]).flat();
-  const pulls = new Map<number, { number: number; title: string }>();
+  const pulls = new Map<number, CrossReferencingPull>();
   for (const event of events) {
     if (event.event === "cross-referenced" && event.source?.issue?.pull_request) pulls.set(event.source.issue.number, { number: event.source.issue.number, title: event.source.issue.title });
   }
-  return [...pulls.values()].slice(0, 5).map((pr) => ({ number: pr.number, headRefName: api(`pulls/${pr.number}`).head.ref, title: pr.title }));
+  return pulls.values().take(5).map((pr) => ({ number: pr.number, headRefName: api(`pulls/${pr.number}`).head.ref, title: pr.title })).toArray();
 }
 
 /**
@@ -53,7 +52,7 @@ function closingPullRequestsOf(api: (path: string, flags?: string[]) => any, num
  * @param number the row's number
  * @param count how many comments the row has
  */
-function commentsOf(api: (path: string) => any, number: number, count: number) {
+function commentsOf(api: RestPageReader, number: number, count: number) {
   const last = Math.max(1, Math.ceil(count / 100));
   const comments: any[] = [];
   for (let page = Math.max(1, last - 1); page <= last; page++) comments.push(...api(`issues/${number}/comments?per_page=100&page=${page}`));
@@ -64,11 +63,11 @@ function commentsOf(api: (path: string) => any, number: number, count: number) {
  * A row `gh` answers HTTP 404 for is an absent row, which is no claim (as GraphQL's `issue: null` was). Any other refusal is the whole read's.
  * @param get the read of one row
  */
-function absentIsNull<T>(get: () => T): T | null {
+function absentIsNull<T>(get: ReadAttempt<T>): T | null {
   try {
     return get();
   } catch (error) {
-    if (/HTTP 404/.test(String((error as { stderr?: unknown } | undefined)?.stderr ?? ""))) return null;
+    if (/HTTP 404/.test(String((error as FailedCallDetail | undefined)?.stderr ?? ""))) return null;
     throw error;
   }
 }
@@ -103,7 +102,7 @@ const ANSWER_ROW_LABELS = "labels(first:30){nodes{name}}";
  * @param query.run the runner the read is made through
  * @param pool the pool the read's refusals are remembered in
  */
-export function closedRowsCarryingLabels({ names, kind, run }: { names: string[]; kind: "issues" | "pullRequests"; run: RowsRun }, pool: RowsReadHelpers["pool"]): ClosedLabelledRow[] | null {
+export function closedRowsCarryingLabels({ names, kind, run }: ClosedLabelledRowsArguments, pool: RowsReadHelpers["pool"]): ClosedLabelledRow[] | null {
   const commandArguments = labelledRowsQueryArguments(names, kind);
   const parsed = JSON.parse(readUnlessRefused({ what: `CLOSED ${kind} labelled ${names.length} answer label(s)`, run, pool, read: () => run(commandArguments) }));
   const repository = parsed?.errors ? null : parsed?.data?.repository;

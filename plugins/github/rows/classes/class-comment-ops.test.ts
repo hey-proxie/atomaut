@@ -9,6 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { AnsweringOutcome, CalledCommand, FailedRunOutput, NotACommentReadSaid, NotACommentReadShown, NotJsonReadShown } from "./class-comment-ops.types.ts";
 import { commentBodyOf, commentOnCheckoutRowByInput, postMarkedIssueComment } from "./class-comment-ops.ts";
 import { recording } from "../recording-run.test.support.ts";
 
@@ -54,24 +55,24 @@ test("a 404 document is not a comment: it says what GitHub said, and is NEVER re
   assert.deepEqual(commentBodyOf({ repo: "o/r", id: 546, run: () => A_404 }), { kind: "not-a-comment", said: "Not Found", got: A_404 });
   for (const answer of ['{"body":7}', '{"body":null}', "[]", '["x"]', "null", "3", '{"id":1}']) assertNotACommentWithoutMessage(answer);
   const long = JSON.stringify({ id: 1, text: "x".repeat(500) });
-  assert.equal((commentBodyOf({ repo: "o/r", id: 1, run: () => long }) as { got: string }).got.length, 200, "only the first 200 characters of what came back are shown");
+  assert.equal((commentBodyOf({ repo: "o/r", id: 1, run: () => long }) as NotACommentReadShown).got.length, 200, "only the first 200 characters of what came back are shown");
 });
 
 test("a response that is not JSON at all is not a comment: it shows how it began", () => {
   assert.deepEqual(commentBodyOf({ repo: "o/r", id: 42, run: () => "<html>502</html>" }), { kind: "not-json", head: "<html>502</html>" });
-  assert.equal((commentBodyOf({ repo: "o/r", id: 42, run: () => `<html>${"y".repeat(400)}` }) as { head: string }).head.length, 200);
+  assert.equal((commentBodyOf({ repo: "o/r", id: 42, run: () => `<html>${"y".repeat(400)}` }) as NotJsonReadShown).head.length, 200);
 });
 
 test("a read that failed THROWS what the run threw, with the error document it printed to standard output on it, and returns nothing", () => {
   const failed = Object.assign(new Error("exit 1"), { stdout: A_404 });
-  assert.throws(() => commentBodyOf({ repo: "o/r", id: 546, run: () => { throw failed; } }), (error: Error & { stdout?: string }) => error === failed && error.stdout === A_404);
+  assert.throws(() => commentBodyOf({ repo: "o/r", id: 546, run: () => { throw failed; } }), (error: Error & FailedRunOutput) => error === failed && error.stdout === A_404);
 });
 
 /** Asserts that `answer` is read as not a comment, and says nothing the code host said. */
 function assertNotACommentWithoutMessage(answer: string): void {
   const read = commentBodyOf({ repo: "o/r", id: 1, run: () => answer });
   assert.equal(read.kind, "not-a-comment", answer);
-  assert.equal((read as { said: unknown }).said, null, `${answer}: it carries no message of the code host's`);
+  assert.equal((read as NotACommentReadSaid).said, null, `${answer}: it carries no message of the code host's`);
 }
 
 /**
@@ -82,8 +83,8 @@ function assertNotACommentWithoutMessage(answer: string): void {
  * @param answer.stderr what the program printed on standard error
  * @param answer.error why the program could not start
  */
-function answering(answer: { status: number | null; stdout?: string; stderr?: string; error?: string }) {
-  const called: { args: readonly string[]; input: string | undefined }[] = [];
+function answering(answer: AnsweringOutcome) {
+  const called: CalledCommand[] = [];
   const run: AnsweringRun = (commandArguments, options) => { called.push({ args: commandArguments, input: options?.input }); return { stdout: "", stderr: "", ...answer }; };
   return { called, run };
 }

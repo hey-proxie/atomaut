@@ -11,6 +11,8 @@ import { dequeuePullRequestOf } from "../gate/queue-entry-reads.ts";
 
 const REPO = "a11ign/lab";
 
+const seat = (over: object) => ({ id: "PR_kwDOlab81", merged: false, autoMergeRequest: null, mergeQueueEntry: null, ...over });
+
 function recording(answer: unknown | Error) {
   const asked: string[][] = [];
   const run = (commandArguments: string[]): string => {
@@ -22,13 +24,14 @@ function recording(answer: unknown | Error) {
 }
 
 test("#1278: the seat is one GraphQL read: the node id, whether it merged, whether auto-merge is on, and whether it sits in the merge queue", () => {
-  const seat = (over: object) => ({ id: "PR_kwDOlab81", merged: false, autoMergeRequest: null, mergeQueueEntry: null, ...over });
   const armed = recording(seat({ autoMergeRequest: { enabledAt: "2026-10-13T10:00:00Z" } }));
   assert.deepEqual(readDisarmSeat({ number: "81", repo: REPO, run: armed.run }), { id: "PR_kwDOlab81", merged: false, armed: true, queued: false });
   assert.ok(armed.asked[0]!.includes("o=a11ign") && armed.asked[0]!.includes("r=lab") && armed.asked[0]!.includes("n=81"), armed.asked[0]!.join(" "));
   assert.match(armed.asked[0]!.find((argument) => argument.startsWith("query="))!, /pullRequest\(number:\$n\)\{id merged autoMergeRequest\{enabledAt\} mergeQueueEntry\{state\}\}/);
-  assert.deepEqual(readDisarmSeat({ number: "81", repo: REPO, run: recording(seat({ mergeQueueEntry: { state: "QUEUED" }, autoMergeRequest: { enabledAt: "t" } })).run }), { id: "PR_kwDOlab81", merged: false, armed: true, queued: true });
-  assert.deepEqual(readDisarmSeat({ number: "81", repo: REPO, run: recording(seat({ merged: true })).run }), { id: "PR_kwDOlab81", merged: true, armed: false, queued: false });
+  const queuedRun = recording(seat({ mergeQueueEntry: { state: "QUEUED" }, autoMergeRequest: { enabledAt: "t" } })).run;
+  assert.deepEqual(readDisarmSeat({ number: "81", repo: REPO, run: queuedRun }), { id: "PR_kwDOlab81", merged: false, armed: true, queued: true });
+  const mergedRun = recording(seat({ merged: true })).run;
+  assert.deepEqual(readDisarmSeat({ number: "81", repo: REPO, run: mergedRun }), { id: "PR_kwDOlab81", merged: true, armed: false, queued: false });
 });
 
 test("#1278: an answer that is not a seat THROWS -- 'unread' must not look like 'disarmed' -- and so does a refused read", () => {

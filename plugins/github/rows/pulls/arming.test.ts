@@ -9,14 +9,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addLabelsToPull, armedReasonOf, armMergeOf, armPullAuto, commentOnPull, dequeueByHandCommand, jumpToFront, labelsOfRow, openBlockersOf, openBlockersOfRow, pullStateOf, readPullComments, readPullForArming, readQueueSeat, settledReason, trunkRunsPage } from "./arming.ts";
 import { recording } from "../recording-run.test.support.ts";
+import type { SilentWork } from "./arming.types.ts";
 
 const REPO = "a11ign/a11ign";
 const node = (number: number, state: string) => ({ number, state, title: `row ${number}`, url: `https://github.com/${REPO}/issues/${number}` });
 const edges = (...nodes: ReturnType<typeof node>[]) => ({ blockedBy: { nodes, totalCount: nodes.length } });
 
 test("#3544: only an OPEN blocker counts; a node with no state is open, and an edge list that cannot be trusted whole is null, never 'no blockers'", () => {
-  assert.deepEqual(openBlockersOf(edges(node(3509, "OPEN"), node(3414, "CLOSED"))), [3509], "#3422's real edge list: #3509 OPEN, #3414 CLOSED");
-  assert.deepEqual(openBlockersOf(edges(node(3509, "CLOSED"), node(3414, "CLOSED"))), []);
+  const realEdges = edges(node(3509, "OPEN"), node(3414, "CLOSED"));
+  assert.deepEqual(openBlockersOf(realEdges), [3509], "#3422's real edge list: #3509 OPEN, #3414 CLOSED");
+  const settledEdges = edges(node(3509, "CLOSED"), node(3414, "CLOSED"));
+  assert.deepEqual(openBlockersOf(settledEdges), []);
   assert.deepEqual(openBlockersOf(edges()), []);
   assert.deepEqual(openBlockersOf({ blockedBy: { nodes: [{ number: 3509 }], totalCount: 1 } } as never), [3509], "no `state` reads as OPEN, as `waitingOn` reads it");
   const unreadable: Record<string, unknown> = {
@@ -144,7 +147,7 @@ test("a refusal nothing explains is thrown unchanged, and the reads that failed 
   assert.match(say[0]!, /could not read whether #7 is already armed/);
 });
 
-function consoleErrorsDuring(work: () => void): string[] {
+function consoleErrorsDuring(work: SilentWork): string[] {
   const logged: string[] = [];
   const original = console.error;
   console.error = (line: string) => { logged.push(line); };
@@ -152,7 +155,7 @@ function consoleErrorsDuring(work: () => void): string[] {
   return logged;
 }
 
-function runThenRestoreConsoleError(work: () => void, original: typeof console.error): void {
+function runThenRestoreConsoleError(work: SilentWork, original: typeof console.error): void {
   try {
     work();
   } finally {

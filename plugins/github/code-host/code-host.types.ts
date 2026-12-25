@@ -1,4 +1,4 @@
-import type { ArmMergeSeams } from "../rows/pulls/arming.ts";
+import type { ArmMergeSeams } from "../rows/pulls/arming.types.ts";
 import type { ListenSpawn } from "../calls/event-listen.types.ts";
 import type { Gh } from "../index.types.ts";
 import type { GhAnswer } from "../conformance.types.ts";

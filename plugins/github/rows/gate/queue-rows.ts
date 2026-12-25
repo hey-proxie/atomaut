@@ -1,11 +1,9 @@
-import type { CodeHostRows, RowsHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { ApiBudgetReading, CheckRunBrief, OpenPullRow, OriginPull, PullQueueNode, RowsQueue } from "../../../../src/plugins/contracts/code-host-rows-queue.ts";
-import type { RowsRunners } from "../index.types.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ApiBudgetReading, CheckRunBrief, OpenPullRow, OriginPull, PullQueueNode } from "../../../../src/plugins/contracts/code-host-rows-queue.ts";
+import type { RowsHelpersOf, RowsRunners } from "../index.types.ts";
+import type { CheckoutWorkflowRunsArguments, CheckRunAnnotationsArguments, DispatchWorkflowArguments, NamedItem, QueueRows, RepositoryRunArguments, RepositoryShaRunArguments, TrunkRunsArguments, WorkflowAndCheckRows, WorkflowRunsOnMainArguments } from "./queue-rows.types.ts";
 import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
 import { withOwnRun } from "../with-own-run.ts";
-
-/** The operations of this section. */
-export type QueueRows = Pick<CodeHostRows, keyof RowsQueue>;
 
 /**
  * The queue field REST cannot carry, for every open pull request in ONE call -- `mergeQueueEntry` is a GraphQL-only object (the armed-state read says the same about its per-PR query), and that query asks about one pull
@@ -22,7 +20,7 @@ export const QUEUE_QUERY = "query($o:String!,$r:String!){repository(owner:$o,nam
  * @param runners.own the runner that runs `gh` itself, for an operation that is handed none
  * @param helpers returns the shared helpers, read each time an operation needs them
  */
-export function queueRowsOf({ own }: RowsRunners, helpers: () => RowsHelpers): QueueRows {
+export function queueRowsOf({ own }: RowsRunners, helpers: RowsHelpersOf): QueueRows {
   return {
     ...workflowAndCheckRowsOf(own),
     originPullOfCommit: withOwnRun(originPullOfCommit, own),
@@ -33,7 +31,7 @@ export function queueRowsOf({ own }: RowsRunners, helpers: () => RowsHelpers): Q
   };
 }
 
-function workflowAndCheckRowsOf(own: RowsRun): Pick<QueueRows, "mainShaOf" | "checkRunTotalOf" | "dispatchWorkflow" | "checkoutWorkflowRunsOf" | "openMainPullRollupsOf" | "workflowRunsOnMain" | "trunkRunsOf" | "annotationsOfCheckRun"> {
+function workflowAndCheckRowsOf(own: RowsRun): WorkflowAndCheckRows {
   return {
     mainShaOf: withOwnRun(mainShaOf, own),
     checkRunTotalOf: withOwnRun(checkRunTotalOf, own),
@@ -55,7 +53,7 @@ function workflowAndCheckRowsOf(own: RowsRun): Pick<QueueRows, "mainShaOf" | "ch
  * @param request.repo the repository, as `owner/name`
  * @param request.run the executor that runs `gh`
  */
-function apiBudgetOf(helpers: () => RowsHelpers, { repo, run }: { repo: string; run: RowsRun }): ApiBudgetReading | null {
+function apiBudgetOf(helpers: RowsHelpersOf, { repo, run }: RepositoryRunArguments): ApiBudgetReading | null {
   const { pool } = helpers();
   const read = (commandArguments: readonly string[]) => pool.fromResponse(pool.rawResponse(commandArguments, run));
   const core = read(["api", `repos/${repo}`, "-i", "--jq", ".name"]);
@@ -63,14 +61,14 @@ function apiBudgetOf(helpers: () => RowsHelpers, { repo, run }: { repo: string; 
   return core === null && graphql === null ? null : { core, graphql };
 }
 
-export function checkRunBriefsOf({ repo, sha, run }: { repo: string; sha: string; run: RowsRun }): CheckRunBrief[] {
+export function checkRunBriefsOf({ repo, sha, run }: RepositoryShaRunArguments): CheckRunBrief[] {
   const raw = run(["api", `repos/${repo}/commits/${sha}/check-runs`, "--paginate", "--jq", ".check_runs[] | {name, conclusion, completedAt: .completed_at}"]);
   return raw.trim().split("\n").filter(Boolean).flatMap((line) => {
     try { return [JSON.parse(line) as CheckRunBrief]; } catch { return []; }
   });
 }
 
-export function pullQueueStatesOf({ repo, run }: { repo: string; run: RowsRun }): PullQueueNode[] | null {
+export function pullQueueStatesOf({ repo, run }: RepositoryRunArguments): PullQueueNode[] | null {
   const [owner, name] = repo.split("/", 2);
   const nodes = JSON.parse(run(["api", "graphql", "-f", `query=${QUEUE_QUERY}`, "-f", `o=${owner}`, "-f", `r=${name}`, "--jq", ".data.repository.pullRequests.nodes"]));
   return Array.isArray(nodes) ? nodes : null;
@@ -82,7 +80,7 @@ export function pullQueueStatesOf({ repo, run }: { repo: string; run: RowsRun })
  * @param request.repo the repository, as `owner/name`
  * @param request.run the executor that runs `gh`
  */
-export function openPullRowsOf({ repo, run }: { repo: string; run: RowsRun }): OpenPullRow[] | null {
+export function openPullRowsOf({ repo, run }: RepositoryRunArguments): OpenPullRow[] | null {
   const pulls = JSON.parse(run(["api", `repos/${repo}/pulls?state=open&per_page=100`]));
   if (!Array.isArray(pulls)) return null;
   return pulls.map((pull) => openPullRowOf(pull));
@@ -100,46 +98,46 @@ function openPullRowOf(pull: any): OpenPullRow {
   };
 }
 
-export function originPullOfCommit({ repo, sha, run }: { repo: string; sha: string; run: RowsRun }): OriginPull | null {
+export function originPullOfCommit({ repo, sha, run }: RepositoryShaRunArguments): OriginPull | null {
   const pulls = JSON.parse(run(["api", `repos/${repo}/commits/${sha}/pulls`]));
   if (!Array.isArray(pulls) || pulls.length === 0) return null;
-  return { number: pulls[0].number, title: String(pulls[0].title ?? ""), labels: (pulls[0].labels ?? []).map((label: { name: string }) => String(label.name)) };
+  return { number: pulls[0].number, title: String(pulls[0].title ?? ""), labels: (pulls[0].labels ?? []).map((label: NamedItem) => String(label.name)) };
 }
 
-export function annotationsOfCheckRun({ repo, checkRunId, run }: { repo: string; checkRunId: number | string; run: RowsRun }): any[] | null {
+export function annotationsOfCheckRun({ repo, checkRunId, run }: CheckRunAnnotationsArguments): any[] | null {
   const annotations = JSON.parse(run(["api", `repos/${repo}/check-runs/${checkRunId}/annotations`]));
   return Array.isArray(annotations) ? annotations : null;
 }
 
-export function trunkRunsOf({ repo, workflow, eventFilter, run }: { repo: string; workflow: string; eventFilter: string | null; run: RowsRun }): any[] | null {
+export function trunkRunsOf({ repo, workflow, eventFilter, run }: TrunkRunsArguments): any[] | null {
   const body = JSON.parse(run(["api", "--method", "GET", `repos/${repo}/actions/workflows/${workflow}/runs`,
     "-f", "branch=main", ...(eventFilter === null ? [] : ["-f", eventFilter]), "-f", "per_page=10"]));
   if (body === null) throw new Error(`the runs of ${workflow} answered no body`);
   return Array.isArray(body.workflow_runs) ? body.workflow_runs : null;
 }
 
-export function workflowRunsOnMain({ repo, workflow, perPage, run }: { repo: string; workflow: string; perPage: number; run: RowsRun }): any[] {
+export function workflowRunsOnMain({ repo, workflow, perPage, run }: WorkflowRunsOnMainArguments): any[] {
   return JSON.parse(run(["api", `repos/${repo}/actions/workflows/${workflow}/runs?branch=main&per_page=${perPage}`])).workflow_runs ?? [];
 }
 
-export function openMainPullRollupsOf({ repo, run }: { repo: string; run: RowsRun }): any[] {
+export function openMainPullRollupsOf({ repo, run }: RepositoryRunArguments): any[] {
   return JSON.parse(run(["pr", "list", "--repo", repo, "--state", "open", "--base", "main", "--limit", "100",
     "--json", "number,headRefOid,autoMergeRequest,statusCheckRollup,isDraft"]));
 }
 
-export function checkoutWorkflowRunsOf({ workflow, limit, run }: { workflow: string; limit: number; run: RowsRun }): any[] | null {
+export function checkoutWorkflowRunsOf({ workflow, limit, run }: CheckoutWorkflowRunsArguments): any[] | null {
   const runs = JSON.parse(run(["run", "list", `--workflow=${workflow}`, "--limit", String(limit), "--json", "headSha,conclusion,status,databaseId"]));
   return Array.isArray(runs) ? runs : null;
 }
 
-export function dispatchWorkflow({ repo, workflow, run }: { repo: string; workflow: string; run: RowsRun }): void {
+export function dispatchWorkflow({ repo, workflow, run }: DispatchWorkflowArguments): void {
   run(["workflow", "run", workflow, "--repo", repo]);
 }
 
-export function checkRunTotalOf({ repo, sha, run }: { repo: string; sha: string; run: RowsRun }): number {
+export function checkRunTotalOf({ repo, sha, run }: RepositoryShaRunArguments): number {
   return Number(run(["api", `repos/${repo}/commits/${sha}/check-runs`, "--jq", ".total_count"]).trim());
 }
 
-export function mainShaOf({ repo, run }: { repo: string; run: RowsRun }): string {
+export function mainShaOf({ repo, run }: RepositoryRunArguments): string {
   return run(["api", `repos/${repo}/commits/main`, "--jq", ".sha"]).trim();
 }
