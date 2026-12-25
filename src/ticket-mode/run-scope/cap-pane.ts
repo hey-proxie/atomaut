@@ -68,7 +68,7 @@ function notMadeLine(err: unknown): string {
 }
 
 /** Whether `err` is herdr saying it has no such pane. PURE. */
-const isPaneGone = (err: unknown): boolean => `${(err as { stderr?: unknown } | null)?.stderr ?? ""}${messageOf(err)}`.includes("pane_not_found");
+export const isPaneGone = (err: unknown): boolean => `${(err as { stderr?: unknown } | null)?.stderr ?? ""}${messageOf(err)}`.includes("pane_not_found");
 
 /** The pid of the shell of `pane`, as the herdr of `ctx` names it. THROWS when it names none. */
 export async function shellOf(ctx: PoolContext, pane: string): Promise<number> {
