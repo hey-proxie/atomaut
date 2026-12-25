@@ -9,7 +9,7 @@ import { reviewerDoorPath } from "./reviewer/reviewer-door-path.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { main } from "./host-units/host-check-run.ts";
-export type { RowReviewSkillState } from "./host-units/row-review-skill.ts";
+export type { RowReviewSkillState } from "./host-units/row-review-skill.types.ts";
 export { rowReviewSkillInstall, rowReviewSkillPath, rowReviewSkillState, rowReviewSkillDrift } from "./host-units/row-review-skill.ts";
 export { USER_TMPFILES_DIR, unclassifiedEntries, installTmpfiles } from "./host-units/unit-writes.ts";
 export { workingDirectoryOf, hostVariableAsRun, unitsWithoutHostEnv } from "./host-units/unit-host-variable.ts";

@@ -21,9 +21,11 @@ import { sessionModelNotes } from "./session-model-reading.ts";
 import { writeOwnedFile } from "./owned-file-write.ts";
 import type { CodedError, ReviewerDoorStateName, GhWrapperWriteOptions, RerenderGhWrapperOptions, IdentityFileWrite, IdentityInstall, IdentityInstallOptions, LineReporter, LineReporterOption, MintFailureRow, ReadFileOption, ReviewerDoorInstallOptions, ReviewerDoorReading, ReviewerDoorStateOptions, RerenderOutcome, SeatDependencies, SeatReading, SilentRoleTick, SilentRoleTickOptions, StartRerender, TargetAnnouncer, WrapperWrite } from "./gh-wrapper-and-notes.types.ts";
 
-export { lastModelIn, liveClaudeSessions, readSessionModels, sessionModelNotes, type SessionModelDeps } from "./session-model-reading.ts";
+export { lastModelIn, liveClaudeSessions, readSessionModels, sessionModelNotes } from "./session-model-reading.ts";
+export type { SessionModelDependencies } from "./session-model-reading.types.ts";
 export { writeOwnedFile } from "./owned-file-write.ts";
-export { countsAsProof, identityProofFile, identityProofs, recordIdentityProof, widenIdentity, type IdentityProofReading, type WideningDecision } from "./identity-proof-readings.ts";
+export { identityProofFile, identityProofs, isProof, recordIdentityProof, widenIdentity } from "./identity-proof-readings.ts";
+export type { IdentityProofReading, WideningDecision } from "./identity-proof-readings.types.ts";
 
 /**
  * The reading when no runner is behind: reported, never a failure, and never silent (an unreadable runner is named).

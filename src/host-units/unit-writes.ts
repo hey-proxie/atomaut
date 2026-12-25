@@ -2,12 +2,14 @@
  * Writing the shipped units and tmpfiles rules into the host: the refusals an install makes before it writes, the classification of the entries the directories hold, and the project's own units directory.
  */
 import { shippedUnitsWithoutHostVariable } from "./unit-host-variable.ts";
-import type { UnitWrites, UnitsInstallDeps } from "./unit-install-types.ts";
+import type { UnitsInstallDependencies } from "./unit-install-types.types.ts";
+import type { UnitWrites } from "./unit-install-types.types.ts";
 import { readdirSync, readFileSync, mkdirSync, writeFileSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { TEMPLATE_SUFFIX, readUnitsDeclaration } from "../host/host-config.ts";
 import { HOST_DATA_ENTRIES, INSTALLED_DIR, PROJECT_UNITS_DIR, SHIPPED_DIR, TOOL_ENTRIES, namesIn, shippedContext, shippedUnitNames, shippedUnitText, TOOL_FOLDERS, type ShippedDeps, type UnitsDeclaration } from "./shipped-unit-texts-and-declarations.ts";
-import { keepPrevious, textIfThere, type KeepDeps } from "./keep-previous.ts";
+import { keepPrevious, textIfThere } from "./keep-previous.ts";
+import type { KeepDependencies } from "./keep-previous.types.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";
 
 /** Where `systemd-tmpfiles --user` reads its rules from, which is what `systemd-tmpfiles-clean.timer` (a USER unit on this host) runs over. */
@@ -24,7 +26,7 @@ const TMPFILES_SUFFIX = `.tmpfiles.conf${TEMPLATE_SUFFIX}`;
  * @param deps.write writes where the install does
  * @param out where the install says its lines
  */
-const keepDeps = (deps: { read?: typeof readFileSync; readDir?: typeof readdirSync; write?: typeof writeFileSync }, out: (line: string) => void): KeepDeps =>
+const keepDeps = (deps: { read?: typeof readFileSync; readDir?: typeof readdirSync; write?: typeof writeFileSync }, out: (line: string) => void): KeepDependencies =>
   ({ read: deps.read, readDir: deps.readDir, write: deps.write, out: (line) => out(`${line}\n`) });
 
 /**
@@ -35,7 +37,7 @@ const keepDeps = (deps: { read?: typeof readFileSync; readDir?: typeof readdirSy
  * @param given the seam the pass is asked with
  * @param given.onlyChanged when set, writes only the units that differ
  */
-export function writeAllShippedUnits(deps: UnitsInstallDeps, { onlyChanged }: { onlyChanged: boolean }): { units: string[]; writes: UnitWrites } {
+export function writeAllShippedUnits(deps: UnitsInstallDependencies, { onlyChanged }: { onlyChanged: boolean }): { units: string[]; writes: UnitWrites } {
   const { installedDir = INSTALLED_DIR, mkdir = mkdirSync } = deps;
   refuseUnclassified(deps);
   refuseUnitsWithoutHostVariable(deps);
@@ -232,7 +234,7 @@ function isLink(path: string): boolean {
  * @param deps.shippedDir The project's own units directory a check or an install reads, or `null` when it reads none: a fixture handed its own `shippedDir` and no `projectUnitsDir` (the rule `shippedContext` applies, named once here for #1505).
  * @param deps.projectUnitsDir The project's own units directory a check or an install reads, or `null` when it reads none: a fixture handed its own `shippedDir` and no `projectUnitsDir` (the rule `shippedContext` applies, named once here for #1505).
  */
-export function projectUnitsDirOf({ shippedDir, projectUnitsDir }: ShippedDeps = {}): string | null {
+export function projectUnitsDirectoryOf({ shippedDir, projectUnitsDir }: ShippedDeps = {}): string | null {
   if (projectUnitsDir !== undefined) return projectUnitsDir;
   return (shippedDir ?? SHIPPED_DIR) === SHIPPED_DIR ? PROJECT_UNITS_DIR : null;
 }

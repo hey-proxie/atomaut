@@ -3,7 +3,7 @@
  */
 import { rowReviewSkillInstall } from "./row-review-skill.ts";
 import { hostInstallUnattended, hostUnitsInstallWithNode } from "./unit-install-passes.ts";
-import { projectUnitsDirOf as projectUnitsDirectoryOf } from "./unit-writes.ts";
+import { projectUnitsDirectoryOf } from "./unit-writes.ts";
 import { hostUnitDrift } from "./installed-unit-drift.ts";
 import { persistentSeatDrift, sessionModelDrift } from "./session-and-seat-drift.ts";
 import { driftReport, hostUnitsNotChecked, projectUnitsLine } from "./host-check-report.ts";

@@ -2,20 +2,21 @@
  * The drift of the installed units as one list: `hostUnitDrift` asks every check and keeps their findings, with the install a held checkout waits for and the project's units directory when it is empty.
  */
 import { rowReviewSkillDrift } from "./row-review-skill.ts";
-import { unclassifiedInLiveTree, projectUnitsDirOf } from "./unit-writes.ts";
-import { unitsWithoutHostEnv } from "./unit-host-variable.ts";
+import { unclassifiedInLiveTree, projectUnitsDirectoryOf } from "./unit-writes.ts";
+import { unitsWithoutHostEnv as unitsWithoutHostEnvironment } from "./unit-host-variable.ts";
 import { missingUnitNodes, missingUnitPrograms } from "./missing-program-findings.ts";
 import { modelEffortDrift, permissionModeDrift } from "./host-settings-drift.ts";
 import { readdirSync } from "node:fs";
 import { LATEST } from "../lib/release-tag.ts";
-import { installedToolLink, toolDir } from "../install/tool-copy/tool-versions.ts";
+import { installedToolLink, toolDir as toolDirectory } from "../install/tool-copy/tool-versions.ts";
 import { installPendingFindings } from "../update-tool.ts";
 import { pnpmDrift } from "../host/host-pnpm.ts";
 import { codexClientDaemonDrift } from "../agents/codex-drift.ts";
 import { homeHostConfig } from "../host/host-config.ts";
-import { INSTALLED_DIR, REPO_ROOT, isUnit, shippedUnitNames, type ShippedDeps, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
+import { INSTALLED_DIR, REPO_ROOT, isUnit, shippedUnitNames, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
 import { reviewerDoorDrift } from "./gh-wrapper-and-notes.ts";
 import { codexTrustDrift, defaultSystemctl, failedUnits, hostIdentityDrift, humanLoginOnHost, identityDrift, orphanedUnits, supersededHostScripts, systemdUserAvailable, type Finding, unitDrift, unitState } from "./host-drift-findings-and-notes.ts";
+import type { EmptyProjectUnitsSeams, HostInstallPendingSeams, HostUnitDriftOptions, NamesOrError, UnitNamePredicate } from "./installed-unit-drift.types.ts";
 
 /**
  * Every shipped unit's drift, in one call -- what both the CLI and the gate ask for. An empty list on a
@@ -37,18 +38,16 @@ import { codexTrustDrift, defaultSystemctl, failedUnits, hostIdentityDrift, huma
  * Present, current and running are asked separately, since enabled and running are different questions.
  * A machine with no user systemd is not an agent host, so its `~/.claude` posture is not checked either: a laptop told it is in auto mode would learn to ignore this command.
  * The findings are typed `Finding[]` because the leaf declares only the fields it sets, and a spread of its narrower type would narrow every consumer's element.
- * @param deps the seams each check is asked with, and the host they read
+ * @param dependencies the seams each check is asked with, and the host they read
  */
-export function hostUnitDrift(deps: Parameters<typeof unitState>[1] & Parameters<typeof supersededHostScripts>[0] &
-Parameters<typeof hostIdentityDrift>[0] & Parameters<typeof identityDrift>[0] & Parameters<typeof humanLoginOnHost>[0] & Parameters<typeof codexTrustDrift>[0] &
-{ pnpm?: Parameters<typeof pnpmDrift>[0]; codexDrift?: Partial<Parameters<typeof codexClientDaemonDrift>[0]>; } = {}) {
-  if (!systemdUserAvailable(deps.systemctl ?? defaultSystemctl)) return [];
-  const codexDaemonDisagreement: Finding[] = codexClientDaemonDrift({ home: (deps.host ?? homeHostConfig()).home,
-    readCodexConfig: deps.readCodexConfig, ...deps.codexDrift });
-  return [...unclassifiedInLiveTree(deps), ...unitDrift(shippedUnitNames(deps).map((u) => unitState(u, deps))),
-    ...orphanedUnits(deps), ...emptyProjectUnitsFinding(deps), ...supersededHostScripts(deps), ...missingUnitPrograms(deps), ...missingUnitNodes(deps), ...failedUnits(shippedUnitNames(deps), deps.systemctl), ...hostInstallPending(deps), ...unitsWithoutHostEnv(deps),
-    ...hostIdentityDrift(deps), ...reviewerDoorDrift(deps), ...rowReviewSkillDrift(deps), ...identityDrift(deps), ...humanLoginOnHost(deps), ...codexTrustDrift(deps),
-    ...codexDaemonDisagreement, ...permissionModeDrift(deps), ...modelEffortDrift(deps), ...pnpmDrift({ repoRoot: REPO_ROOT, ...deps.pnpm })];
+export function hostUnitDrift(dependencies: HostUnitDriftOptions = {}) {
+  if (!systemdUserAvailable(dependencies.systemctl ?? defaultSystemctl)) return [];
+  const codexDaemonDisagreement: Finding[] = codexClientDaemonDrift({ home: (dependencies.host ?? homeHostConfig()).home,
+    readCodexConfig: dependencies.readCodexConfig, ...dependencies.codexDrift });
+  return [...unclassifiedInLiveTree(dependencies), ...unitDrift(shippedUnitNames(dependencies).map((u) => unitState(u, dependencies))),
+    ...orphanedUnits(dependencies), ...emptyProjectUnitsFinding(dependencies), ...supersededHostScripts(dependencies), ...missingUnitPrograms(dependencies), ...missingUnitNodes(dependencies), ...failedUnits(shippedUnitNames(dependencies), dependencies.systemctl), ...hostInstallPending(dependencies), ...unitsWithoutHostEnvironment(dependencies),
+    ...hostIdentityDrift(dependencies), ...reviewerDoorDrift(dependencies), ...rowReviewSkillDrift(dependencies), ...identityDrift(dependencies), ...humanLoginOnHost(dependencies), ...codexTrustDrift(dependencies),
+    ...codexDaemonDisagreement, ...permissionModeDrift(dependencies), ...modelEffortDrift(dependencies), ...pnpmDrift({ repoRoot: REPO_ROOT, ...dependencies.pnpm })];
 }
 
 /**
@@ -56,78 +55,77 @@ Parameters<typeof hostIdentityDrift>[0] & Parameters<typeof identityDrift>[0] & 
  * `update-tool` would move to lacks, and (a11ign/agent-org#714) one `package.json` finding when the release declares `dependencies` the tool's `node_modules` does not hold, which
  * `update-tool` installs itself and so reports only after that install failed. The questions live in `update-tool.ts`, which asks them before every move, so the hold and this report cannot disagree; it is in `hostUnitDrift`
  * so the gate's `hostDriftOrders` wakes `orchestrator` with the unit names from a tick that still runs. A host naming no `tool` has no checkout to hold, and reports nothing. A host that runs the installed tool has no checkout to hold, and nothing moves its `tool` there, so the finding could never clear.
- * @param deps the host, the installed directory and the seams the held checkout is read with
+ * @param dependencies the host, the installed directory and the seams the held checkout is read with
  * @returns the findings of the install the held checkout waits for
  */
-export function hostInstallPending(deps: ShippedDeps & { installedDir?: string; run?: (args: string[]) => string } = {}): Finding[] {
-  const host = deps.host ?? homeHostConfig();
-  if (host.tool === undefined) return [];
-  if (installedToolLink(toolDir(deps.env ?? process.env, host.home)) !== null) return [];
-  return installPendingFindings({ tool: host.tool, toolVersion: host.toolVersion ?? LATEST, binDir: host.binDir, prefix: unitPrefix(deps),
-    installedDir: deps.installedDir ?? INSTALLED_DIR, read: deps.read, readDir: deps.readDir, run: deps.run });
+export function hostInstallPending(dependencies: HostInstallPendingSeams = {}): Finding[] {
+  const host = dependencies.host ?? homeHostConfig();
+  if ((host.tool === undefined) || (installedToolLink(toolDirectory(dependencies.env ?? process.env, host.home)) !== null)) return [];
+  return installPendingFindings({ tool: host.tool, toolVersion: host.toolVersion ?? LATEST, binDir: host.binDir, prefix: unitPrefix(dependencies),
+    installedDir: dependencies.installedDir ?? INSTALLED_DIR, read: dependencies.read, readDir: dependencies.readDir, run: dependencies.run });
 }
 
 /**
  * THE PROJECT'S UNITS DIRECTORY IS THERE AND HOLDS NONE OF ITS UNITS, while the host has installed some (#1505, the third line of the change).
  * That is what deleting a host's whole project timer set looks like from the inside: `host:install` removes every installed unit no shipped set
  * names, and an empty directory names none of the project's. A directory that does not exist is silence here, since the missing-unit check asks that. A directory that is there and cannot be read is unknown, never safe, so the install remedy is withheld for it.
- * @param deps the shipped and installed directories, and the seams they are listed with
+ * @param dependencies the shipped and installed directories, and the seams they are listed with
  * @returns the findings for the project's units directory
  */
-export function emptyProjectUnitsFinding(deps: ShippedDeps & { installedDir?: string; readDir?: typeof readdirSync; } = {}): Finding[] {
-  const dir = projectUnitsDirOf(deps);
-  const { installedDir = INSTALLED_DIR, readDir = readdirSync } = deps;
-  if (dir === null) return [];
-  const held = namesOrError(dir, readDir);
-  if ("err" in held) return unreadableUnitsFindings(dir, held.err);
-  const prefix = unitPrefix(deps);
-  if (held.names.some(isOwnUnit(prefix))) return [];
-  const installedNames = namesOrError(installedDir, readDir);
-  if ("err" in installedNames) return unreadableUnitsFindings(installedDir, installedNames.err);
-  return emptyUnitsFindings(dir, prefix, installedNames.names.filter(isOwnUnit(prefix)));
+export function emptyProjectUnitsFinding(dependencies: EmptyProjectUnitsSeams = {}): Finding[] {
+  const directory = projectUnitsDirectoryOf(dependencies);
+  const { installedDir: installedDirectory = INSTALLED_DIR, readDir: readDirectory = readdirSync } = dependencies;
+  if (directory === null) return [];
+  const held = namesOrError(directory, readDirectory);
+  if ("err" in held) return unreadableUnitsFindings(directory, held.err);
+  const prefix = unitPrefix(dependencies);
+  if (held.names.some(ownUnitPredicate(prefix))) return [];
+  const installedNames = namesOrError(installedDirectory, readDirectory);
+  if ("err" in installedNames) return unreadableUnitsFindings(installedDirectory, installedNames.err);
+  return emptyUnitsFindings(directory, prefix, installedNames.names.filter(ownUnitPredicate(prefix)));
 }
 
 /**
  * The predicate for the units the project's prefix says are its own.
  * @param prefix the project's unit prefix
  */
-function isOwnUnit(prefix: string): (name: string) => boolean {
+function ownUnitPredicate(prefix: string): UnitNamePredicate {
   return (name) => name.startsWith(prefix) && isUnit(name);
 }
 
 /**
  * The names a directory holds, or the error that stopped the listing.
- * @param dir the directory to list
- * @param readDir lists the directory
+ * @param directory the directory to list
+ * @param readDirectory lists the directory
  */
-function namesOrError(dir: string, readDir: typeof readdirSync): { names: string[] } | { err: unknown } {
+function namesOrError(directory: string, readDirectory: typeof readdirSync): NamesOrError {
   try {
-    return { names: readDir(dir).map(String) };
-  } catch (err) {
-    return { err };
+    return { names: readDirectory(directory).map(String) };
+  } catch (error) {
+    return { err: error };
   }
 }
 
 /**
  * A directory that cannot be listed is a finding unless it does not exist: a missing directory is the missing-unit check's to say.
  * @param unit the directory's path
- * @param err the error the listing failed with
+ * @param error the error the listing failed with
  */
-function unreadableUnitsFindings(unit: string, err: unknown): Finding[] {
-  if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+function unreadableUnitsFindings(unit: string, error: unknown): Finding[] {
+  if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
   return [{ unit, problem: "PROJECT UNITS UNREADABLE", unitsUnreadable: true,
-    detail: `${unit} exists but could not be read (${(err as Error).message}), so nothing here can say which units it holds. Settle why it cannot be read before anything is installed or removed.` }];
+    detail: `${unit} exists but could not be read (${(error as Error).message}), so nothing here can say which units it holds. Settle why it cannot be read before anything is installed or removed.` }];
 }
 
 /**
  * The finding for a project directory with none of its units while the host has some installed.
- * @param dir the project's units directory
+ * @param directory the project's units directory
  * @param prefix the project's unit prefix
  * @param installed the project's units that are installed
  */
-function emptyUnitsFindings(dir: string, prefix: string, installed: string[]): Finding[] {
+function emptyUnitsFindings(directory: string, prefix: string, installed: string[]): Finding[] {
   if (installed.length === 0) return [];
-  return [{ unit: dir, problem: "PROJECT UNITS EMPTY", noProjectUnits: true,
+  return [{ unit: directory, problem: "PROJECT UNITS EMPTY", noProjectUnits: true,
     detail: `it holds no \`${prefix}*\` unit, but ${installed.length} are installed (${installed.join(", ")}). \`host:install\` would REMOVE every installed `
       + "unit the tool does not ship, and those are this project's: the checkout these units were read from is not the one this host serves "
       + "(`ATOMAUT_HOST`), or its units were deleted. Settle which before anything is installed or removed." }];

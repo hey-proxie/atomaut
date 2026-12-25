@@ -6,17 +6,18 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "n
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { changedLines, keepPrevious, stampOf } from "./keep-previous.ts";
+import type { KeepRequest } from "./keep-previous.types.ts";
 
 const WHEN = new Date("2026-10-27T21:15:09.382Z");
 
 function fixture() {
-  const dir = tmpDir("keep-previous-354-");
-  mkdirSync(dir, { recursive: true });
+  const directory = tmpDir("keep-previous-354-");
+  mkdirSync(directory, { recursive: true });
   const said: string[] = [];
-  const keep = (name: string, previous: string | null, { next, mode }: { next: string; mode?: number }) =>
-    keepPrevious(join(dir, name), { previous, next }, { now: () => WHEN, out: (line) => { said.push(line); }, mode });
-  const names = () => readdirSync(dir).sort();
-  return { dir, said, keep, names };
+  const keep = (name: string, previous: string | null, { next, mode }: KeepRequest) =>
+    keepPrevious(join(directory, name), { previous, next }, { now: () => WHEN, out: (line) => { said.push(line); }, mode });
+  const names = () => readdirSync(directory).toSorted((a, b) => a.localeCompare(b));
+  return { dir: directory, said, keep, names };
 }
 
 test("A11-354: the stamp is the one install-reviewer-bin.sh puts on its copies", () => {
@@ -47,7 +48,7 @@ test("A11-354: nothing is kept for a file that held nothing or already holds the
 
   assert.notEqual(scratch.keep("b", "older", { next: "new" }), null, "a different previous text is kept");
   const copies = scratch.names().filter((name) => name.startsWith("b.bak-"));
-  assert.deepEqual(copies.map((name) => readFileSync(join(scratch.dir, name), "utf8")).sort(), ["old", "older"], "in the same second too: the earlier copy is not overwritten");
+  assert.deepEqual(copies.map((name) => readFileSync(join(scratch.dir, name), "utf8")).toSorted((a, b) => a.localeCompare(b)), ["old", "older"], "in the same second too: the earlier copy is not overwritten");
 });
 
 test("A11-354: the lines that differ come in file order, and a long diff is cut and counted", () => {

@@ -2,13 +2,11 @@
  * The readings that prove a `github-apps` identity takes effect on the canary repository, kept one file per host, and the decision whether a role may widen on them.
  */
 import { mkdirSync, readFileSync, renameSync, chmodSync, writeFileSync } from "node:fs";
-import { type AppIdentity, type GithubRole, HostConfigRefusal, roleIdentity, stateEntryPath } from "../host/host-config.ts";
-import { textOf, type HostConfig } from "./shipped-unit-texts-and-declarations.ts";
+import { type GithubRole, HostConfigRefusal, roleIdentity, stateEntryPath } from "../host/host-config.ts";
+import { textOf } from "./shipped-unit-texts-and-declarations.ts";
 import { writeOwnedFile } from "./owned-file-write.ts";
+import type { IdentityProofReading, ProofFileLocation, ProofRecordingSeams, ProofTarget, WideningCheck, WideningDecision } from "./identity-proof-readings.types.ts";
 
-/** One reading of a canary's effect. `reviewDecisionBefore` and `reviewDecisionAfter` are the PR's `reviewDecision` either side of the approval. */
-export type IdentityProofReading = { who: string; repository: string; pr: number; reviewDecisionBefore: string | null;
-  reviewDecisionAfter: string | null; at: string; };
 
 /**
  * Where the readings are kept on this host: one file, a map from role to its readings in the order they were written.
@@ -17,12 +15,10 @@ export type IdentityProofReading = { who: string; repository: string; pr: number
  * @param where.home the home directory to use instead of the environment's
  * @param where.env the environment the home directory is read from
  */
-export function identityProofFile(where: { host?: HostConfig; home?: string; env?: Record<string, string | undefined>; } = {}): string {
+export function identityProofFile(where: ProofFileLocation = {}): string {
   return stateEntryPath("identity-canary-proofs.json", where);
 }
 
-/** Either the role may widen, or it stays on `scope` and `missing` names the proof it lacks. */
-export type WideningDecision = { widen: true; } | { widen: false; scope: string; missing: string; };
 
 /**
  * WHETHER A ROLE'S IDENTITY MAY WIDEN, and where it stays until it may. A `user-accounts` role is not a new identity and widens as it always has. A `github-apps` role stays
@@ -34,11 +30,11 @@ export type WideningDecision = { widen: true; } | { widen: false; scope: string;
  * @param deps.file the file the proof readings are kept in
  * @param deps.read the file reader
  */
-export function widenIdentity(role: GithubRole, { host, canary, file, read = readFileSync }: { host: HostConfig; canary: string; file: string; read?: typeof readFileSync; }): WideningDecision {
+export function widenIdentity(role: GithubRole, { host, canary, file, read = readFileSync }: WideningCheck): WideningDecision {
   const identity = roleIdentity(host, role);
   if (identity.mode === "user-accounts") return { widen: true };
   const readings = identityProofs(file, read)[role] ?? [];
-  if (readings.some((reading) => countsAsProof(reading, { canary, identity }))) return { widen: true };
+  if (readings.some((reading) => isProof(reading, { canary, identity }))) return { widen: true };
   const why = readings.length === 0 ? `none is on record in ${file}`
     : `${readings.length} on record in ${file}, and none moved the PR from not-APPROVED to APPROVED by ${identity.slug ?? "the role's app"}[bot] on ${canary}`;
   return { widen: false, scope: canary, missing: `refused: github.identity.${role} stays on ${canary} until a proof reading counts for it; ${why}` };
@@ -52,9 +48,9 @@ export function widenIdentity(role: GithubRole, { host, canary, file, read = rea
  * @param where.canary the canary repository's name
  * @param where.identity the role's app identity
  */
-export function countsAsProof(reading: IdentityProofReading, { canary, identity }: { canary: string; identity: Readonly<AppIdentity>; }): boolean {
-  const bot = identity.slug === undefined ? /\[bot\]$/i.test(reading.who) : reading.who.toLowerCase() === `${identity.slug}[bot]`.toLowerCase();
-  return reading.repository === canary && Number.isInteger(reading.pr) && reading.pr > 0 && bot
+export function isProof(reading: IdentityProofReading, { canary, identity }: ProofTarget): boolean {
+  const isBot = identity.slug === undefined ? /\[bot\]$/i.test(reading.who) : reading.who.toLowerCase() === `${identity.slug}[bot]`.toLowerCase();
+  return reading.repository === canary && Number.isSafeInteger(reading.pr) && reading.pr > 0 && isBot
     && reading.reviewDecisionBefore !== "APPROVED" && reading.reviewDecisionAfter === "APPROVED";
 }
 
@@ -69,9 +65,9 @@ export function identityProofs(file: string, read: typeof readFileSync = readFil
   if (text === null) return {};
   const refusal = new HostConfigRefusal("identity-canary-proofs", "the proof file is present and does not parse as a map of role to readings, so it is refused rather than overwritten", { source: file });
   const parsed = parsedOrRefused(text, refusal);
-  const shaped = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+  const isShaped = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
     && Object.values(parsed).every((readings) => Array.isArray(readings) && readings.every(isIdentityProofReading));
-  if (!shaped) throw refusal;
+  if (!isShaped) throw refusal;
   return parsed as Partial<Record<GithubRole, IdentityProofReading[]>>;
 }
 
@@ -90,9 +86,16 @@ function parsedOrRefused(text: string, refusal: Error): unknown {
 function isIdentityProofReading(value: unknown): value is IdentityProofReading {
   if (value === null || typeof value !== "object") return false;
   const reading = value as Record<string, unknown>;
-  const decision = (field: unknown) => field === null || typeof field === "string";
   return typeof reading.who === "string" && typeof reading.repository === "string" && typeof reading.pr === "number"
-    && decision(reading.reviewDecisionBefore) && decision(reading.reviewDecisionAfter) && typeof reading.at === "string";
+    && isDecisionValue(reading.reviewDecisionBefore) && isDecisionValue(reading.reviewDecisionAfter) && typeof reading.at === "string";
+}
+
+/**
+ * Whether `field`, a parsed `reviewDecision`, is a `null` or a string.
+ * @param field the parsed value
+ */
+function isDecisionValue(field: unknown): boolean {
+  return field === null || typeof field === "string";
 }
 
 /**
@@ -109,8 +112,7 @@ function isIdentityProofReading(value: unknown): value is IdentityProofReading {
  * @param options.rename moves the temp file over the readings file
  */
 export function recordIdentityProof(role: GithubRole, reading: IdentityProofReading, { file, read = readFileSync, mkdir = mkdirSync, write = writeFileSync,
-  chmod = chmodSync, rename = renameSync }: { file: string; read?: typeof readFileSync; mkdir?: typeof mkdirSync; write?: typeof writeFileSync;
-  chmod?: typeof chmodSync; rename?: typeof renameSync; }): string {
+  chmod = chmodSync, rename = renameSync }: ProofRecordingSeams): string {
   const proofs = identityProofs(file, read);
   const held = proofs[role] ?? [];
   if (held.some((on) => on.pr === reading.pr && on.at === reading.at && on.who === reading.who)) {

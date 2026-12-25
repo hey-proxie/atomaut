@@ -3,7 +3,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { binDirectory, PLUGIN_HOST_DIR, SHIPPED_DIR, shippedHostScripts, shippedScriptDir, textOf, type ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
+import { binDirectory, PLUGIN_HOST_DIR, SHIPPED_DIR, shippedHostScripts, shippedScriptDirectory, textOf, type ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
 import type { Finding } from "./finding-types.ts";
 
 /**
@@ -39,7 +39,7 @@ export function supersededHostScripts(deps: ShippedDeps & {
   return shippedHostScripts(shippedDir, { read: readDir })
     .filter((name) => exists(join(scriptDir, name)))
     .map((name) => supersededFinding(name, scriptDir,
-      { same: textOf(join(shippedScriptDir(shippedDir, name), name), read) === textOf(join(scriptDir, name), read), shipped: shippedScriptDir(shippedDir, name) === PLUGIN_HOST_DIR ? "plugins/github/host" : "host" }));
+      { same: textOf(join(shippedScriptDirectory(shippedDir, name), name), read) === textOf(join(scriptDir, name), read), shipped: shippedScriptDirectory(shippedDir, name) === PLUGIN_HOST_DIR ? "plugins/github/host" : "host" }));
 }
 
 /**

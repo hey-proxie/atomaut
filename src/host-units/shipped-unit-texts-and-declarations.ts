@@ -8,12 +8,13 @@ import { UNIT_MODES } from "./unit-asks.ts";
 import { exposureSettings } from "../plugins/exposure-settings.ts";
 import { isActive, resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { agentOrgHome, hostFilePath } from "../install/paths.ts";
-import { installedToolLink, toolDir } from "../install/tool-copy/tool-versions.ts";
+import { installedToolLink, toolDir as toolDirectory } from "../install/tool-copy/tool-versions.ts";
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host/host-config.ts";
 import type { BeforeTick, HostConfig, ShippedContext, ShippedDeps } from "./shipped-unit-texts-and-declarations/unit-declaration-types.ts";
 import { HOST_OPTIONAL_UNITS, OPTIONAL_UNITS, TUNNEL_TEMPLATE } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
 import { HOST_ENV, WORK_TICK_TEMPLATE, namesToolCommand, toolForm, withoutWorkTickUpdate } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
 import { autoMemorySeatLabels } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
+import type { Computation, HostRead, InstalledUnitTextParts, MemoBox, Memoized, RefusalReads, RefusalSeams, ShippedHostScriptsSeams, ShippedUnitsOptions, TemplateRefusal, TemplateRefusalSeams, Utf8FileReader } from "./shipped-unit-texts-and-declarations.types.ts";
 
 export type { BeforeTick, EventsDeclaration, HostConfig, ShippedContext, ShippedDeps, UnitsDeclaration } from "./shipped-unit-texts-and-declarations/unit-declaration-types.ts";
 export { TOOL_ENTRIES, OPTIONAL_UNITS, HOST_OPTIONAL_UNITS, TOOL_FOLDERS, HOST_DATA_ENTRIES } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
@@ -37,8 +38,12 @@ export const PLUGIN_HOST_DIR = fileURLToPath(new URL("../../plugins/github/host/
 /** The scripts of {@link PLUGIN_HOST_DIR}, by name: the host directory no longer holds them, and `shippedHostScripts` reads both. */
 export const PLUGIN_HOST_SCRIPTS: readonly string[] = Object.freeze(["board-report-dispatch.sh", "manager-spend-post.sh", "trace-weekly-post.sh"]);
 
-/** The directory that holds shipped script `name` when the units are read from `dir`: the plugin's for its scripts, `dir` itself for a directory a test stands in for the tool's. */
-export const shippedScriptDir = (dir: string, name: string): string => (dir === SHIPPED_DIR && PLUGIN_HOST_SCRIPTS.includes(name) ? PLUGIN_HOST_DIR : dir);
+/**
+ * The directory that holds shipped script `name` when the units are read from `directory`: the plugin's for its scripts, `directory` itself for a directory a test stands in for the tool's.
+ * @param directory the directory the units are read from
+ * @param name the script's file name
+ */
+export const shippedScriptDirectory = (directory: string, name: string): string => (directory === SHIPPED_DIR && PLUGIN_HOST_SCRIPTS.includes(name) ? PLUGIN_HOST_DIR : directory);
 
 /**
  * The checkout every shipped unit names as its `WorkingDirectory`, so an `ExecStart` path resolves. It is the PROJECT's (`HOME_CHECKOUT`), not
@@ -47,18 +52,12 @@ export const shippedScriptDir = (dir: string, name: string): string => (dir === 
  */
 export const REPO_ROOT = HOME_CHECKOUT;
 
-
 /**
  * Where the PROJECT keeps the units that are its own -- a11ign's corpus and fleet clocks -- read beside the tool's, so `host:check`
  * and `host:install` see one set (#2620; ADR 0040, decision 9). They are plain files, named by the project and copied verbatim, and
  * settings files like the rest of `.agent-org/`, so they are under the settings root (HEY-2).
  */
 export const PROJECT_UNITS_DIR = join(HOME_SETTINGS, ".agent-org/units");
-
-
-
-
-
 
 /**
  * @param unit the installed unit's name
@@ -73,18 +72,12 @@ export const isLongRunning = (unit: string, prefix: string) => LONG_RUNNING_TEMP
  */
 export const startedByEnable = (unit: string, prefix: string) => unit.endsWith(".timer") || isLongRunning(unit, prefix);
 
-
-
 /** Where a systemd USER unit has to live to be run. */
 export const INSTALLED_DIR = `${process.env.HOME ?? ""}/.config/systemd/user`;
 
-
-
 export const isUnit = (name: string) => name.endsWith(".service") || name.endsWith(".timer");
 
-
 const REPO_SLUG = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
-
 
 /**
  * The shipped unit names, for a caller holding the whole `deps` bag its own function takes.
@@ -98,8 +91,8 @@ const REPO_SLUG = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
  * @param deps.env where the host's mode is read from
  * @param deps.exposureProvider what answers for the host's exposure, which decides whether the tunnel ships
  */
-export function shippedUnitNames({ shippedDir = SHIPPED_DIR, readDir = readdirSync, projectUnitsDir, units, declaredKeys, host, env, exposureProvider }: ShippedDeps = {}) {
-  return shippedUnits(shippedDir, { read: readDir, projectUnitsDir, prefix: units?.prefix, declaredKeys, host, env, exposureProvider });
+export function shippedUnitNames({ shippedDir: shippedDirectory = SHIPPED_DIR, readDir: readDirectory = readdirSync, projectUnitsDir, units, declaredKeys, host, env, exposureProvider }: ShippedDeps = {}) {
+  return shippedUnits(shippedDirectory, { read: readDirectory, projectUnitsDir, prefix: units?.prefix, declaredKeys, host, env, exposureProvider });
 }
 
 /**
@@ -110,48 +103,45 @@ export function shippedUnitNames({ shippedDir = SHIPPED_DIR, readDir = readdirSy
  * `dir` holds the templates; `read`, `projectUnitsDir`, `prefix`, `declaredKeys`, `host`, `env` and `exposureProvider` stand in for this machine's own.
  * @returns
  */
-export function shippedUnits(dir: string = SHIPPED_DIR, { read = readdirSync, projectUnitsDir, prefix, declaredKeys, host, env, exposureProvider }: { read?: typeof readdirSync; projectUnitsDir?: string | null; prefix?: string; declaredKeys?: ReadonlySet<string>; host?: HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: ShippedDeps["exposureProvider"]; } = {}): string[] {
-  const projectDir = projectUnitsDir !== undefined ? projectUnitsDir : dir === SHIPPED_DIR ? PROJECT_UNITS_DIR : null;
-  const whyNot = templateRefusals(dir, { declaredKeys, host, env, exposureProvider });
-  const own = namesIn(dir, read).filter((name) => whyNot(name) === null).flatMap((name) => {
+// eslint-disable-next-line unicorn/prefer-options-parameter -- the directory is the leading argument of every caller, in folders this chunk does not own
+export function shippedUnits(directory: string = SHIPPED_DIR, { read = readdirSync, projectUnitsDir, prefix, declaredKeys, host, env, exposureProvider }: ShippedUnitsOptions = {}): string[] {
+  const projectDirectory = projectUnitsDir === undefined ? (directory === SHIPPED_DIR ? PROJECT_UNITS_DIR : null) : projectUnitsDir;
+  const whyNot = templateRefusals(directory, { declaredKeys, host, env, exposureProvider });
+  const own = namesIn(directory, read).filter((name) => whyNot(name) === null).flatMap((name) => {
     if (!name.endsWith(TEMPLATE_SUFFIX)) return isUnit(name) ? [name] : [];
     const rendered = renderedName(name, prefix ?? readUnitsDeclaration().prefix);
     return isUnit(rendered) ? [rendered] : [];
   });
-  const theirs = projectDir === null ? [] : namesIn(projectDir, read).filter(isUnit);
-  return [...new Set([...own, ...theirs])].sort();
+  const theirs = projectDirectory === null ? [] : namesIn(projectDirectory, read).filter(isUnit);
+  return [...new Set([...own, ...theirs])].toSorted((a, b) => a.localeCompare(b));
 }
 
 /**
  * Why this host is not shipped the unit template `name`, or `null` when it is. Four rules, and a template must pass every one that names it: the host's `events` (`HOST_OPTIONAL_UNITS`), the host's
  * exposure (the tunnel's alone, `exposureProviderOf`), the project's declared keys (`OPTIONAL_UNITS`) and the host's mode (`UNIT_MODES`). Each fact is read on first need: the real host's and project's for the real directory (or the `host` and
  * `declaredKeys` handed in), and none for a fixture's, so a test directory is never switched by this machine's own declarations. A fixture with no host has no mode, and no mode refuses nothing.
- * `dir` is the directory the templates are read from; `declaredKeys` and `host` stand in for the two declarations, `env` is where the host's mode and exposure are read from, and `exposureProvider` stands in for the second reading.
+ * `directory` is the directory the templates are read from; `declaredKeys` and `host` stand in for the two declarations, `env` (bound as `environment`) is where the host's mode and exposure are read from, and `exposureProvider` stands in for the second reading.
  */
-export function templateRefusals(dir: string, { declaredKeys, host, env = process.env, exposureProvider = exposureProviderOf }: Pick<ShippedDeps, "declaredKeys" | "host" | "env" | "exposureProvider"> = {}): (name: string) => string | null {
-  const reads = refusalReads(dir, { declaredKeys, host, env, exposureProvider });
+export function templateRefusals(directory: string, { declaredKeys, host, env: environment = process.env, exposureProvider = exposureProviderOf }: TemplateRefusalSeams = {}): TemplateRefusal {
+  const reads = refusalReads(directory, { declaredKeys, host, env: environment, exposureProvider });
   return (name) => eventsRefusal(name, reads) ?? exposureRefusal(name, reads) ?? keyRefusal(name, reads) ?? modeRefusal(name, reads);
 }
 
 /** What the refusals read about the host and the project: each read on first need, and kept for the templates after it. */
-type RefusalReads = {
-  env: NodeJS.ProcessEnv;
-  exposureProvider: (host: HostConfig, env: NodeJS.ProcessEnv) => string | undefined;
-  hostOf: () => HostConfig | undefined;
-  keysOf: () => ReadonlySet<string>;
-  modeOf: (declared: HostConfig) => HostModeReading;
-};
 
-function refusalReads(dir: string, { declaredKeys, host, env, exposureProvider }: { declaredKeys?: ReadonlySet<string>; host?: HostConfig; env: NodeJS.ProcessEnv; exposureProvider: RefusalReads["exposureProvider"] }): RefusalReads {
+/**
+ * The reads the refusals make, each on first need: `directory` is where the templates are read from, and `declaredKeys`, `host`, `environment` and `exposureProvider` stand in for the reads of the same names.
+ */
+function refusalReads(directory: string, { declaredKeys, host, env: environment, exposureProvider }: RefusalSeams): RefusalReads {
   let keys: ReadonlySet<string> | undefined = declaredKeys;
-  let hostRead: { host: HostConfig | undefined } | undefined;
+  let hostRead: HostRead | undefined;
   let modeRead: HostModeReading | undefined;
   return {
-    env,
+    env: environment,
     exposureProvider,
-    hostOf: () => (hostRead ??= { host: host ?? (dir === SHIPPED_DIR ? homeHostConfig() : undefined) }).host,
-    keysOf: () => (keys ??= dir === SHIPPED_DIR ? declaredProjectKeys() : new Set()),
-    modeOf: (declared) => (modeRead ??= hostModeOf(declared, { env })),
+    hostOf: () => (hostRead ??= { host: host ?? (directory === SHIPPED_DIR ? homeHostConfig() : undefined) }).host,
+    keysOf: () => (keys ??= directory === SHIPPED_DIR ? declaredProjectKeys() : new Set()),
+    modeOf: (declared) => (modeRead ??= hostModeOf(declared, { env: environment })),
   };
 }
 
@@ -179,26 +169,46 @@ function modeRefusal(name: string, reads: RefusalReads): string | null {
 }
 
 /**
- * The exposure provider `event-tunnel.ts` would resolve on `host`, from the host file its unit is told ({@link hostFileTold}, by way of `env`), not the installer's own. One switched off is `local`, as when the plugin is loaded.
+ * The exposure provider `event-tunnel.ts` would resolve on `host`, from the host file its unit is told ({@link hostFileTold}, by way of `environment`), not the installer's own. One switched off is `local`, as when the plugin is loaded.
  * `undefined` when a host file cannot be read: the unit is then shipped, and refuses by name.
+ * @param host the host whose exposure is read
+ * @param environment the environment the host file is told by
  */
-function exposureProviderOf(host: HostConfig, env: NodeJS.ProcessEnv): string | undefined {
-  const read = (named: Readonly<Record<string, string | undefined>>) => ({ providers: resolveProviders(JSON.parse(readFileSync(hostFilePath(named, host.home), "utf8"))) });
+function exposureProviderOf(host: HostConfig, environment: NodeJS.ProcessEnv): string | undefined {
   try {
-    const { exposure } = exposureSettings(read, { ...env, ATOMAUT_HOST: hostFileTold(host, hostConfigPath({ env })) }, host.home).providers.blocks;
-    return isActive(exposure) ? exposure.provider : "local";
+    return exposureProviderNamed(host, environment);
   } catch {
     return undefined;
   }
 }
 
 /**
- * @param dir the directory to list
+ * The exposure provider of `host`, as read from its own host files.
+ * @param host the host whose exposure is read
+ * @param environment the environment the host file is told by
+ */
+function exposureProviderNamed(host: HostConfig, environment: NodeJS.ProcessEnv): string {
+  const read = (named: Readonly<Record<string, string | undefined>>) => ({ providers: resolveProviders(readJsonFile(hostFilePath(named, host.home))) });
+  const hostFile = hostFileTold(host, hostConfigPath({ env: environment }));
+  const { exposure } = exposureSettings(read, { ...environment, ATOMAUT_HOST: hostFile }, host.home).providers.blocks;
+  return isActive(exposure) ? exposure.provider : "local";
+}
+
+/**
+ * A host file read and parsed as JSON.
+ * @param path the file to read
+ */
+function readJsonFile(path: string): ReturnType<typeof JSON.parse> {
+  return JSON.parse(readFileSync(path, "utf8"));
+}
+
+/**
+ * @param directory the directory to list
  * @param read the directory reader
  */
-export function namesIn(dir: string, read: typeof readdirSync): string[] {
+export function namesIn(directory: string, read: typeof readdirSync): string[] {
   try {
-    return read(dir).map(String);
+    return read(directory).map(String);
   } catch {
     return [];
   }
@@ -215,8 +225,8 @@ export function declaredProjectKeys(root: string = HOME_SETTINGS, read: typeof r
   try {
     const parsed = JSON.parse(String(read(path, "utf8")));
     return new Set(typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? Object.keys(parsed) : []);
-  } catch (cause) {
-    throw new Error(`${path}: cannot tell which optional units it asks for (${(cause as Error).message})`, { cause });
+  } catch (error) {
+    throw new Error(`${path}: cannot tell which optional units it asks for (${(error as Error).message})`, { cause: error });
   }
 }
 
@@ -254,10 +264,10 @@ export function leadsDirectory({ host }: ShippedDeps = {}) {
  * A template that will not render THROWS; it is a defect in the declaration, and reading it as "absent" would report a shipped unit
  * as never having existed.
  * @param unit the unit's file name
- * @param deps the paths, host and environment it is read from
+ * @param dependencies the paths, host and environment it is read from
  */
-export function shippedUnitText(unit: string, deps: ShippedDeps = {}): string | null {
-  const context = shippedContext(deps);
+export function shippedUnitText(unit: string, dependencies: ShippedDeps = {}): string | null {
+  const context = shippedContext(dependencies);
   const { toolDir, projectDir, read, values } = context;
   const plain = textOf(join(toolDir, unit), read);
   if (plain !== null) return plain;
@@ -266,18 +276,18 @@ export function shippedUnitText(unit: string, deps: ShippedDeps = {}): string | 
   const template = unit.startsWith(prefix) ? textOf(join(toolDir, shipped), read) : null;
   if (template === null) return projectDir === null ? null : textOf(join(projectDir, unit), read);
   const rendered = renderTemplate(template, values(), unit);
-  return installedUnitText({ shipped, rendered, env: deps.env ?? process.env, context });
+  return installedUnitText({ shipped, rendered, env: dependencies.env ?? process.env, context });
 }
 
-function installedUnitText({ shipped, rendered, env, context }: { shipped: string; rendered: string; env: NodeJS.ProcessEnv; context: ShippedContext }): string {
+function installedUnitText({ shipped, rendered, env, context }: InstalledUnitTextParts): string {
   const { read, values, host, beforeTicks, hostFile } = context;
   const declared = host().tool;
   if (declared === undefined) return rendered;
   const tool = runningToolOf(host(), env) ?? declared;
   const { checkout } = values();
   const settings = primarySettingsOf(host()) ?? checkout;
-  const installed = toolForm(shipped, rendered, { tool, checkout, settings, beforeTicks: beforeTicks(), repo: readProjectRepo(settings, read), agentHome: agentOrgHome(env, host().home) });
-  const runnable = shipped === WORK_TICK_TEMPLATE && runsInstalledRelease(host(), env, tool) ? withoutWorkTickUpdate(installed) : installed;
+  const installed = toolForm(shipped, rendered, { tool, checkout, settings, beforeTicks: beforeTicks(), repo: readProjectRepository(settings, read), agentHome: agentOrgHome(env, host().home) });
+  const runnable = shipped === WORK_TICK_TEMPLATE && isRunningInstalledRelease(host(), env, tool) ? withoutWorkTickUpdate(installed) : installed;
   return namingHostFile(runnable, checkout, hostFileTold(host(), hostFile()));
 }
 
@@ -294,15 +304,15 @@ export function hostFileTold(host: HostConfig, installers: string): string {
  * WHERE THE TOOL RUNS, the one answer the launcher's `@@tool@@` and every service's `WorkingDirectory` give (HEY-110, A11-588): the installed tool's `current` link when this machine has one
  * (A11-285), else host.json's `tool`, else `undefined` for a `host` that names neither. host.json's `tool` is a checkout that `update-tool` stopped moving (v0.277.0 on the host that logged
  * 129,000 restarts of its event tunnel, whose `host-exposure.ts` refuses a host file it has no fallback for), so a service that ran it ran other code than the launcher did. host.json's `tool`
- * itself does not change: it is also `clones["agent-org"]`, which reviews fetch from. `env` names the agent-org home the link is looked for in.
+ * itself does not change: it is also `clones["agent-org"]`, which reviews fetch from. `environment` names the agent-org home the link is looked for in.
  */
-export function runningToolOf(host: HostConfig, env: NodeJS.ProcessEnv): string | undefined {
-  return installedToolLink(toolDir(env, host.home)) ?? host.tool;
+export function runningToolOf(host: HostConfig, environment: NodeJS.ProcessEnv): string | undefined {
+  return installedToolLink(toolDirectory(environment, host.home)) ?? host.tool;
 }
 
-/** Whether `tool`, the directory a unit of `host` runs (as `env` places the agent-org home), is the installed `current` link: a version folder, which is not a git checkout. */
-function runsInstalledRelease(host: HostConfig, env: NodeJS.ProcessEnv, tool: string): boolean {
-  return tool === installedToolLink(toolDir(env, host.home));
+/** Whether `tool`, the directory a unit of `host` runs (as `environment` places the agent-org home), is the installed `current` link: a version folder, which is not a git checkout. */
+function isRunningInstalledRelease(host: HostConfig, environment: NodeJS.ProcessEnv, tool: string): boolean {
+  return tool === installedToolLink(toolDirectory(environment, host.home));
 }
 
 /**
@@ -310,9 +320,8 @@ function runsInstalledRelease(host: HostConfig, env: NodeJS.ProcessEnv, tool: st
  * (HEY-2): a project whose settings are kept apart from its checkout has no host file in the repository, so a unit pointed there would refuse.
  */
 function namingHostFile(text: string, checkout: string, hostFile: string): string {
-  return text.replaceAll(`Environment=${HOST_ENV}=${checkout}/.agent-org/host.json`, `Environment=${HOST_ENV}=${hostFile}`);
+  return text.replaceAll(`Environment=${HOST_ENV}=${checkout}/.agent-org/host.json`, () => `Environment=${HOST_ENV}=${hostFile}`);
 }
-
 
 /**
  * The repository a project declares as its own (the first `code` entry, as `parseProjectDeclaration` reads it), or `null` when its
@@ -322,15 +331,15 @@ function namingHostFile(text: string, checkout: string, hostFile: string): strin
  * @param settings the project's settings root
  * @param read the file reader
  */
-export function readProjectRepo(settings: string, read: typeof readFileSync): string | null {
+export function readProjectRepository(settings: string, read: typeof readFileSync): string | null {
   const path = join(settings, PROJECT_DECLARATION_PATH);
-  const parsed = JSON.parse((read as (p: string, e: "utf8") => string)(path, "utf8"));
-  const repo = Array.isArray(parsed?.code) ? parsed.code[0]?.repo : undefined;
-  if (repo === undefined) return null;
-  if (typeof repo !== "string" || !REPO_SLUG.test(repo)) {
-    throw new HostConfigRefusal("code[0].repo", `it is written into a unit line, so it must be owner/name, not ${JSON.stringify(repo)}`, { source: path });
+  const parsed = JSON.parse((read as Utf8FileReader)(path, "utf8"));
+  const repository = Array.isArray(parsed?.code) ? parsed.code[0]?.repo : undefined;
+  if (repository === undefined) return null;
+  if (typeof repository !== "string" || !REPO_SLUG.test(repository)) {
+    throw new HostConfigRefusal("code[0].repo", `it is written into a unit line, so it must be owner/name, not ${JSON.stringify(repository)}`, { source: path });
   }
-  return repo;
+  return repository;
 }
 
 /**
@@ -342,21 +351,20 @@ export function readProjectRepo(settings: string, read: typeof readFileSync): st
  * @param given.units the project's unit declaration
  * @param given.env the environment
  */
-export function shippedContext({ shippedDir, projectUnitsDir, read = readFileSync, host, units, env = process.env }: ShippedDeps = {}): ShippedContext {
-  const toolDir = shippedDir ?? SHIPPED_DIR;
+export function shippedContext({ shippedDir: toolDirectory = SHIPPED_DIR, projectUnitsDir, read = readFileSync, host, units, env: environment = process.env }: ShippedDeps = {}): ShippedContext {
   return {
-    toolDir,
-    projectDir: projectUnitsDir !== undefined ? projectUnitsDir : toolDir === SHIPPED_DIR ? PROJECT_UNITS_DIR : null,
+    toolDir: toolDirectory,
+    projectDir: projectUnitsDir === undefined ? (toolDirectory === SHIPPED_DIR ? PROJECT_UNITS_DIR : null) : projectUnitsDir,
     read,
     host: () => host ?? homeHostConfig(),
-    values: memoized(() => withTool(host ?? homeHostConfig(), templateValues(host ?? homeHostConfig(), units ?? readUnitsDeclaration()), env)),
+    values: memoized(() => withTool(host ?? homeHostConfig(), templateValues(host ?? homeHostConfig(), units ?? readUnitsDeclaration()), environment)),
     beforeTicks: () => beforeTicksOf(host ?? homeHostConfig(), read),
-    hostFile: () => hostConfigPath({ env }),
+    hostFile: () => hostConfigPath({ env: environment }),
   };
 }
 
-function memoized<T>(compute: () => T): () => T {
-  let memo: { value: T } | undefined;
+function memoized<T>(compute: Computation<T>): Memoized<T> {
+  let memo: MemoBox<T> | undefined;
   return () => (memo ??= { value: compute() }).value;
 }
 
@@ -368,16 +376,29 @@ function memoized<T>(compute: () => T): () => T {
  * @param read the file reader
  */
 function beforeTicksOf(host: HostConfig, read: typeof readFileSync): BeforeTick[] {
-  return host.projects.flatMap((project) => {
-    const { id, checkout } = project;
-    const settings = settingsOf(project);
-    const command = readBeforeTick(settings, (read as (path: string, encoding: "utf8") => string));
-    if (command === null) return [];
-    if (namesToolCommand(command) && id !== host.primary) {
-      throw new HostConfigRefusal("beforeTick", `\`${command}\` runs the tool, which serves the host's primary project (\`${host.primary}\`) and not \`${id}\``, { source: join(settings, PROJECT_DECLARATION_PATH) });
-    }
-    return [{ checkout, command }];
-  });
+  const ticks: BeforeTick[] = [];
+  for (const project of host.projects) {
+    const tick = beforeTickOf(project, host, read);
+    if (tick !== null) ticks.push(tick);
+  }
+  return ticks;
+}
+
+/**
+ * The `beforeTick` one project declares, or `null` when it declares none.
+ * @param project the project whose declaration is read
+ * @param host the host the project is served by
+ * @param read the file reader
+ */
+function beforeTickOf(project: HostConfig["projects"][number], host: HostConfig, read: typeof readFileSync): BeforeTick | null {
+  const { id, checkout } = project;
+  const settings = settingsOf(project);
+  const command = readBeforeTick(settings, read as Utf8FileReader);
+  if (command === null) return null;
+  if (namesToolCommand(command) && id !== host.primary) {
+    throw new HostConfigRefusal("beforeTick", `\`${command}\` runs the tool, which serves the host's primary project (\`${host.primary}\`) and not \`${id}\``, { source: join(settings, PROJECT_DECLARATION_PATH) });
+  }
+  return { checkout, command };
 }
 
 /**
@@ -390,11 +411,11 @@ function beforeTicksOf(host: HostConfig, read: typeof readFileSync): BeforeTick[
  * ran the checkout was a second version of the tool on every agent's PATH, and `atomaut doctor` says so. host.json's `tool` itself does not change. The services take the same answer (`runningToolOf`, HEY-110).
  * @param host the host whose tool is run
  * @param values the template values
- * @param env the environment the agent-org home is looked for in
+ * @param environment the environment the agent-org home is looked for in
  */
-function withTool(host: HostConfig, values: Record<string, string>, env: NodeJS.ProcessEnv): Record<string, string> {
-  const tool = runningToolOf(host, env);
-  return tool === undefined ? values : { ...values, tool, agentOrgHome: agentOrgHome(env, host.home) };
+function withTool(host: HostConfig, values: Record<string, string>, environment: NodeJS.ProcessEnv): Record<string, string> {
+  const tool = runningToolOf(host, environment);
+  return tool === undefined ? values : { ...values, tool, agentOrgHome: agentOrgHome(environment, host.home) };
 }
 
 /**
@@ -402,24 +423,22 @@ function withTool(host: HostConfig, values: Record<string, string>, env: NodeJS.
  * row's Region names `plugins/github/wrapper/gh`, and it is installed as `gh` -- so every script is rendered, and one with no placeholder comes out as it
  * went in. The `claude` wrapper's seat list is the roster's, read here and never typed into the script.
  * @param name the script's file name
- * @param deps the paths, host and environment it is rendered from
+ * @param dependencies the paths, host and environment it is rendered from
  */
-export function shippedScriptText(name: string, deps: ShippedDeps = {}): string | null {
-  const { toolDir, read, values } = shippedContext(deps);
+export function shippedScriptText(name: string, dependencies: ShippedDeps = {}): string | null {
+  const { toolDir, read, values } = shippedContext(dependencies);
   const text = textOf(join(toolDir, name), read);
   if (text === null) return null;
-  const seats = name === "claude" ? autoMemorySeatLabels(deps) : [];
+  const seats = name === "claude" ? autoMemorySeatLabels(dependencies) : [];
   return seats === null ? null : renderTemplate(text, { ...values(), seatLabels: seats.join(" ") }, name);
 }
 
-
-
 /**
  * The rendered text of the leads list `~/leads/workspaces.txt` -- from `host.json`, since the file it used to be shipped as is host data.
- * @param deps what the host's leads list is read from
+ * @param dependencies what the host's leads list is read from
  */
-export function leadsListText(deps: ShippedDeps = {}) {
-  return leadsWorkspacesText(shippedContext(deps).host());
+export function leadsListText(dependencies: ShippedDeps = {}) {
+  return leadsWorkspacesText(shippedContext(dependencies).host());
 }
 
 /**
@@ -437,12 +456,13 @@ export function binDirectory({ host }: ShippedDeps = {}) {
  *
  * `.sh` AND NOT "everything that is not a unit", so a README in that directory is still not a finding --
  * the property `shippedUnits`'s own test already pins one level up.
- * @param dir the directory the units are in
+ * @param directory the directory the units are in
  * @param deps the directory reader and the plugin's host directory
  * @param deps.read the directory reader
  * @param deps.pluginDir the GitHub plugin's host directory, or null for none
  */
-export function shippedHostScripts(dir: string = SHIPPED_DIR, { read = readdirSync, pluginDir = dir === SHIPPED_DIR ? PLUGIN_HOST_DIR : null }: { read?: typeof readdirSync; pluginDir?: string | null; } = {}): string[] {
+// eslint-disable-next-line unicorn/prefer-options-parameter -- the directory is the leading argument of every caller, in folders this chunk does not own
+export function shippedHostScripts(directory: string = SHIPPED_DIR, { read = readdirSync, pluginDir: pluginDirectory = directory === SHIPPED_DIR ? PLUGIN_HOST_DIR : null }: ShippedHostScriptsSeams = {}): string[] {
   const scriptsIn = (where: string): string[] => {
     try {
       return read(where).map(String).filter((n) => n.endsWith(".sh"));
@@ -450,14 +470,10 @@ export function shippedHostScripts(dir: string = SHIPPED_DIR, { read = readdirSy
       return [];
     }
   };
-  return [...new Set([...scriptsIn(dir), ...(pluginDir === null ? [] : scriptsIn(pluginDir))])].sort();
+  return [...new Set([...scriptsIn(directory), ...(pluginDirectory === null ? [] : scriptsIn(pluginDirectory))])].toSorted((a, b) => a.localeCompare(b));
 }
 
-
-
-
 export { shellCommandWords, shellSpawnsGh } from "../lib/shell-command-words.ts";
-
 
 /**
  * A file's text, or null when it cannot be read -- which is NOT the empty string. Two unreadable files

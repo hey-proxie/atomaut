@@ -20,8 +20,8 @@ const { shippedScriptText } = await import("./shipped-unit-texts-and-declaration
 const { homeHostConfig } = await import("../host/host-config.ts");
 const { launcherText } = await import("../install/shell-command/launcher.ts");
 
-/** The launcher's text for a host whose home is `home` and whose `tool` is `checkout`, with no `ATOMAUT_HOME`, so the install is `<home>/.atomaut`. */
-const rendered = (home: string, checkout: string): string | null => shippedScriptText("atomaut", { host: { ...homeHostConfig(), home, tool: checkout }, env: {} } as never);
+/** The launcher's text for a host whose home is `home` and whose `tool` is the agent-org checkout, with no `ATOMAUT_HOME`, so the install is `<home>/.atomaut`. */
+const rendered = (home: string): string | null => shippedScriptText("atomaut", { host: { ...homeHostConfig(), home, tool: "/home/agent/repos/agent-org" }, env: {} } as never);
 
 test("@@tool@@ renders as the current link when this machine has an installed tool", () => {
   const home = tmpDir("launcher-render-");
@@ -29,14 +29,14 @@ test("@@tool@@ renders as the current link when this machine has an installed to
   mkdirSync(join(home, ".atomaut", "tool", "versions", "v0.306.0", "src"), { recursive: true });
   writeFileSync(join(home, ".atomaut", "tool", "versions", "v0.306.0", "src", "bin.ts"), "");
   symlinkSync("versions/v0.306.0", current);
-  const text = rendered(home, "/home/agent/repos/agent-org");
+  const text = rendered(home);
   assert.ok(text?.includes(`exec node '${current}/src/bin.ts' "$@"`), text ?? "no text");
   assert.ok(!text?.includes("/home/agent/repos/agent-org"), "the checkout is not what it runs");
 });
 
 test("@@tool@@ renders as host.json's tool when there is no installed tool, as it always did", () => {
   const home = tmpDir("launcher-render-");
-  const text = rendered(home, "/home/agent/repos/agent-org");
+  const text = rendered(home);
   assert.ok(text?.includes(`exec node '/home/agent/repos/agent-org/src/bin.ts' "$@"`), text ?? "no text");
   assert.ok(!text?.includes(`${home}/.atomaut/tool/current`));
 });
@@ -65,16 +65,16 @@ const renderedIn = (agentOrgHome: string): string => {
 /**
  * Runs the launcher under `sh` with a stand-in `node` first on PATH, which prints its first argument and the two variables, `unset` when one is not set.
  * @param text the launcher's text
- * @param env the whole environment but PATH
+ * @param environment the whole environment but PATH
  * @returns the lines the stand-in printed
  */
-function runLauncher(text: string, env: Record<string, string>): string[] {
-  const dir = tmpDir("launcher-run-");
-  mkdirSync(join(dir, "bin"));
-  writeFileSync(join(dir, "bin", "node"), '#!/bin/sh\nprintf \'%s\\n\' "$1" "${ATOMAUT_HOME-unset}" "${ATOMAUT_HOST-unset}"\n');
-  chmodSync(join(dir, "bin", "node"), 0o755);
-  writeFileSync(join(dir, "launcher"), text);
-  const run = spawnSync("/bin/sh", [join(dir, "launcher")], { cwd: dir, encoding: "utf8", env: { PATH: `${join(dir, "bin")}:/usr/bin:/bin`, ...env } });
+function runLauncher(text: string, environment: Record<string, string>): string[] {
+  const directory = tmpDir("launcher-run-");
+  mkdirSync(join(directory, "bin"));
+  writeFileSync(join(directory, "bin", "node"), '#!/bin/sh\nprintf \'%s\\n\' "$1" "${ATOMAUT_HOME-unset}" "${ATOMAUT_HOST-unset}"\n');
+  chmodSync(join(directory, "bin", "node"), 0o755);
+  writeFileSync(join(directory, "launcher"), text);
+  const run = spawnSync("/bin/sh", [join(directory, "launcher")], { cwd: directory, encoding: "utf8", env: { PATH: `${join(directory, "bin")}:/usr/bin:/bin`, ...environment } });
   assert.equal(run.status, 0, run.stderr);
   return run.stdout.trimEnd().split("\n");
 }
