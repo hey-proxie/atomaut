@@ -8,7 +8,8 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { forgetActivation } from "../../plugins/active.ts";
 import { inBuildReason, isInBuild, deliveredRowsDeclaredBy, lookupDeliveringPr, lookupHeldRows } from "../../row-claim/own-pr-health-rule.ts";
-import { depsOf, inBuild, pullOf, fakeWorld, heldRow } from "./own-pr-health-fixture.ts";
+import type { CrossReference, FleetOptions } from "./declared-delivery.types.ts";
+import { dependenciesOf, inBuild, pullOf, fakeWorld, heldRow } from "./own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -75,7 +76,7 @@ test("#2026: one pull request may declare more than one row, and `none` declares
  * @param pr.state its state
  * @param pr.body its body
  */
-const crossRef = (pr: { number: number; state: string; body: string }) => ({ number: pr.number, state: pr.state, body: pr.body });
+const crossRef = (pr: CrossReference) => ({ number: pr.number, state: pr.state, body: pr.body });
 
 /**
  * A world where row 2000's timeline is `nodes`, and each pull request in `paths` changes the paths it names. The timeline asks for no file lists, since a hundred nested file connections have no single cursor, so the files are read off the one pull request that declared.
@@ -98,7 +99,7 @@ test("#2026: the timeline is the CANDIDATE set and the declaration is the filter
     crossRef({ number: 2044, state: "MERGED", body: "also mentions #2000" }),
   ];
   const world = oneDelivery(nodes, { 2011: ["packages/agent-org/host/x"], 2044: ["docs/b.md"] });
-  assert.deepEqual(lookupDeliveringPr(2000, depsOf(world)),
+  assert.deepEqual(lookupDeliveringPr(2000, dependenciesOf(world)),
     { number: 2011, state: "MERGED", changedPaths: ["packages/agent-org/host/x"] },
     "#2030 and #2044 are real cross-references of #2000 that delivered nothing — reading the timeline "
     + "alone would have picked the last of the three");
@@ -106,24 +107,24 @@ test("#2026: the timeline is the CANDIDATE set and the declaration is the filter
 
 test("#2026: a declaration naming ANOTHER row is not a declaration of this one", () => {
   const world = oneDelivery([crossRef({ number: 9, state: "OPEN", body: "Delivers: #2002" })], { 9: ["a.ts"] });
-  assert.equal(lookupDeliveringPr(2000, depsOf(world)), undefined);
+  assert.equal(lookupDeliveringPr(2000, dependenciesOf(world)), undefined);
 });
 
 test("#2026: nothing declaring is `undefined` and a failed lookup is `null` — different states", () => {
   const world = oneDelivery([]);
-  assert.equal(lookupDeliveringPr(2000, depsOf(world)), undefined);
+  assert.equal(lookupDeliveringPr(2000, dependenciesOf(world)), undefined);
   world.failures.set("crossReferencingPullsOf", new Error("gh: network"));
-  assert.equal(lookupDeliveringPr(2000, depsOf(world)), null,
+  assert.equal(lookupDeliveringPr(2000, dependenciesOf(world)), null,
     "an inconclusive answer must never read as 'nothing in build', which would defeat the rule");
   const refusedTimeline = oneDelivery([crossRef({ number: 2011, state: "OPEN", body: "Delivers: #2000" })], { 2011: ["a.ts"] });
   refusedTimeline.rules.crossReferences.set(`${refusedTimeline.repo}#2000`, new Error("gh: GraphQL 502"));
-  assert.equal(lookupDeliveringPr(2000, depsOf(refusedTimeline)), null, "a timeline that cannot be read to its end is a failed lookup, not a short answer");
+  assert.equal(lookupDeliveringPr(2000, dependenciesOf(refusedTimeline)), null, "a timeline that cannot be read to its end is a failed lookup, not a short answer");
 });
 
 test("#2026: the timeline asks for no file lists; the files are read off the ONE pull request that declared", () => {
   const world = oneDelivery([crossRef({ number: 2011, state: "OPEN", body: "Delivers: #2000" }), crossRef({ number: 2030, state: "OPEN", body: "mentions #2000" })],
     { 2011: ["a.ts"], 2030: ["b.ts"] });
-  lookupDeliveringPr(2000, depsOf(world));
+  lookupDeliveringPr(2000, dependenciesOf(world));
   assert.deepEqual(world.calls, [`crossReferencingPullsOf ${world.repo}#2000`, `changedPathsOfPull ${world.repo}#2011`],
     "one read of the candidate set, then the changed files of the declaring pull request and no other");
 });
@@ -131,26 +132,29 @@ test("#2026: the timeline asks for no file lists; the files are read off the ONE
 
 /**
  * The world `lookupHeldRows` drives: `worker-capture` holds row 2000 with `region`, a pull request that closes it in `closingPr` (if any), and the timeline and files the delivery lookup reads. A row already cleared by `Closes:` asks no delivery lookup, because a cleared row cannot be cleared harder. A failed delivery lookup leaves its row in build rather than inconclusive, since that lookup can only clear a row.
- * @param opts the fixture: the row's Region, its closing pull request's state, the timeline and the files
- * @param opts.closingPr the state of the pull request that closes row 2000, when there is one
- * @param opts.region the row's Region section text
- * @param opts.timelineNodes the cross-references the timeline returns
- * @param opts.filePaths the changed paths of each pull request, keyed by its number
+ * @param options the fixture: the row's Region, its closing pull request's state, the timeline and the files
+ * @param options.closingPr the state of the pull request that closes row 2000, when there is one
+ * @param options.region the row's Region section text
+ * @param options.timelineNodes the cross-references the timeline returns
+ * @param options.filePaths the changed paths of each pull request, keyed by its number
  */
-const fleet = (opts: { closingPr?: "OPEN" | "MERGED" | "CLOSED"; region: string; timelineNodes?: object[]; filePaths?: Record<number, string[]> }) => {
+const fleet = (options: FleetOptions) => {
+  const { closingPr, region, timelineNodes = [], filePaths = {} } = options;
+  const filePathEntries = Object.entries(filePaths);
   const world = fakeWorld();
-  heldRow({ world, session: "worker-capture", number: 2000, over: { body: `## Region\n\n${opts.region}\n` } });
-  if (opts.closingPr) pullOf(world, 2011, { state: opts.closingPr, closes: [2000], headRefOid: "abc" });
-  world.rules.crossReferences.set(`${world.repo}#2000`, opts.timelineNodes ?? []);
-  for (const [number, files] of Object.entries(opts.filePaths ?? {})) pullOf(world, Number(number), { files });
-  const seen = () => world.calls.map((call) => call.split(" ")[0]);
-  return { world, seen, rows: lookupHeldRows("worker-capture", 2026, depsOf(world)) };
+  heldRow({ world, session: "worker-capture", number: 2000, over: { body: `## Region\n\n${region}\n` } });
+  if (closingPr) pullOf(world, 2011, { state: closingPr, closes: [2000], headRefOid: "abc" });
+  world.rules.crossReferences.set(`${world.repo}#2000`, timelineNodes);
+  for (const [number, files] of filePathEntries) pullOf(world, Number(number), { files });
+  const seen = () => world.calls.map((call) => call.split(" ", 1)[0]);
+  return { world, seen, rows: lookupHeldRows("worker-capture", 2026, dependenciesOf(world)) };
 };
 
 
 const REGION = "```\npackages/agent-org/host/units.mjs\n```";
 
 test("#2026: a row already cleared by `Closes:` costs NO delivery lookup", () => {
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- rows is null when the lookup fails, and a destructuring default would leave that null in place
   const { seen, rows } = fleet({ closingPr: "OPEN", region: REGION });
   assert.equal(inBuildReason(rows ?? []), null);
   assert.ok(seen().includes("closingPullsOf"), "the control: the closing pull request WAS asked for");
@@ -206,7 +210,7 @@ test("#2026: a FAILED delivery lookup leaves the row IN BUILD — the clause fai
   const world = fakeWorld();
   heldRow({ world, session: "worker-capture", number: 2000, over: { body: `## Region\n\n${REGION}\n` } });
   world.failures.set("crossReferencingPullsOf", new Error("gh: GraphQL 502"));
-  const rows = lookupHeldRows("worker-capture", 2026, depsOf(world));
+  const rows = lookupHeldRows("worker-capture", 2026, dependenciesOf(world));
   assert.notEqual(rows, null, "the HELD reading answered, so the claim is not inconclusive overall");
   assert.equal(rows?.[0].deliveringPr, undefined);
   assert.ok(inBuildReason(rows ?? []), "a new clause must not change the rule's behaviour under failure");

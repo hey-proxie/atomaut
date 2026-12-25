@@ -23,6 +23,8 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 import { standInProjectTree } from "../region-paths/project-tree.test.support.ts";
+import type { RefusedClaim } from "./index.types.ts";
+import type { ClaimCommandOptions, ClaimFakeOptions, ClaimInstance } from "./row-claim-one-row.types.ts";
 
 standInProjectTree({ tracked: [], committed: false });
 
@@ -50,8 +52,8 @@ test("#2407 (3) POSITIVE CONTROLS: the same fixture is not refused with no other
 
 afterEach(() => forgetActivation());
 
-const noGh = (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); };
-const claimAs = (session: string, instance: { spare: boolean; rows: number[] }, { alreadyMine = false }: { alreadyMine?: boolean } = {}) => {
+const noGh = (command: string): string => { throw new Error(`a claim reached \`${command}\` through its run: GitHub is the code host's`); };
+const claimAs = (session: string, instance: ClaimInstance, { alreadyMine = false }: ClaimFakeOptions = {}) => {
   claimFake(session, { alreadyMine });
   return claimRow(ROW, session, { run: noGh as never, moveStatus: () => ({ moved: true }), instance });
 };
@@ -78,7 +80,7 @@ test("#2407 (3) ACCEPTANCE: `claimRow` refuses a spare's second row, naming the 
   const fake = claimFake("worker-4");
   const got = claimRow(ROW, "worker-4", { run: noGh as never, moveStatus: () => ({ moved: true }), instance: { spare: true, rows: [2378] } });
   assert.equal(got.claimed, false);
-  assert.match((got as { reason: string }).reason, REFUSAL);
+  assert.match((got as RefusedClaim).reason, REFUSAL);
   assert.deepEqual(fake.writes(), [], "a refused claim leaves the row exactly as it found it");
   assert.deepEqual(fake.world.rows.get(ROW)!.labels, ["ready"]);
 });
@@ -93,7 +95,7 @@ test("#2407 (3) POSITIVE CONTROLS through `claimRow`: a fresh spare claims, a st
     "a caller that does not say is asked about nothing: the CLI is what asks");
 });
 
-const refusedFor = (ran: ReturnType<typeof claimCommand>) => REFUSAL.test(ran.stdout);
+const isRefused = (ran: ReturnType<typeof claimCommand>) => REFUSAL.test(ran.stdout);
 
 /**
  * `row-claim claim 2407` as `session`, with the registry beside a wake ledger under a home of its own and `held` labelled on GitHub.
@@ -103,7 +105,7 @@ const refusedFor = (ran: ReturnType<typeof claimCommand>) => REFUSAL.test(ran.st
  * @param options.registry the registry file's entries for the instance, or null for no registry
  * @param options.held the row numbers the instance holds, each labelled on GitHub
  */
-function claimCommand(session: string, { registry = null, held = [] }: { registry?: Record<string, unknown> | null; held?: number[] }) {
+function claimCommand(session: string, { registry = null, held = [] }: ClaimCommandOptions) {
   holdRows(session, held);
   return claimInHome(openClaimHome(), session, registry);
 }
@@ -149,13 +151,13 @@ test("#2407 (1) THE COMMAND: an instance through claim, review and close is refu
 });
 
 test("#2407 (1) THE COMMAND, POSITIVE CONTROLS: a fresh instance, a standing role and another instance's registry line are not refused", () => {
-  assert.equal(refusedFor(claimCommand("worker-9", {})), false, "a new instance: nothing held, nothing recorded");
-  assert.equal(refusedFor(claimCommand("worker-9", { registry: { "worker-9": { spawnedAt: 1, rows: [] } } })), false,
+  assert.equal(isRefused(claimCommand("worker-9", {})), false, "a new instance: nothing held, nothing recorded");
+  assert.equal(isRefused(claimCommand("worker-9", { registry: { "worker-9": { spawnedAt: 1, rows: [] } } })), false,
     "registered at spawn with no row yet");
-  assert.equal(refusedFor(claimCommand("worker-9", { registry: { "worker-8": { spawnedAt: 1, rows: [2378] } } })), false,
+  assert.equal(isRefused(claimCommand("worker-9", { registry: { "worker-8": { spawnedAt: 1, rows: [2378] } } })), false,
     "the registry line is keyed by the instance: a neighbour's row is not this one's");
-  assert.equal(refusedFor(claimCommand("worker-tooling", { held: [2378], registry: { "worker-tooling": { spawnedAt: 1, rows: [2378] } } })),
+  assert.equal(isRefused(claimCommand("worker-tooling", { held: [2378], registry: { "worker-tooling": { spawnedAt: 1, rows: [2378] } } })),
     false, "a standing role holding a row and named in a registry is not a spare: the roster's mark decides");
-  assert.equal(refusedFor(claimCommand("worker-9", { held: [ROW], registry: { "worker-9": { spawnedAt: 1, rows: [ROW] } } })), false,
+  assert.equal(isRefused(claimCommand("worker-9", { held: [ROW], registry: { "worker-9": { spawnedAt: 1, rows: [ROW] } } })), false,
     "resuming the instance's own row is not a second one");
 });

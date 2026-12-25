@@ -23,7 +23,7 @@ import assert from "node:assert/strict";
 import { forgetActivation } from "../plugins/active.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { inBuildReason, isInBuild, lookupOtherHeldIssues, lookupClosingPrHealth, lookupRowShape } from "../row-claim/own-pr-health-rule.ts";
-import { depsOf, inBuild, fakeWorld, heldRow } from "./row-claim-own-pr-health-rule/own-pr-health-fixture.ts";
+import { dependenciesOf, inBuild, fakeWorld, heldRow } from "./row-claim-own-pr-health-rule/own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -95,7 +95,7 @@ test("#989: the held population is this session's own rows -- another session's 
   heldRow({ world, session: "worker-judge", number: 908 });
   heldRow({ world, session: "worker-capture", number: 912 });
   world.rows.set(915, fakeRow(world, 915, { labels: ["in-progress"] }));
-  assert.deepEqual(lookupOtherHeldIssues("worker-judge", 989, depsOf(world)), [908],
+  assert.deepEqual(lookupOtherHeldIssues("worker-judge", 989, dependenciesOf(world)), [908],
     "another session's row and a row no session holds are in the answer and are not this session's");
 });
 
@@ -103,26 +103,26 @@ test("#989: the row being claimed is never checked against itself", () => {
   const world = fakeWorld();
   heldRow({ world, session: "worker-judge", number: 989 });
   heldRow({ world, session: "worker-judge", number: 908 });
-  assert.deepEqual(lookupOtherHeldIssues("worker-judge", 989, depsOf(world)), [908]);
+  assert.deepEqual(lookupOtherHeldIssues("worker-judge", 989, dependenciesOf(world)), [908]);
 });
 
 test("#989: a failed lookup is INCONCLUSIVE -- null, never an empty list read as 'holds nothing'", () => {
   const world = fakeWorld();
   heldRow({ world, session: "worker-judge", number: 908 });
-  const deps = depsOf(world);
+  const dependencies = dependenciesOf(world);
   world.failures.set("readClaimedRows", new Error("gh: network"));
-  assert.equal(lookupOtherHeldIssues("worker-judge", 989, deps), null);
+  assert.equal(lookupOtherHeldIssues("worker-judge", 989, dependencies), null);
   world.failures.set("rowShapeFactsOf", new Error("gh: network"));
-  assert.equal(lookupRowShape(908, deps), null);
+  assert.equal(lookupRowShape(908, dependencies), null);
   world.failures.set("closingPullsOf", new Error("gh: network"));
-  assert.equal(lookupClosingPrHealth(908, deps), null);
+  assert.equal(lookupClosingPrHealth(908, dependencies), null);
 });
 
 test("#989: the Region reading DELEGATES to the tree's own parser -- it is not a second reading", () => {
   const world = fakeWorld();
   const shapeFor = (region: string) => {
     heldRow({ world, session: "worker-judge", number: 989, over: { body: `## Region\n\n${region}\n` } });
-    return lookupRowShape(989, depsOf(world));
+    return lookupRowShape(989, dependenciesOf(world));
   };
   assert.equal(shapeFor("```\nscripts/row-claim/own-pr-health-rule.ts\n```")?.declaresPaths, true);
   assert.equal(shapeFor("```\nscripts/git-hooks/pre-push\n```")?.declaresPaths, true, "#999's fenced "
@@ -135,7 +135,7 @@ test("#989: the parent reading is GitHub's own sub-issue link, counted", () => {
   const world = fakeWorld();
   heldRow({ world, session: "worker-judge", number: 908, over: { body: "## Region\n\n```\neslint.config.js\n```\n" } });
   world.rules.subIssues.set(908, 2);
-  assert.equal(lookupRowShape(908, depsOf(world))?.subIssues, 2);
+  assert.equal(lookupRowShape(908, dependenciesOf(world))?.subIssues, 2);
 });
 
 test("#1161: the B2 refusal's own command sends a TYPED field, so following it verbatim works", () => {
@@ -163,7 +163,7 @@ test("#1161: the assertion is on the FLAG, so it cannot pass on a message that o
 test("#1161: both TYPED spellings pass and both UNTYPED spellings fail, which is the property", () => {
   const message = String(inBuildReason([{ ...inBuild, number: 908, subIssues: 0 }]));
   const spell = (flag: string) => {
-    const spelled = message.replace(/sub_issues \S+ sub_issue_id=/, `sub_issues ${flag} sub_issue_id=`);
+    const spelled = message.replace(/sub_issues \S+ sub_issue_id=/, () => `sub_issues ${flag} sub_issue_id=`);
     assert.ok(spelled.includes(`sub_issues ${flag} sub_issue_id=`),
       `the rewrite must LAND: asked for ${flag} and the message does not carry it`);
     return spelled;

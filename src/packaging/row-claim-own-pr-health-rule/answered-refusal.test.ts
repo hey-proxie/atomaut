@@ -8,7 +8,8 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { forgetActivation } from "../../plugins/active.ts";
 import { inBuildReason, unansweredRefusal, lookupOpenPrReviewHealth, authorCommitsSinceRefusal } from "../../row-claim/own-pr-health-rule.ts";
-import { depsOf, pullOf, fakeWorld, refusedPr, proposedRow, dispute } from "./own-pr-health-fixture.ts";
+import type { CommitAuthor, Health, PullWithCommits } from "./answered-refusal.types.ts";
+import { dependenciesOf, pullOf, fakeWorld, refusedPr, proposedRow, dispute } from "./own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -24,26 +25,26 @@ afterEach(() => forgetActivation());
  *  - `isAnswererCommit` always true               -> "#2254 (6)" goes red (a bot's commit lifts B2).
  */
 const refusedAt = "2026-09-23T21:25:38Z";
-type Health = NonNullable<Parameters<typeof unansweredRefusal>[0]["openPrReview"]>;
 /**
  * The list carries no `commits`, since GitHub refuses that query and `pr view` carries them, so the fixture strips them from the listed payload.
  * @param pr the pull request as `gh pr list` serves it, commits included
  */
 const healthOf = (pr: Record<string, unknown>) => {
-  const { commits, ...listed } = pr as { commits?: object[] } & Record<string, unknown>;
+  const { commits = [], ...listed } = pr as PullWithCommits;
   const world = fakeWorld();
   pullOf(world, 2240, { headRefOid: "bfee37e369", reviewDecision: "CHANGES_REQUESTED" });
   world.rules.reviews.set(2240, { author: { login: "a11ign-ai-workers" },
     reviews: [{ state: "CHANGES_REQUESTED", submittedAt: refusedAt, commit: { oid: "16840d7f" },
       body: "**Review of #2240 at `16840d7f`, by reviewer-2: not convinced.**" }], ...(listed as object) });
-  world.rules.commits.set(2240, (commits ?? []) as never);
-  return lookupOpenPrReviewHealth(depsOf(world))?.[0] as Health;
+  world.rules.commits.set(2240, commits as never);
+  return lookupOpenPrReviewHealth(dependenciesOf(world))?.[0] as Health;
 };
 /** The freshness sweep's merges carry the maintainer's login. */
 const SWEEP = [{ login: "DanBeckDev" }];
 /** A session's commit is authored by `web-flow` and the `claude` co-author, not by the pull request author's login. */
 const SESSION = [{ login: "web-flow" }, { login: "claude" }];
-const commit = (messageHeadline: string, committedDate: string, authors: { login: string }[] = SESSION) =>
+const at = (when: string | undefined) => ({ messageHeadline: "fix", committedDate: when, authors: SESSION });
+const commit = (messageHeadline: string, committedDate: string, authors: CommitAuthor[] = SESSION) =>
   ({ messageHeadline, committedDate, authors });
 const asRow = (review: Health) => ({ ...proposedRow, openPrNumber: 2240, openPrReview: review });
 
@@ -68,17 +69,15 @@ test("#2254 (2): #2107 -- four bot merges and ZERO author commits after the refu
 });
 
 test("#2254 (3): only commits AFTER THE LATEST refusal answer it, and a tie or an unreadable time does not", () => {
-  const at = (headline: string, when: string | undefined) =>
-    ({ messageHeadline: headline, committedDate: when, authors: SESSION });
-  assert.equal(authorCommitsSinceRefusal({ commits: [at("fix", "2026-09-23T21:29:43Z")], reviews: [
+    assert.equal(authorCommitsSinceRefusal({ commits: [at("2026-09-23T21:29:43Z")], reviews: [
     { state: "CHANGES_REQUESTED", submittedAt: "2026-09-23T21:25:38Z" },
     { state: "CHANGES_REQUESTED", submittedAt: "2026-09-23T21:40:00Z" }] }), 0,
   "a commit between two refusals answered the FIRST one; the latest is still standing");
-  assert.equal(authorCommitsSinceRefusal({ commits: [at("fix", refusedAt)], reviews: [
+  assert.equal(authorCommitsSinceRefusal({ commits: [at(refusedAt)], reviews: [
     { state: "CHANGES_REQUESTED", submittedAt: refusedAt }] }), 0, "same second: not an answer");
-  assert.equal(authorCommitsSinceRefusal({ commits: [at("fix", undefined), at("fix", "not a date")], reviews: [
+  assert.equal(authorCommitsSinceRefusal({ commits: [at(undefined), at("not a date")], reviews: [
     { state: "CHANGES_REQUESTED", submittedAt: refusedAt }] }), 0, "a commit that cannot be placed proves nothing");
-  assert.equal(authorCommitsSinceRefusal({ commits: [at("fix", "2026-09-23T22:00:00Z")], reviews: [
+  assert.equal(authorCommitsSinceRefusal({ commits: [at("2026-09-23T22:00:00Z")], reviews: [
     { state: "CHANGES_REQUESTED" }, { state: "APPROVED", submittedAt: refusedAt }] }), 0,
   "no refusal with a timestamp: nothing to be after, so the refusal is unchanged");
   assert.equal(authorCommitsSinceRefusal({}), 0, "a payload with no commits or reviews at all reads zero");

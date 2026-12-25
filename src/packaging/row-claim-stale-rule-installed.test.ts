@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import ts from "typescript";
 import { installedLayoutOf } from "../row-claim/stale-rule-guard.ts";
-import { importFresh, removingAfter, setRef, syntheticRepo, TOOL_ROOT } from "./row-claim-stale-rule-fixture.ts";
+import { importFresh, removingAfter, setRef, syntheticRepository, TOOL_ROOT } from "./row-claim-stale-rule-fixture.ts";
 
 /**
  * THE INSTALLED LAYOUT (#3188), in the shape that broke: a consumer repository that tracks NOTHING under `node_modules/`, holding the tool at
@@ -14,18 +14,18 @@ import { importFresh, removingAfter, setRef, syntheticRepo, TOOL_ROOT } from "./
  * pathspec match a tracked file and hide the defect this test exists for.
  */
 const SHA = "fdb27f9190678ff9ab77806a839915c15011717c";
-const PNPM_DIR = (sha: string) => `node_modules/.pnpm/agent-org@https+++codeload.github.com+a11ign+agent-org+tar.gz+${sha}_typescript@6.0.3/node_modules/agent-org`;
+const PNPM_DIR = `node_modules/.pnpm/agent-org@https+++codeload.github.com+a11ign+agent-org+tar.gz+${SHA}_typescript@6.0.3/node_modules/agent-org`;
 
 /**
- * Writes the guard and its modules under `dir` and imports the guard from there. The imported modules are transpiled to JavaScript, because Node 24 will not strip types under node_modules.
+ * Writes the guard and its modules under `directory` and imports the guard from there. The imported modules are transpiled to JavaScript, because Node 24 will not strip types under node_modules.
  * The guard reads row-claim.ts and the rule file as text, so those two stay TypeScript. The guard is a leaf and spawns no `gh`, so the question for GitHub is handed to it by its caller.
- * @param dir the install directory the tool is written under
+ * @param directory the install directory the tool is written under
  */
-async function guardInstalled(dir: string = PNPM_DIR(SHA)) {
-  const { root, commit } = syntheticRepo();
+async function guardInstalled(directory: string = PNPM_DIR) {
+  const { root, commit } = syntheticRepository();
   setRef(root, "refs/remotes/origin/main", commit("package.json", "{}\n"));
-  const source = (rel: string) => readFileSync(join(TOOL_ROOT, rel), "utf8");
-  const built = (rel: string) => ts.transpileModule(source(rel), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, rewriteRelativeImportExtensions: true } }).outputText;
+  const source = (relativePath: string) => readFileSync(join(TOOL_ROOT, relativePath), "utf8");
+  const built = (relativePath: string) => ts.transpileModule(source(relativePath), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, rewriteRelativeImportExtensions: true } }).outputText;
   const files = { "package.json": '{"type":"module"}\n',
     "src/row-claim/stale-rule-guard.js": built("src/row-claim/stale-rule-guard.ts"),
     "src/lib/local-import-closure.js": built("src/lib/local-import-closure.ts"), "src/lib/git-env.js": built("src/lib/git-env.ts"),
@@ -33,11 +33,11 @@ async function guardInstalled(dir: string = PNPM_DIR(SHA)) {
     "src/lib/release-tag.js": built("src/lib/release-tag.ts"),
     "src/row-claim/own-pr-health-rule.ts": "export const inBuildReason = () => null;\n",
     "src/row-claim.ts": 'import { inBuildReason } from "./row-claim/own-pr-health-rule.ts";\nexport { inBuildReason };\n' };
-  for (const [rel, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, dir, rel)), { recursive: true });
-    writeFileSync(join(root, dir, rel), text);
+  for (const [relativePath, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, directory, relativePath)), { recursive: true });
+    writeFileSync(join(root, directory, relativePath), text);
   }
-  const guard = await importFresh(join(root, dir, "src/row-claim/stale-rule-guard.js"), `installed=${encodeURIComponent(root)}`);
+  const guard = await importFresh(join(root, directory, "src/row-claim/stale-rule-guard.js"), `installed=${encodeURIComponent(root)}`);
   return { root, guard };
 }
 
@@ -101,8 +101,8 @@ test("#3188: an install directory that names no commit is CANNOT ASK by name, no
 });
 
 test("#3188: installedLayoutOf reads the sha off pnpm's directory and says 'not installed' for a checkout", () => {
-  assert.deepEqual(installedLayoutOf(`/c/${PNPM_DIR(SHA)}/src/row-claim.ts`),
-    { installed: true, sha: SHA, packageRoot: `/c/${PNPM_DIR(SHA)}` });
+  assert.deepEqual(installedLayoutOf(`/c/${PNPM_DIR}/src/row-claim.ts`),
+    { installed: true, sha: SHA, packageRoot: `/c/${PNPM_DIR}` });
   assert.equal(installedLayoutOf("/r/src/row-claim.ts").installed, false);
   assert.equal(installedLayoutOf("/r/packages/agent-org/src/row-claim.ts").installed, false);
 });
