@@ -31,7 +31,7 @@ import type { EventTunnelReading } from "./doctor-event-tunnel.ts";
 import type { HostFacts } from "../../ticket-mode/plugin-settings/plugin-contract.ts";
 import type { PluginProblems } from "../../ticket-mode/plugin-settings/plugins.ts";
 import type { Providers, ProviderBlock } from "../../ticket-mode/providers/providers.ts";
-import type { LoadResult } from "../../plugins/loader.ts";
+import type { LoadResult } from "../../plugins/loader.types.ts";
 import type { MessagingState } from "../../plugins/view.ts";
 import type { Check } from "./rows/check-row.ts";
 import type { Restarting } from "../restart-watch/finding.ts";

@@ -4,9 +4,11 @@ import { randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { Secret } from "../../messaging/providers/secret.types.ts";
 import { createSecret } from "../../messaging/providers/secret.ts";
-import { type PluginCliDeps, planContextOf, writePlan } from "../../plugins/cli.ts";
+import { planContextOf, writePlan } from "../../plugins/cli.ts";
+import type { PluginCliDependencies } from "../../plugins/cli.types.ts";
 import { blockOf } from "../../plugins/concerns.ts";
-import { messagingReport, type Plan, planConfig, type PlanContext } from "../../plugins/manage.ts";
+import { messagingReport, planConfig } from "../../plugins/manage.ts";
+import type { Plan, PlanContext } from "../../plugins/manage.types.ts";
 import type { CatalogPlugin } from "../../plugins/manifest.ts";
 import { isPlace, pointerOf, secretPlace, type SecretPlace } from "../../plugins/secret-place.ts";
 import type { BlockReport } from "../providers/providers.ts";
@@ -42,7 +44,7 @@ export type Stored = Readonly<{ said: string; inForce: readonly string[]; backup
 /** What `security -i` did with the command it was given on its standard input. */
 export type SecurityRun = (input: string) => Promise<Readonly<{ status: number | null; stdout: string; stderr: string }>>;
 
-export type SecretDeps = Pick<PluginCliDeps, "hostPath" | "projectPath" | "catalog" | "outgoing"> & Readonly<{
+export type SecretDeps = Pick<PluginCliDependencies, "hostPath" | "projectPath" | "catalog" | "outgoing"> & Readonly<{
   home: string;
   /** `~/.atomaut`, or `ATOMAUT_HOME`. */
   agentOrgHome: string;

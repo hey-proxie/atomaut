@@ -56,7 +56,7 @@ function standInHost({ slot, createCodeHost }: Tool, { cases, record }: { cases:
     record.calls.push(args.join(" "));
     return answer(cases, args.join(" "));
   };
-  const light = slot.lightPluginDeps({ env: process.env, stateDir: "", pick: "assigned" });
+  const light = slot.lightPluginDependencies({ env: process.env, stateDir: "", pick: "assigned" });
   return createCodeHost({ ...light, exec, log: (line) => void record.said.push(`${line}\n`), reviewing: {} as never, messaging: slot.NO_MESSAGING_HELPERS, publishing: slot.NO_PUBLISHING_HELPERS });
 }
 

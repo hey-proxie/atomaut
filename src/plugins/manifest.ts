@@ -457,7 +457,7 @@ export type PluginModule = Readonly<{
   pair?: MessagingPair;
 }>;
 
-export type { FinalRefusal } from "./final-refusal.ts";
+export type { FinalRefusal } from "./final-refusal.types.ts";
 
 /** A plugin that was loaded: the plugin, the implementation `create` returned, and its doctor rows and onboard steps. */
 export type LoadedPlugin = Readonly<{ plugin: CatalogPlugin; implementation: unknown; module: PluginModule }>;

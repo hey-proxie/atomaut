@@ -7,7 +7,7 @@ import type { ChromiumReport } from "../programs/chromium.ts";
 import type { Account, ProgramRunner } from "../gh-account.ts";
 import type { Env } from "../paths.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { LoadResult } from "../../plugins/loader.ts";
+import type { LoadResult } from "../../plugins/loader.types.ts";
 import type { Catalog, PluginDeps } from "../../plugins/manifest.ts";
 import type { Providers } from "../../ticket-mode/providers/providers.ts";
 import type { Prompts } from "../prompts.ts";

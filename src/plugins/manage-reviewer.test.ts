@@ -2,8 +2,10 @@
 // no-token: none -- pure: the plans the plugin CLI makes, over a catalog of scratch packages and a parsed host file
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { KeyedChange } from "./manage-reviewer.types.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
-import { planEnable, planInstall, replacementOf, type PlanContext } from "./manage.ts";
+import { planEnable, planInstall, replacementOf } from "./manage.ts";
+import type { PlanContext } from "./manage.types.ts";
 import { buildCatalog, type PackageFiles } from "./registry.ts";
 
 const ROOT = "/checkout";
@@ -21,7 +23,7 @@ const contextOf = (reviewer: Record<string, unknown>): PlanContext => ({ provide
  * `required` is the reviewer concern's setting, not a plugin's, so it moves with the block from one reviewer plugin to another.
  * @param changes the changes of a plan
  */
-const required = (changes: readonly { key: string; value?: unknown }[]) => changes.find(({ key }) => key === "tickets.providers.reviewer.required");
+const required = (changes: readonly KeyedChange[]) => changes.find(({ key }) => key === "tickets.providers.reviewer.required");
 
 test("A11-161: switching the reviewer to another plugin (enable) keeps `required`, and says nothing of dropping it", () => {
   const plan = planEnable("second", contextOf({ provider: "atomic", required: false }));

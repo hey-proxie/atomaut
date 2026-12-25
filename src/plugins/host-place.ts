@@ -2,6 +2,7 @@
 import { GITHUB_ROLES, HostConfigRefusal, type HostConfig, homeHostConfig, roleIdentity, stateEntryPath } from "../host/host-config.ts";
 import type { HostPlace, RoleIdentity, WrapperInputs } from "./contracts/code-host.ts";
 import type { HostPlaceReading } from "./manifest.ts";
+import type { HostConfigReader } from "./host-place.types.ts";
 
 /**
  * What the wrapper is rendered from for a host: its place, its accounts' folders and every role's identity.
@@ -27,11 +28,11 @@ export function hostPlaceOf(host: Readonly<HostConfig>): HostPlace {
  * The place of the host this process runs on, or why there is none. A host that cannot be read is `unreadable`, never an empty place.
  * @param read the host reader, which a test replaces
  */
-export async function readHostPlace(read: () => Readonly<HostConfig> = homeHostConfig): Promise<HostPlaceReading> {
+export async function readHostPlace(read: HostConfigReader = homeHostConfig): Promise<HostPlaceReading> {
   try {
     return { kind: "place", place: hostPlaceOf(read()) };
-  } catch (cause) {
-    return { kind: "unreadable", reason: String((cause as Error)?.message ?? cause).split("\n")[0] };
+  } catch (error) {
+    return { kind: "unreadable", reason: String((error as Error)?.message ?? error).split("\n", 1)[0] };
   }
 }
 

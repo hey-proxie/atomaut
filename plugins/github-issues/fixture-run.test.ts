@@ -2,7 +2,7 @@
 // no-token: gh -- GitHub is a recorded `fetch` that answers from an in-memory repository (`fake-github.ts`), and the board is the fault-injection fixture instance over in-memory fakes; nothing reaches GitHub
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { depsFor, settingsOfBlock } from "../../src/plugins/loader.ts";
+import { dependenciesFor, settingsOfBlock } from "../../src/plugins/loader.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { readyPr } from "../../src/ticket-mode/fault-injection/fault-pulls.ts";
 import { fixtureInstance, type FixtureInstance, type FixtureTracker } from "../../src/ticket-mode/fault-injection/fixture-instance.ts";
@@ -22,7 +22,7 @@ function githubIssuesTracker(github: ReturnType<typeof fakeGitHub>): FixtureTrac
   const deps = fakePluginDeps({ fetch: github.fetch, readFile: readTokenFile });
   return {
     block: { provider: "github-issues", repo: FAKE_REPO, prefix: PREFIX, token: { path: TOKEN_FILE } },
-    build: (settings) => create(settingsOfBlock(settings.providers.blocks.tracker), depsFor("tracker", deps)),
+    build: (settings) => create(settingsOfBlock(settings.providers.blocks.tracker), dependenciesFor("tracker", deps)),
     linkPull: (key, url, state) => github.linkPull(numberOf(PREFIX, key)!, url, state),
   };
 }

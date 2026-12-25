@@ -2,7 +2,8 @@
  * Runs the onboard steps of the bundled plugins the host enables, in block order, and says what each came to: its own lines, and its line in setup words.
  */
 import { join } from "node:path";
-import { settingsOfBlock, type LoadResult } from "../../plugins/loader.ts";
+import { settingsOfBlock } from "../../plugins/loader.ts";
+import type { LoadResult } from "../../plugins/loader.types.ts";
 import { coreRowsHelpers, realMode, realPlace, realProbe } from "../../plugins/active.ts";
 import { messagingHelpers } from "../../messaging/providers/plugin-helpers.ts";
 import { corePolicy } from "../../plugins/policy.ts";

@@ -13,7 +13,7 @@ import { reviewerInstance, reviewerSeat } from "../review/review-attribution.ts"
 import { headMatches, reviewVerdict } from "../review/review-verdict.ts";
 import { isReviewerAuthor } from "../ticket-mode/reviewer-port/reviewer-port.ts";
 import { REVIEW_LEASE_MS, claimHead, othersSeenIn, releasedDescriptionOf } from "../ticket-port/review-claim.ts";
-import type { Active } from "./active.ts";
+import type { Active } from "./active.types.ts";
 import type { ReviewerBoard, ReviewerHelpers } from "./manifest.ts";
 import { gateHelpers } from "./reviewing-gate.ts";
 

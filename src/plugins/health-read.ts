@@ -3,45 +3,14 @@ import { attemptAsync, messageOf } from "../lib/attempt.ts";
 import { liveToolVersion } from "../lib/tool-version.ts";
 import { TOOL_ROOT } from "../install/paths.ts";
 import { versionNameOf } from "../install/tool-copy/tool-versions.ts";
-import type { Providers } from "../ticket-mode/providers/providers.ts";
-import { blockOf, type ProviderBlock } from "./concerns.ts";
-import { type Failure, pluginHealth, type PluginHealth } from "./health.ts";
-import { type LoadResult, settingsOfBlock } from "./loader.ts";
-import type { Catalog, PluginCheck, PluginDeps } from "./manifest.ts";
+import { blockOf } from "./concerns.ts";
+import { pluginHealth } from "./health.ts";
+import type { PluginHealth } from "./health.types.ts";
+import { settingsOfBlock } from "./loader.ts";
+import type { PluginCheck } from "./manifest.ts";
 import { pluginNamed } from "./registry.ts";
 import type { MessagingState } from "./view.ts";
-
-export type HealthSources = Readonly<{
-  catalog: Catalog;
-  providers: Providers;
-  /** The blocks to load: all of them, or the code host alone for a host file the reader refused. */
-  blocks: readonly ProviderBlock[];
-  deps: PluginDeps;
-  load: (providers: Providers, catalog: Catalog, options: Readonly<{ deps: PluginDeps; blocks: readonly ProviderBlock[] }>) => Promise<LoadResult>;
-  /** The project's `messaging` key, and the checks of the plugin it names. Absent: messaging is not read. */
-  messaging?: Readonly<{ state: () => Promise<MessagingState>; checks: () => Promise<readonly PluginCheck[]> }>;
-  version: string;
-  /** How long one plugin's checks may run, all of them at once, before they are reported as not finished (the board's page: `CHECK_MS`). Absent: they run one after another, to the end. */
-  limitMs?: number;
-}>;
-
-/**
- * How the board runs the checks out of its process: one plugin's by its name, and the messaging plugin's, which answers the plugin the project enables (null for none) with its checks:
- * the project's declaration is read there too.
- */
-export type OutOfProcess = Readonly<{
-  checkOf: (plugin: string) => Promise<readonly PluginCheck[]>;
-  messagingOf: () => Promise<Readonly<{ provider: string | null; checks: readonly PluginCheck[] }>>;
-}>;
-
-/** A plugin whose checks are asked for, and how they are run. */
-type Target = Readonly<{ name: string; run: () => PluginCheck[] | readonly PluginCheck[] | Promise<readonly PluginCheck[]> }>;
-
-/** What loading read: the plugins and the project's messaging key. Cheap: no plugin's checks have run. */
-export type Loaded = Readonly<{ load: LoadResult; messaging: MessagingState }>;
-
-/** What the checks found: each plugin's rows, by name, and why the messaging plugin's checks could not run, or null. */
-export type Checked = Readonly<{ checks: Readonly<Record<string, readonly PluginCheck[]>>; messagingFailure: Failure | null }>;
+import type { CheckRun, Checked, Deferred, HealthSources, Loaded, MessagingCheck, MessagingChecked, OutOfProcess, Target, Task } from "./health-read.types.ts";
 
 export const CHECK_MS = 10_000;
 
@@ -69,12 +38,10 @@ const LATE = Symbol("late");
  */
 const lateRow = (name: string, ms: number): PluginCheck => ({ name: `plugin ${name}`, ok: false, detail: `its checks did not finish within ${ms / 1000} seconds`, fix: "run atomaut doctor to see them" });
 
-type MessagingChecked = Readonly<{ provider: string; checks: readonly PluginCheck[] }> | Readonly<{ failure: Failure }> | null;
-
 const messagingStateOf = async (sources: HealthSources): Promise<MessagingState> => (sources.messaging === undefined ? NOT_READ : sources.messaging.state());
 
 /** Runs `tasks` all at once. */
-const together = <T>(tasks: readonly (() => Promise<T>)[]): Promise<T[]> => Promise.all(tasks.map((task) => task()));
+const together = <T>(tasks: readonly Task<T>[]): Promise<T[]> => Promise.all(tasks.map((task) => task()));
 
 /**
  * Asks every bundled plugin the host file enables, then the messaging plugin, for its checks, each run out of this process. The plugins are named from the host file alone, as the
@@ -97,9 +64,9 @@ export function checkEnabled(sources: HealthSources, outOfProcess: OutOfProcess)
  * @param targets the plugins asked for their checks
  * @param messagingOf asks for the messaging plugin's checks, or null when none is enabled
  */
-async function checkTargets(sources: HealthSources, targets: readonly Target[], messagingOf: () => Promise<MessagingChecked>): Promise<Checked> {
+async function checkTargets(sources: HealthSources, targets: readonly Target[], messagingOf: MessagingCheck): Promise<Checked> {
   const { limitMs } = sources;
-  const own = targets.map(({ name, run }) => () => checksOf(name, run, limitMs).then((checks) => [name, checks] as const));
+  const own = targets.map(({ name, run }) => async () => [name, await checksOf(name, run, limitMs)] as const);
   const [rows, messaging] = limitMs === undefined ? [await inTurn(own), await messagingOf()] : await Promise.all([together(own), messagingOf()]);
   const checks: Record<string, readonly PluginCheck[]> = Object.fromEntries(rows);
   if (messaging !== null && "checks" in messaging) checks[messaging.provider] = messaging.checks;
@@ -107,7 +74,7 @@ async function checkTargets(sources: HealthSources, targets: readonly Target[], 
 }
 
 /** Runs `tasks` one after another. */
-async function inTurn<T>(tasks: readonly (() => Promise<T>)[]): Promise<T[]> {
+async function inTurn<T>(tasks: readonly Task<T>[]): Promise<T[]> {
   const done: T[] = [];
   for (const task of tasks) done.push(await task());
   return done;
@@ -119,7 +86,7 @@ async function inTurn<T>(tasks: readonly (() => Promise<T>)[]): Promise<T[]> {
  * @param run asks the plugin for its checks
  * @param ms how long the checks may run, or undefined for no limit
  */
-async function checksOf(name: string, run: () => PluginCheck[] | readonly PluginCheck[] | Promise<readonly PluginCheck[]>, ms: number | undefined): Promise<readonly PluginCheck[]> {
+async function checksOf(name: string, run: CheckRun, ms: number | undefined): Promise<readonly PluginCheck[]> {
   try {
     const checks = await within(run, ms);
     return checks === LATE ? [lateRow(name, ms ?? 0)] : checks;
@@ -129,16 +96,16 @@ async function checksOf(name: string, run: () => PluginCheck[] | readonly Plugin
 }
 
 /** What `run` answers, or `LATE` when it has not answered within `ms`, when there is a limit. A throw is passed on. */
-async function within<T>(run: () => T | Promise<T>, ms: number | undefined): Promise<T | typeof LATE> {
+async function within<T>(run: Deferred<T>, ms: number | undefined): Promise<T | typeof LATE> {
   return ms === undefined ? run() : beforeDeadline(run, ms);
 }
 
 /** What `run` answers, or `LATE` once `ms` have passed without an answer. */
-async function beforeDeadline<T>(run: () => T | Promise<T>, ms: number): Promise<T | typeof LATE> {
+async function beforeDeadline<T>(run: Deferred<T>, ms: number): Promise<T | typeof LATE> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<typeof LATE>((done) => { timer = setTimeout(() => done(LATE), ms); });
   try {
-    return await Promise.race([Promise.resolve().then(run), late]);
+    return await Promise.race([Promise.try(run), late]);
   } finally {
     clearTimeout(timer);
   }
@@ -158,8 +125,8 @@ async function messagingFoundOf(run: OutOfProcess["messagingOf"], ms: number | u
 }
 
 /** What the out-of-process run `found`, where `LATE` is one that did not finish within `ms`. */
-function messagingAnswered(found: Awaited<ReturnType<OutOfProcess["messagingOf"]>> | typeof LATE, ms: number | undefined): MessagingChecked {
-  if (found === LATE) return { failure: { why: `its checks did not finish within ${(ms ?? 0) / 1000} seconds`, fix: "run atomaut doctor to see them" } };
+function messagingAnswered(found: Awaited<ReturnType<OutOfProcess["messagingOf"]>> | typeof LATE, ms = 0): MessagingChecked {
+  if (found === LATE) return { failure: { why: `its checks did not finish within ${ms / 1000} seconds`, fix: "run atomaut doctor to see them" } };
   return found.provider === null ? null : { provider: found.provider, checks: found.checks };
 }
 

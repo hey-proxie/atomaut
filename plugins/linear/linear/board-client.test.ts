@@ -12,7 +12,7 @@ import type { AddressInfo } from "node:net";
 import { freshFetchWith } from "../../../src/checkout/fresh-fetch.ts";
 import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
 import type { Ticket } from "../../../src/plugins/contracts/tracker.ts";
-import { depsFor } from "../../../src/plugins/loader.ts";
+import { dependenciesFor } from "../../../src/plugins/loader.ts";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 import { createCallLedger, type CallLedger } from "../../../src/ticket-mode/outside-calls/call-outcomes.ts";
 import { ATTEMPT_MS, RETRY_WAITS_MS, createOutsideClient } from "../../../src/ticket-mode/outside-calls/outside-client.ts";
@@ -259,5 +259,5 @@ test("HEY-272: a call's operation is its kind and first field, a batch's count, 
 function boardSource(request: typeof globalThis.fetch, seams: BoardSeams = {}) {
   const { sleep = sleeping().sleep, ledger = createCallLedger(() => 1_000), attemptMs, ...source } = seams;
   const client = createOutsideClient({ ledger, sleep, ...(attemptMs === undefined ? {} : { attemptMs: { ...ATTEMPT_MS, linear: attemptMs } }) });
-  return linearSource({ key: "k", fetch: request, outside: depsFor("tracker", fakePluginDeps({ fetch: request }), client).outside, ...source });
+  return linearSource({ key: "k", fetch: request, outside: dependenciesFor("tracker", fakePluginDeps({ fetch: request }), client).outside, ...source });
 }

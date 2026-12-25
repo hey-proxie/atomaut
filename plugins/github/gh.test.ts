@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ExecOptions, ExecResult } from "../../src/plugins/manifest.ts";
-import { depsFor } from "../../src/plugins/loader.ts";
+import { dependenciesFor } from "../../src/plugins/loader.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";
 import { BREAKER_FAILURES, RETRY_WAITS_MS, ServiceUnavailable, createOutsideClient, isTransient } from "../../src/ticket-mode/outside-calls/outside-client.ts";
@@ -93,7 +93,7 @@ test("an account's runner says why a call failed even when gh printed nothing, a
   assert.deepEqual(accountRunner({ exec: missing.exec }, {})(["extension", "list"]), { status: null, stdout: "", stderr: "spawn gh ENOENT" });
 });
 
-/** The code host's deps as the board's loader makes them (`depsFor`), over a client with its own ledger whose waits take no time, and an `execAsync` that answers `answers` in turn (the last one again). */
+/** The code host's deps as the board's loader makes them (`dependenciesFor`), over a client with its own ledger whose waits take no time, and an `execAsync` that answers `answers` in turn (the last one again). */
 function boardGh(...answers: Partial<ExecResult>[]) {
   const ledger = createCallLedger(() => 1_000);
   const waits: number[] = [];
@@ -103,7 +103,7 @@ function boardGh(...answers: Partial<ExecResult>[]) {
     const answer = answers[Math.min(runs.length, answers.length) - 1];
     return { status: answer.status ?? 0, stdout: answer.stdout ?? "", stderr: answer.stderr ?? "" };
   };
-  const deps = depsFor("codeHost", { ...fakePluginDeps(), execAsync }, createOutsideClient({ ledger, sleep: async (ms) => { waits.push(ms); } }));
+  const deps = dependenciesFor("codeHost", { ...fakePluginDeps(), execAsync }, createOutsideClient({ ledger, sleep: async (ms) => { waits.push(ms); } }));
   return { deps, ledger, waits, runs };
 }
 

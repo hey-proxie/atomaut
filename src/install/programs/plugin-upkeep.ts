@@ -3,7 +3,8 @@ import type { TicketSettings } from "../../ticket-mode/settings/settings.ts";
 import type { PluginDeps, StepResult } from "../../plugins/manifest.ts";
 import { realPluginDeps } from "../../plugins/active.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { type ImportModule, importEnabled, settingsOfBlock } from "../../plugins/loader.ts";
+import { importEnabled, settingsOfBlock } from "../../plugins/loader.ts";
+import type { ImportModule } from "../../plugins/loader.types.ts";
 import { blockOf } from "../../plugins/concerns.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 

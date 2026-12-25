@@ -7,14 +7,18 @@ import { readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { agentOrgHome } from "../../install/paths.ts";
-import { type CheckScope, foundInChild, pageDeps } from "../../plugins/check-child.ts";
-import type { PluginCliDeps } from "../../plugins/cli.ts";
+import { foundInChild, pageDependencies } from "../../plugins/check-child.ts";
+import type { CheckScope } from "../../plugins/check-child.types.ts";
+import type { PluginCliDependencies } from "../../plugins/cli.types.ts";
 import { liveSwitchListener } from "../../install/listener-switch.ts";
 import { type ActionDone, actionRequestOf, runAction } from "../../plugins/page-actions.ts";
-import { attentionOf, type ClaudePlugins } from "../../plugins/attention.ts";
-import { type PluginHealth } from "../../plugins/health.ts";
-import { CHECK_MS, checkEnabled, type Checked, checkPlugins, healthOf, type HealthSources, loadPlugins, type OutOfProcess, toolVersionOf } from "../../plugins/health-read.ts";
-import { type LoadResult, loadEnabled } from "../../plugins/loader.ts";
+import { attentionOf } from "../../plugins/attention.ts";
+import type { ClaudePlugins } from "../../plugins/attention.types.ts";
+import type { PluginHealth } from "../../plugins/health.types.ts";
+import { CHECK_MS, checkEnabled, checkPlugins, healthOf, loadPlugins, toolVersionOf } from "../../plugins/health-read.ts";
+import type { Checked, HealthSources, OutOfProcess } from "../../plugins/health-read.types.ts";
+import { loadEnabled } from "../../plugins/loader.ts";
+import type { LoadResult } from "../../plugins/loader.types.ts";
 import type { Catalog, PluginCheck, PluginDeps } from "../../plugins/manifest.ts";
 import { messagingStateOfFile } from "../../plugins/messaging-state.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
@@ -39,9 +43,9 @@ export type PluginsSeam = Readonly<{
   version?: string;
   /** The project's declaration, when it is not the primary's (a test's). */
   projectPath?: string;
-  outgoing?: PluginCliDeps["outgoing"];
+  outgoing?: PluginCliDependencies["outgoing"];
   /** Starts and stops the listener as a change turns messaging on or off (HEY-374). The default runs `atomaut start|stop listener` as a child, on macOS. */
-  switchListener?: PluginCliDeps["switchListener"];
+  switchListener?: PluginCliDependencies["switchListener"];
   /** What the Claude Code plugins are read through: the install record and the machine's commands. The defaults are this machine's. */
   claude?: ProblemOptions;
   /** How long one plugin's checks may run (`CHECK_MS`), and the clock the checks' age is read on. A test's. */
@@ -138,7 +142,7 @@ function setupOf(options: Readonly<{ hostPath: string; settings: TicketSettings;
   const { hostPath, settings, seam = {} } = options;
   const catalog = seam.catalog ?? defaultCatalog();
   const scope = scopeOf(settings);
-  const deps = seam.deps ?? pageDeps(scope);
+  const deps = seam.deps ?? pageDependencies(scope);
   const load = seam.load ?? ((providers, cat, pluginDeps) => loadEnabled(providers, cat, { deps: pluginDeps }));
   const limitMs = seam.limitMs ?? CHECK_MS;
   const reach = reachOf({ hostPath, scope, seam, limitMs });
@@ -242,10 +246,10 @@ function askAgain(page: Page): void {
 }
 
 /** The listener switch a test names in `seam`, or this machine's. */
-const switchListenerOf = (seam: PluginsSeam): PluginCliDeps["switchListener"] => seam.switchListener ?? liveSwitchListener(process.platform, homedir());
+const switchListenerOf = (seam: PluginsSeam): PluginCliDependencies["switchListener"] => seam.switchListener ?? liveSwitchListener(process.platform, homedir());
 
 async function actOn(page: Page, body: Json): Promise<ActionDone> {
-  const cliDeps: PluginCliDeps = { hostPath: page.hostPath, catalog: page.catalog, log: () => undefined, error: () => undefined, projectPath: page.seam.projectPath, outgoing: page.seam.outgoing, switchListener: switchListenerOf(page.seam) };
+  const cliDeps: PluginCliDependencies = { hostPath: page.hostPath, catalog: page.catalog, log: () => undefined, error: () => undefined, projectPath: page.seam.projectPath, outgoing: page.seam.outgoing, switchListener: switchListenerOf(page.seam) };
   try {
     return await runAction(actionRequestOf(body), cliDeps);
   } finally {

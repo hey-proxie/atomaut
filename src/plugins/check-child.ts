@@ -5,25 +5,14 @@ import { homedir } from "node:os";
 import type { Readable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { providersOfText } from "../ticket-mode/providers/providers.ts";
-import type { PickScope } from "../ticket-mode/settings/settings.ts";
-import { realPluginDeps } from "./active.ts";
+import { realPluginDeps as realPluginDependencies } from "./active.ts";
 import { blockOf } from "./concerns.ts";
 import { loadEnabled, settingsOfBlock } from "./loader.ts";
-import type { PluginCheck, PluginDeps } from "./manifest.ts";
+import type { PluginCheck, PluginDeps as PluginDependencies } from "./manifest.ts";
 import { messagingChecksOfFile, messagingStateOfFile } from "./messaging-state.ts";
 import { defaultCatalog } from "./registry.ts";
 import { gateHelpers } from "./reviewing-gate.ts";
-
-/** What the checks run on: this machine's state folder, Pick scope, clones and dependency epic, as the board started with them. */
-export type CheckScope = Readonly<{ stateDir: string; pick: PickScope; clones: Readonly<Record<string, string>>; dependencyEpic?: string | null }>;
-
-/** Whose checks to run, and on which host file. */
-export type CheckRequest = CheckScope & Readonly<{ hostPath: string; plugin: string | null }>;
-
-/** What a child found: the plugin its checks are of (the messaging plugin's, or null when the project enables none), and the checks. */
-export type Found = Readonly<{ provider: string | null; checks: readonly PluginCheck[] }>;
-
-type CheckAnswer = Found | Readonly<{ error: string }>;
+import type { ChildDone, CheckScope, CheckRequest, Found, CheckAnswer, ChildResult, Printed } from "./check-child.types.ts";
 
 const CHECK_PROGRAM = fileURLToPath(import.meta.url);
 
@@ -32,11 +21,7 @@ const CHECK_PROGRAM = fileURLToPath(import.meta.url);
  * `atomaut doctor` shows those rows.
  * @param scope what the checks run on: this machine's state folder, Pick scope, clones and dependency epic, as the board started them
  */
-export const pageDeps = (scope: CheckScope): PluginDeps => ({ ...realPluginDeps({ reviewing: gateHelpers(), env: process.env, ...scope }), dependencyEpic: scope.dependencyEpic ?? null, log: () => undefined, place: async (): ReturnType<PluginDeps["place"]> => ({ kind: "skipped" }) });
-
-type ChildResult = Readonly<{ status: number | null; stdout: string; stderr: string; stopped: boolean }>;
-
-type Printed = { stdout: string; stderr: string; stopped: boolean };
+export const pageDependencies = (scope: CheckScope): PluginDependencies => ({ ...realPluginDependencies({ reviewing: gateHelpers(), env: process.env, ...scope }), dependencyEpic: scope.dependencyEpic ?? null, log: () => undefined, place: async (): ReturnType<PluginDependencies["place"]> => ({ kind: "skipped" }) });
 
 /** The process groups of the children still running: they end with this process, since a board that stops leaves no checks behind it. */
 const running = new Set<number>();
@@ -83,17 +68,17 @@ function failureOf(result: ChildResult, timeoutMs: number): string {
 }
 
 /**
- * Runs node on `args` in a process group of its own, and kills the whole group, with any program it started, when it runs past `timeoutMs`, or when this process exits before it
+ * Runs node on `commandArguments` in a process group of its own, and kills the whole group, with any program it started, when it runs past `timeoutMs`, or when this process exits before it
  * ends. A child that could not start has no pid, and so no group to kill: `-0` would name this process's own group.
- * @param args the arguments node starts with, the program file first
+ * @param commandArguments the arguments node starts with, the program file first
  * @param timeoutMs the time limit in milliseconds
  */
-export function runInGroup(args: readonly string[], timeoutMs: number): Promise<ChildResult> {
-  return new Promise((done) => startChildInGroup(args, timeoutMs, done));
+export function runInGroup(commandArguments: readonly string[], timeoutMs: number): Promise<ChildResult> {
+  return new Promise((done) => startChildInGroup(commandArguments, timeoutMs, done));
 }
 
-function startChildInGroup(args: readonly string[], timeoutMs: number, done: (result: ChildResult) => void): void {
-  const child = spawn(process.execPath, [...args], { detached: true, stdio: ["ignore", "pipe", "pipe"] });
+function startChildInGroup(commandArguments: readonly string[], timeoutMs: number, done: ChildDone): void {
+  const child = spawn(process.execPath, [...commandArguments], { detached: true, stdio: ["ignore", "pipe", "pipe"] });
   const pid = child.pid;
   if (pid !== undefined) track(pid);
   const printed = collectOutput(child.stdout, child.stderr);
@@ -146,7 +131,7 @@ async function answerOf(argument: string): Promise<CheckAnswer> {
   try {
     return await foundOf(JSON.parse(argument) as CheckRequest);
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
+    return { error: Error.isError(error) ? error.message : String(error) };
   }
 }
 
@@ -161,12 +146,12 @@ export async function foundOf(request: CheckRequest): Promise<Found> {
 async function checksOfRequest(plugin: string, request: CheckRequest): Promise<readonly PluginCheck[]> {
   const catalog = defaultCatalog();
   const providers = providersOfText(readText(request.hostPath), catalog);
-  const deps = pageDeps(request);
-  const load = await loadEnabled(providers, catalog, { deps });
+  const dependencies = pageDependencies(request);
+  const load = await loadEnabled(providers, catalog, { deps: dependencies });
   const found = [...load.loaded, ...load.unbuilt].find((candidate) => candidate.plugin.name === plugin);
   const block = found === undefined ? null : blockOf(found.plugin.concern);
   if (found === undefined || block === null) return [];
-  return found.module.doctorChecks(settingsOfBlock(providers.blocks[block]), deps);
+  return found.module.doctorChecks(settingsOfBlock(providers.blocks[block]), dependencies);
 }
 
 function readText(path: string): string | null {

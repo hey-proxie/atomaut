@@ -3,14 +3,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { loadOutgoing, type Outgoing } from "./cli.ts";
-import { HOST, type Left, scratch, settingsOf } from "./cli-fixture.ts";
+import { loadOutgoing } from "./cli.ts";
+import type { Outgoing } from "./cli.types.ts";
+import { HOST, scratch, settingsOf, statusOf } from "./cli-fixture.ts";
+import type { Left } from "./cli-fixture.types.ts";
+import type { ReleaseOutcome } from "./cli-tailscale-release.types.ts";
 import type { CatalogPlugin, PluginSettings, StepResult } from "./manifest.ts";
 import { buildCatalog } from "./registry.ts";
 
 /** Switching to `local` from a host whose terminal is `terminal` leaves `expected` as the exposure's terminal. */
 async function assertTerminalAfterSwitch(terminal: string, expected: string | undefined): Promise<void> {
-  const host = scratch(SWITCHED.replace(TERMINAL_ON_TAILNET, terminal), undefined, leavingTailscale([]));
+  const host = scratch(SWITCHED.replace(TERMINAL_ON_TAILNET, () => terminal), undefined, leavingTailscale([]));
   const result = await host.run("enable", "local");
   assert.equal(result.status, 0, result.err);
   assert.equal(JSON.parse(host.text()).tickets.providers.exposure.terminal, expected, terminal);
@@ -46,7 +49,7 @@ const SWITCHED = `{
  * @param options.machineName the name the plugin answers, or null for none
  * @param options.outcome the answer the release gives
  */
-function leavingTailscale(seen: string[], { machineName = TAILNET as string | null, outcome = { ok: true, detail: RELEASED } as { ok: boolean; detail: string } } = {}) {
+function leavingTailscale(seen: string[], { machineName = TAILNET as string | null, outcome = { ok: true, detail: RELEASED } as ReleaseOutcome } = {}) {
   return (hostPath: string, left: Left[]) => async (plugin: CatalogPlugin, settings: PluginSettings): Promise<Outgoing> => {
     left.push({ plugin: plugin.name, settings, hostBefore: readFileSync(hostPath, "utf8") });
     return { machineName, release: () => { seen.push(readFileSync(hostPath, "utf8")); return outcome; } };
@@ -77,7 +80,7 @@ test("A11-162: a terminal on this machine's loopback, or on another machine, sur
 
 test("A11-162: a terminal is kept when the outgoing plugin has no name to compare it with", async () => {
   const host = scratch(SWITCHED, undefined, leavingTailscale([], { machineName: null }));
-  assert.equal((await host.run("enable", "local")).status, 0);
+  assert.equal(await statusOf(host.run("enable", "local")), 0);
   assert.equal(JSON.parse(host.text()).tickets.providers.exposure.terminal, TERMINAL_ON_TAILNET, "nothing proves it is the outgoing plugin's, so nothing is dropped");
 });
 
@@ -167,7 +170,10 @@ test("A11-162: a plugin with nothing to release is not built to be left: a messa
  * @param restored the list each thing the plugin is asked to put back is recorded in
  * @param putBack the answer the put-back gives
  */
-function leavingWhileTheFileChanges(restored: StepResult[], putBack: StepResult = { ok: true, detail: "put back" }) {
+/** The answer a put-back gives when a test does not say otherwise. */
+const PUT_BACK: StepResult = { ok: true, detail: "put back" };
+
+function leavingWhileTheFileChanges(restored: StepResult[], putBack: StepResult = PUT_BACK) {
   const released: StepResult = { ok: true, detail: RELEASED, settings: { released: [{ service: "ui", port: 9500, local: 5001 }] } };
   return (hostPath: string, left: Left[]) => async (plugin: CatalogPlugin, settings: PluginSettings): Promise<Outgoing> => {
     left.push({ plugin: plugin.name, settings, hostBefore: readFileSync(hostPath, "utf8") });

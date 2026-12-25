@@ -1,12 +1,14 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a source test: it reads this repository's own files, and no fixture reaches a network
 import { test } from "node:test";
+import { compareCodeUnits } from "../org-health/code-unit-order.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { withoutTestSupport } from "../lib/test-support-files.ts";
+import type { Found, PluginManifest, Vocabulary } from "./boundary.types.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const PLUGINS = join(REPO, "plugins");
@@ -24,11 +26,9 @@ const TELEGRAM = /api\.telegram\.org/;
 const SLACK = /post-pr-to-slack|mcp__\w*slack|slack\.com/i;
 
 /** The vocabularies a plugin owns, by what core's finding says. */
-const VOCABULARIES: readonly Readonly<{ pattern: RegExp; names: string }>[] = [
+const VOCABULARIES: readonly Vocabulary[] = [
   { pattern: LINEAR, names: "Linear's API or MCP" }, { pattern: TAILNET, names: "a tailnet host" }, { pattern: TELEGRAM, names: "Telegram's API" }, { pattern: SLACK, names: "Slack's skill, tools or hosts" },
 ];
-
-type Found = Readonly<{ specifier: string; typeOnly: boolean; at: string }>;
 
 /**
  * What is wrong with a CORE file (under `src/` or `scripts/`): it imports a file of `plugins/`, names a plugin's vocabulary (Linear's API or MCP, a tailnet host, Telegram's API) or runs `tailscale`. `path` is absolute.
@@ -38,8 +38,8 @@ type Found = Readonly<{ specifier: string; typeOnly: boolean; at: string }>;
  * @param source the file's text
  */
 export function coreFindings(path: string, source: string): string[] {
-  const reachesPlugins = (specifier: string) => specifier.startsWith(".") && `${resolve(dirname(path), specifier)}${sep}`.startsWith(`${PLUGINS}${sep}`);
-  const imports = importsOf(source).filter(({ specifier }) => reachesPlugins(specifier)).map(({ specifier, at }) => `${at}: imports ${specifier}, a plugin's code`);
+  const doesReachPlugins = (specifier: string) => specifier.startsWith(".") && `${resolve(dirname(path), specifier)}${sep}`.startsWith(`${PLUGINS}${sep}`);
+  const imports = importsOf(source).filter(({ specifier }) => doesReachPlugins(specifier)).map(({ specifier, at }) => `${at}: imports ${specifier}, a plugin's code`);
   const vocabulary = VOCABULARIES.flatMap(({ pattern, names }) => literalsMatching(source, pattern).map((literal) => `names ${names} at ${literal}`));
   return [...imports, ...vocabulary, ...tailscaleSpawns(source).map((call) => `runs the tailscale command at ${call}`)];
 }
@@ -52,7 +52,7 @@ function tailscaleSpawns(source: string): string[] {
   const out: string[] = [];
   const file = ts.createSourceFile("x.ts", source, ts.ScriptTarget.Latest, true);
   const visit = (node: ts.Node) => {
-    if (callsWithFirstArgument(node, "tailscale")) {
+    if (isCallWithFirstArgument(node, "tailscale")) {
       const callee = calleeName(node);
       if (callee !== null && /spawn|exec|run|which/i.test(callee)) out.push(`line ${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${callee}("tailscale", ...)`);
     }
@@ -77,7 +77,7 @@ function calleeName(call: ts.CallExpression): string | null {
  * @param node the node to test
  * @param text the string the first argument must be
  */
-function callsWithFirstArgument(node: ts.Node, text: string): node is ts.CallExpression {
+function isCallWithFirstArgument(node: ts.Node, text: string): node is ts.CallExpression {
   if (!ts.isCallExpression(node) || node.arguments.length === 0) return false;
   const [first] = node.arguments;
   return ts.isStringLiteralLike(first) && first.text === text;
@@ -144,9 +144,14 @@ export function pluginFindings(path: string, source: string): string[] {
 
 const isSource = (name: string) => /\.(ts|mjs)$/.test(name) && !/\.test\.(ts|mjs)$/.test(name) && !name.endsWith(".d.ts");
 
-/** The non-test `.ts` and `.mjs` files under `dir`, absolute. */
-const walk = (dir: string): string[] => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && isSource(entry.name))
-  .map((entry) => join(entry.parentPath, entry.name)).filter((path) => !path.split(sep).includes("node_modules")).sort();
+/**
+ * The non-test `.ts` and `.mjs` files under a folder, absolute.
+ * @param folder the folder to walk
+ */
+const walk = (folder: string): string[] => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && isSource(entry.name))
+  .map((entry) => join(entry.parentPath, entry.name)).filter((path) => !path.split(sep).includes("node_modules")).toSorted(compareCodeUnits);
+
+const namedBy = (what: string) => [`names Slack's skill, tools or hosts at line 1: ${what}`];
 
 test("core imports no plugin's code, names no Linear endpoint or MCP tool, no tailnet host, no Telegram endpoint and no Slack skill, tool or host, and runs no tailscale: not a file of src/ or scripts/", () => {
   const files = withoutTestSupport([...walk(join(REPO, "src")), ...walk(join(REPO, "scripts"))]);
@@ -208,15 +213,14 @@ test("A11-162 NEGATIVE CONTROL: a core file that runs tailscale, or names a tail
 });
 
 test("A11-161: the Slack plugin is where Slack's skill is named: its manifest declares it as data, and no core file does", () => {
-  const manifest = JSON.parse(readFileSync(join(PLUGINS, "slack", "package.json"), "utf8")) as { agentOrg: { tooling: { skills: string[] } } };
+  const manifest = JSON.parse(readFileSync(join(PLUGINS, "slack", "package.json"), "utf8")) as PluginManifest;
   assert.deepEqual(manifest.agentOrg.tooling.skills, ["post-pr-to-slack"]);
 });
 
 test("A11-161 NEGATIVE CONTROL: a core file that names Slack's skill, a Slack tool or a Slack host is reported (twin: prose, a comment, and the plugin's name as a value are not)", () => {
   const core = join(REPO, "src", "ticket-mode", "fixture.ts");
-  const named = (what: string) => [`names Slack's skill, tools or hosts at line 1: ${what}`];
   for (const [source, what] of [["export const skill = /post-pr-to-slack/;\n", "/post-pr-to-slack/"], ['export const tool = "mcp__plugin_slack_slack__slack_send_message";\n', "mcp__plugin_slack_slack__slack_send_message"],
-    ["export const link = `https://x.slack.com/archives/C1/p1`;\n", "https://x.slack.com/archives/C1/p1"]]) assert.deepEqual(coreFindings(core, source), named(what), source);
+    ["export const link = `https://x.slack.com/archives/C1/p1`;\n", "https://x.slack.com/archives/C1/p1"]]) assert.deepEqual(coreFindings(core, source), namedBy(what), source);
   assert.deepEqual(coreFindings(core, '// the post-pr-to-slack skill posts to x.slack.com through mcp__slack__send\nexport const provider = "slack";\nconst publishes = provider !== "slack";\n'), [], "prose, a comment, and the plugin's name as a value");
   assert.deepEqual(coreFindings(core, 'import { create } from "../../plugins/slack/index.ts";\n'), ["line 1: imports ../../plugins/slack/index.ts, a plugin's code"]);
 });

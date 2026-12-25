@@ -3,9 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
-import { attentionOf, type ClaudePlugin, type ClaudePlugins } from "./attention.ts";
-import { type PluginHealth, pluginHealth } from "./health.ts";
-import type { LoadResult } from "./loader.ts";
+import { attentionOf } from "./attention.ts";
+import type { ClaudePlugin, ClaudePlugins } from "./attention.types.ts";
+import { pluginHealth } from "./health.ts";
+import type { PluginHealth } from "./health.types.ts";
+import type { LoadResult } from "./loader.types.ts";
 import type { PluginCheck } from "./manifest.ts";
 import { defaultCatalog } from "./registry.ts";
 
@@ -24,7 +26,9 @@ const claudePlugin = (over: Partial<ClaudePlugin> = {}): ClaudePlugin => ({ entr
 const claudeOf = (...plugins: ClaudePlugin[]): ClaudePlugins => ({ readable: true, plugins });
 
 test("A11-201: a board whose plugins all pass needs no attention", () => {
-  assert.equal(attentionOf(healthOf(FRESH, { checks: { linear: [PASS], github: [PASS] } }), claudeOf(claudePlugin())), 0);
+  const health = healthOf(FRESH, { checks: { linear: [PASS], github: [PASS] } });
+  const plugin = claudePlugin();
+  assert.equal(attentionOf(health, claudeOf(plugin)), 0);
 });
 
 test("A11-201: an atomaut plugin with a failing check counts once, however many of its checks fail", () => {
@@ -55,10 +59,13 @@ test("A11-201: a Claude plugin counts when a worker would not get it, when its h
   assert.equal(attentionOf(healthOf(FRESH), claudeOf(notLoaded)), 1);
   assert.equal(attentionOf(healthOf(FRESH), claudeOf(unknown)), 1);
   assert.equal(attentionOf(healthOf(FRESH), claudeOf(mismatch)), 1);
-  assert.equal(attentionOf(healthOf(FRESH), claudeOf(notLoaded, unknown, mismatch, claudePlugin({ entry: "d@m", name: "d" }))), 3, "a loading plugin with no row is not counted");
+  const loading = claudePlugin({ entry: "d@m", name: "d" });
+  assert.equal(attentionOf(healthOf(FRESH), claudeOf(notLoaded, unknown, mismatch, loading)), 3, "a loading plugin with no row is not counted");
 });
 
 test("A11-201: a Claude plugin with two rows counts once, and the count spans atomaut and Claude plugins", () => {
   const rows = [{ plugin: "c@m", kind: "command-need" as const, why: "one" }, { plugin: "c@m", kind: "connector-need" as const, why: "two" }];
-  assert.equal(attentionOf(healthOf(FRESH, { checks: { linear: [FAIL] } }), claudeOf(claudePlugin({ entry: "c@m", name: "c", rows }))), 2);
+  const health = healthOf(FRESH, { checks: { linear: [FAIL] } });
+  const plugin = claudePlugin({ entry: "c@m", name: "c", rows });
+  assert.equal(attentionOf(health, claudeOf(plugin)), 2);
 });

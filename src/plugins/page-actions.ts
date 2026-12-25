@@ -1,7 +1,8 @@
 // @ts-check
-import type { PluginCliDeps } from "./cli.ts";
+import type { PluginCliDependencies } from "./cli.types.ts";
 import { planContextOf, writePlan } from "./cli.ts";
-import { type GivenSettings, type Plan, planDisable, planEnable, planInstallOrSwitch, type PlanContext, PluginCommandRefusal, planUninstall, replacementOf } from "./manage.ts";
+import { planDisable, planEnable, planInstallOrSwitch, PluginCommandRefusal, planUninstall, replacementOf } from "./manage.ts";
+import type { GivenSettings, Plan, PlanContext } from "./manage.types.ts";
 import { pluginNamed } from "./registry.ts";
 
 export const PAGE_ACTIONS = ["install", "enable", "disable", "uninstall"] as const;
@@ -53,7 +54,7 @@ function givenOf(settings: unknown): GivenSettings {
  * @param request the action asked, with the plugin, the base and the confirmation
  * @param deps the CLI's seams the plan is made and written with
  */
-export async function runAction(request: ActionRequest, deps: PluginCliDeps): Promise<ActionDone> {
+export async function runAction(request: ActionRequest, deps: PluginCliDependencies): Promise<ActionDone> {
   const context = await planContextOf(deps);
   refuseUnlessGiven(request, context);
   const plan = PLANS[request.action](request.name, context, request.settings ?? {});

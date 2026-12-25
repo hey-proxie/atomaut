@@ -3,8 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PROVIDER_BLOCKS, providersOfText } from "../ticket-mode/providers/providers.ts";
-import { checkEnabled, checkPlugins, type HealthSources, loadPlugins, readPluginHealth } from "./health-read.ts";
-import type { PluginCheck, PluginDeps, PluginModule } from "./manifest.ts";
+import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { checkEnabled, checkPlugins, loadPlugins, readPluginHealth } from "./health-read.ts";
+import type { CheckRun, HealthSources } from "./health-read.types.ts";
+import type { PluginCheck, PluginDeps as PluginDependencies, PluginModule } from "./manifest.ts";
 import { defaultCatalog } from "./registry.ts";
 
 const catalog = defaultCatalog();
@@ -17,13 +19,16 @@ const NEVER = new Promise<readonly PluginCheck[]>(() => undefined);
  * @param checks the doctor checks of each plugin, by its name
  * @param over the fields laid over the default sources
  */
-function sourcesOf(checks: Record<string, () => Promise<readonly PluginCheck[]> | readonly PluginCheck[]>, over: Partial<HealthSources> = {}): HealthSources {
+function sourcesOf(checks: Record<string, CheckRun>, over: Partial<HealthSources> = {}): HealthSources {
   const unbuilt = Object.entries(checks).map(([name, doctorChecks]) => ({ plugin: catalog.plugins.find((plugin) => plugin.name === name)!, module: { doctorChecks } as unknown as PluginModule }));
-  return { catalog, providers: providersOfText(HOST, catalog), blocks: PROVIDER_BLOCKS, deps: {} as PluginDeps, load: async () => ({ loaded: [], unbuilt, refusals: [] }), version: "v1.2.3", ...over };
+  return { catalog, providers: providersOfText(HOST, catalog), blocks: PROVIDER_BLOCKS, deps: {} as PluginDependencies, load: async () => ({ loaded: [], unbuilt, refusals: [] }), version: "v1.2.3", ...over };
 }
 
 const checksOfPlugin = (health: Awaited<ReturnType<typeof readPluginHealth>>, name: string) => health.concerns.flatMap(({ plugins }) => plugins).find((plugin) => plugin.name === name)!.checks;
 const row = (name: string): PluginCheck => ({ name, ok: true, detail: `${name} is fine`, fix: null });
+
+const state = async () => ({ provider: "slack", enabled: true, settings: {} }) as const;
+const checkOf = async () => [];
 
 test("A11-270: with a time limit (the board's page), the plugins' checks run together, so three that take 300 ms each are read in about 300 ms, not 900", async () => {
   const sources = sourcesOf({ linear: () => later(300, [row("token")]), github: () => later(300, [row("app")]), tailscale: () => later(300, [row("serve")]) }, { limitMs: 10_000 });
@@ -49,7 +54,6 @@ test("A11-163: a plugin whose checks throw is still the one failing row it was, 
 });
 
 test("A11-270: the messaging plugin's checks run within the time limit too, and checks that throw are still the messaging failure, not a row", async () => {
-  const state = async () => ({ provider: "slack", enabled: true, settings: {} }) as const;
   const hung = await readPluginHealth(sourcesOf({}, { limitMs: 200, messaging: { state, checks: () => NEVER } }));
   assert.deepEqual(checksOfPlugin(hung, "slack"), [{ name: "plugin slack", ok: false, detail: "its checks did not finish within 0.2 seconds", fix: "run atomaut doctor to see them" }]);
   assert.equal(hung.messagingFailure, null);
@@ -79,31 +83,30 @@ test("A11-270: the board's checks name the plugins from the host file and import
   const checkOf = (plugin: string) => { asked.push(plugin); return later(300, [row(`${plugin} answers`)]); };
   const { checks, messagingFailure } = await checkEnabled(sources, { checkOf, messagingOf: () => later(300, { provider: "slack", checks: [row("paired")] }) });
   assert.ok(Date.now() - started < 600, "together, not one after another");
-  assert.deepEqual(asked.sort(), ["github", "linear", "tailscale"], "the plugins the host file enables, and no other");
+  assert.deepEqual(asked.toSorted(compareCodeUnits), ["github", "linear", "tailscale"], "the plugins the host file enables, and no other");
   assert.deepEqual([checks.linear, checks.slack, messagingFailure], [[row("linear answers")], [row("paired")], null], "the messaging plugin's checks under the provider the child read");
 });
 
 test("A11-270: out of this process, messaging checks that throw are the messaging failure, as they are here, and so are checks that do not finish in time", async () => {
   const sources = sourcesOf({}, { limitMs: 200 });
-  const checkOf = async () => [];
   const thrown = await checkEnabled(sources, { checkOf, messagingOf: async () => { throw new Error("project.json is malformed"); } });
   assert.deepEqual(thrown.messagingFailure, { why: "project.json is malformed", fix: "fix the messaging key: the project's project.json (`atomaut messaging:check` says what is wrong with it), or on a ticket-only host the tickets.messaging key of its host file (the refusal names the key)" });
   const hung = await checkEnabled(sources, { checkOf, messagingOf: () => new Promise(() => undefined) });
   assert.deepEqual(hung.messagingFailure, { why: "its checks did not finish within 0.2 seconds", fix: "run atomaut doctor to see them" });
   const none = await checkEnabled(sources, { checkOf, messagingOf: async () => ({ provider: null, checks: [] }) });
-  assert.deepEqual([none.messagingFailure, Object.keys(none.checks).sort()], [null, ["github", "linear", "tailscale"]], "a project with no messaging plugin has no messaging rows");
+  assert.deepEqual([none.messagingFailure, Object.keys(none.checks).toSorted(compareCodeUnits)], [null, ["github", "linear", "tailscale"]], "a project with no messaging plugin has no messaging rows");
 });
 
 test("A11-270: why the board runs the checks out of its process: a synchronous check here can neither run beside another nor be cut by the limit", async () => {
-  const busy = (ms: number, name: string) => () => {
-    const until = Date.now() + ms;
+  const busy = (name: string) => () => {
+    const until = Date.now() + 200;
     while (Date.now() < until) {
       // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty loop gives its reason (no-empty)
       // what `spawnSync` does to this process while a program runs
     }
     return [row(name)];
   };
-  const sources = sourcesOf({ linear: busy(200, "token"), github: busy(200, "app"), tailscale: busy(200, "serve") }, { limitMs: 50 });
+  const sources = sourcesOf({ linear: busy("token"), github: busy("app"), tailscale: busy("serve") }, { limitMs: 50 });
   const started = Date.now();
   const { checks } = await checkPlugins(sources, await loadPlugins(sources));
   assert.ok(Date.now() - started >= 600, "one after another, though asked all at once");
