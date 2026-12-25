@@ -30,7 +30,7 @@ const ticket = (key: string, description: string) => ({ key, title: key, descrip
 async function overHttp(run: (base: string, made: ReturnType<typeof parkedBoard>) => Promise<void>, outcome?: Outcome) {
   const port = await freePort();
   const made = parkedBoard(port, outcome);
-  const server = createServer((req, res) => { void made.handle(req, res); });
+  const server = createServer((request_, res) => { void made.handle(request_, res); });
   await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
   await closeAfter(server, () => run(`http://127.0.0.1:${port}`, made));
 }
@@ -57,9 +57,9 @@ function parkedBoard(port: number, outcome: Outcome = { kind: "needs-human", rea
     updateTicketText: async (_key, text) => { held.description = text.description ?? held.description; } };
   const herdr = fakeHerdr(new Map());
   const refuse = { on: false };
-  const run = (args: string[]): string => {
-    if (refuse.on && args.includes("prompt")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: "agent_blocked" } }) });
-    return herdr.run(args);
+  const run = (arguments_: string[]): string => {
+    if (refuse.on && arguments_.includes("prompt")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: "agent_blocked" } }) });
+    return herdr.run(arguments_);
   };
   const lazy: { pool?: ReturnType<typeof createPool> } = {};
   const noop = () => {};
@@ -70,7 +70,7 @@ function parkedBoard(port: number, outcome: Outcome = { kind: "needs-human", rea
   lazy.pool = createSettledPool(made.store, { settings, source, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "/node", bin: "/b" }, herdr: run, now: () => new Date(2026, 9, 25, 12).getTime(), wait: async () => {}, transcriptsRoot: dir });
   made.store.set({ ...enqueue(emptyQueue(1), [ticket("NBF-1", "Fix the toast.")], { choice: { model: "sonnet", effort: "high" }, now: 0 }),
     entries: [{ ...enqueue(emptyQueue(1), [ticket("NBF-1", "Fix the toast.")], { choice: { model: "sonnet", effort: "high" }, now: 0 }).entries[0], phase: "finished", workspace: "w1", pane: "w1:p1", outcome }] });
-  const prompts = () => herdr.calls.filter((args) => args.includes("prompt"));
+  const prompts = () => herdr.calls.filter((arguments_) => arguments_.includes("prompt"));
   const herdrRefusesPrompts = (): void => { refuse.on = true; };
   const herdrTakesPrompts = (): void => { refuse.on = false; };
   return { ...made, held, herdrRefusesPrompts, herdrTakesPrompts, prompts };

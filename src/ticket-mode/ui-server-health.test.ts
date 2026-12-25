@@ -57,13 +57,13 @@ async function services(loop?: () => LoopReading) {
 type Served = Awaited<ReturnType<typeof services>>;
 
 /** A server for `handle` on a free port on 127.0.0.1: its base address, and what closes it. */
-async function listen(handle: (port: number) => (req: IncomingMessage, res: ServerResponse) => Promise<void>) {
+async function listen(handle: (port: number) => (request: IncomingMessage, res: ServerResponse) => Promise<void>) {
   const probe = createServer();
   await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
   const port = (probe.address() as { port: number }).port;
   await new Promise<void>((done) => probe.close(() => done()));
   const handler = handle(port);
-  const server = createServer((req, res) => { void handler(req, res); });
+  const server = createServer((request, res) => { void handler(request, res); });
   await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
   return { base: `http://127.0.0.1:${port}`, close: () => new Promise<void>((done) => server.close(() => done())) };
 }

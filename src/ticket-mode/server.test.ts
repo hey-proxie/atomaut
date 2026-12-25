@@ -37,7 +37,7 @@ function writerBoard() {
 function creating(): TicketSource {
   return {
     assigned: async () => [ticket("NBF-1")],
-    read: async (key) => (key === "NBF-1" || key === "A11-12" || key.startsWith("NBF-10") ? { ...ticket(key), team: key.split("-")[0] } as Ticket : null),
+    read: async (key) => (key === "NBF-1" || key === "A11-12" || key.startsWith("NBF-10") ? { ...ticket(key), team: key.split("-", 1)[0] } as Ticket : null),
     download: async () => [],
   };
 }
@@ -259,7 +259,7 @@ test("the run files its own tickets, so there is no approve or discard route: a 
 test("POST /api/writer/dismiss-finished clears every finished request in one write, answers with the requests left, and leaves one still under way", async () => {
   const served = writerBoard();
   await served.api("POST", "/api/writer", { body: { request: "First" } });
-  await served.api("POST", "/api/writer", { body: { request: "Second", ...{} } });
+  await served.api("POST", "/api/writer", { body: { request: "Second" } });
   served.store.set({ ...served.store.get(), writers: served.store.get().writers!.map((run, at) => (at === 0 ? { ...run, id: "wdone", phase: "finished" as const, finishedAt: 4, tickets: [] } : run)) });
   const [status, left] = await served.api("POST", "/api/writer/dismiss-finished", { body: {} }) as [number, any];
   assert.equal(status, 200);
@@ -348,12 +348,12 @@ test("A11-257: Grill, a person's own choice, still takes a ticket with an open d
 test("A11-255: the board's dependency sweep asks the writer for a major, records it beside the queue, and queues the ticket the run made with the saved choice", async () => {
   const host = createFakeCodeHost();
   host.seedPull("o/r", 9, { body: "https://github.com/x/y/releases/tag/v2.0.0", dependency: { title: "deps: bump @x/y from 1.4.0 to 2.0.0", headRefName: "dependabot/npm_and_yarn/x/y-2.0.0", author: DEPENDENCY_PULL_AUTHOR } });
-  const deps = { codeHost: host, repositories: () => ["o/r"] };
-  const served = board({ port: 4747, ticketSettings: WRITER, extra: deps, tracker: creating() });
+  const dependencies = { codeHost: host, repositories: () => ["o/r"] };
+  const served = board({ port: 4747, ticketSettings: WRITER, extra: dependencies, tracker: creating() });
   served.store.set({ ...served.store.get(), paused: false });
   const tracker = creating();
   const epicInA11: TicketSource = { ...tracker, read: async (key) => (key === "A11-251" ? { ...ticket(key), team: "A11" } as Ticket : tracker.read(key)) };
-  const sweep = dependencyUpdatesOf(served, { settings: { ...served.settings, dependencyEpic: "A11-251" }, source: epicInA11, key: KEY, queuePath: join(served.dir, "queue.json"), choicePath: join(served.dir, "choice.json"), now: () => 7, pool: served.pool, ...deps });
+  const sweep = dependencyUpdatesOf(served, { settings: { ...served.settings, dependencyEpic: "A11-251" }, source: epicInA11, key: KEY, queuePath: join(served.dir, "queue.json"), choicePath: join(served.dir, "choice.json"), now: () => 7, pool: served.pool, ...dependencies });
   await sweep();
   await sweep();
   const [, writing] = await served.api("GET", "/api/writer", { body: {} }) as [number, any];

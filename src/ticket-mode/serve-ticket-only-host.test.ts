@@ -150,11 +150,11 @@ const outsideATicketRun = (): Record<string, string | undefined> => withoutKeys(
  * @param options.stopWhen what ends the child instead of the start line
  */
 function runServe(host: string | null, root: string, options: { home?: string; preload?: string; gh?: string; stopWhen?: () => boolean } = {}): Promise<Outcome> {
-  const childEnv: Record<string, string | undefined> = { ...outsideATicketRun(), HOME: options.home ?? process.env.HOME ?? root, PATH: `${fakeBin(root, options.gh)}:${process.env.PATH}` };
-  if (host === null) delete childEnv[HOST_FILE_ENV];
-  else childEnv[HOST_FILE_ENV] = host;
-  const args = [...(options.preload === undefined ? [] : ["--import", pathToFileURL(options.preload).href]), SERVER];
-  const child: ChildProcess = spawn(process.execPath, args, { env: childEnv, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+  const childEnvironment: Record<string, string | undefined> = { ...outsideATicketRun(), HOME: options.home ?? process.env.HOME ?? root, PATH: `${fakeBin(root, options.gh)}:${process.env.PATH}` };
+  if (host === null) delete childEnvironment[HOST_FILE_ENV];
+  else childEnvironment[HOST_FILE_ENV] = host;
+  const arguments_ = [...(options.preload === undefined ? [] : ["--import", pathToFileURL(options.preload).href]), SERVER];
+  const child: ChildProcess = spawn(process.execPath, arguments_, { env: childEnvironment, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
   let stdout = "";
   let stderr = "";
   child.stdout?.on("data", (chunk) => { stdout += chunk; });
@@ -251,9 +251,9 @@ test("ticket:serve with tickets.reviewer set on a host file with only clones and
  */
 function runModule(options: { code: string; root: string; host: string; preload?: string; }): Promise<{ code: number | null; stdout: string; stderr: string }> {
   const { code, root, host, preload } = options;
-  const args = [...(preload === undefined ? [] : ["--import", pathToFileURL(preload).href]), "--input-type=module", "-e", code];
+  const arguments_ = [...(preload === undefined ? [] : ["--import", pathToFileURL(preload).href]), "--input-type=module", "-e", code];
   return new Promise((done) => {
-    const child = spawn(process.execPath, args, { env: { ...outsideATicketRun(), ATOMAUT_HOST: host }, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, arguments_, { env: { ...outsideATicketRun(), ATOMAUT_HOST: host }, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
@@ -362,16 +362,16 @@ async function assertCheckEnded(pid: number): Promise<void> {
  * @returns true while `pid` is still alive
  */
 async function awaitEnded(pid: number): Promise<boolean> {
-  let alive = true;
-  for (let waited = 0; alive && waited < 100; waited += 1) {
+  let isAlive = true;
+  for (let waited = 0; isAlive && waited < 100; waited += 1) {
     try {
       process.kill(pid, 0);
       await new Promise((done) => { setTimeout(done, 30); });
     } catch {
-      alive = false;
+      isAlive = false;
     }
   }
-  return alive;
+  return isAlive;
 }
 
 const WRITER_HOST = { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } };
@@ -394,15 +394,15 @@ async function waitFor(ready: () => boolean): Promise<void> {
  */
 function herdrWith(status: Map<string, string>) {
   let next = 0;
-  return (args: string[]): string => {
-    if (args.includes("create")) {
+  return (arguments_: string[]): string => {
+    if (arguments_.includes("create")) {
       next += 1;
       return JSON.stringify({ result: { root_pane: { pane_id: `w${next}:p1` }, workspace: { workspace_id: `w${next}` } } });
     }
-    if (args.includes("agent") && args.includes("list")) {
-      return JSON.stringify({ result: { agents: [...status].map(([label]) => ({ name: null, workspace_id: `w${label.replace(/\D/g, "")}`, agent_session: { value: `session-${label}` } })) } });
+    if (arguments_.includes("agent") && arguments_.includes("list")) {
+      return JSON.stringify({ result: { agents: [...status].map(([label]) => ({ name: null, workspace_id: `w${label.replaceAll(/\D/g, "")}`, agent_session: { value: `session-${label}` } })) } });
     }
-    if (args.includes("list")) return JSON.stringify({ result: { workspaces: [...status].map(([label, s]) => ({ label, agent_status: s })) } });
+    if (arguments_.includes("list")) return JSON.stringify({ result: { workspaces: [...status].map(([label, s]) => ({ label, agent_status: s })) } });
     return JSON.stringify({ type: "ok" });
   };
 }

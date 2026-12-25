@@ -55,9 +55,9 @@ test("HEY-17: a redirect off this board names no landing page, and one to a page
 });
 
 /** Whether this process is stopped from reading a file whose mode is 0: a superuser is not, so a test of an unreadable file cannot run as one. */
-const CANNOT_READ_MODE_ZERO = process.getuid?.() !== 0;
+const IS_CANNOT_READ_MODE_ZERO = process.getuid?.() !== 0;
 
-test("HEY-17: a page of the build that cannot be read is said to be unreadable and exits 1, and is never reported as a page with no title", { skip: !CANNOT_READ_MODE_ZERO && "a superuser can read a file of mode 0" }, () => {
+test("HEY-17: a page of the build that cannot be read is said to be unreadable and exits 1, and is never reported as a page with no title", { skip: !IS_CANNOT_READ_MODE_ZERO && "a superuser can read a file of mode 0" }, () => {
   assertUnreadable("ui-build/index.html");
   assertUnreadable("ui-build/tickets/index.html");
 });
@@ -66,7 +66,7 @@ test("HEY-17: a page of the build that cannot be read is said to be unreadable a
 function assertUnreadable(unreadable: string): void {
   const folder = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT, "ui-build/tickets/index.html": ATOMAUT } });
   chmodSync(join(folder, unreadable), 0);
-  const named = new RegExp(`^ticket:ui-served: .*EACCES.*${unreadable.replace(/[./]/g, "\\$&")}`);
+  const named = new RegExp(`^ticket:ui-served: .*EACCES.*${unreadable.replaceAll(/[./]/g, "\\$&")}`);
   for (const answer of [main([], folder), main(["--json"], folder)]) assert.deepEqual({ code: answer.code, refused: answer.refused, named: named.test(answer.out) }, { code: 1, refused: true, named: true }, unreadable);
 }
 
@@ -188,7 +188,7 @@ async function board(stateDir: string, uiBuilds: readonly string[]) {
   const read: ConnectionsRead = { connections: [], refusal: null, migrated: null };
   const connections = createConnections([], { local: { port: 4747, keyPath: boardKeyPath(stateDir) } });
   const handler = createUi({ port, key, sessions, read, connections, uiBuilds, noBuild: "missing", healBuild: () => {} }).handle;
-  const server = createServer((req: IncomingMessage, res: ServerResponse) => { void handler(req, res); });
+  const server = createServer((request: IncomingMessage, res: ServerResponse) => { void handler(request, res); });
   await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
   return { base: `http://127.0.0.1:${port}`, close: () => new Promise<void>((done) => server.close(() => done())) };
 }

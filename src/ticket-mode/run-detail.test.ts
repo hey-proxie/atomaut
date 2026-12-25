@@ -147,7 +147,7 @@ test("A11-219: a plan file that cannot be read does not start the run as if it h
   assert.equal(entry.outcome?.kind, "crashed");
   assert.match(entry.outcome?.kind === "crashed" ? entry.outcome.reason : "", /^its plan file NBF-1-plan-unreadable\.md could not be read \(EISDIR/);
   assert.equal(entry.plannedSteps, undefined);
-  assert.equal(made.herdr.calls.filter((args) => args.includes("agent") && args.includes("start")).length, 0, "no agent was started");
+  assert.equal(made.herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("start")).length, 0, "no agent was started");
 });
 
 test("A11-219: a plan file over the size limit, or a ticket with no plan folder, is not an unreadable plan: the run starts without steps", async () => {

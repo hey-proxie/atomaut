@@ -26,7 +26,7 @@ async function assertPairingFlow(served: Served) {
   const cookie = String(paired.headers.get("set-cookie"));
   assert.match(cookie, /^ticket_session=[0-9a-f]{48}; HttpOnly; SameSite=Lax; Path=\/; Max-Age=31536000$/);
   assert.equal(cookie.includes(served.local.key), false, "the browser gets a session of its own, not the key");
-  const page = await fetch(`${served.base}/`, { headers: { cookie: cookie.split(";")[0] } });
+  const page = await fetch(`${served.base}/`, { headers: { cookie: cookie.split(";", 1)[0] } });
   assert.match(await page.text(), /<title>Next root<\/title>/, "a paired browser's / is the built UI");
   assert.equal((await pairWith(served.base, code)).status, 401, "a code pairs one browser");
 }
@@ -81,7 +81,7 @@ async function assertBadPairingRefused(served: Served) {
   assert.match((await wrong.json() as { error: string }).error, /wrong, used or out of date\. Run atomaut ticket:pair/);
   const { code } = await (await fetch(`${served.base}/api/pair-code`, { method: "POST", headers: { "x-ticket-token": served.local.key } })).json() as { code: string };
   for (const body of ["null", "[]", "{", JSON.stringify({ code, pad: "x".repeat(2048) })]) assert.equal((await fetch(`${served.base}/pair`, { method: "POST", body })).status, 400, body.slice(0, 20));
-  const cookie = String((await pairWith(served.base, code)).headers.get("set-cookie")).split(";")[0];
+  const cookie = String((await pairWith(served.base, code)).headers.get("set-cookie")).split(";", 1)[0];
   assert.notEqual(cookie, "null", "the bad requests left the code live");
   const browser = await fetch(`${served.base}/api/pair-code`, { method: "POST", headers: { cookie } });
   assert.equal(browser.status, 403);

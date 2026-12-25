@@ -52,8 +52,8 @@ function answer(render: (served: UiServed) => string, root: string): UiServedRes
   try {
     const served = uiServedOf(root);
     return { code: served.build === null ? 1 : 0, out: render(served) };
-  } catch (err) {
-    return { code: 1, out: `ticket:ui-served: ${(err as Error).message}`, refused: true };
+  } catch (error) {
+    return { code: 1, out: `ticket:ui-served: ${(error as Error).message}`, refused: true };
   }
 }
 

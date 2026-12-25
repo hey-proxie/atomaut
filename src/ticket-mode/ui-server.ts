@@ -167,7 +167,7 @@ function logReadNotes(log: (line: string) => void, read: ConnectionsRead): void 
  */
 function listenBoard(board: ReturnType<typeof openBoard>, start: BoardStart): void {
   const server = createServer((request, response) => {
-    board.ui.handle(request, response).catch((err) => failRequest({ log: start.log, request, response, err }));
+    board.ui.handle(request, response).catch((error) => failRequest({ log: start.log, request, response, err: error }));
   });
   refuseOnListenFailure(server, start.settings.uiPort, start.log);
   server.listen(start.settings.uiPort, "127.0.0.1", () => announceBoard(board, start));
@@ -178,7 +178,7 @@ function listenBoard(board: ReturnType<typeof openBoard>, start: BoardStart): vo
  * @param failure the failed request: the log, the request and its response, and the error
  */
 function failRequest(failure: Readonly<{ log: (line: string) => void; request: IncomingMessage; response: ServerResponse; err: unknown }>): void {
-  failure.log(`${failure.request.method} ${failure.request.url?.split("?")[0]}: ${String((failure.err as Error)?.message ?? failure.err)}`);
+  failure.log(`${failure.request.method} ${failure.request.url?.split("?", 1)[0]}: ${String((failure.err as Error)?.message ?? failure.err)}`);
   if (failure.response.headersSent) failure.response.destroy();
   else sendJson(failure.response, 500, { value: { error: "the board failed to answer" } });
 }
@@ -205,8 +205,8 @@ type BoardContext = ReturnType<typeof boardContext>;
  * @param deps every dependency the board is given
  */
 export function createUi(deps: UiDeps) {
-  const ctx = boardContext(deps);
-  return { handle: (request: IncomingMessage, response: ServerResponse) => handleRequest(ctx, request, response) };
+  const context = boardContext(deps);
+  return { handle: (request: IncomingMessage, response: ServerResponse) => handleRequest(context, request, response) };
 }
 
 /**
@@ -247,8 +247,7 @@ async function handleRequest(ctx: BoardContext, request: IncomingMessage, respon
  */
 async function pairedFirst(ctx: BoardContext, exchange: Exchange): Promise<boolean> {
   const url = new URL(exchange.request.url ?? "/", `http://127.0.0.1:${ctx.port}`);
-  if (pairingAnswered(ctx, exchange, url.pathname)) return true;
-  if (reportAnswered(ctx, exchange, url.pathname)) return true;
+  if (pairingAnswered(ctx, exchange, url.pathname) || reportAnswered(ctx, exchange, url.pathname)) return true;
   return workerAnswered(ctx, exchange, url);
 }
 
@@ -302,8 +301,7 @@ async function workerAnswered(ctx: BoardContext, exchange: Exchange, url: URL): 
  */
 async function pairedLast(ctx: BoardContext, exchange: Exchange): Promise<void> {
   const url = new URL(exchange.request.url ?? "/", `http://127.0.0.1:${ctx.port}`);
-  if (await instanceAnswered(ctx, exchange, url)) return;
-  if (await pageAnswered(ctx, exchange, url)) return;
+  if ((await instanceAnswered(ctx, exchange, url)) || (await pageAnswered(ctx, exchange, url))) return;
   sendJson(exchange.response, 404, { value: { error: `no route ${exchange.request.method} ${url.pathname}` } });
 }
 
@@ -330,13 +328,13 @@ async function instanceAnswered(ctx: BoardContext, exchange: Exchange, url: URL)
  * @param url the request's address
  */
 async function pageAnswered(ctx: BoardContext, exchange: Exchange, url: URL): Promise<boolean> {
-  const readsPage = exchange.request.method === "GET" || exchange.request.method === "HEAD";
-  const moved = readsPage ? movedFromNext(url.pathname, url.search) : null;
+  const isReadsPage = exchange.request.method === "GET" || exchange.request.method === "HEAD";
+  const moved = isReadsPage ? movedFromNext(url.pathname, url.search) : null;
   if (moved !== null) {
     redirect(exchange.response, moved);
     return true;
   }
-  if (!readsPage || isCallPath(url.pathname)) return false;
+  if (!isReadsPage || isCallPath(url.pathname)) return false;
   await sendBuild(exchange.response, url, { candidates: ctx.deps.uiBuilds ?? servedCandidates(), noBuild: ctx.deps.noBuild ?? noBuildOf(), heal: ctx.heal });
   return true;
 }
@@ -377,8 +375,8 @@ async function readPairBody(request: IncomingMessage, response: ServerResponse):
   try {
     const body = await readJson(request, PAIR_BODY_BYTES);
     return { body };
-  } catch (err) {
-    sendJson(response, 400, { value: { error: String((err as Error)?.message ?? err) } });
+  } catch (error) {
+    sendJson(response, 400, { value: { error: String((error as Error)?.message ?? error) } });
     return null;
   }
 }
@@ -435,8 +433,8 @@ function connectionsView(read: Pick<ConnectionsRead, "connections" | "refusal">)
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  serve().catch((err) => {
-    process.stderr.write(`ticket:ui: ${String((err as Error)?.message ?? err)}\n`);
-    process.exit(startExitCode(err));
+  serve().catch((error) => {
+    process.stderr.write(`ticket:ui: ${String((error as Error)?.message ?? error)}\n`);
+    process.exit(startExitCode(error));
   });
 }

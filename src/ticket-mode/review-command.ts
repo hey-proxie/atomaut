@@ -32,10 +32,10 @@ async function reviewFromShell(): Promise<void> {
   process.exit(code);
 }
 
-function commandArguments(args: string[]): { url: string; head: string | undefined } {
-  const flag = args.indexOf("--head");
-  const head = flag === -1 ? undefined : args[flag + 1];
-  const url = args.find((arg, i) => !arg.startsWith("--") && (flag === -1 || i !== flag + 1)) ?? "";
+function commandArguments(arguments_: string[]): { url: string; head: string | undefined } {
+  const flag = arguments_.indexOf("--head");
+  const head = flag === -1 ? undefined : arguments_[flag + 1];
+  const url = arguments_.find((argument, i) => !argument.startsWith("--") && (flag === -1 || i !== flag + 1)) ?? "";
   return { url, head };
 }
 
