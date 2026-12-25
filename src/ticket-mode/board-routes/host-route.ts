@@ -4,7 +4,7 @@ import { availableParallelism, homedir, loadavg } from "node:os";
 import { type CompileCacheRead, readCompileCache } from "../../compile-cache/status.ts";
 import { defaultServiceDeps, type RunResult, SERVICE_NAMES, type ServiceName, type ServiceState, serviceStateAsync } from "../../install/service.ts";
 import { readUpdateStatus, type StatusFile, updateStatusPath } from "../../install/update/update-safety.ts";
-import type { BoardShare } from "../board-load/share.ts";
+import type { BoardShare } from "../board-load/share.types.ts";
 import type { Psi } from "../host-pressure/psi.ts";
 import type { HostSample, Resource, Sample } from "../host-pressure/sample.ts";
 import { heavyServices, serviceTokens, unleasedServices } from "../host-pressure/services.ts";

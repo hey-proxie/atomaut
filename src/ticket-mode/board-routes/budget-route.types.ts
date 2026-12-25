@@ -1,0 +1,12 @@
+// @ts-check
+/** The types of `GET /api/budget`: the budget as the route answers it, its leases, and the view that reads it. */
+import type { Budget, Lease, WaitingAsk } from "../jobserver/index.types.ts";
+
+/** A lease as the route names it. One that holds far less than the host could give says how long it has been held and what it could hold (HEY-291). */
+export type LeaseRead = Readonly<Pick<Lease, "id" | "unit" | "service" | "name" | "jobs" | "memoryBytes" | "at"> & { heldMinutes?: number; couldHold?: number }>;
+
+/** What `GET /api/budget` answers: the budget with its state and reason, the live runs that hold a token each, the leases, and the asks that wait when there are any (HEY-306). */
+export type BudgetView = Readonly<{ budget: Budget; runs: number; leases: readonly LeaseRead[]; waiting?: readonly WaitingAsk[] }>;
+
+/** The view of the budget that `GET /api/budget` reads. */
+export type BudgetRead = () => BudgetView;

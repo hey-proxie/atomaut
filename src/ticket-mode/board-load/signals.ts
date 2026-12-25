@@ -3,9 +3,10 @@
  *
  * A BOARD THAT LOADS ITS OWN HOST SAID NOTHING: on 2026-12-22 it wrote 46 MB/s and held 15 starts for the pressure that made. The limits are judged over the last five whole minutes, so one slow start or one long call raises nothing.
  */
-import type { BoardSignal } from "../board-signals/store.ts";
-import { type BoardLoadView, KEPT_MINUTES, type LoadMinute, type OwnStall } from "./board-load.ts";
-import type { OwnResource } from "./share.ts";
+import { KEPT_MINUTES } from "./board-load.ts";
+import type { BoardLoadView, LoadMinute, OwnStall } from "./board-load.types.ts";
+import type { OwnResource } from "./share.types.ts";
+import type { Found, StallWords } from "./signals.types.ts";
 import { delayText, megabytes, percent } from "./words.ts";
 
 /** The most the board may write in a minute, as the mean of the kept minutes: 1 MB/s. */
@@ -19,9 +20,6 @@ export const BLOCKED_MINUTES = 2;
 
 /** How long a stall the board caused is listed after it was last seen, in ms. */
 export const STALL_LISTED_MS = 5 * 60_000;
-
-/** An item without the time it began, which the sweep keeps while it stands. */
-type Found = Omit<BoardSignal, "since">;
 
 /**
  * What of `load` is past its limit at `now`. PURE.
@@ -51,7 +49,7 @@ function blocksOver(minutes: readonly LoadMinute[]): Found[] {
     "read `blocking` in GET /api/health, which names the calls that held the loop the longest")];
 }
 
-const STALL_WORDS: Readonly<Record<OwnResource, Readonly<{ stalled: string; made: string }>>> = {
+const STALL_WORDS: Readonly<Record<OwnResource, StallWords>> = {
   io: { stalled: "disk", made: "of the disk's writes" },
   cpu: { stalled: "CPU", made: "of the CPU time used" },
 };

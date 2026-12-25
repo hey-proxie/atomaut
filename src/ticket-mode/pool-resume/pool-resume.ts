@@ -33,7 +33,7 @@ import { freshAgentOnce } from "./pool-fresh-agent.ts";
 import { untoldDecline } from "./pool-decline.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { replace, type Entry, type Queue, type ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
-import { paneShowsBackground } from "../background-work/background-work.ts";
+import { isBackgroundShown } from "../background-work/background-work.ts";
 import { transcriptBackground } from "../background-work/transcript-background.ts";
 import { BACKGROUND_WAIT_MS, deadlineOf } from "../wait-on/wait-note.ts";
 import { subjectOf } from "../wait-on/wait-types.ts";
@@ -457,7 +457,7 @@ export function transcriptLiveUntil({ working, idleSince }: Pick<Entry, "working
 }
 
 /** Whether the pane text `screen` counts background work; a pane that could not be read shows none. PURE. */
-const screenShowsBackground = (screen: string | null): boolean => screen !== null && paneShowsBackground(screen);
+const screenShowsBackground = (screen: string | null): boolean => screen !== null && isBackgroundShown(screen);
 
 /**
  * Whether the idle watch finds background work for the run of `entry`, read through `ctx`. A restart's prompt that herdr refused (`resume`) is still owed, and the restart may have killed work the

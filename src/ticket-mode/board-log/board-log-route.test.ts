@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import type { BoardLogAsk, BoardLogRead } from "./board-log.ts";
+import type { BoardLogAsk, BoardLogRead } from "./board-log.types.ts";
 import { LogReadFailure } from "./board-log.ts";
 import { boardLogRoute, MAX_BACK_MS } from "./board-log-route.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
@@ -17,8 +17,8 @@ const EMPTY: BoardLogRead = { lines: [], unknownTimes: 0, source: "journalctl â€
  */
 function routeOver(answer: BoardLogRead | Error = EMPTY) {
   const asks: BoardLogAsk[] = [];
-  const deps = { now: () => NOW, boardLog: async (ask: BoardLogAsk) => { asks.push(ask); if (answer instanceof Error) throw answer; return answer; } };
-  return { asks, get: (query: string) => boardLogRoute(deps, { method: "GET", path: "/api/board-log", body: {}, query: new URLSearchParams(query) }) };
+  const dependencies = { now: () => NOW, boardLog: async (ask: BoardLogAsk) => { asks.push(ask); if (Error.isError(answer)) throw answer; return answer; } };
+  return { asks, get: (query: string) => boardLogRoute(dependencies, { method: "GET", path: "/api/board-log", body: {}, query: new URLSearchParams(query) }) };
 }
 
 testEach("a since or a kind the route cannot read is a 400 and reads nothing", [
@@ -50,6 +50,6 @@ test("the route answers only GET /api/board-log, and is one of the MCP routes", 
   assert.equal(await boardLogRoute({ now: () => NOW }, { method: "POST", path: "/api/board-log", body: {}, query: new URLSearchParams() }), undefined);
   assert.equal(await boardLogRoute({ now: () => NOW }, { method: "GET", path: "/api/board-logs", body: {}, query: new URLSearchParams() }), undefined);
   assert.deepEqual(await get(`since=${NOW}`), [200, EMPTY]);
-  const deps = { source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], boardLog: async () => EMPTY };
-  assert.deepEqual(await mcpRoutes(deps, { method: "GET", path: "/api/board-log", body: {}, query: new URLSearchParams(`since=${NOW}`) }), [200, EMPTY]);
+  const dependencies = { source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], boardLog: async () => EMPTY };
+  assert.deepEqual(await mcpRoutes(dependencies, { method: "GET", path: "/api/board-log", body: {}, query: new URLSearchParams(`since=${NOW}`) }), [200, EMPTY]);
 });

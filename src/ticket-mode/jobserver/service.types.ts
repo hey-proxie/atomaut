@@ -1,4 +1,4 @@
-import type { OwnResource } from "../board-load/share.ts";
+import type { OwnResource } from "../board-load/share.types.ts";
 import type { KeySource } from "../host-pressure/run-keys.ts";
 import type { PressureState } from "../host-pressure/state.ts";
 import type { HostSample, Sample, SampleSeams } from "../host-pressure/sample.ts";

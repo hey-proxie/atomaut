@@ -3,17 +3,18 @@ import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
+import type { ReleaseHistory, ToolRelease } from "./tool-release-fixture.types.ts";
 
 /** The repository the fixture's tool is installed from. */
 export const TOOL_REPOSITORY = "a11ign/agent-org";
 
-/** A tool installed at release `v0.1.0`: its version folder, and the merge commits that release holds and does not. */
-export type ToolRelease = Readonly<{ root: string; released: string; unreleased: string }>;
-
 const run = promisify(execFile);
-const git = async (cwd: string, ...args: string[]): Promise<string> => (await run("git", ["-c", "user.name=f", "-c", "user.email=f@example.invalid", ...args], { cwd, env: sandboxGitEnv(), encoding: "utf8" })).stdout.trim();
+const git = async (cwd: string, ...commandArguments: string[]): Promise<string> => {
+  const { stdout } = await run("git", ["-c", "user.name=f", "-c", "user.email=f@example.invalid", ...commandArguments], { cwd, env: sandboxGitEnvironment(), encoding: "utf8" });
+  return stdout.trim();
+};
 
 /**
  * A tool install in a temporary directory, with a mirror whose history holds an older repository's `#2526` and the merge `released` under the tag `v0.1.0`, and the merge `unreleased` (numbered #2526) only after it.
@@ -31,7 +32,7 @@ export async function toolRelease(): Promise<ToolRelease> {
  * The history of the fixture's mirror, built in `work`.
  * @param work an empty directory
  */
-async function history(work: string): Promise<Readonly<{ released: string; unreleased: string }>> {
+async function history(work: string): Promise<ReleaseHistory> {
   await git(work, "init", "--quiet", "--initial-branch=main");
   await commit(work, "Merge pull request #2526 from a11ign/old");
   const released = await commit(work, "Merge pull request #2323 from a11ign/admin/a11-605");

@@ -1,6 +1,6 @@
 // @ts-check
 /** What `check_in` reads: every source at once, each given {@link PART_MS}, so one that hangs or fails costs only its own part. */
-import type { BudgetView } from "../../ticket-mode/board-routes/budget-route.ts";
+import type { BudgetView } from "../../ticket-mode/board-routes/budget-route.types.ts";
 import type { ErrorsRead } from "../../ticket-mode/failure-alerts/errors.ts";
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
 import type { RunChangesRead } from "../../ticket-mode/board-routes/run-changes-route.ts";

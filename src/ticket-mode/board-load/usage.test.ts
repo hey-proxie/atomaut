@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { diskTotals } from "../host-pressure/host-disk.ts";
-import { busyUsec, readUsage, type UsageSeams } from "./usage.ts";
+import { busyUsec, readUsage } from "./usage.ts";
+import type { UsageSeams } from "./usage.types.ts";
 
 const io = (read: number, written: number): string => `rchar: 9\nwchar: 9\nread_bytes: ${read}\nwrite_bytes: ${written}\ncancelled_write_bytes: 0\n`;
 
@@ -31,7 +32,7 @@ const FILES: Readonly<Record<string, string>> = {
 const machine = (files: Readonly<Record<string, string>> = FILES): UsageSeams => ({
   pid: 7,
   now: () => 1_000,
-  list: async (dir) => (dir === "/sys/block" ? ["dm-0", "loop0", "nvme0n1", "sda"] : ["7", "8", "9"]),
+  list: async (directory) => (directory === "/sys/block" ? ["dm-0", "loop0", "nvme0n1", "sda"] : ["7", "8", "9"]),
   exists: async (path) => ["/sys/block/nvme0n1/device", "/sys/block/sda/device"].includes(path),
   read: async (path) => files[path] ?? Promise.reject(new Error(`ENOENT: ${path}`)),
 });

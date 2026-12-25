@@ -11,7 +11,7 @@
  * Pressure does not ease over those samples once all that pressed is the board's: it holds nothing from that look on. After memory pressed it eases as ever, whatever the board stalls meanwhile.
  */
 import { IO_FULL_MARK } from "./io-full-mark.ts";
-import type { OwnResource } from "../board-load/share.ts";
+import type { OwnResource } from "../board-load/share.types.ts";
 import type { HostSample, Resource } from "./sample.ts";
 
 export type Pressure = "calm" | "busy" | "pressure";

@@ -7,7 +7,8 @@ import { join } from "node:path";
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
 import { writtenTicketsOf, type WrittenTicket } from "./tickets.ts";
-import { migrationOf, verifyOutcomeOf, type MigrationEntry, type VerifyOutcome } from "../after-merge/verify.ts";
+import { migrationOf, verifyOutcomeOf } from "../after-merge/verify.ts";
+import type { MigrationEntry, VerifyOutcome } from "../after-merge/verify.types.ts";
 
 export { PRIORITIES, type Priority } from "../../plugins/contracts/tracker.ts";
 

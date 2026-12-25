@@ -3,7 +3,7 @@
 /** HEY-143: the `budget` tool answers what the host has free, why, and who holds the rest; `detail: true` the whole record */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { BudgetView } from "../ticket-mode/board-routes/budget-route.ts";
+import type { BudgetView } from "../ticket-mode/board-routes/budget-route.types.ts";
 import { budgetTools } from "./budget-tool.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 

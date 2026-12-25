@@ -7,7 +7,7 @@ import { testEach } from "../../lib/test-each.ts";
 import type { HostSample } from "./sample.ts";
 import { GB, hostSample, stall } from "./samples.test.support.ts";
 import { heldLoad, type PressureState, pressureState } from "./state.ts";
-import type { OwnResource } from "../board-load/share.ts";
+import type { OwnResource } from "../board-load/share.types.ts";
 
 const psi = (over: Partial<HostSample["psi"]>): Partial<HostSample> => ({ psi: { memory: stall(), cpu: stall(), io: stall(), ...over } });
 

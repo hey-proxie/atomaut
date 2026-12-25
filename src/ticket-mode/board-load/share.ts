@@ -6,7 +6,9 @@
  * THE BOARD CAUSES A DISK STALL when it made at least half of the disk's writes. Two more things must hold, so that a run's stall is not taken for the board's: it moved at least half of all bytes, since a run that reads a lot stalls the disk
  * with few writes; and it wrote at least {@link CAUSE_BYTES_PER_SECOND}, since half of next to nothing stalls no disk.
  */
-import type { DiskBytes, Usage } from "./usage.ts";
+import type { DiskBytes } from "../host-pressure/host-disk.ts";
+import type { BoardShare, OwnResource } from "./share.types.ts";
+import type { Usage } from "./usage.types.ts";
 
 /** How far back the share is taken over. */
 export const SHARE_WINDOW_MS = 30_000;
@@ -16,15 +18,6 @@ export const CAUSE_SHARE = 0.5;
 
 /** The writes under which the board is never the cause of a disk stall: the 1 MB/s that HEY-274 allows it. */
 export const CAUSE_BYTES_PER_SECOND = 1_000_000;
-
-/** What a host can stall on that the board can be the cause of. */
-export type OwnResource = "io" | "cpu";
-
-/** The board's share, from 0 to 1, over the last half minute: of the disk's writes and of all it moved, with the bytes a second the board wrote, the programs it runs counted; and of the CPU time used. Each is null where it cannot be read. */
-export type BoardShare = Readonly<{
-  disk: Readonly<{ ofWrites: number; ofMoved: number; writtenPerSecond: number }> | null;
-  cpu: number | null;
-}>;
 
 /** Keeps the looks of the last {@link SHARE_WINDOW_MS}, and the one before a longer gap, since a board that is held looks late; and answers the share over them. */
 export class ShareWindow {
@@ -70,8 +63,8 @@ const partOf = (part: number, whole: number): number => (whole <= 0 ? 0 : Math.m
  *
  * @param share the board's share, or null when it is not known yet
  */
-export function causedBy(share: BoardShare | null): OwnResource[] {
+export function causedBy(share: BoardShare | null = null): OwnResource[] {
   const { disk = null, cpu = null } = share ?? {};
-  const io = disk !== null && disk.ofWrites >= CAUSE_SHARE && disk.ofMoved >= CAUSE_SHARE && disk.writtenPerSecond >= CAUSE_BYTES_PER_SECOND;
-  return [...(io ? ["io" as const] : []), ...(cpu !== null && cpu >= CAUSE_SHARE ? ["cpu" as const] : [])];
+  const isIo = disk !== null && disk.ofWrites >= CAUSE_SHARE && disk.ofMoved >= CAUSE_SHARE && disk.writtenPerSecond >= CAUSE_BYTES_PER_SECOND;
+  return [...(isIo ? ["io" as const] : []), ...(cpu !== null && cpu >= CAUSE_SHARE ? ["cpu" as const] : [])];
 }

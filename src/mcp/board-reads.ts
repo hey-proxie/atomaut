@@ -5,8 +5,8 @@ import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters
 import type { RepoHold, WriterRun } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import type { LiveRun } from "../ticket-mode/queue/live-runs.ts";
 import type { LogKind } from "../ticket-mode/board-log/board-log-kinds.ts";
-import type { BoardLogRead } from "../ticket-mode/board-log/board-log.ts";
-import type { BoardLoadView } from "../ticket-mode/board-load/board-load.ts";
+import type { BoardLogRead } from "../ticket-mode/board-log/board-log.types.ts";
+import type { BoardLoadView } from "../ticket-mode/board-load/board-load.types.ts";
 import { eventSourcesLine, type EventSourceRow } from "../ticket-mode/change-hints/event-source.ts";
 import type { HostRead } from "../ticket-mode/board-routes/host-route.ts";
 import type { ShortRunTurn } from "../ticket-mode/short-run-turn/turn.ts";

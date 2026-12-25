@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.ts";
-import { closeObserved, filedKeys, observed, observedChecks, parseObserve, watchesSweep, watchStep, withFiledBaselines, type ObserveFacts, type ObserveSpec } from "./observe.ts";
+import { closeObserved, filedKeys, observed, observedChecks, parseObserve, isSweepWatched, watchStep, withFiledBaselines, type ObserveFacts, type ObserveSpec } from "./observe.ts";
 import { emptyChecks, EVIDENCE_CHARS, type CheckRecord, type ChecksFile } from "./checks.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { WakeRunEvent } from "./observe.test.types.ts";
@@ -117,9 +117,9 @@ test("A11-277: the board closes each check it saw passed, by the board, with its
 test("A11-277: the dependency sweep's filed keys are recorded once on each open sweep-ticket check, and only such a check needs the file read", () => {
   const sweep = watching({ kind: "sweep-ticket" });
   const file: ChecksFile = { checks: { [sweep.id]: sweep, "A11-261#1": { ...watching({ kind: "wake" }), id: "A11-261#1" } } };
-  assert.equal(watchesSweep(file), true);
-  assert.equal(watchesSweep({ checks: { "A11-261#1": file.checks["A11-261#1"] } }), false);
-  assert.equal(watchesSweep(emptyChecks()), false);
+  assert.equal(isSweepWatched(file), true);
+  assert.equal(isSweepWatched({ checks: { "A11-261#1": file.checks["A11-261#1"] } }), false);
+  assert.equal(isSweepWatched(emptyChecks()), false);
   const recorded = withFiledBaselines(file, ["a:b@1"]);
   assert.deepEqual(recorded.checks[sweep.id].observe?.filed, ["a:b@1"]);
   assert.equal(recorded.checks["A11-261#1"], file.checks["A11-261#1"], "a check that watches something else is untouched");

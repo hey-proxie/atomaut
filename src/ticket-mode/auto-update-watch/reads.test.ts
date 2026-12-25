@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { COMMANDS } from "../../commands.ts";
-import { oldUnitNames, type RunResult, type ServiceDeps, UPDATER_NAMES, unitFor, UPDATER } from "../../install/service.ts";
+import { oldUnitNames, type RunResult, type ServiceDeps as ServiceDependencies, UPDATER_NAMES, unitFor, UPDATER } from "../../install/service.ts";
 import { cutShortHost, type OldHost } from "../../install/update/update-cut-short-fixture.ts";
 import { isUpdateRunning } from "../../install/tool-copy/tool-install.ts";
 import { readUpdateStatus, updatesOffPath, updateStatusPath } from "../../install/update/update-safety.ts";
@@ -14,7 +14,8 @@ import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import { oldEnvironmentOf, startAutoUpdate, updaterState, type UpdaterState } from "./reads.ts";
+import { oldEnvironmentOf, startAutoUpdate, updaterState } from "./reads.ts";
+import type { ReadCase, Said } from "./reads.types.ts";
 import { syncAutoUpdate } from "./sweep.ts";
 
 const HOME = "/home/me";
@@ -25,18 +26,18 @@ const OLD = oldUnitNames(UPDATER);
  * @param host the host of 2026-12-19
  */
 function machineOf(host: OldHost) {
-  const deps: ServiceDeps = { ...machine("linux", []), env: envOf(host), home: host.home, node: process.execPath, toolRoot: process.cwd(), exists: existsSync };
-  const call = (_file: string, args: readonly string[]) => new Promise<RunResult>((done) => {
-    execFile("systemctl", [...args], { env: envOf(host), encoding: "utf8" }, (error, stdout, stderr) => done({ status: error === null ? 0 : Number(error.code), stdout, stderr }));
+  const dependencies: ServiceDependencies = { ...machine("linux", []), env: environmentOf(host), home: host.home, node: process.execPath, toolRoot: process.cwd(), exists: existsSync };
+  const call = (_file: string, arguments_: readonly string[]) => new Promise<RunResult>((done) => {
+    execFile("systemctl", [...arguments_], { env: environmentOf(host), encoding: "utf8" }, (error, stdout, stderr) => done({ status: error === null ? 0 : Number(error.code), stdout, stderr }));
   });
-  return { deps, call };
+  return { deps: dependencies, call };
 }
 
 /**
  * What a process needs to act on a laid host and on nothing of this machine.
  * @param host the host it acts on
  */
-const envOf = (host: OldHost): Record<string, string> =>
+const environmentOf = (host: OldHost): Record<string, string> =>
   ({ HOME: host.home, PATH: `${host.at("stand-in")}:/usr/bin:/bin`, ATOMAUT_HOME: host.at(".agent-org"), ATOMAUT_HOST: host.at(".agent-org", "host.json") });
 
 /**
@@ -44,7 +45,7 @@ const envOf = (host: OldHost): Record<string, string> =>
  * @param platform the service manager it runs
  * @param files the names of its files
  */
-function machine(platform: "linux" | "darwin", files: readonly string[]): ServiceDeps {
+function machine(platform: "linux" | "darwin", files: readonly string[]): ServiceDependencies {
   return {
     platform, env: {}, home: HOME, uid: 501, node: "/node", toolRoot: "/tool", commands: COMMANDS, user: "me", read: () => null,
     exists: (path) => files.some((name) => path.endsWith(`/${name}`)), write: refused, run: refused,
@@ -56,7 +57,6 @@ const refused = (): never => { throw new Error("the board's thread runs and writ
 const answer = (stdout: string, status = 0): RunResult => ({ status, stdout, stderr: "" });
 
 /** What the stand-in managers say: the units that run or are loaded, and those that are disabled. */
-type Said = Readonly<{ active?: readonly string[]; activating?: readonly string[]; disabled?: readonly string[] }>;
 
 /**
  * A systemd that answers for its units.
@@ -92,7 +92,7 @@ testEach("HEY-280: how the auto-update stands on systemd", [
   { name: "a person disabled its old timer", files: [OLD.systemd, OLD.timer], said: { disabled: [OLD.timer] }, state: "off" },
   { name: "the rename disabled its old timer and died before the new one ran", files: [OLD.systemd, OLD.timer, UPDATER_NAMES.timer], said: { disabled: [OLD.timer] }, state: "cut-short" },
   { name: "the rename died before it enabled the new timer", files: [OLD.systemd, UPDATER_NAMES.timer], said: { disabled: [UPDATER_NAMES.timer] }, state: "cut-short" },
-] satisfies { name: string; files: string[]; said: Said; state: UpdaterState }[], async ({ files, said, state }) => {
+] satisfies ReadCase[], async ({ files, said, state }) => {
   assert.equal(await updaterState(machine("linux", files), systemd(said)), state);
 });
 
@@ -106,18 +106,23 @@ testEach("HEY-280: how the auto-update stands on launchd", [
   { name: "its old job is loaded", files: [OLD_PLIST], said: { active: [OLD.launchd] }, state: "running" },
   { name: "its old job is not loaded", files: [OLD_PLIST], said: {}, state: "cut-short" },
   { name: "a person disabled its old job", files: [OLD_PLIST], said: { disabled: [OLD.launchd] }, state: "off" },
-] satisfies { name: string; files: string[]; said: Said; state: UpdaterState }[], async ({ files, said, state }) => {
+] satisfies ReadCase[], async ({ files, said, state }) => {
   assert.equal(await updaterState(machine("darwin", files), launchd(said)), state);
 });
 
 test("HEY-280: an update that is at work is left to finish the rename", async () => {
-  const deps = machine("linux", [OLD.systemd]);
-  assert.equal(await updaterState(deps, systemd({}), () => true), "running");
-  assert.equal(await updaterState(deps, systemd({}), () => false), "cut-short");
+  const dependencies = machine("linux", [OLD.systemd]);
+  assert.equal(await updaterState(dependencies, systemd({}), () => true), "running");
+  assert.equal(await updaterState(dependencies, systemd({}), () => false), "cut-short");
 });
 
+/**
+ * The lock file of a running update: held by process 4242 when its path is the tool's.
+ * @param path the file read
+ */
+const lock = (path: string): string | null => (path === "/tool/update.lock" ? "4242\n" : null);
+
 test("HEY-280: an update is running while its lock names a live process", () => {
-  const lock = (path: string) => (path === "/tool/update.lock" ? "4242\n" : null);
   assert.equal(isUpdateRunning("/tool", lock, (pid) => pid === 4242), true);
   assert.equal(isUpdateRunning("/tool", lock, () => false), false);
   assert.equal(isUpdateRunning("/tool", () => null, () => true), false);
@@ -130,25 +135,25 @@ test("HEY-280: the start keeps the PATH and GH_CONFIG_DIR of the old unit", () =
 });
 
 test("HEY-280: a service manager that gives no answer is an unknown state, not a missing timer", async () => {
-  const deps = machine("linux", [UPDATER_NAMES.timer]);
-  assert.equal(await updaterState(deps, async () => ({ status: 1, stdout: "", stderr: "Failed to connect to bus" })), "unknown");
+  const dependencies = machine("linux", [UPDATER_NAMES.timer]);
+  assert.equal(await updaterState(dependencies, async () => ({ status: 1, stdout: "", stderr: "Failed to connect to bus" })), "unknown");
   assert.equal(await updaterState(machine("linux", [UPDATER_NAMES.timer, "auto-update-off"]), async () => ({ status: 1, stdout: "", stderr: "" })), "off");
-  assert.equal(await updaterState(deps, async () => { throw new Error("did not answer within 5 s"); }), "unknown");
+  assert.equal(await updaterState(dependencies, async () => { throw new Error("did not answer within 5 s"); }), "unknown");
 });
 
 test("HEY-280: on the host of 2026-12-19 the board starts the auto-update once, which registers its timer and removes the old unit, and the item goes", { skip: process.platform !== "linux" }, async () => {
   const host = cutShortHost();
   const { deps, call } = machineOf(host);
-  const stateDir = tmpDir("auto-update-watch-");
+  const stateDirectory = tmpDir("auto-update-watch-");
   const results: (string | null)[] = [];
   const clock = { now: Date.parse("2026-12-19T15:45:00.000Z") };
   const autoUpdate = {
     startedAt: Date.parse("2026-12-19T15:30:36.000Z"), state: () => updaterState(deps, call), status: () => readUpdateStatus(updateStatusPath(deps.env, deps.home)),
-    start: async () => { results.push(await startAutoUpdate(deps, envOf(host))); return results.at(-1) ?? null; },
+    start: async () => { results.push(await startAutoUpdate(deps, environmentOf(host))); return results.at(-1) ?? null; },
   };
   const look = async () => {
-    await syncAutoUpdate({ settings: { stateDir }, now: () => clock.now, deps: { autoUpdate } } as unknown as PoolContext);
-    return loadSignals(stateDir).map(({ target }) => target);
+    await syncAutoUpdate({ settings: { stateDir: stateDirectory }, now: () => clock.now, deps: { autoUpdate } } as unknown as PoolContext);
+    return loadSignals(stateDirectory).map(({ target }) => target);
   };
   assert.deepEqual(await look(), ["auto-update:cut-short"]);
   assert.deepEqual(results, [null]);

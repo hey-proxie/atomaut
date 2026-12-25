@@ -4,13 +4,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { auditChecks, closeCheck, emptyChecks, isUnmigrated, seedChecks, type CheckRecord, type ChecksFile } from "./checks.ts";
 import { BOARD_LINES_2026_10_25 } from "./board-lines-fixture.ts";
-import { applyMigration, giveToAgent, isCheckRun, migrationBriefSections, migrationOf, unmigratedChecks, verifierBriefSections, verifierRequest, verifyOutcomeOf, type MigrationEntry } from "./verify.ts";
+import { applyMigration, giveToAgent, isCheckRun, migrationBriefSections, migrationOf, unmigratedChecks, verifierBriefSections, verifierRequest, verifyOutcomeOf } from "./verify.ts";
+import type { MigrationEntry, ReadAgainOutcome } from "./verify.types.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 100 * DAY;
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
-  id, key: id.split("#")[0], url: `https://linear.app/a11ign/issue/${id.split("#")[0]}`, line: "Chairman session: re-running onboard on the laptop reads cleanly.", owner: "Chairman session", runner: "session", listedAt: NOW - 10 * DAY, state: "open", ...over,
+  id, key: id.split("#", 1)[0], url: `https://linear.app/a11ign/issue/${id.split("#", 1)[0]}`, line: "Chairman session: re-running onboard on the laptop reads cleanly.", owner: "Chairman session", runner: "session", listedAt: NOW - 10 * DAY, state: "open", ...over,
 });
 const fileOf = (...checks: CheckRecord[]): ChecksFile => ({ checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
 
@@ -22,7 +23,8 @@ test("A11-302: a verifier run's outcome is passed, failed or superseded with one
   assert.match(String(verifyOutcomeOf({ kind: "created" })), /ends on "passed", "failed", "superseded", "cannot-run-here" or "read-again", not "created"/);
   assert.match(String(verifyOutcomeOf({ kind: "passed" })), /gives no evidence/);
   assert.match(String(verifyOutcomeOf({ kind: "passed", evidence: "one\ntwo" })), /evidence must be one line/);
-  assert.match(String(verifyOutcomeOf({ kind: "passed", evidence: "x".repeat(301) })), /at most 300 characters/);
+  const longEvidence = "x".repeat(301);
+  assert.match(String(verifyOutcomeOf({ kind: "passed", evidence: longEvidence })), /at most 300 characters/);
 });
 
 test("A11-361: a verifier run may end cannot-run-here, naming the one thing this host lacks, and that is no pass, fail or supersede", () => {
@@ -57,12 +59,12 @@ test("HEY-17: the verifier's brief says how to ask which UI the board serves, an
   const brief = verifierBriefSections(check("A11-202#1", { runner: "agent", line: "The board's `/` is Atomaut after its auto-update." }), "/d");
   const paragraph = brief.slice(brief.indexOf("run `atomaut ticket:ui-served`"));
   assert.ok(brief.includes("run `atomaut ticket:ui-served`"), "the command");
-  assert.ok(paragraph.split("\n\n")[0].includes("It is read-only"), "and that it only reads, in the same paragraph");
+  assert.ok(paragraph.split("\n\n", 1)[0].includes("It is read-only"), "and that it only reads, in the same paragraph");
 });
 
 test("HEY-22: the verifier's brief says how to ask what a page left open showed through an update, that the read changes nothing, and that no page reported is not passed", () => {
   const brief = verifierBriefSections(check("A11-217#1", { runner: "agent", line: "The next auto-update shows Updating, then Back, on a page left open." }), "/d");
-  const paragraph = brief.slice(brief.indexOf("run `atomaut ticket:page-reports`")).split("\n\n")[0];
+  const paragraph = brief.slice(brief.indexOf("run `atomaut ticket:page-reports`")).split("\n\n", 1)[0];
   assert.ok(brief.includes("run `atomaut ticket:page-reports`"), "the command");
   assert.ok(paragraph.includes("It is read-only and needs no board key"), "and that it only reads, in the same paragraph");
   assert.ok(paragraph.includes("no page reported the update"), "what it says when none did");
@@ -168,7 +170,7 @@ test("HEY-220: a verifier run may end read-again, naming the ISO time to read th
   assert.match(String(verifyOutcomeOf({ kind: "read-again", evidence: "3 of 7 days" })), /names no `readAgainAt`/);
   assert.match(String(verifyOutcomeOf({ kind: "read-again", readAgainAt: "next week", evidence: "3 of 7 days" })), /names no `readAgainAt`/);
   for (const loose of ["12/27/2026", "Dec 27, 2026", "2026-12-27 00:00:00", "2026-13-45", "1800000000000"]) assert.match(String(verifyOutcomeOf({ kind: "read-again", readAgainAt: loose, evidence: "3 of 7 days" })), /names no `readAgainAt`/, loose);
-  assert.equal((verifyOutcomeOf({ kind: "read-again", readAgainAt: "2026-12-27", evidence: "3 of 7 days" }) as { readAgainAt: number }).readAgainAt, Date.parse("2026-12-27"));
+  assert.equal((verifyOutcomeOf({ kind: "read-again", readAgainAt: "2026-12-27", evidence: "3 of 7 days" }) as ReadAgainOutcome).readAgainAt, Date.parse("2026-12-27"));
   assert.match(String(verifyOutcomeOf({ kind: "read-again", readAgainAt: 1_800_000_000_000, evidence: "3 of 7 days" })), /names no `readAgainAt`/);
   assert.match(String(verifyOutcomeOf({ kind: "read-again", readAgainAt: "2026-12-27T00:00:00Z" })), /gives no evidence/);
   const brief = verifierBriefSections(check("A11-314#1", { runner: "agent" }), "/d");

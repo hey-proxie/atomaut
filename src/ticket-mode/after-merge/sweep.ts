@@ -21,7 +21,7 @@ import { hostDoctorLines } from "./host-doctor.ts";
 import { handOverdueToAgent, markOverdue, markShownToPerson } from "./dispatch.ts";
 import { heldBySweep, isInstalled, mergesIn } from "./installed.ts";
 import type { InstalledReads } from "./installed.types.ts";
-import { closeObserved, filedKeys, observedChecks, watchedCiHistories, watchedReviewUrls, watchedSources, watchedStackMerges, watchesSweep, watchWindows, withFiledBaselines, type ObserveFacts, type Sighting } from "./observe.ts";
+import { closeObserved, filedKeys, observedChecks, watchedCiHistories, watchedReviewUrls, watchedSources, watchedStackMerges, isSweepWatched, watchWindows, withFiledBaselines, type ObserveFacts, type Sighting } from "./observe.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
 import { stackSettlesSaid } from "./stack-settles-read.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks, loadLoopReadings, saveChecks } from "./store.ts";
@@ -190,7 +190,7 @@ function factsOf(context: PoolContext, file: ChecksFile, reads: FactReads): Omit
   const { settings, store } = context;
   const dependencyPath = join(dirname(afterMergeChecksPath(settings.stateDir)), DEPENDENCY_TICKETS_FILE);
   return {
-    dependencyTickets: watchesSweep(file) ? dependencyTickets(dependencyPath) : null,
+    dependencyTickets: isSweepWatched(file) ? dependencyTickets(dependencyPath) : null,
     queue: store.get(),
     ...lookupsOf(reads),
     doctorReadAt: reads.doctor?.at,

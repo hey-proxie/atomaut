@@ -12,7 +12,7 @@ import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board-cases.test.support.ts";
 import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
 import { HOST_READ_MS, readTools } from "./read-tools.ts";
-import type { BoardLoadView } from "../ticket-mode/board-load/board-load.ts";
+import type { BoardLoadView } from "../ticket-mode/board-load/board-load.types.ts";
 import type { HostRead } from "../ticket-mode/board-routes/host-route.ts";
 import type { UpdateStatus } from "../install/update/update-safety.ts";
 import type { BoardClient } from "./board-client.ts";

@@ -1,12 +1,13 @@
 // @ts-check
 import { closeCheck, evidenceRefusal, isUnmigrated, type CheckRecord, type ChecksFile } from "./checks.ts";
-import type { PlannedCheck } from "./checks.types.ts";
 import { plannedFrom, PLANNED_EVIDENCE_CHARS } from "./plan-section.ts";
 import { ESCALATION_IDS } from "../decisions/escalation.ts";
 import { OBSERVE_FORMS } from "./observe.ts";
 import { capabilityOf, CAPABILITY_CHARS } from "./capability.ts";
 import { MAX_READS_AGAIN } from "./read-again.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { PlannedCheck } from "./checks.types.ts";
+import type { MigrationEntry, VerifyOutcome } from "./verify.types.ts";
 
 /** The model and effort a verifier run, and the migration pass, run on: a short, bounded job. */
 export const VERIFIER_MODEL = "sonnet";
@@ -33,13 +34,6 @@ export const CHECK_RUN_MODES: readonly string[] = ["verify", "migrate"];
  * @param mode the writer run's mode
  */
 export const isCheckRun = (mode: string): boolean => CHECK_RUN_MODES.includes(mode);
-
-/**
- * What a verifier run ends on: it saw the line hold, saw it not hold, found it no longer applies, or found this host lacks something the check needs (`cannot-run-here`, naming the capability in `needs`). The last is
- * a routing problem: it closes nothing, fails nothing and files no ticket of its own. A `read-again` says the data does not cover enough yet: it closes nothing either, and names when to look again (`readAgainAt`, in milliseconds).
- * The outcome is closed through the same route a person's close uses, so one set of rules governs every close.
- */
-export type VerifyOutcome = Readonly<{ kind: "passed" | "failed" | "superseded"; evidence: string } | { kind: "cannot-run-here"; needs: string; evidence: string } | { kind: "read-again"; readAgainAt: number; evidence: string }>;
 
 const VERIFY_KINDS: readonly unknown[] = ["passed", "failed", "superseded", "cannot-run-here", "read-again"] satisfies readonly VerifyOutcome["kind"][];
 
@@ -76,18 +70,18 @@ const ISO_TIME = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-
 
 /** A `read-again` outcome: when to read the check again, as the ISO time `at` the run wrote, with its `evidence`, or why it is not one. PURE. */
 function readAgainOutcome(at: unknown, evidence: string): VerifyOutcome | string {
-  const readAgainAt = typeof at === "string" && ISO_TIME.test(at.trim()) ? Date.parse(at.trim()) : Number.NaN;
+  const readAgainAt = typeof at === "string" && ISO_TIME.test(at.trim()) ? Date.parse(at.trim()) : NaN;
   return Number.isFinite(readAgainAt) ? { kind: "read-again", readAgainAt, evidence } : "its read-again outcome names no `readAgainAt`: the ISO time to read the check again, such as \"2026-12-27T00:00:00Z\"";
 }
 
 /**
  * The check a verifier run is for, as its brief quotes it: the ticket, the line, the plan's `Evidence:` and when the check was listed. PURE.
  * @param check the check the run is for
- * @param dir the folder the run writes its outcome file in
+ * @param directory the folder the run writes its outcome file in
  */
-export function verifierBriefSections(check: CheckRecord, dir: string): string {
+export function verifierBriefSections(check: CheckRecord, directory: string): string {
   const spec = check.evidence ?? "one line saying what you saw, and where";
-  return verifierIntroOf(check) + checkBlockOf(check, spec) + whatToDoOf(check) + lookAroundSection() + outcomeOptionsSection() + outcomeFileHeadingOf(dir) + outcomeFileExampleSection();
+  return verifierIntroOf(check) + checkBlockOf(check, spec) + whatToDoOf(check) + lookAroundSection() + outcomeOptionsSection() + outcomeFileHeadingOf(directory) + outcomeFileExampleSection();
 }
 
 function verifierIntroOf(check: CheckRecord): string {
@@ -105,7 +99,7 @@ function checkBlockOf(check: CheckRecord, spec: string): string {
 - **Check:** ${check.id}
 - **The line, quoted from the ticket:**
 
-> ${check.line.split("\n").join("\n> ")}
+> ${check.line.replaceAll('\n', '\n> ')}
 
 - **What would close it (the plan's \`Evidence:\`):** ${spec}${check.needs?.routedTo === undefined ? "" : `\n- **Routed to you:** an earlier run found this host lacks \`${check.needs.capability}\`; the board sent the check to ${check.needs.routedTo}, which has it.`}
 `;
@@ -144,11 +138,11 @@ Then end on one of five outcomes:
 `;
 }
 
-function outcomeFileHeadingOf(dir: string): string {
+function outcomeFileHeadingOf(directory: string): string {
   return `
 ## The outcome file
 
-Write \`${dir}/outcome.json\` as the last thing you do, with exactly one of:
+Write \`${directory}/outcome.json\` as the last thing you do, with exactly one of:
 `;
 }
 
@@ -165,9 +159,6 @@ function outcomeFileExampleSection(): string {
 The evidence is one line, with no line break.`;
 }
 
-
-/** One check the migration pass answered: rewritten as a check of the org's own (a planned check), or marked superseded with a reason. */
-export type MigrationEntry = Readonly<{ id: string } & ({ planned: PlannedCheck } | { superseded: string })>;
 
 const FIELD_NAMES = ["runner", "escalation", "observe", "pass", "window", "evidence"] as const;
 
@@ -259,7 +250,8 @@ function setIfPresent(fields: Map<string, string>, name: string, value: unknown)
  * @param now the time, in ms
  */
 export function giveToAgent(file: ChecksFile, ids: readonly string[], now: number): ChecksFile {
-  return applyMigration(file, ids.flatMap((id) => (file.checks[id] === undefined ? [] : [{ id, planned: { line: file.checks[id].line, runner: "agent" as const, evidence: file.checks[id].evidence ?? "do what the line says and quote what you saw" } }])), now);
+  const entries = ids.filter((id) => file.checks[id] !== undefined).map((id): MigrationEntry => ({ id, planned: { line: file.checks[id].line, runner: "agent" as const, evidence: file.checks[id].evidence ?? "do what the line says and quote what you saw" } }));
+  return applyMigration(file, entries, now);
 }
 
 /**
@@ -269,15 +261,25 @@ export function giveToAgent(file: ChecksFile, ids: readonly string[], now: numbe
  * @param now the time, in ms
  */
 export function applyMigration(file: ChecksFile, entries: readonly MigrationEntry[], now: number): ChecksFile {
-  return entries.reduce((next, entry) => {
-    const check = next.checks[entry.id];
-    if (check === undefined || !isUnmigrated(check)) return next;
-    if ("superseded" in entry) {
-      const closed = closeCheck({ checks: { ...next.checks, [entry.id]: { ...check, migrated: { from: check.runner, at: now } } } }, entry.id, { request: { result: "superseded", evidence: entry.superseded, by: "board" }, now });
-      return closed.ok ? closed.file : next;
-    }
-    return { checks: { ...next.checks, [entry.id]: rewritten(check, entry.planned, now) } };
-  }, file);
+  let next = file;
+  for (const entry of entries) next = applyEntry(next, entry, now);
+  return next;
+}
+
+/**
+ * The file with one answered check of the pass applied: rewritten, or closed superseded. A check already closed or migrated stays as it was. PURE.
+ * @param file the checks file
+ * @param entry the check the pass answered
+ * @param now the time, in ms
+ */
+function applyEntry(file: ChecksFile, entry: MigrationEntry, now: number): ChecksFile {
+  const check = file.checks[entry.id];
+  if (check === undefined || !isUnmigrated(check)) return file;
+  if ("superseded" in entry) {
+    const closed = closeCheck({ checks: { ...file.checks, [entry.id]: { ...check, migrated: { from: check.runner, at: now } } } }, entry.id, { request: { result: "superseded", evidence: entry.superseded, by: "board" }, now });
+    return closed.ok ? closed.file : file;
+  }
+  return { checks: { ...file.checks, [entry.id]: rewritten(check, entry.planned, now) } };
 }
 
 /**
@@ -296,18 +298,18 @@ function rewritten(check: CheckRecord, planned: PlannedCheck, now: number): Chec
  * The open checks that still need the migration, oldest first: on the retired session runner, or a person's with no item of the escalation list. PURE.
  * @param file the checks file
  */
-export const unmigratedChecks = (file: ChecksFile): CheckRecord[] => Object.values(file.checks).filter(isUnmigrated).sort((a, b) => a.listedAt - b.listedAt);
+export const unmigratedChecks = (file: ChecksFile): CheckRecord[] => Object.values(file.checks).filter(isUnmigrated).toSorted((a, b) => a.listedAt - b.listedAt);
 
 /**
  * The brief of a migration pass: the checks it re-reads, the rules of a runner, and the outcome file's shape. PURE.
  * @param checks the checks the pass re-reads
- * @param dir the folder the pass writes its outcome file in
+ * @param directory the folder the pass writes its outcome file in
  * @param now the time, in ms
  */
-export function migrationBriefSections(checks: readonly CheckRecord[], dir: string, now: number): string {
+export function migrationBriefSections(checks: readonly CheckRecord[], directory: string, now: number): string {
   const day = 24 * 60 * 60_000;
-  const listed = checks.map((check) => `- \`${check.id}\` (${check.key}${check.url === null ? "" : `, ${check.url}`}; listed ${Math.floor((now - check.listedAt) / day)} days ago; recorded runner: ${check.runner}${check.owner === null ? ", no owner named" : `, owner: ${check.owner}`})\n  > ${check.line.split("\n").join(" ")}`).join("\n");
-  return migrationHeadOf(checks.length, listed) + decideSection() + lookSection() + migrationOutcomeHeadOf(dir) + outcomeExampleSection() + evidenceNoteSection();
+  const listed = checks.map((check) => `- \`${check.id}\` (${check.key}${check.url === null ? "" : `, ${check.url}`}; listed ${Math.floor((now - check.listedAt) / day)} days ago; recorded runner: ${check.runner}${check.owner === null ? ", no owner named" : `, owner: ${check.owner}`})\n  > ${check.line.replaceAll('\n', ' ')}`).join("\n");
+  return migrationHeadOf(checks.length, listed) + decideSection() + lookSection() + migrationOutcomeHeadOf(directory) + outcomeExampleSection() + evidenceNoteSection();
 }
 
 function migrationHeadOf(count: number, listed: string): string {
@@ -338,11 +340,11 @@ Look at the ticket each check belongs to, in the tracker (read only), and at the
 `;
 }
 
-function migrationOutcomeHeadOf(dir: string): string {
+function migrationOutcomeHeadOf(directory: string): string {
   return `
 ## The outcome file
 
-Write \`${dir}/outcome.json\` as the last thing you do, with one entry for each check above:
+Write \`${directory}/outcome.json\` as the last thing you do, with one entry for each check above:
 `;
 }
 

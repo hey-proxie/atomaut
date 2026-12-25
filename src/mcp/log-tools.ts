@@ -1,6 +1,6 @@
 // @ts-check
 import { isLogKind, LOG_KINDS, type LogKind } from "../ticket-mode/board-log/board-log-kinds.ts";
-import type { BoardLogLine, BoardLogRead } from "../ticket-mode/board-log/board-log.ts";
+import type { BoardLogLine, BoardLogRead } from "../ticket-mode/board-log/board-log.types.ts";
 import { type Args, DETAIL_SCHEMA, objectSchema, optionalText, timeArg, timeSchema, wantsDetail } from "./args.ts";
 import { readBoardLog } from "./board-reads.ts";
 import { CONCISE_BYTES, detailText, fitLines, oneLine, type TrimmableList } from "./cap.ts";

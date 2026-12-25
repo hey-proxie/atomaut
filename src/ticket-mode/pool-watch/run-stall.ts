@@ -11,7 +11,7 @@ import { judgedWait, pollWhenDue } from "../wait-on/wait-watch.ts";
 import { type Judged } from "../wait-on/wait-verdict.ts";
 import { FLEET_COMMAND_HINT, isSpawnFailure } from "../wait-on/wait-text.ts";
 import { readsFleetClient, subjectOf, type Wait, type Woke } from "../wait-on/wait-types.ts";
-import { paneShowsBackground } from "../background-work/background-work.ts";
+import { isBackgroundShown } from "../background-work/background-work.ts";
 import { transcriptBackground } from "../background-work/transcript-background.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { stoppedWorking } from "./run-state.ts";
@@ -135,7 +135,7 @@ async function paneBackgroundOf(ctx: PoolContext, paneId: string): Promise<Backg
   const { herdrCall, settings } = ctx;
   try {
     const pane = await herdrCall(["--session", settings.herdrSession, "pane", "read", paneId, "--source", "visible", "--lines", "6"], HERDR_READ_MS);
-    return paneShowsBackground(pane) ? "live" : "none";
+    return isBackgroundShown(pane) ? "live" : "none";
   } catch {
     return null;
   }

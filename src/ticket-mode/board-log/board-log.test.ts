@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { kindsOf, type LogKind, type LogUnit } from "./board-log-kinds.ts";
-import { defaultLogDeps, JOURNAL_LINES, journalArgs, type LogDeps, LogReadFailure, readBoardLog } from "./board-log.ts";
+import { kindsOf } from "./board-log-kinds.ts";
+import { defaultLogDependencies, JOURNAL_LINES, journalArguments, LogReadFailure, readBoardLog } from "./board-log.ts";
+import type { KindCase, LogDependencies, RecordedOptions } from "./board-log.types.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 
 const fixture = (name: string): string => readFileSync(new URL(`../fixtures/board-log/${name}`, import.meta.url), "utf8");
@@ -21,21 +22,21 @@ const WINDOW = at("2026-12-04T20:55:00Z");
 /**
  * Deps over recorded text: `journalctl` answers `journal` and records its arguments; the files are `files` by name.
  * @param platform the platform the deps report
- * @param journal the text `journalctl` answers with, or the error it fails with
- * @param files the recorded file texts, keyed by their full path
+ * @param options the text `journalctl` answers with, or the error it fails with, and the recorded file texts keyed by their full path
  */
-function recorded(platform: NodeJS.Platform, journal: string | Error = JOURNAL, files: Readonly<Record<string, string>> = {}) {
+function recorded(platform: NodeJS.Platform, options: RecordedOptions = {}) {
+  const { journal = JOURNAL, files = {} } = options;
   const runs: (readonly string[])[] = [];
-  const deps: LogDeps = {
+  const dependencies: LogDependencies = {
     platform, home: "/home/user", env: {},
-    journal: async (args) => {
-      runs.push(["journalctl", ...args]);
-      if (journal instanceof Error) throw journal;
+    journal: async (commandArguments) => {
+      runs.push(["journalctl", ...commandArguments]);
+      if (Error.isError(journal)) throw journal;
       return journal;
     },
     read: (path) => files[path] ?? null,
   };
-  return { deps, runs };
+  return { deps: dependencies, runs };
 }
 
 /** The launchd unit log files, as launchd holds them: only what each process wrote, an instance line with no time, a watchdog line with its own ISO time first. */
@@ -55,15 +56,15 @@ testEach("kindsOf names each kind by its rule", [
   { name: "error: systemd's failure line", unit: "instance", text: "atomaut-instance.service: Main process exited, code=exited, status=143/n/a", kinds: ["error"] },
   { name: "operator: a line of the operator run is of its own kind, whatever words the model's reason or a refusal holds (A11-555)", unit: "instance", text: "operator: A11-1: refused retry: the pull request could not be read; the review failed", kinds: ["operator"] },
   { name: "none: a line no rule names", unit: "instance", text: "github: sweep of 2026-12-04T20:54:49.642Z made 23 calls", kinds: [] },
-] satisfies readonly { name: string; unit: LogUnit; text: string; kinds: LogKind[] }[], ({ unit, text, kinds }) => {
+] satisfies readonly KindCase[], ({ unit, text, kinds }) => {
   assert.deepEqual(kindsOf(unit, text), kinds);
 });
 
 test("the journal call reads both units under their old and new names since the time asked, as JSON of the fields used, newest 20 000 at most", async () => {
   const { deps, runs } = recorded("linux");
   const read = await readBoardLog({ sinceMs: WINDOW }, deps);
-  assert.deepEqual(runs, [["journalctl", ...journalArgs(WINDOW)]]);
-  assert.deepEqual(journalArgs(WINDOW), ["--user", "-u", "atomaut-instance.service", "-u", "agent-org-instance.service", "-u", "atomaut-watchdog.service", "-u", "agent-org-watchdog.service", "--since", `@${WINDOW / 1000}`, "-n", String(JOURNAL_LINES), "-o", "json",
+  assert.deepEqual(runs, [["journalctl", ...journalArguments(WINDOW)]]);
+  assert.deepEqual(journalArguments(WINDOW), ["--user", "-u", "atomaut-instance.service", "-u", "agent-org-instance.service", "-u", "atomaut-watchdog.service", "-u", "agent-org-watchdog.service", "--since", `@${WINDOW / 1000}`, "-n", String(JOURNAL_LINES), "-o", "json",
     "--output-fields=MESSAGE,USER_UNIT,UNIT,_SYSTEMD_USER_UNIT", "--no-pager"]);
   assert.equal(read.source, `journalctl --user -u atomaut-instance.service -u agent-org-instance.service -u atomaut-watchdog.service -u agent-org-watchdog.service --since @${WINDOW / 1000}`);
   assert.equal(read.cut, null);
@@ -71,7 +72,7 @@ test("the journal call reads both units under their old and new names since the 
 
 test("a line the journal holds under a unit's old name, from before the units took the tool's name, is read and attributed to its unit", async () => {
   const old = JSON.stringify({ __REALTIME_TIMESTAMP: String(WINDOW * 1000 + 1000), _SYSTEMD_USER_UNIT: "agent-org-instance.service", MESSAGE: "ticket:serve: fill: 9 queued before the rename" });
-  const { deps } = recorded("linux", `${old}\n${JOURNAL}`);
+  const { deps } = recorded("linux", { journal: `${old}\n${JOURNAL}` });
   const { lines } = await readBoardLog({ sinceMs: WINDOW, kind: "fill" }, deps);
   assert.deepEqual(lines.map(({ unit, text }) => [unit, text]), [
     ["instance", "fill: 9 queued before the rename"],
@@ -100,7 +101,7 @@ test("the watchdog's restart is read from its own unit with its ISO time taken o
     "ERROR watchdog: the restart was refused: Failed to restart atomaut-instance.service: Unit atomaut-instance.service is masked.",
   ], "the timer's Starting, Finished and Consumed lines are left out");
   const all = await readBoardLog({ sinceMs: WINDOW }, deps);
-  assert.ok(!all.lines.some(({ text }) => /atomaut-watchdog.service(?: -|: Consumed)/.test(text)), "no timer routine line in the unfiltered read either");
+  assert.ok(all.lines.every(({ text }) => !/atomaut-watchdog.service(?: -|: Consumed)/.test(text)), "no timer routine line in the unfiltered read either");
   assert.deepEqual(all.lines.filter(({ text }) => text.startsWith("atomaut-instance.service: ")).map(({ unit, kinds }) => [unit, kinds]),
     [["instance", ["error"]], ["instance", ["error"]], ["instance", []]], "Main process exited, Failed with result, Consumed: systemd's lines about the instance");
 });
@@ -114,8 +115,8 @@ test("a message journald stored as bytes is read as its text", async () => {
 test("the lines are newest last, and since and kind are applied to the journal's answer", async () => {
   const { deps } = recorded("linux");
   const all = await readBoardLog({ sinceMs: WINDOW }, deps);
-  const times = all.lines.map(({ at: time }) => time ?? 0);
-  assert.deepEqual(times, [...times].sort((one, two) => one - two));
+  const times = all.lines.map(({ at }) => (typeof at === "number" ? at : 0));
+  assert.deepEqual(times, times.toSorted((one, two) => one - two));
   assert.equal(all.lines.at(-1)?.text, "fill: 1 queued with free slots, and none starts: A11-451 (blockers unread: not read yet)");
   const late = await readBoardLog({ sinceMs: at("2026-12-04T21:00:30Z") }, deps);
   assert.deepEqual(late.lines.map(({ text }) => text), [
@@ -127,27 +128,28 @@ test("the lines are newest last, and since and kind are applied to the journal's
     "A11-451: the planner recorded a Decision and the board starts one more round with it",
     "fill: 1 queued with free slots, and none starts: A11-451 (blockers unread: not read yet)",
   ]);
-  assert.deepEqual((await readBoardLog({ sinceMs: WINDOW, kind: "start" }, deps)).lines.map(({ text }) => text), ["start: A11-451 started in t-a11-451"]);
+  const starts = await readBoardLog({ sinceMs: WINDOW, kind: "start" }, deps);
+  assert.deepEqual(starts.lines.map(({ text }) => text), ["start: A11-451 started in t-a11-451"]);
 });
 
 test("a read of the newest 20 000 lines says where it stopped", async () => {
   const record = JSON.stringify({ __REALTIME_TIMESTAMP: String(WINDOW * 1000), _SYSTEMD_USER_UNIT: "atomaut-instance.service", MESSAGE: "github: sweep made 1 calls" });
-  const { deps } = recorded("linux", `${Array.from({ length: JOURNAL_LINES }, () => record).join("\n")}\n`);
+  const { deps } = recorded("linux", { journal: `${Array.from({ length: JOURNAL_LINES }, () => record).join("\n")}\n` });
   const read = await readBoardLog({ sinceMs: WINDOW - 1 }, deps);
   assert.deepEqual(read.cut, { limit: JOURNAL_LINES, reachesBackTo: WINDOW });
 });
 
 test("a journalctl that fails throws its first line of stderr with the command, never an empty log", async () => {
-  const { deps } = recorded("linux", new Error("No journal files were found.\n-- No entries --"));
-  await assert.rejects(readBoardLog({ sinceMs: WINDOW }, deps), (err: unknown) => {
-    assert.ok(err instanceof LogReadFailure);
-    assert.equal(err.message, `journalctl --user -u atomaut-instance.service -u agent-org-instance.service -u atomaut-watchdog.service -u agent-org-watchdog.service --since @${WINDOW / 1000}: No journal files were found.`);
+  const { deps } = recorded("linux", { journal: new Error("No journal files were found.\n-- No entries --") });
+  await assert.rejects(readBoardLog({ sinceMs: WINDOW }, deps), (error: unknown) => {
+    assert.ok(error instanceof LogReadFailure);
+    assert.equal(error.message, `journalctl --user -u atomaut-instance.service -u agent-org-instance.service -u atomaut-watchdog.service -u agent-org-watchdog.service --since @${WINDOW / 1000}: No journal files were found.`);
     return true;
   });
 });
 
 test("under launchd the unit log files are read: a watchdog line by its own time, an instance line with none, counted and kept whatever since says, newest last", async () => {
-  const { deps, runs } = recorded("darwin", JOURNAL, LAUNCHD_FILES);
+  const { deps, runs } = recorded("darwin", { files: LAUNCHD_FILES });
   const read = await readBoardLog({ sinceMs: at("2026-12-04T20:30:00Z") }, deps);
   assert.deepEqual(runs, [], "no journalctl");
   assert.equal(read.source, "/home/user/.atomaut/logs/instance.log and watchdog.log (the last 5000 lines of each)");
@@ -166,10 +168,10 @@ test("a machine with neither systemd nor launchd is refused by name", async () =
 });
 
 test("a launchd log file that is not there has no lines, and one that cannot be read is a failure naming it, never an empty log", async () => {
-  const dir = tmpDir("board-log-read-");
-  const { read } = defaultLogDeps();
-  assert.equal(read(`${dir}/instance.log`), null);
-  assert.throws(() => read(dir), (err: unknown) => err instanceof LogReadFailure && err.message.startsWith(`${dir}: `) && /EISDIR/.test(err.message));
-  mkdirSync(`${dir}/.atomaut/logs/instance.log`, { recursive: true });
-  await assert.rejects(readBoardLog({ sinceMs: WINDOW }, { ...recorded("darwin").deps, home: dir, read }), LogReadFailure);
+  const directory = tmpDir("board-log-read-");
+  const { read } = defaultLogDependencies();
+  assert.equal(read(`${directory}/instance.log`), null);
+  assert.throws(() => read(directory), (error: unknown) => error instanceof LogReadFailure && error.message.startsWith(`${directory}: `) && /EISDIR/.test(error.message));
+  mkdirSync(`${directory}/.atomaut/logs/instance.log`, { recursive: true });
+  await assert.rejects(readBoardLog({ sinceMs: WINDOW }, { ...recorded("darwin").deps, home: directory, read }), LogReadFailure);
 });

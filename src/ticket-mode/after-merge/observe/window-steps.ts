@@ -1,12 +1,15 @@
 // @ts-check
 /** Watches a windowed check each time the board looks at it: a sighting, a release, a stacked merge, the CI ledger or the loop hour decides the window, and a window that closes with no answer goes to an agent. */
 import { dayOf, weekOf, type WeekCi } from "../../ci-spend/ledger.ts";
+import type { RunEvent } from "../../queue/run-log.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
 import { closeCheck, type CheckRecord, type ChecksFile } from "../checks.ts";
 import { loopHourVerdict, verdictEvidence } from "../loop-hour.ts";
 import { stackReading } from "../stack-merge.ts";
 import { fitted, windowedWatchOf } from "./event-checks.ts";
-import { comparedWeeks, DAY_MS, HOUR_MS, isWindowed, MINUTE_MS, PULL_URL, windowEnd, type DoctorLine, type ObserveFacts, type ObserveSpec, type Release, type Sighting, type Step, type Watch, type WindowedSpec, type WindowedWatch } from "./watch-model.ts";
+import { comparedWeeks, DAY_MS, HOUR_MS, isWindowed, MINUTE_MS, PULL_URL, windowEnd } from "./watch-model.ts";
+import type { DoctorLine, ObserveFacts, ObserveSpec, Release, Sighting, Step, Watch, WindowedSpec, WindowedWatch } from "./watch-model.types.ts";
+import type { AbsentLook, ClosingStep, WatchLook, DoctorSpec, FreshSightings, MergeQueueSpec, ReleaseStep, RunLogSpec, SightingSpec, SightingStep } from "./window-steps.types.ts";
 
 /**
  * A date as the evidence says it: the day and the minute, in UTC. PURE.
@@ -15,14 +18,14 @@ import { comparedWeeks, DAY_MS, HOUR_MS, isWindowed, MINUTE_MS, PULL_URL, window
 const stamp = (at: number): string => new Date(at).toISOString().slice(0, 16).replace("T", " ");
 
 /** Whether `text` holds `match`, ignoring case; any text holds no match. PURE. */
-const holds = (text: string, match: string | undefined): boolean => match === undefined || text.toLowerCase().includes(match.toLowerCase());
+const hasMatch = (text: string, match: string | undefined): boolean => match === undefined || text.toLowerCase().includes(match.toLowerCase());
 
 /**
  * The releases published since the window began, oldest first. PURE.
  * @param releases the repository's releases
  * @param began when the window began, in epoch milliseconds
  */
-const releasesSince = (releases: readonly Release[], began: number): Release[] => releases.filter((release) => release.at >= began).sort((a, b) => a.at - b.at);
+const releasesSince = (releases: readonly Release[], began: number): Release[] => releases.filter((release) => release.at >= began).toSorted((a, b) => a.at - b.at);
 
 /**
  * A sighting as the evidence quotes it: its text, and when it happened when the source says. PURE.
@@ -36,16 +39,26 @@ const quoted = (sighting: Sighting): string => `${sighting.text}${sighting.at ==
  * @param now the clock, in epoch milliseconds
  */
 export function watchWindows(file: ChecksFile, facts: ObserveFacts, now: number): ChecksFile {
-  return Object.values(file.checks).reduce((next, check) => {
-    const step = watchStep(check, facts, now);
-    if (step === null) return next;
-    if ("close" in step) {
-      const closed = closeCheck(next, check.id, { request: { ...step.close, by: "board" }, now });
-      return closed.ok ? closed.file : next;
-    }
-    if ("handoff" in step) return { checks: { ...next.checks, [check.id]: { ...check, runner: "agent", handedOff: step.handoff } } };
-    return step.watch === check.observe ? next : { checks: { ...next.checks, [check.id]: { ...check, observe: step.watch } } };
-  }, file);
+  let next = file;
+  for (const check of Object.values(file.checks)) next = watchCheck(next, check, { facts, now });
+  return next;
+}
+
+/**
+ * The file after one windowed check was looked at: the check closed or handed to an agent, its watch updated, or the file as it was. PURE over the facts.
+ * @param file the board's checks
+ * @param check the check looked at
+ * @param look what the readers read, and the clock in epoch milliseconds
+ */
+function watchCheck(file: ChecksFile, check: CheckRecord, look: WatchLook): ChecksFile {
+  const step = watchStep(check, look.facts, look.now);
+  if (step === null) return file;
+  if ("close" in step) {
+    const closed = closeCheck(file, check.id, { request: { ...step.close, by: "board" }, now: look.now });
+    return closed.ok ? closed.file : file;
+  }
+  if ("handoff" in step) return { checks: { ...file.checks, [check.id]: { ...check, runner: "agent", handedOff: step.handoff } } };
+  return step.watch === check.observe ? file : { checks: { ...file.checks, [check.id]: { ...check, observe: step.watch } } };
 }
 
 /**
@@ -56,7 +69,7 @@ export function watchWindows(file: ChecksFile, facts: ObserveFacts, now: number)
  */
 export function watchStep(check: CheckRecord, facts: ObserveFacts, now: number): Step | null {
   const watch = windowedWatchOf(check);
-  if (watch === null || awaitsInstall(watch, check, facts)) return null;
+  if (watch === null || isAwaitingInstall(watch, check, facts)) return null;
   const begun: WindowedWatch = watch.began === undefined ? { ...watch, began: now } : watch;
   switch (begun.spec.kind) {
     case "release-assets": return releaseStep({ spec: begun.spec, watch: begun, facts, now });
@@ -71,7 +84,7 @@ export function watchStep(check: CheckRecord, facts: ObserveFacts, now: number):
  * Whether the window of `watch` has not begun because the change of `check` does not read as installed in `facts`. PURE over the facts.
  * A window is about the release that carries its change, and the time before that release reaches this host says nothing, so the window begins when the change first reads as installed and a sighting before that is no breach.
  */
-const awaitsInstall = (watch: Watch, check: CheckRecord, facts: ObserveFacts): boolean => watch.began === undefined && facts.installed?.(check) === false;
+const isAwaitingInstall = (watch: Watch, check: CheckRecord, facts: ObserveFacts): boolean => watch.began === undefined && facts.installed?.(check) === false;
 
 /**
  * A stack-merge window (HEY-23): the first stacked pull request of the repository that a BOT settled since the window began passes it, with the repository, the number and who settled it. A stacked pull request a person settled is no pass: the
@@ -134,9 +147,6 @@ function loopHourStep(watch: WindowedWatch, facts: ObserveFacts, now: number): S
   return closedOrKept({ watch: watch.undecided === why ? watch : { ...watch, undecided: why }, windowMs: watch.spec.windowMs, now, why: `could not decide it: ${why}` });
 }
 
-/** The windowed specs whose source is a list of sightings: every one but the four with a reader of their own. */
-type SightingSpec = Exclude<WindowedSpec, { kind: "release-assets" | "stack-merge" | "ci-total" | "loop-hour" }>;
-
 /**
  * A release-assets window: the first `count` releases since it began each need the asset. One of them without it fails the window; all of them with it pass it; a later release is not looked at, since the contract was met or broken by then. PURE over the facts.
  * @param step what the step judges
@@ -145,12 +155,12 @@ type SightingSpec = Exclude<WindowedSpec, { kind: "release-assets" | "stack-merg
  * @param step.facts what the readers read
  * @param step.now the clock, in epoch milliseconds
  */
-function releaseStep(step: Readonly<{ spec: Extract<WindowedSpec, { kind: "release-assets" }>; watch: Watch; facts: ObserveFacts; now: number }>): Step {
+function releaseStep(step: ReleaseStep): Step {
   const { spec, watch, facts, now } = step;
   const releases = facts.releases?.(spec.repository) ?? null;
   if (releases === null) return closedOrKept({ watch, windowMs: spec.windowMs, now, why: "could not be read from this host" });
   const next = releasesSince(releases, watch.began ?? now).slice(0, spec.count);
-  const lacking = next.find((release) => !release.assets.some((asset) => holds(asset, spec.asset)));
+  const lacking = next.find((release) => release.assets.every((asset) => !hasMatch(asset, spec.asset)));
   if (lacking !== undefined) return { close: { result: "failed", evidence: fitted(`release ${lacking.tag} of ${spec.repository} (${stamp(lacking.at)}) has no ${spec.asset} asset`) } };
   if (next.length >= spec.count) return { close: { result: "passed", evidence: fitted(`${describeSpec(spec)}: ${next.map((release) => release.tag).join(", ")}`) } };
   return closedOrKept({ watch: { ...watch, reads: (watch.reads ?? 0) + 1 }, windowMs: spec.windowMs, now, why: `saw ${next.length} of ${spec.count} releases in ${windowWords(spec.windowMs)}` });
@@ -175,7 +185,7 @@ function windowWords(ms: number): string {
  * @param closing.now the clock, in epoch milliseconds
  * @param closing.why what the board could not read or see
  */
-function closedOrKept(closing: Readonly<{ watch: Watch; windowMs: number; now: number; why: string }>): Step {
+function closedOrKept(closing: ClosingStep): Step {
   const { watch, windowMs, now, why } = closing;
   return now >= windowEnd(watch) ? { handoff: `the window of ${windowWords(windowMs)} closed and the board ${why}` } : { watch };
 }
@@ -205,7 +215,7 @@ export function describeSpec(spec: WindowedSpec): string {
  * @param step.facts what the readers read
  * @param step.now the clock, in epoch milliseconds
  */
-function sightingStep(step: Readonly<{ spec: SightingSpec; watch: Watch; facts: ObserveFacts; now: number }>): Step {
+function sightingStep(step: SightingStep): Step {
   const { spec, watch, facts, now } = step;
   const sightings = sightingsOf(spec, facts, now);
   if (sightings === null) return closedOrKept({ watch, windowMs: spec.windowMs, now, why: `could not read ${describeSpec(spec).replace(/^an? /, "")}'s source from this host` });
@@ -221,7 +231,7 @@ function sightingStep(step: Readonly<{ spec: SightingSpec; watch: Watch; facts: 
  * An `absent` window of `spec` as `watch` has it: the first `breach` fails it at once, citing the event; with none, it passes once it has closed by `now`. A doctor read of `facts` that began before the window ended has
  * not seen the whole of it, so the pass waits for the next one. PURE over the facts.
  */
-function absentStep(spec: SightingSpec, watch: Watch, { breach, now, facts }: Readonly<{ breach: Sighting | undefined; now: number; facts: ObserveFacts }>): Step {
+function absentStep(spec: SightingSpec, watch: Watch, { breach, now, facts }: AbsentLook): Step {
   const began = watch.began ?? now;
   if (breach !== undefined) return { close: { result: "failed", evidence: fitted(`${quoted(breach)}: ${describeSpec(spec)} inside the ${windowWords(spec.windowMs)} window from ${stamp(began)}`) } };
   const seenTo = spec.kind === "doctor" ? facts.doctorReadAt ?? now : now;
@@ -240,9 +250,9 @@ const detailsOf = (lines: readonly DoctorLine[]): string => lines.map((line) => 
  * @param watch the watch of the check
  * @param began when the window began, in epoch milliseconds
  */
-function freshSightings(sightings: readonly Sighting[], watch: Watch, began: number): Readonly<{ fresh: Sighting[]; baseline: string[] }> {
+function freshSightings(sightings: readonly Sighting[], watch: Watch, began: number): FreshSightings {
   const baseline = new Set(watch.seen ?? sightings.filter((sighting) => sighting.at === undefined).map(({ id }) => id));
-  const fresh = sightings.filter((sighting) => !baseline.has(sighting.id) && (sighting.at === undefined || sighting.at >= began)).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+  const fresh = sightings.filter((sighting) => !baseline.has(sighting.id) && (sighting.at === undefined || sighting.at >= began)).toSorted((a, b) => (a.at ?? 0) - (b.at ?? 0));
   return { fresh, baseline: [...baseline] };
 }
 
@@ -272,12 +282,20 @@ function sightingsOf(spec: WindowedSpec, facts: ObserveFacts, now: number): read
  * @param spec.match the text the event must hold, when the spec names one
  * @param facts what the readers read
  */
-function runLogSightings({ event, match }: Extract<WindowedSpec, { kind: "run-log" }>, facts: ObserveFacts): Sighting[] {
-  return Object.entries(facts.queue.runLog ?? {}).flatMap(([key, events]) => events.flatMap((each) => {
-    if (each.kind !== event) return [];
-    const words = Object.entries(each).filter(([name, value]) => name !== "kind" && typeof value === "string").map(([, value]) => value as string).join(" ");
-    return holds(words, match) ? [{ id: `${key}@${each.at}:${each.kind}`, at: each.at, text: `${key}: ${each.kind}${words === "" ? "" : ` ${words}`}` }] : [];
-  }));
+function runLogSightings({ event, match }: RunLogSpec, facts: ObserveFacts): Sighting[] {
+  const runs = Object.entries(facts.queue.runLog ?? {});
+  return runs.flatMap(([key, events]) => events.filter((each) => each.kind === event).map((each) => runLogSighting(key, each, match))).filter((sighting): sighting is Sighting => sighting !== null);
+}
+
+/**
+ * One event of a run's log as a sighting, or null when the text the spec names is not in it. PURE.
+ * @param key the run's key
+ * @param each the event
+ * @param match the text the event must hold, when the spec names one
+ */
+function runLogSighting(key: string, each: RunEvent, match: string | undefined): Sighting | null {
+  const words = Object.entries(each).filter(([name, value]) => name !== "kind" && typeof value === "string").map(([, value]) => value as string).join(" ");
+  return hasMatch(words, match) ? { id: `${key}@${each.at}:${each.kind}`, at: each.at, text: `${key}: ${each.kind}${words === "" ? "" : ` ${words}`}` } : null;
 }
 
 /**
@@ -287,11 +305,11 @@ function runLogSightings({ event, match }: Extract<WindowedSpec, { kind: "run-lo
  * @param spec.match the text the removal must hold, when the spec names one
  * @param facts what the readers read
  */
-function mergeQueueSightings({ repository, match }: Extract<WindowedSpec, { kind: "merge-queue" }>, facts: ObserveFacts): Sighting[] {
+function mergeQueueSightings({ repository, match }: MergeQueueSpec, facts: ObserveFacts): Sighting[] {
   return facts.queue.entries.flatMap((entry) => Object.entries(entry.queueHeads ?? {}).flatMap(([url, head]) => {
     if (PULL_URL.exec(url)?.[1] !== repository) return [];
     const jobs = (head.jobs ?? []).join(", ");
-    if (!holds(`${jobs} ${head.note ?? ""}`, match)) return [];
+    if (!hasMatch(`${jobs} ${head.note ?? ""}`, match)) return [];
     return Array.from({ length: head.removals }, (_, index) => ({ id: `${url}@${head.head}#${index + 1}`, text: `${pullLabel(url)} removed from the merge queue${jobs === "" ? "" : ` (failed: ${jobs})`}` }));
   }));
 }
@@ -303,7 +321,7 @@ function mergeQueueSightings({ repository, match }: Extract<WindowedSpec, { kind
  * @param spec.check the name the doctor's check must contain
  * @param facts what the readers read
  */
-const namedLines = ({ host, check }: Extract<WindowedSpec, { kind: "doctor" }>, facts: ObserveFacts): DoctorLine[] =>
+const namedLines = ({ host, check }: DoctorSpec, facts: ObserveFacts): DoctorLine[] =>
   facts.doctor?.(host)?.filter((line) => line.name.toLowerCase().includes(check.toLowerCase())) ?? [];
 
 /**
@@ -312,11 +330,11 @@ const namedLines = ({ host, check }: Extract<WindowedSpec, { kind: "doctor" }>, 
  * @param facts what the readers read
  * @param now the clock, in epoch milliseconds
  */
-function doctorSightings(spec: Extract<WindowedSpec, { kind: "doctor" }>, facts: ObserveFacts, now: number): Sighting[] | null {
+function doctorSightings(spec: DoctorSpec, facts: ObserveFacts, now: number): Sighting[] | null {
   const { host, pass } = spec;
   const named = namedLines(spec, facts);
   if (named.length === 0) return null;
-  return named.filter((line) => line.ok === (pass === "present")).map((line) => ({ id: `${host}:${line.name}`, at: line.at ?? now, text: `${host} doctor: ${line.name} ${line.ok ? "ok" : "not ok"}${line.detail === "" ? "" : ` (${line.detail})`}` }));
+  return named.filter((line) => (pass === "present" ? line.ok : !line.ok)).map((line) => ({ id: `${host}:${line.name}`, at: line.at ?? now, text: `${host} doctor: ${line.name} ${line.ok ? "ok" : "not ok"}${line.detail === "" ? "" : ` (${line.detail})`}` }));
 }
 
 /**
