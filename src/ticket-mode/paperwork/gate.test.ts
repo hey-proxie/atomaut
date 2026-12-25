@@ -2,13 +2,13 @@
 // no-token: gh -- the code host, the reviewer, the paperwork read and the clock are all injected fakes; nothing is spawned
 /** HEY-375: the board starts no reviewer for a head whose paperwork is incomplete. */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { addFollowed } from "../followed-pulls/store.ts";
+import { addFollowed, FOLLOWED_FILE, loadFollowed } from "../followed-pulls/store.ts";
 import { lookAtFollowed } from "../followed-pulls/look.ts";
 import { newPoolContext, type PoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -18,6 +18,8 @@ import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { PaperworkAnswer } from "./command-read.ts";
+import { FOLLOWED_HOLD_MS } from "./followed-hold.ts";
+import { paperworkHoldsNow } from "./held-now.ts";
 
 const HEAD = "a".repeat(40);
 const START = 100 * 60_000;
@@ -51,13 +53,72 @@ test("a followed pull request with a miss gets no reviewer and is listed for a p
   await run.look();
   assert.equal(run.reviewer.started.length, 0);
   run.clock.ms += UNMENDED_MS;
+  await run.look();
   const [item] = run.signals();
-  assert.ok(item.reason.includes("its paperwork is incomplete") && item.reason.includes(LINE), item.reason);
+  assert.ok(item.reason.includes("until its paperwork is complete") && item.reason.includes(LINE), item.reason);
   assert.ok(!item.reason.includes("acceptance"), item.reason);
   assert.match(item.act, /the review starts by itself after the edit/);
   edit(run);
   await run.look();
   assert.equal(run.reviewer.started.length, 1);
+});
+
+test("HEY-393: a followed hold is no item just under 5 minutes, one item at 5 minutes counted from the hold's start, and none after the edit", async () => {
+  const run = await board({ held: false });
+  await run.look();
+  const listed = () => loadFollowed(run.fixture.settings.stateDir)[0].look!.state;
+  assert.equal(listed(), "held for paperwork: 1 piece missing");
+  run.clock.ms += FOLLOWED_HOLD_MS - 1;
+  await run.look();
+  assert.deepEqual(run.signals(), []);
+  run.clock.ms += 1;
+  await run.look();
+  const items = run.signals();
+  assert.deepEqual(items.map(({ kind, since }) => [kind, since]), [["followed-pull", START]]);
+  assert.ok(items[0].reason.includes(`gets no reviewer until its paperwork is complete. ${run.url} is missing 1 piece of paperwork:`), items[0].reason);
+  assert.match(items[0].act, /^add what the list names; the review starts by itself after the edit, or after the push for a missing file; or follow_pr/);
+  assert.equal(listed(), "held for paperwork: 1 piece missing");
+  edit(run);
+  await run.look();
+  assert.deepEqual(run.signals(), []);
+});
+
+test("HEY-393: an edit that leaves a miss does not restart the hold's clock", async () => {
+  const run = await board({ held: false });
+  await run.look();
+  run.clock.ms += FOLLOWED_HOLD_MS - 1;
+  run.pull.body = "still nothing declared";
+  await run.look();
+  assert.equal(run.asked.length, 2, "the edited body is read again");
+  run.clock.ms += 1;
+  await run.look();
+  assert.deepEqual(run.signals().map(({ since }) => since), [START]);
+});
+
+test("HEY-393: a new head of a followed pull request leaves no hold of the old one", async () => {
+  const run = await board({ held: false });
+  await run.look();
+  run.pull.head = "b".repeat(40);
+  run.pull.settled = false;
+  run.clock.ms += FOLLOWED_HOLD_MS;
+  await run.look();
+  assert.deepEqual(paperworkHoldsNow(run.fixture.settings.stateDir), []);
+  assert.deepEqual(run.signals(), []);
+});
+
+test("HEY-393: a followed hold is listed at once while the follow record cannot be read", async () => {
+  const run = await board({ held: false });
+  await run.look();
+  writeFileSync(join(run.fixture.settings.stateDir, FOLLOWED_FILE), "not json");
+  assert.deepEqual(run.signals().map(({ kind }) => kind), ["unread-pull"]);
+});
+
+test("HEY-393: a pull request a run holds stays out of needs_attention past 5 minutes", async () => {
+  const run = await board();
+  await run.look();
+  run.clock.ms += FOLLOWED_HOLD_MS;
+  await run.look();
+  assert.deepEqual(run.signals(), []);
 });
 
 test("a review by hand of a head with a miss is refused with the list, with restart as without", async () => {

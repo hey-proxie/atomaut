@@ -8,7 +8,9 @@
 import { execFileSync } from "node:child_process";
 
 import { sandboxGitEnv } from "../lib/git-env.ts";
+import { affirmedItems, regionItems, shapedPaths, shortFolders } from "../region-paths/region-items.ts";
 import { defaultTree, rootFilesOnMain } from "../region-paths/root-file-reading.ts";
+import type { TreeRoot } from "../region-paths/tree-root.ts";
 import { BARE_ROOT_ITEM, DIRECTORY_ITEM, FENCE_LINE, FENCED_PATH_ITEM, ROOT_FILE_CANDIDATE } from "../region-paths/region-declaration-shapes.ts";
 
 export { rootFilesOnMain } from "../region-paths/root-file-reading.ts";
@@ -100,9 +102,8 @@ function trackedFilesUnder(prefix: string): number {
  *
  * Deliberately separate from the derivation above, so the two fail independently: deriving the prefixes
  * fixes every directory that EXISTS, and this catches the rest -- a typo, a path in a repo that is not
- * this one, a file moved since the row was filed.
- *
- * The shape cannot capture a trailing slash, so `packages/lab/` is read back as `packages/lab`, and that token is checked against the declared directory too.
+ * this one, a file moved since the row was filed. The shape cannot capture a trailing slash, so
+ * `packages/lab/` is read back as `packages/lab`, and that token is checked against the declared directory too.
  * @param body a row body
  * @returns path-shaped tokens in the Region that `declaredRegionFiles` did not take
  */
@@ -110,13 +111,26 @@ export function unrecognisedRegionPaths(body: string): string[] {
   const section = extractRegionSection(body);
   if (section === null) return [];
   const declared = new Set(declaredRegionFiles(body));
-  const shaped = section.matchAll(/(?:^|[\s`"'(])([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)/g);
-  const out: string[] = [];
-  for (const [, token] of shaped) {
-    if (isCoveredByDeclaration(token, declared)) continue;
-    if (!out.includes(token)) out.push(token);
-  }
-  return out;
+  return [...new Set(shapedPaths(section).filter((token) => !isCoveredByDeclaration(token, declared)))];
+}
+
+/** An item of the Region, as written, and the paths in it that nothing declared. */
+export type UnreadRegionItem = Readonly<{ words: string; paths: readonly string[]; negated: boolean }>;
+
+/**
+ * HEY-393: the Region's items that hold a path the reader did not take, so a miss can say which words were not read.
+ * @param body a body with a Region
+ * @param [root] the tree's root, as {@link declaredRegionFiles} takes it
+ * @returns `[]` when the body has no Region section
+ */
+export function unreadRegionItems(body: string, root: Partial<TreeRoot> = {}): UnreadRegionItem[] {
+  const section = extractRegionSection(body);
+  if (section === null) return [];
+  const declared = new Set(declaredRegionFiles(body, root));
+  return regionItems(section).flatMap(({ words, negated }) => {
+    const paths = [...shapedPaths(words), ...shortFolders(words)].filter((path) => isTreePath(path) && !isCoveredByDeclaration(path, declared));
+    return paths.length === 0 ? [] : [{ words, negated, paths: [...new Set(paths)] }];
+  });
 }
 
 function isCoveredByDeclaration(token: string, declared: Set<string>): boolean {
@@ -230,8 +244,6 @@ export function declaresNoCommit(body: string): boolean {
  * @param entry a declared Region entry
  */
 const isTreePath = (entry: string) => !splitRegionEntry(entry).path.split("/").some((segment) => segment === "." || segment === "..");
-const LIST_SEPARATOR = /[,;]|\band\b|\bor\b/;
-
 const REGION_KEY_PREFIX = /^([a-z0-9][a-z0-9-]*):(?=[^:]*[/.])/;
 
 /** A Region path token, keyed or bare: the shape `unrecognisedRegionPaths` reads, plus the `key:` prefix it cannot see (#855). */
@@ -301,24 +313,24 @@ export function regionCovers(entry: string, file: string) {
  * #2707: and so is a bare root-level file with neither a dot nor a slash (`CODEOWNERS`, `LICENSE`), fenced
  * or not -- see `BARE_ROOT_ITEM`, anchored to `known` the same way `ROOT_FILE_CANDIDATE` is.
  * @param body the string
- * @param [options] the tree's root files; defaults to `origin/main`'s, and a test
+ * @param [options] the root of the tree the paths are of: a pull request's own (HEY-393). Each half defaults to the project's, and a test
  *   passes its own so the rule can be checked without the repository it runs in
- * @param options.rootFiles the Set
+ * @param options.rootFiles the files at the root
+ * @param options.rootDirs the folders at the root, which a file named in prose lies under
  * @returns
  */
-export function declaredRegionFiles(body: string, { rootFiles: known = rootFilesOnMain().files }: { rootFiles?: Set<string>; } = {}): string[] | null {
+export function declaredRegionFiles(body: string, { rootFiles: known = rootFilesOnMain().files, rootDirs }: Partial<TreeRoot> = {}): string[] | null {
   const section = extractRegionSection(body);
   if (section === null) return null;
   const roots = [...section.matchAll(ROOT_FILE_CANDIDATE)].map((m) => m[1]).filter((name) => known.has(name));
   const directories = standaloneDirectoryEntries(section);
   const bareRoots = bareRootEntries(section, known);
-  return [...new Set([...regionPathsFromBody(section), ...directories, ...roots, ...bareRoots, ...fencedPaths(section)])];
+  return [...new Set([...regionPathsFromBody(section, rootDirs), ...directories, ...roots, ...bareRoots, ...fencedPaths(section)])];
 }
 
 function standaloneDirectoryEntries(section: string): string[] {
-  return section.split(/\r\n|\r|\n/)
-    .flatMap((line) => line.split(LIST_SEPARATOR))
-    .map((item) => DIRECTORY_ITEM.exec(item.trim())?.[1])
+  return affirmedItems(section)
+    .map((item) => DIRECTORY_ITEM.exec(item)?.[1])
     .filter((path) => path !== undefined)
     .filter(isTreePath);
 }
@@ -359,10 +371,11 @@ function linesInsideFences(section: string): string[] {
 /**
  * Every repo-relative path named anywhere in an issue's body text, deduplicated. A global-flag regex is safe here because `matchAll` does not mutate its `lastIndex`.
  * @param body the issue's body text
+ * @param [rootDirs] the root folders of the tree the paths are of; the project's by default
  * @returns every repo-relative path named in it, deduplicated
  */
-export function regionPathsFromBody(body: string): string[] {
-  return [...new Set([...body.matchAll(pathInProse())].map((m) => m[1]))];
+export function regionPathsFromBody(body: string, rootDirs?: readonly string[]): string[] {
+  return [...new Set([...body.matchAll(pathInProse(rootDirs))].map((m) => m[1]))];
 }
 
 /**
@@ -378,10 +391,10 @@ export function regionPathsFromBody(body: string): string[] {
  * length (so `.service`, `.timer` and `.jsonl` declare as written), and the lookahead refuses to stop
  * partway through one (so an extension nobody imagined still cannot become a different file). The
  * lookahead is what carries the property *"never the wrong file"*; the longer run only decides how many
- * real names get declared instead of nothing.
+ * real names get declared instead of nothing. A path starts with one of `rootDirs`, the tree's folders.
  */
-export function pathInProse() {
-  const alts = trackedTopLevelDirs().map((d) => d.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+export function pathInProse(rootDirs: readonly string[] = trackedTopLevelDirs()) {
+  const alts = rootDirs.map((d) => d.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") || "(?!)";
   return new RegExp(`(?:^|[\\s\`"'(])((?:${alts})\\/[A-Za-z0-9/_.-]+\\.[A-Za-z][A-Za-z0-9]+(?![A-Za-z0-9_]))`, "g");
 }
 

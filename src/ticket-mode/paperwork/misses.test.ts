@@ -18,7 +18,7 @@ const ticket = (...afterMerge: string[]) => ({ regionText: "## Region\n\n- `src/
 const title = (text: string) => ({ path: "src/a.test.ts", text, plain: true });
 
 const facts = (over: Partial<PaperworkFacts> = {}, acceptance = ACCEPTANCE): PaperworkFacts => ({
-  body: COMPLETE, branch: BRANCH, author: "worker", tree: "app", changed: ["src/a.ts", FILE], added: [FILE], rootFiles: new Set(["package.json"]),
+  body: COMPLETE, branch: BRANCH, author: "worker", tree: "app", changed: ["src/a.ts", FILE], added: [FILE], root: { rootFiles: new Set(["package.json"]), rootDirs: ["src", "lib"] },
   ticket: ticket("the check"), titles: { base: [title("works")], head: [title("works")] }, owesAcceptance: true, read: () => acceptance, ...over,
 });
 
@@ -102,4 +102,84 @@ test("after-merge: a How label that introduces the items, as in 'How, once it is
   const body = "## After merge: how and by whom\n\nWho: a verifier run. How, once an update has run:\n\n1. the count is above 0\n2. no error is listed\n";
   assert.deepEqual(kindsOf({ body, ticket: ticket() }), []);
   assert.deepEqual(kindsOf({ body: body.replace("Who: a verifier run. ", ""), ticket: ticket() }), ["after-merge", "after-merge"]);
+});
+
+/** The one line #2785's body declared its Region on, as it was (HEY-393). */
+const LINE_2785 = "No ticket sets one, so this names it: `src/checkout/`, `plugins/linear/`, `src/ticket-mode/reliability/`, `src/install/migration/`.";
+const own = (region: string, changed: string[]) => facts({ ticket: null, body: `${COMPLETE}\n## Region\n\n${region}\n`, changed });
+const regionWords = (region: string, changed: string[]): string[] => paperworkOf(own(region, changed)).misses.map(({ what }) => what);
+
+test("HEY-393: all four folders of #2785's one-line Region are declared", () => {
+  assert.deepEqual(regionWords(LINE_2785, ["src/checkout/fresh-fetch.ts", "plugins/linear/a.ts", "src/ticket-mode/reliability/a.ts", "src/install/migration/migrate-host.test.ts"]), []);
+});
+
+test("HEY-393: a path named nowhere is still a miss, worded as before", () => {
+  assert.deepEqual(regionWords(LINE_2785, ["src/other/a.ts"]), ["src/other/a.ts is outside the Region and no line says why"]);
+});
+
+test("HEY-393: a folder under a negative lead-in declares nothing, and neither does what follows it on the line", () => {
+  for (const line of ["Not touched: `docs/`", "**Not touched:** the UI, `docs/`", "Everything except: `lib/`, `docs/`", "- Never: `docs/`."]) {
+    assert.equal(regionWords(`\`src/\`\n${line}`, ["docs/a.md"]).length, 1, line);
+  }
+  assert.deepEqual(regionWords("`docs/`, never: `lib/`", ["docs/a.md"]), [], "what stands before it on the line is declared");
+});
+
+test("HEY-393: a folder whose name holds `and` or `or` is read whole", () => {
+  assert.deepEqual(regionWords("`src/body-and-region-checks/` and `src/this-or-that/`", ["src/body-and-region-checks/a.ts", "src/this-or-that/a.ts"]), []);
+});
+
+test("HEY-393: prose beside a folder declares nothing, and the miss of a file under it quotes the words", () => {
+  assert.deepEqual(regionWords("`src/a/`, `scripts/` for the helper", ["scripts/x.ts"]), [
+    "scripts/x.ts is outside the Region and no line says why; the Region's words \"`scripts/` for the helper\" could not be read as a path; write the path alone on its line",
+  ]);
+  assert.deepEqual(regionWords("`src/a/`, the code in `lib/deep/`", ["lib/deep/x.ts"]), [
+    "lib/deep/x.ts is outside the Region and no line says why; the Region's words \"the code in `lib/deep/`\" could not be read as a path; write the path alone on its line",
+  ]);
+});
+
+test("HEY-393: a Region that names no readable path quotes each item that was not read", () => {
+  assert.deepEqual(regionWords("the helper in `scripts/`, the page under `ui/src/`", ["scripts/x.ts"]), [
+    "the `## Region` section names no path that can be read; the Region's words \"the helper in `scripts/`\", \"the page under `ui/src/`\" could not be read as a path; write the path alone on its line",
+  ]);
+});
+
+test("HEY-393: `and/or` between two folders still separates them", () => {
+  assert.deepEqual(regionWords("`lib/` and/or `docs/`", ["lib/a.ts", "docs/a.md"]), []);
+});
+
+test("HEY-393: more negative lead-ins declare nothing, and the miss does not ask to declare an excluded path as it stands", () => {
+  for (const lead of ["Out of scope", "Unchanged", "Untouched", "Excluded", "Don't touch", "This doesn’t change"]) {
+    assert.deepEqual(regionWords(`\`src/\`\n${lead}: \`docs/\``, ["docs/a.md"]), [
+      `docs/a.md is outside the Region and no line says why; the Region's words "${lead}: \`docs/\`" were not read, since they say no; if the path is this work's, write it alone on its line`,
+    ], lead);
+  }
+});
+
+/** The body of a11ign/announcement-emulator #308 as it was first opened (HEY-393): two files of a repository whose folders the board's project lacks. */
+const BODY_308 = `Closes: none -- found by the owner on 2026-12-25: a full pass of the development loop stood still in its build.
+
+**The cause.** \`middleware/bundle/build.sh\` downloaded with a plain \`curl -fsSL\`. On a poor network one connection to GitHub froze after it was made. curl has no limit of its own, so the build waited more than five minutes at no load, holding 8 cores and 10 GB of the host's budget, until it was stopped by hand.
+
+**The fix.** Both downloads go through one function: a connection that gives less than 1 KB a second for 20 s is dropped and made again, up to 8 times. git's fetches in the build have the same 20 s limit; they are not retried, so the build then ends with git's error instead of hanging. The Chromium sources are written to a file before they are decoded, since a retry into a pipe would give the first part twice.
+
+**Unchanged:** what is downloaded, and the refusal of a Python that is not the pinned build.
+
+**Checked:** a test runs the function against a server that never answers its first connection: the second one brings the file. With the limit taken out, the test fails. \`test_bundle.py\` passes (73). The build itself was not run with this change here; CI builds the bundle.
+
+no-release: a build script; the bundle holds the same files.
+
+## Region
+
+No ticket sets one, so this names it:
+
+- \`middleware/bundle/build.sh\`
+- \`middleware/bundle/test_bundle.py\`
+
+\u{1F916} Generated with [Claude Code](https://claude.com/claude-code)
+`;
+
+test("HEY-393: the two files a11ign/announcement-emulator #308 listed are read by the root folders of its own tree", () => {
+  const changed = [".acceptance/fix~build-download-limits.md", "middleware/bundle/build.sh", "middleware/bundle/test_bundle.py", "middleware/other.sh"];
+  const answer = paperworkOf(facts({ ticket: null, body: BODY_308, changed, root: { rootFiles: new Set(), rootDirs: [".acceptance", "middleware"] } }));
+  assert.deepEqual(answer.misses.filter(({ kind }) => kind === "region").map(({ what }) => what), ["middleware/other.sh is outside the Region and no line says why"]);
 });

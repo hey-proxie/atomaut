@@ -1,10 +1,11 @@
 // @ts-check
 /** The concise words of `check_in`: its parts in order, each left out when it holds nothing, save the lanes. PURE. */
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
+import { piecesWords } from "../../ticket-mode/paperwork/list.ts";
 import type { HostRead, PressureRead } from "../../ticket-mode/board-routes/host-route.ts";
 import { amountWords } from "../../ticket-mode/host-memory/words.ts";
 import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.ts";
-import { agoWords, fitLines, oneLine } from "../cap.ts";
+import { agoWords, clockOf, fitLines, oneLine } from "../cap.ts";
 import { loadLine, versionLine } from "../host-lines.ts";
 import type { LanedItem } from "../needs-attention.ts";
 import { unreadWords } from "../read-tools.ts";
@@ -19,8 +20,6 @@ const MINUTE_MS = 60_000;
 /** What the words are made from. */
 export type Said = Readonly<{ record: CheckIn; reads: CheckInReads; now: number }>;
 
-const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
-
 /** The line saying the part `name` could not be read, with its `failure`, or nothing when it was. PURE. */
 const unread = (name: string, { failure }: Part<unknown>): string[] => (failure === null ? [] : [`${name}: not read (${oneLine(failure, 160)})`]);
 
@@ -29,7 +28,7 @@ const listed = (head: string, lines: readonly string[]): string[] => (lines.leng
 
 /** The whole concise answer, worded from what is `said`. PURE. */
 export function checkInText(said: Said): string {
-  return [lanesPart(said), changesPart(said), sendBacksPart(said), runningPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
+  return [lanesPart(said), changesPart(said), sendBacksPart(said), holdsPart(said), runningPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
 }
 
 /** The lanes' counts, then each item that needs a person, whole: from the `record`, the `reads` that failed, and ages told at `now`. PURE. */
@@ -64,6 +63,15 @@ function sendBacksPart({ record }: Said): string[] {
   const sent = code + paperwork === 0 ? "none" : `${code} for code, ${paperwork} for paperwork`;
   const noted = unnamed === 0 ? "" : ` (${unnamed} with no Send-back: line, counted as code)`;
   return [`Sent back: ${sent}${noted}.${held === 0 ? "" : ` Held back before a review: ${held}.`}`];
+}
+
+/** Every pull request held for paperwork now by the `record`, with how much is missing and since when told at `now`, or that they could not be read. PURE. */
+function holdsPart({ record, now }: Said): string[] {
+  const holds = record.paperworkHolds;
+  if (holds === null) return ["Held for paperwork: could not be read"];
+  if (holds === undefined || holds.length === 0) return [];
+  const lines = holds.map(({ url, misses, since }) => `- ${pullLabel(url)}: ${piecesWords(misses.length)} missing, since ${clockOf(since)} (${agoWords(since, now)} ago)`);
+  return [`Held for paperwork now (${holds.length}), pr names what is missing:`, ...lines];
 }
 
 /** One `change` as a line. PURE. */

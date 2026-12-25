@@ -2,6 +2,7 @@
  * The facts of one pull request's paperwork, read through the code host and `git` in the repository's clone (HEY-375). Every outside call is a seam, and a fact that cannot be read throws.
  */
 import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+import { treeRootOf } from "../../region-paths/tree-root.ts";
 import { ACCEPTANCE_DIR, isAcceptancePath } from "../../specs/acceptance-file.ts";
 import type { Sides } from "../../test-titles/test-titles-cli.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
@@ -81,15 +82,15 @@ async function fetchedCommits({ git }: Clone, { head, view }: ReviewState): Prom
   return { base: (await git(["merge-base", tracked, head])).trim(), head };
 }
 
-/** What the trees of `base` and `head` say to `git`: the changed and added paths, the root files and the acceptance folder. */
-async function treeFacts({ git }: Clone, { base, head }: Commits): Promise<Pick<PaperworkFacts, "changed" | "added" | "rootFiles" | "owesAcceptance" | "read">> {
+/** What the trees of `base` and `head` say to `git`: the changed and added paths, the root files and folders and the acceptance folder. */
+async function treeFacts({ git }: Clone, { base, head }: Commits): Promise<Pick<PaperworkFacts, "changed" | "added" | "root" | "owesAcceptance" | "read">> {
   const names = async (args: readonly string[]): Promise<string[]> => (await git(args)).split("\0").filter(Boolean);
   const diff = (only: readonly string[]) => names(["diff", "--name-only", "--no-renames", "-z", ...only, base, head]);
   const [changed, added] = [await diff([]), await diff(["--diff-filter=A"])];
   const sources = new Map(await Promise.all(added.filter(isAcceptancePath).map(async (path) => [path, await git(["show", `${head}:${path}`])] as const)));
   return {
     changed, added,
-    rootFiles: new Set(await names(["ls-tree", "--name-only", "-z", head])),
+    root: treeRootOf(await Promise.all([head, base].map((commit) => git(["ls-tree", "-z", commit])))),
     owesAcceptance: (await names(["ls-tree", "--name-only", "-z", base, "--", ACCEPTANCE_DIR])).length > 0,
     read: (path) => sources.get(path) ?? "",
   };

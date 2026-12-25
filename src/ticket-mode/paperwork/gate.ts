@@ -8,9 +8,10 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
-import { isReviewerAuthor, type Blocked } from "../reviewer-port/reviewer-port.ts";
+import { isReviewerAuthor, type Blocked, type Repost } from "../reviewer-port/reviewer-port.ts";
 import type { PaperworkAnswer, PaperworkReader } from "./command-read.ts";
-import { missEntries, missList } from "./list.ts";
+import { isHeld } from "./holds.ts";
+import { missEntries, missList, piecesWords } from "./list.ts";
 import { appendSendBack, kindOfReview, loadSendBacks, sendBackKey, type SendBack } from "./send-backs.ts";
 
 /** What a gate look works from. */
@@ -88,7 +89,7 @@ function lift(look: Look, key: string): null {
 function hold(look: Look, key: string, misses: string[]): string {
   const { ctx, url, state, remember } = look;
   const repost = ctx.reviewerReposts.get(key) ?? { attempts: 0 };
-  ctx.reviewerReposts.set(key, { ...repost, blocked: blockOf(look, misses, repost.blocked?.asked ?? repost.asked) });
+  ctx.reviewerReposts.set(key, { ...repost, blocked: blockOf(look, misses, repost) });
   remember();
   keep(ctx, { at: ctx.now(), url, head: state.head, kind: "held" });
   const list = missList(url, misses);
@@ -96,10 +97,12 @@ function hold(look: Look, key: string, misses: string[]): string {
   return list;
 }
 
-/** The blocked review a head with `misses` is kept as: the time of `ctx`, the digest of the body of `state`, and when its worker was `asked` if it was. */
-function blockOf({ ctx, state }: Look, misses: string[], asked: number | undefined): Blocked {
-  const reason = `${misses.length} piece${misses.length === 1 ? "" : "s"} of paperwork missing`;
-  return { fault: "acceptance", command: "ticket:paperwork", reason, at: ctx.now(), misses, body: digestOf(state), ...(asked === undefined ? {} : { asked }) };
+/** The blocked review a head with `misses` is kept as: since when (the start of the hold `repost` already has, else the time of `ctx`), the digest of the body of `state`, and when its worker was asked if it was. */
+function blockOf({ ctx, state }: Look, misses: string[], repost: Repost): Blocked {
+  const asked = repost.blocked?.asked ?? repost.asked;
+  const since = isHeld(repost) ? repost.blocked!.at : ctx.now();
+  const reason = `${piecesWords(misses.length)} of paperwork missing`;
+  return { fault: "acceptance", command: "ticket:paperwork", reason, at: since, misses, body: digestOf(state), ...(asked === undefined ? {} : { asked }) };
 }
 
 /** Keeps `record` once, however often the sweep of `ctx` sees it, a restart of the board included. A failure to write is logged, since counting never stops a review. */

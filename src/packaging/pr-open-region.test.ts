@@ -434,3 +434,13 @@ test("#3149 done-when 2: the row #3134 was filed with is read whole -- its `(new
   assert.equal(result.code, 0, result.err);
   assert.match(result.out, /3 inside, 0 exempt, 0 cleared/);
 });
+
+test("HEY-393: a row's exact files are read by the root folders of the tree `pr:open` runs in, not the project's", () => {
+  const files = ["middleware/bundle/build.sh", "middleware/bundle/test_bundle.py"];
+  const changes = gitFor(files);
+  const git = (args: string[]) => (args[0] === "ls-tree" ? "040000 tree aa\tmiddleware\0" : changes(args));
+  const rowBody = () => "## Region\n\n- `middleware/bundle/build.sh`\n- `middleware/bundle/test_bundle.py`\n";
+  const verdict = checkRegion(prBody("Closes #2417"), [], { git, rowBody, rootFiles: NO_ROOT_FILES, code: [] });
+  assert.equal(verdict.refusal, null, String(verdict.refusal));
+  assert.match(String(verdict.note), /2 inside, 0 exempt, 0 cleared/);
+});

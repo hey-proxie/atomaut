@@ -348,3 +348,11 @@ test("A11-74 control: a GitHub-row create with Closes #N still reads its row's R
   assert.ok(sent.some((argv) => argv[0] === "fake-arm" && argv.includes("agent/x")), "the ready row create is armed to merge");
   assert.ok(sent.some((argv) => argv[0] === "fake-label" && argv.includes("session:ceo")), "and labelled with its session");
 });
+
+test("HEY-393: a ticket's exact files are read by the root folders of its own tree, not the project's", () => {
+  const changed = "middleware/bundle/build.sh";
+  const changes = gitFor({ files: [changed] });
+  const git = (args: string[]) => (args[0] === "ls-tree" ? "040000 tree aa\tmiddleware\0" : changes(args));
+  const opened = open(["--body", BODY, "--title", "t"], { git, ticket: ticket({ regionText: `## Region\n\n- \`${changed}\`\n` }) });
+  assert.equal(opened.code, 0, opened.refused);
+});

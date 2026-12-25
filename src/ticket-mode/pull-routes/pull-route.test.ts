@@ -1,8 +1,12 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host and the tracker are the fakes in memory; nothing is spawned and no network is reached
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { createFakeCodeHost, type FakePull } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
@@ -162,6 +166,22 @@ test("A11-477: any other request is not the pull route's", async () => {
   assert.equal(await pullRoute(deps, "POST", { path: "/api/pulls/record", body: {}, query: new URLSearchParams() }), undefined);
   assert.equal(await pullRoute(deps, "GET", { path: "/api/pulls/close", body: {}, query: new URLSearchParams() }), undefined);
   assert.equal(await pullRoute(deps, "GET", { path: "/api/pulls", body: {}, query: new URLSearchParams() }), undefined);
+});
+
+test("HEY-393: the record gives the paperwork hold at its head, says whether the description was edited since, and gives none for another head", async () => {
+  const { deps, host } = board(DECIDED, {}, { body: "as read" });
+  const stateDir = tmpDir("pull-route-holds-");
+  mkdirSync(join(stateDir, "tickets"), { recursive: true });
+  const hold = async (head: string) => {
+    const blocked = { fault: "acceptance", command: "c", reason: "r", at: NOW, misses: ["a"], body: bodyDigest("as read") };
+    writeFileSync(join(stateDir, "tickets", "reviewers.json"), JSON.stringify({ heads: {}, started: [], resumed: [], reposts: { [`${URL}@${head}`]: { attempts: 0, blocked } } }));
+    const [, record] = (await pullRoute({ ...deps, stateDir }, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: URL }) }))!;
+    return (record as { paperworkHold?: unknown }).paperworkHold;
+  };
+  assert.deepEqual(await hold(SHA("2")), { misses: ["a"], since: NOW, edited: false });
+  assert.equal(await hold(SHA("3")), undefined);
+  host.pullAt(URL)!.body = "as edited";
+  assert.deepEqual(await hold(SHA("2")), { misses: ["a"], since: NOW, edited: true });
 });
 
 const GATE_RED = { statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE" }] };

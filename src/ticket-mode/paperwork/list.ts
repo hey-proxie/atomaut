@@ -12,9 +12,15 @@ const indented = (text: string): string => text.split("\n").map((line) => `     
 export const missEntries = (misses: readonly MissWords[]): string[] => misses.map(({ what, add }) => `${what.replaceAll("\n", "\n   ")}\n   Add:\n${indented(add)}`);
 
 /**
+ * How many pieces are missing, in words: `1 piece`, `3 pieces`. PURE.
+ * @param count how many misses there are
+ */
+export const piecesWords = (count: number): string => `${count} piece${count === 1 ? "" : "s"}`;
+
+/**
  * The whole list, as a worker and a person read it. PURE.
  * @param url the pull request's address
  * @param entries each miss as {@link missEntries} words it
  */
 export const missList = (url: string, entries: readonly string[]): string =>
-  `${url} is missing ${entries.length} piece${entries.length === 1 ? "" : "s"} of paperwork:\n${entries.map((entry, at) => `${at + 1}. ${entry}`).join("\n")}`;
+  `${url} is missing ${piecesWords(entries.length)} of paperwork:\n${entries.map((entry, at) => `${at + 1}. ${entry}`).join("\n")}`;

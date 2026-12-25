@@ -69,3 +69,18 @@ test("HEY-375: the send-backs since `since` are counted by kind, with the heads 
   const [, read] = runChangesRoute({ now: () => NOW, queue: () => QUEUE, stateDir }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW - 30 * MINUTE) }) })!;
   assert.deepEqual((read as RunChangesRead).sendBacks, { code: 2, paperwork: 1, unnamed: 1, held: 1 });
 });
+
+test("HEY-393: the pull requests held for paperwork now are answered whatever `since` is, none for no record and null for one that cannot be read", () => {
+  const stateDir = tmpDir("run-changes-holds-");
+  mkdirSync(join(stateDir, "tickets"), { recursive: true });
+  const holds = () => (runChangesRoute({ now: () => NOW, queue: () => QUEUE, stateDir }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW) }) })![1] as RunChangesRead).paperworkHolds;
+  assert.deepEqual(holds(), []);
+  const blocked = (at: number, misses?: string[]) => ({ attempts: 0, blocked: { fault: "acceptance", command: "c", reason: "r", at, ...(misses === undefined ? {} : { misses, body: "d" }) } });
+  const url = "https://github.com/o/r/pull/1";
+  const reposts = { [`${url}@old`]: blocked(NOW - 9 * MINUTE, ["a"]), [`${url}@new`]: blocked(NOW - MINUTE, ["b"]), "https://github.com/o/r/pull/2@h": blocked(NOW) };
+  const file = join(stateDir, "tickets", "reviewers.json");
+  writeFileSync(file, JSON.stringify({ heads: {}, started: [], resumed: [], reposts }));
+  assert.deepEqual(holds(), [{ url, head: "new", misses: ["b"], since: NOW - MINUTE, body: "d" }]);
+  writeFileSync(file, "{ half");
+  assert.equal(holds(), null);
+});

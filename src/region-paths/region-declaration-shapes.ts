@@ -52,7 +52,9 @@ export const BARE_ROOT_ITEM = /^(?:[-*+]\s+)?`?([A-Za-z0-9][A-Za-z0-9_-]*)`?$/;
  * per line, 7 as one line of comma-separated directories.
  *
  * STANDALONE ONLY: an item with any other word in it -- "`scripts/` for the helper" -- is prose, not a
- * declaration. The Region's prose was read as a declaration twice on 2026-09-11 (#848, #920), and a prefix
+ * declaration. Two things may stand beside the folder (HEY-393): a closing full stop, and before it a lead-in that
+ * ends in a colon and a space and holds no backtick ("so this names it: "). {@link NEGATED_LEAD_IN} takes the
+ * lead-ins that say the opposite. The Region's prose was read as a declaration twice on 2026-09-11 (#848, #920), and a prefix
  * must not reopen that.
  *
  * ANY ROOT, not a list of them. The standalone rule is what keeps prose out; a hand-written list of roots
@@ -60,7 +62,10 @@ export const BARE_ROOT_ITEM = /^(?:[-*+]\s+)?`?([A-Za-z0-9][A-Za-z0-9_-]*)`?$/;
  * `examples/`, `data/` and `.claude/skills/` as `[]` -- #941's own defect for three of the eight roots
  * the tree tracks (worker-judge's review of #945). `region-paths.test.ts` checks every tracked root.
  */
-export const DIRECTORY_ITEM = /^(?:[-*+]\s+)?`?((?:[a-z0-9][a-z0-9-]*:)?(?:[A-Za-z0-9_.-]+\/)+)`?$/;
+export const DIRECTORY_ITEM = /^(?:[-*+]\s+)?(?:[^`]*:\s+)?`?((?:[a-z0-9][a-z0-9-]*:)?(?:[A-Za-z0-9_.-]+\/)+)`?\.?$/;
+
+/** A lead-in that says the folders after it are NOT this work's ("Not touched: "), bold or not. Neither it nor any item after it on its line declares a folder. */
+export const NEGATED_LEAD_IN = /^[^`]*(?:(?<![\w-])(?:not|never|no|except|without|outside|excluding|excluded|unchanged|untouched|out of)(?![\w-])|n['’]t(?![\w-]))[^`]*:(?:\*\*|__)?\s/i;
 
 /**
  * #999: A FENCED LINE UNDER `## Region` IS A DECLARATION, NOT PROSE TO PATTERN-MATCH.
