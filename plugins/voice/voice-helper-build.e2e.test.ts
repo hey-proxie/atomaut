@@ -5,23 +5,23 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { scratch, helper, read } from "./helper.test.support.ts";
+import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
+import type { BuildWorld } from "./index.types.ts";
+import { scratch, helper, read } from "./voice-helper-files.test.support.ts";
 
-import { PATH_OF_PLAIN_TOOLS } from "./helper.test.support.ts";
+import { PATH_OF_PLAIN_TOOLS } from "./voice-helper-files.test.support.ts";
 
 /**
  * Runs `build.sh` with the stand-ins of `world` first on PATH.
  * @param world where the stand-ins are
  * @param world.directory their folder
- * @param env variables on top of the run's own
+ * @param environment variables on top of the run's own
  * @param path the whole PATH, by default the stand-ins then the plain tools
  */
-function build(world: { directory: string }, env: Record<string, string> = {}, path = `${world.directory}:${PATH_OF_PLAIN_TOOLS}`) {
+function build(world: BuildWorld, environment: Record<string, string> = {}, path = `${world.directory}:${PATH_OF_PLAIN_TOOLS}`) {
   const installTo = join(scratch, "installed");
-  return spawnSync("/bin/sh", [join(helper, "build.sh")], { encoding: "utf8", env: { PATH: path, HOME: scratch, TMPDIR: scratch, VOICE_HELPER_INSTALL_DIR: installTo, ...env } });
+  return spawnSync("/bin/sh", [join(helper, "build.sh")], { encoding: "utf8", env: { PATH: path, HOME: scratch, TMPDIR: scratch, VOICE_HELPER_INSTALL_DIR: installTo, ...environment } });
 }
-
-let next = 0;
 
 /** Stand-ins for a Mac with Swift, which `uname` says it is: `swiftc` writes the file it is asked for, `codesign` says what it was given and succeeds, `shasum` is the system's sha256sum. */
 const mac = (uname = "Darwin") => standIns({
@@ -33,12 +33,11 @@ const mac = (uname = "Darwin") => standIns({
 
 /** A directory of stand-in `programs`: each is a shell script, whose text is `body`. `calls` is where every one of them writes its name and arguments. */
 function standIns(programs: Record<string, string>) {
-  const directory = join(scratch, `bin-${next++}`);
+  const directory = temporaryDirectory("voice-helper-stand-ins-");
   const calls = join(directory, "calls.log");
-  mkdirSync(directory);
   writeFileSync(calls, "");
   for (const [name, body] of Object.entries(programs)) {
-    writeFileSync(join(directory, name), `#!/bin/sh\n${body.replaceAll("CALLS", calls)}\n`);
+    writeFileSync(join(directory, name), `#!/bin/sh\n${body.replaceAll("CALLS", () => calls)}\n`);
     chmodSync(join(directory, name), 0o755);
   }
   return { directory, calls: () => readFileSync(calls, "utf8").split("\n").filter((line) => line !== "") };
@@ -67,8 +66,8 @@ test("it builds the one source file, and signs ad hoc with the hardened runtime,
   const built = build(world);
   assert.equal(built.status, 0, built.stderr);
   const [compile, sign, verify] = world.calls();
-  assert.match(compile, new RegExp(`^swiftc -O -swift-version 5 -o .*/VoiceHelper\\.app/Contents/MacOS/VoiceHelper ${helper}VoiceHelper\\.swift$`));
-  assert.match(sign, new RegExp(`^codesign --force --options runtime --entitlements ${helper}VoiceHelper\\.entitlements --identifier io\\.github\\.agent-org\\.voice-helper --sign - .*/VoiceHelper\\.app$`));
+  assert.match(compile, new RegExp(String.raw`^swiftc -O -swift-version 5 -o .*/VoiceHelper\.app/Contents/MacOS/VoiceHelper ${helper}VoiceHelper\.swift$`));
+  assert.match(sign, new RegExp(String.raw`^codesign --force --options runtime --entitlements ${helper}VoiceHelper\.entitlements --identifier io\.github\.agent-org\.voice-helper --sign - .*/VoiceHelper\.app$`));
   assert.match(verify, /^codesign --verify --strict /);
   assert.ok(existsSync(join(scratch, "installed", "VoiceHelper.app", "Contents", "Info.plist")));
   assert.ok(existsSync(join(scratch, "installed", "VoiceHelper.app", "Contents", "MacOS", "VoiceHelper")));
@@ -106,7 +105,7 @@ test("voice processing does not turn down the Mac's other audio: ducking is set 
 
 const swiftc = spawnSync("sh", ["-c", "command -v swiftc"], { encoding: "utf8" }).stdout.trim();
 
-test("the capture, run by the helper's own --self-test with a stand-in engine and real notifications: a client or an audio change from the engine that finds it stopped opens it again", { skip: process.platform !== "darwin" || swiftc === "" ? "needs macOS and swiftc; the voice-helper workflow runs it on macOS" : false }, () => {
+test("the capture, run by the helper's own --self-test with a stand-in engine and real notifications: a client or an audio change from the engine that finds it stopped opens it again", { skip: swiftc === "" || process.platform !== "darwin" ? "needs macOS and swiftc; the voice-helper workflow runs it on macOS" : false }, () => {
   const binary = join(scratch, "VoiceHelper-self-test");
   const build = spawnSync(swiftc, ["-swift-version", "5", "-o", binary, join(helper, "VoiceHelper.swift")], { encoding: "utf8" });
   assert.equal(build.status, 0, build.stderr);

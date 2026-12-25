@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { parseBodyChecks } from "./ticket-mode/body-checks/list.ts";
 import type { BodyCheck } from "./ticket-mode/body-checks/list.types.ts";
-import { BODY_CHECKS, type Workflow, REPO, bodyEdit, bodyEditText } from "./ci-one-run-per-push.test.support.ts";
+import { BODY_CHECKS, REPO, bodyEdit, bodyEditText } from "./ci-one-run-per-push.test.support.ts";
+import type { Workflow } from "./ci-one-run-per-push.types.ts";
 
 const ciText = readFileSync(`${REPO}.github/workflows/ci.yml`, "utf8");
 
