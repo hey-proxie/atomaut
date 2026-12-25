@@ -1,0 +1,26 @@
+/**
+ * The suite's `fetch` stays off the network (`offline-fetch.ts`). The library is read with a fake real `fetch`. The LIVE tests read this worker's own
+ * `fetch` and a Node process started from it, because "every test is offline" is a claim about the config and the setup, which no unit test makes.
+ */
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- nothing here calls `gh`, and no `fetch` here leaves the machine
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const REPO = fileURLToPath(new URL("../../", import.meta.url));
+const CONFIG_PATH = join(REPO, "scripts", "rstest", "rstest.config.ts");
+const config: { setupFiles?: string[] } | undefined = existsSync(CONFIG_PATH) ? (await import(pathToFileURL(CONFIG_PATH).href)).default : undefined;
+const liveSkip = config === undefined ? "scripts/rstest/rstest.config.ts is not laid out beside this file"
+  : process.env.NODE_OPTIONS?.includes("test-host/offline-fetch-preload.ts") ? undefined : "this run is not agent-org's own rstest config, whose setup preloads the offline fetch";
+
+test("LIVE: the config runs the offline setup after the private TMPDIR, this worker's fetch is offline, and so is a Node process it starts",
+  { skip: liveSkip }, async () => {
+    assert.deepEqual(config?.setupFiles?.slice(2, 4), ["src/test-host/private-tmp-setup.ts", "src/test-host/offline-setup.ts"]);
+    await assert.rejects(fetch("https://example.com/"), /fetch failed/);
+    const child = spawnSync(process.execPath, ["-e", "fetch('https://example.com/').then(() => console.log('reached'), (e) => console.log(e.cause.message))"], { encoding: "utf8" });
+    assert.equal(child.stdout.trim(), "the network is off in tests: https://example.com/", child.stderr);
+  });

@@ -6,9 +6,9 @@
  * The live-process test uses the parent pid, since rstest's worker throws when `process.kill(pid, 0)` is asked about its own pid.
  * The phase test takes its finding instant from the real writer's own `phaseAt` stamp, since `phaseMarker` stamps it with the clock.
  */
+import type { spawnSync } from "node:child_process";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { forgetActivation } from "../plugins/active.ts";
@@ -254,16 +254,13 @@ test("agent-org#1208: WIRING: the gate hands `orgHealthNow` the real record stat
   assert.match(workGateSource(), /readTickRecord: \(\) => readTickRecordState\(stateEntryPath\(TICK_RECORD_FILE\)\)/);
 });
 
-/** A pid that belonged to a process that has ended. */
-function deadPid(): number {
-  const ran = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" });
-  return Number(ran.stdout);
-}
+/** The pid of no process that runs: it is above the largest pid Linux or macOS gives. */
+const DEAD_PID = 2 ** 30;
 
 test("#3567: no marker is no killed tick, and a marker whose process ENDED is one", () => inDir((dir) => {
   const path = join(dir, TICK_MARKER_FILE);
   assert.equal(readKilledTick(path), null, "CONTROL: nothing there");
-  writeStartMarker(path, { at: START, pid: deadPid() });
+  writeStartMarker(path, { at: START, pid: DEAD_PID });
   assert.deepEqual(readKilledTick(path), { at: START, pid: readMarker(path)?.pid, unreadable: false, phase: null, phaseAt: null });
 }));
 
@@ -305,7 +302,7 @@ test("#3567: a killed tick's order names when it started and how long it ran at 
 
 test("#1542: a killed tick's marker names the phase it was in, and the order says how long it had been in it", () => inDir((dir) => {
   const path = join(dir, TICK_MARKER_FILE);
-  phaseMarker(path, { at: START, pid: deadPid() })("recover");
+  phaseMarker(path, { at: START, pid: DEAD_PID })("recover");
   const marker = readKilledTick(path);
   assert.equal(marker?.phase, "recover");
   const foundAt = (marker?.phaseAt ?? NaN) + 511_000;
@@ -318,7 +315,7 @@ test("#1542: a killed tick's marker names the phase it was in, and the order say
 
 test("#1542: a marker with only `{at,pid}` gets today's prompt, said to name no phase, under the same causeKey", () => inDir((dir) => {
   const path = join(dir, TICK_MARKER_FILE);
-  writeStartMarker(path, { at: START, pid: deadPid() });
+  writeStartMarker(path, { at: START, pid: DEAD_PID });
   const marker = readKilledTick(path);
   assert.equal(marker?.phase, null, "CONTROL: an older marker names no phase");
   const [order] = killedTickOrders(marker, { foundAt: START + 613_000, costPath: COST_PATH });

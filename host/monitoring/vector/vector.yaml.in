@@ -105,7 +105,7 @@ transforms:
       # `who` is denied its own user database by its AppArmor profile, on every run, and still answers.
       if name == "kernel" && contains(line, "apparmor=\"DENIED\"") && contains(line, "profile=\"who\"") { level = "info" }
       # A prune job's report of what it kept. A line that says a path "could NOT be removed" is not one of these.
-      if match(line, r'^refused \d+ (path\(s\), each with its reason|HELD worktree)') { level = "info" }
+      if match(line, r'^refused \d+ (path\(s\), each with its reason|(HELD |DIRTY )?worktree\(s\))') { level = "info" }
       if match(name, r'-(tmp|worktree)-prune\.service$') && match(line, r'^  (/|\.\.\.and \d)') { level = "info" }
       # A level the line states itself is believed over its words (HEY-364, HEY-372): at its end, in docker's own field, or after Vector's timestamp. A known line has a level of its own, and quoted text is only quoted, whatever it says or states. A failure of a unit and a priority of error stay errors.
       stated = ""
@@ -130,7 +130,8 @@ transforms:
       # Each event of a terminal's episode is kept as it is: the pair is judged below, after a minute.
       if stated == "" && name == "atomaut-terminal.service" && match(line, r'"event":"machine\.local\.(failed|recovered)"') { stated = "info" }
       # A test's headless browser asks for a sandbox Ubuntu does not give it, and goes on without one (HEY-364). `comm` is cut to 15 characters.
-      if stated == "" && name == "kernel" && match(line, r'apparmor="DENIED" .*profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"') { stated = "info" }
+      # A `bwrap` inside a `bwrap` sandbox is refused too: Ubuntu's `unpriv_bwrap` profile takes its rights away on purpose.
+      if stated == "" && name == "kernel" && match(line, r'apparmor="DENIED" .*(profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"|profile="unpriv_bwrap" .*comm="bwrap")') { stated = "info" }
       # A diff the updater printed, and what the board typed into a terminal.
       if match(name, r'-auto-update\.service$') && match(line, r'^atomaut update:   /\S+: [+-]( |$)') { stated = "info" }
       if match(name, r'-instance\.service$') && match(line, r'^ticket:serve: (board|operator): \S+ pane \S+: typed (text|keys|choice) ') { stated = "info" }

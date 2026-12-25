@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here reaches `gh`: the report is a pure function and the one child process is `finishTick` over injected arguments
+// no-token: gh -- nothing here reaches `gh`: the report is a pure function and `finishTick` runs in this process over injected arguments
 /**
  * #3029: `N order(s) had nowhere to go` SEPARATES AN ORDER WAITING FOR A SEAT'S TURN FROM ONE THAT HAS NO WAY TO ARRIVE.
  *
@@ -12,15 +12,14 @@ import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { splitRefusals, refusalReport, deferralAges } from "../wake/merge-queue-wait.ts";
 import { BUSY_SEAT_DEFERRAL_MS } from "../wake/exit-and-limits.ts";
+import { finishTick } from "../wake.ts";
+import { inProcess } from "../lib/in-process-command.test.support.ts";
 
 const MINUTE = 60_000;
-const WAKE = fileURLToPath(new URL("../wake.ts", import.meta.url));
 
 const BUSY = (key = "handoff/ceo/07ed9f53", seat = "ceo") => `${key}: "${seat}" is working`;
 const REFUSED_TO_START = "reviewer-agent-org-16/pr-review-due/pr-16/0a1b2c3d: herdr refused to start \"reviewer-agent-org-16\" (the workspace it opened was closed)";
@@ -105,29 +104,38 @@ test("#3029: a malformed state file is an error, never a quiet reset to age 0 th
 });
 
 /**
- * `finishTick` over the given refusals in a child process (it ends with `process.exit`), against a ledger in `dir`.
+ * `finishTick` over the given refusals, against a ledger in `dir`, in this process: the `process.exit` it ends with is caught and read as its status.
  * @param dir the temporary directory that holds the ledger
  * @param given the refusals the tick is given
  * @param given.handedRefused the orders the seat handoff refused
  * @param given.gateRefused the orders the work gate refused
  */
 function tick(dir: string, { handedRefused = [] as string[], gateRefused = [] as string[] }) {
-  const code = `import { finishTick } from ${JSON.stringify(WAKE)};
-    finishTick({ handed: { sent: [], refused: ${JSON.stringify(handedRefused)}, ids: [], busied: new Set() }, sent: [],
-      gateRefused: ${JSON.stringify(gateRefused)}, stuck: [], outaged: [], ledgerPath: ${JSON.stringify(join(dir, "wake-ledger"))}, unavailable: () => null });`;
-  const ran = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" });
-  return { status: ran.status, stderr: ran.stderr };
+  return inProcess(() => finishTick({ handed: { sent: [], refused: handedRefused, settled: [], goneSeats: new Map(), ids: [], busied: new Set() }, sent: [],
+    gateRefused, stuck: [], outaged: [], ledgerPath: join(dir, "wake-ledger"), unavailable: () => null }));
 }
 
-test("#3029: a tick whose only refusals are busy seats writes DEFERRED, no `nowhere to go`, and exits 0", () => {
-  inTmp((dir) => {
-    const got = tick(dir, { handedRefused: [BUSY()], gateRefused: [BUSY("ceo/blocker-cleared/row-2974/1931.1959")] });
+/**
+ * `inTmp` for a body that answers a promise: the directory is removed once it has settled.
+ * @param body what runs over the directory
+ */
+async function inTmpUntilDone(body: (dir: string) => Promise<void>): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), "wake-deferral-"));
+  try {
+    await body(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("#3029: a tick whose only refusals are busy seats writes DEFERRED, no `nowhere to go`, and exits 0", () =>
+  inTmpUntilDone(async (dir) => {
+    const got = await tick(dir, { handedRefused: [BUSY()], gateRefused: [BUSY("ceo/blocker-cleared/row-2974/1931.1959")] });
     assert.equal(got.status, 0, got.stderr);
     assert.equal(got.stderr.split("\n").filter((line) => line.startsWith("DEFERRED ")).length, 2, got.stderr);
     assert.doesNotMatch(got.stderr, /nowhere to go|UNDELIVERED/);
     assert.ok(existsSync(join(dir, "wake-deferred")), "the age is remembered beside the ledger for the next tick");
-  });
-});
+  }));
 
 testEach("#3029: the mixed tick exits 1 and its summary counts the one refused-to-start order", [
   {
@@ -149,14 +157,13 @@ testEach("#3029: the mixed tick exits 1 and its summary counts the one refused-t
     says: [/^UNDELIVERED handoff\/ceo\/07ed9f53: "ceo" is working \(deferred 16 min/m, /1 order\(s\) had nowhere to go/],
     notSays: [/^DEFERRED /m],
   },
-], (scenario) => {
-  inTmp((dir) => {
+], (scenario) =>
+  inTmpUntilDone(async (dir) => {
     if (scenario.deferredMinutesAgo !== undefined) {
       writeFileSync(join(dir, "wake-deferred"), `handoff/ceo/07ed9f53\t${Date.now() - scenario.deferredMinutesAgo * MINUTE}\n`);
     }
-    const got = tick(dir, scenario.args);
+    const got = await tick(dir, scenario.args);
     assert.equal(got.status, 1, got.stderr);
     for (const re of scenario.says) assert.match(got.stderr, re);
     for (const re of scenario.notSays) assert.doesNotMatch(got.stderr, re);
-  });
-});
+  }));

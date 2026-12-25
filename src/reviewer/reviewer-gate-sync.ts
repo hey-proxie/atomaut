@@ -12,7 +12,7 @@ import type { AppIdentity } from "../host/host-config.ts";
 import { tokenIsStale, mintEnvironment, mintRefusal, tokenCacheRefusal, TREE_INSTALL_TIMEOUT_MS, REVIEW_GIT, removalLine, checkoutMismatch, OUTSIDE_CHECKOUT_NOTE, linkedCheckout, checkoutRefusal, mintedRefusal, GIT_TIMEOUT_MS, uncommittedPathsIn, UNCOMMITTED_STATUS } from "../ticket-mode/reviewer-gate/reviewer-start-steps.ts";
 import { mkdirSync, mkdtempSync, renameSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { spawnSync, execFileSync } from "node:child_process";
+import { spawnSync, execFileSync, type SpawnSyncOptionsWithStringEncoding, type SpawnSyncReturns } from "node:child_process";
 import { type TreeInstall, type TreeInstallFacts, clearedBeforeInstall, installArgs, installFailed, installFinished } from "../ticket-mode/reviewer-gate/review-install.ts";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { recordRemoval } from "../worktree/worktree-removal-log.ts";
@@ -34,6 +34,9 @@ export function reviewerTokenMinter(app: ReviewerApp): (tree: string) => string 
   return (tree) => ("unknown" in app ? app.unknown : ensureReviewerToken(tree, app.app));
 }
 
+/** What the mint asks of `spawnSync` to run the minter: a test hands one that answers in its own process. */
+export type MintSpawn = (file: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) => Pick<SpawnSyncReturns<string>, "status" | "stderr" | "error">;
+
 /**
  * Make sure the reviewer's token in `tree` lasts past `REVIEWER_TOKEN_REFRESH_SECONDS`, minting one when it does not. The minter writes into a
  * SCRATCH directory that is renamed over the token only when it succeeds, so a failed refresh keeps the token there is. Its key is passed to the
@@ -41,42 +44,43 @@ export function reviewerTokenMinter(app: ReviewerApp): (tree: string) => string 
  * A filesystem failure in the cache (a checkout that is a file, a read-only disk) is a named reason too, not a throw: the tick must not die on it.
  * @param tree the tree whose token is checked
  * @param app the app the token is minted for, or `null` when there is none to mint for
- * @param options the time the token's age is measured at, and the minter script
+ * @param options the time the token's age is measured at, the minter script and how it is started
  * @param options.now the time the token's age is measured at, in milliseconds
  * @param options.script the minter script the token is minted by
+ * @param options.spawn starts the minter, the real `spawnSync` unless a test hands another
  * @returns `null` when the token is good (or there is no app to mint for), else the reason it is not, for the caller to say.
  */
-export function ensureReviewerToken(tree: string, app: AppIdentity | null, { now = Date.now(), script = APP_TOKEN_SCRIPT }: { now?: number, script?: string } = {}): string | null {
+export function ensureReviewerToken(tree: string, app: AppIdentity | null, { now = Date.now(), script = APP_TOKEN_SCRIPT, spawn = spawnSync }: { now?: number, script?: string, spawn?: MintSpawn } = {}): string | null {
   if (app === null) return null;
-  return mintIfStaleOrRefuse({ tree, app, now, script });
+  return mintIfStaleOrRefuse({ tree, app, now, script, spawn });
 }
 
-function mintIfStaleOrRefuse({ tree, app, now, script }: { tree: string; app: AppIdentity; now: number; script: string; }): string | null {
+function mintIfStaleOrRefuse({ tree, app, now, script, spawn }: { spawn: MintSpawn; tree: string; app: AppIdentity; now: number; script: string; }): string | null {
   const dir = reviewerTokenDir(tree);
   try {
-    return mintIfStale({ app, dir, now, script });
+    return mintIfStale({ app, dir, now, script, spawn });
   } catch (cause) {
     return tokenCacheRefusal(dir, cause);
   }
 }
 
-function mintIfStale({ app, dir, now, script }: { app: AppIdentity; dir: string; now: number; script: string; }): string | null {
+function mintIfStale({ app, dir, now, script, spawn }: { spawn: MintSpawn; app: AppIdentity; dir: string; now: number; script: string; }): string | null {
   if (!tokenIsStale(dir, now)) return null;
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const scratch = mkdtempSync(join(dir, "mint-"));
-  return mintInScratch({ app, dir, scratch, script });
+  return mintInScratch({ app, dir, scratch, script, spawn });
 }
 
-function mintInScratch({ app, dir, scratch, script }: { app: AppIdentity; dir: string; scratch: string; script: string; }): string | null {
+function mintInScratch({ app, dir, scratch, script, spawn }: { spawn: MintSpawn; app: AppIdentity; dir: string; scratch: string; script: string; }): string | null {
   try {
-    return writeMintedToken({ app, dir, scratch, script });
+    return writeMintedToken({ app, dir, scratch, script, spawn });
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
 }
 
-function writeMintedToken({ app, dir, scratch, script }: { app: AppIdentity; dir: string; scratch: string; script: string; }): string | null {
-  const minted = spawnSync(process.execPath, [script, "reviewer"], { encoding: "utf8", timeout: APP_TOKEN_MINT_TIMEOUT_MS, stdio: ["ignore", "ignore", "pipe"], env: mintEnvironment(app, scratch) });
+function writeMintedToken({ app, dir, scratch, script, spawn }: { spawn: MintSpawn; app: AppIdentity; dir: string; scratch: string; script: string; }): string | null {
+  const minted = spawn(process.execPath, [script, "reviewer"], { encoding: "utf8", timeout: APP_TOKEN_MINT_TIMEOUT_MS, stdio: ["ignore", "ignore", "pipe"], env: mintEnvironment(app, scratch) });
   if (minted.status !== 0) return mintRefusal(minted.stderr || minted.error);
   renameSync(join(scratch, "reviewer.token"), join(dir, "reviewer.token"));
   return null;

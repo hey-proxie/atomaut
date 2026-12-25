@@ -106,11 +106,13 @@ const QUIET: readonly [string, string][] = [
   [INSTANCE, "ticket:serve: the reviewer: run scope not made (its pane closed first); there is nothing to put in a scope level=info"],
   ["kernel", sandboxDenied("unprivileged_userns", "chrome")],
   ["kernel", sandboxDenied("unprivileged_userns", "chrome-headless")],
+  ["kernel", sandboxDenied("unpriv_bwrap", "bwrap")],
 ];
 
 /** What the same programs still say as errors. */
 const LOUD: readonly [string, string][] = [
   ["kernel", sandboxDenied("unprivileged_userns", "unshare")],
+  ["kernel", sandboxDenied("unpriv_bwrap", "python3")],
   ["kernel", sandboxDenied("snap.thing", "chrome")],
   [DOCKER, docker("error")],
   [NETWORKD, 'Interface "eth0" not found.'],
@@ -134,6 +136,8 @@ export const NOT_ERRORS: readonly [string, string][] = [
   [TMP_PRUNE, "refused 12 path(s), each with its reason -- nothing here was removed:"],
   [TMP_PRUNE, "  /tmp/x  [aged] -- its owner could not be read"],
   ["atomaut-worktree-prune.service", "refused 1 HELD worktree(s) -- each line says what holds it; nothing removed:"],
+  ["atomaut-worktree-prune.service", "refused 1 DIRTY worktree(s) -- uncommitted or unmerged work, named, nothing removed:"],
+  ["atomaut-worktree-prune.service", "refused 2 worktree(s) holding runs/ records not verified in the primary checkout (#1373) -- nothing removed:"],
   ...QUIET,
   ...LAST_QUIET,
 ];

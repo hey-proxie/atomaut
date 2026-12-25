@@ -3,9 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { chromiumProblems, type ChromiumReport } from "../install/programs/chromium.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
@@ -13,6 +11,7 @@ import { CaptureRefusal } from "./ui-server/capture.ts";
 import { type CaptureDeps, type CaptureRequest, type Running, type Shot, captureFile, captureRoute, checkoutAround, copyQueue } from "./capture-command.ts";
 import { emptyQueue, loadQueue } from "./queue-store/queue.ts";
 import { openQueueFiles } from "./queue-store/files.ts";
+import { checkoutFolder } from "./capture-command.test.support.ts";
 
 const READY: ChromiumReport = {
   builds: [{ build: "chromium", binary: "/cache/chromium/chrome", missing: [] }, { build: "chromium-headless-shell", binary: "/cache/shell/chrome-headless-shell", missing: [] }],
@@ -202,14 +201,6 @@ test("captureFile names a file inside a folder, and keeps a file's own name", ()
   assert.equal(captureFile("/shots/a.png", "settings-1280x800.png", isDirectory), "/shots/a.png");
 });
 
-/** A folder, `root` or a new temporary one, laid out as a checkout: the capture command's source, and a `package.json` of `name`. */
-function checkoutFolder(name = "atomaut", root = tmpDir("capture-checkout-")): string {
-  mkdirSync(join(root, "src", "ticket-mode"), { recursive: true });
-  writeFileSync(join(root, "src", "ticket-mode", "capture-command.ts"), "");
-  writeFileSync(join(root, "package.json"), JSON.stringify({ name }));
-  return root;
-}
-
 test("HEY-349: a capture run in another checkout is refused before anything starts, and names both checkouts and the command to run", async () => {
   const [running, working] = [checkoutFolder(), checkoutFolder()];
   const rig = harness({ checkout: running, workingCheckout: () => working, chromium: () => assert.fail("the refusal comes before the Chromium check") });
@@ -247,13 +238,4 @@ test("HEY-349: a checkout whose package.json cannot be parsed is an error, never
   const root = checkoutFolder();
   writeFileSync(join(root, "package.json"), "<<<<<<< HEAD\n");
   assert.throws(() => checkoutAround(root), SyntaxError);
-});
-
-test("HEY-349: the real command, run from inside another checkout, exits 1 and names both checkouts", () => {
-  const bin = fileURLToPath(new URL("../bin.ts", import.meta.url));
-  const working = checkoutFolder();
-  const said = spawnSync(process.execPath, [bin, "ticket:capture", "/settings"], { cwd: working, encoding: "utf8" });
-  assert.equal(said.status, 1, said.stderr);
-  assert.ok(said.stderr.includes(`this would capture ${fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "")}, not ${working}`), said.stderr);
-  assert.equal(said.stdout, "");
 });

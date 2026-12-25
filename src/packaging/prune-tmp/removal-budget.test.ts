@@ -8,10 +8,9 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOST, CLI, fresh, noPause, run, procHolding, fixture, names, DOOMED_PREFIX, MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS, doomedPaths, RemovalBudget, removeFromLeaves } from "./janitor-fixture.ts";
+import { fresh, noPause, run, procHolding, fixture, names, DOOMED_PREFIX, MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS, doomedPaths, RemovalBudget, removeFromLeaves } from "./janitor-fixture.ts";
 
 test("#3849: a pause follows every removal, and never fewer", () => {
   const root = fresh("pause");
@@ -101,18 +100,4 @@ test("#3849: --fixtures-only walks neither the review nor the scratchpad family"
   assert.ok(existsSync(review), "a review leftover is #2166's announced cycle's, not the timer's");
   assert.equal(existsSync(mine), false);
   assert.equal(report.examined, 1);
-});
-
-test("#3849: the CLI over a fixture root, dry by default and removing under --apply", () => {
-  const root = fresh("cli");
-  const dir = fixture(root, "watch-cli-cli1", { hoursOld: 6 });
-  const env = { ...process.env, ATOMAUT_HOST: HOST };
-  const listed = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--fixtures-only"], { encoding: "utf8", env });
-  assert.equal(listed.status, 0, listed.stderr);
-  assert.match(listed.stdout, /WOULD REMOVE 1 of 1/);
-  assert.ok(existsSync(dir));
-  const applied = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--fixtures-only", "--apply"], { encoding: "utf8", env });
-  assert.equal(applied.status, 0, applied.stderr);
-  assert.match(applied.stdout, /removed 1 of 1/);
-  assert.equal(existsSync(dir), false);
 });

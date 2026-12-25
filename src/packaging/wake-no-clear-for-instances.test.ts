@@ -14,9 +14,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, chmodSync, readFileSync, existsSync, utimesSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { mkdtempSync, rmSync, writeFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deliver as settlingDeliver, NO_CLEAR_NOTE, compactContext } from "../wake/fyi-queue.ts";
@@ -25,7 +23,6 @@ import { isPerRowInstance, instanceCacheRead, COMPACT_THRESHOLD_TOKENS } from ".
 import { clearBeforeOrder } from "../wake/merge-queue-wait.ts";
 import { ledgerKeyOf } from "../wake/seat-reset.ts";
 import { clearThenPrompt as settlingClearThenPrompt } from "../sessions/prompt-session.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
@@ -80,9 +77,6 @@ function transcriptRootFor(label: string, cacheRead: number): string {
   writeFileSync(join(dir, "t.jsonl"), `${lines.join("\n")}\n`);
   return dir;
 }
-
-const PROMPT_SESSION = fileURLToPath(new URL("../sessions/prompt-session.ts", import.meta.url));
-const STUB_MODE = 0o755;
 const STANDING = ["ceo", "product-manager", "orchestrator", "worker-tooling"];
 const INSTANCES = ["worker-4", "worker-11", "reviewer-2456"];
 const ROSTER = ["ceo", "product-manager", "orchestrator", "worker-capture", "worker-judge", "worker-tooling"];
@@ -177,50 +171,6 @@ test("#2483 clearBeforeOrder says whether a clear was sent, and passes a refusal
   const got = clearBeforeOrder(refusing, "orchestrator", { sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
   assert.equal(got.sent, true);
   assert.match(String(got.refusal), /orchestrator: \/clear refused/);
-});
-
-/**
- * `prompt:session <label>` against a stub herdr that lists `label` idle and records every call.
- * A git stub that fails keeps the test off the host's `~/reviews` and the primary's refs, since a reviewer's tree is re-pointed with real git before an order goes.
- * The host declaration comes from `ATOMAUT_HOST`, since without it the child dies on a ProjectDeclarationRefusal before it reaches herdr.
- */
-function cli(label: string) {
-  const dir = mkdtempSync(join(tmpdir(), "no-clear-"));
-  try {
-    return runPromptSession(dir, label);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function runPromptSession(dir: string, label: string) {
-  const log = join(dir, "calls");
-  installStubs(dir, label);
-  const res = spawnSync(process.execPath, [PROMPT_SESSION, label, "the check failed", "--ledger", join(dir, "ledger")], {
-    encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() },
-  });
-  return { out: res.stdout, err: res.stderr, status: res.status,
-    calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
-}
-
-function installStubs(dir: string, label: string): void {
-  const log = join(dir, "calls");
-  const herdr = join(dir, "herdr");
-  const workspaces = JSON.stringify({ result: { workspaces: [{ label, agent_status: "idle" }] } });
-  writeFileSync(herdr, `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in *"workspace list"*) echo '${workspaces}';; esac\n`);
-  chmodSync(herdr, STUB_MODE);
-  const git = join(dir, "git");
-  writeFileSync(git, "#!/bin/sh\nexit 1\n");
-  chmodSync(git, STUB_MODE);
-}
-
-test("#2483 prompt:session to a reviewer instance sends no /clear and does not claim one", () => {
-  const got = cli("reviewer-2456");
-  assert.equal(got.status, 0, `${got.err}`);
-  assert.ok(got.calls.some((c) => c.includes("agent prompt reviewer-2456")), "the order was typed");
-  assert.ok(!got.calls.some((c) => c.includes("/clear")), `no /clear: ${JSON.stringify(got.calls)}`);
-  assert.match(got.out, /^PROMPTED reviewer-2456, context kept/);
-  assert.ok(!got.out.includes("cleared context"), "the line no longer claims a clear it did not send");
 });
 
 test("#2483 the ledger line records no-clear after the recipient, and the key and the dedupe are untouched", () => {

@@ -36,6 +36,12 @@ const asJson: Render = (card) => JSON.stringify(card);
 /** What was asked for: the ticket, and how to print its card. */
 type Request = Readonly<{ key: string; render: Render }>;
 
+/** The command as `atomaut ticket:card` runs it, on the words `argv`: an unknown flag is refused, then its result is printed. */
+export function runCommand(argv: string[]): void {
+  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:card" });
+  print(main(argv));
+}
+
 /** Run the command on its arguments `argv`, for the board `env` names, at the time `now`. */
 export function main(argv: readonly string[], env: NodeJS.ProcessEnv = process.env, now: number = Date.now()): CardResult {
   const keys = argv.filter((argument) => !argument.startsWith("--"));
@@ -82,7 +88,5 @@ function print(result: CardResult): void {
   process.exitCode = result.code;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:card" });
-  print(main(process.argv.slice(2)));
-}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) runCommand(process.argv.slice(2));
