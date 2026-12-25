@@ -106,7 +106,7 @@ The home page is **Hosts and failures**: the last 24 hours, with a host picker a
   1. A line of a test unit or a run's scope, and the missing bridge or veth of a container that ended (`br-…`, `veth…`, said by networkd-dispatcher), are `info`.
   2. A unit systemd marks failed, or a priority of `err` or worse, is an `error`.
   3. Quoted text is `info`: a line of a diff the updater printed, and what the board typed into a terminal.
-  4. A level the line states is believed: ` level=info`, ` level=warn` or ` level=error` at its end, docker's own `level=` field, or the `WARN` or `ERROR` of Vector's own lines. A line the board logs while it stops ends ` level=info` unless it already states a level, since its calls are being cut.
+  4. A level the line states is believed: ` level=info`, ` level=warn` or ` level=error` at its end, docker's own `level=` field, or the `WARN` or `ERROR` of Vector's own lines. A line the board logs while it stops ends ` level=info`, in place of any level it would state, since its calls are being cut.
   5. Some lines are known: a ticket's process that failed is a `warn`; snapd with no updates available is `info`.
   6. Any other line is judged by its text (`error`, `failed`, `refused`, `not found` and the like).
 - A terminal's `machine.local.failed` is stored at once as an ordinary line. When no `machine.local.recovered` of its episode follows within a minute, one more line says so, as an error.

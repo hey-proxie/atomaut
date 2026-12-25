@@ -18,12 +18,13 @@ test("HEY-410: a loop over untilStop takes no further item once the board is sto
   assert.deepEqual([...untilStop([1, 2])], [1, 2], "a running board goes over every item");
 });
 
-test("HEY-410: while the board stops, a line ends level=info unless it states a level, and is unchanged while it runs", async () => {
+test("HEY-410: while the board stops, every line ends level=info, whatever level it stated, and is unchanged while it runs", async () => {
   assert.equal(stopLine("a read failed"), "a read failed");
+  assert.equal(stopLine("a read failed level=error"), "a read failed level=error");
   await duringBoardStop(() => {
     assert.equal(stopLine("a read failed"), "a read failed level=info");
     assert.equal(stopLine("a read failed error=run-crashed"), "a read failed error=run-crashed level=info");
-    assert.equal(stopLine("a read failed level=error"), "a read failed level=error");
+    for (const stated of ["error", "warn", "warning", "info"]) assert.equal(stopLine(`a read failed level=${stated}`), "a read failed level=info");
   });
   assert.equal(isBoardStopping(), false);
 });
