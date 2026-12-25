@@ -4,7 +4,7 @@ Acceptance:
 ```bash
 git grep -q "POSITIVE CONTROL" -- src/packaging/reviewer-app-role.test.ts
 git grep -q "NEGATIVE CONTROL" -- src/packaging/reviewer-app-role.test.ts
-bash -c 'cd /home/agent/repos/wt-agent-org-955 && AGENT_ORG_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/reviewer-app-role.test.ts src/app-token.test.ts src/wake-reviewer-instance.test.ts src/packaging/keyed-repository-review.test.ts src/packaging/pipeline-lane-authorship.test.ts'
+bash -c 'cd /home/agent/repos/wt-agent-org-955 && AGENT_ORG_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/reviewer-app-role.test.ts src/app-token.test.ts src/wake-reviewer-instance.test.ts src/packaging/keyed-repo-review.test.ts src/packaging/pipeline-lane-authorship.test.ts'
 ```
 
 Printed `VERDICT pass: 131 tests in 5 files`, exit 0. The row's third command says `cd ~/repos/agent-org`, which is a different checkout (detached at the last release) that does not hold this branch; it is run here in this branch's worktree, as a11ign/agent-org#620's was, with `AGENT_ORG_HOST` set the same way. Nothing else in the command moved.
@@ -14,7 +14,7 @@ Mutation:
 - `reviewer` dropped from `GITHUB_ROLES` (`src/app-token.ts`): 6 red, `pipeline-lane-authorship.test.ts :: #816 (3): every App role is accounted for` and five of `reviewer-app-role.test.ts` (the declaration, the typo refusal, POSITIVE CONTROL, the config-alone case, the failed mint). NEGATIVE CONTROL stays green, which is right: with nothing declared the role is not read.
 - `app_role` in `host/gh` stops naming `reviewer`: 3 red, all in `reviewer-app-role.test.ts` (POSITIVE CONTROL, the config-alone case, the failed mint). NEGATIVE CONTROL green.
 - `app_role` names `reviewer` for ANY config of its own (the #817 fall-through, always firing): 1 red, `the reviewer config alone names no role`.
-- `AGENT_ORG_GH_ROLE` removed from `reviewerEnvironment` (`src/wake.ts`): 6 red, `wake-reviewer-instance.test.ts :: #2401 (1b)`, `keyed-repository-review.test.ts :: the primary's instance is byte-identical`, and four of `reviewer-app-role.test.ts`.
+- `AGENT_ORG_GH_ROLE` removed from `reviewerEnvironment` (`src/wake.ts`): 6 red, `wake-reviewer-instance.test.ts :: #2401 (1b)`, `keyed-repo-review.test.ts :: the primary's instance is byte-identical`, and four of `reviewer-app-role.test.ts`.
 - The default flipped to `github-apps` in `readGithub` (`src/host-config.ts`): 5 red, two in `app-token.test.ts` and `reviewer-app-role.test.ts` declaration, NEGATIVE CONTROL and the other-role case.
 - `reviewer: null` removed from `APP_ROLE_LANE_OWNER` (`src/lane-ownership.ts`): 2 red, `#816 (3)` and the lane-owner case.
 
