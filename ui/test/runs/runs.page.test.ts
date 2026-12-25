@@ -1,21 +1,23 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright-core";
-import { PERSONAL, type Stand } from "../fixtures.ts";
-import { serveInstance, type Serving } from "../instance-routes.ts";
+import type { BrowserContext, Page } from "playwright-core";
+import { PERSONAL } from "../fixtures.ts";
+import type { Stand } from "../fixtures.types.ts";
+import { serveInstance } from "../instance-routes.ts";
+import type { Serving } from "../instance-routes.types.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import { boardRuns, queueWith, runsStand } from "./runs-stand.ts";
+import type { SharedSite } from "../site.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 /** Where the screenshots go: this page's own folder. */
@@ -24,10 +26,10 @@ const RUNS = "/runs";
 
 /** The Runs page in a new context at `width`, its instance calls answered by `serving`. */
 async function open(serving: Serving, width = 1440): Promise<{ page: Page; asked: Awaited<ReturnType<typeof serveInstance>>; context: BrowserContext }> {
-  const context = await browser.newContext({ viewport: { width, height: 900 } });
+  const context = await shared.browser.newContext({ viewport: { width, height: 900 } });
   const asked = await serveInstance(context, serving);
   const page = await context.newPage();
-  await page.goto(`${site.origin}${RUNS}`);
+  await page.goto(`${shared.site.origin}${RUNS}`);
   return { page, asked, context };
 }
 

@@ -2,25 +2,25 @@
  * A title may be 42 px high: two lines of 19 px and the 4 px under them, since a title of three lines is cut at two.
  * A tap lands on the 40 px square, because the label's hit area lies over the box, as a finger's does.
  */
-import type { Browser } from "playwright-core";
-import { launchBrowser, startSite, type Site } from "../site.ts";
+
+import { launchBrowser, startSite } from "../site.ts";
 import { boxOf, drawn, openAt, PHONE } from "./layout.ts";
 import { CHECK_BOX, expectBottomSheet, OVER_TAB_BAR, PHONE_PADDING, rows, runRows, tabBar } from "./screens.ts";
+import type { SharedSite } from "../site.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 describe("the Tickets header and filters at 390px", () => {
   it("draws one header row: Tickets over the count on the left, Expand and New ticket on the right", async () => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: PHONE }, { ready: rows });
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: PHONE }, { ready: rows });
     const header = page.locator(".tickets-header");
     const heading = await boxOf(header.getByRole("heading", { name: "Tickets" }));
     const count = await boxOf(header.locator(".page-count"));
@@ -38,7 +38,7 @@ describe("the Tickets header and filters at 390px", () => {
   });
 
   it("stacks the filters: the search full width and 40px, the Assignee group full width and about 36px, then Priority and Plan half and half, 10px apart", async () => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: PHONE }, { ready: rows });
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: PHONE }, { ready: rows });
     const row = await boxOf(page.locator(".filter-row"));
     const search = await boxOf(page.getByPlaceholder("Filter by key, title or project"));
     const group = await boxOf(page.getByRole("group", { name: "Assignee" }));
@@ -61,7 +61,7 @@ describe("the Tickets header and filters at 390px", () => {
 
 describe("the Tickets rows and bars at 390px", () => {
   it("draws a backlog ticket as a card: its checkbox in a 40px square, the priority and key, then the title in two lines of 14px, then the chips and the project", async () => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: PHONE }, { ready: rows });
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: PHONE }, { ready: rows });
     const row = page.locator('[data-key="A11-63"]');
     const check = await boxOf(row.locator(".row-check"));
     const key = await boxOf(row.locator(".row-key"));
@@ -86,7 +86,7 @@ describe("the Tickets rows and bars at 390px", () => {
   });
 
   it("fixes the selection bar 76px above the bottom with two tickets selected, and opens Run options as a bottom sheet", async () => {
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: PHONE }, { ready: rows });
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: PHONE }, { ready: rows });
     for (const key of ["A11-63", "A11-62"]) await page.locator(`[data-key="${key}"] .row-check`).tap();
     expect(await page.getByRole("checkbox", { name: "Select A11-63" }).isChecked()).toBe(true);
     const bar = page.getByRole("region", { name: "Queue selected tickets" });
@@ -100,13 +100,13 @@ describe("the Tickets rows and bars at 390px", () => {
   });
 
   it("draws a status dot on the same line as its words while workers are paused", async () => {
-    const tickets = await openAt(browser, { origin: site.origin, route: "/tickets", size: PHONE }, { paused: true, ready: rows });
+    const tickets = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: PHONE }, { paused: true, ready: rows });
     const banner = tickets.page.getByRole("status").filter({ hasText: "Workers are paused" });
     const text = await boxOf(banner.locator(".status-banner-text"));
     const link = await boxOf(banner.getByRole("link", { name: "Start workers on Runs" }));
     expect(link.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
     await tickets.context.close();
-    const runs = await openAt(browser, { origin: site.origin, route: "/runs", size: PHONE }, { paused: true, ready: runRows });
+    const runs = await openAt(shared.browser, { origin: shared.site.origin, route: "/runs", size: PHONE }, { paused: true, ready: runRows });
     const head = runs.page.locator(".pool-title").first();
     await head.filter({ hasText: "Workers paused" }).waitFor();
     const dot = await boxOf(head.locator(".pool-dot"));
@@ -121,7 +121,7 @@ describe("the Tickets selection bar with a suggestion at 390px", () => {
   it("keeps the selection bar one row high with a suggested model and effort: the suggestion shrinks to one line between Clear and Options (A11-435)", async () => {
     const reason = "94% first-pass, n=31, on dependency-update tickets in agent-org";
     const suggestion = { model: "sonnet", effort: "medium", firstPass: 94, n: 31, label: "dependency-update", repo: "agent-org", reason };
-    const { page, context } = await openAt(browser, { origin: site.origin, route: "/tickets", size: PHONE }, { ready: rows, suggestion });
+    const { page, context } = await openAt(shared.browser, { origin: shared.site.origin, route: "/tickets", size: PHONE }, { ready: rows, suggestion });
     for (const key of ["A11-63", "A11-62"]) await page.locator(`[data-key="${key}"] .row-check`).tap();
     const bar = page.getByRole("region", { name: "Queue selected tickets" });
     const line = bar.locator(".queue-bar-suggestion");

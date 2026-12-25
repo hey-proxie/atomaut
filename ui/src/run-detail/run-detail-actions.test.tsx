@@ -1,5 +1,6 @@
 import { act, fireEvent, render } from "@testing-library/react";
-import { PERSONAL, queueingConfig, standFetch, standInTab, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
+import { PERSONAL, queueingConfig, standFetch, standInTab } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { addressOf, detailStand, queueOf, RUNS_OF, TERMINAL, type RunFields } from "../../test/run-detail/run-detail-stand.ts";
 import { RunsApp } from "../runs/RunsApp.tsx";
 import { headerButtons, pageFor, posts, screen, textOf, waitFor, within } from "./run-detail-harness.tsx";

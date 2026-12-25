@@ -1,16 +1,9 @@
 import { useEffect, useState } from "react";
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
 import type { Client } from "../api/client.ts";
-import type { SuggestionView } from "../api/types.ts";
-
-/** One suggestion: the model and effort, its first-pass rate, sample size, kind and reason. */
-export type Suggestion = NonNullable<SuggestionView["suggestion"]>;
-
-/** What the footer shows of the suggestion: the suggestion, or null for none, and the instance's sentence when its outcome log could not be read. */
-export type SuggestionState = Readonly<{ suggestion: Suggestion | null; refusal: string | null }>;
+import type { Answered, SetAnswered, SuggestionState } from "./use-suggestion.types.ts";
 
 const NONE: SuggestionState = { suggestion: null, refusal: null };
-
-type Answered = SuggestionState & Readonly<{ asked: string }>;
 
 /**
  * The suggestion for the tickets `keys` names, as the instance answers it. An instance from before the route (any status but 400) shows none: only the route's own refusal, an unreadable
@@ -19,13 +12,13 @@ type Answered = SuggestionState & Readonly<{ asked: string }>;
  * @param keys the keys of the selected tickets
  */
 export function useSuggestion(client: Client, keys: readonly string[]): SuggestionState {
-  const asked = [...keys].sort().join(",");
+  const asked = [...keys].toSorted(compareCodeUnits).join(",");
   const [answered, setAnswered] = useState<Answered>({ ...NONE, asked: "" });
   useSuggestionAsk(client, asked, setAnswered);
   return answered.asked === asked ? { suggestion: answered.suggestion, refusal: answered.refusal } : NONE;
 }
 
-function useSuggestionAsk(client: Client, asked: string, setAnswered: (answered: Answered) => void): void {
+function useSuggestionAsk(client: Client, asked: string, setAnswered: SetAnswered): void {
   useEffect(() => {
     if (asked === "") return undefined;
     const stop = new AbortController();

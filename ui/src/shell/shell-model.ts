@@ -5,7 +5,8 @@ import { defaultScope, inScope } from "../../../src/ticket-mode/ticket-picking/a
 import { inProject } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { PollState, PollView } from "../api/use-poll.types.ts";
 import type { ConfigView, QueueView, Ticket, TicketView, ViewConnection } from "../api/types.ts";
-import { NO_UPDATE, type UpdateView } from "../updating/update-model.ts";
+import { NO_UPDATE } from "../updating/update-model.ts";
+import type { UpdateView } from "../updating/update-model.types.ts";
 import type { ConfigReadingSeams, ContextParentsOptions, GoalEntry, LaterReadSeams, PickerCounts, Pill, ScopedReads } from "./shell-model.types.ts";
 
 /**

@@ -1,4 +1,5 @@
-import { PERSONAL, queueingConfig, type Stand } from "../../test/fixtures.ts";
+import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
+import type { Stand } from "../../test/fixtures.types.ts";
 import { queueWith, working, type RunFields } from "../../test/runs/runs-stand.ts";
 import type { QueueView } from "../api/types.ts";
 import { pageOn, screen, textOf } from "./runs-harness.tsx";

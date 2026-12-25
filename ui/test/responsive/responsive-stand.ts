@@ -1,9 +1,11 @@
 import type { BrowserContext } from "playwright-core";
 import type { QueueView } from "../../src/api/types.ts";
-import type { Suggestion } from "../../src/tickets/use-suggestion.ts";
-import { HERE, PERSONAL, type InstanceAnswers, type Stand } from "../fixtures.ts";
+import type { Suggestion } from "../../src/tickets/use-suggestion.types.ts";
+import { HERE, PERSONAL } from "../fixtures.ts";
+import type { InstanceAnswers, Stand } from "../fixtures.types.ts";
 import { serveInstance } from "../instance-routes.ts";
-import { RUNS, writingStand, type Run } from "../new-ticket/new-ticket-stand.ts";
+import { RUNS, writingStand } from "../new-ticket/new-ticket-stand.ts";
+import type { Run } from "../new-ticket/new-ticket-stand.types.ts";
 import { answerOf, BOARD_HOST, routePlugins, standOf as pluginsOf } from "../plugins/plugins-stand.ts";
 import { boardRuns, queueWith, type RunFields } from "../runs/runs-stand.ts";
 import { modelsConfig, routeSettings, standOf as settingsOf } from "../settings/settings-stand.ts";

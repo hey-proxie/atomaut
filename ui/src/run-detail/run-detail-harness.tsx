@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
-import { standFetch, type Stand } from "../../test/fixtures.ts";
+import { standFetch } from "../../test/fixtures.ts";
+import type { Stand } from "../../test/fixtures.types.ts";
 import { addressOf, detailStand, type State } from "../../test/run-detail/run-detail-stand.ts";
 import { RunsApp } from "../runs/RunsApp.tsx";
 

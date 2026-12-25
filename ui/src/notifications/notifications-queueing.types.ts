@@ -1,4 +1,4 @@
-import type { InstanceAnswers } from "../../test/fixtures.ts";
+import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import type { ConfigView, QueueView } from "../api/types.ts";
 
 /** The options of a panel in the queueing tests: the answers it adds, and the instance's config. */

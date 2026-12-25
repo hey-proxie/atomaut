@@ -1,4 +1,5 @@
-import { PERSONAL, queueingConfig, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
+import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { completed, queueWith } from "../../test/runs/runs-stand.ts";
 import type { FilingGroupView, FilingsView } from "../api/types.ts";
 import { pageOn, screen, textOf, waitFor, within } from "./runs-harness.tsx";

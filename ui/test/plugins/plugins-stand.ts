@@ -10,7 +10,8 @@ import type { Fetch } from "../../src/api/request.types.ts";
 import type { PluginActionDone, PluginsAnswer, SecretDone } from "../../src/api/types.ts";
 import { CONFLICT_SENTENCE } from "../../src/settings/settings-model.ts";
 import { settingsFetch, standOf as settingsOf, viewOf, type Files, type SettingsStand } from "../settings/settings-stand.ts";
-import { standFetch, type Failure, type Request, type Stand } from "../fixtures.ts";
+import { standFetch } from "../fixtures.ts";
+import type { Failure, Request, Stand } from "../fixtures.types.ts";
 
 /** What a fresh machine's onboard writes: explicit tracker and code host blocks, and the exposure on Tailscale. */
 export const BOARD_HOST = { tickets: { providers: { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", enabled: true } } } };

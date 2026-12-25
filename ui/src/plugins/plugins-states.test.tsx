@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { PERSONAL, type Stand } from "../../test/fixtures.ts";
+import { PERSONAL } from "../../test/fixtures.ts";
+import type { Stand } from "../../test/fixtures.types.ts";
 import { a11ign, answerOf, BOARD_HOST, failing, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { modelsConfig } from "../../test/settings/settings-stand.ts";
 import { card, head, pageOn } from "./plugins-harness.tsx";

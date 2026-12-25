@@ -1,23 +1,23 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext } from "playwright-core";
+import type { BrowserContext } from "playwright-core";
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import { lessonsRoute } from "../../../src/ticket-mode/retro/lessons-route.ts";
 import { boardSizedStand } from "../fixtures.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import { CHANGESET, lessonsState } from "./lessons-stand.ts";
+import type { SharedSite } from "../site.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 const CAPTURES = join(UI_ROOT, "captures", "lessons");
@@ -25,7 +25,7 @@ const CAPTURES = join(UI_ROOT, "captures", "lessons");
 async function assertSavesLessonThenCapture(context: BrowserContext, screen: (typeof SCREENS)[number]): Promise<void> {
   await serveLessons(context, lessonsState());
   const page = await context.newPage();
-  await page.goto(`${site.origin}/lessons`);
+  await page.goto(`${shared.site.origin}/lessons`);
   await page.getByRole("heading", { name: "agent-org" }).waitFor();
   expect(await page.locator(".page-count").first().textContent()).toBe("2 lessons");
   const lesson = page.locator(".lesson", { hasText: CHANGESET });
@@ -41,27 +41,23 @@ async function assertSavesLessonThenCapture(context: BrowserContext, screen: (ty
 }
 
 /**
- * Answers `/api/lessons` and its edits with the real route over `stateDir`; every other instance call as the board-sized stand-in does. Routes added later are matched first.
+ * Answers `/api/lessons` and its edits with the real route over `stateDirectory`; every other instance call as the board-sized stand-in does. Routes added later are matched first.
  * @param context the browser context whose requests are answered
- * @param stateDir the scratch state folder the routes read and write
+ * @param stateDirectory the scratch state folder the routes read and write
  */
-async function serveLessons(context: BrowserContext, stateDir: string): Promise<void> {
+async function serveLessons(context: BrowserContext, stateDirectory: string): Promise<void> {
   await serveInstance(context, { stand: boardSizedStand() });
   await context.route(/\/api\/lessons(\/[a-z]+)?$/, (route) => {
     const request = route.request();
     const path = /(\/api\/lessons(?:\/[a-z]+)?)$/.exec(request.url())?.[1] ?? "";
-    const [status, body] = lessonsRoute({ stateDir, on: true }, { method: request.method(), path, body: request.postDataJSON() ?? {} }) ?? [404, { error: "no route" }];
+    const [status, body] = lessonsRoute({ stateDir: stateDirectory, on: true }, { method: request.method(), path, body: request.postDataJSON() ?? {} }) ?? [404, { error: "no route" }];
     return route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   });
 }
 
 describe("the Lessons page at 1440px and at 390px", () => {
   it.each(SCREENS)("lists each repository's lessons and saves an edit, with no horizontal overflow, at $width px", async (screen) => {
-    const context = await browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
-    try {
-      await assertSavesLessonThenCapture(context, screen);
-    } finally {
-      await context.close();
-    }
+    await using context = await shared.browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
+    await assertSavesLessonThenCapture(context, screen);
   });
 });

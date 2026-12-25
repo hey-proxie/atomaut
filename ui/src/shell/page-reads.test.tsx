@@ -1,7 +1,8 @@
 import { act, render } from "@testing-library/react";
 import { PAGE_NAMES, type PageName } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import { roundsOf } from "../../../src/ticket-mode/page-reads/page-reads.ts";
-import { PERSONAL, queueOf, standFetch, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
+import { PERSONAL, queueOf, standFetch } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { lessonsFetch, lessonsState } from "../../test/lessons/lessons-stand.ts";
 import { outcomesFetch, outcomesFiles } from "../../test/outcomes/outcomes-stand.ts";
 import { pluginsFetch, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";

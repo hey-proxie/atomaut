@@ -1,5 +1,6 @@
 import { act, cleanup, render } from "@testing-library/react";
-import { PERSONAL, queueingConfig, standFetch, type Failure, type InstanceAnswers } from "../../test/fixtures.ts";
+import { PERSONAL, queueingConfig, standFetch } from "../../test/fixtures.ts";
+import type { Failure, InstanceAnswers } from "../../test/fixtures.types.ts";
 import { addressOf, detailStand, queueOf, RUNS_OF } from "../../test/run-detail/run-detail-stand.ts";
 import { RunsApp } from "../runs/RunsApp.tsx";
 import { pageFor, screen, textOf } from "./run-detail-harness.tsx";

@@ -1,21 +1,22 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright-core";
-import type { Stand } from "../fixtures.ts";
-import { answeredAfter, serveInstance, type Asked } from "../instance-routes.ts";
+import type { BrowserContext, Page } from "playwright-core";
+import type { Stand } from "../fixtures.types.ts";
+import { answeredAfter, serveInstance } from "../instance-routes.ts";
+import type { Asked } from "../instance-routes.types.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import { detailAddress, detailOf, MESSAGE, PUBLISHER_REASON, REFUSAL, selectOf, TICKABLE, type Board } from "./publish-stand.ts";
+import type { SharedSite } from "../site.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 /** Where the screenshots go, beside the page's checks: this page's own folder. Each is the board's page at 1440px and at 390px. */
@@ -27,10 +28,10 @@ const LATE_MS = 300;
 type Opened = Readonly<{ page: Page; context: BrowserContext; asked: Asked }>;
 
 async function open(stand: Stand, address: string, width = 1440): Promise<Opened> {
-  const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
+  const context = await shared.browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
   const asked = await serveInstance(context, { stand });
   const page = await context.newPage();
-  await page.goto(`${site.origin}${address}`);
+  await page.goto(`${shared.site.origin}${address}`);
   return { page, context, asked };
 }
 

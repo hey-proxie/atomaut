@@ -9,24 +9,13 @@
 import type { PageName, PageReport } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import { TITLES } from "../shell/routes.ts";
 import type { Page } from "../shell/routes.types.ts";
-import type { UpdateView } from "./update-model.ts";
-
-/** An Updating the page is watching: its id, the move it shows, when it began, and when it became Slow (null while it has not). */
-export type Witness = Readonly<{ id: string; from: string; to: string; updatingAt: number; slowAt: number | null }>;
-
-/** What the page has seen of the update it is in: nothing, an Updating it watches, or a Back it has already reported (Back stays on screen until the page reloads, and is reported once). */
-export type Watch = Readonly<{ kind: "idle" }> | (Witness & Readonly<{ kind: "updating" }>) | Readonly<{ kind: "reported" }>;
+import type { UpdatingView, UpdateView } from "./update-model.types.ts";
+import type { Sighting, Watch, Watched } from "./update-report.types.ts";
 
 export const IDLE_WATCH: Watch = { kind: "idle" };
 
 const VIEWS_WITHOUT_SLOW: PageReport["views"] = ["updating", "back"];
 const VIEWS_WITH_SLOW: PageReport["views"] = ["updating", "slow", "back"];
-
-/** One look at the page's update view: the page and the connection it shows, a way to make an id, and the time `at` it was looked at. */
-export type Sighting = Readonly<{ page: Page; connection: string; newId: () => string; at: number }>;
-
-/** What a view comes to: what the page watches now, and the report this view completes, or null. */
-export type Watched = Readonly<{ watch: Watch; report: PageReport | null }>;
 
 /** The name of `page` as a person reads it, which is its title without the board's name in front of it. */
 export const pageNameOf = (page: Page): PageName => TITLES[page].replace(/^Atomaut: /, "") as PageName;
@@ -48,7 +37,7 @@ export function reportAfter(watch: Watch, view: UpdateView, sighting: Sighting):
 }
 
 /** The Updating the page watches once it has seen `view` as `sighting` says: the one it already watched (`watch`), with its Slow time once `view` is Slow, or a new one. PURE. */
-function watching(watch: Watch, view: Extract<UpdateView, { kind: "updating" }>, sighting: Sighting): Watch {
+function watching(watch: Watch, view: UpdatingView, sighting: Sighting): Watch {
   const { newId, at } = sighting;
   if (watch.kind !== "updating") return { kind: "updating", id: newId(), from: view.from, to: view.to, updatingAt: at, slowAt: view.slow ? at : null };
   return view.slow && watch.slowAt === null ? { ...watch, slowAt: Math.max(at, watch.updatingAt) } : watch;

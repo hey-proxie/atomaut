@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { OTHER, queueingConfig, ticket, type InstanceAnswers } from "../../test/fixtures.ts";
+import { OTHER, queueingConfig, ticket } from "../../test/fixtures.ts";
+import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import { MY_TICKETS_LABEL } from "../shell/shell-model.ts";
 import { answers, keysShown, openPage, posts, standOf, textOf, tick, bar } from "./tickets-harness.tsx";
 import type { QueuedKeysBody } from "./tickets-projects.types.ts";

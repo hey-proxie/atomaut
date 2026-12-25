@@ -10,8 +10,9 @@ import { existsSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import config from "../astro.config.ts";
 import { UI_ROOT } from "./site.ts";
+import type { NamedIntegration, PackageManifest } from "./package.types.ts";
 
-const readPackage = (path: string): { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; private?: boolean } =>
+const readPackage = (path: string): PackageManifest =>
   JSON.parse(readFileSync(path, "utf8"));
 
 describe("the Astro config", () => {
@@ -22,7 +23,7 @@ describe("the Astro config", () => {
   });
 
   it("has the React integration", () => {
-    const names = (config.integrations ?? []).flat().map((integration) => (integration as { name?: string } | null)?.name);
+    const names = (config.integrations ?? []).flat().map((integration) => (integration as NamedIntegration | null)?.name);
     expect(names).toContain("@astrojs/react");
   });
 });

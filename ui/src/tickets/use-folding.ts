@@ -1,6 +1,6 @@
 import { isEverythingOpen, parentsOf } from "./tickets-model.ts";
 import { OPEN_MEMORY, OPEN_PARENTS_MEMORY, useRemembered } from "./use-remembered.ts";
-import type { ListView } from "./use-tickets-page.ts";
+import type { ListView } from "./use-tickets-page.types.ts";
 
 /**
  * Opens or closes every section and parent, and remembers them as `ui.html`'s Expand all does.

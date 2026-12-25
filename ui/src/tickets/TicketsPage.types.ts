@@ -1,6 +1,6 @@
 import type { ShellValue } from "../shell/ShellProvider.types.ts";
 import type { BatchState, Selection } from "./use-queue-state.types.ts";
-import type { WorkspaceSearch } from "./use-workspace-search.ts";
+import type { WorkspaceSearch } from "./use-workspace-search.types.ts";
 import type { usePage } from "./TicketsPage.tsx";
 
 /** The page's held state: the filters, the list, the search, the folding, the selection, the batch, the actions and the rest that `usePage` holds. */

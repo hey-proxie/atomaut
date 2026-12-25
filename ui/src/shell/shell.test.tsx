@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { HERE, OTHER, PERSONAL, queueOf, standFetch, ticket, WORK, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
+import { HERE, OTHER, PERSONAL, queueOf, standFetch, ticket, WORK } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { TicketsPage } from "../tickets/TicketsPage.tsx";
 import { EmptyState } from "../lifecycle/EmptyState.tsx";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";

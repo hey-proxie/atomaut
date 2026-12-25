@@ -1,4 +1,4 @@
-import type { ListView } from "./use-tickets-page.ts";
+import type { ListView } from "./use-tickets-page.types.ts";
 
 /** The props of the empty panel: the list whose chosen scope is empty, whether the board offers New ticket, and what it opens. */
 export type EmptyPanelViewProps = Readonly<{ list: ListView; writer: boolean; onNewTicket?: () => void }>;

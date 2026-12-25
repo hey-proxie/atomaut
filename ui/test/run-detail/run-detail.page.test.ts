@@ -1,22 +1,23 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { BrowserContext, Page } from "playwright-core";
 import { PERSONAL } from "../fixtures.ts";
-import { serveInstance, type Serving } from "../instance-routes.ts";
+import { serveInstance } from "../instance-routes.ts";
+import type { Serving } from "../instance-routes.types.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import { addressOf, detailStand, queueOf, RUNS_OF, STATES, TERMINAL, type State } from "./run-detail-stand.ts";
 import { NO_TERMINAL, RUN_ENDED, TAB_BLOCKED } from "../../src/run-detail/use-talk.ts";
+import type { SharedSite } from "../site.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 /** Where the screenshots go: this page's own folder. */
@@ -29,10 +30,10 @@ const CAPTURES = join(UI_ROOT, "captures", "run-detail");
  * @param width the viewport's width in pixels
  */
 async function open(serving: Serving, address: string, width = 1440): Promise<{ page: Page; context: BrowserContext }> {
-  const context = await browser.newContext({ viewport: { width, height: 900 } });
+  const context = await shared.browser.newContext({ viewport: { width, height: 900 } });
   await serveInstance(context, serving);
   const page = await context.newPage();
-  await page.goto(`${site.origin}${address}`);
+  await page.goto(`${shared.site.origin}${address}`);
   return { page, context };
 }
 
@@ -139,7 +140,7 @@ const HERDR_CASES: readonly HerdrCase[] = [
 
 describe("herdr does not open: each way Talk to it fails, in the page's failure banner, captured", () => {
   async function assertFitsThenCapture(herdr: HerdrCase, screen: (typeof SCREENS)[number]): Promise<void> {
-    const context = await browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
+    const context = await shared.browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
     try {
       const page = await pressTalkToIt(context, herdr);
       await assertPageFitsThenSave(page, { route: `${addressOf("ready")} (herdr ${herdr.name})`, name: `herdr-${herdr.name}` }, screen);
@@ -152,7 +153,7 @@ describe("herdr does not open: each way Talk to it fails, in the page's failure 
     if (herdr.blocksTabs === true) await context.addInitScript(() => { window.open = () => null; });
     await serveInstance(context, { stand: herdr.stand() });
     const page = await context.newPage();
-    await page.goto(`${site.origin}${addressOf("ready")}`);
+    await page.goto(`${shared.site.origin}${addressOf("ready")}`);
     await READY.ready(page);
     await page.locator(".run-buttons").getByRole("button", { name: "Talk to it" }).click();
     await page.getByRole("alert").filter({ hasText: herdr.says }).waitFor();

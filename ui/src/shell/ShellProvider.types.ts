@@ -5,7 +5,7 @@ import type { ConfigView, People, QueueView, TicketView, ViewConnection } from "
 import type { Poll } from "../api/use-poll.types.ts";
 import type { LifecycleView } from "../lifecycle/Lifecycle.types.ts";
 import type { WriterRuns } from "../new-ticket/use-writer-runs.types.ts";
-import type { UpdateView } from "../updating/update-model.ts";
+import type { UpdateView } from "../updating/update-model.types.ts";
 import type { ScopeReads } from "./use-scope-reads.types.ts";
 import type { GoalEntry } from "./shell-model.types.ts";
 

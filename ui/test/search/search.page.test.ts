@@ -1,22 +1,23 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Locator, Page } from "playwright-core";
+import type { BrowserContext, Locator, Page } from "playwright-core";
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import type { QueueView } from "../../src/api/types.ts";
-import { HERE, queueingConfig, ticket, type Stand } from "../fixtures.ts";
+import { HERE, queueingConfig, ticket } from "../fixtures.ts";
+import type { Stand } from "../fixtures.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
+import type { SharedSite } from "../site.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 const CAPTURES = join(UI_ROOT, "captures", "search");
@@ -45,14 +46,14 @@ type Opened = Readonly<{ page: Page; context: BrowserContext }>;
 type Screen = Readonly<{ route?: string; width?: number; touch?: boolean; reduced?: boolean; holdSearch?: boolean }>;
 
 async function open({ route = "/runs", width = DESKTOP.width, touch = false, reduced = false, holdSearch = false }: Screen = {}): Promise<Opened> {
-  const context = await browser.newContext({
+  const context = await shared.browser.newContext({
     viewport: { width, height: width === DESKTOP.width ? DESKTOP.height : PHONE.height }, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch, reducedMotion: reduced ? "reduce" : "no-preference",
   });
   await context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
   await serveInstance(context, { stand: STAND });
   if (holdSearch) await context.route("**/api/search?*", () => undefined);
   const page = await context.newPage();
-  await page.goto(`${site.origin}${route}`);
+  await page.goto(`${shared.site.origin}${route}`);
   await searchButton(page).waitFor();
   return { page, context };
 }

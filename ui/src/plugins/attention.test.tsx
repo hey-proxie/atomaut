@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { claudePlugin, failing, answerOf, pluginsFetch, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
-import { HERE, PERSONAL, type Stand } from "../../test/fixtures.ts";
+import { HERE, PERSONAL } from "../../test/fixtures.ts";
+import type { Stand } from "../../test/fixtures.types.ts";
 import { MIN_BACKOFF_MS } from "../api/poll-schedule.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";

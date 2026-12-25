@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { HERE, type Stand } from "../../test/fixtures.ts";
+import { HERE } from "../../test/fixtures.ts";
+import type { Stand } from "../../test/fixtures.types.ts";
 import { modelsConfig } from "../../test/settings/settings-stand.ts";
 import { pluginsFetch, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { PluginsApp } from "./PluginsApp.tsx";

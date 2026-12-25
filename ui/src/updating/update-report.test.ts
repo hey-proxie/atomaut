@@ -1,26 +1,27 @@
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
 import { pageReportOf, PAGE_NAMES } from "../../../src/ticket-mode/page-reports/page-reports.ts";
 import { TITLES } from "../shell/routes.ts";
 import type { Page } from "../shell/routes.types.ts";
-import { IDLE_WATCH, pageNameOf, reportAfter, type Watch, type Watched } from "./update-report.ts";
-import { NO_UPDATE, type UpdateView } from "./update-model.ts";
+import { NO_UPDATE } from "./update-model.ts";
+import type { UpdateView } from "./update-model.types.ts";
+import { IDLE_WATCH, pageNameOf, reportAfter } from "./update-report.ts";
+import type { IdMaker, Seen, Watched } from "./update-report.types.ts";
 
 const UPDATING: UpdateView = { kind: "updating", release: "normal", from: "v0.323.0", to: "v0.324.0", slow: false };
 const SLOW: UpdateView = { ...UPDATING, slow: true } as UpdateView;
 const BACK: UpdateView = { kind: "back", to: "v0.324.0", release: "normal" };
 
-/** What watching `views` comes to: the watch at the end, every report made on the way (null where a view made none), and the last report made. */
-type Seen = Readonly<{ watch: Watch; reports: readonly Watched["report"][]; report: Watched["report"] }>;
-
 /** The views `views` seen at the times `times`, from nothing, on the page `page`. */
-function seen(views: readonly UpdateView[], times: readonly number[], page: Page = "tickets"): Seen {
+function seen(views: readonly UpdateView[], times: readonly number[]): Seen {
   const newId = idsOf();
-  const steps = views.reduce<Watched[]>((done, view, index) => [...done, reportAfter(done.at(-1)?.watch ?? IDLE_WATCH, view, { page, connection: "local", newId, at: times[index] })], []);
+  const steps: Watched[] = [];
+  for (const [index, view] of views.entries()) steps.push(reportAfter(steps.at(-1)?.watch ?? IDLE_WATCH, view, { page: "tickets", connection: "local", newId, at: times[index] }));
   const reports = steps.map((step) => step.report);
   return { watch: steps.at(-1)?.watch ?? IDLE_WATCH, reports, report: reports.findLast((report) => report !== null) ?? null };
 }
 
 /** A way to make ids a test can read: `id-1`, `id-2`, and so on. */
-const idsOf = (): (() => string) => {
+const idsOf = (): IdMaker => {
   let made = 0;
   return () => `id-${(made += 1)}`;
 };
@@ -45,7 +46,7 @@ describe("reportAfter: Updating, then Back", () => {
     const breaking: UpdateView = { kind: "updating", release: "breaking", from: "v0.323.0", to: "v0.324.0", slow: false };
     const { report } = seen([breaking, { kind: "back", to: "v0.324.0", release: "breaking" }], [1_000, 20_000]);
     expect(report).toMatchObject({ views: ["updating", "back"], from: "v0.323.0", to: "v0.324.0" });
-    expect(Object.keys(report ?? {}).sort()).toEqual(["backAt", "connection", "from", "id", "page", "slowAt", "to", "updatingAt", "views"]);
+    expect(Object.keys(report ?? {}).toSorted(compareCodeUnits)).toEqual(["backAt", "connection", "from", "id", "page", "slowAt", "to", "updatingAt", "views"]);
   });
 });
 
@@ -119,6 +120,6 @@ describe("pageNameOf: the page as a person reads it", () => {
   });
 
   it("leaves no name the service takes without a page of the board", () => {
-    expect([...PAGES.map(pageNameOf)].sort()).toEqual([...PAGE_NAMES].sort());
+    expect([...PAGES.map(pageNameOf)].toSorted(compareCodeUnits)).toEqual([...PAGE_NAMES].toSorted(compareCodeUnits));
   });
 });

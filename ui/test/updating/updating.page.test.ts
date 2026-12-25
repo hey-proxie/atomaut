@@ -4,24 +4,25 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { BrowserContext, Page } from "playwright-core";
 import type { QueueView } from "../../src/api/types.ts";
-import { ticketsBoardStand, type Stand } from "../fixtures.ts";
+import { ticketsBoardStand } from "../fixtures.ts";
+import type { Stand } from "../fixtures.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { withWriter } from "../new-ticket/new-ticket-stand.ts";
 import { runsStand } from "../runs/runs-stand.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
+import type { SharedSite } from "../site.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 const CAPTURES = join(UI_ROOT, "captures", "updating");
@@ -41,11 +42,11 @@ type Opened = Readonly<{ page: Page; context: BrowserContext; link: ReturnType<t
  */
 async function openOn(update: object, width: number, path = "/tickets"): Promise<Opened> {
   const { link, stand } = instance(update);
-  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+  const context = await shared.browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
   await serveInstance(context, { stand });
   const page = await context.newPage();
   await page.clock.install({ time: new Date(2026, 9, 24, 14, 0) });
-  await page.goto(`${site.origin}${path}`);
+  await page.goto(`${shared.site.origin}${path}`);
   await page.locator(".nav-count").filter({ hasText: "37" }).waitFor({ state: "attached" });
   return { page, context, link };
 }
@@ -208,11 +209,11 @@ describe("the drain banner, in Chromium", () => {
     const connection = Object.keys(stand.instances!)[0];
     const answers = stand.instances![connection];
     const queue = { ...answers.queue, update: BREAKING } as unknown as QueueView;
-    const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+    const context = await shared.browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
     await context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
     await serveInstance(context, { stand: { ...stand, instances: { [connection]: { ...answers, queue } } } });
     const page = await context.newPage();
-    await page.goto(`${site.origin}${path}`);
+    await page.goto(`${shared.site.origin}${path}`);
     return { page, context };
   }
 

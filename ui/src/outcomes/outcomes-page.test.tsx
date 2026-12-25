@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { DAY, NOW, outcomesFetch, outcomesFiles, type OutcomesFiles } from "../../test/outcomes/outcomes-stand.ts";
+import { DAY, NOW, outcomesFetch, outcomesFiles } from "../../test/outcomes/outcomes-stand.ts";
+import type { OutcomesFiles } from "../../test/outcomes/outcomes-stand.types.ts";
 import { OutcomesApp } from "./OutcomesApp.tsx";
 
 const WEEK_QUERY = `?from=${NOW - 7 * DAY}&to=${NOW}`;

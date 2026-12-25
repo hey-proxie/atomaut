@@ -1,4 +1,4 @@
-import type { InstanceAnswers } from "../../test/fixtures.ts";
+import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import type { Run } from "./use-writer-runs.types.ts";
 
 /** The runs `/api/writer` lists; `show` replaces them, so the next read lists those. */

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { HERE, PERSONAL, standFetch, ticket, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
+import { HERE, PERSONAL, standFetch, ticket } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import type { TicketView } from "../api/types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";

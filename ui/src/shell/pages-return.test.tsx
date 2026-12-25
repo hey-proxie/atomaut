@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Fetch } from "../api/request.types.ts";
-import { HERE, standFetch, ticket, type Stand } from "../../test/fixtures.ts";
+import { HERE, standFetch, ticket } from "../../test/fixtures.ts";
+import type { Stand } from "../../test/fixtures.types.ts";
 import { answerOf, pluginsFetch, pluginsSettings, PLUGIN_FILES, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { detailStand } from "../../test/run-detail/run-detail-stand.ts";
 import { boardRuns, runsStand, working } from "../../test/runs/runs-stand.ts";

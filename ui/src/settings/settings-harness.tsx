@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import { HERE, queueOf, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
+import { HERE, queueOf } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { modelsConfig, settingsFetch, standOf as settingsOf } from "../../test/settings/settings-stand.ts";
 import type { QueueView } from "../api/types.ts";
 import { SettingsApp } from "./SettingsApp.tsx";

@@ -5,7 +5,8 @@
 import type { ViewPublish } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import type { PublishWhen } from "../../../src/ticket-mode/board-view/publish-when.ts";
 import type { QueueView } from "../../src/api/types.ts";
-import { PERSONAL, queueingConfig, type InstanceAnswers, type Stand } from "../fixtures.ts";
+import { PERSONAL, queueingConfig } from "../fixtures.ts";
+import type { InstanceAnswers, Stand } from "../fixtures.types.ts";
 import { queueOf as detailQueue, RUNS_OF, runLogOf, TERMINAL, type RunFields } from "../run-detail/run-detail-stand.ts";
 import { completed, planning, queueWith, ready, working } from "../runs/runs-stand.ts";
 

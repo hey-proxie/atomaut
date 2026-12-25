@@ -1,6 +1,6 @@
 import { fireEvent, waitFor } from "@testing-library/react";
 import type { QueueView } from "../api/types.ts";
-import type { InstanceAnswers } from "../../test/fixtures.ts";
+import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import { writingConfig } from "../new-ticket/new-ticket-fixtures.ts";
 import { finished, items, keeping, panelOver, readAgain, textOf } from "./notifications-harness.tsx";
 import type { PanelWithOptions, PostedRequest, QueueHolder } from "./notifications-queueing.types.ts";

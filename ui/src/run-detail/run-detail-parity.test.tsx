@@ -1,7 +1,8 @@
 import { fireEvent, renderHook } from "@testing-library/react";
 import type { QueueView } from "../api/types.ts";
 import { useQueueReadAt } from "./use-stale-terminal.ts";
-import { PERSONAL, queueingConfig, standInTab, type InstanceAnswers } from "../../test/fixtures.ts";
+import { PERSONAL, queueingConfig, standInTab } from "../../test/fixtures.ts";
+import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import { detailStand, queueOf, RUNS_OF, TERMINAL, type RunFields } from "../../test/run-detail/run-detail-stand.ts";
 import { pageFor, screen, textOf, waitFor, within } from "./run-detail-harness.tsx";
 import type { TicketKeyHolder } from "./index.types.ts";

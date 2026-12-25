@@ -2,7 +2,7 @@ import type { RefObject } from "react";
 import type { ConfigView } from "../api/types.ts";
 import type { QueueOptions } from "./tickets-model.types.ts";
 import type { BatchState } from "./use-queue-state.types.ts";
-import type { SuggestionState } from "./use-suggestion.ts";
+import type { SuggestionState } from "./use-suggestion.types.ts";
 
 /** The props of the Run options popover: the instance's config, the queue options, the batch, what closes it, and the anchor and cog it is placed by. */
 export type PopoverProps = Readonly<{ config: ConfigView; options: QueueOptions; batch: BatchState; close: () => void; anchor: RefObject<HTMLElement | null>; cog: RefObject<HTMLElement | null> }>;

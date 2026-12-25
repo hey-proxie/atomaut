@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { batchChoice, batchOverride, queueLabel } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { settingsSectionHref } from "../shell/routes.ts";
 import { OptionsIcon } from "./icons.tsx";
-import type { SuggestionState } from "./use-suggestion.ts";
+import type { SuggestionState } from "./use-suggestion.types.ts";
 import { useDismiss } from "./use-dismiss.ts";
 import type { BarProps, ChoiceSelectProps, OptionsButtonProps, PopoverProps } from "./QueueBar.types.ts";
 

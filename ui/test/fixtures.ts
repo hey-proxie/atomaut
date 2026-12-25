@@ -2,7 +2,8 @@
  * Only the fields the shell reads are filled, so the fixtures are cast to the server's types: a field the shell starts to read that is missing here fails its check.
  */
 import type { Fetch } from "../src/api/request.types.ts";
-import type { CiWeeksView, ConfigView, ConnectionsView, FilingsView, PickView, ProjectView, QueueView, People, SuggestionView, Ticket, TicketCheck, TicketsPageView, TicketView, ViewConnection, WritersView } from "../src/api/types.ts";
+import type { CiWeeksView, ConfigView, ConnectionsView, QueueView, SuggestionView, TicketView, ViewConnection } from "../src/api/types.ts";
+import type { Failure, InstanceAnswers, Request, RouteAnswer, RecordingFetch, SentRequest, LogEvent, QueueWithRunLog, TicketsBoardOptions, FillerOptions, Stand, StandAnswerer, TicketFields } from "./fixtures.types.ts";
 
 export const HERE: ViewConnection = { name: "here", kind: "local" };
 export const PERSONAL: ViewConnection = { name: "personal", kind: "ssh" };
@@ -14,7 +15,6 @@ export const OTHER = { id: "u-other", name: "Someone" };
 /** A stand-in for the tab the page opens in a click, showing `href`. */
 export const standInTab = (href = "") => ({ closed: false, close: rstest.fn(), location: { href } });
 
-type TicketFields = Readonly<{ key: string; project?: string | null; assignee?: typeof VIEWER | null; goals?: readonly string[] }> & Partial<Omit<TicketView, "key" | "project" | "labels">> & Readonly<{ labels?: readonly Readonly<{ name: string; group: string | null }>[] }>;
 
 /**
  * `/api/config`: who the key is, and the Assignee scope the list starts on.
@@ -37,48 +37,9 @@ export const queueingConfig = (fields: Partial<ConfigView> = {}): ConfigView => 
  */
 export const queueOf = (...phases: readonly string[]): QueueView => ({ entries: phases.map((phase, index) => ({ ticket: { key: `A11-${index + 1}` }, phase })) }) as unknown as QueueView;
 
-/** A failure an instance answers with: the status and its sentence, and, as `ticket:ui`'s proxy sends beside a "cannot reach" sentence, the last answer it kept. */
-export type Failure = Readonly<{ status: number; error: string; lastKnown?: Readonly<{ value: unknown; readAt: string }> }>;
+const GET_REQUEST: SentRequest = { method: "GET" };
 
-/** A request an instance was given: its method, its path with the query, and its JSON body when it had one. */
-export type Request = Readonly<{ method: string; path: string; body?: unknown }>;
-
-/**
- * What one instance answers. The reads are the first six; `post` answers a request that changes something (the queue, a Grill) with a body or a failure, and answers 404 where it names none,
- * so a check that does not mean to post fails if the page does. `pages` are the pages of a scope read on demand, by scope, in order.
- */
-export type InstanceAnswers = Readonly<{
-  config?: ConfigView; tickets?: readonly TicketView[]; queue?: QueueView; queueFails?: Failure; ticketsFail?: Failure; configFail?: Failure;
-  parents?: readonly Ticket[]; people?: People; pagesFail?: Failure; pick?: PickView; writer?: WritersView; pages?: Readonly<Record<string, readonly TicketsPageView[]>>;
-  /** The tracker's projects (A11-378); a project's pages are `pages` under `project:<name>`. */
-  projects?: readonly ProjectView[];
-  /** What the whole-workspace search answers for the words asked (A11-378), or the failure it answers with (A11-387). */
-  search?: (text: string) => readonly TicketView[] | Failure;
-  post?: (path: string, body: unknown) => unknown | Failure;
-  /** The After-merge checks of each ticket, as its own read (`GET /api/queue/<key>`) sends them (A11-302). */
-  ticketChecks?: Readonly<Record<string, readonly TicketCheck[]>>;
-  /** The sentence an instance sends instead of any ticket's checks when it cannot read them (A11-302). */
-  ticketChecksUnreadable?: string;
-  /** What `/api/suggestion` answers for the keys asked (A11-435), or the failure it answers with; absent, the route is not there, as on an instance from before it. */
-  suggestion?: (keys: readonly string[]) => SuggestionView | Failure;
-  /** What `/api/filings` answers (HEY-160), or the failure it answers with; absent, the route is not there, as on an instance from before it. */
-  filings?: FilingsView | Failure;
-  /** What `/api/health` answers; absent, the route is not there. */
-  health?: unknown;
-}>;
-
-/**
- * Used by the component checks (as the client's `fetch`) and by the page checks (answered through Playwright's `page.route`), so both see the same instance.
- */
-export type Stand = Readonly<{
-  connections?: readonly ViewConnection[]; refusal?: string | null; connectionsFail?: boolean; instances?: Readonly<Record<string, InstanceAnswers>>; fallback?: InstanceAnswers;
-  /** Leaves every call to an instance unanswered, as one that is slow to answer does, while the connections are read. */
-  holdInstance?: boolean;
-  /** Leaves only the queue unanswered, as a slow queue read does. */
-  holdQueue?: boolean;
-}>;
-
-const json = (body: unknown, status = 200): { status: number; body: string } => ({ status, body: JSON.stringify(body) });
+const json = (body: unknown, status = 200): RouteAnswer => ({ status, body: JSON.stringify(body) });
 
 /**
  * A failure as the proxy answers it: its sentence, and its `lastKnown` when it has one.
@@ -87,7 +48,20 @@ const json = (body: unknown, status = 200): { status: number; body: string } => 
  * @param failure.error the sentence the answer carries
  * @param failure.lastKnown the last answer the instance kept, when it has one
  */
-const failed = ({ status, error, lastKnown }: Failure): { status: number; body: string } => json({ error, ...(lastKnown === undefined ? {} : { lastKnown }) }, status);
+const failed = ({ status, error, lastKnown }: Failure): RouteAnswer => json({ error, ...(lastKnown === undefined ? {} : { lastKnown }) }, status);
+
+/**
+ * The query string of a path, as parameters.
+ * @param path the path with its query string
+ */
+const queryOf = (path: string): URLSearchParams => new URLSearchParams(path.split("?", 2)[1] ?? "");
+
+/**
+ * The value of one query parameter of a path, or an empty text.
+ * @param path the path with its query string
+ * @param name the parameter to read
+ */
+const parameterOf = (path: string, name: string): string => queryOf(path).get(name) ?? "";
 
 const isFailure = (value: unknown): value is Failure => typeof value === "object" && value !== null && "status" in value && "error" in value;
 
@@ -98,7 +72,7 @@ const DETAIL_ONLY = ["plannedSteps", "currentStep", "feedback", "session"] as co
  * What the search answers: its matches, or the tracker's refusal.
  * @param found the matches the search found, or the tracker's refusal
  */
-const searchAnswer = (found: readonly TicketView[] | Failure): { status: number; body: string } => (isFailure(found) ? failed(found) : json(found));
+const searchAnswer = (found: readonly TicketView[] | Failure): RouteAnswer => (isFailure(found) ? failed(found) : json(found));
 
 /** What `/api/ci-weeks` answers on every stand-in instance (HEY-26): two whole weeks, so the pool bar shows its totals as a board that has kept its ledger does. */
 const CI_WEEKS: CiWeeksView = {
@@ -111,7 +85,7 @@ const CI_WEEKS: CiWeeksView = {
  * What the suggestion route answers: the suggestion, or its refusal.
  * @param answer the suggestion, or its refusal
  */
-const suggestionAnswer = (answer: SuggestionView | Failure): { status: number; body: string } => (isFailure(answer) ? failed(answer) : json(answer));
+const suggestionAnswer = (answer: SuggestionView | Failure): RouteAnswer => (isFailure(answer) ? failed(answer) : json(answer));
 
 /**
  * The body of a request as JSON, or undefined when it has none.
@@ -123,13 +97,13 @@ const bodyOf = (init: RequestInit | undefined): unknown => (typeof init?.body ==
  * A `fetch` that answers from the stand, and records the path of every request it was given and, in `requests`, each with its method and body.
  * @param stand the stand-in instance to answer from
  */
-export function standFetch(stand: Stand): Fetch & Readonly<{ paths: string[]; requests: Request[] }> {
+export function standFetch(stand: Stand): RecordingFetch {
   const paths: string[] = [];
   const requests: Request[] = [];
   return Object.assign(serveFrom(stand, paths, requests) as Fetch, { paths, requests });
 }
 
-function serveFrom(stand: Stand, paths: string[], requests: Request[]): (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> {
+function serveFrom(stand: Stand, paths: string[], requests: Request[]): StandAnswerer {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const path = String(input);
     const request = { method: init?.method ?? "GET", body: bodyOf(init) };
@@ -144,7 +118,7 @@ function isHeld(stand: Stand, path: string, method: string): boolean {
   return (stand.holdInstance === true && path !== "/api/connections") || (stand.holdQueue === true && path.endsWith("/api/queue") && method === "GET");
 }
 
-function responseFor(answer: { status: number; body: string } | null, path: string): Response {
+function responseFor(answer: RouteAnswer | null, path: string): Response {
   return answer === null ? Response.json({ error: `no route ${path}` }, { status: 404 }) : new Response(answer.body, { status: answer.status, headers: { "Content-Type": "application/json" } });
 }
 
@@ -154,7 +128,7 @@ function responseFor(answer: { status: number; body: string } | null, path: stri
  * @param path the path of the request, with its query
  * @param request the method of the request, and its JSON body when it has one
  */
-export function answerFor(stand: Stand, path: string, request: Readonly<{ method: string; body?: unknown }> = { method: "GET" }): { status: number; body: string } | null {
+export function answerFor(stand: Stand, path: string, request: SentRequest = GET_REQUEST): RouteAnswer | null {
   if (path === "/api/connections") return connectionsAnswer(stand);
   const [, name, route] = /^\/c\/([^/]+)(\/api\/[^?]+)/.exec(path) ?? [undefined, undefined, /^(\/api\/[^?]+)/.exec(path)?.[1]];
   const answers = answersOf(stand, name);
@@ -169,7 +143,7 @@ export function answerFor(stand: Stand, path: string, request: Readonly<{ method
  * @param route the route the path holds, when it has one
  * @returns the answer, or null
  */
-function healthAnswer(answers: InstanceAnswers, route: string | undefined): { status: number; body: string } | null {
+function healthAnswer(answers: InstanceAnswers, route: string | undefined): RouteAnswer | null {
   return route === "/api/health" && answers.health !== undefined ? json(answers.health) : null;
 }
 
@@ -191,12 +165,13 @@ function answersOf(stand: Stand, name: string | undefined): InstanceAnswers {
  * @param path the whole path, for the query
  * @returns the answer, or null for a route this does not answer
  */
-function mainReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): { status: number; body: string } | null {
+function mainReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): RouteAnswer | null {
   switch (route) {
     case "/api/config":
       return answers.configFail === undefined ? json(answers.config ?? config()) : failed(answers.configFail);
     case "/api/tickets":
-      return answers.ticketsFail === undefined ? (pageAnswer(answers, new URLSearchParams(path.split("?")[1] ?? "")) ?? json(answers.tickets ?? [])) : failed(answers.ticketsFail);
+      if (answers.ticketsFail !== undefined) return failed(answers.ticketsFail);
+      return pageAnswer(answers, queryOf(path)) ?? json(answers.tickets ?? []);
     case "/api/queue":
       return answers.queueFails === undefined ? json(listOf(answers.queue ?? queueOf())) : failed(answers.queueFails);
     default: return null;
@@ -209,7 +184,7 @@ function mainReadAnswer(answers: InstanceAnswers, route: string | undefined, pat
  * @param route the route the path holds, when it has one
  * @returns the answer, or null for a route this does not answer
  */
-function plainReadAnswer(answers: InstanceAnswers, route: string | undefined): { status: number; body: string } | null {
+function plainReadAnswer(answers: InstanceAnswers, route: string | undefined): RouteAnswer | null {
   switch (route) {
     case "/api/parents":
       return json(answers.parents ?? []);
@@ -228,12 +203,12 @@ function plainReadAnswer(answers: InstanceAnswers, route: string | undefined): {
  * @param path the whole path, for the query
  * @returns the answer, or null for a route this does not answer
  */
-function scopeReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): { status: number; body: string } | null {
+function scopeReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): RouteAnswer | null {
   switch (route) {
     case "/api/projects":
       return answers.projects === undefined ? null : json(answers.projects);
     case "/api/search":
-      return answers.search === undefined ? null : searchAnswer(answers.search(new URLSearchParams(path.split("?")[1] ?? "").get("q") ?? ""));
+      return answers.search === undefined ? null : searchAnswer(answers.search(parameterOf(path, "q")));
     case "/api/pick":
       return answers.pick === undefined ? null : json(answers.pick);
     default: return null;
@@ -247,14 +222,14 @@ function scopeReadAnswer(answers: InstanceAnswers, route: string | undefined, pa
  * @param path the whole path, for the query
  * @returns the answer, or null for a route this does not answer
  */
-function lateReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): { status: number; body: string } | null {
+function lateReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): RouteAnswer | null {
   switch (route) {
     case "/api/writer":
       return answers.writer === undefined ? null : json(answers.writer);
     case "/api/filings":
-      return answers.filings === undefined ? null : isFailure(answers.filings) ? failed(answers.filings) : json(answers.filings);
+      return answers.filings === undefined ? null : (isFailure(answers.filings) ? failed(answers.filings) : json(answers.filings));
     case "/api/suggestion":
-      return answers.suggestion === undefined ? null : suggestionAnswer(answers.suggestion((new URLSearchParams(path.split("?")[1] ?? "").get("keys") ?? "").split(",")));
+      return answers.suggestion === undefined ? null : suggestionAnswer(answers.suggestion(parameterOf(path, "keys").split(",")));
     default: return null;
   }
 }
@@ -265,12 +240,12 @@ function lateReadAnswer(answers: InstanceAnswers, route: string | undefined, pat
  * @param route the route the path holds, when it has one
  * @returns the run's answer, or null
  */
-function runRouteAnswer(answers: InstanceAnswers, route: string | undefined): { status: number; body: string } | null {
+function runRouteAnswer(answers: InstanceAnswers, route: string | undefined): RouteAnswer | null {
   const run = route === undefined ? null : /^\/api\/queue\/([^/]+)$/.exec(route);
   return run === null ? null : runAnswer(answers, decodeURIComponent(run[1]));
 }
 
-function connectionsAnswer(stand: Stand): { status: number; body: string } {
+function connectionsAnswer(stand: Stand): RouteAnswer {
   if (stand.connectionsFail) return json({ error: "no" }, 500);
   const view: ConnectionsView = { connections: [...(stand.connections ?? [HERE])], refusal: stand.refusal ?? null };
   return json(view);
@@ -281,9 +256,9 @@ function connectionsAnswer(stand: Stand): { status: number; body: string } {
  * @param queue the queue as the instance holds it
  */
 function listOf(queue: QueueView): QueueView {
-  const { runLog, ...rest } = queue as QueueView & { runLog?: unknown };
+  const { runLog = {}, ...rest } = queue as QueueWithRunLog;
   const entries = queue.entries.map((entry) => Object.fromEntries(Object.entries(entry).filter(([field]) => !(DETAIL_ONLY as readonly string[]).includes(field))));
-  const logs = Object.entries((runLog ?? {}) as Readonly<Record<string, readonly { kind: string }[]>>).flatMap(([key, events]) => (events.some(({ kind }) => kind === "pr-opened") ? [[key, events.filter(({ kind }) => kind === "pr-opened")]] : []));
+  const logs = Object.entries(runLog as Readonly<Record<string, readonly LogEvent[]>>).flatMap(([key, events]) => (events.some(({ kind }) => kind === "pr-opened") ? [[key, events.filter(({ kind }) => kind === "pr-opened")]] : []));
   return { ...rest, entries, ...(logs.length === 0 ? {} : { openedPullLog: Object.fromEntries(logs) }) } as unknown as QueueView;
 }
 
@@ -292,9 +267,9 @@ function listOf(queue: QueueView): QueueView {
  * @param answers the instance's answers
  * @param key the ticket key of the run asked for
  */
-function runAnswer(answers: InstanceAnswers, key: string): { status: number; body: string } {
+function runAnswer(answers: InstanceAnswers, key: string): RouteAnswer {
   if (answers.queueFails !== undefined) return failed(answers.queueFails);
-  const queue = (answers.queue ?? queueOf()) as QueueView & { runLog?: Readonly<Record<string, unknown>> };
+  const queue = (answers.queue ?? queueOf()) as QueueWithRunLog;
   const entry = queue.entries.find((candidate) => candidate.ticket.key === key);
   return entry === undefined ? json({ error: `no run ${key} on the queue` }, 404) : json({ entry, runLog: queue.runLog?.[key] ?? [], ...(answers.ticketChecks?.[key] === undefined ? {} : { afterMergeChecks: answers.ticketChecks[key] }), ...(answers.ticketChecksUnreadable === undefined ? {} : { afterMergeUnreadable: answers.ticketChecksUnreadable }) });
 }
@@ -305,7 +280,7 @@ function runAnswer(answers: InstanceAnswers, key: string): { status: number; bod
  * @param route the route the request was sent to
  * @param request the method of the request, and its JSON body when it has one
  */
-function postAnswer(answers: InstanceAnswers, route: string, request: Readonly<{ method: string; body?: unknown }>): { status: number; body: string } | null {
+function postAnswer(answers: InstanceAnswers, route: string, request: SentRequest): RouteAnswer | null {
   if (request.method !== "POST" || answers.post === undefined) return null;
   const answer = answers.post(route, request.body);
   return isFailure(answer) ? json({ error: answer.error }, answer.status) : json(answer);
@@ -316,7 +291,7 @@ function postAnswer(answers: InstanceAnswers, route: string, request: Readonly<{
  * @param answers the instance's answers
  * @param query the query of the tickets read, with its scope and cursor
  */
-function pageAnswer(answers: InstanceAnswers, query: URLSearchParams): { status: number; body: string } | null {
+function pageAnswer(answers: InstanceAnswers, query: URLSearchParams): RouteAnswer | null {
   const project = query.get("project");
   const listed = project === null ? query.get("assignee") : `project:${project}`;
   if (listed !== null && answers.pagesFail !== undefined) return json({ error: answers.pagesFail.error }, answers.pagesFail.status);
@@ -381,11 +356,11 @@ const TEN_SUB_ISSUES = Array.from({ length: 10 }, (_, index) => `A11-9${index}`)
  * @param options.paused whether the queue is paused
  * @param options.assigned whether the tickets are the viewer's
  */
-export function ticketsBoardStand({ paused = false, assigned = true }: Readonly<{ paused?: boolean; assigned?: boolean }> = {}): Stand {
+export function ticketsBoardStand({ paused = false, assigned = true }: TicketsBoardOptions = {}): Stand {
   const owner = assigned ? VIEWER : OTHER;
   const first = boardRowTickets(owner);
   const goals = [...Array.from({ length: 12 }, () => "Clean boundaries"), ...Array.from({ length: 6 }, () => "Fleet"), ...Array.from({ length: 3 }, () => "Old org gate (review)"), ...Array.from({ length: 2 }, () => "v3: outside adopter"), "Capture quality", "NVDA emulator"];
-  const filler = ({ count, status, statusOrder, from }: Readonly<{ count: number; status: string; statusOrder: number; from: number }>) => Array.from({ length: count }, (_, index) => ticket({ key: `A11-${from + index}`, title: `Another ticket, ${from + index}`, status, statusOrder, assignee: owner, goals: [goals[(from === 100 ? 0 : 13) + index]] }));
+  const filler = ({ count, status, statusOrder, from }: FillerOptions) => Array.from({ length: count }, (_, index) => ticket({ key: `A11-${from + index}`, title: `Another ticket, ${from + index}`, status, statusOrder, assignee: owner, goals: [goals[(from === 100 ? 0 : 13) + index]] }));
   const others = (project: string, count: number, from: number) => Array.from({ length: count }, (_, index) => ticket({ key: `A11-${from + index}`, title: `A ticket of ${project}`, project, assignee: owner }));
   const tickets = [...first, ...filler({ count: 13, status: "Backlog", statusOrder: 1, from: 100 }), ...filler({ count: 12, status: "Todo", statusOrder: 2, from: 200 }), ...others("agent-org", 8, 300), ...others("announcement-emulator", 1, 400), ...others("auth-capture-check", 1, 410)];
   const queue = { entries: [{ ticket: { key: "A11-180" }, phase: "finished" }, ...queueOf("running", "running", "running").entries], paused } as unknown as QueueView;

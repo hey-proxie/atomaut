@@ -1,4 +1,4 @@
-import type { InstanceAnswers } from "../../test/fixtures.ts";
+import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 
 /** The answer a stand gives to a post: the path posted to and the body it carries. */
 export type PostFunction = (path: string, body: unknown) => unknown;

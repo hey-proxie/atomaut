@@ -1,23 +1,24 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { BrowserContext, Page } from "playwright-core";
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import type { ViewConnection } from "../../src/api/types.ts";
-import { boardSizedStand, HERE, PERSONAL, queueOf, type Stand } from "../fixtures.ts";
+import { boardSizedStand, HERE, PERSONAL, queueOf } from "../fixtures.ts";
+import type { Stand } from "../fixtures.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import { BOARD_FILES, modelsConfig, routeSettings, standOf as settingsOf, viewOf, type SettingsStand } from "./settings-stand.ts";
+import type { SharedSite } from "../site.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 /** Where the screenshots go, beside the page's checks: this page's own folder. */
@@ -65,7 +66,7 @@ async function stagedTwo(page: Page, path: string): Promise<void> {
  * @param path the path to open
  */
 async function opened(page: Page, path: string): Promise<void> {
-  await page.goto(`${site.origin}${path}`);
+  await page.goto(`${shared.site.origin}${path}`);
   await READY(page);
   if (path === MODELS) await page.locator("#new-runs-model").waitFor();
 }
@@ -141,7 +142,7 @@ const BOARDS: readonly Board[] = [
  */
 async function assertFitsThenCapture(board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
   const state = board.state?.() ?? stateOf();
-  const context = await browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
+  const context = await shared.browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
   try {
     const page = await openAndDrive(context, board, state);
     await assertFitsThenCaptureBoard(page, board, screen);
@@ -162,7 +163,7 @@ async function openAndDrive(context: BrowserContext, board: Board, state: Settin
   const page = await context.newPage();
   if (board.drive === undefined) await opened(page, board.path);
   else {
-    await page.goto(`${site.origin}${board.path}`);
+    await page.goto(`${shared.site.origin}${board.path}`);
     await board.drive(page, state);
   }
   return page;
@@ -203,7 +204,7 @@ describe("each of the ten boards' states, at 1440px and at 390px, with no horizo
 
 describe("the page in Chromium, over the built site", () => {
   async function open(path: string, { state = stateOf(), connection = HERE }: Readonly<{ state?: SettingsStand; connection?: ViewConnection }> = {}) {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await shared.browser.newContext({ viewport: { width: 1440, height: 900 } });
     const asked = await serveInstance(context, { stand: standOn(connection) });
     const settingsAsked = await routeSettings(context, state);
     const page = await context.newPage();

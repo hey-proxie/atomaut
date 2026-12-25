@@ -1,4 +1,4 @@
-import type { Failure } from "../../test/fixtures.ts";
+import type { Failure } from "../../test/fixtures.types.ts";
 import type { RunFields } from "../../test/run-detail/run-detail-stand.ts";
 /** The queue a test changes between reads: the runs it lists, and the failure it answers with, if any. */
 export type FakeQueueState = { fails: Failure | undefined; runs: readonly RunFields[] };

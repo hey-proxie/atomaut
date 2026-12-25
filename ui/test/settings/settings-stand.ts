@@ -6,7 +6,8 @@ import { settingsView, type Section } from "../../../src/ticket-mode/settings-vi
 import type { Fetch } from "../../src/api/request.types.ts";
 import type { Change, ChoiceView, ConfigView, QueueView, SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView } from "../../src/api/types.ts";
 import { CONFLICT_SENTENCE } from "../../src/settings/settings-model.ts";
-import { queueingConfig, standFetch, type Failure, type Request, type Stand } from "../fixtures.ts";
+import { queueingConfig, standFetch } from "../fixtures.ts";
+import type { Failure, Request, Stand } from "../fixtures.types.ts";
 
 type Entry = SchemaEntry;
 const byKey = (keys: readonly string[]): Entry[] => defaultSchema().filter((entry) => keys.includes(entry.key));

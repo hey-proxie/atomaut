@@ -1,22 +1,22 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { BrowserContext, Page } from "playwright-core";
 import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.ts";
 import { ticketsBoardStand } from "../fixtures.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { withWriter } from "../new-ticket/new-ticket-stand.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
+import type { SharedSite } from "../site.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 const CAPTURES = join(UI_ROOT, "captures", "shell-loop");
@@ -36,7 +36,7 @@ const LOOPS: readonly Loop[] = [
  */
 async function openOn(board: LoopReading | null, width: number): Promise<Readonly<{ page: Page; context: BrowserContext; healthReads: () => number }>> {
   let healthReads = 0;
-  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+  const context = await shared.browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
   await serveInstance(context, withWriter({ stand: ticketsBoardStand() }));
   await context.route("**/api/health", (route) => {
     healthReads += 1;
@@ -46,7 +46,7 @@ async function openOn(board: LoopReading | null, width: number): Promise<Readonl
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ loop: { board }, blocking: [] }) });
   });
   const page = await context.newPage();
-  await page.goto(`${site.origin}/tickets`);
+  await page.goto(`${shared.site.origin}/tickets`);
   await page.locator(".nav-count").filter({ hasText: "37" }).waitFor({ state: "attached" });
   return { page, context, healthReads: () => healthReads };
 }

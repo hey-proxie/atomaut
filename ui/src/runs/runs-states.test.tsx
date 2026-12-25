@@ -1,6 +1,7 @@
 import type { SshPage } from "./runs-states.types.ts";
 import { render } from "@testing-library/react";
-import { PERSONAL, queueingConfig, standFetch, type InstanceAnswers } from "../../test/fixtures.ts";
+import { PERSONAL, queueingConfig, standFetch } from "../../test/fixtures.ts";
+import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import { boardRuns, completed, queueWith, queuedRun, runsStand, working } from "../../test/runs/runs-stand.ts";
 import { fireEvent, headings, keysShown, pageOn, posts, rail, rowOf, screen, textOf, waitFor, within } from "./runs-harness.tsx";
 import { RunsApp } from "./RunsApp.tsx";
