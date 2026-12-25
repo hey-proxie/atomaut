@@ -47,8 +47,8 @@ type Rows = ReadonlyMap<string, unknown>;
 export class QueueDatabase {
   readonly #db: DatabaseSync;
 
-  private constructor(db: DatabaseSync) {
-    this.#db = db;
+  private constructor(database: DatabaseSync) {
+    this.#db = database;
   }
 
   /**
@@ -58,9 +58,9 @@ export class QueueDatabase {
   static make(path: string, queue: Queue, check: (saved: SavedQueue) => void): QueueDatabase {
     const next = `${path}.next`;
     for (const suffix of ["", "-wal", "-shm"]) rmSync(`${next}${suffix}`, { force: true });
-    const db = new DatabaseSync(next);
-    const made = attempt(() => new QueueDatabase(db).#fill(queue, check));
-    db.close();
+    const database = new DatabaseSync(next);
+    const made = attempt(() => new QueueDatabase(database).#fill(queue, check));
+    database.close();
     if (!made.ok) throw made.error;
     renameSync(next, path);
     return this.open(path);
@@ -163,16 +163,16 @@ export class QueueDatabase {
  * @param path the database's file
  */
 export function openBoardDatabase(path: string): DatabaseSync {
-  const db = new DatabaseSync(path, { timeout: BUSY_MS });
-  db.exec("PRAGMA synchronous = NORMAL");
-  return ofThisVersion(db, path);
+  const database = new DatabaseSync(path, { timeout: BUSY_MS });
+  database.exec("PRAGMA synchronous = NORMAL");
+  return ofThisVersion(database, path);
 }
 
 /** `db`, opened from `path`, when its tables are of this release's version. THROWS, with `db` closed, when not. */
-function ofThisVersion(db: DatabaseSync, path: string): DatabaseSync {
-  const version = versionOf(db);
-  if (version === SCHEMA_VERSION) return db;
-  db.close();
+function ofThisVersion(database: DatabaseSync, path: string): DatabaseSync {
+  const version = versionOf(database);
+  if (version === SCHEMA_VERSION) return database;
+  database.close();
   throw new Error(`${path} is a board database of version ${version}, and this release reads version ${SCHEMA_VERSION}`);
 }
 
@@ -194,7 +194,7 @@ export function inTransaction(db: DatabaseSync, work: () => void, begin: "BEGIN"
 }
 
 /** The version of the tables `db` holds, 0 for a database with none yet. */
-const versionOf = (db: DatabaseSync): number => (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+const versionOf = (database: DatabaseSync): number => (database.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
 
 const isFinishedRow = ({ phase }: Entry): boolean => phase === "finished";
 const isLiveRow = (entry: Entry): boolean => !isFinishedRow(entry);

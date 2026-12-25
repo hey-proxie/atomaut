@@ -28,7 +28,7 @@ export function respondRefusal(key: string, entry: Entry | undefined, found: rea
  */
 function queuedRoundRefusal(key: string, entry: Entry): string | null {
   if (entry.phase === "queued" && entry.talk === true) return `a talk session is already queued for ${key}: a round would share its session`;
-  if (entry.phase === "queued") return entry.review !== undefined ? `a round is already queued for ${key}` : `${key} has not run yet, so there is no pull request to answer`;
+  if (entry.phase === "queued") return entry.review === undefined ? `${key} has not run yet, so there is no pull request to answer` : `a round is already queued for ${key}`;
   return null;
 }
 

@@ -220,7 +220,7 @@ test("A11-557: a read that says nothing of the review neither lifts the pause no
   const held = store.get().entries[0].afterRound!;
   store.set({ ...store.get(), entries: [held] });
   const read = codeHost.readPullFeedback;
-  codeHost.readPullFeedback = async (...args) => { const feedback = await read(...args); return feedback === null ? null : { ...feedback, verdictAtHead: undefined, reviewDecision: undefined }; };
+  codeHost.readPullFeedback = async (...arguments_) => { const feedback = await read(...arguments_); return feedback === null ? null : { ...feedback, verdictAtHead: undefined, reviewDecision: undefined }; };
   await host.refreshTracker();
   assert.deepEqual(store.get().entries[0].stepBase?.changesRequested, { head: BRANCH, answered: true }, "the record is as it was");
 });
@@ -239,8 +239,8 @@ function retargetWorld(stepBase: Record<string, unknown> | undefined, over: Reco
     ...(stepBase === undefined ? {} : { stepBase }), ...over,
   } as unknown as Entry;
   let queue = queueOf(run);
-  const ctx = { settings: { planner: null }, codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map() } as unknown as PoolContext;
-  return { host, sweep: () => retargetStacked(ctx), run: () => queue.entries[0] };
+  const context = { settings: { planner: null }, codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map() } as unknown as PoolContext;
+  return { host, sweep: () => retargetStacked(context), run: () => queue.entries[0] };
 }
 
 test("A11-557: when step 1 merges, step 2's pull request is retargeted to the default branch, which it was not without the step base", async () => {

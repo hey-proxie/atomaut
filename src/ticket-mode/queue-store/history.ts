@@ -25,8 +25,8 @@ export const TEXTS_KEPT_MS = 14 * 24 * 60 * 60_000;
 export type HistoryDeps = Readonly<{ store: Pick<QueueStore, "get" | "set">; ledgerPath: string; now: () => number }>;
 
 /** The sweep that cuts what nothing reads any more from the queue of `deps`. While the CI ledger cannot be read or has not begun, every run is kept: what it has not counted is in no other place. */
-export function historySweep(deps: HistoryDeps): () => void {
-  const { store, ledgerPath, now } = deps;
+export function historySweep(dependencies: HistoryDeps): () => void {
+  const { store, ledgerPath, now } = dependencies;
   return () => {
     const ledger = loadLedger(ledgerPath);
     if (ledger !== null) store.set(withoutOldHistory(store.get(), ledger, now()));

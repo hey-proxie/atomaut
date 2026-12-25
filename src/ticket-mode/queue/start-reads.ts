@@ -107,7 +107,7 @@ export function blockersHold(entry: ReadState, now?: number, wording: HoldWordin
  * @param wording how a failed read is worded, with the retry time by default
  */
 export const startReadHold = (entry: ReadState, now?: number, wording: HoldWording = WITH_RETRY): string | null =>
-  entry.phase !== "queued" ? null : blockersHold(entry, now, wording) ?? pathsHold(entry, wording);
+  entry.phase === "queued" ? blockersHold(entry, now, wording) ?? pathsHold(entry, wording) : null;
 
 /**
  * The reason a queued run's plan keeps it from starting, or null: its paths were never read. A plan that failed says why and when the board asks again. PURE.

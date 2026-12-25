@@ -33,18 +33,18 @@ function folder() {
 
 /** The rows of each table of the database at `path`, by key. */
 function tablesOf(path: string): Record<string, string[]> {
-  const db = new DatabaseSync(path, { readOnly: true });
-  const keys = (table: string) => db.prepare(`SELECT key FROM ${table} ORDER BY key`).all().map((row) => String(row.key));
+  const database = new DatabaseSync(path, { readOnly: true });
+  const keys = (table: string) => database.prepare(`SELECT key FROM ${table} ORDER BY key`).all().map((row) => String(row.key));
   const tables = Object.fromEntries(["live_tickets", "finished_tickets", "run_log", "ci_spend"].map((table) => [table, keys(table)]));
-  db.close();
+  database.close();
   return tables;
 }
 
 /** Every row of the database at `path` as `<table> <key> <value>`. */
 function rowsOf(path: string): string[] {
-  const db = new DatabaseSync(path, { readOnly: true });
-  const rows = ["live_tickets", "finished_tickets", "run_log", "ci_spend", "board"].flatMap((table) => db.prepare(`SELECT key, value FROM ${table}`).all().map((row) => `${table} ${String(row.key)} ${String(row.value)}`));
-  db.close();
+  const database = new DatabaseSync(path, { readOnly: true });
+  const rows = ["live_tickets", "finished_tickets", "run_log", "ci_spend", "board"].flatMap((table) => database.prepare(`SELECT key, value FROM ${table}`).all().map((row) => `${table} ${String(row.key)} ${String(row.value)}`));
+  database.close();
   return rows;
 }
 

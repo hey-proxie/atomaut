@@ -274,7 +274,7 @@ test("A11-154: a queued round a working Talk session holds back is not started a
   assert.ok(nextStarts(resumed, { load: 1, cores: 8 }).some((e) => e.ticket.key === "A"), "POSITIVE CONTROL: with no hold it starts");
   const held = holdForSession(resumed, "A", { wait: "Waits for the Talk session in w3 to end" });
   assert.equal(entryOfA(held).sessionWait, "Waits for the Talk session in w3 to end");
-  assert.ok(!nextStarts(held, { load: 1, cores: 8 }).some((e) => e.ticket.key === "A"), "it waits");
+  assert.ok(nextStarts(held, { load: 1, cores: 8 }).every((e) => e.ticket.key !== "A"), "it waits");
   const ahead = (queue: Queue): Queue => ({ ...queue, max: 1, entries: [entryOfA(queue), ...queue.entries.filter((e) => e.ticket.key !== "A")] });
   assert.deepEqual(nextStarts(ahead(resumed), { load: 1, cores: 8 }).map((e) => e.ticket.key), ["A"], "POSITIVE CONTROL: first in the queue and free, it takes the one slot");
   assert.deepEqual(nextStarts(ahead(held), { load: 1, cores: 8 }).map((e) => e.ticket.key), ["B"], "held, it takes no slot another run could use");

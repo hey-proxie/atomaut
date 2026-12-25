@@ -19,7 +19,7 @@ const entry = (queue: Queue, key = "A"): Entry => queue.entries.find((e) => e.ti
 test("a run moved to the repository its worker named is queued again at once, planned for it, with its ending and its move on the log and no Needs-you event", () => {
   const queue = reroute(runningA(), "A", { outcome: wrong, repo: "corpus", now: 9 });
   assert.deepEqual([entry(queue).phase, entry(queue).plannedRepo, entry(queue).outcome, entry(queue).workspace, entry(queue).queuedAt], ["queued", "corpus", undefined, undefined, 9]);
-  assert.deepEqual(logOf(queue, "A").filter((event) => event.kind === "finished" || event.kind === "requeued" || event.kind === "needs-you").map((event) => event.kind === "requeued" ? `requeued ${event.why}` : event.kind === "finished" ? `finished ${event.outcome}` : event.kind),
+  assert.deepEqual(logOf(queue, "A").filter((event) => event.kind === "finished" || event.kind === "requeued" || event.kind === "needs-you").map((event) => event.kind === "requeued" ? `requeued ${event.why}` : (event.kind === "finished" ? `finished ${event.outcome}` : event.kind)),
     ["finished wrong-repo", "requeued rerouted"]);
 });
 

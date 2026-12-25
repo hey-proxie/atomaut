@@ -80,7 +80,7 @@ export function endSettledRound(queue: Queue, key: string, settlement: Settlemen
   const moved = ticketTextRead(queue, key, read);
   const entry = find(moved, key);
   if (entry === undefined || !waitsOnlyForDecision(moved, entry) || decisionsOf(entry.ticket.description) !== decisionsOf(read.description)) return queue;
-  if (!openPulls(entry).every((pull) => approved.some(({ url }) => url === pull.url))) return queue;
+  if (openPulls(entry).some((pull) => approved.every(({ url }) => url !== pull.url))) return queue;
   const settled = replace(moved, key, () => ({ ...unheld(entry), briefedAgainst: read, decisionsSettled: { pulls: approved } }));
   const logged = logEvent(settled, key, { at: now, body: { kind: "round-dropped", ...droppedCause(moved, entry), approved } });
   return finish(logged, key, { outcome: { kind: "reviewed", prs: entry.review ?? [] }, now: read.readAt });
@@ -95,9 +95,9 @@ export function endSettledRound(queue: Queue, key: string, settlement: Settlemen
 export function waitsOnlyForDecision(queue: Queue, entry: Entry): boolean {
   const { decisions, feedback, asked, conflict, capRound, standoff } = entry;
   if (!isQueuedRound(entry) || decisions !== true || asked === true) return false;
-  const answersMore = [feedback, conflict, capRound].some((other) => other !== undefined) || (standoff !== undefined && standoff.stage !== "done");
+  const isAnswersMore = [feedback, conflict, capRound].some((other) => other !== undefined) || (standoff !== undefined && standoff.stage !== "done");
   const end = lastEndOf(queue, entry.ticket.key);
-  return !answersMore && end !== undefined && ANSWERED.has(end.outcome) && queuedRoundCause(queue, entry.ticket.key).cause === "decisions";
+  return !isAnswersMore && end !== undefined && ANSWERED.has(end.outcome) && queuedRoundCause(queue, entry.ticket.key).cause === "decisions";
 }
 
 /**
@@ -112,7 +112,7 @@ export function waitsOnlyForDecision(queue: Queue, entry: Entry): boolean {
  */
 export function endApprovedRound(queue: Queue, key: string, { approved, readAt, now }: Readonly<{ approved: readonly ApprovedPull[]; readAt: number; now: number }>): Queue {
   const entry = find(queue, key);
-  if (entry === undefined || !answersOnlyBlocks(queue, entry) || !openPulls(entry).every((pull) => approved.some(({ url }) => url === pull.url))) return queue;
+  if (entry === undefined || !answersOnlyBlocks(queue, entry) || openPulls(entry).some((pull) => approved.every(({ url }) => url !== pull.url))) return queue;
   const ended = replace(queue, key, () => withoutKeys(unheld(entry), "feedback", "capRound", "approvedPulls"));
   const logged = logEvent(ended, key, { at: now, body: { kind: "round-dropped", ...droppedCause(queue, entry), approved } });
   return finish(logged, key, { outcome: { kind: "reviewed", prs: entry.review ?? [] }, now: readAt });
@@ -138,8 +138,8 @@ export function answersOnlyBlocks(queue: Queue, entry: Entry): boolean {
  * @param entry.standoff the stand-off the run holds
  */
 function holdsOtherWork({ decisions, asked, conflict, standoff }: Entry): boolean {
-  const standsOff = standoff !== undefined && standoff.stage !== "done";
-  return decisions === true || asked === true || conflict !== undefined || standsOff;
+  const isStandsOff = standoff !== undefined && standoff.stage !== "done";
+  return decisions === true || asked === true || conflict !== undefined || isStandsOff;
 }
 
 /** The outcomes of a run that left nothing but its pull requests' review: any other may hold a question or unpushed work that the round is to take up. */

@@ -27,7 +27,7 @@ const LINES = [{ kind: "added", text: "Closes A11-253" }] as const;
  */
 function live(phase: "queued" | "starting" | "running", more: Partial<Entry> = {}): Entry {
   const queued = enqueue(emptyQueue(SLOTS), [ticketOf(KEY)], { choice: { model: "sonnet", effort: "high" }, now: 0 });
-  const moved = phase === "queued" ? queued : phase === "starting" ? markStarting(queued, KEY, { now: 1 }) : markRunning(markStarting(queued, KEY, { now: 1 }), KEY, { workspace: "w1", pane: "w1:p1" });
+  const moved = phase === "queued" ? queued : (phase === "starting" ? markStarting(queued, KEY, { now: 1 }) : markRunning(markStarting(queued, KEY, { now: 1 }), KEY, { workspace: "w1", pane: "w1:p1" }));
   return { ...find(moved, KEY)!, review: PRS, ...more };
 }
 

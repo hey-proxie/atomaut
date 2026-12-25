@@ -17,14 +17,14 @@ type Clock = Readonly<{ now: number; reserveAfterMs: number }>;
  * @param reserveAfterMs how long a run waits on files before it holds a reservation
  */
 export function recordReservations(queue: Queue, now: number, reserveAfterMs: number): Queue {
-  let changed = false;
+  let isChanged = false;
   const entries = queue.entries.map((entry) => {
     const next = recordedAt(entry, queue.entries, { now, reserveAfterMs });
     if (isSameWait(entry, next)) return entry;
-    changed = true;
+    isChanged = true;
     return next;
   });
-  return changed ? { ...queue, entries } : queue;
+  return isChanged ? { ...queue, entries } : queue;
 }
 
 /** Whether `before` and `after`, two records of one run, say the same of its wait on files. PURE. */

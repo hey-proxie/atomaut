@@ -151,7 +151,7 @@ export function settleStandoff(queue: Queue, key: string, now?: number): Queue {
   const standoff = entry?.standoff;
   const read = entry?.pullHeads?.[standoff?.url ?? ""];
   if (entry === undefined || standoff === undefined || read === undefined) return queue;
-  const how = read.head !== standoff.head ? "a new head" : read.review === "approved" ? "an approval" : null;
+  const how = read.head === standoff.head ? (read.review === "approved" ? "an approval" : null) : "a new head";
   if (how === null) return queue;
   const rest = withoutKeys(entry, "standoff");
   const dropped = replace(queue, key, () => rest);
