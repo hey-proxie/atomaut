@@ -1,6 +1,6 @@
 import type { ExecOptions, ExecResult, PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { ProgramExit } from "../../src/ticket-mode/outside-calls/outside-client.ts";
-import type { Account, AsyncProgramRunner, Program, ProgramRunner } from "./stack/stack-extension.ts";
+import type { Account, AsyncProgramRunner, Program, ProgramRunner } from "./stack/stack-extension.types.ts";
 import type { RunnerOptions } from "./gh.types.ts";
 import type { Gh, AsyncGh } from "./index.types.ts";
 

@@ -2,7 +2,8 @@ import { isAbsolute, join } from "node:path";
 import type { OnboardStep, PluginDeps as PluginDependencies, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
 import { accountRunner } from "./gh.ts";
 import type { EnsuredAccount } from "./onboard.types.ts";
-import { type Account, ensureStackExtension, installCommand, STACK_EXTENSION, type StackExtension, stackRequired, workerAccount } from "./stack/stack-extension.ts";
+import { ensureStackExtension, installCommand, STACK_EXTENSION, isStackRequired, workerAccount } from "./stack/stack-extension.ts";
+import type { Account, StackExtension } from "./stack/stack-extension.types.ts";
 import type { ReviewerApp, KeyCopy } from "./onboard.types.ts";
 
 /**
@@ -83,7 +84,7 @@ export const ONBOARD_STEPS: readonly OnboardStep[] = [{
   name: "gh stack extension",
   explain: `Installs ${STACK_EXTENSION} for the workers' account when it is missing, which a worker links a stacked pull request with. Skipped when the stack setting is false.`,
   async run(settings, dependencies): Promise<StepResult> {
-    if (!stackRequired(settings)) return { ok: true, detail: "" };
+    if (!isStackRequired(settings)) return { ok: true, detail: "" };
     const { stack, account } = ensured(settings, dependencies);
     return stack.state === "failed" ? { ok: false, detail: line(stack, account), summary: "GitHub stacked pull requests are not set up" }
       : { ok: true, detail: line(stack, account), summary: "GitHub stacked pull requests ready" };

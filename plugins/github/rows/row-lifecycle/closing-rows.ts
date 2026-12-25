@@ -1,31 +1,27 @@
 /**
  * Every operation here THROWS when `gh` refuses: what a caller does with a refusal stays in core.
  */
-import type { CodeHostRows, RowsHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { ClaimedRowsPage, PullHeadRead, RowsClosing, WorkerStateRow } from "../../../../src/plugins/contracts/code-host-rows-closing.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ClaimedRowsPage, PullHeadRead, WorkerStateRow } from "../../../../src/plugins/contracts/code-host-rows-closing.ts";
 import type { RowsRunners } from "../index.types.ts";
 import { closedRowPageOf } from "./closed-row-page.ts";
 import { buildRowOf, mergedPullClosingOf, closingRowsOfMergedPull, declaredBuildRowOf, declaredRowOf, isPullRequestNumber } from "../pulls/closing-pull-reads.ts";
 import { withOwnRun } from "../with-own-run.ts";
-
-/** A comment of a row as the claim record is read from it. */
-type RowComment = ReturnType<RowsClosing["commentsOfRowIn"]>[number];
-
-/** The operations of this section. */
-export type ClosingRows = Pick<CodeHostRows, keyof RowsClosing>;
+import type { LabelName, RepositoryRowArguments, RowsHelpersOf, RunCarrying } from "../index.types.ts";
+import type { AddBlockedByEdgeArguments, AddSubIssueToArguments, ClaimedRowsWithCommentsArguments, CloseCompletedRowArguments, ClosingRows, ConsumerFileTextOfArguments, FileRowInMilestoneArguments, IssueViewRead, RowComment, RowNumberStateAndLabelsOfResult, RowStateAndLabelsOfResult, RowWithCommentsRead } from "./closing-rows.types.ts";
 
 /**
  * `repo/issues/<n>` carries the row's id, which the sub-issue call names (the number is not what it takes).
- * @param repo the repository, as `owner/name`
+ * @param repository the repository, as `owner/name`
  * @param number the row's number in that repository
  * @param run the executor that runs `gh`
  */
-const idOfRow = (repo: string, number: number, run: RowsRun): string => run(["api", `repos/${repo}/issues/${number}`, "--jq", ".id"]).trim();
+const idOfRow = (repository: string, number: number, run: RowsRun): string => run(["api", `repos/${repository}/issues/${number}`, "--jq", ".id"]).trim();
 
 /** GitHub's word for an issue that does not exist, in whichever of its forms the CLI prints. */
 const NO_SUCH_ISSUE = /Could not resolve to an? (?:Issue|issue)|not found|no issue/i;
 
-export function closingRowsOf(runners: RowsRunners, _helpers: () => RowsHelpers): ClosingRows {
+export function closingRowsOf(runners: RowsRunners, _helpers: RowsHelpersOf): ClosingRows {
   const own = runners.own;
   return {
     rateLimitDumpOf: withOwnRun(rateLimitDumpOf, own), closeCompletedRow: withOwnRun(closeCompletedRow, own), rowNumberStateAndLabelsOf: withOwnRun(rowNumberStateAndLabelsOf, own),
@@ -44,11 +40,11 @@ export function closingRowsOf(runners: RowsRunners, _helpers: () => RowsHelpers)
  * @param row.number the row's number in that repository
  * @param row.run the executor that runs `gh`
  */
-export function rowWithCommentsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): WorkerStateRow | null {
+export function rowWithCommentsOf({ repo, number, run }: RepositoryRowArguments): WorkerStateRow | null {
   const out = issueViewOutput(repo, number, run);
   if (out === null) return null;
-  const parsed = JSON.parse(out) as { state: string; body?: string; labels?: { name: string }[]; comments?: { id: string; url: string; body: string; createdAt: string }[] };
-  if (!Array.isArray(parsed.comments)) throw new Error(`gh issue view of #${number} of ${repo} carried no comments field, so no ruling can be read`);
+  const parsed = JSON.parse(out) as IssueViewRead;
+  if (!Array.isArray(parsed.comments)) throw new TypeError(`gh issue view of #${number} of ${repo} carried no comments field, so no ruling can be read`);
   return {
     state: parsed.state === "OPEN" ? "OPEN" : "CLOSED",
     labels: (parsed.labels ?? []).map((label) => label.name),
@@ -57,13 +53,13 @@ export function rowWithCommentsOf({ repo, number, run }: { repo: string; number:
   };
 }
 
-/** What `run` makes of `gh issue view` for row `number` of `repo`: what it prints, or `null` for "no such issue"; any other failure is thrown. */
-function issueViewOutput(repo: string, number: number, run: RowsRun): string | null {
+/** What `run` makes of `gh issue view` for row `number` of `repository`: what it prints, or `null` for "no such issue"; any other failure is thrown. */
+function issueViewOutput(repository: string, number: number, run: RowsRun): string | null {
   try {
-    return run(["issue", "view", String(number), "--repo", repo, "--json", "state,labels,comments,body"]);
-  } catch (err: any) {
-    if (NO_SUCH_ISSUE.test(String(err?.stderr ?? err?.message ?? ""))) return null;
-    throw err;
+    return run(["issue", "view", String(number), "--repo", repository, "--json", "state,labels,comments,body"]);
+  } catch (error: any) {
+    if (NO_SUCH_ISSUE.test(String(error?.stderr ?? error?.message ?? ""))) return null;
+    throw error;
   }
 }
 
@@ -75,7 +71,7 @@ function issueViewOutput(repo: string, number: number, run: RowsRun): string | n
  * @param file.ref the commit oid to read the file at, when it is not the default branch's
  * @param file.run the executor that runs `gh`
  */
-export function consumerFileTextOf({ repo, path, ref, run }: { repo: string; path: string; ref?: string; run: RowsRun }): string {
+export function consumerFileTextOf({ repo, path, ref, run }: ConsumerFileTextOfArguments): string {
   const at = ref === undefined ? "" : `?ref=${ref}`;
   return run(["api", `repos/${repo}/contents/${path}${at}`, "-H", "Accept: application/vnd.github.raw"]);
 }
@@ -87,7 +83,7 @@ export function consumerFileTextOf({ repo, path, ref, run }: { repo: string; pat
  * @param pull.number the pull request's number in that repository
  * @param pull.run the executor that runs `gh`
  */
-export function headBranchAndForkOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): PullHeadRead {
+export function headBranchAndForkOf({ repo, number, run }: RepositoryRowArguments): PullHeadRead {
   const pull = JSON.parse(run(["api", `repos/${repo}/pulls/${number}`]));
   if (typeof pull.head.ref !== "string" || pull.head.ref === "") throw new Error("the PR names no head branch");
   return { branch: pull.head.ref, fork: pull.head.repo?.full_name !== pull.base.repo.full_name };
@@ -102,32 +98,32 @@ export function headBranchAndForkOf({ repo, number, run }: { repo: string; numbe
  * @param query.window how many of each row's newest comments to read
  * @param query.run the executor that runs `gh`
  */
-export function claimedRowsWithComments({ repo, label, count, window, run }: { repo: string; label: string; count: number; window: number; run: RowsRun }): ClaimedRowsPage {
-  const [owner, name] = repo.split("/");
+export function claimedRowsWithComments({ repo, label, count, window, run }: ClaimedRowsWithCommentsArguments): ClaimedRowsPage {
+  const [owner, name] = repo.split("/", 2);
   const query = "query($owner:String!,$name:String!,$label:String!,$count:Int!,$window:Int!){"
     + "repository(owner:$owner,name:$name){issues(states:OPEN,labels:[$label],first:$count){totalCount nodes{number "
     + "comments(last:$window){totalCount nodes{body createdAt author{login}}}}}}}";
   const issues = JSON.parse(run(["api", "graphql", "-f", `query=${query}`, "-F", `owner=${owner}`, "-F", `name=${name}`,
     "-F", `label=${label}`, "-F", `count=${count}`, "-F", `window=${window}`])).data.repository.issues;
-  return { total: issues.totalCount, rows: issues.nodes.map((issue: { number: number; comments: { totalCount: number; nodes: RowComment[] } }) => ({ number: issue.number, comments: issue.comments.nodes, commentsTotal: issue.comments.totalCount })) };
+  return { total: issues.totalCount, rows: issues.nodes.map((issue: RowWithCommentsRead) => ({ number: issue.number, comments: issue.comments.nodes, commentsTotal: issue.comments.totalCount })) };
 }
 
-export function addSubIssueTo({ repo, parent, child, run }: { repo: string; parent: number; child: number; run: RowsRun }): void {
+export function addSubIssueTo({ repo, parent, child, run }: AddSubIssueToArguments): void {
   run(["api", "-X", "POST", `repos/${repo}/issues/${parent}/sub_issues`, "-F", `sub_issue_id=${idOfRow(repo, child, run)}`]);
 }
 
-export function addBlockedByEdge({ repo, row, blocker, run }: { repo: string; row: number; blocker: number; run: RowsRun }): void {
+export function addBlockedByEdge({ repo, row, blocker, run }: AddBlockedByEdgeArguments): void {
   run(["issue", "edit", String(row), "--repo", repo, "--add-blocked-by", String(blocker)]);
 }
 
-export function fileRowInMilestone({ repo, title, body, labels, milestone, run }: { repo: string; title: string; body: string; labels: readonly string[]; milestone: string | null; run: RowsRun }): number {
+export function fileRowInMilestone({ repo, title, body, labels, milestone, run }: FileRowInMilestoneArguments): number {
   const url = run(["issue", "create", "--repo", repo, "--title", title, "--body", body, ...labels.flatMap((label) => ["--label", label]), ...(milestone === null ? [] : ["--milestone", milestone])]);
   const made = /\/issues\/(\d+)\s*$/.exec(url);
   if (!made) throw new Error(`gh issue create answered no issue URL: ${url}`);
   return Number(made[1]);
 }
 
-export function commentsOfRowIn({ repo, number, run }: { repo: string; number: number; run: RowsRun }): RowComment[] {
+export function commentsOfRowIn({ repo, number, run }: RepositoryRowArguments): RowComment[] {
   return JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "comments"])).comments ?? [];
 }
 
@@ -138,14 +134,14 @@ export function commentsOfRowIn({ repo, number, run }: { repo: string; number: n
  * @param row.number the row's number in that repository
  * @param row.run the executor that runs `gh`
  */
-export function rowStateAndLabelsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): { state: string; labels: string[] } {
+export function rowStateAndLabelsOf({ repo, number, run }: RepositoryRowArguments): RowStateAndLabelsOfResult {
   const read = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "state,labels"]));
-  return { state: read.state, labels: read.labels.map((label: { name: string }) => label.name) };
+  return { state: read.state, labels: read.labels.map((label: LabelName) => label.name) };
 }
 
-export function rowNumberStateAndLabelsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): { number: number; state: string; labels: string[] } {
+export function rowNumberStateAndLabelsOf({ repo, number, run }: RepositoryRowArguments): RowNumberStateAndLabelsOfResult {
   const row = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "number,state,labels"]));
-  return { number: row.number, state: row.state, labels: (row.labels ?? []).map((label: { name: string }) => label.name) };
+  return { number: row.number, state: row.state, labels: (row.labels ?? []).map((label: LabelName) => label.name) };
 }
 
 /**
@@ -156,7 +152,7 @@ export function rowNumberStateAndLabelsOf({ repo, number, run }: { repo: string;
  * @param closing.comment the comment left on the row
  * @param closing.run the executor that runs `gh`
  */
-export function closeCompletedRow({ repo, row, comment, run }: { repo: string; row: number; comment: string; run: RowsRun }): void {
+export function closeCompletedRow({ repo, row, comment, run }: CloseCompletedRowArguments): void {
   run(["issue", "close", String(row), "--repo", repo, "--comment", comment, "--reason", "completed"]);
 }
 
@@ -165,6 +161,6 @@ export function closeCompletedRow({ repo, row, comment, run }: { repo: string; r
  * @param call the executor that runs the call
  * @param call.run the executor that runs `gh`
  */
-export function rateLimitDumpOf({ run }: { run: RowsRun }): string {
+export function rateLimitDumpOf({ run }: RunCarrying): string {
   return run(["api", "graphql", "-f", "query=query{rateLimit{limit cost remaining resetAt}}", "--include"]);
 }

@@ -284,7 +284,7 @@ type LabelDeps = { run: (args: string[]) => string; log: (line: string) => void;
 function labelDispute(disputed: Disputed, deps: LabelDeps): boolean {
   const label = `${ANSWER_PREFIX}ceo`;
   try {
-    if (rows().rowCarriesLabel({ repo: deps.repo, number: disputed.row.number, label, run: deps.run })) return false;
+    if (rows().hasRowLabel({ repo: deps.repo, number: disputed.row.number, label, run: deps.run })) return false;
     return writeDisputeLabel(disputed, label, deps);
   } catch (error) {
     deps.log(couldNotLabel(disputed, label, error as Error));

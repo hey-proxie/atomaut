@@ -217,7 +217,7 @@ function dequeueOperation(world: FakeRowsWorld): Pick<CodeHostRows, "dequeuePull
  * The reads of rows by label and of windows of rows and pull requests.
  * @param world the world the reads read from
  */
-function listOperations(world: FakeRowsWorld): Pick<CodeHostRows, "forgetRefusedReads" | "isRowsByLabelRead" | "readUnlessRefused" | "readRowsByLabel" | "readClaimedRows" | "sincePageArgs" | "isSinceRead" | "parsePage"
+function listOperations(world: FakeRowsWorld): Pick<CodeHostRows, "forgetRefusedReads" | "isRowsByLabelRead" | "readUnlessRefused" | "readRowsByLabel" | "readClaimedRows" | "sincePageArguments" | "isSinceRead" | "parsePage"
   | "foldPage" | "readRowsSince" | "readRowsSinceAsync" | "asListJson" | "readMergedPullRequests"> {
   return {
     ...labelReadOperations(world),
@@ -239,11 +239,11 @@ function labelReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "forgetRe
   };
 }
 
-function claimedPageOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readClaimedRows" | "sincePageArgs" | "isSinceRead" | "foldPage"> {
+function claimedPageOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readClaimedRows" | "sincePageArguments" | "isSinceRead" | "foldPage"> {
   return {
     readClaimedRows: ({ repo }) => claimedRowsOf(world, repo).filter((row) => row.state === "OPEN" && row.labels.includes("in-progress")).map((row) => ({ number: row.number, body: row.body,
       labels: row.labels.map((name) => ({ name })), blockedBy: { nodes: row.blockedBy.map((number) => ({ number })) } })),
-    sincePageArgs: (ask, after) => ["fake-since-page", JSON.stringify({ ask, after })],
+    sincePageArguments: (ask, after) => ["fake-since-page", JSON.stringify({ ask, after })],
     isSinceRead: (args) => args[0] === "fake-since-page",
     foldPage: unmodeled("foldPage"),
   };

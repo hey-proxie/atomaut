@@ -32,7 +32,7 @@ import { pullRequestFieldsOf } from "./pulls/pull-request-fields.ts";
 import { dequeuePullRequestOf, mergeGroupRunCountOf, queueEntriesOf } from "./gate/queue-entry-reads.ts";
 import { closeIncident, closedIncidentsOf, createIncident, jobLogOf } from "./reports/release-incidents.ts";
 import { forgetRefusedReads, isRowsByLabelRead, readClaimedRows, readRowsByLabel, readUnlessRefused } from "./row-lifecycle/rows-by-label.ts";
-import { asListJson, foldPage, isSinceRead, parsePage, readMergedPullRequests, readRowsSince, readRowsSinceAsync, SINCE_PAGE_SIZE, sincePageArgs as sincePageArguments } from "./row-lifecycle/rows-since.ts";
+import { asListJson, foldPage, isSinceRead, parsePage, readMergedPullRequests, readRowsSince, readRowsSinceAsync, SINCE_PAGE_SIZE, sincePageArguments as sincePageArguments } from "./row-lifecycle/rows-since.ts";
 import { isArmedPull, isCrossRepositoryPull, isMergedPull, openPullRequestsQueryArguments, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";
 import { testsFirstReadsOf } from "./rules/tests-first-reads.ts";
 import { claimRows } from "./row-lifecycle/claim-rows.ts";
@@ -60,7 +60,7 @@ const pullRequestRows = {
   headOfChange, checkRunsOfHead, workflowRunsOf, jobsOfRun, failedLogOfRun, stateOfRow, redRunOfHead, rerunFailedJobsOf, closeRowWithComment, commentsSince, conditionalGetArgs: conditionalGetArguments, pullViewArgs: pullViewArguments,
   pullTextOf, branchRefTextOf, addedFilesTextOf, fileAtTextOf, defaultBranchFileTextOf, commentOnIssue, openIncidentsOf, readOpenPullHeads, openPullBodiesOf, outsideArmListArgs: outsideArmListArguments,
   ensureTriageLabel, pullRequestFieldsOf, queueEntriesOf, mergeGroupRunCountOf, jobLogOf, closedIncidentsOf, createIncident, closeIncident,
-  isRowsByLabelRead, forgetRefusedReads, isSinceRead, parsePage, sincePageArgs: sincePageArguments, asListJson,
+  isRowsByLabelRead, forgetRefusedReads, isSinceRead, parsePage, sincePageArguments: sincePageArguments, asListJson,
 };
 
 const NO_RUNNER: RowsRun = () => {

@@ -9,11 +9,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addBlockedByEdge, addSubIssueTo, closeCompletedRow, closingRowsOf, fileRowInMilestone, rateLimitDumpOf } from "./closing-rows.ts";
 import type { RowsRunners } from "../index.types.ts";
+import type { CommandRunner } from "../index.types.ts";
 
 /** A `run` that records the argument list it was given and answers what `answer` makes of it. */
-const recording = (answer: (args: string[]) => string = () => "") => {
+const recording = (answer: CommandRunner = () => "") => {
   const seen: string[][] = [];
-  return { seen, run: (args: string[]): string => { seen.push(args); return answer(args); } };
+  return { seen, run: (arguments_: string[]): string => { seen.push(arguments_); return answer(arguments_); } };
 };
 
 const refusing = (): string => {
@@ -52,12 +53,12 @@ test("a blocker is an edit of the blocked row naming the blocker; a sub-issue is
   const edge = recording();
   addBlockedByEdge({ repo: "a11ign/agent-org", row: 4712, blocker: 4700, run: edge.run });
   assert.deepEqual(edge.seen, [["issue", "edit", "4712", "--repo", "a11ign/agent-org", "--add-blocked-by", "4700"]]);
-  const sub = recording((args) => (args[0] === "api" && args.includes("--jq") ? "9876543\n" : ""));
+  const sub = recording((arguments_) => (arguments_[0] === "api" && arguments_.includes("--jq") ? "9876543\n" : ""));
   addSubIssueTo({ repo: "a11ign/agent-org", parent: 4700, child: 4712, run: sub.run });
   assert.deepEqual(sub.seen, [["api", "repos/a11ign/agent-org/issues/4712", "--jq", ".id"], ["api", "-X", "POST", "repos/a11ign/agent-org/issues/4700/sub_issues", "-F", "sub_issue_id=9876543"]]);
   assert.throws(() => addBlockedByEdge({ repo: "r/r", row: 2, blocker: 1, run: refusing }), /HTTP 502/);
   assert.throws(() => addSubIssueTo({ repo: "r/r", parent: 1, child: 2, run: refusing }), /HTTP 502/);
-  const idOnly = recording((args) => (args.includes("--jq") ? "1\n" : (() => { throw new Error("HTTP 422"); })()));
+  const idOnly = recording((arguments_) => (arguments_.includes("--jq") ? "1\n" : (() => { throw new Error("HTTP 422"); })()));
   assert.throws(() => addSubIssueTo({ repo: "r/r", parent: 1, child: 2, run: idOnly.run }), /HTTP 422/, "the POST's refusal throws after the id was read");
 });
 
@@ -68,6 +69,6 @@ test("an operation whose caller hands no run uses the plugin's own, and one that
   const rows = closingRowsOf(runners, () => { throw new Error("these operations read nothing of core's"); });
   rows.closeCompletedRow({ repo: "r/r", row: 1, comment: "c" });
   rows.addBlockedByEdge({ repo: "r/r", row: 2, blocker: 1, run: handed.run });
-  assert.deepEqual(own.seen.map((args) => args[1]), ["close"]);
-  assert.deepEqual(handed.seen.map((args) => args[1]), ["edit"]);
+  assert.deepEqual(own.seen.map((arguments_) => arguments_[1]), ["close"]);
+  assert.deepEqual(handed.seen.map((arguments_) => arguments_[1]), ["edit"]);
 });

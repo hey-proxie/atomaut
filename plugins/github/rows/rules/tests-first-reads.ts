@@ -1,4 +1,5 @@
 import type { RowsRun as Run, TestsFirstFacts } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ApproversOfArguments, FilesBetweenArguments, PathsOf, SubmittedReviewsOfResult, TestPathsNamedByArguments, TestsFirstReadsOfArguments } from "./tests-first-reads.types.ts";
 
 /**
  * THE FACTS for PR `number` of `repo` closing `rows` (each read in its own repository), or `undefined` when no row names a test file -- never an
@@ -15,10 +16,7 @@ import type { RowsRun as Run, TestsFirstFacts } from "../../../../src/plugins/co
  * @param facts.isApproval how a review body carries the approval line
  * @param run the injected runner that executes `gh`
  */
-export function testsFirstReadsOf({ repo, number, head, author, rows, pathsOf, isApproval }: {
-  repo: string; number: number; head: string; author: string | null; rows: { repo: string; number: number; }[];
-  pathsOf: (rowBody: string) => string[]; isApproval: (reviewBody: string) => boolean;
-}, run: Run): TestsFirstFacts | undefined {
+export function testsFirstReadsOf({ repo, number, head, author, rows, pathsOf, isApproval }: TestsFirstReadsOfArguments, run: Run): TestsFirstFacts | undefined {
   const paths = testPathsNamedBy(rows, pathsOf, run);
   if (paths.length === 0) return undefined;
   const first = firstCommitOf(repo, number, run);
@@ -28,13 +26,13 @@ export function testsFirstReadsOf({ repo, number, head, author, rows, pathsOf, i
   return { paths, firstCommitFiles, changedSinceFirst, approvedBy };
 }
 
-function testPathsNamedBy(rows: { repo: string; number: number; }[], pathsOf: (rowBody: string) => string[], run: Run): string[] {
+function testPathsNamedBy(rows: TestPathsNamedByArguments[], pathsOf: PathsOf, run: Run): string[] {
   return [...new Set(rows.flatMap((row) =>
     pathsOf(JSON.parse(run(["api", `repos/${row.repo}/issues/${row.number}`])).body ?? "")))];
 }
 
-function firstCommitOf(repo: string, number: number, run: Run): string {
-  const first = run(["api", `repos/${repo}/pulls/${number}/commits?per_page=1`, "--jq", ".[0].sha"]).trim();
+function firstCommitOf(repository: string, number: number, run: Run): string {
+  const first = run(["api", `repos/${repository}/pulls/${number}/commits?per_page=1`, "--jq", ".[0].sha"]).trim();
   if (!first) throw new Error("the PR has no first commit to read");
   return first;
 }
@@ -51,7 +49,7 @@ function jsonArrays(output: string): string[] {
  * @param range.head the commit the compare ends at
  * @param range.run the injected runner that executes `gh`
  */
-function filesBetween({ repo, base, head, run }: { repo: string; base: string; head: string; run: Run; }): string[] {
+function filesBetween({ repo, base, head, run }: FilesBetweenArguments): string[] {
   if (base === head) return [];
   return jsonArrays(run(["api", `repos/${repo}/compare/${base}...${head}`, "--paginate", "--jq", "[.files[]?.filename]"]));
 }
@@ -67,19 +65,17 @@ function filesBetween({ repo, base, head, run }: { repo: string; base: string; h
  * @param pull.isApproval how a review body carries the approval line
  * @param pull.run the injected runner that executes `gh`
  */
-function approversOf({ repo, number, head, author, paths, isApproval, run }: {
-  repo: string; number: number; head: string; author: string | null; paths: string[]; isApproval: (body: string) => boolean; run: Run;
-}): string[] {
+function approversOf({ repo, number, head, author, paths, isApproval, run }: ApproversOfArguments): string[] {
   const reviews = submittedReviewsOf(repo, number, run);
   const approvers = reviews.filter((review) => review.state === "APPROVED" && review.reviewer !== author
     && isApproval(review.body ?? ""));
   const read = approvers.filter((review) =>
-    !filesBetween({ repo, base: review.commitId, head, run }).some((file) => paths.includes(file)));
+    filesBetween({ repo, base: review.commitId, head, run }).every((file) => !paths.includes(file)));
   return [...new Set(read.map((review) => review.reviewer))];
 }
 
-function submittedReviewsOf(repo: string, number: number, run: Run): { reviewer: string; state: string; body: string | null; commitId: string; }[] {
-  return run(["api", `repos/${repo}/pulls/${number}/reviews`, "--paginate", "--jq",
+function submittedReviewsOf(repository: string, number: number, run: Run): SubmittedReviewsOfResult[] {
+  return run(["api", `repos/${repository}/pulls/${number}/reviews`, "--paginate", "--jq",
     ".[] | {reviewer: .user.login, state, body, commitId: .commit_id}"])
     .split("\n").filter(Boolean).map((line) => JSON.parse(line));
 }

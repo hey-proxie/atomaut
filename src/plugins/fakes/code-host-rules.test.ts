@@ -30,8 +30,8 @@ test("a held row's shape: body, labels, the blocked-by edge with each blocker's 
   assert.deepEqual(rows.rowShapeFactsOf({ repo, number: 7, run: refused }), { body: "## Region\n- a.ts", labels: [{ name: "in-progress" }], blockedBy: { nodes: [{ number: 8, state: "CLOSED" }] }, subIssues: 2 });
   assert.deepEqual(rows.blockedByOf({ repo, number: 7, run: refused }), { blockedBy: { nodes: [{ number: 8, state: "CLOSED" }] } });
   assert.deepEqual(rows.bodyAndLabelsOf({ repo, number: 7, run: refused }), { body: "## Region\n- a.ts", labels: [{ name: "in-progress" }] });
-  assert.equal(rows.rowCarriesLabel({ repo, number: 7, label: "in-progress", run: refused }), true);
-  assert.equal(rows.rowCarriesLabel({ repo, number: 7, label: "answer:ceo", run: refused }), false);
+  assert.equal(rows.hasRowLabel({ repo, number: 7, label: "in-progress", run: refused }), true);
+  assert.equal(rows.hasRowLabel({ repo, number: 7, label: "answer:ceo", run: refused }), false);
   assert.throws(() => rows.blockedByOf({ repo, number: 99, run: refused }), /holds no row/, "a row the fake holds none of cannot be read");
   world.rules.bodyless.add(7);
   assert.deepEqual(rows.bodyAndLabelsOf({ repo, number: 7, run: refused }), { labels: [{ name: "in-progress" }] }, "a row can be made to answer with no body key at all");

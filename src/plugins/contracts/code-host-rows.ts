@@ -278,7 +278,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * @param ask the window read the page belongs to
    * @param after the cursor the page begins after, or `null` for the first page
    */
-  sincePageArgs(ask: SinceRead, after: string | null): string[];
+  sincePageArguments(ask: SinceRead, after: string | null): string[];
   isSinceRead(args: readonly string[]): boolean;
   /**
    * One page, parsed. A payload that is not a connection THROWS: "could not read" is never an empty page.

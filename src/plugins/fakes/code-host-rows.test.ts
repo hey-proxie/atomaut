@@ -74,7 +74,7 @@ test("rows by label, claimed rows, a window since a time, and the pure helpers a
   assert.deepEqual(rows.readRowsSince({ ask: { kind: "issues", states: ["OPEN", "CLOSED"], label: "in-progress", orderBy: "CREATED_AT", repo: SCOPE, select: "number", newest: 5 }, run: refused }).map((node) => node.number), [2, 1], "by label, newest first");
   assert.deepEqual(rows.readRowsSince({ ask: { kind: "issues", states: ["OPEN"], orderBy: "CREATED_AT", repo: SCOPE, select: "number", newest: 1 }, run: refused }).map((node) => node.number), [3]);
   assert.equal(rows.readUnlessRefused({ what: "x", run: refused, read: () => 7 }), 7);
-  assert.ok(rows.isSinceRead(rows.sincePageArgs({ kind: "issues", states: ["OPEN"], orderBy: "CREATED_AT", repo: SCOPE, select: "number", newest: 1 }, null)));
+  assert.ok(rows.isSinceRead(rows.sincePageArguments({ kind: "issues", states: ["OPEN"], orderBy: "CREATED_AT", repo: SCOPE, select: "number", newest: 1 }, null)));
   assert.throws(() => rows.parsePage("{}", { kind: "issues", states: ["OPEN"], orderBy: "CREATED_AT", repo: SCOPE, select: "number", newest: 1 }), /not a connection/);
 });
 

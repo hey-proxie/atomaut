@@ -2,7 +2,8 @@ import type { PluginCheck, PluginDeps, PluginRepairs, PluginSettings, Repair } f
 import type { ExtensionListing } from "./checks.types.ts";
 import { asyncAccountRunner } from "../gh.ts";
 import { ensured } from "../onboard.ts";
-import { type Account, githubRepositoryOf, installCommand, STACK_EXTENSION, stackExtensionIn, stackRequired, stacksOf, workerAccount } from "../stack/stack-extension.ts";
+import { githubRepositoryOf, installCommand, STACK_EXTENSION, stackExtensionIn, isStackRequired, stacksOf, workerAccount } from "../stack/stack-extension.ts";
+import type { Account } from "../stack/stack-extension.types.ts";
 
 const STACK_DOCS = "https://github.github.com/gh-stack/";
 const STACK_CHECK = "gh stack";
@@ -40,7 +41,7 @@ function originOf(path: string, dependencies: Pick<PluginDeps, "exec">): string 
  * @param dependencies the host's dependencies, for the environment, the clones and `exec`
  */
 export async function stackChecks(settings: PluginSettings, dependencies: PluginDeps): Promise<PluginCheck[]> {
-  if (!stackRequired(settings)) return [];
+  if (!isStackRequired(settings)) return [];
   const account = workerAccount(settings.gh, dependencies.env);
   const listing = await asyncAccountRunner(dependencies, account)(["extension", "list"]);
   if (listing.status !== 0) return [unlistedExtensions(listing)];

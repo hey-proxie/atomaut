@@ -8,8 +8,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { recording } from "../recording-run.test.support.ts";
 import { rulesRows } from "./rules-rows.ts";
+import type { RowRead } from "./rules-rows.types.ts";
 
 const REPO = "a11ign/a11ign";
+
+const cursor = (arguments_: string[]) => Number(arguments_.find((argument) => argument.startsWith("after="))?.slice("after=".length) ?? 0);
 
 test("the row reads send the argument lists the rules sent, and return GitHub's answer as it was", () => {
   const edge = recording({ blockedBy: { nodes: [{ number: 7, state: "OPEN" }] } });
@@ -22,26 +25,27 @@ test("the row reads send the argument lists the rules sent, and return GitHub's 
   assert.deepEqual(rulesRows.bodyAndLabelsOf({ repo: REPO, number: 12, run: recording({ labels: [] }).run }), { labels: [] }, "an answer with no body is returned as it is: the caller tells 'no body key' from an empty body");
 
   const label = recording({ labels: [{ name: "answer:ceo" }, {}] });
-  assert.equal(rulesRows.rowCarriesLabel({ repo: REPO, number: 3, label: "answer:ceo", run: label.run }), true);
+  assert.equal(rulesRows.hasRowLabel({ repo: REPO, number: 3, label: "answer:ceo", run: label.run }), true);
   assert.deepEqual(label.asked, [["issue", "view", "3", "--repo", REPO, "--json", "labels"]]);
-  assert.equal(rulesRows.rowCarriesLabel({ repo: REPO, number: 3, label: "answer:ceo", run: recording({}).run }), false, "an answer with no label list is a row with none");
-  assert.throws(() => rulesRows.rowCarriesLabel({ repo: REPO, number: 3, label: "x", run: recording(new Error("HTTP 502")).run }), /HTTP 502/, "a refused read is never 'not labelled'");
+  assert.equal(rulesRows.hasRowLabel({ repo: REPO, number: 3, label: "answer:ceo", run: recording({}).run }), false, "an answer with no label list is a row with none");
+  assert.throws(() => rulesRows.hasRowLabel({ repo: REPO, number: 3, label: "x", run: recording(new Error("HTTP 502")).run }), /HTTP 502/, "a refused read is never 'not labelled'");
 });
 
 test("a held row's shape is two calls on one run: the view with its three fields, then the sub-issues", () => {
   const answers: Record<string, unknown> = { issue: { body: "## Region\n- a.ts", labels: [{ name: "in-progress" }], blockedBy: { nodes: [] } }, api: [{ number: 9 }, { number: 10 }] };
-  const shape = recording((args: string[]) => answers[args[0]]);
+  const shape = recording((arguments_: string[]) => answers[arguments_[0]]);
   assert.deepEqual(rulesRows.rowShapeFactsOf({ repo: REPO, number: 5, run: shape.run }), { body: "## Region\n- a.ts", labels: [{ name: "in-progress" }], blockedBy: { nodes: [] }, subIssues: 2 });
   assert.deepEqual(shape.asked, [["issue", "view", "5", "--repo", REPO, "--json", "body,labels,blockedBy"], ["api", `repos/${REPO}/issues/5/sub_issues`]]);
   answers.api = { message: "not a list" };
-  assert.equal(rulesRows.rowShapeFactsOf({ repo: REPO, number: 5, run: recording((args: string[]) => answers[args[0]]).run }).subIssues, 0, "an answer that is not a list is no sub-issues");
-  assert.throws(() => rulesRows.rowShapeFactsOf({ repo: REPO, number: 5, run: recording((args: string[]) => (args[0] === "api" ? new Error("HTTP 404") : answers.issue)).run }), /HTTP 404/, "a refused sub-issue read refuses the whole shape");
+  assert.equal(rulesRows.rowShapeFactsOf({ repo: REPO, number: 5, run: recording((arguments_: string[]) => answers[arguments_[0]]).run }).subIssues, 0, "an answer that is not a list is no sub-issues");
+  assert.throws(() => rulesRows.rowShapeFactsOf({ repo: REPO, number: 5, run: recording((arguments_: string[]) => (arguments_[0] === "api" ? new Error("HTTP 404") : answers.issue)).run }), /HTTP 404/, "a refused sub-issue read refuses the whole shape");
 });
 
 test("the review-health reads: the list never asks for `commits`, and a pull request's commits are its own call", () => {
   const list = recording([{ number: 1, headRefOid: "a" }]);
   assert.deepEqual(rulesRows.openPullReviewsOf({ repo: REPO, limit: 200, run: list.run }), [{ number: 1, headRefOid: "a" }]);
   assert.deepEqual(list.asked, [["pr", "list", "--repo", REPO, "--state", "open", "--limit", "200", "--json", "number,headRefOid,reviewDecision,reviews,author"]]);
+  // eslint-disable-next-line unicorn/prefer-at -- the last argument is read as a string here, and .at() types it as possibly undefined
   assert.ok(!list.asked[0][list.asked[0].length - 1].split(",").includes("commits"), "#2316: GitHub refused the whole query when the list carried `commits`");
 
   const commits = recording({ commits: [{ messageHeadline: "fix" }] });
@@ -64,9 +68,9 @@ test("B4's reads: one `pr list` for every open pull request's files, and REST's 
 test("the closing pull requests are GitHub's own resolution, asked with the variables the rule sent", () => {
   const closing = recording({ data: { repository: { issue: { closedByPullRequestsReferences: { nodes: [{ number: 5, state: "MERGED", headRefOid: "x" }] } } } } });
   assert.deepEqual(rulesRows.closingPullsOf({ repo: REPO, number: 77, run: closing.run }), [{ number: 5, state: "MERGED", headRefOid: "x" }]);
-  const [args] = closing.asked;
-  assert.deepEqual([args.slice(0, 3), args.slice(4)], [["api", "graphql", "-f"], ["-F", "owner=a11ign", "-F", "name=a11ign", "-F", "number=77"]]);
-  assert.match(args[3], /^query=query\(\$owner:String!,\$name:String!,\$number:Int!\)\{repository\(owner:\$owner,name:\$name\)\{issue\(number:\$number\)\{closedByPullRequestsReferences\(first:5\)\{nodes\{number state headRefOid\}\}\}\}\}$/);
+  const [arguments_] = closing.asked;
+  assert.deepEqual([arguments_.slice(0, 3), arguments_.slice(4)], [["api", "graphql", "-f"], ["-F", "owner=a11ign", "-F", "name=a11ign", "-F", "number=77"]]);
+  assert.match(arguments_[3], /^query=query\(\$owner:String!,\$name:String!,\$number:Int!\)\{repository\(owner:\$owner,name:\$name\)\{issue\(number:\$number\)\{closedByPullRequestsReferences\(first:5\)\{nodes\{number state headRefOid\}\}\}\}\}$/);
   assert.throws(() => rulesRows.closingPullsOf({ repo: REPO, number: 77, run: recording({ data: {} }).run }), TypeError, "an answer that is not that shape is a failed read, never 'no closing pull request'");
 });
 
@@ -79,7 +83,7 @@ test("the delivery reads go to the END of the connection: the cursor is sent onl
   const timeline = recording(() => ({ data: { repository: { issue: { timelineItems: pages[page++] } } } }));
   assert.deepEqual(rulesRows.crossReferencingPullsOf({ repo: REPO, number: 9, run: timeline.run }), [{ number: 1, state: "OPEN", body: "Delivers: #9" }, {}, { number: 2, state: "MERGED", body: "" }, {}]);
   assert.equal(timeline.asked.length, 2);
-  assert.ok(!timeline.asked[0].some((arg) => arg.startsWith("after=")), "the first page sends no `after`: `-f after=` would send an empty string, a cursor GitHub rejects");
+  assert.ok(timeline.asked[0].every((argument) => !argument.startsWith("after=")), "the first page sends no `after`: `-f after=` would send an empty string, a cursor GitHub rejects");
   assert.deepEqual(timeline.asked[1].slice(-2), ["-f", "after=c1"]);
   assert.match(timeline.asked[0][3], /timelineItems\(first:100,after:\$after,itemTypes:\[CROSS_REFERENCED_EVENT\]\)/);
 
@@ -105,7 +109,8 @@ test("the compare of an installed copy asks for status and file names, and answe
   const compare = recording({ status: "ahead", files: ["src/row-claim.ts"] });
   assert.deepEqual(rulesRows.compareShaWithMain({ repo: "a11ign/agent-org", sha: "abc", run: compare.run }), { status: "ahead", files: ["src/row-claim.ts"] });
   assert.deepEqual(compare.asked, [["api", "repos/a11ign/agent-org/compare/abc...main", "--jq", "{status: .status, files: [.files[].filename]}"]]);
-  assert.equal(rulesRows.compareShaWithMain({ repo: "a/b", sha: "abc", run: recording(new Error("offline")).run }), null, "offline is CANNOT ASK");
+  const offline = recording(new Error("offline")).run;
+  assert.equal(rulesRows.compareShaWithMain({ repo: "a/b", sha: "abc", run: offline }), null, "offline is CANNOT ASK");
   assert.equal(rulesRows.compareShaWithMain({ repo: "a/b", sha: "abc", run: recording("not json").run }), null);
   assert.equal(rulesRows.compareShaWithMain({ repo: "a/b", sha: "abc", run: recording({ status: "ahead" }).run }), null, "an answer of another shape is not 'nothing changed'");
 });
@@ -124,15 +129,14 @@ const PAGE = 100;
  * @param filePages the pages of changed files of each pull request, by its number
  */
 function deliveryApi(timelinePages: unknown[][], filePages: Record<number, string[][]> = {}) {
-  const cursor = (args: string[]) => Number(args.find((arg) => arg.startsWith("after="))?.slice("after=".length) ?? 0);
-  return recording((args: string[]) => {
-    if (args.join(" ").includes("timelineItems")) return { data: { repository: { issue: { timelineItems: connectionPage(timelinePages, cursor(args)) } } } };
-    const number = Number(args.find((arg) => arg.startsWith("number="))?.slice("number=".length));
+  return recording((arguments_: string[]) => {
+    if (arguments_.join(" ").includes("timelineItems")) return { data: { repository: { issue: { timelineItems: connectionPage(timelinePages, cursor(arguments_)) } } } };
+    const number = Number(arguments_.find((argument) => argument.startsWith("number="))?.slice("number=".length));
     const pages = (filePages[number] ?? [[]]).map((paths) => paths.map((path) => ({ path })));
-    return { data: { repository: { pullRequest: { files: connectionPage(pages, cursor(args)) } } } };
+    return { data: { repository: { pullRequest: { files: connectionPage(pages, cursor(arguments_)) } } } };
   });
 }
-const source = (pr: { number: number; state: string; body: string }) => ({ source: pr });
+const source = (pr: RowRead) => ({ source: pr });
 
 test("#2026: the delivery lookup asks GitHub's own cross-reference events, not a search over bodies, and the timeline asks for no file lists", () => {
   const api = deliveryApi([[]]);
@@ -147,8 +151,8 @@ test("#2026: both queries ask for a FULL page, so paging is not paid for one nod
   const api = deliveryApi([[]], { 2011: [["a.ts"]] });
   rulesRows.crossReferencingPullsOf({ repo: REPO, number: 2000, run: api.run });
   rulesRows.changedPathsOfPull({ repo: REPO, number: 2011, run: api.run });
-  assert.match(api.asked[0].join(" "), new RegExp(`timelineItems\\(first:${PAGE},`));
-  assert.match(api.asked[1].join(" "), new RegExp(`files\\(first:${PAGE},`));
+  assert.match(api.asked[0].join(" "), new RegExp(String.raw`timelineItems\(first:${PAGE},`));
+  assert.match(api.asked[1].join(" "), new RegExp(String.raw`files\(first:${PAGE},`));
   assert.ok(api.asked[1].includes("number=2011"), "the files are read for the pull request asked about, not the row");
 });
 
@@ -158,7 +162,7 @@ test("#2026: a delivery declared before a hundred more cross-references is still
   const found = rulesRows.crossReferencingPullsOf({ repo: REPO, number: 2000, run: api.run });
   assert.deepEqual(found[0], { number: 2011, state: "OPEN", body: "Delivers: #2000" }, "the declaration is 200 cross-references back; a single page of the timeline cannot see it");
   assert.equal(found.length, PAGE * 3, "all three pages, whole");
-  assert.equal(api.asked.filter((args) => args.join(" ").includes("timelineItems")).length, 3, "three reads, so the read genuinely continued rather than the fixture flattening them");
+  assert.equal(api.asked.filter((arguments_) => arguments_.join(" ").includes("timelineItems")).length, 3, "three reads, so the read genuinely continued rather than the fixture flattening them");
 });
 
 test("#2026: a Region path after the hundredth changed file is still read", () => {
@@ -172,7 +176,7 @@ test("#2026: a Region path after the hundredth changed file is still read", () =
 test("#2026: each page is asked with the cursor the one before it gave", () => {
   const api = deliveryApi([[], [], []]);
   rulesRows.crossReferencingPullsOf({ repo: REPO, number: 2000, run: api.run });
-  assert.deepEqual(api.asked.map((args) => args.find((arg) => arg.startsWith("after=")) ?? "after=<unsent>"), ["after=<unsent>", "after=1", "after=2"],
+  assert.deepEqual(api.asked.map((arguments_) => arguments_.find((argument) => argument.startsWith("after=")) ?? "after=<unsent>"), ["after=<unsent>", "after=1", "after=2"],
     "the first page sends no cursor at all — `-f after=` would send the empty STRING, which GitHub rejects");
 });
 

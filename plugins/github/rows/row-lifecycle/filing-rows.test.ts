@@ -6,10 +6,11 @@ import { addLabelsToRowIn, argumentsRunOf, blockerRowOf, bodyTextOfRowIn, fileRo
 import { setRowLabels } from "./claim-ops.ts";
 import { ensureLabelIn } from "../rules/rules-writes.ts";
 import { recording } from "../recording-run.test.support.ts";
+import type { ItemArguments } from "./filing-rows.types.ts";
 
 test("the runner made of a program runner hands it `gh` and the arguments unchanged", () => {
   const seen: [string, string[]][] = [];
-  const answer = argumentsRunOf((program, args) => { seen.push([program, args]); return "out"; })(["issue", "view", "4"]);
+  const answer = argumentsRunOf((program, arguments_) => { seen.push([program, arguments_]); return "out"; })(["issue", "view", "4"]);
   assert.equal(answer, "out");
   assert.deepEqual(seen, [["gh", ["issue", "view", "4"]]]);
 });
@@ -21,7 +22,8 @@ test("a blocker is read with its state and body; an unreadable one, one with no 
   assert.deepEqual(blockerRowOf({ number: 7, repo: "o/r", run: recording({ state: "CLOSED" }).run }), { state: "CLOSED", body: "" }, "a body that is absent is empty");
   assert.equal(blockerRowOf({ number: 7, repo: "o/r", run: recording({ body: "b" }).run }), null);
   assert.equal(blockerRowOf({ number: 7, repo: "o/r", run: recording("not json").run }), null);
-  assert.equal(blockerRowOf({ number: 7, repo: "o/r", run: recording(new Error("HTTP 502")).run }), null, "an unreadable blocker is an unknown, never an umbrella");
+  const unreadable = recording(new Error("HTTP 502")).run;
+  assert.equal(blockerRowOf({ number: 7, repo: "o/r", run: unreadable }), null, "an unreadable blocker is an unknown, never an umbrella");
 });
 
 test("the newest open rows are listed with their numbers and titles, as the text GitHub printed, and a refused list throws", () => {
@@ -85,7 +87,7 @@ test("#2111: a row's whole label list is SET in one PUT, with one `-f labels[]=`
 });
 
 const itemsPage = (nodes: unknown[], next: string | null = null) => ({ data: { repository: { issue: { projectItems: { pageInfo: { hasNextPage: next !== null, endCursor: next }, nodes } } } } });
-const item = (id: string, number: number, { owner, value }: { owner: string; value: string | null }) => ({ id, project: { number, owner: { login: owner } }, fieldValueByName: value === null ? null : { name: value } });
+const item = (id: string, number: number, { owner, value }: ItemArguments) => ({ id, project: { number, owner: { login: owner } }, fieldValueByName: value === null ? null : { name: value } });
 
 test("a row's board items are read page by page with their value of the field, and a cut-off or malformed answer throws", () => {
   const pages = [itemsPage([item("I1", 1, { owner: "a11ign", value: "Now" })], "CUR1"), itemsPage([item("I2", 2, { owner: "other", value: null })])];

@@ -1,10 +1,9 @@
 /** Names no GitHub CLI command and spawns nothing: the `gh` it runs is handed in. */
 import type { AsyncGh } from "../index.types.ts";
 import { sweepRetargetsAsync } from "./stack-retarget.ts";
+import type { ChainArguments, CleanUpArguments, CloseOpenPullArguments, ClosePullOrSayArguments, ClosePullsArguments, CreateBranchArguments, DeleteBranchArguments, LiveCheckNames, MergeBaseArguments, OpenBaseArguments, OpenPullArguments, OpenStackedArguments, RequireBranchKeptArguments, RetargetHeldArguments, RunLiveCheckArguments, ViewOfResult } from "./stack-live-check.types.ts";
 
-export type LiveCheckNames = Readonly<{ scratch: string; base: string; stacked: string }>;
-
-const firstLine = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0];
+const firstLine = (error: unknown): string => String((error as Error)?.message ?? error).split("\n", 1)[0];
 
 /**
  * Runs the live check in `repo` as `runId`'s branches. Returns true only when the chain held and every branch and pull request was removed. Says each step, and
@@ -16,7 +15,7 @@ const firstLine = (err: unknown): string => String((err as Error)?.message ?? er
  * @param input.gh the async gh the check runs through
  * @param input.log where each step is said
  */
-export async function runLiveCheck({ repo, runId, gh, log }: { repo: string; runId: string; gh: AsyncGh; log: (line: string) => void }): Promise<boolean> {
+export async function runLiveCheck({ repo, runId, gh, log }: RunLiveCheckArguments): Promise<boolean> {
   const names = liveCheckNames(runId);
   const branches: string[] = [];
   const pulls: string[] = [];
@@ -30,8 +29,8 @@ export async function runLiveCheck({ repo, runId, gh, log }: { repo: string; run
 async function chainSaid(step: Parameters<typeof chain>[0]): Promise<boolean> {
   try {
     return await chainVerdict(step);
-  } catch (err) {
-    step.log(`FAIL: ${firstLine(err)}`);
+  } catch (error) {
+    step.log(`FAIL: ${firstLine(error)}`);
     return false;
   }
 }
@@ -54,7 +53,7 @@ async function chainVerdict(step: Parameters<typeof chain>[0]): Promise<boolean>
  * @param input.gh the async gh the cleanup runs through
  * @param input.log where each failed removal is said
  */
-async function cleanUp({ repo, branches, pulls, gh, log }: { repo: string; branches: string[]; pulls: string[]; gh: AsyncGh; log: (line: string) => void }): Promise<boolean> {
+async function cleanUp({ repo, branches, pulls, gh, log }: CleanUpArguments): Promise<boolean> {
   let clean = await closePulls({ pulls, gh, log });
   for (const branch of branches) {
     const deleted = await deleteBranch({ repo, branch, gh, log });
@@ -63,36 +62,37 @@ async function cleanUp({ repo, branches, pulls, gh, log }: { repo: string; branc
   return clean;
 }
 
-async function closePulls({ pulls, gh, log }: { pulls: string[]; gh: AsyncGh; log: (line: string) => void }): Promise<boolean> {
-  let clean = true;
+async function closePulls({ pulls, gh, log }: ClosePullsArguments): Promise<boolean> {
+  let isClean = true;
   for (const url of pulls) {
     const closed = await closePullOrSay({ url, gh, log });
-    if (!closed) clean = false;
+    if (!closed) isClean = false;
   }
-  return clean;
+  return isClean;
 }
 
-async function closePullOrSay({ url, gh, log }: { url: string; gh: AsyncGh; log: (line: string) => void }): Promise<boolean> {
+async function closePullOrSay({ url, gh, log }: ClosePullOrSayArguments): Promise<boolean> {
   try {
     await closeOpenPull({ url, gh });
     return true;
-  } catch (err) {
-    log(`cleanup: could not close ${url}: ${firstLine(err)}`);
+  } catch (error) {
+    log(`cleanup: could not close ${url}: ${firstLine(error)}`);
     return false;
   }
 }
 
-async function closeOpenPull({ url, gh }: { url: string; gh: AsyncGh }): Promise<void> {
-  if ((await viewOf(url, gh)).state === "OPEN") await gh(["pr", "close", url]);
+async function closeOpenPull({ url, gh }: CloseOpenPullArguments): Promise<void> {
+  const view = await viewOf(url, gh);
+  if (view.state === "OPEN") await gh(["pr", "close", url]);
 }
 
-async function deleteBranch({ repo, branch, gh, log }: { repo: string; branch: string; gh: AsyncGh; log: (line: string) => void }): Promise<boolean> {
+async function deleteBranch({ repo, branch, gh, log }: DeleteBranchArguments): Promise<boolean> {
   try {
     await gh(["api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branch}`]);
     return true;
-  } catch (err) {
-    if (!/HTTP 404|Reference does not exist|Not Found/.test(String((err as Error)?.message ?? err))) {
-      log(`cleanup: could not delete ${branch}: ${firstLine(err)}`);
+  } catch (error) {
+    if (!/HTTP 404|Reference does not exist|Not Found/.test(String((error as Error)?.message ?? error))) {
+      log(`cleanup: could not delete ${branch}: ${firstLine(error)}`);
       return false;
     }
     return true;
@@ -105,7 +105,7 @@ async function deleteBranch({ repo, branch, gh, log }: { repo: string; branch: s
  * @param url the address of the pull request
  * @param gh the async gh the read runs through
  */
-async function viewOf(url: string, gh: AsyncGh): Promise<{ state: string; base: string; head: string; headOid: string }> {
+async function viewOf(url: string, gh: AsyncGh): Promise<ViewOfResult> {
   const answer = JSON.parse(await gh(["pr", "view", url, "--json", "state,baseRefName,headRefName,headRefOid"]));
   return { state: String(answer.state), base: String(answer.baseRefName), head: String(answer.headRefName), headOid: String(answer.headRefOid) };
 }
@@ -122,8 +122,9 @@ async function viewOf(url: string, gh: AsyncGh): Promise<{ state: string; base: 
  * @param input.branches the branches opened so far
  * @param input.pulls the pull requests opened so far
  */
-async function chain({ repo, names, gh, log, branches, pulls }: { repo: string; names: LiveCheckNames; gh: AsyncGh; log: (line: string) => void; branches: string[]; pulls: string[] }): Promise<boolean> {
-  const defaultBranch = (await gh(["api", `repos/${repo}`, "--jq", ".default_branch"])).trim();
+async function chain({ repo, names, gh, log, branches, pulls }: ChainArguments): Promise<boolean> {
+  const defaultBranchAnswer = await gh(["api", `repos/${repo}`, "--jq", ".default_branch"]);
+  const defaultBranch = defaultBranchAnswer.trim();
   const mainSha = await shaOf(repo, defaultBranch, gh);
   const baseUrl = await openBase({ repo, names, mainSha, gh, branches, pulls });
   const stackedUrl = await openStacked({ repo, names, gh, branches, pulls });
@@ -132,7 +133,7 @@ async function chain({ repo, names, gh, log, branches, pulls }: { repo: string; 
   return await retargetHeld({ repo, names, stackedUrl, gh, log });
 }
 
-async function openBase({ repo, names, mainSha, gh, branches, pulls }: { repo: string; names: LiveCheckNames; mainSha: string; gh: AsyncGh; branches: string[]; pulls: string[] }): Promise<string> {
+async function openBase({ repo, names, mainSha, gh, branches, pulls }: OpenBaseArguments): Promise<string> {
   branches.push(names.scratch);
   await createBranch({ repo, branch: names.scratch, sha: mainSha, gh });
   branches.push(names.base);
@@ -143,7 +144,7 @@ async function openBase({ repo, names, mainSha, gh, branches, pulls }: { repo: s
   return baseUrl;
 }
 
-async function openStacked({ repo, names, gh, branches, pulls }: { repo: string; names: LiveCheckNames; gh: AsyncGh; branches: string[]; pulls: string[] }): Promise<string> {
+async function openStacked({ repo, names, gh, branches, pulls }: OpenStackedArguments): Promise<string> {
   branches.push(names.stacked);
   await createBranch({ repo, branch: names.stacked, sha: await shaOf(repo, names.base, gh), gh });
   await commitTo(repo, names.stacked, gh);
@@ -152,26 +153,27 @@ async function openStacked({ repo, names, gh, branches, pulls }: { repo: string;
   return stackedUrl;
 }
 
-async function mergeBase({ repo, names, baseUrl, gh, log }: { repo: string; names: LiveCheckNames; baseUrl: string; gh: AsyncGh; log: (line: string) => void }): Promise<void> {
+async function mergeBase({ repo, names, baseUrl, gh, log }: MergeBaseArguments): Promise<void> {
   await gh(["pr", "merge", baseUrl, "--repo", repo, "--merge"]);
-  if ((await viewOf(baseUrl, gh)).state !== "MERGED") throw new Error(`${baseUrl} did not merge`);
+  const baseView = await viewOf(baseUrl, gh);
+  if (baseView.state !== "MERGED") throw new Error(`${baseUrl} did not merge`);
   await requireBranchKept({ repo, branch: names.base, mergedUrl: baseUrl, gh });
   log(`merged ${baseUrl}; its branch ${names.base} is kept`);
 }
 
-async function retargetHeld({ repo, names, stackedUrl, gh, log }: { repo: string; names: LiveCheckNames; stackedUrl: string; gh: AsyncGh; log: (line: string) => void }): Promise<boolean> {
+async function retargetHeld({ repo, names, stackedUrl, gh, log }: RetargetHeldArguments): Promise<boolean> {
   const before = await viewOf(stackedUrl, gh);
   if (before.base !== names.base) throw new Error(`${stackedUrl} starts on ${before.base}, not on ${names.base}`);
   const notes = await sweepRetargetsAsync({ urls: [stackedUrl], previous: {}, stacked: new Set([names.base]), defaults: new Map([[repo, names.scratch]]), log }, gh);
   const after = await viewOf(stackedUrl, gh);
   log(`${stackedUrl}: base ${before.base} -> ${after.base}; head ${before.headOid.slice(0, 7)} -> ${after.headOid.slice(0, 7)}`);
-  const noteSaid = Object.keys(notes).length > 0;
-  if (noteSaid) log(`the sweep said something for ${stackedUrl}: ${Object.values(notes).join("; ")}`);
-  return after.base === names.scratch && !noteSaid && after.headOid === before.headOid;
+  const isNoteSaid = Object.keys(notes).length > 0;
+  if (isNoteSaid) log(`the sweep said something for ${stackedUrl}: ${Object.values(notes).join("; ")}`);
+  return after.base === names.scratch && !isNoteSaid && after.headOid === before.headOid;
 }
 
 /** The stale-base case needs A's branch to survive its merge. A repository that deletes merged branches cannot show it, so this THROWS, which says so and does not pass over it, when `branch` of `repo` is gone, as `gh` reads it, after `mergedUrl` merged. */
-async function requireBranchKept({ repo, branch, mergedUrl, gh }: { repo: string; branch: string; mergedUrl: string; gh: AsyncGh }): Promise<void> {
+async function requireBranchKept({ repo, branch, mergedUrl, gh }: RequireBranchKeptArguments): Promise<void> {
   try {
     await shaOf(repo, branch, gh);
   } catch {
@@ -182,16 +184,17 @@ async function requireBranchKept({ repo, branch, mergedUrl, gh }: { repo: string
 /**
  * The commit a branch of `repo` points at. Throws when GitHub has no such branch, which is how a deleted branch shows.
  *
- * @param repo the repository the branch is in
+ * @param repository the repository the branch is in
  * @param branch the branch to read
  * @param gh the async gh the read runs through
  */
-async function shaOf(repo: string, branch: string, gh: AsyncGh): Promise<string> {
-  return (await gh(["api", `repos/${repo}/git/ref/heads/${branch}`, "--jq", ".object.sha"])).trim();
+async function shaOf(repository: string, branch: string, gh: AsyncGh): Promise<string> {
+  const answer = await gh(["api", `repos/${repository}/git/ref/heads/${branch}`, "--jq", ".object.sha"]);
+  return answer.trim();
 }
 
 /**
- * Opens a branch of `repo` at `sha`. The name is recorded by the caller first, so a create that half-succeeds is still cleaned up.
+ * Opens a branch of `repository` at `sha`. The name is recorded by the caller first, so a create that half-succeeds is still cleaned up.
  *
  * @param input the arguments of the create
  * @param input.repo the repository the branch is opened in
@@ -199,20 +202,20 @@ async function shaOf(repo: string, branch: string, gh: AsyncGh): Promise<string>
  * @param input.sha the commit the branch starts at
  * @param input.gh the async gh the create runs through
  */
-async function createBranch({ repo, branch, sha, gh }: { repo: string; branch: string; sha: string; gh: AsyncGh }): Promise<void> {
+async function createBranch({ repo, branch, sha, gh }: CreateBranchArguments): Promise<void> {
   await gh(["api", "-X", "POST", `repos/${repo}/git/refs`, "-f", `ref=refs/heads/${branch}`, "-f", `sha=${sha}`]);
 }
 
 /**
  * Adds one file to `branch`, as one commit on it.
  *
- * @param repo the repository the commit is made in
+ * @param repository the repository the commit is made in
  * @param branch the branch the commit is made on
  * @param gh the async gh the commit runs through
  */
-async function commitTo(repo: string, branch: string, gh: AsyncGh): Promise<void> {
+async function commitTo(repository: string, branch: string, gh: AsyncGh): Promise<void> {
   const content = Buffer.from(`live check of the stacked retarget: ${branch}\n`).toString("base64");
-  await gh(["api", "-X", "PUT", `repos/${repo}/contents/${branch}.txt`, "-f", `message=live check commit on ${branch}`, "-f", `content=${content}`, "-f", `branch=${branch}`]);
+  await gh(["api", "-X", "PUT", `repos/${repository}/contents/${branch}.txt`, "-f", `message=live check commit on ${branch}`, "-f", `content=${content}`, "-f", `branch=${branch}`]);
 }
 
 /**
@@ -224,8 +227,9 @@ async function commitTo(repo: string, branch: string, gh: AsyncGh): Promise<void
  * @param input.head the branch the pull request comes from
  * @param input.gh the async gh the create runs through
  */
-async function openPull({ repo, base, head, gh }: { repo: string; base: string; head: string; gh: AsyncGh }): Promise<string> {
-  return (await gh(["pr", "create", "--repo", repo, "--base", base, "--head", head, "--title", `live check: ${head}`, "--body", "Live check of the stacked retarget. Closed by the check; not for merge."])).trim().split("\n").pop() ?? "";
+async function openPull({ repo, base, head, gh }: OpenPullArguments): Promise<string> {
+  const answer = await gh(["pr", "create", "--repo", repo, "--base", base, "--head", head, "--title", `live check: ${head}`, "--body", "Live check of the stacked retarget. Closed by the check; not for merge."]);
+  return answer.trim().split("\n").pop() ?? "";
 }
 
 /**

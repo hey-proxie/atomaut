@@ -1,5 +1,5 @@
 import type { ExecOptions, OnboardStep, PluginSettings } from "../../src/plugins/manifest.ts";
-import type { Account, StackExtension } from "./stack/stack-extension.ts";
+import type { Account, StackExtension } from "./stack/stack-extension.types.ts";
 
 /** The App a profile names for the reviewer: its slug and the ids GitHub issued. Onboard hands it over as the `reviewerApp` flag. */
 export type ReviewerApp = Readonly<{ slug: string; appId: number; installationId: number }>;

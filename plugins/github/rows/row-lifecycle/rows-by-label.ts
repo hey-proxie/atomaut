@@ -1,8 +1,8 @@
-import type { ClaimedRow, LabelledRead as Ask, RowsHelpers, RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ClaimedRow, LabelledRead as Ask, RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
-
-/** What core knows of GitHub's rate-limit answers, handed in by the activation (`RowsHelpers.pool`). */
-export type Pool = RowsHelpers["pool"];
+import type { LabelName, RefusedRunOutput } from "../index.types.ts";
+import type { ClaimPoolArguments, CollectPageArguments, NextPageCursor, NoteRefusalArguments, Pool, ReadClaimedRowsArguments, RefusableRead, RefusalMemory, RunFailureDetails } from "./rows-by-label.types.ts";
+import type { CollectedRows, RowNumberRead } from "./index.types.ts";
 
 /** A GraphQL connection page is 100 at most; this many pages is the most one read walks before it says it is cut short. */
 const PAGE_SIZE = 100;
@@ -13,25 +13,26 @@ const MAX_PAGES = 5;
  * the account's resource and not of the question, so the open rows' read being refused says the closed rows' read will be, and asking it
  * anyway is the multiplication this exists to stop.
  */
-let refusal: string | null = null;
+const refusalMemory: RefusalMemory = { refusal: null };
 
 /** For a test: a fresh process. */
 export function forgetRefusedReads(): void {
-  refusal = null;
+  refusalMemory.refusal = null;
 }
 
 const stderrLine = (line: string): void => { process.stderr.write(`${line}\n`); };
 
 /**
  * Is this argv one of this reader's reads? For a caller that folds repeated row reads in one claim (`row-claim.ts`'s `readsOnce`).
- * @param args the arguments of one `gh` call
+ * @param arguments_ the arguments of one `gh` call
  */
-export function isRowsByLabelRead(args: readonly string[]): boolean {
-  return args[0] === "api" && args[1] === "graphql" && args.some((arg) => arg.startsWith("query=") && arg.includes("labels:[$label]"));
+export function isRowsByLabelRead(arguments_: readonly string[]): boolean {
+  return arguments_[0] === "api" && arguments_[1] === "graphql" && arguments_.some((argument) => argument.startsWith("query=") && argument.includes("labels:[$label]"));
 }
 
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a thrown null must still read as no details, which a default parameter would not give
 const textOf = (error: unknown): string => {
-  const { message = "", stderr = "", stdout = "" } = (error ?? {}) as { message?: string; stderr?: unknown; stdout?: unknown; };
+  const { message = "", stderr = "", stdout = "" } = (error ?? {}) as RunFailureDetails;
   return `${message}\n${String(stderr)}\n${String(stdout)}`;
 };
 
@@ -51,13 +52,13 @@ const CLAIMED_SELECT = "number body labels(first:50){nodes{name}} blockedBy(firs
  * @param claim.pool what core knows of GitHub's rate-limit answers
  * @param claim.claimLabel the label that marks a row as claimed
  */
-export function readClaimedRows({ run, repo, log }: { run: Run; repo?: string; log?: (line: string) => void; }, { pool, claimLabel }: { pool: Pool; claimLabel: string; }): ClaimedRow[] {
+export function readClaimedRows({ run, repo, log }: ReadClaimedRowsArguments, { pool, claimLabel }: ClaimPoolArguments): ClaimedRow[] {
   const nodes = readRowsByLabel({ label: claimLabel, state: "OPEN", select: CLAIMED_SELECT, run,
     ...(repo === undefined ? {} : { repo }), ...(log === undefined ? {} : { log }) }, pool);
   return nodes.map((node) => ({
     number: Number(node.number), body: String(node.body ?? ""),
-    labels: (node.labels?.nodes ?? []).map((label: { name: string; }) => ({ name: String(label.name) })),
-    blockedBy: { nodes: (node.blockedBy?.nodes ?? []).map((edge: { number: number; }) => ({ number: Number(edge.number) })) },
+    labels: (node.labels?.nodes ?? []).map((label: LabelName) => ({ name: String(label.name) })),
+    blockedBy: { nodes: (node.blockedBy?.nodes ?? []).map((edge: RowNumberRead) => ({ number: Number(edge.number) })) },
   }));
 }
 
@@ -91,16 +92,16 @@ function readPages(ask: Ask, run: Run): any[] {
 }
 
 /** Adds the rows of the page of `ask` that starts `after` the cursor, read by `run`, to `rows`, and answers the `rows` the read is done with (the newest asked for, or all of them at the last page), or the `after` cursor of the next page. THROWS when the page is not a connection. */
-function collectPage(rows: any[], { ask, run, after }: { ask: Ask; run: Run; after: string | null }): { rows: any[] } | { after: string } {
-  const parsed = JSON.parse(run(pageArgs(ask, after)));
+function collectPage(rows: any[], { ask, run, after }: CollectPageArguments): CollectedRows | NextPageCursor {
+  const parsed = JSON.parse(run(pageArguments(ask, after)));
   const issues = parsed?.data?.repository?.issues;
-  if (!Array.isArray(issues?.nodes)) throw new Error(`the rows labelled ${ask.label} did not come back as a connection: ${String(parsed?.errors?.[0]?.message ?? "no `data`")}`);
+  if (!Array.isArray(issues?.nodes)) throw new TypeError(`the rows labelled ${ask.label} did not come back as a connection: ${String(parsed?.errors?.[0]?.message ?? "no `data`")}`);
   rows.push(...issues.nodes);
   if (ask.newest !== undefined && rows.length >= ask.newest) return { rows: rows.slice(0, ask.newest) };
   return issues.pageInfo?.hasNextPage ? { after: String(issues.pageInfo.endCursor) } : { rows };
 }
 
-function pageArgs(ask: Ask, after: string | null): string[] {
+function pageArguments(ask: Ask, after: string | null): string[] {
   const [owner, name] = ask.repo === undefined ? ["{owner}", "{repo}"] : ask.repo.split("/");
   return ["api", "graphql", "-f", `query=${queryOf(ask)}`, "-F", `owner=${owner}`, "-F", `name=${name}`, "-F", `label=${ask.label}`,
     ...(after === null ? [] : ["-F", `after=${after}`])];
@@ -121,12 +122,9 @@ function queryOf({ state, select, newest }: Pick<Ask, "state" | "select" | "newe
  * @param attempt `what` names the rows in the line a refusal leaves
  */
 export function readUnlessRefused<T>(attempt: RefusableRead<T>): T {
-  if (refusal !== null) throw new Error(`not asked again this tick: an earlier read was ${refusal}`);
+  if (refusalMemory.refusal !== null) throw new Error(`not asked again this tick: an earlier read was ${refusalMemory.refusal}`);
   return readNotingRefusal(attempt);
 }
-
-/** A `read` of rows named `what`, made by `run`, and what a refusal of it is noted with: `log` and `pool`. */
-type RefusableRead<T> = { what: string; run: Run; log?: (line: string) => void; read: () => T; pool: Pool; };
 
 /** What `read` answers; a refusal for a limit that it throws is remembered, with `what` it read, `run`, `log` and `pool`, and thrown on all the same. */
 function readNotingRefusal<T>({ what, run, log, read, pool }: RefusableRead<T>): T {
@@ -138,11 +136,11 @@ function readNotingRefusal<T>({ what, run, log, read, pool }: RefusableRead<T>):
   }
 }
 
-function noteRefusal({ what, run, error, log, pool }: { what: string; run: Run; error: unknown; log?: (line: string) => void; pool: Pool; }): void {
+function noteRefusal({ what, run, error, log = stderrLine, pool }: NoteRefusalArguments): void {
   const first = textOf(error).split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
   const reason = `refused for a rate limit on ${exhaustedResource(error, run, pool)}: ${first}`;
-  refusal = reason;
-  (log ?? stderrLine)(`rows-by-label: the read of ${what} was ${reason}; no label read is asked again this tick, and the next tick asks`);
+  refusalMemory.refusal = reason;
+  log(`rows-by-label: the read of ${what} was ${reason}; no label read is asked again this tick, and the next tick asks`);
 }
 
 /**
@@ -157,7 +155,7 @@ function noteRefusal({ what, run, error, log, pool }: { what: string; run: Run; 
  */
 function exhaustedResource(error: unknown, run: Run, pool: Pool): string {
   if (/secondary rate limit/i.test(textOf(error))) return "secondary (the abuse limit, which no pool count shows)";
-  const own = pool.fromResponse((error as { stdout?: string; })?.stdout ?? null);
+  const own = pool.fromResponse((error as RefusedRunOutput)?.stdout ?? null);
   if (own?.resource) return `${own.resource} (${own.remaining} of ${own.limit} left, named by the refused response)`;
   const probe = pool.fromResponse(pool.rawResponse(GRAPHQL_POOL_PROBE, run));
   if (probe === null) return "UNREADABLE (the refusal names an account, and the follow-up read of the GraphQL pool failed too)";
