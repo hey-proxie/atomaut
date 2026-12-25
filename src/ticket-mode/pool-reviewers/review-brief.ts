@@ -7,7 +7,7 @@ import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { closedWorkLines, closedWorkOf } from "../brief-text/closed-work-account.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDir as ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { contractOf } from "../brief-text/done-when.ts";
 import { partialLineOf, partialStepOf } from "../board-view/plan-steps.ts";
 import { judgedStepOf } from "../brief-text/judged-step.ts";
@@ -17,8 +17,10 @@ import { planDecisions, planStepSection } from "../pool-ticket-text/pool-ticket-
 import { refreshTicketText } from "./pool-held-text.ts";
 import { escalationList } from "../decisions/escalation.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import type { ReviewBrief, ReviewClosing, ReviewStep } from "../../plugins/contracts/reviewer.ts";
-import type { PullState } from "../ticket-source/source.ts";
+import { ReviewBrief, ReviewClosing, ReviewStep } from "../../plugins/contracts/reviewer.ts";
+import { BriefClosing, ClosingRequest, PullAndHold, PullBody, TicketPart } from "./review-brief.types.ts";
+
+import { PullState } from "../ticket-source/source.ts";
 
 /**
  * The pull request body a reviewer reads, as the host gave it; empty when the host gave none.
@@ -32,15 +34,15 @@ export const bodyOf = (state: ReviewState): string => String(state.view.body ?? 
  * A pull request whose body says `Partial: step N of M` also carries the step it is judged against (A11-175, `judged-step.ts`, HEY-323), with the plan's section for it when the run that holds the pull request has a plan file with one, else null.
  * It carries the word it names its ticket with (`closing`, A11-274) when its run holds other pull requests, its body names a step, or its `Partial:` line leaves the ticket to do (HEY-140).
  * The ticket is read from the tracker first (HEY-207), so the brief holds what the ticket says now. The plan's decisions bind the reviewer beside the ticket's, and the escalation list is the one thing they cannot override. The reviewer cannot read the ticket's folder, so it is handed what the ticket's earlier pull requests held when they were closed unmerged.
- * @param ctx the pool
+ * @param context the pool
  * @param url the pull request's address
  * @param state the pull request's review state, as read
  */
-export async function briefOf(ctx: PoolContext, url: string, state: ReviewState): Promise<ReviewBrief> {
-  const held = await refreshedHeldBy(ctx, url);
-  const ticket = ticketPartOf(ctx, { url, state, held });
-  const closing = held === undefined ? null : await closingOf({ ctx, url, held, body: bodyOf(state) });
-  return briefOfParts(ticket, { approvalOnlyRed: await waitsOnlyForReview(ctx, url, state), closing });
+export async function briefOf(context: PoolContext, url: string, state: ReviewState): Promise<ReviewBrief> {
+  const held = await refreshedHeldBy(context, url);
+  const ticket = ticketPartOf(context, { url, state, held });
+  const closing = held === undefined ? null : await closingOf({ ctx: context, url, held, body: bodyOf(state) });
+  return briefOfParts(ticket, { approvalOnlyRed: await waitsOnlyForReview(context, url, state), closing });
 }
 
 /**
@@ -53,48 +55,59 @@ export async function briefOf(ctx: PoolContext, url: string, state: ReviewState)
  * @param on.held the run that holds the pull request
  * @param on.body the pull request's body
  */
-async function closingOf({ ctx, url, held, body }: Readonly<{ ctx: PoolContext; url: string; held: Entry; body: string }>): Promise<ReviewClosing | null> {
+async function closingOf({ ctx: context, url, held, body }: ClosingRequest): Promise<ReviewClosing | null> {
   const others = pullsOf(held).filter((pull) => pull.url !== url);
   const [step, partial] = [partialStepOf(body), partialLineOf(body)];
-  if (others.length === 0 && step === null && !leavesTicketOpen(partial)) return null;
-  const siblings = await Promise.all(others.map(async (pull) => ({ url: pull.url, state: held.pullStates?.[pull.url] === "merged" ? "merged" as const : await hostStateOf(ctx, pull.url) })));
+  if (step === null && others.length === 0 && !leavesTicketOpen(partial)) return null;
+
+  const siblings = await Promise.all(others.map(async (pull) => ({ url: pull.url, state: held.pullStates?.[pull.url] === "merged" ? "merged" as const : await hostStateOf(context, pull.url) })));
   const known = siblings.filter((sibling): sibling is Sibling => sibling.state !== null);
   return known.length < siblings.length ? null : closingWordOf({ key: held.ticket.key, step, partial, siblings: known });
 }
 
 /**
  * A pull request's state as the host says it now, in the run's words, or null when the host does not say.
- * @param ctx the pool
+ * @param context the pool
  * @param url the pull request's address
  */
-async function hostStateOf(ctx: PoolContext, url: string): Promise<PullState | null> {
-  const state = (await ctx.codeHost.readPullState(url))?.toLowerCase();
-  return state === "open" || state === "merged" || state === "closed" ? state : null;
+async function hostStateOf(context: PoolContext, url: string): Promise<PullState | null> {
+  const read = await context.codeHost.readPullState(url);
+  const state = read?.toLowerCase();
+
+  switch (state) {
+    case "open":
+    case "merged":
+    case "closed":
+      return state;
+    default:
+      return null;
+  }
+
 }
 
-async function refreshedHeldBy(ctx: PoolContext, url: string): Promise<Entry | undefined> {
-  const holder = heldBy(ctx, url);
-  if (holder !== undefined) await refreshTicketText(ctx, holder.ticket.key);
-  return heldBy(ctx, url);
+async function refreshedHeldBy(context: PoolContext, url: string): Promise<Entry | undefined> {
+  const holder = heldBy(context, url);
+  if (holder !== undefined) await refreshTicketText(context, holder.ticket.key);
+  return heldBy(context, url);
 }
 
-type TicketPart = Readonly<{ doneWhen: string | null; decisions: string | null; planned: string | null; closedWork: string | null; step: ReviewStep | null }>;
 
-function ticketPartOf(ctx: PoolContext, { url, state, held }: Readonly<{ url: string; state: ReviewState; held: Entry | undefined }>): TicketPart {
-  const step = reviewStepOf(ctx, held, { url, body: bodyOf(state) });
+function ticketPartOf(context: PoolContext, { url, state, held }: PullAndHold): TicketPart {
+  const step = reviewStepOf(context, held, { url, body: bodyOf(state) });
   const decisions = decisionsOf(held?.ticket.description);
-  const planned = held === undefined ? null : planDecisions(ctx, held.ticket.key);
-  const closedWork = held === undefined ? null : closedWorkLines(closedWorkOf(ticketDir(ctx.settings, held.ticket.key)));
+  const planned = held === undefined ? null : planDecisions(context, held.ticket.key);
+  const closedWork = held === undefined ? null : closedWorkLines(closedWorkOf(ticketDirectory(context.settings, held.ticket.key)));
   return { doneWhen: contractOf(held?.ticket.description), decisions, planned, closedWork, step };
 }
 
-/** The step the pull request `pull` is judged against, from its address, its body and the run `held` that holds it, with the plan's section for it read through `ctx`, or null when there is none to judge. */
-function reviewStepOf(ctx: PoolContext, held: Entry | undefined, pull: Readonly<{ url: string; body: string }>): ReviewStep | null {
+/** The step the pull request `pull` is judged against, from its address, its body and the run `held` that holds it, with the plan's section for it read through `context`, or null when there is none to judge. */
+function reviewStepOf(context: PoolContext, held: Entry | undefined, pull: PullBody): ReviewStep | null {
   const step = judgedStepOf(pull.body, held?.steps ?? [], pull.url);
-  return step === null ? null : { ...step, section: held === undefined ? null : planStepSection(ctx, held.ticket.key, step.step) };
+  return step === null ? null : { ...step, section: held === undefined ? null : planStepSection(context, held.ticket.key, step.step) };
 }
 
-function briefOfParts({ doneWhen, decisions, planned, closedWork, step }: TicketPart, { approvalOnlyRed, closing }: Readonly<{ approvalOnlyRed: boolean; closing: ReviewClosing | null }>): ReviewBrief {
+function briefOfParts({ doneWhen, decisions, planned, closedWork, step }: TicketPart, { approvalOnlyRed, closing }: BriefClosing): ReviewBrief {
+
   return {
     doneWhen,
     ...(approvalOnlyRed ? { approvalOnlyRed } : {}),

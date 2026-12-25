@@ -17,13 +17,14 @@ import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { endReviewHolds, reconcileReviewHold, retryReviewHolds, settleClosedReviewHold, withReviewHolds } from "../merge-holds/review.ts";
 import { reviewHeldPulls } from "../merge-holds/review-told.ts";
 import { acceptanceRoundLine } from "../review-blocks/block.ts";
-import { isReviewBlocked, rememberReviewers, type ReviewedHead, decisionsChangeSince, adoptRememberedReviewers, reviewLabel, rereviewKey } from "./reviewer-start-attempts.ts";
+import type { ReviewedHead } from "./reviewer-start-attempts.types.ts";
+import { isReviewBlocked, rememberReviewers, decisionsChangeSince, adoptRememberedReviewers, reviewLabel, rereviewKey } from "./reviewer-start-attempts.ts";
 import { oneLookAtATime, decisionsLookOf, bodyChangeSince, leaveIfTaken } from "./rereview-starts.ts";
-import { wroteVerdictSinceStart, keepBlock } from "./unposted-verdicts.ts";
+import { hasWrittenVerdictSinceStart, shouldKeepBlock } from "./unposted-verdicts.ts";
 import { lookAt, CLAIM_PROBLEM, showStartRefusals } from "./reviewer-look.ts";
-export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, stillBlockedAt, reviewLabel, adoptRememberedReviewers } from "./reviewer-start-attempts.ts";
-export type { ReviewedHead } from "./reviewer-start-attempts.ts";
-export { namedCommitOf, sayOnce, oneLookAtATime, bodyChangedSinceReview } from "./rereview-starts.ts";
+export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, isStillBlockedAt, reviewLabel, adoptRememberedReviewers } from "./reviewer-start-attempts.ts";
+export type { ReviewedHead } from "./reviewer-start-attempts.types.ts";
+export { namedCommitOf, sayOnce, oneLookAtATime, isBodyChangedSinceReview } from "./rereview-starts.ts";
 export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS, isRefusedOverEarlier, rereviewOnAsk, rereviewAgain } from "./unposted-verdicts.ts";
 export { showStartRefusals, startFor, recordReview, reviewsRecorded } from "./reviewer-look.ts";
 
@@ -154,9 +155,9 @@ function reviewPull(look: Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; u
 export async function keepUnseenBlock(on: ReviewedHead): Promise<boolean> {
   const { ctx, reviewer, url, state } = on;
   if (isReviewBlocked(ctx, url, state.head)) return true;
-  if (wroteVerdictSinceStart(on) || await reviewer.settled({ pr: url, head: state.head }) === "working") return false;
+  if (hasWrittenVerdictSinceStart(on) || await reviewer.settled({ pr: url, head: state.head }) === "working") return false;
   const look = ctx.reviewerMemory.looks.get(`${url}@${state.head}`);
-  return keepBlock(on, look !== undefined && reviewPostedAt(state.reviews, state.head) ? { since: look.at } : {});
+  return shouldKeepBlock(on, look !== undefined && reviewPostedAt(state.reviews, state.head) ? { since: look.at } : {});
 }
 
 /**

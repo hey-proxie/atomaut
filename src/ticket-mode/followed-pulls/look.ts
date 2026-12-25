@@ -24,7 +24,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { waitsOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
-import { bodyChangedSinceReview, stillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
+import { isBodyChangedSinceReview, isStillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
 import { forgetEarlierHolds, holdAt, holdLine, holdProblem } from "../paperwork/followed-hold.ts";
 import { recordSendBacks } from "../paperwork/gate.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
@@ -193,7 +193,7 @@ function owesReview(ctx: PoolContext, pull: FollowedPull, { state, isWaitingForR
  */
 function owedBody(ctx: PoolContext, pull: FollowedPull, { state, isWaitingForReview }: FollowedRead): string | null {
   const isBlocked = (state.settled || isWaitingForReview) && reviewVerdict(state.reviews, state.head) === "not-convinced";
-  if (!isBlocked || stillBlockedAt(ctx, pull.url, state) || !bodyChangedSinceReview(ctx, pull.url, state)) return null;
+  if (!isBlocked || isStillBlockedAt(ctx, pull.url, state) || !isBodyChangedSinceReview(ctx, pull.url, state)) return null;
   const body = bodyDigest(bodyOf(state));
   return wasAsked(ctx, pull, { head: state.head, body }) ? null : body;
 }

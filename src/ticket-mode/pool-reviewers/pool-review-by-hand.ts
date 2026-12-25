@@ -25,7 +25,7 @@ import { checkVerdict } from "../pull-reading/check-verdict.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { waitsOnlyForReview } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
-import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor, bodyChangedSinceReview } from "./pool-reviewers.ts";
+import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor, isBodyChangedSinceReview } from "./pool-reviewers.ts";
 import { paperworkHoldOf } from "./reviewer-start-attempts.ts";
 import { log } from "../pool/pool-state.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
@@ -175,7 +175,7 @@ const BODY_CHANGED = "the pull request's body changed since: restart: true start
 async function answerBlocked(ask: Ask, state: ReviewState, { restart }: Readonly<{ restart: boolean }>): Promise<HandReview> {
   if (restart && isReviewBlocked(ask.ctx, ask.url, state.head)) return restartRereview({ ...ask, summoned: ask.ctx.reviewerMemory.looks.get(`${ask.url}@${state.head}`)?.rereview }, state);
   const since = await decisionsSinceReview(ask.ctx, ask.url, state);
-  const edited = bodyChangedSinceReview(ask.ctx, ask.url, state);
+  const edited = isBodyChangedSinceReview(ask.ctx, ask.url, state);
   const answered = since !== "unchanged" || edited;
   if (answered && restart) return restartRereview(ask, state);
   const underWay = await rereviewUnderWayWords(ask, state, { restartable: answered || isReviewBlocked(ask.ctx, ask.url, state.head) });
