@@ -1,22 +1,31 @@
 /**
  * One repository of the in-memory git (`claim-git-memory.test.support.ts`): the answer to each command that reads a name or holds a tree.
  */
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { realLocation } from "../lib/real-location.ts";
 import {
-  branchOf, checkOut, commitAt, failed, filesAt, filesUnder, flagless, headSha, history, lines, lookUp, newState, type Head, type State,
+  branchOf, checkOut, commitAt, failed, flagless, headSha, history, lines, lookUp, newState, type Head, type State,
 } from "./claim-git-memory-state.test.support.ts";
-import { add, between, commit, diff, fetch, log, merge, push, reset, type Command } from "./claim-git-memory-history.test.support.ts";
+import { add, clean, excluded, status } from "./claim-git-memory-index.test.support.ts";
+import { between, commit, diff, fetch, log, merge, push, reset, type Command } from "./claim-git-memory-history.test.support.ts";
 
 export type Repository = { holds: (folder: string) => boolean; answer: (folder: string, args: string[]) => string; state: State };
 
-const nothing: Command = () => "";
-
 const COMMANDS: Record<string, Command> = {
   add, commit, merge, fetch, push, reset, log, diff, clean, config, worktree, status, branch, remote,
-  checkout: switchTo, switch: switchTo, "ls-remote": lsRemote, "rev-parse": revParse, "rev-list": revList, "merge-base": mergeBase,
-  "symbolic-ref": symbolicRef, "for-each-ref": forEachRef, "update-ref": updateRef, "cat-file": catFile, "check-ignore": checkIgnore, tag, init: nothing,
+  checkout, switch: switchBranch, "ls-remote": lsRemote, "rev-parse": revParse, "rev-list": revList, "merge-base": mergeBase,
+  "symbolic-ref": symbolicRef, "for-each-ref": forEachRef, "update-ref": updateRef, "cat-file": catFile, "check-ignore": checkIgnore, tag,
+};
+
+/** The options each command is known with: the ones a contract case asks real git. Any other is refused by name, never passed over. */
+const OPTIONS: Record<string, string> = {
+  add: "-A", branch: "--list -D", "cat-file": "-e", "check-ignore": "--quiet", checkout: "--quiet -q --detach -b", switch: "--quiet --detach -c", clean: "-fdq",
+  commit: "--quiet -q --allow-empty --no-edit -m", config: "--get", diff: "--name-only --diff-filter=U --stat", fetch: "--quiet -q",
+  "for-each-ref": "--format --merged", log: "--first-parent --reverse --format -1", "ls-remote": "--exit-code --heads --symref",
+  merge: "--abort --ff-only --quiet --no-edit", "merge-base": "--is-ancestor", push: "--quiet -q -u -f --force", "rev-list": "--count",
+  "rev-parse": "--abbrev-ref --path-format --git-common-dir --verify --quiet", reset: "--hard -q", status: "--porcelain -z", "symbolic-ref": "--quiet --short",
+  "update-ref": "-d", worktree: "--porcelain --detach --quiet -q -b -B --force",
 };
 
 export function gitRepository(root: string, files: Record<string, string>): Repository {
@@ -30,8 +39,14 @@ export function repositoryOver(state: State): Repository {
 function answer(state: State, folder: string, args: string[]): string {
   if (args[0] === "-c") return answer(withSetting(state, args[1]!), folder, args.slice(2));
   const command = COMMANDS[args[0]!];
-  if (command === undefined) throw new Error(`the in-memory git does not know \`git ${args.join(" ")}\``);
+  if (command === undefined || !knownOptions(args)) throw new Error(`the in-memory git does not know \`git ${args.join(" ")}\``);
   return command(state, folder, args.slice(1));
+}
+
+/** Whether every option of `args` is one the command is known with; what follows `-m` is its message. The first of them is the `name` of the command. */
+function knownOptions([name, ...args]: string[]): boolean {
+  const known = new Set(OPTIONS[name!]?.split(" "));
+  return args.every((arg, at) => !arg.startsWith("-") || args[at - 1] === "-m" || known.has(arg.split("=")[0]!) || known.has(arg));
 }
 
 /** `state` as one command with `-c <setting>` sees it: a copy that shares everything the command changes, with the identity `setting` gives. */
@@ -40,9 +55,10 @@ function withSetting(state: State, setting: string): State {
   return { ...state, identity: { ...state.identity, [name!.replace("user.", "")]: value } };
 }
 
-/** `config --get remote.origin.url` answers; every other `config` only seeds a repository. Takes `state`, `args`. */
+/** `config --get remote.origin.url`. Takes `state`, `args`. */
 function config(state: State, _folder: string, args: string[]): string {
-  return args[0] === "--get" && args[1] === "remote.origin.url" ? `${state.url}\n` : "";
+  if (args[0] !== "--get" || args[1] !== "remote.origin.url") throw new Error(`the in-memory git does not know \`git config ${args.join(" ")}\``);
+  return `${state.url}\n`;
 }
 
 /** `remote set-url origin <url>`, where an address that is not the one the repository had cannot be reached, and `remote add`. Takes `state`, `action`, `url`. */
@@ -53,13 +69,28 @@ function remote(state: State, _folder: string, [action, , url]: string[]): strin
   return "";
 }
 
-function switchTo(state: State, folder: string, args: string[]): string {
+/** `switch`: unlike `checkout`, it does not detach at a name that is no branch unless told to. Takes `state`, `folder`, `args`. */
+function switchBranch(state: State, folder: string, args: string[]): string {
+  const [name] = flagless(args);
+  if (!args.includes("--detach") && !args.includes("-c") && !state.branches.has(name!)) throw failed(128, `fatal: a branch is expected, got '${name}'`);
+  return checkout(state, folder, args);
+}
+
+/** `checkout`: `-b` or `-c` makes the branch first, and a name that is no branch detaches at it. Takes `state`, `folder`, `args`. */
+function checkout(state: State, folder: string, args: string[]): string {
   const [name, start] = flagless(args);
   if (args.includes("--detach")) return detach(state, folder, name);
-  if (args.includes("-b") || args.includes("-c")) state.branches.set(name!, commitAt(state, folder, start ?? "HEAD"));
+  if (args.includes("-b") || args.includes("-c")) makeBranch(state, { name: name!, sha: commitAt(state, folder, start ?? "HEAD"), reset: false });
   if (!state.branches.has(name!)) return detach(state, folder, name);
+  assertNotElsewhere(state, folder, name!);
   checkOut(state, folder, { branch: name! });
   return "";
+}
+
+/** Git keeps a branch to one tree: refuses `name` in `folder` when another tree of `state` is on it. */
+function assertNotElsewhere(state: State, folder: string, name: string): void {
+  const here = realLocation(folder);
+  if ([...state.trees].some(([path, head]) => path !== here && "branch" in head && head.branch === name)) throw failed(128, `fatal: '${name}' is already used by worktree`);
 }
 
 function detach(state: State, folder: string, ref = "HEAD"): string {
@@ -84,8 +115,15 @@ function updateRef(state: State, folder: string, args: string[]): string {
 function branch(state: State, folder: string, args: string[]): string {
   const [name, start] = flagless(args);
   if (args.includes("--list")) return state.branches.has(name!) ? `  ${name}\n` : "";
-  if (args.includes("-D")) state.branches.delete(name!);
-  else state.branches.set(name!, commitAt(state, folder, start ?? "HEAD"));
+  if (args.includes("-D")) return deleteBranch(state, name!);
+  if (state.branches.has(name!)) throw failed(128, `fatal: a branch named '${name}' already exists`);
+  state.branches.set(name!, commitAt(state, folder, start ?? "HEAD"));
+  return "";
+}
+
+function deleteBranch(state: State, name: string): string {
+  const held = [...state.trees.values()].some((head) => "branch" in head && head.branch === name);
+  if (held || !state.branches.delete(name)) throw failed(1, `error: cannot delete branch '${name}'`);
   return "";
 }
 
@@ -104,7 +142,8 @@ function prune(state: State): string {
 
 function listed(state: State, path: string, head: Head): string {
   const on = "sha" in head ? "detached" : `branch refs/heads/${head.branch}`;
-  return `worktree ${path}\nHEAD ${"sha" in head ? head.sha : state.branches.get(head.branch)}\n${on}\n`;
+  const prunable = existsSync(path) ? "" : "prunable gitdir file points to non-existent location\n";
+  return `worktree ${path}\nHEAD ${"sha" in head ? head.sha : state.branches.get(head.branch)}\n${on}\n${prunable}`;
 }
 
 /** `worktree add [--quiet] [--detach] [-b|-B <name>] <path> [<start>]`: `args`, asked in `folder` of the repository `state`. */
@@ -158,31 +197,6 @@ function removeTree(state: State, folder: string, args: string[]): string {
   return "";
 }
 
-function status(state: State, folder: string): string {
-  const had = filesAt(state, headSha(state, folder));
-  const now = filesUnder(folder);
-  const changed = Object.keys(had).filter((path) => now[path] !== had[path]).map((path) => ` ${path in now ? "M" : "D"} ${path}`);
-  return lines([...changed, ...untracked(state, folder).map((path) => `?? ${path}`)]);
-}
-
-function untracked(state: State, folder: string): string[] {
-  const had = filesAt(state, headSha(state, folder));
-  const ignored = excluded(state);
-  return Object.keys(filesUnder(folder)).filter((path) => !(path in had) && !ignored.includes(path));
-}
-
-/** The lines of the clone's `info/exclude`. Takes `state`. */
-function excluded(state: State): string[] {
-  const path = join(state.root, ".git", "info", "exclude");
-  return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((line) => line !== "") : [];
-}
-
-/** `clean -f[d][q]`: the untracked files go. Takes `state`, `folder`. */
-function clean(state: State, folder: string): string {
-  for (const path of untracked(state, folder)) rmSync(join(folder, path), { force: true });
-  return "";
-}
-
 /** `check-ignore --quiet <path>`: exit 1 when git does not ignore it. Takes `state`, `args`. */
 function checkIgnore(state: State, _folder: string, args: string[]): string {
   const [path] = flagless(args);
@@ -194,11 +208,17 @@ function checkIgnore(state: State, _folder: string, args: string[]): string {
 function lsRemote(state: State, _folder: string, args: string[]): string {
   if (state.lost) throw failed(128, `fatal: '${state.url}' does not appear to be a git repository`);
   const [, wanted] = flagless(args);
-  if (args.includes("--symref")) return `ref: refs/heads/${state.defaultBranch}\tHEAD\n${state.origin.get(state.defaultBranch)}\tHEAD\n`;
+  if (args.includes("--symref")) return symrefOf(state);
   const name = wanted?.replace(/^refs\/heads\//, "");
   const found = [...state.origin].filter(([each]) => name === undefined || each === name);
   if (found.length === 0 && args.includes("--exit-code")) throw failed(2, "");
   return lines(found.map(([each, sha]) => `${sha}\trefs/heads/${each}`));
+}
+
+/** What `ls-remote --symref` says of `origin`'s HEAD: nothing while it names a branch that is not there. Takes `state`. */
+function symrefOf(state: State): string {
+  const sha = state.origin.get(state.defaultBranch);
+  return sha === undefined ? "" : `ref: refs/heads/${state.defaultBranch}\tHEAD\n${sha}\tHEAD\n`;
 }
 
 function revParse(state: State, folder: string, args: string[]): string {

@@ -1,8 +1,8 @@
 /**
  * THE IN-MEMORY GIT: commits, branches, `origin`'s branches and worktrees as plain data, answering the `git` commands a claim, a ticket's worktree, a stacked
  * merge and a carry run (and the few a test seeds a case with), and refusing every other one by name. A worktree is a real folder holding its commit's files,
- * because the code asks the file system whether it is there. `claim-git.e2e.test.ts` and `claim-git-history.e2e.test.ts` run one list of cases each against it
- * and against real git, so it cannot drift.
+ * because the code asks the file system whether it is there. The `claim-git*.e2e.test.ts` files beside it each run a list of cases against it and against real
+ * git, so it cannot drift. A command or an option none of them asks is refused: add the case first.
  */
 import { resolve } from "node:path";
 import { gitRepository, repositoryOver, type Repository } from "./claim-git-memory-commands.test.support.ts";

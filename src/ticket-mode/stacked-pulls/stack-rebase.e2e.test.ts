@@ -65,12 +65,3 @@ test("real git: a push the remote refuses puts the run's branch back", async () 
   assert.match(result.ok ? "" : result.reason, /^was refused by the remote: /);
   assert.equal(run(worktree, "rev-parse", "HEAD"), before);
 });
-
-test("real git: a conflicting merge is aborted and names its files", async () => {
-  commit(worktree, "blocker.txt", "ours\n");
-  const before = run(worktree, "rev-parse", "HEAD");
-  const result = await mergeBaseIn({ git: defaultGit, worktree, own: "ticket", base });
-  assert.deepEqual(result, { ok: false, reason: "conflicted in blocker.txt", conflict: ["blocker.txt"] });
-  assert.equal(run(worktree, "rev-parse", "HEAD"), before);
-  assert.equal(run(worktree, "status", "--porcelain"), "");
-});

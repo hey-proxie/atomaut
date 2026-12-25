@@ -14,11 +14,11 @@ export type Commit = { sha: string; parents: string[]; files: Record<string, str
 export type Head = { branch: string } | { sha: string };
 
 /** A merge that stopped on a conflict: the commit being merged, and the files not yet resolved. */
-export type Merging = { other: string; unmerged: Set<string> };
+export type Merging = { other: string; message: string; unmerged: Set<string> };
 
 export type State = {
   root: string; commits: Map<string, Commit>; branches: Map<string, string>; origin: Map<string, string>; tracking: Map<string, string>; trees: Map<string, Head>;
-  refs: Map<string, string>; fetched: Map<string, string>; merging: Map<string, Merging>;
+  refs: Map<string, string>; fetched: Map<string, string>; merging: Map<string, Merging>; staged: Map<string, Map<string, string | undefined>>;
   defaultBranch: string; clonedDefault: string; url: string;
   /** Who a commit is by when no `-c user.name` says: `null` is a machine with no git identity. */
   identity: Identity | null;
@@ -38,7 +38,7 @@ export const flagless = (args: string[]) => args.filter((arg) => !arg.startsWith
 
 export function newState(root: string, files: Record<string, string>): State {
   const state: State = {
-    root, commits: new Map(), branches: new Map(), origin: new Map(), tracking: new Map(), trees: new Map(), refs: new Map(), fetched: new Map(), merging: new Map(),
+    root, commits: new Map(), branches: new Map(), origin: new Map(), tracking: new Map(), trees: new Map(), refs: new Map(), fetched: new Map(), merging: new Map(), staged: new Map(),
     defaultBranch: "main", clonedDefault: "main", url: `${root}-origin.git`, identity: FIXTURE, refusal: null, lost: false,
   };
   writeFiles(root, files);
