@@ -4,7 +4,7 @@
 import { HEAD_BYTES, fingerprint, planRead } from "./ingest-state.ts";
 import type { Carry, FileState, IngestState } from "./ingest-state.types.ts";
 import { type Dirent, type Stats, closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from "node:fs";
-import type { GhCallsReport } from "./gh-calls.ts";
+import type { GhCallsReport } from "./gh-calls.types.ts";
 import type { LedgerEntry } from "../readings/wakes-per-row.ts";
 import { type TraceEvent, type TraceIndex, eventsOfDeferrals, eventsOfTranscript, withCompactionUsage } from "./store.ts";
 import { compactionEvidence } from "./store/index-queries.ts";

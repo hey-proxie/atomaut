@@ -5,7 +5,7 @@ import { appendFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { newestTurnAt } from "./freshness.ts";
-import type { NoteRecord } from "./freshness-store-reads.types.ts";
+import type { NoteRecord, ParseSeen, RestoreParse, RunWatched } from "./freshness-store-reads.types.ts";
 import { readStore } from "./store.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { MINUTE, NOW, turn, other, writeStore, home } from "./freshness-fixture.ts";
@@ -98,7 +98,7 @@ test("readStore streams in chunks: lines spanning chunk edges, multibyte text, t
 });
 
 /** Runs `run` with a `JSON.parse` that hands every text it is given to `seen`. */
-function watchingParses(seen: (text: string) => void, run: () => void): void {
+function watchingParses(seen: ParseSeen, run: RunWatched): void {
   const restore = watchParses(seen);
   try {
     run();
@@ -107,7 +107,7 @@ function watchingParses(seen: (text: string) => void, run: () => void): void {
   }
 }
 
-function watchParses(seen: (text: string) => void): () => void {
+function watchParses(seen: ParseSeen): RestoreParse {
   const { parse } = JSON;
   JSON.parse = (text, reviver) => {
     seen(text);
@@ -121,6 +121,6 @@ test("HEY-403: the newlines a correction leaves are not parsed, since each would
   writeStore(fakeHome.storePath, [turn("new", NOW - 5 * MINUTE)]);
   appendFileSync(fakeHome.storePath, "\n".repeat(1000));
   const parsed: string[] = [];
-  watchingParses((text) => parsed.push(text), () => assert.equal(newestTurnAt(fakeHome.storePath, NOW), NOW - 5 * MINUTE));
+  watchingParses((text) => { parsed.push(text); }, () => assert.equal(newestTurnAt(fakeHome.storePath, NOW), NOW - 5 * MINUTE));
   assert.equal(parsed.filter((text) => text === "").length, 0);
 });

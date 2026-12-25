@@ -41,7 +41,6 @@ import { leaseTrace } from "./memory-share.ts";
 import { QUIET_MS } from "./store.ts";
 import { attempt } from "../lib/attempt.ts";
 import { episodeFileFor, isLanded, NO_EPISODE, readEpisode, writeEpisode } from "./episode-record.ts";
-import { isLanded as landed } from "./episode-record.ts";
 import { incidentComment, incidentOrder, MS_PER_MINUTE, STALE_AFTER_MS } from "./freshness-reading.ts";
 export { hostEffects, INCIDENT_ROW, OWNER_SEAT, SENDER } from "./freshness-effects.ts";
 export { episodeFileFor, NO_EPISODE } from "./episode-record.ts";

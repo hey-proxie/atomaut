@@ -16,6 +16,8 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { compareCodeUnits } from "../src/lib/code-unit-order.ts";
+import type { Answer, Comparison, FileReader, Figures, Found, Inputs, Live, Mode, Request, Run, Side, Snapshot, SnapshotSettings, TranscriptFolder } from "./trace-store-compare.types.ts";
 
 const MS_PER_DAY = 86_400_000;
 const DAYS_INGESTED = 7;
@@ -33,27 +35,15 @@ const NEWLINE = 0x0a;
 const BEFORE_HEAP = "--max-old-space-size=8192";
 const USAGE = "usage: trace-store-compare.ts --before <checkout> --after <checkout> --store <events.ndjson> [--home <dir>] [--cache <dir>] [--work <dir>] [--repo <owner/name>]";
 
-type Side = "before" | "after";
-type Mode = "light" | "hourly";
-type Figures = { wall: number; cpu: number; peakMb: number; writtenMb: number; };
-/** What one child is asked: one run of one checkout's ingest over one copy of the store. */
-type Request = { checkout: string; action: "index" | "ingest"; storePath: string; inputs: Inputs; now: number; };
-type Inputs = { root: string; codexRoot: string; ledgerFile: string; ghLedgers: string[]; deferralLogs: string[]; promptLogs: string[]; servedLogs: string[]; rowRepo: string; since: number; };
-type Found = { duplicates: [string, number][]; extra: number; };
-type Answer = Figures & Found;
-type Run = { store: string; answer: Answer; };
-/** The live files one comparison reads. */
-type Live = { store: string; home: string; cache: string; };
-/** What both sides of one comparison share. `moved` is each live path with its place in the snapshot. */
-type Comparison = { live: Live; checkouts: Record<Side, string>; work: string; inputs: Inputs; moved: [string, string][]; now: number; };
-/** The snapshot being taken. */
-type Snapshot = { into: string; moved: [string, string][]; };
 
 const NO_DUPLICATES: Found = { duplicates: [], extra: 0 };
 
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { before: { type: "string" }, after: { type: "string" }, store: { type: "string" }, home: { type: "string" }, cache: { type: "string" }, work: { type: "string" }, repo: { type: "string" }, child: { type: "string" } } });
-  if (values.child !== undefined) return void console.log(JSON.stringify(await inChild(JSON.parse(values.child) as Request)));
+  if (values.child !== undefined) {
+    const request = JSON.parse(values.child) as Request;
+    return void console.log(JSON.stringify(await inChild(request)));
+  }
   const asked = comparisonOf(values);
   process.exitCode = (await inWorkFolder(asked)) ? 0 : 1;
 }
@@ -101,14 +91,25 @@ async function runIngest({ checkout, storePath, inputs, now }: Request): Promise
   const { ledgerFile, ...rest } = inputs;
   const ledger = existsSync(ledgerFile) ? parseLedger(readFileSync(ledgerFile, "utf8")) : [];
   const run = ingestTranscripts({ ...rest, ledger, storePath, now, light: true });
-  const found = run.duplicates ?? (run.report.rekeyed ? (await moduleOf(checkout, "src/trace/store.ts")).duplicateIds(storePath) : null);
+  const found = run.duplicates ?? (run.report.rekeyed ? await duplicatesIn(checkout, storePath) : null);
   return found ? { duplicates: [...found.ids] as [string, number][], extra: found.extra as number } : NO_DUPLICATES;
+}
+
+/**
+ * The duplicate ids the store at `storePath` holds, as the checkout's own store module finds them.
+ * @param checkout the checkout whose store module is used
+ * @param storePath the store that is read
+ */
+async function duplicatesIn(checkout: string, storePath: string) {
+  const { duplicateIds } = await moduleOf(checkout, "src/trace/store.ts");
+  return duplicateIds(storePath);
 }
 
 function comparisonOf(values: Record<string, string | undefined>) {
   const { before, after, store, home = homedir(), cache, work = join(homedir(), ".cache"), repo } = values;
   if (!before || !after || !store) throw new Error(USAGE);
-  const live = { store: resolve(store), home: resolve(home), cache: resolve(cache ?? dirname(dirname(resolve(store)))) };
+  const storePath = resolve(store);
+  const live = { store: storePath, home: resolve(home), cache: resolve(cache ?? dirname(dirname(storePath))) };
   return { live, checkouts: { before: resolve(before), after: resolve(after) }, parent: resolve(work), repo };
 }
 
@@ -129,13 +130,19 @@ function workFolderIn(parent: string): string {
 async function prepared({ live, checkouts, repo }: ReturnType<typeof comparisonOf>, work: string): Promise<Comparison> {
   const now = Date.now();
   const taken: Snapshot = { into: join(work, "snapshot"), moved: [] };
-  const rowRepo = repo ?? (await moduleOf(checkouts.after, "src/project/project-config.ts")).homeProjectDeclaration().tracker[0].repo;
-  const inputs = snapshot(taken, live, { since: now - DAYS_INGESTED * MS_PER_DAY, rowRepo });
+  const rowRepository = repo ?? (await declaredRepository(checkouts.after));
+  const inputs = snapshot(taken, live, { since: now - DAYS_INGESTED * MS_PER_DAY, rowRepo: rowRepository });
   return { live, checkouts, work, inputs, moved: taken.moved, now };
 }
 
+/** The repository the home project of `checkout` declares its rows in. */
+async function declaredRepository(checkout: string): Promise<string> {
+  const { homeProjectDeclaration } = await moduleOf(checkout, "src/project/project-config.ts");
+  return homeProjectDeclaration().tracker[0].repo;
+}
+
 /** One snapshot, into `taken`, of everything both sides read of `live`; `rest` is the part of the inputs that is no file. */
-function snapshot(taken: Snapshot, live: Live, rest: { since: number; rowRepo: string; }): Inputs {
+function snapshot(taken: Snapshot, live: Live, rest: SnapshotSettings): Inputs {
   const cached = (name: string) => take(taken, join(live.cache, name), join(taken.into, "cache", name));
   return {
     root: takeTranscripts(taken, join(live.home, ".claude", "projects"), { name: "projects", since: rest.since }),
@@ -153,21 +160,21 @@ function take({ moved }: Snapshot, from: string, to: string): string {
   return to;
 }
 
-function takeTranscripts(taken: Snapshot, from: string, { name, since }: { name: string; since: number; }): string {
+function takeTranscripts(taken: Snapshot, from: string, { name, since }: TranscriptFolder): string {
   const to = join(taken.into, name);
   mkdirSync(to, { recursive: true });
   for (const file of filesUnder(from)) if (file.endsWith(".jsonl") && statSync(file).mtimeMs >= since) take(taken, file, join(to, file.slice(from.length + 1)));
   return to;
 }
 
-function filesUnder(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { recursive: true, encoding: "utf8" }).map((name) => join(dir, name)).filter((path) => statSync(path).isFile());
+function filesUnder(directory: string): string[] {
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory, { recursive: true, encoding: "utf8" }).map((name) => join(directory, name)).filter((path) => statSync(path).isFile());
 }
 
 function takeGhLedgers(taken: Snapshot, home: string): string[] {
-  return ["workers/gh", "leads/gh", ".config/gh"].map((dir, account) => {
-    const [ledger, rollup] = ["gh-calls.tsv", "gh-calls.tsv.hourly"].map((name) => take(taken, join(home, dir, name), join(taken.into, "gh", String(account), name)));
+  return ["workers/gh", "leads/gh", ".config/gh"].map((directory, account) => {
+    const [ledger, rollup] = ["gh-calls.tsv", "gh-calls.tsv.hourly"].map((name) => take(taken, join(home, directory, name), join(taken.into, "gh", String(account), name)));
     return rollup && ledger;
   });
 }
@@ -177,19 +184,19 @@ async function compare(comparison: Comparison): Promise<boolean> {
   const before = runSide(comparison, "before", "hourly");
   const after = runSide(comparison, "after", "hourly");
   const events = await sameEvents(comparison, before, after);
-  const report = sameReport(comparison, before, after);
-  const duplicates = samePlanted(comparison, before, after);
-  return events && report && duplicates && withinTargets(light) && withinTargets(after.answer);
+  const isReport = sameReport(comparison, before, after);
+  const isDuplicates = samePlanted(comparison, before, after);
+  return events && isReport && isDuplicates && withinTargets(light) && withinTargets(after.answer);
 }
 
 /** The light run of each side of `comparison`, its copy removed once measured; returns what the `after` side took. */
 function lightRuns(comparison: Comparison): Answer {
-  const [before, after] = (["before", "after"] as const).map((side) => {
+  const [before, after = before] = (["before", "after"] as const).map((side) => {
     const run = runSide(comparison, side, "light");
     rmSync(dirname(run.store), { recursive: true, force: true });
     return run.answer;
   });
-  return after ?? before;
+  return after;
 }
 
 function runSide(comparison: Comparison, side: Side, mode: Mode): Run {
@@ -209,7 +216,10 @@ function copyStore({ live, work, moved, now }: Comparison, name: string, mode: M
   const state = existsSync(stateOf(live.store)) ? JSON.parse(readFileSync(stateOf(live.store), "utf8")) : null;
   copyFileSync(live.store, store);
   endAtALine(store);
-  if (state !== null) writeFileSync(stateOf(store), JSON.stringify({ ...state, files: renamed(state.files, new Map(moved)), lastRekeyAt: mode === "hourly" ? 0 : now }));
+  if (state !== null) {
+    const files = renamed(state.files, new Map(moved));
+    writeFileSync(stateOf(store), JSON.stringify({ ...state, files, lastRekeyAt: mode === "hourly" ? 0 : now }));
+  }
   return store;
 }
 
@@ -261,7 +271,7 @@ async function eventsOf(checkout: string, store: string): Promise<Map<string, st
   return events;
 }
 
-function readingFile(path: string, read: (fd: number) => void): void {
+function readingFile(path: string, read: FileReader): void {
   const fd = openSync(path, "r");
   try {
     read(fd);
@@ -276,9 +286,9 @@ function differences(before: Map<string, string>, after: Map<string, string>): s
 }
 
 function sameReport({ checkouts }: Comparison, before: Run, after: Run): boolean {
-  const report = costOf(checkouts.before, before.store) === costOf(checkouts.after, after.store);
-  console.log(`report: ${report ? "same" : "differs"}`);
-  return report;
+  const isReport = costOf(checkouts.before, before.store) === costOf(checkouts.after, after.store);
+  console.log(`report: ${isReport ? "same" : "differs"}`);
+  return isReport;
 }
 
 function costOf(checkout: string, store: string): string {
@@ -293,7 +303,7 @@ function samePlanted(comparison: Comparison, before: Run, after: Run): boolean {
   const nothing = withNothingNew(comparison);
   const found = ([["before", before], ["after", after]] as const).map(([side, { store }]) => {
     const { duplicates, extra } = child(side, { checkout: comparison.checkouts[side], action: "ingest", storePath: store, inputs: nothing, now: comparison.now });
-    return JSON.stringify([[...duplicates].sort(), extra]);
+    return JSON.stringify([duplicates.toSorted((a, b) => compareCodeUnits(String(a), String(b))), extra]);
   });
   console.log(found[0] === found[1] ? `duplicates: same ${found[0]}` : `duplicates: differ\n  before ${found[0]}\n  after ${found[1]}`);
   return found[0] === found[1];
@@ -313,7 +323,9 @@ function readFirstLines(store: string, count: number): string[] {
 
 /** The old code checks for duplicates only on an hourly run, so the clock of its copy at `store` is set back. */
 function setBackHourlyClock(store: string): void {
-  if (existsSync(stateOf(store))) writeFileSync(stateOf(store), JSON.stringify({ ...JSON.parse(readFileSync(stateOf(store), "utf8")), lastRekeyAt: 0 }));
+  if (!existsSync(stateOf(store))) return;
+  const state = JSON.parse(readFileSync(stateOf(store), "utf8"));
+  writeFileSync(stateOf(store), JSON.stringify({ ...state, lastRekeyAt: 0 }));
 }
 
 function withNothingNew({ work, inputs }: Comparison): Inputs {
