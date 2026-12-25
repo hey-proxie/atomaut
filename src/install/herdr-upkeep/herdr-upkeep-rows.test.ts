@@ -11,7 +11,10 @@ import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
 import { tree, writeSpy } from "../../lib/spy-fixture.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
-import { NEW_ID, pluginsJson, REPO, type Start } from "./herdr-upkeep-fixture.ts";
+import { NEW_ID, pluginsJson, REPO } from "./herdr-upkeep-fixture.ts";
+import type { Start } from "./herdr-upkeep-fixture.types.ts";
+import type { MainOutcome } from "./herdr-upkeep-rows.types.ts";
+import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
 import { main } from "./herdr-upkeep-rows.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
@@ -37,27 +40,27 @@ function writtenByMain() {
  */
 function scratchMachine() {
   const root = tmpDir("herdr-upkeep-rows-");
-  const [home, tmp, spies] = ["home", "tmp", "spies"].map((name) => join(root, name));
+  const [home, temporary, spies] = ["home", "tmp", "spies"].map((name) => join(root, name));
   const [spyLog, preload] = [join(root, "spy-calls.log"), join(root, "network-spy.mjs")];
-  for (const dir of [home, tmp, spies, join(home, ".config", "herdr"), join(home, ".atomaut")]) mkdirSync(dir, { recursive: true });
+  for (const directory of [home, temporary, spies, join(home, ".config", "herdr"), join(home, ".atomaut")]) mkdirSync(directory, { recursive: true });
   writeFileSync(join(home, ".config", "herdr", "plugins.json"), pluginsJson("v0.4.18"));
   writeFileSync(join(home, ".atomaut", "host.json"), "{}\n");
   writeFileSync(spyLog, "");
   writeFileSync(preload, networkSpy(spyLog));
   for (const name of SPIED) writeSpy(join(spies, name), name, spyLog);
-  const env = { HOME: home, TMPDIR: tmp, PATH: `${spies}:/usr/bin:/bin`, LANG: "C", [RUN_ROOT_ENV]: process.env[RUN_ROOT_ENV], NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` };
-  const node = (...args: string[]) => spawnSync(process.execPath, args, { env, encoding: "utf8", timeout: CHILD_LIMIT_MS });
-  const run = (...args: string[]) => node(BIN, "herdr-upkeep:rows", ...args);
+  const environment = { HOME: home, TMPDIR: temporary, PATH: `${spies}:/usr/bin:/bin`, LANG: "C", [RUN_ROOT_ENV]: process.env[RUN_ROOT_ENV], NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` };
+  const node = (...arguments_: string[]) => spawnSync(process.execPath, arguments_, { env: environment, encoding: "utf8", timeout: CHILD_LIMIT_MS });
+  const run = (...arguments_: string[]) => node(BIN, "herdr-upkeep:rows", ...arguments_);
   const spyCalls = () => readFileSync(spyLog, "utf8").split("\n").filter((line) => line !== "");
-  return { root, home, tmp, spyLog, env, node, run, spyCalls, out: join(root, "out") };
+  return { root, home, tmp: temporary, spyLog, env: environment, node, run, spyCalls, out: join(root, "out") };
 }
 
 /** A module each node process loads first: it records every `fetch` and every socket connection in `log`, and refuses it, so none leaves the machine. */
-const networkSpy = (log: string): string => `
+const networkSpy = (log: string): string => String.raw`
 import { appendFileSync } from "node:fs";
 import net from "node:net";
 const refuse = (what) => {
-  appendFileSync(${JSON.stringify(log)}, what + "\\n");
+  appendFileSync(${JSON.stringify(log)}, what + "\n");
   throw new Error("the network spy refuses " + what);
 };
 globalThis.fetch = async (url) => refuse("fetch " + url);
@@ -65,9 +68,9 @@ net.Socket.prototype.connect = () => refuse("connect");
 `;
 
 /** What `main` says and returns for `argv`, with `start` laid over the Mac's recorded state. */
-function mainFor(argv: string[], start?: Start): { code: number; said: string[] } {
+function mainFor(argv: string[], start?: Start): MainOutcome {
   const said: string[] = [];
-  const code = main(argv, { log: (line: string) => said.push(line), error: (line: string) => said.push(line) }, start);
+  const code = main(argv, { out: { log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(line); } }, start });
   return { code, said };
 }
 
@@ -87,7 +90,7 @@ test("HEY-29 scenario 1: the command, run as the tool runs it, writes the Mac's 
   const printed = ran.stdout.trimEnd().split("\n");
   assert.deepEqual(printed, [join(machine.out, BEFORE), join(machine.out, AFTER), join(machine.out, RUN)]);
   assert.ok(printed.every(isAbsolute));
-  assert.deepEqual(Object.keys(tree(machine.out)).sort(), [AFTER, BEFORE, RUN]);
+  assert.deepEqual(Object.keys(tree(machine.out)).toSorted(compareCodeUnits), [AFTER, BEFORE, RUN]);
 });
 
 test("HEY-29 scenario 2: the row for the Mac's starting state is a warning at @57d1f327 with v0.4.18 the newest release", () => {
@@ -113,12 +116,12 @@ test("HEY-29 scenario 4: the command changes nothing on the host: no program or 
   assert.deepEqual(machine.spyCalls(), []);
   assert.deepEqual(tree(machine.home), homeBefore);
   assert.deepEqual(readdirSync(machine.tmp), []);
-  assert.deepEqual(readdirSync(machine.root).sort(), ["home", "network-spy.mjs", "out", "spies", "spy-calls.log", "tmp"]);
+  assert.deepEqual(readdirSync(machine.root).toSorted(compareCodeUnits), ["home", "network-spy.mjs", "out", "spies", "spy-calls.log", "tmp"]);
 });
 
 test("HEY-29 scenario 5: the docs name the installed tool's doctor as the one to read, and say why the `agent-org` on PATH showed no herdr rows and until when", () => {
-  const docs = readFileSync(new URL("../../../docs/installing-and-updating.md", import.meta.url), "utf8");
-  const section = docs.split("\n## ").find((part) => part.startsWith("Reading the herdr plugin row\n")) ?? "";
+  const documentation = readFileSync(new URL("../../../docs/installing-and-updating.md", import.meta.url), "utf8");
+  const section = documentation.split("\n## ").find((part) => part.startsWith("Reading the herdr plugin row\n")) ?? "";
   assert.ok(section.includes("node ~/.atomaut/tool/current/src/bin.ts doctor"), section);
   assert.match(section, /older checkout[^.]*prints none/);
   assert.match(section, /A11-310[^.]*until a host has had it/);
@@ -151,7 +154,7 @@ test("HEY-29: a run that does not end as expected exits 1, says why, and still w
 function assertEndsShort(start: Start, why: string): void {
   const { out } = scratchMachine();
   const { code, said } = mainFor([out], start);
-  assert.deepEqual([code, said.at(-1), Object.keys(tree(out)).sort()], [1, `herdr-upkeep:rows: ${why}`, [AFTER, BEFORE, RUN]]);
+  assert.deepEqual([code, said.at(-1), Object.keys(tree(out)).toSorted(compareCodeUnits)], [1, `herdr-upkeep:rows: ${why}`, [AFTER, BEFORE, RUN]]);
 }
 
 test("HEY-29: what upkeep failed at is written in the run file", () => {
@@ -192,10 +195,10 @@ test("HEY-29: a file where the directory should be exits 2 and names it, with no
 
 test("HEY-29: no directory, a second one or an unknown flag exits 2 with the usage line and writes nothing", () => {
   const machine = scratchMachine();
-  const before = readdirSync(machine.root).sort();
+  const before = readdirSync(machine.root).toSorted(compareCodeUnits);
   const refused = [[], [machine.out, join(machine.root, "other")], ["--fast", machine.out]].map((argv) => mainFor(argv));
   assert.deepEqual(refused, Array.from({ length: 3 }, () => ({ code: 2, said: [USAGE] })));
-  assert.deepEqual(readdirSync(machine.root).sort(), before);
+  assert.deepEqual(readdirSync(machine.root).toSorted(compareCodeUnits), before);
 });
 
 test("HEY-29: the hook lets `atomaut herdr-upkeep:rows <dir>` through for a worker and for a verifier run, by name and through `current`", () => {

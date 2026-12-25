@@ -26,10 +26,11 @@ import type { HerdrNewest, HerdrRun } from "./herdr/herdr-program.types.ts";
 import { installedPlugin, pluginEntries } from "./herdr/herdr-plugins.ts";
 import type { InstalledPlugin, PluginEntries } from "./herdr/herdr-plugins.types.ts";
 import { TERMINAL_PLUGIN } from "./terminal.ts";
-import { type HerdrStatus, type HerdrStatusFile, type PluginFailure, type PluginRecord, unknownToHerdr } from "./herdr/herdr-status.ts";
-import { describeInstalled, missingBuild, movePlugin, restartOwed, settlePlugin } from "./herdr-upkeep/plugin-moves.ts";
+import { isUnknownToHerdr } from "./herdr/herdr-status.ts";
+import type { HerdrStatus, HerdrStatusFile, PluginFailure, PluginRecord } from "./herdr/herdr-status.types.ts";
+import { describeInstalled, missingBuild, movePlugin, isRestartOwed, settlePlugin } from "./herdr-upkeep/plugin-moves.ts";
 import { levelLine } from "../lib/level-line.ts";
-import type { HerdrUpkeepDeps, Lines, PluginReinstallDeps } from "./herdr-upkeep/upkeep-seams.ts";
+import type { HerdrUpkeepDependencies, Lines, PluginReinstallDependencies } from "./herdr-upkeep/upkeep-seams.types.ts";
 
 /** The herdr integrations atomaut needs: the agents it runs (`opencode` since 2026-12-06, when a row could first name it; herdr 0.9.3 lists it `current (v13)`). */
 export const HERDR_INTEGRATIONS = ["claude", "codex", "opencode"] as const;
@@ -75,9 +76,10 @@ export const gitRemoteTags = (repo: string): string =>
 
 export { fetchHerdrNewest, isHerdrBehind, herdrVersionOf, runHerdr, type HerdrNewest, type HerdrRun };
 
-export { herdrStatusPath, readHerdrStatus, writeHerdrStatus, type HerdrStatus, type HerdrStatusFile, type PluginFailure, type PluginRecord } from "./herdr/herdr-status.ts";
+export { herdrStatusPath, readHerdrStatus, writeHerdrStatus } from "./herdr/herdr-status.ts";
+export type { HerdrStatus, HerdrStatusFile, PluginFailure, PluginRecord } from "./herdr/herdr-status.types.ts";
 
-export type { HerdrUpkeepDeps, PluginReinstallDeps } from "./herdr-upkeep/upkeep-seams.ts";
+export type { HerdrUpkeepDependencies as HerdrUpkeepDeps, PluginReinstallDependencies as PluginReinstallDeps } from "./herdr-upkeep/upkeep-seams.types.ts";
 
 /** What upkeep did, as `update` logs it: a line for each change, and a line for each step that failed. `newFailures` counts the plugin steps that failed for the first time in this run (each also recorded in the status file): the update run that sees one exits 1, and a later run held on the same tag does not. */
 export type HerdrUpkeep = Readonly<{ said: readonly string[]; failed: readonly string[]; newFailures: number }>;
@@ -91,7 +93,7 @@ const upkeepOf = (lines: Lines): HerdrUpkeep => ({ said: lines.said, failed: lin
  * restarted. Never throws. Says nothing when there is nothing to change, so a quiet ten-minute run adds no line to the log, and nothing at all on a machine where herdr cannot start.
  * @param deps what upkeep runs
  */
-export function herdrUpkeep(deps: HerdrUpkeepDeps): HerdrUpkeep {
+export function herdrUpkeep(deps: HerdrUpkeepDependencies): HerdrUpkeep {
   const lines: Lines = { said: [], failed: [], newlyFailed: [] };
   keepUnlessStopped(deps, lines);
   return upkeepOf(lines);
@@ -102,7 +104,7 @@ export function herdrUpkeep(deps: HerdrUpkeepDeps): HerdrUpkeep {
  * @param deps what upkeep runs
  * @param lines what the run says
  */
-function keepUnlessStopped(deps: HerdrUpkeepDeps, lines: Lines): void {
+function keepUnlessStopped(deps: HerdrUpkeepDependencies, lines: Lines): void {
   try {
     if (deps.herdr(["--version"]).status !== null) keepCurrent(deps, lines);
   } catch (err) {
@@ -110,13 +112,13 @@ function keepUnlessStopped(deps: HerdrUpkeepDeps, lines: Lines): void {
   }
 }
 
-function keepCurrent(deps: HerdrUpkeepDeps, lines: Lines): void {
+function keepCurrent(deps: HerdrUpkeepDependencies, lines: Lines): void {
   keepIntegrations(deps, lines);
   const plugins = keepPlugins(deps, lines);
   recordStatus(deps, lines, plugins);
 }
 
-function keepIntegrations(deps: HerdrUpkeepDeps, lines: Lines): void {
+function keepIntegrations(deps: HerdrUpkeepDependencies, lines: Lines): void {
   const read = integrationsNow(deps);
   if ("why" in read) {
     lines.failed.push(`could not read \`herdr integration status\` (${read.why}), so herdr's integrations were not checked`);
@@ -125,14 +127,14 @@ function keepIntegrations(deps: HerdrUpkeepDeps, lines: Lines): void {
   const wanted = deps.integrations();
   const noOpencode = wanted.includes("opencode") ? null : levelLine("herdr's opencode integration is not installed: this host has no opencode", "info");
   deps.standing("herdr:opencode", noOpencode, (line) => lines.said.push(line));
-  for (const before of read.states.filter((state) => wanted.includes(state.name) && state.state !== "current" && !unknownToHerdr(state))) reinstallIntegration(deps, lines, before);
+  for (const before of read.states.filter((state) => wanted.includes(state.name) && state.state !== "current" && !isUnknownToHerdr(state))) reinstallIntegration(deps, lines, before);
 }
 
 /**
  * The integrations as herdr says them now, or why `herdr integration status` could not be read.
  * @param deps what upkeep runs
  */
-function integrationsNow(deps: HerdrUpkeepDeps): { states: IntegrationState[] } | { why: string } {
+function integrationsNow(deps: HerdrUpkeepDependencies): { states: IntegrationState[] } | { why: string } {
   const status = deps.herdr(["integration", "status"]);
   return status.status === 0 ? { states: integrationStates(status.stdout) } : { why: firstLine(status) };
 }
@@ -158,7 +160,7 @@ function stateOf(name: HerdrIntegration, said: string | undefined): IntegrationS
   return { name, state, detail: match[2] === undefined ? state : `${state} ${match[2]}` };
 }
 
-function reinstallIntegration(deps: HerdrUpkeepDeps, lines: Lines, before: IntegrationState): void {
+function reinstallIntegration(deps: HerdrUpkeepDependencies, lines: Lines, before: IntegrationState): void {
   const installed = deps.herdr(["integration", "install", before.name]);
   if (installed.status !== 0) {
     lines.failed.push(`herdr's ${before.name} integration is ${before.detail}, and \`${integrationInstallCommand(before.name)}\` failed: ${firstLine(installed)}`);
@@ -174,7 +176,7 @@ function reinstallIntegration(deps: HerdrUpkeepDeps, lines: Lines, before: Integ
  * @param deps what upkeep runs
  * @param name the integration
  */
-function integrationAfter(deps: HerdrUpkeepDeps, name: HerdrIntegration): IntegrationState | undefined {
+function integrationAfter(deps: HerdrUpkeepDependencies, name: HerdrIntegration): IntegrationState | undefined {
   const read = integrationsNow(deps);
   return "states" in read ? read.states.find((state) => state.name === name) : undefined;
 }
@@ -184,7 +186,7 @@ function integrationAfter(deps: HerdrUpkeepDeps, name: HerdrIntegration): Integr
  * @param deps what upkeep runs
  * @param lines what the run says
  */
-function keepPlugins(deps: HerdrUpkeepDeps, lines: Lines): PluginRecord[] {
+function keepPlugins(deps: HerdrUpkeepDependencies, lines: Lines): PluginRecord[] {
   const last = deps.lastStatus();
   const records: PluginRecord[] = [];
   for (const repo of HERDR_PLUGINS) {
@@ -214,7 +216,7 @@ const recordOf = (repo: string, known: { newest: string } | { why: string }, fai
  * @param lines what the run says
  * @param plugin the repository, its copies in plugins.json, and what the last run recorded as failing for it
  */
-function keepPlugin(deps: HerdrUpkeepDeps, lines: Lines, plugin: Readonly<{ repo: string; found: PluginEntries; earlier: PluginFailure | undefined }>): PluginRecord {
+function keepPlugin(deps: HerdrUpkeepDependencies, lines: Lines, plugin: Readonly<{ repo: string; found: PluginEntries; earlier: PluginFailure | undefined }>): PluginRecord {
   const { repo, found, earlier } = plugin;
   const newest = newestTagOrWhy(repo, deps.remoteTags);
   if ("why" in newest) {
@@ -230,7 +232,7 @@ function keepPlugin(deps: HerdrUpkeepDeps, lines: Lines, plugin: Readonly<{ repo
  * @param lines what the run says
  * @param plugin the repository, its copies in plugins.json, the last run's failure for it and the newest tag
  */
-function upkeepPlugin(deps: HerdrUpkeepDeps, lines: Lines, plugin: Readonly<{ repo: string; found: PluginEntries; earlier: PluginFailure | undefined; tag: string }>): PluginFailure | undefined {
+function upkeepPlugin(deps: HerdrUpkeepDependencies, lines: Lines, plugin: Readonly<{ repo: string; found: PluginEntries; earlier: PluginFailure | undefined; tag: string }>): PluginFailure | undefined {
   const { repo, found, earlier, tag } = plugin;
   const behind = isBehind(found.current, tag);
   const missing = missingBuild(found.current, deps);
@@ -251,7 +253,7 @@ function upkeepPlugin(deps: HerdrUpkeepDeps, lines: Lines, plugin: Readonly<{ re
  * @returns whether upkeep owes the plugin nothing
  */
 function owesNothing(seams: { behind: boolean, missing: readonly string[], stale: readonly InstalledPlugin[], earlier: PluginFailure | undefined }): boolean {
-  return !seams.behind && seams.missing.length === 0 && seams.stale.length === 0 && !restartOwed(seams.earlier);
+  return !seams.behind && seams.missing.length === 0 && seams.stale.length === 0 && !isRestartOwed(seams.earlier);
 }
 
 /**
@@ -278,7 +280,7 @@ function newestTagOrWhy(repo: string, remoteTags: (repo: string) => string): { t
  * @param wanted the release tag to install, or nothing to repair the one the plugin is on
  * @returns what it did
  */
-export function reinstallPlugin(deps: PluginReinstallDeps, repo: string, wanted?: string): string {
+export function reinstallPlugin(deps: PluginReinstallDependencies, repo: string, wanted?: string): string {
   const found = pluginEntries(deps.pluginsJson(), repo);
   if (found === null) throw new Error(`herdr's plugins.json does not list ${repo}`);
   const lines: Lines = { said: [], failed: [], newlyFailed: [] };
@@ -316,13 +318,13 @@ function tagListing(repo: string, remoteTags: (repo: string) => string): string 
  * @param lines what the run says
  * @param plugins the plugins to record
  */
-function recordStatus(deps: HerdrUpkeepDeps, lines: Lines, plugins: readonly PluginRecord[]): void {
+function recordStatus(deps: HerdrUpkeepDependencies, lines: Lines, plugins: readonly PluginRecord[]): void {
   const herdr = "version" in deps.newestHerdr ? { newest: deps.newestHerdr.version } : { why: deps.newestHerdr.why };
   if ("why" in herdr) lines.failed.push(`could not read herdr's newest version: ${herdr.why}`);
   writeStatusOrSay(deps, lines, { herdr, plugins });
 }
 
-function writeStatusOrSay(deps: HerdrUpkeepDeps, lines: Lines, seen: Pick<HerdrStatus, "herdr" | "plugins">): void {
+function writeStatusOrSay(deps: HerdrUpkeepDependencies, lines: Lines, seen: Pick<HerdrStatus, "herdr" | "plugins">): void {
   try {
     deps.writeStatus({ checkedAt: new Date(deps.now()).toISOString(), ...seen });
   } catch (err) {

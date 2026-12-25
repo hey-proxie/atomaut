@@ -1,21 +1,22 @@
 /**
- * The seams a run of herdr's upkeep is given, and the record of the lines a run says: the types the upkeep modules share, with nothing that runs.
+ * The types of the upkeep seams: what a run of herdr's upkeep is given, and the record of the lines a run says. Nothing that runs.
  */
 import type { StandingFacts } from "../migration/standing-facts.ts";
 import type { HerdrNewest, HerdrRun, PluginActionRun } from "../herdr/herdr-program.types.ts";
-import type { HerdrStatus, HerdrStatusFile } from "../herdr/herdr-status.ts";
+import type { HerdrStatus, HerdrStatusFile } from "../herdr/herdr-status.types.ts";
 import type { HerdrIntegration } from "../herdr-upkeep.ts";
 import type { ServiceState } from "../service.ts";
 import type { PluginFiles } from "../terminal-holder/terminal-release.ts";
 
-export type HerdrUpkeepDeps = Readonly<{
+/** The seams one run of herdr's upkeep is given: herdr, the plugins, the terminal service and the clock. */
+export type HerdrUpkeepDependencies = Readonly<{
   herdr: HerdrRun;
   /** The integrations this host wants: no other is installed. */
   integrations: () => readonly HerdrIntegration[];
   /** The text of herdr's `plugins.json`, or null. */
   pluginsJson: () => string | null;
   /** `git ls-remote --tags` of a GitHub repository (`owner/repo`); throws when git fails. */
-  remoteTags: (repo: string) => string;
+  remoteTags: (repository: string) => string;
   /** The directory of the `bun` this machine has (`~/.bun/bin` or on PATH), or null: a plugin's build runs `bun install`. */
   bunDir: () => string | null;
   /** The PATH a plugin's build would otherwise run with. */
@@ -40,7 +41,7 @@ export type HerdrUpkeepDeps = Readonly<{
 }>;
 
 /** What reinstalling one plugin needs: upkeep's seams but those that read and write the status file. */
-export type PluginReinstallDeps = Omit<HerdrUpkeepDeps, "integrations" | "lastStatus" | "newestHerdr" | "writeStatus" | "standing">;
+export type PluginReinstallDependencies = Omit<HerdrUpkeepDependencies, "integrations" | "lastStatus" | "newestHerdr" | "writeStatus" | "standing">;
 
 /** What a run says as it goes: `newlyFailed` holds the lines of `failed` that are plugin steps failing for the first time in this run. */
 export type Lines = { said: string[]; failed: string[]; newlyFailed: string[] };

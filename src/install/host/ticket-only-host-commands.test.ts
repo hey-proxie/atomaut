@@ -21,8 +21,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { isTicketOnlyHost } from "../../project/project-config.ts";
-import { defaultServiceDeps, main } from "../service.ts";
+import { defaultServiceDeps as defaultServiceDependencies, main } from "../service.ts";
 import { hostInstallUpkeep } from "./host-install.ts";
+import type { EnvironmentWork } from "./ticket-only-host-commands.types.ts";
 
 const CHECKOUT = fileURLToPath(new URL("../../..", import.meta.url));
 const LISTEN = fileURLToPath(new URL("../../messaging/listen.ts", import.meta.url));
@@ -32,11 +33,16 @@ const SERVICE_CLI = fileURLToPath(new URL("../service/service-cli.ts", import.me
 const scratch = mkdtempSync(join(tmpdir(), "ticket-only-host-commands-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-let written = 0;
+/** A new name in the scratch directory, `<prefix>-<n>`, numbered from 0 in the order the names are asked for. */
+const numbered = (() => {
+  let count = 0;
+  return (prefix: string): string => join(scratch, `${prefix}-${count++}`);
+})();
+
 const hostFile = (host: unknown): string => {
-  const dir = join(scratch, `host-${written++}`);
-  mkdirSync(dir);
-  const path = join(dir, "host.json");
+  const directory = numbered("host");
+  mkdirSync(directory);
+  const path = join(directory, "host.json");
   writeFileSync(path, JSON.stringify(host));
   return path;
 };
@@ -48,45 +54,45 @@ const PRIMARY_REFUSAL = /field `primary` REFUSED: it is missing/;
 
 /** `hostInstallUpkeep` on `host`, against a tool directory whose `current` is this checkout, as the real step runs `<tool>/current/src/bin.ts`. */
 function hostInstallStep(host: string) {
-  const tool = join(scratch, `tool-${written++}`);
+  const tool = numbered("tool");
   mkdirSync(tool);
   symlinkSync(CHECKOUT, join(tool, "current"));
-  return withEnv({ ATOMAUT_TICKET: undefined, HOME: freshHome() }, () => hostInstallUpkeep(tool, { env: { ATOMAUT_HOST: host } }));
+  return withEnvironment({ ATOMAUT_TICKET: undefined, HOME: freshHome() }, () => hostInstallUpkeep(tool, { env: { ATOMAUT_HOST: host } }));
 }
 
-/** Runs `run` with `vars` set in this process's environment (`undefined` removes one), then puts every one back: `runProgram` adds its env to this process's. */
-function withEnv<T>(vars: Record<string, string | undefined>, run: () => T): T {
-  const saved = Object.fromEntries(Object.keys(vars).map((key) => [key, process.env[key]]));
+/** Runs `run` with `variables` set in this process's environment (`undefined` removes one), then puts every one back: `runProgram` adds its env to this process's. */
+function withEnvironment<T>(variables: Record<string, string | undefined>, run: EnvironmentWork<T>): T {
+  const saved = Object.fromEntries(Object.keys(variables).map((key) => [key, process.env[key]]));
   try {
-    setEnv(vars);
+    setEnvironment(variables);
     return run();
   } finally {
-    setEnv(saved);
+    setEnvironment(saved);
   }
 }
 
-function setEnv(vars: Record<string, string | undefined>): void {
-  for (const [key, value] of Object.entries(vars)) {
+function setEnvironment(variables: Record<string, string | undefined>): void {
+  for (const [key, value] of Object.entries(variables)) {
     if (value === undefined) delete process.env[key]; else process.env[key] = value;
   }
 }
 
-function runOnHost(program: string, args: string[], host: string) {
-  const result = spawnSync(process.execPath, [program, ...args], { encoding: "utf8", env: childEnv(host), stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
+function runOnHost(program: string, arguments_: string[], host: string) {
+  const result = spawnSync(process.execPath, [program, ...arguments_], { encoding: "utf8", env: childEnvironment(host), stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
 /** `start listener` on `host`, on a machine that states it is Linux and whose service manager must not be asked (HEY-373: on a Mac this test replaced the user's own listener). */
 async function startListenerOnLinux(host: string) {
   const errors: string[] = [];
-  const deps = { ...defaultServiceDeps(), platform: "linux" as const, env: childEnv(host), home: freshHome(), run: () => assert.fail("no service manager is asked") };
-  const status = await main(["start", "listener"], deps, { out: { log: () => undefined, error: (line: string) => errors.push(line) } });
+  const dependencies = { ...defaultServiceDependencies(), platform: "linux" as const, env: childEnvironment(host), home: freshHome(), run: () => assert.fail("no service manager is asked") };
+  const status = await main(["start", "listener"], dependencies, { out: { log: () => undefined, error: (line: string) => { errors.push(line); } } });
   return { status, stderr: errors.join("\n") };
 }
 
 /** A new directory whose `.agent-org/project.json` is not a declaration: what a blank checkout root would be read against. */
 function directoryHoldingAProjectFile(): string {
-  const cwd = join(scratch, `cwd-${written++}`);
+  const cwd = numbered("cwd");
   mkdirSync(join(cwd, ".agent-org"), { recursive: true });
   writeFileSync(join(cwd, ".agent-org", "project.json"), "not a declaration");
   return cwd;
@@ -96,13 +102,13 @@ function directoryHoldingAProjectFile(): string {
  * The environment a child runs in: this process's, without a ticket run's variable, with the host file named and `HOME` in the scratch directory.
  * @param host the host file's path
  */
-function childEnv(host: string): NodeJS.ProcessEnv {
+function childEnvironment(host: string): NodeJS.ProcessEnv {
   return { ...withoutKeys(process.env, "ATOMAUT_TICKET"), ATOMAUT_HOST: host, HOME: freshHome() };
 }
 
 /** A new empty directory in the scratch directory, for a child's `HOME`. */
 function freshHome(): string {
-  const home = join(scratch, `home-${written++}`);
+  const home = numbered("home");
   mkdirSync(home);
   return home;
 }
@@ -124,7 +130,7 @@ test("HEY-374: messaging:listen on a ticket-only host with no tickets.messaging 
 
 test("HEY-101: messaging:watch on a ticket-only host is OFF and reads no project from the directory it runs in", () => {
   const cwd = directoryHoldingAProjectFile();
-  const result = spawnSync(process.execPath, [WATCH], { encoding: "utf8", env: childEnv(hostFile(TICKET_ONLY)), cwd, stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
+  const result = spawnSync(process.execPath, [WATCH], { encoding: "utf8", env: childEnvironment(hostFile(TICKET_ONLY)), cwd, stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotMatch(result.stderr, /project\.json|REFUSED/);
 });
@@ -150,7 +156,7 @@ test("HEY-101: a row-mode host with no primary still refuses, in the host instal
 });
 
 test("isTicketOnlyHost: the host file's shape alone, with no ATOMAUT_TICKET in sight", () => {
-  withEnv({ ATOMAUT_TICKET: undefined }, () => {
+  withEnvironment({ ATOMAUT_TICKET: undefined }, () => {
     assert.equal(isTicketOnlyHost(hostFile({ tickets: {}, clones: {} })), true);
     assert.equal(isTicketOnlyHost(hostFile({ tickets: {}, projects: [] })), true);
     assert.equal(isTicketOnlyHost(hostFile({ primary: "p", projects: [], tickets: {} })), false);

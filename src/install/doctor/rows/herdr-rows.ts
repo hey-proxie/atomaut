@@ -16,7 +16,7 @@ import { startRepair, toolRepair, updateRepair } from "../atomaut-repairs.ts";
 import { herdrCopiesChecks } from "../../herdr/herdr-copies.ts";
 import { wantedIntegrations } from "../../herdr/herdr-integrations-wanted.ts";
 import { HERDR_INTEGRATIONS, integrationInstallCommand, integrationStates, type HerdrIntegration, type HerdrStatusFile, herdrVersionOf, isHerdrBehind, HERDR_PLUGINS, pluginEntries, describeInstalled, missingBuild, isBehind, pluginInstallCommand, type InstalledPlugin, isInstallCommand, describeMissing, pluginUninstallCommand, type PluginEntries } from "../../herdr-upkeep.ts";
-import { unknownToHerdr } from "../../herdr/herdr-status.ts";
+import { isUnknownToHerdr } from "../../herdr/herdr-status.ts";
 
 /**
  * The `herdr` row and the `herdr version` row, read the way `diagnose` reads them and with no status file (HEY-19): what the rest of the report says of herdr is not asked. A herdr that is not on PATH is
@@ -140,7 +140,7 @@ function herdrIntegrationChecks(deps: DoctorDeps): Check[] {
 function integrationCheck(state: ReturnType<typeof integrationStates>[number], deps: DoctorDeps): Check {
   const row = `herdr ${state.name} integration`;
   if (state.state === "current") return ok(row, state.detail);
-  if (unknownToHerdr(state)) return warned(row, `not listed by herdr: this herdr build predates the ${state.name} integration, so no ${state.name} worker can run on it`, pinnedHerdrStep(deps));
+  if (isUnknownToHerdr(state)) return warned(row, `not listed by herdr: this herdr build predates the ${state.name} integration, so no ${state.name} worker can run on it`, pinnedHerdrStep(deps));
   return withRepair(failed(row, state.detail, `run \`${integrationInstallCommand(state.name)}\`, which \`atomaut update\` also runs`), integrationsRepair([state.name], deps));
 }
 

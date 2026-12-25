@@ -10,6 +10,7 @@ import { accessSync, constants, lstatSync, readFileSync } from "node:fs";
 import { dirname, relative } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import type { FolderPaths, Warn } from "../migration/folder-move.ts";
+import type { HostFileMove, PathRename } from "./host-file-paths.types.ts";
 import { replaceKeepingCopy } from "../write-atomic.ts";
 
 /** A JSON string literal as it is written in the file's text. */
@@ -19,10 +20,7 @@ const NOT_INSIDE_A_PATH = String.raw`(?<![\w.~/-])`;
 /** What must follow a folder's path: its end, a `/`, or a character that ends a path in a longer string. A look-alike such as `.agent-orgs` has none. */
 const AT_A_BOUNDARY = String.raw`(?=$|[/\s"'\`:;,|&()<>{}\[\]\\])`;
 
-const escaped = (literal: string): string => literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** What the host file's paths are rewritten from: where it is, the folders that moved, and the person's home, which `~/` stands for. */
-type HostFileMove = Readonly<{ hostPath: string; folders: readonly FolderPaths[]; home: string }>;
+const escaped = (literal: string): string => RegExp.escape(literal);
 
 /**
  * Rewrite every path of the host file that is in one of the moved `folders`, keeping the file's mode and its old text beside it. It runs on every update, so a host that moved earlier is put right.
@@ -59,7 +57,7 @@ export function hostFileRefusal(hostPath: string): string | null {
   if (stat.isSymbolicLink()) return `${hostPath} is a symbolic link`;
   const readable = attempt(() => { JSON.parse(readFileSync(hostPath, "utf8")); });
   if (!readable.ok) return `${hostPath} cannot be read as JSON: ${messageOf(readable.error)}`;
-  const writable = attempt(() => { [hostPath, dirname(hostPath)].forEach((path) => accessSync(path, constants.W_OK)); });
+  const writable = attempt(() => { for (const path of [hostPath, dirname(hostPath)]) accessSync(path, constants.W_OK); });
   return writable.ok ? null : `${hostPath} cannot be written: ${messageOf(writable.error)}`;
 }
 
@@ -70,13 +68,32 @@ export function hostFileRefusal(hostPath: string): string | null {
  * @param home the person's home, which `~/` stands for
  */
 export function withMovedPaths(text: string, folders: readonly FolderPaths[], home: string): string {
-  const spellings = folders.flatMap(({ old, next }) => [{ old, next }, { old: `~/${relative(home, old)}`, next: `~/${relative(home, next)}` }]);
-  const renames = spellings.map(({ old, next }) => ({ path: new RegExp(`${NOT_INSIDE_A_PATH}${escaped(old)}${AT_A_BOUNDARY}`, "g"), next }));
-  const renamed = (value: string): string => renames.reduce((done, { path, next }) => done.replace(path, () => next), value);
-  return text.replace(JSON_STRING, (literal) => {
+  const renames = renamesFor(folders, home);
+  return text.replaceAll(JSON_STRING, (literal) => {
     const parsed = attempt(() => JSON.parse(literal) as string);
     if (!parsed.ok) return literal;
-    const next = renamed(parsed.value);
+    const next = renamed(parsed.value, renames);
     return next === parsed.value ? literal : JSON.stringify(next);
   });
+}
+
+/**
+ * The rewrites of each moved folder, as a pattern and its new text, in both spellings: the absolute path and the `~/` one. PURE.
+ * @param folders the folders that moved
+ * @param home the person's home, which `~/` stands for
+ */
+function renamesFor(folders: readonly FolderPaths[], home: string): readonly PathRename[] {
+  const spellings = folders.flatMap(({ old, next }) => [{ old, next }, { old: `~/${relative(home, old)}`, next: `~/${relative(home, next)}` }]);
+  return spellings.map(({ old, next }) => ({ path: new RegExp(`${NOT_INSIDE_A_PATH}${escaped(old)}${AT_A_BOUNDARY}`, "g"), next }));
+}
+
+/**
+ * The `value` with every rewrite applied in turn. PURE.
+ * @param value the string to rewrite
+ * @param renames the rewrites, in order
+ */
+function renamed(value: string, renames: readonly PathRename[]): string {
+  let done = value;
+  for (const { path, next } of renames) done = done.replace(path, () => next);
+  return done;
 }

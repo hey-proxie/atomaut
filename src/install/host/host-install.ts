@@ -2,8 +2,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { hostFilePath } from "../paths.ts";
-import { runProgram, type ConventionsUpdate, type Run } from "../programs/plugin-install.ts";
+import { runProgram, type ConventionsUpdate } from "../programs/plugin-install.ts";
 import { currentLink } from "../tool-copy/tool-versions.ts";
+import type { HostInstallSeams } from "./host-install.types.ts";
 
 /** The words of `text`, one line each, without the empty ones. */
 const linesOf = (text: string): string[] => text.split("\n").map((line) => line.trimEnd()).filter((line) => line !== "");
@@ -23,12 +24,10 @@ const linesOf = (text: string): string[] => text.split("\n").map((line) => line.
  * @param seams.node the node binary that runs the host install
  * @param seams.env the environment the host install runs in, which names the host file
  */
-export function hostInstallUpkeep(tool: string, { run = runProgram, exists = existsSync, node = process.execPath, env = process.env }: {
-  run?: (file: string, args: string[], env?: Record<string, string | undefined>) => ReturnType<Run>; exists?: (path: string) => boolean; node?: string; env?: NodeJS.ProcessEnv;
-} = {}): ConventionsUpdate {
+export function hostInstallUpkeep(tool: string, { run = runProgram, exists = existsSync, node = process.execPath, env: environment = process.env }: HostInstallSeams = {}): ConventionsUpdate {
   const bin = join(currentLink(tool), "src", "bin.ts");
   if (!exists(bin)) return { said: [`host install: ${tool} has no current release, so nothing was installed`], failed: [] };
-  const result = run(node, [bin, "host:install", "--unattended"], { ATOMAUT_HOST: hostFilePath(env) });
+  const result = run(node, [bin, "host:install", "--unattended"], { ATOMAUT_HOST: hostFilePath(environment) });
   if (result.status === 0) return { said: linesOf(result.stdout), failed: [] };
   const why = result.status === null ? "it could not start" : `it exited ${result.status}`;
   return { said: linesOf(result.stdout), failed: [`host install FAILED (${why}), so the host may still run an earlier copy of what ${bin} ships:`, ...linesOf(result.stderr)] };
