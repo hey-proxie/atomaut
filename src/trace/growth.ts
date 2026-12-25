@@ -8,7 +8,7 @@ import { isWake } from "../readings/wakes-per-row.ts";
 import { ENV_ASSIGNMENT, SETUP_COMMANDS, baseName, segmentsOf, unquote } from "./shell-segments.ts";
 import { readRecords, tokensOf } from "./store.ts";
 import type { Rec } from "./store.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { ContentBlock, Growth, GrowthReading, GrowthRead, Message, PositionedRecord, Query, Request, RequestKey, StepInput, StepResult, Tally, ThreadSpan, ThreadState, ThreadStates, Writer, WriterInput, WindowRead } from "./growth.types.ts";
 
 /**

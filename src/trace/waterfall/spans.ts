@@ -2,7 +2,8 @@
  * Spans of time: the working stretches of the turns, joined, and the classification of a stretch into working, waiting and unexplained.
  */
 import type { TraceEvent } from "../store.ts";
-import { type Span, type Wait, type WaitSource } from "./waterfall-types.ts";
+import { type Span, type Wait, type WaitSource, type WorkingAndWaits } from "./index.types.ts";
+import type { ClaimedWaits, ClassifiedSpan } from "./spans.types.ts";
 
 /**
  * The span of one turn: its wall-clock before its end, or nothing when the store has none.
@@ -21,24 +22,26 @@ export const lengthOf = (spans: Span[]) => spans.reduce((sum, [from, to]) => sum
  * @param input.working the turns' spans, joined
  * @param input.sources the waits, in the order they claim a moment
  */
-export function classify(span: Span, { working, sources }: { working: Span[]; sources: WaitSource[]; }): { workingMs: number; waits: Wait[]; unexplainedMs: number; } {
+export function classify(span: Span, { working, sources }: WorkingAndWaits): ClassifiedSpan {
   const whole = normalize([span]);
   const worked = intersect(whole, working);
   const { waits, rest } = claimWaits(minus(whole, worked), sources);
   return { workingMs: lengthOf(worked), waits, unexplainedMs: lengthOf(rest) };
 }
 
-function claimWaits(unclaimed: Span[], sources: WaitSource[]): { waits: Wait[]; rest: Span[]; } {
+function claimWaits(unclaimed: Span[], sources: WaitSource[]): ClaimedWaits {
   const waits: Wait[] = [];
   let rest = unclaimed;
-  for (const source of sources) {
-    const hit = intersect(rest, source.spans);
-    if (hit.length > 0) {
-      waits.push({ source: source.source, label: source.label, inferred: source.inferred, evidence: source.evidence, ms: lengthOf(hit) });
-      rest = minus(rest, hit);
-    }
-  }
+  for (const source of sources) rest = claimFrom(source, rest, waits);
   return { waits, rest };
+}
+
+/** What `source` claims of `rest` becomes a wait, pushed on `waits`; the part no source has claimed yet is returned. */
+function claimFrom(source: WaitSource, rest: Span[], waits: Wait[]): Span[] {
+  const hit = intersect(rest, source.spans);
+  if (hit.length === 0) return rest;
+  waits.push({ source: source.source, label: source.label, inferred: source.inferred, evidence: source.evidence, ms: lengthOf(hit) });
+  return minus(rest, hit);
 }
 
 /**
@@ -47,7 +50,8 @@ function claimWaits(unclaimed: Span[], sources: WaitSource[]): { waits: Wait[]; 
  */
 export function normalize(spans: Span[]): Span[] {
   const joined: Span[] = [];
-  for (const [from, to] of spans.filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+  const ordered = spans.filter(([a, b]) => b > a).toSorted((a, b) => a[0] - b[0] || a[1] - b[1]);
+  for (const [from, to] of ordered) {
     const last = joined.at(-1);
     if (last && from <= last[1]) last[1] = Math.max(last[1], to);
     else joined.push([from, to]);

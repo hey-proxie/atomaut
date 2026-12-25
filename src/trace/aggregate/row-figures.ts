@@ -1,16 +1,16 @@
 /** The figures of the merged rows: each row's turns, dollars and wall-clock, the spread over a cut of rows, the tokens a row's turns read through tools, and the claim record of each row. */
 import type { TraceEvent } from "../store.ts";
 import { allTokens, spread } from "./tallies.ts";
-import type { MergedRow, Tally } from "./index.types.ts";
+import type { MergedRow } from "./index.types.ts";
+import type { CutLookups, RowLookups, ToolReadSum } from "./row-figures.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 /** The per-row sessions: a spawned worker or reviewer belongs to one row or pull request, so its first turn is a start-up for that row. */
 const SPAWNED = /^(worker|reviewer)-/;
 
-type ToolReadSum = { notHeld: number; notDerivable: number; unmeasured: number; heldTurns: number; heldTokens: number; total: number; mixed: number; byTool: Record<"Read" | "Grep" | "Glob", number>; };
-
 export function byRepository(rows: ReturnType<typeof rowFigures>[], held: Parameters<typeof cutFigures>[1]) {
-  const repos = [...new Set(rows.map((row) => row.repo))].sort();
-  return repos.map((repo) => ({ repo, ...cutFigures(rows.filter((row) => row.repo === repo), held) }));
+  const repos = [...new Set(rows.map((row) => row.repo))].toSorted(compareCodeUnits);
+  return repos.map((repository) => ({ repo: repository, ...cutFigures(rows.filter((row) => row.repo === repository), held) }));
 }
 
 /**
@@ -20,11 +20,11 @@ export function byRepository(rows: ReturnType<typeof rowFigures>[], held: Parame
  * @param lookups.turnsOfRow the turns of each row, by row number
  * @param lookups.firstWindows the window of each transcript's first turn, by turn id
  */
-export function cutFigures(rows: ReturnType<typeof rowFigures>[], { turnsOfRow, firstWindows }: { turnsOfRow: Map<number, TraceEvent[]>; firstWindows: Map<string, number>; }) {
+export function cutFigures(rows: ReturnType<typeof rowFigures>[], { turnsOfRow, firstWindows }: CutLookups) {
   const spawnedFirst = rows.flatMap((row) => turnsOfRow.get(row.row) ?? []).filter((turn) => SPAWNED.test(turn.session) && firstWindows.has(turn.id));
   const first = new Map(spawnedFirst.map((turn) => [turn.id, (firstWindows.get(turn.id) as number)]));
   const reads = rows.filter((row) => row.held).map((row) => toolReadOfTurns(turnsOfRow.get(row.row) ?? []));
-  return { ...perRowSpread(rows), firstTurn: spread([...first.values()]), toolRead: toolReadFigures(reads) };
+  return { ...perRowSpread(rows), firstTurn: spread(first.values().toArray()), toolRead: toolReadFigures(reads) };
 }
 
 export function perRowSpread(rows: ReturnType<typeof rowFigures>[]) {
@@ -37,7 +37,7 @@ export function perRowSpread(rows: ReturnType<typeof rowFigures>[]) {
   };
 }
 
-export function rowFigures(merged: MergedRow, { byRow, claims }: { byRow: Map<number, Tally>; claims: Map<number, number>; }) {
+export function rowFigures(merged: MergedRow, { byRow, claims }: RowLookups) {
   const tally = byRow.get(merged.row);
   const claimedAt = claims.get(merged.row) ?? null;
   const base = { row: merged.row, repo: merged.repo, mergedAt: merged.mergedAt, wallClockMs: claimedAt === null ? null : Math.max(0, merged.mergedAt - claimedAt) };

@@ -3,7 +3,7 @@ import { DEFINITIONS } from "./definitions.ts";
 import { COMPACTION_SUMMARY_ESTIMATE_USD } from "./repeat-classes.ts";
 import { compareWeeks, type aggregate, type unmerged } from "./report.ts";
 import type { dearestPhase } from "./phases.ts";
-import type { WakeDifference } from "./wake-counts.ts";
+import type { WakeDifference } from "./wake-counts.types.ts";
 import type { RepeatClass, Share, Split, Tally } from "./index.types.ts";
 import type { CauseFigures, CutFigures, DollarsOptions, RenderFooter } from "./render.types.ts";
 import { DEAREST, DIFFERENCES_LISTED, DOLLAR_DECIMALS, GITHUB_CLASSES, NOT_HELD, PERCENT, SHARE_DECIMALS, WEEK_MS } from "./constants.ts";

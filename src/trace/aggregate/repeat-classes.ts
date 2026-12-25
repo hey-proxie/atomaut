@@ -3,7 +3,7 @@ import { costOf, subjectOf, subjectsOf } from "../store.ts";
 import type { Tokens, TraceEvent } from "../store.ts";
 import { reviewerTarget } from "../../readings/wakes-per-row.ts";
 import { FIRST_RANK_PERCENT, NOT_DERIVABLE, NOT_HELD } from "./constants.ts";
-import { allTokens, inWeek, nearestRank, total } from "./tallies.ts";
+import { allTokens, isInWeek, nearestRank, total } from "./tallies.ts";
 import { addTokensAndCost, CHANGES, classOf, priceOnce, splitOf, sumPriced, totalOf } from "./repeat-pricing.ts";
 import type { Part, Priced } from "./repeat-pricing.types.ts";
 import type { CauseEntries, QueueExitLookup, QueueReentry, RepeatContext, RepeatDelivery, RepeatedWake, ReviewedPullRequest } from "./repeat-classes.types.ts";
@@ -47,7 +47,7 @@ function repeatsOf(events: TraceEvent[], at: number, keys: Keys) {
   const wakes = events.filter((event) => event.kind === "wake" && event.causeKey).toSorted((a, b) => a.at - b.at);
   for (const wake of wakes) {
     const again = noteDelivery(wake, lastDelivered);
-    if (again && inWeek(wake, at)) repeats.push({ wake, ...again, change: changeOf({ wake, gapMs: again.gapMs }, record, keys) });
+    if (again && isInWeek(wake, at)) repeats.push({ wake, ...again, change: changeOf({ wake, gapMs: again.gapMs }, record, keys) });
   }
   return repeats;
 }
@@ -163,7 +163,7 @@ function causeEntry({ group, members, turnsOfWake, claimed }: { group: string; m
 }
 
 function rereviews({ events, turns, keys, at, claimed }: RepeatContext) {
-  const pulls = [...byPullRequest(events, "reviewed", keys)].map(([key, reviews]) => ({ key, reviews, later: reviews.slice(1).filter((review) => inWeek(review, at)) }));
+  const pulls = [...byPullRequest(events, "reviewed", keys)].map(([key, reviews]) => ({ key, reviews, later: reviews.slice(1).filter((review) => isInWeek(review, at)) }));
   const count = total(pulls.map(({ later }) => later.length));
   const between = pulls.filter(({ later }) => later.length > 0).flatMap((pull) => turnsBetweenReviews(pull, { turns, keys, at }));
   return classOf({ id: "rereview", label: "re-reviews", count }, priceOnce(between, claimed, "whole"));
@@ -171,7 +171,7 @@ function rereviews({ events, turns, keys, at, claimed }: RepeatContext) {
 
 function turnsBetweenReviews({ key, reviews, later }: ReviewedPullRequest, { turns, keys, at }: Pick<RepeatContext, "turns" | "keys" | "at">) {
   const reviewers = turns.filter((turn) => { const target = reviewerTarget(turn.session, keys.rowRepo); return target !== null && `${target.repo}#${target.number}` === key; });
-  return reviewers.filter((turn) => turn.at > reviews[0].at && turn.at <= later.at(-1).at && inWeek(turn, at));
+  return reviewers.filter((turn) => turn.at > reviews[0].at && turn.at <= later.at(-1).at && isInWeek(turn, at));
 }
 
 /**
@@ -192,7 +192,7 @@ function byPullRequest(events: TraceEvent[], kind: string, keys: Keys) {
 
 function requeues({ events, keys, at, claimed, turnsOf }: RepeatContext) {
   const exits = byPullRequest(events, "removed_from_merge_queue", keys);
-  const again = [...byPullRequest(events, "added_to_merge_queue", keys)].flatMap(([key, entries]) => entries.flatMap((entry, index) => (index === 0 || !inWeek(entry, at) ? [] : { key, entry, previous: entries[index - 1] })));
+  const again = [...byPullRequest(events, "added_to_merge_queue", keys)].flatMap(([key, entries]) => entries.flatMap((entry, index) => (index === 0 || !isInWeek(entry, at) ? [] : { key, entry, previous: entries[index - 1] })));
   const between = again.flatMap((requeue) => turnsSinceQueueExit(requeue, { exits, keys, turnsOfRow: turnsOf.row }));
   return classOf({ id: "requeue", label: "re-queues", count: again.length }, priceOnce(between, claimed, "whole"));
 }
@@ -204,7 +204,7 @@ function turnsSinceQueueExit({ key, entry, previous }: QueueReentry, { exits, ke
 }
 
 function compactions({ events, turnsOf, at, claimed }: RepeatContext): RepeatClass {
-  const made = events.filter((event) => event.kind === "compaction" && inWeek(event, at));
+  const made = events.filter((event) => event.kind === "compaction" && isInWeek(event, at));
   const after = made.flatMap((event) => (turnsOf.session.get(event.session) ?? []).filter((turn) => !turn.sidechain && turn.at > event.at).slice(0, 1));
   const summaries = summaryCalls(made);
   const money = classOf({ id: "compaction", label: "compactions (re-read of the window after each, and the summary call)", count: made.length }, sumPriced([priceOnce(after, claimed, "input"), summaries.priced]));
@@ -227,7 +227,7 @@ function preambles({ events, turnsOf, at, claimed }: RepeatContext) {
   const bySession: Map<string, TraceEvent[]> = new Map();
   const wakes = events.filter((event) => event.kind === "wake").toSorted((a, b) => a.at - b.at);
   for (const wake of wakes) bySession.set(wake.session, [...(bySession.get(wake.session) ?? []), wake]);
-  const later = bySession.values().toArray().flatMap((wakes) => wakes.slice(1)).filter((wake) => inWeek(wake, at));
+  const later = bySession.values().toArray().flatMap((wakes) => wakes.slice(1)).filter((wake) => isInWeek(wake, at));
   const first = later.flatMap((wake) => (turnsOf.wake.get(wake.id) ?? []).filter((turn) => !turn.sidechain).slice(0, 1));
   return classOf({ id: "preamble", label: "preamble reloads at each wake after the first", count: later.length }, priceOnce(first, claimed, "input"));
 }
@@ -239,7 +239,7 @@ function ciReruns({ events, keys, at }: RepeatContext): RepeatClass {
     const key = `${prKey(keys, run.repo, (run.pr as number))}\t${run.name}`;
     const isRepeat = seen.has(key);
     seen.add(key);
-    return isRepeat && inWeek(run, at);
+    return isRepeat && isInWeek(run, at);
   });
   const ms = again.reduce((sum, run) => sum + Math.max(0, (run.completedAt ?? run.startedAt ?? 0) - (run.startedAt ?? 0)), 0);
   return { id: "ci-rerun", label: "CI re-runs", count: again.length, dollars: NOT_DERIVABLE, floor: false, tokens: 0, ms };

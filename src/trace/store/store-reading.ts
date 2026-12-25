@@ -3,6 +3,7 @@
  */
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import type { TraceEvent } from "./event-types.ts";
+import type { Duplicates, IdCountScan, LightLines, LightRead, LineTaker, OpenedLightStore, OpenedStore, StoreReader } from "./store-reading.types.ts";
 
 /** Bytes read from the store at a time. The file is never held as ONE string: V8 refuses a string past 2^29-24 characters, and the store crossed that at 537,274,044 bytes. */
 export const STORE_READ_CHUNK = 8 * 1024 * 1024;
@@ -14,7 +15,7 @@ const GH_CALL_AFTER_ID = Buffer.from(',"kind":"gh_call"');
  * `openStore` for the light run: `unparsed` holds the ids it did not parse, which `appendToStore` treats as held and never supersedes.
  * @param path the store's file
  */
-export function openStoreLight(path: string): { path: string; events: TraceEvent[]; at: Map<string, number>; unparsed: Set<string>; } {
+export function openStoreLight(path: string): OpenedLightStore {
   const { events, unparsed } = readStoreLight(path);
   return { path, events, at: new Map(events.map((event, position) => [event.id, position])), unparsed };
 }
@@ -27,15 +28,15 @@ export function openStoreLight(path: string): { path: string; events: TraceEvent
  * @param path the store's file
  * @param chunkBytes how many bytes are read at a time
  */
-export function readStoreLight(path: string, chunkBytes: number = STORE_READ_CHUNK): { events: TraceEvent[]; unparsed: Set<string>; } {
+export function readStoreLight(path: string, chunkBytes: number = STORE_READ_CHUNK): LightRead {
   const unparsed = new Set<string>();
   if (!existsSync(path)) return { events: [], unparsed };
   const last = new Map<string, TraceEvent>();
   eachLineOfFile(path, (line) => keepLightLine(line, { last, unparsed }), chunkBytes);
-  return { events: [...last.values()], unparsed };
+  return { events: last.values().toArray(), unparsed };
 }
 
-function keepLightLine(line: Buffer, { last, unparsed }: { last: Map<string, TraceEvent>; unparsed: Set<string>; }): void {
+function keepLightLine(line: Buffer, { last, unparsed }: LightLines): void {
   if (line.length === 0) return;
   const ghCallId = ghCallIdOf(line);
   if (ghCallId !== null) {
@@ -54,7 +55,7 @@ function ghCallIdOf(line: Buffer): string | null {
   return line.subarray(close + 1, close + 1 + GH_CALL_AFTER_ID.length).equals(GH_CALL_AFTER_ID) ? line.toString("utf8", ID_PREFIX.length, close) : null;
 }
 
-function eachLineOfFile(path: string, take: (line: Buffer, terminated: boolean) => void, chunkBytes: number): void {
+function eachLineOfFile(path: string, take: LineTaker, chunkBytes: number): void {
   const fd = openSync(path, "r");
   try {
     eachLine(fd, take, chunkBytes);
@@ -70,7 +71,7 @@ function eachLineOfFile(path: string, take: (line: Buffer, terminated: boolean) 
  * @param take called for each line, with a view of it and whether a newline ended it
  * @param chunkBytes a parameter so a test can make a line span chunks
  */
-export function eachLine(fd: number, take: (line: Buffer, terminated: boolean) => void, chunkBytes: number = STORE_READ_CHUNK): void {
+export function eachLine(fd: number, take: LineTaker, chunkBytes: number = STORE_READ_CHUNK): void {
   const chunk = Buffer.allocUnsafe(chunkBytes);
   let carry: Buffer = Buffer.alloc(0);
   for (let read = readSync(fd, chunk, 0, chunkBytes, null); read > 0; read = readSync(fd, chunk, 0, chunkBytes, null)) carry = takeEndedLines(chunk.subarray(0, read), carry, take);
@@ -78,7 +79,7 @@ export function eachLine(fd: number, take: (line: Buffer, terminated: boolean) =
 }
 
 /** Gives `take` each line of `bytes` that a newline ends, the first with `carried` before it, and returns a copy of what no newline ended yet. */
-function takeEndedLines(bytes: Buffer, carried: Buffer, take: (line: Buffer, terminated: boolean) => void): Buffer {
+function takeEndedLines(bytes: Buffer, carried: Buffer, take: LineTaker): Buffer {
   let start = 0;
   for (let end = bytes.indexOf(NEWLINE_BYTE); end !== -1; end = bytes.indexOf(NEWLINE_BYTE, start)) {
     take(start === 0 && carried.length > 0 ? Buffer.concat([carried, bytes.subarray(0, end)]) : bytes.subarray(start, end), true);
@@ -90,9 +91,6 @@ function takeEndedLines(bytes: Buffer, carried: Buffer, take: (line: Buffer, ter
 const ID_PREFIX = Buffer.from('{"id":"');
 const QUOTE_BYTE = 0x22;
 const BACKSLASH_BYTE = 0x5c;
-
-/** `ids` maps each id found on more than one line to the number of lines it is on; `extra` is the lines past the first of each, which is what `compact-store` removes. */
-export type Duplicates = { lines: number; distinct: number; extra: number; ids: Map<string, number>; };
 
 /**
  * The ids that appear on more than one line of a store file, and how many extra lines they hold: the count `readStore` hides, because it keeps the last copy of each id. It reads the file
@@ -108,7 +106,7 @@ export function duplicateIds(path: string, chunkBytes: number = STORE_READ_CHUNK
   return { lines, distinct: copies.size, extra: lines - copies.size, ids };
 }
 
-function countIdLines(path: string, { copies, chunkBytes }: { copies: Map<string, number>; chunkBytes: number; }): number {
+function countIdLines(path: string, { copies, chunkBytes }: IdCountScan): number {
   let lines = 0;
   eachLineOfFile(path, (line, terminated) => {
     if (!terminated || line.length === 0) return;
@@ -130,7 +128,7 @@ function idOfLine(line: Buffer): string {
     if (close !== -1 && !line.subarray(ID_PREFIX.length, close).includes(BACKSLASH_BYTE)) return line.toString("utf8", ID_PREFIX.length, close);
   }
   const { id } = JSON.parse(line.toString("utf8"));
-  if (typeof id !== "string") throw new Error(`a stored line carries no id: ${line.toString("utf8", 0, 120)}`);
+  if (typeof id !== "string") throw new TypeError(`a stored line carries no id: ${line.toString("utf8", 0, 120)}`);
   return id;
 }
 
@@ -141,7 +139,7 @@ function idOfLine(line: Buffer): string {
  * @param read a parameter so a test can count the reads
  * @returns `at` is each id's index in `events`
  */
-export function openStore(path: string, read: (path: string) => TraceEvent[] = readStore): { path: string; events: TraceEvent[]; at: Map<string, number>; } {
+export function openStore(path: string, read: StoreReader = readStore): OpenedStore {
   const events = read(path);
   return { path, events, at: new Map(events.map((event, position) => [event.id, position])) };
 }
@@ -163,5 +161,5 @@ export function readStore(path: string, chunkBytes: number = STORE_READ_CHUNK): 
     last.delete(event.id);
     last.set(event.id, event);
   }, chunkBytes);
-  return [...last.values()];
+  return last.values().toArray();
 }

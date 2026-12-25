@@ -2,14 +2,14 @@
  * What one row's events say about its pull requests, read into the shape the waterfall needs.
  */
 import type { TraceEvent } from "../store.ts";
-import { type Context, type Pull } from "./waterfall-types.ts";
+import { type Context, type Pull } from "./index.types.ts";
 
 export const byTime = (a: TraceEvent, b: TraceEvent) => a.at - b.at || (a.seq ?? 0) - (b.seq ?? 0) || a.id.localeCompare(b.id);
 
 export function contextOf(events: TraceEvent[], now: number): Context {
-  const sorted = events.filter((event) => event.kind !== "gh_call").sort(byTime);
+  const sorted = events.filter((event) => event.kind !== "gh_call").toSorted(byTime);
   const github = sorted.filter((event) => event.source === "github");
-  const numbers = [...new Set(github.flatMap((event) => (typeof event.pr === "number" ? [event.pr] : [])))].sort((a, b) => a - b);
+  const numbers = [...new Set(github.flatMap((event) => (typeof event.pr === "number" ? [event.pr] : [])))].toSorted((a, b) => a - b);
   const closes = github.filter((event) => event.kind === "closed");
   return {
     events: sorted, now, turns: sorted.filter((event) => event.kind === "turn"), wakes: sorted.filter((event) => event.kind === "wake"),
@@ -30,11 +30,11 @@ function pullOf(number: number, events: TraceEvent[]): Pull {
   const runs: Map<string, TraceEvent> = new Map();
   for (const run of of("ci_run")) {
     const key = `${run.headSha}\t${run.name}\t${run.startedAt}`;
-    if (replacesSeen(runs.get(key), run)) runs.set(key, run);
+    if (doesReplaceSeen(runs.get(key), run)) runs.set(key, run);
   }
   return {
     number, opened: of("opened")[0], ready: of("ready_for_review")[0], heads: of("head_moved"), reviews: of("reviewed"), adds: of("added_to_merge_queue"),
-    removes: of("removed_from_merge_queue"), ci: [...runs.values()].sort((a, b) => (a.startedAt ?? a.at) - (b.startedAt ?? b.at)), merged: of("merged")[0], closed: of("closed")[0],
+    removes: of("removed_from_merge_queue"), ci: runs.values().toArray().toSorted((a, b) => (a.startedAt ?? a.at) - (b.startedAt ?? b.at)), merged: of("merged")[0], closed: of("closed")[0],
   };
 }
 
@@ -45,7 +45,7 @@ function pullOf(number: number, events: TraceEvent[]): Pull {
  * @param run the run just read
  * @returns whether the run replaces what is held
  */
-function replacesSeen(held: TraceEvent | undefined, run: TraceEvent): boolean {
+function doesReplaceSeen(held: TraceEvent | undefined, run: TraceEvent): boolean {
   return held === undefined || (run.completedAt !== null && run.completedAt !== undefined);
 }
 
@@ -55,8 +55,9 @@ function replacesSeen(held: TraceEvent | undefined, run: TraceEvent): boolean {
  * @param at the time to read the head at
  */
 export function headAt(pull: Pull, at: number): string | null {
-  const seen = [...pull.heads.map((e) => ({ at: e.at, sha: e.headSha })), ...pull.reviews.map((e) => ({ at: e.at, sha: e.headSha })), ...pull.ci.map((e) => ({ at: e.startedAt ?? e.at, sha: e.headSha }))]
-    .filter((entry) => entry.sha && entry.at <= at).sort((a, b) => a.at - b.at);
+  const seen = [...pull.heads.map((event) => ({ at: event.at, sha: event.headSha })), ...pull.reviews.map((event) => ({ at: event.at, sha: event.headSha })),
+    ...pull.ci.map((event) => ({ at: event.startedAt ?? event.at, sha: event.headSha }))]
+    .filter((entry) => entry.sha && entry.at <= at).toSorted((a, b) => a.at - b.at);
   return seen.at(-1)?.sha ?? null;
 }
 

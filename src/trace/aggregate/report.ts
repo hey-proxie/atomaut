@@ -3,7 +3,7 @@ import { eventsForRow, repriceEvents } from "../store.ts";
 import { mergedRows } from "../../readings/wakes-per-row.ts";
 import { waterfall } from "../waterfall.ts";
 import { WEEK_MS } from "./constants.ts";
-import { inWeek, weekStart } from "./tallies.ts";
+import { isInWeek, weekStart } from "./tallies.ts";
 import { prRowsOf } from "./pull-keys.ts";
 import { dearest, dearestPhase, phaseShares } from "./phases.ts";
 import type { Waterfall } from "./phases.types.ts";
@@ -94,7 +94,7 @@ function weekReport(start: number, context: WeekContext) {
   return {
     start, end: start + WEEK_MS, ...completenessOf(merged, start, context), rows, perRow: perRowSpread(rows), mergedBy: mergedByTracker(merged, context.trackerOf),
     ...phaseFigures({ merged, rows }, context),
-    spend: spendFigures(spendOf(context.placed.filter((entry) => inWeek(entry.turn, start)), context.trackerOf ?? new Map()), context.unreadable), repeats: { classes, total: repeatTotal(classes) },
+    spend: spendFigures(spendOf(context.placed.filter((entry) => isInWeek(entry.turn, start)), context.trackerOf ?? new Map()), context.unreadable), repeats: { classes, total: repeatTotal(classes) },
     wakes: compareWakes({ merged, readings: context.readings.get(start) ?? null, wakeCounts: context.wakeCounts, claims: context.claims, heldFrom: context.held.from }),
     byRepo: byRepository(rows, context.cutHeld), moves: context.moves.map((move) => moveOfWeek({ move, start, rows, merged, rowRepo: context.keys.rowRepo, pullPaths: context.pullPaths, held: context.cutHeld })),
   };

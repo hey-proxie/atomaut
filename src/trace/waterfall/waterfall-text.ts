@@ -2,7 +2,8 @@
  * The waterfall as text, the form the report prints.
  */
 import { duration, stamp } from "./time-text.ts";
-import { type Phase, type Run, type Spend, type Wait, type Waterfall } from "./waterfall-types.ts";
+import { type Phase, type Run, type Spend, type Wait, type Waterfall } from "./index.types.ts";
+import type { RenderInput, RunLinesOptions } from "./waterfall-text.types.ts";
 
 const COST_DECIMALS = 4;
 
@@ -13,7 +14,7 @@ const COST_DECIMALS = 4;
  * @param input.title the title of the row
  * @param input.now when the reading was taken
  */
-export function renderWaterfall(wf: Waterfall, { title, now }: { title: string; now: number; }): string[] {
+export function renderWaterfall(wf: Waterfall, { title, now }: RenderInput): string[] {
   const lines = [`WATERFALL ${title}  (read ${stamp(now)}Z)`];
   if (wf.start === null) return [...lines, "  no phase has a record in the store: nothing to draw (is the row's GitHub history ingested? widen --since)"];
   const waiting = wf.whole.wallClockMs - wf.whole.workingMs - wf.whole.unexplainedMs;
@@ -49,7 +50,7 @@ function phaseLines(phase: Phase) {
  * @param input the printing options
  * @param input.alone whether it is the phase's only run
  */
-function runLines(run: Run, { alone }: { alone: boolean; }) {
+function runLines(run: Run, { alone }: RunLinesOptions) {
   const where = run.state === "open" ? `${stamp(run.from)} -> OPEN (still running at the reading)` : `${stamp(run.from)} -> ${stamp(run.end)}${run.state === "cut" ? " (CUT at the close: no ending record)" : ""}`;
   const totals = `        wall-clock ${duration(run.wallClockMs)} = WORKING ${duration(run.workingMs)} + WAITING ${duration(run.wallClockMs - run.workingMs - run.unexplainedMs)} + unexplained ${duration(run.unexplainedMs)}`;
   return [`      ${run.label}: ${where}`, ...(alone ? [] : [totals]), ...run.waits.map(waitLine), ...(run.note ? [`        note: ${run.note}`] : [])];

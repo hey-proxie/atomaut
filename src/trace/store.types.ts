@@ -1,7 +1,7 @@
 import type { Carry } from "./ingest-state.types.ts";
 import type { LedgerEntry } from "../readings/wakes-per-row.ts";
 import type { Rec } from "../ticket-mode/outcomes/jsonl-records.ts";
-import type { MessageGroup, Owner } from "./store/turn-reading.ts";
+import type { MessageGroup, Owner } from "./store/turn-reading.types.ts";
 import type { TraceEvent } from "./store/event-types.ts";
 
 /** What a subject of a cause key is: a row, a pull request, and the repository of the pull request (`null` for the primary). */

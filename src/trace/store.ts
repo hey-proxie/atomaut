@@ -7,7 +7,8 @@ import { COST_PRECISION, costOf } from "./prices.ts";
 import { type Rec, readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
 import { subjectOfSession } from "../ticket-mode/outcomes/session-subject.ts";
 import type { Carry } from "./ingest-state.types.ts";
-import { callsBeforeOf, holdsToolResult, listedBy, type MessageGroup, turnsOf } from "./store/turn-reading.ts";
+import { callsBeforeOf, doesHoldToolResult, listedBy, turnsOf } from "./store/turn-reading.ts";
+import type { MessageGroup } from "./store/turn-reading.types.ts";
 import { NO_USAGE_RECORD, type TraceEvent } from "./store/event-types.ts";
 import type { BoundaryInput, Boundary, CompactionsInput, CostBy, CostReport, CostRow, KeepInput, MeasureState, PlacedWakeInput, PricedTurn, RowsAndPrs, Subject, SubjectNumbers, SummaryRequest, TranscriptInput, TranscriptRead } from "./store.types.ts";
 
@@ -16,11 +17,15 @@ export { costOf, PRICES } from "./prices.ts";
 export type { SummaryRequest } from "./store.types.ts";
 export { type Rec, readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
 export { subjectOfSession } from "../ticket-mode/outcomes/session-subject.ts";
-export { NO_USAGE_RECORD, type ToolCall, type ToolRead, type TraceEvent } from "./store/event-types.ts";
+export { NO_USAGE_RECORD, type TraceEvent } from "./store/event-types.ts";
+export type { ToolCall, ToolRead } from "./store/index.types.ts";
 export { ghCommandsOf, repoWriteOf, touchesOf } from "./store/turn-reading.ts";
-export { duplicateIds, type Duplicates, openStore, openStoreLight, readStore, readStoreLight } from "./store/store-reading.ts";
-export { appendEvents, appendToStore, compactStore, rewriteStore, type RewriteStage } from "./store/store-writes.ts";
-export { countedHours, hourOf, OUTCOME_QUIET_MS, type OutcomeRow, outcomeSplit, sendsOfLogs, wakeOutcomes } from "./store/wake-outcomes.ts";
+export { duplicateIds, openStore, openStoreLight, readStore, readStoreLight } from "./store/store-reading.ts";
+export type { Duplicates } from "./store/store-reading.types.ts";
+export { appendEvents, appendToStore, compactStore, rewriteStore } from "./store/store-writes.ts";
+export type { RewriteStage } from "./store/store-writes.types.ts";
+export { countedHours, hourOf, OUTCOME_QUIET_MS, outcomeSplit, sendsOfLogs, wakeOutcomes } from "./store/wake-outcomes.ts";
+export type { OutcomeRow } from "./store/wake-outcomes.types.ts";
 export const DEFINITIONS = [
   "EVENT: one record in the store, `kind` turn | wake | compaction | gh_call | deferral, or one of GitHub's (`GITHUB_KINDS`). A record is never edited; running the ingest twice adds nothing, because every record has a stable `id`.",
   "TURN: one API message of a Claude session (de-duplicated by message id), with its tokens, cost and wall-clock. It belongs to the wake that precedes it in its transcript.",
@@ -188,7 +193,7 @@ function turnEventsOf({ read, file, wakes, carried, rowRepo }: { read: ReturnTyp
   const turnGroups = read.groups.filter((group) => !read.held.includes(group));
   const calls = callsBeforeOf({ records: read.records, groups: turnGroups, end: read.settled.length, carried: carried.previous });
   const transcript = transcriptId(file);
-  const events = [...turnsOf({ records: read.records, groups: turnGroups, session, transcript, owner, priorAt: carried.lastAt, sinceCall: carried.sinceCall, rowRepo, before: calls.byMessage }), ...compactionsOf({ records: read.settled, session, owner, transcript })];
+  const events = [...turnsOf({ records: read.records, groups: turnGroups, session, transcript, owner, priorAt: carried.lastAt, sinceCall: carried.sinceCall, rowRepository: rowRepo, before: calls.byMessage }), ...compactionsOf({ records: read.settled, session, owner, transcript })];
   return { events, calls };
 }
 
@@ -231,7 +236,7 @@ function sinceLastAssistant(records: Rec[]): Rec[] {
 /** `whole` with only what timing reads of it: its time, its type, and whether it answers a tool call. */
 function bareRecord(whole: Rec): Rec {
   const { record } = whole;
-  const answers = record.type === "user" && holdsToolResult(record) ? [{ type: "tool_result" }] : [];
+  const answers = record.type === "user" && doesHoldToolResult(record) ? [{ type: "tool_result" }] : [];
   return { ...whole, record: { type: record.type, message: { content: answers } } };
 }
 
