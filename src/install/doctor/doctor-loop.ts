@@ -9,7 +9,7 @@
  */
 import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
 import { parseMinutes, routeOf } from "../../ticket-mode/instance-health/loop-minutes.ts";
-import type { LoopMinute } from "../../ticket-mode/instance-health/loop-minutes.types.ts";
+import type { LoopMinute } from "../../ticket-mode/instance-health/loop-minute.types.ts";
 import type { Check } from "./rows/check-row.ts";
 
 const HOUR_MS = 60 * 60_000;
