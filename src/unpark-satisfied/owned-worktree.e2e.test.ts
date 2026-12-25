@@ -81,7 +81,7 @@ function restoreRun(was: { cwd: string; path: string | undefined; write: typeof 
 /** The commit a linked worktree at `dir` has checked out detached, read from the files git keeps. */
 const headOf = (dir: string) => readFileSync(join(readFileSync(join(dir, ".git"), "utf8").replace("gitdir: ", "").trim(), "HEAD"), "utf8").trim();
 
-/** One repository for the file: the cases run in order, and each leaves it as the next expects. */
+/** One repository for the file: the cases run in order, and only the last one dirties the tick's tree. */
 const fx = fixture();
 
 test("(#4202) CONTROL: row-file launched from a checkout whose .git is a directory is refused -- the guard stays, and the refusal is what the tick met", () => {
@@ -98,7 +98,7 @@ test("(#4202) the tick's promotion, launched from a primary checkout, is run fro
   assert.match(readFileSync(join(owned, ".git"), "utf8"), /gitdir: .*worktrees/, "the owned tree is a LINKED worktree (its .git is a file pointing into the primary)");
 });
 
-test("(#4202) the owned worktree is created once, reused, moved to HEAD, and made again after its directory is gone", () => {
+test("(#4202) the owned worktree is created once, reused, moved to HEAD, and a directory that is not a worktree is never touched", () => {
   const first = unpark.tickWorktree({ codeDir: fx.primary });
   assert.deepEqual(first, { dir: join(fx.root, "role-work-gate") });
   writeFileSync(join(fx.primary, "g.txt"), "y\n");
@@ -108,4 +108,11 @@ test("(#4202) the owned worktree is created once, reused, moved to HEAD, and mad
   assert.equal(headOf(first.dir), readFileSync(join(fx.primary, ".git/refs/heads/main"), "utf8").trim(), "a detached clean tree follows the checkout's HEAD");
   rmSync(first.dir, { recursive: true });
   assert.deepEqual(unpark.tickWorktree({ codeDir: fx.primary }), first, "STALE: a registration whose directory is gone is pruned and the tree made again");
+  rmSync(first.dir, { recursive: true });
+  git(["worktree", "prune"], fx.primary);
+  mkdirSync(first.dir);
+  writeFileSync(join(first.dir, "mine.txt"), "not yours\n");
+  const refused = unpark.tickWorktree({ codeDir: fx.primary });
+  assert.match((refused as any).refusal, /exists and is not a worktree of/);
+  assert.equal(readFileSync(join(first.dir, "mine.txt"), "utf8"), "not yours\n", "the foreign directory was left alone");
 });
