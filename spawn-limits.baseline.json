@@ -108,7 +108,6 @@
     "src/packaging/auto-arm-stack-merge.test.ts": 21,
     "src/packaging/auto-arm-workflow-honours-hold.test.ts": 10,
     "src/packaging/board-liveness.test.ts": 1,
-    "src/packaging/board-outside.test.ts": 22,
     "src/packaging/board-report-smoke.test.ts": 17,
     "src/packaging/board-reported-data-integrity.test.ts": 1,
     "src/packaging/board-snapshot/primary-launch-refusal.test.ts": 22,

@@ -9,17 +9,15 @@
  *     dispatch, or with the flag off, the same command goes on to write. The `postAbsence` marker is the summary check's own guard.
  *   - the WORKFLOW'S SHAPE (`.github/workflows/board-outside.yml`): the mint only after the flag is read on, no fallback to `GITHUB_TOKEN`, the tool at a release tag and never a branch.
  *
- * Nothing here reaches GitHub: the reads run on the fake code host, and the CLI tests put a fake gh first on PATH with no token.
+ * Nothing here reaches GitHub: the reads run on the fake code host, and the command cases, their `gh` answered in process, are in `board-outside-commands.test.ts`.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { parse as parseYaml } from "yaml";
-import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { editionUrlIfPublished, outsideBoardOn, scheduledRunFindsWorkDone, OUTSIDE_BOARD_FLAG, editionTitle } from "../board/board-discussion.ts";
 import { editionPosted } from "../board/board-report.ts";
 import { postAbsence } from "../board/board-summary-check.ts";
@@ -44,7 +42,6 @@ function tracker(comments: { body: string; createdAt: string }[] = []) {
   return { world: host.rowsWorld, calls: watched.calls, bodies: () => host.rowsWorld.rows.get(20)!.comments.map((comment) => comment.body) };
 }
 
-const SRC = fileURLToPath(new URL("..", import.meta.url));
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const DAY = "2026-10-16";
 const scratch = () => tmpDir("board-outside-");
@@ -122,95 +119,6 @@ test("#1574: the summary check posts once however many actors run it, in either 
   assert.match(freshTracker.bodies()[0], /no summary for 2026-10-16/);
   assert.match(freshTracker.bodies()[0], /Posted automatically at 07:15 London/);
   assert.match(freshTracker.bodies()[1], /no summary for 2026-10-17/);
-});
-
-function assertLooksForSummary(name: string, run: Parameters<typeof runCommand>[2]) {
-  const done = runCommand("board/board-document.ts", ["--discussion"], run);
-  assert.doesNotMatch(done.out, /nothing written/, name);
-  assert.notEqual(done.status, 0, `${name}: with no committed summary for today the command refuses rather than skipping (${done.err.slice(0, 120)})`);
-}
-
-/**
- * A project the tool serves: a directory holding the real project's declaration and the switches under test, with a fake `gh` first on PATH that logs every call.
- * The host file names this project, since the monorepo's `beside` layout would otherwise answer first.
- * @param program the tool's source file to run, relative to src
- * @param args the command-line arguments
- * @param given the switches under test
- * @param given.flag the value of `outside.board` in the declaration
- * @param given.event the GitHub event name, or none outside Actions
- * @param given.posted whether a comment of today's title is already on the issue
- * @param given.edition whether a Discussion of today's title already exists
- */
-function runCommand(program: string, args: string[], { flag, event, posted, edition }: { flag: boolean; event: string | undefined; posted: boolean; edition: boolean; }) {
-  const project = scratch();
-  mkdirSync(join(project, ".agent-org"));
-  for (const name of readdirSync(join(HOME_CHECKOUT, ".agent-org"))) if (name !== "decisions.json") symlinkSync(join(HOME_CHECKOUT, ".agent-org", name), join(project, ".agent-org", name));
-  writeFileSync(join(project, ".agent-org", "decisions.json"), JSON.stringify({ "outside.board": flag }));
-  const bin = scratch();
-  const host = join(scratch(), "host.json");
-  writeFileSync(host, JSON.stringify({ schema: 1, home: project, binDir: bin, gh: { workers: bin, leads: bin, leadsHeader: [], leadsWorkspaces: [] }, primary: "test", projects: [{ id: "test", checkout: project }] }));
-  const log = join(bin, "calls.log");
-  const answers = {
-    comments: posted ? "1\n" : "0\n",
-    editions: JSON.stringify({ data: { repository: { discussions: { nodes: edition ? [{ id: "D", title: editionTitle(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date())), url: "https://github.com/x/y/discussions/9" }] : [] } } } }),
-    categories: JSON.stringify({ data: { repository: { id: "R", discussionCategories: { nodes: [{ id: "C", slug: "board-editions" }] } } } }),
-  };
-  writeFileSync(join(bin, "gh"), `#!/usr/bin/env node
-const { appendFileSync } = require("node:fs");
-const args = process.argv.slice(2);
-appendFileSync(${JSON.stringify(log)}, args.join(" ").slice(0, 200) + "\\n");
-const answers = ${JSON.stringify(answers)};
-const joined = args.join(" ");
-if (/issues\\/\\d+\\/comments/.test(joined)) process.stdout.write(answers.comments);
-else if (joined.includes("discussionCategories")) process.stdout.write(answers.categories);
-else if (joined.includes("discussions(")) process.stdout.write(answers.editions);
-else { process.stderr.write("fake gh: unrouted " + joined.slice(0, 80) + "\\n"); process.exit(1); }
-`);
-  chmodSync(join(bin, "gh"), 0o755);
-  const env: Record<string, string | undefined> = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_TOKEN: "none", ATOMAUT_HOST: host };
-  if (event === undefined) delete env.GITHUB_EVENT_NAME; else env.GITHUB_EVENT_NAME = event;
-  const done = spawnSync(process.execPath, [join(SRC, program), ...args], { cwd: project, env: env as NodeJS.ProcessEnv, encoding: "utf8" });
-  const calls = existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
-  return { status: done.status, out: done.stdout, err: done.stderr, calls };
-}
-
-const writes = (calls: string[]) => calls.filter((c) => /issue comment|createDiscussion|updateDiscussion/.test(c));
-
-test("#1574: board:report --post on a scheduled run with the flag on and the edition posted collects nothing and posts nothing", () => {
-  const done = runCommand("board/board-report.ts", ["--post", "--issue=20"], { flag: true, event: "schedule", posted: true, edition: false });
-  assert.equal(done.status, 0, done.err);
-  assert.match(done.out, /already on issue 20; nothing posted/);
-  assert.equal(done.calls.length, 1, "the only call is the one comments read");
-  assert.match(done.calls[0], /issues\/20\/comments/);
-  assert.deepEqual(writes(done.calls), []);
-});
-
-test("#1574: the same command goes on when it should: the edition is not posted, the run is a dispatch, the flag is off, or there is no event", () => {
-  const goesOn = (done: ReturnType<typeof runCommand>) => !/nothing posted/.test(done.out) && done.calls.some((c) => !/issues\/\d+\/comments/.test(c));
-  assert.ok(goesOn(runCommand("board/board-report.ts", ["--post", "--issue=20"], { flag: true, event: "schedule", posted: false, edition: false })), "not posted yet");
-  assert.ok(goesOn(runCommand("board/board-report.ts", ["--post", "--issue=20"], { flag: true, event: "workflow_dispatch", posted: true, edition: false })), "a dispatch");
-  assert.ok(goesOn(runCommand("board/board-report.ts", ["--post", "--issue=20"], { flag: false, event: "schedule", posted: true, edition: false })), "flag off");
-  assert.ok(goesOn(runCommand("board/board-report.ts", ["--post", "--issue=20"], { flag: true, event: undefined, posted: true, edition: false })), "no event");
-});
-
-test("#1574: board:document --discussion on a scheduled run with the flag on and the edition published writes nothing; every other case goes on to look for the summary", () => {
-  const skipped = runCommand("board/board-document.ts", ["--discussion"], { flag: true, event: "schedule", posted: false, edition: true });
-  assert.equal(skipped.status, 0, skipped.err);
-  assert.match(skipped.out, /already published; nothing written/);
-  assert.deepEqual(writes(skipped.calls), []);
-  for (const [name, run] of Object.entries({
-    "no edition yet": { flag: true, event: "schedule", posted: false, edition: false },
-    "a dispatch": { flag: true, event: "workflow_dispatch", posted: false, edition: true },
-    "flag off": { flag: false, event: "schedule", posted: false, edition: true },
-  })) {
-    assertLooksForSummary(name, run);
-  }
-});
-
-test("#1574: board-discussion --outside-on answers by its exit code, and a flag it does not know is the refusal the workflow reads as off", () => {
-  assert.equal(runCommand("board/board-discussion.ts", ["--outside-on"], { flag: true, event: undefined, posted: false, edition: false }).status, 0);
-  assert.equal(runCommand("board/board-discussion.ts", ["--outside-on"], { flag: false, event: undefined, posted: false, edition: false }).status, 1);
-  assert.equal(runCommand("board/board-discussion.ts", ["--no-such-flag"], { flag: true, event: undefined, posted: false, edition: false }).status, 2, "an older tag's answer");
 });
 
 type Step = { id?: string; name?: string; if?: string; uses?: string; env?: Record<string, string>; run?: string; with?: Record<string, string> };

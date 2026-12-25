@@ -25,7 +25,7 @@ export { FLOW_DAYS, FLOW_LIST_LIMIT, filedAndClosedPerDay, flowReadings, mergeFl
 export { flow, flowAges, flowLatency, flowPerDay } from "../board-report/queue-flow-section.ts";
 export { lastGate, fleetHoursSection, conflictMetricsSection } from "../board-report/recorded-figure-sections.ts";
 
-const argv = process.argv.slice(2);
+let argv = process.argv.slice(2);
 const flag: (name: string) => string | undefined = (name): string | undefined => argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");
 
 
@@ -48,7 +48,8 @@ const POSTED_LOOKBACK_MS = 48 * HOURS_MS;
 /**
  * Generating and posting are separate acts, so a bad report can be read before it is posted. The already-posted check runs before anything is collected, because collecting is the slow part it exists to skip.
  */
-function main() {
+export function main() {
+  argv = process.argv.slice(2);
   refuseUnknownFlags(["--post", "--issue", "--since", "--allow-dirty-read-set"],
     { entry: import.meta.url, command: "pnpm run board:report" });
   const post = argv.includes("--post");

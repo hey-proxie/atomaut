@@ -58,7 +58,6 @@
     "src/packaging/auto-arm-person-hold.test.ts",
     "src/packaging/auto-arm-stack-merge.test.ts",
     "src/packaging/auto-arm-workflow-honours-hold.test.ts",
-    "src/packaging/board-outside.test.ts",
     "src/packaging/board-snapshot/primary-launch-refusal.test.ts",
     "src/packaging/board-snapshot/snapshot-dir-resolution.test.ts",
     "src/packaging/check-changed-lint-and-typecheck.test.ts",
