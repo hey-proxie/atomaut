@@ -6,7 +6,7 @@
     "plugins/github/review-claim-read-cache.test.ts",
     "plugins/github/rows/close-rows-full-form-process.test.ts",
     "plugins/github/rows/close-rows-sweep-retry-process.test.ts",
-    "plugins/github/rows/cross-repo-red-refusal-process.test.ts",
+    "plugins/github/rows/cross-repo-red-refusal-process.e2e.test.ts",
     "plugins/github/verdict-door.test.ts",
     "plugins/telegram/poll.test.ts",
     "plugins/voice/helper.test.ts",
