@@ -12,6 +12,7 @@ import { fakeServers } from "./fake-servers.ts";
 import { fakeClaude } from "./fake-claude.ts";
 import { Front, PASS, SELF } from "./front.ts";
 import { create, createVoiceProvider, frontOf, onboardSteps, pair, voiceMatchFor } from "./index.ts";
+import type { Condition, ListeningOptions, MessageText, RefusalError } from "./index.types.ts";
 import { writeVoiceprint } from "./voiceprint.ts";
 import { readMicrophoneState, recordMicrophoneState } from "./microphone-state.ts";
 import { realSleep } from "./seams.ts";
@@ -21,18 +22,21 @@ import { voiceSettings } from "./settings.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-plugin-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let next = 0;
 
 /** A player, `child`, takes 3 ms for each byte of speech after the lead-in's silence, so that the longest reply plays for longer than the contract's interrupt deadline. */
 const playMs = (child: Started) => (Buffer.concat(child.input).length - (24_000 * LEAD_IN_MS / 1000) * 2) * 3;
 
-const freshStateDir = () => join(scratch, `state-${next++}`);
+/** A state folder of its own under the scratch one, for each provider a test makes. */
+const freshStateDirectory = (() => {
+  let next = 0;
+  return () => join(scratch, `state-${next++}`);
+})();
 
 function voice(settings: Record<string, unknown> = {}) {
   const processes = new FakeProcesses({ playMs });
   const provider = createVoiceProvider({
     settings: voiceSettings(settings), fetch: fakeServers().fetch, processes, findProgram: (name) => (name === "ffplay" ? name : null),
-    stateDir: freshStateDir(), temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid },
+    stateDir: freshStateDirectory(), temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid },
   });
   return { provider, processes };
 }
@@ -52,15 +56,15 @@ test("what it declares: spoken, 600 characters, one destination, no silence, but
 });
 
 test("create touches nothing: no program runs and no file is written until it sends or listens", () => {
-  const stateDir = join(scratch, "untouched");
-  create({}, fakePluginDependencies({ stateDir }));
-  assert.equal(existsSync(stateDir), false);
-  assert.throws(() => create({ duplex: "quarter" }, fakePluginDependencies({ stateDir })), /voice: messaging\.duplex must be "half" or "full"/);
+  const stateDirectory = join(scratch, "untouched");
+  create({}, fakePluginDependencies({ stateDir: stateDirectory }));
+  assert.equal(existsSync(stateDirectory), false);
+  assert.throws(() => create({ duplex: "quarter" }, fakePluginDependencies({ stateDir: stateDirectory })), /voice: messaging\.duplex must be "half" or "full"/);
 });
 
 test("there is nothing to pair", async () => {
   const printed: string[] = [];
-  assert.equal(await pair({ tokenFile: "", chairmanFile: "", print: (line) => printed.push(line) }, fakePluginDependencies()), 0);
+  assert.equal(await pair({ tokenFile: "", chairmanFile: "", print: (line) => { printed.push(line); } }, fakePluginDependencies()), 0);
   assert.deepEqual(printed, ["voice needs no pairing: run atomaut doctor for its self-test"]);
   assert.deepEqual(onboardSteps, []);
 });
@@ -69,14 +73,14 @@ test("listen records, hears and forwards through the provider's own microphone a
   const processes = new FakeProcesses();
   const provider = createVoiceProvider({
     settings: voiceSettings({}), fetch: fakeServers({ transcript: () => "hey claude what is ready" }).fetch, processes, findProgram: () => null,
-    stateDir: freshStateDir(), temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid },
+    stateDir: freshStateDirectory(), temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid },
   });
   const controller = new AbortController();
   const forwarded: unknown[] = [];
   const listening = provider.listen?.({
     inbound: { handle: () => ({ action: "drop", reason: "" }), accept: (event) => ({ action: "forward", accepted: event as never }) },
     offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: realSleep, signal: controller.signal,
-    onForward: (accepted) => { forwarded.push((accepted as { text?: string }).text); controller.abort(); },
+    onForward: (accepted) => { forwarded.push((accepted as MessageText).text); controller.abort(); },
   });
   while (processes.started.length === 0) await realSleep(1);
   const tone = Buffer.alloc(32_000);
@@ -88,12 +92,12 @@ test("listen records, hears and forwards through the provider's own microphone a
 });
 
 /** A listener over fake programs, with the `settings` of the project and `over` what a test replaces: what it needs to drive the microphone and see what the provider says about it. */
-function listening(settings: Record<string, unknown> = {}, over: { fetch?: typeof fetch; findProgram?: (name: string) => string | null; log?: (line: string) => void } = {}) {
+function listening({ settings = {}, over = {} }: ListeningOptions = {}) {
   const processes = new FakeProcesses();
-  const stateDir = freshStateDir();
+  const stateDirectory = freshStateDirectory();
   const provider = createVoiceProvider({
     settings: voiceSettings(settings), fetch: over.fetch ?? fakeServers().fetch, processes, findProgram: over.findProgram ?? ((name) => (name === "afplay" ? "/usr/bin/afplay" : null)),
-    stateDir, temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: over.log ?? (() => {}), program: { binary: "/opt/homebrew/opt/node/bin/node", pid: process.pid },
+    stateDir: stateDirectory, temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: over.log ?? (() => {}), program: { binary: "/opt/homebrew/opt/node/bin/node", pid: process.pid },
   });
   const controller = new AbortController();
   const done = provider.listen?.({
@@ -101,19 +105,19 @@ function listening(settings: Record<string, unknown> = {}, over: { fetch?: typeo
     offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: (ms) => realSleep(Math.min(ms, 5)), signal: controller.signal, onForward: () => {},
   });
   const earcons = () => processes.started.filter(({ program }) => program === "afplay").map(({ args }) => args.at(-1));
-  const until = async (condition: () => boolean) => {
-    for (let tries = 0; !condition(); tries += 1) {
+  const until = async (isMet: Condition) => {
+    for (let tries = 0; !isMet(); tries += 1) {
       assert.ok(tries < 400, "the condition never held");
       await realSleep(5);
     }
   };
+  const recorders = () => processes.started.filter(({ program }) => program === "ffmpeg");
   const microphone = async (count = 1) => {
-    const recorders = () => processes.started.filter(({ program }) => program === "ffmpeg");
     await until(() => recorders().length >= count);
     return recorders()[count - 1];
   };
   const stop = async () => { controller.abort(); await done; };
-  return { processes, stateDir, microphone, earcons, until, stop };
+  return { processes, stateDir: stateDirectory, microphone, earcons, until, stop };
 }
 
 const SOUND = Buffer.alloc(960).fill(1);
@@ -127,7 +131,8 @@ test("HEY-71: the first time the listener hears the microphone it plays the slee
   ffmpeg.stdout.write(Buffer.concat([SOUND, Buffer.alloc(960 * FRAMES_OF_SILENCE)]));
   const state = () => readMicrophoneState(join(world.stateDir, "voice"), (path) => readFileSync(path, "utf8"))?.state;
   await world.until(() => state() === "silent");
-  (await world.microphone(2)).stdout.write(SOUND);
+  const second = await world.microphone(2);
+  second.stdout.write(SOUND);
   await world.until(() => state() === "hearing");
   await realSleep(40);
   assert.deepEqual(world.earcons(), ["/System/Library/Sounds/Bottle.aiff"], "hearing again after a silence is not a first time");
@@ -135,7 +140,7 @@ test("HEY-71: the first time the listener hears the microphone it plays the slee
 });
 
 test("HEY-71: with earcons off the listener hears the microphone and plays nothing", async () => {
-  const world = listening({ earcons: false });
+  const world = listening({ settings: { earcons: false } });
   const ffmpeg = await world.microphone();
   ffmpeg.stdout.write(SOUND);
   await realSleep(40);
@@ -145,7 +150,7 @@ test("HEY-71: with earcons off the listener hears the microphone and plays nothi
 });
 
 test("HEY-71: it writes what the microphone does to microphone.json, for doctor: silent with the program that lacks the grant, then hearing; no audio and readable by its owner only", async () => {
-  const world = listening({ earcons: false });
+  const world = listening({ settings: { earcons: false } });
   const ffmpeg = await world.microphone();
   const read = () => readMicrophoneState(join(world.stateDir, "voice"), (path) => readFileSync(path, "utf8"));
   ffmpeg.stdout.write(Buffer.alloc(960 * FRAMES_OF_SILENCE));
@@ -163,11 +168,11 @@ test("HEY-71: it opens no microphone until Whisper and Kokoro answer, and then i
     if (!isUp) throw new TypeError(`fetch failed: ${url}`);
     return new Response("{}");
   }) as typeof fetch;
-  const world = listening({}, { fetch: answering, log: (line) => logged.push(line) });
+  const world = listening({ over: { fetch: answering, log: (line) => { logged.push(line); } } });
   await realSleep(50);
   assert.deepEqual(world.processes.started, [], "no ffmpeg while the servers are down");
   await world.until(() => logged.length === 2);
-  assert.deepEqual(logged.toSorted(), ["voice: waiting for Kokoro at http://127.0.0.1:8880/v1", "voice: waiting for Whisper at http://127.0.0.1:2022/v1"]);
+  assert.deepEqual(logged.toSorted((first, second) => (first < second ? -1 : Number(first > second))), ["voice: waiting for Kokoro at http://127.0.0.1:8880/v1", "voice: waiting for Whisper at http://127.0.0.1:2022/v1"]);
   isUp = true;
   await world.microphone();
   await world.stop();
@@ -177,7 +182,7 @@ test("HEY-296: a listener still waiting for its servers ends when its release is
   const processes = new FakeProcesses();
   const provider = createVoiceProvider({
     settings: voiceSettings({}), fetch: (async () => { throw new TypeError("fetch failed"); }) as typeof fetch, processes, findProgram: () => null,
-    stateDir: freshStateDir(), temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid },
+    stateDir: freshStateDirectory(), temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid },
   });
   let isReplaced = false;
   const done = provider.listen?.({
@@ -190,11 +195,11 @@ test("HEY-296: a listener still waiting for its servers ends when its release is
 });
 
 test("HEY-296: a listener waiting for its servers drops what an earlier one recorded of the microphone, which doctor would read as its own", async () => {
-  const stateDir = freshStateDir();
-  recordMicrophoneState(join(stateDir, "voice"), { state: "hearing", binary: "/opt/node", pid: 1, at: new Date(0).toISOString() });
+  const stateDirectory = freshStateDirectory();
+  recordMicrophoneState(join(stateDirectory, "voice"), { state: "hearing", binary: "/opt/node", pid: 1, at: new Date(0).toISOString() });
   const provider = createVoiceProvider({
     settings: voiceSettings({}), fetch: (async () => { throw new TypeError("fetch failed"); }) as typeof fetch, processes: new FakeProcesses(), findProgram: () => null,
-    stateDir, temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid },
+    stateDir: stateDirectory, temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid },
   });
   const controller = new AbortController();
   const done = provider.listen?.({
@@ -202,7 +207,7 @@ test("HEY-296: a listener waiting for its servers drops what an earlier one reco
     offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: async () => { controller.abort(); }, signal: controller.signal, onForward: () => {},
   });
   await done;
-  assert.equal(readMicrophoneState(join(stateDir, "voice"), (path) => readFileSync(path, "utf8")), null);
+  assert.equal(readMicrophoneState(join(stateDirectory, "voice"), (path) => readFileSync(path, "utf8")), null);
 });
 
 test("HEY-71: with speak off the listener does not wait for Kokoro, which it is never asked", async () => {
@@ -212,32 +217,32 @@ test("HEY-71: with speak off the listener does not wait for Kokoro, which it is 
     if (url.includes(":8880")) throw new TypeError("Kokoro is down");
     return new Response("{}");
   }) as typeof fetch;
-  const world = listening({ speak: false }, { fetch: answering });
+  const world = listening({ settings: { speak: false }, over: { fetch: answering } });
   await world.microphone();
   assert.deepEqual(asked.filter((url) => url.includes(":8880")), [], "Kokoro was not even asked");
   await world.stop();
 });
 
 test("voiceprint on with no voiceprint enrolled is refused by name, saying to run enrol.ts, before the microphone opens", () => {
-  const stateDir = join(scratch, "no-print");
-  assert.throws(() => create({ voiceprint: "on" }, fakePluginDependencies({ stateDir })), (error: Error & { refusal?: boolean }) => error.refusal === true && /run plugins\/voice\/enrol\.ts/.test(error.message));
+  const stateDirectory = join(scratch, "no-print");
+  assert.throws(() => create({ voiceprint: "on" }, fakePluginDependencies({ stateDir: stateDirectory })), (error: RefusalError) => error.refusal === true && /run plugins\/voice\/enrol\.ts/.test(error.message));
 });
 
 test("a voiceprint recorded through another capture than the listener's is set aside, said once in the log with how to enrol again, so it cannot drop the enrolled person", () => {
-  const stateDir = join(scratch, "other-capture");
-  writeVoiceprint(stateDir, [1, 0], "ffmpeg");
+  const stateDirectory = join(scratch, "other-capture");
+  writeVoiceprint(stateDirectory, [1, 0], "ffmpeg");
   const logged: string[] = [];
   const settings = { voiceprint: "on", voiceprintThreshold: 0.35, capture: "helper" } as const;
-  assert.deepEqual(voiceMatchFor({ stateDir, log: (line) => logged.push(line) }, settings), {});
+  assert.deepEqual(voiceMatchFor({ stateDir: stateDirectory, log: (line) => { logged.push(line); } }, settings), {});
   assert.deepEqual(logged, ["voice: the voiceprint was recorded through ffmpeg, and the listener hears through helper, so it is not used: enrol again with atomaut voice:enrol --helper"]);
-  assert.deepEqual(voiceMatchFor({ stateDir, log: (line) => logged.push(line) }, { ...settings, voiceprint: "off" }), {});
+  assert.deepEqual(voiceMatchFor({ stateDir: stateDirectory, log: (line) => { logged.push(line); } }, { ...settings, voiceprint: "off" }), {});
   assert.equal(logged.length, 1);
 });
 
 test("HEY-72: capture helper is refused by name where there is no Mac, as a refusal that no restart mends, and touches nothing", { skip: process.platform === "darwin" }, () => {
-  const stateDir = join(scratch, "no-mac");
-  assert.throws(() => create({ capture: "helper" }, fakePluginDependencies({ stateDir })), (error: Error & { refusal?: boolean }) => error.refusal === true && new RegExp(`voice: messaging\\.capture "helper" needs macOS, and this is ${process.platform}`).test(error.message));
-  assert.equal(existsSync(stateDir), false);
+  const stateDirectory = join(scratch, "no-mac");
+  assert.throws(() => create({ capture: "helper" }, fakePluginDependencies({ stateDir: stateDirectory })), (error: RefusalError) => error.refusal === true && new RegExp(String.raw`voice: messaging\.capture "helper" needs macOS, and this is ${process.platform}`).test(error.message));
+  assert.equal(existsSync(stateDirectory), false);
 });
 
 test("HEY-72: capture ffmpeg, the default, is made as before on any machine", () => {
@@ -246,7 +251,7 @@ test("HEY-72: capture ffmpeg, the default, is made as before on any machine", ()
 
 test("ack spoken: \"hey Claude\" on its own is answered with a short spoken phrase, and not the Pop", async () => {
   const servers = fakeServers({ transcript: () => "Hey Claude." });
-  const world = listening({ ack: "spoken" }, { fetch: servers.fetch, findProgram: (name) => (name === "ffplay" ? "/usr/bin/ffplay" : null) });
+  const world = listening({ settings: { ack: "spoken" }, over: { fetch: servers.fetch, findProgram: (name) => (name === "ffplay" ? "/usr/bin/ffplay" : null) } });
   const ffmpeg = await world.microphone();
   const tone = Buffer.alloc(32_000);
   for (let at = 0; at < 16_000; at += 1) tone.writeInt16LE(at % 2 === 0 ? 8000 : -8000, at * 2);
@@ -263,7 +268,7 @@ test("ack front, through the provider: the front starts when listening starts, a
   const servers = fakeServers({ transcript: () => "hey claude thanks nice one" });
   const processes = new FakeProcesses();
   const provider = createVoiceProvider({
-    settings: voiceSettings({ ack: "front" }), fetch: servers.fetch, processes, findProgram: (name) => (name === "ffplay" ? "/usr/bin/ffplay" : null), stateDir: freshStateDir(),
+    settings: voiceSettings({ ack: "front" }), fetch: servers.fetch, processes, findProgram: (name) => (name === "ffplay" ? "/usr/bin/ffplay" : null), stateDir: freshStateDirectory(),
     temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid }, front,
   });
   const controller = new AbortController();
@@ -294,7 +299,7 @@ test("ack front: the message the front passes on reaches the liaison as the very
   const servers = fakeServers({ transcript: () => "hey claude what is ready" });
   const processes = new FakeProcesses();
   const provider = createVoiceProvider({
-    settings: voiceSettings({ ack: "front" }), fetch: servers.fetch, processes, findProgram: (name) => (name === "ffplay" ? "/usr/bin/ffplay" : null), stateDir: freshStateDir(),
+    settings: voiceSettings({ ack: "front" }), fetch: servers.fetch, processes, findProgram: (name) => (name === "ffplay" ? "/usr/bin/ffplay" : null), stateDir: freshStateDirectory(),
     temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid }, front,
   });
   const controller = new AbortController();
@@ -314,7 +319,7 @@ test("ack front: the message the front passes on reaches the liaison as the very
   assert.deepEqual(servers.spoken(), ["Let me check the board."]);
   assert.equal(forwarded.length, 1);
   assert.equal(forwarded[0], minted[0], "the very value the inbound minted, not a copy");
-  assert.equal((forwarded[0] as { text?: string }).text, "what is ready");
+  assert.equal((forwarded[0] as MessageText).text, "what is ready");
   assert.equal(provider.capabilities.acknowledges, true);
 });
 
@@ -323,13 +328,13 @@ test("ack front: the front is the claude on the PATH, run in a folder of its own
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, "claude"), `#!/bin/sh\nwhile IFS= read -r line; do printf '%s\\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"PASS: Okay."}]}}' '{"type":"result"}'; done\n`);
   chmodSync(join(bin, "claude"), 0o755);
-  const stateDir = freshStateDir();
+  const stateDirectory = freshStateDirectory();
   const mode = (path: string) => (existsSync(path) ? statSync(path).mode : null);
-  assert.doesNotThrow(() => create({ ack: "front" }, fakePluginDependencies({ stateDir, env: { PATH: bin }, mode })));
-  assert.equal(existsSync(stateDir), false, "made, it touches nothing");
-  const front = frontOf({ env: { PATH: bin }, mode, stateDir, log: () => {} });
+  assert.doesNotThrow(() => create({ ack: "front" }, fakePluginDependencies({ stateDir: stateDirectory, env: { PATH: bin }, mode })));
+  assert.equal(existsSync(stateDirectory), false, "made, it touches nothing");
+  const front = frontOf({ env: { PATH: bin }, mode, stateDir: stateDirectory, log: () => {} });
   assert.deepEqual(await front.answer("what is ready"), { say: "Okay.", pass: true });
   front.close();
-  assert.ok(existsSync(join(stateDir, "voice", "front")));
-  assert.deepEqual(await frontOf({ env: { PATH: join(scratch, "empty") }, mode, stateDir, log: () => {} }).answer("hello"), { say: "", pass: true });
+  assert.ok(existsSync(join(stateDirectory, "voice", "front")));
+  assert.deepEqual(await frontOf({ env: { PATH: join(scratch, "empty") }, mode, stateDir: stateDirectory, log: () => {} }).answer("hello"), { say: "", pass: true });
 });

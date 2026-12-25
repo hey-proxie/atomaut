@@ -3,9 +3,8 @@
  * module: one utterance while it is being heard, and the segment it makes (HEY-70)
  */
 import { FRAME_MS, framesIn, levelDatabase, VAD } from "./levels.ts";
-
-/** One utterance: its audio (pre-roll and trailing silence included), how long somebody spoke in it, the mean level of that voiced part in dBFS, and whether it began over a playing reply. */
-export type Segment = Readonly<{ samples: Int16Array; voicedMs: number; level: number; overPlayback: boolean }>;
+import type { BeginOptions } from "./vad.types.ts";
+import type { Segment } from "./utterance.types.ts";
 
 /** An utterance in progress. It starts with the pre-roll, and `#voicedUntil` is one past the last frame loud enough to be speech. */
 export class Utterance {
@@ -18,7 +17,7 @@ export class Utterance {
   #finished = false;
 
   /** An utterance that starts with `frames`, the pre-roll and the loud frames that began it; `about` says whether it began over a playing reply, and the silence that ends it. */
-  constructor(frames: Int16Array[], about: Readonly<{ overPlayback: boolean; endSilenceMs: number }>) {
+  constructor(frames: Int16Array[], about: BeginOptions) {
     this.#frames = frames;
     this.#voicedFrom = frames.length - VAD.startFrames;
     this.#voicedUntil = frames.length;
@@ -26,7 +25,7 @@ export class Utterance {
     this.#endSilenceMs = about.endSilenceMs;
   }
 
-  /** Takes `frame`, which is silence below `silentBelowDb`. */
+  /** Takes `frame`, which is silence below `silentBelowDatabase`. */
   add(frame: Int16Array, silentBelowDatabase: number): void {
     this.#frames.push(frame);
     const isSilent = levelDatabase(frame) < silentBelowDatabase;

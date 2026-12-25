@@ -11,6 +11,9 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
+import type { FinishedTurn } from "./turn-ask.types.ts";
+import type { ModelDigest, ModelPin, Ort, TurnModel, TurnModelDependencies } from "./turn-model.types.ts";
+
 /** The pinned model: Smart Turn v3.2 for the CPU, at a fixed revision of its Hugging Face repository, and its SHA-256. */
 export const TURN_MODEL = Object.freeze({
   file: "smart-turn-v3.2-cpu.onnx",
@@ -31,24 +34,19 @@ export const MELS = 80;
 export const FRAMES = SAMPLES / HOP;
 const MEL_FLOOR = 1e-10;
 
-/** Where the model is kept in the state folder `stateDir`. */
-export const turnModelPath = (stateDir: string): string => join(stateDir, "voice", "models", TURN_MODEL.file);
+/** Where the model is kept in the state folder `stateDirectory`. */
+export const turnModelPath = (stateDirectory: string): string => join(stateDirectory, "voice", "models", TURN_MODEL.file);
 
 /** Whether `bytes` are the model `pin` names, by its SHA-256: the shipped model unless a test names another. */
-export const isPinnedTurnModel = (bytes: Uint8Array, pin: Readonly<{ sha256: string }> = TURN_MODEL): boolean => createHash("sha256").update(bytes).digest("hex") === pin.sha256;
-
-/** The model's reading of `samples` (16 kHz mono, -1 to 1): the probability that the person has finished their turn. */
-export type TurnModel = (samples: Float32Array) => Promise<number>;
-
-/** What {@link lazyFinishedTurn} needs: where the model is kept, how to download it, and where to say why it is not used. */
-export type TurnModelDeps = Readonly<{ path: string; fetch: typeof fetch; log: (line: string) => void; load?: (path: string) => Promise<TurnModel>; pin?: Readonly<{ url: string; sha256: string }> }>;
+export const isPinnedTurnModel = (bytes: Uint8Array, pin: ModelDigest = TURN_MODEL): boolean => createHash("sha256").update(bytes).digest("hex") === pin.sha256;
 
 /**
  * The listener's question "is this a finished turn?", answered by the model at the `path` of `deps`, downloaded there once and checked against its pin if it is
  * not there yet. The model is loaded at the first question, not at start, so a listener without it starts as quickly as one with it. When the model cannot be had
  * (no onnxruntime-node, no network, a download that is not the pinned model), the reason is logged once and every answer is null: the pause rules decide.
+ * @param dependencies where the model is kept, how it is downloaded, and where the reason is logged
  */
-export function lazyFinishedTurn(dependencies: TurnModelDeps): (samples: Int16Array) => Promise<boolean | null> {
+export function lazyFinishedTurn(dependencies: TurnModelDependencies): FinishedTurn {
   let model: Promise<TurnModel | null> | null = null;
   return async (samples) => {
     model ??= loadModel(dependencies);
@@ -57,8 +55,11 @@ export function lazyFinishedTurn(dependencies: TurnModelDeps): (samples: Int16Ar
   };
 }
 
-/** The model `deps` names, downloaded first if it is not there; null, said once in its log, when it cannot be had. */
-async function loadModel(dependencies: TurnModelDeps): Promise<TurnModel | null> {
+/**
+ * The model `dependencies` names, downloaded first if it is not there; null, said once in its log, when it cannot be had.
+ * @param dependencies where the model is, and how it is loaded and logged
+ */
+async function loadModel(dependencies: TurnModelDependencies): Promise<TurnModel | null> {
   try {
     await ensureModel(dependencies);
     return await (dependencies.load ?? onnxTurnModel)(dependencies.path);
@@ -68,22 +69,20 @@ async function loadModel(dependencies: TurnModelDeps): Promise<TurnModel | null>
   }
 }
 
-/** Downloads the pinned model to the `path` of `deps` unless it is there already. THROWS when the download is not the pinned model, which is then not kept. */
-async function ensureModel(dependencies: TurnModelDeps): Promise<void> {
-  const pin = dependencies.pin ?? TURN_MODEL;
+/**
+ * Downloads the pinned model to the `path` of `dependencies` unless it is there already. THROWS when the download is not the pinned model, which is then not kept.
+ * @param dependencies where the model goes, and the pin it must match
+ */
+async function ensureModel(dependencies: TurnModelDependencies): Promise<void> {
+  const pin: ModelPin = dependencies.pin ?? TURN_MODEL;
   if (existsSync(dependencies.path) && isPinnedTurnModel(readFileSync(dependencies.path), pin)) return;
-  const bytes = new Uint8Array(await (await dependencies.fetch(pin.url)).arrayBuffer());
+  const response = await dependencies.fetch(pin.url);
+  const bytes = new Uint8Array(await response.arrayBuffer());
   if (!isPinnedTurnModel(bytes, pin)) throw new Error(`the download of ${pin.url} is not the pinned model, so it was not kept`);
   mkdirSync(dirname(dependencies.path), { recursive: true });
   writeFileSync(`${dependencies.path}.partial`, bytes);
   renameSync(`${dependencies.path}.partial`, dependencies.path);
 }
-
-/** The minimal onnxruntime-node surface this module uses. */
-type Ort = {
-  InferenceSession: { create: (path: string, options: object) => Promise<{ run: (feeds: Record<string, unknown>) => Promise<Record<string, { data: ArrayLike<number> }>> }> };
-  Tensor: new (type: string, data: Float32Array, dims: readonly number[]) => unknown;
-};
 
 /** The model at `path`, run by onnxruntime-node on one thread. THROWS a refusal when onnxruntime-node is not installed, or the model cannot be loaded. */
 export async function onnxTurnModel(path: string): Promise<TurnModel> {
@@ -118,7 +117,8 @@ function floatsOf(samples: Int16Array): Float32Array {
 export function whisperFeatures(samples: Float32Array): Float32Array {
   const padded = reflectPadded(normalisedLast(samples));
   const columns = Array.from({ length: FRAMES }, (_, frame) => melColumn(powerSpectrum(padded, frame * HOP)));
-  const loudest = columns.reduce((most, column) => column.reduce((top, value) => Math.max(top, value), most), -Infinity);
+  let loudest = -Infinity;
+  for (const column of columns) for (const value of column) loudest = Math.max(loudest, value);
   return Float32Array.from({ length: MELS * FRAMES }, (_, at) => (Math.max(columns[at % FRAMES][Math.floor(at / FRAMES)], loudest - 8) + 4) / 4);
 }
 
@@ -138,7 +138,7 @@ function reflectPadded(signal: Float64Array): Float64Array {
   return Float64Array.from({ length: signal.length + N_FFT }, (_, at) => {
     const index = at - half;
     if (index < 0) return signal[-index];
-    return index > last ? signal[2 * last - index] : signal[index];
+    return signal[index > last ? 2 * last - index : index];
   });
 }
 

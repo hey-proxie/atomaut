@@ -5,18 +5,13 @@
  * ends at once; an unfinished one is left to the full pause, and the transcript's guess is not asked about it. A model that gives no answer leaves the pause
  * rules to decide.
  */
-import type { Segment } from "./utterance.ts";
+import type { Answer, FinishedTurn, OnFinished, ReadingMark, Sofar } from "./turn-ask.types.ts";
 
 /** The pause after which the model is asked. */
 export const TURN_CHECK_MS = 250;
 /** How much of the pause the model hears on the end of the utterance. */
 export const KEPT_SILENCE_MS = 200;
 const SAMPLES_PER_MS = 16;
-
-/** The model's answer for `samples`: true for a finished turn, false for an unfinished one, null for none. */
-export type FinishedTurn = (samples: Int16Array) => Promise<boolean | null>;
-/** What the listener is hearing: its segment so far, the pause at its end, and the mark of this reading. */
-type Sofar = Readonly<{ segment: Segment; silentMs: number; mark: object }>;
 
 export class TurnAsk {
   readonly #finished: FinishedTurn;
@@ -29,12 +24,31 @@ export class TurnAsk {
   }
 
   /** Asks the model about `sofar` once its pause is long enough, once a reading; `onFinished` is given the reading's mark when the model says it is finished. */
-  ask(sofar: Sofar, onFinished: (mark: object) => void): void {
+  ask(sofar: Sofar, onFinished: OnFinished): void {
     if (this.#asking || isSameReading(this.#asked, sofar.mark) || sofar.silentMs < TURN_CHECK_MS) return;
-    [this.#asking, this.#asked, this.#verdict] = [true, sofar.mark, undefined];
-    void this.#finished(lastHeard(sofar)).catch(() => null)
-      .then((verdict) => this.#answered(sofar.mark, { verdict, onFinished }))
-      .finally(() => { this.#asking = false; });
+    this.#asking = true;
+    this.#asked = sofar.mark;
+    this.#verdict = undefined;
+    void this.#settle(sofar, onFinished);
+  }
+
+  /** Waits for the model's answer about `sofar`, then records it and calls `onFinished` when it is finished; a failed answer is no answer. */
+  async #settle(sofar: Sofar, onFinished: OnFinished): Promise<void> {
+    try {
+      const verdict = await this.#verdictOf(sofar);
+      this.#answered(sofar.mark, { verdict, onFinished });
+    } finally {
+      this.#asking = false;
+    }
+  }
+
+  /** The model's answer about `sofar`, or null when it fails to give one. */
+  async #verdictOf(sofar: Sofar): Promise<boolean | null> {
+    try {
+      return await this.#finished(lastHeard(sofar));
+    } catch {
+      return null;
+    }
   }
 
   /** Whether the model is deciding the reading `mark`: it was asked about it and has not answered "no answer". */
@@ -42,7 +56,7 @@ export class TurnAsk {
     return isSameReading(this.#asked, mark) && this.#verdict !== null;
   }
 
-  #answered(mark: object, { verdict, onFinished }: Readonly<{ verdict: boolean | null; onFinished: (mark: object) => void }>): void {
+  #answered(mark: object, { verdict, onFinished }: Answer): void {
     if (!isSameReading(this.#asked, mark)) return;
     this.#verdict = verdict;
     if (verdict === true) onFinished(mark);
@@ -57,6 +71,7 @@ export function lastHeard({ segment, silentMs }: Pick<Sofar, "segment" | "silent
 
 /** Whether `mark` is the reading `checked` was: the same utterance, with nothing said into it since. */
 export function isSameReading(checked: object | null, mark: object): boolean {
-  const [earlier, now] = [checked as { heard?: unknown; voicedMs?: number } | null, mark as { heard?: unknown; voicedMs?: number }];
+  const earlier = checked as ReadingMark | null;
+  const now = mark as ReadingMark;
   return earlier !== null && earlier.heard === now.heard && earlier.voicedMs === now.voicedMs;
 }

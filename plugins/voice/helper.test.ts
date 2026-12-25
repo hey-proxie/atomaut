@@ -1,4 +1,4 @@
-// @ts-check
+/* eslint-disable-line clean-code/no-vague-paths -- the file keeps its name: the test-spawn baselines and the acceptance notes name it */ // @ts-check
 /** The voice helper's source, build and signing step, checked on a machine that has no Mac, no Swift and no microphone: `build.sh` runs against stand-ins for the programs it calls. */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,13 +8,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseDocument } from "yaml";
 import { HELPER_PROTOCOL_VERSION } from "./helper-client.ts";
+import type { BuildWorld, StandIns, WorkflowStep } from "./index.types.ts";
 
 const helper = new URL("./helper/", import.meta.url).pathname;
 const workflow = new URL("../../.github/workflows/voice-helper.yml", import.meta.url).pathname;
 const read = (name: string) => readFileSync(join(helper, name), "utf8");
 const scratch = mkdtempSync(join(tmpdir(), "voice-helper-build-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let next = 0;
+const counter = { next: 0 };
 
 /** Stand-ins for a Mac with Swift, which `uname` says it is: `swiftc` writes the file it is asked for, `codesign` says what it was given and succeeds, `shasum` is the system's sha256sum. */
 const mac = (uname = "Darwin") => standIns({
@@ -25,13 +26,13 @@ const mac = (uname = "Darwin") => standIns({
 });
 
 /** A directory of stand-in `programs`: each is a shell script, whose text is `body`. `calls` is where every one of them writes its name and arguments. */
-function standIns(programs: Record<string, string>) {
-  const directory = join(scratch, `bin-${next++}`);
+function standIns(programs: Record<string, string>): StandIns {
+  const directory = join(scratch, `bin-${counter.next++}`);
   const calls = join(directory, "calls.log");
   mkdirSync(directory);
   writeFileSync(calls, "");
   for (const [name, body] of Object.entries(programs)) {
-    writeFileSync(join(directory, name), `#!/bin/sh\n${body.replaceAll("CALLS", calls)}\n`);
+    writeFileSync(join(directory, name), `#!/bin/sh\n${body.replaceAll("CALLS", () => calls)}\n`);
     chmodSync(join(directory, name), 0o755);
   }
   return { directory, calls: () => readFileSync(calls, "utf8").split("\n").filter((line) => line !== "") };
@@ -39,7 +40,7 @@ function standIns(programs: Record<string, string>) {
 
 const PATH_OF_PLAIN_TOOLS = "/usr/bin:/bin";
 
-function build(world: { directory: string }, environment: Record<string, string> = {}, path = `${world.directory}:${PATH_OF_PLAIN_TOOLS}`) {
+function build(world: BuildWorld, environment: Record<string, string> = {}, path = `${world.directory}:${PATH_OF_PLAIN_TOOLS}`) {
   const installTo = join(scratch, "installed");
   return spawnSync("/bin/sh", [join(helper, "build.sh")], { encoding: "utf8", env: { PATH: path, HOME: scratch, TMPDIR: scratch, VOICE_HELPER_INSTALL_DIR: installTo, ...environment } });
 }
@@ -67,8 +68,8 @@ test("it builds the one source file, and signs ad hoc with the hardened runtime,
   const built = build(world);
   assert.equal(built.status, 0, built.stderr);
   const [compile, sign, verify] = world.calls();
-  assert.match(compile, new RegExp(`^swiftc -O -swift-version 5 -o .*/VoiceHelper\\.app/Contents/MacOS/VoiceHelper ${helper}VoiceHelper\\.swift$`));
-  assert.match(sign, new RegExp(`^codesign --force --options runtime --entitlements ${helper}VoiceHelper\\.entitlements --identifier io\\.github\\.agent-org\\.voice-helper --sign - .*/VoiceHelper\\.app$`));
+  assert.match(compile, new RegExp(String.raw`^swiftc -O -swift-version 5 -o .*/VoiceHelper\.app/Contents/MacOS/VoiceHelper ${helper}VoiceHelper\.swift$`));
+  assert.match(sign, new RegExp(String.raw`^codesign --force --options runtime --entitlements ${helper}VoiceHelper\.entitlements --identifier io\.github\.agent-org\.voice-helper --sign - .*/VoiceHelper\.app$`));
   assert.match(verify, /^codesign --verify --strict /);
   assert.ok(existsSync(join(scratch, "installed", "VoiceHelper.app", "Contents", "Info.plist")));
   assert.ok(existsSync(join(scratch, "installed", "VoiceHelper.app", "Contents", "MacOS", "VoiceHelper")));
@@ -108,7 +109,7 @@ test("Info.plist asks for the microphone with a reason, is an agent app with no 
 
 test("the entitlements are the microphone's and no more, which the hardened runtime needs", () => {
   const entitlements = read("VoiceHelper.entitlements");
-  assert.deepEqual([...entitlements.matchAll(/<key>([^<]+)<\/key>/g)].map(([, key]) => key), ["com.apple.security.device.audio-input"]);
+  assert.deepEqual(entitlements.matchAll(/<key>([^<]+)<\/key>/g).map(([, key]) => key).toArray(), ["com.apple.security.device.audio-input"]);
 });
 
 test("the Swift protocol version is the plugin's, so a helper built from another checkout is refused by name", () => {
@@ -132,7 +133,9 @@ test("voice processing does not turn down the Mac's other audio: ducking is set 
 
 const swiftc = spawnSync("sh", ["-c", "command -v swiftc"], { encoding: "utf8" }).stdout.trim();
 
-test("the capture, run by the helper's own --self-test with a stand-in engine and real notifications: a client or an audio change from the engine that finds it stopped opens it again", { skip: process.platform !== "darwin" || swiftc === "" ? "needs macOS and swiftc; the voice-helper workflow runs it on macOS" : false }, () => {
+const SELF_TEST_SKIP = swiftc === "" || process.platform !== "darwin" ? "needs macOS and swiftc; the voice-helper workflow runs it on macOS" : false;
+
+test("the capture, run by the helper's own --self-test with a stand-in engine and real notifications: a client or an audio change from the engine that finds it stopped opens it again", { skip: SELF_TEST_SKIP }, () => {
   const binary = join(scratch, "VoiceHelper-self-test");
   const build = spawnSync(swiftc, ["-swift-version", "5", "-o", binary, join(helper, "VoiceHelper.swift")], { encoding: "utf8" });
   assert.equal(build.status, 0, build.stderr);
@@ -141,7 +144,7 @@ test("the capture, run by the helper's own --self-test with a stand-in engine an
 });
 
 test("the workflow runs the helper's self-test on the app it built, after the signing check and before the second build", () => {
-  const steps: { run?: string }[] = parseDocument(readFileSync(workflow, "utf8")).toJS().jobs.build.steps;
+  const steps: WorkflowStep[] = parseDocument(readFileSync(workflow, "utf8")).toJS().jobs.build.steps;
   const at = (needle: string) => steps.findIndex((step) => step.run?.includes(needle));
   const selfTest = steps.findIndex((step) => step.run?.trim() === '"$VOICE_HELPER_INSTALL_DIR/VoiceHelper.app/Contents/MacOS/VoiceHelper" --self-test');
   const signing = at("codesign --verify");

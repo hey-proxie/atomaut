@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FRAMES, MELS, TURN_MODEL, lazyFinishedTurn, whisperFeatures } from "./turn-model.ts";
+import type { TurnModel } from "./turn-model.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-turn-model-"));
 after(() => { rmSync(scratch, { recursive: true, force: true }); });
@@ -36,6 +37,20 @@ test("only the last 8 seconds are heard: what was said before them changes nothi
   assert.deepEqual(whisperFeatures(longer), whisperFeatures(Float32Array.from(kept)));
 });
 
+/** A model that answers 1 whatever it is given. */
+const answerOne: TurnModel = async () => 1;
+
+/** A model that answers 1 whatever it is given, loaded at once. */
+const alwaysOne = async (): Promise<TurnModel> => answerOne;
+
+/** A model that answers the next of `probabilities`, and notes the first sample of each reading in `given`. */
+function modelAnswering(probabilities: number[], given: number[]): TurnModel {
+  return async (samples) => {
+    given.push(samples[0]);
+    return probabilities.shift() ?? 0;
+  };
+}
+
 /** Bytes standing for the model in these tests, and the pin they match. */
 const MODEL_BYTES = new Uint8Array([7, 7, 7, 7]);
 const PIN = { url: "https://example.test/model.onnx", sha256: createHash("sha256").update(MODEL_BYTES).digest("hex") };
@@ -51,7 +66,7 @@ test("a download that is not the pinned model is not kept, the reason is logged 
   const path = join(scratch, "a", TURN_MODEL.file);
   const log: string[] = [];
   const { fetch, calls } = fetchOf(new Uint8Array([1, 2, 3]));
-  const finished = lazyFinishedTurn({ path, fetch, log: (line) => log.push(line), pin: PIN, load: async () => async () => 1 });
+  const finished = lazyFinishedTurn({ path, fetch, log: (line) => { log.push(line); }, pin: PIN, load: alwaysOne });
   assert.equal(await finished(new Int16Array(160)), null);
   assert.equal(await finished(new Int16Array(160)), null);
   assert.equal(existsSync(path), false);
@@ -64,7 +79,7 @@ test("a model that cannot be loaded (no onnxruntime-node) is logged once, and ev
   const path = join(scratch, "b", TURN_MODEL.file);
   const log: string[] = [];
   const pinned = MODEL_BYTES;
-  const finished = lazyFinishedTurn({ path, fetch: fetchOf(pinned).fetch, log: (line) => log.push(line), pin: PIN, load: async () => { throw new Error("needs onnxruntime-node"); } });
+  const finished = lazyFinishedTurn({ path, fetch: fetchOf(pinned).fetch, log: (line) => { log.push(line); }, pin: PIN, load: async () => { throw new Error("needs onnxruntime-node"); } });
   assert.equal(await finished(new Int16Array(160)), null);
   assert.equal(await finished(new Int16Array(160)), null);
   assert.deepEqual(log.length, 1);
@@ -77,7 +92,7 @@ test("the pinned model is downloaded once and loaded once; its probability is re
   const loads: string[] = [];
   const given: number[] = [];
   const probabilities = [0.9, 0.2];
-  const finished = lazyFinishedTurn({ path, fetch, log: () => undefined, pin: PIN, load: async (at) => { loads.push(at); return async (samples) => { given.push(samples[0]); return probabilities.shift() ?? 0; }; } });
+  const finished = lazyFinishedTurn({ path, fetch, log: () => undefined, pin: PIN, load: async (at) => { loads.push(at); return modelAnswering(probabilities, given); } });
   assert.deepEqual([await finished(Int16Array.of(-32_768)), await finished(Int16Array.of(16_384))], [true, false]);
   assert.deepEqual(given, [-1, 0.5]);
   assert.deepEqual([calls.length, loads], [1, [path]]);
@@ -87,8 +102,8 @@ test("the pinned model is downloaded once and loaded once; its probability is re
 test("a model already there and pinned is not downloaded again", async () => {
   const path = join(scratch, "d", TURN_MODEL.file);
   const { fetch } = fetchOf(MODEL_BYTES);
-  await lazyFinishedTurn({ path, fetch, log: () => undefined, pin: PIN, load: async () => async () => 1 })(new Int16Array(1));
+  await lazyFinishedTurn({ path, fetch, log: () => undefined, pin: PIN, load: alwaysOne })(new Int16Array(1));
   const again = fetchOf(new Uint8Array());
-  assert.equal(await lazyFinishedTurn({ path, fetch: again.fetch, log: () => undefined, pin: PIN, load: async () => async () => 1 })(new Int16Array(1)), true);
+  assert.equal(await lazyFinishedTurn({ path, fetch: again.fetch, log: () => undefined, pin: PIN, load: alwaysOne })(new Int16Array(1)), true);
   assert.deepEqual(again.calls, []);
 });

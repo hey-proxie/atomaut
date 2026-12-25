@@ -44,7 +44,7 @@ test("a front that is slow, unreadable or missing says nothing and passes the me
   const logged: string[] = [];
   const claude = fakeClaude([null, "no prefix here", `${PASS} Okay.`]);
   let waits = 0;
-  const front = new Front({ processes: claude.processes, claude: "/bin/claude", folder, log: (line) => logged.push(line), wait: async (ms) => { waits += 1; assert.equal(ms, FRONT_ANSWER_MS); if (waits !== 1) await never(); } });
+  const front = new Front({ processes: claude.processes, claude: "/bin/claude", folder, log: (line) => { logged.push(line); }, wait: async (ms) => { waits += 1; assert.equal(ms, FRONT_ANSWER_MS); if (waits !== 1) await never(); } });
   assert.deepEqual(await front.answer("one"), { say: "", pass: true });
   assert.deepEqual(await front.answer("two"), { say: "", pass: true });
   assert.deepEqual(await front.answer("three"), { say: "Okay.", pass: true });

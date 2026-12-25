@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createIntentHandler } from "../../src/messaging/intent.ts";
 import { createLedger } from "../../src/messaging/ledger/ledger.ts";
+import type { TextCarrier } from "./index.types.ts";
 import { ASLEEP_MAX_UTTERANCE_MS, isPastAsleepCap, TALKED_OVER, BARGE_IN_MS, SHORT_UTTERANCE_MS, ECHO_TAIL_MS } from "./listen.ts";
 import { FRAME_MS } from "./levels.ts";
 import { listen, withFront } from "./room.test.support.ts";
@@ -80,7 +81,7 @@ test("hey Claude, under an alias too, wakes it, and the next utterance is forwar
   });
   assert.deepEqual(heard.did, [...WOKE, "offset", "forward What is ready for review?"]);
   const [event] = heard.accepted;
-  assert.deepEqual([event.from, event.kind, (event as { text?: string }).text], ["voice:room", "message", "What is ready for review?"]);
+  assert.deepEqual([event.from, event.kind, (event as TextCarrier).text], ["voice:room", "message", "What is ready for review?"]);
   assert.equal(heard.offset, event.id);
 });
 
@@ -167,13 +168,13 @@ test("asleep, a stop phrase acts only while there is a reply to stop", async () 
 });
 
 test("a stop does not wait for a forward still in flight", async () => {
-  let release = () => {};
+  const forwarded = Promise.withResolvers<void>();
   const heard = await listen(async (room, did) => {
     await room.say("hey claude write the report");
     await room.say("stop");
     assert.deepEqual(did.slice(-4), ["interrupt", "intent stop", ...SLEPT], "the first message is still being forwarded");
-    release();
-  }, { forward: () => new Promise<void>((resolve) => { release = resolve; }) });
+    forwarded.resolve();
+  }, { forward: () => forwarded.promise });
   assert.equal(heard.accepted.length, 1);
 });
 
@@ -185,7 +186,7 @@ test("after a stop, talk in the room is not sent on: it waits for the wake phras
     await room.say("hey claude");
     await room.say("carry on");
   });
-  assert.deepEqual(heard.accepted.map((event) => (event as { text?: string }).text), ["write the report", "carry on"]);
+  assert.deepEqual(heard.accepted.map((event) => (event as TextCarrier).text), ["write the report", "carry on"]);
 });
 
 test("goodbye Claude puts it to sleep, and what is said afterwards is dropped", async () => {

@@ -5,8 +5,7 @@
 import { EventEmitter } from "node:events";
 import { readFileSync, statSync } from "node:fs";
 import { PassThrough, Writable } from "node:stream";
-
-type Played = Readonly<{ path: string; mode: number; bytes: string }>;
+import type { ForgetPid, Played } from "./fake-child.types.ts";
 
 let nextPid = 5000;
 
@@ -23,9 +22,9 @@ export class Started extends EventEmitter {
   /** The mode of the file it was given to play and what that held, read as it started. */
   readonly played: Played | undefined;
   #ended = false;
-  readonly #forget: (pid: number) => void;
+  readonly #forget: ForgetPid;
 
-  constructor(program: string, commandArguments: readonly string[], forget: (pid: number) => void) {
+  constructor(program: string, commandArguments: readonly string[], forget: ForgetPid) {
     super();
     this.program = program;
     this.args = commandArguments;

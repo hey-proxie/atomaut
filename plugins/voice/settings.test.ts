@@ -1,6 +1,7 @@
 // @ts-check
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { RefusalError } from "./index.types.ts";
 import manifest from "./package.json" with { type: "json" };
 import { DEFAULTS, voiceSettings } from "./settings.ts";
 
@@ -44,6 +45,7 @@ test("a given setting is used, a trailing slash is dropped, and a device index m
 });
 
 test("an endpoint off this machine is refused by name: recorded speech never leaves it", () => {
+  // eslint-disable-next-line unicorn/prefer-https -- the refusal is what is tested: a plain http endpoint must be turned away by name
   for (const url of ["http://example.com/v1", "http://192.0.2.4:2022/v1", "http://127.0.0.1.evil.test/v1", "file:///tmp/x", "not a url"]) {
     assert.throws(() => voiceSettings({ sttUrl: url }), /voice: messaging\.sttUrl must be an http URL on 127\.0\.0\.1/, url);
     assert.throws(() => voiceSettings({ ttsUrl: url }), /voice: messaging\.ttsUrl/, url);
@@ -51,7 +53,7 @@ test("an endpoint off this machine is refused by name: recorded speech never lea
 });
 
 test("a refused setting says restarting cannot mend it, so the listener exits as refused and no service restarts it for ever", () => {
-  assert.throws(() => voiceSettings({ duplex: "both" }), (error: Error & { refusal?: boolean }) => error.refusal === true);
+  assert.throws(() => voiceSettings({ duplex: "both" }), (error: RefusalError) => error.refusal === true);
 });
 
 test("a malformed setting is refused by name and never read as its default", () => {
@@ -59,13 +61,13 @@ test("a malformed setting is refused by name and never read as its default", () 
     ["voice", ""], ["inputDevice", -1], ["inputDevice", null], ["wakePhrases", []], ["wakePhrases", "hey claude"], ["stopPhrases", ["..."]],
     ["sleepAfterSeconds", 0], ["sleepAfterSeconds", "120"], ["endSilenceMs", 0], ["endSilenceMs", "1500"], ["endSilenceMs", 30_000], ["ack", "tink"], ["ack", true], ["duplex", "both"], ["earcons", "true"], ["speak", 0],
   ];
-  for (const [name, value] of wrong) assert.throws(() => voiceSettings({ [name]: value }), new RegExp(`^TypeError: voice: messaging\\.${name} `), `${name}=${JSON.stringify(value)}`);
+  for (const [name, value] of wrong) assert.throws(() => voiceSettings({ [name]: value }), new RegExp(String.raw`^TypeError: voice: messaging\.${name} `), `${name}=${JSON.stringify(value)}`);
 });
 
 test("HEY-72: capture is ffmpeg unless it is helper, and anything else is refused by name", () => {
   assert.equal(voiceSettings({}).capture, "ffmpeg");
   assert.equal(voiceSettings({ capture: "helper" }).capture, "helper");
-  assert.throws(() => voiceSettings({ capture: "avfoundation" }), (error: Error & { refusal?: boolean }) => error.refusal === true && /^TypeError: voice: messaging\.capture must be "ffmpeg" or "helper"$/.test(String(error)));
+  assert.throws(() => voiceSettings({ capture: "avfoundation" }), (error: RefusalError) => error.refusal === true && /^TypeError: voice: messaging\.capture must be "ffmpeg" or "helper"$/.test(String(error)));
 });
 
 test("HEY-72: with the helper an absent duplex is full, since echo cancellation is what makes it safe on speakers; a duplex that is given is honoured; with ffmpeg it stays half", () => {

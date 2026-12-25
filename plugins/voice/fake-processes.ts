@@ -3,16 +3,8 @@
  * module: programs that exist only in memory, for the voice plugin's tests (HEY-70)
  */
 import { Started } from "./fake-child.ts";
-import type { Processes } from "./seams.ts";
-
-export type FakeOptions = Readonly<{
-  /** How long a player plays what it was given; `Infinity` until it is killed. */
-  playMs?: (child: Started) => number;
-  /** Programs that cannot start. */
-  missing?: readonly string[];
-  /** Told of every program as it is started, before it runs: what `open` does to the voice helper, a test does here (HEY-72). */
-  onStart?: (child: Started) => void;
-}>;
+import type { FakeOptions } from "./fake-processes.types.ts";
+import type { Processes } from "./seams.types.ts";
 
 /** A player reads its input, plays for `playMs`, and exits 0. `open` exits 0 at once, as it does once LaunchServices has the app. */
 export class FakeProcesses implements Processes {
@@ -45,8 +37,8 @@ export class FakeProcesses implements Processes {
   #run(child: Started): void {
     this.#alive.set(child.pid, child);
     if (child.program === "afplay") this.#play(child);
-    if (child.program === "ffplay") child.stdin.once("finish", () => this.#play(child));
-    if (child.program === "open") setTimeout(() => child.end(0), 1);
+    else if (child.program === "ffplay") child.stdin.once("finish", () => this.#play(child));
+    else if (child.program === "open") setTimeout(() => child.end(0), 1);
   }
 
   #play(child: Started): void {

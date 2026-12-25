@@ -12,9 +12,11 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { type ReadableStream, TransformStream } from "node:stream/web";
 
-import type { HelperClient } from "./helper-client.ts";
 import { REPLY_FILE, TEMPORARY_PREFIX } from "./reply-file.ts";
-import { type Child, exitOf, killOnAbort, type Processes } from "./seams.ts";
+import { exitOf, killOnAbort } from "./seams.ts";
+import type { Child } from "./seams.types.ts";
+import type { HelperClient } from "./helper-client.ts";
+import type { FilePlayback, FileReply, Playback, Reply, Synthesis } from "./tts.types.ts";
 
 const TTS_TIMEOUT_MS = 60_000;
 /** Kokoro's `pcm`: 16-bit mono at this rate. */
@@ -28,16 +30,6 @@ const PRIVATE_FILE = 0o600;
  */
 export const LEAD_IN_MS = 250;
 const LEAD_IN = new Uint8Array((PCM_RATE * LEAD_IN_MS / 1000) * 2);
-
-/** `helper` is the voice helper that plays every sound when the project's `capture` is `"helper"`; absent, `ffplay` or `afplay` does. */
-export type Synthesis = Readonly<{
-  url: string; voice: string; fetch: typeof fetch; processes: Processes; findProgram: (name: string) => string | null; temporaryDirectory: string; helper?: HelperClient;
-}>;
-
-/** `signal` aborts a reply that was cut, `hold` is told of the program playing it, with the file it plays when there is one, and `holdHelper` that the voice helper plays it. */
-export type Playback = Readonly<{ signal: AbortSignal; hold: (child: Child, file?: string) => void; holdHelper: () => void }>;
-
-type Reply = Readonly<{ text: string; synthesis: Synthesis; playback: Playback }>;
 
 /** Synthesises `text` with `synthesis` and plays it to the end, or until the signal of `playback` aborts. */
 export async function speakAloud(text: string, synthesis: Synthesis, playback: Playback): Promise<void> {
@@ -95,6 +87,7 @@ async function pcmOf(reply: Reply): Promise<ReadableStream<Uint8Array>> {
   const firstAudio = await bodyOf(speechOf(reply, "pcm", first));
   if (rest === "") return firstAudio;
   const restAudio = bodyOf(speechOf(reply, "pcm", rest));
+  // eslint-disable-next-line unicorn/prefer-await -- a rejection of the rest must be marked as handled at once: the rest is only awaited once the first sentence has played, and an earlier failure would be unhandled
   restAudio.catch(() => undefined);
   return concatenated(firstAudio, restAudio);
 }
@@ -109,11 +102,33 @@ async function bodyOf(response: Promise<Response>): Promise<ReadableStream<Uint8
 /** `first`, then `later` once it comes. Cancelling the result cancels both. */
 function concatenated(first: ReadableStream<Uint8Array>, later: Promise<ReadableStream<Uint8Array>>): ReadableStream<Uint8Array> {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-  void (async () => {
-    await first.pipeTo(writable, { preventClose: true });
-    await (await later).pipeTo(writable);
-  })().catch((error: unknown) => writable.abort(error).catch(() => undefined));
+  void pipeBoth(first, later, writable);
   return readable;
+}
+
+/** Pipes `first`, then `later` once it comes, into `writable`; a failure of either aborts `writable` with it. */
+async function pipeBoth(first: ReadableStream<Uint8Array>, later: Promise<ReadableStream<Uint8Array>>, writable: WritableStream<Uint8Array>): Promise<void> {
+  try {
+    await first.pipeTo(writable, { preventClose: true });
+    await pipedFrom(later, writable);
+  } catch (error) {
+    await abortQuietly(writable, error);
+  }
+}
+
+/** Pipes the stream that `later` gives, once it comes, into `writable`. */
+async function pipedFrom(later: Promise<ReadableStream<Uint8Array>>, writable: WritableStream<Uint8Array>): Promise<void> {
+  const audio = await later;
+  await audio.pipeTo(writable);
+}
+
+/** Aborts `writable` with `reason`, and does nothing more when it is already closed or errored. */
+async function abortQuietly(writable: WritableStream<Uint8Array>, reason: unknown): Promise<void> {
+  try {
+    await writable.abort(reason);
+  } catch {
+    return;
+  }
 }
 
 /** `text` split after its first sentence (a full stop, question or exclamation mark and a space), when what follows is long enough to be worth a second request; otherwise all of it and "". */
@@ -141,7 +156,7 @@ async function speechOf(reply: Reply, format: "pcm" | "wav", text: string = repl
 }
 
 /** Waits for the player `child`, named `program`, to end for `playback`. One that was not cut and did not exit 0 is a reply nobody heard. */
-export async function finished(child: Child, program: string, playback: Playback & Readonly<{ file?: string }>): Promise<void> {
+export async function finished(child: Child, program: string, playback: FilePlayback): Promise<void> {
   const exit = exitOf(child);
   const release = killOnAbort(child, playback.signal);
   try {
@@ -159,7 +174,8 @@ function checkEnd(status: number | null, program: string, signal: AbortSignal): 
 /** Plays `reply` with `afplay`, from a file of its own directory that is removed after. */
 async function playFile(reply: Reply): Promise<void> {
   const afplay = afplayOf(reply.synthesis);
-  const audio = Buffer.from(await (await speechOf(reply, "wav")).arrayBuffer());
+  const response = await speechOf(reply, "wav");
+  const audio = Buffer.from(await response.arrayBuffer());
   const directory = await mkdtemp(join(reply.synthesis.temporaryDirectory, TEMPORARY_PREFIX));
   try {
     await playWritten(join(directory, REPLY_FILE), audio, { afplay, reply });
@@ -175,7 +191,7 @@ function afplayOf({ findProgram }: Synthesis): string {
 }
 
 /** Writes `audio` to `file` and plays it with the `player`'s program, unless the reply was cut meanwhile. */
-async function playWritten(file: string, audio: Buffer, player: Readonly<{ afplay: string; reply: Reply }>): Promise<void> {
+async function playWritten(file: string, audio: Buffer, player: FileReply): Promise<void> {
   const { synthesis, playback } = player.reply;
   await writeFile(file, audio, { mode: PRIVATE_FILE });
   if (playback.signal.aborted) return;

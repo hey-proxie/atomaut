@@ -13,41 +13,28 @@ import { delimiter, join } from "node:path";
 import type { ListenOptions, MessagingPair, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
 import type { PluginCheck, PluginDeps as PluginDependencies, PluginSettings } from "../../src/plugins/manifest.ts";
 import { captureFrames } from "./capture.ts";
-import { Front, type FrontAnswer } from "./front.ts";
-import { type CheckPorts, voiceChecks } from "./checks.ts";
+import { Front } from "./front.ts";
+import type { FrontAnswer } from "./front.types.ts";
+import { voiceChecks } from "./checks.ts";
+import type { CheckPorts, ProgramFinder } from "./checks.types.ts";
 import { HelperClient, helperAppAt, helperSocketAt } from "./helper-client.ts";
-import { IDENTITY, type ListenerPorts, runListener } from "./listen.ts";
+import { IDENTITY, runListener } from "./listen.ts";
+import type { ListenerPorts } from "./listen.types.ts";
+import type { PortsResult, ProviderParts, RowResult, SettingsResult, Shared, VoiceMatchPart, VoiceOptions } from "./index.types.ts";
 import { forgetMicrophoneState, recordMicrophoneState } from "./microphone-state.ts";
 import { SpeechQueue } from "./queue.ts";
 import { reasonOf } from "./reason.ts";
-import { type Processes, realProcesses, realSleep, type Sleep } from "./seams.ts";
-import { type Server, speechServers, waitForServers } from "./servers-ready.ts";
+import { realProcesses, realSleep } from "./seams.ts";
+import { speechServers, didServersAnswer } from "./servers-ready.ts";
+import type { Server } from "./servers-ready.types.ts";
 import { MAX_TEXT, Speaker } from "./send.ts";
-import { type VoiceSettings, voiceSettings } from "./settings.ts";
+import { voiceSettings } from "./settings.ts";
+import type { VoiceSettings } from "./settings.types.ts";
 import { createTranscriber } from "./stt.ts";
-import type { FinishedTurn } from "./turn-ask.ts";
 import { lazyFinishedTurn, turnModelPath } from "./turn-model.ts";
 import { captureOfPrint, modelPath, readVoiceprint, sherpaEmbed, VoiceMatch } from "./voiceprint.ts";
 
-export type VoiceOptions = Readonly<{
-  settings: VoiceSettings; fetch: typeof fetch; processes: Processes; findProgram: (name: string) => string | null;
-  stateDir: string; temporaryDirectory: string; now: () => number; sleep: Sleep; log: (line: string) => void;
-  /** The program macOS gives the microphone to, and this process's pid: what the listener writes in `microphone.json` for doctor. */
-  program: Readonly<{ binary: string; pid: number }>;
-  /** The voice helper that records and plays, if and only if `settings.capture` is `"helper"` (HEY-72). */
-  helper?: HelperClient;
-  /** The voice front, when `settings.ack` is `"front"` (`front.ts`). */
-  front?: Front;
-  /** The enrolled voice, when `settings.voiceprint` is `"on"` (`voiceprint.ts`). */
-  voiceMatch?: Pick<VoiceMatch, "matches">;
-  /** Whether what was heard so far is a finished turn, when `settings.turnModel` is `"on"` (`turn-model.ts`). */
-  finishedTurn?: FinishedTurn;
-}>;
-
-/** What the speaker and the listener of one provider share: the queue, and whether the microphone is in the middle of an utterance. */
-type Shared = { readonly queue: SpeechQueue; isHearing: () => boolean };
-
-/** The voice provider of the project's `settings`, given `deps`. THROWS a refusal for `capture: "helper"` on a machine that is not a Mac: the helper is an app, and nothing mends that by waiting. */
+/** The voice provider of the project's `settings`, given `dependencies`. THROWS a refusal for `capture: "helper"` on a machine that is not a Mac: the helper is an app, and nothing mends that by waiting. */
 export function create(settings: PluginSettings, dependencies: PluginDependencies): MessagingProvider {
   const voice = voiceSettings(settings);
   const helper = voice.capture === "helper" ? helperOn(dependencies, process.platform) : undefined;
@@ -62,11 +49,11 @@ export function create(settings: PluginSettings, dependencies: PluginDependencie
 }
 
 /**
- * The voice match of `voice`, read from the state directory of `deps` and logged to its log, for the listener's options: none with the voiceprint off, or enrolled through another capture than the listener's. Echo cancelling changes how a voice
+ * The voice match of `voice`, read from the state directory of `dependencies` and logged to its log, for the listener's options: none with the voiceprint off, or enrolled through another capture than the listener's. Echo cancelling changes how a voice
  * scores (measured 2026-12-17: the owner scored 0.11 on average through the helper against a print recorded through ffmpeg, under the 0.35 threshold), so such a print would drop the
  * enrolled person too, wake phrase and all. It is set aside, said once in the log, until the person enrols again through the listener's capture.
  */
-export function voiceMatchFor(dependencies: Pick<PluginDependencies, "stateDir" | "log">, voice: Pick<VoiceSettings, "voiceprint" | "voiceprintThreshold" | "capture">): { voiceMatch?: VoiceMatch } {
+export function voiceMatchFor(dependencies: Pick<PluginDependencies, "stateDir" | "log">, voice: Pick<VoiceSettings, "voiceprint" | "voiceprintThreshold" | "capture">): VoiceMatchPart {
   if (voice.voiceprint !== "on") return {};
   const print = readVoiceprint(dependencies.stateDir);
   if (captureOfPrint(print) !== voice.capture) {
@@ -76,18 +63,18 @@ export function voiceMatchFor(dependencies: Pick<PluginDependencies, "stateDir" 
   return { voiceMatch: new VoiceMatch({ embed: sherpaEmbed(modelPath(dependencies.stateDir)), print: print.embedding, threshold: voice.voiceprintThreshold, log: dependencies.log }) };
 }
 
-/** The voice front of the user of `deps`: `claude` on their `PATH`, in a folder of its own under the state directory. */
+/** The voice front of the user of `dependencies`: `claude` on their `PATH`, in a folder of its own under the state directory. */
 export function frontOf(dependencies: Pick<PluginDependencies, "env" | "mode" | "stateDir" | "log">): Front {
   return new Front({ processes: realProcesses, claude: programOnPath(dependencies)("claude"), folder: join(dependencies.stateDir, "voice", "front"), log: dependencies.log, wait: realSleep });
 }
 
-/** The client of the voice helper installed for the user of `deps`. THROWS a refusal when `platform` is not macOS. */
+/** The client of the voice helper installed for the user of `dependencies`. THROWS a refusal when `platform` is not macOS. */
 function helperOn(dependencies: Pick<PluginDependencies, "env" | "stateDir" | "mode">, platform: string): HelperClient {
   if (platform !== "darwin") throw Object.assign(new TypeError(`voice: messaging.capture "helper" needs macOS, and this is ${platform}`), { refusal: true });
   return voiceHelperOf(dependencies);
 }
 
-/** The client of the voice helper installed for the user of `deps`, whatever the machine. */
+/** The client of the voice helper installed for the user of `dependencies`, whatever the machine. */
 export function voiceHelperOf(dependencies: Pick<PluginDependencies, "env" | "stateDir" | "mode">): HelperClient {
   return new HelperClient({
     app: helperAppAt(dependencies.env.HOME ?? homedir()), socket: helperSocketAt(dependencies.stateDir), processes: realProcesses, sleep: realSleep, exists: (path) => dependencies.mode(path) !== null,
@@ -132,10 +119,10 @@ function speakerOf(options: VoiceOptions, shared: Shared): Speaker {
  * The microphone loop of the provider built from `parts`, until `listening` aborts it. It opens the microphone once Whisper and Kokoro answer, which launchd does not order for it, and
  * however long that takes; a stop, or a replaced release, ends the wait with the microphone never opened.
  */
-async function listenWith(listening: ListenOptions, parts: Readonly<{ options: VoiceOptions; shared: Shared; speaker: Speaker }>): Promise<void> {
+async function listenWith(listening: ListenOptions, parts: ProviderParts): Promise<void> {
   const { options } = parts;
   forgetEarlierMicrophone(options);
-  const areAnswering = await waitForServers(serversNeeded(options.settings), {
+  const areAnswering = await didServersAnswer(serversNeeded(options.settings), {
     fetch: options.fetch, sleep: listening.sleep, now: options.now, log: options.log, signal: listening.signal, endWhenQuiet: listening.endWhenQuiet,
   });
   if (!areAnswering) return;
@@ -150,7 +137,7 @@ function forgetEarlierMicrophone({ stateDir, log }: Pick<VoiceOptions, "stateDir
 }
 
 /** The microphone loop of `parts` until `listening` aborts it, with the voice front, if any, ended after it. */
-async function listenThenCloseFront(listening: ListenOptions, parts: Readonly<{ options: VoiceOptions; shared: Shared; speaker: Speaker }>): Promise<void> {
+async function listenThenCloseFront(listening: ListenOptions, parts: ProviderParts): Promise<void> {
   try {
     return await runListener(listening, portsOf(listening, parts));
   } finally {
@@ -165,7 +152,7 @@ function serversNeeded(settings: VoiceSettings): readonly Server[] {
 }
 
 /** What the inbound loop of `listening` is given for the provider built from `parts`: the microphone, Whisper, the speaker, and what the microphone tells. */
-function portsOf(listening: ListenOptions, parts: Readonly<{ options: VoiceOptions; shared: Shared; speaker: Speaker }>): ListenerPorts {
+function portsOf(listening: ListenOptions, parts: ProviderParts): ListenerPorts {
   const { options, shared, speaker } = parts;
   const { settings, now } = options;
   return {
@@ -218,8 +205,8 @@ class MicrophoneReports {
   }
 }
 
-/** Where `name` is on the `PATH` of `deps`, or null. */
-function programOnPath(dependencies: Pick<PluginDependencies, "env" | "mode">): (name: string) => string | null {
+/** Where `name` is on the `PATH` of `dependencies`, or null. */
+function programOnPath(dependencies: Pick<PluginDependencies, "env" | "mode">): ProgramFinder {
   const directories = (dependencies.env.PATH ?? "").split(delimiter).filter((directory) => directory !== "");
   return (name) => directories.map((directory) => join(directory, name)).find((path) => ((dependencies.mode(path) ?? 0) & 0o111) !== 0) ?? null;
 }
@@ -229,20 +216,20 @@ export async function doctorChecks(settings: PluginSettings, dependencies: Plugi
   return "row" in read ? [read.row] : checksOrRow(read.settings, dependencies);
 }
 
-/** The rows for `settings` probed through `deps`, or, when the ports of the voice helper cannot be made (a socket path macOS could never bind, say), the one row that says why. */
+/** The rows for `settings` probed through `dependencies`, or, when the ports of the voice helper cannot be made (a socket path macOS could never bind, say), the one row that says why. */
 async function checksOrRow(settings: VoiceSettings, dependencies: PluginDependencies): Promise<readonly PluginCheck[]> {
   const ports = portsOrRow(settings, dependencies);
   return "row" in ports ? [ports.row] : voiceChecks(settings, dependencies, ports.ports);
 }
 
-/** What the rows ask of the machine of `deps`, with the voice helper when `settings` name one; or the row that says why the helper cannot be reached. Nothing else is caught: a failure of the ffmpeg rows is doctor's to show. */
-function portsOrRow(settings: VoiceSettings, dependencies: PluginDependencies): Readonly<{ ports: CheckPorts }> | Readonly<{ row: PluginCheck }> {
+/** What the rows ask of the machine of `dependencies`, with the voice helper when `settings` name one; or the row that says why the helper cannot be reached. Nothing else is caught: a failure of the ffmpeg rows is doctor's to show. */
+function portsOrRow(settings: VoiceSettings, dependencies: PluginDependencies): PortsResult | RowResult {
   const ports = { findProgram: programOnPath(dependencies), isAlive: realProcesses.isAlive };
   return settings.capture === "helper" ? withHelperOrRow(ports, dependencies) : { ports };
 }
 
-/** `ports` with the voice helper of `deps`, or the row that says why it cannot be made. */
-function withHelperOrRow(ports: CheckPorts, dependencies: PluginDependencies): Readonly<{ ports: CheckPorts }> | Readonly<{ row: PluginCheck }> {
+/** `ports` with the voice helper of `dependencies`, or the row that says why it cannot be made. */
+function withHelperOrRow(ports: CheckPorts, dependencies: PluginDependencies): PortsResult | RowResult {
   try {
     return { ports: { ...ports, helper: voiceHelperOf(dependencies) } };
   } catch (error) {
@@ -251,7 +238,7 @@ function withHelperOrRow(ports: CheckPorts, dependencies: PluginDependencies): R
 }
 
 /** The settings read from `given`, or the one row that says why they are refused. */
-function settingsOrRow(given: PluginSettings): Readonly<{ settings: VoiceSettings }> | Readonly<{ row: PluginCheck }> {
+function settingsOrRow(given: PluginSettings): SettingsResult | RowResult {
   try {
     return { settings: voiceSettings(given) };
   } catch (error) {
