@@ -10,11 +10,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { loopRows } from "../../install/doctor/doctor-loop.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { captureHost } from "../ui-server/capture.ts";
-import { createLoopRecorder, loopMinutesPath, parseMinutes, READS_A_ROUTE, TRIM_ABOVE_LINES, TRIM_TO_LINES, type LoopRecorder } from "./loop-minutes.ts";
+import { createLoopRecorder, loopMinutesPath, parseMinutes, READS_A_ROUTE, TRIM_ABOVE_LINES, TRIM_TO_LINES } from "./loop-minutes.ts";
+import type { Callback } from "./index.types.ts";
+import type { ListeningAddress, LoopRecorder, MessageListener, StandInBoard } from "./loop-minutes.types.ts";
 import { serveRequests, type BoardPort } from "../request-thread.ts";
 import { claimantOf, parseTicketSettings } from "../settings/settings.ts";
-import { REQUEST_THREAD, type RequestThreadData, type ToRequests } from "../thread-messages.ts";
+import { REQUEST_THREAD, type RequestThreadData } from "../thread-messages.ts";
 
+const noop = (): void => undefined;
 const MINUTE = 60_000;
 const START = Date.UTC(2026, 11, 16, 14, 0);
 const KEY = "a".repeat(48);
@@ -100,7 +103,7 @@ test("a write that fails is said once, never thrown, and the next minute is writ
   const path = loopMinutesPath(tmpDir("loop-minutes-"));
   mkdirSync(path, { recursive: true });
   const said: string[] = [];
-  const recorder = createLoopRecorder({ path, live: () => 1, err: (line) => said.push(line) });
+  const recorder = createLoopRecorder({ path, live: () => 1, err: (line) => { said.push(line); } });
   await recorder.minute({ at: START, p99Ms: 1 });
   await recorder.minute({ at: START + MINUTE, p99Ms: 1 });
   assert.equal(said.length, 1);
@@ -118,7 +121,7 @@ test("a state folder that is not there yet is made", async () => {
 
 const freePort = (): Promise<number> => new Promise((done) => {
   const server = createServer().listen(0, "127.0.0.1", () => {
-    const { port } = server.address() as { port: number };
+    const { port } = server.address() as ListeningAddress;
     server.close(() => done(port));
   });
 });
@@ -141,14 +144,20 @@ test("HEY-42: a forced re-check of the plugins is timed apart from the read a pa
   }
 });
 
-test("HEY-42: a minute records the hour figure of the board thread's latest snapshot", async () => {
-  const thread = await startedThread({ loop: { lastHour: { p99Ms: 62 } } });
+/** Ends the minute of `thread` once its line is written, and stops the thread whether or not the write succeeded. */
+async function endMinuteAndStop(thread: Awaited<ReturnType<typeof startedThread>>): Promise<void> {
   try {
     thread.endMinute();
-    await written(thread.path).then(() => assert.equal(read(thread.path)[0].boardHourP99Ms, 62));
+    await written(thread.path);
   } finally {
     thread.stop();
   }
+}
+
+test("HEY-42: a minute records the hour figure of the board thread's latest snapshot", async () => {
+  const thread = await startedThread({ loop: { lastHour: { p99Ms: 62 } } });
+  await endMinuteAndStop(thread);
+  assert.equal(read(thread.path)[0].boardHourP99Ms, 62);
 });
 
 /** Reads the plugins on `port` as a page opens them and then with a forced re-check, ends the minute with `endMinute` and asserts the file at `path` holds each under its own name. */
@@ -184,8 +193,10 @@ async function assertRecordsItsOwnReads({ port, path, endMinute }: Awaited<Retur
 }
 
 /** The status the server on `port` answers a request of `method` for `path` with, asked with `key`. */
-const statusOf = async (port: number, path: string, { method = "GET", key = KEY } = {}): Promise<number> =>
-  (await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { "x-ticket-token": key } })).status;
+const statusOf = async (port: number, path: string, { method = "GET", key = KEY } = {}): Promise<number> => {
+  const response = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { "x-ticket-token": key } });
+  return response.status;
+};
 
 /** Waits, for two seconds at most, for the file at `path` to hold a minute: the file exists as soon as its append opens it, a moment before the line is in it. */
 async function written(path: string): Promise<void> {
@@ -199,10 +210,10 @@ async function startedThread(figures: unknown = null) {
   const port = await freePort();
   const data = requestData(port, figures);
   const board = standInBoard();
-  const minutes: (() => void)[] = [];
+  const minutes: Callback[] = [];
   const machinePath = process.env.PATH;
   process.env.PATH = tmpDir("request-minutes-path-");
-  const server = await serveRequests(data, board.port, { every: (run) => { minutes.push(run); return () => undefined; } });
+  const server = await serveRequests(data, board.port, { every: (run) => { minutes.push(run); return noop; } });
   await board.listening;
   const stop = () => {
     server.closeAllConnections();
@@ -214,28 +225,27 @@ async function startedThread(figures: unknown = null) {
 
 /** What the request thread starts with over a throwaway host on `port`: one run running and one queued, and the board thread's `figures`. */
 function requestData(port: number, figures: unknown): RequestThreadData {
-  const dir = tmpDir("request-minutes-");
-  const keyPath = join(dir, "linear-key");
+  const directory = tmpDir("request-minutes-");
+  const keyPath = join(directory, "linear-key");
   writeFileSync(keyPath, "placeholder\n", { mode: 0o600 });
-  const settings = parseTicketSettings(captureHost({ checkout: dir, stateDir: join(dir, "state"), binDir: join(dir, "bin"), port, uiPort: port + 1, keyPath }));
+  const settings = parseTicketSettings(captureHost({ checkout: directory, stateDir: join(directory, "state"), binDir: join(directory, "bin"), port, uiPort: port + 1, keyPath }));
   const queue = { max: 2, paused: false, entries: [{ ticket: { key: "NBF-1" }, phase: "running" }, { ticket: { key: "NBF-2" }, phase: "queued" }] };
   const snapshot = { queue, held: null, pullReviews: {}, claimWarning: null, hostAlerts: [], reviewerState: null, terminal: null, update: { version: "v1", note: null, next: null }, loop: null, blocking: [],
     figures, githubCalls: null, at: 0 } as unknown as RequestThreadData["snapshot"];
-  return { role: REQUEST_THREAD, settings, key: KEY, claimant: claimantOf(settings), paths: { queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json") },
+  return { role: REQUEST_THREAD, settings, key: KEY, claimant: claimantOf(settings), paths: { queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json") },
     snapshot, toolVersion: "v0.1.0", agentOrgVersion: "0.1.0" };
 }
 
 /** A board thread that answers each forwarded request with a 200 and says when the request thread listens. */
-function standInBoard(): { port: BoardPort; listening: Promise<void> } {
-  let tell: (message: ToRequests) => void = () => undefined;
-  let heard: () => void = () => undefined;
-  const listening = new Promise<void>((done) => { heard = done; });
+function standInBoard(): StandInBoard {
+  let tell: MessageListener = noop;
+  const { promise: listening, resolve: heard } = Promise.withResolvers<void>();
   const forwardedAnswer = (id: number) => tell({ kind: "answer", id, status: 200, value: {}, known: { tickets: [], claims: [] } });
   const port: BoardPort = {
     on: (_event, listener) => { tell = listener; },
     postMessage: (message) => {
       if (message.kind === "listening") heard();
-      if (message.kind === "call") setImmediate(forwardedAnswer, message.id);
+      else if (message.kind === "call") setImmediate(forwardedAnswer, message.id);
     },
   };
   return { port, listening };

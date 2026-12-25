@@ -4,7 +4,7 @@
 
 import { idleFillText } from "../../ticket-mode/board-view/idle-fill-text.ts";
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
-import type { RunFigures } from "../../ticket-mode/instance-health/health-figures.ts";
+import type { RunFigures } from "../../ticket-mode/instance-health/health-figures.types.ts";
 import type { BoardSignal } from "../../ticket-mode/board-signals/store.ts";
 import { minuteText } from "../../ticket-mode/board-load/words.ts";
 import { type ConfigRead, eventSourceLines, type HealthRead, liveRuns, type QueueRead } from "../board-reads.ts";

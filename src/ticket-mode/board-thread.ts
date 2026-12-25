@@ -8,7 +8,8 @@ import type { WaitingAsk } from "./jobserver/index.types.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { createBoard } from "./server.ts";
 import type { HealthView } from "./health-route.ts";
-import { healthFigures, type HealthFigures } from "./instance-health/health-figures.ts";
+import { healthFigures } from "./instance-health/health-figures.ts";
+import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 import { applyCopies, type BoardSnapshot, type CallMessage, copiesOf, LISTEN_FAILED, type RequestThreadData, type ToBoard, type ToRequests } from "./thread-messages.ts";
 
 /** How often a snapshot is posted when nothing changed, in ms. The request thread reads a snapshot's age as how long this thread has been held, so a quiet board must not look like a held one. */

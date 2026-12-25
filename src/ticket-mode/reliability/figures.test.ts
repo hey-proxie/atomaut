@@ -2,7 +2,7 @@
 // no-token: none -- pure
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { HealthFigures } from "../instance-health/health-figures.ts";
+import type { HealthFigures } from "../instance-health/health-figures.types.ts";
 import { BACKFILLED, breaches, DEFAULT_WINDOW_MS, figureOfDescription, MIN_CALLS, parseFigureText, readFigure, saySpec } from "./figures.ts";
 
 const figures = (over: Partial<HealthFigures> = {}): HealthFigures => ({

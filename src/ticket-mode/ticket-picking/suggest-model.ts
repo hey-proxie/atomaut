@@ -6,7 +6,7 @@
 import { existsSync, statSync } from "node:fs";
 import { latestOutcomes, type OutcomeRecord, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
 import { firstPassOf } from "../outcomes/rollup.ts";
-import { repoOfProject } from "./project-repo.ts";
+import { repositoryOfProject } from "./project-repo.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 
 /** What the footer shows: the model and effort, the first-pass rate as a whole percent, the sample size, the kind it was read from, and the reason in words. */
@@ -142,6 +142,6 @@ function outcomesAt(path: string): readonly OutcomeRecord[] {
  */
 export function kindOf(ticket: Pick<Ticket, "projectSummary" | "description" | "labels">, clones: readonly string[]): TicketKind {
   const named = REPOSITORY_LINE.exec(ticket.description)?.[1];
-  const repo = repoOfProject(ticket.projectSummary, clones) ?? (named !== undefined && clones.includes(named) ? named : null);
+  const repo = repositoryOfProject(ticket.projectSummary, clones) ?? (named !== undefined && clones.includes(named) ? named : null);
   return { repo, labels: (ticket.labels ?? []).map(({ name }) => name) };
 }

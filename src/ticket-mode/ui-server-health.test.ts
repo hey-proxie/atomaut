@@ -12,7 +12,7 @@ import { browserSessions, browserSessionsPath } from "./remote-access/browser-se
 import { createConnections, type ConnectionsRead } from "./remote-access/connections.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";
 import type { HealthView } from "./health-route.ts";
-import type { LoopReading } from "./instance-health/loop-delay.ts";
+import type { LoopReading } from "./instance-health/loop-delay.types.ts";
 import { passedOn } from "./remote-access/remote-proxy.ts";
 import { createBoard } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";

@@ -333,7 +333,7 @@ async function askFolderOnce({ deps, surroundings }: Readonly<{ deps: PickerDeps
 }
 
 /**
- * Where to clone `repository`, and what is already there: a checkout of it is used as it is, anything else is not cloned over. A path is cloned into only when it is missing or empty, since `git clone` takes an empty directory as its destination. A new repository is named as the code host names it, since `repoOfProject` matches a Linear project's repository by that name.
+ * Where to clone `repository`, and what is already there: a checkout of it is used as it is, anything else is not cloned over. A path is cloned into only when it is missing or empty, since `git clone` takes an empty directory as its destination. A new repository is named as the code host names it, since `repositoryOfProject` matches a Linear project's repository by that name.
  * @param repository the code host's repository to place
  * @param folder the folder the clones go into
  * @param context the picker's surroundings and dependencies

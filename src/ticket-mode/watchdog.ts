@@ -5,7 +5,7 @@
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { uptime } from "node:os";
-import type { HealthFigures } from "./instance-health/health-figures.ts";
+import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 import { NO_START_MS, noStartForMs } from "./instance-health/no-start.ts";
 import { attempt } from "../lib/attempt.ts";
 import { REFUSED_EXIT } from "../install/refused-exit.ts";

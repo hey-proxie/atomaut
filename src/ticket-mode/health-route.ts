@@ -4,10 +4,13 @@
  */
 import type { BoardLoad, BoardLoadView } from "./board-load/board-load.ts";
 import type { EventSourceRow } from "./change-hints/event-source.ts";
-import { startLoopMonitor, type LoopMonitor, type LoopMonitorDeps, type LoopReading } from "./instance-health/loop-delay.ts";
-import { createBlockingLedger, type BlockingLedger, type BlockingSite } from "./instance-health/blocking-ledger.ts";
+import { startLoopMonitor } from "./instance-health/loop-delay.ts";
+import type { LoopMonitor, LoopMonitorDependencies, LoopReading } from "./instance-health/loop-delay.types.ts";
+import { createBlockingLedger } from "./instance-health/blocking-ledger.ts";
+import type { BlockingLedger, BlockingSite } from "./instance-health/blocking-ledger.types.ts";
 import { addCallFigures, callOutcomes, totalOf, type CallFigures, type CallLedger } from "./outside-calls/call-outcomes.ts";
-import { HOLD_MS, HOLD_WINDOW_MS, type HealthFigures, type MeasuredFigures } from "./instance-health/health-figures.ts";
+import { HOLD_MS, HOLD_WINDOW_MS } from "./instance-health/health-figures.ts";
+import type { HealthFigures, MeasuredFigures } from "./instance-health/health-figures.types.ts";
 import { rollingCount, type RollingCount } from "./outside-calls/rolling-count.ts";
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
 import type { BoardSnapshot } from "./thread-messages.ts";
@@ -104,7 +107,7 @@ export type RequestHealthView = Readonly<{
 export type LatestSnapshot = Readonly<{ snapshot: Pick<BoardSnapshot, "loop" | "blocking"> & Partial<Pick<BoardSnapshot, "figures" | "githubCalls" | "load" | "eventSources">>; receivedAt: number }>;
 
 export type RequestHealthDeps = Readonly<{ latest: () => LatestSnapshot; now?: () => number; err?: (line: string) => void; watchdog?: () => WatchdogView | null }>
-  & Pick<LoopMonitorDeps, "every" | "onWindow">;
+  & Pick<LoopMonitorDependencies, "every" | "onWindow">;
 
 /**
  * Starts measuring the request thread: its own loop monitor, and a ledger on its own `node:child_process` (each thread has its own) that counts every synchronous spawn after

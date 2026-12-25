@@ -13,12 +13,12 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
-import type { BlockingSite } from "./instance-health/blocking-ledger.ts";
+import type { BlockingSite } from "./instance-health/blocking-ledger.types.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";
 import { figuresOf, snapshotOf } from "./board-thread.ts";
 import { cachedWatchdogView, emptyRecord, VIEW_CACHE_MS, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
 import { HEALTH_SITES, healthView, memoOver, type HealthView, requestHealthView, startRequestHealth } from "./health-route.ts";
-import type { LoopReading } from "./instance-health/loop-delay.ts";
+import type { LoopReading } from "./instance-health/loop-delay.types.ts";
 import { createBoard, intervalMs } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 

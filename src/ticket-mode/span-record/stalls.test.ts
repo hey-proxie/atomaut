@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { type HealthFigures, type RunFigures } from "../instance-health/health-figures.ts";
+import type { HealthFigures, RunFigures } from "../instance-health/health-figures.types.ts";
 import { FillLog } from "../instance-health/fill-log.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";

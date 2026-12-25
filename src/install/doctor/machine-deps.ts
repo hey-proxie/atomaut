@@ -47,7 +47,7 @@ import { realRepairSeams } from "./doctor-repair.ts";
 import type { DeclaredProject } from "../../plugins/manifest.ts";
 import { pinnedPnpm } from "../programs/pnpm.ts";
 import { viewOfFile, watchdogPath } from "../../ticket-mode/instance-health/watchdog-record.ts";
-import type { HealthFigures } from "../../ticket-mode/instance-health/health-figures.ts";
+import type { HealthFigures } from "../../ticket-mode/instance-health/health-figures.types.ts";
 import type { Watch } from "../../ticket-mode/reliability/watch.ts";
 import { loadWatches, reliabilityWatchesPath } from "../../ticket-mode/reliability/store.ts";
 import { request } from "node:http";

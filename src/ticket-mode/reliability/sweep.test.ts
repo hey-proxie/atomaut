@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { HealthFigures } from "../instance-health/health-figures.ts";
+import type { HealthFigures } from "../instance-health/health-figures.types.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { loadWatches, reliabilityWatchesPath } from "./store.ts";

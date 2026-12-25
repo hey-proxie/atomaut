@@ -1,5 +1,7 @@
 // @ts-check
-import { type FillState, type HeldRun, newFillState } from "./health-figures.ts";
+import { newFillState } from "./health-figures.ts";
+import type { Clock } from "./index.types.ts";
+import type { FillState, HeldRun } from "./health-figures.types.ts";
 
 /** What the pool remembers of its `fill()` passes, in memory. Each method records one thing a pass reports; {@link FillLog.read} gives a copy to read the figures from. */
 export class FillLog {
@@ -34,8 +36,8 @@ export class FillLog {
    * The pass is not starting anything on purpose, for `reason`, or is again (null). A hold keeps when it began while one reason follows another, so its age is the whole hold's (A11-473). The clock `now` is read
    * only when a hold begins.
    */
-  holds(reason: string | null, now: () => number): void {
-    const holdingSince = reason === null ? null : this.#state.holding === null ? now() : this.#state.holdingSince;
+  holds(reason: string | null, now: Clock): void {
+    const holdingSince = reason === null ? null : (this.#state.holding === null ? now() : this.#state.holdingSince);
     this.#state = { ...this.#state, holding: reason, holdingSince };
   }
 
@@ -53,6 +55,7 @@ export class FillLog {
 
   /** How long queued runs could start since this instance last started one, up to `now`, in ms: the ended stretches and the open one (HEY-271). */
   startableInAllMs(now: number): number {
+    // eslint-disable-next-line unicorn/prefer-default-parameters -- lastStartAt is null, not undefined, before any start, so a destructuring default would not apply
     const { startableSince, startableEndedMs, lastStartAt } = this.#state;
     const openMs = startableSince === null ? 0 : Math.max(0, now - Math.max(startableSince, lastStartAt ?? startableSince));
     return startableEndedMs + openMs;

@@ -22,7 +22,7 @@ import type { AutoUpdateSeams } from "../auto-update-watch/reads.ts";
 import type { BoardLoadView } from "../board-load/board-load.ts";
 import type { ClaudeLoginReads } from "../claude-account/claude-login.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { HealthFigures } from "../instance-health/health-figures.ts";
+import type { HealthFigures } from "../instance-health/health-figures.types.ts";
 import type { HerdrEvents } from "../herdr-events/subscription.ts";
 import type { LookTiming } from "../herdr-events/looks.ts";
 import type { HostView } from "../host-pressure/admission.ts";
