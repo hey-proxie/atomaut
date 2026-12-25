@@ -8,7 +8,8 @@ import { liveRunsOf } from "../ticket-mode/queue/live-runs.ts";
 import type { Entry, PublishRun, Queue, WriterRun } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import type { Routes } from "./fake-board.test.support.types.ts";
-import { HEALTH_EVERY_MS, HEALTH_WAIT_MS, restartTools, type ServiceControl } from "./restart-tool.ts";
+import { HEALTH_EVERY_MS, HEALTH_WAIT_MS, restartTools } from "./restart-tool.ts";
+import type { RecordingServices, ServiceControl } from "./restart-tool.types.ts";
 
 const entry = (key: string, phase: string, batch?: string): Entry => ({ ticket: { key }, phase, ...(batch === undefined ? {} : { batch }) } as unknown as Entry);
 const writer = (id: string, phase: string, mode = "check"): WriterRun => ({ id, phase, mode } as unknown as WriterRun);
@@ -25,7 +26,7 @@ function queueRead(entries: Entry[], more: Partial<Pick<Queue, "writers" | "publ
 }
 
 /** Services that record what was restarted, with the page in `page`'s state; `fail` names a service whose restart throws. */
-function services(page: ServiceState = "running", fail?: "instance" | "ui"): ServiceControl & { restarted: string[] } {
+function services(page: ServiceState = "running", fail?: "instance" | "ui"): RecordingServices {
   const restarted: string[] = [];
   return { restarted, state: () => page, restart: (name) => {
     if (name === fail) throw new Error(`systemctl --user restart atomaut-${name} failed`);
@@ -68,14 +69,14 @@ test("without confirm: true it is refused before the queue is read", async () =>
 });
 
 testEach("a board whose live runs cannot be told refuses the restart, and restarts nothing", [
-  { name: "a queue that cannot be read", routes: {}, why: "the board's queue cannot be read \\(no route GET \\/api\\/queue\\)" },
+  { name: "a queue that cannot be read", routes: {}, why: String.raw`the board's queue cannot be read \(no route GET \/api\/queue\)` },
   { name: "an older board, whose entries alone do not show writer or publish runs", routes: { "GET /api/queue": { entries: [], max: 3 } },
-    why: "the board's queue does not list its live runs \\(it runs an atomaut older than this one\\)" },
+    why: String.raw`the board's queue does not list its live runs \(it runs an atomaut older than this one\)` },
 ], async ({ routes, why }) => {
   const host = services();
   const { text, isError } = await restartWith(routes, host).tool.call({ confirm: true });
   assert.equal(isError, true);
-  assert.match(text, new RegExp(`^refused: ${why}, so it cannot be told that no run is live\\. Nothing was restarted\\.$`));
+  assert.match(text, new RegExp(String.raw`^refused: ${why}, so it cannot be told that no run is live\. Nothing was restarted\.$`));
   assert.deepEqual(host.restarted, []);
 });
 
@@ -92,7 +93,8 @@ test("with no live run it restarts the instance, then the page, and waits for th
 test("a page that is not running is left as it is, and said", async () => {
   const host = services("stopped");
   const { tool } = restartWith({ "GET /api/queue": queue() }, host);
-  assert.equal((await tool.call({ confirm: true })).text, "restarted the instance (the page's service is not running, so it was left as it is); the board answers again after 0 s");
+  const answer = await tool.call({ confirm: true });
+  assert.equal(answer.text, "restarted the instance (the page's service is not running, so it was left as it is); the board answers again after 0 s");
   assert.deepEqual(host.restarted, ["instance"]);
 });
 

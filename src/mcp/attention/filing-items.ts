@@ -33,7 +33,7 @@ const itemOf = (group: FilingGroupView): AttentionItem => ({
 function moreWords(group: FilingGroupView): string {
   const rest = group.members.slice(1);
   if (rest.length === 0) return "";
-  return `; ${rest.length} more like it from ${[...new Set(rest.map(({ runKey }) => runKey ?? "the board"))].join(", ")}`;
+  return `; ${rest.length} more like it from ${new Set(rest.map(({ runKey }) => (runKey === null ? "the board" : runKey))).values().toArray().join(", ")}`;
 }
 
 /**

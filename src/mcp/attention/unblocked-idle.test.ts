@@ -15,16 +15,16 @@ const IDLE: BoardSignal = {
 };
 
 test("HEY-171: with board-signals.json holding one unblocked-idle signal, needs_attention lists one unblocked-idle item in the watching lane, with its reason and act", () => {
-  const stateDir = tmpDir("unblocked-idle-");
-  setSignals(stateDir, "unblocked", [IDLE]);
-  const items = attentionItems({ asks: [], queue: { entries: [], max: 10 }, health: null, signals: loadSignals(stateDir) }, Date.parse("2026-12-17T13:30:00Z"));
+  const stateDirectory = tmpDir("unblocked-idle-");
+  setSignals(stateDirectory, "unblocked", [IDLE]);
+  const items = attentionItems({ asks: [], queue: { entries: [], max: 10 }, health: null, signals: loadSignals(stateDirectory) }, Date.parse("2026-12-17T13:30:00Z"));
   assert.deepEqual(items, [{ kind: "unblocked-idle", lane: "watching", key: "A11-669", target: "A11-669", reason: IDLE.reason, since: IDLE.since, act: IDLE.act }]);
 });
 
 test("HEY-171: unblocked-idle is ranked after queue-stalled and before target-missed, and no signal of the source is no item", () => {
   const kinds = [...ATTENTION_KINDS];
   assert.ok(kinds.indexOf("queue-stalled") < kinds.indexOf("unblocked-idle") && kinds.indexOf("unblocked-idle") < kinds.indexOf("target-missed"));
-  const stateDir = tmpDir("unblocked-none-");
-  setSignals(stateDir, "unblocked", []);
-  assert.deepEqual(attentionItems({ asks: [], queue: { entries: [], max: 10 }, health: null, signals: loadSignals(stateDir) }, 1), []);
+  const stateDirectory = tmpDir("unblocked-none-");
+  setSignals(stateDirectory, "unblocked", []);
+  assert.deepEqual(attentionItems({ asks: [], queue: { entries: [], max: 10 }, health: null, signals: loadSignals(stateDirectory) }, 1), []);
 });

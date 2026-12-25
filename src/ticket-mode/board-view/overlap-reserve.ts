@@ -1,5 +1,5 @@
 // @ts-check
-import { claimOf, overlapHits, pathsOverlap, repoPath, sequenced, sharedPaths, type Claim } from "./overlap-hold.ts";
+import { claimOf, overlapHits, pathsOverlap, repositoryPath, sequenced, sharedPaths, type Claim } from "./overlap-hold.ts";
 import { blockingHits } from "./overlap-stack.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
@@ -125,10 +125,10 @@ function sharedBetween(mine: Claim, theirs: Claim): Shared | null {
 }
 
 /** Whether `claim` names a file in `repo`, or all of it. PURE. */
-const touches = (claim: Claim, repo: string): boolean => claim.repoWide === repo || claim.paths.some((path) => repoPath(path)[0] === repo);
+const touches = (claim: Claim, repo: string): boolean => claim.repoWide === repo || claim.paths.some((path) => repositoryPath(path)[0] === repo);
 
 /** A repository-prefixed `path` within its repository. PURE. */
-const inRepoPath = (path: string): string => repoPath(path)[1];
+const inRepoPath = (path: string): string => repositoryPath(path)[1];
 
 /**
  * What the card of a run held back by a reservation says: "Reserved by A11-523 since 23:36 UTC: both touch src/pool-cap.ts". It names at most five files, then how many more, and says the repository when no file is known. `reservation` is

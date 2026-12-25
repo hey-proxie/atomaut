@@ -5,8 +5,10 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { ATTENTION_KINDS } from "../needs-attention.ts";
-import { ATTENTION_LANES, type AttentionLane, countsOf, laneOf } from "./lanes.ts";
+import { ATTENTION_LANES, countsOf, laneOf } from "./lanes.ts";
+import type { AttentionLane } from "./lanes.types.ts";
 
 /** Each kind of item and the lane it is in: a person decides in needs-you, the board files held filings itself, the managing agent acts on the rest, and the board's own faults are health. */
 const LANE_OF_KIND: Readonly<Record<(typeof ATTENTION_KINDS)[number], AttentionLane>> = {
@@ -20,7 +22,7 @@ const LANE_OF_KIND: Readonly<Record<(typeof ATTENTION_KINDS)[number], AttentionL
 const item = (kind: string, reason = "why") => ({ kind, reason });
 
 test("HEY-160: every kind of item is in the lane the plan names, and the table names every kind", () => {
-  assert.deepEqual(Object.keys(LANE_OF_KIND).sort(), [...ATTENTION_KINDS].sort());
+  assert.deepEqual(Object.keys(LANE_OF_KIND).toSorted(compareCodeUnits), [...ATTENTION_KINDS].toSorted(compareCodeUnits));
   for (const kind of ATTENTION_KINDS) assert.equal(laneOf(item(kind)), LANE_OF_KIND[kind], kind);
 });
 

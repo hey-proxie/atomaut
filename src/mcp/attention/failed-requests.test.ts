@@ -83,6 +83,8 @@ test("HEY-285: board_status(request) holds the whole text of one request, howeve
   const others = Array.from({ length: 60 }, (_, index) => run(`o${index}`, { request: "y".repeat(4000) }));
   const board = fakeBoard({ "GET /api/queue": queueOf([], { writers: [...others, run("w1", { request })] }) });
   const status = readTools({ board, now: () => NOW }).find(({ name }) => name === "board_status")!;
-  assert.equal(JSON.parse((await status.call({ request: "w1" })).text).request, request);
-  assert.match((await status.call({ request: "nope" })).text, /no new-ticket request nope/);
+  const whole = await status.call({ request: "w1" });
+  assert.equal(JSON.parse(whole.text).request, request);
+  const missing = await status.call({ request: "nope" });
+  assert.match(missing.text, /no new-ticket request nope/);
 });

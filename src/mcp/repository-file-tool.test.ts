@@ -6,14 +6,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
-import type { RepoPathRead } from "../plugins/contracts/code-host-repo-path.ts";
+import type { RepositoryPathRead } from "../plugins/contracts/code-host-repo-path.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { repoPathKey } from "../plugins/fakes/code-host-repo-path.ts";
+import { repositoryPathKey } from "../plugins/fakes/code-host-repo-path.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import type { Call } from "./fake-board.test.support.types.ts";
-import { rangeOf, repoFileTools } from "./repo-file-tool.ts";
+import { rangeOf, repositoryFileTools } from "./repository-file-tool.ts";
 
 const SHA = "abcdef1".padEnd(40, "0");
 const REPOSITORIES = ["a11ign/agent-org", "a11ign/lab"];
@@ -21,14 +21,14 @@ const REPOSITORIES = ["a11ign/agent-org", "a11ign/lab"];
 /** A file of `count` lines, each `line <n>` padded to `width` characters. */
 const fileOf = (count: number, width = 0): string => Array.from({ length: count }, (_, at) => `line ${at + 1}`.padEnd(width, ".")).join("\n") + "\n";
 
-/** `repo_file` called with `args` against a board whose `/api/repo-file` is the real route over a fake code host holding `answers`: its answer, the calls it sent and what the code host was asked. */
-async function call(args: Record<string, unknown>, answers: readonly RepoPathRead[]): Promise<Readonly<{ text: string; isError?: boolean; calls: Call[]; asked: readonly unknown[] }>> {
+/** `repo_file` called with `arguments_` against a board whose `/api/repo-file` is the real route over a fake code host holding `answers`: its answer, the calls it sent and what the code host was asked. */
+async function call(arguments_: Record<string, unknown>, answers: readonly RepositoryPathRead[]): Promise<Readonly<{ text: string; isError?: boolean; calls: Call[]; asked: readonly unknown[] }>> {
   const host = createFakeCodeHost();
-  for (const answer of answers) host.repoPaths.answers.set(repoPathKey(answer.repository, answer.path, answer.ref ?? undefined), answer);
-  const deps = { source: {} as never, now: () => 0, codeHost: host, repositories: async () => REPOSITORIES };
+  for (const answer of answers) host.repoPaths.answers.set(repositoryPathKey(answer.repository, answer.path, answer.ref ?? undefined), answer);
+  const dependencies = { source: {} as never, now: () => 0, codeHost: host, repositories: async () => REPOSITORIES };
   const routed = async (path: string) => {
-    const [bare, query] = path.split("?");
-    return (await mcpRoutes(deps, { method: "GET", path: bare, body: {}, query: new URLSearchParams(query) })) ?? [404, { error: "no route" }];
+    const [bare, query] = path.split("?", 2);
+    return (await mcpRoutes(dependencies, { method: "GET", path: bare, body: {}, query: new URLSearchParams(query) })) ?? [404, { error: "no route" }];
   };
   const calls: Call[] = [];
   const board = { ...fakeBoard({}), read: async (path: string) => {
@@ -37,12 +37,12 @@ async function call(args: Record<string, unknown>, answers: readonly RepoPathRea
     if (status >= 400) throw new Error(String((value as { error: string }).error));
     return value;
   } };
-  const [tool] = repoFileTools({ board });
-  return { ...(await tool.call(args)), calls, asked: host.repoPaths.asked };
+  const [tool] = repositoryFileTools({ board });
+  return { ...(await tool.call(arguments_)), calls, asked: host.repoPaths.asked };
 }
 
-const fileRead = (text: string, over: Partial<RepoPathRead> = {}): RepoPathRead =>
-  ({ repository: "a11ign/agent-org", path: "docs/human-waits.md", ref: null, kind: "file", sha: SHA, size: Buffer.byteLength(text), text, ...over }) as RepoPathRead;
+const fileRead = (text: string, over: Partial<RepositoryPathRead> = {}): RepositoryPathRead =>
+  ({ repository: "a11ign/agent-org", path: "docs/human-waits.md", ref: null, kind: "file", sha: SHA, size: Buffer.byteLength(text), text, ...over }) as RepositoryPathRead;
 
 test("A11-505: the Done-when's call answers a 242-line, 36 KB file whole: a head line naming the default branch and the blob, then its lines verbatim", async () => {
   const text = fileOf(242, 150);
@@ -72,8 +72,8 @@ test("A11-505: a file over 200 KB is cut by whole lines, and its last line says 
   assert.equal(lines[shown], `line ${shown}`.padEnd(100, "."), "the last line shown is whole");
   assert.equal(lines.at(-1), `lines ${shown + 1}-3000 not shown: call again with lines: "${shown + 1}-"`);
   const rest = await call({ repo: "agent-org", path: "docs/human-waits.md", lines: `${shown + 1}-` }, [fileRead(text)]);
-  assert.match(rest.text, new RegExp(`^a11ign/agent-org:docs/human-waits.md at the default branch \\(abcdef1\\): lines ${shown + 1}-3000 of 3000, `));
-  assert.equal(rest.text.split("\n")[1], `line ${shown + 1}`.padEnd(100, "."));
+  assert.match(rest.text, new RegExp(String.raw`^a11ign/agent-org:docs/human-waits.md at the default branch \(abcdef1\): lines ${shown + 1}-3000 of 3000, `));
+  assert.equal(rest.text.split("\n", 2)[1], `line ${shown + 1}`.padEnd(100, "."));
 });
 
 test("A11-505: a line longer than the cap is never cut: the lines before it are answered, and asked for itself it is named with its size and the lines after it", async () => {
@@ -126,12 +126,12 @@ test("A11-505: lines names a range from its first line, to the end, or one line"
 test("A11-505: a folder answers its listing within 2 KB, and detail: true answers it as JSON", async () => {
   const entries = [{ name: "adr", path: "docs/adr", type: "dir" as const, size: 0 }, { name: "a.md", path: "docs/a.md", type: "file" as const, size: 12 }, { name: "l", path: "docs/l", type: "symlink" as const, size: 3 },
     { name: "s", path: "docs/s", type: "submodule" as const, size: 0 }];
-  const listing: RepoPathRead = { repository: "a11ign/agent-org", path: "docs", ref: null, kind: "directory", entries };
+  const listing: RepositoryPathRead = { repository: "a11ign/agent-org", path: "docs", ref: null, kind: "directory", entries };
   const concise = await call({ repo: "agent-org", path: "docs" }, [listing]);
   assert.equal(concise.text, "a11ign/agent-org:docs at the default branch: 4 entries\ndir  adr/\nfile a.md (12 bytes)\nlink l\nsub  s");
   const detail = await call({ repo: "agent-org", path: "docs", detail: true }, [listing]);
   assert.deepEqual(JSON.parse(detail.text), listing);
-  const many: RepoPathRead = { ...listing, entries: Array.from({ length: 300 }, (_, at) => ({ name: `file-${at}.md`, path: `docs/file-${at}.md`, type: "file" as const, size: at })) };
+  const many: RepositoryPathRead = { ...listing, entries: Array.from({ length: 300 }, (_, at) => ({ name: `file-${at}.md`, path: `docs/file-${at}.md`, type: "file" as const, size: at })) };
   const cut = await call({ repo: "agent-org", path: "docs" }, [many]);
   assert.ok(Buffer.byteLength(cut.text) <= CONCISE_BYTES);
   assert.match(cut.text, /and \d+ more: call again with detail: true for all of them$/);
@@ -140,7 +140,7 @@ test("A11-505: a folder answers its listing within 2 KB, and detail: true answer
 });
 
 test("A11-505: lines with a folder is refused", async () => {
-  const listing: RepoPathRead = { repository: "a11ign/agent-org", path: "docs", ref: null, kind: "directory", entries: [] };
+  const listing: RepositoryPathRead = { repository: "a11ign/agent-org", path: "docs", ref: null, kind: "directory", entries: [] };
   const answer = await call({ repo: "agent-org", path: "docs", lines: "1-5" }, [listing]);
   assert.deepEqual({ text: answer.text, isError: answer.isError }, { text: "refused: lines reads a file's lines, and a11ign/agent-org:docs at the default branch is a folder: call again without lines", isError: true });
 });
@@ -165,7 +165,7 @@ test("A11-505: an empty file says so", async () => {
 });
 
 test("A11-505: repo_file is a read of the open world, and needs repo and path", () => {
-  const [tool] = repoFileTools({ board: fakeBoard({}) });
+  const [tool] = repositoryFileTools({ board: fakeBoard({}) });
   assert.deepEqual(tool.annotations, { readOnlyHint: true, openWorldHint: true });
   assert.deepEqual((tool.inputSchema as { required: string[] }).required, ["repo", "path"]);
 });

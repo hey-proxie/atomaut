@@ -1,7 +1,7 @@
 /** The conformance checks of the optional operations a code host may leave out (contracts 1.4 to 4.18), each run only when the host has its operation. */
 
 import { DEPENDENCY_PULL_AUTHOR, type CodeHost } from "../../contracts/code-host.ts";
-import type { RepoPathEntry } from "../../contracts/code-host-repo-path.ts";
+import type { RepositoryPathEntry } from "../../contracts/code-host-repo-path.ts";
 import type { Subject } from "../rows-support.ts";
 import { type Conditional, expect, hasFunctions, isObject, isString } from "../suite.ts";
 import { withChange, withCheck, withClaim, withRepositories, withWrapper } from "./probe-guards.ts";
@@ -418,6 +418,6 @@ async function expectRepoDirectory(host: CodeHost, at: Readonly<{ repository: st
 }
 
 /** Whether `entry` is a directory entry as contract 4.5 shapes it. PURE. */
-function isRepoEntry(entry: RepoPathEntry): boolean {
+function isRepoEntry(entry: RepositoryPathEntry): boolean {
   return isString(entry.name) && isString(entry.path) && ["file", "dir", "symlink", "submodule"].includes(entry.type) && Number.isInteger(entry.size);
 }

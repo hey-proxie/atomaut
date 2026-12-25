@@ -10,10 +10,10 @@ import { startAnywayTools } from "./start-anyway-tool.ts";
 const ROUTE = `POST ${["", "api", "queue", "HEY-2", "start-anyway"].join("/")}`;
 const HEADING = "## Decisions (Dana, 2026-12-22)";
 
-/** `start_anyway` called with `args` on a board whose route answers `answer`. */
-async function call(args: Record<string, unknown>, answer: [number, unknown] = [200, { entries: [], startedAnyway: { heading: HEADING, past: "HEY-1" } }]) {
+/** `start_anyway` called with `arguments_` on a board whose route answers `answer`. */
+async function call(arguments_: Record<string, unknown>, answer: [number, unknown] = [200, { entries: [], startedAnyway: { heading: HEADING, past: "HEY-1" } }]) {
   const board = fakeBoard({ [ROUTE]: () => answer });
-  const result = await startAnywayTools({ board })[0].call(args);
+  const result = await startAnywayTools({ board })[0].call(arguments_);
   return { ...result, calls: board.calls };
 }
 
@@ -32,8 +32,8 @@ test("HEY-297: start_anyway says a run nothing holds any more starts on its own"
 testEach("HEY-297: start_anyway without confirm or a reason changes nothing", [
   { name: "no confirm", args: { key: "HEY-2", reason: "idle" }, refusal: /needs confirm: true/ },
   { name: "no reason", args: { key: "HEY-2", confirm: true }, refusal: /reason must be a non-empty string/ },
-], async ({ args, refusal }) => {
-  const { text, isError, calls } = await call(args);
+], async ({ args: arguments_, refusal }) => {
+  const { text, isError, calls } = await call(arguments_);
   assert.equal(isError, true);
   assert.match(text, refusal);
   assert.deepEqual(calls, []);

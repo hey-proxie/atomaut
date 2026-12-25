@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { repoPathKey } from "../../plugins/fakes/code-host-repo-path.ts";
+import { repositoryPathKey } from "../../plugins/fakes/code-host-repo-path.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { answerChecks } from "../pool-checks/pool-checks.ts";
@@ -67,7 +67,7 @@ test("HEY-369: the list is read once in the time it is kept, a repository that h
   await answer(EDITED);
   assert.equal(reads(), 1);
   clock.at += LIST_KEPT_MS;
-  host.repoPaths.answers.set(repoPathKey(REPOSITORY, BODY_CHECKS_PATH), null);
+  host.repoPaths.answers.set(repositoryPathKey(REPOSITORY, BODY_CHECKS_PATH), null);
   await answer(EDITED);
   await answer(EDITED);
   assert.equal(reads(), 3, "a read the host could not answer is asked again");

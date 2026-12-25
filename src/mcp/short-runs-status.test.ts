@@ -7,7 +7,7 @@ import { testEach } from "../lib/test-each.ts";
 import type { HostRead } from "../ticket-mode/board-routes/host-route.ts";
 import type { ShortRunTurn } from "../ticket-mode/short-run-turn/turn.ts";
 import { healthOf, MINUTE, NOW, queueOf } from "./board-cases.test.support.ts";
-import type { QueueRead } from "./board-reads.types.ts";
+import type { ShortRunsSetup } from "./short-runs-status.types.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import { readTools } from "./read-tools.ts";
 
@@ -20,7 +20,7 @@ const DECIDER = run({ kind: "decide", name: "the deciding agent's round of HEY-2
 const FRESH = run({ kind: "writer", name: "the writer run w9", id: "w9" }, 2);
 
 /** The lines `board_status` answers under its short-run heading, for a board with `freeSlots` free, the queue as `queue` changes it and the host's waits `held`. */
-async function shortRunLines({ freeSlots = 0, queue = {}, held = [] }: Readonly<{ freeSlots?: number; queue?: Partial<QueueRead>; held?: readonly Readonly<{ run: string; reason: string }>[] }> = {}): Promise<string[]> {
+async function shortRunLines({ freeSlots = 0, queue = {}, held = [] }: ShortRunsSetup = {}): Promise<string[]> {
   const host = { load: [1, 1, 1], cores: 16, services: [], update: { kind: "status", status: { checkedAt: new Date(NOW).toISOString(), channel: "release", installed: "v0.1.0", latest: "v0.1.0" } }, pressure: { held, frozen: [], unavailable: "no sample" } } as unknown as HostRead;
   const board = fakeBoard({ "GET /api/queue": queueOf([], { shortRuns: [WRITER, CHECK, DECIDER, FRESH], ...queue }), "GET /api/config": { choice: { model: "sonnet", effort: "high" } },
     "GET /api/health": healthOf({ freeSlots }), "GET /api/host": host, "GET /api/board-signals": { at: NOW, signals: [] } });

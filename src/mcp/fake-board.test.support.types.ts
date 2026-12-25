@@ -33,3 +33,12 @@ export type ServedBoard = Readonly<{ port: number; calls: Call[]; close: () => P
 
 /** One request a served fake board received, with its raw text, the routes it answers from and the key it checks. */
 export type ReceivedRequest = Readonly<{ request: IncomingMessage; response: ServerResponse; routes: Routes; key: string; calls: Call[]; text: string }>;
+
+/** A piece of work a test runs, which answers with its result. */
+export type Work<T> = () => Promise<T>;
+
+/** A test body that is given the port of a board served for it. */
+export type ServedUse<T> = (port: number) => Promise<T>;
+
+/** The input schema of a tool, as far as its required arguments go. */
+export type InputSchemaRequired = { required: string[] };

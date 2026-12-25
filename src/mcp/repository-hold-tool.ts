@@ -21,28 +21,28 @@ const REPO_SCHEMA = { type: "string", description: "the held repository's clone 
 /**
  * The release_repo tool.
  *
- * @param deps the board it releases through
+ * @param dependencies the board it releases through
  */
-export function repoHoldTools(deps: ActionDependencies): Tool[] {
+export function repositoryHoldTools(dependencies: ActionDependencies): Tool[] {
   return [
     actionTool({ name: "release_repo", title: "Release a held repository", annotations: CHANGES, inputSchema: objectSchema({ repo: REPO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["repo", "confirm"]),
       description: "Clear the board's hold on a repository, so its queued runs may start again. The board holds a repository when a run's push to it was refused twice, or when its clone's origin names a repository GitHub has moved; a queued run of a held "
         + "repository stays queued with the reason on its card. A passing push check clears a push hold by itself, and so does the holding ticket being Done or its pull request merging. The board refuses a repository with no hold, and a transfer hold while the clone's origin still names the moved repository: point the origin at "
-        + "the new name first, or move the tickets to the board that owns it. Needs confirm: true." }, (args) => releaseRepo(deps, args)),
+        + "the new name first, or move the tickets to the board that owns it. Needs confirm: true." }, (arguments_) => releaseRepository(dependencies, arguments_)),
   ];
 }
 
 /**
  * `release_repo(repo, confirm)`: post the board's release of the repository's hold and say it is done; the board's refusal is the tool's answer, unchanged.
  *
- * @param deps the board
- * @param args the call's arguments
+ * @param dependencies the board
+ * @param arguments_ the call's arguments
  */
-async function releaseRepo(deps: ActionDependencies, args: Args): Promise<ToolAnswer> {
-  const repo = textArgument(args, "repo");
-  if (!CLONE_KEY.test(repo)) throw new Error("repo must be a clone key, such as agent-org");
-  const unconfirmed = confirmRefusal(args, `releasing ${repo}`);
+async function releaseRepository(dependencies: ActionDependencies, arguments_: Args): Promise<ToolAnswer> {
+  const repository = textArgument(arguments_, "repo");
+  if (!CLONE_KEY.test(repository)) throw new Error("repo must be a clone key, such as agent-org");
+  const unconfirmed = confirmRefusal(arguments_, `releasing ${repository}`);
   if (unconfirmed !== null) return unconfirmed;
-  await deps.board.send(`/api/repo-holds/${encodeURIComponent(repo)}/release`, {});
-  return { text: `released ${repo}: its queued runs may start again` };
+  await dependencies.board.send(`/api/repo-holds/${encodeURIComponent(repository)}/release`, {});
+  return { text: `released ${repository}: its queued runs may start again` };
 }

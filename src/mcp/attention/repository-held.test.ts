@@ -9,10 +9,10 @@ import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filt
 import { attentionItems } from "../needs-attention.ts";
 import { A11_231, healthOf, NOW, queueOf } from "../board-cases.test.support.ts";
 import { laneOf } from "./lanes.ts";
-import { repositoryHeldItems } from "./repo-held.ts";
+import { repositoryHeldItems } from "./repository-held.ts";
 
 const SINCE = NOW - 3 * 60 * 60 * 1000;
-const queued = (key: string, repo: string): ViewEntry => ({ ...A11_231, ticket: { ...A11_231.ticket, key }, phase: "queued", outcome: undefined, finishedAt: undefined, repoHold: { repo, reason: `${repo} is held` } });
+const queued = (key: string, repository: string): ViewEntry => ({ ...A11_231, ticket: { ...A11_231.ticket, key }, phase: "queued", outcome: undefined, finishedAt: undefined, repoHold: { repo: repository, reason: `${repository} is held` } });
 const PUSH_HOLD = { atomaut: { kind: "push" as const, reason: "remote: denied", since: SINCE, by: "HEY-184" } };
 
 test("a push hold with two queued runs under it is one repo-held item that names both, since the hold began, in the needs-you lane", () => {

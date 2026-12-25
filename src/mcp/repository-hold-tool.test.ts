@@ -8,14 +8,14 @@ import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import type { Routes } from "./fake-board.test.support.types.ts";
-import { repoHoldTools } from "./repo-hold-tool.ts";
+import { repositoryHoldTools } from "./repository-hold-tool.ts";
 
 const ROUTES: Routes = { "POST /api/repo-holds/agent-org/release": { entries: [] } };
 
-async function call(args: Record<string, unknown>, routes: Routes = ROUTES) {
+async function call(arguments_: Record<string, unknown>, routes: Routes = ROUTES) {
   const board = fakeBoard(routes);
-  const [tool] = repoHoldTools({ board });
-  return { tool, ...(await tool.call(args)), calls: board.calls };
+  const [tool] = repositoryHoldTools({ board });
+  return { tool, ...(await tool.call(arguments_)), calls: board.calls };
 }
 
 test("HEY-109: a confirmed release posts the repository's route and says its queued runs may start again", async () => {
@@ -28,8 +28,8 @@ testEach("without confirm: true, or with a repo that is no clone key, the board 
   { name: "confirm: false", args: { repo: "agent-org", confirm: false }, text: "refused: releasing agent-org needs confirm: true, so it is never done by a default or a guess" },
   { name: "a path", args: { repo: "../agent-org", confirm: true }, text: "repo must be a clone key, such as agent-org" },
   { name: "no repo", args: { confirm: true }, text: "repo must be a non-empty string" },
-], async ({ args, text }) => {
-  const answer = await call(args);
+], async ({ args: arguments_, text }) => {
+  const answer = await call(arguments_);
   assert.deepEqual({ text: answer.text, isError: answer.isError, calls: answer.calls }, { text, isError: true, calls: [] });
 });
 

@@ -2,11 +2,11 @@
 /**
  * `needs_attention`'s short-run-waiting item (HEY-284): a new-ticket, check, publish or deciding run queued for more than {@link SHORT_RUN_WAIT_MINUTES} minutes; and why a short run waits, which `board_status` says too. PURE.
  */
-import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
 import { DUE_AFTER_MS, PAUSED_HOLD, type ShortRunTurn } from "../../ticket-mode/short-run-turn/turn.ts";
 import { agoWords, oneLine } from "../cap.ts";
 import type { HealthRead, QueueRead } from "../board-reads.types.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
+import type { ShortRunReads, WaitReading } from "./short-run-waiting.types.ts";
 
 /** How long a short run may be queued before it is listed. */
 export const SHORT_RUN_WAIT_MINUTES = 20;
@@ -21,9 +21,6 @@ export function shortRunWaitingItems(queue: QueueRead, health: HealthRead | null
       act: run.hold === PAUSED_HOLD ? "unpause()" : "no board action: board_status gives the reason in full" };
   });
 }
-
-/** What a short run's wait is read against: the queue, the slots free, why the host read says it does not fit when it does, and the words for a run that waits with a slot free. */
-type WaitReading = Readonly<{ queue: QueueRead; free: number; hostWait?: string; whenFree: string }>;
 
 /**
  * Why the queued short run `run` waits on `queue` with `free` slots, the first that applies: what holds it; for a deciding round, the failing preflight; that the host cannot take it (`hostWait`); that no slot is free, and how it stands for the next one; else
@@ -53,7 +50,7 @@ function slotWords(run: ShortRunTurn, runs: readonly ShortRunTurn[]): string {
  * `board_status`'s lines for the queued short runs of `queue` at `now`, each with how long it has waited and why, under their heading; none when no short run is queued or the board is older than `shortRuns`. `health` gives the
  * free slots and `host` why a run does not fit, each null when unread. PURE.
  */
-export function shortRunLines(queue: QueueRead, { health, host }: Readonly<{ health: HealthRead | null; host: HostRead | null }>, now: number): string[] {
+export function shortRunLines(queue: QueueRead, { health, host }: ShortRunReads, now: number): string[] {
   const runs = queue.shortRuns ?? [];
   if (runs.length === 0) return [];
   const free = freeSlotsOf(queue, health);

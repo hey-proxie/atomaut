@@ -45,7 +45,7 @@ function chainItem(chain: Chain): AttentionItem {
 function heldItems(filings: FilingsView | null, now: number): AttentionItem[] {
   const held = (filings?.groups ?? []).filter(({ state, why }) => state === "held" && why !== "escalation");
   if (held.length === 0) return [];
-  const oldest = held.reduce((best, group) => (seenAt(group, now) < seenAt(best, now) ? group : best));
+  const oldest = held.toSorted((first, second) => seenAt(first, now) - seenAt(second, now))[0]!;
   if (held.length <= BACKLOG_GROUPS && now - seenAt(oldest, now) <= BACKLOG_AGE_MS) return [];
   const count = held.length === 1 ? "1 filing group is held" : `${held.length} filing groups are held`;
   return [{ kind: "findings-backlog", key: null, since: oldest.since, lane: "watching",

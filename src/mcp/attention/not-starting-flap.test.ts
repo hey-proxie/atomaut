@@ -8,8 +8,7 @@ import { noStartForMs } from "../../ticket-mode/instance-health/no-start.ts";
 import { HOUR, MINUTE, NOW, healthOf, queueOf } from "../board-cases.test.support.ts";
 import type { HealthRead } from "../board-reads.types.ts";
 import { attentionItems } from "../needs-attention.ts";
-
-type Runs = Parameters<typeof healthOf>[0];
+import type { Runs } from "./not-starting-flap.types.ts";
 
 const FLAPPING: Runs = { sinceLastStartMs: 10 * HOUR, startable: 1, freeSlots: 1, startableForMs: 30_000, startableInAllMs: 24 * MINUTE };
 
@@ -23,7 +22,8 @@ const notStarting = (health: HealthRead) => attentionItems({ asks: [], queue: qu
 const said = (health: HealthRead) => notStarting(health).map(({ reason, act }) => ({ reason, act }));
 
 test("a no-start restart 21 min ago and 24 min startable in all is one not-starting item", () => {
-  assert.deepEqual(said(restartedAgo(healthOf(FLAPPING), 21 * MINUTE)), [{ reason: REASON, act: ACT }]);
+  const flapping = restartedAgo(healthOf(FLAPPING), 21 * MINUTE);
+  assert.deepEqual(said(flapping), [{ reason: REASON, act: ACT }]);
 });
 
 test("with no restart on record, 24 min startable in all is the same item", () => {
@@ -37,7 +37,8 @@ test("the act says why the board holds where the last pass gave a reason", () =>
 });
 
 test("HEY-259: a run startable for seconds after an old restart is not listed", () => {
-  assert.deepEqual(said(restartedAgo(healthOf({ ...FLAPPING, startableInAllMs: 30_000 }), 9 * HOUR)), []);
+  const startable = healthOf({ ...FLAPPING, startableInAllMs: 30_000 });
+  assert.deepEqual(said(restartedAgo(startable, 9 * HOUR)), []);
 });
 
 for (const [name, runs] of [
@@ -53,7 +54,8 @@ for (const [name, runs] of [
 }
 
 test("a no-start restart 4 min ago keeps the restart rule's words", () => {
-  assert.deepEqual(said(restartedAgo(healthOf(FLAPPING), 4 * MINUTE)), [{ reason: "1 queued run could start and 1 slot is free, but no run has started for 600 min", act: "no board action: the watchdog restarts a board that starts nothing" }]);
+  const quiet = restartedAgo(healthOf(FLAPPING), 4 * MINUTE);
+  assert.deepEqual(said(quiet), [{ reason: "1 queued run could start and 1 slot is free, but no run has started for 600 min", act: "no board action: the watchdog restarts a board that starts nothing" }]);
 });
 
 /** Feed `log` the reading of a flapping board at `minute`: whether the item is listed, and what the watchdog counts. Null while nothing is startable. */

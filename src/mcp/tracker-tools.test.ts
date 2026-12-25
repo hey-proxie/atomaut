@@ -8,9 +8,10 @@ import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { boardClientOf } from "./board-client.ts";
 import { fakeBoard, serveFakeBoard } from "./fake-board.test.support.ts";
-import type { Call, Routes } from "./fake-board.test.support.types.ts";
+import type { InputSchemaRequired, Routes, ServedUse } from "./fake-board.test.support.types.ts";
 import { boardTools } from "./server.ts";
 import { trackerTools } from "./tracker-tools.ts";
+import type { CalledTool } from "./tracker-tools.types.ts";
 
 const KEY = "k".repeat(48);
 const NOW = new Date(2026, 11, 4, 12).getTime();
@@ -25,16 +26,16 @@ const ROUTES: Routes = {
 };
 
 /**
- * The tool `name` over a fake board, called with `args`: its answer and the calls it sent.
+ * The tool `name` over a fake board, called with `arguments_`: its answer and the calls it sent.
  * @param name the tool's name
- * @param args the arguments the tool is called with
+ * @param arguments_ the arguments the tool is called with
  * @param routes what the fake board answers
  */
-async function call(name: string, args: Record<string, unknown>, routes: Routes = ROUTES): Promise<Readonly<{ text: string; isError?: boolean; calls: Call[] }>> {
+async function call(name: string, arguments_: Record<string, unknown>, routes: Routes = ROUTES): Promise<CalledTool> {
   const board = fakeBoard(routes);
   const tool = trackerTools({ board }).find((each) => each.name === name);
   assert.ok(tool, name);
-  return { ...(await tool.call(args)), calls: board.calls };
+  return { ...(await tool.call(arguments_)), calls: board.calls };
 }
 
 testEach("each tracker tool sends its write to the board's tracker route with confirm, and answers one line", [
@@ -56,8 +57,8 @@ testEach("each tracker tool sends its write to the board's tracker route with co
     body: { other: "A11-425", kind: "blocks", reason: "A11-425 is canceled", who: "the chairman", confirm: true }, text: "removed: A11-1 blocks A11-425; recorded the decision" },
   { name: "unlink", args: { key: "A11-1", other: "A11-2", kind: "related", reason: "none there", confirm: true }, path: "/api/tracker/A11-1/unlink",
     body: { other: "A11-2", kind: "related", reason: "none there", confirm: true }, text: "no relation: A11-1 is related to A11-2 was not in the tracker, so nothing was removed; recorded the decision" },
-], async ({ name, args, path, body, text }) => {
-  const answer = await call(name, args);
+], async ({ name, args: arguments_, path, body, text }) => {
+  const answer = await call(name, arguments_);
   assert.deepEqual({ text: answer.text, isError: answer.isError }, { text, isError: undefined });
   assert.deepEqual(answer.calls, [{ method: "POST", path, body }]);
 });
@@ -68,8 +69,8 @@ testEach("each tracker tool refuses without confirm: true, sending nothing", [
   { name: "set_state", args: { key: "A11-1", state: "Done", reason: "r" }, said: "refused: moving A11-1 to Done needs confirm: true, so it is never done by a default or a guess" },
   { name: "link", args: { key: "A11-1", other: "A11-2", kind: "related", reason: "r" }, said: "refused: recording that A11-1 is related to A11-2 needs confirm: true, so it is never done by a default or a guess" },
   { name: "unlink", args: { key: "A11-1", other: "A11-2", kind: "blocks", reason: "r", confirm: false }, said: "refused: removing the relation A11-1 blocks A11-2 needs confirm: true, so it is never done by a default or a guess" },
-], async ({ name, args, said }) => {
-  const answer = await call(name, args);
+], async ({ name, args: arguments_, said }) => {
+  const answer = await call(name, arguments_);
   assert.deepEqual({ text: answer.text, isError: answer.isError }, { text: said, isError: true });
   assert.deepEqual(answer.calls, []);
 });
@@ -81,8 +82,8 @@ testEach("a malformed argument is refused by name, sending nothing", [
   { name: "unlink", args: { key: "A11-1", other: "A11-2", kind: "parent", reason: "r", confirm: true }, said: /^kind must be one of blocks, related, duplicate$/ },
   { name: "unlink", args: { key: "A11-1", other: "A11-2", kind: "blocks", confirm: true }, said: /^reason must be a non-empty string$/ },
   { name: "set_state", args: { key: "A11-1", state: "Done", confirm: true }, said: /^reason must be a non-empty string$/ },
-], async ({ name, args, said }) => {
-  const answer = await call(name, args);
+], async ({ name, args: arguments_, said }) => {
+  const answer = await call(name, arguments_);
   assert.equal(answer.isError, true);
   assert.match(answer.text, said);
   assert.deepEqual(answer.calls, []);
@@ -105,32 +106,38 @@ test("set_state and unlink are marked destructive and the other writes are not; 
   const tools = trackerTools({ board: fakeBoard({}) });
   assert.deepEqual(tools.map(({ name, annotations }) => [name, annotations?.destructiveHint, annotations?.openWorldHint]),
     [["file_ticket", false, true], ["comment", false, true], ["set_state", true, true], ["link", false, true], ["unlink", true, true]]);
-  for (const tool of tools) assert.ok((tool.inputSchema as { required: string[] }).required.includes("confirm"), `${tool.name} requires confirm`);
-  assert.deepEqual((tools.find(({ name }) => name === "unlink")?.inputSchema as { required: string[] }).required, ["key", "other", "kind", "reason", "confirm"]);
+  for (const tool of tools) assert.ok((tool.inputSchema as InputSchemaRequired).required.includes("confirm"), `${tool.name} requires confirm`);
+  assert.deepEqual((tools.find(({ name }) => name === "unlink")?.inputSchema as InputSchemaRequired).required, ["key", "other", "kind", "reason", "confirm"]);
 });
 
 /** `use` called with the port of `routes` served on 127.0.0.1 with the key, closed once `use` settles. */
-async function whileServed<T>(routes: Routes, use: (port: number) => Promise<T>): Promise<T> {
+async function whileServed<T>(routes: Routes, use: ServedUse<T>): Promise<T> {
+  await using served = await disposableBoard(routes);
+  return await use(served.port);
+}
+
+/**
+ * A fake board served with the key, closed when its scope ends.
+ * @param routes the routes it answers from
+ */
+async function disposableBoard(routes: Routes) {
   const served = await serveFakeBoard(routes, KEY);
-  try {
-    return await use(served.port);
-  } finally {
-    await served.close();
-  }
+  return { port: served.port, [Symbol.asyncDispose]: () => served.close() };
 }
 
 test("A11-507: unlink goes MCP to HTTP to the board's route to the tracker: the removal is recorded in key's Decisions, and the blocker is gone", async () => {
   const tracker = createFakeTracker([fakeTicket("A11-457", { team: "A11" }), fakeTicket("A11-425", { team: "A11" })]);
   await tracker.link!("A11-425", "A11-457", "blocks");
-  const deps = { source: tracker, now: () => NOW, codeHost: createFakeCodeHost(), repositories: async () => [] };
-  const routes: Routes = { "POST /api/tracker/A11-425/unlink": async (body) => (await mcpRoutes(deps, { method: "POST", path: "/api/tracker/A11-425/unlink", body })) ?? [404, { error: "no route" }] };
-  const args = { key: "A11-425", other: "A11-457", kind: "blocks", reason: "A11-425 was canceled", confirm: true };
+  const dependencies = { source: tracker, now: () => NOW, codeHost: createFakeCodeHost(), repositories: async () => [] };
+  const routes: Routes = { "POST /api/tracker/A11-425/unlink": async (body) => (await mcpRoutes(dependencies, { method: "POST", path: "/api/tracker/A11-425/unlink", body })) ?? [404, { error: "no route" }] };
+  const arguments_ = { key: "A11-425", other: "A11-457", kind: "blocks", reason: "A11-425 was canceled", confirm: true };
   const [first, second] = await whileServed(routes, async (port) => {
     const tool = boardTools(boardClientOf(port, KEY)).find(({ name }) => name === "unlink")!;
-    return [await tool.call(args), await tool.call(args)];
+    return [await tool.call(arguments_), await tool.call(arguments_)];
   });
   assert.deepEqual(first, { text: "removed: A11-425 blocks A11-457; recorded the decision" });
-  assert.deepEqual((await tracker.blockers!(["A11-457"])).get("A11-457"), []);
+  const blockers = await tracker.blockers!(["A11-457"]);
+  assert.deepEqual(blockers.get("A11-457"), []);
   assert.match(tracker.ticketOf("A11-425")?.description ?? "", /\* \*\*Decision:\*\* Unlinked: A11-425 blocks A11-457: A11-425 was canceled\n$/);
   assert.deepEqual(second, { text: "no relation: A11-425 blocks A11-457 was not in the tracker, so nothing was removed; recorded the decision" });
 });
@@ -138,8 +145,8 @@ test("A11-507: unlink goes MCP to HTTP to the board's route to the tracker: the 
 test("file_ticket goes MCP to HTTP to the board's route to the tracker: the ticket is filed in the parent's team with the ticket label", async () => {
   const tracker = createFakeTracker([fakeTicket("A11-475", { team: "A11" })]);
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
-  const deps = { source: tracker, now: () => NOW, codeHost: createFakeCodeHost(), repositories: async () => [] };
-  const routes: Routes = { "POST /api/tracker/tickets": async (body) => (await mcpRoutes(deps, { method: "POST", path: "/api/tracker/tickets", body })) ?? [404, { error: "no route" }] };
+  const dependencies = { source: tracker, now: () => NOW, codeHost: createFakeCodeHost(), repositories: async () => [] };
+  const routes: Routes = { "POST /api/tracker/tickets": async (body) => (await mcpRoutes(dependencies, { method: "POST", path: "/api/tracker/tickets", body })) ?? [404, { error: "no route" }] };
   const answer = await whileServed(routes, async (port) => {
     const tool = boardTools(boardClientOf(port, KEY)).find(({ name }) => name === "file_ticket");
     assert.ok(tool);

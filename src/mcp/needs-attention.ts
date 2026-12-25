@@ -15,7 +15,7 @@ import { NO_START_MS, noStartForMs } from "../ticket-mode/instance-health/no-sta
 import { isDefectSentence } from "../ticket-mode/run-environment/trust-defect.ts";
 import { queueHeldItems } from "./attention/queue-held.ts";
 import { queueStalledItems } from "./attention/queue-stalled.ts";
-import { repositoryHeldItems } from "./attention/repo-held.ts";
+import { repositoryHeldItems } from "./attention/repository-held.ts";
 import { failedRequestItems } from "./attention/failed-requests.ts";
 import { longWaitItems } from "./attention/long-wait.ts";
 import { shortRunWaitingItems } from "./attention/short-run-waiting.ts";

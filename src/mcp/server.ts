@@ -27,11 +27,12 @@ import { paneTools } from "./pane-tool.ts";
 import { readTools } from "./read-tools.ts";
 import { pullRerunTools } from "./pull-rerun-tools.ts";
 import { pullTools } from "./pull-tools.ts";
-import { repoFileTools } from "./repo-file-tool.ts";
+import { repositoryFileTools } from "./repository-file-tool.ts";
 import { moveTools } from "./move-tool.ts";
-import { repoHoldTools } from "./repo-hold-tool.ts";
+import { repositoryHoldTools } from "./repository-hold-tool.ts";
 import { startAnywayTools } from "./start-anyway-tool.ts";
-import { hostServices, restartTools, type ServiceControl } from "./restart-tool.ts";
+import { hostServices, restartTools } from "./restart-tool.ts";
+import type { BoardToolOptions } from "./server.types.ts";
 import { MCP_SERVER_NAME } from "./tool-names.ts";
 import { trackerTools } from "./tracker-tools.ts";
 import { writerTools } from "./writer-tool.ts";
@@ -47,9 +48,9 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
  * Every tool, `check_in` first and then the read tools (the board's log, a run's pane, a host setting, the doctor and the host's budget among them), then the board's actions with its restart, the tracker's writes, the pull request tools, the ask to the arm bot (A11-506), a repository's file (A11-505) and the pairing code,
  * over `board`, with `now` as the clock. `page` is the client of the board's page, which only `pair_code` calls (A11-480), then the following of a pull request no run opened, typing into a run's pane (HEY-5), and last a pull request's checks rerun and a dependency bot asked to rebase (A11-555). `services` are the host's services, which only `restart_board` restarts (A11-504).
  */
-export const boardTools = (board: BoardClient, { now = Date.now, page = NO_PAGE, services = hostServices() }: { now?: () => number; page?: BoardClient; services?: ServiceControl } = {}): Tool[] =>
+export const boardTools = (board: BoardClient, { now = Date.now, page = NO_PAGE, services = hostServices() }: BoardToolOptions = {}): Tool[] =>
   [...checkInTools({ board, now }), ...readTools({ board, now }), ...logTools({ board, now }), ...errorTools({ board, now }), ...budgetTools({ board }), ...paneTools({ board, now }), ...configTools({ board }), ...doctorTools({ board }), ...actionTools({ board }),
-    ...startAnywayTools({ board }), ...restartTools({ board, services, sleep, now }), ...trackerTools({ board }), ...writerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...disarmTools({ board }), ...repoFileTools({ board }), ...pairTools({ board, page, now }), ...followTools({ board }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repoHoldTools({ board }), ...filingTools({ board, now })];
+    ...startAnywayTools({ board }), ...restartTools({ board, services, sleep, now }), ...trackerTools({ board }), ...writerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...disarmTools({ board }), ...repositoryFileTools({ board }), ...pairTools({ board, page, now }), ...followTools({ board }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repositoryHoldTools({ board }), ...filingTools({ board, now })];
 
 /**
  * `atomaut mcp` itself: the board's tools served on stdin and stdout, unless the arguments, the environment or the board's key refuse the start.
@@ -65,10 +66,10 @@ async function serveFromCommandLine(): Promise<void> {
 
 /**
  * Why the server will not start in this environment, or null: a ticket run (`ATOMAUT_TICKET`) acts for a ticket, never as the person whose key this server uses. PURE.
- * @param env the environment variables, as process.env has them
+ * @param environment the environment variables, as process.env has them
  */
-export function startRefusal(env: Record<string, string | undefined>): string | null {
-  const ticket = env.ATOMAUT_TICKET;
+export function startRefusal(environment: Record<string, string | undefined>): string | null {
+  const ticket = environment.ATOMAUT_TICKET;
   return ticket === undefined || ticket === "" ? null
     : `refused: atomaut mcp acts with the person's board key, and this is the run of ticket ${ticket} (ATOMAUT_TICKET is set): a run never drives the board`;
 }

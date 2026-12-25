@@ -25,7 +25,8 @@ test("HEY-160: the 51 raw held signals become 48 items, one for each group, in p
 });
 
 test("HEY-160: the four pnpm 12 findings are one item that names the runs of the other three, with the tools that act on it by its id", () => {
-  const [group] = viewOf(REAL_HELD).groups.filter(({ members }) => members.length > 1);
+  const group = viewOf(REAL_HELD).groups.find(({ members }) => members.length > 1);
+  assert.ok(group);
   const [item] = withGroupedFilings([], { at: 0, state: "held", groups: [group] });
   const others = group.members.slice(1).map(({ runKey }) => runKey).join(", ");
   assert.deepEqual(item, { kind: "filing-held", key: null, target: group.id, since: null, lane: "findings-waiting",

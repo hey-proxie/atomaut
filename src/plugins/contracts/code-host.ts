@@ -5,7 +5,7 @@ import type { CodeHostRows } from "./code-host-rows.ts";
 import type { ReviewCommentMatcher } from "./review-comments.ts";
 import type { EqualPatchApproval } from "./equal-patch.ts";
 import type { PullRecord } from "./code-host-pull-record.ts";
-import type { RepoPathRead } from "./code-host-repo-path.ts";
+import type { RepositoryPathRead } from "./code-host-repo-path.ts";
 import type { CodeHostWrapper } from "./code-host-wrapper.ts";
 import type { PullFeedback } from "./code-host-pull-feedback.ts";
 import type { CiRun, RunArtifact, BranchCiRun, WorkflowRunBrief } from "./code-host-ci-runs.ts";
@@ -395,7 +395,7 @@ export interface CodeHost extends CodeHostPort {
    * 10 MiB), or `missing` when the host says there is no such repository, path or ref. `path` is empty for the root. Null for "could not ask": a refused read, and an answer it cannot read; null is never "there is no such path".
    * A host without it is read as one that cannot be asked.
    */
-  readRepoPath?(repository: string, path: string, ref?: string): Promise<RepoPathRead | null>;
+  readRepoPath?(repository: string, path: string, ref?: string): Promise<RepositoryPathRead | null>;
   /**
    * The log of the job behind a failing check, given the address its run reports (`FailingCheck.detailsUrl`), as text, or null for "could not ask": an address that names no job (a commit status
    * reports none) and a log the host would not give are both null. Null is never "the log is empty" (contract 1.5).

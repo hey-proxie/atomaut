@@ -65,7 +65,7 @@ function pullLinesOf(entry: ViewEntry, runLog: readonly RunEvent[]): string[] {
  */
 function endedOutcome(entry: ViewEntry, runLog: readonly RunEvent[]): string | null {
   const urls = pullsOf(entry).map(({ url }) => url);
-  if (entry.outcome === undefined || urls.length === 0 || !urls.every((url) => entry.pullStates?.[url] === "merged" || entry.pullStates?.[url] === "closed")) return null;
+  if (entry.outcome === undefined || urls.length === 0 || urls.some((url) => !(entry.pullStates?.[url] === "merged" || entry.pullStates?.[url] === "closed"))) return null;
   const words = urls.map((url) => (entry.pullStates?.[url] === "closed" ? `closed ${numberOf(url)}` : mergedWords(url, runLog)));
   return `${wroteOf(entry.outcome)}, then ${words.join("; ")}`;
 }

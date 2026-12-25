@@ -15,10 +15,11 @@ import { boardClientOf } from "./board-client.ts";
 import { HOUR, NOW, PR_2017_RUN } from "./board-cases.test.support.ts";
 import { CONCISE_BYTES } from "./cap.ts";
 import { fakeBoard, serveFakeBoard } from "./fake-board.test.support.ts";
-import type { Routes } from "./fake-board.test.support.types.ts";
+import type { Routes, ServedUse } from "./fake-board.test.support.types.ts";
 import { readTools } from "./read-tools.ts";
 import { boardTools } from "./server.ts";
 import { DETAIL_LINE, splitDecisions } from "./ticket-text.ts";
+import type { TicketDetailRecord, TruncatedTicketRecord } from "./ticket-text.types.ts";
 
 const KEY = "k".repeat(48);
 const CHAIRMAN = "## Decisions (the chairman, 2026-12-04)\n\n* **Decision:** keep the route";
@@ -49,12 +50,22 @@ const ROUTES: Routes = {
   "GET /api/queue/A11-500": () => [503, { error: "the queue is being written" }],
 };
 
-/** `ticket` over a fake board of `routes`, called with `args`: its answer and the paths it read. */
-async function ticket(args: Record<string, unknown>, routes: Routes = ROUTES) {
+/** `ticket` over a fake board of `routes`, called with `arguments_`: its answer and the paths it read. */
+/**
+ * The text of one ticket call, as {@link ticket} answers it.
+ * @param arguments_ the arguments the call is made with
+ * @param routes the board the call is made on
+ */
+async function ticketText(arguments_: Record<string, unknown>, routes: Routes = ROUTES): Promise<string> {
+  const answer = await ticket(arguments_, routes);
+  return answer.text;
+}
+
+async function ticket(arguments_: Record<string, unknown>, routes: Routes = ROUTES) {
   const board = fakeBoard(routes);
   const tool = readTools({ board, now: () => NOW }).find(({ name }) => name === "ticket");
   assert.ok(tool);
-  return { ...(await tool.call(args)), paths: board.calls.map(({ path }) => path) };
+  return { ...(await tool.call(arguments_)), paths: board.calls.map(({ path }) => path) };
 }
 
 test("A11-507: text: true keeps the answer under 2 KB with a 10 KB description and 40 comments: the Decisions kept, the newest three comments, and the detail line", async () => {
@@ -63,7 +74,7 @@ test("A11-507: text: true keeps the answer under 2 KB with a 10 KB description a
   assert.ok(Buffer.byteLength(text, "utf8") <= CONCISE_BYTES, `${Buffer.byteLength(text, "utf8")} bytes`);
   const lines = text.split("\n");
   assert.deepEqual(lines.slice(0, 2), ["A11-390: Merge the gate fix", "Phase: finished; status: awaiting-review; outcome: ready-pr"], "the run's lines first");
-  assert.ok(!lines.some((line) => line.startsWith("Run log")), "without the run-log tail");
+  assert.ok(lines.every((line) => !line.startsWith("Run log")), "without the run-log tail");
   assert.ok(text.includes(`Decisions:\n${CHAIRMAN}\n${PLANNER}\nDescription:\n## Problem`), text);
   assert.match(text, /Description:\n## Problem\n\nThe board reads .*…\nComments/s, "the rest of the description is cut, with an ellipsis");
   assert.ok(lines.includes("Comments (last 3 of 40):"), text);
@@ -106,24 +117,24 @@ test("A11-507: a run without text: true is answered as before, and the tracker i
   assert.ok(text.split("\n").includes("Run log (last 10 of 14):"), text);
   assert.deepEqual(paths, ["/api/queue/A11-390"]);
   const detail = await ticket({ key: "A11-390", detail: true });
-  assert.deepEqual(JSON.parse(detail.text), JSON.parse(JSON.stringify(RUN)));
+  assert.deepEqual(JSON.parse(detail.text), structuredClone(RUN));
   assert.deepEqual(detail.paths, ["/api/queue/A11-390"]);
 });
 
 test("A11-507: text: true with detail: true answers valid JSON with the run, the whole description and every comment", async () => {
   const { text } = await ticket({ key: "A11-390", text: true, detail: true });
-  const parsed = JSON.parse(text) as { run: unknown; ticket: { description: string; key: string }; comments: unknown[]; complete: boolean };
-  assert.deepEqual(parsed.run, JSON.parse(JSON.stringify(RUN)));
+  const parsed = JSON.parse(text) as TicketDetailRecord;
+  assert.deepEqual(parsed.run, structuredClone(RUN));
   assert.deepEqual([parsed.ticket.key, parsed.ticket.description], ["A11-390", LONG]);
   assert.deepEqual([parsed.comments, parsed.complete], [COMMENTS, true]);
-  const none = JSON.parse((await ticket({ key: "A11-700", text: true, detail: true })).text) as Record<string, unknown>;
+  const none = JSON.parse(await ticketText({ key: "A11-700", text: true, detail: true })) as Record<string, unknown>;
   assert.deepEqual([none.run, none.comments, none.complete], [null, null, null]);
 });
 
 test("A11-507: a detail too large drops the oldest comments, never the description, and says how to read them", async () => {
   const many = Array.from({ length: 400 }, (_, n) => ({ author: "P", createdAt: new Date(NOW - (400 - n) * HOUR).toISOString(), body: `${n} ${"x".repeat(900)}` }));
   const routes = { ...ROUTES, "GET /api/tracker/A11-700/text": { ...TEXT, key: "A11-700", comments: { items: many, complete: true } } };
-  const parsed = JSON.parse((await ticket({ key: "A11-700", text: true, detail: true }, routes)).text) as { ticket: { description: string }; comments: { body: string }[]; omitted: { comments: { dropped: number; get: string } } };
+  const parsed = JSON.parse(await ticketText({ key: "A11-700", text: true, detail: true }, routes)) as TruncatedTicketRecord;
   assert.equal(parsed.ticket.description, LONG);
   assert.ok(parsed.omitted.comments.dropped > 0);
   assert.equal(parsed.comments[0].body, many[parsed.omitted.comments.dropped].body, "the oldest were dropped");
@@ -133,10 +144,10 @@ test("A11-507: a detail too large drops the oldest comments, never the descripti
 test("A11-507 acceptance: ticket with text: true goes MCP to HTTP to the board's route to the fake tracker, and shows the Decisions of a ticket with no run", async () => {
   const tracker = createFakeTracker([fakeTicket("A11-462", { title: "A ticket with Decisions", description: `## Problem\n\nRed.\n\n${CHAIRMAN}\n` })]);
   tracker.discuss("A11-462", { author: "the chairman", createdAt: new Date(NOW - HOUR).toISOString(), body: "Still wanted." });
-  const deps = { source: tracker, now: () => NOW, codeHost: createFakeCodeHost(), repositories: async () => [] };
+  const dependencies = { source: tracker, now: () => NOW, codeHost: createFakeCodeHost(), repositories: async () => [] };
   const answer = await whileServed({
     "GET /api/queue/A11-462": () => [404, { error: "no run A11-462 on the queue" }],
-    "GET /api/tracker/A11-462/text": async () => (await mcpRoutes(deps, { method: "GET", path: "/api/tracker/A11-462/text", body: {} })) ?? [404, { error: "no route" }],
+    "GET /api/tracker/A11-462/text": async () => (await mcpRoutes(dependencies, { method: "GET", path: "/api/tracker/A11-462/text", body: {} })) ?? [404, { error: "no route" }],
   }, (port) => boardTools(boardClientOf(port, KEY), { now: () => NOW }).find(({ name }) => name === "ticket")!.call({ key: "A11-462", text: true }));
   assert.equal(answer.isError, undefined, answer.text);
   assert.ok(answer.text.includes(`Decisions:\n${CHAIRMAN}\n`), answer.text);
@@ -144,11 +155,16 @@ test("A11-507 acceptance: ticket with text: true goes MCP to HTTP to the board's
 });
 
 /** `use` called with the port of `routes` served on 127.0.0.1 with the key, closed once `use` settles. */
-async function whileServed<T>(routes: Routes, use: (port: number) => Promise<T>): Promise<T> {
+async function whileServed<T>(routes: Routes, use: ServedUse<T>): Promise<T> {
+  await using served = await disposableBoard(routes);
+  return await use(served.port);
+}
+
+/**
+ * A fake board served with the key, closed when its scope ends.
+ * @param routes the routes it answers from
+ */
+async function disposableBoard(routes: Routes) {
   const served = await serveFakeBoard(routes, KEY);
-  try {
-    return await use(served.port);
-  } finally {
-    await served.close();
-  }
+  return { port: served.port, [Symbol.asyncDispose]: () => served.close() };
 }

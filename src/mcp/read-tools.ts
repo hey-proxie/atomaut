@@ -19,11 +19,12 @@ import { agoWords, CONCISE_BYTES, detailText, FINISHED_PAGE, fitLines, oneLine }
 import type { TrimmableList } from "./cap.types.ts";
 import { attentionItems } from "./needs-attention.ts";
 import type { LanedItem } from "./needs-attention.types.ts";
-import { ATTENTION_LANES, type AttentionLane, countsOf } from "./attention/lanes.ts";
+import { ATTENTION_LANES, countsOf } from "./attention/lanes.ts";
+import type { AttentionLane } from "./attention/lanes.types.ts";
 import { answerOrRefusal } from "./protocol.ts";
 import type { FinishedAsk, QueueDetail, ReadDependencies, ReadRun, Settled, StepLike, TicketFilters } from "./read-tools.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
-import { asksForMany, KEYS_SCHEMA, manyTickets } from "./ticket-keys.ts";
+import { isForMany, KEYS_SCHEMA, manyTickets } from "./ticket-keys.ts";
 import { conciseTicketText, detailTicketText, noRunLines, readTicketText } from "./ticket-text.ts";
 import { runLines } from "./read-tools/run-lines.ts";
 import { statusText } from "./read-tools/status-text.ts";
@@ -286,7 +287,7 @@ async function openThenClosed(board: BoardClient, query: string): Promise<readon
  * ticket's own text is read from the board's tracker route too (A11-507).
  */
 async function ticket(dependencies: ReadDependencies, commandArguments: Args): Promise<ToolAnswer> {
-  if (asksForMany(commandArguments)) return manyTickets(dependencies.board, commandArguments);
+  if (isForMany(commandArguments)) return manyTickets(dependencies.board, commandArguments);
   const key = keyArgument(commandArguments);
   const isWithText = optionalFlag(commandArguments, "text") === true;
   const run = await runOrNone(dependencies.board, key);
