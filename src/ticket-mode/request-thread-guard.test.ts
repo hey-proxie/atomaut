@@ -6,6 +6,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultCatalog } from "../plugins/registry.ts";
+import type { WalkResult } from "./request-thread-guard.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** A synchronous spawn: one in a module the request thread runs holds every request on that thread again. */
@@ -42,7 +44,7 @@ const DYNAMIC = /import\(\s*["'](\.[^"']+\.ts)["']\s*\)/g;
  * Every module reached from `seeds`, and the edges cut on the way. The walk sees only static imports, so the request thread's runtime ledger (`/api/health`'s `requestThreadSyncCalls`, which `request-thread-load.test.ts` holds to 0) counts the synchronous calls it misses.
  * @param seeds the modules the walk starts from
  */
-function walk(seeds: readonly string[]): Readonly<{ reached: Set<string>; cut: Set<string> }> {
+function walk(seeds: readonly string[]): WalkResult {
   const reached = new Set<string>();
   const cut = new Set<string>();
   const waiting = [...seeds];
@@ -54,18 +56,18 @@ function visitNextModule(waiting: string[], reached: Set<string>, cut: Set<strin
   const file = waiting.pop()!;
   if (reached.has(file) || !existsSync(join(CHECKOUT, file))) return;
   reached.add(file);
-  importsOf(file).forEach((next) => {
+  for (const next of importsOf(file)) {
     const edge = `${file} -> ${next}`;
-    if (edge in EDGE_EXCEPTIONS) cut.add(edge);
+    if (Object.hasOwn(EDGE_EXCEPTIONS, edge)) cut.add(edge);
     else waiting.push(next);
-  });
+  }
 }
 
 /** The modules `file` loads at run time, as paths from the checkout's root. */
 function importsOf(file: string): string[] {
   const text = readFileSync(join(CHECKOUT, file), "utf8");
-  const specifiers = [...[...text.matchAll(IMPORT)].filter((match) => !typesOnly(match[1])).map((match) => match[2]),
-    ...[...text.matchAll(SIDE_EFFECT)].map((match) => match[1]), ...[...text.matchAll(DYNAMIC)].map((match) => match[1])];
+  const specifiers = [...text.matchAll(IMPORT).filter((match) => !isTypeOnlyClause(match[1])).map((match) => match[2]).toArray(),
+    ...text.matchAll(SIDE_EFFECT).map((match) => match[1]).toArray(), ...text.matchAll(DYNAMIC).map((match) => match[1]).toArray()];
   return [...new Set(specifiers.map((specifier) => relative(CHECKOUT, resolve(CHECKOUT, dirname(file), specifier))))];
 }
 
@@ -73,12 +75,12 @@ function importsOf(file: string): string[] {
  * Whether an import clause names only types: `{ type A, type B }`.
  * @param clause the import's names as written, between its braces
  */
-function typesOnly(clause: string): boolean {
+function isTypeOnlyClause(clause: string): boolean {
   const names = /^\{([^}]*)\}\s*$/.exec(clause.trim());
   return names !== null && names[1].split(",").map((name) => name.trim()).filter(Boolean).every((name) => name.startsWith("type "));
 }
 
-const spawnsSynchronously = (file: string): boolean => SYNC_SPAWN.test(readFileSync(join(CHECKOUT, file), "utf8"));
+const doesSpawnSynchronously = (file: string): boolean => SYNC_SPAWN.test(readFileSync(join(CHECKOUT, file), "utf8"));
 
 /** The request thread, and the entry module of each bundled tracker plugin, which it activates. */
 function seeds(): string[] {
@@ -89,8 +91,8 @@ function seeds(): string[] {
 test("no module the request thread runs spawns synchronously, but those listed with their reason", () => {
   const { reached } = walk(seeds());
   assert.ok(reached.has("src/ticket-mode/read-routes.ts") && reached.has("plugins/linear/index.ts"), `the walk reaches the reads and the tracker: ${reached.size} modules`);
-  const spawning = [...reached].filter(spawnsSynchronously).sort();
-  assert.deepEqual(spawning.filter((file) => !(file in MODULE_EXCEPTIONS)), [], "a module the request thread runs spawns synchronously: make the call asynchronous, or hand the request thread what it reads");
+  const spawning = [...reached].filter(doesSpawnSynchronously).toSorted(compareCodeUnits);
+  assert.deepEqual(spawning.filter((file) => !Object.hasOwn(MODULE_EXCEPTIONS, file)), [], "a module the request thread runs spawns synchronously: make the call asynchronous, or hand the request thread what it reads");
   assert.deepEqual(Object.keys(MODULE_EXCEPTIONS).filter((file) => !spawning.includes(file)), [], "an exception that no longer holds: the module is not reached, or spawns nothing synchronously");
 });
 

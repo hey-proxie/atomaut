@@ -14,6 +14,7 @@ import { isRunning } from "../lib/stop-child.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { BOARD_THREAD_ROUTES, type Health, HOLD_LOG, ROUTES, startThrowawayInstance, timedRead, type Throwaway, waitFor } from "../../scripts/loop-load.ts";
 import type { RequestHealthView } from "./health-route.types.ts";
+import type { PausedQueue, RoundAnswerOptions } from "./request-thread-load.types.ts";
 
 const ROUNDS = 3;
 /** The routes the request thread answers itself: every GET route but the ones the board thread answers. */
@@ -41,12 +42,12 @@ async function assertRoundsAnsweredWhileHeld(port: number, holdLog: string, heal
   assert.ok(Date.now() - heldAt < HELD_CALL_LIMIT_MS, `the reads took ${Date.now() - heldAt} ms, longer than the tick lets the held call run`);
 }
 
-async function assertRoundAnswered({ port, holdLog, round, healths }: { port: number; holdLog: string; round: number; healths: Health[] }): Promise<void> {
+async function assertRoundAnswered({ port, holdLog, round, healths }: RoundAnswerOptions): Promise<void> {
   const reads = await Promise.all(LOCAL_ROUTES.map(async (route) => [route, await timedRead(port, route)] as const));
-  reads.forEach(([route, read]) => {
+  for (const [route, read] of reads) {
     assert.notEqual(read.status, 0, `${route} was answered while the board thread was held`);
     if (route === "/api/health") healths.push(JSON.parse(read.body) as Health);
-  });
+  }
   assert.deepEqual(callsIn(holdLog), ["held"], `round ${round + 1} was answered before the held call returned`);
 }
 
@@ -60,9 +61,11 @@ function assertSplitLoops(healths: Health[]): void {
 async function assertWriteAnsweredAfterRelease(instance: Throwaway, holdLog: string): Promise<void> {
   const paused = fetch(`http://127.0.0.1:${instance.port}/api/paused`, { method: "POST", headers: { "x-ticket-token": instance.key }, body: JSON.stringify({ paused: true }) });
   instance.releaseGh();
-  assert.equal((await paused).status, 200, "a write is forwarded to the board thread, and answered when it is free");
+  const pausedAnswer = await paused;
+  assert.equal(pausedAnswer.status, 200, "a write is forwarded to the board thread, and answered when it is free");
   assert.deepEqual(callsIn(holdLog), ["held", "released"], "the write was answered only after the held call returned");
-  const queue = JSON.parse((await timedRead(instance.port, "/api/queue")).body) as { paused?: boolean };
+  const queueRead = await timedRead(instance.port, "/api/queue");
+  const queue = JSON.parse(queueRead.body) as PausedQueue;
   assert.equal(queue.paused, true, "the next read shows the write: the board thread posts its snapshot before it answers");
 }
 
@@ -83,11 +86,11 @@ test("while a synchronous call holds the board thread, every read the request th
 
 /**
  * A second `atomaut ticket:serve` in `env`, whose port the first one holds: it exits `expected`, says why, and does not start its request thread again. Under launchd it exits 0, so no service manager restarts it.
- * @param env the environment the second instance starts with
+ * @param environment the environment the second instance starts with
  * @param expected the exit code it must end with
  */
-async function assertSecondInstanceRefused(env: NodeJS.ProcessEnv, expected: number): Promise<void> {
-  const second = spawn(process.execPath, [BIN, "ticket:serve"], { env, stdio: ["ignore", "ignore", "pipe"] });
+async function assertSecondInstanceRefused(environment: NodeJS.ProcessEnv, expected: number): Promise<void> {
+  const second = spawn(process.execPath, [BIN, "ticket:serve"], { env: environment, stdio: ["ignore", "ignore", "pipe"] });
   let stderr = "";
   second.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
   const code = await new Promise<number | null>((done) => { second.on("exit", done); });
@@ -100,7 +103,8 @@ async function assertBoardThreadFreeWhileListingHeld(instance: Throwaway): Promi
   await waitFor("the tick's herdr agent list", () => callsIn(instance.herdrLog).some((call) => call.includes("agent list")));
   const snapshots = new Set<number>();
   await waitFor("the board thread posting its snapshot again while the listing is held", async () => {
-    const health = JSON.parse((await timedRead(instance.port, "/api/health")).body) as RequestHealthView;
+    const healthRead = await timedRead(instance.port, "/api/health");
+    const health = JSON.parse(healthRead.body) as RequestHealthView;
     snapshots.add(health.loop.board.at);
     return snapshots.size >= 3;
   });
@@ -138,12 +142,12 @@ async function writerStartedBy(instance: Throwaway): Promise<number> {
  * The writer polls for at most a minute, so a run that fails here leaves it behind for no longer than that.
  * It holds none of the stand-in's output, so the tick's call returns at once.
  * The stand-in is renamed into place, not written over, since the tick may be running the one it replaces.
- * @param dir the instance's own directory, where the stand-in and the state folder go
+ * @param directory the instance's own directory, where the stand-in and the state folder go
  */
-function placeLateWriter(dir: string): string {
-  const [script, pidFile, stopped, late] = [join(dir, "late-writer.sh"), join(dir, "late-writer.pid"), join(dir, "stopped"), join(dir, "state", "late-writer", "wrote")];
+function placeLateWriter(directory: string): string {
+  const [script, pidFile, stopped, late] = [join(directory, "late-writer.sh"), join(directory, "late-writer.pid"), join(directory, "stopped"), join(directory, "state", "late-writer", "wrote")];
   writeFileSync(script, `i=0\nwhile [ ! -e '${stopped}' ] && [ "$i" -lt 1200 ]; do sleep 0.05; i=$((i + 1)); done\nmkdir -p '${dirname(late)}' && echo late > '${late}'\n`);
-  const [herdr, asked, standIn] = [join(dir, "stub", "herdr"), join(dir, "stub", "herdr.asked"), join(dir, "herdr.next")];
+  const [herdr, asked, standIn] = [join(directory, "stub", "herdr"), join(directory, "stub", "herdr.asked"), join(directory, "herdr.next")];
   copyFileSync(herdr, asked);
   writeFileSync(standIn, `#!/bin/sh\n[ -e '${pidFile}' ] || { sh '${script}' < /dev/null > /dev/null 2>&1 & echo $! > '${pidFile}.next' && mv '${pidFile}.next' '${pidFile}'; }\nexec '${asked}' "$@"\n`, { mode: 0o755 });
   renameSync(standIn, herdr);
