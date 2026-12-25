@@ -129,6 +129,7 @@ test("HEY-408: an overdue read reaches the lane though the tracker's read never 
   const made = world();
   await made.pool.refreshTracker();
   made.clock.now = MERGED_AT + 10 * MINUTE;
+  assert.equal(seen(made).status, "waiting", "overdue, and no refresh has looked yet");
   const hung = made.restart({ source: { ...made.source, stateTypes: () => new Promise<never>(() => {}), pullStates: () => new Promise<never>(() => {}) }, codeHost: made.codeHost });
   void hung.refreshTracker();
   assert.deepEqual([seen(made).status, seen(made).count], ["needs-you", 1]);
@@ -137,6 +138,7 @@ test("HEY-408: an overdue read reaches the lane though the tracker's read never 
 test("HEY-408: a later read that succeeds drops the record and queues the next step in the same refresh", async () => {
   const made = world();
   await made.pool.refreshTracker();
+  assert.equal(seen(made).status, "waiting");
   made.clock.now = MERGED_AT + 10 * MINUTE;
   await made.pool.refreshTracker();
   assert.equal(seen(made).count, 1);
