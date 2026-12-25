@@ -37,3 +37,9 @@ test("(f) the command runs with no gh call: a gh on PATH that records a call is 
   assert.equal(run(["rows", "--repo", REPO, "--state", state]).status, 0);
   assert.equal(existsSync(calls), false, "the reader made no gh call");
 });
+
+test("run as a program, a snapshot it cannot read ends it with exit 1, its reason on stderr", () => {
+  const missing = spawnSync(process.execPath, [READER, "prs", "--repo", REPO, "--state", tmpDir("gate-snapshot-read-none-")], { encoding: "utf8" });
+  assert.deepEqual([missing.status, missing.stdout], [1, ""]);
+  assert.match(missing.stderr, /no snapshot \(missing: no memory file\)/);
+});
