@@ -132,13 +132,14 @@ function failOn(paths: readonly string[]): void {
 
 /**
  * Fingerprint the files of the live host `env` leads to: the host file the tool would read (`ATOMAUT_HOST`, or when unset its fallbacks under
- * `home`), the one a ticket run is given, and each one's project declarations. Returns what names the files that differ now. The host a run laid is
+ * `home`, and then the instance's too, which the launcher may export when a `host:install` unit names another), the one a ticket run is given, and each one's project declarations. Returns what names the files that differ now. The host a run laid is
  * not live and is not watched. `install/paths.ts` is imported here and not above: it reaches the plugin registry, which a worker that is already laid
  * must not load ahead of its test file.
  */
 export async function watchLiveHost(env: NodeJS.ProcessEnv, home: string = homedir()): Promise<() => string[]> {
-  const { hostFilePath } = await import("../install/paths.ts");
-  const hosts = [hostFilePath(env, home), env[TICKET_HOST_ENV]].filter((host): host is string => Boolean(host) && host !== env[TEST_HOST_LAID_ENV]);
+  const { hostFilePath, instanceHostFilePath } = await import("../install/paths.ts");
+  const instance = env.ATOMAUT_HOST ? undefined : instanceHostFilePath(env, home);
+  const hosts = [hostFilePath(env, home), instance, env[TICKET_HOST_ENV]].filter((host): host is string => Boolean(host) && host !== env[TEST_HOST_LAID_ENV]);
   return watchFiles(new Set(hosts.flatMap((host) => [host, ...declarationsOf(host)])));
 }
 
