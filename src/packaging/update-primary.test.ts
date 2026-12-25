@@ -4,18 +4,14 @@
  * A worktree's cross-package import resolves to the primary's `dist`, so a fast-forward without a build leaves every worktree on stale output.
  * `primary:update` runs as `ExecStartPre=-` under systemd, so a failed update is otherwise invisible.
  * The argv text checks exist because two copies of one fact are the defect, and no behavioural test can see the difference between one constant and two identical ones.
+ * Git is a stub here. The drift read and the CLI over real repositories are `update-primary.e2e.test.ts`, and the lockfile question through real git is `update-primary-lockfile.e2e.test.ts`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { existsSync, mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync } from "node:fs";
-import { execFileSync, spawnSync } from "node:child_process";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { updatePrimary, lockfileMoved, readPrimaryDrift } from "../update-primary.ts";
-import { changedFiles } from "../lib/changed-files.ts";
-import { withGitSandbox } from "../lib/git-sandbox.ts";
+import { updatePrimary } from "../update-primary.ts";
 import { UPDATE_PRIMARY_VERBS } from "./update-primary-argv.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { buildablePrimary, inTempDir } from "./update-primary-fixture.ts";
@@ -218,131 +214,6 @@ test("#1384 a FAILED install throws naming the stale node_modules, skips the bui
   assert.ok(git.some((argv) => argv[0] === "checkout"), "the checkout already moved and is correct");
   assert.equal(git.some((argv) => argv[0] === "reset" || argv[0] === "revert" || argv.includes("old111") && argv[0] === "checkout"),
     false, "a failed install must not revert a checkout somebody else may already be reading");
-});
-
-test("#1384 lockfileMoved through the REAL changed-files helper: the root lockfile, across one commit or several", () => {
-  withGitSandbox((sandbox) => {
-    const commitWith = (path: string, content: string) => {
-      mkdirSync(join(sandbox.dir, path, ".."), { recursive: true });
-      writeFileSync(join(sandbox.dir, path), content);
-      sandbox.run(["add", path]);
-      sandbox.commit(`write ${path}`);
-      return sandbox.run(["rev-parse", "HEAD"]).trim();
-    };
-    const changed = (range: string[], pathspec: string[]) => changedFiles(range, { repoRoot: sandbox.dir, pathspec });
-    const first = commitWith("pnpm-lock.yaml", '{"lockfileVersion":3}\n');
-    const readmeOnly = commitWith("README.md", "docs\n");
-    const nestedOnly = commitWith("packages/x/pnpm-lock.yaml", "{}\n");
-    const lockfile = commitWith("pnpm-lock.yaml", '{"lockfileVersion":3,"packages":{}}\n');
-    sandbox.run(["mv", "pnpm-lock.yaml", "moved-lock.json"]);
-    sandbox.commit("move the lockfile away");
-    const movedAway = sandbox.run(["rev-parse", "HEAD"]).trim();
-    assert.equal(lockfileMoved(changed, first, readmeOnly), false, "a README-only move is not a lockfile move");
-    assert.equal(lockfileMoved(changed, readmeOnly, nestedOnly), false, "a nested pnpm-lock.yaml is not the root one");
-    assert.equal(lockfileMoved(changed, nestedOnly, lockfile), true, "the root lockfile changed");
-    assert.equal(lockfileMoved(changed, first, lockfile), true, "a fast-forward spanning several commits, the real shape");
-    assert.equal(lockfileMoved(changed, lockfile, movedAway), true,
-      "a lockfile moved AWAY is a lockfile move. NOT a pin on #939's --no-renames: measured, this stays true with "
-      + "the flag removed from changed-files.ts, because the pathspec excludes the destination. What keeps this "
-      + "read on the helper is changed-files-renames.test.ts and the ACCEPTANCE test's no-diff-through-run line");
-  });
-});
-
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-
-function inPrimaryAndOrigin(body: (fixture: ReturnType<typeof primaryAndOrigin>) => void) {
-  const fixture = primaryAndOrigin();
-  try {
-    body(fixture);
-  } finally {
-    rmSync(fixture.base, { recursive: true, force: true });
-  }
-}
-
-/** An origin with `a.txt`, and a clone of it standing at `origin/main`. `advance()` lands a newer commit on origin and fetches it. */
-function primaryAndOrigin() {
-  const base = mkdtempSync(join(tmpdir(), "a11y-primary-drift-"));
-  const origin = join(base, "origin");
-  const primary = join(base, "primary");
-  mkdirSync(origin);
-  git(origin, "init", "-q", "-b", "main");
-  writeFileSync(join(origin, "a.txt"), "one\n");
-  git(origin, "add", "a.txt");
-  git(origin, "commit", "-q", "-m", "first");
-  git(base, "clone", "-q", origin, primary);
-  const advance = () => {
-    writeFileSync(join(origin, "a.txt"), `${readFileSync(join(origin, "a.txt"), "utf8")}more\n`);
-    git(origin, "commit", "-q", "-am", "newer");
-    git(primary, "fetch", "-q", "origin");
-  };
-  return { base, origin, primary, advance };
-}
-
-test("#2781 a CLEAN primary at origin/main reads current -- the control every signal below is measured against", () => {
-  const { base, primary } = primaryAndOrigin();
-  try {
-    const drift = readPrimaryDrift(primary)!;
-    assert.deepEqual({ behind: drift.behind, ahead: drift.ahead, dirty: drift.dirty }, { behind: 0, ahead: 0, dirty: [] });
-  } finally { rmSync(base, { recursive: true, force: true }); }
-});
-
-test("#2781 ACCEPTANCE: a tracked edit that CONFLICTS with a newer origin/main makes updatePrimary fail, and the read then names the path", () => {
-  inPrimaryAndOrigin(({ primary, advance }) => {
-    writeFileSync(join(primary, "a.txt"), "an interactive session's edit\n");
-    advance();
-    assert.throws(() => updatePrimary(primary, { run: undefined, runAt: () => {} }), /would be overwritten|local changes/i,
-      "the failure the journal recorded 2,652 times is reproduced, not assumed");
-    const drift = readPrimaryDrift(primary)!;
-    assert.deepEqual({ behind: drift.behind, dirty: drift.dirty }, { behind: 1, dirty: ["a.txt"] });
-  });
-});
-
-test("#2781 done-when 4: a dirty primary is read BEFORE any update fails -- no newer origin/main is needed", () => {
-  inPrimaryAndOrigin(({ primary }) => {
-    writeFileSync(join(primary, "a.txt"), "edited\n");
-    const drift = readPrimaryDrift(primary)!;
-    assert.equal(drift.behind, 0, "origin has not moved, so the update would still succeed");
-    assert.deepEqual(drift.dirty, ["a.txt"]);
-  });
-});
-
-test("#2781 an UNTRACKED file is not a dirty path: the build writes them here and the checkout never refuses over one", () => {
-  const { base, primary } = primaryAndOrigin();
-  try {
-    writeFileSync(join(primary, "scratch.log"), "x\n");
-    assert.deepEqual(readPrimaryDrift(primary)!.dirty, []);
-  } finally { rmSync(base, { recursive: true, force: true }); }
-});
-
-test("#2781 a primary AHEAD of origin/main (an unpushed commit) is reported as ahead", () => {
-  inPrimaryAndOrigin(({ primary }) => {
-    writeFileSync(join(primary, "b.txt"), "local\n");
-    git(primary, "add", "b.txt");
-    git(primary, "commit", "-q", "-m", "local only");
-    assert.equal(readPrimaryDrift(primary)!.ahead, 1);
-  });
-});
-
-test("#2781 UNASKABLE is null, never a clean reading: a linked worktree, and a repository with no origin/main", () => {
-  inPrimaryAndOrigin(({ base, primary }) => {
-    mkdirSync(join(base, "not-primary"));
-    writeFileSync(join(base, "not-primary", ".git"), "gitdir: elsewhere\n");
-    assert.equal(readPrimaryDrift(join(base, "not-primary")), null, "its .git is a file, as in a linked worktree");
-    git(primary, "update-ref", "-d", "refs/remotes/origin/main");
-    assert.equal(readPrimaryDrift(primary), null, "no origin/main to compare against");
-  });
-});
-
-test("#2781 the CLI `--drift` only READS: from a worktree it answers asked:false and moves nothing", () => {
-  const entry = fileURLToPath(new URL("../update-primary.ts", import.meta.url));
-  const run = spawnSync(process.execPath, [entry, "--drift"], { encoding: "utf8" });
-  assert.equal(run.status, 0, run.stderr);
-  const parsed = JSON.parse(run.stdout);
-  assert.equal(typeof parsed.asked, "boolean");
-  assert.equal(parsed.asked, parsed.drift !== null, "asked and the reading agree");
-  const refused = spawnSync(process.execPath, [entry, "--nonsense"], { encoding: "utf8" });
-  assert.notEqual(refused.status, 0, "an unknown flag is still refused (#164)");
 });
 
 test("#2781 done-when 3: the `-` on ExecStartPre may stay ONLY while the gate reads the primary and has a cause for it", () => {

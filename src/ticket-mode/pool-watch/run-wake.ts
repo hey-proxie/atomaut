@@ -2,6 +2,7 @@
 // @ts-check
 
 import { log, runMembers, runPlace, sameRun, updateEach } from "../pool/pool-state.ts";
+import { levelLine } from "../../lib/level-line.ts";
 import { type Entry, type Queue, replace, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { deadlineOf, wakeRefused } from "../wait-on/wait-note.ts";
 import { wakePrompt } from "../wait-on/wait-prompt.ts";
@@ -37,7 +38,7 @@ export async function wakeWorker(ctx: PoolContext, { entry, note, woke, judged }
   const text = wakePrompt(woke, note.waits === undefined ? null : judged?.verdict ?? null, deadlineOf(note));
   const refusal = await sendToAgentAsync(ctx, runPlace(ctx, entry), text);
   recordWake(ctx, entry, { note, woke, refusal });
-  log(refusal === null ? wakeLine(who, woke) : `${who} could not be prompted for its wait: ${refusal}`);
+  log(refusal === null ? levelLine(wakeLine(who, woke), "info") : `${who} could not be prompted for its wait: ${refusal}`);
 }
 
 /** One wake prompt as sent: the note it was sent for, why, and herdr's refusal of it, or null when herdr took it. */

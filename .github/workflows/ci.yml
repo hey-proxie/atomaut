@@ -51,7 +51,12 @@ concurrency:
 # queue ejected an approved, green pull request for a dropped connection. npm retries a fetch twice unless told otherwise (its documented default), and `npm_config_fetch_retries` is the platform's own
 # setting for it: one line covers `npm install`, `npm install --global pnpm` and `npx pnpm@...`, with the backoff between tries npm's own, and no retry loop around each step. A failure that outlasts the
 # retries is the gate's: `work-gate/causes/pr-ejected.ts` reads it as infrastructure and re-queues the pull request once, behind `queue.reenqueueInfra`.
+#
+# A GIT DOWNLOAD THAT STOPS MOVING IS GIVEN UP AFTER 60 SECONDS, in every workflow that checks out. On 2026-12-25 `suite (4)` of #2818 hung in the checkout's `git fetch` from 11:56:35Z until the job's 15 minutes
+# were up, no test ran, and the pull request went red. Git waits for ever unless told otherwise; with these two it ends a transfer under 1000 bytes a second for 60 seconds, and actions/checkout tries it again.
 env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
   npm_config_fetch_retries: 5
 
 jobs:
@@ -128,7 +133,7 @@ jobs:
           PR_BODY="$(gh api "repos/$REPOSITORY/pulls/$NUMBER" --jq '(.body // "") | sub("[\\r\\n]+$"; "")')"
           export PR_BODY
           node src/closes-mismatch-check.ts "$NUMBER" "$REPOSITORY"
-      - name: pnpm, which `packaging/installed-layout.test.ts` installs the tool through as a project would (a runner image carries npm, not pnpm)
+      - name: pnpm, which `packaging/installed-layout.e2e.test.ts` installs the tool through as a project would (a runner image carries npm, not pnpm)
         run: npm install --global pnpm@10.34.5
       # THE RUNNER IS RSTEST (a11ign/a11ign#3738, ADR 0043 Decision 3, #3549 item 3). `scripts/rstest/rstest.config.ts` is a thin call into `@hey-proxie/toolchain`'s shared config, run from this
       # checkout's root. The build cache is on in CI only (the package's `isCi`), keyed on this repository's two inputs

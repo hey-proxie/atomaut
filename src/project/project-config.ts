@@ -83,7 +83,7 @@ export const HOST_DECLARATION = ".agent-org/host.json";
  *     15:23Z to about 17:40Z: 63 ticks died on `ENOENT: open '<home>/.agent-org/project.json'`, a file nobody wrote, with the variable that was
  *     missing nowhere in the message). The same rule the set-but-unusable case already keeps (chairman, 2026-09-24: no fallback): only a
  *     repository that HOLDS the declaration answers, and nothing is guessed from where the tool sits.
- * `packaging/installed-layout.test.ts` carries one table: which layout answers what. `where` is `resolveHomeProject`'s, and the answer is that project's checkout.
+ * `packaging/installed-layout.e2e.test.ts` carries one table: which layout answers what. `where` is `resolveHomeProject`'s, and the answer is that project's checkout.
  */
 export function resolveHomeCheckout(where: HomeWhere = {}): string {
   return resolveHomeProject(where).checkout;

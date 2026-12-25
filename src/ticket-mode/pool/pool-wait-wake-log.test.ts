@@ -14,6 +14,8 @@ import { herdrName } from "./pool.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { batchDir } from "./pool-paths.ts";
 import { logOf, type RunEvent } from "../queue/run-log.ts";
+import { captureStderr } from "./run-setup-fixture.test.support.ts";
+import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 9, 25, 13, 50, 0);
@@ -90,8 +92,9 @@ test("HEY-43: a finished fleet job's wake is one accepted `wake` event, at the t
 
 test("HEY-43: a failed CI run's wake is logged with `failed` and the run's name", async () => {
   const run = await waitingRun("A11-231", [{ ciRun: `${REPO}#8812` }], { codeHost: hostWithRun("failure") });
-  await run.passes(5);
+  const said = (await captureStderr(() => run.passes(5))).filter((line) => line.includes("was prompted once because what it waited on failed"));
   assert.deepEqual(run.wakes().map(({ why, wait, accepted }) => [why, wait, accepted]), [["failed", `ciRun ${REPO}#8812`, true]]);
+  assert.deepEqual(said.map((line) => shapeOf({ _SYSTEMD_USER_UNIT: "atomaut-instance.service" }, line.trimEnd()).level), ["info"], "the board did its part: its line is no error");
 });
 
 test("HEY-43: a wake at the deadline, 14:00Z, is logged as `late` with what was still pending", async () => {
