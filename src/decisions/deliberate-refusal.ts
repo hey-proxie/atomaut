@@ -12,8 +12,9 @@ import { approvalFactsOf } from "../ticket-port/approval-reads.ts";
 import { addedFilesTextOf, branchRefTextOf, defaultBranchFileTextOf, fileAtTextOf, pullTextOf } from "../ticket-port/deliberate-refusal-reads.ts";
 import { ORG_LOGINS } from "../messaging/sources/readers.ts";
 import {
-  closesVerdictOf, lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, trackerReposFor, type ClosesFacts,
+  closesVerdictOf, lookupClaimedRowsOfTrackers, lookupOpenClaimedRows, trackerReposFor,
 } from "../closes-mismatch-check.ts";
+import type { ClosesFacts } from "../closes-mismatch-check.types.ts";
 
 /**
  * The key in a project's `.agent-org/decisions.json` that lets agent-org ask, from outside the project, what its `deliberateRefusals` job asks.

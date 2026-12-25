@@ -10,6 +10,8 @@ import { claimRecordComment } from "./row-claim.ts";
 import { CLAIMED_WORKER_STALLED, nudgeKey } from "./claims/claim-stall.ts";
 import { STALL_UNTOLD_RELEASE_MS } from "./claim-stall/stall-causes-and-claim-readings.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, repeatsIn } from "./failures/failure-ledger.ts";
+import type { Comment, Holder, Order, TickOptions, WithDirectory } from "./claimed-worker-stalled-ledger.types.ts";
+import { compareCodeUnits } from "./org-health/code-unit-order.ts";
 import { STOPPED_CLAIMANT_MINUTES } from "./claims/idle-claimant.ts";
 import { StallMemory } from "./claim-stall/stall-memory.test.support.ts";
 
@@ -28,8 +30,6 @@ const noGit = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime:
  */
 const ANSWERED_ROWS = [4799, 4808, 4787, 4804];
 
-type Comment = { body: string; createdAt: string; author: { login: string } };
-type Holder = { row: number; session: string; comments: Comment[]; status: string };
 
 const holderOf = (row: number): Holder => ({ row, session: `worker-${row}`, status: "idle", comments: [{
   body: claimRecordComment({ session: `worker-${row}`, branch: `agent/x-${row}`, worktree: `../wt-${row}` }),
@@ -38,20 +38,18 @@ const holderOf = (row: number): Holder => ({ row, session: `worker-${row}`, stat
 /** How often a resumed holder comments, well inside the 120-minute no-progress clock, so the answered arm is never nudged a SECOND time inside the window. */
 const COMMENT_EVERY = 60;
 
-type Order = { session: string; causeKey: string; release?: { why: string } };
-
 /**
  * Run every minute to `HORIZON`, each holder in `answering` as it stands that minute (`answeredBy`); returns every order of every tick.
  * @param holders the holders of the claimed rows
- * @param stateDir the temporary state directory the ticks write
+ * @param stateDirectory the temporary state directory the ticks write
  * @param answering the holders that answer their nudge
  */
-function runWindow(holders: Holder[], stateDir: string, answering: Holder[] = []): Order[] {
+function runWindow(holders: Holder[], stateDirectory: string, answering: Holder[] = []): Order[] {
   const memory = new StallMemory();
   const orders: Order[] = [];
   for (let minute = 0; minute <= HORIZON; minute++) {
     const standing = holders.map((holder) => (answering.includes(holder) ? answeredBy(holder, minute) : holder));
-    orders.push(...tick(minute, { holders: standing, stateDir, memory }));
+    orders.push(...tick(minute, { holders: standing, stateDir: stateDirectory, memory }));
   }
   return orders;
 }
@@ -64,7 +62,7 @@ function runWindow(holders: Holder[], stateDir: string, answering: Holder[] = []
  * @param options.stateDir the temporary state directory the tick writes
  * @param options.memory the nudge memory that survives between ticks
  */
-function tick(minutes: number, { holders, stateDir, memory }: { holders: Holder[]; stateDir: string; memory: StallMemory }): Order[] {
+function tick(minutes: number, { holders, stateDir, memory }: TickOptions): Order[] {
   return claimStallTick({
     rows: holders.map((h) => ({ number: h.row, title: `row ${h.row}`, body: "", blockedBy: { nodes: [] },
       labels: ["in-progress", `session:${h.session}`].map((name) => ({ name })) })),
@@ -76,16 +74,16 @@ function tick(minutes: number, { holders, stateDir, memory }: { holders: Holder[
   } as never) as unknown as Order[];
 }
 
-function withDir<T>(body: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "claimed-worker-stalled-ledger-"));
-  try { return body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+function withDirectory<T>(body: WithDirectory<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "claimed-worker-stalled-ledger-"));
+  try { return body(directory); } finally { rmSync(directory, { recursive: true, force: true }); }
 }
-const entriesIn = (dir: string) => existsSync(join(dir, FAILURE_LEDGER_FILE)) ? parseFailureLedger(readFileSync(join(dir, FAILURE_LEDGER_FILE), "utf8")) : [];
+const entriesIn = (directory: string) => existsSync(join(directory, FAILURE_LEDGER_FILE)) ? parseFailureLedger(readFileSync(join(directory, FAILURE_LEDGER_FILE), "utf8")) : [];
 /**
  * It reads the ledger through the same parser and repeat rule `class-repeat` uses, so the test sees what the guard sees.
- * @param dir the temporary directory the ledger is in
+ * @param directory the temporary directory the ledger is in
  */
-const repeatsOf = (dir: string) => repeatsIn(entriesIn(dir), { windowMs: DAY, now: T0 + HORIZON * MIN }).map((r) => [r.classKey, r.refs.length]);
+const repeatsOf = (directory: string) => repeatsIn(entriesIn(directory), { windowMs: DAY, now: T0 + HORIZON * MIN }).map((r) => [r.classKey, r.refs.length]);
 
 /**
  * The `holder` as it stands `minutes` after T0 when it answers. Two minutes after the nudge it resumes: its next turn comments on the row and it is `working`
@@ -97,34 +95,34 @@ function answeredBy(holder: Holder, minutes: number): Holder {
   return answers.length === 0 ? holder : { ...holder, status: "working", comments: [...holder.comments, ...answers] };
 }
 
-test("four nudges on four different rows, each ANSWERED, leave NO line in the ledger and NO class repeat", () => withDir((dir) => {
+test("four nudges on four different rows, each ANSWERED, leave NO line in the ledger and NO class repeat", () => withDirectory((directory) => {
   const holders = ANSWERED_ROWS.map(holderOf);
-  const orders = runWindow(holders, dir, holders);
+  const orders = runWindow(holders, directory, holders);
   const nudges = new Set(orders.filter((o) => o.release === undefined).map((o) => o.causeKey));
-  assert.deepEqual([...nudges].sort(), ANSWERED_ROWS.map((row) => nudgeKey(`worker-${row}`, row, T0 + NUDGE_AT * MIN)).sort(),
+  assert.deepEqual([...nudges].toSorted(compareCodeUnits), ANSWERED_ROWS.map((row) => nudgeKey(`worker-${row}`, row, T0 + NUDGE_AT * MIN)).toSorted(compareCodeUnits),
     "the control: all four WERE nudged, at the figure, and each nudge is in the wake ledger's key -- nothing the nudge told us is lost");
   assert.deepEqual(orders.filter((o) => o.release !== undefined), [], "and none was released: they answered");
-  assert.deepEqual(entriesIn(dir), []);
-  assert.deepEqual(repeatsOf(dir), []);
+  assert.deepEqual(entriesIn(directory), []);
+  assert.deepEqual(repeatsOf(directory), []);
 }));
 
-test("two UNANSWERED nudges on two rows ARE a repeat of the class (the positive control of the test above)", () => withDir((dir) => {
+test("two UNANSWERED nudges on two rows ARE a repeat of the class (the positive control of the test above)", () => withDirectory((directory) => {
   const holders = [4799, 4808].map(holderOf);
-  const orders = runWindow(holders, dir);
-  assert.deepEqual([...new Set(orders.filter((o) => o.release !== undefined).map((o) => o.session))].sort(), ["worker-4799", "worker-4808"],
+  const orders = runWindow(holders, directory);
+  assert.deepEqual([...new Set(orders.filter((o) => o.release !== undefined).map((o) => o.session))].toSorted(compareCodeUnits), ["worker-4799", "worker-4808"],
     "both claims were released: nothing moved after the nudge");
-  assert.deepEqual(entriesIn(dir).map((e) => e.ref).sort(), [`worker-4799/#4799/${T0 + NUDGE_AT * MIN}`, `worker-4808/#4808/${T0 + NUDGE_AT * MIN}`]);
-  assert.deepEqual(entriesIn(dir).map((e) => e.classKey), [CLAIMED_WORKER_STALLED, CLAIMED_WORKER_STALLED]);
-  assert.deepEqual(repeatsOf(dir), [[CLAIMED_WORKER_STALLED, 2]]);
+  assert.deepEqual(entriesIn(directory).map((entry) => entry.ref).toSorted(compareCodeUnits), [`worker-4799/#4799/${T0 + NUDGE_AT * MIN}`, `worker-4808/#4808/${T0 + NUDGE_AT * MIN}`]);
+  assert.deepEqual(entriesIn(directory).map((entry) => entry.classKey), [CLAIMED_WORKER_STALLED, CLAIMED_WORKER_STALLED]);
+  assert.deepEqual(repeatsOf(directory), [[CLAIMED_WORKER_STALLED, 2]]);
 }));
 
-test("ONE unanswered nudge beside the four answered ones is one event and NOT a repeat; a second unanswered one on the SAME row is a new nudge, so a repeat", () => withDir((dir) => {
+test("ONE unanswered nudge beside the four answered ones is one event and NOT a repeat; a second unanswered one on the SAME row is a new nudge, so a repeat", () => withDirectory((directory) => {
   const silent = holderOf(4826);
   const answered = ANSWERED_ROWS.map(holderOf);
-  runWindow([...answered, silent], dir, answered);
-  assert.deepEqual(entriesIn(dir).map((e) => e.ref), [`worker-4826/#4826/${T0 + NUDGE_AT * MIN}`]);
-  assert.deepEqual(repeatsOf(dir), [], "one distinct ref is not a repeat: the control for the twin below");
-  withDir((again) => {
+  runWindow([...answered, silent], directory, answered);
+  assert.deepEqual(entriesIn(directory).map((entry) => entry.ref), [`worker-4826/#4826/${T0 + NUDGE_AT * MIN}`]);
+  assert.deepEqual(repeatsOf(directory), [], "one distinct ref is not a repeat: the control for the twin below");
+  withDirectory((again) => {
     const holder = holderOf(4826);
     const firstMemory = new StallMemory();
     for (let m = 0; m <= HORIZON; m++) tick(m, { holders: [holder], stateDir: again, memory: firstMemory });

@@ -25,6 +25,8 @@ import { fileURLToPath } from "node:url";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import type { BlockingNumber, ClaimedReader, ConnectionPage, GhForFixture, LabelName, PullFile } from "./claimed-region-overlap.types.ts";
+import { compareCodeUnits } from "./org-health/code-unit-order.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "claimed-region-overlap-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -76,7 +78,10 @@ const claimed3423 = { number: 3423, files: TELEGRAM_REGION, blockedBy: [] as num
  * The entries a refusal says the two Regions share: the text between `declares: ` and the sentence that follows.
  * @param reason the refusal's text, or null when there is none
  */
-const namedIn = (reason: string | null): string[] => (/declares: (.*?)\. B4:/.exec(reason ?? "")?.[1] ?? "").split(", ").filter(Boolean).sort();
+const namedIn = (reason: string | null): string[] => {
+  if (reason === null) return [];
+  return (/declares: (.*?)\. B4:/.exec(reason)?.[1] ?? "").split(", ").filter(Boolean).toSorted(compareCodeUnits);
+};
 
 const rowBody = (...files: string[]) => `## Region\n\n\`\`\`\n${files.join("\n")}\n\`\`\`\n`;
 /**
@@ -98,7 +103,7 @@ const claimedRow = (number: number, files: string[], { blockedBy = [] as number[
  * @param options the page state
  * @param options.hasNextPage whether a further page exists
  */
-const connection = (rows: any[], { hasNextPage = false }: { hasNextPage?: boolean } = {}) => JSON.stringify({ data: { repository: { issues: {
+const connection = (rows: any[], { hasNextPage = false }: ConnectionPage = {}) => JSON.stringify({ data: { repository: { issues: {
   pageInfo: { hasNextPage, endCursor: hasNextPage ? "cursor" : null },
   nodes: rows.map((row) => ({ number: row.number, body: row.body, labels: { nodes: row.labels }, blockedBy: row.blockedBy })),
 } } } });
@@ -112,25 +117,21 @@ const claimFor = (number: number, session: string, host: ReturnType<typeof ghFor
  * pull requests of the second code repository, with the files they change. `claimedRefused` refuses the by-label read of the claimed rows, as GitHub refuses a rate-limited one.
  * The pull requests here are the second repository's, which is where the claim reads them (`repos: [AGENT_ORG]`).
  * @param options the fixture: the asking row, the claimed rows, the pull requests and the refusal
- * @param options.own the asking row
- * @param options.own.number the asking row's number
- * @param options.own.region the entries the asking row's Region declares
+ * @param options.own the asking row, with its number and the entries its Region declares
  * @param options.claimedRows the rows already claimed, as `claimedRow` builds them
  * @param options.prs the open pull requests of the second repository
  * @param options.claimedRefused true when the by-label read of the claimed rows is refused
  */
-function ghFor({ own, claimedRows, prs = [], claimedRefused = false }: {
-  own: { number: number; region: string[] }; claimedRows: any[]; prs?: any[]; claimedRefused?: boolean;
-}) {
+function ghFor({ own, claimedRows, prs = [], claimedRefused = false }: GhForFixture) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   world.repo = TRACKER;
   world.rows.set(own.number, fakeRow(world, own.number, { title: "A row", body: rowBody(...own.region), labels: [] }));
   for (const row of claimedRows) {
-    world.rows.set(row.number, fakeRow(world, row.number, { body: row.body, labels: row.labels.map((label: { name: string }) => label.name), blockedBy: row.blockedBy.nodes.map((node: { number: number }) => node.number) }));
+    world.rows.set(row.number, fakeRow(world, row.number, { body: row.body, labels: row.labels.map((label: LabelName) => label.name), blockedBy: row.blockedBy.nodes.map((node: BlockingNumber) => node.number) }));
   }
   world.rules.otherRepos.set(AGENT_ORG.repo, new Map(prs.map((pr: any) => [pr.number, { number: pr.number, body: pr.body, headRefName: pr.headRefName, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null,
-    createdAt: "2026-10-04T00:00:00Z", comments: [], files: pr.files.map((file: { path: string }) => file.path) }])));
+    createdAt: "2026-10-04T00:00:00Z", comments: [], files: pr.files.map((file: PullFile) => file.path) }])));
   if (claimedRefused) world.failures.set("readClaimedRows", new Error("gh: rate limited"));
   return host;
 }
@@ -138,7 +139,7 @@ function ghFor({ own, claimedRows, prs = [], claimedRefused = false }: {
 test("(1) the #3414 fixture: #3423 is claimed with no pull request, and B4 REFUSES #3414, naming #3423 and exactly core, event and watch", () => {
   const reason = claimedRegionOverlapReason(MILESTONES_REGION, [claimed3423], { rowNumber: 3414, openPrs: [] });
   assert.match(reason ?? "", /#3423/);
-  assert.deepEqual(namedIn(reason), [...SHARED].sort());
+  assert.deepEqual(namedIn(reason), [...SHARED].toSorted(compareCodeUnits));
   assert.match(reason ?? "", /stack/, "the other way out is named in the refusal: stacking is a person's choice");
 });
 
@@ -146,7 +147,7 @@ test("(1) AT THE CLAIM: the same inputs through `sessionEligibilityReason` refus
   const run = ghFor({ own: { number: 3414, region: MILESTONES_REGION }, claimedRows: [claimedRow(3423, TELEGRAM_REGION)] });
   const reason = claimFor(3414, "worker-3414", run);
   assert.match(reason ?? "", /overlaps the Region of #3423/);
-  assert.deepEqual(namedIn(reason), [...SHARED].sort());
+  assert.deepEqual(namedIn(reason), [...SHARED].toSorted(compareCodeUnits));
 });
 
 test("(2) #3423 released (no `in-progress`) or closed (not listed): no refusal -- at the claim, and in the pure rule", () => {
@@ -235,12 +236,17 @@ test("(7) the claim REFUSES as INCONCLUSIVE when it cannot read who holds what -
   assert.equal(claimFor(3414, "worker-3414", noRegion), null, "control: a row declaring no file has nothing to compare, so no read is asked of it");
 });
 
+/**
+ * What `reportB4` prints for the claimed rows it is given, as one text.
+ * @param claimed the rows already claimed, as `reportB4` reads them
+ */
+const say = (claimed: ClaimedReader) => {
+  const out: string[] = [];
+  reportB4(3414, { write: (t: string) => { out.push(t); }, mine: () => MILESTONES_REGION, others: () => [], claimed, repo: TRACKER });
+  return out.join("");
+};
+
 test("(7) `check` says the same: refused, could-not-ask, or clear -- never silence", () => {
-  const say = (claimed: NonNullable<NonNullable<Parameters<typeof reportB4>[1]>["claimed"]>) => {
-    const out: string[] = [];
-    reportB4(3414, { write: (t: string) => out.push(t), mine: () => MILESTONES_REGION, others: () => [], claimed, repo: TRACKER });
-    return out.join("");
-  };
   assert.match(say(() => [claimed3423]), /B4 REFUSES THIS CLAIM: overlaps the Region of #3423/);
   assert.match(say(() => null), /COULD NOT BE ASKED which rows are already claimed.*refuses on it/);
   assert.match(say(() => []), /no row already claimed holds any file/);
@@ -254,8 +260,14 @@ test("(7) THE GATE treats an unread list as today: nothing is shelved, the row i
   }
 });
 
+/**
+ * The reason B4 gives for `mine` against `theirs`, or `null` when they do not overlap.
+ * @param mine the asking row's entry
+ * @param theirs the claimed row's entry
+ */
+const ask = (mine: string, theirs: string) => claimedRegionOverlapReason([mine], [{ number: 7, files: [theirs] }], { rowNumber: 1 });
+
 test("(8) `agent-org:` compares only with `agent-org:`, a bare entry only with bare ones (#2617's rule)", () => {
-  const ask = (mine: string, theirs: string) => claimedRegionOverlapReason([mine], [{ number: 7, files: [theirs] }], { rowNumber: 1 });
   assert.notEqual(ask("agent-org:src/a.mjs", "agent-org:src/a.mjs"), null, "control: the same key and path");
   assert.notEqual(ask("src/a.mjs", "src/a.mjs"), null, "control: two bare entries");
   assert.equal(ask("agent-org:src/a.mjs", "src/a.mjs"), null);
@@ -269,9 +281,14 @@ test("(8) a directory entry meets every entry under it, and the refusal names th
   assert.equal(claimedRegionOverlapReason(["agent-org:src/messaging/"], [{ number: 7, files: ["agent-org:src/other.mjs"] }], { rowNumber: 1 }), null);
 });
 
+/**
+ * The options `partitionUnclaimed` takes for a set of open rows, with no root files.
+ * @param openRows the open rows, as the claim reads them
+ */
+const options = (openRows: unknown[]) => ({ rootFiles: new Set<string>(), openRows });
+
 test("(9) a Ready row whose Region shares a file with an `in-progress` row is SHELVED with that row's number, and offered once the holder is gone", () => {
   const ready = readyRow(3414, MILESTONES_REGION);
-  const options = (openRows: unknown[]) => ({ rootFiles: new Set<string>(), openRows });
 
   const held = partitionUnclaimed([ready], [], options([claimedRow(3423, TELEGRAM_REGION)]));
   assert.deepEqual(held.offerable, []);
@@ -313,8 +330,8 @@ const BODY_3418 = (fence: string[]) => `## Region\n\n\`\`\`\n${fence.join("\n")}
   + "The repository is **`a11ign/agent-org`**; paths are relative to its root.\n";
 const ROOT = { rootFiles: new Set(["tsconfig.json"]) };
 const WATCH_LIST = "agent-org:src/messaging/watch/watch-list.ts";
-const holder = (number: number, body: string, labels = ["in-progress"]) =>
-  ({ number, labels: labels.map((name) => ({ name })), body, blockedBy: { nodes: [] } });
+const holder = (body: string) =>
+  ({ number: 3418, labels: [{ name: "in-progress" }], body, blockedBy: { nodes: [] } });
 const shelvedBy = (ready: unknown, openRows: unknown[], prFiles: Parameters<typeof partitionUnclaimed>[1] = []) =>
   partitionUnclaimed([ready], prFiles, { ...ROOT, openRows }).blocked;
 const offered = (ready: unknown, openRows: unknown[], prFiles: Parameters<typeof partitionUnclaimed>[1] = []) =>
@@ -349,8 +366,8 @@ test("(10)(2) the label drops ONLY the claimed-row reservation: an open pull req
 
 test("(10)(3) PROSE DOES NOT RESERVE: #3418's body, with `tsconfig.json` in the narrowing paragraph, does not shelve a row whose Region is `tsconfig.json`; inside the fence it does", () => {
   const ready = readyRow(3509, ["tsconfig.json"]);
-  const prose = holder(3418, BODY_3418([WATCH_LIST]));
-  const fenced = holder(3418, BODY_3418([WATCH_LIST, "tsconfig.json"]));
+  const prose = holder(BODY_3418([WATCH_LIST]));
+  const fenced = holder(BODY_3418([WATCH_LIST, "tsconfig.json"]));
   assert.equal(shelvedBy(ready, [fenced]).length, 1, "control: the file INSIDE the fence is a declaration");
   assert.match(shelvedBy(ready, [fenced])[0].reason, /tsconfig\.json/);
   assert.deepEqual(shelvedBy(ready, [prose]), []);
@@ -360,10 +377,10 @@ test("(10)(3) PROSE DOES NOT RESERVE: #3418's body, with `tsconfig.json` in the 
 
 test("(10)(4) NO FENCE READS AS TODAY: a Region section with no fenced block still declares the root-level file its prose names", () => {
   const ready = readyRow(3509, ["tsconfig.json"]);
-  const noFence = holder(3418, "## Region\n\nThis row edits `tsconfig.json` and nothing else.\n");
+  const noFence = holder("## Region\n\nThis row edits `tsconfig.json` and nothing else.\n");
   assert.equal(shelvedBy(ready, [noFence]).length, 1);
   assert.deepEqual(claimedRegionsOf([noFence], ROOT)?.[0]?.files, ["tsconfig.json"]);
-  const inline = holder(3418, "Region: tsconfig.json\n");
+  const inline = holder("Region: tsconfig.json\n");
   assert.equal(shelvedBy(ready, [inline]).length, 1, "the inline `Region:` form has no fence either");
 });
 

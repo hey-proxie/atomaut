@@ -23,3 +23,12 @@ export type TopBlocker = { holder: string; row: number | null; rows: number; min
 
 /** What the daily pass counts: the cycles read in the window, and how long each stood. `minutes` of a standing one is its age at `now`. */
 export type DeadlockSummary = { found: number; standing: { key: string; minutes: number }[]; broken: { key: string; minutes: number; escalated: boolean }[] };
+
+/** A row a close reads: its number and its labels. */
+export type LabelledRow = { number: number; labels: string[]; };
+
+/** A session still owing an answer on a row. */
+export type OwedAnswer = { number: number; session: string; };
+
+/** A row a `Closes: none` names as its own, and the reason it is left open. */
+export type LeftoverRow = { number: number; reason: string; };
