@@ -446,7 +446,6 @@
     "src/ticket-mode/health-route.test.ts": 3,
     "src/ticket-mode/hook/refusals.test.ts": 2,
     "src/ticket-mode/instance-health/blocking-ledger.test.ts": 2,
-    "src/ticket-mode/instance-health/loop-minutes.test.ts": 38,
     "src/ticket-mode/jobserver/budget-nesting.test.ts": 4,
     "src/ticket-mode/liaison/seat.test.ts": 1,
     "src/ticket-mode/loop-load-fetch.test.ts": 1,
