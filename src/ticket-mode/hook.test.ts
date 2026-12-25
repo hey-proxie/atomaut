@@ -57,13 +57,13 @@ test("A11-152: readOutcomeFile takes the text and the mtime from one open file, 
 test("A11-152: a stop holds its stop-active mark while it reads the outcome, and takes the mark off whatever it decides", () => {
   const dir = tmpDir("ticket-hook-active-");
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "r", escalation: "reserved" }));
-  let seen = false;
+  let isSeen = false;
   const readOutcome = (path: string) => {
-    seen = existsSync(join(dir, "stop-active"));
+    isSeen = existsSync(join(dir, "stop-active"));
     return readOutcomeFile(path);
   };
   assert.equal(stopVerdict(dir, { readOutcome }).code, 0);
-  assert.equal(seen, true, "the mark is there while the outcome is read");
+  assert.equal(isSeen, true, "the mark is there while the outcome is read");
   assert.equal(existsSync(join(dir, "stop-active")), false, "and gone once the stop is judged");
   const empty = tmpDir("ticket-hook-active-none-");
   assert.equal(stopVerdict(empty).code, 2);

@@ -81,7 +81,7 @@ test("the board thread's code makes no synchronous spawn or herdr call but the o
   const unlisted: string[] = [];
   for (const [file, lines] of hits()) {
     lines.forEach((line) => {
-      if (!(ALLOWED[file] ?? []).some(({ call }) => line.includes(call))) unlisted.push(`${file}: ${line.trim().slice(0, 120)}`);
+      if ((ALLOWED[file] ?? []).every(({ call }) => !line.includes(call))) unlisted.push(`${file}: ${line.trim().slice(0, 120)}`);
     });
   }
   assert.deepEqual(unlisted, [], "a synchronous call holds the board thread for as long as it takes: make it asynchronous (`ctx.herdrCall`, `realExecAsync`, the code host's promise operations), or list it with the loop that runs it and a rate");
@@ -89,7 +89,7 @@ test("the board thread's code makes no synchronous spawn or herdr call but the o
 
 test("every call listed here is still made, so the list says only what is true", () => {
   const found = hits();
-  const gone = Object.entries(ALLOWED).flatMap(([file, entries]) => entries.filter(({ call }) => !(found.get(file) ?? []).some((line) => line.includes(call))).map(({ call }) => `${file}: ${call}`));
+  const gone = Object.entries(ALLOWED).flatMap(([file, entries]) => entries.filter(({ call }) => (found.get(file) ?? []).every((line) => !line.includes(call))).map(({ call }) => `${file}: ${call}`));
   assert.deepEqual(gone, []);
 });
 

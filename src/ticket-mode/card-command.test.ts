@@ -19,7 +19,7 @@ const NOW = 1_000_000;
 const HEAD = "abcdef1234567890";
 const AT = "abcdef12";
 
-const urlOf = (key: string): string => `https://github.com/hey-proxie/atomaut/pull/${key.split("-")[1]}`;
+const urlOf = (key: string): string => `https://github.com/hey-proxie/atomaut/pull/${key.split("-", 2)[1]}`;
 const ticketOf = (key: string) => ({ key, title: `title of ${key}`, url: `https://linear.app/x/issue/${key}`, branch: key.toLowerCase() });
 
 /** A finished `reviewed` run of `key` with one open pull request, read at {@link HEAD} as `head` says. */
@@ -149,22 +149,22 @@ function instance(queue: Queue | string | undefined): Readonly<{ host: string; s
 }
 
 /** The command of the host `host` refuses the arguments `args` with its usage, and prints no card. */
-function assertRefusedWithUsage(host: string, args: readonly string[]): void {
-  const refused = ticketCard(host, args);
+function assertRefusedWithUsage(host: string, commandArguments: readonly string[]): void {
+  const refused = ticketCard(host, commandArguments);
   assert.deepEqual([refused.code, refused.out], [2, ""]);
   assert.match(refused.err, /usage: atomaut ticket:card <KEY> \[--json\]/);
 }
 
 /** `atomaut ticket:card` with the arguments `args`, for a run whose ticket host is `host`; `env` overrides what its shell holds. */
-function ticketCard(host: string, args: readonly string[], env: Record<string, string> = {}) {
-  const ran = spawnSync(process.execPath, [BIN, "ticket:card", ...args], { encoding: "utf8", env: { ...process.env, ATOMAUT_TICKET_HOST: host, ...env } });
+function ticketCard(host: string, commandArguments: readonly string[], environment: Record<string, string> = {}) {
+  const ran = spawnSync(process.execPath, [BIN, "ticket:card", ...commandArguments], { encoding: "utf8", env: { ...process.env, ATOMAUT_TICKET_HOST: host, ...environment } });
   return { code: ran.status, out: ran.stdout, err: ran.stderr };
 }
 
 /** Every file under `dir`, with its bytes and its modification time. */
 const snapshot = (dir: string): string[] => readdirSync(dir, { recursive: true, encoding: "utf8" }).sort().flatMap((name) => {
   const stat = statSync(join(dir, name));
-  return stat.isFile() ? [`${name} ${stat.mtimeMs} ${readFileSync(join(dir, name), "utf8")}`] : [name];
+  return [stat.isFile() ? `${name} ${stat.mtimeMs} ${readFileSync(join(dir, name), "utf8")}` : name];
 });
 
 test("HEY-15: the command prints the status and the wait line, or the card's fields with --json", () => {
@@ -215,7 +215,7 @@ test("HEY-15: the command reads the board's own host file over the one the shell
 
 test("HEY-15: a missing key, a second key and an unknown flag are refused, naming what the command takes", () => {
   const { host } = instance(QUEUE);
-  for (const args of [[], ["HEY-1", "HEY-2"]]) assertRefusedWithUsage(host, args);
+  for (const commandArguments of [[], ["HEY-1", "HEY-2"]]) assertRefusedWithUsage(host, commandArguments);
   const flag = ticketCard(host, ["HEY-1", "--jsn"]);
   assert.deepEqual([flag.code, flag.out], [2, ""]);
   assert.match(flag.err, /unknown flag --jsn/);

@@ -90,7 +90,7 @@ const machineRefusalsOf = (machine: readonly Refusal[], command: string): readon
   (NAMES_SYSTEMD.test(command) ? machine.map((refusal) => ({ ...refusal, why: `${refusal.why}. ${USE_TICKET_PROCESS}` })) : machine);
 
 /** The events the hook answers: the Stop, PreToolUse and PostToolUse hooks a worker's settings name (`worker-files.ts`'s `workerSettings`). */
-const HOOK_EVENTS: readonly string[] = ["stop", "pre-tool-use", "post-tool-use"];
+const HOOK_EVENTS: ReadonlySet<string> = new Set(["stop", "pre-tool-use", "post-tool-use"]);
 
 /** What a tool-use payload carries: the tool that ran, its input, its answer, and the working directory it ran in. */
 type ToolPayload = Readonly<{ tool_name?: string; tool_input?: Record<string, unknown>; tool_response?: unknown; cwd?: unknown }>;
@@ -102,7 +102,7 @@ type ToolPayload = Readonly<{ tool_name?: string; tool_input?: Record<string, un
  */
 export function main(stdin: string, argv: string[]): HookResult {
   const [event, ticketDir] = argv;
-  return HOOK_EVENTS.includes(String(event)) && ticketDir ? eventVerdict(stdin, String(event), ticketDir) : usageAllowed();
+  return HOOK_EVENTS.has(String(event)) && ticketDir ? eventVerdict(stdin, String(event), ticketDir) : usageAllowed();
 }
 
 function usageAllowed(): HookResult {
@@ -112,8 +112,8 @@ function usageAllowed(): HookResult {
 function eventVerdict(stdin: string, event: string, ticketDir: string): HookResult {
   try {
     return event === "stop" ? stopVerdict(ticketDir, { ...stopPayload(stdin), paperwork: paperworkNow }) : toolEventVerdict(stdin, event, ticketDir);
-  } catch (err) {
-    return { code: 0, say: [`ticket:hook: could not read the ${event} payload (${errLine(err)}), so it is ALLOWED.`] };
+  } catch (error) {
+    return { code: 0, say: [`ticket:hook: could not read the ${event} payload (${errLine(error)}), so it is ALLOWED.`] };
   }
 }
 
@@ -153,7 +153,7 @@ function toolOptions(ticketDir: string, payload: ToolPayload, folder: FolderSett
     machine: folder.refusals, connectors: folder.connectors, approved: approvedPulls(ticketDir), publish: publishConnectors(ticketDir),
     ready: existsSync(join(ticketDir, READY_FILE)), opened: folder.opened, hostPrograms: folder.hostPrograms, writer: existsSync(join(ticketDir, WRITER_FILE)),
     grants: writerGrants(ticketDir), ...createdRecord(ticketDir), ticketDir, cwd: typeof payload.cwd === "string" ? payload.cwd : undefined,
-    defaultBranch: () => defaultBranchOf((args) => gitIn(payload.cwd, args)),
+    defaultBranch: () => defaultBranchOf((commandArguments) => gitIn(payload.cwd, commandArguments)),
   };
 }
 
@@ -306,7 +306,7 @@ function bashVerdict(input: Record<string, unknown>, options: ToolVerdictOptions
   if (early !== null) return early;
   const hit = [...BASH_REFUSALS, HOST_INSTALL_REFUSAL, protectedWriteRefusal(hostPrograms), ready ? ownReadyRefusal(approved, opened) : readyRefusal(approved), boardFileWriteRefusal({ ticketDir, cwd }), BOARD_KEY_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PAIR_COMMAND_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_MCP_COMMAND_REFUSAL, HOST_SERVICE_REFUSAL, ...machineRefusalsOf(machine, command)]
     .find(refuses(command));
-  return hit ? refuse(`refused, because ${hit.why}: ${command.split("\n")[0].slice(0, 120)}`) : ALLOW;
+  return hit ? refuse(`refused, because ${hit.why}: ${command.split("\n", 1)[0].slice(0, 120)}`) : ALLOW;
 }
 /**
  * The refusal the Bash `command` earns before the refusal list, or null when it earns none: a `gh pr create` that is no draft, a `--base` off the default branch `options` names, and a command no one can attend to.
@@ -320,7 +320,7 @@ function bashEarlyRefusal(command: string, options: ToolVerdictOptions): HookRes
   const stacked = /(?:--base|-B)/.test(command) ? commandBaseRefusal(command, options.defaultBranch ?? (() => "main")) : null;
   if (stacked !== null) return refuse(stacked);
   const unattendable = ciWaitRefusal(command) ?? zshSyntaxRefusal(command);
-  return unattendable === null ? null : refuse(`refused, because ${unattendable}: ${command.split("\n")[0].slice(0, 120)}`);
+  return unattendable === null ? null : refuse(`refused, because ${unattendable}: ${command.split("\n", 1)[0].slice(0, 120)}`);
 }
 
 /**
@@ -371,8 +371,8 @@ function recordPull(ticketDir: string, pull: OpenedPull): HookResult {
   try {
     recordOpenedPull(ticketDir, pull);
     return ALLOW;
-  } catch (err) {
-    return refuse(`${pull.url} was opened, but ${OPENED_FILE} cannot be written (${firstLine(err)}), so the board will not watch it: name it in your outcome`);
+  } catch (error) {
+    return refuse(`${pull.url} was opened, but ${OPENED_FILE} cannot be written (${firstLine(error)}), so the board will not watch it: name it in your outcome`);
   }
 }
 

@@ -39,12 +39,12 @@ function instance(records: readonly CheckRecord[] = [], readings: LoopReadings =
   return { host, state };
 }
 
-const ask = (host: string, ...args: string[]) => main(args, { ATOMAUT_TICKET_HOST: host }, NOW);
+const ask = (host: string, ...commandArguments: string[]) => main(commandArguments, { ATOMAUT_TICKET_HOST: host }, NOW);
 
 /** Every file under `dir`, with its bytes and its modification time. */
 const snapshot = (dir: string): string[] => readdirSync(dir, { recursive: true, encoding: "utf8" }).sort().flatMap((name) => {
   const stat = statSync(join(dir, name));
-  return stat.isFile() ? [`${name} ${stat.mtimeMs} ${readFileSync(join(dir, name), "utf8")}`] : [name];
+  return [stat.isFile() ? `${name} ${stat.mtimeMs} ${readFileSync(join(dir, name), "utf8")}` : name];
 });
 
 test("a run with no board key reads the verdict a check was closed with, and its quoted readings, and nothing is written", () => {

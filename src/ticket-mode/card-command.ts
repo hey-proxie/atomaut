@@ -37,17 +37,17 @@ const asJson: Render = (card) => JSON.stringify(card);
 type Request = Readonly<{ key: string; render: Render }>;
 
 /** Run the command on its arguments `argv`, for the board `env` names, at the time `now`. */
-export function main(argv: readonly string[], env: NodeJS.ProcessEnv = process.env, now: number = Date.now()): CardResult {
+export function main(argv: readonly string[], environment: NodeJS.ProcessEnv = process.env, now: number = Date.now()): CardResult {
   const keys = argv.filter((argument) => !argument.startsWith("--"));
-  return keys.length === 1 ? answer({ key: keys[0], render: argv.includes("--json") ? asJson : asText }, env, now) : { code: 2, out: USAGE, refused: true };
+  return keys.length === 1 ? answer({ key: keys[0], render: argv.includes("--json") ? asJson : asText }, environment, now) : { code: 2, out: USAGE, refused: true };
 }
 
 /** The answer to `request` at the time `now`. A host or queue file of `env` that cannot be read is said to be that: it is never a key the board does not hold. */
-function answer(request: Request, env: NodeJS.ProcessEnv, now: number): CardResult {
+function answer(request: Request, environment: NodeJS.ProcessEnv, now: number): CardResult {
   try {
-    return said(request, cardOf(boardQueue(env), request.key, now));
-  } catch (err) {
-    return { code: 1, out: `ticket:card: ${(err as Error).message}`, refused: true };
+    return said(request, cardOf(boardQueue(environment), request.key, now));
+  } catch (error) {
+    return { code: 1, out: `ticket:card: ${(error as Error).message}`, refused: true };
   }
 }
 
@@ -71,8 +71,8 @@ export function cardOf(queue: Queue, key: string, now: number): Card | null {
 }
 
 /** The queue of the board `env` names: its ticket host comes first, since the shell's profile may name another in `ATOMAUT_HOST`. */
-function boardQueue(env: NodeJS.ProcessEnv): Queue {
-  const settings = hostSettingsOf(env);
+function boardQueue(environment: NodeJS.ProcessEnv): Queue {
+  const settings = hostSettingsOf(environment);
   return readQueueAt(queueFileOf(settings), settings.max);
 }
 

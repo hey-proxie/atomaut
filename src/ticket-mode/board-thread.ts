@@ -75,9 +75,9 @@ type ThreadHooks = Readonly<{
   exit: (code: number) => void;
 }>;
 
-function hooksOf(deps: BoardThreadDeps): ThreadHooks {
-  const { every = setInterval, now = Date.now, listening = () => undefined, err = (line) => process.stderr.write(line), exit = (code) => process.exit(code) } = deps;
-  return { every, now, listening, err, exit };
+function hooksOf(dependencies: BoardThreadDeps): ThreadHooks {
+  const { every = setInterval, now = Date.now, listening = () => undefined, err: error = (line) => process.stderr.write(line), exit = (code) => process.exit(code) } = dependencies;
+  return { every, now, listening, err: error, exit };
 }
 
 /** The state of one board thread: its request thread, the snapshots it is sent, and the instance's restarts and stop. */
@@ -95,13 +95,13 @@ class BoardThread {
   private refreshing: Promise<void> | null = null;
   private tell: (message: ToRequests) => void = () => undefined;
 
-  constructor(deps: BoardThreadDeps) {
-    this.deps = deps;
-    this.hooks = hooksOf(deps);
-    this.terminal = deps.terminal;
+  constructor(dependencies: BoardThreadDeps) {
+    this.deps = dependencies;
+    this.hooks = hooksOf(dependencies);
+    this.terminal = dependencies.terminal;
     this.mayRestart = restartBudget(this.hooks.now);
-    this.startedAt = deps.startedAt ?? this.hooks.now() - process.uptime() * 1000;
-    this.card = budgetCard(deps.budgetWaits);
+    this.startedAt = dependencies.startedAt ?? this.hooks.now() - process.uptime() * 1000;
+    this.card = budgetCard(dependencies.budgetWaits);
   }
 
   start(): void {
@@ -185,14 +185,14 @@ class BoardThread {
   }
 }
 
-function postMessages(thread: RequestThread, err: (line: string) => void, queued: Queue): (message: ToRequests) => void {
+function postMessages(thread: RequestThread, reportError: (line: string) => void, queued: Queue): (message: ToRequests) => void {
   let sent = queued;
   return (message) => {
     try {
       thread.postMessage(message.kind === "snapshot" ? withoutQueueSent(message, sent) : message);
       if (message.kind === "snapshot") sent = message.snapshot.queue ?? sent;
     } catch (error) {
-      err(`ticket:serve: the request thread could not be told a ${message.kind}: ${String((error as Error)?.message ?? error)}\n`);
+      reportError(`ticket:serve: the request thread could not be told a ${message.kind}: ${String((error as Error)?.message ?? error)}\n`);
       if (message.kind === "answer") thread.postMessage({ kind: "answer", id: message.id, status: 500, value: { error: "the instance failed to answer" }, known: { tickets: [], claims: [] } });
     }
   };
@@ -240,8 +240,8 @@ export async function answerCall(board: Pick<ThreadBoard, "api" | "known">, call
 async function routedAnswer(board: Pick<ThreadBoard, "api">, call: CallMessage): Promise<[number, unknown]> {
   try {
     return await board.api(call.method, call.path, { body: call.body, query: new URLSearchParams(call.query) });
-  } catch (err) {
-    return [400, { error: String((err as Error)?.message ?? err) }];
+  } catch (error) {
+    return [400, { error: String((error as Error)?.message ?? error) }];
   }
 }
 

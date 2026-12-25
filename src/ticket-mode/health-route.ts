@@ -129,12 +129,12 @@ export function startRequestHealth({ latest, now = Date.now, err = (line) => pro
   };
 }
 
-function countRequestSpawns(err: (line: string) => void): { answering: boolean; syncCalls: number } {
+function countRequestSpawns(error: (line: string) => void): { answering: boolean; syncCalls: number } {
   const calls = { answering: false, syncCalls: 0 };
-  createBlockingLedger({ name: "ticket:serve request thread", err, onCall: ({ site, program }) => {
+  createBlockingLedger({ name: "ticket:serve request thread", err: error, onCall: ({ site, program }) => {
     if (!calls.answering) return;
     calls.syncCalls += 1;
-    err(`ERROR request thread: synchronous ${program} at ${site}\n`);
+    error(`ERROR request thread: synchronous ${program} at ${site}\n`);
   } }).install();
   return calls;
 }

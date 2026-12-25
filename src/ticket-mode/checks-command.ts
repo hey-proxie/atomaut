@@ -29,20 +29,20 @@ export type CheckStanding =
 export type ChecksResult = Readonly<{ code: number; out: string; refused?: true }>;
 
 /** Run the command on its arguments `argv`, for the board `env` names, at the time `now`. */
-export function main(argv: readonly string[], env: NodeJS.ProcessEnv = process.env, now: number = Date.now()): ChecksResult {
+export function main(argv: readonly string[], environment: NodeJS.ProcessEnv = process.env, now: number = Date.now()): ChecksResult {
   const keys = argv.filter((argument) => !argument.startsWith("--"));
-  return keys.length === 1 ? answer({ key: keys[0], render: argv.includes("--json") ? asJson : asText }, env, now) : { code: 2, out: USAGE, refused: true };
+  return keys.length === 1 ? answer({ key: keys[0], render: argv.includes("--json") ? asJson : asText }, environment, now) : { code: 2, out: USAGE, refused: true };
 }
 
 /** What was asked for: the ticket, and how to print its checks. */
 type Asked = Readonly<{ key: string; render: (key: string, checks: readonly CheckStanding[]) => string }>;
 
 /** The answer for the ticket `key`, printed by `render`, at the time `now`. A host or a file of `env` that cannot be read is said to be that: it is never a ticket with no check. */
-function answer({ key, render }: Asked, env: NodeJS.ProcessEnv, now: number): ChecksResult {
+function answer({ key, render }: Asked, environment: NodeJS.ProcessEnv, now: number): ChecksResult {
   try {
-    return { code: 0, out: render(key, standingsOf(hostSettingsOf(env).stateDir, key, now)) };
-  } catch (err) {
-    return { code: 1, out: `ticket:checks: ${(err as Error).message}`, refused: true };
+    return { code: 0, out: render(key, standingsOf(hostSettingsOf(environment).stateDir, key, now)) };
+  } catch (error) {
+    return { code: 1, out: `ticket:checks: ${(error as Error).message}`, refused: true };
   }
 }
 

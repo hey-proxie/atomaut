@@ -131,8 +131,8 @@ function retargetWorld(base: Record<string, unknown> | undefined) {
   host.seedPull(SLUG, 812, { head: "a11-528-the-chained-ticket", base: STEP_11_BRANCH, files: ["src/chained.ts"] });
   const run = { ...chained({ phase: "finished" }), outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: CURRENT_STEP_PR }] }, pullStates: { [CURRENT_STEP_PR]: "open" }, blockers: [trackerBlocker({ branch: STEP_12_BRANCH, pulls: { [MERGED_STEP_PR]: "merged" } })], ...(base === undefined ? {} : { stackBase: base }) } as unknown as Entry;
   let queue = { entries: [run], max: 3, paused: false } as unknown as Queue;
-  const ctx = { settings: { planner: null }, codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map() } as unknown as PoolContext;
-  return { host, sweep: () => retargetStacked(ctx) };
+  const context = { settings: { planner: null }, codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map() } as unknown as PoolContext;
+  return { host, sweep: () => retargetStacked(context) };
 }
 
 test("A11-557: a chained ticket's pull request, built on the blocker's step branch, is retargeted to the default branch when that step merges, though the blocker has moved to its next step", async () => {

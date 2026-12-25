@@ -56,7 +56,7 @@ export type CaptureDeps = Readonly<{
   /** A port nothing is listening on, on 127.0.0.1, free when it is asked. */
   freePort: () => Promise<number>;
   /** Starts `file` with `args` and `env`, its stdout dropped, and returns it. */
-  spawn: (file: string, args: string[], env: Record<string, string>) => Running;
+  spawn: (file: string, commandArguments: string[], environment: Record<string, string>) => Running;
   /** Whether something answers on 127.0.0.1:`port`. */
   listening: (port: number) => Promise<boolean>;
   request: typeof fetch;
@@ -85,33 +85,33 @@ const existsDirectory = (path: string): boolean => existsSync(path) && statSync(
  */
 const lastLines = (child: Running): string => child.stderr().trim().split("\n").slice(-3).join(" | ") || "it printed nothing";
 
-type CaptureArgs = Readonly<{ route: string; size: string | undefined; out: string | undefined; queue: string | undefined }>;
+type CaptureArguments = Readonly<{ route: string; size: string | undefined; out: string | undefined; queue: string | undefined }>;
 
 function runFromCommandLine(): void {
   refuseUnknownFlags(["--size", "--out", "--queue"], { entry: import.meta.url, command: "atomaut ticket:capture" });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(128 + constants.signals[signal]));
   const { values, positionals } = parseArgs({ options: { size: { type: "string" }, out: { type: "string" }, queue: { type: "string" } }, allowPositionals: true });
   if (positionals.length !== 1) failCapture("name one route, such as /settings: atomaut ticket:capture /settings --size 1280x800 --out <file-or-dir>");
-  captureFromArgs({ route: positionals[0], size: values.size, out: values.out, queue: values.queue });
+  captureFromArguments({ route: positionals[0], size: values.size, out: values.out, queue: values.queue });
 }
 
-function captureFromArgs(args: CaptureArgs): void {
+function captureFromArguments(commandArguments: CaptureArguments): void {
   try {
-    const request = requestFrom(args);
+    const request = requestFrom(commandArguments);
     captureRoute(request, defaultCaptureDeps()).then((path) => {
       process.stdout.write(`${path}\n`);
-    }, (err) => failCapture(String((err as Error)?.message ?? err)));
-  } catch (err) {
-    failCapture(String((err as Error)?.message ?? err));
+    }, (error) => failCapture(String((error as Error)?.message ?? error)));
+  } catch (error) {
+    failCapture(String((error as Error)?.message ?? error));
   }
 }
 
-function requestFrom(args: CaptureArgs): CaptureRequest {
+function requestFrom(commandArguments: CaptureArguments): CaptureRequest {
   return {
-    route: parseRoute(args.route),
-    size: parseSize(args.size ?? DEFAULT_SIZE),
-    out: args.out ?? ".",
-    queue: args.queue === undefined ? null : resolve(args.queue),
+    route: parseRoute(commandArguments.route),
+    size: parseSize(commandArguments.size ?? DEFAULT_SIZE),
+    out: commandArguments.out ?? ".",
+    queue: commandArguments.queue === undefined ? null : resolve(commandArguments.queue),
   };
 }
 
@@ -134,22 +134,22 @@ export async function captureRoute(request: CaptureRequest, deps: CaptureDeps): 
   return captureInThrowaway(request, deps);
 }
 
-async function captureInThrowaway(request: CaptureRequest, deps: CaptureDeps): Promise<string> {
-  const dir = deps.tmp();
+async function captureInThrowaway(request: CaptureRequest, dependencies: CaptureDeps): Promise<string> {
+  const dir = dependencies.tmp();
   const children: Running[] = [];
-  const stopExitCleanup = cleanUpOnExit(dir, children, deps);
+  const stopExitCleanup = cleanUpOnExit(dir, children, dependencies);
   try {
-    return await captureFromThrowaway({ dir, children }, request, deps);
+    return await captureFromThrowaway({ dir, children }, request, dependencies);
   } finally {
     stopExitCleanup();
-    await endThrowaway(dir, children, deps);
+    await endThrowaway(dir, children, dependencies);
   }
 }
 
-function cleanUpOnExit(dir: string, children: Running[], deps: CaptureDeps): () => void {
+function cleanUpOnExit(dir: string, children: Running[], dependencies: CaptureDeps): () => void {
   const onExit = () => {
     for (const child of children) child.kill();
-    deps.remove(dir);
+    dependencies.remove(dir);
   };
   process.on("exit", onExit);
   return () => {
@@ -157,9 +157,9 @@ function cleanUpOnExit(dir: string, children: Running[], deps: CaptureDeps): () 
   };
 }
 
-async function endThrowaway(dir: string, children: Running[], deps: CaptureDeps): Promise<void> {
+async function endThrowaway(dir: string, children: Running[], dependencies: CaptureDeps): Promise<void> {
   await Promise.all(children.map((child) => child.stop()));
-  deps.remove(dir);
+  dependencies.remove(dir);
 }
 
 /**
@@ -185,10 +185,10 @@ function refuseAnotherCheckout(route: string, deps: CaptureDeps): void {
     + `with the same flags (a new checkout needs "pnpm --dir ui install --frozen-lockfile --ignore-scripts" first)`);
 }
 
-function refuseMissingBuilds(deps: CaptureDeps): void {
-  const problems = chromiumProblems(deps.chromium());
+function refuseMissingBuilds(dependencies: CaptureDeps): void {
+  const problems = chromiumProblems(dependencies.chromium());
   if (problems.length > 0) throw new CaptureRefusal(problems.join("\n"));
-  if (deps.build() === null) throw new CaptureRefusal("this checkout has no board UI build to capture (the board answers its missing-build page): `pnpm ui:build` makes it");
+  if (dependencies.build() === null) throw new CaptureRefusal("this checkout has no board UI build to capture (the board answers its missing-build page): `pnpm ui:build` makes it");
 }
 
 /**
@@ -249,10 +249,10 @@ async function pairedCookie(settings: TicketSettings, deps: CaptureDeps): Promis
 async function startThrowaway(throwaway: Throwaway): Promise<Readonly<{ hostPath: string; uiPort: number }>> {
   const [port, uiPort] = await twoPorts(throwaway.deps);
   const hostPath = prepareThrowaway(throwaway, port, uiPort);
-  const env = throwawayEnv(throwaway, hostPath);
-  const serve = startTicketCommand(throwaway.deps, env, ["ticket:serve"]);
+  const environment = throwawayEnvironment(throwaway, hostPath);
+  const serve = startTicketCommand(throwaway.deps, environment, ["ticket:serve"]);
   throwaway.children.push(serve);
-  const ui = startTicketCommand(throwaway.deps, env, ["ticket:ui", "--no-open"]);
+  const ui = startTicketCommand(throwaway.deps, environment, ["ticket:ui", "--no-open"]);
   throwaway.children.push(ui);
   await waitForPort({ port, child: serve, name: "ticket:serve", deps: throwaway.deps });
   await waitForPort({ port: uiPort, child: ui, name: "ticket:ui", deps: throwaway.deps });
@@ -269,7 +269,7 @@ function prepareThrowaway({ dir, request, deps }: Throwaway, port: number, uiPor
   return hostPath;
 }
 
-function throwawayEnv({ dir, deps }: Throwaway, hostPath: string): Record<string, string> {
+function throwawayEnvironment({ dir, deps }: Throwaway, hostPath: string): Record<string, string> {
   return {
     ...Object.fromEntries(Object.entries(deps.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
     [HOST_FILE_ENV]: hostPath,
@@ -278,8 +278,8 @@ function throwawayEnv({ dir, deps }: Throwaway, hostPath: string): Record<string
   };
 }
 
-function startTicketCommand(deps: CaptureDeps, env: Record<string, string>, args: string[]): Running {
-  return deps.spawn(process.execPath, [join(deps.checkout, "src", "bin.ts"), ...args], env);
+function startTicketCommand(dependencies: CaptureDeps, environment: Record<string, string>, commandArguments: string[]): Running {
+  return dependencies.spawn(process.execPath, [join(dependencies.checkout, "src", "bin.ts"), ...commandArguments], environment);
 }
 
 /**
@@ -332,10 +332,10 @@ async function answersYet({ port, child, name, deps }: PortWait): Promise<boolea
 
 /** The real dependencies: this checkout, the environment, the machine's Chromium, a throwaway directory, free ports and the real children. */
 export function defaultCaptureDeps(): CaptureDeps {
-  return { ...checkoutDeps(), ...machineDeps(), ...processDeps() };
+  return { ...checkoutDependencies(), ...machineDependencies(), ...processDependencies() };
 }
 
-function checkoutDeps(): Pick<CaptureDeps, "checkout" | "workingCheckout" | "note"> {
+function checkoutDependencies(): Pick<CaptureDeps, "checkout" | "workingCheckout" | "note"> {
   return {
     checkout: TOOL_ROOT,
     workingCheckout: () => checkoutAround(process.cwd()),
@@ -343,7 +343,7 @@ function checkoutDeps(): Pick<CaptureDeps, "checkout" | "workingCheckout" | "not
   };
 }
 
-function machineDeps(): Pick<CaptureDeps, "env" | "chromium" | "build" | "tmp" | "copyQueue" | "remove"> {
+function machineDependencies(): Pick<CaptureDeps, "env" | "chromium" | "build" | "tmp" | "copyQueue" | "remove"> {
   return {
     env: process.env,
     chromium: () => chromiumReport(),
@@ -354,7 +354,7 @@ function machineDeps(): Pick<CaptureDeps, "env" | "chromium" | "build" | "tmp" |
   };
 }
 
-function processDeps(): Pick<CaptureDeps, "freePort" | "spawn" | "listening" | "request" | "shoot" | "now" | "sleep"> {
+function processDependencies(): Pick<CaptureDeps, "freePort" | "spawn" | "listening" | "request" | "shoot" | "now" | "sleep"> {
   return {
     freePort: realFreePort,
     spawn: realSpawn,
@@ -427,12 +427,12 @@ async function shootInBrowser(browser: Browser, shot: Shot): Promise<void> {
 function realSpawn(file: string, args: string[], env: Record<string, string>): Running {
   const child = spawn(file, args, { env, stdio: ["ignore", "ignore", "pipe"] });
   const readStderr = textOf(child.stderr);
-  let exited = false;
-  child.once("exit", () => { exited = true; });
+  let isExited = false;
+  child.once("exit", () => { isExited = true; });
   return {
     stderr: readStderr,
-    exited: () => exited,
-    kill: () => { if (!exited) child.kill("SIGTERM"); },
+    exited: () => isExited,
+    kill: () => { if (!isExited) child.kill("SIGTERM"); },
     stop: () => stopChild(child, STOP_MS),
   };
 }

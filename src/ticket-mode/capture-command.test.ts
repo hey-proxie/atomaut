@@ -59,7 +59,7 @@ function harness(over: Partial<CaptureDeps> = {}, start: () => Child = () => chi
   const hosts: string[] = [];
   let port = 47900;
   let clock = 0;
-  const deps: CaptureDeps = {
+  const dependencies: CaptureDeps = {
     checkout: "/work/agent-org",
     workingCheckout: () => null,
     note: () => {},
@@ -68,10 +68,10 @@ function harness(over: Partial<CaptureDeps> = {}, start: () => Child = () => chi
     build: () => "/work/agent-org/ui/dist",
     tmp: () => dir,
     freePort: async () => { port += 1; return port; },
-    spawn: (file, args, env) => {
-      spawned.push({ file, args, env });
-      if (args.includes("ticket:serve")) hosts.push(readFileSync(env.ATOMAUT_HOST, "utf8"));
-      if (args.includes("ticket:ui")) boardKey(boardKeyPath(join(dir, "state")));
+    spawn: (file, commandArguments, environment) => {
+      spawned.push({ file, args: commandArguments, env: environment });
+      if (commandArguments.includes("ticket:serve")) hosts.push(readFileSync(environment.ATOMAUT_HOST, "utf8"));
+      if (commandArguments.includes("ticket:ui")) boardKey(boardKeyPath(join(dir, "state")));
       const running = start();
       children.push(running);
       return running;
@@ -88,7 +88,7 @@ function harness(over: Partial<CaptureDeps> = {}, start: () => Child = () => chi
     sleep: async () => {},
     ...over,
   };
-  return { deps, dir, outDir, spawned, children, shots, copies, hosts, request: { route: "/settings", size: { width: 1280, height: 800 }, out: outDir, queue: null } };
+  return { deps: dependencies, dir, outDir, spawned, children, shots, copies, hosts, request: { route: "/settings", size: { width: 1280, height: 800 }, out: outDir, queue: null } };
 }
 
 function childThat(stderr = "", { exited = false }: { exited?: boolean } = {}): Child {
@@ -100,14 +100,14 @@ function childThat(stderr = "", { exited = false }: { exited?: boolean } = {}): 
 test("a capture refuses before anything starts when a Chromium build is missing, and names the command", async () => {
   const missing: ChromiumReport = { builds: [{ build: "chromium", binary: null, missing: [] }, READY.builds[1]], unchecked: null };
   const rig = harness({ chromium: () => missing });
-  await assert.rejects(captureRoute(rig.request, rig.deps), (err: Error) => err instanceof CaptureRefusal && err.message === chromiumProblems(missing).join("\n"));
+  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusal && error.message === chromiumProblems(missing).join("\n"));
   assert.equal(rig.spawned.length, 0, "no child starts");
   assert.equal(existsSync(rig.dir), true, "nothing was made, so nothing needed removing");
 });
 
 test("A11-202: a capture refuses before anything starts when the checkout has no UI build, and names the command that makes it", async () => {
   const rig = harness({ build: () => null });
-  await assert.rejects(captureRoute(rig.request, rig.deps), (err: Error) => err instanceof CaptureRefusal && /no board UI build/.test(err.message) && /pnpm ui:build/.test(err.message));
+  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusal && /no board UI build/.test(error.message) && /pnpm ui:build/.test(error.message));
   assert.equal(rig.spawned.length, 0, "no child starts");
 });
 
@@ -131,7 +131,7 @@ test("a capture starts the throwaway instance and board, pairs, shoots the route
   }
   assert.equal(rig.shots.length, 1);
   const [shot] = rig.shots;
-  assert.equal(shot.url, `http://127.0.0.1:${shot.origin.split(":")[2]}/settings`);
+  assert.equal(shot.url, `http://127.0.0.1:${shot.origin.split(":", 3)[2]}/settings`);
   assert.deepEqual(shot.size, { width: 1280, height: 800 });
   assert.deepEqual(shot.cookie, { name: "ticket_session", value: "session-1" }, "the browser carries the session the board gave");
   assert.equal(shot.ready, "main .shell-page h1");
@@ -140,7 +140,7 @@ test("a capture starts the throwaway instance and board, pairs, shoots the route
 test("the UI is on a port the capture chose, distinct from the instance's, and both children and the directory are gone at the end", async () => {
   const rig = harness();
   await captureRoute(rig.request, rig.deps);
-  const uiPort = Number(rig.shots[0].origin.split(":")[2]);
+  const uiPort = Number(rig.shots[0].origin.split(":", 3)[2]);
   const instancePort = Number(JSON.parse(rig.hosts[0]).tickets.providers.exposure.port);
   assert.notEqual(uiPort, instancePort, "the instance and the board never share a port");
   assert.equal(rig.children.every((running) => (running as Child).stopped), true, "both children are stopped");
@@ -156,7 +156,7 @@ test("the throwaway directory and both children are removed when the browser fai
 
 test("a server that stops before it answers is refused with what it printed, and the rest is removed", async () => {
   const rig = harness({ listening: async () => false }, () => childThat("ERROR: the state folder is locked", { exited: true }));
-  await assert.rejects(captureRoute(rig.request, rig.deps), (err: Error) => err instanceof CaptureRefusal && /ticket:serve stopped before it answered .*the state folder is locked/.test(err.message));
+  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusal && /ticket:serve stopped before it answered .*the state folder is locked/.test(error.message));
   assert.equal(existsSync(rig.dir), false);
   assert.equal(rig.children.every((running) => running.stopped), true);
 });
@@ -164,7 +164,7 @@ test("a server that stops before it answers is refused with what it printed, and
 test("a server that never answers is refused once its start time has passed, and the rest is removed", async () => {
   let tick = 0;
   const rig = harness({ listening: async () => false, now: () => { tick += 20_000; return tick; } });
-  await assert.rejects(captureRoute(rig.request, rig.deps), (err: Error) => err instanceof CaptureRefusal && /ticket:serve did not answer on 127\.0\.0\.1:\d+ within 30 seconds/.test(err.message));
+  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusal && /ticket:serve did not answer on 127\.0\.0\.1:\d+ within 30 seconds/.test(error.message));
   assert.equal(existsSync(rig.dir), false);
   assert.equal(rig.children.every((running) => running.stopped), true);
 });
@@ -213,8 +213,8 @@ function checkoutFolder(name = "atomaut", root = tmpDir("capture-checkout-")): s
 test("HEY-349: a capture run in another checkout is refused before anything starts, and names both checkouts and the command to run", async () => {
   const [running, working] = [checkoutFolder(), checkoutFolder()];
   const rig = harness({ checkout: running, workingCheckout: () => working, chromium: () => assert.fail("the refusal comes before the Chromium check") });
-  await assert.rejects(captureRoute(rig.request, rig.deps), (err: Error) => err instanceof CaptureRefusal
-    && err.message.includes(`this would capture ${running}, not ${working}`) && err.message.includes(`From ${working}, run "pnpm ui:build && node src/bin.ts ticket:capture /settings"`));
+  await assert.rejects(captureRoute(rig.request, rig.deps), (error: Error) => error instanceof CaptureRefusal
+    && error.message.includes(`this would capture ${running}, not ${working}`) && error.message.includes(`From ${working}, run "pnpm ui:build && node src/bin.ts ticket:capture /settings"`));
   assert.equal(rig.spawned.length, 0, "no child starts");
   assert.equal(rig.shots.length, 0, "no PNG");
 });
