@@ -26,8 +26,10 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
 import { gateTickSource, workGateSource } from "../lib/work-gate-source.ts";
+import type {
+  BodiedRow, Code, IntactRowsArguments, NumberedRow, OverlapShelvedArguments, Order, PrsByRepository, PullRequestFiles, Readings, UnreadableRepositoryArguments, WorldCall,
+} from "./gate-b4-repository-scope.types.ts";
 
-type Code = { key: string, repo: string };
 const DECLARED_CODE: readonly Code[] = homeProjectDeclaration().code;
 const PRIMARY = DECLARED_CODE[0];
 const PRIMARY_SCOPE = scopesOf([homeProjectDeclaration()]).find((scope) => scope.key === "")!;
@@ -51,19 +53,13 @@ const readyRow = (number: number, ...entries: string[]) => ({ number, title: `ro
 const openPr = (number: number, files: string[]) => ({ number, isDraft: false, headRefOid: "abc", statusCheckRollup: [], author: { login: "a11ign-ai-workers" },
   comments: [], labels: [], body: "", files: files.map((path) => ({ path })), changedFiles: files.length });
 
-/** What each declared repository's open pull requests are (number and the files each changes), or `Error` when the list cannot be read; absent is an empty list. */
-type PrsByRepo = Record<string, { number: number; files: string[] }[] | Error>;
-
 afterEach(() => forgetActivation());
 
-/** A fake of the per-tick reads, deliberately partial: the real ones return more fields than these tests read. */
-type Readings = NonNullable<NonNullable<Parameters<typeof scopeTick>[1]>["readings"]>;
 const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null }),
   tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null }) } as unknown as Readings;
 
-type Order = { cause: string, discriminator: string };
-
-const offered = (orders: unknown[], row: number) => (orders as Order[]).some((o) => o.cause === "ready-row-unclaimed" && o.discriminator === String(row));
+// eslint-disable-next-line unicorn/consistent-boolean-name -- `offered` is a function that answers whether the gate offers a row, and the assertions read best with that verb
+const offered =(orders: unknown[], row: number) => (orders as Order[]).some((o) => o.cause === "ready-row-unclaimed" && o.discriminator === String(row));
 
 /**
  * What the CLAIM says of the row: `fileOverlapReason` over every declared repository's pull requests, as `row-claim` reads them.
@@ -76,12 +72,12 @@ function claimReason(row: ReturnType<typeof readyRow>) {
   return fileOverlapReason(mine, others, { rowNumber: row.number }).reason;
 }
 
-const noGh = (args: string[]): string => { throw new Error(`the claim reads the fake code host's world: no gh is run for ${args.join(" ")}`); };
+const noGh = (commandArguments: string[]): string => { throw new Error(`the claim reads the fake code host's world: no gh is run for ${commandArguments.join(" ")}`); };
 
 /** One row and one pull request per declared repository, row `i` naming exactly the file PR `i` touches. */
 function population() {
   const rows = DECLARED_CODE.map((code, i) => readyRow(READY_ROW_BASE + i, entryOf(code, i)));
-  const prs: PrsByRepo = Object.fromEntries(DECLARED_CODE.map((code, i) => [code.repo, [{ number: PR_BASE + i, files: [fileOf(i)] }]]));
+  const prs: PrsByRepository = Object.fromEntries(DECLARED_CODE.map((code, i) => [code.repo, [{ number: PR_BASE + i, files: [fileOf(i)] }]]));
   return { rows, prs };
 }
 
@@ -98,8 +94,8 @@ type PrimaryTick = ReturnType<typeof primaryTick>;
  * @param args.code the declared repository the row overlaps
  * @param args.index the position of that repository in the declaration
  */
-function assertOverlapShelved({ tick, row, code, index }: { tick: PrimaryTick["tick"]; row: { number: number }; code: Code; index: number }): void {
-  const shelved = tick.blocked.find((b: { number: number }) => b.number === row.number);
+function assertOverlapShelved({ tick, row, code, index }: OverlapShelvedArguments): void {
+  const shelved = tick.blocked.find((b: NumberedRow) => b.number === row.number);
   assert.ok(shelved, `row ${row.number} overlaps PR ${PR_BASE + index} in ${code.repo} and must be shelved`);
   assert.equal(offered(tick.orders, row.number), false, `and not offered as ready-row-unclaimed (${code.repo})`);
   const expected = fileOverlapReason([entryOf(code, index)], [{ number: PR_BASE + index, files: [fileOf(index)], changedFiles: 1,
@@ -116,11 +112,11 @@ function assertOverlapShelved({ tick, row, code, index }: { tick: PrimaryTick["t
  * @param args.code the keyed declared repository whose list is unreadable
  * @param args.index the position of that repository in the declaration
  */
-function assertUnreadableRepoFailsOpen({ rows, prs, code, index }: { rows: { number: number; body: string }[]; prs: PrsByRepo; code: Code; index: number }): void {
+function assertUnreadableRepositoryFailsOpen({ rows, prs, code, index }: UnreadableRepositoryArguments): void {
   const run = fakeWorld(rows, { ...prs, [code.repo]: new Error(`HTTP 502 reading ${code.repo}`) });
   const { tick, others } = primaryTick(run);
   assert.equal(offered(tick.orders, rows[index].number), true, `the gate fails open: with ${code.repo} unreadable, row ${rows[index].number} is offered and the claim decides`);
-  assertRefusalNamesRepo(others, code);
+  assertRefusalNamesRepository(others, code);
   assertIntactRowsShelved({ tick, rows, code });
 }
 
@@ -130,7 +126,7 @@ function assertUnreadableRepoFailsOpen({ rows, prs, code, index }: { rows: { num
  * @param others the other scopes, each with the lanes read for it
  * @param code the declared repository whose list is unreadable
  */
-function assertRefusalNamesRepo(others: PrimaryTick["others"], code: Code): void {
+function assertRefusalNamesRepository(others: PrimaryTick["others"], code: Code): void {
   const ticks = others.map(({ scope, read }) => scopeTick(scope, { drain: false, read, readings: NO_READINGS }));
   const refused = unreadLanes({ prs: [], readyRows: [], others: ticks });
   assert.ok(refused.some((line) => line.includes(code.repo)), `and the refusal names the repository: ${JSON.stringify(refused)}`);
@@ -144,10 +140,10 @@ function assertRefusalNamesRepo(others: PrimaryTick["others"], code: Code): void
  * @param args.rows the Ready rows, one per declared repository
  * @param args.code the declared repository whose list is unreadable
  */
-function assertIntactRowsShelved({ tick, rows, code }: { tick: PrimaryTick["tick"]; rows: { number: number }[]; code: Code }): void {
+function assertIntactRowsShelved({ tick, rows, code }: IntactRowsArguments): void {
   const intact = DECLARED_CODE.map((c, j) => ({ c, j })).filter(({ c }) => c.repo !== code.repo);
   for (const { j } of intact) {
-    assert.ok(tick.blocked.some((b: { number: number }) => b.number === rows[j].number), `POSITIVE CONTROL: row ${rows[j].number}, whose repository IS readable, is still shelved`);
+    assert.ok(tick.blocked.some((b: NumberedRow) => b.number === rows[j].number), `POSITIVE CONTROL: row ${rows[j].number}, whose repository IS readable, is still shelved`);
   }
 }
 
@@ -168,34 +164,34 @@ function primaryTick(run: ReturnType<typeof fakeWorld>) {
  * @param rows the Ready rows, each with its number and body, laid in the tracker
  * @param prs each declared repository's open pull requests, or an Error where its list cannot be read
  */
-function fakeWorld(rows: { number: number; body: string }[], prs: PrsByRepo) {
+function fakeWorld(rows: BodiedRow[], prs: PrsByRepository) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = PRIMARY.repo;
   for (const row of rows) world.rows.set(row.number, { number: row.number, title: `row ${row.number}`, body: row.body, state: "OPEN", labels: ["ready"], createdAt: "2026-10-01T00:00:00Z", closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null });
-  for (const [repo, listed] of Object.entries(prs)) {
-    if (listed instanceof Error) { world.rules.listRefused.set(repo, listed); continue; }
-    layPullsOf(world, repo, listed);
+  for (const [repository, listed] of Object.entries(prs)) {
+    if (Error.isError(listed)) { world.rules.listRefused.set(repository, listed); continue; }
+    layPullsOf(world, repository, listed);
   }
   substituteCodeHost(host);
-  const calls: { args: string[]; repo: string | undefined }[] = [];
-  const run = (args: string[], aimed?: string) => {
-    calls.push({ args, repo: aimed });
-    const repo = aimed ?? PRIMARY.repo;
-    if (args[0] === "fake-open-pull-list") return openPullListJson(prs, repo);
+  const calls: WorldCall[] = [];
+  const run = (commandArguments: string[], aimed?: string) => {
+    calls.push({ args: commandArguments, repo: aimed });
+    const repository = aimed ?? PRIMARY.repo;
+    if (commandArguments[0] === "fake-open-pull-list") return openPullListJson(prs, repository);
     return "[]";
   };
   return Object.assign(run, { host, calls });
 }
 
 /**
- * Lays the open pull requests of `repo` in the fake world: the world's own table for the primary, `rules.otherRepos` for another.
+ * Lays the open pull requests of `repository` in the fake world: the world's own table for the primary, `rules.otherRepos` for another.
  * @param world the fake code host's rows world
- * @param repo the declared repository the pull requests are in
- * @param listed the pull requests the list of `repo` answers
+ * @param repository the declared repository the pull requests are in
+ * @param listed the pull requests the list of `repository` answers
  */
-function layPullsOf(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"], repo: string, listed: { number: number; files: string[] }[]): void {
-  const held = repo === PRIMARY.repo ? world.pulls : world.rules.otherRepos.set(repo, new Map()).get(repo)!;
+function layPullsOf(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"], repository: string, listed: PullRequestFiles[]): void {
+  const held = repository === PRIMARY.repo ? world.pulls : world.rules.otherRepos.set(repository, new Map()).get(repository)!;
   for (const pr of listed) {
     held.set(pr.number, { number: pr.number, body: "", headRefName: `agent/pr-${pr.number}`, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-10-01T00:00:00Z", comments: [], author: "a11ign-ai-workers", files: pr.files } satisfies FakeRowPull);
   }
@@ -205,11 +201,11 @@ function layPullsOf(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"], r
  * What the fake open-pull list answers for `repo`: its pull requests as the list prints them, or a throw when that list is refused.
  *
  * @param prs each declared repository's open pull requests, or an Error where its list cannot be read
- * @param repo the repository the list was aimed at
+ * @param repository the repository the list was aimed at
  */
-function openPullListJson(prs: PrsByRepo, repo: string): string {
-  const answer = prs[repo] ?? [];
-  if (answer instanceof Error) throw answer;
+function openPullListJson(prs: PrsByRepository, repository: string): string {
+  const answer = prs[repository] ?? [];
+  if (Error.isError(answer)) throw answer;
   return JSON.stringify(answer.map((pr) => openPr(pr.number, pr.files)));
 }
 
@@ -232,7 +228,7 @@ test("DONE-WHEN 2: the gate's B4 answer and the claim's agree, row by row, over 
   const run = fakeWorld(rows, prs);
   const { tick } = primaryTick(run);
   const pairs = rows.map((row) => ({ row: row.number,
-    gate: tick.blocked.find((b: { number: number }) => b.number === row.number)?.reason ?? null, claim: claimReason(row) }));
+    gate: tick.blocked.find((b: NumberedRow) => b.number === row.number)?.reason ?? null, claim: claimReason(row) }));
   assert.ok(pairs.length >= 2 && pairs.every((p) => p.claim !== null), "POSITIVE CONTROL: the claim refuses EVERY row of this population, so agreement is not two nulls");
   assert.deepEqual(pairs.map((p) => p.gate), pairs.map((p) => p.claim), "one verdict per row, whichever repository its pull request is in");
 });
@@ -242,13 +238,13 @@ test("POSITIVE CONTROL: a row overlapping no pull request in any declared reposi
   const clear = readyRow(READY_ROW_BASE + 99, "src/collides-nothing.mjs");
   const { tick } = primaryTick(fakeWorld([...rows, clear], prs));
   assert.equal(offered(tick.orders, clear.number), true, "the harness can offer a row, so 'shelved' above is the filter's doing");
-  assert.equal(tick.blocked.some((b: { number: number }) => b.number === clear.number), false);
+  assert.equal(tick.blocked.some((b: NumberedRow) => b.number === clear.number), false);
 });
 
 test("POSITIVE CONTROL: a row overlapping a pull request in the SCOPE'S OWN repository is shelved exactly as before", () => {
   const { rows, prs } = population();
   const { tick } = primaryTick(fakeWorld(rows, prs));
-  const own = tick.blocked.find((b: { number: number }) => b.number === rows[0].number);
+  const own = tick.blocked.find((b: NumberedRow) => b.number === rows[0].number);
   assert.match(own!.reason, new RegExp(`overlaps #${PR_BASE}, which already touches`), "the first repository's PR is named by its bare number");
   assert.doesNotMatch(own!.reason, / in [\w.-]+\/[\w.-]+/, "and names no repository, which is what every refusal said before a second one was declared");
 });
@@ -257,7 +253,7 @@ test("DONE-WHEN 4: a declared repository whose pull-request list cannot be read 
   const { rows, prs } = population();
   const keyed = DECLARED_CODE.map((code, index) => ({ code, index })).filter(({ code }) => code.key !== "");
   for (const { code, index } of keyed) {
-    assertUnreadableRepoFailsOpen({ rows, prs, code, index });
+    assertUnreadableRepositoryFailsOpen({ rows, prs, code, index });
   }
   assert.ok(keyed.length > 0, "POSITIVE CONTROL for the loop above: it ran over at least one keyed repository");
 });

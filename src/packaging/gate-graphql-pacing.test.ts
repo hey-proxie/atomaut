@@ -19,6 +19,7 @@ import { emptyCanaryState } from "../org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "../org-health.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { MINUTE, NOW } from "./gate-graphql-pacing/pacing-fixture.ts";
+import type { ScratchRun, TickScopesBody, WebhookTickOptions } from "./gate-graphql-pacing.types.ts";
 
 /**
  * A `gh api graphql -i` answer carrying the pool's headers, as `poolFromHeaders` reads them.
@@ -27,6 +28,9 @@ import { MINUTE, NOW } from "./gate-graphql-pacing/pacing-fixture.ts";
  */
 const answer = (remaining: number) => `HTTP/2.0 200 OK\nX-Ratelimit-Limit: 5000\nX-Ratelimit-Remaining: ${remaining}\nX-Ratelimit-Resource: graphql\nX-Ratelimit-Reset: 1800000000\n\n{"data":{}}`;
 
+/** The gate's pacing state at a pool with `remaining` points left. */
+const band = (remaining: number) => pacingNow(probe(remaining).run);
+
 /**
  * A `run` that answers with `remaining` and counts its calls, so "the probe was never made" is itself a checked fact.
  *
@@ -34,8 +38,8 @@ const answer = (remaining: number) => `HTTP/2.0 200 OK\nX-Ratelimit-Limit: 5000\
  */
 function probe(remaining: number | null) {
   const calls: string[][] = [];
-  const run = (args: string[]) => {
-    calls.push(args);
+  const run = (commandArguments: string[]) => {
+    calls.push(commandArguments);
     if (remaining === null) throw Object.assign(new Error("refused"), { stdout: "" });
     return answer(remaining);
   };
@@ -61,7 +65,7 @@ test("the flag is OFF by default: a canary state with no record for it is OFF, a
 
 test("flag OFF reads nothing and paces nothing, even on a pool the reserve would refuse", () => {
   assert.deepEqual(unpacedNow(), { paced: false, belowFloor: false, remaining: null });
-  assert.match(workGateSource().replace(/\s+/g, " "), /tickPool \?\?= pacingOn\(\) \? pacingNow\(defaultRun\) : unpacedNow\(\);/, "the probe is not made with the flag off");
+  assert.match(workGateSource().replaceAll(/\s+/g, " "), /tickPool \?\?= pacingOn\(\) \? pacingNow\(defaultRun\) : unpacedNow\(\);/, "the probe is not made with the flag off");
   assert.equal(pacingNow(probe(GRAPHQL_RESERVE - 1).run).paced, true);
 });
 
@@ -87,7 +91,6 @@ test("a paced tick names what it did not read, and a tick that was not paced nam
 test("agent-org#1417: above the reserve nothing is paced; between the floor and the reserve only orgHealth is skipped; below the floor the other repositories go too", () => {
   assert.equal(GRAPHQL_FLOOR, 500, "the floor is named, and the PR says so");
   assert.ok(GRAPHQL_FLOOR < GRAPHQL_RESERVE, "the floor sits BELOW the reserve, so the bands are ordered");
-  const band = (remaining: number) => pacingNow(probe(remaining).run);
   assert.deepEqual(band(GRAPHQL_RESERVE), { paced: false, belowFloor: false, remaining: GRAPHQL_RESERVE });
   assert.deepEqual(band(GRAPHQL_RESERVE - 1), { paced: true, belowFloor: false, remaining: GRAPHQL_RESERVE - 1 });
   assert.deepEqual(band(GRAPHQL_FLOOR), { paced: true, belowFloor: false, remaining: GRAPHQL_FLOOR });
@@ -98,21 +101,24 @@ test("agent-org#1417: above the reserve nothing is paced; between the floor and 
   assert.notDeepEqual(pacedUnread(band(GRAPHQL_RESERVE - 1), { others: true }), ["the other repositories' lanes", "the org-health reads"]);
 });
 
+/** A run that is not the gate's own read: it answers nothing, so the tick must not pace it. */
+const notAmbient = (_commandArguments: string[]) => "";
+
 test("agent-org#1417: an ambient tick reads the other repositories above the reserve and between the floor and the reserve, and none below the floor", () => {
   const scopes = [scope("a", "org/a-code", "org/a-rows"), scope("b", "org/b-code", null)];
   const named: TickScope[] = [{ repo: "org/a-code", kind: "pr", number: 7 }];
   const above = { belowFloor: false };
   const between = { belowFloor: false };
   const below = { belowFloor: true };
-  withScratch((dir) => {
-    const due = webhookTick(dir, { named, memory: { a: NOW - 2 * MINUTE, b: NOW - 20 * MINUTE } });
+  withScratch((directory) => {
+    const due = webhookTick(directory, { named, memory: { a: NOW - 2 * MINUTE, b: NOW - 20 * MINUTE } });
     assert.deepEqual(otherScopesForTick(defaultRun, { scopes, pacing: above, facts: due }).map((s) => s.key), ["a", "b"], "above the reserve: both read");
     assert.deepEqual(otherScopesForTick(defaultRun, { scopes, pacing: between, facts: due }).map((s) => s.key), ["a", "b"],
       "between the floor and the reserve: both still read, so the settled-green pull request in b gets its order (RED CONTROL: keyed on `paced` this is [])");
     assert.deepEqual(otherScopesForTick(defaultRun, { scopes, pacing: below, facts: due }), [], "below the floor: none read");
     assert.deepEqual(eventUnreadForTick(below, { run: defaultRun, scopes, facts: due }), [], "below the floor the paced skip names them, so nothing is reported twice");
 
-    const fresh = webhookTick(dir, { named, memory: { a: NOW - 2 * MINUTE, b: NOW - MINUTE } });
+    const fresh = webhookTick(directory, { named, memory: { a: NOW - 2 * MINUTE, b: NOW - MINUTE } });
     assert.deepEqual(otherScopesForTick(defaultRun, { scopes, pacing: above, facts: fresh }).map((s) => s.key), ["a"]);
     assert.deepEqual(otherScopesForTick(defaultRun, { scopes, pacing: between, facts: fresh }).map((s) => s.key), ["a"]);
     assert.deepEqual(eventUnreadForTick(between, { run: defaultRun, scopes, facts: fresh }).length, 1, "between: b is reported unread by the event gate");
@@ -120,16 +126,15 @@ test("agent-org#1417: an ambient tick reads the other repositories above the res
     assert.deepEqual(otherScopesForTick(defaultRun, { scopes, pacing: below, facts: fresh }), [], "below the floor none are read");
     assert.deepEqual(eventUnreadForTick(below, { run: defaultRun, scopes, facts: fresh }), []);
 
-    const off = webhookTick(dir, { named, memory: { a: NOW - 2 * MINUTE, b: NOW - MINUTE }, on: false });
+    const off = webhookTick(directory, { named, memory: { a: NOW - 2 * MINUTE, b: NOW - MINUTE }, on: false });
     assert.deepEqual(otherScopesForTick(defaultRun, { scopes, pacing: above, facts: off }).map((s) => s.key), ["a", "b"], "flag off reads all: with the flag off the pool is never paced (belowFloor false)");
     assert.deepEqual(eventUnreadForTick(above, { run: defaultRun, scopes, facts: off }), []);
   });
-  const notAmbient = (_args: string[]) => "";
   assert.deepEqual(otherScopesForTick(notAmbient, { scopes, pacing: below }).map((s) => s.key), ["a", "b"], "a run that is not the gate's own is never paced");
 });
 
 test("agent-org#1417: the call sites decide through the helpers, and orgHealth stays on the reserve", () => {
-  const gate = workGateSource().replace(/\s+/g, " ");
+  const gate = workGateSource().replaceAll(/\s+/g, " ");
   assert.match(gate, /const wanted = otherScopesForTick\(run, \{ scopes, pacing: tickPacing\(\) \}\)/);
   assert.match(gate, /const eventUnread = eventUnreadForTick\(pacing, \{ run: defaultRun, scopes: declaredOthers \}\)/);
   assert.match(gate, /orgHealthSkipped\(tick\.pacing, \{ primaryRead: tick\.primaryRead \}\) \? \[\] : orgHealthTogether/, "orgHealth stays on the reserve");
@@ -176,11 +181,11 @@ test("a repository never read is due at once, so a host with no memory reads who
 });
 
 test("the memory keeps every repository's read time, and a missing or malformed file is empty, so every repository is then due", () => {
-  const dir = mkdtempSync(join(tmpdir(), "gate-pacing-"));
+  const directory = mkdtempSync(join(tmpdir(), "gate-pacing-"));
   try {
-    assertMemoryKeepsReadTimes(join(dir, OTHER_SCOPES_MEMORY));
+    assertMemoryKeepsReadTimes(join(directory, OTHER_SCOPES_MEMORY));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -198,17 +203,17 @@ function assertMemoryKeepsReadTimes(path: string) {
 
 /**
  * A WEBHOOK TICK, as the gate reads it: the event queue named `named`, the memory holds `memory` (each key's last whole read), and the flag is `on`.
- * `dir` holds the two files the gate reads from disk, so the tick goes through `readTickScopes` and the memory reader, as it does live.
+ * `directory` holds the two files the gate reads from disk, so the tick goes through `readTickScopes` and the memory reader, as it does live.
  *
- * @param dir the scratch directory that holds the two files
+ * @param directory the scratch directory that holds the two files
  * @param options the event queue, the memory and the flag of one tick
  * @param options.named the repositories the events named
  * @param options.memory each key's last whole read, in milliseconds
  * @param options.on whether the pacing flag is on, true by default
  */
-function webhookTick(dir: string, { named, memory, on = true }: { named: TickScope[]; memory: Record<string, number>; on?: boolean; }): GateFacts {
-  const tickScopesPath = join(dir, "tick-scopes.json");
-  const memoryPath = join(dir, OTHER_SCOPES_MEMORY);
+function webhookTick(directory: string, { named, memory, on = true }: WebhookTickOptions): GateFacts {
+  const tickScopesPath = join(directory, "tick-scopes.json");
+  const memoryPath = join(directory, OTHER_SCOPES_MEMORY);
   writeFileSync(tickScopesPath, JSON.stringify({ version: 1, scopes: named }));
   writeFileSync(memoryPath, JSON.stringify({ version: 1, readAtMs: memory }));
   return { on, webhook: true, tickScopesPath, memoryPath, nowMs: NOW };
@@ -219,12 +224,12 @@ function webhookTick(dir: string, { named, memory, on = true }: { named: TickSco
  *
  * @param run the test's body, given the directory
  */
-function withScratch(run: (dir: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), "gate-webhook-"));
+function withScratch(run: ScratchRun): void {
+  const directory = mkdtempSync(join(tmpdir(), "gate-webhook-"));
   try {
-    run(dir);
+    run(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -232,35 +237,35 @@ const HOME = scope("", "org/home-code", "org/home-rows");
 const SKIPPED_PRIMARY = { promotableRows: null, chairmanBlocked: null, openRowsRead: null };
 
 test("a webhook tick reads the repository its event named, and REPORTS the one no event named as unread, with its reason", () => {
-  withScratch((dir) => {
+  withScratch((directory) => {
     const scopes = [scope("a", "org/a-code", "org/a-rows"), scope("b", "org/b-code", null)];
-    const tick = webhookTick(dir, { named: [{ repo: "org/a-code", kind: "pr", number: 7 }], memory: { a: NOW - 2 * MINUTE, b: NOW - MINUTE } });
+    const tick = webhookTick(directory, { named: [{ repo: "org/a-code", kind: "pr", number: 7 }], memory: { a: NOW - 2 * MINUTE, b: NOW - MINUTE } });
     assert.deepEqual(otherScopesToRead(defaultRun, scopes, tick).map((s) => s.key), ["a"], "only the named repository is read");
     const unread = unreadScopes(defaultRun, scopes, tick);
     assert.equal(unread.length, 1, "the repository the events did not name is reported, not read as clean");
     assert.match(unread[0], /org\/b-code/);
     assert.match(unread[0], /no event named it/, "the report says why");
-    const off = webhookTick(dir, { named: [{ repo: "org/a-code", kind: "pr", number: 7 }], memory: { a: NOW - 2 * MINUTE, b: NOW - MINUTE }, on: false });
+    const off = webhookTick(directory, { named: [{ repo: "org/a-code", kind: "pr", number: 7 }], memory: { a: NOW - 2 * MINUTE, b: NOW - MINUTE }, on: false });
     assert.deepEqual(otherScopesToRead(defaultRun, scopes, off).map((s) => s.key), ["a", "b"]);
     assert.deepEqual(unreadScopes(defaultRun, scopes, off), []);
   });
 });
 
 test("a webhook tick reads a repository no event named once its sweep is due, so it is not reported unread", () => {
-  withScratch((dir) => {
+  withScratch((directory) => {
     const scopes = [scope("b", "org/b-code", null)];
-    const due = webhookTick(dir, { named: [], memory: { b: NOW - GRAPHQL_SWEEP_MINUTES * MINUTE } });
+    const due = webhookTick(directory, { named: [], memory: { b: NOW - GRAPHQL_SWEEP_MINUTES * MINUTE } });
     assert.deepEqual(otherScopesToRead(defaultRun, scopes, due).map((s) => s.key), ["b"]);
     assert.deepEqual(unreadScopes(defaultRun, scopes, due), []);
-    const fresh = webhookTick(dir, { named: [], memory: { b: NOW - (GRAPHQL_SWEEP_MINUTES * MINUTE - 1) } });
+    const fresh = webhookTick(directory, { named: [], memory: { b: NOW - (GRAPHQL_SWEEP_MINUTES * MINUTE - 1) } });
     assert.deepEqual(otherScopesToRead(defaultRun, scopes, fresh), []);
     assert.equal(unreadScopes(defaultRun, scopes, fresh).length, 1);
   });
 });
 
 test("an event-gated tick that named neither the primary nor its sweep skips the primary's tracker lanes and orgHealth, and says so", () => {
-  withScratch((dir) => {
-    const tick = webhookTick(dir, { named: [{ repo: "org/a-code", kind: "pr", number: 7 }], memory: { "": NOW - MINUTE } });
+  withScratch((directory) => {
+    const tick = webhookTick(directory, { named: [{ repo: "org/a-code", kind: "pr", number: 7 }], memory: { "": NOW - MINUTE } });
     let reads = 0;
     const lanes = () => { reads += 1; return { promotableRows: [], chairmanBlocked: [], openRowsRead: [] }; };
     assert.equal(primaryDue(defaultRun, HOME, tick), false);
@@ -268,7 +273,7 @@ test("an event-gated tick that named neither the primary nor its sweep skips the
     assert.equal(reads, 0, "the tracker lanes are not asked");
     assert.equal(orgHealthSkipped({ paced: false, belowFloor: false, remaining: null }, { primaryRead: false }), true, "orgHealth is skipped with them");
     assert.deepEqual(primaryUnread({ paced: false, belowFloor: false, remaining: null }, { primaryRead: false }), ["the primary's tracker lanes (promotable rows, chairman-blocked rows, open rows)", "the org-health reads"]);
-    const named = webhookTick(dir, { named: [{ repo: "org/home-rows", kind: "issue", number: 3 }], memory: { "": NOW - MINUTE } });
+    const named = webhookTick(directory, { named: [{ repo: "org/home-rows", kind: "issue", number: 3 }], memory: { "": NOW - MINUTE } });
     assert.equal(primaryDue(defaultRun, HOME, named), true);
     assert.deepEqual(primaryLanes(defaultRun, HOME, { read: lanes, skipped: SKIPPED_PRIMARY, facts: named }), { promotableRows: [], chairmanBlocked: [], openRowsRead: [] });
     assert.equal(reads, 1);
@@ -278,32 +283,32 @@ test("an event-gated tick that named neither the primary nor its sweep skips the
 });
 
 test("the primary's sweep is due once it is GRAPHQL_SWEEP_MINUTES old, even when no event named it", () => {
-  withScratch((dir) => {
-    const stale = webhookTick(dir, { named: [], memory: { "": NOW - GRAPHQL_SWEEP_MINUTES * MINUTE } });
+  withScratch((directory) => {
+    const stale = webhookTick(directory, { named: [], memory: { "": NOW - GRAPHQL_SWEEP_MINUTES * MINUTE } });
     assert.equal(primaryDue(defaultRun, HOME, stale), true);
-    const fresh = webhookTick(dir, { named: [], memory: { "": NOW - (GRAPHQL_SWEEP_MINUTES * MINUTE - 1) } });
+    const fresh = webhookTick(directory, { named: [], memory: { "": NOW - (GRAPHQL_SWEEP_MINUTES * MINUTE - 1) } });
     assert.equal(primaryDue(defaultRun, HOME, fresh), false);
   });
 });
 
 test("flag OFF, or a named list that cannot be read, drops nothing and reads the primary: the gate is then the one it always was", () => {
-  withScratch((dir) => {
+  withScratch((directory) => {
     const scopes = [scope("b", "org/b-code", null)];
-    const off = webhookTick(dir, { named: [], memory: { "": NOW, b: NOW }, on: false });
+    const off = webhookTick(directory, { named: [], memory: { "": NOW, b: NOW }, on: false });
     assert.deepEqual(otherScopesToRead(defaultRun, scopes, off).map((s) => s.key), ["b"]);
     assert.deepEqual(unreadScopes(defaultRun, scopes, off), []);
     assert.equal(primaryDue(defaultRun, HOME, off), true);
-    const on = webhookTick(dir, { named: [], memory: { "": NOW, b: NOW } });
+    const on = webhookTick(directory, { named: [], memory: { "": NOW, b: NOW } });
     assert.deepEqual(otherScopesToRead(defaultRun, scopes, on), []);
-    const unreadable: GateFacts = { ...on, tickScopesPath: join(dir, "no-such-file.json") };
+    const unreadable: GateFacts = { ...on, tickScopesPath: join(directory, "no-such-file.json") };
     assert.deepEqual(otherScopesToRead(defaultRun, scopes, unreadable).map((s) => s.key), ["b"]);
     assert.deepEqual(unreadScopes(defaultRun, scopes, unreadable), []);
   });
 });
 
 test("agent-org#1353: with no facts given, a host that declares webhook applies the event gate with the pacing flag ABSENT, and a polling host does not", () => {
-  withScratch((dir) => {
-    const path = join(dir, "tick-scopes.json");
+  withScratch((directory) => {
+    const path = join(directory, "tick-scopes.json");
     writeFileSync(path, JSON.stringify({ version: 1, scopes: [] }));
     withTickScopesFile(path, () => {
       assert.equal(pacingOn(() => emptyCanaryState()), false, "the flag is absent, as it is on the host");
@@ -320,7 +325,7 @@ test("agent-org#1353: with no facts given, a host that declares webhook applies 
  * @param path the tick-scopes file the environment names
  * @param body what runs while the variable names it
  */
-function withTickScopesFile(path: string, body: () => void): void {
+function withTickScopesFile(path: string, body: TickScopesBody): void {
   const before = pointTickScopesAt(path);
   try {
     body();
