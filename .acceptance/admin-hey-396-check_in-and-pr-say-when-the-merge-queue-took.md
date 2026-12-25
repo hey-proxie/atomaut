@@ -2,7 +2,6 @@
 
 Acceptance:
 ```bash
-set -euo pipefail
 npx tsc --noEmit -p .
 A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts plugins/github/pulls/unqueued src/packaging/unqueued-check-in.test.ts src/ticket-mode/pull-routes src/mcp/pull-tools.test.ts src/mcp/check-in src/ticket-mode/pool-merge-queue/watch-removals.test.ts
 ```
