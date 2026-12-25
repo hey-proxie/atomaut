@@ -289,7 +289,6 @@
     "src/trace/clock-feed.test.ts": 1,
     "src/trunk/trunk-red.test.ts": 4,
     "src/unpark-satisfied/owned-worktree.test.ts": 48,
-    "src/wake-ci-class-review-depth.test.ts": 50,
     "src/wake-herdr-stderr.test.ts": 14,
     "src/wake-reviewer-instance.test.ts": 26,
     "src/wake-same-head-refail.test.ts": 5,

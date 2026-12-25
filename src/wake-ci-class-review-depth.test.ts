@@ -1,19 +1,20 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh`, `git` and `herdr` here is a stub on PATH or an injected seam; nothing imported reaches the real one
+// no-token: gh -- every `gh`, `git` and `herdr` here is answered in this process or is an injected seam; nothing imported reaches the real one
 /**
  * #4888: `ci-failure-class` (#4632) and `review-depth` (#4635) were built, tested and switched on, and NOTHING CALLED THEM. This file reaches each from its REAL caller: the wake
  * tick, which classifies a settled-red order and sizes a reviewer's start just before delivery (`work-gate.ts` is synchronous and cannot await a provider).
  *
- * The two `process` tests drive `wake.ts` itself with stubs on PATH, so deleting the call in `main` turns each red (mutation, both directions: see the PR). The rest pin what the
+ * The two WAKE ENTRY tests run `wake.ts`'s own `main` with every program answered, so deleting the call in `main` turns each red (mutation, both directions: see the PR). The rest pin what the
  * seams do with a fake provider: no network, no real key.
  */
 import assert from "node:assert/strict";
-import { after, afterEach, test } from "node:test";
-import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { afterEach, test } from "node:test";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { answeringPrograms, type StandIn } from "./lib/stand-in-programs.test.support.ts";
+import { asProgram, inProcess } from "./lib/in-process-command.test.support.ts";
+import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
 import type { CiFailure } from "./ci/ci-failure-class.ts";
 import type { DepthState } from "./review/review-depth.ts";
 import { INSIDE } from "./review/review-trust.ts";
@@ -21,8 +22,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 
-const SCRATCH = mkdtempSync(join(tmpdir(), "wake-ci-class-depth-"));
-after(() => rmSync(SCRATCH, { recursive: true, force: true }));
+const SCRATCH = tmpDirForFile("wake-ci-class-depth-");
 /**
  * A reviewer's tree links the tick checkout's dependencies in before its pane opens, so the recorded project has some to link.
  */
@@ -30,7 +30,7 @@ const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
 mkdirSync(join(PROJECT, "node_modules", "left-pad"), { recursive: true });
 /**
- * A recorded project and a host that declares no provider, set before the tool is imported: `wake.ts` resolves the project's declaration at import, and the process tests inherit this environment, so a host with a real `triage` block would make these ticks ask the real provider with the real key.
+ * A recorded project and a host that declares no provider, set before the tool is imported: `wake.ts` resolves the project's declaration at import, and the entry tests run in this environment, so a host with a real `triage` block would make these ticks ask the real provider with the real key.
  */
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
@@ -42,10 +42,9 @@ const { classifyCiFailure, readCiFailure } = await import("./ci/ci-failure-class
 const { parseHostConfig } = await import("./host/host-config.ts");
 const { depthEffort, readDepthState } = await import("./review/review-depth.ts");
 const { freshState } = await import("./routes/triage-provider.ts");
-const { STUB_STARTED_PANE } = await import("./packaging/started-pane.ts");
+const { main } = await import("./wake.ts");
 
-const WAKE_ENTRY = fileURLToPath(new URL("./wake.ts", import.meta.url));
-const STUB_MODE = 0o755;
+const WAKE_ENTRY = new URL("./wake.ts", import.meta.url);
 const SHA = "abcdef12".padEnd(40, "0");
 const NOW = Date.parse("2026-10-10T12:00:00Z");
 const HOUR_AGO = "2026-10-10T11:00:00Z";
@@ -227,75 +226,82 @@ test("withReviewDepth: an engineer's order is never read, and an unreadable diff
   assert.equal(thrown[0].prompt, REVIEW_ORDER.prompt);
 });
 
-function tickOverFiles(dir: string, files: string[]) {
-  stubs(dir, ghAnswer("pulls/9/files", files.map((filename) => ({ filename })))
-    + ghAnswer("pulls/9", { changed_files: files.length, additions: 3, deletions: 1, title: "a change", body: "Closes: none -- test" }));
-  const ran = tick(dir, REVIEW_ORDER);
-  return { stdout: ran.stdout, stderr: ran.stderr, herdr: readFileSync(join(dir, "herdr-calls"), "utf8") };
+async function tickOverFiles(dir: string, files: string[]) {
+  const stand = standIns(dir, [ghAnswer("pulls/9/files", files.map((filename) => ({ filename }))),
+    ghAnswer("pulls/9", { changed_files: files.length, additions: 3, deletions: 1, title: "a change", body: "Closes: none -- test" })]);
+  const ran = await tick(dir, stand, REVIEW_ORDER);
+  return { stdout: ran.stdout, stderr: ran.stderr, herdr: stand.herdr.join("\n") };
 }
+
+type Stand = { herdr: string[]; answer: StandIn };
 
 /**
- * A herdr that has no workspaces and opens one, as `wake-reviewer-instance.test.ts`'s entry test does.
- * @param dir the directory the stub commands are written into
- * @param ghCases the `gh` answers, one `case` line each, written into the stub's shell script
+ * A herdr that has no workspaces and opens one, a `git` that fills the tree it is asked to add, and the `gh` answers, as `wake-reviewer-instance.test.ts`'s entry test does.
+ * @param dir the directory the meminfo reading is written into
+ * @param ghCases the `gh` answers: a piece of the arguments, and what is printed for it
  */
-function stubs(dir: string, ghCases: string) {
-  writeFileSync(join(dir, "herdr"), "#!/bin/sh\necho \"$*\" >> " + join(dir, "herdr-calls")
-    + "\ncase \"$*\" in\n  *'workspace list') printf '%s' '{\"result\":{\"workspaces\":[]}}' ;;\n"
-    + "  *'workspace create'*) printf '%s' '{\"result\":{\"root_pane\":{\"pane_id\":\"wB:p1\"},\"workspace\":{\"workspace_id\":\"wB\"}}}' ;;\n"
-    + STUB_STARTED_PANE + "  *) : ;;\nesac\n");
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\ncase "$*" in\n${ghCases}  *) printf '%s' '[]' ;;\nesac\n`);
-  writeFileSync(join(dir, "git"), `#!/bin/sh
-case "$*" in
-  *"rev-parse --verify"*|*"rev-parse HEAD"*) echo 0123456789abcdef0123456789abcdef01234567 ;;
-  *"worktree add"*) for a; do p2=$p1; p1=$a; done; mkdir -p "$p2/packages/a" && echo '{"name":"@a11ign/a"}' > "$p2/packages/a/package.json" ;;
-  *) : ;;
-esac
-`);
+function standIns(dir: string, ghCases: [string, string][]): Stand {
   writeFileSync(join(dir, "meminfo"), "MemTotal:       31594708 kB\nMemAvailable:   23830268 kB\n");
-  for (const name of ["herdr", "gh", "git"]) chmodSync(join(dir, name), STUB_MODE);
-}
-const tick = (dir: string, order: object) => spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`, "--roster=worker-4"], {
-  input: `${JSON.stringify(order)}\n`, encoding: "utf8",
-  env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_MEMINFO_PATH: join(dir, "meminfo") },
-});
-const ghAnswer = (match: string, body: unknown) => `  *'${match}'*) printf '%s' '${JSON.stringify(body)}' ;;\n`;
-
-test("#4888 THE WAKE ENTRY, review-depth: a reviewer for a pull request that changes a workflow is STARTED at high effort with the depth in its order; a docs-only one is not touched", () => {
-  const run = (files: string[]) => {
-    const dir = mkdtempSync(join(tmpdir(), "wake-depth-"));
-    try {
-      return tickOverFiles(dir, files);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+  const herdr: string[] = [];
+  const answer: StandIn = ({ file, args }) => {
+    const asked = args.join(" ");
+    if (file === "herdr") return { stdout: herdrSays(herdr, asked) };
+    if (file === "git") return { stdout: gitSays(args) };
+    if (file !== "gh") return undefined;
+    return { stdout: ghCases.find(([piece]) => asked.includes(piece))?.[1] ?? "[]" };
   };
-  const risky = run([".github/workflows/ci.yml", "README.md"]);
+  return { herdr, answer };
+}
+
+function herdrSays(calls: string[], asked: string): string {
+  const prompted = calls.some((call) => call.includes("agent prompt"));
+  calls.push(asked);
+  if (asked.endsWith("workspace list")) return '{"result":{"workspaces":[]}}';
+  if (asked.includes("workspace create")) return '{"result":{"root_pane":{"pane_id":"wB:p1"},"workspace":{"workspace_id":"wB"}}}';
+  if (!asked.includes("agent get")) return "";
+  return JSON.stringify({ result: { agent: { agent_status: prompted ? "working" : "idle", interactive_ready: true } } });
+}
+
+function gitSays(args: string[]): string {
+  const asked = args.join(" ");
+  if (asked.includes("rev-parse --verify") || asked.includes("rev-parse HEAD")) return "0123456789abcdef0123456789abcdef01234567\n";
+  if (asked.includes("worktree add")) addPackage(args.at(-2)!);
+  return "";
+}
+
+function addPackage(tree: string): void {
+  mkdirSync(join(tree, "packages", "a"), { recursive: true });
+  writeFileSync(join(tree, "packages", "a", "package.json"), '{"name":"@a11ign/a"}\n');
+}
+
+const tick = (dir: string, stand: Stand, order: object) => answeringPrograms(stand.answer, () => inProcess(
+  asProgram(WAKE_ENTRY, [`--ledger=${join(dir, "wake-ledger")}`, "--roster=worker-4"], () => main(() => `${JSON.stringify(order)}\n`)),
+  { HOME: dir, A11Y_MEMINFO_PATH: join(dir, "meminfo") }));
+const ghAnswer = (match: string, body: unknown): [string, string] => [match, JSON.stringify(body)];
+
+test("#4888 THE WAKE ENTRY, review-depth: a reviewer for a pull request that changes a workflow is STARTED at high effort with the depth in its order; a docs-only one is not touched", async () => {
+  const run = (files: string[]) => tickOverFiles(tmpDir("wake-depth-"), files);
+  const risky = await run([".github/workflows/ci.yml", "README.md"]);
   assert.match(risky.stdout, /WOKE reviewer-9 <- .* \(STARTED gpt-5\.6-luna\/high\)/, risky.stderr);
   assert.match(risky.stderr, /wake: reviewer-9 review depth full by code/);
   assert.match(risky.herdr, /Review depth: full/, "and the order the reviewer is typed carries it");
-  const docs = run(["docs/guide.md"]);
+  const docs = await run(["docs/guide.md"]);
   assert.match(docs.stdout, /\(STARTED gpt-5\.6-luna\/medium\)/, docs.stderr);
   assert.doesNotMatch(docs.herdr, /Review depth:/, "no provider and no risky path: the order as the gate wrote it");
 });
 
-function assertSettledRedIsClassified(dir: string): void {
-  stubs(dir, ghAnswer("pulls/77", { head: { sha: SHA, ref: "agent/x-77" } })
-    + ghAnswer("/check-runs", { check_runs: [{ name: "ts", conclusion: "failure", details_url: "https://github.com/a/b/actions/runs/555/job/666" }] })
-    + ghAnswer("actions/runs/555", { name: "CI", run_attempt: 1 })
-    + `  *'actions/jobs/666/logs'*) printf '%s\\n' 'API rate limit exceeded' ;;\n`
-    + ghAnswer("actions/runs?", { workflow_runs: [] }));
-  const ran = tick(dir, RED_ORDER);
+async function assertSettledRedIsClassified(dir: string): Promise<void> {
+  const stand = standIns(dir, [ghAnswer("pulls/77", { head: { sha: SHA, ref: "agent/x-77" } }),
+    ghAnswer("/check-runs", { check_runs: [{ name: "ts", conclusion: "failure", details_url: "https://github.com/a/b/actions/runs/555/job/666" }] }),
+    ghAnswer("actions/runs/555", { name: "CI", run_attempt: 1 }),
+    ["actions/jobs/666/logs", "API rate limit exceeded\n"],
+    ghAnswer("actions/runs?", { workflow_runs: [] })]);
+  const ran = await tick(dir, stand, RED_ORDER);
   assert.match(ran.stderr, /wake: worker-4\/pr-checks-failing\/pr-77\/abcdef12 CI failure class: infrastructure -> rerun-after-reset \(rule:/, ran.stderr);
-  const checkless = tick(dir, { ...RED_ORDER, causeKey: "worker-4/pr-checks-failing/pr-77/checkless/abcdef12" });
+  const checkless = await tick(dir, stand, { ...RED_ORDER, causeKey: "worker-4/pr-checks-failing/pr-77/checkless/abcdef12" });
   assert.doesNotMatch(checkless.stderr, /CI failure class/, "the control: the same tick with an order that is not a settled red");
 }
 
-test("#4888 THE WAKE ENTRY, ci-failure-class: a settled-red order is classified before delivery and the class and route are in the journal; a checkless one is not read", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-class-"));
-  try {
-    assertSettledRedIsClassified(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+test("#4888 THE WAKE ENTRY, ci-failure-class: a settled-red order is classified before delivery and the class and route are in the journal; a checkless one is not read", async () => {
+  await assertSettledRedIsClassified(tmpDir("wake-class-"));
 });
