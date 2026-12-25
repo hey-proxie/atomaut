@@ -18,6 +18,9 @@ export interface Run { child: ChildProcess; proceeded: () => boolean; slot: () =
 /** A host whose two slots are held by two runs, and what was read while it filled. */
 export interface FullHost { dir: string; runs: Run[]; oneOfTwo: boolean; second: Run; recorded: string[][]; report: string; firstPid: number }
 
+/** The settings of one run a case starts: the variables it has over its slot environment. */
+export interface StartRunOptions { extra?: Record<string, string | undefined> }
+
 /** The memo of the one full host of a file: once filled, it is kept for every case that reads it. */
 export type FullHostMemo = { filled?: Promise<FullHost> };
 
