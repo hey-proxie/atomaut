@@ -41,16 +41,16 @@ function previousRelease(): string {
   return newest;
 }
 
-/** What the program run in the previous release prints: what its two readers answer for a host file, and the keys it describes. */
+/** What the program run in the previous release prints: what the two readers its runs use (tolerant since v0.468.5) answer for a host file, and the keys it describes. */
 const PROBE = `
 import { readFileSync } from "node:fs";
-import { parseTicketSettings } from "./src/ticket-mode/settings/settings.ts";
+import { readTicketSettings } from "./src/ticket-mode/settings/settings.ts";
 import { parseHostConfig } from "./src/host/host-config.ts";
 import { defaultSchema } from "./src/plugins/schema.ts";
 const text = readFileSync(process.argv[2], "utf8");
 const answer = (read) => { try { return { read: read() }; } catch (error) { return { refused: error.message }; } };
 console.log(JSON.stringify({
-  settings: answer(() => parseTicketSettings(JSON.parse(text), { home: "/home/a" })),
+  settings: answer(() => readTicketSettings({ ATOMAUT_HOST: process.argv[2] }, undefined, "/home/a")),
   host: answer(() => parseHostConfig(text)),
   keys: defaultSchema().filter((row) => row.file === "host.json").flatMap((row) => [row.key, ...(row.also ?? [])]),
 }));
@@ -94,6 +94,13 @@ test(`the previous release, ${release}, reads the file this version writes`, () 
   const without = previousReads(JSON.stringify({ ...written, tickets: described(written.tickets, tree, "tickets") }));
   assert.deepEqual([answer.settings.read, answer.host.read], [without.settings.read, without.host.read], `${release} reads a setting it does not describe (docs/adr/0032)`);
   assert.deepEqual(releaseRuleFailures({ previous: release, previousKeys: answer.keys, currentKeys, migrations: HOST_MIGRATIONS }), []);
+});
+
+test(`a plugin setting this version adds does not stop the runs on ${release}`, () => {
+  const { providers } = EVERY_KEY_HOST.tickets;
+  const added = { ...EVERY_KEY_HOST, tickets: { ...EVERY_KEY_HOST.tickets, providers: { ...providers, reviewer: { ...providers.reviewer, addedSetting: "on" } } } };
+  const answer = previousReader()(JSON.stringify(added));
+  assert.deepEqual([answer.settings.refused, answer.host.refused], [undefined, undefined]);
 });
 
 /** Services for the throwaway `home` that answer every program as done, so an update in it starts and stops nothing of this machine's. */
