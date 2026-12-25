@@ -1,9 +1,9 @@
-import type { EventsDeclaration } from "../host-config/events-declaration.ts";
-import type { GithubDeclaration } from "../host-config/github-identity.ts";
-import type { GhDirectories } from "../host-config/code-host-reading.ts";
-import type { TriageDeclaration } from "../host-config/triage-declaration.ts";
-import type { HostMode } from "../host-config/tool-and-mode-reading.ts";
-import type { HostProject } from "../host-config/projects-and-clones-reading.ts";
+import type { EventsDeclaration } from "../host-config/events-declaration.types.ts";
+import type { GithubDeclaration } from "../host-config/github-identity.types.ts";
+import type { GhDirectories } from "../host-config/code-host-reading.types.ts";
+import type { TriageDeclaration } from "../host-config/triage-declaration.types.ts";
+import type { HostMode } from "../host-config/tool-and-mode-reading.types.ts";
+import type { HostProject } from "../host-config/projects-and-clones-reading.types.ts";
 /** The fields of a host that name its tool, its state directory and its clones: each present only when the declaration names it. */
 export type CheckoutFields = { tool?: string, toolVersion?: string, stateDir?: string, clones?: Readonly<Record<string, string>> };
 

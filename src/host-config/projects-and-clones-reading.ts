@@ -3,8 +3,7 @@
  * A leaf: it imports the field readers of `declaration-fields.ts`.
  */
 import { HostConfigRefusal, optionalPath, requiredList, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
-
-export type HostProject = { id: string, checkout: string, settings?: string };
+import type { HostProject, ProjectEntryLookup } from "./projects-and-clones-reading.types.ts";
 
 /**
  * @param host the declaration's parsed object
@@ -26,7 +25,7 @@ export function readProjects(host: Record<string, unknown>, source: string): Hos
  * @param field.source the file the value came from
  * @returns the project
  */
-function readProject({ entry, index, seen, source }: { entry: unknown; index: number; seen: Set<unknown>; source: string; }): HostProject {
+function readProject({ entry, index, seen, source }: ProjectEntryLookup): HostProject {
   const at = `projects[${index}].`;
   const project = requiredObject(entry, `projects[${index}]`, source);
   const id = requiredString({ from: project, name: "id", at, source });

@@ -10,28 +10,31 @@ import { HOME_CHECKOUT, SUPPORTED_SCHEMA, TICKET_ONLY_CHECKOUT } from "../projec
 import { testRunStateDir as testRunStateDirectory } from "../lib/test-run-state.ts";
 import { HostConfigRefusal, isObject, optionalPath, parseDeclarationJson, readDeclaration, requiredObject, requiredPath, requiredString } from "../host-config/declaration-fields.ts";
 import { readEvents } from "../host-config/events-declaration.ts";
-import { USER_ACCOUNTS, readGithub, type GithubRole, type RoleIdentity } from "../host-config/github-identity.ts";
+import { USER_ACCOUNTS, readGithub, type GithubRole } from "../host-config/github-identity.ts";
+import { type RoleIdentity } from "../host-config/github-identity.types.ts";
 import { readGh } from "../host-config/code-host-reading.ts";
 import { readTriage } from "../host-config/triage-declaration.ts";
-import type { UnitsDeclaration } from "../host-config/unit-declaration-reading.ts";
+import type { UnitsDeclaration } from "../host-config/unit-declaration-reading.types.ts";
 import { checkToolForm, readMode, readToolVersion, UNIT_SAFE_PATH } from "../host-config/tool-and-mode-reading.ts";
-import { readClones, readProjects, type HostProject } from "../host-config/projects-and-clones-reading.ts";
+import { readClones, readProjects } from "../host-config/projects-and-clones-reading.ts";
+import { type HostProject } from "../host-config/projects-and-clones-reading.types.ts";
 import type { CheckoutFields, HostConfig } from "./host-config.types.ts";
 import type { AssembledParts, HostConfigPathOptions, HostSpineParts, ReadHostFile, StateEntryOptions } from "./host-config.types.ts";
 
 export { HostConfigRefusal } from "../host-config/declaration-fields.ts";
 export { DEFAULT_RECONCILE_MINUTES, EVENTS_TUNNELS, readEvents } from "../host-config/events-declaration.ts";
-export type { EventsDeclaration, EventsReceiver, EventsTunnel } from "../host-config/events-declaration.ts";
+export type { EventsDeclaration, EventsReceiver, EventsTunnel } from "../host-config/events-declaration.types.ts";
 export { DEFAULT_TRIAGE_MIN_CONFIDENCE } from "../host-config/triage-declaration.ts";
-export type { TriageDeclaration } from "../host-config/triage-declaration.ts";
+export type { TriageDeclaration } from "../host-config/triage-declaration.types.ts";
 export { GITHUB_ROLES } from "../host-config/github-identity.ts";
-export type { AppIdentity, GithubDeclaration, GithubRole, RoleIdentity } from "../host-config/github-identity.ts";
-export type { GhDirectories, LeadsWorkspace } from "../host-config/code-host-reading.ts";
-export type { HostProject } from "../host-config/projects-and-clones-reading.ts";
+export type { GithubRole } from "../host-config/github-identity.ts";
+export type { AppIdentity, GithubDeclaration, RoleIdentity } from "../host-config/github-identity.types.ts";
+export type { GhDirectories, LeadsWorkspace } from "../host-config/code-host-reading.types.ts";
+export type { HostProject } from "../host-config/projects-and-clones-reading.types.ts";
 export { HOST_MODES } from "../host-config/tool-and-mode-reading.ts";
-export type { HostMode } from "../host-config/tool-and-mode-reading.ts";
+export type { HostMode } from "../host-config/tool-and-mode-reading.types.ts";
 export { readBeforeTick, parseBeforeTick, readUnitsDeclaration, parseUnitsDeclaration } from "../host-config/unit-declaration-reading.ts";
-export type { UnitsDeclaration } from "../host-config/unit-declaration-reading.ts";
+export type { UnitsDeclaration } from "../host-config/unit-declaration-reading.types.ts";
 
 export const HOST_CONFIG_ENV = "ATOMAUT_HOST";
 /** Where the host's declaration is, relative to a checkout, when `$ATOMAUT_HOST` does not say. */

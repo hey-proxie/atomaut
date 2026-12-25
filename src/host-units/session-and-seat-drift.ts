@@ -7,7 +7,8 @@ import { REPO } from "../project/project-identity.ts";
 import { absentSeats } from "../agents/herdr-agents.ts";
 import { persistentEntries } from "../project/project-roles.ts";
 import { rows } from "../plugins/rows.ts";
-import { readSeats, readSessionModels, type SeatDeps, type SessionModelDeps } from "./gh-wrapper-and-notes.ts";
+import { readSeats, readSessionModels, type SessionModelDeps } from "./gh-wrapper-and-notes.ts";
+import type { SeatDependencies } from "./gh-wrapper-and-notes.types.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";
 
 type ExpectedModels =
@@ -183,7 +184,7 @@ function readSeatModels(): Record<string, string> | null {
 }
 
 /** @param [deps] @returns {Finding[]} */
-export function persistentSeatDrift(deps: SeatDeps = {}): Finding[] {
+export function persistentSeatDrift(deps: SeatDependencies = {}): Finding[] {
   const { seats, agents } = readSeats(deps);
   if (seats === null || agents === null) return [];
   return absentSeats(seats, agents).map((seat) => ({

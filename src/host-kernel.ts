@@ -18,9 +18,12 @@ import { LIVE_TICKET_READS, ticketHolds } from "./install/ticket-drain.ts";
 import { failureOf, holdStarts, liveRebootHost, notPutBack, putBack, putBackWords, startTickTimer, stopTickTimer, untilBoot, waitUntilDrained,
   type DrainDeps, type RebootHost, type StillStopped } from "./install/update/reboot-drain.ts";
 import { readBack } from "./install/update/reboot-read-back.ts";
-import { kernelReading, type KernelReading } from "./host-kernel/kernel-release-reading.ts";
-import { recordStore, type RebootRecord, type RecordStore } from "./host-kernel/reboot-record.ts";
-import { followStreak, rebootExitCode, type RebootOutcome, type Streak, type StreakSeams } from "./host-kernel/deferral-streak.ts";
+import { kernelReading } from "./host-kernel/kernel-release-reading.ts";
+import { type KernelReading } from "./host-kernel/kernel-release-reading.types.ts";
+import { recordStore } from "./host-kernel/reboot-record.ts";
+import { type RebootRecord, type RecordStore } from "./host-kernel/reboot-record.types.ts";
+import { followStreak, rebootExitCode } from "./host-kernel/deferral-streak.ts";
+import { type RebootOutcome, type Streak, type StreakSeams } from "./host-kernel/deferral-streak.types.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { rows } from "./plugins/rows.ts";
 import { asRoot, codeOf, describe, hangConfigFindings, HANG_CONF, pathOf, realHostReads, standing } from "./host/hang-settings.ts";
@@ -33,8 +36,10 @@ export type { HostReads } from "./host/hang-settings.types.ts";
 export type { Finding } from "./host/hang-settings.types.ts";
 export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits, type RebootHost } from "./install/update/reboot-drain.ts";
 export { readBack, type ReadBackDeps } from "./install/update/reboot-read-back.ts";
-export { kernelReading, parseRelease, type KernelReading } from "./host-kernel/kernel-release-reading.ts";
-export { recordStore, type RebootRecord, type RecordStore } from "./host-kernel/reboot-record.ts";
+export { kernelReading, parseRelease } from "./host-kernel/kernel-release-reading.ts";
+export { type KernelReading } from "./host-kernel/kernel-release-reading.types.ts";
+export { recordStore } from "./host-kernel/reboot-record.ts";
+export { type RebootRecord, type RecordStore } from "./host-kernel/reboot-record.types.ts";
 
 /** THE ONE PRIVILEGED COMMAND the host grants. A new element here is a new sudoers line, which is `ceo`'s and the chairman's to give. */
 export const REBOOT_ARGV = Object.freeze(["sudo", "systemctl", "reboot"]);

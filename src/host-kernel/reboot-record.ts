@@ -4,9 +4,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { stateEntryPath } from "../host/host-config.ts";
-
-export type RebootRecord = { at: number, from: string, to: string, row?: number, readBackAt?: number };
-export type RecordStore = { read: () => RebootRecord | null, write: (record: RebootRecord | null) => void };
+import type { RebootRecord, RecordStore } from "./reboot-record.types.ts";
 
 /**
  * The record of the last reboot this module made, in the host's state directory. A record that exists and cannot be parsed THROWS: the loop
@@ -28,17 +26,17 @@ export function recordStore(path: string = stateEntryPath("kernel-reboot.json"))
 function readRecordText(path: string): string | null {
   try {
     return readFileSync(path, "utf8");
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw new Error(`${path} could not be read`, { cause });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw new Error(`${path} could not be read`, { cause: error });
   }
 }
 
 function parseRecord(path: string, text: string): RebootRecord {
   try {
     return JSON.parse(text);
-  } catch (cause) {
-    throw new Error(`${path} is not JSON`, { cause });
+  } catch (error) {
+    throw new Error(`${path} is not JSON`, { cause: error });
   }
 }
 

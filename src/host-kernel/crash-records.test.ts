@@ -3,11 +3,11 @@ import { chmodSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
-import { HANG_CONF_PATH, PSTORE_ROOT, crashRecordsFindings, hangConfFindings, kdumpFindings, kernelFindings, newestPstoreRecords, stillOlderFinding, type HostReads } from "../host-kernel.ts";
+import { HANG_CONF_PATH, PSTORE_ROOT, crashRecordsFindings, hangConfFindings as hangConfigFindings, kdumpFindings, kernelFindings, newestPstoreRecords, stillOlderFinding, type HostReads } from "../host-kernel.ts";
 import { hostDriftOrders } from "../work-gate.ts";
-import { BOOT, HOUR, KDUMP, NOW, RECORD, cleanHost, refusal, scratchDir } from "./fake-host.test.support.ts";
+import { BOOT, HOUR, KDUMP, NOW, RECORD, cleanHost, refusal, scratchDirectory } from "./fake-host.test.support.ts";
 
-const scratch = scratchDir();
+const scratch = scratchDirectory();
 
 describe("kdump and the crash records, found and cleared", () => {
   test("kdump not loaded raises KDUMP NOT LOADED with the root commands; loaded raises none (the twin); an unreadable flag is NOT READ", () => {
@@ -25,7 +25,7 @@ describe("kdump and the crash records, found and cleared", () => {
       [`${PSTORE_ROOT}/1792941657/1000/dmesg.txt`]: "the 1000th" });
     assert.deepEqual(newestPstoreRecords(reads).map((p) => p.slice(PSTORE_ROOT.length)), ["/1792941657/1000/dmesg.txt"]);
     const stray = { ...reads, listDir: (path: string) => { if (path === `${PSTORE_ROOT}/1792941657/1000`) throw Object.assign(new Error("ENOTDIR"), { code: "ENOTDIR", path }); return reads.listDir(path); } };
-    assert.deepEqual(newestPstoreRecords(stray).map((p) => p.slice(PSTORE_ROOT.length)).sort(), ["/1792941657/002/dmesg-efi_pstore-1", "/1792941657/002/dmesg.txt"]);
+    assert.deepEqual(newestPstoreRecords(stray).map((p) => p.slice(PSTORE_ROOT.length)).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["/1792941657/002/dmesg-efi_pstore-1", "/1792941657/002/dmesg.txt"]);
   });
 
   test("every file of the newest record is opened: one 0600 file beside a readable dmesg.txt is the finding, and it names that file", () => {
@@ -54,7 +54,8 @@ describe("kdump and the crash records, found and cleared", () => {
   });
 
   test("an archive whose DIRECTORY is refused is the same finding; an archive that is not there holds no record, so it raises none; another failure is NOT READ", () => {
-    assert.equal(crashRecordsFindings(cleanHost({ [PSTORE_ROOT]: refusal(PSTORE_ROOT), [RECORD]: null }))[0].problem, "CRASH RECORDS NOT READABLE");
+    const [finding] = crashRecordsFindings(cleanHost({ [PSTORE_ROOT]: refusal(PSTORE_ROOT), [RECORD]: null }));
+    assert.equal(finding.problem, "CRASH RECORDS NOT READABLE");
     assert.deepEqual(crashRecordsFindings(cleanHost({ [RECORD]: null })), []);
     const broken = Object.assign(new Error("EIO: input/output error"), { code: "EIO" });
     assert.equal(crashRecordsFindings(cleanHost({ [RECORD]: broken }))[0].problem, "NOT READ");
@@ -65,7 +66,7 @@ describe("kdump and the crash records, found and cleared", () => {
     const record = join(archive, "1792941657", "001", "dmesg.txt");
     mkdirSync(dirname(record), { recursive: true });
     writeFileSync(record, "Panic#1 Part1");
-    const inArchive = (path: string) => path.replace(PSTORE_ROOT, archive);
+    const inArchive = (path: string) => path.replace(PSTORE_ROOT, () => archive);
     const real: HostReads = { readFile: (path) => readFileSync(inArchive(path), "utf8"), listDir: (path) => readdirSync(inArchive(path)) };
     assert.deepEqual(crashRecordsFindings(real), [], "the control: readable while the mode allows it");
     chmodSync(record, 0o000);
@@ -79,7 +80,7 @@ describe("kdump and the crash records, found and cleared", () => {
 describe("the crash settings findings, as host:check raises them", () => {
   test("the three are STANDING findings: manualFix, so the host-drift gate wakes nobody to run host:install, and a unit each, so one NOT READ is not another's key", () => {
     const dirty = cleanHost({ [HANG_CONF_PATH]: "kernel.softlockup_panic = 1\n", [KDUMP]: "0\n", [RECORD]: refusal(RECORD) });
-    const found = [...hangConfFindings(dirty), ...kdumpFindings(dirty), ...crashRecordsFindings(dirty)];
+    const found = [...hangConfigFindings(dirty), ...kdumpFindings(dirty), ...crashRecordsFindings(dirty)];
     assert.equal(found.length, 3);
     assert.ok(found.every((f) => f.manualFix === true));
     assert.equal(new Set(found.map((f) => f.unit)).size, 3);

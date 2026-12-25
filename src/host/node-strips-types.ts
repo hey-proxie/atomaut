@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { accessSync, constants } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, join } from "node:path";
+import type { BinariesToAskOptions, BinaryRunner, NodeBinary, NodePathOptions, NodeStripFact, NodeStripReading, ReadNodeStripsOptions, Unit, UnitsOrWhy } from "./node-strips-types.types.ts";
 
 /**
  * The two readings of `process.features.typescript` under which a `.ts` file runs: `strip` (Node 22.18+, 24) and `transform` (`--experimental-transform-types`).
@@ -18,14 +19,7 @@ const LIST_TIMEOUT_MS = 30_000;
 const NODE_NAME = "node";
 const HOME_SPECIFIER = "%h";
 
-export type NodeBinary = { binary: string, callers: string[] };
-/** `feature` is what the binary printed; `unreadable` is why it printed nothing (never both). */
-export type NodeStripReading = NodeBinary & ({ feature: string, unreadable?: undefined } | { feature?: undefined, unreadable: string });
-/** `unlisted` is why the rendered units could not be listed, so the PATH `node` is all that was asked: a clear then is not "every node strips". */
-export type NodeStripFact = { readings: NodeStripReading[], unlisted?: string };
-export type Unit = { name: string, text: string };
-
-const executable = (path: string): boolean => {
+const isRunnable = (path: string): boolean => {
   try {
     accessSync(path, constants.X_OK);
     return true;
@@ -35,11 +29,18 @@ const executable = (path: string): boolean => {
 };
 
 /**
+ * Orders two strings by code unit, the order the plain `sort()` gives them.
+ * @param a the first string
+ * @param b the second string
+ */
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
+
+/**
  * The first word of a command with systemd's `%h` specifier expanded, which is the only one a unit's `node` path is written with.
  * @param command the `Exec*` command a unit runs
  * @param home the directory `%h` stands for
  */
-const programOf = (command: string, home: string): string => (command.split(/\s+/)[0] ?? "").replace(HOME_SPECIFIER, home);
+const programOf = (command: string, home: string): string => (command.split(/\s+/, 1)[0] ?? "").replace(HOME_SPECIFIER, () => home);
 
 /**
  * Every `Exec*=` command a unit runs, with systemd's own prefixes stripped (`-` ignore failure, `@` argv[0] override, `+`/`!` privilege). `host-units.ts`'s `execCommands` says the same; it is
@@ -47,7 +48,7 @@ const programOf = (command: string, home: string): string => (command.split(/\s+
  * @param unitText the text of one rendered unit file
  */
 const execCommandsOf = (unitText: string): string[] =>
-  [...unitText.matchAll(/^Exec[A-Za-z]*=(.*)$/gm)].map((m) => m[1].trim().replace(/^[-@+!:]+/, "").trim()).filter((command) => command !== "");
+  unitText.matchAll(/^Exec[A-Za-z]*=(.*)$/gm).map((m) => m[1].trim().replace(/^[-@+!:]+/, "").trim()).filter((command) => command !== "").toArray();
 
 /** `host-units/shipped-unit-texts-and-declarations.ts` beside this file: RESOLVED, never imported (see `execCommandsOf`). */
 const HOST_UNITS_URL = new URL("../host-units/shipped-unit-texts-and-declarations.ts", import.meta.url).href;
@@ -71,7 +72,7 @@ process.stdout.write(JSON.stringify(units));`;
  * @param options.env the environment the PATH is read from
  * @param options.home the directory `%h` stands for
  */
-export function readNodeStrips({ units: given, run, env, home }: { units?: Unit[]; run?: (binary: string) => string; env?: NodeJS.ProcessEnv; home?: string } = {}): NodeStripFact {
+export function readNodeStrips({ units: given, run, env, home }: ReadNodeStripsOptions = {}): NodeStripFact {
   const { units, unlisted } = given === undefined ? unitsOrWhy() : { units: given, unlisted: undefined };
   const pathNode = nodeOnPath({ env });
   const missing: NodeStripReading[] = pathNode === null ? [{ binary: NODE_NAME, callers: [SESSION_PATH_CALLER], unreadable: "no executable `node` on PATH" }] : [];
@@ -80,11 +81,11 @@ export function readNodeStrips({ units: given, run, env, home }: { units?: Unit[
 }
 
 /** The units, or why they could not be listed (a project that declares no `units` block, a host file that will not load). */
-function unitsOrWhy(): { units: Unit[], unlisted?: undefined } | { units: Unit[], unlisted: string } {
+function unitsOrWhy(): UnitsOrWhy {
   try {
     return { units: renderedUnits() };
   } catch (error) {
-    return { units: [], unlisted: error instanceof Error ? error.message.split("\n")[0] : String(error) };
+    return { units: [], unlisted: Error.isError(error) ? error.message.split("\n", 1)[0] : String(error) };
   }
 }
 
@@ -100,12 +101,12 @@ export function renderedUnits(): Unit[] {
  * @param entry the binary and the units that name it
  * @param run how the binary is asked
  */
-export function askBinary(entry: NodeBinary, run: (binary: string) => string = printFeature): NodeStripReading {
+export function askBinary(entry: NodeBinary, run: BinaryRunner = printFeature): NodeStripReading {
   try {
     const feature = run(entry.binary).trim();
     return feature === "" ? { ...entry, unreadable: "it printed nothing" } : { ...entry, feature };
   } catch (error) {
-    return { ...entry, unreadable: error instanceof Error ? error.message.split("\n")[0] : String(error) };
+    return { ...entry, unreadable: Error.isError(error) ? error.message.split("\n", 1)[0] : String(error) };
   }
 }
 
@@ -120,13 +121,20 @@ function printFeature(binary: string): string {
  * @param options.units the rendered units
  * @param options.home the directory `%h` stands for
  */
-export function binariesToAsk({ pathNode, units, home }: { pathNode: string | null, units: Unit[], home?: string }): NodeBinary[] {
+export function binariesToAsk({ pathNode, units, home }: BinariesToAskOptions): NodeBinary[] {
   const merged = new Map<string, Set<string>>();
   const add = ({ binary, callers }: NodeBinary) => merged.set(binary, new Set([...(merged.get(binary) ?? []), ...callers]));
   if (pathNode !== null) add({ binary: pathNode, callers: [SESSION_PATH_CALLER] });
-  unitNodeBinaries(units, home).forEach(add);
-  return [...merged].map(([binary, names]) => ({ binary, callers: [...names].sort() }));
+  for (const entry of unitNodeBinaries(units, home)) add(entry);
+  return [...merged].map(([binary, names]) => ({ binary, callers: [...names].toSorted(byCodeUnit) }));
 }
+
+/**
+ * The programs a unit's text runs that are `node`, with `%h` expanded to `home`.
+ * @param text the unit's text
+ * @param home the directory `%h` stands for
+ */
+const nodePathsOf = (text: string, home: string): string[] => execCommandsOf(text).map((command) => programOf(command, home)).filter((program) => basename(program) === NODE_NAME);
 
 /**
  * The `node` binaries the units' `Exec*` lines name, each with the units that name it. Other programs (`bash`, `pnpm`) start the PATH `node` and are covered by it.
@@ -136,12 +144,9 @@ export function binariesToAsk({ pathNode, units, home }: { pathNode: string | nu
 export function unitNodeBinaries(units: Unit[], home: string = homedir()): NodeBinary[] {
   const callers = new Map<string, Set<string>>();
   for (const { name, text } of units) {
-    execCommandsOf(text).forEach((command) => {
-      const program = programOf(command, home);
-      if (basename(program) === NODE_NAME) callers.set(program, (callers.get(program) ?? new Set()).add(name));
-    });
+    for (const program of nodePathsOf(text, home)) callers.set(program, (callers.get(program) ?? new Set()).add(name));
   }
-  return [...callers].map(([binary, names]) => ({ binary, callers: [...names].sort() }));
+  return [...callers].map(([binary, names]) => ({ binary, callers: [...names].toSorted(byCodeUnit) }));
 }
 
 /**
@@ -150,8 +155,8 @@ export function unitNodeBinaries(units: Unit[], home: string = homedir()): NodeB
  * @param options.env the environment whose PATH is searched
  * @param options.isExecutable whether a path can be run, the host's check by default
  */
-export function nodeOnPath({ env = process.env, isExecutable = executable }: { env?: NodeJS.ProcessEnv; isExecutable?: (path: string) => boolean } = {}): string | null {
-  const found = (env.PATH ?? "").split(delimiter).filter((dir) => dir !== "").map((dir) => join(dir, NODE_NAME)).find(isExecutable);
+export function nodeOnPath({ env: environment = process.env, isExecutable = isRunnable }: NodePathOptions = {}): string | null {
+  const found = (environment.PATH ?? "").split(delimiter).filter((directory) => directory !== "").map((candidateDirectory) => join(candidateDirectory, NODE_NAME)).find(isExecutable);
   return found ?? null;
 }
 

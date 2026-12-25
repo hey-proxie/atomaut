@@ -11,9 +11,9 @@ import { describe, test } from "node:test";
 import { kernelNotes, kernelReading, parseRelease, recordStore } from "./host-kernel.ts";
 import { driftReport } from "./host-units.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";
-import { BOOT, NOW, notesFor, scratchDir } from "./host-kernel/fake-host.test.support.ts";
+import { BOOT, NOW, notesFor, scratchDirectory } from "./host-kernel/fake-host.test.support.ts";
 
-const scratch = scratchDir();
+const scratch = scratchDirectory();
 
 describe("the note: version order, and what a refused read is", () => {
   test("running 7.0.0-34 over installed 7.0.0-38 gives the note, named as the row words it", () => {
