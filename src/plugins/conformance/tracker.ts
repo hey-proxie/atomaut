@@ -350,7 +350,7 @@ const FILING: Readonly<Record<string, Conditional<Subject>>> = {
       await source.link!(probe.known, probe.other!, "blocks");
       await source.unlink!(probe.known, probe.other!, "blocks");
       const held = ((await expectMap(source.blockers!([probe.other!]), "blockers()")).get(probe.other!) ?? []) as readonly Blocker[];
-      expect(!held.some((blocker) => blocker.key === probe.known), `after unlink(${probe.known}, ${probe.other}, "blocks"), ${probe.known} must no longer block ${probe.other}`);
+      expect(held.every((blocker) => blocker.key !== probe.known), `after unlink(${probe.known}, ${probe.other}, "blocks"), ${probe.known} must no longer block ${probe.other}`);
     },
   },
   "search with closed of no words finds nothing": optional("search", async ({ source }) => {
@@ -391,7 +391,7 @@ const UPKEEP: Readonly<Record<string, Conditional<Subject>>> = {
       expectTicket(read, `read(${closed}) after archive`);
       if (typeof source.closedTickets === "function") {
         const listed = await source.closedTickets(Date.now() + 1);
-        expect(!listed.some(({ key }) => key === closed), `closedTickets() must leave out ${closed} once it is archived`);
+        expect(listed.every(({ key }) => key !== closed), `closedTickets() must leave out ${closed} once it is archived`);
       }
       expect(await throws(() => source.archive!(probe.missing)), `archive() must throw for ${probe.missing}, which the tracker has none of`);
     },

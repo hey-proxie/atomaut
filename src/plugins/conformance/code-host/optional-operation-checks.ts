@@ -1,14 +1,14 @@
 /** The conformance checks of the optional operations a code host may leave out (contracts 1.4 to 4.18), each run only when the host has its operation. */
 
 import { DEPENDENCY_PULL_AUTHOR, type CodeHost } from "../../contracts/code-host.ts";
-import type { RepoPathEntry } from "../../contracts/code-host-repo-path.ts";
+import type { RepoPathEntry as RepositoryPathEntry } from "../../contracts/code-host-repo-path.ts";
 import type { Subject } from "../rows-support.types.ts";
 import { expect, hasFunctions, isObject, isString } from "../suite.ts";
 import type { Conditional } from "../suite.types.ts";
 import { withChange, withCheck, withClaim, withRepositories, withWrapper } from "./probe-guards.ts";
 
 /** The statuses a workflow run may be in (contract 1.17), and a run id no host holds. */
-const CI_STATUSES: readonly unknown[] = ["queued", "in_progress", "completed"];
+const CI_STATUSES: ReadonlySet<unknown> = new Set(["queued", "in_progress", "completed"]);
 const MISSING_RUN_ID = 2_000_000_000;
 /** A repository no host holds (contract 1.18). */
 const MISSING_REPOSITORY = "no-such-owner/no-such-repository";
@@ -33,7 +33,7 @@ async function rejects(call: () => Promise<unknown>): Promise<boolean> {
 }
 
 const isTime = (value: unknown): boolean => value === null || (isString(value) && !Number.isNaN(Date.parse(value)));
-const runIsRead = (run: any): boolean => isObject(run) && Number.isInteger(run.id) && isString(run.headSha) && isString(run.createdAt) && CI_STATUSES.includes(run.status) && Array.isArray(run.jobs);
+const runIsRead = (run: any): boolean => isObject(run) && Number.isInteger(run.id) && isString(run.headSha) && isString(run.createdAt) && CI_STATUSES.has(run.status) && Array.isArray(run.jobs);
 const jobIsRead = (job: any): boolean => isObject(job) && Array.isArray(job.labels) && job.labels.every(isString) && isTime(job.startedAt) && isTime(job.completedAt);
 
 export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
@@ -213,9 +213,9 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     applies: ({ host }) => typeof host.readRepoPath === "function",
     reason: "the code host has no readRepoPath, which is optional (contract 4.5)",
     run: async ({ host, probe }) => {
-      await expectRepoMissing(host, probe.repository);
-      if (probe.repoFile !== undefined) await expectRepoFile(host, probe.repoFile);
-      if (probe.repoDirectory !== undefined) await expectRepoDirectory(host, probe.repoDirectory);
+      await expectRepositoryMissing(host, probe.repository);
+      if (probe.repoFile !== undefined) await expectRepositoryFile(host, probe.repoFile);
+      if (probe.repoDirectory !== undefined) await expectRepositoryDirectory(host, probe.repoDirectory);
     },
   },
   "readOpenWork answers null for what it cannot read and for a pull request that is not open, and reads what an open one holds": {
@@ -242,7 +242,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     run: async ({ host, probe }) => {
       const { repository, runId } = probe.ciRun!;
       const run = await host.readCiRun!(repository, runId);
-      expect(isObject(run) && CI_STATUSES.includes(run.status) && isString(run.url) && isString(run.name), `readCiRun(${repository}, ${runId}) must read { status: queued | in_progress | completed, conclusion, url, name, jobs }`);
+      expect(isObject(run) && CI_STATUSES.has(run.status) && isString(run.url) && isString(run.name), `readCiRun(${repository}, ${runId}) must read { status: queued | in_progress | completed, conclusion, url, name, jobs }`);
       expect((run.status === "completed") === (isString(run.conclusion) && run.conclusion !== ""), "a run has a conclusion once it has completed, and has none before");
       expect(run.jobs === null || (isObject(run.jobs) && Number.isInteger(run.jobs.done) && Number.isInteger(run.jobs.total) && run.jobs.done >= 0 && run.jobs.done <= run.jobs.total && run.jobs.total >= 1), "jobs must be null (none listed) or { done, total } with done no more than total, and at least one job");
     },
@@ -308,7 +308,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     run: async ({ host, probe }) => {
       const { repository, branch } = probe.branchCi!;
       const runs = (await host.readBranchCi!(repository, branch, new Map()))!;
-      if (!runs.some((run) => run.attempt !== undefined)) return;
+      if (runs.every((run) => run.attempt === undefined)) return;
       const behind = await host.readBranchCi!(repository, branch, new Map(runs.map((run) => [run.id, (run.attempt ?? 1) - 1])));
       expect(Array.isArray(behind) && behind.length === runs.length && behind.every((run, at) => run.status !== "completed" || run.jobs.length === runs[at]!.jobs.length), "a run listed at an attempt newer than the one the caller holds comes back with its jobs again: a re-run keeps the run's id");
     },
@@ -345,7 +345,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
       const pull = found!.find((candidate) => candidate.url === url);
       expect(isObject(pull) && isString(pull.title) && isString(pull.headRefName) && isString(pull.headSha) && pull.headSha !== "" && isString(pull.body) && Number.isInteger(pull.number) && pull.author === DEPENDENCY_PULL_AUTHOR,
         `openDependencyPulls(${repository}) must list ${url} as { url, number, title, headRefName, headSha, author: ${DEPENDENCY_PULL_AUTHOR}, body }`);
-      expect(found!.every((candidate) => candidate.author === DEPENDENCY_PULL_AUTHOR) && !found!.some((candidate) => candidate.url === foreign), `openDependencyPulls(${repository}) must list no pull request the bot did not open, ${foreign} among them`);
+      expect(found!.every((candidate) => candidate.author === DEPENDENCY_PULL_AUTHOR) && found!.every((candidate) => candidate.url !== foreign), `openDependencyPulls(${repository}) must list no pull request the bot did not open, ${foreign} among them`);
     },
   },
   "readOwners lists the account first, and readRepositories answers null for an owner it cannot ask about": withRepositories("the repositories a person can pick are not asked", ({ repositories }) => {
@@ -396,29 +396,29 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
 };
 
 /** That `host` answers `missing`, never null, for a path `repository` has none of (contract 4.5): null is "could not ask". */
-async function expectRepoMissing(host: CodeHost, repository: string): Promise<void> {
+async function expectRepositoryMissing(host: CodeHost, repository: string): Promise<void> {
   const missing = await host.readRepoPath!(repository, MISSING_PATH);
   expect(missing?.kind === "missing" && missing.repository === repository && missing.path === MISSING_PATH && missing.ref === null,
     `readRepoPath(${repository}, ${MISSING_PATH}) must answer { kind: "missing", repository, path, ref: null } for a path the host has none of: null is "could not ask"`);
 }
 
 /** That `host` reads the text file `at` names at the default branch, with its blob and size (contract 4.5). */
-async function expectRepoFile(host: CodeHost, at: Readonly<{ repository: string; path: string }>): Promise<void> {
+async function expectRepositoryFile(host: CodeHost, at: Readonly<{ repository: string; path: string }>): Promise<void> {
   const file = await host.readRepoPath!(at.repository, at.path);
   const isFile = file?.kind === "file" && isString(file.text) && isString(file.sha) && Number.isInteger(file.size);
   expect(isFile && file.path === at.path && file.ref === null, `readRepoPath(${at.repository}, ${at.path}) must read { kind: "file", repository, path, ref: null, sha, size, text }`);
 }
 
 /** That `host` lists the directory `at` names at the default branch, with at least one entry, its directories first (contract 4.5). */
-async function expectRepoDirectory(host: CodeHost, at: Readonly<{ repository: string; path: string }>): Promise<void> {
+async function expectRepositoryDirectory(host: CodeHost, at: Readonly<{ repository: string; path: string }>): Promise<void> {
   const listing = await host.readRepoPath!(at.repository, at.path);
   const entries = listing?.kind === "directory" ? listing.entries : [];
-  expect(entries.length > 0 && entries.every(isRepoEntry), `readRepoPath(${at.repository}, ${JSON.stringify(at.path)}) must read { kind: "directory", entries: [{ name, path, type, size }] }, with at least one entry`);
+  expect(entries.length > 0 && entries.every(isRepositoryEntry), `readRepoPath(${at.repository}, ${JSON.stringify(at.path)}) must read { kind: "directory", entries: [{ name, path, type, size }] }, with at least one entry`);
   const firstOther = entries.findIndex((entry) => entry.type !== "dir");
   expect(firstOther === -1 || entries.slice(firstOther).every((entry) => entry.type !== "dir"), "a directory's entries list its directories first");
 }
 
 /** Whether `entry` is a directory entry as contract 4.5 shapes it. PURE. */
-function isRepoEntry(entry: RepoPathEntry): boolean {
+function isRepositoryEntry(entry: RepositoryPathEntry): boolean {
   return isString(entry.name) && isString(entry.path) && ["file", "dir", "symlink", "submodule"].includes(entry.type) && Number.isInteger(entry.size);
 }

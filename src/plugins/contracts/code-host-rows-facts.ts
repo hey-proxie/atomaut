@@ -17,7 +17,7 @@ export type RestRowRead = { row: RestRow } | { unreadable: string };
 export type RestCommentsRead = { comments: string[] } | { unreadable: string };
 
 /** A runner that takes the program with its arguments, as `row-file`'s callers are handed one (`defaultRun`, or a test's stub): {@link CodeHostRows.argumentsRunOf} makes the arguments-only runner the operations take of it. */
-export type CommandRun = (command: string, args: string[]) => string;
+export type CommandRun = (command: string, arguments_: string[]) => string;
 
 /** A row another row is blocked by, as the filing reads it: its state (GitHub's own word) and its body. */
 export type BlockerRead = { state: string; body: string };
@@ -66,7 +66,7 @@ export type PullState = { number: number; state: string };
 export type BranchedPullState = PullState & { headRefName: string };
 
 /** {@link RowsRun}, answered as a promise: a program that fails rejects with the same error. */
-export type AsyncRowsRun = (args: readonly string[]) => Promise<string>;
+export type AsyncRowsRun = (arguments_: readonly string[]) => Promise<string>;
 
 /**
  * How a caller that keeps its own policy asks for a runner of the code host's program (contract 1.11). Every member is optional and names only what the caller wants different from a plain call: `cwd` is where it runs, `timeoutMs`
@@ -79,11 +79,11 @@ export type RunnerRequest = Readonly<{
   env?: Readonly<Record<string, string>>;
   /** The program is given this process's terminal for its standard streams and is not bounded in time or in what it prints (`pr-open`'s create, which shows the author what `gh` says): its failure carries the status and no output. A11-160 step 9. */
   inherit?: boolean;
-  guard?: (args: readonly string[]) => void;
+  guard?: (arguments_: readonly string[]) => void;
 }>;
 
 /** How a program ended: its status (`null` when it could not start or was cut), what it printed, and the spawn error where there was one. */
 export type RunAnswer = Readonly<{ status: number | null; stdout: string; stderr: string; error?: string }>;
 
 /** A runner that never throws, for a caller that reads how the program ended; `options.input` is written to its standard input. */
-export type AnsweringRun = (args: readonly string[], options?: Readonly<{ input?: string }>) => RunAnswer;
+export type AnsweringRun = (arguments_: readonly string[], options?: Readonly<{ input?: string }>) => RunAnswer;

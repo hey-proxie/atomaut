@@ -138,8 +138,8 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
 
   briefChairmanOnPull(request: { repo: string; number: number; label: string; body: string; run: RowsRun }): void;
 
-  headOfChange(repo: string, number: string | number, run: RowsRun): string;
-  checkRunsOfHead(repo: string, head: string, run: RowsRun): { checks: CiJob[]; total: number };
+  headOfChange(repository: string, number: string | number, run: RowsRun): string;
+  checkRunsOfHead(repository: string, head: string, run: RowsRun): { checks: CiJob[]; total: number };
   /**
    * The runs of a workflow on the default branch for one event filter, as the host's answer carries them.
    * @param repo the repository, as `owner/name`
@@ -149,8 +149,8 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * @param run the runner the read is made with
    */
   workflowRunsOf(repo: string, runs: { workflow: string; eventFilter: string }, run: RowsRun): any[];
-  jobsOfRun(repo: string, runId: string | number, run: RowsRun): CiJob[];
-  failedLogOfRun(repo: string, runId: string | number, run: RowsRun): string;
+  jobsOfRun(repository: string, runId: string | number, run: RowsRun): CiJob[];
+  failedLogOfRun(repository: string, runId: string | number, run: RowsRun): string;
   /**
    * `OPEN` or `CLOSED` (upper-cased), or `""` for an answer that carries no state.
    * @param repo the repository, as `owner/name`
@@ -167,7 +167,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * @param run the runner the reads are made with
    */
   redRunOfHead(repo: string, head: { number: string | number; head8: string }, run: RowsRun): RedRun | null;
-  rerunFailedJobsOf(repo: string, runId: string | number, run: RowsRun): void;
+  rerunFailedJobsOf(repository: string, runId: string | number, run: RowsRun): void;
 
   closeRowWithComment(request: { row: number; repo: string; comment: string; run: RowsRun }): void;
 
@@ -178,7 +178,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * @param request.since the time the comments must be made at or after
    * @param request.run the runner that returns the parsed answer
    */
-  commentsSince(request: { repo: string; since: number; run: (args: string[]) => unknown[] | null }): CommentRead[] | null;
+  commentsSince(request: { repo: string; since: number; run: (arguments_: string[]) => unknown[] | null }): CommentRead[] | null;
 
   /**
    * One GET of a REST `path`, with its headers and the status line, as the gate's conditional reads send it.
@@ -193,9 +193,9 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    */
   pullViewArgs(number: number, fields: string): string[];
 
-  pullTextOf(repo: string, number: number | string, run: RowsRun): string;
-  branchRefTextOf(repo: string, branch: string, run: RowsRun): string;
-  addedFilesTextOf(repo: string, number: number | string, run: RowsRun): string;
+  pullTextOf(repository: string, number: number | string, run: RowsRun): string;
+  branchRefTextOf(repository: string, branch: string, run: RowsRun): string;
+  addedFilesTextOf(repository: string, number: number | string, run: RowsRun): string;
   /**
    * The raw text of one file as a commit holds it.
    * @param repo the repository, as `owner/name`
@@ -205,13 +205,13 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * @param run the runner the read is made with
    */
   fileAtTextOf(repo: string, file: { path: string; ref: string }, run: RowsRun): string;
-  defaultBranchFileTextOf(repo: string, path: string, run: RowsRun): string;
+  defaultBranchFileTextOf(repository: string, path: string, run: RowsRun): string;
 
   commentOnIssue(request: { repo: string; issue: number | string; body: string; run: RowsRun }): void;
 
-  openIncidentsOf(repo: string, run: RowsRun): OpenIncidentRead[] | null;
+  openIncidentsOf(repository: string, run: RowsRun): OpenIncidentRead[] | null;
 
-  readOpenPullHeads(repo: string, run: RowsRun, limit: number): OpenPullHeads;
+  readOpenPullHeads(repository: string, run: RowsRun, limit: number): OpenPullHeads;
 
   /**
    * The open pull requests of `repo` with their bodies, or `null` for "could not ask" (`plugins/github/pulls/open-pulls.ts`'s `openPullsOf`).
@@ -220,7 +220,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    */
   openPullBodiesOf(repo: string, run: RowsRun): OpenPullRead[] | null;
 
-  outsideArmListArgs(repo: string, limit: number): string[];
+  outsideArmListArgs(repository: string, limit: number): string[];
   readyPullRequest(request: At<{ number: number; repo: string; undo?: boolean }>): void;
 
   ensureTriageLabel(request: { repo: string; label: string; description: string; run: RowsRun }): void;
@@ -234,8 +234,8 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   mergeGroupRunCountOf(request: { repo: string; sha: string; run: RowsRun }): number;
   dequeuePullRequestOf(request: At<{ pullId: string }>): void;
 
-  jobLogOf(repo: string, jobId: number, run: RowsRun): string;
-  closedIncidentsOf(repo: string, run: RowsRun): ClosedIncidentRead[] | null;
+  jobLogOf(repository: string, jobId: number, run: RowsRun): string;
+  closedIncidentsOf(repository: string, run: RowsRun): ClosedIncidentRead[] | null;
   createIncident(tracker: string, incident: { title: string; body: string }, run: RowsRun): void;
   /**
    * Comments on an incident item, then closes it. Throws when a write is refused.
@@ -249,7 +249,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
 
   /** For a test: a fresh process, which asks again what a limit refused. */
   forgetRefusedReads(): void;
-  isRowsByLabelRead(args: readonly string[]): boolean;
+  isRowsByLabelRead(arguments_: readonly string[]): boolean;
   /**
    * Any GraphQL list read of the tick, under the one refusal memory: a refusal for a limit stops the rest of the tick's asking and names the resource.
    * @param request the read to make
@@ -279,7 +279,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * @param after the cursor the page begins after, or `null` for the first page
    */
   sincePageArgs(ask: SinceRead, after: string | null): string[];
-  isSinceRead(args: readonly string[]): boolean;
+  isSinceRead(arguments_: readonly string[]): boolean;
   /**
    * One page, parsed. A payload that is not a connection THROWS: "could not read" is never an empty page.
    * @param raw the answer of the page, as text
