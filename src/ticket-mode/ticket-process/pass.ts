@@ -43,12 +43,12 @@ const memoryOf = new WeakMap<PoolContext, Memory>();
 type Pass = Readonly<{ ctx: PoolContext; seams: UnitSeams; live: ReadonlySet<string>; memory: Memory }>;
 
 /** Look after the ticket processes of the board `ctx`. A pool given no `processes` seam does nothing. It never throws: a pass that cannot read says so once. */
-export async function keepTicketProcesses(ctx: PoolContext): Promise<void> {
-  const seams = ctx.deps.runScopes?.processes;
+export async function keepTicketProcesses(context: PoolContext): Promise<void> {
+  const seams = context.deps.runScopes?.processes;
   if (seams === undefined) return;
-  const memory = memoryOf.get(ctx) ?? { ended: new Set<string>(), said: new Set<string>() };
-  memoryOf.set(ctx, memory);
-  const passed = await attemptAsync(async () => passOver({ ctx, seams, live: new Set(await seams.liveUnits()), memory }));
+  const memory = memoryOf.get(context) ?? { ended: new Set<string>(), said: new Set<string>() };
+  memoryOf.set(context, memory);
+  const passed = await attemptAsync(async () => passOver({ ctx: context, seams, live: new Set(await seams.liveUnits()), memory }));
   if (!passed.ok) sayOnce(memory, `the processes of the tickets were not checked (${messageOf(passed.error)})`);
 }
 
@@ -86,10 +86,10 @@ export function newSteps(record: ProcessRecord, live: ReadonlySet<string>, now: 
 const endOf = (status: ProcessStatus): TicketProcessStep | null => (status === "starting" || status === "running" || status === "retrying" ? null : status);
 
 /** Write `step` of `record` in its ticket's run log on the board `ctx` and in the board's log, and then note that it is written. It is logged by key, so a ticket that has left the queue keeps its line. */
-function logStep(ctx: PoolContext, record: ProcessRecord, step: TicketProcessStep): void {
+function logStep(context: PoolContext, record: ProcessRecord, step: TicketProcessStep): void {
   const { key, dir, spec, state } = record;
   const detail = step === "started" ? listed(portsText(spec.ports), `limit ${spec.limit}`) : endDetail(record, step);
-  update(ctx, (queue) => logEvent(queue, key, { at: ctx.now(), body: { kind: "ticket-process", name: spec.name, step, detail } }));
+  update(context, (queue) => logEvent(queue, key, { at: context.now(), body: { kind: "ticket-process", name: spec.name, step, detail } }));
   writeNote(dir, { begun: state.begun, step });
   log(`${key}: its process ${spec.name}: ${step}${detail === "" ? "" : ` (${detail})`}`);
 }
@@ -98,10 +98,10 @@ function logStep(ctx: PoolContext, record: ProcessRecord, step: TicketProcessSte
 const endDetail = ({ state }: ProcessRecord, step: TicketProcessStep): string => (step === "lost" || step === "ticket-ended" ? "" : state.detail);
 
 /** Tell the run of `record`'s ticket on the board `ctx`, when it is running, that the process ended with `step`. A run that is parked or gone is not typed to, and a prompt herdr refuses is logged and not sent again. */
-async function tellRun(ctx: PoolContext, record: ProcessRecord, step: TicketProcessStep): Promise<void> {
+async function tellRun(context: PoolContext, record: ProcessRecord, step: TicketProcessStep): Promise<void> {
   const said = TOLD[step];
-  if (said === undefined || find(ctx.store.get(), record.key)?.phase !== "running") return;
-  const told = await attemptAsync(() => tellFromBoard(ctx, record.key, endMessage(record, step, said)));
+  if (said === undefined || find(context.store.get(), record.key)?.phase !== "running") return;
+  const told = await attemptAsync(() => tellFromBoard(context, record.key, endMessage(record, step, said)));
   if (!told.ok) log(`${record.key}: its run was not told that its process ${record.spec.name} ended (${messageOf(told.error)})`);
 }
 

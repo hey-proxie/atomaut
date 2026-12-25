@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { attempt } from "../../lib/attempt.ts";
-import { commandEnv } from "./command-env.ts";
+import { commandEnvironment } from "./command-env.ts";
 import { serviceOfProcess } from "../jobserver/service.ts";
 import { isHealthy, portProblem } from "./machine.ts";
 import { outputLog } from "./output-log.ts";
@@ -79,14 +79,14 @@ function isStillOurs(dir: string, begun: number): boolean {
 
 /** Start the command of `spec`, its output going to `append`. */
 function startCommand(spec: ProcessSpec, append: (chunk: Uint8Array) => void): Child {
-  const [file = "", ...args] = spec.command;
-  const env = commandEnv(spec, process.env);
-  const child = spawn(file, args, { cwd: spec.dir, env, stdio: ["ignore", "pipe", "pipe"] });
+  const [file = "", ...commandArguments] = spec.command;
+  const environment = commandEnvironment(spec, process.env);
+  const child = spawn(file, commandArguments, { cwd: spec.dir, env: environment, stdio: ["ignore", "pipe", "pipe"] });
   const stderr = new LastLine();
   child.stdout.on("data", append);
   child.stderr.on("data", append);
   child.stderr.on("data", (chunk: Buffer) => stderr.take(chunk));
-  const secrets = spec.env.flatMap((name) => env[name] ?? []);
+  const secrets = spec.env.flatMap((name) => environment[name] ?? []);
   return watched(child, { drainMs: DRAIN_MS, endOthers, cleanDetail: () => cleanExitDetail(stderr.line, secrets) });
 }
 

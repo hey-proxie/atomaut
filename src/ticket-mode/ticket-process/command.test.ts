@@ -16,16 +16,16 @@ const WEB = "atomaut-ticket-HEY_1-web.service";
 const START_WEB = ["start", "--name=web", "--limit=6h", "--port=8080", "--", "node", "server.mjs", "--name=inner"];
 
 /** The command for a run of HEY-1, on a machine changed by `over`, with `env` in its shell, whose supervisor writes `launchedAs` as it starts; HEY-2 is a ticket of the same board. */
-function runOf({ over = {}, launchedAs = "running", env = {} }: Readonly<{ over?: Partial<ProcessMachine>; launchedAs?: "running" | "failed"; env?: NodeJS.ProcessEnv }> = {}) {
+function runOf({ over = {}, launchedAs = "running", env: environment = {} }: Readonly<{ over?: Partial<ProcessMachine>; launchedAs?: "running" | "failed"; env?: NodeJS.ProcessEnv }> = {}) {
   const stateDir = tmpDir("ticket-process-");
   const cwd = tmpDir("ticket-process-cwd-");
   for (const key of ["HEY-1", "HEY-2"]) mkdirSync(ticketFilesDir(stateDir, key), { recursive: true });
   const made = fakeMachine(over, (dir) => writeState(dir, { ...readState(dir)!, status: launchedAs, detail: launchedAs === "failed" ? "exit 1" : "" }));
   const said: string[] = [];
   const say = (line: string): void => void said.push(line);
-  const deps = { env: { ATOMAUT_TICKET: "HEY-1", PATH: "/bin", HOME: "/home/me", ...env }, cwd, stateDir, machine: made.machine, out: say, err: say };
+  const dependencies = { env: { ATOMAUT_TICKET: "HEY-1", PATH: "/bin", HOME: "/home/me", ...environment }, cwd, stateDir, machine: made.machine, out: say, err: say };
   const dirOf = (name: string): string => processDir(ticketFilesDir(stateDir, "HEY-1"), name);
-  return { ...made, stateDir, cwd, said, dirOf, run: (...argv: string[]) => main(argv, deps) };
+  return { ...made, stateDir, cwd, said, dirOf, run: (...argv: string[]) => main(argv, dependencies) };
 }
 
 test("HEY-261: start records what was asked, starts a unit of the ticket's own, and says where its log is", async () => {
@@ -40,9 +40,9 @@ test("HEY-261: start records what was asked, starts a unit of the ticket's own, 
 test("HEY-261: the unit is outside every slice and unit that a restart ends, never restarts itself, and leaves no child behind", async () => {
   const made = runOf();
   await made.run(...START_WEB);
-  const args = made.launched[0]!;
-  for (const property of ["Restart=no", `RuntimeMaxSec=${6 * 3600 + 60}`, "KillMode=control-group", "TimeoutStopSec=10", "CollectMode=inactive-or-failed", "OOMPolicy=continue", "OOMScoreAdjust=500"]) assert.ok(args.includes(`--property=${property}`), property);
-  assert.doesNotMatch(args.join(" "), /PartOf|--slice|--scope/);
+  const commandArguments = made.launched[0]!;
+  for (const property of ["Restart=no", `RuntimeMaxSec=${6 * 3600 + 60}`, "KillMode=control-group", "TimeoutStopSec=10", "CollectMode=inactive-or-failed", "OOMPolicy=continue", "OOMScoreAdjust=500"]) assert.ok(commandArguments.includes(`--property=${property}`), property);
+  assert.doesNotMatch(commandArguments.join(" "), /PartOf|--slice|--scope/);
 });
 
 test("HEY-261: a variable is passed by name, and its value is neither recorded nor on a command line", async () => {
@@ -103,7 +103,7 @@ test("HEY-261: a start is refused while another call of the ticket holds its loc
 
 test("HEY-261: a start whose systemd-run was given up on, but whose unit lives, is a start", async () => {
   const made = runOf();
-  const launch: ProcessMachine["launch"] = async (args) => { await made.machine.launch(args); throw new Error("timed out"); };
+  const launch: ProcessMachine["launch"] = async (commandArguments) => { await made.machine.launch(commandArguments); throw new Error("timed out"); };
   const late = { env: { ATOMAUT_TICKET: "HEY-1" }, cwd: made.cwd, stateDir: made.stateDir, machine: { ...made.machine, launch }, out: () => {}, err: () => {} };
   assert.equal(await main(START_WEB, late), 0);
   assert.equal(readState(made.dirOf("web"))!.status, "running");
@@ -281,7 +281,7 @@ test("HEY-294: a ticket process gets no session bus, so its browser stays in its
   assert.ok(off.launched[0]!.includes("--setenv=DBUS_SESSION_BUS_ADDRESS=disabled:"));
   const own = runOf({ env: { DBUS_SESSION_BUS_ADDRESS: "unix:path=/own" } });
   await own.run("start", "--name=web", "--limit=30m", "--env=DBUS_SESSION_BUS_ADDRESS", "--", "node", "x.mjs");
-  assert.deepEqual(own.launched[0]!.filter((arg) => arg.includes("DBUS")), ["--setenv=DBUS_SESSION_BUS_ADDRESS"]);
+  assert.deepEqual(own.launched[0]!.filter((argument) => argument.includes("DBUS")), ["--setenv=DBUS_SESSION_BUS_ADDRESS"]);
 });
 
 test("HEY-387: the unit is given the runtime directory by name", async () => {

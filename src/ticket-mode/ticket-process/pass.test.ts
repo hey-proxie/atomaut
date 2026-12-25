@@ -37,7 +37,7 @@ async function boardWith({ herdrFails = false }: Readonly<{ herdrFails?: boolean
   };
   const say = (state: Partial<ProcessState>): void => void recorded(made.settings.stateDir, KEY, { state: stateWith(state) });
   const steps = () => logOf(made.store.get(), KEY).flatMap((event) => (event.kind === "ticket-process" ? [[event.step, event.detail]] : []));
-  const prompts = () => made.herdr.calls.filter((args) => args.includes("prompt")).map((args) => args.join(" ")).filter((text) => text.includes("process web"));
+  const prompts = () => made.herdr.calls.filter((commandArguments) => commandArguments.includes("prompt")).map((commandArguments) => commandArguments.join(" ")).filter((text) => text.includes("process web"));
   return { ...made, machine, dir, board, change, say, steps, prompts, pass: async (on = pool) => { await logged(() => on.keepRunsCapped()); } };
 }
 

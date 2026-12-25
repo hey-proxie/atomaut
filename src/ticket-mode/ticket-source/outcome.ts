@@ -212,8 +212,8 @@ export function rereadOutcome(text: string): Checked {
 function parsedFileOf(text: string): { value: unknown } | { refusal: Checked } {
   try {
     return { value: JSON.parse(text) };
-  } catch (err) {
-    return { refusal: refuse(`the file is not JSON: ${String((err as Error)?.message ?? err).split("\n")[0]}`) };
+  } catch (error) {
+    return { refusal: refuse(`the file is not JSON: ${String((error as Error)?.message ?? error).split("\n", 1)[0]}`) };
   }
 }
 

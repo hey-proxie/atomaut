@@ -5,7 +5,7 @@
  */
 
 import type { DenyRule } from "../settings/index.types.ts";
-import { repoOfProject } from "../ticket-picking/project-repo.ts";
+import { repositoryOfProject } from "../ticket-picking/project-repo.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { claimsText, type HeldClaim } from "../plan-claims/path-claims.ts";
 import { closedWorkText, type KeptClosedWork } from "../brief-text/closed-work-account.ts";
@@ -76,7 +76,7 @@ const cloneNames = (clones: Readonly<Record<string, string>>): string => Object.
  * @param uncloned the organisation's repositories with no clone on this machine
  */
 const projectRepoLine = (ticket: Ticket, clones: Readonly<Record<string, string>>, uncloned: readonly string[] = []): string => {
-  const repo = repoOfProject(ticket.projectSummary, [...Object.keys(clones), ...uncloned]);
+  const repo = repositoryOfProject(ticket.projectSummary, [...Object.keys(clones), ...uncloned]);
   const project = ticket.project === null ? "No project" : `Its project, ${ticket.project},`;
   return repo === null
     ? `${project} names no repository on this machine, so the plan names the one its work lands in.`

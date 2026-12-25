@@ -19,7 +19,7 @@ export function ticketReadOf(ticket: Pick<Ticket, "description" | "updatedAt">, 
  * @param description the ticket's description as the tracker stores it
  */
 export function descriptionHash(description: string): string {
-  return createHash("sha256").update(description.replace(/\r\n/g, "\n").trimEnd()).digest("hex");
+  return createHash("sha256").update(description.replaceAll('\r\n', "\n").trimEnd()).digest("hex");
 }
 
 /**

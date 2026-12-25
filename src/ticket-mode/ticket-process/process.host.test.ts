@@ -67,7 +67,7 @@ const ticketDir = ticketFilesDir(stateDir, KEY);
 const machine = liveMachine();
 if (skip === false) layOut();
 
-const env = { ...process.env, ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_HOST: join(root, "host.json") };
+const environment = { ...process.env, ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_HOST: join(root, "host.json") };
 
 after(async function endWhatThisFileMade() {
   if (skip !== false) return;
@@ -81,9 +81,9 @@ const ownUnits = async (): Promise<string[]> => (await machine.liveUnits()).filt
 const scopeName = (): string => `${RUN_UNIT}-${Date.now()}.scope`;
 
 /** `atomaut process` with `args`, from inside a scope of the ticket's run, as a session of it types it; its exit code and all it said. */
-const inRun = (...args: string[]): Promise<Readonly<{ code: number; said: string }>> => new Promise((done) => {
-  execFile("systemd-run", ["--user", "--scope", "--quiet", `--unit=${scopeName()}`, "--", process.execPath, COMMAND, ...args], { env, cwd: root }, (err, stdout, stderr) => {
-    done({ code: err === null ? 0 : Number(err.code), said: stdout + stderr });
+const inRun = (...commandArguments: string[]): Promise<Readonly<{ code: number; said: string }>> => new Promise((done) => {
+  execFile("systemd-run", ["--user", "--scope", "--quiet", `--unit=${scopeName()}`, "--", process.execPath, COMMAND, ...commandArguments], { env: environment, cwd: root }, (error, stdout, stderr) => {
+    done({ code: error === null ? 0 : Number(error.code), said: stdout + stderr });
   });
 });
 
@@ -121,7 +121,7 @@ test("HEY-261: a process outlives the scope of the run that started it, and the 
   const port = await freePort();
   const scope = scopeName();
   const start = `"${process.execPath}" "${COMMAND}" start --name=pages --limit=5m --port=${port} --health=http://127.0.0.1:${port}/ -- "${process.execPath}" server.cjs ${port}`;
-  execFile("systemd-run", ["--user", "--scope", "--quiet", `--unit=${scope}`, "--", "sh", "-c", `${start}; sleep 600`], { env, cwd: root }, () => {});
+  execFile("systemd-run", ["--user", "--scope", "--quiet", `--unit=${scope}`, "--", "sh", "-c", `${start}; sleep 600`], { env: environment, cwd: root }, () => {});
   const before = await until("the server answers", () => pidOn(port));
   execFileSync("systemctl", ["--user", "stop", scope]);
   assert.equal(await pidOn(port), before, "the same process answers after its session's scope has ended");
@@ -184,7 +184,7 @@ test("HEY-261: a command that fails at once is started 4 times and then left, an
 test("HEY-261: another ticket's name in the variable is refused from this run's scope", { skip }, async () => {
   mkdirSync(ticketFilesDir(stateDir, "OTHER-1"), { recursive: true });
   const asked = await new Promise<string>((done) => {
-    execFile("systemd-run", ["--user", "--scope", "--quiet", `--unit=${scopeName()}`, "--", process.execPath, COMMAND, "list"], { env: { ...env, ATOMAUT_TICKET: "OTHER-1" } }, (_err, stdout, stderr) => done(stdout + stderr));
+    execFile("systemd-run", ["--user", "--scope", "--quiet", `--unit=${scopeName()}`, "--", process.execPath, COMMAND, "list"], { env: { ...environment, ATOMAUT_TICKET: "OTHER-1" } }, (_error, stdout, stderr) => done(stdout + stderr));
   });
   assert.match(asked, /ATOMAUT_TICKET says OTHER-1, but this run is another's \(agent-org-run-HEYTEST_\d+\)/);
 });

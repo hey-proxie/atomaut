@@ -34,7 +34,7 @@ const seenExit = (exit: Promise<Exit>, drain: () => Promise<unknown>, cleanDetai
 
 /** How `child` ends, or that it never started. */
 const exitOf = (child: ChildProcess): Promise<Exit> => new Promise((done) => {
-  child.once("error", (err) => done({ isClean: false, detail: `it did not start: ${err.message}` }));
+  child.once("error", (error) => done({ isClean: false, detail: `it did not start: ${error.message}` }));
   child.once("exit", (code, signal) => done({ isClean: code === 0, detail: signal === null ? `exit ${code}` : `ended by ${signal}` }));
 });
 

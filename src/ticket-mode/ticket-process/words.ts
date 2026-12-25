@@ -10,7 +10,7 @@ const LINE_MAX = 200;
 const SECRET_MIN = 8;
 
 /** `line` as it may be typed into a terminal: no control characters, and cut to a short line. */
-export const printable = (line: string): string => line.replace(/\p{Cc}/gu, " ").trim().slice(0, LINE_MAX);
+export const printable = (line: string): string => line.replaceAll(/\p{Cc}/gu, " ").trim().slice(0, LINE_MAX);
 
 /** What of `secrets` may stand in one line: each of their own lines, the longest first, so that one inside another does not leave the rest of that other. */
 const secretLines = (secrets: readonly string[]): string[] =>

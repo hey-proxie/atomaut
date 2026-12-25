@@ -26,7 +26,7 @@ test("HEY-387: the last line that says something is kept, though it arrives in t
 });
 
 test("HEY-387: a control character is taken out and a long line is cut", () => {
-  assert.equal(detailOf(["a\u001bb\n"]), 'exit 0, last line on stderr: "a b"');
+  assert.equal(detailOf(["a\u{1B}b\n"]), 'exit 0, last line on stderr: "a b"');
   assert.equal(detailOf(["no ".repeat(5_000)]), `exit 0, last line on stderr: "${"no ".repeat(5_000).slice(0, 200)}"`);
 });
 

@@ -74,31 +74,31 @@ async function runFromShell(argv: readonly string[]): Promise<void> {
 }
 
 /** The command on `argv` over `deps`; answers its exit code. */
-export async function main(argv: readonly string[], deps: ProcessDeps = liveDeps()): Promise<number> {
+export async function main(argv: readonly string[], dependencies: ProcessDeps = liveDependencies()): Promise<number> {
   const [verb = "", ...rest] = argv;
-  const done = await attemptAsync(() => actOn(verb, rest, deps));
+  const done = await attemptAsync(() => actOn(verb, rest, dependencies));
   if (done.ok) return done.value;
   const { error } = done;
   if (!(error instanceof Refusal || error instanceof UnreadableRecord)) throw error;
-  deps.err(`process: ${error.message}`);
+  dependencies.err(`process: ${error.message}`);
   return error instanceof Refusal ? error.code : REFUSED_EXIT;
 }
 
 /** The machine this is typed on. */
-function liveDeps(): ProcessDeps {
+function liveDependencies(): ProcessDeps {
   const { env } = process;
   return { env, cwd: process.cwd(), stateDir: ticketStateDirectoryOf(env), machine: liveMachine(), out: (line) => void process.stdout.write(`${line}\n`), err: (line) => void process.stderr.write(`${line}\n`) };
 }
 
 /** Do what `verb` says with `argv` over `deps`, for the ticket the caller acts for. THROWS {@link Refusal}. */
-async function actOn(verb: string, argv: readonly string[], deps: ProcessDeps): Promise<number> {
+async function actOn(verb: string, argv: readonly string[], dependencies: ProcessDeps): Promise<number> {
   const act = Object.hasOwn(VERBS, verb) ? VERBS[verb] : undefined;
   if (act === undefined) throw new Refusal(`${verb === "" ? "a verb is needed" : `${verb} is not a verb of process`}\n${USAGE}`, USAGE_EXIT);
   const named = valueOf(ownArguments(argv), "ticket");
   if (named !== null && !OWNERS_VERBS.has(verb)) throw new Refusal(`--ticket is for ${[...OWNERS_VERBS].join(", ")} only: a process is started and restarted by its ticket's run`);
-  const owned = ownedBy({ ticket: deps.env.ATOMAUT_TICKET || null, unit: deps.machine.callerUnit(), named }, deps.stateDir);
+  const owned = ownedBy({ ticket: dependencies.env.ATOMAUT_TICKET || null, unit: dependencies.machine.callerUnit(), named }, dependencies.stateDir);
   if (typeof owned === "string") throw new Refusal(owned);
-  return act({ deps, argv, owned });
+  return act({ deps: dependencies, argv, owned });
 }
 
 /** `process start`, over `deps`: check what `argv` asks, start it for the ticket `owned`, and wait until it is ready. */
@@ -112,16 +112,16 @@ async function start({ deps, argv, owned }: Call): Promise<number> {
 }
 
 /** Start the process `spec` in `dir`, over `deps`, for the ticket `owned`, unless it may not be, with a record and a log of its own. */
-async function startNew(deps: ProcessDeps, owned: Owned, { dir, spec }: Startable): Promise<void> {
-  await refuseUnstartable(deps, owned, spec);
+async function startNew(dependencies: ProcessDeps, owned: Owned, { dir, spec }: Startable): Promise<void> {
+  await refuseUnstartable(dependencies, owned, spec);
   moveLogAside(dir);
   writeSpec(dir, spec);
-  await launch(deps, owned.key, { dir, spec });
+  await launch(dependencies, owned.key, { dir, spec });
 }
 
 /** Do `act` while no other call over `deps` starts or stops a process of the ticket `owned`: each checks what lives before it writes. */
-async function alone<T>(deps: ProcessDeps, owned: Owned, act: () => Promise<T>): Promise<T> {
-  const lock = await lockOf(deps, join(owned.ticketDir, "processes.lock"));
+async function alone<T>(dependencies: ProcessDeps, owned: Owned, act: () => Promise<T>): Promise<T> {
+  const lock = await lockOf(dependencies, join(owned.ticketDir, "processes.lock"));
   try {
     return await act();
   } finally {
@@ -145,13 +145,13 @@ function specOf({ limitMs, dir, ...asked }: StartRequest, { cwd, machine }: Proc
 }
 
 /** THROWS {@link Refusal} when `spec` may not be started over `deps` for the ticket `key` now. */
-async function refuseUnstartable(deps: ProcessDeps, { key }: Owned, spec: ProcessSpec): Promise<void> {
-  const live = await liveUnits(deps);
+async function refuseUnstartable(dependencies: ProcessDeps, { key }: Owned, spec: ProcessSpec): Promise<void> {
+  const live = await liveUnits(dependencies);
   if (live.includes(processUnit(key, spec.name))) throw new Refusal(`${key} already has a live process ${spec.name}: use \`atomaut process restart ${spec.name}\`, or stop it first`);
   refuseTooMany(live, key);
   if (!isFolder(spec.dir)) throw new Refusal(`${spec.dir} is not a folder`);
-  refuseMissingEnv(deps, spec);
-  for (const port of spec.ports) await refuseTakenPort(deps, port, live);
+  refuseMissingEnvironment(dependencies, spec);
+  for (const port of spec.ports) await refuseTakenPort(dependencies, port, live);
 }
 
 /** THROWS {@link Refusal} when as many of the `live` units are the ticket `key`'s as a ticket may have. */
@@ -170,7 +170,7 @@ async function liveUnits({ machine }: ProcessDeps): Promise<readonly string[]> {
 const isFolder = (path: string): boolean => existsSync(path) && statSync(path).isDirectory();
 
 /** THROWS {@link Refusal} when a variable `spec` names is not set in `env`, the caller's shell. */
-function refuseMissingEnv({ env }: ProcessDeps, spec: ProcessSpec): void {
+function refuseMissingEnvironment({ env }: ProcessDeps, spec: ProcessSpec): void {
   const missing = spec.env.filter((name) => env[name] === undefined);
   if (missing.length > 0) throw new Refusal(`${missing.join(", ")} is not set in this shell, and the process ${spec.name} is given it by name`);
 }
@@ -190,14 +190,14 @@ type Startable = Readonly<{ dir: string; spec: ProcessSpec }>;
  * Start the unit of `spec`, whose folder is `dir`, for the ticket `key` over `deps`. The state is written first, so that the board never finds a unit with no record. A `systemd-run` that was given up on may still have started it, so the
  * unit itself is asked. THROWS {@link Refusal} when systemd does not start it.
  */
-async function launch(deps: ProcessDeps, key: string, { dir, spec }: Startable): Promise<void> {
-  const { env, machine } = deps;
+async function launch(dependencies: ProcessDeps, key: string, { dir, spec }: Startable): Promise<void> {
+  const { env, machine } = dependencies;
   const unit = processUnit(key, spec.name);
   const begun = machine.now();
   const state: ProcessState = { status: "starting", begun, at: begun, failures: 0, detail: "" };
   writeState(dir, state);
   const launched = await attemptAsync(() => machine.launch(unitArguments(unit, { dir, spec }, { now: begun, env })));
-  if (launched.ok || (await liveUnits(deps)).includes(unit)) return;
+  if (launched.ok || (await liveUnits(dependencies)).includes(unit)) return;
   const why = `systemd did not start it (${messageOf(launched.error)})`;
   writeState(dir, { ...state, status: "stopped", at: machine.now(), detail: why });
   throw new Refusal(why);
@@ -217,21 +217,21 @@ export function unitArguments(unit: string, { dir, spec }: Startable, { now, env
 }
 
 /** Wait until the process `spec` in `dir`, of the ticket `key`, answers on what it declares, say over `deps` how it is, and answer the exit code: it is an error only when it failed. */
-async function untilReady(deps: ProcessDeps, key: string, { dir, spec }: Startable): Promise<number> {
-  const isReady = await becomesReady(deps, dir, spec);
+async function untilReady(dependencies: ProcessDeps, key: string, { dir, spec }: Startable): Promise<number> {
+  const isReady = await becomesReady(dependencies, dir, spec);
   const state = readState(dir);
-  if (state === null || !isLiveStatus(state.status)) return notRunning(deps, { dir, spec }, state);
+  if (state === null || !isLiveStatus(state.status)) return notRunning(dependencies, { dir, spec }, state);
   const how = isReady ? "is running" : `is not ready yet (${state.status}); it was left running`;
-  deps.out(`${spec.name} ${how}, until ${new Date(spec.deadline).toISOString()}\nunit ${processUnit(key, spec.name)}\nlog: atomaut process log ${spec.name}  (${dir})`);
+  dependencies.out(`${spec.name} ${how}, until ${new Date(spec.deadline).toISOString()}\nunit ${processUnit(key, spec.name)}\nlog: atomaut process log ${spec.name}  (${dir})`);
   return 0;
 }
 
 /** Look at the process `spec` in `dir`, over `deps`, until it answers, has ended or {@link READY_MS} have passed; answers whether it answers. */
-async function becomesReady(deps: ProcessDeps, dir: string, spec: ProcessSpec): Promise<boolean> {
-  const until = deps.machine.now() + READY_MS;
-  while (deps.machine.now() < until && isLiveStatus(readState(dir)?.status ?? "stopped")) {
-    await deps.machine.wait(READY_LOOK_MS);
-    if (await answers(deps, dir, spec)) return true;
+async function becomesReady(dependencies: ProcessDeps, dir: string, spec: ProcessSpec): Promise<boolean> {
+  const until = dependencies.machine.now() + READY_MS;
+  while (dependencies.machine.now() < until && isLiveStatus(readState(dir)?.status ?? "stopped")) {
+    await dependencies.machine.wait(READY_LOOK_MS);
+    if (await answers(dependencies, dir, spec)) return true;
   }
   return false;
 }
@@ -288,7 +288,7 @@ async function restart(call: Call): Promise<number> {
   const { deps, owned } = call;
   const { dir, spec } = namedRecord(call);
   if (deps.machine.now() >= spec.deadline) throw new Refusal(`${spec.name}'s time limit (${spec.limit}) has passed: start it again with a new --limit`);
-  refuseMissingEnv(deps, spec);
+  refuseMissingEnvironment(deps, spec);
   await alone(deps, owned, async () => {
     await stopUnit(deps, processUnit(owned.key, spec.name), dir);
     refuseTooMany(await liveUnits(deps), owned.key);
@@ -310,14 +310,14 @@ async function stop(call: Call): Promise<number> {
  * Stop `unit`, whose process is in `dir`, over `deps`, and answer whether it lived. `stopped` is written first, so the supervisor and the board both take the end for the stop it is, and what stood before is put back when systemd refuses.
  * THROWS {@link Refusal} when it still lives after.
  */
-async function stopUnit(deps: ProcessDeps, unit: string, dir: string): Promise<boolean> {
-  const { machine } = deps;
+async function stopUnit(dependencies: ProcessDeps, unit: string, dir: string): Promise<boolean> {
+  const { machine } = dependencies;
   const before = readState(dir);
-  if (before === null || !(await liveUnits(deps)).includes(unit)) return false;
+  if (before === null || !(await liveUnits(dependencies)).includes(unit)) return false;
   const stopped: ProcessState = { ...before, status: "stopped", at: machine.now(), detail: "" };
   writeState(dir, stopped);
   const asked = await attemptAsync(() => machine.stop(unit));
-  if (asked.ok || !(await liveUnits(deps)).includes(unit)) return true;
+  if (asked.ok || !(await liveUnits(dependencies)).includes(unit)) return true;
   writeState(dir, before);
   throw new Refusal(`systemd did not stop it (${messageOf(asked.error)})`);
 }

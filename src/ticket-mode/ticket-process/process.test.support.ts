@@ -56,10 +56,10 @@ function fakeUnits(onLaunch: OnLaunch) {
   const launched: (readonly string[])[] = [];
   const stopped: string[] = [];
   const stop = async (unit: string): Promise<void> => { stopped.push(unit); live.delete(unit); };
-  const launch = async (args: readonly string[]): Promise<void> => {
-    launched.push(args);
-    live.add(args.find((arg) => arg.startsWith("--unit="))!.slice("--unit=".length));
-    onLaunch(args.at(-1)!);
+  const launch = async (commandArguments: readonly string[]): Promise<void> => {
+    launched.push(commandArguments);
+    live.add(commandArguments.find((argument) => argument.startsWith("--unit="))!.slice("--unit=".length));
+    onLaunch(commandArguments.at(-1)!);
   };
   return { live, launched, stopped, seams: { liveUnits: async () => [...live], stop, launch } };
 }

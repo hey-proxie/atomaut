@@ -8,7 +8,7 @@ import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { withinTime } from "../../install/time-limit.ts";
 import { type Blocker, type Ticket, type TicketSource } from "../ticket-source/source.ts";
-import { repoOfProject } from "../ticket-picking/project-repo.ts";
+import { repositoryOfProject } from "../ticket-picking/project-repo.ts";
 import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
 import { repoOf } from "../board-view/pull-status-and-notes.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
@@ -168,7 +168,7 @@ const isReadable = (entry: Entry, keys: readonly string[]): boolean => entry.pha
  * @param given.clones the repositories this machine has a clone of
  */
 function projectRepos({ entries, keys, summaries, clones }: Readonly<{ entries: readonly Entry[]; keys: readonly string[]; summaries: ReadonlyMap<string, string | null> | undefined; clones: readonly string[] }>): Map<string, string | null> {
-  return new Map(keys.map((key) => [key, repoOfProject(summaryOf(summaries, entries.find((e) => e.ticket.key === key), key), clones)]));
+  return new Map(keys.map((key) => [key, repositoryOfProject(summaryOf(summaries, entries.find((e) => e.ticket.key === key), key), clones)]));
 }
 
 /**

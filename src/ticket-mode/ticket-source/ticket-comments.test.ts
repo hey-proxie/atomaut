@@ -80,7 +80,7 @@ test("a long thread keeps its newest comments, and says how many earlier ones it
   assert.equal(text.includes("comment number 0\n"), false, "the oldest is left out");
   assert.ok(text.includes(`comment number ${MAX_COMMENTS + 2}`), "the newest is kept");
   assert.equal((text.match(/^\*\*Person \d+, /gm) ?? []).length, MAX_COMMENTS);
-  assert.match(text, new RegExp(`3 earlier comments, from 2026-10-01T00:00:00.000Z to 2026-10-01T02:00:00.000Z, are left out of this brief to keep it short: read them at ${URL.replace(/[.]/g, "\\.")}`));
+  assert.match(text, new RegExp(`3 earlier comments, from 2026-10-01T00:00:00.000Z to 2026-10-01T02:00:00.000Z, are left out of this brief to keep it short: read them at ${URL.replaceAll('.', "\\.")}`));
 });
 
 test("one comment left out is said in the singular", () => {
@@ -102,7 +102,7 @@ test("a comment longer than the cap is cut, and the cut says how much is left an
 
 test("a tracker that read only part of the thread, or none of it, is said, never passed over", () => {
   assert.match(commentsText(read([said("Pat", "2026-10-20T10:00:00.000Z", "Hi")], { complete: false }), { url: URL, audience: "plan" }),
-    new RegExp(`The tracker holds more comments than the board read, and the ones it did not read may be the newest: read the rest at ${URL.replace(/[.]/g, "\\.")} before you plan\\.`));
+    new RegExp(`The tracker holds more comments than the board read, and the ones it did not read may be the newest: read the rest at ${URL.replaceAll('.', "\\.")} before you plan\\.`));
   const unread = commentsText({ kind: "unread", why: "the tracker answered 503" }, { url: URL, audience: "pull request" });
   assert.match(unread, /^\n## The ticket's comments\n\nThe board could not read this ticket's comments \(the tracker answered 503\)\./);
   assert.match(unread, /read them at https:\/\/tracker\.example\.invalid\/ABC-7 before you change anything/);

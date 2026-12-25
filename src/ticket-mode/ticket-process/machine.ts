@@ -30,7 +30,7 @@ export type Lock = Readonly<{ release: () => void }>;
 /** What `atomaut process` reads and does on the machine. */
 export type ProcessMachine = UnitSeams & Readonly<{
   /** `systemd-run --user` with `args`; rejects with what it said. */
-  launch: (args: readonly string[]) => Promise<void>;
+  launch: (commandArguments: readonly string[]) => Promise<void>;
   /** Why `port` cannot be bound, or null when it can. */
   portProblem: (port: number) => Promise<string | null>;
   /** Whether `port` accepts a connection on 127.0.0.1. */
@@ -46,11 +46,11 @@ export type ProcessMachine = UnitSeams & Readonly<{
 }>;
 
 /** `program` with `args`; resolves to its output, and rejects with the first line it said. */
-const run = (program: "systemctl" | "systemd-run", args: readonly string[]): Promise<string> => new Promise((done, failed) => {
-  assertServiceManagerAllowed(program, args);
-  execFile(program, [...args], { timeout: SYSTEMD_MS }, (err, stdout, stderr) => {
-    if (err === null) done(stdout);
-    else failed(new Error(stderr.trim().split("\n")[0] || err.message));
+const run = (program: "systemctl" | "systemd-run", commandArguments: readonly string[]): Promise<string> => new Promise((done, failed) => {
+  assertServiceManagerAllowed(program, commandArguments);
+  execFile(program, [...commandArguments], { timeout: SYSTEMD_MS }, (error, stdout, stderr) => {
+    if (error === null) done(stdout);
+    else failed(new Error(stderr.trim().split("\n", 1)[0] || error.message));
   });
 });
 
@@ -58,7 +58,7 @@ const run = (program: "systemctl" | "systemd-run", args: readonly string[]): Pro
 export function liveMachine(): ProcessMachine {
   return {
     ...liveUnitSeams(),
-    launch: async (args) => void (await run("systemd-run", ["--user", ...args])),
+    launch: async (commandArguments) => void (await run("systemd-run", ["--user", ...commandArguments])),
     portProblem, accepts, isHealthy,
     callerUnit: () => unitOfProcess(process.pid),
     lock: lockAt,
@@ -95,7 +95,7 @@ export function liveUnitsIn(shown: string): string[] {
 /** Why `port` cannot be bound on every address of this machine, or null: it is bound for a moment to find out. */
 export const portProblem = (port: number): Promise<string | null> => new Promise((done) => {
   const server = createServer();
-  server.once("error", (err: NodeJS.ErrnoException) => done(err.code === "EADDRINUSE" ? `port ${port} is in use` : `port ${port} cannot be bound (${err.code ?? err.message})`));
+  server.once("error", (error: NodeJS.ErrnoException) => done(error.code === "EADDRINUSE" ? `port ${port} is in use` : `port ${port} cannot be bound (${error.code ?? error.message})`));
   server.listen(port, () => server.close(() => done(null)));
 });
 

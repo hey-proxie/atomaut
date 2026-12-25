@@ -13,7 +13,7 @@ import type { Keywords } from "../../plugins/contracts/tracker.ts";
  */
 const referenceLine = ({ closing, nonClosing }: Keywords): RegExp => new RegExp(
   `^[ \\t]*(?:[-*>][ \\t]+)?(?:\\*\\*|__)?(${escapeRegExp(closing)}|${escapeRegExp(nonClosing)})(?:\\*\\*|__)?:?(?:\\*\\*|__)?[ \\t]+(\\S.*)$`, "gm");
-const escapeRegExp = (word: string): string => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegExp = (word: string): string => RegExp.escape(word);
 /** A ticket's key, or a pull request's `#N`, as one word of a reference, with the markdown or punctuation a worker wraps it in. */
 const REFERENCED = /^[*_`(]*([A-Za-z][A-Za-z0-9]*-\d+|#\d+)[*_`).,;:]*$/;
 /** A body's `Partial:` line: what remains of the ticket after a partial pull request. A placeholder, or no words, is no declaration. */
@@ -57,7 +57,7 @@ const BARE_REFERENCE = /(?<![\w.-])#\d+\b/g;
  * @param words the words of a `Partial:` line, as written
  */
 export function saysCompletesOnMerge(words: string): boolean {
-  const plain = words.toLowerCase().replace(/[*_`]/g, "").replace(/https?:\/\/[^\s,;()]*[^\s,;().]/g, "a pull request");
+  const plain = words.toLowerCase().replaceAll(/[*_`]/g, "").replaceAll(/https?:\/\/[^\s,;()]*[^\s,;().]/g, "a pull request");
   return plain.split(CLAUSE_END).some((clause) => COMPLETES_ON_MERGE.test(clause.trim()));
 }
 
@@ -87,8 +87,8 @@ export function declarationOf(body: string, key: string, keywords: Keywords): De
   if (saysNothingRemains(partialWordsOf(body) ?? "")) return { kind: "closes" };
   const remains = partialOf(body);
   if (remains !== null) return { kind: "partial", remains };
-  const closes = referencesIn(body, keywords).some(({ verb, names }) => verb === keywords.closing && names.some((name) => sameKey(name, key)));
-  return closes ? { kind: "closes" } : null;
+  const isCloses = referencesIn(body, keywords).some(({ verb, names }) => verb === keywords.closing && names.some((name) => sameKey(name, key)));
+  return isCloses ? { kind: "closes" } : null;
 }
 
 /**
@@ -98,7 +98,7 @@ export function declarationOf(body: string, key: string, keywords: Keywords): De
  * @param words the words of a `Partial:` line
  */
 export function saysNothingRemains(words: string): boolean {
-  const clauses = words.toLowerCase().replace(/[*_`]/g, "").split(CLAUSE_END).map((clause) => clause.trim().replace(/^(?:this|it) is /, "")).filter((clause) => clause !== "");
+  const clauses = words.toLowerCase().replaceAll(/[*_`]/g, "").split(CLAUSE_END).map((clause) => clause.trim().replace(/^(?:this|it) is /, "")).filter((clause) => clause !== "");
   return clauses.some((clause) => NOTHING_REMAINS.has(clause)) && clauses.every((clause) => NOTHING_REMAINS.has(clause) || SAYS_DONE.has(clause));
 }
 
@@ -175,7 +175,7 @@ const keyOfFirstWord = (word: string): string | undefined => {
  */
 export function namedTicketClosesReport(body: string, keywords: Keywords): { ok: boolean; lines: string[]; } | null {
   const references = referencesIn(body, keywords).map(({ verb, first, reason }) => ({ verb, first, reason, key: keyOfFirstWord(first) }));
-  const closing = references.filter(({ verb, first, reason }) => verb === keywords.closing && !(isNone(first) && reason !== ""));
+  const closing = references.filter(({ verb, first, reason }) => verb === keywords.closing && (!isNone(first) || reason === ""));
   if (closing.some(({ key }) => key === undefined)) return null;
   const key = (closing[0] ?? references.find(({ key: named }) => named !== undefined))?.key;
   return key === undefined ? null : ticketClosesReport(body, key, keywords);
@@ -250,7 +250,7 @@ function refusalOfQuotedClose(body: string, key: string, keywords: Keywords): { 
 function verdictOfLinks(body: string, key: string, keywords: Keywords): { ok: boolean; lines: string[]; } | null {
   const { closing, nonClosing } = keywords;
   const references = referencesIn(body, keywords);
-  if (!references.some(({ names }) => names.includes(key))) return null;
+  if (references.every(({ names }) => !names.includes(key))) return null;
   const partial = partialOf(body);
   if (partial === null) {
     return refuse(`CLOSES: REFUSED -- \`${nonClosing} ${key}\` links the ticket and does not complete it, and the body has no \`Partial:\` line. Write \`${closing} ${key}\` `
@@ -288,8 +288,8 @@ function refusalOfNoneLine(body: string, key: string, keywords: Keywords): { ok:
   if (noneLines.length === 0) return null;
   if (noneLines.some(({ reason }) => reason === "")) return refuse(`CLOSES: REFUSED -- \`${keywords.closing}: none\` has no reason. Write \`${keywords.closing}: none — step <N> of <M> of ${key}; <what closes it>\` (HEY-185).`);
   if (closes.some(({ names }) => names.includes(key))) return refuse(bothNoneAndClosesText(key, keywords));
-  const linksTicket = references.some(({ verb, names }) => verb === keywords.nonClosing && names.includes(key));
-  return linksTicket && partialWordsOf(body) !== undefined ? null : refuse(noneOnNonPartialText(key, keywords));
+  const isLinksTicket = references.some(({ verb, names }) => verb === keywords.nonClosing && names.includes(key));
+  return isLinksTicket && partialWordsOf(body) !== undefined ? null : refuse(noneOnNonPartialText(key, keywords));
 }
 
 /**

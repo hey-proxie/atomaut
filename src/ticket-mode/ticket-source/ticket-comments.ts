@@ -47,8 +47,8 @@ async function readCommentsOf(read: NonNullable<TicketSource["readComments"]>, k
   try {
     const { comments, complete } = await read(key);
     return { kind: "read", comments, complete };
-  } catch (err) {
-    return { kind: "unread", why: err instanceof Error ? err.message : String(err) };
+  } catch (error) {
+    return { kind: "unread", why: Error.isError(error) ? error.message : String(error) };
   }
 }
 
@@ -100,8 +100,8 @@ ${shown.map((comment) => commentText(comment, url)).join("\n\n")}
 
 function droppedText(dropped: readonly TicketComment[], url: string): string {
   return dropped.length === 0 ? ""
-    : dropped.length === 1 ? `\n\n1 earlier comment, from ${dropped[0].createdAt}, is left out of this brief to keep it short: read it at ${url}.`
-    : `\n\n${dropped.length} earlier comments, from ${dropped[0].createdAt} to ${dropped.at(-1)!.createdAt}, are left out of this brief to keep it short: read them at ${url}.`;
+    : (dropped.length === 1 ? `\n\n1 earlier comment, from ${dropped[0].createdAt}, is left out of this brief to keep it short: read it at ${url}.`
+    : `\n\n${dropped.length} earlier comments, from ${dropped[0].createdAt} to ${dropped.at(-1)!.createdAt}, are left out of this brief to keep it short: read them at ${url}.`);
 }
 
 /**

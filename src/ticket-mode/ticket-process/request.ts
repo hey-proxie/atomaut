@@ -23,25 +23,25 @@ export type StartRequest = Readonly<{ name: string; limit: string; limitMs: numb
 export const ownArguments = (argv: readonly string[]): readonly string[] => (argv.includes("--") ? argv.slice(0, argv.indexOf("--")) : argv);
 
 /** Every value of the flag `--name=` among `args`, for the `name` given. */
-const valuesOf = (args: readonly string[], name: string): string[] => args.filter((each) => each.startsWith(`--${name}=`)).map((each) => each.slice(`--${name}=`.length));
+const valuesOf = (commandArguments: readonly string[], name: string): string[] => commandArguments.filter((each) => each.startsWith(`--${name}=`)).map((each) => each.slice(`--${name}=`.length));
 
 /** The value of the flag `--name=` among `args`, for the `name` given, or null. */
-export const valueOf = (args: readonly string[], name: string): string | null => valuesOf(args, name)[0] ?? null;
+export const valueOf = (commandArguments: readonly string[], name: string): string | null => valuesOf(commandArguments, name)[0] ?? null;
 
 /** What `argv`, after the verb, asks to start, or why it asks for nothing that can be started. */
 export function startRequestOf(argv: readonly string[]): StartRequest | string {
-  const args = ownArguments(argv);
-  const command = argv.slice(args.length + 1);
-  const name = valueOf(args, "name") ?? "";
-  const limit = valueOf(args, "limit") ?? "";
-  const request = { name, limit, limitMs: limitOf(limit), dir: valueOf(args, "dir"), ports: valuesOf(args, "port").map(Number), health: valueOf(args, "health"), env: valuesOf(args, "env"), command };
+  const commandArguments = ownArguments(argv);
+  const command = argv.slice(commandArguments.length + 1);
+  const name = valueOf(commandArguments, "name") ?? "";
+  const limit = valueOf(commandArguments, "limit") ?? "";
+  const request = { name, limit, limitMs: limitOf(limit), dir: valueOf(commandArguments, "dir"), ports: valuesOf(commandArguments, "port").map(Number), health: valueOf(commandArguments, "health"), env: valuesOf(commandArguments, "env"), command };
   return problemOf(request) ?? request;
 }
 
 /** `text` (`30m`, `6h`) in milliseconds; NaN when it is no such time. */
 function limitOf(text: string): number {
   const found = /^(\d+)([mh])$/.exec(text);
-  return found === null ? Number.NaN : Number(found[1]) * UNIT_MS[found[2]!]!;
+  return found === null ? NaN : Number(found[1]) * UNIT_MS[found[2]!]!;
 }
 
 /** Why a request for `name`, `limitMs`, `ports`, `health`, `env` and `command` cannot be started, or null. */
@@ -52,7 +52,7 @@ function problemOf({ name, limitMs, ports, health, env, command }: StartRequest)
     [ports.every((port) => Number.isInteger(port) && port >= 1 && port <= MAX_PORT), `--port must be a port number, 1 to ${MAX_PORT}`],
     [health === null || isLocalHttp(health), "--health must be an http:// address on 127.0.0.1 or localhost"],
     [env.every((each) => /^[A-Za-z_]\w*$/.test(each)), "--env takes a variable's name, and its value is read from your shell"],
-    [!env.some((each) => REFUSED_ENV.includes(each)), `--env may not name ${REFUSED_ENV.join(" or ")}: they are the run's own`],
+    [env.every((each) => !REFUSED_ENV.includes(each)), `--env may not name ${REFUSED_ENV.join(" or ")}: they are the run's own`],
     [command.length > 0, "a command is needed after --"],
   ];
   return checks.find(([passes]) => !passes)?.[1] ?? null;
@@ -65,8 +65,8 @@ function isLocalHttp(address: string): boolean {
 }
 
 /** How many lines `args` asks of a log with `--lines=`, or null when it is no whole number. */
-export function linesOf(args: readonly string[]): number | null {
-  const asked = valueOf(args, "lines");
+export function linesOf(commandArguments: readonly string[]): number | null {
+  const asked = valueOf(commandArguments, "lines");
   if (asked === null) return DEFAULT_LOG_LINES;
   return /^[1-9]\d*$/.test(asked) ? Number(asked) : null;
 }

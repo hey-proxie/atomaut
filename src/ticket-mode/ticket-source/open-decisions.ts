@@ -69,7 +69,7 @@ export function sectionsNeeded(ticket: Pick<Ticket, "description" | "labels">): 
  */
 export function openDecisionOf(description: string): Readonly<{ section: string; line: string }> | null {
   if (DECISIONS_LINE.test(description)) return null;
-  return sectionLines(description, (name) => CHECKED.has(name)).find(({ line }) => OPEN_PHRASE.test(line.replace(QUOTED, ""))) ?? null;
+  return sectionLines(description, (name) => CHECKED.has(name)).find(({ line }) => OPEN_PHRASE.test(line.replaceAll(QUOTED, ""))) ?? null;
 }
 
 /**
