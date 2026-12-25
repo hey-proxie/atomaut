@@ -1,0 +1,22 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- pure functions; no program is started
+/** HEY-387: the environment the supervisor gives a ticket process's command */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { commandEnv } from "./command-env.ts";
+import { specWith } from "./process.test.support.ts";
+
+const UNIT = { PATH: "/bin", HOME: "/home/me", LANG: "C", XDG_RUNTIME_DIR: "/run/user/7", DBUS_SESSION_BUS_ADDRESS: "disabled:", INVOCATION_ID: "abc" };
+
+test("HEY-387: the command gets the runtime directory with the session bus off, and nothing that is neither passed nor named", () => {
+  assert.deepEqual(commandEnv(specWith(), UNIT), { PATH: "/bin", HOME: "/home/me", LANG: "C", XDG_RUNTIME_DIR: "/run/user/7", DBUS_SESSION_BUS_ADDRESS: "disabled:" });
+});
+
+test("HEY-387: a named session bus is the caller's own value", () => {
+  const spec = specWith({ env: ["DBUS_SESSION_BUS_ADDRESS"] });
+  assert.equal(commandEnv(spec, { ...UNIT, DBUS_SESSION_BUS_ADDRESS: "unix:path=/own" }).DBUS_SESSION_BUS_ADDRESS, "unix:path=/own");
+});
+
+test("HEY-387: a unit with no session bus variable still gives the command one that is off", () => {
+  assert.deepEqual(commandEnv(specWith({ env: ["DBUS_SESSION_BUS_ADDRESS"] }), { PATH: "/bin" }), { PATH: "/bin", DBUS_SESSION_BUS_ADDRESS: "disabled:" });
+});
