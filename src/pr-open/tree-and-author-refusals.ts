@@ -99,12 +99,12 @@ function readOrNull(git: CommandRead, arguments_: string[]): string | null {
  * PR N's head through `prHead`, or null when the read throws or answers without both a ref and a commit -- a
  * failed read is never a head this tree could match.
  * @param prHead reads a pull request's head
- * @param repo the repository the pull request is in
+ * @param repository the repository the pull request is in
  * @param number the pull request's number
  */
-function readPrHead(prHead: PrHeadReader, repo: string, number: string): PrHead | null {
+function readPrHead(prHead: PrHeadReader, repository: string, number: string): PrHead | null {
   try {
-    const head = prHead(repo, number);
+    const head = prHead(repository, number);
     return head && head.ref && head.oid ? head : null;
   } catch {
     return null;

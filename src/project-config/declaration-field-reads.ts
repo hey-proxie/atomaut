@@ -60,9 +60,9 @@ export function requiredField({ holder, name, path, source }: FieldLocation): un
 
 /**
  * @param field the path of the repo field, which a refusal names
- * @param repo the text to check, which must be `owner/name`
+ * @param repository the text to check, which must be `owner/name`
  * @param source what to call the declaration in a refusal
  */
-export function checkRepository(field: string, repo: string, source: string) {
-  if (!REPO_PATTERN.test(repo)) throw new ProjectDeclarationRefusal({ field: field, reason: `\`${repo}\` is not \`owner/name\``, source: source });
+export function checkRepository(field: string, repository: string, source: string) {
+  if (!REPO_PATTERN.test(repository)) throw new ProjectDeclarationRefusal({ field: field, reason: `\`${repository}\` is not \`owner/name\``, source: source });
 }

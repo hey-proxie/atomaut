@@ -6,7 +6,7 @@
  */
 import { statSync, realpathSync } from "node:fs";
 import { isPrimaryWorktree } from "./lib/primary-worktree.ts";
-import { isInRepository, cleanliness } from "./lib/worktree-git.ts";
+import { isInRepository } from "./lib/worktree-git.ts";
 import { unverifiedRecords } from "./lib/worktree-records.ts";
 import { rowsClosed } from "./worktree/worktree-removal.ts";
 import { MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS } from "./prune-worktrees/prune-limits.ts";

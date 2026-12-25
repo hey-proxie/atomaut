@@ -18,8 +18,8 @@ test("#3868: the CLI prints the count on its first line", () => {
   const root = fresh("cli-count");
   fixture(root, "watch-cli-cnt1", { hoursOld: 6 });
   mkdirSync(join(root, "other"));
-  const env = { ...process.env, ATOMAUT_HOST: HOST };
-  const listed = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--fixtures-only"], { encoding: "utf8", env });
+  const environment = { ...process.env, ATOMAUT_HOST: HOST };
+  const listed = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--fixtures-only"], { encoding: "utf8", env: environment });
   assert.equal(listed.status, 0, listed.stderr);
-  assert.equal(listed.stdout.split("\n")[0], "tmp-entries: 2");
+  assert.equal(listed.stdout.split("\n", 1)[0], "tmp-entries: 2");
 });

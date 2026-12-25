@@ -4,6 +4,7 @@
  * A served line the store already holds is not built into a wake event twice. The real apply re-reads the item, so one that gained an event after the brief was read is stale and nothing is written. The default registry test names only some classes, since pinning the whole set would make every new class edit it.
  */
 import { moduleSource } from "../lib/source-text-reads.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { after, test } from "node:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -379,7 +380,7 @@ test("the order's cause and item are read from its key, and a tracker the projec
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 /** `src/acceptance-commands/`, the directory that stays beside the moved module: the module's text is `src/specs/acceptance-commands.ts` and its siblings. */
 const acceptanceFolderText = (): string => readdirSync(new URL("../acceptance-commands/", import.meta.url), { recursive: true, encoding: "utf8" })
-  .filter((entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts")).toSorted((a, b) => (a < b ? -1 : 1)).map((entry) => read(`../acceptance-commands/${entry}`)).join("\n");
+  .filter((entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts")).toSorted(compareCodeUnits).map((entry) => read(`../acceptance-commands/${entry}`)).join("\n");
 const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), "utf8");
 
 /**

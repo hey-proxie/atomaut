@@ -10,17 +10,17 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseDeferralLog } from "./deferral-log.ts";
 import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
-import { T0, KEY, inTmp, logOf } from "./deferral-log.test.support.ts";
+import { T0, KEY, inTemporary, logOf } from "./deferral-log.test.support.ts";
 
 test("the QUIET tick (nothing offered, nothing queued) ends a deferral that went away: `finishTick` is never reached from there, so the entry itself must", () => {
-  inTmp((dir) => {
+  inTemporary((directory) => {
     const wake = join(dirname(fileURLToPath(import.meta.url)), "..", "wake.ts");
-    writeFileSync(join(dir, "wake-deferred"), `${KEY}\t${T0}\n`);
-    const ran = spawnSync(process.execPath, [wake, `--ledger=${join(dir, "wake-ledger")}`], { input: "", encoding: "utf8", env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory() } });
+    writeFileSync(join(directory, "wake-deferred"), `${KEY}\t${T0}\n`);
+    const ran = spawnSync(process.execPath, [wake, `--ledger=${join(directory, "wake-ledger")}`], { input: "", encoding: "utf8", env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory() } });
     assert.equal(ran.status, 0, ran.stderr);
-    const [span, ...rest] = parseDeferralLog(logOf(dir));
+    const [span, ...rest] = parseDeferralLog(logOf(directory));
     assert.deepEqual([span.key, span.startMs, span.how, rest.length], [KEY, T0, "gone", 0]);
     assert.ok(span.endMs > T0, "ended by the tick's own clock");
-    assert.equal(readFileSync(join(dir, "wake-deferred"), "utf8"), "", "nothing is deferred when nothing is offered, so the stale key is not left to give a later re-deferral the old start");
+    assert.equal(readFileSync(join(directory, "wake-deferred"), "utf8"), "", "nothing is deferred when nothing is offered, so the stale key is not left to give a later re-deferral the old start");
   });
 });
