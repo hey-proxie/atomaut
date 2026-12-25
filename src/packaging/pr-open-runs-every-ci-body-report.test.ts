@@ -20,6 +20,7 @@ import { checkBody, main, EXIT_NOTHING_SENT } from "../pulls/pr-open.ts";
 import { COMMANDS, FIXED_ARGS } from "../commands.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { ReportScene } from "./pr-open-runs-every-ci-body-report.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
@@ -96,7 +97,7 @@ function addSeventhReport() {
   return added;
 }
 
-function withReportRemovedAfter(added: (typeof CI_BODY_REPORTS)[number], scene: () => void): void {
+function withReportRemovedAfter(added: (typeof CI_BODY_REPORTS)[number], scene: ReportScene): void {
   try {
     scene();
   } finally {
@@ -105,10 +106,11 @@ function withReportRemovedAfter(added: (typeof CI_BODY_REPORTS)[number], scene: 
 }
 
 function assertSeventhReportRuns(): void {
-  const result = check(body(), noTests);
+  const text = body();
+  const result = check(text, noTests);
   assert.equal(result.ok, false);
   assert.ok(result.lines.includes("SEVENTH: REFUSED -- added to the one list"));
-  assert.deepEqual(runCiBodyReports({ body: body(), ...viaFile(body(), noTests) }), result,
+  assert.deepEqual(runCiBodyReports({ body: text, ...viaFile(text, noTests) }), result,
     "the function the CLI entry calls gives the same answer as the one `pr:open` calls");
 }
 
@@ -137,19 +139,19 @@ test("#3209 (3): neither `checkBody` nor the CLI entry spells its own list of re
 
 function assertMainSendsExactlyWhenBodyPasses(mode: "edit" | "create", text: string, expected: number): void {
   const sent: string[][] = [];
-  const err: string[] = [];
+  const error: string[] = [];
   const code = main([mode, ...(mode === "edit" ? ["7"] : ["--head", "agent/x"]), "--body", text], {
-    run: (args) => { sent.push(args); },
-    git: (args) => (args[0] === "diff" ? (args.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : [...withTest.files, ACCEPTANCE_FILE]).join("\0") : args.includes("--abbrev-ref") ? "agent/x" : "deadbeef"),
+    run: (arguments_) => { sent.push(arguments_); },
+    git: (arguments_) => (arguments_[0] === "diff" ? (arguments_.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : [...withTest.files, ACCEPTANCE_FILE]).join("\0") : (arguments_.includes("--abbrev-ref") ? "agent/x" : "deadbeef")),
     readFile: () => text,
     prHead: () => ({ ref: "agent/x", oid: "deadbeef" }),
     runAcceptance: () => 0,
     runMutation: () => 0,
     owner: () => null,
     out: () => {},
-    err: (line) => { err.push(line); },
+    err: (line) => { error.push(line); },
   });
-  assert.equal(code, expected, `${mode}: ${err.join("")}`);
+  assert.equal(code, expected, `${mode}: ${error.join("")}`);
   assert.equal(sent.length > 0, expected === 0, `${mode}: sends exactly when the body passes`);
 }
 

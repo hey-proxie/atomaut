@@ -9,6 +9,7 @@ import { holdTargetIdleReason, idleHoldIncident, IDLE_HOLD_MINUTES, IDLE_HOLD_CL
 import type { HoldTarget, PullRequestRef } from "../pulls/pr-hold-state.ts";
 import { parseWaits, WAIT_MARKER } from "../holds/wait-condition.ts";
 import { holdOverFake } from "../plugins/fakes/pr-hold-cli.test.support.ts";
+import type { TargetRow } from "./pr-hold-idle-target.types.ts";
 
 const FIRST = "a11ign/a11ign";
 const KEYED = "a11ign/agent-org";
@@ -85,9 +86,6 @@ test("not an incident: no hold in force, a hold with no date, a claimed target, 
   assert.equal(idleHoldIncident(heldSince(60), justReleased, { now: NOW, ...inForce }), null, "the clock starts at the target's last change, never earlier than the hold");
 });
 
-/** What the code host holds of the row the hold waits on: its state and labels, and the pull requests of atomaut that close it (by number: the same row, `a11ign/a11ign#4524`). */
-type TargetRow = { state?: "OPEN" | "CLOSED", labels: string[], closedBy?: number[] };
-
 const PROJECT = { first: FIRST, keyed: { "agent-org": KEYED } };
 const AGENT_ORG_550 = "550";
 const UNTIL_4524 = `closed ${FIRST}#4524`;
@@ -122,7 +120,7 @@ async function take(rows: Record<string, TargetRow>, ...argv: string[]) {
   return { ...run, pr: held.pulls[Number(AGENT_ORG_550)], written: held.written };
 }
 
-const row = (labels: string[], closedBy: number[] = [], state: "OPEN" | "CLOSED" = "OPEN"): Record<string, TargetRow> => ({ [`${FIRST}#4524`]: { state, labels, closedBy } });
+const row = (labels: string[], closedBy: number[] = []): Record<string, TargetRow> => ({ [`${FIRST}#4524`]: { state: "OPEN", labels, closedBy } });
 const rowReads = (asked: string[]) => asked.filter((call) => call.startsWith("holdTargetRowOf"));
 
 test("REFUSED: `--until=closed #4524` on an open, unclaimed row with no pull request exits 1, names the way out, and makes no write at all", async () => {

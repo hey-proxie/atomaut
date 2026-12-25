@@ -22,9 +22,8 @@ import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { withPrOwners } from "../work-gate/pr-owners.ts";
 import { readWorktreeStamps, stampLookup } from "../work-gate/causes/pr-reviews.ts";
 import { ownerOfPr, UNOWNED_PR_SESSION } from "../work-gate/pr-orders/pr-gate-readings.ts";
-
-type Fixture = Record<string, unknown>;
-type Order = { cause: string, session: string, causeKey: string, prompt: string };
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { Order, PullRequestFields } from "./pr-owner-total.types.ts";
 
 const RED = [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-10-01T14:40:00Z" }];
 const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }];
@@ -47,7 +46,7 @@ const ROWS = [
   claimed(7, "worker-7"),
 ];
 
-const prOf = (head: string, over: Fixture = {}) => ({
+const prOf = (head: string, over: PullRequestFields = {}) => ({
   number: 2880, headRefOid: "24b0e94f00000000", isDraft: false, statusCheckRollup: RED, headRefName: head, labels: [],
   closingIssuesReferences: [], ...over,
 });
@@ -103,7 +102,7 @@ function assertNotConvincedOwner(cell: Cell): void {
  * @param pr the PR with the rungs above it stripped
  * @param session the session the rung must name
  */
-function assertRungServes(source: string, pr: Fixture, session: string): void {
+function assertRungServes(source: string, pr: PullRequestFields, session: string): void {
   const [order] = ordersFor(pr, source === "ceo" ? null : "worker-31");
   assert.equal(order.session, session, source);
   assert.equal(ownerOfPr(withPrOwners([pr], ROWS, { stampOf: () => (source === "ceo" ? null : "worker-31"), io: ENDED })[0]).source, source);
@@ -147,7 +146,7 @@ function deadOwnersPr({ label, closing, branch }: Pick<Cell, "label" | "closing"
   return closing === "closed" || branch === "sessionRetired" || branch === "suffixReleased" || (label === "ended" && closing === "none" && branch === "plain");
 }
 
-const pullRequestFor = (cell: Cell, over: Fixture = {}) => prOf(BRANCHES[cell.branch], {
+const pullRequestFor = (cell: Cell, over: PullRequestFields = {}) => prOf(BRANCHES[cell.branch], {
   labels: LABELS[cell.label].map((name) => ({ name })),
   closingIssuesReferences: CLOSING[cell.closing].map((number) => ({ number })), ...over,
 });
@@ -158,7 +157,7 @@ const pullRequestFor = (cell: Cell, over: Fixture = {}) => prOf(BRANCHES[cell.br
  * @param pr the pull request as the tick reads it, with its labels and closing references
  * @param stamp the session that stamped the PR's worktree, or null when none did
  */
-function ordersFor(pr: Fixture, stamp: string | null = null): Order[] {
+function ordersFor(pr: PullRequestFields, stamp: string | null = null): Order[] {
   return decide({ prs: withPrOwners([pr], ROWS, { stampOf: () => stamp, io: ENDED }), readyRows: [], openRows: ROWS });
 }
 
@@ -184,7 +183,7 @@ test("the grid: ownerOfPr names a session for EVERY cell, product-manager only f
   assert.equal(new Set(CELLS.map((c) => JSON.stringify(c))).size, CELLS.length, "and no cell is a duplicate");
   const reached = new Set<string>();
   for (const cell of CELLS) reached.add(assertGridCellOwner(cell));
-  assert.deepEqual([...reached].sort(), ["ceo", "product-manager", "worker-11", "worker-14", "worker-21", "worker-31", "worker-7"]);
+  assert.deepEqual([...reached].toSorted(compareCodeUnits), ["ceo", "product-manager", "worker-11", "worker-14", "worker-21", "worker-31", "worker-7"]);
 });
 
 test("the same grid for the NOT CONVINCED order: it has an owner in every cell too, and the same one", () => {
@@ -195,7 +194,7 @@ test("each rung SERVES a cell of its own: strip the rungs one at a time and the 
   const everything = prOf("agent/worker-21-14", {
     labels: [{ name: "session:worker-7" }], closingIssuesReferences: [{ number: 11 }],
   });
-  const steps: [string, Fixture, string][] = [
+  const steps: [string, PullRequestFields, string][] = [
     ["label", everything, "worker-7"],
     ["closing-row", { ...everything, labels: [] }, "worker-11"],
     ["branch-row", { ...everything, labels: [], closingIssuesReferences: [] }, "worker-14"],
