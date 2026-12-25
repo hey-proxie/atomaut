@@ -56,7 +56,6 @@
     "src/packaging/release-dry-run.test.ts": 101,
     "src/packaging/repeating-lines.test.ts": 334,
     "src/packaging/row-claim-merged-branch.test.ts": 183,
-    "src/packaging/row-claim-stale-rule.test.ts": 256,
     "src/packaging/row-reachability/region-walk.test.ts": 119,
     "src/packaging/selection-bench.test.ts": 282,
     "src/packaging/shared-stash-guard.test.ts": 98,
