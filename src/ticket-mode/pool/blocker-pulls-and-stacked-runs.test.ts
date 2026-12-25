@@ -22,7 +22,7 @@ import { type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import { source, setup, closes } from "./run-setup-fixture.test.support.ts";
 import { stackedRunOverStandIn, FINISHED_WATCHED, PULL } from "./pull-and-reviewer-fixture.test.support.ts";
-import { stackedRepoStandIn as stackedRepositoryStandIn } from "./stacked-repo-stand-in.test.support.ts";
+import { stackedRepoStandIn as stackedRepositoryStandIn } from "./stacked-repository-stand-in.test.support.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { Release } from "./index.types.ts";
 

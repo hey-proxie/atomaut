@@ -1,6 +1,6 @@
 /** The pull requests, feedback reads, ready and draft runs, publishing and reviewer fakes the watch and sweep tests share. */
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { stackedRepoStandIn } from "./stacked-repo-stand-in.test.support.ts";
+import { stackedRepoStandIn } from "./stacked-repository-stand-in.test.support.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,7 +16,8 @@ import { loadReviewerGate, type ReviewerPort, type ReviewerRef } from "../review
 import type { TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { identity, setup, World, approvedPr, spendNoOutcomeFallback, SWEPT_REPO, source, settled } from "./run-setup-fixture.test.support.ts";
+import { identity, setup, approvedPr, spendNoOutcomeFallback, SWEPT_REPO, source, settled } from "./run-setup-fixture.test.support.ts";
+import type { World } from "./run-setup-fixture.types.ts";
 import { gitIn } from "./real-git.test.support.ts";
 import { feedbackOfDescribed } from "./pull-feedback-fixture.test.support.ts";
 import type { ApprovedRunGiven, CommitGiven, CopiedRepository, DescribedOf, FinishRoundGiven, GitWrap, HoldOf, Holds, KeyStep, ReadyRunGiven } from "./pull-and-reviewer-fixture.test.support.types.ts";

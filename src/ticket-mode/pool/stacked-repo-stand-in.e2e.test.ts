@@ -6,11 +6,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { defaultGit, type Git } from "../worktree-ready/worktree.ts";
 import { moveBlockerOn, stackedRepository } from "./pull-and-reviewer-fixture.test.support.ts";
-import { stackedRepoStandIn } from "./stacked-repo-stand-in.test.support.ts";
+import { stackedRepoStandIn } from "./stacked-repository-stand-in.test.support.ts";
+import type { StackSide, Step } from "./stacked-repo-stand-in.e2e.types.ts";
 
-type Side = Readonly<{ git: Git; cwd: string; moveBlocker: (file: string, text: string) => unknown }>;
-/** A command, run for what it answers (`read`) or only for whether it succeeds (`run`), or a push of the blocker's worker. */
-type Step = readonly ["read" | "run", ...string[]] | readonly ["blocker", string, string];
 
 const MERGE = ["run", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "--no-edit", "origin/nbf-1-fit"] as const;
 const FETCH = ["run", "fetch", "--quiet", "origin", "nbf-1-fit"] as const;
@@ -31,17 +29,20 @@ const STEPS: readonly Step[] = [
  *
  * @param side the repositories the steps are run on
  */
-async function answers(side: Side): Promise<string[]> {
+async function answers(side: StackSide): Promise<string[]> {
   const seen: string[] = [];
   const all: string[] = [];
   for (const step of STEPS) all.push(await answer(side, step));
-  return all.map((each) => each.replace(/\b[0-9a-z]{40}\b/g, (sha) => `commit ${seen.includes(sha) ? seen.indexOf(sha) : seen.push(sha) - 1}`));
+  return all.map((each) => each.replaceAll(/\b[0-9a-z]{40}\b/g, (sha) => {
+    if (!seen.includes(sha)) seen.push(sha);
+    return `commit ${seen.indexOf(sha)}`;
+  }));
 }
 
-async function answer({ git, cwd, moveBlocker }: Side, step: Step): Promise<string> {
-  const [kind, ...args] = step;
-  if (kind === "blocker") return `moved ${String(moveBlocker(args[0]!, args[1]!))}`;
-  return said(git(cwd, args), kind);
+async function answer({ git, cwd, moveBlocker }: StackSide, step: Step): Promise<string> {
+  const [kind, ...arguments_] = step;
+  if (kind === "blocker") return `moved ${String(moveBlocker(arguments_[0]!, arguments_[1]!))}`;
+  return said(git(cwd, arguments_), kind);
 }
 
 async function said(running: ReturnType<Git>, kind: "read" | "run"): Promise<string> {
@@ -55,7 +56,7 @@ async function said(running: ReturnType<Git>, kind: "read" | "run"): Promise<str
 
 test("the stacked repository stand-in answers a stack's commands as real git does", async () => {
   const { clone, worktree } = stackedRepository("stack-contract-");
-  const repo = stackedRepoStandIn();
+  const repository = stackedRepoStandIn();
   const real = await answers({ git: defaultGit, cwd: worktree, moveBlocker: moveBlockerOn(clone) });
-  assert.deepEqual(await answers({ git: repo.git, cwd: worktree, moveBlocker: repo.moveBlocker }), real);
+  assert.deepEqual(await answers({ git: repository.git, cwd: worktree, moveBlocker: repository.moveBlocker }), real);
 });

@@ -22,7 +22,8 @@ import { pauseQueue } from "../queue/queue-transitions.ts";
 import { enqueue, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { followed, PLAN_BODY, PLAN_NAME, batchWithQuestions, batchTracker, answerNbf3, talkLeftover, batchToTalkTo } from "./plan-and-ci-fixture.test.support.ts";
-import { blocks, World, setup, PLANNER, captureStderr, settled, endedOn, BATCH_PLANNER, closes, BATCH, plannedBatch, ORDERED, ticket } from "./run-setup-fixture.test.support.ts";
+import { blocks, setup, PLANNER, captureStderr, settled, endedOn, BATCH_PLANNER, closes, BATCH, plannedBatch, ORDERED, ticket } from "./run-setup-fixture.test.support.ts";
+import type { World } from "./run-setup-fixture.types.ts";
 import { endWith, draftOfNbf1 } from "./tracker-and-writer-fixture.test.support.ts";
 
 /** The address of pull request `number` of announcement-emulator, which A11-206's blockers merged. */

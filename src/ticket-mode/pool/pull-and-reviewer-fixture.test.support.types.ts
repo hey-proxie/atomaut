@@ -5,7 +5,7 @@ import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { Git } from "../worktree-ready/worktree.ts";
 import type { ReviewerPort } from "../reviewer-port/reviewer-port.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import type { World } from "./run-setup-fixture.test.support.ts";
+import type { World } from "./run-setup-fixture.types.ts";
 import type { Described } from "./pull-feedback-fixture.test.support.types.ts";
 import type { Clock } from "./index.types.ts";
 

@@ -3,27 +3,23 @@
  * conflicts where both sides changed a file. It answers the commands the pool gives a stack and throws by name for any other. `stacked-repo-stand-in.e2e.test.ts` holds it to real git.
  */
 import type { Git } from "../worktree-ready/worktree.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { Branches, Command, Commit, Files, MergedFiles, Write } from "./stacked-repository-stand-in.test.support.types.ts";
 
-type Files = Readonly<Record<string, string>>;
-type Commit = Readonly<{ parents: readonly string[]; files: Files }>;
-type Command = (args: readonly string[]) => string;
-type Write = Readonly<{ file: string; text: string }>;
-/** The blocker's branch and the ticket's own. */
-type Branches = Readonly<{ blocker: string; own: string }>;
 
 const SHA_CHARS = 40;
 const NUMBER_CHARS = 7;
 
 /** The files of a merge of `ours` and `theirs`, and those both changed differently since `base`. */
-function mergeFiles(base: Files, ours: Files, theirs: Files): { files: Files; conflicts: string[] } {
-  const names = [...new Set([...Object.keys(ours), ...Object.keys(theirs)])].sort();
+function mergeFiles(base: Files, ours: Files, theirs: Files): MergedFiles {
+  const names = [...new Set([...Object.keys(ours), ...Object.keys(theirs)])].toSorted(compareCodeUnits);
   const conflicts = names.filter((name) => ours[name] !== theirs[name] && ours[name] !== base[name] && theirs[name] !== base[name]);
   const files = Object.fromEntries(names.map((name) => [name, (ours[name] === base[name] ? theirs[name] : ours[name])!]));
   return { files, conflicts };
 }
 
 /** The repositories. They begin as a stacked run's do: the blocker's branch on `main`, the ticket's branch on that, all three pushed. */
-class StackedRepo {
+class StackedRepository {
   private readonly commits = new Map<string, Commit>();
   private readonly origin = new Map<string, string>();
   private readonly tracking = new Map<string, string>();
@@ -33,11 +29,11 @@ class StackedRepo {
   private readonly names: Branches;
   readonly branchedAt: string;
 
-  readonly git: Git = async (_cwd, args) => {
-    const at = args.findIndex((arg, index) => arg !== "-c" && args[index - 1] !== "-c");
-    const command = this.commandNamed(args[at]!);
-    if (command === undefined) throw new Error(`the stacked repository stand-in does not know \`git ${args.join(" ")}\``);
-    return command(args.slice(at + 1));
+  readonly git: Git = async (_cwd, arguments_) => {
+    const at = arguments_.findIndex((argument, index) => argument !== "-c" && arguments_[index - 1] !== "-c");
+    const command = this.commandNamed(arguments_[at]!);
+    if (command === undefined) throw new Error(`the stacked repository stand-in does not know \`git ${arguments_.join(" ")}\``);
+    return command(arguments_.slice(at + 1));
   };
   head = (): string => this.checkedOut;
   parents = (sha: string = this.checkedOut): readonly string[] => this.commitOf(sha).parents;
@@ -82,9 +78,9 @@ class StackedRepo {
 
   private commandNamed(name: string): Command | undefined {
     const commands: Readonly<Record<string, Command>> = {
-      "ls-remote": (args) => this.listRemote(args.at(-1)!), "update-ref": () => "", "rev-parse": (args) => `${this.resolve(args.at(-1)!)}\n`,
-      log: () => "t\nt@example.invalid\n", "merge-base": (args) => this.ancestry(args), merge: (args) => this.merge(args), fetch: (args) => this.fetchBranch(args.at(-1)!),
-      diff: () => this.listed(""), status: () => this.listed("UU "), push: (args) => this.push(args), reset: (args) => this.moveTo(this.resolve(args.at(-1)!)),
+      "ls-remote": (arguments_) => this.listRemote(arguments_.at(-1)!), "update-ref": () => "", "rev-parse": (arguments_) => `${this.resolve(arguments_.at(-1)!)}\n`,
+      log: () => "t\nt@example.invalid\n", "merge-base": (arguments_) => this.ancestry(arguments_), merge: (arguments_) => this.merge(arguments_), fetch: (arguments_) => this.fetchBranch(arguments_.at(-1)!),
+      diff: () => this.listed(""), status: () => this.listed("UU "), push: (arguments_) => this.push(arguments_), reset: (arguments_) => this.moveTo(this.resolve(arguments_.at(-1)!)),
     };
     return commands[name];
   }
@@ -124,8 +120,8 @@ class StackedRepo {
     return this.unmerged.map((name) => `${mark}${name}\n`).join("");
   }
 
-  private ancestry(args: readonly string[]): string {
-    const [older, newer] = args.slice(-2).map((name) => this.resolve(name)) as [string, string];
+  private ancestry(arguments_: readonly string[]): string {
+    const [older, newer] = arguments_.slice(-2).map((name) => this.resolve(name)) as [string, string];
     if (!this.isAncestor(older, newer)) throw new Error("exit status 1");
     return "";
   }
@@ -136,9 +132,13 @@ class StackedRepo {
 
   /** `sha` and every commit it descends from, nearest first. */
   private historyOf(sha: string): string[] {
-    const seen = new Set([sha]);
-    for (const each of seen) this.commitOf(each).parents.forEach((parent) => seen.add(parent));
-    return [...seen];
+    const seen = [sha];
+    let level = [sha];
+    while (level.length > 0) {
+      level = [...new Set(level.flatMap((each) => [...this.commitOf(each).parents]))].filter((parent) => !seen.includes(parent));
+      seen.push(...level);
+    }
+    return seen;
   }
 
   private fetchBranch(branch: string): string {
@@ -149,10 +149,10 @@ class StackedRepo {
     return "";
   }
 
-  private push(args: readonly string[]): string {
-    const [from, to] = args.at(-1)!.split(":") as [string, string | undefined];
-    if (args.includes("--delete")) return this.drop(from);
-    if (!args.includes("--dry-run")) this.publish(to ?? from, this.resolve(to === undefined ? "HEAD" : from));
+  private push(arguments_: readonly string[]): string {
+    const [from, to] = arguments_.at(-1)!.split(":") as [string, string | undefined];
+    if (arguments_.includes("--delete")) return this.drop(from);
+    if (!arguments_.includes("--dry-run")) this.publish(to ?? from, this.resolve(to === undefined ? "HEAD" : from));
     return "";
   }
 
@@ -167,10 +167,10 @@ class StackedRepo {
     return "";
   }
 
-  private merge(args: readonly string[]): string {
-    if (args.includes("--abort")) return this.abort();
-    const theirs = this.resolve(args.at(-1)!);
-    return args.includes("--ff-only") ? this.fastForward(theirs) : this.mergeCommit(theirs);
+  private merge(arguments_: readonly string[]): string {
+    if (arguments_.includes("--abort")) return this.abort();
+    const theirs = this.resolve(arguments_.at(-1)!);
+    return arguments_.includes("--ff-only") ? this.fastForward(theirs) : this.mergeCommit(theirs);
   }
 
   private abort(): string {
@@ -206,4 +206,4 @@ class StackedRepo {
  * The stacked repositories: the `git` over them, and what a test reads of them and does to them as the blocker or the worker would.
  * @param names the blocker's branch and the ticket's own
  */
-export const stackedRepoStandIn = (names: Branches = { blocker: "nbf-1-fit", own: "nbf-2" }): StackedRepo => new StackedRepo(names);
+export const stackedRepoStandIn = (names?: Branches): StackedRepository => new StackedRepository(names ?? { blocker: "nbf-1-fit", own: "nbf-2" });

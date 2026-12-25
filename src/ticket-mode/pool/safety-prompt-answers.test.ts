@@ -47,12 +47,12 @@ async function declinedButUntold() {
   return made;
 }
 
-const SEND_KEYS = (name: string, ...keys: string[]) => ["--session", "tickets", "agent", "send-keys", name, ...keys];
+const SEND_KEYS = (...keys: string[]) => ["--session", "tickets", "agent", "send-keys", "w1:p1", ...keys];
 
 test("A11-174: a run on the dangerous-rm prompt is answered esc, never enter or a digit, told once which command and to guard it with ${VAR:?}, and recorded as declined, not waiting", async () => {
   const { pool, status, entry, fakeHerdr, screen } = await blockedOn(DANGEROUS_RM);
   await pool.tick();
-  assert.deepEqual(keysSent(fakeHerdr.calls), [SEND_KEYS("w1:p1", "esc")], "the one key is esc: never enter, never a digit, so a reordered menu cannot be answered Yes");
+  assert.deepEqual(keysSent(fakeHerdr.calls), [SEND_KEYS("esc")], "the one key is esc: never enter, never a digit, so a reordered menu cannot be answered Yes");
   const told = promptsSent(fakeHerdr.calls);
   assert.equal(told.length, 1, "one message");
   assert.deepEqual(told[0].slice(0, 5), ["--session", "tickets", "agent", "prompt", "w1:p1"]);
@@ -74,7 +74,7 @@ const RM_WARNING = "Dangerous rm operation on statically-unresolvable target: /t
 async function declinedOn(pane: string) {
   const made = await blockedOn(pane);
   await made.pool.tick();
-  assert.deepEqual(keysSent(made.fakeHerdr.calls), [SEND_KEYS("w1:p1", "esc")], "the one key is esc, as for the main agent");
+  assert.deepEqual(keysSent(made.fakeHerdr.calls), [SEND_KEYS("esc")], "the one key is esc, as for the main agent");
   assert.equal(promptsSent(made.fakeHerdr.calls).length, 1, "one message");
   return { entry: made.entry, message: promptsSent(made.fakeHerdr.calls)[0][5] };
 }
@@ -178,7 +178,7 @@ test("A11-174: the fourth safety prompt on a run is left waiting for a person, w
 test("A11-174: a talk session is never declined: a person is at its terminal, so the prompt is theirs", async () => {
   const { pool, status, entry, fakeHerdr, screen, store } = setup(1, ["NBF-1"]);
   await pool.tick();
-  store.set({ ...store.get(), entries: store.get().entries.map((e) => ({ ...e, talk: true })) });
+  store.set({ ...store.get(), entries: store.get().entries.map((entry) => ({ ...entry, talk: true })) });
   status.set(herdrName("NBF-1"), "blocked");
   screen.text = DANGEROUS_RM;
   await pool.tick();
@@ -193,7 +193,7 @@ test("A11-174: a batch run's decline is recorded on every ticket of the batch, a
   status.set(herdrName(BATCH), "blocked");
   screen.text = DANGEROUS_RM;
   await pool.tick();
-  assert.deepEqual(keysSent(fakeHerdr.calls), [SEND_KEYS("w1:p1", "esc")], "A11-279: the batch's agent is reached by its pane");
+  assert.deepEqual(keysSent(fakeHerdr.calls), [SEND_KEYS("esc")], "A11-279: the batch's agent is reached by its pane");
   assert.equal(promptsSent(fakeHerdr.calls).length, 1);
   for (const key of ["NBF-1", "NBF-2"]) assert.deepEqual([entry(key).declined?.count, entry(key).declined?.told, entry(key).waiting], [1, true, false], key);
 });
@@ -212,18 +212,20 @@ test("a retry's earlier outcome does not end it before it starts", async () => {
   status.set(herdrName("NBF-1"), "idle");
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running", "the stale outcome was cleared, so an idle agent that has not worked yet is not finished");
-  assert.ok(!existsSync(join(ticketDir(settings, "NBF-1"), "outcome.json")));
+  const outcomeFile = join(ticketDir(settings, "NBF-1"), "outcome.json");
+  assert.ok(!existsSync(outcomeFile));
 });
 
 test("a run stopped while it was starting stays stopped, and the workspace its start raced is closed", async () => {
   const root = tmpDir("ticket-race-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: root });
-  const racing = stopDuringStart(resumeQueue(enqueue(emptyQueue(1), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0 })), "NBF-1", {
+  const queued = enqueue(emptyQueue(1), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0 });
+  const racing = stopDuringStart(resumeQueue(queued), "NBF-1", {
     settings, source, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "n", bin: "b" }, wait: async () => {}, load: () => ({ load: 0, cores: 1 }),
   });
   await racing.pool.tick();
   assert.deepEqual(racing.store.get().entries[0].outcome, { kind: "stopped" });
-  assert.ok(racing.fakeHerdr.calls.some((args) => args.includes("close") && args.includes("w1")), "the raced workspace is closed");
+  assert.ok(racing.fakeHerdr.calls.some((arguments_) => arguments_.includes("close") && arguments_.includes("w1")), "the raced workspace is closed");
 });
 
 test("a tick asked for during a tick runs once more after it, so a ticket queued meanwhile does not wait for the next interval", async () => {
@@ -240,13 +242,13 @@ test("a paused queue starts nothing, however much room there is", async () => {
   store.set(pauseQueue(store.get()));
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "queued");
-  assert.ok(!fakeHerdr.calls.some((args) => args.includes("create")), "no workspace was opened");
+  assert.ok(fakeHerdr.calls.every((arguments_) => !arguments_.includes("create")), "no workspace was opened");
 });
 
 test("the tracker is asked about finished runs only, its answer is recorded, and a refused read changes nothing", async () => {
   const asked: string[][] = [];
   let answer: Map<string, string> | Error = new Map([["NBF-1", "completed"]]);
-  const tracker: TicketSource = { ...source, stateTypes: async (keys) => { asked.push([...keys]); if (answer instanceof Error) throw answer; return answer; } };
+  const tracker: TicketSource = { ...source, stateTypes: async (keys) => { asked.push([...keys]); if (Error.isError(answer)) throw answer; return answer; } };
   const root = tmpDir("ticket-pool-tracker-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state") });
   let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1"), ticket("NBF-2")], { choice: { model: "sonnet", effort: "high" }, now: 0 }), "NBF-1", { outcome: { kind: "draft-pr", prs: [] }, now: 5 });
@@ -254,13 +256,13 @@ test("the tracker is asked about finished runs only, its answer is recorded, and
   const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
   await pool.refreshTracker();
   assert.deepEqual(asked, [["NBF-1"]], "the queued NBF-2 is not asked about");
-  assert.equal(queue.entries.find((e) => e.ticket.key === "NBF-1")!.trackerState, "completed");
+  assert.equal(queue.entries.find((entry) => entry.ticket.key === "NBF-1")!.trackerState, "completed");
   await pool.refreshTracker();
   assert.equal(asked.length, 1, "a completed ticket is not asked about again");
   queue = finish(queue, "NBF-2", { outcome: { kind: "crashed", reason: "r" }, now: 6 });
   answer = new Error("Linear answered 500");
   await pool.refreshTracker();
-  assert.equal(queue.entries.find((e) => e.ticket.key === "NBF-2")!.trackerState, undefined);
+  assert.equal(queue.entries.find((entry) => entry.ticket.key === "NBF-2")!.trackerState, undefined);
 });
 
 test("a run whose pull request merged reads as completed while its ticket is still in progress, and is not asked about again", async () => {

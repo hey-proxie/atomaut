@@ -7,6 +7,6 @@ import { sandboxGitEnv } from "../../lib/git-env.ts";
 /**
  * Real git with every `GIT_*` scrubbed, for the pool's own reads of a clone's remote in these tests.
  * @param cwd the folder git runs in
- * @param args the git arguments
+ * @param arguments_ the git arguments
  */
-export const gitIn = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+export const gitIn = (cwd: string, arguments_: string[]) => execFileSync("git", arguments_, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();

@@ -20,16 +20,18 @@ import { join } from "node:path";
 import { publishable, runStatus } from "../board-view/pull-status-and-notes.ts";
 import { checkNote, reasonOf } from "../board-view/run-reason.ts";
 import { stamped, withCi, needsHumanRun, parkedOnQuestion, redCheck, TEST_FAILED, jobPage, SECOND_HEAD, RUNNER_LOST } from "./plan-and-ci-fixture.test.support.ts";
-import { World, approvedPr, at, captureStderr } from "./run-setup-fixture.test.support.ts";
+import { approvedPr, at, captureStderr } from "./run-setup-fixture.test.support.ts";
+import type { World } from "./run-setup-fixture.types.ts";
 import { readyRun, feedbackPull, ghFor, rerunThenRound, briefWithoutAdvice, watchRound, finishRound, draftRun } from "./pull-and-reviewer-fixture.test.support.ts";
 import { FIRST_HEAD, replyAt, approvalAt } from "./tracker-and-writer-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";
+import type { RunMaker } from "./red-check-rounds.types.ts";
 
 const BAD_GATEWAY = stamped(["Run gh api repos/x/y", "gh: HTTP 502: Server Error", "##[error]Process completed with exit code 1."]);
 const NETWORK_DOWN = stamped(["Run npm ci", "npm error code ECONNRESET", "npm error network aborted", "##[error]Process completed with exit code 1."]);
 
 /** A run made by `make` over a gh that serves one pull request at `head` with `checks` failing and the logs of `logs` by job id; `pulls` is changed to change what it serves later. */
-async function redRun(checks: unknown[], logs: Record<number, string>, make: (gh: World) => ReturnType<typeof readyRun> = readyRun) {
+async function redRun(checks: unknown[], logs: Record<number, string>, make: RunMaker = readyRun) {
   const pulls: Record<number, unknown> = { 1: feedbackPull({ head: FIRST_HEAD, checks }) };
   const ci = withCi(ghFor(pulls), logs);
   return { pulls, ci, ctx: await make(ci) };
@@ -44,13 +46,13 @@ test("A11-154: a red check at the current head starts one fix round for a run Re
   await eachCaseAsync((Object.entries(kinds)), async ([kind, make]) => {
     const pulls: Record<number, unknown> = { 1: feedbackPull({ head: FIRST_HEAD, checks: [redCheck("test", 11)] }) };
     const ci = withCi(ghFor(pulls), { 11: TEST_FAILED });
-    const ctx = await make(ci);
-    await rerunThenRound(ctx.pool);
-    assert.deepEqual([ctx.entry("NBF-1").phase, ctx.entry("NBF-1").rounds, ctx.entry("NBF-1").review], ["running", 1, [approvedPr]], `${kind}: one round`);
-    assert.equal(briefWithoutAdvice(ctx.entry("NBF-1").feedback), [`test failed on the head commit of ${approvedPr.url}:`, "  not ok 3 - git spawn classification", "  AssertionError: expected 1 to equal 2"].join("\n"),
+    const context = await make(ci);
+    await rerunThenRound(context.pool);
+    assert.deepEqual([context.entry("NBF-1").phase, context.entry("NBF-1").rounds, context.entry("NBF-1").review], ["running", 1, [approvedPr]], `${kind}: one round`);
+    assert.equal(briefWithoutAdvice(context.entry("NBF-1").feedback), [`test failed on the head commit of ${approvedPr.url}:`, "  not ok 3 - git spawn classification", "  AssertionError: expected 1 to equal 2"].join("\n"),
       `${kind}: the check and its error lines, without the runner's noise, its timestamps or its exit-code line`);
-    assert.deepEqual(ctx.entry("NBF-1").checkHeads, { [approvedPr.url]: { head: FIRST_HEAD, step: "round" } }, `${kind}: the head is answered`);
-    assert.match(readFileSync(join(ctx.dir, "brief.md"), "utf8"), /^>   AssertionError: expected 1 to equal 2$/m, `${kind}: the brief quotes the log lines`);
+    assert.deepEqual(context.entry("NBF-1").checkHeads, { [approvedPr.url]: { head: FIRST_HEAD, step: "round" } }, `${kind}: the head is answered`);
+    assert.match(readFileSync(join(context.dir, "brief.md"), "utf8"), /^>   AssertionError: expected 1 to equal 2$/m, `${kind}: the brief quotes the log lines`);
     assert.deepEqual([ci.logReads, ci.reruns], [[11, 11], [[jobPage(11)]]], `${kind}: the job is rerun once, and the log is read for the rerun and for the brief`);
   });
 });
@@ -79,7 +81,8 @@ test("A11-300: a job that is green on rerun starts no round and is written to fl
   assert.equal(flakesHeld(flakesPath(ctx.settings.stateDir)).length, 1, "recorded once");
   const more = [60, 70].map((at) => ({ test: "src/a.test.ts > flakes sometimes", check: "test", run: jobPage(100 + at), head: SECOND_HEAD, pull: approvedPr.url, at }));
   recordFlakes(flakesPath(ctx.settings.stateDir), more, 100);
-  assert.deepEqual(flakesView(flakesHeld(flakesPath(ctx.settings.stateDir)), 1000).tests.map(({ test, count }) => [test, count]), [["src/a.test.ts > flakes sometimes", 3]], "the third flake in seven days lists the test");
+  const heldFlakes = flakesHeld(flakesPath(ctx.settings.stateDir));
+  assert.deepEqual(flakesView(heldFlakes, 1000).tests.map(({ test, count }) => [test, count]), [["src/a.test.ts > flakes sometimes", 3]], "the third flake in seven days lists the test");
 });
 
 test("A11-300: a round that ends with no push and a worker's reply that says the failure is unrelated ends in one more rerun, and red again after it a person decides", async () => {
@@ -137,13 +140,14 @@ test("A11-154: red checks wake no run the board does not resume: a draft awaitin
   assert.deepEqual(draft.logReads, [], "and its log is not read");
   await eachCaseAsync(([["concluded", { kind: "checked" as const, reason: "nothing to do" }], ["stopped", { kind: "stopped" as const }]] as const), async ([why, outcome]) => {
     const ci = withCi(red(), { 11: TEST_FAILED });
-    const ctx = await needsHumanRun(ci);
-    ctx.store.set({ ...ctx.store.get(), entries: ctx.store.get().entries.map((e) => ({ ...e, outcome })) });
-    await watchRound(ctx.pool);
-    assert.deepEqual([ctx.entry("NBF-1").phase, ctx.entry("NBF-1").rounds], ["finished", undefined], why);
+    const context = await needsHumanRun(ci);
+    context.store.set({ ...context.store.get(), entries: context.store.get().entries.map((entry) => ({ ...entry, outcome })) });
+    await watchRound(context.pool);
+    assert.deepEqual([context.entry("NBF-1").phase, context.entry("NBF-1").rounds], ["finished", undefined], why);
     assert.deepEqual(ci.logReads, [], `${why}: its log is not read`);
   });
-  const merged = withCi(ghFor({ 1: feedbackPull({ state: "MERGED", head: FIRST_HEAD, checks: [redCheck("test", 11)] }) }), { 11: TEST_FAILED });
+  const mergedPulls: Record<number, unknown> = { 1: feedbackPull({ state: "MERGED", head: FIRST_HEAD, checks: [redCheck("test", 11)] }) };
+  const merged = withCi(ghFor(mergedPulls), { 11: TEST_FAILED });
   const done = await needsHumanRun(merged);
   await watchRound(done.pool);
   assert.deepEqual([done.entry("NBF-1").rounds, merged.logReads], [undefined, []], "a merged pull request has no checks to answer");
@@ -152,9 +156,9 @@ test("A11-154: red checks wake no run the board does not resume: a draft awaitin
 test("A11-154: a check whose log cannot be read is named as such, and a head with several failing checks names each with a share of the log lines", async () => {
   const pulls: Record<number, unknown> = { 1: feedbackPull({ head: FIRST_HEAD, checks: [redCheck("lint", 21), redCheck("typecheck", 22)] }) };
   const ci = withCi(ghFor(pulls), { 22: TEST_FAILED });
-  const ctx = await readyRun(ci);
-  await captureStderr(async () => { await rerunThenRound(ctx.pool); });
-  assert.equal(briefWithoutAdvice(ctx.entry("NBF-1").feedback), [`lint failed on the head commit of ${approvedPr.url}; its log could not be read.`,
+  const context = await readyRun(ci);
+  await captureStderr(async () => { await rerunThenRound(context.pool); });
+  assert.equal(briefWithoutAdvice(context.entry("NBF-1").feedback), [`lint failed on the head commit of ${approvedPr.url}; its log could not be read.`,
     `typecheck failed on the head commit of ${approvedPr.url}:`, "  not ok 3 - git spawn classification", "  AssertionError: expected 1 to equal 2"].join("\n"));
   const long = stamped(Array.from({ length: 100 }, (_, i) => `Error: failure number ${i}`));
   const many: Record<number, unknown> = { 1: feedbackPull({ head: SECOND_HEAD, checks: [redCheck("a", 31), redCheck("b", 32)] }) };
@@ -166,28 +170,30 @@ test("A11-154: a check whose log cannot be read is named as such, and a head wit
 });
 
 test("A11-154: at the round cap a red check hands a run the board does not watch to a person, who reads Needs you and answers with Respond; a watched one goes to the cap round's deciding agent (A11-495)", async () => {
-  const watchedCi = withCi(ghFor({ 1: feedbackPull({ head: FIRST_HEAD, checks: [redCheck("test", 11)] }) }), { 11: TEST_FAILED });
+  const watchedPulls: Record<number, unknown> = { 1: feedbackPull({ head: FIRST_HEAD, checks: [redCheck("test", 11)] }) };
+  const watchedCi = withCi(ghFor(watchedPulls), { 11: TEST_FAILED });
   const watched = await readyRun(watchedCi);
-  watched.store.set({ ...watched.store.get(), entries: watched.store.get().entries.map((e) => ({ ...e, rounds: 3 })) });
+  watched.store.set({ ...watched.store.get(), entries: watched.store.get().entries.map((entry) => ({ ...entry, rounds: 3 })) });
   await rerunThenRound(watched.pool);
   assert.deepEqual([watched.entry("NBF-1").rounds, watched.entry("NBF-1").handedBack, watched.entry("NBF-1").capRound?.latest.startsWith("test failed on the head commit")], [3, undefined, true]);
   assert.notEqual(runStatus(watched.entry("NBF-1")), "needs-you");
   await eachCaseAsync(([needsHumanRun, (gh: World) => parkedOnQuestion(gh)]), async (make) => {
-    const ci = withCi(ghFor({ 1: feedbackPull({ head: FIRST_HEAD, checks: [redCheck("test", 11)] }) }), { 11: TEST_FAILED });
-    const ctx = await make(ci);
-    ctx.store.set({ ...ctx.store.get(), entries: ctx.store.get().entries.map((e) => ({ ...e, rounds: 3 })) });
-    ctx.fakeHerdr.calls.length = 0;
-    await rerunThenRound(ctx.pool);
-    const run = ctx.entry("NBF-1");
+    const pulls: Record<number, unknown> = { 1: feedbackPull({ head: FIRST_HEAD, checks: [redCheck("test", 11)] }) };
+    const ci = withCi(ghFor(pulls), { 11: TEST_FAILED });
+    const context = await make(ci);
+    context.store.set({ ...context.store.get(), entries: context.store.get().entries.map((entry) => ({ ...entry, rounds: 3 })) });
+    context.fakeHerdr.calls.length = 0;
+    await rerunThenRound(context.pool);
+    const run = context.entry("NBF-1");
     assert.deepEqual([run.phase, run.rounds], ["finished", 3], "no round is started");
     assert.match(run.handedBack ?? "", /The pull requests keep getting feedback: the board answered 3 rounds on its own and stopped\. Respond to review starts another\. The latest: test failed on the head commit/);
     assert.equal(runStatus(run), "needs-you");
-    assert.deepEqual(ctx.fakeHerdr.calls.filter((args) => args.includes("close") || args.includes("start")), [], "nothing is closed or started");
+    assert.deepEqual(context.fakeHerdr.calls.filter((arguments_) => arguments_.includes("close") || arguments_.includes("start")), [], "nothing is closed or started");
     const handed = run.handedBack;
-    await watchRound(ctx.pool);
-    assert.equal(ctx.entry("NBF-1").handedBack, handed, "the head was answered with the hand-back: it is not said again");
-    await ctx.pool.respond("NBF-1");
-    assert.deepEqual([ctx.entry("NBF-1").phase, ctx.entry("NBF-1").asked, ctx.entry("NBF-1").handedBack, ctx.entry("NBF-1").rounds], ["queued", true, undefined, undefined], "Respond starts the count again");
+    await watchRound(context.pool);
+    assert.equal(context.entry("NBF-1").handedBack, handed, "the head was answered with the hand-back: it is not said again");
+    await context.pool.respond("NBF-1");
+    assert.deepEqual([context.entry("NBF-1").phase, context.entry("NBF-1").asked, context.entry("NBF-1").handedBack, context.entry("NBF-1").rounds], ["queued", true, undefined, undefined], "Respond starts the count again");
   });
 });
 
@@ -243,27 +249,27 @@ test("A11-154: a code host whose read of a log throws leaves the check unread, n
 test("A11-154: a rerun GitHub refuses names the check for a person and is not asked again, and a parked run's workspace is not touched by a rerun", async () => {
   const pulls: Record<number, unknown> = { 1: feedbackPull({ head: FIRST_HEAD, checks: [redCheck("test", 11)] }) };
   const ci = withCi(ghFor(pulls), { 11: RUNNER_LOST }, "gh: Resource not accessible by integration (HTTP 403)");
-  const ctx = await parkedOnQuestion(ci);
-  ctx.fakeHerdr.calls.length = 0;
-  const logged = await captureStderr(async () => { await watchRound(ctx.pool); });
+  const context = await parkedOnQuestion(ci);
+  context.fakeHerdr.calls.length = 0;
+  const logged = await captureStderr(async () => { await watchRound(context.pool); });
   const note = "test failed on 1a2b3c4d for an infrastructure reason (a runner was lost or a rate limit was hit) and could not be rerun (gh: Resource not accessible by integration (HTTP 403)): a person decides";
   assert.ok(logged.some((line) => line.includes(`NBF-1: ${note}`)), logged.join("\n"));
-  assert.deepEqual(ctx.entry("NBF-1").checkHeads, { [approvedPr.url]: { head: FIRST_HEAD, step: "named", note } }, "named, so no watch reads its log and is refused again");
-  assert.deepEqual([ctx.entry("NBF-1").workspace, ctx.entry("NBF-1").phase, ctx.entry("NBF-1").rounds], ["w2", "finished", undefined], "the run stays parked, and no round is started");
-  await watchRound(ctx.pool);
+  assert.deepEqual(context.entry("NBF-1").checkHeads, { [approvedPr.url]: { head: FIRST_HEAD, step: "named", note } }, "named, so no watch reads its log and is refused again");
+  assert.deepEqual([context.entry("NBF-1").workspace, context.entry("NBF-1").phase, context.entry("NBF-1").rounds], ["w2", "finished", undefined], "the run stays parked, and no round is started");
+  await watchRound(context.pool);
   assert.deepEqual(ci.logReads, [11], "and the next watch asks nothing");
-  assert.deepEqual(ctx.fakeHerdr.calls.filter((args) => args.includes("close")), []);
+  assert.deepEqual(context.fakeHerdr.calls.filter((arguments_) => arguments_.includes("close")), []);
 });
 
 test("A11-154: a name for a person is dropped once nothing fails on the head any more, and the head stays answered", async () => {
   const pulls: Record<number, unknown> = { 1: feedbackPull({ head: FIRST_HEAD, checks: [redCheck("test", 11)] }) };
   const ci = withCi(ghFor(pulls), { 11: RUNNER_LOST }, "gh: HTTP 403");
-  const ctx = await readyRun(ci);
-  await captureStderr(async () => { await watchRound(ctx.pool); });
-  assert.match(checkNote(ctx.entry("NBF-1")) ?? "", /a person decides$/);
+  const context = await readyRun(ci);
+  await captureStderr(async () => { await watchRound(context.pool); });
+  assert.match(checkNote(context.entry("NBF-1")) ?? "", /a person decides$/);
   pulls[1] = feedbackPull({ head: FIRST_HEAD });
-  await watchRound(ctx.pool);
-  assert.deepEqual([checkNote(ctx.entry("NBF-1")), ctx.entry("NBF-1").checkHeads?.[approvedPr.url]], [null, { head: FIRST_HEAD, step: "named" }]);
+  await watchRound(context.pool);
+  assert.deepEqual([checkNote(context.entry("NBF-1")), context.entry("NBF-1").checkHeads?.[approvedPr.url]], [null, { head: FIRST_HEAD, step: "named" }]);
 });
 
 /** NBF-1's pull request as GitHub gives it at `FIRST_HEAD`: a required `gate` that is `conclusion`, and whatever else `over` adds. */
@@ -272,40 +278,40 @@ const gated = (conclusion: string | null, over: Parameters<typeof feedbackPull>[
 
 test("A11-179: a run that ended reviewed reads Awaiting review until a watch reads its pull request approved at its head with every required check green, and says what it waits on", async () => {
   const pulls: Record<number, unknown> = { 1: gated("SUCCESS") };
-  const ctx = await readyRun(ghFor(pulls));
-  const status = () => [runStatus(ctx.entry("NBF-1")), reasonOf(ctx.entry("NBF-1")).line, ctx.entry("NBF-1").outcome?.kind];
+  const context = await readyRun(ghFor(pulls));
+  const status = () => [runStatus(context.entry("NBF-1")), reasonOf(context.entry("NBF-1")).line, context.entry("NBF-1").outcome?.kind];
   assert.deepEqual(status(), ["awaiting-review", "not read yet", "reviewed"], "the round ended, and no watch has read the pull request");
-  await ctx.pool.watchFeedback();
+  await context.pool.watchFeedback();
   assert.deepEqual(status(), ["awaiting-review", "review: none yet at 1a2b3c4d", "reviewed"], "green checks and no review at all: A11-177's pull request");
-  assert.deepEqual(ctx.entry("NBF-1").pullHeads, { [approvedPr.url]: { head: FIRST_HEAD, approved: false, review: "none", red: [], pending: [] } });
+  assert.deepEqual(context.entry("NBF-1").pullHeads, { [approvedPr.url]: { head: FIRST_HEAD, approved: false, review: "none", red: [], pending: [] } });
   pulls[1] = gated("SUCCESS", { reviews: [approvalAt(FIRST_HEAD)], reviewDecision: "review-required" });
-  await ctx.pool.watchFeedback();
+  await context.pool.watchFeedback();
   assert.deepEqual(status(), ["awaiting-review", "review: none yet at 1a2b3c4d", "reviewed"], "an approval does not outrank GitHub's own review decision");
   pulls[1] = gated(null, { reviews: [approvalAt(FIRST_HEAD)], reviewDecision: "approved" });
-  await ctx.pool.watchFeedback();
+  await context.pool.watchFeedback();
   assert.deepEqual(status(), ["awaiting-review", "checks not passed: gate", "reviewed"], "a required check that has not concluded is not green");
-  assert.equal(ctx.entry("NBF-1").rounds, undefined, "and no round was started for any of it");
+  assert.equal(context.entry("NBF-1").rounds, undefined, "and no round was started for any of it");
   pulls[1] = gated("SUCCESS", { reviews: [approvalAt(FIRST_HEAD)], reviewDecision: "approved" });
-  await ctx.pool.watchFeedback();
+  await context.pool.watchFeedback();
   assert.deepEqual(status(), ["ready-to-merge", null, "reviewed"], "approved at the head by the required review, with the required checks green there");
-  assert.equal(publishable(ctx.entry("NBF-1")), true);
+  assert.equal(publishable(context.entry("NBF-1")), true);
   pulls[1] = gated("SUCCESS", { head: SECOND_HEAD, reviews: [approvalAt(FIRST_HEAD)], reviewDecision: "approved" });
-  await ctx.pool.watchFeedback();
+  await context.pool.watchFeedback();
   assert.deepEqual(status(), ["awaiting-review", "review: none yet at 5e6f7a8b", "reviewed"], "a push takes the approval of the earlier head with it: a reviewed run is watched until it merges");
-  assert.equal(publishable(ctx.entry("NBF-1")), false);
+  assert.equal(publishable(context.entry("NBF-1")), false);
   pulls[1] = gated("SUCCESS", { head: SECOND_HEAD, reviews: [approvalAt(SECOND_HEAD), { ...approvalAt(SECOND_HEAD), state: "CHANGES_REQUESTED", submittedAt: at(9) }] });
-  await ctx.pool.watchFeedback();
+  await context.pool.watchFeedback();
   assert.deepEqual(status(), ["awaiting-review", "changes requested at 5e6f7a8b", "reviewed"], "the newest verdict on the head decides");
 });
 
 test("A11-179: a pull request that merged is not read as 'not read yet' in the minutes before the tracker says so: the watch keeps its head record", async () => {
   const pulls: Record<number, unknown> = { 1: gated("SUCCESS", { reviews: [approvalAt(FIRST_HEAD)], reviewDecision: "approved" }) };
-  const ctx = await readyRun(ghFor(pulls));
-  await ctx.pool.watchFeedback();
-  assert.equal(runStatus(ctx.entry("NBF-1")), "ready-to-merge");
+  const context = await readyRun(ghFor(pulls));
+  await context.pool.watchFeedback();
+  assert.equal(runStatus(context.entry("NBF-1")), "ready-to-merge");
   pulls[1] = gated("SUCCESS", { state: "MERGED", reviews: [approvalAt(FIRST_HEAD)], reviewDecision: "approved" });
-  await ctx.pool.watchFeedback();
-  assert.deepEqual([runStatus(ctx.entry("NBF-1")), reasonOf(ctx.entry("NBF-1")).line], ["ready-to-merge", null], "the tracker has not been asked yet; the run does not flicker to 'not read yet'");
+  await context.pool.watchFeedback();
+  assert.deepEqual([runStatus(context.entry("NBF-1")), reasonOf(context.entry("NBF-1")).line], ["ready-to-merge", null], "the tracker has not been asked yet; the run does not flicker to 'not read yet'");
 });
 
 test("A11-179: a check red on the default branch starts no fix round, is not rerun, and is named on the card as red on main with the ticket that owns it; once main is green without a passing report it is the run's again", async () => {
@@ -314,19 +320,19 @@ test("A11-179: a check red on the default branch starts no fix round, is not rer
   const pulls: Record<number, unknown> = { 1: feedbackPull({ head: FIRST_HEAD, checks: [roll, redCheck("refusalOwners", 41)], reviews: [approvalAt(FIRST_HEAD)] }) };
   const ci = withCi(ghFor(pulls), { 40: stamped(["a job reported 'failure', not success"]), 41: owned });
   ci.host.seedDefaultBranch("x/nbl-ui-netbox", ["refusalOwners", "gate"]);
-  const ctx = await readyRun(ci);
-  await watchRound(ctx.pool);
-  const run = ctx.entry("NBF-1");
+  const context = await readyRun(ci);
+  await watchRound(context.pool);
+  const run = context.entry("NBF-1");
   const note = "refusalOwners is red on main / not this run's; owned by NBF-127";
   assert.deepEqual([run.phase, run.rounds, run.feedback, ci.reruns], ["finished", undefined, undefined, []], "no round and no rerun");
   assert.deepEqual(run.checkHeads, { [approvedPr.url]: { head: FIRST_HEAD, step: "not-ours", note, notOurs: { refusalOwners: "NBF-127", gate: "NBF-127" }, waitingOnMain: ["refusalOwners", "gate"] } });
   assert.equal(checkNote(run), note, "the card names it, and the ticket that owns it");
   assert.deepEqual([runStatus(run), reasonOf(run).line], ["awaiting-review", "checks red: gate (not this run's)"], "and it is still red there, so the run is not Ready to merge");
   assert.deepEqual(ci.logReads, [41], "the log that names the owner is read once, for the check behind the gate");
-  await watchRound(ctx.pool);
-  assert.deepEqual([ctx.entry("NBF-1").rounds, ci.logReads], [undefined, [41]], "looked at again on the next watch, it is the same: nothing more is read or started");
+  await watchRound(context.pool);
+  assert.deepEqual([context.entry("NBF-1").rounds, ci.logReads], [undefined, [41]], "looked at again on the next watch, it is the same: nothing more is read or started");
   ci.host.seedDefaultBranch("x/nbl-ui-netbox", []);
-  await rerunThenRound(ctx.pool);
-  assert.deepEqual([ctx.entry("NBF-1").phase, ctx.entry("NBF-1").rounds, ctx.entry("NBF-1").checkHeads], ["running", 1, { [approvedPr.url]: { head: FIRST_HEAD, step: "round" } }], "main stops failing it but reports nothing passing (as a host of 1.14 does): the check is the run's, and gets its round (A11-215: with a passing report the pull request is updated from main instead)");
-  assert.match(ctx.entry("NBF-1").feedback ?? "", /^refusalOwners failed on the head commit of /);
+  await rerunThenRound(context.pool);
+  assert.deepEqual([context.entry("NBF-1").phase, context.entry("NBF-1").rounds, context.entry("NBF-1").checkHeads], ["running", 1, { [approvedPr.url]: { head: FIRST_HEAD, step: "round" } }], "main stops failing it but reports nothing passing (as a host of 1.14 does): the check is the run's, and gets its round (A11-215: with a passing report the pull request is updated from main instead)");
+  assert.match(context.entry("NBF-1").feedback ?? "", /^refusalOwners failed on the head commit of /);
 });

@@ -143,7 +143,7 @@ test("A11-92: a review round keeps its run's partial declaration, so its own mer
   assert.equal(queue.entries[0].partial, "the settings page", "the review round carries it");
   queue = finish(queue, "NBF-1", { outcome: { kind: "reviewed", prs: [pr] }, now: 7 });
   assert.equal(queue.entries[0].partial, "the settings page", "a reviewed outcome does not say it, so the run keeps it");
-  assert.deepEqual(completableRuns({ ...queue, entries: queue.entries.map((e) => ({ ...e, pullStates: { [MERGED_PR]: "merged" as const }, trackerState: "started" })) }), []);
+  assert.deepEqual(completableRuns({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, pullStates: { [MERGED_PR]: "merged" as const }, trackerState: "started" })) }), []);
 });
 
 test("A11-92: the brief names the words the tracker reads a pull request by, and the defaults when the tracker names none", async () => {
@@ -155,13 +155,14 @@ test("A11-92: the brief names the words the tracker reads a pull request by, and
   assert.equal(brief.replaceAll("Closes: none", "").includes("Closes"), false);
   const plain = setup(1, ["NBF-2"]);
   await plain.pool.tick();
-  assert.ok(readFileSync(join(ticketDir(plain.settings, "NBF-2"), "brief.md"), "utf8").includes("names the ticket `Closes NBF-2` when this pull request completes it"));
+  const plainBrief = readFileSync(join(ticketDir(plain.settings, "NBF-2"), "brief.md"), "utf8");
+  assert.ok(plainBrief.includes("names the ticket `Closes NBF-2` when this pull request completes it"));
 });
 
 test("a run waits on its blocker: its blockers are read before anything starts, a later unblocked run starts first, and it starts once the blocker is done", async () => {
-  let lib = blocks("LIB-1", "started", { status: "In Review" });
+  let library = blocks("LIB-1", "started", { status: "In Review" });
   const asked: string[][] = [];
-  const tracker: TicketSource = { ...source, blockers: async (keys) => { asked.push([...keys]); return new Map([["NBF-1", [lib]]]); } };
+  const tracker: TicketSource = { ...source, blockers: async (keys) => { asked.push([...keys]); return new Map([["NBF-1", [library]]]); } };
   const { pool, entry } = setup(2, ["NBF-1", "NBF-2"], { tickets: {}, source: tracker });
   await pool.tick();
   assert.deepEqual(asked, [["NBF-1", "NBF-2"]], "read once, for both, before either started");
@@ -169,7 +170,7 @@ test("a run waits on its blocker: its blockers are read before anything starts, 
   assert.deepEqual(entry("NBF-2").blockers, [], "a ticket the tracker names no blocker for has none");
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "queued", "still blocked, and not read again on a tick");
-  lib = blocks("LIB-1", "completed", { status: "Done", pulls: { "https://github.com/x/libs/pull/9": "merged" } });
+  library = blocks("LIB-1", "completed", { status: "Done", pulls: { "https://github.com/x/libs/pull/9": "merged" } });
   await pool.refreshTracker();
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running");

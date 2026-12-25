@@ -1,5 +1,6 @@
 import type { Blocker } from "../ticket-source/source.ts";
-import type { setup, World } from "./run-setup-fixture.test.support.ts";
+import type { setup } from "./run-setup-fixture.test.support.ts";
+import type { World } from "./run-setup-fixture.types.ts";
 
 /** A world with the reruns the code host was asked for, and the log reads it made. */
 export type WithCi = World & { reruns: string[][]; logReads: number[] };
