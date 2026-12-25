@@ -132,7 +132,7 @@ test("HEY-398: a pane that cannot be read keeps the run in the lane", async () =
   };
   const workspaces = createdWith(run.herdr.calls).length;
   await run.advance(30_000);
-  assert.deepEqual([run.entry(KEY).waiting, createdWith(run.herdr.calls).length], [true, workspaces]);
+  assert.deepEqual([run.entry(KEY).waiting, createdWith(run.herdr.calls).length, run.prompts(PANES[KEY])], [true, workspaces, []]);
 });
 
 test("HEY-398: a second look that finds the menu while the board is pressing it does not put the run in the lane", async () => {
