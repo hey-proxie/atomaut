@@ -239,8 +239,6 @@
     "src/routes/route-accuracy.test.ts",
     "src/row-claim-reads-together.test.ts",
     "src/row-claim-refusal-cause.test.ts",
-    "src/row-claim-worktree-cap.test.ts",
-    "src/row-claim.test.ts",
     "src/run-eval/local-review.test.ts",
     "src/run-eval/sandbox.test.ts",
     "src/sessions/interrupt-session.test.ts",
