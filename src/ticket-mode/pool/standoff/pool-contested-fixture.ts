@@ -6,24 +6,25 @@ import { recordBlockAsked } from "../../queue/queue-pull-heads.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
 import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import type { StandoffRunOptions, Standing, DecidedRound } from "./pool-contested-fixture.types.ts";
 
-type Options = Parameters<typeof standoffRun>[0] & Readonly<{ block?: string; files?: readonly string[] }>;
-type Standing = Awaited<ReturnType<typeof standoffRun>>;
+
+
 
 /**
  * The deciding agent's round (A11-553) for a block the worker contested: the worker was asked to answer the block once, answered with `text` and no push, and the block still stands at the head, past the stale-block limit. `options` are those of `standoffRun`, with the text of the
  * reviewer's `block` and the paths of the pull request's `files`. `start` watches (which opens the stand-off) and starts the round; `end` writes what the deciding agent leaves and lets the board settle it.
  */
-export async function contestedRun(text: string, options: Options = {}) {
+export async function contestedRun(text: string, options: StandoffRunOptions = {}) {
   const { block, files, ...over } = options;
   const run = await standoffRun(over);
   if (block !== undefined) run.pull.view = { reviews: [{ author: { login: REVIEWER_LOGIN }, state: "CHANGES_REQUESTED", body: block }] };
   if (files !== undefined) run.pull.files = [...files];
   await answerBlock(run, text);
   await endSummonedRereview(run);
-  const dir = ticketDir(run.fixture.settings, "NBF-1");
-  const end = (decision: "amended" | "upheld" | "overridden", reason: string, plan?: string): Promise<void> => endRound(run, dir, { decision, reason, plan });
-  return { ...run, dir, start: () => startRound(run), end };
+  const directory = ticketDir(run.fixture.settings, "NBF-1");
+  const end = (decision: "amended" | "upheld" | "overridden", reason: string, plan?: string): Promise<void> => endRound(run, directory, { decision, reason, plan });
+  return { ...run, dir: directory, start: () => startRound(run), end };
 }
 
 /** The worker's answer to a stale block on `run`: the board asked for it, and the worker replied `text` with no push, 35 minutes in. */
@@ -49,13 +50,13 @@ async function startRound(run: Standing): Promise<void> {
   await settled();
 }
 
-/** What the deciding agent leaves for `run` when it ends its round: its `decided` decision and reason, and the plan it amended when it gave one, in the ticket's folder `dir`; then the board settles the round. */
-async function endRound(run: Standing, dir: string, decided: Readonly<{ decision: string; reason: string; plan?: string }>): Promise<void> {
+/** What the deciding agent leaves for `run` when it ends its round: its `decided` decision and reason, and the plan it amended when it gave one, in the ticket's folder `directory`; then the board settles the round. */
+async function endRound(run: Standing, directory: string, decided: Readonly<DecidedRound>): Promise<void> {
   const { decision, reason, plan } = decided;
   clock.ms = Date.now() + MINUTE;
-  writeFileSync(join(dir, STANDOFF_DECISION_FILE), JSON.stringify({ decision, reason }));
-  if (plan !== undefined) writeFileSync(join(dir, "plan", "NBF-1-0001-plan-first.md"), plan);
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
+  writeFileSync(join(directory, STANDOFF_DECISION_FILE), JSON.stringify({ decision, reason }));
+  if (plan !== undefined) writeFileSync(join(directory, "plan", "NBF-1-0001-plan-first.md"), plan);
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
   run.fixture.status.set(herdrName("NBF-1"), "idle");
   await run.pool.tick();
   await settled();

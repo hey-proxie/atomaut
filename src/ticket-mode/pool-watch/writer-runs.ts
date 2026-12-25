@@ -13,8 +13,10 @@ import { finishCheckRun } from "../pool-tracker/pool-check-runs.ts";
 import { isCheckRun, MIGRATION_LIMIT_MS, VERIFIER_LIMIT_MS } from "../after-merge/verify.ts";
 import { observeWriter, writerResumed, writerWaiting } from "../queue-store/queue.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
-import { dialogAnswered } from "./run-dialogs.ts";
-import { type Listed, stoppedWorking } from "./run-state.ts";
+import { wasDialogAnswered } from "./run-dialogs.ts";
+import { isStoppedWorking } from "./run-state.ts";
+import type { Listed } from "./run-state.types.ts";
+import type { WriterMissedRead, WriterEndRead, WaitingFile } from "./writer-runs.types.ts";
 
 const HOUR_MS = 60 * 60_000;
 
@@ -41,78 +43,79 @@ const WAITING_LINE = "Its agent is waiting for you in its terminal.";
  * done, when its outcome is read and the tickets it filed are checked (`finishWriter`). A quick run ends failed when its agent stops without one. A grill run is
  * different: when its agent ends its turn with no outcome, the run is Waiting for the person, who answers in its terminal. It keeps its workspace, its
  * pane and its slot, and resumes when its agent works again. It fails only when its agent exits, or when nobody answers for too long (A11-129).
- * @param ctx the pool
+ * @param context the pool
  * @param listing the status listing of this pass or look
  */
-export async function watchWriters(ctx: PoolContext, listing: Listed): Promise<void> {
-  for (const listed of ctx.store.get().writers ?? []) await watchOneWriter(ctx, listed, listing);
+export async function watchWriters(context: PoolContext, listing: Listed): Promise<void> {
+  const writers = context.store.get().writers ?? [];
+  for (const listed of writers) await watchOneWriter(context, listed, listing);
 }
 
 /**
  * One new-ticket run's watch, taken as the queue holds it now: a start dialog is answered without holding the loop (A11-282), an overdue or missed run
  * ends, and a working run is observed as resumed while the others end on their outcome, wait for the person, or end with no outcome. A run whose outcome is being acted on is left alone: the board is filing its tickets (HEY-285).
- * @param ctx the pool
+ * @param context the pool
  * @param listed the run as the listing held it
  * @param read the pass's or the quick look's reading
  * @param read.status the listing's status by label
  * @param read.quick whether this is a quick look, which leaves a run not seen up alone and ends none for something missing (HEY-281)
  */
-async function watchOneWriter(ctx: PoolContext, listed: WriterRun, { status, quick }: Listed): Promise<void> {
-  const run = ctx.store.get().writers?.find((w) => w.id === listed.id);
-  if (run?.phase !== "running" || ctx.finishing.has(run.id)) return;
-  const place = writerPlace(ctx, run);
-  if (quick && ctx.startedHere.has(place.name)) return;
-  const overdue = quick ? null : writerOverdue(run, ctx.now());
-  if (overdue !== null) return endWriter(ctx, run, overdue);
+async function watchOneWriter(context: PoolContext, listed: WriterRun, { status, quick }: Listed): Promise<void> {
+  const run = context.store.get().writers?.find((w) => w.id === listed.id);
+  if (run?.phase !== "running" || context.finishing.has(run.id)) return;
+  const place = writerPlace(context, run);
+  if (quick && context.startedHere.has(place.name)) return;
+  const overdue = quick ? null : writerOverdue(run, context.now());
+  if (overdue !== null) return endWriter(context, run, overdue);
   const seen = status.get(place.name);
-  if (seen === undefined || seen === "unknown") return endIfWriterMissed(ctx, run, { seen, quick });
-  if (await dialogAnswered(ctx, place, seen)) return;
-  await settleWriterEnd(ctx, run, { seen, quick });
+  if (seen === undefined || seen === "unknown") return endIfWriterMissed(context, run, { seen, quick });
+  if (await wasDialogAnswered(context, place, seen)) return;
+  await settleWriterEnd(context, run, { seen, quick });
 }
 
 /**
  * A new-ticket run whose status the listing lacks: its agent exited, and a run missed again is ended.
- * @param ctx the pool
+ * @param context the pool
  * @param run the run as the queue holds it
  * @param read the listing's reading of the run
  * @param read.seen its status, or undefined when the listing lacks it
  * @param read.quick whether a quick look read it
  */
-function endIfWriterMissed(ctx: PoolContext, run: WriterRun, { seen, quick }: Readonly<{ seen: string | undefined; quick: boolean }>): void {
-  const { name } = writerPlace(ctx, run);
-  if ((quick ? missedByLook : missedAgain)(ctx, name)) endWriter(ctx, run, `its agent exited: ${seen === undefined ? "its herdr workspace is gone" : "herdr finds no agent in its workspace"}`);
+function endIfWriterMissed(context: PoolContext, run: WriterRun, { seen, quick }: WriterMissedRead): void {
+  const { name } = writerPlace(context, run);
+  if ((quick ? missedByLook : missedAgain)(context, name)) endWriter(context, run, `its agent exited: ${seen === undefined ? "its herdr workspace is gone" : "herdr finds no agent in its workspace"}`);
 }
 
 /**
  * How a new-ticket run's watch ends once its start dialog is answered: a working run is observed as resumed, an idle or done run ends on its outcome file,
  * a grill run waits for the person, and a run that stopped with no outcome ends.
- * @param ctx the pool
+ * @param context the pool
  * @param run the run as the queue holds it
  * @param read the reading of the run's pane
  * @param read.seen its status
  * @param read.quick whether a quick look read it, which ends no run for a missing outcome
  */
-async function settleWriterEnd(ctx: PoolContext, run: WriterRun, { seen, quick }: Readonly<{ seen: string; quick: boolean }>): Promise<void> {
-  const place = writerPlace(ctx, run);
+async function settleWriterEnd(context: PoolContext, run: WriterRun, { seen, quick }: WriterEndRead): Promise<void> {
+  const place = writerPlace(context, run);
   if (seen === "working") {
-    update(ctx, (queue) => writerResumed(observeWriter(queue, run.id), run.id, ctx.now()));
+    update(context, (queue) => writerResumed(observeWriter(queue, run.id), run.id, context.now()));
     return;
   }
-  if (stoppedWorking(seen) && existsSync(join(place.dir, OUTCOME_FILE))) return finishWriterOutcome(ctx, run, place);
-  if (run.mode === "grill" && stoppedWorking(seen)) update(ctx, (queue) => writerWaiting(queue, run.id, { question: questionOnFile(place.dir), now: ctx.now() }));
-  if (!quick && stoppedWithoutOutcome(run, seen)) endWriter(ctx, run, "it stopped without writing an outcome");
+  if (isStoppedWorking(seen) && existsSync(join(place.dir, OUTCOME_FILE))) return finishWriterOutcome(context, run, place);
+  if (run.mode === "grill" && isStoppedWorking(seen)) update(context, (queue) => writerWaiting(queue, run.id, { question: questionOnFile(place.dir), now: context.now() }));
+  if (!quick && hasStoppedWithoutOutcome(run, seen)) endWriter(context, run, "it stopped without writing an outcome");
 }
 
 /**
  * A new-ticket run's outcome file, read once: a check run is finished as a check run, and any other as a writer. Only while the run is not already finishing.
- * @param ctx the pool
+ * @param context the pool
  * @param run the run as the queue holds it
  * @param place where the run's files live
  */
-function finishWriterOutcome(ctx: PoolContext, run: WriterRun, place: RunPlace): void {
-  if (ctx.finishing.has(run.id)) return;
+function finishWriterOutcome(context: PoolContext, run: WriterRun, place: RunPlace): void {
+  if (context.finishing.has(run.id)) return;
   const outcomePath = join(place.dir, OUTCOME_FILE);
-  void (isCheckRun(run.mode) ? finishCheckRun(ctx, run, readFileSync(outcomePath, "utf8")) : finishWriter(ctx, run, { place, text: readFileSync(outcomePath, "utf8") }));
+  void (isCheckRun(run.mode) ? finishCheckRun(context, run, readFileSync(outcomePath, "utf8")) : finishWriter(context, run, { place, text: readFileSync(outcomePath, "utf8") }));
 }
 
 /**
@@ -137,11 +140,11 @@ function checkRunOverdue(run: WriterRun, now: number): string | null {
 /**
  * The question a grill run's agent asked, from the file the stop hook writes beside its outcome, or the fixed line when the file says none it can read
  * (A11-129). Cut to the length a needs-human reason is, so the card shows what the agent wrote and no more.
- * @param dir the run's folder, where the stop hook writes its question
+ * @param directory the run's folder, where the stop hook writes its question
  */
-function questionOnFile(dir: string): string {
+function questionOnFile(directory: string): string {
   try {
-    const { question } = JSON.parse(readFileSync(join(dir, WAITING_FILE), "utf8")) as { question?: unknown };
+    const { question } = JSON.parse(readFileSync(join(directory, WAITING_FILE), "utf8")) as WaitingFile;
     return typeof question === "string" && question.trim() !== "" ? question.trim().slice(0, QUESTION_CHARS) : WAITING_LINE;
   } catch {
     return WAITING_LINE;
@@ -154,7 +157,7 @@ function questionOnFile(dir: string): string {
  * @param run the new-ticket run as the queue holds it
  * @param seen the pane's status as it was read
  */
-function stoppedWithoutOutcome(run: WriterRun, seen: string): boolean {
+function hasStoppedWithoutOutcome(run: WriterRun, seen: string): boolean {
   if (run.mode === "grill") return false;
   return seen === "done" || (seen === "idle" && run.seenWorking === true);
 }

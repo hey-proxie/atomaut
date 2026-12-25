@@ -13,36 +13,49 @@ const GONE_ANSWERS = ["agent_not_found", "pane_not_found"];
 /**
  * A call to herdr that holds no loop (A11-282), saying herdr's own refusal on stderr when it fails, as the synchronous `herdrRun` did: a herdr that is down left its error in the journal on every pass, and the watch that
  * stops on it must not do so in silence. The refusal is still thrown, for the caller that reads it.
- * @param ctx the pool whose herdr call is made
+ * @param context the pool whose herdr call is made
  */
-export const listingRun = (ctx: PoolContext) => (args: string[]): Promise<string> => ctx.herdrAsync(args, HERDR_READ_MS).catch((err: unknown) => {
-  const said = String((err as Error)?.message ?? err).split("\n").slice(1).join(" ").trim() || String((err as Error)?.message ?? err).split("\n")[0];
-  if (!GONE_ANSWERS.some((answer) => said.includes(answer))) process.stderr.write(`${said}\n`);
-  throw err;
-});
+export const listingRun = (context: PoolContext) => async (arguments_: string[]): Promise<string> => {
+  try {
+    return await context.herdrAsync(arguments_, HERDR_READ_MS);
+  } catch (error: unknown) {
+    reportRefusal(error);
+    throw error;
+  }
+};
+
+/**
+ * Writes herdr's refusal to stderr, unless it says that the agent or pane is gone, which the watch says itself.
+ * @param error the refusal herdr gave, as thrown
+ */
+function reportRefusal(error: unknown): void {
+  const said = String((error as Error)?.message ?? error).split("\n").slice(1).join(" ").trim() || String((error as Error)?.message ?? error).split("\n", 1)[0];
+  if (GONE_ANSWERS.every((answer) => !said.includes(answer))) process.stderr.write(`${said}\n`);
+}
 
 /**
  * herdr's two listings of the board's session: its agents, and each run's status by label. The Claude session ids are kept as read. Null when herdr could not be asked.
- * @param ctx the pool
+ * @param context the pool
  */
-export async function readListings(ctx: PoolContext) {
-  const { claudeSessions, session } = ctx;
-  const agents = await readAgentsAsync(listingRun(ctx), session);
+export async function readListings(context: PoolContext) {
+  const { claudeSessions, session } = context;
+  const agents = await readAgentsAsync(listingRun(context), session);
   if (agents === null) return null;
   const status = new Map(agents.map((agent) => [agent.label, agent.status]));
-  for (const [workspace, id] of await readSessionIds(ctx)) claudeSessions.set(workspace, id);
+  const sessionIds = await readSessionIds(context);
+  for (const [workspace, id] of sessionIds) claudeSessions.set(workspace, id);
   return { agents, status };
 }
 
 /**
  * Claude session ids by workspace id. Keyed by WORKSPACE, not by agent name as `readAgentSessions` is: herdr names an agent only when its
  * `agent start` completes, and a start that a dialog held up past its wait never does (measured 2026-10-13, `name: null` on a running worker).
- * @param ctx the pool
+ * @param context the pool
  */
-async function readSessionIds(ctx: PoolContext): Promise<Map<string, string>> {
-  const { settings } = ctx;
+async function readSessionIds(context: PoolContext): Promise<Map<string, string>> {
+  const { settings } = context;
   try {
-    return sessionIdsOf(await listingRun(ctx)(["--session", settings.herdrSession, "agent", "list"]));
+    return sessionIdsOf(await listingRun(context)(["--session", settings.herdrSession, "agent", "list"]));
   } catch {
     return new Map();
   }

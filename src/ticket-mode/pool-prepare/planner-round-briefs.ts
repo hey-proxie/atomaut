@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { capPlanBriefText } from "../round-limits/cap-brief.ts";
 import { standoffPlanBriefText } from "../round-limits/standoff-brief.ts";
 import { cycleBriefText } from "../round-limits/cycle-brief.ts";
-import { attachesPlans } from "../pool/standoff/pool-cap.ts";
+import { doesAttachPlans } from "../pool/standoff/pool-cap.ts";
 import { feedbackAfterReplaced } from "../outside-calls/fallback-once.ts";
 import { planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
 import { logOf } from "../queue/run-log.ts";
@@ -29,7 +29,7 @@ export async function writeStandoffPlanBrief(ctx: PoolContext, entry: Entry, fil
   const { ticket, folder, dir, read, notes, connectors } = files;
   await planDownloadedAgain(ctx, ticket, "stand-off");
   const pathsDir = join(dir, "paths");
-  writeFileSync(join(dir, BRIEF_FILE), standoffPlanBriefText({ ticket, folder, ticketDir: dir, planDir: emptyPlanDir(dir), pathsDir, planNames: planNamesIn(ctx, pathsDir), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.feedback ?? ""), notes, connectors, read, takesPlans: attachesPlans(ctx) }));
+  writeFileSync(join(dir, BRIEF_FILE), standoffPlanBriefText({ ticket, folder, ticketDir: dir, planDir: emptyPlanDir(dir), pathsDir, planNames: planNamesIn(ctx, pathsDir), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.feedback ?? ""), notes, connectors, read, takesPlans: doesAttachPlans(ctx) }));
 }
 
 /**
@@ -69,7 +69,7 @@ export async function writeCapPlanBrief(ctx: PoolContext, entry: Entry, files: R
   const pathsDir = join(dir, "paths");
   const rounds = logOf(ctx.store.get(), ticket.key).flatMap((event) => (event.kind === "round" ? [`${event.cause}${event.reason === null ? "" : `: ${event.reason}`}`] : []));
   const blockers = (entry.blockers ?? []).filter(({ state }) => !waitEndsIn(state)).map(({ key, state }) => `${key} (${state})`);
-  writeFileSync(join(dir, BRIEF_FILE), capPlanBriefText({ ticket, folder, ticketDir: dir, planDir: emptyPlanDir(dir), pathsDir, planNames: planNamesIn(ctx, pathsDir), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.capRound?.latest ?? entry.feedback ?? ""), facts: { rounds, blockers, asked: entry.capPlans ?? 1 }, notes, connectors, read, takesPlans: attachesPlans(ctx) }));
+  writeFileSync(join(dir, BRIEF_FILE), capPlanBriefText({ ticket, folder, ticketDir: dir, planDir: emptyPlanDir(dir), pathsDir, planNames: planNamesIn(ctx, pathsDir), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.capRound?.latest ?? entry.feedback ?? ""), facts: { rounds, blockers, asked: entry.capPlans ?? 1 }, notes, connectors, read, takesPlans: doesAttachPlans(ctx) }));
 }
 
 /**

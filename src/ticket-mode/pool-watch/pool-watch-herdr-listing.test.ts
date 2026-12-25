@@ -3,15 +3,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import type { StepRun, RestoreStep } from "./pool-watch-herdr-listing.types.ts";
 
 /** What the process wrote to stderr while `run` ran. */
-async function stderrDuring(run: () => Promise<void>): Promise<string> {
+async function stderrDuring(run: StepRun): Promise<string> {
   const said: string[] = [];
   await runThenRestore(run, captureStderr(said));
   return said.join("");
 }
 
-async function runThenRestore(run: () => Promise<void>, restore: () => void): Promise<void> {
+async function runThenRestore(run: StepRun, restore: RestoreStep): Promise<void> {
   try {
     await run();
   } finally {
@@ -19,9 +20,9 @@ async function runThenRestore(run: () => Promise<void>, restore: () => void): Pr
   }
 }
 
-function captureStderr(said: string[]): () => void {
+function captureStderr(said: string[]): RestoreStep {
   const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((line: string) => { said.push(String(line)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
