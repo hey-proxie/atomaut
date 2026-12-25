@@ -1,4 +1,4 @@
-import type { FleetReads } from "../wait-on/fleet-reads.ts";
+import type { FleetReads } from "../wait-on/fleet-reads.types.ts";
 import type { createGate } from "./preflight.ts";
 import type { HookCommand } from "../worker-files/worker-files.ts";
 import type { TicketSettings } from "../settings/settings.ts";

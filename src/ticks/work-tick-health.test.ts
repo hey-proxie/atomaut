@@ -7,7 +7,7 @@
  * The phase test takes its finding instant from the real writer's own `phaseAt` stamp, since `phaseMarker` stamps it with the clock.
  */
 import { afterEach, test } from "node:test";
-import { spawnSync } from "node:child_process";
+import type { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { forgetActivation } from "../plugins/active.ts";

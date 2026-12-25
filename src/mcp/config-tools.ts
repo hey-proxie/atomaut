@@ -7,7 +7,7 @@ import type { ConfigDependencies } from "./config-tools.types.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import type { KeyRow, KeySet, KeysRead } from "../ticket-mode/settings-view/settings-key-route.types.ts";
-import type { NamedRun } from "../ticket-mode/settings-view/run-knowledge.ts";
+import type { NamedRun } from "../ticket-mode/settings-view/run-knowledge.types.ts";
 
 /** What a key read only when the board starts needs, as the concise answer says it. */
 export const BOARD_START = "read only when the board starts: restart_board puts a change in force";

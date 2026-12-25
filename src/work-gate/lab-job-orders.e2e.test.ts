@@ -19,6 +19,7 @@ import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { main as statePath } from "../ticks/state-path-command.ts";
 import { labJobFinishedOrders } from "./lab-job-orders.ts";
 import type { LabJobRecord } from "./lab-job-orders.types.ts";
+import type { LabJobReading } from "./lab-job-orders.e2e.types.ts";
 import { FINISHED_AT, record, writeRecords } from "./lab-job-orders.test.support.ts";
 
 const MODULE = JSON.stringify(fileURLToPath(new URL("./lab-job-orders.ts", import.meta.url)));
@@ -27,8 +28,8 @@ const NOW_MS = Date.parse(FINISHED_AT) + 60_000;
 
 /** A record written where `state:path` points on a host declaring `stateDir` is read, and wakes the row's holder. */
 async function assertAskedRecordWakes(stateDir: string | undefined): Promise<void> {
-  const { dir, read } = await readUnder(stateDir);
-  assert.equal(dir, `${stateDir ?? `${homeOf(stateDir)}/.cache/atomaut`}/lab-jobs`);
+  const { directory, read } = await readUnder(stateDir);
+  assert.equal(directory, `${stateDir ?? `${homeOf(stateDir)}/.cache/atomaut`}/lab-jobs`);
   assert.deepEqual(read.map((r) => r.invocation), ["inv-a"]);
   const row = { number: 7, labels: [{ name: "in-progress" }, { name: "session:s1" }] };
   const orders = labJobFinishedOrders([row], read, NOW_MS);
@@ -42,38 +43,38 @@ async function assertOldPathUnread(stateDir: string | undefined): Promise<void> 
   assert.ok(read.every((r) => r.invocation !== "inv-old"));
 }
 
-type Reading = { dir: string; read: LabJobRecord[] };
-const readings = new Map<string | undefined, Promise<Reading>>();
+const readings = new Map<string | undefined, Promise<LabJobReading>>();
 const homes = new Map<string | undefined, string>();
 const homeOf = (stateDir: string | undefined): string => homes.get(stateDir) ?? homes.set(stateDir, temporaryDirectory("lab-job-home-")).get(stateDir)!;
 
 /** What one real start of the gate's reader reads on a host declaring `stateDir`, started once for each host. */
-function readUnder(stateDir: string | undefined): Promise<Reading> {
+function readUnder(stateDir: string | undefined): Promise<LabJobReading> {
   const known = readings.get(stateDir) ?? firstReading(stateDir);
   readings.set(stateDir, known);
   return known;
 }
 
 /** Lays a record where `state:path` says and one under the old cache path, then reads, on a host declaring `stateDir`. */
-async function firstReading(stateDir: string | undefined): Promise<Reading> {
+async function firstReading(stateDir: string | undefined): Promise<LabJobReading> {
   const home = homeOf(stateDir);
   const host = hostFile(stateDir);
-  const dir = await askedRecordDir(host, home);
-  writeRecords(dir, [record("inv-a")]);
+  const directory = await askedRecordDirectory(host, home);
+  writeRecords(directory, [record("inv-a")]);
   writeRecords(`${home}/.cache/a11ign/lab-jobs`, [record("inv-old")]);
-  return { dir, read: inChild("lab.readLabJobRecords()", host, home) as LabJobRecord[] };
+  return { directory, read: inChild("lab.readLabJobRecords()", host, home) as LabJobRecord[] };
 }
 
 /** A copy of the host file this run uses, declaring `stateDir` when given and none when not. */
 function hostFile(stateDir?: string): string {
   const path = hostFileWithoutStateDirectory();
   if (stateDir === undefined) return path;
-  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), stateDir }));
+  const declared = JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(path, JSON.stringify({ ...declared, stateDir }));
   return path;
 }
 
 /** What `atomaut state:path lab-jobs` prints under `host` and `home`: the directory the playbook is told to write. */
-async function askedRecordDir(host: string, home: string): Promise<string> {
+async function askedRecordDirectory(host: string, home: string): Promise<string> {
   const declared = parseHostConfig(readFileSync(host, "utf8"));
   const run = await inProcess(() => statePath(["lab-jobs"], { host: declared, home, env: {} }));
   assert.equal(run.status, 0, `state:path failed: ${run.stderr.slice(0, STDERR_EXCERPT)}`);

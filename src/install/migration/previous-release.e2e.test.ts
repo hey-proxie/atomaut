@@ -19,7 +19,8 @@ import type { PreviousAnswer, PreviousReader } from "./previous-release.e2e.test
 import { defaultSchema } from "../../plugins/schema.ts";
 import { EVERY_KEY_HOST } from "../../ticket-mode/config-schema/every-key-host-fixture.ts";
 import { KEYS as MONITORING_KEYS } from "../../ticket-mode/settings/monitoring-settings.ts";
-import { knownTreeOf, knowsName, type KnownTree } from "../../ticket-mode/settings/unknown-settings.ts";
+import { knownTreeOf, knowsName } from "../../ticket-mode/settings/unknown-settings.ts";
+import type { KnownTree } from "../../ticket-mode/settings/unknown-settings.types.ts";
 import type { ServiceDependencies } from "../service.ts";
 import { main } from "../update-units.ts";
 import { FORMAT_VERSION, HOST_MIGRATIONS } from "./host-format.ts";

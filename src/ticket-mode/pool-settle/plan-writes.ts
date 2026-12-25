@@ -22,7 +22,6 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { reportedUnread, appendOutcomes } from "./round-records.ts";
 import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
 import type { AttachedRecord, Moving, MoveWrite, PlanFilesRequest, QueueChange, TakenPlanOptions, TicketWrite } from "./plan-writes.types.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
 /**

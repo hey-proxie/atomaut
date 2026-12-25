@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { failedCommand, REASON } from "./wake-spawn-refusal-reason.test.support.ts";
+import type { FailedExecution } from "./wake-spawn-refusal-reason.e2e.types.ts";
 
 /**
  * The error `execFileSync` really throws when a child exits non-zero having written `stderr`, as `defaultRun` would get it.
@@ -18,23 +19,23 @@ function realFailedCommand(stderr: string, argv: string[] = ["--session", "org",
   return failure;
 }
 
-function execExpectingFailure(stderr: string, argv: string[]) {
+function execExpectingFailure(stderr: string, argv: string[]): FailedExecution | undefined {
   try {
     execFileSync(process.execPath, ["-e", "process.stderr.write(process.env.REASON); process.exit(3)", "--", ...argv],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, REASON: stderr } });
     return undefined;
-  } catch (err) {
-    return err as Error & { stderr: string };
+  } catch (error) {
+    return error as FailedExecution;
   }
 }
 
 test("#3032 POSITIVE CONTROL: the fixture's error opens with the argv echo and keeps the reason on `stderr`", () => {
-  const err = realFailedCommand(REASON);
-  assert.match(err.message.split("\n")[0], /^Command failed: /, "the line the old refusal quoted");
-  assert.ok(err.message.split("\n")[0].includes("agent start"), "and it is the argv, not the reason");
-  assert.ok(!err.message.split("\n")[0].includes(REASON));
-  assert.equal(err.stderr, REASON, "herdr's own words are on `stderr`");
+  const error = realFailedCommand(REASON);
+  assert.match(error.message.split("\n", 1)[0], /^Command failed: /, "the line the old refusal quoted");
+  assert.ok(error.message.split("\n", 1)[0].includes("agent start"), "and it is the argv, not the reason");
+  assert.ok(!error.message.split("\n", 1)[0].includes(REASON));
+  assert.equal(error.stderr, REASON, "herdr's own words are on `stderr`");
   const built = failedCommand(REASON);
-  assert.equal(built.stderr, err.stderr);
-  assert.equal(built.message.slice(built.message.indexOf("\n")), err.message.slice(err.message.indexOf("\n")), "after the echo, both hold what the child wrote");
+  assert.equal(built.stderr, error.stderr);
+  assert.equal(built.message.slice(built.message.indexOf("\n")), error.message.slice(error.message.indexOf("\n")), "after the echo, both hold what the child wrote");
 });

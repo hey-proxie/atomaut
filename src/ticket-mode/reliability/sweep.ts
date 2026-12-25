@@ -104,14 +104,14 @@ async function doesGiveUpReadings(context: PoolContext, watch: Watch): Promise<b
  * @param watch the reopened watch whose ticket is queued
  */
 async function queueReopened(context: PoolContext, watch: Watch): Promise<boolean> {
-  const refuse = (why: string): false => { sayOnce(watch.key, `${watch.key}: the board could not queue the reopened ticket: ${why}`); return false; };
+  const isRefusal = (why: string): false => { sayOnce(watch.key, `${watch.key}: the board could not queue the reopened ticket: ${why}`); return false; };
   const choice = context.deps.runChoice?.();
-  if (choice === undefined) return refuse("it has no saved model to queue it on");
+  if (choice === undefined) return isRefusal("it has no saved model to queue it on");
   const ticket = await within(context, `read of ${watch.key}`, context.source.read(watch.key));
-  if (ticket === null) return refuse("the tracker has no such ticket");
+  if (ticket === null) return isRefusal("the tracker has no such ticket");
   update(context, (queue) => enqueue(dismiss(queue, ticket.key, context.now()), [ticket], { choice, now: context.now() }));
   const entry = find(context.store.get(), ticket.key);
-  return (entry !== undefined && entry.phase !== "finished") || refuse("a finished run of it is still on the queue");
+  return (entry !== undefined && entry.phase !== "finished") || isRefusal("a finished run of it is still on the queue");
 }
 
 /**
@@ -123,13 +123,13 @@ async function queueReopened(context: PoolContext, watch: Watch): Promise<boolea
  */
 async function moveOut(context: PoolContext, watch: Watch): Promise<boolean> {
   const { source, settings } = context;
-  const refuse = (why: string): false => { sayOnce(watch.key, `${watch.key}: its figure breached and the board could not reopen it: ${why}`); return false; };
-  if (source.restoreState === undefined) return refuse("this tracker cannot move a ticket out of its completed state");
+  const isRefusal = (why: string): false => { sayOnce(watch.key, `${watch.key}: its figure breached and the board could not reopen it: ${why}`); return false; };
+  if (source.restoreState === undefined) return isRefusal("this tracker cannot move a ticket out of its completed state");
   const ticket = await within(context, `read of ${watch.key}`, source.read(watch.key));
-  if (ticket === null) return refuse("the tracker has no such ticket");
+  if (ticket === null) return isRefusal("the tracker has no such ticket");
   const note = await within(context, `move of ${watch.key}`, source.restoreState(watch.key, { from: settings.workingState ?? REOPEN_STATE, to: ticket.status }));
   const after = await within(context, `read of ${watch.key}`, source.read(watch.key));
-  if (after === null || after.status === ticket.status) return refuse(note ?? `it is still ${ticket.status}`);
+  if (after === null || after.status === ticket.status) return isRefusal(note ?? `it is still ${ticket.status}`);
   forgetMissing(boardGuard(settings.stateDir, context.now), watch.key);
   return true;
 }

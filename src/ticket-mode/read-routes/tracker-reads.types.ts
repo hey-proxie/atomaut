@@ -15,3 +15,6 @@ export type PeopleRead = () => Promise<People>;
 
 /** Who holds the open tickets as last read, and the reading in flight, if one is. */
 export type PeopleCache = { people: TimedPeople | null; reading: Promise<TimedPeople> | null };
+
+/** A reading that holds its answer as `value`. */
+export type HasValue = { value: unknown };

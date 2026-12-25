@@ -59,7 +59,8 @@ test("HEY-249: `--ingest` keeps its own peak memory for the next lease, and `--f
   const file = join(fakeHome.dir, ".cache", "atomaut", "trace-memory-ingest.json");
   await fakeHome.run("--freshness");
   assert.equal(existsSync(file), false);
-  assert.equal((await fakeHome.run("--ingest", "--since", "2026-10-01T00:00:00Z")).status, 0);
+  const ingest = await fakeHome.run("--ingest", "--since", "2026-10-01T00:00:00Z");
+  assert.equal(ingest.status, 0);
   const [bytes] = Object.values(JSON.parse(readFileSync(file, "utf8"))) as number[];
   assert.ok(bytes! > 10 * 1024 * 1024, `a node process holds more than 10 MB: ${bytes}`);
 });

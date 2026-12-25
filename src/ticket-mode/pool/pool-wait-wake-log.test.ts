@@ -91,7 +91,8 @@ test("HEY-43: a finished fleet job's wake is one accepted `wake` event, at the t
 
 test("HEY-43: a failed CI run's wake is logged with `failed` and the run's name", async () => {
   const run = await waitingRun("A11-231", [{ ciRun: `${REPO}#8812` }], { codeHost: hostWithRun("failure") });
-  const said = (await captureStderr(() => run.passes(5))).filter((line) => line.includes("was prompted once because what it waited on failed"));
+  const logged = await captureStderr(() => run.passes(5));
+  const said = logged.filter((line) => line.includes("was prompted once because what it waited on failed"));
   assert.deepEqual(run.wakes().map(({ why, wait, accepted }) => [why, wait, accepted]), [["failed", `ciRun ${REPO}#8812`, true]]);
   assert.deepEqual(said.map((line) => shapeOf({ _SYSTEMD_USER_UNIT: "atomaut-instance.service" }, line.trimEnd()).level), ["info"], "the board did its part: its line is no error");
 });

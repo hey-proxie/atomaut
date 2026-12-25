@@ -54,7 +54,7 @@ export function milestoneClockFact({ openRowsRead, prsRead, keyedPrsRead = [], n
  */
 function countedClockRows(row: any, now: number, declaration: Parameters<typeof adopterRowKind>[1] | undefined): import("../../org-health/fleet-build-readings.types.ts").ClockRow[] {
   const counted = clockRowOf(row, now);
-  if (declaration === undefined || !adopterFacingDeclared(declaration) || counted.epic) return [counted];
+  if (declaration === undefined || !isAdopterFacingDeclared(declaration) || counted.epic) return [counted];
   const { kind, unreadable } = adopterRowKind(declaredRegionFiles(String(row.body ?? "")), declaration);
   if (kind === "adopter") return [counted];
   return unreadable ? [{ ...counted, createdAt: null, state: "Region unreadable, so not known to be adopter-facing" }] : [];
@@ -66,7 +66,7 @@ function countedClockRows(row: any, now: number, declaration: Parameters<typeof 
  * @param declaration the project's declaration, with its `dora` entries
  * @param declaration.dora the repositories the project releases, with their paths
  */
-export const adopterFacingDeclared = (declaration: AdopterFacingDeclaration): boolean => declaration.dora.some((entry) => entry.adopterFacing !== undefined);
+export const isAdopterFacingDeclared = (declaration: AdopterFacingDeclaration): boolean => declaration.dora.some((entry) => entry.adopterFacing !== undefined);
 
 /**
  * #4378: IS THIS ROW ADOPTER-FACING -- #3820's `rowKind`, said back as `adopter` or `org` with the entry that made it org. `unreadable` is

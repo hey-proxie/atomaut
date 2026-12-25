@@ -6,7 +6,7 @@ import { todayIso } from "../../../holds/waiting-condition.ts";
 import { subjectRef } from "../../../review/review-attribution.ts";
 import { REPO } from "../../../project/project-identity.ts";
 import { START_CAUSES } from "../../../failures/cause-declaration.ts";
-import { trunkRedOrders, readTrunkRed } from "../../../trunk/trunk-red.ts";
+import { trunkRedOrders } from "../../../trunk/trunk-red.ts";
 import { greenUnarmedOrders, reviewBlockedOrders, stalledPrOrders, STALL_REASONS_WITHOUT_A_CAUSE } from "../../pr-orders/pr-gate-readings.ts";
 import { perPullRequestOrders, ownerlessAsks, ownerlessUnarmedOrders, withholdOutsideFollowUps, routeDeadOwnerRefusals, reviewOnlyRefs } from "../../pr-orders.ts";
 import { sessionPrVerdictWakes } from "../../outside-session-pr.ts";
@@ -18,7 +18,7 @@ import { pipelineCodeownerReviewMissing, pipelineCodeownerReviewOrders, reviewBl
 import { branchesToReplace } from "../../reads.ts";
 import { declaredIdentities } from "../../../review/review-trust.ts";
 import { claimedRowAmendedOrders } from "../../causes/rows-amended.ts";
-import { answerGivenOrdersOrNone, answerOrders, bareAnswerOrdersOrNone, blockedReferentOrders, answerGivenOrders, bareAnswerLabelOrders } from "../../causes/rows-answers.ts";
+import { answerGivenOrdersOrNone, answerOrders, bareAnswerOrdersOrNone, blockedReferentOrders } from "../../causes/rows-answers.ts";
 import { agedBacklogOrders, chairmanOrders, emptyShelfOrder, laneBacklogOrders } from "../../causes/rows-backlog.ts";
 import { unclaimedBlockerClearedOrders } from "../../causes/rows-blocker-cleared.ts";
 import { chairmanAnsweredOrders } from "../../causes/rows-chairman.ts";
@@ -31,7 +31,6 @@ import { blockerClearedOrders, hostDriftOrders } from "../../../work-gate.ts";
 import { ownerOf } from "../../vocabulary.ts";
 import { ownerlessAskFlagOn, recheckFlagOn, outsideSessionPrFlagOn, rowReviewSkillFlagOn, sameHeadRefailFlagOn, isPrOwnerRoutingFlagOn } from "../tick-decisions-and-flags/machinery-flag-readings.ts";
 import type { DecideInput, DecidedOrders, DrainWithheldInput, GreenUnarmedInput, OwnerRoutingReading, ReviewBlockedRoutingInput, RoutedOrdersInput, RoutingReads, RoutingReadsInput, RowOfferInput, UnclaimedClearedInput } from "./decide-orders.types.ts";
-import type { UnarmedFacts } from "../../pr-orders/pr-gate-readings.ts";
 
 /**
  * PURE. The orders the state implies.

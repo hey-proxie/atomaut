@@ -221,11 +221,11 @@ function isHttpsUrl(url: URL | null): url is URL {
 
 /**
  * The directory agent-org's config files are in: under `$XDG_CONFIG_HOME` when it is an absolute path, as the XDG rule says, and `~/.config` otherwise.
- * @param env the environment variables, `process.env` by default
+ * @param environment the environment variables, `process.env` by default
  * @param home the home directory, which `~/.config` is under
  */
-export function configDirectory(env: Readonly<Record<string, string | undefined>> = process.env, home: string = homedir()): string {
-  const base = env.XDG_CONFIG_HOME;
+export function configDirectory(environment: Readonly<Record<string, string | undefined>> = process.env, home: string = homedir()): string {
+  const base = environment.XDG_CONFIG_HOME;
   return join(base !== undefined && isAbsolute(base) ? base : join(home, ".config"), "agent-org");
 }
 

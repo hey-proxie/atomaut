@@ -16,17 +16,17 @@ const TRACE = fileURLToPath(new URL("./trace.ts", import.meta.url));
 
 /** A scratch HOME for the CLI: a wake ledger, one transcript of one turn, and the places a run would write. */
 function cliHome() {
-  const dir = temporaryDirectory("freshness-cli-home-");
-  mkdirSync(join(dir, ".cache", "atomaut"), { recursive: true });
-  writeFileSync(join(dir, ".cache", "atomaut", "wake-ledger"), "");
-  mkdirSync(join(dir, ".claude", "projects", "-proj"), { recursive: true });
-  const transcript = join(dir, ".claude", "projects", "-proj", "worker.jsonl");
+  const directory = temporaryDirectory("freshness-cli-home-");
+  mkdirSync(join(directory, ".cache", "atomaut"), { recursive: true });
+  writeFileSync(join(directory, ".cache", "atomaut", "wake-ledger"), "");
+  mkdirSync(join(directory, ".claude", "projects", "-proj"), { recursive: true });
+  const transcript = join(directory, ".claude", "projects", "-proj", "worker.jsonl");
   writeFileSync(transcript, `${[wakeRecord("2026-10-04T10:00:00.000Z", "worker-9001"), blockRecord("2026-10-04T10:00:04.000Z", "msg_w")].join("\n")}\n`);
-  const storePath = join(dir, "events.ndjson");
+  const storePath = join(directory, "events.ndjson");
   const run = (...flags: string[]) => spawnSync(process.execPath, [TRACE, "--", ...flags, "--store", storePath], {
-    encoding: "utf8", cwd: PROJECT, env: { PATH: `${GH_BIN}:/usr/bin:/bin`, HOME: dir, ATOMAUT_HOST: HOST_FILE },
+    encoding: "utf8", cwd: PROJECT, env: { PATH: `${GH_BIN}:/usr/bin:/bin`, HOME: directory, ATOMAUT_HOST: HOST_FILE },
   });
-  return { dir, transcript, storePath, run };
+  return { dir: directory, transcript, storePath, run };
 }
 
 test("HEY-249: the unit's own entry runs to its end: it ingests and prints the store's line", () => {

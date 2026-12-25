@@ -122,7 +122,7 @@ function Filled({ data, page }: PageDataProps) {
 
 function postPicked(page: PageState): void {
   const keys = page.picked.keys;
-  void page.publisher.publish(keys).then((accepted) => accepted && page.picked.remove(keys));
+  void page.publisher.didPublish(keys).then((accepted) => accepted && page.picked.remove(keys));
 }
 
 /**

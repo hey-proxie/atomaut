@@ -5,15 +5,9 @@
  */
 import { versionNameOf } from "../../lib/version-folder-name.ts";
 import type { HeldRun } from "../queue/queue-pins.ts";
-import { type KnownTree, knowsName } from "../settings/unknown-settings.ts";
-
-export type NamedRun = Readonly<{ run: string; version: string }>;
-
-/** The runs whose version does not know the key, and those whose version cannot be read; each list is left out when empty. */
-export type RunKnowledge = Readonly<{ runsWithoutIt?: readonly NamedRun[]; runsNotRead?: readonly NamedRun[] }>;
-
-/** The runs that hold a version, the folder the board itself runs from, what this version knows, and what a folder's version knows. */
-export type RunKnowledgeSources = Readonly<{ runs: readonly HeldRun[]; ownRoot: string; known: KnownTree; settingsOf: (root: string) => Promise<KnownTree | null> }>;
+import { knowsName } from "../settings/unknown-settings.ts";
+import type { KnownTree } from "../settings/unknown-settings.types.ts";
+import type { NamedRun, RunKnowledge, RunKnowledgeSources, SettingsMatch } from "./run-knowledge.types.ts";
 
 /**
  * The runs to name for a set of `key` to `value`. A run on the board's own folder knows what the board knows, and is skipped.
@@ -25,8 +19,8 @@ export async function runKnowledge(sources: RunKnowledgeSources, key: string, va
   const keys = keysSet(key, value, sources.known);
   const others = sources.runs.filter(({ toolRoot }) => toolRoot !== sources.ownRoot.replace(/\/+$/, ""));
   const read = await settingsByRoot(others, sources.settingsOf);
-  const namedWhere = (matches: (settings: KnownTree | null) => boolean) => others.filter(({ toolRoot }) => matches(read.get(toolRoot) ?? null)).map(namedOf);
-  return listed(namedWhere((settings) => settings !== null && !keys.every((set) => knowsName(settings, set))), namedWhere((settings) => settings === null));
+  const namedWhere = (isMatch: SettingsMatch) => others.filter(({ toolRoot }) => isMatch(read.get(toolRoot) ?? null)).map(namedOf);
+  return listed(namedWhere((settings) => settings !== null && keys.some((set) => !knowsName(settings, set))), namedWhere((settings) => settings === null));
 }
 
 /**

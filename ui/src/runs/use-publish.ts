@@ -15,9 +15,9 @@ export function usePublish({ client, refresh }: UsePublishProps): Publisher {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
-  const publish = (keys: readonly string[]): Promise<boolean> => postKeys({ client, keys, refresh, setBusy, setRefusal });
+  const didPublish = (keys: readonly string[]): Promise<boolean> => postKeys({ client, keys, refresh, setBusy, setRefusal });
 
-  return { busy, refusal, clearRefusal: () => setRefusal(null), publish };
+  return { busy, refusal, clearRefusal: () => setRefusal(null), didPublish };
 }
 
 async function postKeys({ client, keys, refresh, setBusy, setRefusal }: PostKeysProps): Promise<boolean> {

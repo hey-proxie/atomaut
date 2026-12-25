@@ -38,3 +38,6 @@ export type CodeHostInputs = Readonly<{ block: unknown; root: Record<string, unk
 
 /** The inputs of the tracker's `key`: its plugin, the block's own settings, the host file's tickets, the old keys read so far and the registry. */
 export type TrackerKeyInputs = Readonly<{ provider: Named; own: OwnReader; tickets: Record<string, unknown>; read: AliasRead[]; catalog: Catalog }>;
+
+/** The settings of a plugin that its block does not read by name: its block, the block's value as the file holds it, and the plugin. */
+export type OwnSettingsInputs = Readonly<{ block: ProviderBlock; value: unknown; provider: string }>;

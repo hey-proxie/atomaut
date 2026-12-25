@@ -436,7 +436,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
   try {
     await main();
   } catch (error) {
-    process.stderr.write(`headless-pilot: ${error instanceof Error ? error.stack ?? error.message : String(error)}\n`);
+    process.stderr.write(`headless-pilot: ${Error.isError(error) ? error.stack ?? error.message : String(error)}\n`);
     process.exit(1);
   }
 }

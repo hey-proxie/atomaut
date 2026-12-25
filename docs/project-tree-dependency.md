@@ -64,7 +64,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/acceptance-commands.test.ts` | 8 / 307 | `<runtime>` | needs the real project/runtime |
 | `src/packaging/cross-repository-red-refusal.test.ts` | 8 / 20 | not identified | unresolved (read the test body) |
 | `src/packaging/row-filing-guidance.test.ts` | 8 / 9 | `docs/row-filing.md` | project content |
-| `src/work-gate-cross-repo-pr-owner.test.ts` | 8 / 13 | `<roster/order fields>` | declaration |
+| `src/work-gate-cross-repository-pr-owner.test.ts` | 8 / 13 | `<roster/order fields>` | declaration |
 | `src/packaging/pr-owner-total.test.ts` | 7 / 10 | `<roster/order fields>` | declaration |
 | `src/work-gate-github-incident.test.ts` | 7 / 16 | not identified | unresolved (read the test body) |
 | `src/packaging/cross-repo-red-disarms.test.ts` | 6 / 8 | not identified | unresolved (read the test body) |

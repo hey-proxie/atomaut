@@ -40,15 +40,15 @@ function outputOf(response: unknown): string {
 }
 
 /**
- * Append `pull` to the record in `ticketDir`, once: an address already there is not written again. Throws when the record cannot be written, and, while `ATOMAUT_UNDER_TEST` is set (the rstest config sets it for every test worker and child),
- * when `ticketDir` is inside the live state directory: nothing is written. A test takes its ticket folder from a temporary directory. Only the hook writes the file.
+ * Append `pull` to the record in `ticketDirectory`, once: an address already there is not written again. Throws when the record cannot be written, and, while `ATOMAUT_UNDER_TEST` is set (the rstest config sets it for every test worker and child),
+ * when `ticketDirectory` is inside the live state directory: nothing is written. A test takes its ticket folder from a temporary directory. Only the hook writes the file.
  */
-export function recordOpenedPull(ticketDir: string, pull: OpenedPull): void {
-  if (process.env.ATOMAUT_UNDER_TEST !== undefined && isInsideLiveState(ticketDir)) {
-    throw new Error(`${ticketDir} is in the board's live state directory, which a test run may not write: take the ticket folder from a temporary directory`);
+export function recordOpenedPull(ticketDirectory: string, pull: OpenedPull): void {
+  if (process.env.ATOMAUT_UNDER_TEST !== undefined && isInsideLiveState(ticketDirectory)) {
+    throw new Error(`${ticketDirectory} is in the board's live state directory, which a test run may not write: take the ticket folder from a temporary directory`);
   }
-  if (readOpenedPulls(ticketDir).some(({ url }) => url === pull.url)) return;
-  appendFileSync(join(ticketDir, OPENED_FILE), `${JSON.stringify(pull)}\n`);
+  if (readOpenedPulls(ticketDirectory).some(({ url }) => url === pull.url)) return;
+  appendFileSync(join(ticketDirectory, OPENED_FILE), `${JSON.stringify(pull)}\n`);
 }
 
 /** The board's own state directory on this machine: where a test must never write. The account's home, not `HOME`, which a test run replaces (A11-587). */
@@ -60,12 +60,12 @@ function isInsideLiveState(path: string): boolean {
   return from === "" || (!from.startsWith("..") && !isAbsolute(from));
 }
 
-/** The pull requests the record in `ticketDir` holds, for a caller that has nowhere to say what is wrong with it (the hook, which only lets a URL through when it is on the record). */
-export const readOpenedPulls = (ticketDir: string): readonly OpenedPull[] => readOpenedRecord(ticketDir).pulls;
+/** The pull requests the record in `ticketDirectory` holds, for a caller that has nowhere to say what is wrong with it (the hook, which only lets a URL through when it is on the record). */
+export const readOpenedPulls = (ticketDirectory: string): readonly OpenedPull[] => readOpenedRecord(ticketDirectory).pulls;
 
-/** The pull requests the record in `ticketDir` holds, and the problem reading it had, if any. */
-export function readOpenedRecord(ticketDir: string): OpenedRecord {
-  const file = join(ticketDir, OPENED_FILE);
+/** The pull requests the record in `ticketDirectory` holds, and the problem reading it had, if any. */
+export function readOpenedRecord(ticketDirectory: string): OpenedRecord {
+  const file = join(ticketDirectory, OPENED_FILE);
   if (!existsSync(file)) return { pulls: [], problem: null };
   const read = recordTextOf(file);
   if ("problem" in read) return { pulls: [], problem: read.problem };

@@ -45,7 +45,7 @@ async function leftForPerson(context: PoolContext, run: RunWatch, dialogs: RunDi
 /** The pane of `run` in the pool `context` as `how` it was seen, read when it may sit on a dialog or is watched for the resume menu: the read, and the dialog in it. */
 async function dialogPane(context: PoolContext, run: RunWatch, how: SeenPane): Promise<ShownPane> {
   const isWatched = how.seen !== "working" && watchesResumeMenu(context, run.name);
-  const read = how.sitting || isWatched ? await readPane(context, runPlace(context, run.entry)) : null;
+  const read = isWatched || how.sitting ? await readPane(context, runPlace(context, run.entry)) : null;
   return { read, shown: read?.read === "shown" ? read.prompt : null };
 }
 

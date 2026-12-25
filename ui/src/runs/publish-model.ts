@@ -3,7 +3,6 @@
  * file only adds the machine's gate (`/api/config`'s `publish`) and the words the five Publish boards draw.
  */
 import { isBeingPublished, isPublishable, publishNote, shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-import { isPublishable as publishable } from "../../../src/ticket-mode/board-view/pull-status-and-notes/publish-offers.ts";
 import type { ConfigView } from "../api/types.ts";
 import type { RunEntry } from "./index.types.ts";
 import type { PublishState, Publishing, QueuePublish } from "./publish-model.types.ts";

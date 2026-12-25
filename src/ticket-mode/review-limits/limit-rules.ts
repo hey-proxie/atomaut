@@ -1,7 +1,8 @@
 /**
  * When a limit of the ChatGPT plan counts as spent, and when the last hours' pace runs one out (HEY-397). PURE.
  */
-import type { CodexLimits, LimitReading, LimitWindow } from "./codex-limits.ts";
+import type { CodexLimits, LimitReading } from "./codex-limits.types.ts";
+import type { PaceGiven, Pace, SpentWindow, WindowKey } from "./limit-rules.types.ts";
 
 /** A window used above this has under 3% left, and counts as spent. */
 const SPENT_ABOVE_PERCENT = 97;
@@ -17,15 +18,9 @@ const SAME_WINDOW_MS = 60_000;
 
 const FULL_PERCENT = 100;
 
-/** Which of the plan's two windows. */
-export type WindowKey = "fiveHour" | "week";
-
 export const WINDOW_NAMES: Readonly<Record<WindowKey, string>> = { fiveHour: "5-hour", week: "weekly" };
 
 export const WINDOW_KEYS: readonly WindowKey[] = ["fiveHour", "week"];
-
-/** A window that is spent, by name. */
-export type SpentWindow = Readonly<{ name: string; window: LimitWindow }>;
 
 /**
  * The spent windows of `limits` at `now`: each above the line and not yet reset. A reading that is missing or unreadable has none.
@@ -37,9 +32,6 @@ export function spentWindows(limits: CodexLimits, now: number): readonly SpentWi
   return WINDOW_KEYS.map((key) => ({ name: WINDOW_NAMES[key], window: limits[key] })).filter(({ window }) => window.usedPercent > SPENT_ABOVE_PERCENT && window.resetsAt > now);
 }
 
-/** When a window runs out at the last hours' pace (epoch ms, never before the time asked), or that it lasts until its reset, or that there are too few readings to say. */
-export type Pace = number | "lasts" | "unknown";
-
 /**
  * The pace of the window `key` of the reading `latest`, from the readings of the same window written in the {@link PACE_OVER_MS} before `now`.
  * @param latest the newest reading
@@ -48,11 +40,12 @@ export type Pace = number | "lasts" | "unknown";
  * @param given.history every reading read, in any order
  * @param given.now the time asked about
  */
-export function paceOf(latest: LimitReading, key: WindowKey, { history, now }: { history: readonly LimitReading[]; now: number }): Pace {
+export function paceOf(latest: LimitReading, key: WindowKey, { history, now }: PaceGiven): Pace {
   const window = latest[key];
   if (window.resetsAt <= now) return "lasts";
   const inWindow = history.filter((each) => each.at >= now - PACE_OVER_MS && Math.abs(each[key].resetsAt - window.resetsAt) <= SAME_WINDOW_MS);
-  const first = inWindow.reduce((earliest, each) => (each.at < earliest.at ? each : earliest), latest);
+  let first = latest;
+  for (const each of inWindow) if (each.at < first.at) first = each;
   if (latest.at - first.at < PACE_APART_MS) return "unknown";
   const perMs = (window.usedPercent - first[key].usedPercent) / (latest.at - first.at);
   if (perMs <= 0) return "lasts";

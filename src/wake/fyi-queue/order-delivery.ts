@@ -13,7 +13,6 @@ import { defaultRun } from "../exit-and-limits.ts";
 import { AGENT_ABSENT, NO_CLEAR_NOTE, wakeIdOf } from "../../ticket-mode/seat-prompt/seat-delivery.ts";
 import { contextBefore, promptTarget } from "./prompt-delivery.ts";
 import type { ArmNote, ClearedContext, ContinuationNote, Continuation, DeliverDependencies, DeliverResult, DeliverySeats, DeliveryState, DeliveryTail, GateOrder, GoneSeatInput, LandedNote, LiveSeat, RefusedSeat, RoutedOrder, RoutedTarget } from "./order-delivery.types.ts";
-import type { OrderClock } from "../fyi-delivery-and-limits.ts";
 
 
 /**
@@ -36,7 +35,7 @@ import type { OrderClock } from "../fyi-delivery-and-limits.ts";
  *
  *   `session` (HEY-103) is the herdr session a standing seat is cleared and prompted in, `org` by default;
  *   `relane` (#3465) is {@link relaneTarget}'s clock and the deferral record: a declared finishing order over the bound goes to a free engineer. Absent, none is re-laned.
- *   `clock` is the standing seats' last-order record and the time ({@link OrderClock}, #3440); absent, no seat's window is kept for
+ *   `clock` is the standing seats' last-order record and the time (an `OrderClock` from `fyi-delivery-and-limits.ts`, #3440); absent, no seat's window is kept for
  *   being recent. `sleep` is the clear's settle ({@link clearContext}): real by default, injected only by a test that is not about the delay (#2546);
  *   `contextRoot` is {@link instanceCacheRead}'s transcript root (#2688), real `~/.claude/projects` by default, injected only by a test;
  *   `unavailable` says why a session cannot ANSWER now (`unavailableReason`), and an order to one is refused with that

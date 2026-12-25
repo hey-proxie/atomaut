@@ -1,4 +1,4 @@
-import type { RunKnowledge } from "./run-knowledge.ts";
+import type { RunKnowledge } from "./run-knowledge.types.ts";
 import type { Applies } from "../config-schema/config-schema.types.ts";
 import type { DecisionDependencies } from "../decisions/decision-route.types.ts";
 import type { FileSystem } from "./settings-edit.types.ts";

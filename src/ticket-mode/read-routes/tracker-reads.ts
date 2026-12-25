@@ -2,7 +2,7 @@
  * The tracker's reads beyond the lists: whose key this is, who holds the open tickets, and which of the Assignee row and the Pick view the tracker can widen.
  */
 import type { Assignee, TicketSource } from "../ticket-source/source.ts";
-import type { PeopleCache, PeopleRead, TimedPeople, TrackerReads } from "./tracker-reads.types.ts";
+import type { HasValue, PeopleCache, PeopleRead, TimedPeople, TrackerReads } from "./tracker-reads.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { joinedReading } from "../outside-calls/tracker-wait.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
@@ -48,13 +48,22 @@ function cachedPeopleRead(source: TicketSource): PeopleRead {
   const cache: PeopleCache = { people: null, reading: null };
   return async () => {
     if (cache.people !== null && Date.now() - cache.people.at < PEOPLE_FRESH_MS) return cache.people.value;
-    if (cache.reading !== null) return (await joinedReading(cache.reading)).value;
+    if (cache.reading !== null) return joinedValueOf(cache.reading);
     const pending = (cache.reading = readPeople(source));
     const read = await attemptAsync(() => pending);
     if (cache.reading === pending) cache.reading = null;
     if (!read.ok) throw read.error;
     return (cache.people = read.value).value;
   };
+}
+
+/**
+ * The value of a people reading that a caller joins, once it has settled.
+ * @param reading the reading to join
+ */
+async function joinedValueOf<T extends HasValue>(reading: Promise<T>): Promise<T["value"]> {
+  const { value } = await joinedReading(reading);
+  return value;
 }
 
 /** Reads who holds the open tickets from `source`, and when. */

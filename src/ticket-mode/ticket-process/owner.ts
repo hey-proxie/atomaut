@@ -14,8 +14,8 @@ const KEY = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 export function ownedBy(caller: Caller, stateDirectory: string): Owned | string {
   const key = keyOf(caller);
   if ("refusal" in key) return key.refusal;
-  const ticketDir = ticketFilesDirectory(stateDirectory, key.key);
-  return KEY.test(key.key) && existsSync(ticketDir) ? { key: key.key, ticketDir } : `this board has no folder for a ticket ${key.key} (${ticketDir})`;
+  const ticketDirectory = ticketFilesDirectory(stateDirectory, key.key);
+  return KEY.test(key.key) && existsSync(ticketDirectory) ? { key: key.key, ticketDir: ticketDirectory } : `this board has no folder for a ticket ${key.key} (${ticketDirectory})`;
 }
 
 /** The key a caller may act for, whose environment names `ticket`, who is in the scope of `unit` and gave `named`, or why there is none. PURE. */

@@ -47,3 +47,15 @@ export type OverlappingField = { overlapping: UrlField[] };
 
 /** What a test's board is built from: the ticket's description, the tracker operations to replace, and the fields laid over pull request 7. */
 export type BoardOptions = Readonly<{ description?: string; source?: Partial<TicketSource>; pull?: Partial<FakePull> }>;
+
+/** The answer of the record route with `queue=1`: the queue run it read, if any. */
+export type QueueRunAnswer = { queueRun?: { jobs: string[]; failures?: { excerpt: string }[] } | null };
+
+/** The removal from the merge queue that a recorded pull request file holds, with the commits it was taken from. */
+export type RecordedRemovalFile = { headCommit: { oid: string }; removal: { beforeCommit: { oid: string; parents: { nodes: { oid: string }[] } } } };
+
+/** The answer of the record route with `queue=1` for a head the queue run built, as the test reads it. */
+export type QueueRecordAnswer = { head: string; queueRun: { builtHead: string } };
+
+/** The `uncheckedSince` a pull request record holds, or null when none is recorded. */
+export type UncheckedSinceRecord = { uncheckedSince: string | null };

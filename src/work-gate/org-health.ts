@@ -28,7 +28,7 @@ export { boardTruthNow, readBoardTruthAudit, boardRowsOf, postBoardTruth, readBo
 export type { BoardTruthInput } from "./org-health/board-truth-step.types.ts";
 export { readMilestoneMoves } from "./org-health/milestone-clock.ts";
 export { reviewGatedFacts, readSweepFact } from "./org-health/tick-facts-and-seams.ts";
-export { adopterFacingDeclared, milestoneClockFact, adopterRowKind } from "./org-health/milestone-clock-rows.ts";
+export { isAdopterFacingDeclared, milestoneClockFact, adopterRowKind } from "./org-health/milestone-clock-rows.ts";
 
 
 

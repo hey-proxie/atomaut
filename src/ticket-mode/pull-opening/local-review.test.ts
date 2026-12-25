@@ -65,25 +65,25 @@ test("A11-440: a review that was not convinced refuses the create whatever the b
  * @param gitOver the worktree's git answers that differ from the defaults
  */
 async function reviewWith(reply: string | Error, gitOver: FakeGitOptions = {}) {
-  const ticketDir = mkdtempSync(join(tmpdir(), "local-review-"));
+  const ticketDirectory = mkdtempSync(join(tmpdir(), "local-review-"));
   const { git, asked } = fakeGit(gitOver);
   const reviews: ReviewCall[] = [];
   const dependencies: LocalReviewDependencies = {
-    git, model: "m", effort: "e", skill: "/tool/src/skills/row-review/SKILL.md", ticketDir, baseBranch: null, now: () => Date.UTC(2026, 10, 14),
+    git, model: "m", effort: "e", skill: "/tool/src/skills/row-review/SKILL.md", ticketDir: ticketDirectory, baseBranch: null, now: () => Date.UTC(2026, 10, 14),
     review: async (options) => { reviews.push(options); if (Error.isError(reply)) throw reply; return reply; },
     verdictOf: (text) => (/VERDICT: not convinced\s*$/.test(text) ? "not convinced" : (/VERDICT: convinced\s*$/.test(text) ? "convinced" : null)),
   };
   try {
     const result = await runLocalReview(dependencies);
-    return { result, ...recordedIn(ticketDir), reviews, asked };
+    return { result, ...recordedIn(ticketDirectory), reviews, asked };
   } finally {
-    rmSync(ticketDir, { recursive: true, force: true });
+    rmSync(ticketDirectory, { recursive: true, force: true });
   }
 }
 
-function recordedIn(ticketDir: string) {
-  const records = readLocalReviews(join(ticketDir, LOCAL_REVIEW_RECORD_FILE));
-  const kept = (name: string) => (existsSync(join(ticketDir, LOCAL_REVIEW_DIR, name)) ? readFileSync(join(ticketDir, LOCAL_REVIEW_DIR, name), "utf8") : null);
+function recordedIn(ticketDirectory: string) {
+  const records = readLocalReviews(join(ticketDirectory, LOCAL_REVIEW_RECORD_FILE));
+  const kept = (name: string) => (existsSync(join(ticketDirectory, LOCAL_REVIEW_DIR, name)) ? readFileSync(join(ticketDirectory, LOCAL_REVIEW_DIR, name), "utf8") : null);
   return { records, diff: kept(`${HEAD}.diff`), reply: kept(`${HEAD}.md`) };
 }
 

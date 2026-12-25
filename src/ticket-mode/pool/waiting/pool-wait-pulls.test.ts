@@ -67,9 +67,10 @@ test("A11-358: a red required check and a conflict on the pull request are told 
   assert.match(all.prompts()[0], /has a review asking for changes on its current head and has failing required checks \(gate\) and conflicts with its base\. /);
 });
 
+const red = (name: string) => ({ name, detailsUrl: null });
+
 test("HEY-404: a worker parked on an ask is not told of the gate its ask's hold turns red, and is told of any other red check", async () => {
   const waits = [{ session: "run the comparison" }, { pullRequest: fakePullUrl(TOOLCHAIN, 60), until: "merged" }];
-  const red = (name: string) => ({ name, detailsUrl: null });
   const held = await waitingRun({ waits });
   held.store.set({ ...held.store.get(), entries: held.store.get().entries.map((entry) => ({ ...entry, opened: [{ repo: "toolchain", url: held.url }] })) });
   await held.passes(1);

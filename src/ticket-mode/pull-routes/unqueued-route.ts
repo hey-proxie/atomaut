@@ -2,10 +2,8 @@
 import type { UnqueuedPull, UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.types.ts";
 import { withoutRollUp } from "./queue-jobs.ts";
 import { oldEnough } from "./unchecked-head.ts";
-import type { PullRouteDependencies as PullRouteDeps } from "./index.types.ts";
-
-/** What `GET /api/pulls/unqueued` answers: every repository of the board, each with the approved pull requests the queue will not or cannot take, or unread. */
-export type UnqueuedRead = Readonly<{ repositories: readonly UnqueuedRepository[] }>;
+import type { PullRouteDependencies } from "./index.types.ts";
+import type { UnqueuedRead } from "./unqueued-route.types.ts";
 
 /**
  * `GET /api/pulls/unqueued` (HEY-396): the open pull requests of the board's repositories that are approved and neither armed nor in the merge queue, or whose head has had no check run for over 5 minutes, whoever opened them, with what the queue last did to each. 400 when the code host cannot
@@ -15,7 +13,7 @@ export type UnqueuedRead = Readonly<{ repositories: readonly UnqueuedRepository[
  * @param deps.repositories the repositories the board works in
  * @param deps.now the clock a head without checks is aged by
  */
-export async function unqueuedRoute({ codeHost, repositories, now }: Pick<PullRouteDeps, "codeHost" | "repositories" | "now">): Promise<[number, unknown]> {
+export async function unqueuedRoute({ codeHost, repositories, now }: Pick<PullRouteDependencies, "codeHost" | "repositories" | "now">): Promise<[number, unknown]> {
   if (codeHost.readApprovedUnqueued === undefined) return [400, { error: "this instance's code host cannot list the approved pull requests that are not queued (its plugin does not implement readApprovedUnqueued, code host contract 5.6)" }];
   const names = await repositories();
   if (names.length === 0) return [503, { error: "the board names no repositories, so none was read" }];
@@ -34,5 +32,5 @@ function told(repository: UnqueuedRepository, now: number): UnqueuedRepository {
 /** `pull` with the roll-up job left out of the jobs that failed. PURE. */
 function withoutRollUpJob(pull: UnqueuedPull): UnqueuedPull {
   const jobs = pull.removal?.failedJobs;
-  return pull.removal === null || jobs === null || jobs === undefined ? pull : { ...pull, removal: { ...pull.removal, failedJobs: withoutRollUp(jobs, (name) => name) } };
+  return jobs === null || jobs === undefined || pull.removal === null ? pull : { ...pull, removal: { ...pull.removal, failedJobs: withoutRollUp(jobs, (name) => name) } };
 }

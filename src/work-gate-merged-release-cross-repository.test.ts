@@ -9,7 +9,7 @@ import { claimRecordComment } from "./row-claim.ts";
 import { performRelease } from "./wake/ci-class-and-spares.ts";
 import { claimFactsFrom, readClaim, holderWorkAtRisk, workAtRiskInPrRepository, cloneOfKey } from "./claim-stall/stall-causes-and-claim-readings.ts";
 import { claimStalledOrders } from "./claims/claim-stall.ts";
-import type { DeclineInput, ExecCall, ExecOptions, ReadingOptions, Tree, World } from "./work-gate-merged-release-cross-repo.types.ts";
+import type { DeclineInput, ExecCall, ExecOptions, ReadingOptions, Tree, World } from "./work-gate-merged-release-cross-repository.types.ts";
 
 const CLAIMED_AT = Date.parse("2026-10-04T10:37:40Z");
 const MERGED_AT = "2026-10-04T11:19:39Z";

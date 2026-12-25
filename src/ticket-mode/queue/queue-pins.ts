@@ -3,7 +3,7 @@
 import { find, isLive, LIVE, isWriterLive, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent } from "./run-log.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { ToolPin, PluginCopy, HeldRun, RunVersion, Stop, UpdateRequeue } from "./queue-pins.types.ts";
+import type { ToolPin, PluginCopy, HeldRun, RunVersion, Stop, UpdateRequeue, WithToolRoot } from "./queue-pins.types.ts";
 export type { HeldRun } from "./queue-pins.types.ts";
 
 /**
@@ -35,7 +35,8 @@ export function heldRuns(queue: Queue): HeldRun[] {
   const publish = queue.publish !== undefined && doesKeepToolRoot(queue.publish) ? [{ run: `publish ${queue.publish.id}`, ...queue.publish }] : [];
   const writers = (queue.writers ?? []).filter((run) => isWriterLive(run) || run.workspace !== undefined).map((writer) => ({ run: `new ticket ${writer.id}`, ...writer }));
   const tickets = runVersions(queue).map((entry) => ({ run: entry.key, ...entry }));
-  return [...tickets, ...publish, ...writers].flatMap(({ run, toolVersion, toolRoot }) => (toolRoot === null || toolRoot === undefined ? [] : [{ run, toolVersion: toolVersion ?? null, toolRoot }]));
+  const rooted = [...tickets, ...publish, ...writers].filter((each): each is typeof each & WithToolRoot => typeof each.toolRoot === "string");
+  return rooted.map(({ run, toolVersion = null, toolRoot }) => ({ run, toolVersion, toolRoot }));
 }
 
 /**

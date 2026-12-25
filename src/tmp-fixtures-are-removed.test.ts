@@ -9,7 +9,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
-import type { FixtureRun } from "./tmp-fixtures-are-removed.types.ts";
+import type { FixtureRun } from "./temporary-fixtures-are-removed.types.ts";
 
 const SRC = dirname(fileURLToPath(import.meta.url));
 const TOOL_ROOT = dirname(SRC);

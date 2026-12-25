@@ -7,7 +7,7 @@ import type { Setting } from "../ticket-mode/providers/setting-reads.types.ts";
 import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
 import type { GhDirectories, LeadsWorkspace, LeadsWorkspaceEntry, SettingOfKnownOptions } from "./code-host-reading.types.ts";
 import { HostConfigRefusal, describe, isObject, requiredList, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
-import type { SayUnknown } from "../ticket-mode/settings/unknown-setting-notice.ts";
+import type { SayUnknown } from "../ticket-mode/settings/unknown-setting-notice.types.ts";
 import { sayUnknownSettings } from "../ticket-mode/settings/unknown-setting-notice.ts";
 import { knownHostFile } from "../ticket-mode/settings/unknown-settings.ts";
 

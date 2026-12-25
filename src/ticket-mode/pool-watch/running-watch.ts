@@ -165,7 +165,7 @@ async function finishRunWatch(context: PoolContext, finish: RunFinish): Promise<
   const latest = () => context.store.get().entries.find((each) => each.ticket.key === run.entry.ticket.key) ?? run.entry;
   const current = observeRunWork(context, { run, seen, dialogs });
   if (!dialogs.lane && isStoppedWorking(seen) && isOutcomeWritten(run.dir)) return settleRunOutcome(context, { run, seen, current, outOfAllowance });
-  if (dialogs.lane || outOfAllowance || run.quick) return;
+  if (outOfAllowance || dialogs.lane || run.quick) return;
   const justTold = await retellDeclined(context, current, { place: runPlace(context, run.entry), seen });
   if (!isStillRunning(context, run.entry.ticket.key)) return;
   if (seen === "working") await watchStall(context, latest(), seen);

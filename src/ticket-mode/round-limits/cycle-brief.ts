@@ -64,11 +64,11 @@ ${tickets.map(ticketSection).join("\n\n")}
 `;
 }
 
-function whatToDoText(ticketDir: string, edges: readonly CycleEdge[]): string {
+function whatToDoText(ticketDirectory: string, edges: readonly CycleEdge[]): string {
   return `## What to do
 
 1. Read each ticket, its \`## Decisions\` (a person's decisions, which you neither amend nor override), and what each says it needs from the others. Decide which blocker relation is the one the work can go without: the ticket that can start first and leave the other's need to a later step, or the relation that was recorded in error. Where you would have recommended an option, take it.
-2. **Break one relation.** Write \`${ticketDir}/${CYCLE_DECISION_FILE}\`: \`{ "from": "<the ticket that stops waiting>", "blocker": "<the ticket it no longer waits on>", "reason": "<one line: why this one>" }\`. It must be one of ${relationsWords(edges)}. The board stops waiting on that blocker for that ticket and starts it: the tracker still lists the relation, and the board's comment says why it no longer waits on it.
+2. **Break one relation.** Write \`${ticketDirectory}/${CYCLE_DECISION_FILE}\`: \`{ "from": "<the ticket that stops waiting>", "blocker": "<the ticket it no longer waits on>", "reason": "<one line: why this one>" }\`. It must be one of ${relationsWords(edges)}. The board stops waiting on that blocker for that ticket and starts it: the tracker still lists the relation, and the board's comment says why it no longer waits on it.
 3. **Escalate** only when the reason is an item of the escalation list below. Do not write \`${CYCLE_DECISION_FILE}\`: stop with a \`needs-human\` outcome whose \`escalation\` names the item. A cycle that only needs an order is not one. If every relation can be broken only by contradicting a ticket's own Decisions, that is the \`contradicts\` item.
 
 `;
@@ -84,10 +84,10 @@ ${connectorsText(connectors)}${notes?.trim() ? `\n## On this machine\n\n${notes.
 `;
 }
 
-function outcomeSectionText(ticketDir: string): string {
+function outcomeSectionText(ticketDirectory: string): string {
   return `## The outcome file
 
-Write \`${ticketDir}/${OUTCOME_FILE}\` as the last thing you do, after \`${CYCLE_DECISION_FILE}\`, with exactly one of:
+Write \`${ticketDirectory}/${OUTCOME_FILE}\` as the last thing you do, after \`${CYCLE_DECISION_FILE}\`, with exactly one of:
 
 \`\`\`json
 ${outcomeExamples(["planned", "needs-human"])}

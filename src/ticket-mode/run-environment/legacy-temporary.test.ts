@@ -22,10 +22,10 @@ const OWN = process.getuid!();
 
 /**
  * A pool context that holds only what the legacy sweep reads: the directory it is given, the clock, and the cursor it keeps.
- * @param legacyTmp the directory the sweep is given, or none
+ * @param legacyTemporary the directory the sweep is given, or none
  * @param now the time the clock gives
  */
-const contextOver = (legacyTmp: LegacyTemporary | undefined, now = NOW): PoolContext => ({ deps: { legacyTmp }, now: () => now, legacySweep: newLegacySweepState() }) as unknown as PoolContext;
+const contextOver = (legacyTemporary: LegacyTemporary | undefined, now = NOW): PoolContext => ({ deps: { legacyTmp: legacyTemporary }, now: () => now, legacySweep: newLegacySweepState() }) as unknown as PoolContext;
 
 /** A `/proc` of the processes `held` describes: each `[pid, kind, target]` is a link of that process, `cwd` or `fd/<n>`. */
 function fakeProc(held: readonly (readonly [number, string, string])[] = []): string {

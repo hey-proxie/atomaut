@@ -33,7 +33,7 @@ import { isObject, providerOf } from "./provider-naming.ts";
 import { choose, defaultNamed, found, ownOf, plain, reportOf, sourceOf, isSameList, isSameValue } from "./setting-reads.ts";
 import type { Named } from "./provider-naming.types.ts";
 import type { AliasRead, BlockReport, Found, Setting } from "./setting-reads.types.ts";
-import type { CodeHostInputs, ExposureNamingInputs, NoPublisherInputs, OwnReader, Providers, PublishAliasInputs, ReadInputs, ReportsInputs, TailnetInputs, TrackerKeyInputs, UnnamedPublishInputs, UnnamedReviewerInputs } from "./providers.types.ts";
+import type { CodeHostInputs, ExposureNamingInputs, NoPublisherInputs, OwnReader, OwnSettingsInputs, Providers, PublishAliasInputs, ReadInputs, ReportsInputs, TailnetInputs, TrackerKeyInputs, UnnamedPublishInputs, UnnamedReviewerInputs } from "./providers.types.ts";
 import { knownHostFile } from "../settings/unknown-settings.ts";
 export { choosable, concernSettingsOf, DEFAULT_PROVIDER } from "./provider-naming.ts";
 export type { ProviderBlock } from "../../plugins/concerns.ts";
@@ -418,9 +418,6 @@ function connectorsAliasOf(tickets: Record<string, unknown>, catalog: Catalog): 
 function plannerStateOf(tickets: Record<string, unknown>): Found | undefined {
   return found(isObject(tickets.planner) ? tickets.planner.state : undefined, "tickets.planner.state");
 }
-
-/** The settings of a plugin that its block does not read by name: its block, the block's value as the file holds it, and the plugin. */
-type OwnSettingsInputs = Readonly<{ block: ProviderBlock; value: unknown; provider: string }>;
 
 /** The tracker's settings that core reads by name, each with its old key. */
 const READ_BY_NAME = new Set(["key", "connectors", "workingState", "plannedState", "takenStates"]);

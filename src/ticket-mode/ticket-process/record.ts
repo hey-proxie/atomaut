@@ -51,8 +51,8 @@ const ticketsDirectory = (stateDirectory: string): string => join(stateDirectory
 /** The folder of the ticket `key`'s files under `stateDirectory`. */
 export const ticketFilesDirectory = (stateDirectory: string, key: string): string => join(ticketsDirectory(stateDirectory), key);
 
-/** The folder of the process `name` of the ticket whose files are in `ticketDir`. */
-export const processDirectory = (ticketDir: string, name: string): string => join(ticketDir, "processes", name);
+/** The folder of the process `name` of the ticket whose files are in `ticketDirectory`. */
+export const processDirectory = (ticketDirectory: string, name: string): string => join(ticketDirectory, "processes", name);
 
 /** Whether a process in `status` should have a live unit. PURE. */
 export const isLiveStatus = (status: ProcessStatus): boolean => LIVE_STATUSES.has(status);
@@ -64,9 +64,9 @@ export const writeSpec = (directory: string, spec: ProcessSpec): void => writeJs
 export const writeState = (directory: string, state: ProcessState): void => writeJson(directory, STATE, state);
 export const writeNote = (directory: string, note: BoardNote): void => writeJson(directory, NOTE, note);
 
-/** The processes of the ticket `key` whose files are in `ticketDir`, by name. THROWS {@link UnreadableRecord}. */
-export const recordsOf = (ticketDir: string, key: string): ProcessRecord[] =>
-  foldersIn(join(ticketDir, "processes")).toSorted(compareCodeUnits).flatMap((name) => readRecord(ticketDir, key, name) ?? []);
+/** The processes of the ticket `key` whose files are in `ticketDirectory`, by name. THROWS {@link UnreadableRecord}. */
+export const recordsOf = (ticketDirectory: string, key: string): ProcessRecord[] =>
+  foldersIn(join(ticketDirectory, "processes")).toSorted(compareCodeUnits).flatMap((name) => readRecord(ticketDirectory, key, name) ?? []);
 
 /** The tickets that have a folder under `stateDirectory`. THROWS {@link UnreadableRecord}. */
 export const ticketKeysIn = (stateDirectory: string): string[] => foldersIn(ticketsDirectory(stateDirectory));
@@ -80,9 +80,9 @@ export function allRecords(stateDirectory: string): AllRecords {
   };
 }
 
-/** The process `name` of the ticket `key` whose files are in `ticketDir`, or null when there is none. THROWS {@link UnreadableRecord}. */
-export function readRecord(ticketDir: string, key: string, name: string): ProcessRecord | null {
-  const directory = processDirectory(ticketDir, name);
+/** The process `name` of the ticket `key` whose files are in `ticketDirectory`, or null when there is none. THROWS {@link UnreadableRecord}. */
+export function readRecord(ticketDirectory: string, key: string, name: string): ProcessRecord | null {
+  const directory = processDirectory(ticketDirectory, name);
   const spec = readSpec(directory);
   const state = readState(directory);
   return spec === null || state === null ? null : { key, dir: directory, spec, state, note: readJson<BoardNote>(directory, NOTE) };

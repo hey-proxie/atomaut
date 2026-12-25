@@ -197,7 +197,7 @@ function publishControl({ entry, queue, presses, clear }: PublishControlOptions)
     state: publishing,
     onPress: () => {
       clear();
-      void presses.publisher.publish([entry.ticket.key]);
+      void presses.publisher.didPublish([entry.ticket.key]);
     },
   };
 }

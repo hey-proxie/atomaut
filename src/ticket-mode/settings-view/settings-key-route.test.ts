@@ -221,10 +221,12 @@ test("a set names the runs on a version without the key, in the preview and in t
   const runsWithoutIt = [{ run: "HEY-1", version: "v0.467.5" }];
   const named: SettingsKeyDependencies = { ...deps, runKnowledge: async () => ({ runsWithoutIt }) };
   const answered = async (body: Record<string, unknown>) => (await settingsKeyRoute(named, { method: "POST", path: "/api/settings/set", body: { key: LABEL, value: "Ticket mode", ticket: "A11-504", ...body }, query: new URLSearchParams() }))![1] as KeySet;
-  assert.deepEqual((await answered({})).runsWithoutIt, runsWithoutIt);
+  const firstAnswer = await answered({});
+  assert.deepEqual(firstAnswer.runsWithoutIt, runsWithoutIt);
   const written = await answered({ confirm: true });
   assert.deepEqual([written.written, written.runsWithoutIt], [true, runsWithoutIt]);
-  assert.equal((await answered({ confirm: true })).runsWithoutIt, undefined);
+  const secondAnswer = await answered({ confirm: true });
+  assert.equal(secondAnswer.runsWithoutIt, undefined);
   assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).tickets.providers.tracker.ticketLabel, "Ticket mode");
 });
 
@@ -235,5 +237,5 @@ test("a set refuses an unknown core key, and a file that holds a setting the str
   writeFileSync(hostPath, readFileSync(hostPath, "utf8").replace('"provider": "linear",', '"provider": "linear", "newSetting": 1,'));
   const [refused, answer] = await set({ key: LABEL, value: "Ticket mode", ticket: "A11-504", confirm: true });
   assert.equal(refused, 400);
-  assert.match((answer as { error: string }).error, /newSetting/);
+  assert.match((answer as ErrorBody).error, /newSetting/);
 });

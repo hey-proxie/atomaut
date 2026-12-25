@@ -297,7 +297,7 @@ test("every setting a plugin declares is one its block reports, so none is accep
   const catalog = defaultCatalog();
   const checked = PROVIDER_BLOCKS.flatMap((block) => pluginsOfConcern(catalog, CONCERN_OF_BLOCK[block]).filter(({ where }) => where !== "fake").map((plugin) => {
     const { settings } = resolveProviders({ tickets: { providers: { [block]: { provider: plugin.name } } } }, catalog).blocks[block];
-    return { plugin: plugin.name, declared: blockSettings(plugin), dropped: blockSettings(plugin).filter((name) => !(name in settings)) };
+    return { plugin: plugin.name, declared: blockSettings(plugin), dropped: blockSettings(plugin).filter((name) => !Object.hasOwn(settings, name)) };
   }));
   assert.deepEqual(checked.filter(({ dropped }) => dropped.length > 0), []);
   assert.ok(checked.some(({ plugin, declared }) => plugin === "atomic" && declared.includes("fallbackEngine")), "the reviewer plugin and its setting are among what was checked");
