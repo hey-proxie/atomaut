@@ -1,8 +1,5 @@
-import type { WritersView } from "../api/types.ts";
 import type { useShell } from "../shell/ShellProvider.tsx";
-
-/** One new-ticket request of the instance's writer runs. */
-export type Run = WritersView["runs"][number];
+import type { Run } from "./use-writer-runs.types.ts";
 
 /** The props of the card of one request still under way. */
 export type CardProps = Readonly<{ run: Run; readAt: number | null; /** A Stop is out, or the connection is paused: the button waits. */ busy: boolean; onStop: (id: string) => void }>;

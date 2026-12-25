@@ -4,7 +4,8 @@ import { POLL_MS } from "../api/poll-schedule.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { lookAtWriterRun, openTerminalWhenReady, runLink } from "../tickets/terminal.ts";
 import { headlineOf, queuesWhenDoneOf } from "./new-ticket-model.ts";
-import type { CardProps, FollowTerminalArguments, OpenTerminalProps, Run, RunHeadProps, RunNoteProps } from "./RunCard.types.ts";
+import type { Run } from "./use-writer-runs.types.ts";
+import type { CardProps, FollowTerminalArguments, OpenTerminalProps, RunHeadProps, RunNoteProps } from "./RunCard.types.ts";
 
 /**
  * One new-ticket request still under way, as the boards draw it: its status and who is writing (and the queueing it will do when done, A11-420), Open terminal and Stop, the request, and the note. A finished request is no card: it is a
