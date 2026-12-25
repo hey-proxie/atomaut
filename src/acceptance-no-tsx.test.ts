@@ -14,7 +14,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { acceptancePathsReason, loadsTypeScriptThroughTsx, tsxAcceptanceReason } from "./acceptance-commands/suite-and-checkout-commands.ts";
+import { acceptancePathsReason, doesLoadTypeScriptThroughTsx, tsxAcceptanceReason } from "./acceptance-commands/suite-and-checkout-commands.ts";
 import { checkBody } from "./pulls/pr-open.ts";
 
 /** What the row names, and the spellings the 37 shipped files and the failed #844 carry. */
@@ -74,8 +74,8 @@ function rowBody(lines: string[], extra = ""): string {
 
 test("CONTROL: the populations are non-empty, and each REFUSED spelling is refused where each ACCEPTED one is not", () => {
   assert.ok(REFUSED.length >= 10 && ACCEPTED.length >= 5, "an empty population would pass every assertion below");
-  assert.deepEqual(REFUSED.filter((line) => !loadsTypeScriptThroughTsx(line)), [], "a spelling that loads tsx was not recognised");
-  assert.deepEqual(ACCEPTED.filter((line) => loadsTypeScriptThroughTsx(line)), [], "a line that does not load tsx was refused");
+  assert.deepEqual(REFUSED.filter((line) => !doesLoadTypeScriptThroughTsx(line)), [], "a spelling that loads tsx was not recognised");
+  assert.deepEqual(ACCEPTED.filter((line) => doesLoadTypeScriptThroughTsx(line)), [], "a line that does not load tsx was refused");
 });
 
 test("POSITIVE CONTROL: `node --import tsx --test a.test.ts` is refused at filing, and the refusal names the line and the way out", () => {

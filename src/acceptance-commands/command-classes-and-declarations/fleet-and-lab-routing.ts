@@ -3,12 +3,13 @@
  */
 import { RESOURCES, FLEET_QUESTION, ACCEPTANCE_FIELD } from "../../project/project-vocabulary.ts";
 import { extractLabeledSection } from "../../specs/region-paths.ts";
+import type { DeclarationDisagreement, LazyBlock, LazyBlockState, LazyBlockStep, NoDeclarationDisagreement, ResourceDeclaration, ResourcePatterns, UntrimmedFleetMention } from "./fleet-and-lab-routing.types.ts";
 
 /**
  * Derives the two working lists from a project's resource declaration. It takes `resources` as a parameter, so a test can derive a fixture project's own lists, an empty one included, without swapping the import-time `RESOURCES`.
  * @param resources the project's resource declarations, each with its pattern, its reason and whether it names a thing
  */
-export function resourcePatternsFrom(resources: readonly { pattern: RegExp; reason: string; named: boolean; }[]): { patterns: [RegExp, string][]; namedNotInvoked: Set<RegExp>; } {
+export function resourcePatternsFrom(resources: readonly ResourceDeclaration[]): ResourcePatterns {
   return {
     patterns: resources.map(({ pattern, reason }) => [pattern, reason]),
     namedNotInvoked: new Set(resources.filter((resource) => resource.named).map((resource) => resource.pattern)),
@@ -32,10 +33,12 @@ const INVOCATION_PATTERNS = FLEET_LAB_PATTERNS.filter(([pattern]) => !NAMED_NOT_
 
 const NAMED_PATTERNS = FLEET_LAB_PATTERNS.filter(([pattern]) => NAMED_NOT_INVOKED.has(pattern));
 
+const EM_AND_EN_DASHES = "\u{2014}\u{2013}";
+
 /**
  * The answer is its first word, read from the fixed No/Neither and Yes/Both list, never from a guess at prose such as `Partly`. The lookahead ends the word, so `Nobody`, `Not applicable` and `No-op` do not read as No.
  */
-const ANSWER_END = "(?=$|[\\s.,:;!\u2014\u2013])";
+const ANSWER_END = String.raw`(?=$|[\s.,:;!${EM_AND_EN_DASHES}])`;
 
 const DECLARED_NO = new RegExp(`^(?:no|neither)${ANSWER_END}`, "i");
 
@@ -47,10 +50,9 @@ const DECLARED_YES_REASON = `is declared by the row itself ("${FLEET_QUESTION}?"
  * The reason a NAMED pattern would give when it appears only in text the deriver trims, and which trim took it. `row-file` prints both, so neither trim is silent. The form is derived by re-testing the span without the disclaimer: a mention that survives is the bullet rule's. Under a declared No the declaration decides, and a numbered clause is not a bullet, so no trim is named there.
  * @param body a row body
  */
-export function untrimmedFleetMention(body: string): { reason: string; form: "bullet" | "scope disclaimer"; } | null {
+export function untrimmedFleetMention(body: string): UntrimmedFleetMention | null {
   const section = extractLabeledSection(body, ACCEPTANCE_FIELD);
-  if (section === null || fleetOrLabAcceptance(body) !== null) return null;
-  if (declaredFleetAnswer(body) === "no") return null;
+  if (section === null || fleetOrLabAcceptance(body) !== null || (declaredFleetAnswer(body) === "no")) return null;
   const hit = FLEET_LAB_PATTERNS.find(([pattern]) => NAMED_NOT_INVOKED.has(pattern) && pattern.test(section));
   if (!hit) return null;
   const survivesDisclaimerTrim = hit[0].test(withoutScopeDisclaimer(section));
@@ -109,18 +111,18 @@ function namedPatternText(section: string): string {
  * Where the row's answer and the patterns disagree, and which one won. The disagreement is the finding, which used to be resolved silently in the pattern's favour. Under a No, the raw span is searched, since a mention the bullet or disclaimer trim would swallow is still worth naming.
  * @param body a row body
  */
-export function declarationDisagreement(body: string): { declared: "no" | "yes"; routed: boolean; reason: string | null; } | null {
+export function declarationDisagreement(body: string): DeclarationDisagreement | null {
   const declared = declaredFleetAnswer(body);
   if (declared === null) return null;
   const section = extractLabeledSection(body, ACCEPTANCE_FIELD);
   if (declared === "yes") {
-    return section !== null && patternReason(section, FLEET_LAB_PATTERNS) !== null
-      ? null : { declared, routed: true, reason: null };
+    return section === null || patternReason(section, FLEET_LAB_PATTERNS) === null
+      ? { declared, routed: true, reason: null } : null;
   }
   return section === null ? null : disagreementUnderNo(section);
 }
 
-function disagreementUnderNo(section: string): { declared: "no"; routed: boolean; reason: string | null; } | null {
+function disagreementUnderNo(section: string): NoDeclarationDisagreement | null {
   const invocation = patternReason(section, INVOCATION_PATTERNS);
   if (invocation !== null) return { declared: "no", routed: true, reason: invocation };
   const silenced = NAMED_PATTERNS.find(([pattern]) => pattern.test(section));
@@ -134,8 +136,6 @@ function disagreementUnderNo(section: string): { declared: "no"; routed: boolean
 function withoutScopeDisclaimer(section: string): string {
   return withoutLazyBlocks(section, SCOPE_DISCLAIMER);
 }
-
-type LazyBlockState = { inFence: boolean; block: { open: boolean; afterBlank: boolean; }; };
 
 /**
  * A fence, opening or closing, ends the block, so the line after a closing fence is not the bullet's continuation.
@@ -151,13 +151,13 @@ function withoutLazyBlocks(section: string, marker: RegExp): string {
   }).join("\n");
 }
 
-function lazyBlockStep(line: string, marker: RegExp, state: LazyBlockState): { keep: boolean; state: LazyBlockState; } {
+function lazyBlockStep(line: string, marker: RegExp, state: LazyBlockState): LazyBlockStep {
   if (/^\s*(```|~~~)/.test(line)) return { keep: true, state: { inFence: !state.inFence, block: { ...state.block, open: false } } };
   if (state.inFence) return { keep: true, state };
   return lazyProseStep(line, marker, state);
 }
 
-function lazyProseStep(line: string, marker: RegExp, state: LazyBlockState): { keep: boolean; state: LazyBlockState; } {
+function lazyProseStep(line: string, marker: RegExp, state: LazyBlockState): LazyBlockStep {
   if (marker.test(line)) return { keep: false, state: { inFence: state.inFence, block: { open: true, afterBlank: false } } };
   if (line.trim() === "") return { keep: true, state: { inFence: state.inFence, block: { ...state.block, afterBlank: state.block.open } } };
   if (state.block.open && !endsLazyBlock(line, state.block)) return { keep: false, state };
@@ -178,7 +178,7 @@ function withoutBulletProse(section: string): string {
  * @param state the block being read
  * @param state.afterBlank whether a blank line comes just before this line
  */
-function endsLazyBlock(line: string, { afterBlank }: { afterBlank: boolean; }) {
+function endsLazyBlock(line: string, { afterBlank }: LazyBlock) {
   if (/^\s/.test(line)) return false;
   return afterBlank || /^(\d+[.)]\s|#)/.test(line);
 }

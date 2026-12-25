@@ -2,14 +2,17 @@ import { readFileSync, statSync } from "node:fs";
 import { basename, delimiter, join } from "node:path";
 import { blankComments } from "../lib/blank-comments.ts";
 import { importedNamesFor } from "../lib/local-import-closure.ts";
-import { type JobCapabilities } from "./command-classes-and-declarations/result-and-capability-types.ts";
-import { type EntryCode, type ClosureMemo, createClosureMemo, withoutStringContent, loadResolution, sourceOf, scopeFor, matchOf, closureEdges } from "./command-classes-and-declarations/closure-scope-reading.ts";
-export type { Classification, Section, ClosesReference, ClosesDeclaration, JobCapabilities } from "./command-classes-and-declarations/result-and-capability-types.ts";
+import { type JobCapabilities } from "./command-classes-and-declarations/result-and-capability.types.ts";
+import type { PatternMatchOptions, ClosureHit, ClosureScan, ClosureVisit, CorpusHitText, EntryTokenDeclaration, NoTokenHeader, NoTokenRemedyHit, PatternScanTarget, UnmetClosureRequirement, UnplacedHit } from "./command-classes-and-declarations.types.ts";
+import type { ClosureMemo, EntryCode } from "./command-classes-and-declarations/closure-scope-reading.types.ts";
+import { createClosureMemo, withoutStringContent, loadResolution, sourceOf, scopeFor, matchOf, closureEdges } from "./command-classes-and-declarations/closure-scope-reading.ts";
+export type { Classification, Section, ClosesReference, ClosesDeclaration, ClosesListDeclaration, JobCapabilities } from "./command-classes-and-declarations/result-and-capability.types.ts";
+/** Re-exported for the held packaging test, which still imports the type from this module (see held.txt). */
+export type { ClosureHit } from "./command-classes-and-declarations.types.ts";
 export { resourcePatternsFrom, FLEET_LAB_PATTERNS, NAMED_NOT_INVOKED, untrimmedFleetMention, declaredFleetAnswer, fleetOrLabAcceptance, declarationDisagreement } from "./command-classes-and-declarations/fleet-and-lab-routing.ts";
 export { isDeclarationLine, handRunDeclaration, handRunEvidence, isSectionHeaderLine } from "./command-classes-and-declarations/body-declaration-lines.ts";
-export { ENV_ASSIGNMENT, tokenRefusal, needsToken, firstRealToken, jobCapabilities, hasFullHistoryDeclaration, LEADING_CD, stripLeadingCd } from "./command-classes-and-declarations/command-token-refusals.ts";
+export { ENV_ASSIGNMENT, tokenRefusal, doesNeedToken, firstRealToken, jobCapabilities, hasFullHistoryDeclaration, LEADING_CD, stripLeadingCd } from "./command-classes-and-declarations/command-token-refusals.ts";
 export { createClosureMemo } from "./command-classes-and-declarations/closure-scope-reading.ts";
-export type { StatementFacts, ClosureMemo } from "./command-classes-and-declarations/closure-scope-reading.ts";
 
 /**
  * The gate is the npm script or `check-signals.mjs`, with the name not continued by `-`, `.` or a path separator. A bare word would also refuse test files whose names merely begin with it.
@@ -49,17 +52,18 @@ const EXECUTE_BITS = 0o111;
  * Does `token` resolve to something executable, the question `command -v` answers. It runs no subprocess, so `classifyCommand` stays pure.
  * @param token the command word to look up
  */
-export function commandExists(token: string): boolean {
-  const isExecutableFile = (path: string) => {
-    try {
-      return (statSync(path).mode & EXECUTE_BITS) !== 0;
-    } catch {
-      return false;
-    }
-  };
+export function isExecutableOnPath(token: string): boolean {
   if (token.includes("/")) return isExecutableFile(token);
-  const dirs = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
-  return dirs.some((dir) => isExecutableFile(join(dir, token)));
+  const directories = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
+  return directories.some((directory) => isExecutableFile(join(directory, token)));
+}
+
+function isExecutableFile(path: string): boolean {
+  try {
+    return (statSync(path).mode & EXECUTE_BITS) !== 0;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -71,14 +75,14 @@ export const FULL_CAPABILITIES =
 /**
  * The marker is found anywhere in the file, since test files often carry long doc-comment headers.
  */
-const REQUIRES_HEADER = /^\/\/\s*requires:\s*(.+)$/m;
+const REQUIREMENT_HEADER = /^\/\/\s*requires:\s*(.+)$/m;
 
 /**
  * An unrecognised word is never dropped, since a mistyped requirement would then read as needing nothing, a silent pass. Unknown words are judged by `unmetRequirements`, not here.
  * @param text the test file's text
  */
 export function testFileRequirements(text: string): string[] {
-  const match = REQUIRES_HEADER.exec(text);
+  const match = REQUIREMENT_HEADER.exec(text);
   if (!match) return [];
   return match[1].split(",").map((s) => s.trim()).filter(Boolean);
 }
@@ -118,10 +122,10 @@ export const SPAWNS_GH = new RegExp(`(?:${CHARGED_SPAWNS.join("|")})\\s*\\(\\s*(
 const CLOSURE_REQUIREMENT_PATTERNS =
   ([
     [SPAWNS_GH, "token"],
-    [new RegExp(`\\b${fingerprint("GH_TO", "KEN")}\\b`), "token"],
+    [new RegExp(String.raw`\b${fingerprint("GH_TO", "KEN")}\b`), "token"],
     [/\brunsRoot\s*\(/, "corpus", "code"],
-    [new RegExp(`\\b(?:${fingerprint("RUNS_R", "OOT")}|${fingerprint("A11Y_RUNS_R", "OOT")})\\b`), "corpus"],
-    [new RegExp(fingerprint("--is-shallow-repo", "sitory") + "\\b"), "history"],
+    [new RegExp(String.raw`\b(?:${fingerprint("RUNS_R", "OOT")}|${fingerprint("A11Y_RUNS_R", "OOT")})\b`), "corpus"],
+    [new RegExp(fingerprint("--is-shallow-repo", "sitory") + String.raw`\b`), "history"],
   ] as [RegExp, "token" | "corpus" | "history", "code"?][]);
 
 /**
@@ -134,17 +138,11 @@ const NO_TOKEN_LINE_DECLARATION = /^\/\/[ \t]*no-token:[ \t]*(\S+)(?:[ \t]+--[ \
 const NO_TOKEN_BLOCK_DECLARATION = /^(?:\/\*\*?| \*)[ \t]*no-token:[ \t]*((?:(?!\*\/)\S)+)(?:[ \t]+--[ \t](?:(?!\*\/).)*)?(?:[ \t]*\*\/)?[ \t]*$/;
 
 /**
- * A hit found by the fallback full-text scan carries `noParser` and may be a sentence in a string rather than a read.
- */
-export type ClosureHit = { requirement: "token" | "corpus" | "history", file: string, line: number, chain: string[], wrongDeclaration?: boolean, malformedDeclaration?: boolean,
-  noParser?: string };
-
-/**
  * It is the derived counterpart to `unmetRequirements`, which sees only what a header declared.
  * @param entry the entry file
  * @param capabilities what this job can do
  */
-export function unmetClosureRequirements(entry: string, capabilities: JobCapabilities): { requirement: string; message: string; }[] {
+export function unmetClosureRequirements(entry: string, capabilities: JobCapabilities): UnmetClosureRequirement[] {
   return deriveClosureRequirements(entry)
     .filter((hit) => (capabilities as Record<string, boolean>)[hit.requirement] !== true)
     .map((hit) => ({ requirement: hit.requirement, message: closureRequirementMessage(hit) }));
@@ -201,20 +199,20 @@ function hopNamesOf(chain: string[]): string[] {
  * @param hit.malformedDeclaration whether a declaration line could not be read
  * @param hops the names of the files the chain crosses
  */
-function noTokenRemedy(hit: { requirement: string; chain: string[]; wrongDeclaration?: boolean; malformedDeclaration?: boolean; }, hops: string[]): string {
+function noTokenRemedy(hit: NoTokenRemedyHit, hops: string[]): string {
   if (hit.requirement !== "token" || hit.wrongDeclaration || hit.malformedDeclaration) return "";
-  const fn = hops[hops.length - 1];
-  if (!fn || !isFile(hit.chain[0]) || !noTokenRemedyHolds(hit.chain[0], fn)) return "";
-  return `. This file never calls \`${fn}\` itself, so if every input it passes is injected AND reaching `
-    + `\`${fn}\` is not part of what this file tests, it may declare \`// no-token: ${fn}\` on its first `
+  const functionName = hops.at(-1);
+  if (!functionName || !isFile(hit.chain[0]) || !doesNoTokenRemedyHold(hit.chain[0], functionName)) return "";
+  return `. This file never calls \`${functionName}\` itself, so if every input it passes is injected AND reaching `
+    + `\`${functionName}\` is not part of what this file tests, it may declare \`// no-token: ${functionName}\` on its first `
     + "line -- #827's mechanism, verified against this file's own code rather than trusted. A CONSUMER "
-    + `assertion reaches \`${fn}\` ON PURPOSE, and declaring otherwise makes it a unit test wearing a `
+    + `assertion reaches \`${functionName}\` ON PURPOSE, and declaring otherwise makes it a unit test wearing a `
     + "consumer test's name";
 }
 
-function noTokenRemedyHolds(entry: string, fn: string): boolean {
+function doesNoTokenRemedyHold(entry: string, functionName: string): boolean {
   const text = readFileSync(entry, "utf8");
-  return noTokenHeaders(text).length === 0 && noTokenDeclarationHolds({ codeOnly: blankComments(text), fileName: entry }, fn);
+  return noTokenHeaders(text).length === 0 && noTokenDeclarationHolds({ codeOnly: blankComments(text), fileName: entry }, functionName);
 }
 
 /**
@@ -233,22 +231,27 @@ export function isFile(path: string): boolean {
  */
 function noTokenDeclarationHolds(entry: EntryCode, calleeName: string, memo: ClosureMemo = createClosureMemo()) {
   const outsideStrings = withoutStringContent(entry, memo);
-  const called = new RegExp(`\\b${calleeName}\\s*\\(`).test(outsideStrings);
+  const isCalled = new RegExp(String.raw`\b${calleeName}\s*\(`).test(outsideStrings);
   const spawns = entry.codeOnly.matchAll(new RegExp(`\\b(?:${DECLARED_SPAWNS.join("|")})\\s*\\(\\s*(['"\`])${calleeName}\\1`, "g"));
-  return !called && ![...spawns].some((spawn) => outsideStrings[spawn.index] !== " ");
+  return !isCalled && spawns.every((spawn) => outsideStrings[spawn.index] === " ");
 }
 
 /**
  * Every line that starts like a `// no-token:` declaration, or its block-comment form, with the name it declares, or `fn: null` when it cannot be read as one. Such a line is refused at its own line rather than ignored, since an ignored declaration would be refused later with a remedy its author reads as done.
  * @param text the file's text
  */
-function noTokenHeaders(text: string): { line: number; fn: string | null; }[] {
-  return text.split("\n").flatMap((raw, lineIndex) => {
-    if (!NO_TOKEN_CANDIDATE.test(raw)) return [];
-    const line = raw.replace(/\r$/, "");
-    const match = NO_TOKEN_LINE_DECLARATION.exec(line) ?? NO_TOKEN_BLOCK_DECLARATION.exec(line);
-    return [{ line: lineIndex + 1, fn: match ? match[1] : null }];
-  });
+function noTokenHeaders(text: string): NoTokenHeader[] {
+  const headers: NoTokenHeader[] = [];
+  for (const [lineIndex, raw] of text.split("\n").entries()) {
+    if (NO_TOKEN_CANDIDATE.test(raw)) headers.push(noTokenHeaderOf(raw, lineIndex + 1));
+  }
+  return headers;
+}
+
+function noTokenHeaderOf(raw: string, line: number): NoTokenHeader {
+  const text = raw.replace(/\r$/, "");
+  const match = NO_TOKEN_LINE_DECLARATION.exec(text) ?? NO_TOKEN_BLOCK_DECLARATION.exec(text);
+  return { line, fn: match ? match[1] : null };
 }
 
 /**
@@ -277,19 +280,10 @@ export function deriveClosureRequirements(entry: string, memo: ClosureMemo = cre
   if (refused) scan.found.set("token", refused);
   walkClosure(scan, { file: entry, chain: [], names: new Set<string>() });
   memo.visited.set(entry, new Set(scan.seen.keys()));
-  return [...scan.found.values()];
+  return scan.found.values().toArray();
 }
 
-/**
- * What one closure scan keeps while it walks: what it has found, which requirements its declarations have already exempted, and the names each file was scanned with.
- */
-type ClosureScan = { entry: string; memo: ClosureMemo; found: Map<string, ClosureHit>; exempt: Set<string>; seen: Map<string, Set<string>>; };
-
-type ScopeReach = { scope: string; codeScope: string; matches: Map<number, RegExpExecArray | null>; };
-
-type UnplacedHit = { requirement: "token" | "corpus" | "history"; file: string; text: string; codeOnly: string; match: RegExpExecArray; chain: string[]; };
-
-function walkClosure(scan: ClosureScan, { file, chain, names }: { file: string; chain: string[]; names: Set<string>; }): void {
+function walkClosure(scan: ClosureScan, { file, chain, names }: ClosureVisit): void {
   const prior = scan.seen.get(file);
   const nothingToScan = (prior && [...names].every((name) => prior.has(name))) || !isFile(file);
   if (nothingToScan) return;
@@ -302,13 +296,18 @@ function walkClosure(scan: ClosureScan, { file, chain, names }: { file: string; 
   for (const { target, names: edgeNames } of closureEdges(file, reach.referenced, scan.memo)) walkClosure(scan, { file: target, chain: hereChain, names: edgeNames });
 }
 
-function matchRequirementPatterns(scan: ClosureScan, here: { file: string; text: string; codeOnly: string; reach: ScopeReach; chain: string[]; }): void {
-  CLOSURE_REQUIREMENT_PATTERNS.forEach(([pattern, requirement, subject], index) => {
-    if (scan.found.has(requirement) || scan.exempt.has(requirement)) return;
-    const matchedText = requirement !== "corpus" ? here.codeOnly : subject === "code" ? here.reach.codeScope : here.reach.scope;
-    const match = matchOf(here.reach, { index, pattern, text: matchedText });
-    if (match) recordClosureHit(scan, { requirement, file: here.file, text: here.text, codeOnly: here.codeOnly, match, chain: here.chain });
-  });
+function matchRequirementPatterns(scan: ClosureScan, here: PatternScanTarget): void {
+  for (const [index, [pattern, requirement, subject]] of CLOSURE_REQUIREMENT_PATTERNS.entries()) {
+    if (scan.found.has(requirement) || scan.exempt.has(requirement)) continue;
+    matchOnePattern(scan, here, { index, pattern, requirement, subject });
+  }
+}
+
+function matchOnePattern(scan: ClosureScan, here: PatternScanTarget,
+  { index, pattern, requirement, subject }: PatternMatchOptions): void {
+  const matchedText = requirement === "corpus" ? (subject === "code" ? here.reach.codeScope : here.reach.scope) : here.codeOnly;
+  const match = matchOf(here.reach, { index, pattern, text: matchedText });
+  if (match) recordClosureHit(scan, { requirement, file: here.file, text: here.text, codeOnly: here.codeOnly, match, chain: here.chain });
 }
 
 function recordClosureHit(scan: ClosureScan, hit: UnplacedHit): void {
@@ -317,7 +316,7 @@ function recordClosureHit(scan: ClosureScan, hit: UnplacedHit): void {
   else scan.found.set(hit.requirement, located);
 }
 
-function recordCorpusHit(scan: ClosureScan, located: ClosureHit, hit: { text: string; codeOnly: string; }): void {
+function recordCorpusHit(scan: ClosureScan, located: ClosureHit, hit: CorpusHitText): void {
   const writesPath = declaredWritePath(hit.text);
   const { rejected } = loadResolution(scan.memo);
   if (writesPath === null) {
@@ -329,7 +328,7 @@ function recordCorpusHit(scan: ClosureScan, located: ClosureHit, hit: { text: st
   }
 }
 
-function entryTokenDeclaration(entry: string, memo: ClosureMemo): { exemptToken: boolean; refused: ClosureHit | null; } {
+function entryTokenDeclaration(entry: string, memo: ClosureMemo): EntryTokenDeclaration {
   if (!isFile(entry)) return { exemptToken: false, refused: null };
   const entryText = readFileSync(entry, "utf8");
   const entryCodeOnly = blankComments(entryText);
@@ -374,7 +373,7 @@ function lineNumberOf(text: string, index: number): number {
  * @param capabilities what this job can do
  */
 export function unmetRequirements(requirements: string[], capabilities: JobCapabilities): string[] {
-  return requirements.filter((req) => (capabilities as Record<string, boolean>)[req] !== true);
+  return requirements.filter((request) => (capabilities as Record<string, boolean>)[request] !== true);
 }
 
 /**
@@ -386,4 +385,4 @@ export const SUITE_SCRIPTS = ["test:ts", "test:org", "test:all", "test"];
  * The lookahead rather than `\b`, since `\b` after `test` would match `test:python`, a different population. It is global and read with `matchAll` only, since `exec` carries `lastIndex` between calls and a chained command would be read from the middle.
  */
 export const SUITE_COMMAND = new RegExp(
-  `(?:^|&&|\\|\\||;)\\s*p?npm\\s+(?:run\\s+)?(${SUITE_SCRIPTS.join("|")})(?![:\\w-])`, "g");
+  String.raw`(?:^|&&|\|\||;)\s*p?npm\s+(?:run\s+)?(${SUITE_SCRIPTS.join("|")})(?![:\w-])`, "g");

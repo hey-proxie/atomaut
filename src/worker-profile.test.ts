@@ -11,8 +11,9 @@ import {
 } from "./worker-profile.ts";
 import { agentTierProfile } from "./agents/agent-label.ts";
 import { modelRefusal } from "./agents/agent-kinds.ts";
+import type { LabelledRow, TierRow } from "./worker-profile.types.ts";
 
-const AT = (args: string[]): number => Number(args[args.indexOf("--autocompact") + 1]);
+const AT = (commandArguments: string[]): number => Number(commandArguments[commandArguments.indexOf("--autocompact") + 1]);
 
 test("the Sonnet rungs start at today's window and rise: 200k, 400k, 600k", () => {
   assert.deepEqual([...SONNET_WINDOW_RUNGS], [AUTOCOMPACT_WINDOW_TOKENS, LARGE_WINDOW_TOKENS, LARGEST_WINDOW_TOKENS]);
@@ -63,9 +64,9 @@ test("modelRefusal: an opencode model is provider/model[#variant] as `opencode m
 });
 
 /** That `agentTierProfile` refuses `row` with exactly one logged line, which matches `why` and names the row. */
-function assertRefusedOnce(row: { number: number; labels: readonly string[]; body: string }, why: RegExp): void {
+function assertRefusedOnce(row: TierRow, why: RegExp): void {
   const said: string[] = [];
-  assert.equal(agentTierProfile(row, { log: (line) => said.push(line) }), null, row.labels.join(", "));
+  assert.equal(agentTierProfile(row, { log: (line) => { said.push(line); } }), null, row.labels.join(", "));
   assert.deepEqual([said.length, why.test(said[0] ?? ""), said[0]?.includes("#4999")], [1, true, true], `${row.labels.join(", ")}: one line, naming the fix and the row: ${said.join(" | ")}`);
 }
 
@@ -95,13 +96,13 @@ test("every agent-label refusal is said with its fix and gives the ordinary prof
   ];
   for (const [labels, why] of refusals) assertRefusedOnce(rowWith(labels), why);
   const silent: string[] = [];
-  assert.equal(agentTierProfile(rowWith(["ready"]), { log: (line) => silent.push(line) }), null, "the control: no label is the common case");
+  assert.equal(agentTierProfile(rowWith(["ready"]), { log: (line) => { silent.push(line); } }), null, "the control: no label is the common case");
   assert.deepEqual(silent, [], "and it is silent");
 });
 
 test("the agent: label takes the SAME refusals the Haiku trial takes -- a lowering never overrides what a row may touch (PR review, 2026-12-06)", () => {
   const ACCEPTED = "## Acceptance\nnode -e \"process.exit(0)\"\n";
-  const cases: [{ labels: readonly string[]; body: string }, RegExp][] = [
+  const cases: [LabelledRow, RegExp][] = [
     [{ labels: ["agent:opencode/local/x", "lane:ceo"], body: ACCEPTED }, /the row carries lane:ceo/],
     [{ labels: ["agent:codex/gpt-5.6-luna", "needs:chairman"], body: ACCEPTED }, /the row carries needs:chairman/],
     [{ labels: ["agent:opencode/local/x"], body: `## Region\n\n\`\`\`\n.github/workflows/ci.yml\n\`\`\`\n\n${ACCEPTED}` }, /its Region names .github\/workflows\//],
