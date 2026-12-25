@@ -7,6 +7,7 @@ import { type PoolContext } from "../pool-context.ts";
 import { dateOf } from "../pool-answer.ts";
 import { log, update } from "../pool-state.ts";
 import { moveBriefing, recordAnswer } from "../../queue/queue-answer.ts";
+import { clearDecisionsPending } from "../../queue/queue-decisions.ts";
 import { type Entry, type Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { contestOpened, type Decided, decisionRecorded } from "../../queue/queue-standoff.ts";
 import type { PlannerDecision } from "../../queue/standoff-types.ts";
@@ -68,7 +69,7 @@ function refusedWrite(entry: Entry, status: number, body: unknown): false {
 
 /**
  * The run's copy of its ticket moves on with a Decision the board wrote, as an answer's does: the run is briefed against the text that holds it, so the re-review is bound by it, and a run briefed with the text `written.before`
- * the write is briefed with the one after it, which the board's round for a change of the Decisions would otherwise answer a second time. `written` is that text `before`, undefined when it could not be read, and the Decision's `text`. `ctx` is the pool and `entry` the run.
+ * the write is briefed with the one after it, which the board's round for a change of the Decisions would otherwise answer a second time, and a mark a refresh left while the Decision was being written goes (HEY-380). `written` is that text `before`, undefined when it could not be read, and the Decision's `text`. `ctx` is the pool and `entry` the run.
  */
 async function moveRunCopy(ctx: PoolContext, entry: Entry, written: Readonly<{ before: string | undefined; text: string }>): Promise<void> {
   const key = entry.ticket.key;
@@ -76,7 +77,8 @@ async function moveRunCopy(ctx: PoolContext, entry: Entry, written: Readonly<{ b
   if (!fresh.ok || fresh.value === null) return;
   const read = ticketReadOf({ description: fresh.value.description, updatedAt: fresh.value.updatedAt }, ctx.now());
   const briefed = isBriefedUpTo(ctx, entry, written);
-  const move = (queue: Queue): Queue => (briefed ? moveBriefing(recordAnswer(queue, key, read), key, read) : recordAnswer(queue, key, read));
+  const moved = (queue: Queue): Queue => clearDecisionsPending(moveBriefing(recordAnswer(queue, key, read), key, read), key, ctx.now());
+  const move = (queue: Queue): Queue => (briefed ? moved(queue) : recordAnswer(queue, key, read));
   update(ctx, move);
 }
 
