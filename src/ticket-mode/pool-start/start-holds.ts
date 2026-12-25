@@ -97,7 +97,7 @@ function queuedWithFreeSlots(queue: Queue): Entry[] {
  * @param now the pool's clock, in ms
  */
 function heldNote(entry: Entry, queue: Queue, now: number): string {
-  return startReadHold(entry, now, SAID_ONCE) ?? repositoryHoldReason(entry, queue) ?? waitNote(entry, queue.entries) ?? (entry.talk === true ? null : stepPausedLine(entry)) ?? (keptSlots(queue, now) > 0 ? "a slot is kept for an urgent run that was just planned" : "nothing holds it");
+  return startReadHold(entry, { now, wording: SAID_ONCE }) ?? repositoryHoldReason(entry, queue) ?? waitNote(entry, queue.entries) ?? (entry.talk === true ? null : stepPausedLine(entry)) ?? (keptSlots(queue, now) > 0 ? "a slot is kept for an urgent run that was just planned" : "nothing holds it");
 }
 
 /**

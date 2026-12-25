@@ -1,4 +1,4 @@
-import type { RequeueWhy } from "./run-log.ts";
+import type { RequeueWhy } from "./run-log.types.ts";
 import type { Entry, RunChoice } from "./queue-entries-and-outcomes.ts";
 
 /**

@@ -2,7 +2,7 @@
 /** The readers use only what the board holds or can ask through its existing seams, so none of them adds to a plugin contract. */
 import type { Entry as DependencyEntry } from "../../dependency-updates/filed.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import type { RunEvent } from "../../queue/run-log.ts";
+import type { RunEvent } from "../../queue/run-log.types.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
 import { subjectOf, WAIT_ITEM_SEPARATOR, type Wait } from "../../wait-on/wait-types.ts";
 import { closeCheck, EVIDENCE_CHARS, type CheckRecord, type ChecksFile } from "../checks.ts";

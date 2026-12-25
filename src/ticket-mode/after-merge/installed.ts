@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "../pool/pool-state.ts";
 import { holdsChange } from "./acceptance-file.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import { commitsHeld } from "../unrouted-waits/running.ts";
 
 export { holdsChange };

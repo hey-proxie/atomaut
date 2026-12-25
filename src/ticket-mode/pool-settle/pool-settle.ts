@@ -10,7 +10,7 @@ import { isOutcomeWritten } from "./pool-outcome.ts";
 import { writtenStep } from "../ticket-source/outcome.ts";
 import { mayAnswer } from "../decisions/auto-answer.ts";
 import { answerBeforeParking } from "./pool-auto-answer.ts";
-import { logEvent, logHas } from "../queue/run-log.ts";
+import { logEvent, hasLogEvent } from "../queue/run-log.ts";
 import { recordCurrentStep } from "../queue/queue-run-detail.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
@@ -345,7 +345,7 @@ async function settleLostPush(context: PoolContext, entry: Entry, { outcome, che
   const key = entry.ticket.key;
   const { name } = runPlace(context, entry);
   if (attaching.has(name)) return;
-  if (logHas(context.store.get(), key, (event) => event.kind === "push-check" && event.step !== "failed")) return end(context, entry, outcome);
+  if (hasLogEvent(context.store.get(), key, (event) => event.kind === "push-check" && event.step !== "failed")) return end(context, entry, outcome);
   attaching.add(name);
   await settleHeldLostPush(context, entry, { outcome, checkouts, name });
 }

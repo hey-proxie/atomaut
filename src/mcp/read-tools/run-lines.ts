@@ -7,7 +7,7 @@ import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../../ticket-mode/board-view/run-reason.ts";
 import { type PullHead, pullsOf, type ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
-import type { RunEvent } from "../../ticket-mode/queue/run-log.ts";
+import type { RunEvent } from "../../ticket-mode/queue/run-log.types.ts";
 import type { EntryRead } from "../board-reads.ts";
 import { oneLine } from "../cap.ts";
 

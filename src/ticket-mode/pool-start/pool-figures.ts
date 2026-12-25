@@ -59,7 +59,7 @@ export function noteFillHeld({ fillState }: Pick<PoolContext, "fillState">, held
  */
 export function heldRuns(queue: Queue, now: number): HeldRun[] {
   return queue.entries.flatMap((entry) => {
-    const reason = startReadHold(entry, now) ?? repositoryHoldReason(entry, queue);
+    const reason = startReadHold(entry, { now }) ?? repositoryHoldReason(entry, queue);
     return reason === null ? [] : { key: entry.ticket.key, reason };
   });
 }

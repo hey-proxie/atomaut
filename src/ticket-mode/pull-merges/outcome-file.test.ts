@@ -11,7 +11,7 @@ import { checkOutcome } from "../ticket-source/outcome.ts";
 import { board, COMMIT, pullUrl, REPOSITORY, T0 } from "./fixture.ts";
 import { settledPulls } from "./outcome-file.ts";
 import { syncPullMerges } from "./sweep.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 const MERGED_AT = "2026-12-17T11:42:10Z";

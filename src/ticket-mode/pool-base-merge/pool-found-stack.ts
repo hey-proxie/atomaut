@@ -18,7 +18,8 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";
 import { mergeFlowOf } from "../pool-watch/pool-watch.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { logOf, type RunEvent } from "../queue/run-log.ts";
+import { logOf } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import { isRestackedNote, memberNamedBy } from "../stacked-pulls/stack-restack.ts";
 
 /** A read for a pull request's base or files, which no account's own words change, so it names no account as the board's own. */

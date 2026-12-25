@@ -1,6 +1,6 @@
 import type { Queue } from "./queue-entries-and-outcomes.ts";
 import type { PullHead } from "../board-view/view-types-and-filters.ts";
-import type { RunEvent } from "./run-log.ts";
+import type { RunEvent } from "./run-log.types.ts";
 
 export type NoteWrite = Readonly<{ queue: Queue; key: string; note: string | null; isOwn: (text: string | undefined) => boolean }>;
 

@@ -8,7 +8,7 @@
  */
 import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
+import type { RunEvent } from "../ticket-mode/queue/run-log.types.ts";
 import { type Args, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalPositive, optionalText, textArg, timeArg, timeSchema, wantsDetail } from "./args.ts";
 import { type BoardClient, failureText } from "./board-client.ts";
 import { entryOf, type EntryRead, type FoundTicket, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, requestText, readSearch, runOrNone } from "./board-reads.ts";

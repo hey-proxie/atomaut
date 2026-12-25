@@ -12,8 +12,8 @@ import { queueToContinue } from "./queue-next-step.ts";
  */
 export function retryRefusal(entry: Entry): string | null {
   const { key } = entry.ticket;
-  const kind = entry.outcome?.kind ?? "";
   if (entry.phase !== "finished") return `${key} is ${entry.phase === "queued" ? "queued" : "still running"}, not finished`;
+  const kind = entry.outcome?.kind ?? "";
   if (RESULT_KINDS.has(kind)) return queueToContinue(entry) ??  `${key} ended with its result, ${kind}: retried, it would only make its pull requests again`;
   if (CONCLUDED.has(kind)) return `${key} concluded (${kind}) with nothing more to do`;
   if (isParked(entry)) return `${key} still holds its workspace: close it first`;

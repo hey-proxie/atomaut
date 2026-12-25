@@ -15,7 +15,7 @@ import { recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool
 import { BRIEF_FILE, firstPrompt, PLANNING_DENY, PUBLISH_FILE, PUBLISHED_FILE, WRITER_FILE, workerFlags, writerBriefText, writerPrompt, writerTools } from "../worker-files/worker-files.ts";
 import { trackerWritingOf } from "../../plugins/registry.ts";
 import { pickTeamOf } from "../ticket-picking/pick-scope.ts";
-import { type TicketWriterMode } from "../queue/writer-modes.ts";
+import type { TicketWriterMode } from "../queue/writer-modes.types.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
 import { type Ticket, type TicketSource } from "../ticket-source/source.ts";
 import type { PoolContext } from "../pool/pool-context.ts";

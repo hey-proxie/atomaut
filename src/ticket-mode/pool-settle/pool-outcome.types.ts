@@ -1,5 +1,5 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { BaseMergeStep } from "../queue/run-log.ts";
+import type { BaseMergeStep } from "../queue/run-log.types.ts";
 
 /** What the board did about a pull request that conflicts with its base or is behind it, at one head: the step it took, the files of a conflict, and the reason a refusal gave. */
 export type BaseMerge = Readonly<{ head: string; step: BaseMergeStep | "listing" | "refused"; files?: readonly string[] | null; baseSha?: string | null; reason?: string; at?: number }>;

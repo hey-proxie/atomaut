@@ -3,7 +3,7 @@ import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RoundEnd } from "../outcomes/round-end.ts";
-import type { PlannedAgainst } from "../queue/queue-ticket-text.ts";
+import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
 import type { MovedFiles } from "./plan-attach.types.ts";
 
 /** What a plan moves to After merge: ticket `key`, the moves its plan names, and the text the planner read (`briefed`), when the run recorded one. */

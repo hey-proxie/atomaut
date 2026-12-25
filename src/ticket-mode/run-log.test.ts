@@ -18,7 +18,8 @@ import { requeueForUpdate } from "./queue/queue-pins.ts";
 import { recordPullHeads, recordStaleBlock } from "./queue/queue-pull-heads.ts";
 import { replan } from "./queue/queue-ticket-text.ts";
 import { talk } from "./queue/talk.ts";
-import { GONE_LOGS_MAX, RUN_LOG_MAX, logEvent, logOf, markQueuedBy, shortReason, type RunEvent } from "./queue/run-log.ts";
+import { GONE_LOGS_MAX, RUN_LOG_MAX, logEvent, logOf, markQueuedBy, shortReason } from "./queue/run-log.ts";
+import type { RunEvent } from "./queue/run-log.types.ts";
 import { emptyQueue, loadQueue, saveQueue } from "./queue-store/queue.ts";
 import type { Ticket } from "./ticket-source/source.ts";
 

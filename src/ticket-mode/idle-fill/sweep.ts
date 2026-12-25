@@ -8,8 +8,8 @@ import type { BoardSignal } from "../board-signals/store.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import { inWork, takenState } from "../ticket-picking/pick-taken.ts";
 import { find, type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
-import type { QueuedOrigin } from "../queue/run-log.ts";
-import { leftToAPerson } from "../queue/run-log.ts";
+import type { QueuedOrigin } from "../queue/run-log.types.ts";
+import { isLeftToAPerson } from "../queue/run-log.ts";
 import type { Blocker, Ticket, TicketSource } from "../ticket-source/source.ts";
 import { chooseFill, IDLE_AFTER_MS, idleSlots, inFillOrder, isOpenBlocker, notReadyReason } from "./detect.ts";
 import { queuedToday, withQueued, type LedgerStore } from "./ledger.ts";
@@ -157,7 +157,7 @@ function queueAll(deps: IdleFillDeps, queuing: Queuing): void {
 async function readyTickets(deps: IdleFillDeps, read: ReadyRead): Promise<Ticket[]> {
   const listed = (await deps.source.labelled?.(read.label)) ?? [];
   const parked = deps.parked();
-  const own = listed.filter((ticket) => !parked.has(ticket.key) && notReadyReason(ticket, read.label) === null && find(read.queue, ticket.key) === undefined && !leftToAPerson(read.queue, ticket.key));
+  const own = listed.filter((ticket) => !parked.has(ticket.key) && notReadyReason(ticket, read.label) === null && find(read.queue, ticket.key) === undefined && !isLeftToAPerson(read.queue, ticket.key));
   const keys = own.map(({ key }) => key);
   const blockers: ReadonlyMap<string, readonly Blocker[]> = deps.source.blockers === undefined || keys.length === 0 ? new Map() : await deps.source.blockers(keys);
   const unblocked = own.filter((ticket) => !(blockers.get(ticket.key) ?? []).some(isOpenBlocker));

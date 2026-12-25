@@ -10,7 +10,7 @@ import { holdsChange, mergesIn, ownRepositoryOf } from "../after-merge/installed
 import { pullLabel } from "../board-view/pull-label.ts";
 import { repositorySlugOf, samePull } from "../board-view/pull-url.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import type { Finding, Step } from "./found.ts";
 
 /** What the reads need: the run log by ticket key, the code host, and the folder of the installed release. */

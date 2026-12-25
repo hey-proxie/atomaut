@@ -15,17 +15,14 @@ import type { TicketCi } from "../ci-spend/store.ts";
 import { withTotal } from "../ci-spend/total.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
 import { isCiReadOver } from "../ci-spend/watch.ts";
-import type { QueueStore } from "../pool/pool-context.ts";
 import { SETTLED, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { HistoryDependencies, HistorySweep } from "./history.types.ts";
 
 /** How long the texts of a settled ticket's last run are kept after it ended: a ticket opened again is mostly opened again within days, and its next round then says what changed since. */
 export const TEXTS_KEPT_MS = 14 * 24 * 60 * 60_000;
 
-/** The queue the sweep cuts, the file of the CI ledger, and the clock. */
-export type HistoryDeps = Readonly<{ store: Pick<QueueStore, "get" | "set">; ledgerPath: string; now: () => number }>;
-
-/** The sweep that cuts what nothing reads any more from the queue of `deps`. While the CI ledger cannot be read or has not begun, every run is kept: what it has not counted is in no other place. */
-export function historySweep(dependencies: HistoryDeps): () => void {
+/** The sweep that cuts what nothing reads any more from the queue of `dependencies`. While the CI ledger cannot be read or has not begun, every run is kept: what it has not counted is in no other place. */
+export function historySweep(dependencies: HistoryDependencies): HistorySweep {
   const { store, ledgerPath, now } = dependencies;
   return () => {
     const ledger = loadLedger(ledgerPath);

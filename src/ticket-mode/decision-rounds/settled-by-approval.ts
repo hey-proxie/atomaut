@@ -12,8 +12,9 @@ import { currentText } from "../pool-reviewers/pool-held-text.ts";
 import { feedbackSince } from "../pool-settle/pool-outcome.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { endSettledRound, lastEndOf, queuedRounds, type Settlement, waitsOnlyForDecision } from "../queue/queue-round-pulls.ts";
-import type { ApprovedPull } from "../queue/run-log.ts";
+import { endSettledRound, lastEndOf, queuedRounds, isWaitingOnlyForDecision } from "../queue/queue-round-pulls.ts";
+import type { Settlement } from "../queue/queue-round-pulls.types.ts";
+import type { ApprovedPull } from "../queue/run-log.types.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { newestReviewOn, reviewVerdict, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
@@ -37,7 +38,7 @@ export async function settleApprovedDecisionRounds(ctx: PoolContext): Promise<vo
 function mayBeSettled(ctx: PoolContext, entry: Entry): boolean {
   const open = openPulls(entry);
   const decisions = decisionsOf(entry.ticket.description) ?? "";
-  return waitsOnlyForDecision(ctx.store.get(), entry) && open.length > 0 && open.every(({ url }) => {
+  return isWaitingOnlyForDecision(ctx.store.get(), entry) && open.length > 0 && open.every(({ url }) => {
     const read = ctx.pullReads.get(url);
     return read?.verdict === "approved" && ctx.reviewerMemory.looks.get(`${url}@${read.head}`)?.briefed === decisions;
   });

@@ -20,7 +20,8 @@ import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../q
 import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import { onStepBelow } from "../queue/queue-stacked-step.ts";
 import { restoreStep } from "../queue/queue-round-restore.ts";
-import { type BaseMergeStep, logEvent, shortReason } from "../queue/run-log.ts";
+import { logEvent, shortReason } from "../queue/run-log.ts";
+import type { BaseMergeStep } from "../queue/run-log.types.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
 
 export { restoreAfterRound } from "../queue/queue-round-restore.ts";

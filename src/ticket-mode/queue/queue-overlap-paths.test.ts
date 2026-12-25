@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runActions, runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
 import { enqueue, retry } from "./queue-entries-and-outcomes.ts";
-import { recordPathsFailure, startAnyway, feedbackRound, finish, markRunning, markStarting, recordBlockers, resumeQueue, pathsUnread, recordPaths, recordPullFiles, unreadPaths } from "./queue-transitions.ts";
+import { recordPathsFailure, startAnyway, feedbackRound, finish, markRunning, markStarting, recordBlockers, resumeQueue, isPathsUnread, recordPaths, recordPullFiles, unreadPaths } from "./queue-transitions.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { choice, endedWith, entryOfA, pr, queuedA, readyToMerge, ticket } from "./queue-fixture.ts";
 
@@ -116,9 +116,9 @@ test("A11-82: a run whose plan is not read yet, or is planning, starts by its ow
   assert.deepEqual(entryOfA(retried).paths, ["app:src/a.ts"], "a retried review round keeps its paths");
   const plain = retry(endedWith({ kind: "needs-human", reason: "x" }, { paths: ["app:src/a.ts"] }), "A", { now: 9 });
   assert.equal(entryOfA(plain).paths, undefined, "a retried run reads its plan again");
-  assert.equal(pathsUnread(entryOfA(plain)), true);
-  assert.equal(pathsUnread({ ...entryOfA(plain), plan: { model: "opus", effort: "max" } }), false, "a planning run has no paths to read");
-  assert.equal(pathsUnread({ ...entryOfA(plain), review: [pr] }), false, "a review round keeps its run's paths");
+  assert.equal(isPathsUnread(entryOfA(plain)), true);
+  assert.equal(isPathsUnread({ ...entryOfA(plain), plan: { model: "opus", effort: "max" } }), false, "a planning run has no paths to read");
+  assert.equal(isPathsUnread({ ...entryOfA(plain), review: [pr] }), false, "a review round keeps its run's paths");
 });
 
 test("A11-82: paths are recorded on queued runs only, and the files of a pull request on finished runs only", () => {

@@ -19,6 +19,7 @@ import { MAX_FEEDBACK_ROUNDS } from "./queue-round-cap.ts";
 import { nextStepRuns, queueNextStep } from "./queue-next-step.ts";
 import { answerStepReview, recordStepEnded, recordStepReview, stackedStepRuns, stepPaused } from "./queue-stacked-step.ts";
 import { logOf } from "./run-log.ts";
+import type { EventCause, EventWhy } from "./queue-stacked-step.types.ts";
 
 const REPO = "agent-org";
 const STEP_ONE_PR = fakePullUrl(`a11ign/${REPO}`, 811);
@@ -44,7 +45,7 @@ test("A11-557: a step 2 recorded as stacked on step 1's open pull request is bui
   assert.deepEqual(next.steps, [{ step: 1, of: 2, prs: [STEP_ONE_PR], open: true }], "step 1 is recorded as open, not merged");
   assert.equal(next.ticket.branch, `${BRANCH}-step-2`, "step 2 works on a branch of its own, so step 1's branch stays put");
   assert.deepEqual([next.outcome, next.partial, next.pullStates, next.session], [undefined, undefined, undefined, undefined], "a fresh worker: nothing of the finished run's outcome moves");
-  assert.deepEqual(logOf(queue, "NBF-1").filter(({ kind }) => kind === "requeued").map((event) => (event as { why?: string }).why), ["next-step"], "and `requeued why=next-step` is logged");
+  assert.deepEqual(logOf(queue, "NBF-1").filter(({ kind }) => kind === "requeued").map((event) => (event as EventWhy).why), ["next-step"], "and `requeued why=next-step` is logged");
   assert.equal(reasonOf(next as never).line, "Stacked on step 1 (#811); step 1 of 2 is open; step 2 queued");
 });
 
@@ -55,11 +56,15 @@ test("A11-557: the same step queued once its pull request merged works on the ea
 });
 
 test("HEY-184: no step is stacked on an open pull request, green or not: step 2 queues only once step 1's pull request merged", () => {
-  assert.deepEqual(stackedStepRuns(queueOf(stepOne())), [], "the green open pull request that A11-557 stacked on is not selected");
-  assert.deepEqual(nextStepRuns(queueOf(stepOne())), [], "and step 2 is not queued while step 1's pull request is open");
+  const lone = queueOf(stepOne());
+  assert.deepEqual(stackedStepRuns(lone), [], "the green open pull request that A11-557 stacked on is not selected");
+  assert.deepEqual(nextStepRuns(lone), [], "and step 2 is not queued while step 1's pull request is open");
   const merged = stepOne({ pullStates: { [STEP_ONE_PR]: "merged" }, declared: { kind: "none", urls: [STEP_ONE_PR] } });
   assert.deepEqual(nextStepRuns(queueOf(merged)).map(({ step }) => step), [{ step: 1, of: 2, prs: [STEP_ONE_PR] }], "once it merged, step 2 is queued after it");
-  const not = (why: string, over: Record<string, unknown>): void => assert.deepEqual(stackedStepRuns(queueOf(stepOne(over))), [], why);
+  const not = (why: string, over: Record<string, unknown>): void => {
+    const one = queueOf(stepOne(over));
+    assert.deepEqual(stackedStepRuns(one), [], why);
+  };
   not("a red check", { pullHeads: { [STEP_ONE_PR]: { ...GREEN, red: ["suite"] } } });
   not("a check still running", { pullHeads: { [STEP_ONE_PR]: { ...GREEN, pending: ["lint"] } } });
   not("a head the board has not read yet", { pullHeads: {} });
@@ -83,7 +88,8 @@ test("A11-557: a step 2 already stacked on open step 1 holds step 3 until step 1
     pullStates: { [STEP_TWO_PR]: "open" }, pullHeads: { [STEP_TWO_PR]: GREEN }, steps: [{ step: 1, of: 3, prs: [STEP_ONE_PR], open: true }], planSteps: 3,
     stepBase: { step: 1, repo: REPO, url: STEP_ONE_PR, branch: BRANCH, head: HEAD }, ...over,
   });
-  assert.deepEqual(stackedStepRuns(queueOf(stepTwo())), [], "step 2 is stacked on open step 1, so step 3 is not queued");
+  const stepTwoAlone = queueOf(stepTwo());
+  assert.deepEqual(stackedStepRuns(stepTwoAlone), [], "step 2 is stacked on open step 1, so step 3 is not queued");
   assert.equal(stackDepthLine(stepTwo() as never), "Step 3 waits for step 1 (#811) to merge: a stack is at most 2 deep", "and the card says what holds it, and what ends the hold");
   assert.equal(reasonOf(stepTwo() as never).line, "Step 3 waits for step 1 (#811) to merge: a stack is at most 2 deep");
   const ended = recordStepEnded(queueOf(stepTwo({ phase: "finished" })), "NBF-1", "merged");
@@ -95,25 +101,32 @@ test("A11-557: a step 2 already stacked on open step 1 holds step 3 until step 1
 
 test("HEY-184: a step whose own pull request is built on a blocker's or an overlapped ticket's pull request is not stacked on, open or merged", () => {
   const blocker = (state: string) => ({ key: "NBF-0", state: "started", status: "In Review", branch: "nbf-0", pulls: { [fakePullUrl(`a11ign/${REPO}`, 700)]: state } });
-  assert.deepEqual(stackedStepRuns(queueOf(stepOne({ blockers: [blocker("open")] }))), []);
-  assert.deepEqual(stackedStepRuns(queueOf(stepOne({ blockers: [blocker("merged")] }))), []);
+  const openBlocked = queueOf(stepOne({ blockers: [blocker("open")] }));
+  assert.deepEqual(stackedStepRuns(openBlocked), []);
+  const mergedBlocked = queueOf(stepOne({ blockers: [blocker("merged")] }));
+  assert.deepEqual(stackedStepRuns(mergedBlocked), []);
   const overlapped = (below: Entry[]) => queueOf(stepOne({ overlapStack: { key: "NBF-9", repo: REPO, branch: "nbf-9", head: null, url: fakePullUrl(`a11ign/${REPO}`, 701), shared: null, others: [] } }), ...below);
-  assert.deepEqual(stackedStepRuns(overlapped([{ ticket: { key: "NBF-9", branch: "nbf-9" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: fakePullUrl(`a11ign/${REPO}`, 701) }] }, pullStates: { [fakePullUrl(`a11ign/${REPO}`, 701)]: "open" } } as unknown as Entry])), []);
+  const url701 = fakePullUrl(`a11ign/${REPO}`, 701);
+  assert.deepEqual(stackedStepRuns(overlapped([{ ticket: { key: "NBF-9", branch: "nbf-9" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: url701 }] }, pullStates: { [url701]: "open" } } as unknown as Entry])), []);
   assert.deepEqual(stackedStepRuns(overlapped([])), [], "a base that is gone from the queue stacks nothing either");
 });
 
 test("A11-557: a stacked step that has not started when step 1 merges is the next step queued after a merge, and one that has started keeps its stack", () => {
-  const queued = only(swept(queueOf(stepOne())));
+  const oneQueue = queueOf(stepOne());
+  const queued = only(swept(oneQueue));
   const unwound = only(recordStepEnded(queueOf(queued), "NBF-1", "merged"));
   assert.deepEqual([unwound.ticket.branch, unwound.stepBase, unwound.steps], [BRANCH, undefined, [{ step: 1, of: 2, prs: [STEP_ONE_PR] }]], "it works on the earlier step's branch, as the sequential flow does");
   const running = { ...queued, phase: "running" } as Entry;
   const kept = only(recordStepEnded(queueOf(running), "NBF-1", "merged"));
   assert.deepEqual([kept.ticket.branch, kept.stepBase?.ended, kept.steps], [`${BRANCH}-step-2`, "merged", [{ step: 1, of: 2, prs: [STEP_ONE_PR] }]], "its branch and its base's branch stay: its pull request is moved off them by the retarget");
   assert.deepEqual(recordStepEnded(queueOf(kept), "NBF-1", "closed"), queueOf(kept), "an ended base is not recorded again");
-  assert.equal(only(recordStepEnded(queueOf(running), "NBF-1", "closed")).stepBase?.ended, "closed");
-  const crashed = retry(finish(markStarting(queueOf(queued), "NBF-1", { now: 210 }), "NBF-1", { outcome: { kind: "crashed", reason: "gone" }, now: 220 }), "NBF-1", { now: 230 });
+  const runningQueue = queueOf(running);
+  assert.equal(only(recordStepEnded(runningQueue, "NBF-1", "closed")).stepBase?.ended, "closed");
+  const queuedQueue = queueOf(queued);
+  const starting = markStarting(queuedQueue, "NBF-1", { now: 210 });
+  const crashed = retry(finish(starting, "NBF-1", { outcome: { kind: "crashed", reason: "gone" }, now: 220 }), "NBF-1", { now: 230 });
   assert.equal(only(crashed).stepBase?.started, true, "a step queued again after a crash has started: its worktree is on its own branch");
-  assert.deepEqual(only(planDone(queueOf(queued), "NBF-1")).stepBase, queued.stepBase, "a plan written again for a queued step keeps what it is stacked on");
+  assert.deepEqual(only(planDone(queuedQueue, "NBF-1")).stepBase, queued.stepBase, "a plan written again for a queued step keeps what it is stacked on");
   const afterCrash = only(recordStepEnded(crashed, "NBF-1", "merged"));
   assert.deepEqual([afterCrash.ticket.branch, afterCrash.stepBase?.ended], [`${BRANCH}-step-2`, "merged"], "so step 1's merge does not move it back onto step 1's branch");
   assert.equal(reasonOf(queued as never).line, "Stacked on step 1 (#811); step 1 of 2 is open; step 2 queued");
@@ -125,15 +138,15 @@ test("A11-557: a step branch is the ticket's branch with one step suffix", () =>
 
 const TICKET = fakeTicket("NBF-1", { status: "In Progress", statusType: "started" });
 
-/** {@link unstackedPool} with step 2 already queued stacked on step 1's open pull request, as recorded before HEY-184, with the fields of `over` set over its run. */
-function pool(over: Record<string, unknown> = {}) {
-  const made = unstackedPool(over);
+/** {@link unstackedPool} with step 2 already queued stacked on step 1's open pull request, as recorded before HEY-184. */
+function pool() {
+  const made = unstackedPool();
   made.store.set({ ...made.store.get(), entries: swept(made.store.get()).entries });
   return made;
 }
 
-/** NBF-1 finished on step 1 of 2, open at `STEP_ONE_PR` and green, over the fakes, with the fields of `over` set over its run, and step 2 not queued. */
-function unstackedPool(over: Record<string, unknown> = {}) {
+/** NBF-1 finished on step 1 of 2, open at `STEP_ONE_PR` and green, over the fakes, and step 2 not queued. */
+function unstackedPool() {
   const tracker = createFakeTracker([TICKET]);
   const { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState } = tracker;
   const source = { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState };
@@ -141,7 +154,7 @@ function unstackedPool(over: Record<string, unknown> = {}) {
   codeHost.seedPull(`a11ign/${REPO}`, 811, { head: BRANCH });
   const made = poolFixture({ keys: ["NBF-1"], source, clones: { [REPO]: `/repos/${REPO}` } });
   const [started] = made.store.get().entries;
-  const run = { ...started, ...stepOne(), ticket: { ...started.ticket, branch: BRANCH }, ...over } as Entry;
+  const run = { ...started, ...stepOne(), ticket: { ...started.ticket, branch: BRANCH } } as Entry;
   made.store.set({ ...made.store.get(), entries: [run] });
   return { ...made, tracker, codeHost, host: made.restart({ source, codeHost }) };
 }
@@ -193,7 +206,8 @@ test("A11-557: the sweep reads the review of step 1's pull request under a stack
   assert.deepEqual([round.phase, round.review, round.ticket.branch, round.stepBase, round.afterRound?.stepBase?.changesRequested], ["queued", [{ repo: REPO, url: STEP_ONE_PR }], BRANCH, undefined, { head: BRANCH, answered: true }], "step 2 is replaced by a round over step 1's pull request, on step 1's branch");
   await host.tick();
   assert.equal(store.get().entries[0].phase, "running", "the round starts");
-  assert.match(readFileSync(join(ticketDir(settings, "NBF-1"), "brief.md"), "utf8"), /Changes were requested on step 1's pull request .* Answer them on step 1's branch nbf-1-stack-it/);
+  const briefDirectory = ticketDir(settings, "NBF-1");
+  assert.match(readFileSync(join(briefDirectory, "brief.md"), "utf8"), /Changes were requested on step 1's pull request .* Answer them on step 1's branch nbf-1-stack-it/);
 });
 
 test("A11-557: the sweep holds a stacked step 2 while step 1's review asks for changes and the board has no round left, and starts it once the head reads approved", async () => {
@@ -268,24 +282,31 @@ const CHANGES = "c".repeat(40);
 const NEW_HEAD = "d".repeat(40);
 const PAUSED_LINE = "Paused: step 1 (#811) has changes requested";
 
-/** Step 2 queued on open step 1, as recorded before HEY-184, with the review the sweep read of step 1's pull request, `head` (none for null), recorded on it, and the fields of `over` set over it. */
-const stepTwoQueued = (head: string | null = CHANGES, over: Record<string, unknown> = {}): Entry => ({ ...recordStepReview(queueOf(only(swept(queueOf(stepOne())))), "NBF-1", head).entries[0], ...over }) as Entry;
+/** Step 2 queued on open step 1, as recorded before HEY-184, with the review the sweep read of step 1's pull request, `head` (none for null), recorded on it. */
+const stepTwoQueued = (head: string | null = CHANGES): Entry => {
+  const sweptOne = swept(queueOf(stepOne()));
+  return recordStepReview(queueOf(only(sweptOne)), "NBF-1", head).entries[0] as Entry;
+};
 
 /** The queue `queue` with step 2 of each finished run queued stacked on its open step 1 pull request, at `now`: a step recorded as stacked before HEY-184, which nothing stacks any more and this file's machinery drains. */
-function swept(queue: Queue, now = 200): Queue {
-  return queue.entries.filter(({ phase }) => phase === "finished").reduce(
-    (next, { ticket }) => queueNextStep(next, ticket.key, { step: { step: 1, of: 2, prs: [STEP_ONE_PR], open: true }, now, base: { step: 1, repo: REPO, url: STEP_ONE_PR, branch: BRANCH, head: HEAD } }),
-    queue,
-  );
+function swept(queue: Queue): Queue {
+  let next = queue;
+  const finished = queue.entries.filter(({ phase }) => phase === "finished");
+  for (const { ticket } of finished) {
+    next = queueNextStep(next, ticket.key, { step: { step: 1, of: 2, prs: [STEP_ONE_PR], open: true }, now: 200, base: { step: 1, repo: REPO, url: STEP_ONE_PR, branch: BRANCH, head: HEAD } });
+  }
+  return next;
 }
 
 test("A11-557: a step stacked on a pull request that has changes requested does not start, and starts once it does not", () => {
-  assert.equal(nextStarts(queueOf(stepTwoQueued(null)), { load: 0, cores: 4 }).length, 1, "POSITIVE CONTROL: with no review recorded, the queued step starts");
+  const nullReview = queueOf(stepTwoQueued(null));
+  assert.equal(nextStarts(nullReview, { load: 0, cores: 4 }).length, 1, "POSITIVE CONTROL: with no review recorded, the queued step starts");
   const paused = queueOf(stepTwoQueued());
   assert.deepEqual(nextStarts(paused, { load: 0, cores: 4 }), [], "changes requested on step 1 hold step 2");
   assert.equal(reasonOf(only(paused) as never).line, PAUSED_LINE, "and its card says what holds it");
   assert.equal(nextStarts(recordStepReview(paused, "NBF-1", null), { load: 0, cores: 4 }).length, 1, "once step 1's head no longer reads changes requested, step 2 starts");
-  assert.equal(reasonOf(only(recordStepReview(paused, "NBF-1", null)) as never).line, "Stacked on step 1 (#811); step 1 of 2 is open; step 2 queued");
+  const reviewed = only(recordStepReview(paused, "NBF-1", null));
+  assert.equal(reasonOf(reviewed as never).line, "Stacked on step 1 (#811); step 1 of 2 is open; step 2 queued");
 });
 
 test("A11-557: a pause holds only a run whose base is open, and a round of a run that has started waits with it; a running worker is not stopped", () => {
@@ -312,8 +333,9 @@ test("A11-557: the review read of the pull request below is recorded by head: a 
   assert.deepEqual(only(read).stepBase?.changesRequested, { head: CHANGES });
   assert.equal(recordStepReview(read, "NBF-1", CHANGES), read, "the same head is no change");
   const answered = { ...only(read), stepBase: { ...only(read).stepBase!, changesRequested: { head: CHANGES, answered: true as const } } } as Entry;
-  assert.deepEqual(only(recordStepReview(queueOf(answered), "NBF-1", CHANGES)).stepBase?.changesRequested, { head: CHANGES, answered: true }, "the head read again stays answered");
-  assert.deepEqual(only(recordStepReview(queueOf(answered), "NBF-1", NEW_HEAD)).stepBase?.changesRequested, { head: NEW_HEAD }, "a new head is a new review, not yet answered");
+  const answeredQueue = queueOf(answered);
+  assert.deepEqual(only(recordStepReview(answeredQueue, "NBF-1", CHANGES)).stepBase?.changesRequested, { head: CHANGES, answered: true }, "the head read again stays answered");
+  assert.deepEqual(only(recordStepReview(answeredQueue, "NBF-1", NEW_HEAD)).stepBase?.changesRequested, { head: NEW_HEAD }, "a new head is a new review, not yet answered");
   assert.equal(only(recordStepReview(read, "NBF-1", null)).stepBase?.changesRequested, undefined);
   const ended = recordStepEnded(read, "NBF-1", "closed");
   assert.equal(recordStepReview(ended, "NBF-1", NEW_HEAD), ended, "an ended base records no review");
@@ -328,12 +350,12 @@ test("A11-557: the review of the step below is answered by a round on its own br
   assert.match(round.feedback ?? "", /Changes were requested on step 1's pull request .* at c+\. Answer them on step 1's branch nbf-1-stack-it/);
   assert.equal(round.afterRound?.ticket.branch, `${BRANCH}-step-2`, "the step it holds back is kept whole, on its own branch");
   assert.equal(round.afterRound?.stepBase?.changesRequested?.answered, true, "marked answered at that head");
-  assert.deepEqual(nextStarts(queueOf(round), { load: 0, cores: 4 }).map((e) => e.ticket.key), ["NBF-1"], "the round is not paused: it starts");
-  assert.deepEqual(logOf(answerStepReview(queue, "NBF-1", 300), "NBF-1").filter(({ kind }) => kind === "round").map((event) => (event as { cause?: string }).cause), ["feedback"]);
+  assert.deepEqual(nextStarts(queueOf(round), { load: 0, cores: 4 }).map((each) => each.ticket.key), ["NBF-1"], "the round is not paused: it starts");
+  assert.deepEqual(logOf(answerStepReview(queue, "NBF-1", 300), "NBF-1").filter(({ kind }) => kind === "round").map((event) => (event as EventCause).cause), ["feedback"]);
   const pushed = { ...round, phase: "finished", finishedAt: 400, outcome: { kind: "reviewed", prs: [{ repo: REPO, url: STEP_ONE_PR }] } } as unknown as Entry;
   const restored = restoreAfterRound(queueOf(pushed), "NBF-1", 500);
   assert.deepEqual([only(restored).phase, only(restored).ticket.branch, only(restored).stepBase?.changesRequested], ["queued", `${BRANCH}-step-2`, { head: CHANGES, answered: true }], "once the round pushed, step 2 is queued again, still paused until step 1's head reads clear");
-  assert.deepEqual(logOf(restored, "NBF-1").filter(({ kind }) => kind === "requeued").map((event) => (event as { why?: string }).why), ["step-round"]);
+  assert.deepEqual(logOf(restored, "NBF-1").filter(({ kind }) => kind === "requeued").map((event) => (event as EventWhy).why), ["step-round"]);
   assert.equal(answerStepReview(restored, "NBF-1", 600), restored, "the same head is not answered twice");
   assert.equal(nextStarts(restored, { load: 0, cores: 4 }).length, 0, "and it stays paused until the head reads clear");
   const again = recordStepReview(restored, "NBF-1", NEW_HEAD);
@@ -355,7 +377,8 @@ test("A11-557: no round answers the review below a step that has started, holds 
   not("a step with the board's own rounds used up", { rounds: MAX_FEEDBACK_ROUNDS });
   not("a review already answered at its head", { stepBase: { ...entry.stepBase, changesRequested: { head: CHANGES, answered: true } } });
   not("a ticket the tracker completed", { trackerState: "completed" });
-  assert.deepEqual(answerStepReview(queueOf(stepTwoQueued(null)), "NBF-1", 300), queueOf(stepTwoQueued(null)), "no review, no round");
+  const noReview = queueOf(stepTwoQueued(null));
+  assert.deepEqual(answerStepReview(noReview, "NBF-1", 300), noReview, "no review, no round");
 });
 
 test("A11-557: a conflict on the pull request below a queued step is answered on that step's branch, which the step above has not made, and not by a step that has started", () => {
@@ -364,12 +387,13 @@ test("A11-557: a conflict on the pull request below a queued step is answered on
   const round = only(keptPullRound(queueOf(entry), "NBF-1", { pulls: below, feedback: "merge main in", now: 300, on: { [STEP_ONE_PR]: { base: "f".repeat(40) } } }));
   assert.deepEqual([round.ticket.branch, round.stepBase, round.review, round.afterRound?.ticket.branch], [BRANCH, undefined, below, `${BRANCH}-step-2`], "the round works on step 1's branch and is stacked on nothing");
   const restored = restoreAfterRound(queueOf({ ...round, phase: "finished", outcome: { kind: "reviewed", prs: below } } as unknown as Entry), "NBF-1", 400);
-  assert.deepEqual(logOf(restored, "NBF-1").filter(({ kind }) => kind === "requeued").map((event) => (event as { why?: string }).why), ["step-round"]);
+  assert.deepEqual(logOf(restored, "NBF-1").filter(({ kind }) => kind === "requeued").map((event) => (event as EventWhy).why), ["step-round"]);
   const kept = (over: Record<string, unknown>): Entry => only(keptPullRound(queueOf({ ...entry, ...over } as Entry), "NBF-1", { pulls: below, feedback: "merge main in", now: 300, on: { [STEP_ONE_PR]: { base: null } } }));
   const started = kept({ stepBase: { ...entry.stepBase!, started: true } });
   assert.deepEqual([started.ticket.branch, started.stepBase?.url], [`${BRANCH}-step-2`, STEP_ONE_PR], "a step that has started holds its own branch in its worktree: its round is made as it always was, still stacked");
   const ran = kept({ phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: STEP_TWO_PR }] }, pullStates: { [STEP_TWO_PR]: "open" } });
   assert.deepEqual([ran.ticket.branch, ran.stepBase?.url], [`${BRANCH}-step-2`, STEP_ONE_PR], "a step that finished keeps its step base, so it still counts toward the depth and its pull request is retargeted");
   const other = [{ repo: REPO, url: fakePullUrl(`a11ign/${REPO}`, 999) }];
-  assert.equal(only(keptPullRound(queueOf(entry), "NBF-1", { pulls: other, feedback: "merge main in", now: 300, on: { [other[0].url]: { base: null } } })).ticket.branch, `${BRANCH}-step-2`, "a pull request that is not the one below is answered as before");
+  const entryQueue = queueOf(entry);
+  assert.equal(only(keptPullRound(entryQueue, "NBF-1", { pulls: other, feedback: "merge main in", now: 300, on: { [other[0].url]: { base: null } } })).ticket.branch, `${BRANCH}-step-2`, "a pull request that is not the one below is answered as before");
 });

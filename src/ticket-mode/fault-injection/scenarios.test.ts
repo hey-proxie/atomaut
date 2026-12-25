@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { faultInjection } from "./command.ts";
 import { KEYS, runScenario, SCENARIOS, type Scenario } from "./scenarios.ts";
 import { stuckOf, type ScenarioResult } from "./stuck-runs.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { FIXTURE_REPOSITORY } from "./fault-pulls.ts";
 

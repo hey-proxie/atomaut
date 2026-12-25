@@ -9,8 +9,8 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { answersOnlyBlocks, endApprovedRound, lastEndOf, queuedRounds } from "../queue/queue-round-pulls.ts";
-import type { ApprovedPull } from "../queue/run-log.ts";
+import { doesAnswerOnlyBlocks, endApprovedRound, lastEndOf, queuedRounds } from "../queue/queue-round-pulls.ts";
+import type { ApprovedPull } from "../queue/run-log.types.ts";
 import { isReviewerAuthor, reviewVerdict, type ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { isAnswered, readOrSay } from "./settled-by-approval.ts";
 
@@ -27,7 +27,7 @@ export async function settleApprovedVerdictRounds(ctx: PoolContext): Promise<voi
 /** Whether the round `entry` answers only requested changes, and the last look of the pool `ctx` saw every open pull request of it approved. */
 function mayBeSettled(ctx: PoolContext, entry: Entry): boolean {
   const open = openPulls(entry);
-  return answersOnlyBlocks(ctx.store.get(), entry) && open.length > 0 && open.every(({ url }) => ctx.pullReads.get(url)?.verdict === "approved");
+  return doesAnswerOnlyBlocks(ctx.store.get(), entry) && open.length > 0 && open.every(({ url }) => ctx.pullReads.get(url)?.verdict === "approved");
 }
 
 /** Ends the round `entry` of the pool `ctx` when a fresh read of every open pull request proves it, unless a pass began filling slots meanwhile. The run ends as of before the reads, so feedback posted during them is still new to the watch. */

@@ -1,7 +1,8 @@
 // @ts-check
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import { logEvent, type RoundCause } from "./run-log.ts";
+import { logEvent } from "./run-log.ts";
+import type { RoundCause } from "./run-log.types.ts";
 
 /** The ways a person's word queues a round: Respond, approving draft pull requests, and talking to the run. Each names the round it queues. */
 const PERSON_ROUND = { respond: "asked", approve: "approved", talk: "talk" } as const satisfies Record<string, RoundCause>;

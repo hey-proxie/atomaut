@@ -2,7 +2,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { StaleBlock } from "../board-view/stale-block.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { UrlRead } from "./index.types.ts";
-import type { ApprovedPull } from "../queue/run-log.ts";
+import type { ApprovedPull } from "../queue/run-log.types.ts";
 import type { CheckAnswer } from "../pool-checks/pool-checks.ts";
 import type { QueueAnswer } from "../pool-merge-queue/pool-merge-queue.ts";
 import type { ForeignReds } from "../pool-checks/pool-foreign-checks.ts";

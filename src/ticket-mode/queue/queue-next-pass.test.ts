@@ -16,7 +16,8 @@ import { recordPullStates } from "./queue-transitions.ts";
 import { continuationOf, queueToContinue } from "./queue-next-step.ts";
 import { queueOnChoice } from "./queue-rechoose.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
-import { logOf, type RunEvent } from "./run-log.ts";
+import { logOf } from "./run-log.ts";
+import type { RunEvent } from "./run-log.types.ts";
 import type { RefusedContinuation, CheckedOptions } from "./queue-next-pass.types.ts";
 
 const url = (number: number): string => `https://github.com/a11ign/a/pull/${number}`;

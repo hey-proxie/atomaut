@@ -1,14 +1,12 @@
 // @ts-check
-import type { Verdict } from "../../review/review-verdict.ts";
+
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import type { PlannerDecision, Standoff } from "./standoff-types.ts";
+import type { PlannerDecisionAt, RereviewRecord, Standoff, StandoffEntry, StandoffRound } from "./queue-standoff.types.ts";
 import { countStandoffSettled } from "./interventions.ts";
 import { logEvent, REREVIEW_REASONS_MAX, shortReason } from "./run-log.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-
-/** What a re-review that the verdict door refused came to: the pull request and head, the reviewer's block the worker answered (null when its text was not read), the verdict the re-reviewer wrote, its file as it wrote it, and the worker's replies on the pull request (null when none was read). */
-export type RereviewResult = Readonly<{ url: string; head: string; blockAt?: string; review: string | null; verdict: Verdict; reasons: string; reply: string | null; decisions: string | null }>;
+import type { Contest } from "./queue-standoff.types.ts";
 
 /**
  * The text cut to `chars` characters, with an ellipsis when it was longer. PURE.
@@ -35,7 +33,7 @@ const isFor = (standoff: Standoff | undefined, url: string, head: string): stand
  * @param options.result the re-review's result: the pull request, its head, and what the reviewer wrote
  * @param options.now when the re-review ended, when given
  */
-export function recordRereview(queue: Queue, key: string, { result, now }: { result: RereviewResult; now?: number }): Queue {
+export function recordRereview(queue: Queue, key: string, { result, now }: RereviewRecord): Queue {
   const { url, head, blockAt, review, verdict, reasons, reply, decisions } = result;
   const said = { ...(blockAt === undefined ? {} : { blockAt }), review, reasons, reply, decisions };
   const logged = logEvent(queue, key, { at: now, body: { kind: "rereview", url, head, verdict, reasons: cut(reasons.trim(), REREVIEW_REASONS_MAX) } });
@@ -54,13 +52,13 @@ export function recordRereview(queue: Queue, key: string, { result, now }: { res
  * @param standoff the stand-off the run holds
  * @param stage the round's kind: `planner` for the deciding agent's round, `worker` for the worker's
  */
-const startsFrom = (standoff: Standoff, stage: "planner" | "worker"): boolean => {
+const doesStartFrom = (standoff: Standoff, stage: "planner" | "worker"): boolean => {
   if (stage === "planner") return standoff.stage === "open";
   return standoff.stage === "open" || (standoff.stage === "planned" && standoff.planner?.decision !== "overridden");
 };
 
 /** Whether `entry` is a finished run whose stand-off a round of kind `stage` may start from. PURE. */
-const mayRoute = (entry: Entry | undefined, stage: "planner" | "worker"): entry is Entry & { standoff: Standoff } => entry?.phase === "finished" && entry.standoff !== undefined && startsFrom(entry.standoff, stage);
+const canRoute = (entry: Entry | undefined, stage: "planner" | "worker"): entry is StandoffEntry => entry?.phase === "finished" && entry.standoff !== undefined && doesStartFrom(entry.standoff, stage);
 
 /**
  * The run's round for its stand-off, as a review round of the same worker's pull requests that carries `feedback`: the planner's (`stage: "planner"`, the run starts as the planner, with the review, the reply and the re-review) or the worker's
@@ -73,9 +71,9 @@ const mayRoute = (entry: Entry | undefined, stage: "planner" | "worker"): entry 
  * @param options.feedback the text the round is given as its feedback
  * @param options.now when the round is queued
  */
-export function standoffRound(queue: Queue, key: string, { stage, feedback, now }: { stage: "planner" | "worker"; feedback: string; now: number }): Queue {
+export function standoffRound(queue: Queue, key: string, { stage, feedback, now }: StandoffRound): Queue {
   const entry = find(queue, key);
-  if (!mayRoute(entry, stage)) return queue;
+  if (!canRoute(entry, stage)) return queue;
   const { standoff } = entry;
   const round: Entry = { ...reviewRound(entry, openPulls(entry), now), feedback, ...(entry.rounds === undefined ? {} : { rounds: entry.rounds }), standoff: { ...standoff, stage } };
   const queued = { ...queue, entries: [...queue.entries.filter((each) => each.ticket.key !== key), round] };
@@ -91,16 +89,13 @@ export function standoffRound(queue: Queue, key: string, { stage, feedback, now 
  * @param options.decision what the planner decided, and why
  * @param options.now when the planner's round ended
  */
-export function plannerDecided(queue: Queue, key: string, { decision, now }: { decision: PlannerDecision; now: number }): Queue {
+export function plannerDecided(queue: Queue, key: string, { decision, now }: PlannerDecisionAt): Queue {
   const entry = find(queue, key);
   const standoff = entry?.standoff;
   if (entry === undefined || standoff === undefined || standoff.stage !== "planner") return queue;
   const decided = replace(queue, key, (held) => ({ ...held, standoff: { ...standoff, stage: "planned" as const, planner: decision, decidedAt: now } }));
   return logEvent(decided, key, { at: now, body: { kind: "standoff", url: standoff.url, head: standoff.head, step: "decided", detail: `${decision.decision}: ${shortReason(decision.reason) ?? "no reason given"}` } });
 }
-
-/** What the deciding agent decided and whether the ticket's Decisions hold it already (A11-553). */
-export type Decided = Readonly<{ decision: PlannerDecision; recorded: boolean }>;
 
 /** The deciding agent's decision on the stand-off of run `key` in `queue` is not in the ticket's Decisions yet (the tracker refused the write): the stand-off says so, and the board writes it again on its next watch (A11-553). PURE. */
 export function decisionUnrecorded(queue: Queue, key: string): Queue {
@@ -114,9 +109,6 @@ export function decisionRecorded(queue: Queue, key: string, now: number): Queue 
   const written = replace(queue, key, (held) => ({ ...held, standoff: withoutKeys(standoff, "recorded") }));
   return logEvent(written, key, { at: now, body: { kind: "standoff", url: standoff.url, head: standoff.head, step: "recorded", detail: null } });
 }
-
-/** What a contested block is (A11-553): the pull request and head the board saw blocked, the block's text as the reviewer wrote it, the worker's replies since the block, and when the board saw them. */
-export type Contest = Readonly<{ url: string; head: string; review: string; reply: string; at: number }>;
 
 /**
  * The worker answered a stale block with a reply and pushed nothing (A11-553): the stand-off the board opens in `queue` on run `key` for `contest`, with no re-review behind it, `reasons` being the block's own text. It goes to the deciding agent at once, whatever the reply says. A run that is not finished, or

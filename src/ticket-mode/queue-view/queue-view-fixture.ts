@@ -8,7 +8,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { PluginsSeam } from "../plugin-settings/plugins-api.ts";
 import { saveQueue } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";

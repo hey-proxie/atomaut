@@ -1,7 +1,8 @@
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
 import type { Blocker, StateMove, Ticket } from "../ticket-source/source.ts";
-import { logEvent, logOf, type PlanKept, type RequeueWhy } from "./run-log.ts";
+import { logEvent, logOf } from "./run-log.ts";
+import type { PlanKept, RequeueWhy } from "./run-log.types.ts";
 import { heldDecisionsOf } from "./held-decisions.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";

@@ -4,7 +4,7 @@ import { cancelledRerunWords } from "../../../src/ticket-mode/board-view/cancell
 import { pullLabel } from "../../../src/ticket-mode/board-view/pull-label.ts";
 import { runTimeline, type TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.ts";
 import { WAIT_ITEM_SEPARATOR, type Wait } from "../../../src/ticket-mode/wait-on/wait-types.ts";
-import type { AnsweredBy, BaseMergeStep, RequeueWhy, RoundCause, RunEvent, TicketProcessStep, TrackerWriteStep } from "../../../src/ticket-mode/queue/run-log.ts";
+import type { AnsweredBy, BaseMergeStep, RequeueWhy, RoundCause, RunEvent, TicketProcessStep, TrackerWriteStep } from "../../../src/ticket-mode/queue/run-log.types.ts";
 import { length, NOTE_JOIN, since, type RunEntry } from "../runs/runs-model.ts";
 
 /** The colour of a row's dot, as the boards give them: amber for what is under way or waits on a person, green for an approval, violet for a pull request and a publish, red for a failure, grey for the rest. */

@@ -12,7 +12,8 @@ import { learnsLine } from "../board-view/ticket-change.ts";
 import { conflictNote } from "../board-view/pull-conflict.ts";
 import { openPulls, type RunStatus } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { logOf, type RunEvent } from "../queue/run-log.ts";
+import { logOf } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 
 /** The statuses that say by themselves where a run is: settled, or waiting on a review or a merge. */
 export const SELF_EXPLAINED: ReadonlySet<RunStatus> = new Set<RunStatus>(["completed", "checked", "cancelled", "awaiting-review", "not-merging", "ready-to-merge", "published"]);

@@ -13,7 +13,8 @@ import type { Ticket } from "../ticket-source/source.ts";
 import { herdrName } from "./pool.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { batchDirectory } from "./pool-paths.ts";
-import { logOf, type RunEvent } from "../queue/run-log.ts";
+import { logOf } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 9, 25, 13, 50, 0);

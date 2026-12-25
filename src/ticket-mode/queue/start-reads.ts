@@ -1,3 +1,5 @@
+import type { HoldOptions, HoldWording, ReadState } from "./start-reads.types.ts";
+
 // @ts-check
 /** PURE: the pool's clock is given to every function here that needs it, so none reads the clock. */
 
@@ -9,20 +11,6 @@ export const READ_RETRY_MS = 25_000;
 
 /** How old the blockers last read may be and still start a run. Older than this, they are read again before the run starts, and a run whose read fails is held. */
 export const BLOCKERS_MAX_AGE_MS = 30 * 60_000;
-
-/** The fields of a queued run the start reads decide on. */
-export type ReadState = Readonly<{
-  phase: string;
-  blockers?: readonly unknown[];
-  blockersReadAt?: number;
-  blockersFailure?: Readonly<{ error: string; retryAt: number }>;
-  paths?: readonly string[];
-  plan?: unknown;
-  review?: unknown;
-  decisions?: boolean;
-  pathsFailure?: string;
-  pathsRetryAt?: number;
-}>;
 
 /**
  * The time of day a retry is at, as the board words it: `00:12Z`. PURE.
@@ -36,7 +24,7 @@ export const retryTime = (at: number): string => `${new Date(at).toISOString().s
  *
  * @param entry the queued run as the queue holds it
  */
-export const pathsUnread = (entry: ReadState): boolean => entry.phase === "queued" && entry.paths === undefined && entry.plan === undefined && entry.review === undefined;
+export const isPathsUnread = (entry: ReadState): boolean => entry.phase === "queued" && entry.paths === undefined && entry.plan === undefined && entry.review === undefined;
 
 /** The limit in words, as the board says it. */
 const MAX_AGE_WORDS = `${BLOCKERS_MAX_AGE_MS / 60_000} minutes`;
@@ -47,11 +35,8 @@ const MAX_AGE_WORDS = `${BLOCKERS_MAX_AGE_MS / 60_000} minutes`;
  * @param entry the queued run as the queue holds it
  * @param now the time, in ms since the epoch, the age is judged at
  */
-export const blockersStale = (entry: ReadState, now: number): boolean =>
+export const isBlockersStale = (entry: ReadState, now: number): boolean =>
   entry.blockers !== undefined && (entry.blockersReadAt === undefined || now - entry.blockersReadAt > BLOCKERS_MAX_AGE_MS);
-
-/** How a hold words a failed read: with the time the board asks again, or without it, for a reason the log says once. */
-export type HoldWording = Readonly<{ retry: (at: number | undefined) => string }>;
 /** A failed read with the time the board asks again, as the board shows it. */
 export const WITH_RETRY: HoldWording = { retry: (at) => (at === undefined ? "" : `, retrying at ${retryTime(at)}`) };
 /** A failed read without the time, for a reason said in the log once. */
@@ -74,26 +59,28 @@ const failedWords = ({ error, retryAt }: NonNullable<ReadState["blockersFailure"
  * @param entry the queued run as the queue holds it
  */
 export const blockersFailureNote = (entry: ReadState): string | null =>
-  entry.phase === "queued" && entry.blockersFailure !== undefined ? blockersHold(entry, entry.blockersFailure.retryAt) : null;
+  entry.phase === "queued" && entry.blockersFailure !== undefined ? blockersHold(entry, { now: entry.blockersFailure.retryAt }) : null;
 
 /**
  * Whether what the tracker lists as blocking `entry`'s ticket decides nothing about its start: a Decisions round answers an open pull request, which waits on none of them (`sequencedBlockers`), and held until they were read it would give its free
  * slot to a run behind it (HEY-135). PURE.
  */
-const startsUnreadBlockers = (entry: ReadState): boolean => entry.decisions === true && entry.review !== undefined;
+const doesStartUnreadBlockers = (entry: ReadState): boolean => entry.decisions === true && entry.review !== undefined;
 
 /**
- * The reason a queued run's blockers keep it from starting, or null: they were never read, or are too old and not read again yet, and the run is not one that starts without them ({@link startsUnreadBlockers}). Without `now` age is not judged. PURE.
+ * The reason a queued run's blockers keep it from starting, or null: they were never read, or are too old and not read again yet, and the run is not one that starts without them ({@link doesStartUnreadBlockers}). Without `now` age is not judged. PURE.
  *
  * @param entry the queued run as the queue holds it
- * @param now the time, in ms since the epoch, the age is judged at, or none to leave the age out
- * @param wording how a failed read is worded, with the retry time by default
+ * @param options the time the age is judged at, and how a failed read is worded
+ * @param options.now the time, in ms since the epoch, the age is judged at, or none to leave the age out
+ * @param options.wording how a failed read is worded, with the retry time by default
  */
-export function blockersHold(entry: ReadState, now?: number, wording: HoldWording = WITH_RETRY): string | null {
-  if (startsUnreadBlockers(entry)) return null;
+export function blockersHold(entry: ReadState, options: HoldOptions = {}): string | null {
+  const { now, wording = WITH_RETRY } = options;
+  if (doesStartUnreadBlockers(entry)) return null;
   const failure = entry.blockersFailure;
   if (entry.blockers === undefined) return `blockers unread: ${failure === undefined ? "not read yet" : failedWords(failure, wording)}`;
-  if (now === undefined || !blockersStale(entry, now)) return null;
+  if (now === undefined || !isBlockersStale(entry, now)) return null;
   const read = entry.blockersReadAt === undefined ? "at a time not recorded" : `at ${retryTime(entry.blockersReadAt)}`;
   return `blockers last read ${read}, older than ${MAX_AGE_WORDS}: ${failure === undefined ? "reading them again" : failedWords(failure, wording)}`;
 }
@@ -103,11 +90,14 @@ export function blockersHold(entry: ReadState, now?: number, wording: HoldWordin
  * A live read never gates a start: the start decides from what the background reads last recorded, and a run whose blockers or plan was never read, or whose last read failed and is too old, is held.
  *
  * @param entry the queued run as the queue holds it
- * @param now the time, in ms since the epoch, the age is judged at, or none to leave the age out
- * @param wording how a failed read is worded, with the retry time by default
+ * @param options the time the age is judged at, and how a failed read is worded
+ * @param options.now the time, in ms since the epoch, the age is judged at, or none to leave the age out
+ * @param options.wording how a failed read is worded, with the retry time by default
  */
-export const startReadHold = (entry: ReadState, now?: number, wording: HoldWording = WITH_RETRY): string | null =>
-  entry.phase === "queued" ? blockersHold(entry, now, wording) ?? pathsHold(entry, wording) : null;
+export const startReadHold = (entry: ReadState, options: HoldOptions = {}): string | null => {
+  const { wording = WITH_RETRY } = options;
+  return entry.phase === "queued" ? blockersHold(entry, options) ?? pathsHold(entry, wording) : null;
+};
 
 /**
  * The reason a queued run's plan keeps it from starting, or null: its paths were never read. A plan that failed says why and when the board asks again. PURE.
@@ -117,5 +107,5 @@ export const startReadHold = (entry: ReadState, now?: number, wording: HoldWordi
  */
 export function pathsHold(entry: ReadState, wording: HoldWording = WITH_RETRY): string | null {
   if (entry.pathsFailure !== undefined) return `plan unread: ${entry.pathsFailure}${wording.retry(entry.pathsRetryAt)}`;
-  return pathsUnread(entry) ? "plan unread: not read yet" : null;
+  return isPathsUnread(entry) ? "plan unread: not read yet" : null;
 }

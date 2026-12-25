@@ -2,7 +2,8 @@
 
 /** What an attached plan writes: the Before-merge lines it moves to After merge in the ticket, the stamp it is written with, and its attach to the tracker. */
 import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { type PlannedAgainst, recordStampedPlan } from "../queue/queue-ticket-text.ts";
+import { recordStampedPlan } from "../queue/queue-ticket-text.ts";
+import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { isTransient } from "../outside-calls/attach-retry.ts";
 import { readFileSync, writeFileSync } from "node:fs";

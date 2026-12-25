@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "./queue/queue-conflict-rounds.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { MAX_FEEDBACK_ROUNDS, conflictRound, feedbackRound, roundsLeft } from "./queue/queue-transitions.ts";
+import { MAX_FEEDBACK_ROUNDS, conflictRound, feedbackRound, hasRoundsLeft } from "./queue/queue-transitions.ts";
 
 const URL_A = "https://github.com/a11ign/agent-org/pull/21";
 const URL_B = "https://github.com/a11ign/agent-org/pull/22";
@@ -40,7 +40,7 @@ test("A11-374: a conflict round does not use up the cap: a run at its 3 rounds s
   const asked = feedbackRound(queueOf(watched(spent)), "A11-1", { feedback: "A conflict.", now: 9, heads: undefined, options: { conflictOnly: on("base-1") } });
   assert.equal(at(asked).phase, "queued", "feedbackRound with a conflict alone queues the round");
   assert.deepEqual([at(asked).rounds, at(asked).freeRounds, at(asked).handedBack], [MAX_FEEDBACK_ROUNDS, 2, undefined], "and hands nothing back");
-  assert.equal(roundsLeft(at(asked)), false, "the cap is where it was");
+  assert.equal(hasRoundsLeft(at(asked)), false, "the cap is where it was");
 });
 
 test("A11-374: any other round at the cap goes where the cap sends it, to the deciding agent (A11-495): a round that answers a review counts", () => {

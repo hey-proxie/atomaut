@@ -10,7 +10,7 @@ import { existsSync, readFileSync, renameSync, statSync, utimesSync, writeFileSy
 import { attempt } from "../../lib/attempt.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import type { ClosedTimes, EndedPull, SettledPulls } from "./outcome-file.types.ts";
 
 /**

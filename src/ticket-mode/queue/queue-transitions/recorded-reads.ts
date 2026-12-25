@@ -6,8 +6,8 @@ import { pullsOf, type StackBaseRecord } from "../../board-view/view-types-and-f
 import { earlierPullsOf } from "../../board-view/plan-steps.ts";
 import { settledByPulls } from "../../board-view/pull-settled.ts";
 import type { Blocker, PullState } from "../../ticket-source/source.ts";
-import { logHas, logEvent } from "../run-log.ts";
-import { pathsUnread } from "../start-reads.ts";
+import { hasLogEvent, logEvent } from "../run-log.ts";
+import { isPathsUnread } from "../start-reads.ts";
 import { noteListedStops } from "../queue-blocker-wait.ts";
 import { onStepBranches } from "../queue-step-branches.ts";
 import { withoutKeys } from "../../../lib/without-keys.ts";
@@ -65,7 +65,7 @@ function turnedMerged(queue: Queue, entry: Entry, states: Readonly<Record<string
   if (entry.phase !== "finished") return [];
   const earlier = earlierPullsOf(entry);
   return Object.keys(states).filter((url) => states[url] === "merged" && entry.pullStates?.[url] !== "merged" && !earlier.has(url)
-    && !logHas(queue, entry.ticket.key, (event) => event.kind === "merged" && event.url === url));
+    && !hasLogEvent(queue, entry.ticket.key, (event) => event.kind === "merged" && event.url === url));
 }
 
 /**
@@ -125,7 +125,7 @@ export function recordPathsFailure(queue: Queue, failures: ReadonlyMap<string, s
  * The queued runs whose plan paths have not been read yet.
  * @param queue the board's queue
  */
-export const unreadPaths = (queue: Queue): Entry[] => queue.entries.filter(pathsUnread);
+export const unreadPaths = (queue: Queue): Entry[] => queue.entries.filter(isPathsUnread);
 
 /**
  * Record the files a finished run's open pull requests change, by URL, as the watch read them.

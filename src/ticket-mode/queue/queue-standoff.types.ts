@@ -1,3 +1,14 @@
+import type { Verdict } from "../../review/review-verdict.ts";
+import type { Entry } from "./queue-entries-and-outcomes.ts";
+
+/** What a re-review that the verdict door refused came to: the pull request and head, the reviewer's block the worker answered (null when its text was not read), the verdict the re-reviewer wrote, its file as it wrote it, and the worker's replies on the pull request (null when none was read). */
+export type RereviewResult = Readonly<{ url: string; head: string; blockAt?: string; review: string | null; verdict: Verdict; reasons: string; reply: string | null; decisions: string | null }>;
+
+/** What the deciding agent decided and whether the ticket's Decisions hold it already (A11-553). */
+export type Decided = Readonly<{ decision: PlannerDecision; recorded: boolean }>;
+
+/** What a contested block is (A11-553): the pull request and head the board saw blocked, the block's text as the reviewer wrote it, the worker's replies since the block, and when the board saw them. */
+export type Contest = Readonly<{ url: string; head: string; review: string; reply: string; at: number }>;
 // @ts-check
 
 /**
@@ -23,3 +34,15 @@ export type Standoff = Readonly<{
   contested?: true;
   recorded?: false;
 }>;
+
+/** A re-review's result as the standoff records it, and when it was recorded. */
+export type RereviewRecord = { result: RereviewResult; now?: number };
+
+/** A run that is routed on a standoff: finished, and holding one. */
+export type StandoffEntry = Entry & { standoff: Standoff };
+
+/** A round the standoff starts for one stage, with the feedback it gets and when. */
+export type StandoffRound = { stage: "planner" | "worker"; feedback: string; now: number };
+
+/** The planner's decision on a standoff, and when it was made. */
+export type PlannerDecisionAt = { decision: PlannerDecision; now: number };

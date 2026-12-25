@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { appendOutcome, outcomeRecordOf, type OutcomeRecord, outcomesPath } from "../outcomes/outcome-record.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import { retroEvidence } from "./evidence.ts";
 import { type Lesson, LESSON_TTL_MS, LESSONS_MAX, lessonsDir, lessonsPath, mergeLessons, readLessons, writeLessons } from "./lessons-store.ts";
 import { PERSONS_STEPS, proposalsOf, retroPrompt } from "./retro-prompt.ts";

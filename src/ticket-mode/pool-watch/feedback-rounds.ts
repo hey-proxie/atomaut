@@ -3,7 +3,7 @@
 
 import { log, update } from "../pool/pool-state.ts";
 import { close } from "../pool-settle/pool-settle.ts";
-import { checkRound, conflictRound, feedbackRound, recordStackBase, roundsLeft } from "../queue/queue-transitions.ts";
+import { checkRound, conflictRound, feedbackRound, recordStackBase, hasRoundsLeft } from "../queue/queue-transitions.ts";
 import { isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import { standingFindings } from "../pool/standoff/pool-feedback-round-end.ts";
@@ -199,7 +199,7 @@ function clearResolvedConflict(context: PoolContext, entry: Entry, open: readonl
 export async function didResumeUnwatched(context: PoolContext, entry: Entry, answers: ResumeAnswers): Promise<boolean> {
   const round = roundToResume(context, entry, answers);
   if (round === undefined) return false;
-  if (!(round.conflictOnly === undefined ? roundsLeft(entry) : isConflictRoundLeft(entry, round.conflictOnly))) return isRoundNotQueued(context, entry, round);
+  if (!(round.conflictOnly === undefined ? hasRoundsLeft(entry) : isConflictRoundLeft(entry, round.conflictOnly))) return isRoundNotQueued(context, entry, round);
   if (!(await isRoundContinuing(context, entry, round))) return false;
   return didQueueClosedRound(context, entry, round);
 }

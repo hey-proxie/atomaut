@@ -20,13 +20,13 @@ const hasPushed = (entry: Entry): boolean => entry.phase === "finished" && !isPa
 
 /**
  * Queue the step a finished round held back again, when the round has pushed. Written only when it changes the queue.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param key the ticket's key
  */
-export function restoreStep(ctx: PoolContext, key: string): void {
-  const held = ctx.store.get();
-  const restored = restoreAfterRound(held, key, ctx.now());
-  if (restored !== held) ctx.store.set(restored);
+export function restoreStep(context: PoolContext, key: string): void {
+  const held = context.store.get();
+  const restored = restoreAfterRound(held, key, context.now());
+  if (restored !== held) context.store.set(restored);
 }
 
 /**

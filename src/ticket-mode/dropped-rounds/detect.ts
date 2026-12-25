@@ -15,7 +15,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { heldDecisionsOf } from "../queue/held-decisions.ts";
 import type { HeldDecision } from "../queue/held-decisions.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { RoundCause, RunEvent } from "../queue/run-log.ts";
+import type { RoundCause, RunEvent } from "../queue/run-log.types.ts";
 
 /** Where the whole text of what was asked is, for each cause that is a person's or a reviewer's word. */
 const WHERE: Partial<Record<RoundCause, (key: string) => string>> = {

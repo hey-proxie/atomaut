@@ -14,12 +14,12 @@ const QUEUE = { ...queueOf("NBF-1", "NBF-2"), ciBudget: 300 };
 
 /** A state directory whose board saved QUEUE, and the path of its `queue.json`. */
 function savedBoard() {
-  const stateDir = tmpDir("queue-export-");
-  const path = join(stateDir, "tickets", "queue.json");
+  const stateDirectory = tmpDir("queue-export-");
+  const path = join(stateDirectory, "tickets", "queue.json");
   const open = () => openQueueFiles({ path, max: 3, log: () => undefined });
   const files = open();
   files.save(QUEUE);
-  return { settings: () => ({ stateDir, max: 3 }), path, files, open };
+  return { settings: () => ({ stateDir: stateDirectory, max: 3 }), path, files, open };
 }
 
 test("HEY-274: the export writes the whole queue where an older release reads it, and the next start of this one takes it in again", () => {

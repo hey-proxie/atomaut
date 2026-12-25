@@ -1,6 +1,6 @@
 import type { MergedStep, PlanStep, StepBase } from "../board-view/plan-steps.ts";
 import type { Continues, Entry } from "./queue-entries-and-outcomes.ts";
-import type { RequeueWhy } from "./run-log.ts";
+import type { RequeueWhy } from "./run-log.types.ts";
 
 /** What a person's Queue does with a finished run whose partial pull requests merged: `step` is a numbered step of the plan left to queue; `remains` is work queued with the declaration's words (no step the board can count, or, with `part`, a further part of that step); `refused` is why nothing is queued. */
 export type Continuation = Readonly<{ step: MergedStep } | Continues | { refused: string }>;

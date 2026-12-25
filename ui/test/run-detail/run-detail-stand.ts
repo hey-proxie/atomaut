@@ -1,5 +1,5 @@
 import type { ViewEntry } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
-import type { RunEvent } from "../../../src/ticket-mode/queue/run-log.ts";
+import type { RunEvent } from "../../../src/ticket-mode/queue/run-log.types.ts";
 import type { QueueView } from "../../src/api/types.ts";
 import { PERSONAL, queueingConfig, type Failure, type Stand } from "../fixtures.ts";
 

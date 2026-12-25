@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import { RETRO_DAYS, retroEvidence, type RetroItem } from "./evidence.ts";
 import { type Lesson, mergeLessons, type Proposal, readLessons, reposWithLessons, writeLessons } from "./lessons-store.ts";
 import { proposalsOf, replyOf, retroPrompt } from "./retro-prompt.ts";

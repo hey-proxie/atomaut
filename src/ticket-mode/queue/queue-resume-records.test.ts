@@ -18,12 +18,14 @@ const ticket = (key: string) => ({ key, title: key, description: "", url: `https
 /** `running` started, each in workspace `w<n>`, behind them `queued` still queued. */
 function queueOf(running: readonly string[], queued: readonly string[] = []): Queue {
   const queue = resumeQueue(enqueue(emptyQueue(running.length), [...running, ...queued].map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0 }));
-  return running.reduce((next, key, index) => markRunning(markStarting(next, key, { now: 10 }), key, { workspace: `w${index + 1}`, pane: `w${index + 1}:p1` }), queue);
+  let next = queue;
+  for (const [index, key] of running.entries()) next = markRunning(markStarting(next, key, { now: 10 }), key, { workspace: `w${index + 1}`, pane: `w${index + 1}:p1` });
+  return next;
 }
 
 test("A11-279: the runs one restart lost are queued again at the front in the order the queue held them, and a later restart's go first", () => {
   const lost = loseInRestart(loseInRestart(queueOf(["NBF-1", "NBF-2"], ["NBF-3"]), "NBF-1", 500), "NBF-2", 500);
-  assert.deepEqual(lost.entries.map((e) => [e.ticket.key, e.phase]), [["NBF-1", "queued"], ["NBF-2", "queued"], ["NBF-3", "queued"]]);
+  assert.deepEqual(lost.entries.map((each) => [each.ticket.key, each.phase]), [["NBF-1", "queued"], ["NBF-2", "queued"], ["NBF-3", "queued"]]);
   assert.equal(loseInRestart(queueOf(["NBF-1", "NBF-2"], ["NBF-3"]), "NBF-2", 600).entries[0].ticket.key, "NBF-2");
 });
 

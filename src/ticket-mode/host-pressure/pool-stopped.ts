@@ -3,7 +3,8 @@
 import type { PoolContext } from "../pool/pool-context.ts";
 import { updateEach } from "../pool/pool-state.ts";
 import { type Entry, isLive } from "../queue/queue-entries-and-outcomes.ts";
-import { logEvent, type RunEvent } from "../queue/run-log.ts";
+import { logEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 
 /** The event the board logs when it stops a run's command: the log's own, without its time. */

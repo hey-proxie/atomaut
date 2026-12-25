@@ -4,7 +4,7 @@ import type { Wait } from "../../wait-on/wait-types.ts";
 import { weekStart, WEEK_MS, type CiLedger } from "../../ci-spend/ledger.ts";
 import type { Entry as DependencyEntry } from "../../dependency-updates/filed.ts";
 import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import type { RunEventKind } from "../../queue/run-log.ts";
+import type { RunEventKind } from "../../queue/run-log.types.ts";
 import type { StackSettle } from "../../../plugins/contracts/code-host.ts";
 import type { CheckRecord } from "../checks.ts";
 import type { LoopReadings } from "../loop-hour.ts";

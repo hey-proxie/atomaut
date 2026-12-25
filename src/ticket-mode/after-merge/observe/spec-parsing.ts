@@ -1,7 +1,7 @@
 // @ts-check
 /** Reads a plan's `Observe:` field, with its `Pass:` and `Window:` fields, into a check's spec, or says why the text is not one. */
 import type { Wait } from "../../wait-on/wait-types.ts";
-import type { RunEventKind } from "../../queue/run-log.ts";
+import type { RunEventKind } from "../../queue/run-log.types.ts";
 import { CI_TOTAL_WINDOW_MIN_MS, DAY_MS, HOUR_MS, LOOP_HOUR_WINDOW_MIN_MS, MINUTE_MS, PULL_URL, WINDOW_MAX_MS, WINDOWED_KINDS, type ObserveSpec, type PassMode, type Windowed, type WindowedSpec } from "./watch-model.ts";
 
 /** The specs, as a plan writes them: the kind, then its one argument. */

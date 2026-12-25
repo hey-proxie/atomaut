@@ -5,7 +5,7 @@
  */
 import { openPulls, pullsOf, type ViewEntry, type ViewTicket } from "../board-view/view-types-and-filters.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import { followUpText, namedOwner, runnerPhrase, type CheckRecord, type ChecksFile } from "../after-merge/checks.ts";
 import { personItemOf } from "../after-merge/dispatch.ts";
 import { describeObserve, windowEnd } from "../after-merge/observe.ts";

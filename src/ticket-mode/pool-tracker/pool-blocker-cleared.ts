@@ -4,7 +4,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { replace, SETTLED, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { logEvent, logHas } from "../queue/run-log.ts";
+import { logEvent, hasLogEvent } from "../queue/run-log.ts";
 import { ticketPullsOf } from "../pull-reading/opened-pulls.ts";
 import { mergedPullUrls } from "../queue/queue-declarations.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
@@ -115,7 +115,7 @@ async function ownPullsNaming(context: PoolContext, entry: Entry): Promise<reado
   const found = await ticketPullsOf(context, entry.ticket.key);
   const steps = new Set([...(entry.steps ?? []).flatMap(({ prs }) => prs), ...(entry.stepBase === undefined ? [] : [entry.stepBase.url])]);
   const queue = context.store.get();
-  return found.filter(({ url, state }) => state !== "closed" && !steps.has(url) && !logHas(queue, entry.ticket.key, (event) => event.kind === "merged" && event.url === url && event.at < (entry.startedAt ?? 0)));
+  return found.filter(({ url, state }) => state !== "closed" && !steps.has(url) && !hasLogEvent(queue, entry.ticket.key, (event) => event.kind === "merged" && event.url === url && event.at < (entry.startedAt ?? 0)));
 }
 
 /**
@@ -158,7 +158,7 @@ const stateRecord = (pulls: readonly NamingPull[]): Record<string, NamingPull["s
  * @param read the host's pull requests of the run's ticket, with the time of the read
  */
 function withMergedLogged(queue: Queue, read: NamingRead): Queue {
-  const unlogged = read.pulls.filter(({ state, url }) => state === "merged" && !logHas(queue, read.key, (event) => event.kind === "merged" && event.url === url));
+  const unlogged = read.pulls.filter(({ state, url }) => state === "merged" && !hasLogEvent(queue, read.key, (event) => event.kind === "merged" && event.url === url));
   let logged = queue;
   for (const { url } of unlogged) logged = logEvent(logged, read.key, { at: read.now, body: { kind: "merged", url } });
   return logged;

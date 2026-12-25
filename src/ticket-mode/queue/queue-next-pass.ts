@@ -10,7 +10,8 @@ import { awaitsNextPass, loopPullsOf, passOfRun, type RunPass } from "../board-v
 import { replace, SETTLED, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { idlePassOf, loopDoneStep, nextPassWords } from "./queue-pass-ending.ts";
 import { mergedStepOf, queueContinuation, queueNextStep } from "./queue-next-step.ts";
-import { logEvent, logOf, shortReason, type RunEvent } from "./run-log.ts";
+import { logEvent, logOf, shortReason } from "./run-log.ts";
+import type { RunEvent } from "./run-log.types.ts";
 import type { PassDue, HandedBackAt } from "./queue-next-pass.types.ts";
 
 /** How many passes in a row may merge nothing before the board asks a person. */

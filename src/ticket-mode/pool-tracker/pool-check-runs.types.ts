@@ -1,5 +1,5 @@
 import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 
 /** Says whether a check's change is installed on this host. */
 export type InstalledTest = (check: CheckRecord) => boolean;

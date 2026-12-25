@@ -112,5 +112,5 @@ export function readyDecidingRound(queue: Queue, key: string, now: number): Entr
 
 /** What holds the queued `entry` of `queue` at `now` for a reason of its own, in the words its card uses. A wait for room on the host is left out, since the host read says it. PURE. */
 function cardHold(queue: Queue, entry: Entry, now: number): string {
-  return startReadHold(entry, now) ?? repoHoldReason(entry, queue) ?? waitNote(withoutKeys(entry, "fitWait"), queue.entries) ?? stepPausedLine(entry) ?? "another run holds the files it works on";
+  return startReadHold(entry, { now }) ?? repoHoldReason(entry, queue) ?? waitNote(withoutKeys(entry, "fitWait"), queue.entries) ?? stepPausedLine(entry) ?? "another run holds the files it works on";
 }

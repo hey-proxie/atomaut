@@ -3,7 +3,7 @@
  *
  * @module
  */
-import type { RoundCause, RunEvent } from "./run-log.ts";
+import type { RoundCause, RunEvent } from "./run-log.types.ts";
 import type { HeldDecisions } from "./held-decisions.types.ts";
 
 /** The causes of a `round` event that briefs no worker with a change of the Decisions. */

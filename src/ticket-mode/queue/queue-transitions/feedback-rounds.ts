@@ -11,7 +11,8 @@ import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../q
 import type { ConflictOn } from "../queue-conflict-rounds.types.ts";
 import { countedFindings, spentFindingNote } from "../queue-finding-rounds.ts";
 import type { Finding } from "../queue-finding-rounds.types.ts";
-import { logEvent, markStateOnly, shortReason, type RoundCause } from "../run-log.ts";
+import { logEvent, markStateOnly, shortReason } from "../run-log.ts";
+import type { RoundCause } from "../run-log.types.ts";
 import { find, type Entry, type Queue, replace, reviewRound } from "../queue-entries-and-outcomes.ts";
 
 /**

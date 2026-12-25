@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";
 import { hostShapedQueue } from "../ticket-mode/queue-view/queue-view-fixture.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
+import type { RunEvent } from "../ticket-mode/queue/run-log.types.ts";
 import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.ts";
 import { BoardUnreachable } from "./board-client.ts";
 import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";

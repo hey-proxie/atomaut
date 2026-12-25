@@ -2,7 +2,7 @@
 // no-token: none -- pure readers over facts in memory
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { describeObserve, isWindowed, parseObserve, parseWindow, watchedCiHistories, watchedReviewUrls, watchedSources, watchStep, watchWindows, windowEnd, WINDOW_MAX_MS, type DoctorLine, type ObserveFacts, type ObserveSpec, type Release, type Sighting } from "./observe.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";

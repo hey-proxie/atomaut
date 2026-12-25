@@ -5,7 +5,7 @@ import { isHeld, isReviewerBlock, keepingHold } from "../paperwork/holds.ts";
 import { readFileSync } from "node:fs";
 import { answerableReview, type Blocked, earlierBlock, type Look, type Repost, type ReviewerPort, reviewPostedAt, splitHeadKey, standingBlock, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import { log } from "../pool/pool-state.ts";
-import { mayRereviewDecision } from "../queue/queue-rereview.ts";
+import { canRereviewDecision } from "../queue/queue-rereview.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
 import { heldBy, wasRefusedNotConvincedSince } from "../pool/standoff/pool-standoff.ts";
@@ -159,7 +159,7 @@ const WORKER_AT_WORK: StartAnswer = { refusal: null, tookOver: null, skipped: "w
 async function startFreshRereview(on: ReviewedHead, owed: UnpostedRereview, how: FreshStart): Promise<StartAnswer> {
   const { ctx: context, reviewer, url, state } = on;
   const held = heldBy(context, url);
-  const started = held === undefined || mayRereviewDecision(held) ? await startOnLookingAgain(on, { posted: owed.posted, stillOwed: how.stillOwed }, () => rereviewInPlace({ ...on, fresh: { counts: how.counts } }, owed.answered))
+  const started = held === undefined || canRereviewDecision(held) ? await startOnLookingAgain(on, { posted: owed.posted, stillOwed: how.stillOwed }, () => rereviewInPlace({ ...on, fresh: { counts: how.counts } }, owed.answered))
     : WORKER_AT_WORK;
   if (isLeavingPaneIdle(started)) await closeEndedReviewer(reviewer, { pr: url, head: state.head });
   return started;

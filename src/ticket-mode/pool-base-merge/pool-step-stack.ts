@@ -8,7 +8,8 @@ import { queueNextPass, passesDue } from "../queue/queue-next-pass.ts";
 import type { PassDue } from "../queue/queue-next-pass.types.ts";
 import { nextPartRuns, nextStepRuns, queueContinuation, queueNextStep } from "../queue/queue-next-step.ts";
 import { recordStepBranches } from "../queue/queue-step-branches.ts";
-import { answerStepReview, recordStepEnded, recordStepReview, stackedStepRuns, type StackedStep } from "../queue/queue-stacked-step.ts";
+import { answerStepReview, recordStepEnded, recordStepReview, stackedStepRuns } from "../queue/queue-stacked-step.ts";
+import type { StackedStep } from "../queue/queue-stacked-step.types.ts";
 import { pullHeadsOf } from "../pool-settle/pool-settle.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 

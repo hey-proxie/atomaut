@@ -4,7 +4,7 @@
  */
 import type { ReviewState } from "../../plugins/contracts/code-host.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;

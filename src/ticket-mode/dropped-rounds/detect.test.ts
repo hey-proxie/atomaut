@@ -15,7 +15,8 @@ import { decisionsRound } from "../queue/queue-decisions.ts";
 import { find, replace, reviewRound, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { settleRoundPulls } from "../queue/queue-round-pulls.ts";
 import { feedbackRound } from "../queue/queue-transitions.ts";
-import { logEvent, type RoundCause } from "../queue/run-log.ts";
+import { logEvent } from "../queue/run-log.ts";
+import type { RoundCause } from "../queue/run-log.types.ts";
 import { droppedRoundSignals } from "./detect.ts";
 
 const KEY = "HEY-299";

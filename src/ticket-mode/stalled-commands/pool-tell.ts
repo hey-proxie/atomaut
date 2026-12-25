@@ -13,7 +13,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
 import { log } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { logHas } from "../queue/run-log.ts";
+import { hasLogEvent } from "../queue/run-log.ts";
 import { taskMarker } from "./commands.ts";
 import type { StalledNotice, Told } from "./watch.ts";
 
@@ -32,7 +32,7 @@ export async function tellStalledCommand(ctx: PoolContext, unit: string, { task,
 
 /** Whether the log of the run `entry` on the board of `ctx` already holds the notice of `task`. */
 const wasTold = (ctx: PoolContext, entry: Entry, task: string): boolean =>
-  logHas(ctx.store.get(), entry.ticket.key, (event) => event.kind === "pane-input" && event.by === "board" && event.sent.includes(taskMarker(task)));
+  hasLogEvent(ctx.store.get(), entry.ticket.key, (event) => event.kind === "pane-input" && event.by === "board" && event.sent.includes(taskMarker(task)));
 
 /** Type `text` into the pane of the run of `key` on the board of `ctx`. */
 async function typeNotice(ctx: PoolContext, key: string, text: string): Promise<Told> {

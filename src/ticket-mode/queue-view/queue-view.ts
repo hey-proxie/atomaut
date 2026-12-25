@@ -5,7 +5,7 @@ import { isTicketWriter } from "../queue/writer-modes.ts";
 import type { CiView } from "../board-view/ci-note.ts";
 import { ENDED_TICKETS } from "../board-view/overlap-hold.ts";
 import { waitEndsIn } from "../board-view/waits-on.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import type { ReadBoard } from "../read-routes.ts";
 import { ciViewOf } from "../ci-spend/view.ts";
 import { afterMergeQueueView, afterMergeTicketView } from "../after-merge/route.ts";

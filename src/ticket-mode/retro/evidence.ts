@@ -1,7 +1,7 @@
 // @ts-check
 /** The retro makes no request of the tracker or the code host: it reads only what the board already keeps. */
 import type { OutcomeRecord } from "../outcomes/outcome-record.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 
 /** How many days back a retro reads. */
 export const RETRO_DAYS = 7;

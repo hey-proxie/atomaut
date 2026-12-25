@@ -15,6 +15,13 @@ import { emptyQueue, loadQueue, nextStarts, saveQueue } from "../queue-store/que
 import { keepQueueHeads } from "./queue-merge-queue.ts";
 import { GREEN_HEAD, choice, endedWith, entryOfA, keys, pr, readyToMerge, ticket } from "./queue-fixture.ts";
 
+/** Ticket A started on a three-slot queue, running on worker w1 in pane w1:p1. */
+const runningA = (): Queue => {
+  const queued = enqueue(emptyQueue(3), [ticket("A")], { choice, now: 1 });
+  const started = markStarting(queued, "A", { now: 2 });
+  return markRunning(started, "A", { workspace: "w1", pane: "w1:p1" });
+};
+
 test("new feedback on a run Ready to merge queues a review round at the end that answers it, resuming the worker and keeping its Slack link", () => {
   const published = { link: "https://slack/1", at: 4 };
   const queue = feedbackRound(readyToMerge({ published }), "A", { feedback: "New review feedback on x", now: 9 });
@@ -24,7 +31,7 @@ test("new feedback on a run Ready to merge queues a review round at the end that
 });
 
 test("a run the board does not watch gets no round: awaiting a person's review, parked, merged, or handed back", () => {
-  const live = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A")], { choice, now: 1 }), "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
+  const live = runningA();
   for (const [why, queue] of [
     ["awaiting review", endedWith({ kind: "draft-pr", prs: [pr] })], ["live", live], ["parked", park(live, "A", { outcome: { kind: "no-outcome" }, now: 3 })],
     ["merged", readyToMerge({ pullStates: { [pr.url]: "merged" } })], ["handed back", readyToMerge({ handedBack: "x" })],
@@ -56,9 +63,10 @@ const ON_PR = { [pr.url]: { base: "base-1" } };
  * @param fields the entry's own fields, set over run A once it is parked
  */
 function parkedOn(outcome: Outcome, fields: Record<string, unknown> = {}): Queue {
-  const queue = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A"), ticket("B")], { choice, now: 1 }), "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
+  const twoQueued = enqueue(emptyQueue(3), [ticket("A"), ticket("B")], { choice, now: 1 });
+  const queue = markRunning(markStarting(twoQueued, "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
   const parked = park(queue, "A", { outcome, now: 3, record: { session: "s1" } });
-  return { ...parked, entries: parked.entries.map((e) => (e.ticket.key === "A" ? { ...e, review: [pr], pullStates: { [pr.url]: "open" }, ...fields } : e)) };
+  return { ...parked, entries: parked.entries.map((each) => (each.ticket.key === "A" ? { ...each, review: [pr], pullStates: { [pr.url]: "open" }, ...fields } : each)) };
 }
 
 test("A11-89: a parked run whose pull request conflicts is queued as a review round that resumes its worker, keeps its session, and holds no workspace", () => {
@@ -90,13 +98,16 @@ test("Publish queues one run for the ticked runs Ready to merge with their open 
 });
 
 test("Publish on a machine that publishes before review queues a run awaiting only its review, refuses it by default, and refuses a draft, red checks or an unread head under either setting", () => {
-  const unreviewed = (fields: Record<string, unknown> = {}, head: Record<string, unknown> = {}) => readyToMerge({ pullHeads: { [pr.url]: { ...GREEN_HEAD, approved: false, review: "none", ...head } }, ...fields });
+  const unreviewed = (options: Partial<Record<"fields" | "head", Record<string, unknown>>> = {}) => {
+  const { fields = {}, head = {} } = options;
+  return readyToMerge({ pullHeads: { [pr.url]: { ...GREEN_HEAD, approved: false, review: "none", ...head } }, ...fields });
+};
   assert.deepEqual(queuePublish(unreviewed(), ["A"], { now: 36, when: "awaiting-review" }).publish?.keys, ["A"]);
   assert.deepEqual(queuePublish(readyToMerge(), ["A"], { now: 36, when: "awaiting-review" }).publish?.keys, ["A"], "Ready to merge still publishes");
   assert.throws(() => queuePublish(unreviewed(), ["A"], { now: 36 }), /A is not Ready to merge, so it cannot be published/, "the default is today's");
   assert.throws(() => queuePublish(unreviewed(), ["A"], { now: 36, when: "ready-to-merge" }), /A is not Ready to merge, so/);
-  for (const [why, queue] of [["red", unreviewed({}, { red: ["gate"] })], ["running", unreviewed({}, { pending: ["suite"] })], ["not read yet", readyToMerge({ pullHeads: {} })],
-    ["a draft", unreviewed({ outcome: { kind: "draft-pr", prs: [pr] } })], ["published", unreviewed({ published: { link: null, at: 1 } })]] as const) {
+  for (const [why, queue] of [["red", unreviewed({ head: { red: ["gate"] } })], ["running", unreviewed({ head: { pending: ["suite"] } })], ["not read yet", readyToMerge({ pullHeads: {} })],
+    ["a draft", unreviewed({ fields: { outcome: { kind: "draft-pr", prs: [pr] } } })], ["published", unreviewed({ fields: { published: { link: null, at: 1 } } })]] as const) {
     assert.throws(() => queuePublish(queue, ["A"], { now: 36, when: "awaiting-review" }), /A is not Ready to merge, nor awaiting only its review/, why);
   }
 });
@@ -104,7 +115,8 @@ test("Publish on a machine that publishes before review queues a run awaiting on
 test("a publish run holds a slot while it is live, starts while workers are paused, and its result marks its runs Published or leaves them as they were", () => {
   const queued = queuePublish(pauseQueue(readyToMerge()), ["A"], { now: 36 });
   const running = markPublishRunning(markPublishStarting(queued, 37), "w9", "w9:p1");
-  assert.equal(nextStarts({ ...resumeQueue(enqueue(running, [ticket("C"), ticket("D")], { choice, now: 38 })), max: 2 }, { load: 1, cores: 8 }).length, 1, "it holds one of two slots");
+  const withCD = enqueue(running, [ticket("C"), ticket("D")], { choice, now: 38 });
+  assert.equal(nextStarts({ ...resumeQueue(withCD), max: 2 }, { load: 1, cores: 8 }).length, 1, "it holds one of two slots");
   const done = publishDone(running, ["https://slack/1", "https://slack/2"], 50);
   assert.deepEqual(entryOfA(done).published, { link: "https://slack/1", at: 50 }, "the first link");
   assert.deepEqual([done.publish?.phase, done.publish?.workspace, done.publish?.pane], ["finished", undefined, undefined]);
@@ -140,7 +152,7 @@ test("A11-154: Respond to review on a run whose pull requests are drafts approve
 });
 
 test("A11-154: Respond to review that cannot act throws the reason, and changes nothing", () => {
-  const live = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A")], { choice, now: 1 }), "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
+  const live = runningA();
   const queued = respond(readyToMerge(), "A", { now: 9 });
   const refused: [string, Queue, RegExp][] = [
     ["a run not on the board", readyToMerge(), /Z is not on the board/],
@@ -167,12 +179,17 @@ test("A11-125: Respond to review on a run the board handed back at its cap for a
   assert.match(entryOfA(handed).handedBack ?? "", /The latest: https:\/\/github\.com\/x\/app\/pull\/1 conflicts with its base branch main\./);
   const asked = entryOfA(respond(handed, "A", { now: 10 }));
   assert.deepEqual([asked.asked, asked.conflict, asked.handedBack], [true, conflict, undefined], "the round names the conflict it answers");
-  const crashed = finish(markRunning(markStarting(respond(handed, "A", { now: 10 }), "A", { now: 10 }), "A", { workspace: "w2", pane: "w2:p1" }), "A", { outcome: { kind: "crashed", reason: "x" }, now: 11 });
+  const responded = respond(handed, "A", { now: 10 });
+  const restarted = markRunning(markStarting(responded, "A", { now: 10 }), "A", { workspace: "w2", pane: "w2:p1" });
+  const crashed = finish(restarted, "A", { outcome: { kind: "crashed", reason: "x" }, now: 11 });
   assert.equal(entryOfA(retry(crashed, "A", { now: 12 })).conflict, conflict, "a retried round keeps the conflict it answers");
-  const checked = entryOfA(respond(checkRound(unwatched(), "A", { feedback: "a failing check", now: 9, heads: {} }), "A", { now: 10 }));
+  const checkedQueue = checkRound(unwatched(), "A", { feedback: "a failing check", now: 9, heads: {} });
+  const checked = entryOfA(respond(checkedQueue, "A", { now: 10 }));
   assert.equal(checked.conflict, undefined, "a check that fails is no conflict, so the round has none");
-  assert.equal(entryOfA(feedbackRound(readyToMerge({ conflict }), "A", { feedback: "a board round", now: 9 })).conflict, undefined, "a board round drops it");
-  assert.equal(entryOfA(approve(endedWith({ kind: "draft-pr", prs: [pr] }, { pullStates: { [pr.url]: "open" }, conflict }), "A", 9)).conflict, undefined, "an approved round drops it");
+  const mergeReady = readyToMerge({ conflict });
+  assert.equal(entryOfA(feedbackRound(mergeReady, "A", { feedback: "a board round", now: 9 })).conflict, undefined, "a board round drops it");
+  const endedDraft = endedWith({ kind: "draft-pr", prs: [pr] }, { pullStates: { [pr.url]: "open" }, conflict });
+  assert.equal(entryOfA(approve(endedDraft, "A", 9)).conflict, undefined, "an approved round drops it");
 });
 
 test("a review round that failed is retried as the same round: its feedback, its asking and its count of the board's own rounds stay", () => {
@@ -187,7 +204,9 @@ test("a review round that failed is retried as the same round: its feedback, its
 
 test("Publish posts each ticked run once, and a run queued for another round while it posts is still Published", () => {
   assert.deepEqual(queuePublish(readyToMerge(), ["A", "A"], { now: 36 }).publish?.prs, [pr], "a run ticked twice is posted once");
-  const publishing = markPublishRunning(markPublishStarting(queuePublish(readyToMerge(), ["A"], { now: 36 }), 37), "w9", "w9:p1");
+  const readyQueue = readyToMerge();
+  const publishQueued = queuePublish(readyQueue, ["A"], { now: 36 });
+  const publishing = markPublishRunning(markPublishStarting(publishQueued, 37), "w9", "w9:p1");
   const meanwhile = respond(publishing, "A", { now: 40 });
   assert.deepEqual(entryOfA(publishDone(meanwhile, ["https://slack/1"], 50)).published, { link: "https://slack/1", at: 50 });
 });
@@ -203,7 +222,8 @@ test("A11-154: a round started on red checks records the head it answers, and th
   const crashed = finish(running, "A", { outcome: { kind: "crashed", reason: "x" }, now: 11 });
   assert.deepEqual(entryOfA(retry(crashed, "A", { now: 12 })).checkHeads, ANSWERED, "a retried round still knows the head");
   assert.deepEqual(entryOfA(respond(ended, "A", { now: 12 })).checkHeads, ANSWERED, "so does the round a person asks for");
-  assert.equal(entryOfA(feedbackRound(readyToMerge(), "A", { feedback: "review feedback", now: 9 })).checkHeads, undefined, "a round that answers no check records none");
+  const readyForFeedback = readyToMerge();
+  assert.equal(entryOfA(feedbackRound(readyForFeedback, "A", { feedback: "review feedback", now: 9 })).checkHeads, undefined, "a round that answers no check records none");
 });
 
 test("A11-154: red checks wake a run that ended needs-human, crashed or with no outcome, as they wake a run Ready to merge, and no other", () => {
@@ -217,7 +237,7 @@ test("A11-154: red checks wake a run that ended needs-human, crashed or with no 
   for (const [why, queue] of [
     ["stopped", endedWith({ kind: "stopped" }, open)], ["checked", endedWith({ kind: "checked", reason: "nothing to do" }, open)], ["a draft", endedWith({ kind: "draft-pr", prs: [pr] }, open)],
     ["merged", endedWith({ kind: "needs-human", reason: "x" }, { review: [pr], pullStates: { [pr.url]: "merged" } })],
-    ["completed in the tracker", endedWith({ kind: "needs-human", reason: "x" }, { ...open, trackerState: "completed" })], ["live", markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A")], { choice, now: 1 }), "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" })],
+    ["completed in the tracker", endedWith({ kind: "needs-human", reason: "x" }, { ...open, trackerState: "completed" })], ["live", runningA()],
   ] as const) assert.deepEqual(checkRound(queue, "A", { feedback: "f", now: 9, heads: ANSWERED }), queue, why);
 });
 
@@ -235,13 +255,15 @@ test("A11-154: at the cap on the board's own rounds, red checks hand a run the b
   const routed = entryOfA(checkRound(endedWith({ kind: "ready-pr", prs: [pr] }, open), "A", { feedback: "test failed on the head commit", now: 9, heads: ANSWERED }));
   assert.deepEqual([routed.phase, routed.rounds, routed.handedBack, routed.capRound], ["queued", MAX_FEEDBACK_ROUNDS, undefined, { latest: "test failed on the head commit" }], "ready-pr: the deciding agent's round");
   for (const outcome of [{ kind: "needs-human", reason: "x" }, { kind: "crashed", reason: "x" }] as const) assertCapHandsBack(outcome, open);
-  assert.equal(entryOfA(conflictRound(endedWith({ kind: "needs-human", reason: "x" }, open), "A", { feedback: "a conflict line", now: 9, on: ON_PR })).handedBack, undefined, "a conflict alone still hands nothing back");
+  const endedHuman = endedWith({ kind: "needs-human", reason: "x" }, open);
+  assert.equal(entryOfA(conflictRound(endedHuman, "A", { feedback: "a conflict line", now: 9, on: ON_PR })).handedBack, undefined, "a conflict alone still hands nothing back");
 });
 
 test("A11-154: what a rerun or a name for a person records is kept for the finished run only", () => {
   const heads = { [pr.url]: { head: "h1", step: "rerun" as const, note: "Reran test on h1: a runner was lost" } };
-  assert.deepEqual(entryOfA(recordCheckHeads(readyToMerge(), "A", heads)).checkHeads, heads);
-  const running = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A")], { choice, now: 1 }), "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
+  const readyForHeads = readyToMerge();
+  assert.deepEqual(entryOfA(recordCheckHeads(readyForHeads, "A", heads)).checkHeads, heads);
+  const running = runningA();
   assert.deepEqual(recordCheckHeads(running, "A", heads), running, "a run that is not finished records none");
 });
 
@@ -264,23 +286,23 @@ test("HEY-194: what a pass made is merged into a finished run and into a queued 
   assert.equal(entryOfA(fresh).review, undefined);
   assert.deepEqual(keepCheckHeads(fresh, "A", { [pr.url]: made }), fresh, "a queued entry that is no review round is left as it is");
   assert.deepEqual(keepQueueHeads(fresh, "A", { [pr.url]: madeQueue }), fresh, "and so are its queue heads");
-  const running = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A")], { choice, now: 1 }), "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
+  const running = runningA();
   assert.deepEqual(keepCheckHeads(running, "A", { [pr.url]: made }), running, "a run that is working holds none");
 });
 
 test("A11-154: a queued round a working Talk session holds back is not started and holds no slot, and is started once the hold is lifted", () => {
   const round = respond(readyToMerge(), "A", { now: 9 });
   const resumed = resumeQueue(round);
-  assert.ok(nextStarts(resumed, { load: 1, cores: 8 }).some((e) => e.ticket.key === "A"), "POSITIVE CONTROL: with no hold it starts");
+  assert.ok(nextStarts(resumed, { load: 1, cores: 8 }).some((each) => each.ticket.key === "A"), "POSITIVE CONTROL: with no hold it starts");
   const held = holdForSession(resumed, "A", { wait: "Waits for the Talk session in w3 to end" });
   assert.equal(entryOfA(held).sessionWait, "Waits for the Talk session in w3 to end");
-  assert.ok(nextStarts(held, { load: 1, cores: 8 }).every((e) => e.ticket.key !== "A"), "it waits");
-  const ahead = (queue: Queue): Queue => ({ ...queue, max: 1, entries: [entryOfA(queue), ...queue.entries.filter((e) => e.ticket.key !== "A")] });
-  assert.deepEqual(nextStarts(ahead(resumed), { load: 1, cores: 8 }).map((e) => e.ticket.key), ["A"], "POSITIVE CONTROL: first in the queue and free, it takes the one slot");
-  assert.deepEqual(nextStarts(ahead(held), { load: 1, cores: 8 }).map((e) => e.ticket.key), ["B"], "held, it takes no slot another run could use");
+  assert.ok(nextStarts(held, { load: 1, cores: 8 }).every((each) => each.ticket.key !== "A"), "it waits");
+  const ahead = (queue: Queue): Queue => ({ ...queue, max: 1, entries: [entryOfA(queue), ...queue.entries.filter((each) => each.ticket.key !== "A")] });
+  assert.deepEqual(nextStarts(ahead(resumed), { load: 1, cores: 8 }).map((each) => each.ticket.key), ["A"], "POSITIVE CONTROL: first in the queue and free, it takes the one slot");
+  assert.deepEqual(nextStarts(ahead(held), { load: 1, cores: 8 }).map((each) => each.ticket.key), ["B"], "held, it takes no slot another run could use");
   const released = holdForSession(held, "A", { wait: undefined });
   assert.equal(entryOfA(released).sessionWait, undefined);
-  assert.ok(nextStarts(released, { load: 1, cores: 8 }).some((e) => e.ticket.key === "A"), "and starts once the hold is lifted");
+  assert.ok(nextStarts(released, { load: 1, cores: 8 }).some((each) => each.ticket.key === "A"), "and starts once the hold is lifted");
   const closed = holdForSession(released, "A", { wait: undefined, note: "Closed the Talk session in w3 before this round" });
   assert.equal(entryOfA(closed).sessionNote, "Closed the Talk session in w3 before this round");
   assert.equal(entryOfA(holdForSession(closed, "A", { wait: undefined })).sessionNote, "Closed the Talk session in w3 before this round", "a pass that closes nothing keeps what an earlier one said");

@@ -4,7 +4,7 @@
  */
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { parsePull } from "../board-view/pull-url.ts";
-import { roundsLeft } from "./queue-round-cap.ts";
+import { hasRoundsLeft } from "./queue-round-cap.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import type { ConflictOn, ConflictFeedback, CollisionCount, CollisionAt, CollidingWith } from "./queue-conflict-rounds.types.ts";
 
@@ -20,7 +20,7 @@ export const CONFLICT_RECURS_AFTER = 3;
 const isCounted = (entry: Entry, on: ConflictOn): boolean => Object.entries(on).some(([url, { base }]) => base === null || entry.conflictBase?.[url] === base);
 
 /** Whether the board may start a conflict round on `entry` for `on`: always, unless it would count (see {@link isCounted}) and the board's own rounds are used up. PURE. */
-export const isConflictRoundLeft = (entry: Entry, on: ConflictOn): boolean => !isCounted(entry, on) || roundsLeft(entry);
+export const isConflictRoundLeft = (entry: Entry, on: ConflictOn): boolean => !isCounted(entry, on) || hasRoundsLeft(entry);
 
 /**
  * The fields a conflict round writes on the run: each pull request's conflict count and base, and, only for a conflict at an unmoved or unknown base, one round of the board's own. PURE.

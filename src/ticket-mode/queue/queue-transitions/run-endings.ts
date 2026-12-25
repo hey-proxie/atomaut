@@ -2,7 +2,7 @@
  * The ends of a run: it finishes with its outcome and its workspace gone, or it is parked with its workspace and pane kept for a person to answer its agent.
  */
 import { withoutKeys } from "../../../lib/without-keys.ts";
-import { logEvent, logHas, shortReason } from "../run-log.ts";
+import { logEvent, hasLogEvent, shortReason } from "../run-log.ts";
 import { find, replace, type Entry, type Outcome, type Queue } from "../queue-entries-and-outcomes.ts";
 
 /**
@@ -114,7 +114,7 @@ function loggedEnd(given: Readonly<{ before: Queue; finished: Queue; key: string
   const was = find(before, key);
   const nothingToLog = was === undefined || (was.phase === "finished" && JSON.stringify(was.outcome) === JSON.stringify(outcome));
   if (nothingToLog) return finished;
-  const opened = ("prs" in outcome ? outcome.prs : []).filter(({ url }) => !logHas(finished, key, (event) => event.kind === "pr-opened" && event.url === url));
+  const opened = ("prs" in outcome ? outcome.prs : []).filter(({ url }) => !hasLogEvent(finished, key, (event) => event.kind === "pr-opened" && event.url === url));
   const withPulls = opened.reduce<Queue>((next, { url }) => logEvent(next, key, { at: now, body: { kind: "pr-opened", url } }), finished);
   const reason = "reason" in outcome ? shortReason(outcome.reason) : null;
   const ended = logEvent(withPulls, key, { at: now, body: { kind: "finished", outcome: outcome.kind, ...(reason === null ? {} : { reason }) } });

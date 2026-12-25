@@ -4,7 +4,8 @@
 import { type Entry, leaveBatch } from "../queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, planDone } from "../queue/queue-transitions.ts";
 import { recordToolPin } from "../queue/queue-pins.ts";
-import { recordPlannedSteps, type RunWorker } from "../queue/queue-run-detail.ts";
+import { recordPlannedSteps } from "../queue/queue-run-detail.ts";
+import type { RunWorker } from "../queue/queue-run-detail.types.ts";
 import { talk, talkFailed } from "../queue/talk.ts";
 import { hostname } from "node:os";
 import { existsSync, rmSync, statSync } from "node:fs";

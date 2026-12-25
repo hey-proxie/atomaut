@@ -16,7 +16,8 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { blockersFailureNote } from "../queue/start-reads.ts";
-import { logOf, type RunEvent } from "../queue/run-log.ts";
+import { logOf } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;

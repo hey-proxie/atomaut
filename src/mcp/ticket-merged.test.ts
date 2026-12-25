@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
+import type { RunEvent } from "../ticket-mode/queue/run-log.types.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import { readTools } from "./read-tools.ts";
 import { NOW } from "./board-cases.test.support.ts";

@@ -15,22 +15,16 @@ import { queueFileOf } from "../../install/instance-queue.ts";
 import { defaultServiceDeps, serviceState } from "../../install/service.ts";
 import { queueAsRead, saveQueue } from "./queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "../settings/settings.ts";
 import { hostSettingsOf } from "../worktree-command.ts";
 import { QueueDatabase } from "./database.ts";
 import { DATABASE_FILE, namesDatabase } from "./outside-file.ts";
+import type { ExportDependencies, ExportResult } from "./export-command.types.ts";
 
-/** What the command reads: the board's settings, and whether its instance runs as a service. */
-export type ExportDeps = Readonly<{ settings: () => Pick<TicketSettings, "stateDir" | "max">; isRunning: () => boolean }>;
-
-/** The command's exit code, and the line it prints: on stderr when the code is not 0. */
-export type ExportResult = Readonly<{ code: 0 | 1; out: string }>;
-
-/** Write the queue of the board `deps` names whole into its `queue.json`. */
-export function exportQueue(deps: ExportDeps): ExportResult {
+/** Write the queue of the board `dependencies` names whole into its `queue.json`. */
+export function exportQueue(dependencies: ExportDependencies): ExportResult {
   const written = attempt((): ExportResult => {
-    if (deps.isRunning()) return { code: 1, out: "ticket:queue-export: the instance is running, and would write over the file: run `atomaut stop instance` first" };
-    const board = deps.settings();
+    if (dependencies.isRunning()) return { code: 1, out: "ticket:queue-export: the instance is running, and would write over the file: run `atomaut stop instance` first" };
+    const board = dependencies.settings();
     return exported(queueFileOf(board), board.max);
   });
   return written.ok ? written.value : { code: 1, out: `ticket:queue-export: ${messageOf(written.error)}` };

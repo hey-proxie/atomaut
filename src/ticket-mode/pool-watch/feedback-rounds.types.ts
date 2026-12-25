@@ -1,6 +1,6 @@
 import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { ApprovedPull } from "../queue/run-log.ts";
+import type { ApprovedPull } from "../queue/run-log.types.ts";
 import type { StaleBlock } from "../board-view/stale-block.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.ts";

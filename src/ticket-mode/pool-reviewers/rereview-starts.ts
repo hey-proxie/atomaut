@@ -6,8 +6,8 @@ import { log, messageOf, update } from "../pool/pool-state.ts";
 import { claimWaitsHeardBy } from "../outside-calls/claim-retry.ts";
 import { waitsOnlyForReview } from "./pool-approval-coverage.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { roundsLeft } from "../queue/queue-transitions.ts";
-import { bodyAnswersBlock, countRereview, logRereview, rereviewAtCap, mayRereview, mayRereviewDecision } from "../queue/queue-rereview.ts";
+import { hasRoundsLeft } from "../queue/queue-transitions.ts";
+import { bodyAnswersBlock, countRereview, logRereview, rereviewAtCap, canRereview, canRereviewDecision } from "../queue/queue-rereview.ts";
 import { answersSince, loadAnswers, MAX_RESULT_CHARS, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { isPlanUnreadable, planDecisions } from "../pool-ticket-text/pool-ticket-text.ts";
@@ -62,10 +62,10 @@ export const isAnswered = (answer: Pick<AnsweredBy, "decided" | "session">): boo
 export const keptAskSince = (look: Look | undefined): number | undefined => (look?.asked === undefined ? undefined : look.askedAt ?? look.at);
 
 /** A re-review that is one of the run's rounds: any but the one a person's answer summons. */
-const ONE_ROUND: Allowance = { admits: (entry) => mayRereview(entry), stopsAt: (entry) => !roundsLeft(entry), record: (queue, key, { now, answered }) => countRereview(queue, key, { now, answered }) };
+const ONE_ROUND: Allowance = { admits: (entry) => canRereview(entry), stopsAt: (entry) => !hasRoundsLeft(entry), record: (queue, key, { now, answered }) => countRereview(queue, key, { now, answered }) };
 
 /** The re-review of a `needs a decision` a person has answered, which is none of the run's rounds. */
-const NO_ROUND: Allowance = { admits: (entry) => mayRereviewDecision(entry), stopsAt: () => false, record: (queue, key, event) => logRereview(queue, key, event) };
+const NO_ROUND: Allowance = { admits: (entry) => canRereviewDecision(entry), stopsAt: () => false, record: (queue, key, event) => logRereview(queue, key, event) };
 
 /**
  * A RE-REVIEW OF A HEAD THAT STAYS BLOCKED, WHEN SOMETHING NEW ANSWERS THE BLOCK (A11-156, A11-235): when the reviewer's newest review at the head is its `not convinced`, no reviewer is live for the head, and the checks are green,
@@ -74,11 +74,11 @@ const NO_ROUND: Allowance = { admits: (entry) => mayRereviewDecision(entry), sto
  * line that claims a person decided something and does not link the ticket (`unsupported`), so the reviewer checks the answer, and it still reads the whole diff. A head with no look (started before looks were kept) is re-reviewed by a reply only, and
  * never again if it was re-reviewed then. Every start records a look, so a re-review needs something new each time: a reply the reviewer still rejects cannot summon it again without new work.
  *
- * For a pull request a run holds, the re-review waits only while the run's worker is working (`mayRereview`, A11-274), so the reviewer never reads a body the worker is still editing, and counts as one of the run's rounds
+ * For a pull request a run holds, the re-review waits only while the run's worker is working (`canRereview`, A11-274), so the reviewer never reads a body the worker is still editing, and counts as one of the run's rounds
  * (`countRereview`): with none left the run goes to the cap round's deciding agent, or to a person when the board does not watch it (A11-495), and no reviewer starts. A pull request no run holds has no rounds and no cap.
  *
  * A `needs a decision` A PERSON HAS ANSWERED (HEY-100), by a change to the ticket's Decisions or an ask of the run their session answered after the reviewer asked, is reviewed again whatever rounds are left, and counts none
- * ({@link mayRereviewDecision}): the cap ends a dispute between worker and reviewer, and a person's answer is no part of one. So is one the door refused at an equal patch over a standing block (HEY-146): the ask is kept on the head's look, and the answer
+ * ({@link canRereviewDecision}): the cap ends a dispute between worker and reviewer, and a person's answer is no part of one. So is one the door refused at an equal patch over a standing block (HEY-146): the ask is kept on the head's look, and the answer
  * counts from the time it was kept. The brief of that re-review stays a block's (`askedDecision` absent), since the door refuses a second verdict over a block. Anything else that answers it, a worker's reply say, is held to the rules above, so the board cannot loop on it.
  *
  * Whether the run may be re-reviewed is asked before the description and the plan are compared: a plan that cannot be read is logged, and must not be on every sweep of a run at work.

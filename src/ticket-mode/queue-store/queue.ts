@@ -18,7 +18,7 @@ import { notQueued } from "../queue/queue-after-writing.ts";
 import type { AfterWriting } from "../queue/queue-after-writing.types.ts";
 import { isCheckRun } from "../after-merge/verify.ts";
 import { isCiHeld } from "../ci-spend/hold.ts";
-import { pathsUnread, startReadHold } from "../queue/start-reads.ts";
+import { isPathsUnread, startReadHold } from "../queue/start-reads.ts";
 import { logOf } from "../queue/run-log.ts";
 import { awaitsReadsAfterPlanning } from "../start-order/kept-slot.ts";
 import { approvedRoundsAhead, inStartOrder, isApprovedRound } from "../start-order/order.ts";
@@ -143,12 +143,12 @@ function recordStackOf(offer: Offer, entry: Entry, holders: Entry[]): void {
 
 /** Whether the queued run `entry` of `queue` has a priority and waits at `now` for nothing but the board's own reads of its blockers and plan, none of which has failed. PURE. */
 const awaitsOnlyReads = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
-  now !== undefined && entry.phase === "queued" && hasPriority(entry) && startReadHold(entry, now) !== null && entry.blockersFailure === undefined && entry.pathsFailure === undefined
+  now !== undefined && entry.phase === "queued" && hasPriority(entry) && startReadHold(entry, { now }) !== null && entry.blockersFailure === undefined && entry.pathsFailure === undefined
   && entry.fitWait === undefined && !heldByWhatIsKnown(entry, queue) && !stepPaused(entry) && !boardHoldsStarts(queue, now) && isClearOfOverlap(entry, queue);
 
 /** Whether no other run's paths hold the queued `entry` of `queue`, as far as is known: a run whose paths are unread claims its whole repository, so none is asked. PURE. */
 const isClearOfOverlap = (entry: Entry, queue: Queue): boolean => {
-  if (pathsUnread(entry)) return true;
+  if (isPathsUnread(entry)) return true;
   return overlapWait(entry, queue.entries) === null && reservedBy(entry, queue.entries) === null;
 };
 
@@ -186,7 +186,7 @@ const isHeldBack = (entry: Entry, queue: Queue, now?: number): boolean =>
  * @param now the pool's clock, when it gives one
  */
 const heldForItsOwnReasons = (entry: Entry, queue: Queue, now?: number): boolean =>
-  entry.pathsFailure !== undefined || (now !== undefined && startReadHold(entry, now) !== null) || heldByWhatIsKnown(entry, queue);
+  entry.pathsFailure !== undefined || (now !== undefined && startReadHold(entry, { now }) !== null) || heldByWhatIsKnown(entry, queue);
 
 /** Whether something already known holds the queued `entry` of `queue`, whatever is still to be read: a session, its ticket's CI spend, a blocker that has not let go, or its held repository. PURE. */
 const heldByWhatIsKnown = (entry: Entry, queue: Queue): boolean =>

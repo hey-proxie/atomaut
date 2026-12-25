@@ -5,19 +5,17 @@ import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { isParked, runActions } from "../board-view/pull-status-and-notes.ts";
 import { conflictLine, conflictsIn } from "../worker-files/worker-files.ts";
 import { conflictingPulls } from "../board-view/pull-conflict.ts";
-import type { RunWorker } from "./queue-run-detail.ts";
+
 import { loggedPersonRound } from "./queue-person-round.ts";
 import { respondRefusal } from "./queue-respond-refusal.ts";
-import { MAX_FEEDBACK_ROUNDS, roundsLeft } from "./queue-round-cap.ts";
 import { logEvent, shortReason } from "./run-log.ts";
-import { pathsUnread } from "./start-reads.ts";
 import { declaredMark, repeatOf, undeclaredMark } from "../wait-on/wait-note.ts";
-import type { Judged } from "../wait-on/wait-verdict.ts";
-import type { Wait } from "../wait-on/wait-types.ts";
-import { BACKGROUND_GONE, BACKGROUND_GONE_MS, LIVE, find, isLive, replace, reviewRound, isReviewable, type Entry, type PullRequest, type Queue, type WorkingNote, writerLive } from "./queue-entries-and-outcomes.ts";
+
+import { BACKGROUND_GONE, BACKGROUND_GONE_MS, LIVE, find, isLive, replace, reviewRound, isReviewable, type Entry, type Queue, type WorkingNote, writerLive } from "./queue-entries-and-outcomes.ts";
 import type { Background } from "./queue-entries-and-outcomes.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { lastTerminalOf } from "./queue-transitions/run-endings.ts";
+import type { BatchPlanOptions, HoldOptions, ObservedStatus, PlanDoneOptions, RespondOptions, RunningPlace, StartingOptions, WatchOptions, WatchTiming, WatchedNow, WorkingNoteOptions, WorkingNoteWait } from "./queue-transitions.types.ts";
 
 /**
  * A person asked the worker to answer the current feedback on a finished run's open pull requests, whatever its outcome ended on: Ready to merge, Published,
@@ -34,7 +32,7 @@ import { lastTerminalOf } from "./queue-transitions/run-endings.ts";
  * @param options.now the time of the answer
  * @param options.foundOnHost the open pull requests the code host holds for the ticket, which the run's record does not
  */
-export function respond(queue: Queue, key: string, { now, foundOnHost = [] }: { now: number; foundOnHost?: readonly PullRequest[] }): Queue {
+export function respond(queue: Queue, key: string, { now, foundOnHost = [] }: RespondOptions): Queue {
   const entry = find(queue, key);
   const found = entry?.outcome?.kind === "draft-pr" ? [] : foundOnHost;
   const refusal = respondRefusal(key, entry, found);
@@ -43,7 +41,7 @@ export function respond(queue: Queue, key: string, { now, foundOnHost = [] }: { 
   const recorded = openPulls(entry);
   if (entry.outcome?.kind === "draft-pr") return approve(queue, key, now);
   const conflict = conflictToCarry(entry);
-  const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), { ...reviewRound(withoutKeys(entry, "findingRounds"), recorded.length > 0 ? recorded : found, now), asked: true, ...(conflict === null ? {} : { conflict }) }] };
+  const queued = { ...queue, entries: [...queue.entries.filter((each) => each.ticket.key !== key), { ...reviewRound(withoutKeys(entry, "findingRounds"), recorded.length > 0 ? recorded : found, now), asked: true, ...(conflict === null ? {} : { conflict }) }] };
   return loggedPersonRound(queued, entry, { by: "respond", now, reason: conflict === null ? null : shortReason(conflict) });
 }
 
@@ -59,7 +57,7 @@ export function respond(queue: Queue, key: string, { now, foundOnHost = [] }: { 
 export function approve(queue: Queue, key: string, now: number): Queue {
   const entry = find(queue, key);
   if (entry === undefined || entry.outcome?.kind !== "draft-pr" || !isReviewable(entry)) return queue;
-  const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), reviewRound(withoutKeys(entry, "findingRounds"), listedOpenPulls(entry), now)] };
+  const queued = { ...queue, entries: [...queue.entries.filter((each) => each.ticket.key !== key), reviewRound(withoutKeys(entry, "findingRounds"), listedOpenPulls(entry), now)] };
   return loggedPersonRound(queued, entry, { by: "approve", now, reason: null });
 }
 
@@ -89,7 +87,7 @@ export function startAnyway(queue: Queue, key: string, now: number): Queue {
   const held = heldOverlap(entry, queue.entries);
   if (held === null) throw new Error(`nothing overlaps ${key} now, so there is no overlap to start past`);
   if (!runActions(entry, undefined, queue.entries).includes("start-anyway")) throw new Error(`${key} waits on a ticket or its plan, which Start anyway does not pass`);
-  return replace(queue, key, (e) => ({ ...e, overlapOverride: { ...held, at: now } }));
+  return replace(queue, key, (each) => ({ ...each, overlapOverride: { ...held, at: now } }));
 }
 
 /**
@@ -105,7 +103,7 @@ export function heldOverlap(entry: Entry, entries: readonly Entry[]): Omit<NonNu
   return reservation === null ? null : { holder: reservation.key, pull: null, path: reservation.overlaps[0] ?? null };
 }
 
-export { MAX_FEEDBACK_ROUNDS, roundsLeft };
+export { MAX_FEEDBACK_ROUNDS, hasRoundsLeft } from "./queue-round-cap.ts";
 
 export { checkRound, conflictRound, feedbackRound, keepCheckHeads, recordCheckHeads } from "./queue-transitions/feedback-rounds.ts";
 
@@ -130,7 +128,7 @@ export function resumeQueue(queue: Queue): Queue {
 }
 
 export function setMax(queue: Queue, max: number): Queue {
-  if (!Number.isInteger(max) || max < 1) throw new Error(`max must be a whole number of 1 or more, not ${max}`);
+  if (!Number.isSafeInteger(max) || max < 1) throw new Error(`max must be a whole number of 1 or more, not ${max}`);
   return { ...queue, max };
 }
 
@@ -143,7 +141,7 @@ export function setMax(queue: Queue, max: number): Queue {
  * @param options.now the time it starts
  * @param options.worker the worker the run starts with, when it has one
  */
-export function markStarting(queue: Queue, key: string, { now, worker }: { now: number; worker?: RunWorker }): Queue {
+export function markStarting(queue: Queue, key: string, { now, worker }: StartingOptions): Queue {
   const held = find(queue, key)?.ciHold;
   const started = replace(queue, key, ({ sessionWait: _held, fitWait: _unfit, stoppedForUpdate: _stopped, stoppedForBlocker: _behind, stoppedForLogin: _login, ciHold: _ciHeld, ciTold: _ciTold, plannedSteps: _planned, currentStep: _step, approvedPulls: _approved, ...entry }) =>
     ({ ...entry, phase: "starting", startedAt: now, ciSince: entry.ciSince ?? now, ...(worker === undefined ? {} : { worker }) }));
@@ -159,7 +157,7 @@ export function markStarting(queue: Queue, key: string, { now, worker }: { now: 
  * @param options.wait the earlier session's workspace, which holds the run, or undefined when none does
  * @param options.note what the board closed of the earlier session first, when it closed anything
  */
-export function holdForSession(queue: Queue, key: string, { wait, note }: { wait: string | undefined; note?: string }): Queue {
+export function holdForSession(queue: Queue, key: string, { wait, note }: HoldOptions): Queue {
   return replace(queue, key, (entry) => {
     if (entry.phase !== "queued") return entry;
     const rest = withoutKeys(entry, "sessionWait");
@@ -186,7 +184,7 @@ export function recordRepos(queue: Queue, key: string, repos: readonly string[])
  * @param options.workspace the workspace the agent is open in
  * @param options.pane the pane the agent is open in
  */
-export function markRunning(queue: Queue, key: string, { workspace, pane }: { workspace: string; pane: string }): Queue {
+export function markRunning(queue: Queue, key: string, { workspace, pane }: RunningPlace): Queue {
   const before = find(queue, key);
   const running = replace(queue, key, (entry) => ({ ...entry, phase: "running", workspace, pane }));
   if (before?.phase !== "starting" || before.startedAt === undefined) return running;
@@ -204,15 +202,15 @@ export function markRunning(queue: Queue, key: string, { workspace, pane }: { wo
  * @param options.prompt the first line of the dialog the pane shows, when there is one
  * @param options.now the time of the observation
  */
-export function observe(queue: Queue, key: string, { status, prompt, now }: { status: string; prompt?: string; now?: number }): Queue {
-  const waiting = !["working", "idle", "done", "unknown"].includes(status);
+export function observe(queue: Queue, key: string, { status, prompt, now }: ObservedStatus): Queue {
+  const isWaiting = !["working", "idle", "done", "unknown"].includes(status);
   const before = find(queue, key);
-  const was = before?.waiting === true;
+  const wasWaiting = before?.waiting === true;
   const observed = replace(queue, key, ({ prompt: _earlier, ...entry }) =>
-    ({ ...entry, seenWorking: entry.seenWorking === true || status === "working", waiting, ...(waiting && prompt !== undefined ? { prompt } : {}) }));
+    ({ ...entry, seenWorking: entry.seenWorking === true || status === "working", waiting: isWaiting, ...(isWaiting && prompt !== undefined ? { prompt } : {}) }));
   if (before === undefined) return observed;
-  if (waiting && !was) return logEvent(observed, key, { at: now, body: { kind: "needs-you", reason: shortReason(prompt ?? "") ?? status } });
-  return !waiting && was ? logEvent(observed, key, { at: now, body: { kind: "answered", by: "terminal" } }) : observed;
+  if (isWaiting && !wasWaiting) return logEvent(observed, key, { at: now, body: { kind: "needs-you", reason: shortReason(prompt ?? "") ?? status } });
+  return !isWaiting && wasWaiting ? logEvent(observed, key, { at: now, body: { kind: "answered", by: "terminal" } }) : observed;
 }
 
 /**
@@ -227,15 +225,15 @@ export function observe(queue: Queue, key: string, { status, prompt, now }: { st
  * @param options.now the time the note is read
  * @param options.wait what the run waits on: the job or events it names, the time it waits until
  */
-export function noteWorking(queue: Queue, key: string, { reason, at, now, wait = {} }: { reason: string; at: number; now: number; wait?: Readonly<{ waitingOn?: string; waits?: readonly Wait[]; until?: number }> }): Queue {
+export function noteWorking(queue: Queue, key: string, { reason, at, now, wait = {} }: WorkingNoteOptions): Queue {
   return replace(queue, key, (entry) => {
-    const nothingNoted = entry.phase !== "running" || (entry.working !== undefined && at <= entry.working.at);
-    if (nothingNoted) return entry;
+    const isNothingNoted = entry.phase !== "running" || (entry.working !== undefined && at <= entry.working.at);
+    if (isNothingNoted) return entry;
     return { ...entry, working: workingNoteOf(entry, { reason, at, now, wait }) };
   });
 }
 
-function workingNoteOf(entry: Entry, { reason, at, now, wait }: Readonly<{ reason: string; at: number; now: number; wait: Readonly<{ waitingOn?: string; waits?: readonly Wait[]; until?: number }> }>): WorkingNote {
+function workingNoteOf(entry: Entry, { reason, at, now, wait }: WorkingNoteWait): WorkingNote {
   const { waitingOn, waits, until } = wait;
   return {
     reason, at, idleSince: now,
@@ -266,13 +264,13 @@ function workingNoteOf(entry: Entry, { reason, at, now, wait }: Readonly<{ reaso
  * @param options.background what the board reads of the run's background work, or null when neither its transcript nor its pane can be read
  * @param options.judged the latest reading of the events the run's note declared, or null
  */
-export function watchWorking(queue: Queue, key: string, { status, now, stallMs, background = null, judged = null }: { status: string; now: number; stallMs: number; background?: Background; judged?: Judged | null }): Queue {
+export function watchWorking(queue: Queue, key: string, { status, now, stallMs, background = null, judged = null }: WatchOptions): Queue {
   return replace(queue, key, (entry) => watchedEntry(entry, { status, now, stallMs, background, judged }));
 }
 
-function watchedEntry(entry: Entry, { status, now, stallMs, background, judged }: Readonly<{ status: string; now: number; stallMs: number; background: Background; judged: Judged | null }>): Entry {
+function watchedEntry(entry: Entry, { status, now, stallMs, background, judged }: WatchedNow): Entry {
   const note = entry.working;
-  if (entry.phase !== "running" || note === undefined) return entry;
+  if (note === undefined || entry.phase !== "running") return entry;
   if (status === "working") {
     const awake = withoutKeys(note, "idleSince", "stalled", "stallReason", "noBackgroundSince", "waiting");
     return { ...entry, working: awake };
@@ -281,7 +279,7 @@ function watchedEntry(entry: Entry, { status, now, stallMs, background, judged }
   return idleWatchedEntry(entry, note, { now, stallMs, background, judged });
 }
 
-function idleWatchedEntry(entry: Entry, note: WorkingNote, { now, stallMs, background, judged }: Readonly<{ now: number; stallMs: number; background: Background; judged: Judged | null }>): Entry {
+function idleWatchedEntry(entry: Entry, note: WorkingNote, { now, stallMs, background, judged }: WatchTiming): Entry {
   const idleSince = note.idleSince ?? now;
   if (note.waits !== undefined) return { ...entry, working: declaredMark({ ...note, idleSince }, now, { stallMs, judged }) };
   const marked = backgroundMark({ ...note, idleSince }, background, now);
@@ -319,7 +317,7 @@ function backgroundMark(note: WorkingNote, background: Background, now: number):
  * @param options.waitMerged the blockers the planner said to wait on to merge
  * @param options.now the time of the plan
  */
-export function batchPlanDone(queue: Queue, key: string, { repo, waitMerged = [], now }: { repo: string | null; waitMerged?: readonly string[]; now?: number }): Queue {
+export function batchPlanDone(queue: Queue, key: string, { repo, waitMerged = [], now }: BatchPlanOptions): Queue {
   return replace(planDone(queue, key, { now }), key, ({ blockers: _stale, ...entry }) => ({ ...entry, plannedRepo: repo, ...(waitMerged.length > 0 ? { waitMerged } : {}) }));
 }
 
@@ -335,7 +333,7 @@ export function batchPlanDone(queue: Queue, key: string, { repo, waitMerged = []
  * @param options.unattended whether the planning run made the plan; false for a plan that reached the ticket some other way
  * @param options.now the time the plan was done
  */
-export function planDone(queue: Queue, key: string, { unattended = true, now }: { unattended?: boolean; now?: number } = {}): Queue {
+export function planDone(queue: Queue, key: string, { unattended = true, now }: PlanDoneOptions = {}): Queue {
   const planned = replace(queue, key, ({ ticket, repos, model, effort, queuedAt, blockers, plan, learned, blockersDeclared, plannedAgainst, movedFrom, steps, continues, stepBase, overlapOverride, brokenBlockers, fallbacks, refiled }) =>
     ({ ticket, repos, model, effort, ...(unattended ? { planned: true } : {}), ...(plan ? { plannedWith: plan } : {}), ...(learned ? { learned } : {}), ...(blockersDeclared ? { blockersDeclared } : {}), ...(plannedAgainst ? { plannedAgainst } : {}),
       ...(movedFrom ? { movedFrom } : {}), ...(refiled ? { refiled } : {}), ...(steps ? { steps } : {}), ...(continues ? { continues } : {}), ...(stepBase ? { stepBase } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(fallbacks ? { fallbacks } : {}), phase: "queued", queuedAt, ...(blockers ? { blockers } : {}) }));
@@ -368,7 +366,7 @@ export function unpark(queue: Queue, key: string): Queue {
   });
 }
 
-export { pathsUnread };
+export { isPathsUnread } from "./start-reads.ts";
 
 /**
  * The slots live runs hold: one per run, and one for a live publish run.

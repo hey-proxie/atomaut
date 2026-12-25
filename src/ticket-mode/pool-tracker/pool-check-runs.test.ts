@@ -13,7 +13,7 @@ import { writersViewOf } from "../read-routes.ts";
 import { ticketChecks } from "../queue-view/board-view.ts";
 import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import type { WorldOptions } from "./pool-check-runs.types.ts";
 
 const HOUR = 60 * 60_000;

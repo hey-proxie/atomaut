@@ -11,9 +11,10 @@ import { type PoolContext } from "../pool-context.ts";
 import { log, messageOf, runPlace, update } from "../pool-state.ts";
 import { planDecisions } from "../../pool-ticket-text/pool-ticket-text.ts";
 import { type Entry, type Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import { type PlannerDecision } from "../../queue/standoff-types.ts";
-import { type Decided, decisionUnrecorded, plannerDecided, recordRereview, standoffRound, workerRoundEnded } from "../../queue/queue-standoff.ts";
-import { logHas } from "../../queue/run-log.ts";
+import type { PlannerDecision } from "../../queue/queue-standoff.types.ts";
+import { decisionUnrecorded, plannerDecided, recordRereview, standoffRound, workerRoundEnded } from "../../queue/queue-standoff.ts";
+import type { Decided } from "../../queue/queue-standoff.types.ts";
+import { hasLogEvent } from "../../queue/run-log.ts";
 import { decisionVerdict, earlierBlock, reviewVerdict, standingBlock, type ReviewerPort, type ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { decisionsOf } from "../../decisions/ticket-decisions.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
@@ -60,7 +61,7 @@ const memoOf = ({ url, head, since }: ReReview): string => `${url}@${head}#rerev
  * @param re the re-review
  */
 const wasRecorded = (context: PoolContext, held: Entry | undefined, re: ReReview): boolean =>
-  (held === undefined ? context.refusedHeads.has(memoOf(re)) : logHas(context.store.get(), held.ticket.key, (event) => event.kind === "rereview" && samePullMoved(context.store.get().repoMoves, event.url, re.url) && event.head === re.head && event.at >= re.since));
+  (held === undefined ? context.refusedHeads.has(memoOf(re)) : hasLogEvent(context.store.get(), held.ticket.key, (event) => event.kind === "rereview" && samePullMoved(context.store.get().repoMoves, event.url, re.url) && event.head === re.head && event.at >= re.since));
 
 /** Whether the refused verdict of the re-review `re` is recorded already, by the pool `context`. It looks at no checkout, so it costs a sweep nothing. */
 export const isRereviewRecorded = (context: PoolContext, re: ReReview): boolean => wasRecorded(context, heldBy(context, re.url), re);

@@ -8,7 +8,7 @@ import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
 import { newNamesOf, type RenamedTools } from "../../plugins/renamed-tools.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketWriterMode } from "../queue/writer-modes.ts";
+import type { TicketWriterMode } from "../queue/writer-modes.types.ts";
 import type { Placement } from "../run-filing/writer-placement.ts";
 import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { OUTCOME_FILE } from "../ticket-source/outcome.ts";

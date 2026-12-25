@@ -101,7 +101,7 @@ const isBlocked = (entry: Entry, queue: Queue): boolean => !isCyclePlanner(entry
 /** Whether something of the board's or the run's own, in `reads`, holds the queued `entry`, which is no other ticket and no figure of the host. PURE. */
 function isHeldOtherwise(entry: Entry, reads: FigureReads): boolean {
   const { queue, now } = reads;
-  const unread = !isCyclePlanner(entry) && (entry.pathsFailure !== undefined || startReadHold(entry, now) !== null);
+  const unread = !isCyclePlanner(entry) && (entry.pathsFailure !== undefined || startReadHold(entry, { now }) !== null);
   const boardShut = entry.talk !== true && (allowanceHolds(queue, now) || loginHolds(queue));
   return unread || boardShut || reads.isStartShut || entry.sessionWait !== undefined || isCiHeld(entry) || heldRepoOf(entry, queue) !== undefined;
 }
