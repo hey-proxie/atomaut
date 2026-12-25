@@ -2,9 +2,9 @@
  * Types of `asked-run.ts`: where results are stored, and what a command line is checked into, named, and asks for.
  */
 import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
-import type { KeySetting } from "./key.ts";
-import type { EvalEntry } from "./set.ts";
-import type { Revision } from "./store.ts";
+import type { KeySetting } from "./key.types.ts";
+import type { EvalEntry } from "./set.types.ts";
+import type { Revision } from "./store.types.ts";
 
 /** Where results are stored, the commit the eval runs from and the token cap a run stops at (`tickets.evalTokenCap`). */
 export type StoreOptions = Readonly<{ resultsDir: string; revision: Revision; tokenCap: number }>;

@@ -10,7 +10,8 @@ import { join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { cloneProjectTree, type Git, ProjectTreeRefusal } from "./test-host-project-tree.ts";
+import { cloneProjectTree, ProjectTreeRefusal } from "./test-host-project-tree.ts";
+import type { Git } from "./test-host-project-tree.types.ts";
 import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
 
 /** A plain folder, a checkout with a folder inside it, a committed file and a committed link, and a repository with no commit. */

@@ -11,6 +11,8 @@ import { dirname, join, relative } from "node:path";
 import { withEnv } from "../lib/env-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
+import type { CheckoutTarget } from "./test-host-project-tree.types.ts";
+import type { LaidHost } from "./test-host.types.ts";
 import { layTestHost, watchNamedTree } from "./test-host.ts";
 import { memoryTreeGit, type Checkout } from "./tree-git-memory.test.support.ts";
 
@@ -34,10 +36,10 @@ test("what is not the top of a checkout with a commit is refused in one line tha
   const inside = join(checkout, "folder");
   mkdirSync(inside);
   const unborn = tmpDir("named-tree-unborn-");
-  const gitDir = join(checkout, ".git");
-  mkdirSync(gitDir);
+  const gitDirectory = join(checkout, ".git");
+  mkdirSync(gitDirectory);
   const git = memoryTreeGit({ [checkout]: oneCommit(), [unborn]: { head: null } });
-  for (const path of [plain, join(plain, "absent"), inside, unborn, gitDir]) {
+  for (const path of [plain, join(plain, "absent"), inside, unborn, gitDirectory]) {
     assert.throws(() => cloneProjectTree(path, into(), git), (error) => error instanceof ProjectTreeRefusal && error.message === refusalOf(path), path);
   }
 });
@@ -46,16 +48,17 @@ test("the opt-in is read as an absolute path, and unset or empty names none", ()
   assert.equal(namedTreeIn({}), null);
   assert.equal(namedTreeIn({ [PROJECT_TREE_ENV]: "" }), null);
   assert.equal(namedTreeIn({ [PROJECT_TREE_ENV]: "/a/checkout" }), "/a/checkout");
-  assert.equal(namedTreeIn({ [PROJECT_TREE_ENV]: relative(process.cwd(), "/a/checkout") }), "/a/checkout");
+  const named: NodeJS.ProcessEnv = { [PROJECT_TREE_ENV]: relative(process.cwd(), "/a/checkout") };
+  assert.equal(namedTreeIn(named), "/a/checkout");
 });
 
 test("a refused checkout leaves no scratch directory behind and the environment untouched", () => {
-  const temp = tmpDir("named-tree-temp-");
+  const temporary = tmpDir("named-tree-temp-");
   const path = tmpDir("named-tree-refused-");
-  const env: NodeJS.ProcessEnv = { [PROJECT_TREE_ENV]: path, ATOMAUT_HOST: "/live/host.json" };
-  withEnv({ TMPDIR: temp }, () => assert.throws(() => layTestHost(env, memoryTreeGit()), ProjectTreeRefusal));
-  assert.deepEqual(readdirSync(temp), []);
-  assert.deepEqual(env, { [PROJECT_TREE_ENV]: path, ATOMAUT_HOST: "/live/host.json" });
+  const environment: NodeJS.ProcessEnv = { [PROJECT_TREE_ENV]: path, ATOMAUT_HOST: "/live/host.json" };
+  withEnv({ TMPDIR: temporary }, () => assert.throws(() => layTestHost(environment, memoryTreeGit()), ProjectTreeRefusal));
+  assert.deepEqual(readdirSync(temporary), []);
+  assert.deepEqual(environment, { [PROJECT_TREE_ENV]: path, ATOMAUT_HOST: "/live/host.json" });
 });
 
 test("the named checkout's project.json and host.json are watched, and nothing is when none is named", () => {
@@ -71,14 +74,14 @@ test("the named checkout's project.json and host.json are watched, and nothing i
 
 test("a laid host's project is the clone of the named checkout, and its home names the laid host file", () => {
   const { checkout, git } = checkoutWith({});
-  const env: NodeJS.ProcessEnv = { [PROJECT_TREE_ENV]: checkout };
-  const remove = layTestHost(env, git);
-  const hostFile = env.ATOMAUT_HOST ?? "";
+  const environment: NodeJS.ProcessEnv = { [PROJECT_TREE_ENV]: checkout };
+  const remove = layTestHost(environment, git);
+  const hostFile = environment.ATOMAUT_HOST ?? "";
   const scratch = dirname(dirname(dirname(hostFile)));
-  const { projects } = JSON.parse(readFileSync(hostFile, "utf8")) as { projects: Array<{ checkout: string }> };
+  const { projects } = JSON.parse(readFileSync(hostFile, "utf8")) as Pick<LaidHost, "projects">;
   assert.equal(projects[0]!.checkout, join(scratch, "project-tree"));
-  assert.equal(env[PROJECT_TREE_ENV], join(scratch, "project-tree"));
-  assert.equal(readFileSync(join(env.ATOMAUT_HOME ?? "", "host-file"), "utf8"), `${hostFile}\n`);
+  assert.equal(environment[PROJECT_TREE_ENV], join(scratch, "project-tree"));
+  assert.equal(readFileSync(join(environment.ATOMAUT_HOME ?? "", "host-file"), "utf8"), `${hostFile}\n`);
   remove();
   assert.equal(existsSync(scratch), false);
 });
@@ -86,12 +89,12 @@ test("a laid host's project is the clone of the named checkout, and its home nam
 test("the clone is shared, detached at the checkout's commit and left with no remote, and the fixture's commit signs nothing and maintains nothing", () => {
   const { checkout, git } = checkoutWith({});
   const calls: string[] = [];
-  const env: NodeJS.ProcessEnv = { [PROJECT_TREE_ENV]: checkout };
-  layTestHost(env, (cwd, args) => {
-    calls.push(args.join(" "));
-    return git(cwd, args);
+  const environment: NodeJS.ProcessEnv = { [PROJECT_TREE_ENV]: checkout };
+  layTestHost(environment, (cwd, commandArguments) => {
+    calls.push(commandArguments.join(" "));
+    return git(cwd, commandArguments);
   })();
-  for (const call of [`clone --quiet --shared --no-checkout ${checkout} ${env[PROJECT_TREE_ENV]}`, `checkout --quiet --detach ${HEAD}`, "remote remove origin", "config maintenance.auto false", "config gc.auto 0"]) {
+  for (const call of [`clone --quiet --shared --no-checkout ${checkout} ${environment[PROJECT_TREE_ENV]}`, `checkout --quiet --detach ${HEAD}`, "remote remove origin", "config maintenance.auto false", "config gc.auto 0"]) {
     assert.ok(calls.includes(call), `${call}\n${calls.join("\n")}`);
   }
   assert.ok(calls.some((call) => call.includes("-c commit.gpgsign=false -c core.hooksPath=/dev/null commit ")), calls.join("\n"));
@@ -109,7 +112,7 @@ function checkoutWith(links: Record<string, string>) {
 }
 
 /** A checkout with a committed symlink to what `targetIn` names for it is refused, in the line that names the link. */
-function assertLinkRefused(targetIn: (checkout: string) => string): void {
+function assertLinkRefused(targetIn: CheckoutTarget): void {
   const checkout = join(tmpDir("named-tree-"), "checkout");
   write(join(checkout, "committed.txt"), "first");
   const git = memoryTreeGit({ [checkout]: oneCommit({ link: targetIn(checkout) }) });

@@ -168,7 +168,7 @@ function summaryLine({ file, refused, passed, shapes }: FileCalls): string {
 
 /**
  * Group the ledger's lines (`text`) by calling `TMPDIR`, sorted by test file. `runRoot` is the run's private temporary root: a `TMPDIR` inside it is named by its directory
- * name there, which is the test file's path (`private-tmp.ts`, `fileDirName`). A call from a `TMPDIR` outside it is named by that `TMPDIR`.
+ * name there, which is the test file's path (`private-tmp.ts`, `fileDirectoryName`). A call from a `TMPDIR` outside it is named by that `TMPDIR`.
  */
 export function readLedger(text: string, runRoot?: string): FileCalls[] {
   const byFile = new Map<string, FileCalls>();

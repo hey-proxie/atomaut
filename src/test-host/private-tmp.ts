@@ -1,3 +1,4 @@
+/* eslint-disable-line unicorn/name-replacements -- the file name is kept: its path is stored in spawn-limits.baseline.json and the rstest config, so it changes in one step with them */
 /**
  * Every removal goes through `requirePrivate`, since with `TMPDIR` unset a cleanup would otherwise resolve to the shared `/tmp`.
  */
@@ -5,6 +6,8 @@ import { randomBytes } from "node:crypto";
 import { lstat, mkdir, readdir, rmdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { DirectoryDetail, EntryDetail, FileDirectoryOptions, FindLeaksOptions, FinishRun, FinishRunOptions, Leak, LeakReportRequest, RunRootOptions } from "./private-tmp.types.ts";
+import { byCodeUnit } from "../lib/code-unit-order.ts";
 
 /** The env var the globalSetup publishes the run root in, and the workers read it from. */
 export const RUN_ROOT_ENV = "A11Y_PRIVATE_TMP_RUN";
@@ -21,20 +24,6 @@ const NAMES_SHOWN_PER_DIRECTORY = 3;
 const RUNTIME_CACHE = /^(?:(?:tsx|v8-compile-cache)-\d+|node-compile-cache)$/;
 
 /**
- * What one leaked entry is, read with `lstat` and at most one `readdir` of the entry itself, never a walk. `ageMs` is how long before the teardown read it was
- * last modified. A directory's mtime moves when something is added to or removed from it, which is what tells a late writer from a removal that never ran.
- * `vanished` and `unreadable` are facts too: an entry the report could not read is still a leak and is never dropped for it.
- */
-export type EntryDetail =
-  | { name: string; kind: "directory"; count: number; first: string[]; ageMs: number }
-  | { name: string; kind: "file" | "other"; ageMs: number }
-  | { name: string; kind: "vanished" }
-  | { name: string; kind: "unreadable"; reason: string };
-
-/** A test file that left something behind: its path from the project root, the names of what is in its directory, and what the first `ENTRIES_NAMED_PER_FILE` of them are. */
-export type Leak = { file: string; entries: string[]; details: EntryDetail[] };
-
-/**
  * Makes this test file's own directory under the run root and returns it, for the caller to point `TMPDIR` at, so `os.tmpdir()` and every child process the
  * test spawns land there.
  * @param given the test file's run root, path and project root, with the optional environment and base
@@ -44,16 +33,10 @@ export type Leak = { file: string; entries: string[]; details: EntryDetail[] };
  * @param given.env the environment to read the base from
  * @param given.base the directory the runs live in
  */
-export async function makeFileDir({ runRoot, testPath, projectRoot, env = process.env, base = privateBase(env) }: {
-  runRoot: string | undefined;
-  testPath: string;
-  projectRoot: string;
-  env?: NodeJS.ProcessEnv;
-  base?: string;
-}): Promise<string> {
-  const dir = join(requirePrivate(runRoot, base), fileDirName(testPath, projectRoot));
-  await mkdir(dir, { recursive: true });
-  return dir;
+export async function makeFileDirectory({ runRoot, testPath, projectRoot, env: environment = process.env, base = privateBase(environment) }: FileDirectoryOptions): Promise<string> {
+  const directory = join(requirePrivate(runRoot, base), fileDirectoryName(testPath, projectRoot));
+  await mkdir(directory, { recursive: true });
+  return directory;
 }
 
 /**
@@ -62,12 +45,12 @@ export async function makeFileDir({ runRoot, testPath, projectRoot, env = proces
  * @param testPath the test file's path, under the project root
  * @param projectRoot the directory the test file's path is made relative to
  */
-export function fileDirName(testPath: string, projectRoot: string): string {
-  return relative(projectRoot, testPath).replace(/@/g, "@@").replace(/\//g, "@-");
+export function fileDirectoryName(testPath: string, projectRoot: string): string {
+  return relative(projectRoot, testPath).replaceAll('@', "@@").replaceAll('/', "@-");
 }
 
-export function privateBase(env: Readonly<NodeJS.ProcessEnv> = process.env, home: string = homedir()): string {
-  return env[BASE_ENV] || join(home, ".cache", "atomaut", "tmp");
+export function privateBase(environment: Readonly<NodeJS.ProcessEnv> = process.env, home: string = homedir()): string {
+  return environment[BASE_ENV] || join(home, ".cache", "atomaut", "tmp");
 }
 
 /**
@@ -88,7 +71,7 @@ export function requirePrivate(path: string | undefined, base: string): string {
 /**
  * rstest's globalSetup entry. Runs before the first test file and returns the teardown, which rstest also calls when a test failed.
  */
-export default async function setup(): Promise<() => Promise<void>> {
+export default async function setup(): Promise<FinishRun> {
   const base = privateBase();
   const runRoot = await createRunRoot({ base });
   process.env[RUN_ROOT_ENV] = runRoot;
@@ -106,17 +89,12 @@ export default async function setup(): Promise<() => Promise<void>> {
  * @param given.env the environment that decides whether a leak fails the run
  * @param given.write receives each line of the leak report
  */
-export async function finishRun({ runRoot, base = privateBase(), env = process.env, write = (line) => console.error(line) }: {
-  runRoot: string;
-  base?: string;
-  env?: NodeJS.ProcessEnv;
-  write?: (line: string) => void;
-}): Promise<void> {
+export async function finishRun({ runRoot, base = privateBase(), env: environment = process.env, write = (line) => console.error(line) }: FinishRunOptions): Promise<void> {
   const leaks = await reportThenRemove({ runRoot, base, write });
-  if (leaks.length > 0 && failsOnLeak(env)) throw new Error(`private-tmp: ${leaks.length} test file(s) left something in their private TMPDIR`);
+  if (leaks.length > 0 && isLeakFatal(environment)) throw new Error(`private-tmp: ${leaks.length} test file(s) left something in their private TMPDIR`);
 }
 
-async function reportThenRemove({ runRoot, base, write }: { runRoot: string; base: string; write: (line: string) => void }): Promise<Leak[]> {
+async function reportThenRemove({ runRoot, base, write }: LeakReportRequest): Promise<Leak[]> {
   try {
     return await reportLeaks({ runRoot, base, write });
   } finally {
@@ -124,8 +102,8 @@ async function reportThenRemove({ runRoot, base, write }: { runRoot: string; bas
   }
 }
 
-async function reportLeaks({ runRoot, base, write }: { runRoot: string; base: string; write: (line: string) => void }): Promise<Leak[]> {
-  const leaks = await findLeaks(runRoot, base);
+async function reportLeaks({ runRoot, base, write }: LeakReportRequest): Promise<Leak[]> {
+  const leaks = await findLeaks(runRoot, { base });
   for (const line of leakReport(leaks)) write(line);
   return leaks;
 }
@@ -134,24 +112,22 @@ async function reportLeaks({ runRoot, base, write }: { runRoot: string; base: st
  * Each test file whose directory still holds something, with what it holds. Absence of a directory is not a leak: a file whose worker never started has none. The runtime's own caches (`RUNTIME_CACHE`) are not a test's.
  * Only the names listed come from the directory read; `describe` annotates them and can never remove one, so an entry that cannot be read is still a leak.
  * @param runRoot the run root to read
- * @param base the directory the runs live in
- * @param given the moment of the read and the function that describes each entry
- * @param given.now the moment of the teardown read, in epoch milliseconds
- * @param given.describe reads one leaked entry, `describeEntry` by default
+ * @param options what the read is made from
+ * @param options.base the directory the runs live in
+ * @param options.now the moment of the read
+ * @param options.describe the function that describes each entry
  */
-export async function findLeaks(
-  runRoot: string,
-  base: string = privateBase(),
-  { now = Date.now(), describe = describeEntry }: { now?: number; describe?: typeof describeEntry } = {},
-): Promise<Leak[]> {
+export async function findLeaks(runRoot: string, { base = privateBase(), now = Date.now(), describe = describeEntry }: FindLeaksOptions = {}): Promise<Leak[]> {
   const root = requirePrivate(runRoot, base);
-  const dirs = (await readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory());
-  const read = await Promise.all(dirs.map(({ name }) => leakedIn({ root, name, now, describe })));
+  const listing = await readdir(root, { withFileTypes: true });
+  const directories = listing.filter((entry) => entry.isDirectory());
+  const read = await Promise.all(directories.map(({ name }) => leakedIn({ root, name, now, describe })));
   return read.filter(({ entries }) => entries.length > 0).toSorted((a, b) => a.file.localeCompare(b.file));
 }
 
 async function leakedIn({ root, name, now, describe }: { root: string; name: string; now: number; describe: typeof describeEntry }): Promise<Leak> {
-  const entries = (await readdir(join(root, name))).filter((entry) => !RUNTIME_CACHE.test(entry)).toSorted();
+  const listing = await readdir(join(root, name));
+  const entries = listing.filter((entry) => !RUNTIME_CACHE.test(entry)).toSorted(byCodeUnit);
   const details = await Promise.all(entries.slice(0, ENTRIES_NAMED_PER_FILE).map((entry) => describe(join(root, name), entry, now)));
   return { file: testFileOf(name), entries, details };
 }
@@ -159,12 +135,12 @@ async function leakedIn({ root, name, now, describe }: { root: string; name: str
 /**
  * What `name` in `dir` is. ENOENT is `vanished` (it was listed, then removed before it was read); any other failure is `unreadable` with its code. An `lstat`,
  * so a symlink is reported as itself and never followed out of the run root.
- * @param dir the directory the entry is in
+ * @param directory the directory the entry is in
  * @param name the entry's name within `dir`
  * @param now the moment of the teardown read, in epoch milliseconds
  */
-export async function describeEntry(dir: string, name: string, now: number): Promise<EntryDetail> {
-  const path = join(dir, name);
+export async function describeEntry(directory: string, name: string, now: number): Promise<EntryDetail> {
+  const path = join(directory, name);
   try {
     return await detailOfEntry(path, name, now);
   } catch (error) {
@@ -177,12 +153,13 @@ async function detailOfEntry(path: string, name: string, now: number): Promise<E
   const info = await lstat(path);
   const ageMs = Math.max(0, now - info.mtimeMs);
   if (!info.isDirectory()) return { name, kind: info.isFile() ? "file" : "other", ageMs };
-  const inside = (await readdir(path)).toSorted();
+  const listing = await readdir(path);
+  const inside = listing.toSorted(byCodeUnit);
   return { name, kind: "directory", count: inside.length, first: inside.slice(0, NAMES_SHOWN_PER_DIRECTORY), ageMs };
 }
 
-export function testFileOf(dirName: string): string {
-  return dirName.replace(/@([@-])/g, (_, mark) => (mark === "@" ? "@" : "/"));
+export function testFileOf(directoryName: string): string {
+  return directoryName.replaceAll(/@([@-])/g, (_, mark) => (mark === "@" ? "@" : "/"));
 }
 
 /**
@@ -211,7 +188,7 @@ function describeDetail(detail: EntryDetail): string {
   }
 }
 
-function describeDirectory(detail: Extract<EntryDetail, { kind: "directory" }>): string {
+function describeDirectory(detail: DirectoryDetail): string {
   const what = detail.count === 0
     ? "empty directory"
     : `directory of ${detail.count} ${detail.count === 1 ? "entry" : "entries"} (${detail.first.join(", ")}${detail.count > detail.first.length ? ", ..." : ""})`;
@@ -242,19 +219,20 @@ export async function removeRunRoot(runRoot: string, base: string = privateBase(
 
 /**
  * Removes one entry per call, never one recursive `rm` of a tree: a directory with that many children locked the kernel when a single `rmdir` removed it.
- * @param dir the directory to remove, with everything in it
+ * @param directory the directory to remove, with everything in it
  */
-async function removeTree(dir: string): Promise<void> {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
+async function removeTree(directory: string): Promise<void> {
+  const listing = await readdir(directory, { withFileTypes: true });
+  for (const entry of listing) {
+    const path = join(directory, entry.name);
     if (entry.isDirectory()) await removeTree(path);
     else await unlink(path);
   }
-  await rmdir(dir);
+  await rmdir(directory);
 }
 
-function failsOnLeak(env: NodeJS.ProcessEnv): boolean {
-  return env[LEAK_POLICY_ENV] !== "report";
+function isLeakFatal(environment: NodeJS.ProcessEnv): boolean {
+  return environment[LEAK_POLICY_ENV] !== "report";
 }
 
 /**
@@ -264,8 +242,8 @@ function failsOnLeak(env: NodeJS.ProcessEnv): boolean {
  * @param given.now the moment that names the run, in the run's name
  * @param given.pid the process id that names the run
  */
-export async function createRunRoot({ base = privateBase(), now = new Date(), pid = process.pid }: { base?: string; now?: Date; pid?: number } = {}): Promise<string> {
-  const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+export async function createRunRoot({ base = privateBase(), now = new Date(), pid = process.pid }: RunRootOptions = {}): Promise<string> {
+  const stamp = now.toISOString().replaceAll(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   const root = join(resolve(base), `${RUN_PREFIX}${stamp}-${pid}-${randomBytes(3).toString("hex")}`);
   await mkdir(root, { recursive: true });
   return root;

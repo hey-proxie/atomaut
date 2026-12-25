@@ -14,6 +14,7 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { cloneProjectTree } from "./test-host-project-tree.ts";
+import { byCodeUnit } from "../lib/code-unit-order.ts";
 
 test("the clone holds the named checkout's committed HEAD, detached, and leaves the checkout as it was", () => {
   const checkout = checkoutWithOneCommit();
@@ -29,7 +30,8 @@ test("a shallow source, as CI's checkout gives, is cloned too", () => {
   fixtureGit(dirname(shallow), "clone", "-q", "--depth", "1", `file://${origin}`, shallow);
   assert.ok(existsSync(join(shallow, ".git", "shallow")), "the premise: git marks the clone as shallow");
   fixtureGit(shallow, "checkout", "-q", "--detach");
-  assert.equal(headOf(cloneProjectTree(shallow, into())), headOf(origin));
+  const shallowClone = cloneProjectTree(shallow, into());
+  assert.equal(headOf(shallowClone), headOf(origin));
 });
 
 test("a linked worktree is a checkout", () => {
@@ -58,7 +60,7 @@ const headOf = (checkout: string) => fixtureGit(checkout, "rev-parse", "HEAD").t
 
 /** What the source `checkout` holds that a clone must not change: its status, and every path in its `.git`. */
 function stateOf(checkout: string) {
-  return { status: fixtureGit(checkout, "status", "--porcelain"), gitDir: readdirSync(join(checkout, ".git"), { recursive: true }).map(String).toSorted() };
+  return { status: fixtureGit(checkout, "status", "--porcelain"), gitDir: readdirSync(join(checkout, ".git"), { recursive: true }).map(String).toSorted(byCodeUnit) };
 }
 
 /** The `clone` holds the commit of `checkout`, detached, with no remote, and none of what was not committed. */

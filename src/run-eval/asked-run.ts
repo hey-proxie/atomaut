@@ -6,8 +6,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
 import { firstLine, parseArguments, USAGE } from "./command-line.ts";
-import { parseKey, type KeySetting } from "./key.ts";
-import { parseSet, type EvalEntry } from "./set.ts";
+import { parseKey } from "./key.ts";
+import type { KeySetting } from "./key.types.ts";
+import { parseSet } from "./set.ts";
+import type { EvalEntry } from "./set.types.ts";
 import { runPath } from "./store.ts";
 import type { Asked, AskSetup, NamedSet, StoreOptions } from "./asked-run.types.ts";
 

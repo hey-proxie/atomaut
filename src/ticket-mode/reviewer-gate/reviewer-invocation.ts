@@ -15,7 +15,7 @@ import { reviewerInstance } from "../../review/review-attribution.ts";
 import { reviewCloneOf } from "./review-checkout.ts";
 import { readFileSync } from "node:fs";
 import { BASE_ENV } from "../../test-host/private-tmp.ts";
-import { runTmpDir } from "../../test-host/session-tmp.ts";
+import { runTemporaryDirectory } from "../../test-host/session-tmp.ts";
 
 /**
  * The causes whose recipient is the pull request's reviewer, and so the only ones a reviewer INSTANCE is started for.
@@ -53,7 +53,7 @@ export const paneEnvironment = (session: string, trust: ReviewTrust | undefined,
  * @param tmpBase the base of the reviewer's private `TMPDIR`; none for a reviewer without one, whose test runs keep their default
  * @param session the session the reviewer's pane belongs to
  */
-const testRunsIn = (tmpBase: string | undefined, session: string): Record<string, string> => (tmpBase === undefined ? {} : { [BASE_ENV]: runTmpDir(tmpBase, session) });
+const testRunsIn = (tmpBase: string | undefined, session: string): Record<string, string> => (tmpBase === undefined ? {} : { [BASE_ENV]: runTemporaryDirectory(tmpBase, session) });
 
 /**
  * The refusal when herdr would not start the agent, with codex's trust note when that is the cause.

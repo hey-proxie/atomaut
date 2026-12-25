@@ -10,7 +10,7 @@ import { appendFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fileDirName, RUN_ROOT_ENV } from "./private-tmp.ts";
+import { fileDirectoryName, RUN_ROOT_ENV } from "./private-tmp.ts";
 
 type Counter = typeof import("./test-spawn-count-preload.ts");
 
@@ -21,7 +21,7 @@ const preload = new URL("./test-spawn-count-preload.ts", import.meta.url);
 const counter = createRequire(preload)(fileURLToPath(preload)) as Counter;
 
 function countThisFile(runRoot: string, testPath: string): void {
-  const file = join(counter.countsDir(runRoot), fileDirName(testPath, process.cwd()));
+  const file = join(counter.countsDir(runRoot), fileDirectoryName(testPath, process.cwd()));
   appendFileSync(file, "");
   counter.countSpawnsInto(file);
   const counting = new URL(preload);

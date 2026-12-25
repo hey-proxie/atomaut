@@ -45,7 +45,7 @@ import { OUTCOME_SENT_BACK_FILE } from "../pool-settle/pool-outcome-send-back.ts
 import { recordBriefed, recordFindingsGiven, recordPlannerRead } from "../queue/queue-ticket-text.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { writeDecisionsMark } from "../pool-ticket-text/pool-decisions-change.ts";
-import { briefLessons, type RepoLessons } from "../retro/lessons-brief.ts";
+import { briefLessons, type RepositoryLessons } from "../retro/lessons-brief.ts";
 import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../round-limits/cycle-files.ts";
 import { addProcessesSection } from "../ticket-process/brief-section.ts";
 import { emptyPlanDir, writeCapPlanBrief, writeCycleBrief, writeStandoffPlanBrief } from "./planner-round-briefs.ts";
@@ -255,7 +255,7 @@ function readNotesFile(path: string, setting: string): string {
  * @param settings The machine's settings.
  * @param settings.settings The machine's settings.
  */
-function lessonsFor({ settings }: PoolContext, repos: readonly (string | null)[]): RepoLessons[] {
+function lessonsFor({ settings }: PoolContext, repos: readonly (string | null)[]): RepositoryLessons[] {
   if (settings.lessons !== true) return [];
   return briefLessons({ stateDir: settings.stateDir, repos, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`) });
 }

@@ -15,7 +15,7 @@ import { layTestHost } from "./test-host.ts";
 const TEMPLATE = readFileSync(new URL("../../plugins/github/wrapper/gh", import.meta.url), "utf8");
 /** The body `@@appDeclared@@` takes on a host that declares a workers App. Every other placeholder names a path that is not there. */
 const WORKERS_APP = `case "$1" in workers) app_id=1; app_key=/nonexistent/workers.pem; app_inst=2 ;; *) return 1 ;; esac`;
-const WRAPPER = TEMPLATE.replace(/@@([A-Za-z0-9]+)@@/g, (_, name: string) => (name === "appDeclared" ? WORKERS_APP : `/nonexistent/${name}`));
+const WRAPPER = TEMPLATE.replaceAll(/@@([A-Za-z0-9]+)@@/g, (_, name: string) => (name === "appDeclared" ? WORKERS_APP : `/nonexistent/${name}`));
 
 /** What `path` holds, or nothing when no call has written it. */
 const written = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
@@ -30,19 +30,19 @@ function agentsHost() {
   const bin = join(root, "bin");
   const workers = join(root, "workers");
   const tokens = join(root, "tokens");
-  for (const dir of [bin, join(workers, "gh"), tokens]) mkdirSync(dir, { recursive: true });
+  for (const directory of [bin, join(workers, "gh"), tokens]) mkdirSync(directory, { recursive: true });
   writeFileSync(join(workers, "gh", "hosts.yml"), "github.com:\n    user: workers-account\n    oauth_token: not-a-token\n");
   writeFileSync(join(tokens, "workers.token"), `${Math.floor(Date.now() / 1000) + 3600} ghs_workers\n`);
   const reached = join(root, "reached");
   const ledger = join(root, "gh-calls.tsv");
   writeFileSync(join(bin, "gh"), WRAPPER, { mode: 0o755 });
   writeFileSync(join(bin, "gh-real"), `#!/bin/sh\necho "token=$GH_TOKEN args=$*" >> "${reached}"\n`, { mode: 0o755 });
-  const env: NodeJS.ProcessEnv = {
+  const environment: NodeJS.ProcessEnv = {
     PATH: `${bin}:${process.env.PATH}`, HOME: root, HERDR_WORKSPACE_ID: "w1", A11Y_GH_REAL: join(bin, "gh-real"), A11Y_WORKERS_DIR: workers,
     A11Y_LEADS_DIR: join(root, "leads"), A11Y_GH_LEDGER: ledger, A11Y_GH_READ_CACHE: "off", A11Y_APP_ROLES: "workers", A11Y_APP_TOKEN_DIR: tokens,
   };
-  const readPullRequest = () => spawnSync("sh", ["-c", "gh api repos/o/r/pulls/77"], { env, encoding: "utf8" });
-  return { env, readPullRequest, reached: () => written(reached), ledger: () => written(ledger) };
+  const readPullRequest = () => spawnSync("sh", ["-c", "gh api repos/o/r/pulls/77"], { env: environment, encoding: "utf8" });
+  return { env: environment, readPullRequest, reached: () => written(reached), ledger: () => written(ledger) };
 }
 
 test("HEY-133: the control: a worker's environment reaches GitHub through the wrapper as the workers' App, and is ledgered", () => {

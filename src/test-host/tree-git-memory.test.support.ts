@@ -4,7 +4,7 @@
  */
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import type { Git } from "./test-host-project-tree.ts";
+import type { Git } from "./test-host-project-tree.types.ts";
 
 /** A checkout: its commit, or `null` for one with none, the files it committed, and the symlinks it committed, path to target. */
 export type Checkout = Readonly<{ head: string | null; files?: Readonly<Record<string, string>>; links?: Readonly<Record<string, string>> }>;

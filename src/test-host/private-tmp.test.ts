@@ -1,3 +1,4 @@
+/* eslint-disable-line unicorn/name-replacements -- the file name is kept: its path is stored in spawn-limits.baseline.json and the rstest config, so it changes in one step with them */
 /**
  * The children run under this file's own private TMPDIR through `A11Y_PRIVATE_TMP_BASE`, so the test never touches `~/.cache/atomaut/tmp`.
  * The directory names stay in host-config's UNIT_SAFE_PATH alphabet (no %), because they go into file: URLs and systemd unit lines.
@@ -16,8 +17,8 @@ import {
   RUN_ROOT_ENV,
   createRunRoot,
   describeEntry,
-  makeFileDir,
-  fileDirName,
+  makeFileDirectory,
+  fileDirectoryName,
   findLeaks,
   finishRun,
   leakReport,
@@ -26,6 +27,7 @@ import {
   requirePrivate,
   testFileOf,
 } from "./private-tmp.ts";
+import type { LeakerDirectory, LiveSkipInput, RunnerSetupConfig, SpawnedRun } from "./private-tmp.types.ts";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 const SETUP = fileURLToPath(new URL("./private-tmp.ts", import.meta.url));
@@ -36,22 +38,21 @@ const FILE_SETUP = fileURLToPath(new URL("./private-tmp-setup.ts", import.meta.u
  * @param from the directory to search up from
  */
 function findRstest(from: string): string {
-  for (let dir = from; ; dir = dirname(dir)) {
-    if (existsSync(rstestIn(dir))) return rstestIn(dir);
-    if (dirname(dir) === dir) throw new Error(`no node_modules/.bin/rstest in ${from} or any directory above it`);
+  for (let directory = from; ; directory = dirname(directory)) {
+    if (existsSync(rstestIn(directory))) return rstestIn(directory);
+    if (dirname(directory) === directory) throw new Error(`no node_modules/.bin/rstest in ${from} or any directory above it`);
   }
 }
 
-function rstestIn(dir: string): string {
-  return join(dir, "node_modules", ".bin", "rstest");
+function rstestIn(directory: string): string {
+  return join(directory, "node_modules", ".bin", "rstest");
 }
 const RSTEST = findRstest(REPO);
 
 const CONFIG_PATH = join(REPO, "scripts", "rstest", "rstest.config.ts");
 /** The config is read only when it is on disk: CI's agentOrg job lays the tool out without scripts/, and a static import would fail this whole file at load. The file's other tests still run under tsx --test. */
-const config: { globalSetup?: string[]; setupFiles?: string[] } | undefined = existsSync(CONFIG_PATH)
-  ? (await import(pathToFileURL(CONFIG_PATH).href)).default
-  : undefined;
+const loaded = existsSync(CONFIG_PATH) ? await import(pathToFileURL(CONFIG_PATH).href) : undefined;
+const config: RunnerSetupConfig | undefined = loaded?.default;
 
 /** Made under os.tmpdir(), which is this file's private directory when the suite runs under its own config, as the LIVE test asserts. */
 const scratch = mkdtempSync(join(tmpdir(), "private-tmp-"));
@@ -83,18 +84,18 @@ test("a file's directory is made, named from its path and read back out of it", 
   const base = freshBase("enter");
   const runRoot = await createRunRoot({ base, now: new Date("2026-10-06T12:00:00.000Z"), pid: 7 });
   assert.match(runRoot, /\/run-20261006T120000Z-7-[0-9a-f]{6}$/);
-  const env: NodeJS.ProcessEnv = {};
-  const dir = await makeFileDir({ runRoot, testPath: "/p/src/a/b.test.ts", projectRoot: "/p", env, base });
-  assert.deepEqual(env, {}, "the caller's environment is not changed: the setup file points TMPDIR at the directory");
-  assert.ok(existsSync(dir), "the directory is made");
-  assert.equal(dir, join(runRoot, fileDirName("/p/src/a/b.test.ts", "/p")));
-  assert.equal(testFileOf(fileDirName("/p/src/a/b.test.ts", "/p")), "src/a/b.test.ts");
+  const environment: NodeJS.ProcessEnv = {};
+  const directory = await makeFileDirectory({ runRoot, testPath: "/p/src/a/b.test.ts", projectRoot: "/p", env: environment, base });
+  assert.deepEqual(environment, {}, "the caller's environment is not changed: the setup file points TMPDIR at the directory");
+  assert.ok(existsSync(directory), "the directory is made");
+  assert.equal(directory, join(runRoot, fileDirectoryName("/p/src/a/b.test.ts", "/p")));
+  assert.equal(testFileOf(fileDirectoryName("/p/src/a/b.test.ts", "/p")), "src/a/b.test.ts");
   for (const path of ["src/a/b.test.ts", "src/x@y/c@-d.test.mjs", "src/@/@@-/z.test.ts"]) {
-    assert.match(fileDirName(`/p/${path}`, "/p"), /^[A-Za-z0-9_.@-]+$/);
-    assert.equal(testFileOf(fileDirName(`/p/${path}`, "/p")), path);
+    assert.match(fileDirectoryName(`/p/${path}`, "/p"), /^[A-Za-z0-9_.@-]+$/);
+    assert.equal(testFileOf(fileDirectoryName(`/p/${path}`, "/p")), path);
   }
-  await assert.rejects(makeFileDir({ runRoot: undefined, testPath: "/p/x.test.ts", projectRoot: "/p", env, base }), /empty or unset/);
-  await assert.rejects(makeFileDir({ runRoot: "", testPath: "/p/x.test.ts", projectRoot: "/p", env, base }), /empty or unset/);
+  await assert.rejects(makeFileDirectory({ runRoot: undefined, testPath: "/p/x.test.ts", projectRoot: "/p", env: environment, base }), /empty or unset/);
+  await assert.rejects(makeFileDirectory({ runRoot: "", testPath: "/p/x.test.ts", projectRoot: "/p", env: environment, base }), /empty or unset/);
   await removeRunRoot(runRoot, base);
   assert.equal(existsSync(runRoot), false);
 });
@@ -102,20 +103,20 @@ test("a file's directory is made, named from its path and read back out of it", 
 test("findLeaks names a file whose directory holds something, not one whose directory is empty or absent; leakReport says so and is silent otherwise", async () => {
   const base = freshBase("leaks");
   const runRoot = await createRunRoot({ base });
-  const env: NodeJS.ProcessEnv = {};
-  await makeFileDir({ runRoot, testPath: "/p/src/clean.test.ts", projectRoot: "/p", env, base });
-  const leakerDir = await makeFileDir({ runRoot, testPath: "/p/src/leaker.test.ts", projectRoot: "/p", env, base });
-  for (const name of ["a", "b", "c", "d", "e", "f", "g"]) mkdirSync(join(leakerDir, name, "deep"), { recursive: true });
-  const cacheOnlyDir = await makeFileDir({ runRoot, testPath: "/p/src/cache-only.test.ts", projectRoot: "/p", env, base });
-  for (const name of ["tsx-1000", "v8-compile-cache-1000", "node-compile-cache"]) mkdirSync(join(cacheOnlyDir, name));
-  mkdirSync(join(leakerDir, "tsx-1000-mine"));
-  mkdirSync(join(leakerDir, "node-compile-cache-mine"));
-  const leaks = await findLeaks(runRoot, base);
+  const environment: NodeJS.ProcessEnv = {};
+  await makeFileDirectory({ runRoot, testPath: "/p/src/clean.test.ts", projectRoot: "/p", env: environment, base });
+  const leakerDirectory = await makeFileDirectory({ runRoot, testPath: "/p/src/leaker.test.ts", projectRoot: "/p", env: environment, base });
+  for (const name of ["a", "b", "c", "d", "e", "f", "g"]) mkdirSync(join(leakerDirectory, name, "deep"), { recursive: true });
+  const cacheOnlyDirectory = await makeFileDirectory({ runRoot, testPath: "/p/src/cache-only.test.ts", projectRoot: "/p", env: environment, base });
+  for (const name of ["tsx-1000", "v8-compile-cache-1000", "node-compile-cache"]) mkdirSync(join(cacheOnlyDirectory, name));
+  mkdirSync(join(leakerDirectory, "tsx-1000-mine"));
+  mkdirSync(join(leakerDirectory, "node-compile-cache-mine"));
+  const leaks = await findLeaks(runRoot, { base });
   assert.deepEqual(leaks.map(({ file }) => file), ["src/leaker.test.ts"], "the runtime's own caches are not a leak, and a look-alike name still is");
   assert.deepEqual(leaks[0]?.entries, ["a", "b", "c", "d", "e", "f", "g", "node-compile-cache-mine", "tsx-1000-mine"]);
-  const [headline, line] = leakReport(leaks);
-  assert.match(headline ?? "", /1 test file\(s\) left something/);
-  assert.match(line ?? "", /src\/leaker\.test\.ts left 9 in its TMPDIR: a, b, c, d, e, \.\.\. and 4 more/);
+  const [headline = "", line = ""] = leakReport(leaks);
+  assert.match(headline, /1 test file\(s\) left something/);
+  assert.match(line, /src\/leaker\.test\.ts left 9 in its TMPDIR: a, b, c, d, e, \.\.\. and 4 more/);
   assert.deepEqual(leakReport([]), []);
   await removeRunRoot(runRoot, base);
   assert.equal(existsSync(runRoot), false, "a run root with a nested tree is gone");
@@ -131,11 +132,11 @@ const earlierLine = (file: string, names: string[]) => `  ${file} left ${names.l
 const NOW = Date.parse("2026-10-11T12:00:00.000Z");
 const touch = (path: string, msBeforeNow: number) => utimesSync(path, new Date(NOW - msBeforeNow), new Date(NOW - msBeforeNow));
 
-async function leakerDir(name: string, testPath = "/p/src/leaker.test.ts"): Promise<{ base: string; runRoot: string; dir: string }> {
+async function leakerDirectory(name: string, testPath = "/p/src/leaker.test.ts"): Promise<LeakerDirectory> {
   const base = freshBase(name);
   const runRoot = await createRunRoot({ base });
-  const dir = await makeFileDir({ runRoot, testPath, projectRoot: "/p", env: {}, base });
-  return { base, runRoot, dir };
+  const directory = await makeFileDirectory({ runRoot, testPath, projectRoot: "/p", env: {}, base });
+  return { base, runRoot, dir: directory };
 }
 
 function freshBase(name: string): string {
@@ -145,17 +146,17 @@ function freshBase(name: string): string {
 }
 
 test("a leaked directory is reported as a directory with its entry count, its first three names and its age; the earlier line is a prefix of the new one", async () => {
-  const { base, runRoot, dir } = await leakerDir("detail-dir");
-  const sandbox = join(dir, "a11y-git-sandbox-bhoTMu");
+  const { base, runRoot, dir: directory } = await leakerDirectory("detail-dir");
+  const sandbox = join(directory, "a11y-git-sandbox-bhoTMu");
   mkdirSync(join(sandbox, ".git"), { recursive: true });
   writeFileSync(join(sandbox, "a.txt"), "x");
   writeFileSync(join(sandbox, "b.txt"), "x");
   touch(sandbox, 120);
-  const wide = join(dir, "wide");
+  const wide = join(directory, "wide");
   mkdirSync(wide);
   for (const name of ["a", "b", "c", "d", "e"]) writeFileSync(join(wide, name), "x");
   touch(wide, 185_000);
-  const leaks = await findLeaks(runRoot, base, { now: NOW });
+  const leaks = await findLeaks(runRoot, { base, now: NOW });
   assert.deepEqual(leaks[0]?.details, [
     { name: "a11y-git-sandbox-bhoTMu", kind: "directory", count: 3, first: [".git", "a.txt", "b.txt"], ageMs: 120 },
     { name: "wide", kind: "directory", count: 5, first: ["a", "b", "c"], ageMs: 185_000 },
@@ -168,12 +169,12 @@ test("a leaked directory is reported as a directory with its entry count, its fi
 });
 
 test("an empty directory, a plain file and a symlink are each reported as what they are, the file with its age and no entry count", async () => {
-  const { base, runRoot, dir } = await leakerDir("detail-file");
-  mkdirSync(join(dir, "a-empty"));
-  writeFileSync(join(dir, "b-file"), "x");
-  touch(join(dir, "b-file"), 5000);
-  symlinkSync("/nonexistent-target", join(dir, "c-link"));
-  const leaks = await findLeaks(runRoot, base, { now: NOW });
+  const { base, runRoot, dir: directory } = await leakerDirectory("detail-file");
+  mkdirSync(join(directory, "a-empty"));
+  writeFileSync(join(directory, "b-file"), "x");
+  touch(join(directory, "b-file"), 5000);
+  symlinkSync("/nonexistent-target", join(directory, "c-link"));
+  const leaks = await findLeaks(runRoot, { base, now: NOW });
   const [empty, file, link] = leaks[0]?.details ?? [];
   assert.equal(empty?.kind, "directory");
   assert.deepEqual(file, { name: "b-file", kind: "file", ageMs: 5000 });
@@ -186,21 +187,21 @@ test("an empty directory, a plain file and a symlink are each reported as what t
 });
 
 test("NEGATIVE CONTROL: an entry that vanishes between the directory read and the lstat, and one that cannot be read, are each reported and each still a leak", async () => {
-  const { base, runRoot, dir } = await leakerDir("detail-unreadable");
-  mkdirSync(join(dir, "a-gone"));
-  writeFileSync(join(dir, "b-kept"), "x");
+  const { base, runRoot, dir: directory } = await leakerDirectory("detail-unreadable");
+  mkdirSync(join(directory, "a-gone"));
+  writeFileSync(join(directory, "b-kept"), "x");
   const removingFirst: typeof describeEntry = async (parent, name, now) => {
     if (name === "a-gone") rmSync(join(parent, name), { recursive: true });
     return describeEntry(parent, name, now);
   };
-  const leaks = await findLeaks(runRoot, base, { now: NOW, describe: removingFirst });
+  const leaks = await findLeaks(runRoot, { base, now: NOW, describe: removingFirst });
   assert.deepEqual(leaks[0]?.entries, ["a-gone", "b-kept"], "the vanished entry is still counted");
   assert.deepEqual(leaks[0]?.details[0], { name: "a-gone", kind: "vanished" });
   assert.match(leakReport(leaks)[1] ?? "", /left 2 in its TMPDIR: a-gone, b-kept; a-gone: vanished before it could be read; b-kept: file/);
-  assert.deepEqual(await describeEntry(dir, "never-existed", NOW), { name: "never-existed", kind: "vanished" });
+  assert.deepEqual(await describeEntry(directory, "never-existed", NOW), { name: "never-existed", kind: "vanished" });
 
   if (process.getuid?.() === 0) return console.warn("private-tmp.test: the unreadable-directory half is not read, because this process is root and can read a mode-000 directory");
-  const locked = join(dir, "c-locked");
+  const locked = join(directory, "c-locked");
   mkdirSync(locked);
   chmodSync(locked, 0o000);
   await readUnreadableEntry(runRoot, base, locked);
@@ -216,7 +217,7 @@ async function readUnreadableEntry(runRoot: string, base: string, locked: string
 }
 
 async function assertUnreadableEntryLeaks(runRoot: string, base: string): Promise<void> {
-  const read = await findLeaks(runRoot, base, { now: NOW });
+  const read = await findLeaks(runRoot, { base, now: NOW });
   assert.ok(read[0]?.entries.includes("c-locked"), "an unreadable entry is still a leak");
   const detail = read[0]?.details.find(({ name }) => name === "c-locked");
   assert.deepEqual(detail, { name: "c-locked", kind: "unreadable", reason: "EACCES" });
@@ -224,23 +225,23 @@ async function assertUnreadableEntryLeaks(runRoot: string, base: string): Promis
 }
 
 test("a tidy run and a directory holding only the runtime's caches report nothing and stay green; a leak is red by default and green under `report`", async () => {
-  const tidy = await leakerDir("policy-tidy", "/p/src/tidy.test.ts");
-  const cacheOnly = await makeFileDir({ runRoot: tidy.runRoot, testPath: "/p/src/cache.test.ts", projectRoot: "/p", env: {}, base: tidy.base });
+  const tidy = await leakerDirectory("policy-tidy", "/p/src/tidy.test.ts");
+  const cacheOnly = await makeFileDirectory({ runRoot: tidy.runRoot, testPath: "/p/src/cache.test.ts", projectRoot: "/p", env: {}, base: tidy.base });
   for (const name of ["tsx-1000", "v8-compile-cache-1000", "node-compile-cache"]) mkdirSync(join(cacheOnly, name));
   const written: string[] = [];
-  const write = (line: string) => written.push(line);
-  assert.deepEqual(await findLeaks(tidy.runRoot, tidy.base, { now: NOW }), []);
+  const write = (line: string) => { written.push(line); };
+  assert.deepEqual(await findLeaks(tidy.runRoot, { base: tidy.base, now: NOW }), []);
   await finishRun({ runRoot: tidy.runRoot, base: tidy.base, env: {}, write });
   assert.deepEqual(written, [], "nothing is said");
   assert.equal(existsSync(tidy.runRoot), false);
 
-  const leaking = await leakerDir("policy-leak");
+  const leaking = await leakerDirectory("policy-leak");
   mkdirSync(join(leaking.dir, "left-behind"));
   await assert.rejects(finishRun({ runRoot: leaking.runRoot, base: leaking.base, env: {}, write }), /1 test file\(s\) left something/);
   assert.match(written.join("\n"), /src\/leaker\.test\.ts left 1 in its TMPDIR: left-behind; left-behind: empty directory, modified/);
   assert.equal(existsSync(leaking.runRoot), false, "the run root is removed even when the run is red");
 
-  const reported = await leakerDir("policy-report");
+  const reported = await leakerDirectory("policy-report");
   mkdirSync(join(reported.dir, "left-behind"));
   await finishRun({ runRoot: reported.runRoot, base: reported.base, env: { [LEAK_POLICY_ENV]: "report" }, write });
 });
@@ -254,29 +255,28 @@ const FAILING = `test("fails after leaving a file", () => { const fs = require("
 
 const REPORT_ONLY = { [LEAK_POLICY_ENV]: "report" };
 
-type Run = { status: number | null; output: string; base: string; runs: string[] };
 
 /**
  * Runs a real rstest child over fixture files in a directory of its own, because a teardown that "also runs on a
  * failed run" is a claim about rstest that no unit test here can make.
  * @param name the fixture directory's name
  * @param files the fixture files, by name, with their source
- * @param extraEnv variables added to the child's environment
+ * @param extraEnvironment variables added to the child's environment
  * @returns the child's status and output, and the run roots it left in its base
  */
-function runFixture(name: string, files: Record<string, string>, extraEnv: NodeJS.ProcessEnv = {}): Run {
-  const dir = join(scratch, name);
-  const base = join(dir, "base");
+function runFixture(name: string, files: Record<string, string>, extraEnvironment: NodeJS.ProcessEnv = {}): SpawnedRun {
+  const directory = join(scratch, name);
+  const base = join(directory, "base");
   mkdirSync(base, { recursive: true });
-  for (const [file, body] of Object.entries(files)) writeFileSync(join(dir, file), body);
+  for (const [file, body] of Object.entries(files)) writeFileSync(join(directory, file), body);
   writeFileSync(
-    join(dir, "rstest.config.ts"),
-    `export default { root: ${JSON.stringify(dir)}, include: ["*.fixture.test.js"], globals: true, pool: { type: "forks" },
+    join(directory, "rstest.config.ts"),
+    `export default { root: ${JSON.stringify(directory)}, include: ["*.fixture.test.js"], globals: true, pool: { type: "forks" },
        globalSetup: [${JSON.stringify(SETUP)}], setupFiles: [${JSON.stringify(FILE_SETUP)}] };`,
   );
-  const env: NodeJS.ProcessEnv = { ...process.env, ...extraEnv, [BASE_ENV]: base, RSTEST_NO_AGENT: "1" };
-  delete env[RUN_ROOT_ENV];
-  const result = spawnSync(RSTEST, ["run", "--config", join(dir, "rstest.config.ts")], { cwd: dir, env, encoding: "utf8" });
+  const environment: NodeJS.ProcessEnv = { ...process.env, ...extraEnvironment, [BASE_ENV]: base, RSTEST_NO_AGENT: "1" };
+  delete environment[RUN_ROOT_ENV];
+  const result = spawnSync(RSTEST, ["run", "--config", join(directory, "rstest.config.ts")], { cwd: directory, env: environment, encoding: "utf8" });
   assert.equal(result.error, undefined, `the child rstest did not start: ${result.error?.message}`);
   return { status: result.status, output: `${result.stdout}${result.stderr}`, base, runs: readdirSync(base) };
 }
@@ -319,9 +319,10 @@ test("BY DEFAULT a leaking run is red, names the leaker, and still removes the r
  * @param input.config the loaded config, or undefined when it is not on disk
  * @param input.env the environment, which must publish the run root
  */
-function liveSkipReason(input: { config: unknown; env: NodeJS.ProcessEnv }): string | undefined {
+function liveSkipReason(input: LiveSkipInput): string | undefined {
   if (input.config === undefined) return "scripts/rstest/rstest.config.ts is not laid out beside this file (ci.yml's agentOrg job copies no scripts/)";
-  if (!input.env[RUN_ROOT_ENV]) return `${RUN_ROOT_ENV} is unset: this run is not agent-org's own rstest config, whose globalSetup publishes it`;
+  const published: string | undefined = input.env[RUN_ROOT_ENV];
+  if (!published) return `${RUN_ROOT_ENV} is unset: this run is not agent-org's own rstest config, whose globalSetup publishes it`;
   return undefined;
 }
 
@@ -343,6 +344,7 @@ test(
     const runRoot = process.env[RUN_ROOT_ENV];
     assert.ok(runRoot, `${RUN_ROOT_ENV} is published to the worker, so the globalSetup ran`);
     assert.equal(requirePrivate(runRoot, privateBase()), runRoot);
-    assert.equal(tmpdir(), join(runRoot, fileDirName(fileURLToPath(import.meta.url), process.cwd())), "TMPDIR is this file's own directory");
+    const own = fileDirectoryName(fileURLToPath(import.meta.url), process.cwd());
+  assert.equal(tmpdir(), join(runRoot, own), "TMPDIR is this file's own directory");
   },
 );

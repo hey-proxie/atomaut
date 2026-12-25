@@ -24,7 +24,8 @@ test("--key reads <switch>=on or <switch>=off, and refuses another shape or a ke
 test("the host file's text is given the switch, the objects on its path made where missing, and every other key kept", () => {
   const host = JSON.stringify({ clones: { a: "/a" }, tickets: { max: 3, capture: false } });
   assert.deepEqual(JSON.parse(withKey(host, { name: "tickets.capture", on: true })), { clones: { a: "/a" }, tickets: { max: 3, capture: true } });
-  assert.deepEqual(JSON.parse(withKey(JSON.stringify({ clones: {} }), { name: "workers.haikuBrief", on: false })), { clones: {}, workers: { haikuBrief: false } });
+  const written = withKey(JSON.stringify({ clones: {} }), { name: "workers.haikuBrief", on: false });
+  assert.deepEqual(JSON.parse(written), { clones: {}, workers: { haikuBrief: false } });
   assert.throws(() => withKey(JSON.stringify({ tickets: [] }), { name: "tickets.capture", on: true }), /tickets in the host file is not an object, so tickets\.capture cannot be set/);
   assert.throws(() => withKey("[]", { name: "tickets.capture", on: true }), /the host file is not a JSON object/);
 });

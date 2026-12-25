@@ -17,7 +17,7 @@ import { BLOCKED_BY_RULE } from "../plan-claims/plan-blockers.ts";
 import { MOVE_RULE } from "../pool-ticket-text/after-merge-move.ts";
 import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
-import { lessonsText, type RepoLessons } from "../retro/lessons-brief.ts";
+import { lessonsText, type RepositoryLessons } from "../retro/lessons-brief.ts";
 import { findingsText, readLine, replanText, type Finding, type Replan } from "../brief-text/brief-ticket-text.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import type { CommentsRead } from "../ticket-source/ticket-comments.ts";
@@ -29,13 +29,13 @@ import { instructionText } from "../brief-text/instruction-text.ts";
 export type PlanBriefInputs = {
   ticket: Ticket; ticketDir: string; planDir: string; attachments: readonly string[]; parent?: ParentTicket | null;
   clones: Readonly<Record<string, string>>; uncloned?: readonly string[]; run: string; notes?: string; connectors?: readonly string[]; read?: TicketRead; comments?: CommentsRead; blockers?: readonly Blocker[]; findings?: readonly Finding[]; closed?: readonly KeptClosedWork[]; claims?: readonly HeldClaim[]; replan?: Replan;
-  lessons?: readonly RepoLessons[];
+  lessons?: readonly RepositoryLessons[];
   replaced?: string;
 };
 
 export type BatchBriefInputs = {
   tickets: readonly BatchTicket[]; runDir: string; planDir: string; clones: Readonly<Record<string, string>>; uncloned?: readonly string[]; run: string; notes?: string; connectors?: readonly string[]; claims?: readonly HeldClaim[];
-  lessons?: readonly RepoLessons[];
+  lessons?: readonly RepositoryLessons[];
 };
 
 /**

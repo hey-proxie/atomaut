@@ -40,11 +40,11 @@ test("a ticket listed twice is refused: its two results would be one row", () =>
 });
 
 test("A11-431, step 2 of 2: every checked-in set parses, and the first holds ten atomaut tickets", () => {
-  const dir = fileURLToPath(new URL("../../evals/sets/", import.meta.url));
-  const sets = readdirSync(dir).filter((file) => file.endsWith(".json"));
+  const directory = fileURLToPath(new URL("../../evals/sets/", import.meta.url));
+  const sets = readdirSync(directory).filter((file) => file.endsWith(".json"));
   assert.ok(sets.includes("first.json"));
-  for (const file of sets) assert.doesNotThrow(() => parseSet(readFileSync(join(dir, file), "utf8")), file);
-  const first = parseSet(readFileSync(join(dir, "first.json"), "utf8"));
+  for (const file of sets) assert.doesNotThrow(() => parseSet(readFileSync(join(directory, file), "utf8")), file);
+  const first = parseSet(readFileSync(join(directory, "first.json"), "utf8"));
   assert.equal(first.length, 10);
   assert.ok(first.every(({ repo }) => repo === "a11ign/agent-org"));
 });

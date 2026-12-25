@@ -8,7 +8,7 @@ import { defaultRun, defaultRunAsync, herdrAnswer, herdrRun, herdrRunAsync, prog
 import { markPaneless, markPanelessAsync, sayPaneless, type ListedAgent } from "../herdr-agents/paneless-marking.ts";
 import { herdrReason } from "../herdr-agents/herdr-refusals.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../lib/session-bus.ts";
-import { privateTmpEnv, TMPDIR_ENV } from "../test-host/session-tmp.ts";
+import { privateTemporaryEnvironment, TMPDIR_ENV } from "../test-host/session-tmp.ts";
 
 export { herdrAnswer, herdrRun, herdrRunAsync, programFailure, type ListedAgent };
 export { firstLine, herdrReason, herdrRefusal, herdrStartRefusal, herdrStartRefusalReason, REFUSAL_EXCERPT } from "../herdr-agents/herdr-refusals.ts";
@@ -351,7 +351,7 @@ async function createAnswerAsync(run: (args: string[]) => Promise<string>, creat
  * @param options.tmpBase the base of the pane's private `TMPDIR`, when given
  */
 function paneCreateArgs({ label, env, cwd, session, tmpBase }: { label: string; env: Record<string, string>; cwd: string | undefined; session: string; tmpBase?: string }): string[] {
-  const tmp = env[TMPDIR_ENV] === undefined ? privateTmpEnv(tmpBase, label) : { env: {} };
+  const tmp = env[TMPDIR_ENV] === undefined ? privateTemporaryEnvironment(tmpBase, label) : { env: {} };
   if (tmp.refusal !== undefined) defaultSay(`${label} was started without a private TMPDIR: ${tmp.refusal}`);
   return ["--session", session, "workspace", "create", "--label", label, "--no-focus",
     ...(cwd === undefined ? [] : ["--cwd", cwd]),

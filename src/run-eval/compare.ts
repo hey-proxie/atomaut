@@ -1,5 +1,5 @@
 // @ts-check
-import { type StoredRun } from "./store.ts";
+import type { StoredRun } from "./store.types.ts";
 import { COLUMNS, layOut } from "./table.ts";
 import type { TicketResult } from "../readings/run-eval.ts";
 import type { KnownCell, NumberCell, Pair, Scores, ScorePredicate } from "./compare.types.ts";

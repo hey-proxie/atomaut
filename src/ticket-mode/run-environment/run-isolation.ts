@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { requirePrivate } from "../../test-host/private-tmp.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { makeRunTmp, RUN_TMP_PREFIX, runTmpName } from "../../test-host/session-tmp.ts";
+import { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryName } from "../../test-host/session-tmp.ts";
 import { Budget, removeWithin } from "./bounded-removal.ts";
 import { sweepLegacyTmp } from "./legacy-tmp.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
@@ -13,7 +13,7 @@ import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { log } from "../pool/pool-state.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 
-export { makeRunTmp, RUN_TMP_PREFIX, runTmpDir, runTmpName } from "../../test-host/session-tmp.ts";
+export { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryDirectory, runTemporaryName } from "../../test-host/session-tmp.ts";
 
 /**
  * The most entries one pass of the sweep removes. Removal is never one recursive `rm`, since a large directory operation is what took the host down, so a directory with thousands of entries goes over a few passes.
@@ -33,7 +33,7 @@ export const SWEEP_GRACE_MS = 10 * 60_000;
 export function withRunTmpMade(ctx: PoolContext, env: Record<string, string>, runId: string): Record<string, string> {
   const dir = env.TMPDIR;
   if (dir === undefined) return env;
-  const refusal = makeRunTmp(ctx.runTmpBase!, dir);
+  const refusal = makeRunTemporary(ctx.runTmpBase!, dir);
   if (refusal === null) return env;
   log(`${runId} was started without a private TMPDIR: ${refusal}`);
   return withoutKeys(env, "TMPDIR", "NODE_COMPILE_CACHE");
@@ -43,7 +43,7 @@ export function withRunTmpMade(ctx: PoolContext, env: Record<string, string>, ru
  * The names of the run directories of every run in the queue, held or not: a directory with one of these names is a run's, and is known to be over when the run holds nothing. PURE.
  * @param ctx the pool's context, whose queue is read
  */
-const queuedNames = (ctx: PoolContext): Set<string> => new Set(ctx.store.get().entries.map((entry) => runTmpName(entry.batch ?? entry.ticket.key)));
+const queuedNames = (ctx: PoolContext): Set<string> => new Set(ctx.store.get().entries.map((entry) => runTemporaryName(entry.batch ?? entry.ticket.key)));
 
 /** What is known of a directory no held run owns: its queue run is over or its session is gone (`ended`), its session is listed (`listed`), or herdr could not be asked and so nothing is known (`unknown`). */
 type Fate = "ended" | "listed" | "unknown";
@@ -116,7 +116,7 @@ function noteRemovalFailure({ err, base, name }: { err: unknown; base: string; n
  * @param ctx the pool's context, whose queue is read
  */
 function heldNames(ctx: PoolContext): Set<string> {
-  return new Set(ctx.store.get().entries.filter((entry) => isLive(entry) || entry.workspace !== undefined).map((entry) => runTmpName(entry.batch ?? entry.ticket.key)));
+  return new Set(ctx.store.get().entries.filter((entry) => isLive(entry) || entry.workspace !== undefined).map((entry) => runTemporaryName(entry.batch ?? entry.ticket.key)));
 }
 
 /**
@@ -126,7 +126,7 @@ function heldNames(ctx: PoolContext): Set<string> {
  */
 async function liveSessionNames(ctx: PoolContext): Promise<Set<string> | null> {
   const agents = await readAgentsAsync((args) => ctx.herdrCall(args, HERDR_CALL_MS), { session: ctx.settings.herdrSession, say: () => {} });
-  return agents === null ? null : new Set(agents.map((agent) => runTmpName(agent.label)));
+  return agents === null ? null : new Set(agents.map((agent) => runTemporaryName(agent.label)));
 }
 
 /**
@@ -139,7 +139,7 @@ async function liveSessionNames(ctx: PoolContext): Promise<Set<string> | null> {
  */
 function keepHeld(ctx: PoolContext, base: string, name: string): void {
   const dir = join(base, name);
-  const refusal = makeRunTmp(base, dir);
+  const refusal = makeRunTemporary(base, dir);
   if (refusal !== null) return void log(`the private temp directory ${dir} of a run could not be kept: ${refusal}`);
   touchRunDir(dir, new Date(ctx.now()));
 }

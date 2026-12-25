@@ -15,10 +15,12 @@ import type { EndToEndOverrides, WorldCalls } from "./run-eval.types.ts";
 import type { RunEvalDependencies } from "./run-eval.types.ts";
 import { buildSource, runShellWorker } from "../run-eval/shell-worker-fixture.ts";
 import { LOCAL_REVIEW_TOKENS_FILE } from "../run-eval/local-review.ts";
-import { runPath, storeRun, type StoredRun } from "../run-eval/store.ts";
+import { runPath, storeRun } from "../run-eval/store.ts";
+import type { StoredRun } from "../run-eval/store.types.ts";
 import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
-import { ATTEMPTS_FILE, PULL_BODY_FILE, type Git } from "../run-eval/sandbox.ts";
-import { type EvalEntry } from "../run-eval/set.ts";
+import { ATTEMPTS_FILE, PULL_BODY_FILE } from "../run-eval/sandbox.ts";
+import type { Git } from "../run-eval/sandbox.types.ts";
+import type { EvalEntry } from "../run-eval/set.types.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/source.ts";
 
 const git: Git = (arguments_, cwd) => fixtureGit(cwd, ...arguments_);
