@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { classifyCommand, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { unmetCommandRequirements } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { startFixtureProject, REAL_FILE, writeSyntheticMixedModule, NO_CAPABILITIES } from "./acceptance-commands-fixture.ts";
+import type { FileNamingSpelling, MaybeReasonedVerdict } from "./named-test-files.types.ts";
 
 const fixtureProject = startFixtureProject();
 after(fixtureProject.restore);
@@ -20,8 +21,14 @@ const CORPUS_FILE = "packages/alpha/src/reads-corpus.test.ts";
 /** Its `--config` file is not a test, and charging a command for it would refuse every named row. */
 const RSTEST = "npx rstest run --config scripts/rstest/rstest.config.ts";
 
+/**
+ * The command that runs one test file with rstest.
+ * @param file the path of the test file
+ */
+const rstestIncludeCommand = (file: string) => `npx rstest run --include ${file}`;
+
 /** Every spelling of "run this one file" that this repo's rows, scripts and CI use. The capability gate reads the files each spelling names, not the runner's name, so every spelling is refused alike. */
-const NAMING_SPELLINGS: Record<string, (file: string) => string> = {
+const NAMING_SPELLINGS: Record<string, FileNamingSpelling> = {
   "rstest --include": (file) => `${RSTEST} --include ${file}`,
   "rstest --include=": (file) => `npx rstest run --include=${file}`,
   "assert-glob-not-empty --runner=rstest": (file) =>
@@ -36,7 +43,7 @@ function assertCorpusRefusedInSpelling(spelling: string, commandLine: string): v
   assert.match(unmet[0].message, /^reads-corpus\.test\.ts requires corpus via /, spelling);
   const verdict = classifyCommand(commandLine, { capabilities: NO_CAPABILITIES });
   assert.equal(verdict.verdict, "refused", spelling);
-  assert.match(String((verdict as { reason?: string }).reason),
+  assert.match(String((verdict as MaybeReasonedVerdict).reason),
     /needs `corpus`, which this job does not have -- reads-corpus\.test\.ts requires corpus/,
     spelling);
 }
@@ -63,56 +70,55 @@ test("#2221: `--config <file>` names a file that exists and is no test -- it is 
   assert.deepEqual(unmetCommandRequirements(`${RSTEST} --include ${REAL_FILE}`, NO_CAPABILITIES), []);
 });
 
-function assertEveryNamedFileReported(dir: string): void {
-  writeSyntheticMixedModule(dir, "checkRelease");
+function assertEveryNamedFileReported(directory: string): void {
+  writeSyntheticMixedModule(directory, "checkRelease");
   const needy = ["a.test.mjs", "b.test.mjs"].map((name) => {
-    const entry = join(dir, name);
+    const entry = join(directory, name);
     writeFileSync(entry, "import { safeRender } from \"./mixed-module.mjs\";\nsafeRender(1);\n");
     return entry;
   });
   const unmet = unmetCommandClosureRequirements(`npx rstest run --include ${needy.join(" ")}`,
     NO_CAPABILITIES);
-  assert.deepEqual(unmet.map((u) => u.message.split(" ")[0]), ["a.test.mjs", "b.test.mjs"]);
+  assert.deepEqual(unmet.map((u) => u.message.split(" ", 1)[0]), ["a.test.mjs", "b.test.mjs"]);
   assert.equal(unmetCommandClosureRequirements("npm test", NO_CAPABILITIES).length, 1,
     "the whole-suite command still reports ONE refusal");
 }
 
 test("#2221: a NAMED command reports EVERY file it names; the suite short-circuits on the first -- exactly "
   + "the split the comment in the loop states", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-2221-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-2221-"));
   try {
-    assertEveryNamedFileReported(dir);
+    assertEveryNamedFileReported(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertDeclarationSuppressesOnlyDeclared(dir: string): void {
-  writeSyntheticMixedModule(dir, "checkRelease");
+function assertDeclarationSuppressesOnlyDeclared(directory: string): void {
+  writeSyntheticMixedModule(directory, "checkRelease");
   const body = "import { safeRender } from \"./mixed-module.mjs\";\nsafeRender(1);\n";
-  const undeclared = join(dir, "undeclared.test.mjs");
-  const declared = join(dir, "declared.test.mjs");
+  const undeclared = join(directory, "undeclared.test.mjs");
+  const declared = join(directory, "declared.test.mjs");
   writeFileSync(undeclared, body);
   writeFileSync(declared, `// no-token: checkRelease\n${body}`);
-  const command = (file: string) => `npx rstest run --include ${file}`;
   assert.deepEqual(
-    unmetCommandClosureRequirements(command(undeclared), NO_CAPABILITIES).map((u) => u.requirement),
+    unmetCommandClosureRequirements(rstestIncludeCommand(undeclared), NO_CAPABILITIES).map((u) => u.requirement),
     ["token"], "the undeclared file needs a token and says so");
-  assert.deepEqual(unmetCommandClosureRequirements(command(declared), NO_CAPABILITIES), []);
+  assert.deepEqual(unmetCommandClosureRequirements(rstestIncludeCommand(declared), NO_CAPABILITIES), []);
 }
 
 test("#2221: a `// no-token:` declaration STILL suppresses it for a named file, and the same file with no "
   + "declaration is refused -- #827's mechanism is the author's answer and this row does not touch it", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-2221-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-2221-"));
   try {
-    assertDeclarationSuppressesOnlyDeclared(dir);
+    assertDeclarationSuppressesOnlyDeclared(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertRequiresHeaderChargedForRstest(dir: string): void {
-  const file = join(dir, "needs-history.test.mjs");
+function assertRequiresHeaderChargedForRstest(directory: string): void {
+  const file = join(directory, "needs-history.test.mjs");
   writeFileSync(file, "// requires: history\nexport {};\n");
   assert.deepEqual(unmetCommandRequirements(`npx rstest run --include ${file}`, NO_CAPABILITIES),
     [{ requirement: "history", files: [file] }]);
@@ -121,11 +127,11 @@ function assertRequiresHeaderChargedForRstest(dir: string): void {
 }
 
 test("#2221: a header-declared `// requires:` is charged for a named rstest file too", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-2221-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-2221-"));
   try {
-    assertRequiresHeaderChargedForRstest(dir);
+    assertRequiresHeaderChargedForRstest(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 

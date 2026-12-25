@@ -35,8 +35,8 @@ function evidencedHandRunReport() {
   return acceptanceReport(withHandRunOutput(acceptanceBody(HAND_RUN_GH, HAND_RUN_REASON)), () => 0);
 }
 
-function withHandRunOutput(body: string, output: string = HAND_RUN_OUTPUT): string {
-  return `${body}\n## Hand-run output\n\n${output}\n`;
+function withHandRunOutput(body: string): string {
+  return `${body}\n## Hand-run output\n\n${HAND_RUN_OUTPUT}\n`;
 }
 
 /** The verdict for a declared hand-run beside a command that really runs. */
@@ -215,7 +215,7 @@ test("#2105: an EMPTY BOLD declaration is no declaration -- `**Hand-run: **` cap
   assert.match(String(handRunAcceptanceReason(empty, "row-file")), /REFUSING to file/,
     "filing refuses it, because nothing was declared");
   const spawned: string[] = [];
-  const report = acceptanceReport(empty, (cmd) => { spawned.push(cmd); return 0; });
+  const report = acceptanceReport(empty, (command) => { spawned.push(command); return 0; });
   assert.equal(report.ok, false, "and the job refuses it too -- one story about one body");
   assert.deepEqual(spawned, [], "and it refused BEFORE spawning -- no credential-less `gh` call was made");
   const verdicts = report.lines.filter((line) => line.startsWith("ACCEPTANCE: "));
@@ -227,7 +227,7 @@ test("#2105: an EMPTY BOLD declaration is no declaration -- `**Hand-run: **` cap
     `## Acceptance\n\n**Hand-run: ${HAND_RUN_REASON}**\n\n\`\`\`\n${HAND_RUN_GH}\n\`\`\`\n`);
   assert.equal(handRunAcceptanceReason(declared, "row-file"), null);
   const declaredSpawned: string[] = [];
-  const declaredReport = acceptanceReport(declared, (cmd) => { declaredSpawned.push(cmd); return 0; });
+  const declaredReport = acceptanceReport(declared, (command) => { declaredSpawned.push(command); return 0; });
   assert.equal(declaredReport.ok, true);
   assert.deepEqual(declaredSpawned, [],
     "a declared hand-run is not run either -- that is exactly what the declaration says");
@@ -409,7 +409,8 @@ test("#2118: no such section at all is `null`, and that is the state this row wa
   assert.equal(handRunEvidence(acceptanceBody(HAND_RUN_GH, HAND_RUN_REASON)), null);
   assert.equal(handRunEvidence(""), null);
   assert.equal(handRunEvidence(null), null);
-  assert.ok(handRunEvidence(withHandRunOutput(acceptanceBody(HAND_RUN_GH, HAND_RUN_REASON))));
+  const body = acceptanceBody(HAND_RUN_GH, HAND_RUN_REASON);
+  assert.ok(handRunEvidence(withHandRunOutput(body)));
 });
 
 test("#2118: the evidence is NOT overridable through `deps` -- it is the field that decides whether a "

@@ -139,13 +139,13 @@ test("#497 acceptanceReport: MUTATION TARGET -- `History: full` declared with NO
 test("#497 acceptanceReport: no warning when `History: full` is declared and actually used", () => {
   const body = `Closes #1\nAcceptance: npx tsx --test ${HISTORY_FIXTURE}\nHistory: full\n`;
   const report = acceptanceReport(body, () => 0);
-  assert.ok(!report.lines.some((line) => line.startsWith("WARNING:")), "no unused-declaration warning expected");
+  assert.ok(report.lines.every((line) => !line.startsWith("WARNING:")), "no unused-declaration warning expected");
 });
 
 test("#497 acceptanceReport: no warning when `History: full` is simply absent", () => {
   const body = `Closes #1\nAcceptance: npx tsx --test ${REAL_FILE}\n`;
   const report = acceptanceReport(body, () => 0);
-  assert.ok(!report.lines.some((line) => line.startsWith("WARNING:")));
+  assert.ok(report.lines.every((line) => !line.startsWith("WARNING:")));
 });
 
 test("#540 THE REAL REGRESSION -- two separate Acceptance: lines used to silently report only the first", () => {
@@ -183,16 +183,16 @@ test("#540 acceptanceReport: DUPLICATE fails the job (ok: false) and names every
 
 test("#540 acceptanceReport: a DUPLICATE Acceptance: never runs any command from either section", () => {
   const body = "Acceptance: npm test\n\ntext\n\nAcceptance: npm run lint";
-  let ran = false;
-  acceptanceReport(body, () => { ran = true; return 0; });
-  assert.ok(!ran, "a body this parser cannot read unambiguously must never execute anything from it");
+  let isRan = false;
+  acceptanceReport(body, () => { isRan = true; return 0; });
+  assert.ok(!isRan, "a body this parser cannot read unambiguously must never execute anything from it");
 });
 
 test("#540 MUTATION TARGET -- restoring the old single-findIndex behaviour must make the two-section "
   + "fixture pass with ok:true, which is exactly the silent regression this row exists to end", () => {
   const body = "Acceptance: npm test\n\ntext\n\nAcceptance: npm run lint";
   const lines = body.split(/\r\n|\r|\n/);
-  const oldStyleHeaderIndex = lines.findIndex((line) => /^Acceptance:/.test(line));
+  const oldStyleHeaderIndex = lines.findIndex((line) => line.startsWith("Acceptance:"));
   assert.equal(oldStyleHeaderIndex, 0, "the old, buggy read finds only the FIRST header");
   const currentBehaviour = extractAcceptanceSection(body);
   assert.notDeepEqual(currentBehaviour, { kind: "commands", commands: ["npm test"] },
