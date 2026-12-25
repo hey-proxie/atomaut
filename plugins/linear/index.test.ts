@@ -208,7 +208,7 @@ test("A11-500: the ticket label row fails when ticketLabel is unset or names a l
 
 test("A11-500: an unset ticket label is repaired as Ticket mode only when the team has a label of that name, through the host-file writer", async () => {
   const host = { tickets: { providers: { tracker: { provider: "linear" } } } };
-  const repairs = fakePluginRepairs(host);
+  const repairs = fakePluginRepairs({ host });
   const unset = await labelRow({}, { fetch: labelLinear().fetch, repairs });
   const repair = unset.repair as Runnable;
   assert.equal(repair.says, "write tickets.providers.tracker.ticketLabel as Ticket mode");
@@ -225,11 +225,11 @@ test("A11-500: an unset ticket label is repaired as Ticket mode only when the te
   }
   const labelled = await labelRow({}, { fetch: labelLinear({ labels: ["Ticket mode"], workspace: ["Ticket mode"] }).fetch });
   assert.match(labelled.detail, /team FAKE's labels are Ticket mode$/, "the row names each label once");
-  const since = fakePluginRepairs({ tickets: { providers: { tracker: { provider: "linear", ticketLabel: "Agent" } } } });
+  const since = fakePluginRepairs({ host: { tickets: { providers: { tracker: { provider: "linear", ticketLabel: "Agent" } } } } });
   const sinceRow = await labelRow({}, { fetch: labelLinear().fetch, repairs: since });
   const late = sinceRow.repair as Runnable;
   assert.deepEqual([await late.run(), since.record.edits], [{ ok: true, line: "tickets.providers.tracker.ticketLabel is set already, so nothing was written" }, []], "a label set since the row was read is left");
-  const blocklessRow = await labelRow({}, { fetch: labelLinear().fetch, repairs: fakePluginRepairs({ tickets: {} }) });
+  const blocklessRow = await labelRow({}, { fetch: labelLinear().fetch, repairs: fakePluginRepairs({ host: { tickets: {} } }) });
   const blockless = blocklessRow.repair as Runnable;
   assert.deepEqual(await blockless.run(), { ok: false, line: "the host file has no tracker block that names its provider to put the label in: run `atomaut onboard`, which writes it" });
 });
@@ -238,7 +238,7 @@ test("A11-500: an unset ticket label is repaired as Ticket mode only when the te
 const refused: typeof globalThis.fetch = () => Promise.reject(new Error("fetch failed"));
 
 test("A11-500: labels that cannot be read leave the ticket label row failed and unrepaired, saying why", async () => {
-  const repairs = fakePluginRepairs({ tickets: { providers: { tracker: { provider: "linear" } } } });
+  const repairs = fakePluginRepairs({ host: { tickets: { providers: { tracker: { provider: "linear" } } } } });
   const unset = await labelRow({}, { fetch: refused, repairs });
   assert.deepEqual([unset.ok, unset.detail, unset.repair], [false, "tickets.providers.tracker.ticketLabel is not set, so `file_ticket` refuses every ticket, and the team's labels could not be read: fetch failed", undefined]);
   const set = await labelRow({ ticketLabel: "Ticket mode" }, { fetch: refused });
@@ -275,7 +275,7 @@ function emptyTeam() {
   const fake = createFakeTracker();
   fake.setFiling({ labels: { FAKE: [] } });
   const host = { tickets: { providers: { tracker: { provider: "linear", ...SETTINGS } } } };
-  return { fake, repairs: fakePluginRepairs(host) };
+  return { fake, repairs: fakePluginRepairs({ host }) };
 }
 
 test("HEY-8: an empty team fails `tracker states` and `ticket label`, `dependency epic` warns, and after their repairs all three pass", async () => {
@@ -333,7 +333,7 @@ test("HEY-8: a state the settings leave unset is not checked, and both settings 
 
 test("HEY-8: an epic the tracker has no ticket for fails and is replaced; one that cannot be read is left alone", async () => {
   const { fake } = emptyTeam();
-  const repairs = fakePluginRepairs({ tickets: { dependencyEpic: "OLD-1" } });
+  const repairs = fakePluginRepairs({ host: { tickets: { dependencyEpic: "OLD-1" } } });
   const epicRow = async (preflight: TrackerPreflight) => {
     const rowsOf = await trackerRows({}, { ...dependenciesWith(), repairs, dependencyEpic: "OLD-1" }, preflight);
     return rowsOf[2];
@@ -349,7 +349,7 @@ test("HEY-8: an epic the tracker has no ticket for fails and is replaced; one th
 
 test("HEY-8: an epic set since the row was read is left, and no second one is made", async () => {
   const { fake } = emptyTeam();
-  const repairs = fakePluginRepairs({ tickets: { dependencyEpic: "ENG-9" } });
+  const repairs = fakePluginRepairs({ host: { tickets: { dependencyEpic: "ENG-9" } } });
   const rowsFound = await trackerRows({}, { ...dependenciesWith(), repairs, dependencyEpic: null }, preflightOf(fake));
   const row = rowsFound[2];
   assert.deepEqual(await (row.repair as Runnable).run(), { ok: true, line: "tickets.dependencyEpic changed since the row was read, so nothing was created" });
@@ -371,7 +371,7 @@ test("HEY-8: an epic made but not written is named, so a person can write it", a
 test("HEY-8: the plugin's own rows create what a new Linear team lacks, over Linear's API", async () => {
   const world = stubLinear({ teams: [newTeam("NEW")] });
   const host = { tickets: { providers: { tracker: { provider: "linear", ...SETTINGS } } } };
-  const repairs = fakePluginRepairs(host);
+  const repairs = fakePluginRepairs({ host });
   const dependencies = { ...dependenciesWith(), fetch: world.fetch, repairs };
   await repairAll(await doctorChecks(SETTINGS, dependencies), { context: "doctor", dryRun: false, runsLive: () => false });
   assert.deepEqual(world.teams[0].states.at(-1), { name: "Planned", type: "unstarted" });
@@ -383,14 +383,14 @@ test("HEY-8: the plugin's own rows create what a new Linear team lacks, over Lin
 
 test("HEY-8: a team that has the dependency epic already, as after another machine's repair, gets its key written and no second epic", async () => {
   const world = stubLinear({ teams: [newTeam("NEW")] });
-  const first = fakePluginRepairs({});
+  const first = fakePluginRepairs({ host: {} });
   const rowOf = async (repairs: ReturnType<typeof fakePluginRepairs>) => {
     const checks = await doctorChecks(SETTINGS, { ...dependenciesWith(), fetch: world.fetch, repairs, dependencyEpic: null });
     return checks.find(({ name }) => name === "dependency epic")!;
   };
   const firstRow = await rowOf(first);
   await (firstRow.repair as Runnable).run();
-  const second = fakePluginRepairs({});
+  const second = fakePluginRepairs({ host: {} });
   const secondRow = await rowOf(second);
   const reused = await (secondRow.repair as Runnable).run();
   assert.equal(reused.line.startsWith('team NEW has the epic "Dependency updates" already, NEW-1'), true, reused.line);
@@ -400,7 +400,7 @@ test("HEY-8: a team that has the dependency epic already, as after another machi
 
 test("HEY-8: a host file with nowhere to write the label gets no label created", async () => {
   const { fake } = emptyTeam();
-  const repairs = fakePluginRepairs({ tickets: {} });
+  const repairs = fakePluginRepairs({ host: { tickets: {} } });
   const [, row] = await trackerRows({}, { ...dependenciesWith(), repairs, dependencyEpic: null }, preflightOf(fake));
   const result = await (row.repair as Runnable).run();
   assert.deepEqual([result.ok, result.line.startsWith("the host file has no tracker block that names its provider")], [false, true], result.line);

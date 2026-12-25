@@ -1,5 +1,5 @@
 // @ts-check
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { FakeRowsWorld } from "./code-host-rows.ts";
 
 /**

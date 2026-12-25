@@ -1,5 +1,5 @@
 import type { AssociatedPull, CommitFile, CommitPull, ProbeReading, RowsReadouts } from "../contracts/code-host-rows-readouts.types.ts";
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 
 /** A workflow as the CI-health reading reads it: the path of its file, whether it is enabled, and the runs a `schedule` started (newest first, as REST lists them). */
 export type FakeWorkflow = { path: string; state: string; scheduledRuns: { id: number; event: string; created_at: string; conclusion?: string | null; status?: string | null }[] };

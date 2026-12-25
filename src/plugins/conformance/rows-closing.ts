@@ -1,5 +1,5 @@
 // @ts-check
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { RowsClosing } from "../contracts/code-host-rows-closing.types.ts";
 import type { Conditional } from "./suite.types.ts";
 import { expect } from "./suite.ts";

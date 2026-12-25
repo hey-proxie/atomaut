@@ -2,7 +2,7 @@
 import { providersOfText } from "../ticket-mode/providers/providers.ts";
 import { loadedCodeHost, hostFileTextForRows, PluginActivationRefusal, registerRowsReadHelpers } from "./code-host-slot.ts";
 import type { RowsRun } from "./contracts/code-host-rows.ts";
-import type { CodeHostRows } from "./contracts/code-host-rows.ts";
+import type { CodeHostRows } from "./contracts/code-host-rows.types.ts";
 import { defaultCatalog } from "./registry.ts";
 import { rowsReadHelpers } from "./rows-light-helpers.ts";
 import type { RowOperation, OperationCall } from "./rows.types.ts";

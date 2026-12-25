@@ -1,5 +1,5 @@
 // @ts-check
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { ClosingPullRead, OpenPullReview } from "../contracts/code-host-rows-facts.types.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
 import type { WorldRead } from "./code-host-gate.types.ts";

@@ -17,7 +17,6 @@ import type { ExaminedInput, ExecFailure, GitDependencies, GitRunner, HeldRegion
 const git: GitRunner = (arguments_) => execFileSync("git", arguments_,
   { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
 
-
 /**
  * IDENTIFIERS THE ROW IS ABOUT — the subject, as opposed to the region.
  *
@@ -45,24 +44,13 @@ const SYMBOL_IN_PROSE = /`([a-z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z][A-Z0-9]+_[A-
 const provedRefs = new Set<string>();
 
 /**
- * Whether path exists on origin/main. cat-file returns 128 for both a missing path and a missing revision, so the revision is proved readable first, and only then does a failure mean the path is absent. Without that, a checkout whose origin/main is missing reports every declared path as absent, which reads as "none of this row's Region has landed".
+ * Exported so a test can drive the failure: onMain is the production caller and holds the call site, while this holds the function.
  *
- * @param path the repository path to look for
  * @param dependencies the git runner, injected by a test
- * @param dependencies.run the git runner, injected by a test
+ * @param dependencies.run the git runner a test injects, which throws to drive the failure
  */
-export const onMain = (path: string, dependencies?: GitDependencies): boolean => {
+export function proveOriginMainReadable(dependencies?: GitDependencies): void {
   assertOriginMainReadable(dependencies);
-  return isBlobOnMain(path, dependencies);
-};
-
-function isBlobOnMain(path: string, dependencies?: GitDependencies): boolean {
-  try {
-    (dependencies?.run ?? git)(["cat-file", "-e", `origin/main:${path}`]);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -76,16 +64,6 @@ function assertOriginMainReadable({ run }: GitDependencies = {}) {
   if (provedRefs.has("origin/main")) return;
   git(["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]);
   provedRefs.add("origin/main");
-}
-
-/**
- * Exported so a test can drive the failure: onMain is the production caller and holds the call site, while this holds the function.
- *
- * @param dependencies the git runner, injected by a test
- * @param dependencies.run the git runner a test injects, which throws to drive the failure
- */
-export function proveOriginMainReadable(dependencies?: GitDependencies): void {
-  assertOriginMainReadable(dependencies);
 }
 
 /**
@@ -163,6 +141,27 @@ export function subjectAndRegionFacts(body: string, dependencies: SubjectReaders
   const subjectsMissing = subjectsNotOnMain({ symbols, refs, run, stateOf });
   const heldRegions = heldRegionsFor({ present, refs, run, stateOf });
   return { subjectsMissing, heldRegions, examined: examinedOf({ body, named, symbols, declared, refs }) };
+}
+
+/**
+ * Whether path exists on origin/main. cat-file returns 128 for both a missing path and a missing revision, so the revision is proved readable first, and only then does a failure mean the path is absent. Without that, a checkout whose origin/main is missing reports every declared path as absent, which reads as "none of this row's Region has landed".
+ *
+ * @param path the repository path to look for
+ * @param dependencies the git runner, injected by a test
+ * @param dependencies.run the git runner, injected by a test
+ */
+export function onMain(path: string, dependencies?: GitDependencies): boolean {
+  assertOriginMainReadable(dependencies);
+  return isBlobOnMain(path, dependencies);
+}
+
+function isBlobOnMain(path: string, dependencies?: GitDependencies): boolean {
+  try {
+    (dependencies?.run ?? git)(["cat-file", "-e", `origin/main:${path}`]);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** @param values the strings @returns the strings without repeats, in their first order */

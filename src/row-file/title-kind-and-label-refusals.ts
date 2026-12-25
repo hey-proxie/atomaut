@@ -83,15 +83,6 @@ export const homeTracker = (): Tracker => homeProjectDeclaration().tracker[0];
 export const isSameTracker = (a: Tracker, b: Tracker): boolean => a.repo === b.repo && a.board.owner === b.board.owner && a.board.number === b.board.number;
 
 /**
- * Is this the milestone that says "outside every release"? Case is folded, as `labelsOutOfRelease` folds it, since a filer's
- * capitalisation is not a second fact. `outOfReleaseMilestone` is injectable so a test can compare against a fixture project's own title.
- * @param milestone the milestone the filing names, or null for none
- * @param outOfReleaseMilestone the title that means outside every release, a11ign's own by default
- */
-export const saysOutOfRelease = (milestone: string | null, outOfReleaseMilestone: string = OUT_OF_RELEASE_MILESTONE): boolean =>
-  milestone !== null && isSameLabel(milestone, outOfReleaseMilestone);
-
-/**
  * The argv to file with: unchanged, unless this row declares itself out of release by one of the two facts that say so, in which case the other is added beside it.
  * Naming the out-of-release milestone asks to be outside every release, so the label is the other spelling of that same answer; a real milestone still gets no label, since only this one is two-faced.
  * @param argv the arguments the filing was asked with
@@ -103,6 +94,16 @@ export function outOfReleaseArgv(argv: string[]): string[] {
   if (isByLabel && milestone === null) return [...argv, "--milestone", OUT_OF_RELEASE_MILESTONE];
   if (!isByLabel && saysOutOfRelease(milestone)) return [...argv, "--label", OUT_OF_RELEASE];
   return argv;
+}
+
+/**
+ * Is this the milestone that says "outside every release"? Case is folded, as `labelsOutOfRelease` folds it, since a filer's
+ * capitalisation is not a second fact. `outOfReleaseMilestone` is injectable so a test can compare against a fixture project's own title.
+ * @param milestone the milestone the filing names, or null for none
+ * @param outOfReleaseMilestone the title that means outside every release, a11ign's own by default
+ */
+export function saysOutOfRelease(milestone: string | null, outOfReleaseMilestone: string = OUT_OF_RELEASE_MILESTONE): boolean {
+  return milestone !== null && isSameLabel(milestone, outOfReleaseMilestone);
 }
 
 /**
@@ -165,7 +166,6 @@ export function declaresRelease(argv: string[]): boolean {
   if (labelsOutOfRelease(argv)) return true;
   return argv.some((_argument, argumentIndex) => milestoneAt(argv, argumentIndex));
 }
-
 
 /**
  * The repository's own open milestones, FETCHED rather than listed here: a literal list is a second copy of something GitHub already holds, and the day it drifts the refusal names milestones that do not exist. `null` when the list could not be read: the rule still stands, only the suggestion degrades.

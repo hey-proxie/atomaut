@@ -12,3 +12,6 @@ export type FileEdits = (file: Readonly<Record<string, unknown>>) => readonly Ed
 
 /** The fake's repairs: the repairs core would run, and the record of what this fake did. */
 export type FakePluginRepairs = PluginRepairs & { record: RepairsRecord };
+
+/** The options of `fakePluginRepairs`: the host file, what an `agent-org` call answers, and the project declaration. */
+export type FakePluginRepairsOptions = { host?: Readonly<Record<string, unknown>>; agentOrg?: AgentOrgAnswer; project?: Readonly<Record<string, unknown>>; };

@@ -1,5 +1,5 @@
 // @ts-check
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
 import type { ClosedRowsQuery, FakeGate, FakeRowEvent, LabelHistorySeed, WorldRead } from "./code-host-gate.types.ts";
 import { isClosedUnmerged } from "./pull-closed.ts";

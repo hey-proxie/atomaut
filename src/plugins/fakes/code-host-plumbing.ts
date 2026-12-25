@@ -1,6 +1,6 @@
 // @ts-check
 import type { RowsPlumbing } from "../contracts/code-host-rows-plumbing.types.ts";
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
 import type { WorldRead } from "./code-host-gate.types.ts";
 import type { FakePlumbing } from "./code-host-plumbing.types.ts";

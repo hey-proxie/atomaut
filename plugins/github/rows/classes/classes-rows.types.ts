@@ -1,4 +1,4 @@
-import type { CodeHostRows } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../../../../src/plugins/contracts/code-host-rows.types.ts";
 import type { RowsClasses } from "../../../../src/plugins/contracts/code-host-rows-classes.types.ts";
 
 /** The operations of this section. */

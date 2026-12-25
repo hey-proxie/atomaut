@@ -32,7 +32,7 @@ test("a publisher that reads a published run with no links as links fails by nam
 });
 
 test("a publisher whose connector pattern is not anchored at ^mcp__ fails by name", async () => {
-  await assert.rejects(runPublisherConformance(createFakePublisher(["mcp__slack__send"])), (error: unknown) => error instanceof ContractError
+  await assert.rejects(runPublisherConformance(createFakePublisher({ connectors: ["mcp__slack__send"] })), (error: unknown) => error instanceof ContractError
     && error.failures.map(({ check }) => check).join(',') === "connectors are patterns anchored at ^mcp__");
 });
 
@@ -44,7 +44,7 @@ test("a publisher whose agent names no model fails by name", async () => {
 
 test("the fake's agent is haiku at low effort unless it is given another, as the publish run's default is", () => {
   assert.deepEqual(createFakePublisher().agent(), { model: "haiku", effort: "low" });
-  assert.deepEqual(createFakePublisher([], { model: "sonnet", effort: "high" }).agent(), { model: "sonnet", effort: "high" });
+  assert.deepEqual(createFakePublisher({ connectors: [], agent: { model: "sonnet", effort: "high" } }).agent(), { model: "sonnet", effort: "high" });
 });
 
 test("the fake records the briefs it was asked for and the results it read", async () => {

@@ -2,18 +2,18 @@
 import { agentOrgRepair, guardedRepair } from "../../install/doctor/doctor-repair.ts";
 import type { RepairSeams } from "../../install/doctor/doctor-repair.types.ts";
 import type { ExecResult } from "../manifest.types.ts";
-import type { AgentOrgAnswer, FakePluginRepairs, FileEdits, RepairsRecord } from "./repairs.types.ts";
+import type { AgentOrgAnswer, FakePluginRepairs, FakePluginRepairsOptions, FileEdits, RepairsRecord } from "./repairs.types.ts";
 
 const done: ExecResult = { status: 0, stdout: "", stderr: "" };
 
 /**
  * Repairs that record what they would do and run nothing, over core's own repair logic, so a test sees the line core's repair would say.
- * @param host the host file as an edit reads it
- * @param agentOrg what an `agent-org` call answers, exit 0 unless a test says
- * @param project the declaration as an edit reads it
+ * @param options the host file, what an `agent-org` call answers, and the project declaration
+ * @param options.host the host file as an edit reads it
+ * @param options.agentOrg what an `agent-org` call answers, exit 0 unless a test says
+ * @param options.project the declaration as an edit reads it
  */
-
-export function fakePluginRepairs(host: Readonly<Record<string, unknown>> = {}, agentOrg: AgentOrgAnswer = () => done, project: Readonly<Record<string, unknown>> = {}): FakePluginRepairs {
+export function fakePluginRepairs({ host = {}, agentOrg = () => done, project = {} }: FakePluginRepairsOptions = {}): FakePluginRepairs {
   const record: RepairsRecord = { ran: [], moved: [], edits: [], projectEdits: [] };
   return {
     record,

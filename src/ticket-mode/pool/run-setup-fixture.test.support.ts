@@ -138,7 +138,7 @@ function extrasOf(given: ExtrasGiven) {
   return {
     pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: gh?.codeHost ?? codeHost ?? createFakeCodeHost(),
     ...(reviewerPort ? { reviewer: reviewerOver(reviewerPort) } : {}),
-    ...(settings.publish === null ? {} : { publisher: createFakePublisher(settings.publish.connectors, { model: settings.publish.model, effort: settings.publish.effort }) }),
+    ...(settings.publish === null ? {} : { publisher: createFakePublisher({ connectors: settings.publish.connectors, agent: { model: settings.publish.model, effort: settings.publish.effort } }) }),
     ...(preflight ? { preflight } : {}), ...(wait ? { wait } : {}), ...(queueWritten ? { queueWritten } : {}), ...programStandIns(), ...(git ? { git } : {}),
   };
 }

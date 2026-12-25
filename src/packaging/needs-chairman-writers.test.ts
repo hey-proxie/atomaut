@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SCANNED = ["src", "plugins"];
-const CONTRACT = ["plugins/github/rows/", "src/plugins/fakes/", "src/plugins/conformance/", "src/plugins/contracts/code-host-rows.ts"];
+const CONTRACT = ["plugins/github/rows/", "src/plugins/fakes/", "src/plugins/conformance/", "src/plugins/contracts/code-host-rows.ts", "src/plugins/contracts/code-host-rows.types.ts"];
 
 /** The label, by its value or by the names the source imports it as (`NEEDS_CHAIRMAN_LABEL`, `CHAIRMAN_LABEL`, `NEEDS_CHAIRMAN`). */
 const NAMES_LABEL = /needs:chairman|\bNEEDS_CHAIRMAN(?:_LABEL)?\b|\bCHAIRMAN_LABEL\b/;

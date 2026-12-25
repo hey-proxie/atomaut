@@ -1,6 +1,6 @@
 import type { ClosingReference, RowsAudit } from "../contracts/code-host-rows-audit.types.ts";
 import type { FakeRowsWorld } from "./code-host-rows.ts";
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 
 /** What a test seeds for this section beyond the world's rows and pull requests, and what the tick wrote. */
 export type FakeAudit = {

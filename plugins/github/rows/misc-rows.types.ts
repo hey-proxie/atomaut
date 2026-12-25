@@ -1,4 +1,5 @@
-import type { CodeHostRows, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../../../src/plugins/contracts/code-host-rows.types.ts";
 
 /** The operations of the miscellaneous group of GitHub row reads and writes. */
 export type MiscRows = Pick<CodeHostRows, "labelEventsOf" | "removeLabelsFromRow" | "closingTimelineTextOf" | "closedRowListingTextOf" | "labelEventLogTextOf" | "pullStatesOf" | "pullStatesOfBranchIn" | "rowFactsIn"

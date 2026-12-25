@@ -1,4 +1,5 @@
-import type { CodeHostRows, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../../../../src/plugins/contracts/code-host-rows.types.ts";
 import type { RowsQueue } from "../../../../src/plugins/contracts/code-host-rows-queue.types.ts";
 
 /** The operations of this section. */

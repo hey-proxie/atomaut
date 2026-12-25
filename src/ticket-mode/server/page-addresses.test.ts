@@ -38,7 +38,7 @@ const terminalWith = (ticketSettings: Record<string, unknown>, extra: BoardFixtu
  * @param name the machine's name in the exposure, or null for one that serves nothing
  * @param ports the page's and the terminal's ports, when the exposure serves them on ports of its own
  */
-const exposureOf = (name: string | null, ports?: ExposurePorts) => ({ exposure: createFakeExposure(name, ports) });
+const exposureOf = (name: string | null, ports?: ExposurePorts) => ({ exposure: createFakeExposure({ name, ports }) });
 
 test("with an exposure that serves the terminal under a name, the page is handed its address, unless the stored one names another machine", async () => {
   assert.equal(await terminalWith({ terminal: LOOPBACK_TERMINAL }, exposureOf("agents.tail1234.ts.net")), tailnetTerminalOf(9444), "a loopback address is replaced");
@@ -46,7 +46,7 @@ test("with an exposure that serves the terminal under a name, the page is handed
   assert.equal(await terminalWith({}, exposureOf("agents.tail1234.ts.net", { ui: 9443, terminal: 9555 })), tailnetTerminalOf(9555), "the terminal's port is the exposure's");
   const other = "https://other.example.ts.net/?ws={workspace}&pane={pane}&view=terminal";
   assert.equal(await terminalWith({ terminal: other }, exposureOf("agents.tail1234.ts.net")), other, "another machine's address is kept");
-  const nameless = Object.assign(createFakeExposure("agents.tail1234.ts.net"), { machineName: async () => null });
+  const nameless = Object.assign(createFakeExposure({ name: "agents.tail1234.ts.net" }), { machineName: async () => null });
   assert.equal(await terminalWith({ terminal: LOOPBACK_TERMINAL }, { exposure: nameless }), LOOPBACK_TERMINAL, "a name that cannot be read hands over the stored address");
   assert.equal(await terminalWith({ terminal: LOOPBACK_TERMINAL }, exposureOf(null)), LOOPBACK_TERMINAL, "an exposure that serves nothing changes nothing");
   assert.equal(await terminalWith({ terminal: LOOPBACK_TERMINAL }), LOOPBACK_TERMINAL, "and a board given none serves on loopback");
@@ -73,7 +73,7 @@ test("an exposure that serves nothing is never asked for a name, and the name th
   assert.deepEqual(local.calls, [], "loopback needs no name");
   const said: string[] = [];
   await sayingOnStderr(said, async () => {
-    const served = board({ port: 4747, ticketSettings: { terminal: LOOPBACK_TERMINAL }, extra: { exposure: Object.assign(createFakeExposure("agents.tail1234.ts.net"), { machineName: async () => null }) } });
+    const served = board({ port: 4747, ticketSettings: { terminal: LOOPBACK_TERMINAL }, extra: { exposure: Object.assign(createFakeExposure({ name: "agents.tail1234.ts.net" }), { machineName: async () => null }) } });
     await terminalOf(served);
     await terminalOf(served);
   });

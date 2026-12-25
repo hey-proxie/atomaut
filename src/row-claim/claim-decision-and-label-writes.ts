@@ -305,7 +305,7 @@ export function eligibilityWithBlockedBy({ issueNumber, mySession, ineligible, b
 
 function ownRowInBuild(issueNumber: number, mySession: string, { run, repo }: HeldRowsRead): string | null {
   const heldRows = lookupHeldRows(mySession, issueNumber, { run, repo });
-  return heldRows === null ? null : inBuildReason(heldRows, Date.now(), { repo });
+  return heldRows === null ? null : inBuildReason(heldRows, { repo });
 }
 
 /**

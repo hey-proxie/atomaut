@@ -141,7 +141,7 @@ test("A11-161: a run Ready to merge waits through the publisher being off, and e
   off.fakeHerdr.calls.length = 0;
   const board = createSettledPool(off.store, { settings: enabled, source, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: off.fakeHerdr.run, hostFile: "/work/.agent-org/host.json", now: () => 400,
     load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(off.root, "transcripts"), wait: async () => {}, pluginRecord: join(off.root, "no-plugin-record.json"),
-    publisher: createFakePublisher(["^mcp__chat__send"]) });
+    publisher: createFakePublisher({ connectors: ["^mcp__chat__send"] }) });
   await board.tick();
   assert.equal(off.store.get().publish, undefined, "no publish run is queued by enabling the publisher");
   assert.equal(off.fakeHerdr.calls.some((arguments_) => arguments_.includes("start")), false, "and none is started");

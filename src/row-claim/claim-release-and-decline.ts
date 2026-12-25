@@ -11,7 +11,7 @@ import { BLOCKED_LABEL, BACKLOG_LABEL, SESSION_PREFIX } from "../project/project
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { rows } from "../plugins/rows.ts";
 import { PluginActivationRefusal } from "../plugins/code-host-slot.ts";
-import type { CodeHostRows } from "../plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../plugins/contracts/code-host-rows.types.ts";
 import { CLAIM_RECORD_BRANCH, CLAIM_RECORD_WORKTREE, CLAIM_RECORD_NOTHING, ANSWER_LABEL_PREFIX, BRANCH_LABEL_PREFIX, WORKTREE_LABEL_PREFIX, defaultRun, CODE_HOST_COMMAND, claimGh } from "./claim-runners-and-vocabulary.ts";
 import type { IssueClaim, Tracker } from "./claim-runners-and-vocabulary.types.ts";
 import type { ClaimedObjects, GhFailure } from "./claim-record-reading.types.ts";

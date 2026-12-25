@@ -1,4 +1,4 @@
-import type { CodeHostRows } from "../plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../plugins/contracts/code-host-rows.types.ts";
 
 /** A request the code host is asked for when it reads a pull request's Tests-first facts. */
 export type TestsFirstRequest = Parameters<CodeHostRows["testsFirstReadsOf"]>[0];

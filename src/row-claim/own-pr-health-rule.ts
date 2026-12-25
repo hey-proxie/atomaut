@@ -26,11 +26,11 @@ export { disputeAtHead } from "./review-dispute-reading.ts";
  * The sub-issue remedy uses `-F`, not `-f`, because `-f` sends a string and the endpoint requires an integer. A named remedy that fails is worse than none, because the reader debugs the remedy instead of doing the work.
  *
  * @param rows every other row this session holds
- * @param nowMs the caller's clock, in milliseconds since the epoch, injected so a test can move time
- * @param where the tracker the rows are in
- * @param where.repo the tracker's repository, named in the sub-issue remedy, which must run as printed
+ * @param options the clock and the tracker's repository
+ * @param options.nowMs the caller's clock, in milliseconds since the epoch, injected so a test can move time
+ * @param options.repo the tracker's repository, named in the sub-issue remedy, which must run as printed
  */
-export function inBuildReason(rows: readonly RowFacts[], nowMs: number = Date.now(), { repo: repository = REPO }: InBuildOptions = {}): string | null {
+export function inBuildReason(rows: readonly RowFacts[], { nowMs = Date.now(), repo: repository = REPO }: InBuildOptions = {}): string | null {
   const inBuild = rows.find((row) => isInBuildAndNotWaiting(row, nowMs));
   if (!inBuild) return unansweredRefusalReason(rows);
   return `#${inBuild.number} is IN BUILD: you hold it, no PR that is open or merged closes it, and its `

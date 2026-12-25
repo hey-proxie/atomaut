@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import type { CodeHostRows } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../../../src/plugins/contracts/code-host-rows.types.ts";
 import { GhFailure, ghRunner } from "../gh.ts";
 import { createRows } from "./index.ts";
 import type { CommandRunner, RefusedRunOutput } from "./index.types.ts";

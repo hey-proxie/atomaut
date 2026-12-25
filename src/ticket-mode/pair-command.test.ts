@@ -246,10 +246,10 @@ test("A11-162: exposedBy asks the exposure for its ports first and for a name on
   const localReading = await exposedBy(local)();
   assert.deepEqual({ ports: localReading.ports, name: localReading.name }, { ports: null, name: null });
   assert.deepEqual(local.calls, [], "and nothing was asked of it");
-  const named = createFakeExposure(NAME);
+  const named = createFakeExposure({ name: NAME });
   const exposed = await exposedBy(named)();
   assert.deepEqual([exposed.ports, exposed.name, exposed.terminal(9444)], [{ ui: 9443, terminal: 9444 }, NAME, `https://${NAME}:9444/?ws={workspace}&pane={pane}&view=terminal`]);
-  const unnamed = await exposedBy(Object.assign(createFakeExposure(NAME), { machineName: async () => null }))();
+  const unnamed = await exposedBy(Object.assign(createFakeExposure({ name: NAME }), { machineName: async () => null }))();
   assert.equal(unnamed.terminal(9444), null, "an exposure that cannot name this machine gives no terminal address");
 });
 

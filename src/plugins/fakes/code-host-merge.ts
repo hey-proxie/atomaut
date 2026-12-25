@@ -1,5 +1,6 @@
 // @ts-check
-import type { ArmedNode, BranchPull, GuardPullRead, OpenPullNode, QueueEntry, QueuePull, QueueSeat, CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { ArmedNode, BranchPull, GuardPullRead, OpenPullNode, QueueEntry, QueuePull, QueueSeat } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
 import type { ArmedPullNode, ArmingOperations, DispatcherOperations, GuardOperations, NothingLeftToArm, PullTimeline, RowWithBlockers, StateSpelling, SweepOperations } from "./code-host-merge.types.ts";
 import { isClosedUnmerged } from "./pull-closed.ts";
@@ -21,12 +22,6 @@ const isSet = (value: unknown): boolean => value !== undefined && value !== null
 
 /**
  * This is the code host's own rule, written again here and held to it by the contract suite, since core may not import the plugin that holds the original.
- * @param node the pull request's node, as the API answers it
- */
-const armedFromApi = (node: ArmedNode): boolean => (node?.merged === true || isSet(node?.autoMergeRequest) || isSet(node?.mergeQueueEntry));
-
-/**
- * This is the code host's own rule, written again here and held to it by the contract suite, since core may not import the plugin that holds the original.
  * @param node the pull request's node, as the arming rule reads it
  */
 const armedReason = (node: ArmedNode): string | null => {
@@ -35,6 +30,14 @@ const armedReason = (node: ArmedNode): string | null => {
   if (isSet(node?.mergeQueueEntry)) return "it is already queued to merge";
   return "auto-merge is already enabled on it";
 };
+
+/**
+ * This is the code host's own rule, written again here and held to it by the contract suite, since core may not import the plugin that holds the original.
+ * @param node the pull request's node, as the API answers it
+ */
+function armedFromApi(node: ArmedNode): boolean {
+  return (node?.merged === true || isSet(node?.autoMergeRequest) || isSet(node?.mergeQueueEntry));
+}
 
 const QUEUE_EVENTS = new Set(["AddedToMergeQueueEvent", "RemovedFromMergeQueueEvent"]);
 

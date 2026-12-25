@@ -272,7 +272,7 @@ test("#5197: the command refuses an unknown subcommand with usage, and a host th
   assert.equal(await main(["register"], { out: (line) => { refused.push(line); }, fetch }), 1, "the fixture host declares no funnel");
   assert.match(refused.join("\n"), /event-tunnel: /);
   assert.deepEqual(asked, [], "and nothing was sent to GitHub");
-  const exposure = createFakeExposure("agents.example.ts.net");
+  const exposure = createFakeExposure({ name: "agents.example.ts.net" });
   assert.equal(await main(["up"], { out: () => undefined, exposure: async () => exposure }), 2, "`up` on a host that declares no funnel refuses, and asks the exposure nothing");
   assert.deepEqual(exposure.calls, []);
 });
@@ -292,14 +292,14 @@ async function upOn(events: unknown, exposure: ReturnType<typeof createFakeExpos
 test("HEY-296: `up` exits 2, which the unit does not retry, for each setting no retry can mend", async () => {
   assert.match(unitText(UNIT), /^RestartPreventExitStatus=2$/m, "systemd does not restart the unit on it");
   assert.equal(await upOn(FUNNEL, createFakeExposure()), 2, "an exposure that serves on loopback only");
-  assert.equal(await upOn(undefined, createFakeExposure(NAME)), 2, "no `events` field");
-  assert.equal(await upOn({ source: "poll", tunnel: "sideways" }, createFakeExposure(NAME)), 2, "a wrong `events` field");
-  assert.equal(await upOn("{ not json", createFakeExposure(NAME)), 2, "a host file that does not parse");
+  assert.equal(await upOn(undefined, createFakeExposure({ name: NAME })), 2, "no `events` field");
+  assert.equal(await upOn({ source: "poll", tunnel: "sideways" }, createFakeExposure({ name: NAME })), 2, "a wrong `events` field");
+  assert.equal(await upOn("{ not json", createFakeExposure({ name: NAME })), 2, "a host file that does not parse");
   assert.equal(await upOn(FUNNEL, () => { throw new TicketSettingsRefusal("tickets.serve", "must be tailscale"); }), 2, "a host file the exposure's reader refuses");
 });
 
 test("HEY-296: `up` exits 1, which the unit retries, for an exposure that is not ready and for any other failure", async () => {
-  const notReady = { ...createFakeExposure(NAME), readiness: () => "Tailscale is Stopped, not Running" };
+  const notReady = { ...createFakeExposure({ name: NAME }), readiness: () => "Tailscale is Stopped, not Running" };
   assert.equal(await upOn(FUNNEL, notReady), 1);
   assert.equal(await upOn(FUNNEL, () => { throw new Error("the daemon did not answer"); }), 1);
   assert.equal(await upOn(FUNNEL, () => { throw new PluginActivationRefusal("the exposure plugin did not load this time"); }), 1, "a load failure a restart may mend");
@@ -311,7 +311,7 @@ const NAME = "agents.example.ts.net";
 
 /** An exposure that serves the receiver at its funnel path, open to the internet, and the trace pages on 8443 (which are not the receiver's). */
 function serving() {
-  const exposure = createFakeExposure(NAME);
+  const exposure = createFakeExposure({ name: NAME });
   exposure.serve(443, 8787, { path: "/webhook", funnel: true });
   exposure.serve(8443, 8788);
   exposure.calls.length = 0;
@@ -320,11 +320,11 @@ function serving() {
 
 test("#5197: the path counts as served only when the exposure holds the loopback port at it AND has the port open to the internet", () => {
   assert.equal(isPathServed(serving(), MOUNT), true, "POSITIVE CONTROL: the whole shape reads as served, so each refusal below is its own field's doing");
-  const pagesOnly = createFakeExposure(NAME);
+  const pagesOnly = createFakeExposure({ name: NAME });
   pagesOnly.serve(8443, 8788);
   assert.equal(isPathServed(pagesOnly, MOUNT), false, "the trace pages alone are not the receiver");
-  assert.equal(isPathServed(createFakeExposure(NAME), MOUNT), false, "nothing served");
-  const tailnetOnly = createFakeExposure(NAME);
+  assert.equal(isPathServed(createFakeExposure({ name: NAME }), MOUNT), false, "nothing served");
+  const tailnetOnly = createFakeExposure({ name: NAME });
   tailnetOnly.serve(443, 8787, { path: "/webhook" });
   assert.equal(isPathServed(tailnetOnly, MOUNT), false, "proxied but tailnet-only is NOT exposed to GitHub");
   assert.equal(isPathServed(serving(), { ...MOUNT, port: 9100 }), false, "a different loopback port is a different mount");
@@ -342,21 +342,21 @@ test("#5197: `up` and `down` read first and change nothing when the path is alre
   assert.deepEqual(unchanged.deps.exposure.calls, [], "already served: the exposure is NOT asked to serve, so a path mounted once by root keeps the unit active as the agent");
   assert.match(unchanged.out.join("\n"), /already served/);
 
-  const empty = createFakeExposure(NAME);
+  const empty = createFakeExposure({ name: NAME });
   const mounted = harness(empty);
   changeFunnel("up", MOUNT, mounted.deps);
   assert.deepEqual(empty.calls, ["serve 443/webhook funnel"], "POSITIVE CONTROL: not served, so `up` asks for exactly the one scoped path, open to the internet");
   assert.equal(isPathServed(empty, MOUNT), true);
 
-  const ignoring = createFakeExposure(NAME);
+  const ignoring = createFakeExposure({ name: NAME });
   const refusedAfter = harness(Object.assign(ignoring, { serve: (): CommandResult => ({ status: 0, stdout: "", stderr: "" }) }));
   assert.throws(() => changeFunnel("up", MOUNT, refusedAfter.deps), /is still NOT served/, "a command that returned and left the path unmounted is a failure, not a success");
 
-  const cannot = createFakeExposure(NAME);
+  const cannot = createFakeExposure({ name: NAME });
   const refusing = harness(Object.assign(cannot, { serve: () => ({ status: 1, stdout: "", stderr: "401 Unauthorized", refusal: "401 Unauthorized" }) }));
   assert.throws(() => changeFunnel("up", MOUNT, refusing.deps), /the exposure could not serve \/webhook: 401 Unauthorized/, "the exposure's refusal reaches the unit's journal and is not swallowed");
 
-  const gone = harness(createFakeExposure(NAME));
+  const gone = harness(createFakeExposure({ name: NAME }));
   changeFunnel("down", MOUNT, gone.deps);
   assert.deepEqual(gone.deps.exposure.calls, [], "already off: `down` asks for nothing");
 
@@ -401,7 +401,7 @@ test("#5197: the REAL host declaration opens the funnel and its unit renders", {
   const text = shippedUnitText(`${prefix}event-tunnel.service`, { host: real, units: { prefix, boardReportWorkflow: "board-report.yml", own: [] }, projectUnitsDir: null }) ?? "";
   assert.match(text, /^ExecStart=%h\/\.local\/bin\/node (?:packages\/agent-org\/)?src\/event-tunnel\.ts up$/m, "the unit renders from the live declaration (in the tool's form on a host that names a `tool`)");
   const { publicUrl, receiver } = real.events as RealEvents;
-  const exposure = createFakeExposure("agents.example.ts.net");
+  const exposure = createFakeExposure({ name: "agents.example.ts.net" });
   changeFunnel("up", { publicUrl, port: receiver.port }, { out: () => undefined, exposure });
   assert.equal(exposure.entries.get(`443${new URL(publicUrl).pathname}`)?.local, receiver.port, "and `up` serves the declared loopback port");
   assert.doesNotMatch(text, /@@/);
@@ -412,7 +412,7 @@ test("#5197: the REAL host declaration opens the funnel and its unit renders", {
  * @param notReady how many looks say the exposure is not ready
  */
 function readyAfter(notReady: number) {
-  const exposure = createFakeExposure(NAME);
+  const exposure = createFakeExposure({ name: NAME });
   const order: string[] = [];
   let looks = 0;
   const wrapped = {

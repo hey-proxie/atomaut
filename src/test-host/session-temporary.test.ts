@@ -146,7 +146,7 @@ test("A11-303: a publish run is opened with a TMPDIR of its own under the pool's
   const base = temporaryDirectory("session-tmp-");
   const made = poolFixture({ keys: [], tickets: { publish: { run: "Run the post-pr-to-slack skill on these pull requests, all in one go: {prs}. Then write {dir}/published.json", connectors: ["^mcp__chat__send"] } }, privateTmpBase: base });
   made.store.set({ ...made.store.get(), publish: { id: "p1", keys: [], prs: [], phase: "queued", queuedAt: 0 } });
-  const pool = made.restart({ publisher: createFakePublisher(["^mcp__chat__send"]) });
+  const pool = made.restart({ publisher: createFakePublisher({ connectors: ["^mcp__chat__send"] }) });
   await pool.tick();
   const label = herdrName("publish-p1");
   assert.deepEqual(createdWith(made.herdr.calls).map((environment) => environment.TMPDIR), [runTemporaryDirectory(base, label)]);
