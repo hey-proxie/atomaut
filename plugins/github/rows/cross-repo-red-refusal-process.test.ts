@@ -29,7 +29,7 @@ async function driveSweep(world: Lab81) {
   return { said: ran.stdout + ran.stderr, status: ran.status, ...didOf(calls) };
 }
 
-test("#992 (5) sweep, as a process: lab#81's reading is SKIPPED naming the files, nothing is merged, one comment is posted", async () => {
+test("#992 (5) sweep, its entry run here: lab#81's reading is SKIPPED naming the files, nothing is merged, one comment is posted", async () => {
   const out = await driveSweep({});
   assert.equal(out.merged, false, out.said);
   assert.match(out.said, /SWEEP: #81 SKIPPED -- the cross-repo leg of #81 fails on 2 test files/);

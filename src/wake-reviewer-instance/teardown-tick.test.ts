@@ -55,6 +55,7 @@ test("#2401 THE TICK: a QUIET gate still ends a finished reviewer instance, and 
   const ran = answeringProgramsSync(programs(calls), () => tickHere(home, { host: null, hands: { agents: PROCESS_HANDS.agents, tidy: PROCESS_HANDS.tidy } }));
 
   const said = calls.join("\n");
+  assert.equal(calls.filter((call) => call.startsWith("gh ") && call.includes("pulls/9001")).length, 1, `the pull request's state is asked once: ${said}`);
   assert.match(said, /workspace close wR/, `the tick closed the finished instance; got ${ran.stderr}`);
   assert.doesNotMatch(said, /workspace close w7|workspace close wA/, "the standing pair stay running");
   assert.match(ran.stderr, /ENDED reviewer-9001: its pull request is no longer open/);

@@ -60,6 +60,7 @@ function closerAnswer(args: string[], pr: object): Said {
 test("done-when 3, POSITIVE CONTROL: a row still open is closed by the closer, in the TRACKER, naming the other repository's pull request", async () => {
   const { run, issueCalls } = await runCloser({ rowState: "OPEN" });
   assert.equal(run.status, 0, run.stderr + run.stdout);
+  assert.deepEqual(issueCalls.map((args) => args[1]).sort(), ["close", "edit"], "one close and one strip, neither asked twice");
   const close = issueCalls.find((args) => args[1] === "close");
   assert.deepEqual([close?.[2], close?.[close.indexOf("--repo") + 1]], ["2995", TRACKER]);
   assert.match(close?.[close.indexOf("--comment") + 1] ?? "", /PR a11ign\/agent-org#17 merged as `abc1234` and declared `Closes a11ign\/a11ign#2995`/);
@@ -76,4 +77,20 @@ test("done-when 3: a row GitHub already closed natively is not closed again -- o
   assert.deepEqual([strip?.[2], strip?.[strip.indexOf("--repo") + 1]], ["2995", TRACKER]);
   assert.deepEqual(strip?.filter((a: any, i: any) => strip[i - 1] === "--remove-label").sort(), ["in-progress", "session:worker-2995"]);
   assert.match(run.stdout + run.stderr, /DEGRADED|Status/, "and the Status move was ASKED for (the shim's board is unreadable, which the closer reports rather than hides)");
+});
+
+test("#2822: a row the body declares and GitHub did not resolve is read once, and closed once", async () => {
+  const unresolved = { merged: true, baseRefName: "main", mergedAt: "2026-10-02T14:00:00Z", headRefName: "agent/x-2995", body: "Closes #2995",
+    mergeCommit: { oid: "abc1234" }, closingIssuesReferences: { nodes: [] } };
+  const declared = { number: 2995, state: "OPEN", labels: { nodes: [] }, timelineItems: { nodes: [] } };
+  const log: string[] = [];
+  const gh: StandIn = ({ file, args }) => {
+    if (file !== "gh") return undefined;
+    const said = args.join(" ");
+    log.push(said);
+    return said.includes("issue(number:2995){number state labels") ? { stdout: JSON.stringify(declared) } : closerAnswer(args, unresolved);
+  };
+  const run = await answeringPrograms(gh, () => inProcess(asProgram(CLOSER, ["17"], () => main()), { GITHUB_REPOSITORY: TRACKER }, tmpDir("close-rows-declared-")));
+  assert.equal(log.filter((said) => said.includes("issue(number:2995){number state labels")).length, 1, run.stderr + run.stdout);
+  assert.equal(log.filter((said) => said.startsWith("issue close 2995")).length, 1, run.stderr + run.stdout);
 });
