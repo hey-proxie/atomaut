@@ -56,7 +56,7 @@ Doctor then passes an `atomaut` that runs that checkout while it is at least as 
 
 ### The `host file tool` row
 
-The `gh` wrapper mints App tokens with the copy host.json's `tool` names, while every unit and the launcher run `~/.atomaut/tool/current`. An update moves the link and never `tool`, so on a host with an installed version the row fails when `tool` is anything else, a version folder included, and names both versions.
+The `gh` wrapper mints App tokens with the copy host.json's `tool` names, while every unit and the launcher run `~/.atomaut/tool/current`. Moving the link does not change `tool`, so on a host with an installed version the row fails when `tool` is anything else, a version folder included, and names both versions.
 
 ```
 atomaut tool:check --fix

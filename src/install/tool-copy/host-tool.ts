@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * WHETHER host.json's `tool` IS THE INSTALLED VERSION (HEY-400). The `gh` wrapper runs its App token minter from the folder `tool` names, while every unit and the launcher run `current`, and an update
- * moves the link and never `tool`. The doctor's row and `tool:check` judge it here.
+ * WHETHER host.json's `tool` IS THE INSTALLED VERSION (HEY-400). The `gh` wrapper runs its App token minter from the folder `tool` names, while every unit and the launcher run `current`, and moving the link does not
+ * change `tool`. The doctor's row, `tool:check` and the host file's migration 3 judge it here.
  */
 import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname } from "node:path";

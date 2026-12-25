@@ -210,7 +210,7 @@ function reloadJob({ name, unit }: Rewritten, services: ServiceDeps, warn: (line
 }
 
 /**
- * Whether the host file is an org host's: one that reads and is not ticket-only (`hasTicketOnlyShape`), whose tool is a checkout that `update-tool` moves. A file that cannot be read or parsed is not.
+ * Whether the host file is an org host's: one that reads and is not ticket-only (`hasTicketOnlyShape`), whose `tool` the unit migration leaves as it is. A file that cannot be read or parsed is not.
  * @param hostPath the host file's path
  */
 function isOrgHost(hostPath: string): boolean {
