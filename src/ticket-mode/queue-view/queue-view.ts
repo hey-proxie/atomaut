@@ -27,7 +27,7 @@ import { repoHoldOf } from "../repo-holds/holds.ts";
 export const LIST_FIELDS = [
   "ticket", "phase", "outcome", "waiting", "prompt", "allowance", "loginHeld", "declined", "trackerState", "pullStates", "queuedAt", "startedAt", "finishedAt", "workspace", "pane", "blockers", "model", "effort", "pathsFailure", "pathsRetryAt", "blockersReadAt", "blockersFailure", "toolVersion",
   "stoppedForUpdate", "stoppedForBlocker", "ciHold", "resume", "idleSince", "idleBackground", "sessionWait", "fitWait", "sessionNote", "overlapOverride", "waitSince", "overlapSince", "reservedSince", "waitedPaths", "waitedUnnamed", "repos", "plan", "planned", "ticketChange", "ticketChanges", "learned", "review", "batch", "talkFrom",
-  "blockersDeclared", "talk", "partial", "declared", "declarationUnread", "partialOverruled", "steps", "continues", "stepBase", "completedBy", "reopenFailure", "afterMerge", "planSteps", "plannedRepo", "projectRepo", "paths", "regionPaths", "generated", "neverHold", "overlapStack", "pushed", "committedFiles", "stepPaths", "pullFiles", "waitMerged",
+  "blockersDeclared", "findingsUnread", "talk", "partial", "declared", "declarationUnread", "partialOverruled", "steps", "continues", "stepBase", "completedBy", "reopenFailure", "afterMerge", "planSteps", "plannedRepo", "projectRepo", "paths", "regionPaths", "generated", "neverHold", "overlapStack", "pushed", "committedFiles", "stepPaths", "pullFiles", "waitMerged",
   "published", "worker", "handedBack", "readopted", "lostInRestart", "working", "verdictNotPosted", "reviewerRefused", "mergeNote", "retargets", "stackBase", "checkHeads", "queueHeads", "cancelledRerunStopped", "outcomeHeads", "outcomeBlocks", "pullHeads", "decisionsSettled", "tokens", "waitingOnTicket", "opened", "crashRetry", "autoAnswer", "brokenBlockers", "cycleRound",
 ] as const satisfies readonly (keyof Entry)[];
 
@@ -183,7 +183,7 @@ function listedFieldsOf(entry: Entry): Entry {
 function unreadFields(entry: Entry): readonly (keyof Entry)[] {
   const filesUnread: readonly (keyof Entry)[] = claimsNothing(entry) ? ["paths", "pullFiles"] : [];
   const learnedUnread: readonly (keyof Entry)[] = entry.phase === "queued" ? [] : ["learned"];
-  const declaredUnread: readonly (keyof Entry)[] = (entry.blockers ?? []).every(({ state }) => waitEndsIn(state)) ? ["blockersDeclared"] : [];
+  const declaredUnread: readonly (keyof Entry)[] = (entry.blockers ?? []).every(({ state }) => waitEndsIn(state)) ? ["blockersDeclared", "findingsUnread"] : [];
   return [...filesUnread, ...learnedUnread, ...declaredUnread];
 }
 

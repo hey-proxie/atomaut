@@ -343,8 +343,9 @@ export function planDone(queue: Queue, key: string, { unattended = true, now }: 
   return entry === undefined ? planned : logEvent(planned, key, { at: now, body: { kind: "planned", link: entry.ticket.url ?? null } });
 }
 
-/** The record of the board's own Decisions entries (`boardRecords`, HEY-406), which a planned run keeps beside its plan's stamp when it has one. PURE. */
-const recordsOf = ({ boardRecords }: Readonly<{ boardRecords?: Entry["boardRecords"] }>): Pick<Entry, "boardRecords"> => (boardRecords ? { boardRecords } : {});
+/** What the board recorded on a run that a finished plan carries over: `boardRecords`, and `findingsUnread`, which holds the run as before. */
+const recordsOf = ({ boardRecords, findingsUnread }: Pick<Entry, "boardRecords" | "findingsUnread">): Pick<Entry, "boardRecords" | "findingsUnread"> =>
+  ({ ...(boardRecords ? { boardRecords } : {}), ...(findingsUnread ? { findingsUnread } : {}) });
 
 /**
  * A person answered a parked run's agent, which is working again: the run is live once more, and its old outcome and tracker state are dropped.

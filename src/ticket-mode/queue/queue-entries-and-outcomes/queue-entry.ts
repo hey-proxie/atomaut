@@ -72,6 +72,8 @@ export type Entry = Readonly<{
   learned?: Readonly<Record<string, Learned>>;
   /** What each merged pull request of this queued run's blockers declared of its blocker's ticket, by pull request address, once the sweep read its body (A11-206). A merged one not here is not read yet, and holds the run. */
   blockersDeclared?: Readonly<Record<string, BlockerPullDeclared>>;
+  /** The merged pull requests of this queued work run's blockers whose findings could not be learned at the last sweep (HEY-409). One here is not read yet, and holds the run. */
+  findingsUnread?: readonly string[];
   /** Set on a planning run that replaces a stale plan: the files of that plan, as the board copied them before it detached the plan (A11-167). Dropped once the new plan is attached. */
   previousPlan?: readonly string[];
   /** Set on a planning run queued again because the board refused the plan its last run wrote, which that run was parked on (A11-487): the board's words, which its brief carries. Dropped once a plan is attached. */

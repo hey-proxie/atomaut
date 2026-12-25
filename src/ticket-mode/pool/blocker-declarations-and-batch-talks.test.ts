@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isParked, terminalLink, waitNote } from "../board-view/pull-status-and-notes.ts";
+import { hasUnread } from "../board-view/pull-status-and-notes/blocker-facts.ts";
 import { herdrName, ticketDir } from "./pool.ts";
 import { pauseQueue } from "../queue/queue-transitions.ts";
 import { enqueue, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
@@ -43,7 +44,7 @@ function blockedByInProgress(keys: string[], bodies: Record<number, string>) {
  * @param host the fake code host that answered
  * @param url the pull request whose body is read
  */
-const bodyReads = (host: ReturnType<typeof createFakeCodeHost>, url: string): number => host.calls.filter((call) => call === `readMergedFindings ${url}`).length;
+const bodyReads = (host: ReturnType<typeof createFakeCodeHost>, url: string): number => host.calls.filter((call) => call === `readMergedDescription ${url}`).length;
 
 test("A11-206: a sweep records what each merged pull request of a blocker declared of its ticket, for a queued work run and a queued review round", async () => {
   const { world, gh } = blockedByInProgress(["NBF-1", "NBF-2"], {
@@ -74,15 +75,42 @@ test("A11-206: a pull request whose declaration is recorded is not read again, a
   await other.pool.refreshTracker();
   assert.deepEqual(other.entry("NBF-1").blockersDeclared, { [EMULATOR_PULL(9)]: { kind: "none" } }, "and the next sweep asks again");
   const refusing = blockedByInProgress(["NBF-1"], { 3: "Closes A11-165" });
-  refusing.host.readMergedFindings = async () => { throw new Error("gh exploded"); };
+  refusing.host.readMergedDescription = async () => { throw new Error("gh exploded"); };
   const refused = setup(1, ["NBF-1"], { tickets: {}, source: refusing.world.tracker, gh: refusing.gh });
   const written = await captureStderr(() => refused.pool.refreshTracker());
   assert.ok(written.some((line) => line.includes("what A11-165's pull request declared could not be read, and is asked again at the next refresh: gh exploded")));
   assert.equal(refused.entry("NBF-1").blockersDeclared, undefined, "a refusal records nothing");
   let asked = 0;
-  refusing.host.readMergedFindings = async () => { asked += 1; throw new Error("gh exploded"); };
+  refusing.host.readMergedDescription = async () => { asked += 1; throw new Error("gh exploded"); };
   await captureStderr(() => refused.pool.refreshTracker());
   assert.equal(asked, 1, "and a refusal is asked about once in a sweep, though a work run both learns from the pull request and records what it declared");
+});
+
+test("HEY-409: what a blocker's pull request declared is recorded though the read of its diff is refused", async () => {
+  const { world, host, gh } = blockedByInProgress(["NBF-1"], { 3: "Closes A11-165" });
+  const answer = host.readMergedFindings!;
+  host.readMergedFindings = async () => { throw new Error("gh: diff too large (HTTP 406)"); };
+  const made = setup(1, ["NBF-1"], { tickets: {}, source: world.tracker, gh });
+  await captureStderr(() => made.pool.refreshTracker());
+  assert.deepEqual(made.entry("NBF-1").blockersDeclared, { [EMULATOR_PULL(3)]: { kind: "closes" } });
+  await made.pool.tick();
+  assert.equal(made.entry("NBF-1").phase, "queued", "and the run still waits for what the pull request found");
+  assert.equal(waitNote(made.entry("NBF-1"), made.store.get().entries), "Waits for A11-165 (its merged pull requests are not read yet)");
+  const held = made.entry("NBF-1");
+  const blocker = held.blockers![0];
+  assert.deepEqual([held, { ...held, talk: true }, { ...held, review: [] }].map((entry) => hasUnread(entry, blocker)), [true, false, false], "a talk session and a review round learn nothing, so the mark holds neither");
+  host.readMergedFindings = answer;
+  await made.pool.refreshTracker();
+  await made.pool.tick();
+  assert.deepEqual([made.entry("NBF-1").phase, made.entry("NBF-1").findingsUnread], ["running", undefined], "it starts once they are learned");
+});
+
+test("HEY-409: a code host of contract 5.7 is asked once a sweep for both what a blocker's pull request declared and what it found", async () => {
+  const { world, host, gh } = blockedByInProgress(["NBF-1"], { 3: "Closes A11-165" });
+  host.readMergedDescription = undefined;
+  const made = setup(1, ["NBF-1"], { tickets: {}, source: world.tracker, gh });
+  await made.pool.refreshTracker();
+  assert.equal(host.calls.filter((call) => call === `readMergedFindings ${EMULATOR_PULL(3)}`).length, 1);
 });
 
 test("A11-206: a run whose blocker's merged pull request cannot be read yet does not start, and starts once it is read as complete", async () => {
@@ -113,7 +141,7 @@ test("A11-206: a run whose blocker's merged pull request declared Partial: does 
 test("A11-206: a code host that reads no bodies records none, says so once, and lets a run go on A11-154's rule", async () => {
   const world = followed(["NBF-1"]);
   world.blocked.set("NBF-1", [blocks("A11-165", "started", { status: "In Progress", pulls: { [EMULATOR_PULL(9)]: "merged" } })]);
-  const blind = { ...createFakeCodeHost(), readMergedFindings: undefined } as unknown as ReturnType<typeof createFakeCodeHost>;
+  const blind = { ...createFakeCodeHost(), readMergedDescription: undefined, readMergedFindings: undefined } as unknown as ReturnType<typeof createFakeCodeHost>;
   const made = setup(1, ["NBF-1"], { tickets: {}, source: world.tracker, codeHost: blind });
   const written = await captureStderr(() => made.pool.refreshTracker());
   assert.deepEqual(made.entry("NBF-1").blockersDeclared, { [EMULATOR_PULL(9)]: { kind: "none" } });

@@ -9,7 +9,7 @@ import { DECLARATION_OVERDUE_MS, mergedSince, recordDeclarationUnread } from "..
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
-import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
+import { descriptionReadOf, type DescriptionRead } from "./merged-description.ts";
 
 /**
  * Read the bodies of the merged pull requests of each finished run whose bodies are not yet read, and record what they declare, once per run. Run on every sweep after the pull requests' states are
@@ -82,7 +82,8 @@ async function recordDeclarationOf(ctx: PoolContext, entry: Entry, keywords: Key
   const { codeHost, store } = ctx;
   const key = entry.ticket.key;
   const onRefusal = (why: string): void => update(ctx, (queue) => recordDeclarationUnread(queue, key, { why, now: ctx.now() }));
-  const read = codeHost.readMergedFindings === undefined ? [] : await readBodies(entry, { readFindings: codeHost.readMergedFindings.bind(codeHost), onRefusal });
+  const readDescription = descriptionReadOf(codeHost);
+  const read = readDescription === null ? [] : await readBodies(entry, { readDescription, onRefusal });
   if (read === null) return;
   const declared = declare(read.map(({ url, body }): ReadDeclaration => ({ url, declaration: declarationOf(body, key, keywords), partOf: partOfStepOf(body) })), runPullUrls(entry).length, mergedPullSet(entry));
   update(ctx, (queue) => recordDeclared(queue, key, { declared, closing: keywords.closing }));
@@ -90,8 +91,8 @@ async function recordDeclarationOf(ctx: PoolContext, entry: Entry, keywords: Key
   if (overruled !== undefined) log(`${key}: ${overruled.urls.map(pullLabel).join(", ")} said ${overruled.pull}, but its outcome said ${overruled.outcome === null ? "nothing remains" : `Partial: ${overruled.outcome}`}; the board followed the pull request`);
 }
 
-/** How a body is read: the findings of a merged pull request by its web address, null when they cannot be read, and what is told of a read that was refused. */
-type BodyReads = Readonly<{ readFindings: (url: string) => Promise<MergedFindings | null>; onRefusal: (why: string) => void }>;
+/** How a body is read: the description of a merged pull request by its web address, and what is told of a read that was refused. */
+type BodyReads = Readonly<{ readDescription: DescriptionRead; onRefusal: (why: string) => void }>;
 
 /**
  * The body of each merged pull request of `entry`, or null when any could not be read, which is asked again on the next sweep.
@@ -110,7 +111,7 @@ async function readBodies(entry: Entry, reads: BodyReads): Promise<{ url: string
 
 async function readBody({ entry, url, reads }: { entry: Entry; url: string; reads: BodyReads }): Promise<{ url: string; body: string } | null> {
   try {
-    return await bodyOfFindings(url, reads.readFindings);
+    return await bodyOf(url, reads.readDescription);
   } catch (err) {
     sayRefused({ entry, url, reads }, err);
     return null;
@@ -124,8 +125,8 @@ function sayRefused({ entry, url, reads }: { entry: Entry; url: string; reads: B
   reads.onRefusal(why);
 }
 
-async function bodyOfFindings(url: string, readFindings: (url: string) => Promise<MergedFindings | null>): Promise<{ url: string; body: string } | null> {
-  const found = await readFindings(url);
+async function bodyOf(url: string, readDescription: DescriptionRead): Promise<{ url: string; body: string } | null> {
+  const found = await readDescription(url);
   if (found === null) return null;
   return { url, body: found.body };
 }

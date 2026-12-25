@@ -37,11 +37,15 @@ const mergedPullsOf = (blocker: ViewBlocker): string[] => Object.entries(blocker
 const mergedPartialOf = (run: ViewEntry): string | null => (run.phase === "finished" && settledByPulls(run) === "completed" ? (run.partial ?? null) : null);
 
 /**
- * Whether a merged pull request of a blocker has not had its body read for this run yet: what it declared is not known.
+ * Whether a merged pull request of a blocker has not been read for this run yet: what it declared is not known, or, for a work run, what it found could not be learned (HEY-409). A review round and a talk session learn nothing, so a mark
+ * left on one holds nothing.
  * @param entry the run
  * @param blocker the ticket the run waits on or stacks on
  */
-export const hasUnread = (entry: ViewEntry, blocker: ViewBlocker): boolean => mergedPullsOf(blocker).some((url) => entry.blockersDeclared?.[url] === undefined);
+export const hasUnread = (entry: ViewEntry, blocker: ViewBlocker): boolean => mergedPullsOf(blocker).some((url) => entry.blockersDeclared?.[url] === undefined || (learnsFindings(entry) && entry.findingsUnread?.includes(url) === true));
+
+/** Whether the sweep learns its blockers' findings for `entry`: a work run, and no review round or talk session. PURE. */
+const learnsFindings = (entry: ViewEntry): boolean => entry.review === undefined && entry.talk !== true;
 
 /**
  * Whether a blocker's pull requests have merged: at least one has, and none is still open. Linear completes a ticket on a merge only where its
