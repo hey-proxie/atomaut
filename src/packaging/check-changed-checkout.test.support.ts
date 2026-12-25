@@ -6,11 +6,8 @@ import { dirname, join } from "node:path";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { changedSince, mergeBaseOf, planChecksIn, readTree, type CheckPlan } from "../../scripts/check-plan.ts";
-import type { PlanGit } from "../../scripts/plan-git.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
-
-export type Tree = Record<string, string>;
-export type Checkout = { root: string; git: PlanGit };
+import type { Checkout, Tree } from "./check-changed-checkout.test.support.types.ts";
 
 /** A repository in memory holding `files` on `main`, with a `feature` branch checked out. */
 export function repository(files: Tree): Checkout {

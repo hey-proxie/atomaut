@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { LIB, TOOLCHAIN, call, closureOf, fixtures, put, scratch, type Module } from "./copy-check-fixture.ts";
+import { LIB, TOOLCHAIN, call, closureOf, fixtures, put, scratch } from "./copy-check-fixture.ts";
+import type { Module } from "./copy-check-fixture.types.ts";
 import type { Attempt, LayOut, NamedProbe, Outcome, Probe, Probes, RangeProbe, ReplacementCheck, Sides, TextEdit } from "./compare-copies.test.support.types.ts";
 
 export function assertReplacementReported({ stem, name, reference, probes }: ReplacementCheck): void {

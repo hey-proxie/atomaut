@@ -13,6 +13,7 @@ import { testEach } from "../lib/test-each.ts";
 import { main, planInChild } from "../../scripts/check-changed.ts";
 import { mergeBaseOf, planWithReuse, readTree } from "../../scripts/check-plan.ts";
 import { hashFiles, RECORD_FORMAT, writeRecord } from "../../scripts/test-reuse.ts";
+import type { NodeFlagCheck } from "./check-changed-plan.e2e.types.ts";
 
 const TREE: Record<string, string> = {
   ".gitignore": "node_modules/\n",
@@ -63,7 +64,7 @@ test("the planner runs with the Node flags the run was started with (HEY-389)", 
 });
 
 /** Run `check` as in a process that Node was started for with `flag`. */
-function withNodeFlag(flag: string, check: () => void): void {
+function withNodeFlag(flag: string, check: NodeFlagCheck): void {
   const flags = process.execArgv;
   try {
     process.execArgv = [...flags, flag];

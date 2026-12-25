@@ -33,8 +33,9 @@ import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   INSTALLED, LIB, ROOT, STEMS, TICK_ENTRIES, TOOLCHAIN, VERSION, call, closureOf, copiedStemsIn, declaredRange, fixtures, inProcess, put, satisfies, scratch,
-  type Context, type Module,
+  type Context,
 } from "./bootstrap-copies/copy-check-fixture.ts";
+import type { Module } from "./bootstrap-copies/copy-check-fixture.types.ts";
 import type { ExtraEnvironmentOf, ModuleCall, PathOf, PnpmInvocation, ProbeTable, RefusalCase, RefusalCommand, StubbedExit, SuiteStartVerdict, WorktreeResolutionReading } from "./bootstrap-copies-match-toolchain.types.ts";
 import type { Restore } from "./board-snapshot/drift-report.types.ts";
 import { alteredCopy, assertReplacementReported, changedFilesProbes, compare, copyModule, toolchainModule } from "./bootstrap-copies/compare-copies.test.support.ts";

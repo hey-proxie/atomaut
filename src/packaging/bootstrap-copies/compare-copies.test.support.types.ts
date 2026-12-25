@@ -1,4 +1,5 @@
-import type { Context, Module } from "./copy-check-fixture.ts";
+import type { Context } from "./copy-check-fixture.ts";
+import type { Module } from "./copy-check-fixture.types.ts";
 
 /** What a probe gave: the value it returned, or the message of what it threw. */
 export type Outcome = { value: unknown } | { threw: string };

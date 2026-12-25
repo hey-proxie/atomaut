@@ -31,12 +31,12 @@ function repository(typecheckExit = 0): string {
 }
 
 test("end to end: the command's own acts plan, run the typecheck script, pass and leave the run's line", async () => {
-  const slotDir = temporaryDirectory("check-stages-slots-");
+  const slotDirectory = temporaryDirectory("check-stages-slots-");
   const root = repository();
-  const { printed, answer } = await capture(() => main([], root, { record: { dir: slotDir, label: "end to end" } }));
+  const { printed, answer } = await capture(() => main([], root, { record: { dir: slotDirectory, label: "end to end" } }));
   assert.equal(answer, 0, printed);
   assert.match(printed, /check:changed: passed in \d+ s \(lint 0 s, typecheck \d+ s, changesets 0 s, leaks 0 s, tests 0 s\)/);
-  assert.equal(readFileSync(join(slotDir, CHECK_LOG), "utf8").trimEnd().split("\t").at(-1), "passed");
+  assert.equal(readFileSync(join(slotDirectory, CHECK_LOG), "utf8").trimEnd().split("\t").at(-1), "passed");
 });
 
 test("end to end: a typecheck script that fails fails the command", async () => {

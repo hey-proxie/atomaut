@@ -14,7 +14,8 @@ import { describePlan, needsSlot, parseArguments, spawnLimitEnvironment, suiteEn
 import { changedSince, mergeBaseOf } from "../../scripts/check-plan.ts";
 import type { PlanGit } from "../../scripts/plan-git.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
-import { planSinceMain, repository, writeTree, type Checkout, type Tree } from "./check-changed-checkout.test.support.ts";
+import { planSinceMain, repository, writeTree } from "./check-changed-checkout.test.support.ts";
+import type { Checkout, Tree } from "./check-changed-checkout.test.support.types.ts";
 
 function assertSelectsNoTest(path: string): void {
   const selection = select(CHAIN, [path]);

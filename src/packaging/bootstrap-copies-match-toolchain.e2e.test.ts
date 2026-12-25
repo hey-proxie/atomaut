@@ -6,7 +6,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TOOLCHAIN, VERSION, call, fixtures, type Module } from "./bootstrap-copies/copy-check-fixture.ts";
+import { TOOLCHAIN, VERSION, call, fixtures } from "./bootstrap-copies/copy-check-fixture.ts";
+import type { Module } from "./bootstrap-copies/copy-check-fixture.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { Answer } from "./bootstrap-copies-match-toolchain.e2e.types.ts";
 import type { TextEdit } from "./bootstrap-copies/compare-copies.test.support.types.ts";

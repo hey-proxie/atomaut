@@ -47,7 +47,7 @@ test("run as a command from a repository root it exits 1 for a file that is stil
   mkdirSync(join(root, ".changeset"));
   writeFileSync(join(root, ".changeset", "a.md"), "---\n---\n");
   writeFileSync(join(root, "acceptance.md"), acceptance("- `.changeset/a.md`"));
-  const run = (...args: string[]) => inProcess(asProgram(SCRIPT, args, main), {}, root);
+  const run = (...arguments_: string[]) => inProcess(asProgram(SCRIPT, arguments_, main), {}, root);
   const still = await run("--file=acceptance.md");
   assert.equal(still.status, 1);
   assert.match(still.stdout, /'\.changeset\/a\.md' still exists/);
@@ -55,6 +55,8 @@ test("run as a command from a repository root it exits 1 for a file that is stil
   const gone = await run("--file=acceptance.md");
   assert.equal(gone.status, 0);
   assert.match(gone.stdout, /all 1 swept changesets are gone/);
-  assert.equal((await run()).status, 1);
-  assert.equal((await run("--file=missing.md")).status, 1);
+  const noFile = await run();
+  assert.equal(noFile.status, 1);
+  const missing = await run("--file=missing.md");
+  assert.equal(missing.status, 1);
 });

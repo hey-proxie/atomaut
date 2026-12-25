@@ -1,5 +1,6 @@
 import type { Restore } from "./board-snapshot/drift-report.types.ts";
-import type { Context, Module } from "./bootstrap-copies/copy-check-fixture.ts";
+import type { Context } from "./bootstrap-copies/copy-check-fixture.ts";
+import type { Module } from "./bootstrap-copies/copy-check-fixture.types.ts";
 import type { Probes } from "./bootstrap-copies/compare-copies.test.support.types.ts";
 
 /** One refusal case: the toolchain module, the flags it accepts, the command line, and whether the running script counts as the entry point. */

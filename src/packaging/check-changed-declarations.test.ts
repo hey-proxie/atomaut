@@ -14,8 +14,7 @@ import { buildImporterMap, loadSources } from "../../scripts/rstest/import-graph
 import { selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
 import { builtUsers } from "../../scripts/rstest/built-paths.ts";
 import { unitsOfSource } from "../../scripts/rstest/declaration-graph.ts";
-
-type Tree = Record<string, string>;
+import type { Tree } from "./check-changed-declarations.types.ts";
 
 const selected = (files: Tree, before: Record<string, string | null>): string[] => {
   const selection = select(files, before);
@@ -104,7 +103,7 @@ test("a file imported for its effect is used whole", () => {
 });
 
 test("an array filled after it was declared leaves its reader on the whole tree", () => {
-  assert.equal(readerRuns('const dirs = [join(SRC, "a")];\ndirs.push(SRC);\nfor (const dir of dirs) readdirSync(dir);\n', "scripts/new.ts"), true);
+  assert.equal(isReaderSelected('const dirs = [join(SRC, "a")];\ndirs.push(SRC);\nfor (const dir of dirs) readdirSync(dir);\n', "scripts/new.ts"), true);
 });
 
 test("a re-export and `export *` pass a changed declaration on", () => {
@@ -145,8 +144,8 @@ test("a deleted file is followed as a whole file, and a new one by all its decla
 });
 
 const LISTS = 'import { readdirSync } from "node:fs";\nimport { join } from "node:path";\nimport { fileURLToPath } from "node:url";\nconst SRC = fileURLToPath(new URL(".", import.meta.url));\n';
-const source = (dir: string): Record<string, null> => ({ [`${dir}/new.ts`]: null });
-const readerRuns = (body: string, changed: string, extra: Tree = {}): boolean =>
+const source = (directory: string): Record<string, null> => ({ [`${directory}/new.ts`]: null });
+const isReaderSelected = (body: string, changed: string, extra: Tree = {}): boolean =>
   selected({ ...extra, [changed]: "export {};\n", "src/reader.test.ts": `${LISTS}${body}` }, { [changed]: null }).includes("src/reader.test.ts");
 
 testEach("a tree reader is selected inside what it lists and not outside it", [
@@ -155,8 +154,8 @@ testEach("a tree reader is selected inside what it lists and not outside it", [
   { name: "a walker", body: 'const walk = (dir: string): unknown => readdirSync(dir).map((name) => walk(join(dir, name)));\nwalk(join(SRC, "a"));\n', inside: "src/a/deep", outside: "src/b" },
   { name: "each of a list of folders", body: '["a", "b"].map((name) => readdirSync(join(SRC, name)));\n', inside: "src/b", outside: "src/c" },
 ], ({ body, inside, outside }) => {
-  assert.equal(readerRuns(body, `${inside}/new.ts`), true);
-  assert.equal(readerRuns(body, `${outside}/new.ts`), false);
+  assert.equal(isReaderSelected(body, `${inside}/new.ts`), true);
+  assert.equal(isReaderSelected(body, `${outside}/new.ts`), false);
 });
 
 testEach("a listing of a temporary directory is no tree reader, however it is reached", [
@@ -166,28 +165,28 @@ testEach("a listing of a temporary directory is no tree reader, however it is re
   { name: "through an imported fixture", body: 'import { fixture } from "./fixture.ts";\nSRC;\nreaddirSync(fixture().tmp);\n' },
 ], ({ body }) => {
   const extra = { "src/fixture.ts": 'import { temporaryDirectory } from "./lib/tmp-fixture.ts";\nexport function fixture() { return { tmp: temporaryDirectory("x") }; }\n' };
-  assert.equal(readerRuns(`import { temporaryDirectory } from "./lib/tmp-fixture.ts";\n${body}`, "src/a/new.ts", extra), false);
+  assert.equal(isReaderSelected(`import { temporaryDirectory } from "./lib/tmp-fixture.ts";\n${body}`, "src/a/new.ts", extra), false);
 });
 
 test("a string that only mentions a tree-walking helper reads nothing, and an import of the toolchain's does", () => {
-  assert.equal(readerRuns('const title = "move tree-wide-guard and walk-scope";\ntitle;\n', "scripts/new.ts"), false);
-  assert.equal(readerRuns('import { walkTree } from "@hey-proxie/toolchain/lib/tree-wide-guard";\nwalkTree;\n', "scripts/new.ts"), true);
+  assert.equal(isReaderSelected('const title = "move tree-wide-guard and walk-scope";\ntitle;\n', "scripts/new.ts"), false);
+  assert.equal(isReaderSelected('import { walkTree } from "@hey-proxie/toolchain/lib/tree-wide-guard";\nwalkTree;\n', "scripts/new.ts"), true);
 });
 
 test("a listing under a folder that holds no source reads none of it", () => {
-  assert.equal(readerRuns('const of = (dir: string) => readdirSync(join(dir, "node_modules"));\nexport { of };\nSRC;\n', "scripts/new.ts"), false);
+  assert.equal(isReaderSelected('const of = (dir: string) => readdirSync(join(dir, "node_modules"));\nexport { of };\nSRC;\n', "scripts/new.ts"), false);
 });
 
 test("a listed directory that cannot be read keeps the reader on the whole tree", () => {
-  assert.equal(readerRuns("const of = (dir: string) => readdirSync(dir);\nexport { of };\nSRC;\n", "scripts/new.ts"), true);
+  assert.equal(isReaderSelected("const of = (dir: string) => readdirSync(dir);\nexport { of };\nSRC;\n", "scripts/new.ts"), true);
 });
 
 test("`moduleSource` reads the module and its folder, and nothing else", () => {
   const helper = { "src/lib/source-text-reads.ts": "export const moduleSource = (file: string) => file;\n" };
   const body = 'import { moduleSource } from "./lib/source-text-reads.ts";\nmoduleSource("wake.ts");\n';
-  assert.equal(readerRuns(body, "src/wake/part.ts", helper), true);
-  assert.equal(readerRuns(body, "src/wake.ts", helper), true);
-  assert.equal(readerRuns(body, "src/other/part.ts", helper), false);
+  assert.equal(isReaderSelected(body, "src/wake/part.ts", helper), true);
+  assert.equal(isReaderSelected(body, "src/wake.ts", helper), true);
+  assert.equal(isReaderSelected(body, "src/other/part.ts", helper), false);
 });
 
 test("the tests of `tool-source.ts` are selected on any source change", () => {
@@ -270,13 +269,13 @@ testEach("a tree reader whose directory cannot be said reads the whole tree", [
   { name: "a URL that climbs", source: "readdirSync(new URL(`../${name}/`, import.meta.url));\n" },
   { name: "`moduleSource` handed on", source: 'import { moduleSource } from "./lib/source-text-reads.ts";\n["wake.ts"].map(moduleSource);\n' },
 ], ({ source }) => {
-  assert.equal(readerRuns(source, "scripts/new.ts"), true);
+  assert.equal(isReaderSelected(source, "scripts/new.ts"), true);
 });
 
 test("a segment that cannot be read leaves the listing open under what was read before it", () => {
   const body = 'const KIND = basename("/x/things");\nreaddirSync(join(SRC, "a", KIND));\n';
-  assert.equal(readerRuns(body, "src/a/things/new.ts"), true);
-  assert.equal(readerRuns(body, "src/b/new.ts"), false);
+  assert.equal(isReaderSelected(body, "src/a/things/new.ts"), true);
+  assert.equal(isReaderSelected(body, "src/b/new.ts"), false);
 });
 
 test("this checkout's command table is read: what starts `ticket:serve` runs the server", () => {
