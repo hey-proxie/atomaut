@@ -1,3 +1,4 @@
+import type { UpdateLink } from "./runs-draining.types.ts";
 import { act } from "@testing-library/react";
 import type { QueueView } from "../api/types.ts";
 import { queueWith, queuedRun, runsStand, working, type RunFields } from "../../test/runs/runs-stand.ts";
@@ -16,7 +17,7 @@ const runs = (): RunFields[] => [
 
 /** An instance whose queue says `update`, which a check changes through `link`. */
 function instance() {
-  const link: { update: unknown } = { update: { version: "v0.273.0", note: NOTE, next: null } };
+  const link: UpdateLink = { update: { version: "v0.273.0", note: NOTE, next: null } };
   const stand: Stand = {
     connections: [HERE],
     instances: { here: { config: queueingConfig(), get queue() { return { ...queueWith(runs()), update: link.update } as unknown as QueueView; } } },

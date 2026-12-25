@@ -1,7 +1,7 @@
-import { type PublishState } from "../runs/publish-model.ts";
+import type { PublishState } from "../runs/publish-model.types.ts";
 import type { FollowClick } from "./use-stale-terminal.types.ts";
 import type { QueueView, RunAction } from "../api/types.ts";
-import type { RunEntry } from "../runs/runs-model.ts";
+import type { RunEntry } from "../runs/index.types.ts";
 import type { HeaderAction, RunBoard } from "./run-detail-model.types.ts";
 /** The props of the breadcrumb: the key of the run it names. */
 export type BreadcrumbProps = Readonly<{ runKey: string }>;

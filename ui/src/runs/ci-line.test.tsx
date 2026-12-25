@@ -1,3 +1,4 @@
+import type { SeenLine } from "./ci-line.types.ts";
 import { runsStand, working } from "../../test/runs/runs-stand.ts";
 import { pageOn, rowOf, screen, textOf } from "./runs-harness.tsx";
 
@@ -26,7 +27,7 @@ async function pageShowing(title: string): Promise<void> {
  * What the card's CI line says of a run, and whether it is in the warn tone.
  * @param key the key of the run's row
  */
-const seen = (key: string): { text: string; warn: boolean } => ({ text: textOf(lineOf(key)), warn: lineOf(key)?.classList.contains("tone-warn") === true });
+const seen = (key: string): SeenLine => ({ text: textOf(lineOf(key)), warn: lineOf(key)?.classList.contains("tone-warn") === true });
 
 describe("the CI line of a run's card (A11-261)", () => {
   it("is plain under the budget, in an element of its own", async () => {

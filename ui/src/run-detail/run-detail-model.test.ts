@@ -1,7 +1,7 @@
 import { runActions } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { RUN_STATUSES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { queueOf, RUNS_OF, type State } from "../../test/run-detail/run-detail-stand.ts";
-import type { RunEntry } from "../runs/runs-model.ts";
+import type { RunEntry } from "../runs/index.types.ts";
 import { boardOf, boardOfStatus, calloutOf, detailOf, drawnBoardOf, headerActionsOf, logOf, noPullsText, statusWordOf, propertiesOf, pullRowsOf, readyPullOf, stepsOf, terminalHrefOf, timesOf } from "./run-detail-model.ts";
 import type { RunBoard } from "./run-detail-model.types.ts";
 const queueFor = (state: State) => queueOf(RUNS_OF[state].runs);

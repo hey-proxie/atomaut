@@ -6,10 +6,8 @@ import { cardNoteLines, NOTE_JOIN } from "../../../src/ticket-mode/board-view/ca
 import { ciNote } from "../../../src/ticket-mode/board-view/ci-note.ts";
 import { runsShown, shownStatus, statusCounts } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { RUN_STATUSES, type RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
-import type { ConfigView, QueueView } from "../api/types.ts";
-
-/** A run as the queue API sends it. */
-export type RunEntry = QueueView["entries"][number];
+import type { QueueView } from "../api/types.ts";
+import type { AutoAnswerLine, CiLine, NoteContext, Paged, PhaseOf, PoolOf, Rail, RailSection, RunEntry, RunGroup, Slot, TimingLines, WorkerWords, Workers } from "./index.types.ts";
 
 /** How many runs the page draws, and how many more each Load more draws. */
 export const PAGE_SIZE = 50;
@@ -23,17 +21,12 @@ const BYTES_PER_K = 1000;
 const MILLION = 1_000_000;
 
 /** The rail's four section heads, each over the statuses it lists. Together they list `RUN_STATUSES`, in its order. */
-export const RAIL_HEADS: readonly Readonly<{ label: string; statuses: readonly RunStatus[] }>[] = [
+export const RAIL_HEADS: readonly RailSection[] = [
   { label: "Attention", statuses: ["needs-you", "talking"] },
   { label: "Active", statuses: ["working", "waiting", "planning", "reviewing", "blocked", "queued"] },
   { label: "Delivery", statuses: ["awaiting-review", "not-merging", "ready-to-merge", "publishing", "published", "checked"] },
   { label: "Finished", statuses: ["completed", "failed", "cancelled"] },
 ];
-
-/** One status of the rail: its words, how many runs have it, and whether it is the one chosen. */
-export type RailItem = Readonly<{ status: RunStatus; label: string; count: number }>;
-
-export type Rail = Readonly<{ all: number; heads: readonly Readonly<{ label: string; items: readonly RailItem[] }>[] }>;
 
 const LABEL_OF: ReadonlyMap<RunStatus, string> = new Map(RUN_STATUSES.map(({ status, label }) => [status, label]));
 
@@ -68,10 +61,7 @@ export const RUNNING_NOW = "Running now";
  * Whether a run holds a worker slot: it is starting or running. A parked or queued run holds none.
  * @param entry the run, which needs only its phase
  */
-export const holdsSlot = (entry: Readonly<{ phase: string }>): boolean => entry.phase === "starting" || entry.phase === "running";
-
-/** A group of the list: its heading, how many runs the filter puts in it, and its runs. */
-export type RunGroup = Readonly<{ id: string; label: string; count: number; runs: readonly RunEntry[] }>;
+export const hasSlot = (entry: PhaseOf): boolean => entry.phase === "starting" || entry.phase === "running";
 
 /**
  * The runs the filter shows, the most recently active first (`runsShown`).
@@ -87,8 +77,8 @@ export const filteredRuns = (queue: QueueView, filter: RunStatus | null): RunEnt
  * @param runs the runs to group, already filtered
  */
 export function groupsOf(queue: QueueView, runs: readonly RunEntry[]): RunGroup[] {
-  const running = runs.filter(holdsSlot);
-  const rest = runs.filter((run) => !holdsSlot(run));
+  const running = runs.filter(hasSlot);
+  const rest = runs.filter((run) => !hasSlot(run));
   const groups: RunGroup[] = running.length === 0 ? [] : [{ id: "running-now", label: RUNNING_NOW, count: running.length, runs: running }];
   for (const { status, label } of RUN_STATUSES) {
     const own = rest.filter((run) => shownStatus(run, queue.publish, queue.entries) === status);
@@ -96,9 +86,6 @@ export function groupsOf(queue: QueueView, runs: readonly RunEntry[]): RunGroup[
   }
   return groups;
 }
-
-/** What one page of the list draws: the groups cut to `limit` rows, the rows drawn, and how many runs the filter shows. A group's count is its runs under the filter, not its rows drawn. */
-export type Paged = Readonly<{ groups: readonly RunGroup[]; shown: number; total: number }>;
 
 /**
  * The first `limit` rows in display order, and the groups they fall in. A group the limit does not reach is not drawn. PURE.
@@ -131,24 +118,18 @@ export const footerOf = ({ shown, total }: Pick<Paged, "shown" | "total">): stri
  */
 export const countText = (total: number, running: number): string => (total === 0 ? "0 total" : `${total} total · ${running} running`);
 
-/** One square of the pool bar: filled for a run holding a slot, in the planning colour for a Planning run and the In progress colour otherwise (a Waiting run holds its slot too, A11-272), else empty. */
-export type Slot = "planning" | "working" | "free";
-
 /**
  * The pool's squares and its words: `max` squares (more if more runs hold a slot than the limit says), one filled for each run holding a slot, in the order of the Running now group. PURE.
  * @param queue the queue whose runs fill the squares
  */
-export function poolOf(queue: QueueView): Readonly<{ slots: readonly Slot[]; busy: number; text: string }> {
-  const holders = runsShown(queue.entries, null, queue.publish).filter(holdsSlot);
+export function poolOf(queue: QueueView): PoolOf {
+  const holders = runsShown(queue.entries, null, queue.publish).filter(hasSlot);
   const filled: Slot[] = holders.map((run) => (shownStatus(run, queue.publish, queue.entries) === "planning" ? "planning" : "working"));
   const slots = [...filled, ...Array.from({ length: Math.max(0, queue.max - filled.length) }, (): Slot => "free")];
   return { slots, busy: holders.length, text: `${holders.length} of ${queue.max} busy` };
 }
 
-/** Whether workers are started or paused, as the queue says it: only an explicit `paused: false` is started. */
-export type Workers = "started" | "paused";
-
-const POOL_WORDS: Readonly<Record<Workers, Readonly<{ title: string; note: string; button: string }>>> = {
+const POOL_WORDS: Readonly<Record<Workers, WorkerWords>> = {
   paused: { title: "Workers paused", note: "Nothing queued will start.", button: "Start workers" },
   started: { title: "Workers started", note: "Queued tickets start as slots free up.", button: "Pause" },
 };
@@ -157,14 +138,14 @@ const POOL_WORDS: Readonly<Record<Workers, Readonly<{ title: string; note: strin
  * What the pool bar says of the workers: "Workers started" or "Workers paused", what happens to queued tickets, and the button that changes it. PURE.
  * @param workers whether the workers are started or paused
  */
-export const poolWords = (workers: Workers): Readonly<{ title: string; note: string; button: string }> => POOL_WORDS[workers];
+export const poolWords = (workers: Workers): WorkerWords => POOL_WORDS[workers];
 
 /**
  * The two timing lines of a row: "Running 5m" or "Ran 14m" with "Started 5 min ago"; a queued run says "Queued 3 min ago" and has no second line. PURE.
  * @param entry the run, with its phase and its times
  * @param now the current time, in ms
  */
-export function timingOf(entry: Pick<RunEntry, "phase" | "startedAt" | "finishedAt" | "queuedAt">, now: number): Readonly<{ timing: string; started: string | null }> {
+export function timingOf(entry: Pick<RunEntry, "phase" | "startedAt" | "finishedAt" | "queuedAt">, now: number): TimingLines {
   if (entry.startedAt !== undefined) {
     const took = length((entry.finishedAt ?? now) - entry.startedAt);
     return { timing: `${entry.phase === "finished" ? "Ran" : "Running"} ${took}`, started: `Started ${since(entry.startedAt, now)} ago` };
@@ -206,19 +187,12 @@ function unitsOf(count: number): string {
   return count >= MILLION || thousands * BYTES_PER_K >= MILLION ? `${(count / MILLION).toFixed(1)}M` : `${thousands}k`;
 }
 
-export { NOTE_JOIN };
-
-/** What a row's note needs of the page besides the run: the whole queue, and the terminal and publisher the machine names. */
-export type NoteContext = Readonly<{ queue: QueueView; publisher: ConfigView["publisher"] | undefined; now?: number }>;
-
-/** The lines of a run's note, in the order the card draws them (`cardNoteLines`), with its CI line among them (Run detail lists them all; the card draws that line apart, `ciLineOf`). The links it puts inside some of them (What changed, the pull requests a plan learns from, the question's disclosure) are Run detail's. PURE.
+/**
+ * The lines of a run's note, in the order the card draws them (`cardNoteLines`), with its CI line among them (Run detail lists them all; the card draws that line apart, `ciLineOf`). The links it puts inside some of them (What changed, the pull requests a plan learns from, the question's disclosure) are Run detail's. PURE.
  * @param entry the run
  * @param context what the note needs of the page besides the run
  */
 export const noteLines = (entry: RunEntry, context: NoteContext): string[] => cardNoteLines(entry, context, ciNote(entry.ci));
-
-/** A run's CI line as its card draws it apart from the note (A11-261): the words, and the tone they take, `warn` (amber) once the ticket is over its budget or the run is held for it, and `plain` before. */
-export type CiLine = Readonly<{ text: string; tone: "plain" | "warn" }>;
 
 /**
  * The CI line of a run's card, or null when the board has read none. The card draws it in its own element, so the note does not repeat it. PURE.
@@ -231,9 +205,6 @@ export function ciLineOf(entry: Pick<RunEntry, "ci">): CiLine | null {
   return { text, tone: state === "over" || state === "held" ? "warn" : "plain" };
 }
 
-/** The line of a run's card that shows its automatic answer (A11-438): what it says, the sources it cites, and whether a person overruled it. */
-export type AutoAnswerLine = Readonly<{ text: string; sources: readonly Readonly<{ label: string; href: string }>[]; overruled: boolean }>;
-
 /**
  * The automatic answer on a run's card, or null when the answerer answered nothing on it: the answer and how sure it was, or that a person overruled it, and each source it cites, linked when its address is http or https.
  * PURE.
@@ -242,9 +213,9 @@ export type AutoAnswerLine = Readonly<{ text: string; sources: readonly Readonly
 export function autoAnswerLineOf(entry: Pick<RunEntry, "autoAnswer">): AutoAnswerLine | null {
   const answered = entry.autoAnswer;
   if (answered === undefined) return null;
-  const overruled = answered.overruledAt !== undefined;
-  const text = overruled ? `Automatic answer overruled by a person: ${answered.answer}` : `Answered automatically (${Math.round(answered.confidence * 100)}% sure): ${answered.answer}`;
-  return { text, sources: answered.sources.map(({ label, url }) => ({ label, href: safeHref(url ?? "") })), overruled };
+  const isOverruled = answered.overruledAt !== undefined;
+  const text = isOverruled ? `Automatic answer overruled by a person: ${answered.answer}` : `Answered automatically (${Math.round(answered.confidence * 100)}% sure): ${answered.answer}`;
+  return { text, sources: answered.sources.map(({ label, url }) => ({ label, href: safeHref(url ?? "") })), overruled: isOverruled };
 }
 
 /**
@@ -256,3 +227,5 @@ export function noteOf(entry: RunEntry, context: NoteContext): string | null {
   const lines = cardNoteLines(entry, context);
   return lines.length === 0 ? null : lines.join(NOTE_JOIN);
 }
+
+export { NOTE_JOIN } from "../../../src/ticket-mode/board-view/card-note.ts";

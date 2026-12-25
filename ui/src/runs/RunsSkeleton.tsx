@@ -1,4 +1,5 @@
 import { Skeleton, SkeletonBlock } from "../lifecycle/Skeleton.tsx";
+import type { RunsSkeletonRowProps } from "./RunsSkeleton.types.ts";
 
 const ROW_WIDTHS: readonly string[] = ["55%", "70%", "48%", "65%", "58%", "72%"];
 
@@ -15,7 +16,7 @@ export function RunsSkeleton() {
   );
 }
 
-function SkeletonRow({ width }: Readonly<{ width: string }>) {
+function SkeletonRow({ width }: RunsSkeletonRowProps) {
   return (
     <div className="skeleton-runs-row">
       <div className="sk sk-runs-icon" />

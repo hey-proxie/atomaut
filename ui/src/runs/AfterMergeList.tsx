@@ -7,7 +7,7 @@ import { manualOptionsOf } from "../new-ticket/new-ticket-model.ts";
 import { NewTicketDialog } from "../new-ticket/NewTicketDialog.tsx";
 import { useNewTicketRequest } from "../new-ticket/use-new-ticket-request.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
-import { CLOSES, EVIDENCE_CHARS, needsYouOf, openMeta, sendable, useAfterMergeActions } from "./after-merge-actions.ts";
+import { CLOSES, EVIDENCE_CHARS, needsYouOf, openMeta, isSendable, useAfterMergeActions } from "./after-merge-actions.ts";
 import { ExtraGroup, GroupHeading } from "./ExtraGroup.tsx";
 /**
  * The open After-merge checks, oldest first, as `GET /api/queue` lists them: "Needs you" over the checks that wait on the person for an escalation item, then "Failed: follow-up?" over the failed checks
@@ -206,7 +206,7 @@ function CloseInput({ question, text, setText }: CloseInputProps) {
 function CloseActions({ text, sending, send, onCancel, refusal }: CloseActionsProps) {
   return (
     <>
-      <button type="button" className="primary ghost-small" disabled={!sendable(text) || sending} aria-busy={sending} onClick={() => void send()}>Close</button>
+      <button type="button" className="primary ghost-small" disabled={!isSendable(text) || sending} aria-busy={sending} onClick={() => void send()}>Close</button>
       <button type="button" className="ghost ghost-small" onClick={onCancel}>Cancel</button>
       {refusal === null ? null : <div role="alert" className="run-meta after-merge-refused">{refusal}</div>}
     </>

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
-import type { ConfigView, QueueView } from "../api/types.ts";
+import type { QueueView } from "../api/types.ts";
 import { EmptyState } from "../lifecycle/EmptyState.tsx";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
 import type { LifecycleView } from "../lifecycle/Lifecycle.types.ts";
 import { SkeletonBlock } from "../lifecycle/Skeleton.tsx";
-import { usePool, type Pool } from "../settings/use-pool.ts";
+import { usePool } from "../settings/use-pool.ts";
 import { ticketsHref } from "../shell/routes.ts";
 import { runningCount } from "../shell/shell-model.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
@@ -20,10 +20,11 @@ import { RunsList } from "./RunsList.tsx";
 import { RunsNotices } from "./RunsNotices.tsx";
 import { RunsSkeleton } from "./RunsSkeleton.tsx";
 import { countText, filteredRuns, groupsOf, PAGE_SIZE, paged } from "./runs-model.ts";
-import { failedPublishSentence, showsPublish } from "./publish-model.ts";
+import { failedPublishSentence, hasPublisher } from "./publish-model.ts";
 import { useFailure } from "./use-failure.ts";
 import { usePicked, usePublish } from "./use-publish.ts";
 import { useRunActions } from "./use-run-actions.ts";
+import type { HeaderProps, ListsProps, NoRunsProps, PageDataProps, PageLimit, RunsPageProps } from "./RunsPage.types.ts";
 
 /**
  * The queue as the lifecycle draws it: a failed read is the page's banner above the last list, so the lifecycle sees it as ready.
@@ -36,7 +37,7 @@ const lifecycleOf = (queue: LifecycleView<QueueView>): LifecycleView<QueueView> 
  * @param props what the page is drawn for
  * @param props.filter the status the rail chose, or null for all runs
  */
-export function RunsPage({ filter }: Readonly<{ filter: RunStatus | null }>) {
+export function RunsPage({ filter }: RunsPageProps) {
   return useShell().connectionsReady ? <Content filter={filter} /> : <Pending />;
 }
 
@@ -56,12 +57,12 @@ function Pending() {
  * @param props.count the count line, or null while it is not known
  * @param props.loading true while the queue is read
  */
-function Header({ count, loading }: Readonly<{ count: string | null; loading: boolean }>) {
+function Header({ count, loading }: HeaderProps) {
   return (
     <div className="page-header">
       <div className="page-header-title">
         <h1 className="page-heading">Runs</h1>
-        {count !== null ? <span className="page-count">{count}</span> : loading ? <SkeletonBlock shape="count" /> : null}
+        {count === null ? (loading ? <SkeletonBlock shape="count" /> : null) : <span className="page-count">{count}</span>}
       </div>
     </div>
   );
@@ -74,7 +75,7 @@ function Header({ count, loading }: Readonly<{ count: string | null; loading: bo
  * @param props what the page is drawn for
  * @param props.filter the status the rail chose, or null for all runs
  */
-function Content({ filter }: Readonly<{ filter: RunStatus | null }>) {
+function Content({ filter }: RunsPageProps) {
   const page = usePageState(filter);
   return (
     <>
@@ -92,7 +93,7 @@ function usePageState(filter: RunStatus | null) {
   const pool = usePool(client, queue);
   const actions = useRunActions({ client, connection, config, refresh: queue.refresh });
   const publisher = usePublish({ client, refresh: queue.refresh });
-  const publishes = showsPublish(config);
+  const publishes = hasPublisher(config);
   const picked = usePicked(publishes ? queue.data : null);
   const failedRun = publishes && queue.data !== null ? failedPublishSentence(queue.data) : null;
   const failure = useFailure({ queue, actions, publisher, failedRun, pool });
@@ -100,13 +101,13 @@ function usePageState(filter: RunStatus | null) {
   return { filter, queue, config, connection, pool, actions, publisher, publishes, picked, failure, paging, disabled: unreachable !== null || queue.cached };
 }
 
-type PageState = ReturnType<typeof usePageState>;
+export type PageState = ReturnType<typeof usePageState>;
 
-function Ready({ data, page }: Readonly<{ data: QueueView; page: PageState }>) {
+function Ready({ data, page }: PageDataProps) {
   return data.entries.length === 0 ? <NoRuns queue={data} pool={page.pool} disabled={page.disabled} reviewer={page.config?.reviewer} /> : <Filled data={data} page={page} />;
 }
 
-function Filled({ data, page }: Readonly<{ data: QueueView; page: PageState }>) {
+function Filled({ data, page }: PageDataProps) {
   return (
     <>
       <HostAlerts alerts={data.hostAlerts} />
@@ -128,7 +129,7 @@ function postPicked(page: PageState): void {
  * How many rows are drawn: 50, and 50 more for each Load more. It starts again at 50 when the rail chooses another status, and is kept while the list is replaced by a reconnecting or unreachable frame.
  * @param filter the status the rail chose, or null for all runs
  */
-function useLimit(filter: RunStatus | null): Readonly<{ limit: number; more: () => void }> {
+function useLimit(filter: RunStatus | null): PageLimit {
   const [state, setState] = useState({ filter, limit: PAGE_SIZE });
   const limit = state.filter === filter ? state.limit : PAGE_SIZE;
   return { limit, more: () => setState({ filter, limit: limit + PAGE_SIZE }) };
@@ -141,7 +142,7 @@ function useLimit(filter: RunStatus | null): Readonly<{ limit: number; more: () 
  * @param props.queue the queue view the page holds
  * @param props.disabled true while the rows can not be pressed
  */
-function Lists({ queue, disabled }: Readonly<{ queue: QueueView; disabled: boolean }>) {
+function Lists({ queue, disabled }: ListsProps) {
   return (
     <>
       <PullRequestsList entries={queue.entries} reviews={queue.pulls ?? {}} runLog={queue.openedPullLog} />
@@ -160,7 +161,7 @@ function Lists({ queue, disabled }: Readonly<{ queue: QueueView; disabled: boole
  * @param props.disabled true while the buttons can not be pressed
  * @param props.reviewer the reviewer the config names, if any
  */
-function NoRuns({ queue, pool, disabled, reviewer }: Readonly<{ queue: QueueView; pool: Pool; disabled: boolean; reviewer: ConfigView["reviewer"] | undefined }>) {
+function NoRuns({ queue, pool, disabled, reviewer }: NoRunsProps) {
   return (
     <>
       <HostAlerts alerts={queue.hostAlerts} />

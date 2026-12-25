@@ -1,3 +1,4 @@
+import type { SshPage } from "./runs-states.types.ts";
 import { render } from "@testing-library/react";
 import { PERSONAL, queueingConfig, standFetch, type InstanceAnswers } from "../../test/fixtures.ts";
 import { boardRuns, completed, queueWith, queuedRun, runsStand, working } from "../../test/runs/runs-stand.ts";
@@ -84,8 +85,8 @@ describe("the empty state", () => {
 
 describe("the paused state", () => {
   it("says Workers paused and Nothing queued will start, draws the list and the rail, and Start workers posts /api/paused", async () => {
-    let paused = true;
-    const instance: InstanceAnswers = { config: queueingConfig(), get queue() { return queueWith(boardRuns(), { paused }); }, post: () => { paused = false; return queueWith(boardRuns(), { paused }); } };
+    let isPaused = true;
+    const instance: InstanceAnswers = { config: queueingConfig(), get queue() { return queueWith(boardRuns(), { paused: isPaused }); }, post: () => { isPaused = false; return queueWith(boardRuns(), { paused: isPaused }); } };
     const { fetchWith } = await pageOn({ connections: [PERSONAL], instances: { personal: instance } });
     expect(await screen.findByText("Workers paused")).toBeTruthy();
     expect(screen.getByText("Nothing queued will start.")).toBeTruthy();
@@ -112,14 +113,14 @@ describe("the paused state", () => {
 
 describe("the error state", () => {
   it("is the banner with the server's sentence, Retry reading the queue again, and Dismiss hiding it until the next failure", async () => {
-    let failing = true;
-    const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith(boardRuns()), get queueFails() { return failing ? { status: 500, error: "the queue file is unreadable" } : undefined; } };
+    let isFailing = true;
+    const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith(boardRuns()), get queueFails() { return isFailing ? { status: 500, error: "the queue file is unreadable" } : undefined; } };
     const fetchWith = standFetch({ connections: [PERSONAL], instances: { personal: instance } });
     render(<RunsApp fetchWith={fetchWith} />);
     const alert = await screen.findByRole("alert");
     expect(textOf(alert)).toContain("the queue file is unreadable");
     expect(keysShown()).toEqual([]);
-    failing = false;
+    isFailing = false;
     const reads = fetchWith.paths.filter((path) => path === "/c/personal/api/queue").length;
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(fetchWith.paths.filter((path) => path === "/c/personal/api/queue").length).toBe(reads + 1));
@@ -142,11 +143,11 @@ describe("the error state", () => {
   });
 
   it("says an SSH instance cannot be reached in the shared frame, with the last list beneath it", async () => {
-    let down = false;
-    const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith(boardRuns()), get queueFails() { return down ? { status: 502, error: "cannot reach personal: ssh: timed out" } : undefined; }, post: () => queueWith(boardRuns()) };
+    let isDown = false;
+    const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith(boardRuns()), get queueFails() { return isDown ? { status: 502, error: "cannot reach personal: ssh: timed out" } : undefined; }, post: () => queueWith(boardRuns()) };
     render(<RunsApp fetchWith={standFetch({ connections: [PERSONAL], instances: { personal: instance } })} />);
     await waitFor(() => expect(keysShown()).toHaveLength(50));
-    down = true;
+    isDown = true;
     const first = document.getElementById("run-A11-179") as HTMLElement;
     fireEvent.click(within(first).getByRole("button", { name: "Dismiss from list" }));
     expect(await screen.findByText("Can't reach personal over SSH.", {}, { timeout: 10_000 })).toBeTruthy();
@@ -157,7 +158,7 @@ describe("the error state", () => {
 describe("the page while an SSH instance cannot be reached or an answer fails", () => {
   const DOWN = { status: 502, error: "cannot reach personal: ssh: timed out" };
 
-  function sshPage(): { down: boolean } {
+  function sshPage(): SshPage {
     const link = { down: false };
     const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith(boardRuns()), get queueFails() { return link.down ? DOWN : undefined; }, post: () => queueWith(boardRuns()) };
     render(<RunsApp fetchWith={standFetch({ connections: [PERSONAL], instances: { personal: instance } })} />);
@@ -190,8 +191,8 @@ describe("the page while an SSH instance cannot be reached or an answer fails", 
   }, 30_000);
 
   it("is No runs yet, not the filter's line, when the last known queue holds no run", async () => {
-    let down = false;
-    const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith([]), get queueFails() { return down ? { status: 500, error: "the queue file is unreadable" } : undefined; }, post: () => { down = true; return queueWith([]); } };
+    let isDown = false;
+    const instance: InstanceAnswers = { config: queueingConfig(), queue: queueWith([]), get queueFails() { return isDown ? { status: 500, error: "the queue file is unreadable" } : undefined; }, post: () => { isDown = true; return queueWith([]); } };
     render(<RunsApp fetchWith={standFetch({ connections: [PERSONAL], instances: { personal: instance } })} />);
     fireEvent.click(await screen.findByRole("button", { name: "Pause" }));
     expect(textOf(await screen.findByRole("alert"))).toContain("the queue file is unreadable");
@@ -298,7 +299,7 @@ describe("the list", () => {
     const planningRow = document.getElementById("run-A11-184") as HTMLElement;
     expect(within(planningRow).getByRole("img", { name: "Planning" })).toBeTruthy();
     expect(textOf(planningRow.querySelector(".run-meta"))).toContain("plan on opus/high, then sonnet/high");
-    expect(within(document.getElementById("run-A11-127") as HTMLElement).getAllByRole("link", { name: /^#\d+/ }).map((link) => link.textContent?.split(" ")[0])).toEqual(["#149", "#5718"]);
+    expect(within(document.getElementById("run-A11-127") as HTMLElement).getAllByRole("link", { name: /^#\d+/ }).map((link) => link.textContent?.split(" ", 1)[0])).toEqual(["#149", "#5718"]);
   });
 
   it("links a row's key and title to Run detail, encoded", async () => {

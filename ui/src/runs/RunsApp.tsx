@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import type { Fetch } from "../api/request.types.ts";
 import { RunDetailPage } from "../run-detail/RunDetailPage.tsx";
 import { runKeyOf, TITLES } from "../shell/routes.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
@@ -8,12 +7,13 @@ import { RunsPage } from "./RunsPage.tsx";
 import { StatusRail } from "./StatusRail.tsx";
 import { useRunFilter } from "./use-run-filter.ts";
 import { usePathname } from "./use-pathname.ts";
+import type { RunsAppProps } from "./RunsApp.types.ts";
 
 /**
  * The island of the runs route. The route also serves `/runs/<key>`, which a static build cannot list: that path is Run detail, which the page draws in the shell and titles as the board does. `fetchWith` is for a test;
  * the page uses the browser's.
  */
-export function RunsApp({ fetchWith }: Readonly<{ fetchWith?: Fetch }>) {
+export function RunsApp({ fetchWith }: RunsAppProps) {
   const pathname = usePathname();
   const runKey = runKeyOf(pathname);
   useEffect(() => {

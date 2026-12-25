@@ -1,6 +1,6 @@
-import { type ActionInputs } from "../runs/use-run-actions.ts";
+import type { ActionInputs } from "../runs/use-run-actions.types.ts";
 import { type Dispatch, type SetStateAction } from "react";
-import type { RunEntry } from "../runs/runs-model.ts";
+import type { RunEntry } from "../runs/index.types.ts";
 import type { TerminalLook } from "../tickets/terminal.ts";
 /** What a press of Talk to it does, and what it last said. */
 export type Talk = Readonly<{

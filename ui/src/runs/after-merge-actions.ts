@@ -1,7 +1,10 @@
-import { ageOf, EVIDENCE_CHARS, evidenceRefusal } from "../../../src/ticket-mode/after-merge/checks.ts";
+import { ageOf, evidenceRefusal } from "../../../src/ticket-mode/after-merge/checks.ts";
 import type { Answer } from "../api/answer.types.ts";
-import type { AfterMergeCheck, CheckAnswer, CheckResult } from "../api/types.ts";
+import type { AfterMergeCheck, CheckAnswer } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
+import type { AfterMergeActions, CloseOption } from "./after-merge-actions.types.ts";
+
+export { EVIDENCE_CHARS } from "../../../src/ticket-mode/after-merge/checks.ts";
 
 const RUNNER_WORDS: Readonly<Record<AfterMergeCheck["runner"], string>> = { session: "the session (retired)", person: "you", board: "the board", agent: "a verifier run" };
 
@@ -27,7 +30,7 @@ export const openMeta = (check: AfterMergeCheck, now: number): string =>
   [`Runs it: ${check.owner}`, runnerText(check), ageOf(check.listedAt, now), needsYouOf(check), check.overdue === true ? "overdue" : null].filter((part) => part !== null).join(" · ");
 
 /** A row's three closes, in the order its buttons are drawn, each with the button's words and the question its field asks. */
-export const CLOSES: readonly Readonly<{ result: CheckResult; button: string; question: string }>[] = [
+export const CLOSES: readonly CloseOption[] = [
   { result: "passed", button: "Passed", question: "What did you see?" },
   { result: "failed", button: "Failed", question: "What did you see?" },
   { result: "superseded", button: "Superseded", question: "Why is it superseded?" },
@@ -37,15 +40,7 @@ export const CLOSES: readonly Readonly<{ result: CheckResult; button: string; qu
  * Whether a field's text can be sent: one line of 1 to {@link EVIDENCE_CHARS} characters, as the board takes it. PURE.
  * @param text the field's text, as typed
  */
-export const sendable = (text: string): boolean => evidenceRefusal(text) === null;
-
-export { EVIDENCE_CHARS };
-
-/** A row's posts: each resolves to null once the board took it (and the queue is read again, so the row leaves), or to the board's sentence when it refused. */
-export type AfterMergeActions = Readonly<{
-  close: (id: string, result: CheckResult, evidence: string) => Promise<string | null>;
-  decide: (id: string, writer: string | null) => Promise<string | null>;
-}>;
+export const isSendable = (text: string): boolean => evidenceRefusal(text) === null;
 
 /** A person's closes and follow-ups, posted with `by: "person"` to the instance shown. */
 export function useAfterMergeActions(): AfterMergeActions {

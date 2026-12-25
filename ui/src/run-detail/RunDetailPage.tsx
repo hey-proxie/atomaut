@@ -6,7 +6,7 @@ import { DetailSkeleton } from "../lifecycle/Skeleton.tsx";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
 import type { LifecycleView } from "../lifecycle/Lifecycle.types.ts";
 import { FailureBanner } from "../runs/FailureBanner.tsx";
-import { failedPublishSentence, NOT_PUBLISHED, publishState, showsPublish } from "../runs/publish-model.ts";
+import { failedPublishSentence, hasPublisher, NOT_PUBLISHED, publishState } from "../runs/publish-model.ts";
 import { useDismissable, usePublish } from "../runs/use-publish.ts";
 import { useRunActions } from "../runs/use-run-actions.ts";
 import { runsHref } from "../shell/routes.ts";
@@ -112,7 +112,7 @@ export function useRunPresses({ client, config, connection, queue: read }: Shell
   const talk = useTalk(inputs);
   const publisher = usePublish(inputs);
   const followTerminal = useFollowTerminal(inputs, entry, useQueueReadAt(read, queue));
-  const publishes = showsPublish(config);
+  const publishes = hasPublisher(config);
   const failedRun = useDismissable(publishes ? failedPublishSentence(queue, entry.ticket.key) : null);
   return { actions, talk, publisher, followTerminal, failedRun, publishes };
 }

@@ -1,4 +1,5 @@
-import { PERSONAL, queueingConfig, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
+import type { MutableInstance, PostFunction } from "./after-merge-list.types.ts";
+import { PERSONAL, queueingConfig, type Stand } from "../../test/fixtures.ts";
 import { completed, queueWith, type RunFields } from "../../test/runs/runs-stand.ts";
 import type { AfterMergeCheck, QueueView } from "../api/types.ts";
 import { fireEvent, pageOn, posts, screen, textOf, waitFor, within } from "./runs-harness.tsx";
@@ -16,8 +17,8 @@ const check = (fields: Partial<AfterMergeCheck>): AfterMergeCheck => ({
 const FAILED = check({ id: "A11-236#1", key: "A11-236", state: "failed", result: "no ticket arrived", listedAt: Date.now() - 5 * HOUR, needsYou: null, followUpText: "Follow-up to A11-236: its after-merge check failed." });
 
 /** An instance whose queue lists `checks`, and whose posts `post` answers; `then` is the queue it lists once a post is taken. */
-function standWith(checks: readonly AfterMergeCheck[], post: (path: string, body: unknown) => unknown, then: readonly AfterMergeCheck[] = checks): Stand {
-  const instance: { -readonly [K in keyof InstanceAnswers]: InstanceAnswers[K] } = { config: queueingConfig(), queue: { ...queueWith([run]), afterMergeChecks: checks } as QueueView };
+function standWith(checks: readonly AfterMergeCheck[], post: PostFunction, then: readonly AfterMergeCheck[] = checks): Stand {
+  const instance: MutableInstance = { config: queueingConfig(), queue: { ...queueWith([run]), afterMergeChecks: checks } as QueueView };
   instance.post = (path, body) => {
     const answer = post(path, body);
     if (!(typeof answer === "object" && answer !== null && "error" in answer)) instance.queue = { ...queueWith([run]), afterMergeChecks: then } as QueueView;

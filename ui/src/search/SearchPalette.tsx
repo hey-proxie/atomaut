@@ -272,18 +272,18 @@ function SearchList({ state, view }: Readonly<{ state: PaletteState; view: View 
 function useOpeners(shell: ShellValue, page: Page, onClose: () => void) {
   const storage = browserStorage();
   const [refusal, setRefusal] = useState<string | null>(null);
-  const deps: OpenDeps = { storage, shell, page, onClose, refuse: (message: string) => setRefusal(message) };
-  return { openTicket: (match: Match) => openTicketOf(deps, match), viewRun: (match: Match) => viewRunOf(storage, match), rememberRun: (match: Match) => rememberOpened(storage, match), refusal };
+  const dependencies: OpenDependencies = { storage, shell, page, onClose, refuse: (message: string) => setRefusal(message) };
+  return { openTicket: (match: Match) => openTicketOf(dependencies, match), viewRun: (match: Match) => viewRunOf(storage, match), rememberRun: (match: Match) => rememberOpened(storage, match), refusal };
 }
 
-type OpenDeps = { storage: ReturnType<typeof browserStorage>; shell: ShellValue; page: Page; onClose: () => void; refuse: (message: string) => void };
+type OpenDependencies = { storage: ReturnType<typeof browserStorage>; shell: ShellValue; page: Page; onClose: () => void; refuse: (message: string) => void };
 
 /**
  * Hands a row's ticket over to the Tickets page and closes the palette, or says why it could not.
  * @param deps what opening needs: the storage, the shell, the page, closing, and how a refusal is shown
  * @param match the row opened
  */
-function openTicketOf(deps: OpenDeps, match: Match): void {
+function openTicketOf(deps: OpenDependencies, match: Match): void {
   if (match.ticket === null) return;
   const refused = handOver(deps.storage, {
     key: match.key, project: match.ticket.project, assignee: match.ticket.assignee ?? null, fromProject: deps.shell.project, fromScope: deps.shell.scope, fromScopeName: scopeNameOf(deps.shell), expires: Date.now() + HANDOFF_TTL_MS,
@@ -337,10 +337,10 @@ function useResults(shell: ShellValue, text: string) {
   const search = useWorkspaceSearch(client, text);
   const [kept] = useState(() => recentOf(browserStorage()));
   const query = text.trim();
-  const asking = query.length >= SEARCH_MIN_CHARS;
-  const answered = asking && !search.searching && search.refusal === null;
-  const rows = asking ? (answered ? matchesOf({ found: search.results, queue: shell.queue.data, known: shell.allTickets, text: query }) : []) : kept.matches.map((match) => withRun(match, shell.queue.data));
-  return { search, query, asking, rows, recent: !asking, recentUnreadable: asking ? null : kept.unreadable, nothingFound: answered && rows.length === 0, retry: () => setAttempt((count) => count + 1) };
+  const isAsking = query.length >= SEARCH_MIN_CHARS;
+  const isAnswered = isAsking && !search.searching && search.refusal === null;
+  const rows = isAsking ? (isAnswered ? matchesOf({ found: search.results, queue: shell.queue.data, known: shell.allTickets, text: query }) : []) : kept.matches.map((match) => withRun(match, shell.queue.data));
+  return { search, query, asking: isAsking, rows, recent: !isAsking, recentUnreadable: isAsking ? null : kept.unreadable, nothingFound: isAnswered && rows.length === 0, retry: () => setAttempt((count) => count + 1) };
 }
 
 /** The keys the footer names. */

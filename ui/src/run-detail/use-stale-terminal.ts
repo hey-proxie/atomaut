@@ -4,8 +4,9 @@ import { safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/
 import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
 import { POLL_MS } from "../api/poll-schedule.ts";
 import type { QueueView } from "../api/types.ts";
-import { isBlank, lookAtRun, type ActionInputs } from "../runs/use-run-actions.ts";
-import type { RunEntry } from "../runs/runs-model.ts";
+import { isBlank, lookAtRun } from "../runs/use-run-actions.ts";
+import type { ActionInputs } from "../runs/use-run-actions.types.ts";
+import type { RunEntry } from "../runs/index.types.ts";
 import { openTerminalWhenReady } from "../tickets/terminal.ts";
 /**
  * When the queue the page draws was read: the poll's own `readAt` (the shell hands the whole poll on, though its type names less), else the moment this page first drew the queue it holds, which is

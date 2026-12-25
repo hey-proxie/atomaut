@@ -1,6 +1,6 @@
 import type { CheckResult, AfterMergeCheck, ConfigView } from "../api/types.ts";
 import { type Dispatch, type SetStateAction } from "react";
-import { type AfterMergeActions } from "./after-merge-actions.ts";
+import type { AfterMergeActions } from "./after-merge-actions.types.ts";
 export type RowProps = Readonly<{ check: AfterMergeCheck; now: number; disabled: boolean; actions: AfterMergeActions }>;
 
 /** The props of the After-merge list: the checks of the ticket, and whether its actions are off. */

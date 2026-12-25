@@ -1,3 +1,5 @@
+import type { PublishNow } from "./runs-publish.types.ts";
+import type { TicketKeyField } from "./runs-actions.types.ts";
 import { act } from "@testing-library/react";
 import { AWAITING_KEY, awaitingReviewRuns, selectOf, selectRuns, PUBLISHER_REASON, REFUSAL, TICKABLE, MESSAGE } from "../../test/publish/publish-stand.ts";
 import { fireEvent, keysShown, pageOn, posts, rowOf, screen, textOf, waitFor, within } from "./runs-harness.tsx";
@@ -157,7 +159,7 @@ describe("a publish that did not happen", () => {
 });
 
 describe("the ticks when the next read changes the queue", () => {
-  function changing(now: { runs: ReturnType<typeof selectRuns>; publish: { keys: readonly string[]; phase: string } | undefined }) {
+  function changing(now: PublishNow) {
     const stand = selectOf();
     const instance = stand.instances?.personal;
     if (instance === undefined) throw new Error("the stand holds no instance");
@@ -171,7 +173,7 @@ describe("the ticks when the next read changes the queue", () => {
     await pageOn(changing(now));
     tick("A11-30");
     tick("A11-29");
-    now.runs = now.runs.filter((run) => (run.ticket as { key: string }).key !== "A11-30");
+    now.runs = now.runs.filter((run) => (run.ticket as TicketKeyField).key !== "A11-30");
     await readAgain();
     await waitFor(() => expect(keysShown()).not.toContain("A11-30"), { timeout: 8000 });
     expect(within(bar() as HTMLElement).getByText("1 selected")).toBeTruthy();
@@ -179,7 +181,7 @@ describe("the ticks when the next read changes the queue", () => {
   });
 
   it("drops a ticked run that a publish run now holds, and hides the bar when none is left", async () => {
-    const now: { runs: ReturnType<typeof selectRuns>; publish: { keys: readonly string[]; phase: string } | undefined } = { runs: selectRuns(), publish: undefined };
+    const now: PublishNow = { runs: selectRuns(), publish: undefined };
     await pageOn(changing(now));
     tick("A11-29");
     now.publish = { keys: ["A11-29"], phase: "running" };

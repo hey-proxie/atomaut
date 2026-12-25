@@ -2,7 +2,7 @@ import type { RunEvent, TicketProcessStep } from "../../../src/ticket-mode/queue
 import { detailStand, RUNS_OF, STATES, type RunFields, type State } from "../../test/run-detail/run-detail-stand.ts";
 import { pageFor, screen, textOf, within } from "./run-detail-harness.tsx";
 import { timelineOf } from "./run-timeline-model.ts";
-import type { RunEntry } from "../runs/runs-model.ts";
+import type { RunEntry } from "../runs/index.types.ts";
 import type { WakeEvent } from "./run-timeline-model.types.ts";
 const MINUTE = 60_000;
 const NOW = 1_000 * MINUTE;

@@ -1,3 +1,4 @@
+import type { AnswerSetter, PostHandler, TicketKeyField } from "./runs-actions.types.ts";
 import { runActions } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { completed, queuedRun, queueWith, ready, runsStand, working, type RunFields } from "../../test/runs/runs-stand.ts";
 import { ACTION_NAME, TALK_TITLE } from "./run-actions.ts";
@@ -5,7 +6,7 @@ import { buttonsOf, fireEvent, pageOn, posts, rowOf, screen, textOf, waitFor, wi
 import { standInTab } from "../../test/fixtures.ts";
 
 const MINUTE = 60_000;
-const key = (fields: RunFields) => (fields.ticket as { key: string }).key;
+const key = (fields: RunFields) => (fields.ticket as TicketKeyField).key;
 const base = { startedAgo: 5 * MINUTE };
 
 const holder = { ...working({ key: "A11-10", title: "holds a path", ...base }), paths: ["agent-org:src/pool.ts"] };
@@ -18,7 +19,7 @@ const proposed = { ...completed({ key: "A11-16", title: "proposes an edit", ...b
 const finished = completed({ key: "A11-17", title: "finished", ...base });
 
 const RUNS: readonly RunFields[] = [holder, queued, overlapped, talking, parked, awaiting, proposed, finished];
-const stand = (post?: () => unknown) => runsStand({ runs: RUNS, ...(post === undefined ? {} : { post }) });
+const stand = (post?: PostHandler) => runsStand({ runs: RUNS, ...(post === undefined ? {} : { post }) });
 
 describe("a row's buttons", () => {
   it("are exactly the verbs runActions returns for the run, in its order", async () => {
@@ -77,7 +78,7 @@ describe("a press", () => {
   });
 
   it("waits while the row's request is out, and only that row's buttons", async () => {
-    let answer: (value: unknown) => void = () => undefined;
+    let answer: AnswerSetter = () => undefined;
     const pending = new Promise((resolve) => { answer = resolve; });
     const instance = runsStand({ runs: RUNS });
     const fetchWith = (await import("../../test/fixtures.ts")).standFetch(instance);

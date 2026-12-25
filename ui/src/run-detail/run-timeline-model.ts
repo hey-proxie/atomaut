@@ -6,7 +6,8 @@ import { pullLabel } from "../../../src/ticket-mode/board-view/pull-label.ts";
 import { runTimeline, type TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.ts";
 import { WAIT_ITEM_SEPARATOR, type Wait } from "../../../src/ticket-mode/wait-on/wait-types.ts";
 import type { AnsweredBy, BaseMergeStep, RequeueWhy, RoundCause, RunEvent, TicketProcessStep, TrackerWriteStep } from "../../../src/ticket-mode/queue/run-log.ts";
-import { length, NOTE_JOIN, since, type RunEntry } from "../runs/runs-model.ts";
+import { length, NOTE_JOIN, since } from "../runs/runs-model.ts";
+import type { RunEntry } from "../runs/index.types.ts";
 const SHORT_HEAD = 7;
 
 /** The cause of a round, in words: why the run was started again on its pull request. */

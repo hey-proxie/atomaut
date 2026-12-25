@@ -34,11 +34,11 @@ const isShortcut = (event: KeyboardEvent): boolean => event.key.toLowerCase() ==
  * @param props.page the page shown
  */
 export function TicketSearch({ page }: Readonly<{ page: Page }>) {
-  const searchable = useShell().config?.search === true;
+  const isSearchable = useShell().config?.search === true;
   const [open, setOpen] = useState(false);
   const show = useCallback(() => setOpen(true), []);
-  useShortcut(searchable ? show : null);
-  if (!searchable) return null;
+  useShortcut(isSearchable ? show : null);
+  if (!isSearchable) return null;
   return searchControls({ page, open, show, close: () => setOpen(false) });
 }
 

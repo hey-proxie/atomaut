@@ -1,4 +1,5 @@
-import { timingOf, type RunEntry } from "../../src/runs/runs-model.ts";
+import { timingOf } from "../../src/runs/runs-model.ts";
+import type { RunEntry } from "../../src/runs/index.types.ts";
 import type { Stand } from "../fixtures.ts";
 import { atFrozenTime, atTime, FROZEN_AT } from "./layout.ts";
 import { responsiveStand } from "./responsive-stand.ts";

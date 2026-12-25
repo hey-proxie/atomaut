@@ -15,8 +15,10 @@ import { clockOf, versionLine } from "../../../src/ticket-mode/board-view/update
 import { diffLines, learnsFrom, ticketChangeOf } from "../../../src/ticket-mode/board-view/ticket-change.ts";
 import type { PlannedStep, QueueEntryView, RunEvent, QueueView, RunAction, RunDetailEntry } from "../api/types.ts";
 import { PUBLISH_MERGE_NOTE, PUBLISHED_MERGE_NOTE, PUBLISHING_MERGE_NOTE } from "../runs/publish-model.ts";
-import { actionsOf, type RowAction } from "../runs/run-actions.ts";
-import { labelOf, noteLines, since, timingOf, tokensOf, type NoteContext, type RunEntry } from "../runs/runs-model.ts";
+import { actionsOf } from "../runs/run-actions.ts";
+import type { RowAction } from "../runs/run-actions.types.ts";
+import { labelOf, noteLines, since, timingOf, tokensOf } from "../runs/runs-model.ts";
+import type { NoteContext, RunEntry } from "../runs/index.types.ts";
 
 
 /**

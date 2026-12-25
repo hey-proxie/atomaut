@@ -1,7 +1,8 @@
 import { queueWith, queuedRun, working } from "../../test/runs/runs-stand.ts";
 import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
 import { pageOn, rowOf, textOf } from "./runs-harness.tsx";
-import { noteLines, type RunEntry } from "./runs-model.ts";
+import { noteLines } from "./runs-model.ts";
+import type { RunEntry } from "./index.types.ts";
 
 const MINUTE = 60_000;
 const after = (key: string) => ({ blockers: [{ key, state: "unstarted", status: "Todo" }] });

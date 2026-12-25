@@ -2,7 +2,8 @@ import type { Talk, TalkPress, TalkOpening, Finish, TerminalLookReader } from ".
 import { useState } from "react";
 import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
 import { openTerminalWhenReady, type TerminalLook } from "../tickets/terminal.ts";
-import { isBlank, lookAtRun, type ActionInputs } from "../runs/use-run-actions.ts";
+import { isBlank, lookAtRun } from "../runs/use-run-actions.ts";
+import type { ActionInputs } from "../runs/use-run-actions.types.ts";
 import type { Answer } from "../api/answer.types.ts";
 import type { QueueView } from "../api/types.ts";
 /** What the banner says when herdr could not be opened, and what to do. The first is the words `board-view.ts` already uses for Grill. */

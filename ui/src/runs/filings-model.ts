@@ -1,11 +1,6 @@
 import { foundByWords, moreLikeIt, whyWords } from "../../../src/ticket-mode/board-filing/held-words.ts";
 import type { FilingGroupView } from "../api/types.ts";
-
-/** One held filing as the page draws it: the title, why it is held, who found it, and the others like it. */
-export type FilingRow = Readonly<{ id: string; title: string; why: string; foundBy: string; more: string }>;
-
-/** The held filings in the two groups the page draws: those a person decides, and those that wait. */
-export type FilingSections = Readonly<{ needsYou: readonly FilingRow[]; waiting: readonly FilingRow[] }>;
+import type { FilingRow, FilingSections } from "./filings-model.types.ts";
 
 /**
  * The row of a group of held filings, in the board's words.

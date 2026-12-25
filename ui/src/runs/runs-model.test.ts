@@ -3,8 +3,9 @@ import { clockOf } from "../../../src/ticket-mode/board-view/update-banner.ts";
 import { BACKGROUND_WAIT_MS } from "../../../src/ticket-mode/board-view/wait-deadline.ts";
 import { boardRuns, queueWith, queuedRun, working, type RunFields } from "../../test/runs/runs-stand.ts";
 import type { QueueView } from "../api/types.ts";
+import type { RunEntry } from "./index.types.ts";
 import {
-  countText, filteredRuns, filterFrom, footerOf, groupsOf, holdsSlot, length, noteLines, noteOf, paged, PAGE_SIZE, poolOf, poolWords, railOf, RAIL_HEADS, since, timingOf, tokensOf, type RunEntry,
+  countText, filteredRuns, filterFrom, footerOf, groupsOf, hasSlot, length, noteLines, noteOf, paged, PAGE_SIZE, poolOf, poolWords, railOf, RAIL_HEADS, since, timingOf, tokensOf,
 } from "./runs-model.ts";
 
 const queueOf = (runs: readonly RunFields[], more: Parameters<typeof queueWith>[1] = {}): QueueView => queueWith(runs, more);
@@ -84,7 +85,7 @@ describe("the groups", () => {
     const queue = queueOf(runs);
     const groups = groupsOf(queue, filteredRuns(queue, null));
     expect(groups.map(({ label, count }) => [label, count])).toEqual([["Running now", 3], ["Queued", 1]]);
-    expect(groups[0]?.runs.every(holdsSlot)).toBe(true);
+    expect(groups[0]?.runs.every(hasSlot)).toBe(true);
     expect(groups[0]?.runs.map(({ ticket }) => ticket.key)).toContain("A11-wait");
   });
 

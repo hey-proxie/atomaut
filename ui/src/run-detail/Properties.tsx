@@ -1,5 +1,5 @@
 import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import type { RunEntry } from "../runs/runs-model.ts";
+import type { RunEntry } from "../runs/index.types.ts";
 import type { Properties as PropertiesView } from "./run-detail-model.types.ts";
 import type { PropertiesProps, TicketLinkProps } from "./Properties.types.ts";
 /**
