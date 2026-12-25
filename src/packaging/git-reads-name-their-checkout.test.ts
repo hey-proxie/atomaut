@@ -7,7 +7,7 @@
  * 2026-10-04 printed `HAND FIXES ... UNKNOWN` blaming "a stale checkout" when the checkout was current and was the wrong repository.
  *
  * FOUR THINGS HERE, AND WHICH ONE ANSWERS WHICH QUESTION:
- *   (1) BEHAVIOUR  -- with the process in the tool's checkout, `gatherChanges` reads the project's.
+ *   (1) BEHAVIOUR  -- with the process in the tool's checkout, `gatherChanges` reads the project's (in `git-reads-name-their-checkout.e2e.test.ts`).
  *   (2) POPULATION -- every `git` call site under `src/` either names a checkout or is in `UNNAMED_CALLS` with a reason. A
  *                     new one that does neither fails here, which is how the next `defaultGit` is met before the tick meets it.
  *   (3) THE REFUSAL tells a checkout that is NOT the project's from one that is the project's and BEHIND, because the two have different
@@ -22,9 +22,8 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
-import { assertBaseIsLive, gatherChanges } from "../failures/hand-fix-ledger.ts";
+import { assertBaseIsLive } from "../failures/hand-fix-ledger.ts";
 import { REPO } from "../project/project-identity.ts";
 import { toolSources, type ToolFile } from "./tool-source.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
@@ -226,103 +225,44 @@ test("#3366 (2) the `ls-files` of `trackedTopLevelDirs` is IN the population and
   assert.equal(namesItsCheckout(own[0]), true);
 });
 
-const DAY_MS = 86_400_000;
 const REPO_URL = `https://github.com/${REPO}.git`;
 const TOOL_URL = "https://github.com/a11ign/agent-org.git";
 
-/**
- * A repository with `origin` set to `url`, a commit whose subject is `subject`, and `origin/main` at it; returns its head.
- * @param box the sandboxed repository to seed
- * @param box.run runs a git command in the repository and returns its output
- * @param box.commit makes a commit with the subject and any extra arguments
- * @param url the URL `origin` is set to
- * @param subject the subject line of the one commit
- */
-function seedRepository(box: { run(args: string[]): string; commit(message: string, extraArgs?: string[]): string }, url: string, subject: string): string {
-  box.run(["remote", "add", "origin", url]);
-  box.commit(subject, ["--allow-empty"]);
-  const head = box.run(["rev-parse", "HEAD"]).trim();
-  box.run(["update-ref", "refs/remotes/origin/main", head]);
-  return head;
-}
-
-const WINDOW = () => ({ from: new Date(Date.now() - 14 * DAY_MS), to: new Date() });
-
-/** The fake code host in place for a project whose `main` is `liveHead` and whose every commit in `shas` it resolves to `login`; none merged in this sandbox. */
-function hostFor(liveHead: string, shas: string[], login = "a11ign-ai-workers"): void {
+/** The fake code host in place for a project whose `main` is `liveHead`. */
+function hostFor(liveHead: string): void {
   const host = createFakeCodeHost();
   host.rowsWorld.tail.queue.mainSha = liveHead;
-  host.rowsWorld.tail.classes.commitLogins = shas.map((sha) => ({ sha, login }));
   substituteCodeHost(host);
 }
 
-/** Run `body` with the process working directory in `dir`, restored after. */
-function inDirectory<T>(dir: string, body: () => T): T {
-  const before = process.cwd();
-  process.chdir(dir);
-  return runThenRestoreCwd(body, before);
-}
-
-/**
- * Runs `body` and then returns the process working directory to `dir`, whether `body` returns or throws.
- * @param body the work to run
- * @param dir the working directory to restore
- */
-function runThenRestoreCwd<T>(body: () => T, dir: string): T {
-  try { return body(); } finally { process.chdir(dir); }
-}
-
-test("#3363 (1) BEHAVIOUR: the process is in the TOOL's repository and `gatherChanges` returns the PROJECT's changes", () => {
-  withGitSandbox((tool) => withGitSandbox((project) => {
-    seedRepository(tool, TOOL_URL, "only the tool has this (#11)");
-    const projectHead = seedRepository(project, REPO_URL, "only the project has this (#22)");
-    hostFor(projectHead, [projectHead]);
-    const changes = inDirectory(tool.dir, () => gatherChanges({ checkout: project.dir })(WINDOW()));
-    assert.deepEqual(changes.map((c) => c.key), ["pr:22"], "the commit only the project has, and not the one only the tool has");
-    assert.deepEqual(changes[0].actors, ["a11ign-ai-workers"]);
-  }));
-});
-
-test("#3363 (1) CONTROL: the same process with git run WITHOUT a checkout reads the tool's repository, which is the defect", () => {
-  withGitSandbox((tool) => withGitSandbox((project) => {
-    const toolHead = seedRepository(tool, TOOL_URL, "only the tool has this (#11)");
-    const projectHead = seedRepository(project, REPO_URL, "only the project has this (#22)");
-    hostFor(projectHead, [projectHead]);
-    const unnamedGit = (args: string[]) => tool.run(args);
-    assert.notEqual(toolHead, projectHead);
-    assert.throws(() => inDirectory(tool.dir, () => gatherChanges({ git: unnamedGit })(WINDOW())), /not .*wrong checkout|wrong checkout/);
-  }));
-});
+/** The git of a checkout whose `origin` is `url` and whose `origin/main` is `head`, as `git-reads-name-their-checkout.e2e.test.ts` holds it to git. */
+const checkoutOf = (url: string, head: string) => (args: string[]): string => {
+  if (args[0] === "rev-parse") return `${head}\n`;
+  if (args.join(" ") === "remote get-url origin") return `${url}\n`;
+  throw new Error(`the stand-in git does not answer ${args.join(" ")}`);
+};
+const HEAD = "1".repeat(40);
 
 test("#3363 (3) a base whose repository is NOT the project's is refused as the wrong checkout, naming the origin, and not as stale", () => {
-  withGitSandbox((tool) => {
-    const toolHead = seedRepository(tool, TOOL_URL, "tool (#1)");
-    const live = "f".repeat(40);
-    assert.notEqual(toolHead, live);
-    hostFor(live, []);
-    const attempt = () => assertBaseIsLive({ git: (a) => tool.run(a), repo: REPO, base: "origin/main" });
-    assert.throws(attempt, (e: Error) => e.message.includes(TOOL_URL) && e.message.includes(REPO) && /wrong checkout/.test(e.message)
-      && !/this checkout is stale/.test(e.message) && e.message.includes(toolHead) && e.message.includes(live));
-  });
+  const live = "f".repeat(40);
+  assert.notEqual(HEAD, live);
+  hostFor(live);
+  const attempt = () => assertBaseIsLive({ git: checkoutOf(TOOL_URL, HEAD), repo: REPO, base: "origin/main" });
+  assert.throws(attempt, (e: Error) => e.message.includes(TOOL_URL) && e.message.includes(REPO) && /wrong checkout/.test(e.message)
+    && !/this checkout is stale/.test(e.message) && e.message.includes(HEAD) && e.message.includes(live));
 });
 
 test("#3363 (3)/(4) CONTROL: a base that IS the project's and genuinely behind STILL refuses with the stale wording", () => {
-  withGitSandbox((project) => {
-    const head = seedRepository(project, REPO_URL, "project (#1)");
-    const live = "e".repeat(40);
-    hostFor(live, []);
-    const attempt = () => assertBaseIsLive({ git: (a) => project.run(a), repo: REPO, base: "origin/main" });
-    assert.throws(attempt, (e: Error) => /this checkout is stale/.test(e.message) && !/wrong checkout/.test(e.message)
-      && e.message.includes(head) && e.message.includes(live));
-  });
+  const live = "e".repeat(40);
+  hostFor(live);
+  const attempt = () => assertBaseIsLive({ git: checkoutOf(REPO_URL, HEAD), repo: REPO, base: "origin/main" });
+  assert.throws(attempt, (e: Error) => /this checkout is stale/.test(e.message) && !/wrong checkout/.test(e.message)
+    && e.message.includes(HEAD) && e.message.includes(live));
 });
 
 test("#3363 (3) CONTROL: a base that IS the live head reads, whatever the origin says", () => {
-  withGitSandbox((project) => {
-    const head = seedRepository(project, REPO_URL, "project (#1)");
-    hostFor(head, []);
-    assert.doesNotThrow(() => assertBaseIsLive({ git: (a) => project.run(a), repo: REPO, base: "origin/main" }));
-  });
+  hostFor(HEAD);
+  assert.doesNotThrow(() => assertBaseIsLive({ git: checkoutOf(TOOL_URL, HEAD), repo: REPO, base: "origin/main" }));
 });
 
 test("#3363 (3) an origin that cannot be read claims NEITHER cause: absence is not proof of stale", () => {
@@ -330,13 +270,13 @@ test("#3363 (3) an origin that cannot be read claims NEITHER cause: absence is n
     if (args[0] === "rev-parse") return `${"1".repeat(40)}\n`;
     throw new Error("fatal: No such remote 'origin'");
   };
-  hostFor("2".repeat(40), []);
+  hostFor("2".repeat(40));
   assert.throws(() => assertBaseIsLive({ git, repo: REPO, base: "origin/main" }),
     (e: Error) => /could not be read/.test(e.message) && /No such remote/.test(e.message) && !/wrong checkout/.test(e.message));
 });
 
 test("#3363 (3) which remote URLs name the project: ssh and https, with or without `.git`, and never a longer or nested name", () => {
-  hostFor("2".repeat(40), []);
+  hostFor("2".repeat(40));
   const verdict = (url: string) => {
     try {
       assertBaseIsLive({ git: (a) => (a[0] === "rev-parse" ? "1".repeat(40) : url), repo: REPO, base: "origin/main" });
@@ -350,4 +290,10 @@ test("#3363 (3) which remote URLs name the project: ssh and https, with or witho
   for (const url of [`https://github.com/${REPO}-fork.git`, `https://github.com/${owner}/${name}x`, TOOL_URL]) {
     assert.equal(verdict(url), "wrong", url);
   }
+});
+
+test("a remote whose owner only ends in the project's owner is another repository", () => {
+  hostFor("2".repeat(40));
+  const git = checkoutOf(`https://github.com/not-${REPO}.git`, HEAD);
+  assert.throws(() => assertBaseIsLive({ git, repo: REPO, base: "origin/main" }), /wrong checkout/);
 });
