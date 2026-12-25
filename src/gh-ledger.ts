@@ -8,6 +8,21 @@ import { renderByRead, readGroups } from "./gh-ledger/read-groups.ts";
 import { renderReport } from "./gh-ledger/top-callers.ts";
 import type { Asked, CliOptions, Ledger } from "./gh-ledger.types.ts";
 
+/**
+ * The file's text, or "" for a file that is not there: a ledger with no rollup yet is a ledger.
+ * @param path the rollup file to read
+ * @returns the text of the file
+ */
+const readIfThere = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
+
+/**
+ * The command: prints the report that `argv`, the words after the program, asks for.
+ * @param argv the command's words
+ */
+export function main(argv: string[] = process.argv.slice(2)): void {
+  printReport(cliOptions(argv));
+}
+
 function cliOptions(argv: string[]) {
   const out: CliOptions = {};
   for (let index = 0; index < argv.length; index += 1) {
@@ -22,15 +37,6 @@ function takeArgument(out: CliOptions, argv: string[], index: number): number {
   return valued ? index + 1 : index;
 }
 
-function valueOption(flag: string, value: string): CliOptions | undefined {
-  if (flag === "--account") return { account: value };
-  if (flag === "--resource") return { resource: value };
-  if (flag === "--top") return { limit: Number(value) };
-  if (flag === "--since") return { since: Date.parse(value) };
-  if (flag === "--until") return { until: Date.parse(value) };
-  return undefined;
-}
-
 function switchOrFile(argument: string): CliOptions {
   if (argument === "--per-hour") return { perHour: true };
   if (argument === "--by-read") return { byRead: true };
@@ -38,19 +44,13 @@ function switchOrFile(argument: string): CliOptions {
   return { file: argument };
 }
 
-/**
- * The file's text, or "" for a file that is not there: a ledger with no rollup yet is a ledger.
- * @param path the rollup file to read
- * @returns the text of the file
- */
-const readIfThere = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
-
-/**
- * The command: prints the report that `argv`, the words after the program, asks for.
- * @param argv the command's words
- */
-export function main(argv: string[] = process.argv.slice(2)): void {
-  printReport(cliOptions(argv));
+function valueOption(flag: string, value: string): CliOptions | undefined {
+  if (flag === "--account") return { account: value };
+  if (flag === "--resource") return { resource: value };
+  if (flag === "--top") return { limit: Number(value) };
+  if (flag === "--since") return { since: Date.parse(value) };
+  if (flag === "--until") return { until: Date.parse(value) };
+  return undefined;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main();

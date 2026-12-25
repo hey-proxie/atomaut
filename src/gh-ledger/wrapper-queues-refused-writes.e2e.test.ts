@@ -95,7 +95,7 @@ test("#4898 (review): a GraphQL MUTATION in an input file is a write and is queu
 });
 
 test("#4898: the wrapper and `refusalKind` agree on every fixture -- one list of phrases in two languages cannot drift unseen", () => {
-  const phrases = [...WRAPPER_TEXT.matchAll(/grep -qiE '([^']*(?:rate limit|HTTP 429)[^']*)' "\$1"/g)].map((found) => found[1]);
+  const phrases = WRAPPER_TEXT.matchAll(/grep -qiE '([^']*(?:rate limit|HTTP 429)[^']*)' "\$1"/g).map((found) => found[1]).toArray();
   assert.deepEqual(phrases, [SECONDARY_REFUSAL.source, PRIMARY_REFUSAL.source].map((source) => source.replaceAll("(?:", "(")), "the script's two lists are the module's, secondary first");
   const fixtures = [GRAPHQL_REFUSAL, REST_REFUSAL, SECONDARY_REFUSAL_REPLY, "gh: HTTP 429: Too Many Requests", "You have triggered an abuse detection mechanism",
     "was submitted too quickly", ...NOT_A_RATE_LIMIT];

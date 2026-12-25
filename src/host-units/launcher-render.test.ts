@@ -18,8 +18,8 @@ import { installTool, renderedIn, shippedScriptText, homeHostConfig } from "./la
 
 const { launcherText } = await import("../install/shell-command/launcher.ts");
 
-/** The launcher's text for a host whose home is `home` and whose `tool` is `checkout`, with no `ATOMAUT_HOME`, so the install is `<home>/.atomaut`. */
-const rendered = (home: string, checkout: string): string | null => shippedScriptText("atomaut", { host: { ...homeHostConfig(), home, tool: checkout }, env: {} } as never);
+/** The launcher's text for a host whose home is `home` and whose `tool` is the checkout `/home/agent/repos/agent-org`, with no `ATOMAUT_HOME`, so the install is `<home>/.atomaut`. */
+const rendered = (home: string): string | null => shippedScriptText("atomaut", { host: { ...homeHostConfig(), home, tool: "/home/agent/repos/agent-org" }, env: {} } as never);
 
 test("@@tool@@ renders as the current link when this machine has an installed tool", () => {
   const home = temporaryDirectory("launcher-render-");
@@ -27,14 +27,14 @@ test("@@tool@@ renders as the current link when this machine has an installed to
   mkdirSync(join(home, ".atomaut", "tool", "versions", "v0.306.0", "src"), { recursive: true });
   writeFileSync(join(home, ".atomaut", "tool", "versions", "v0.306.0", "src", "bin.ts"), "");
   symlinkSync("versions/v0.306.0", current);
-  const text = rendered(home, "/home/agent/repos/agent-org");
+  const text = rendered(home);
   assert.ok(text?.includes(`exec node '${current}/src/bin.ts' "$@"`), text ?? "no text");
   assert.ok(!text?.includes("/home/agent/repos/agent-org"), "the checkout is not what it runs");
 });
 
 test("@@tool@@ renders as host.json's tool when there is no installed tool, as it always did", () => {
   const home = temporaryDirectory("launcher-render-");
-  const text = rendered(home, "/home/agent/repos/agent-org");
+  const text = rendered(home);
   assert.ok(text?.includes(`exec node '/home/agent/repos/agent-org/src/bin.ts' "$@"`), text ?? "no text");
   assert.ok(!text?.includes(`${home}/.atomaut/tool/current`));
 });

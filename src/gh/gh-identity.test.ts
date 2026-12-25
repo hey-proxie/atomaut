@@ -11,6 +11,8 @@ const refusalField = (extra: Record<string, unknown>) => {
   try { parse(extra); return "not refused"; } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
 };
 
+const role = (value: unknown) => ({ github: { identity: { workers: value } } });
+
 test("#791: `slug` is read when the role declares one and is simply absent when it does not", () => {
   const host = parse({ github: { identity: { workers: { ...APP, slug: "a11ign-workers" }, scheduler: APP } } });
   assert.deepEqual(roleIdentity(host, "workers"), { ...APP, slug: "a11ign-workers" });
@@ -18,7 +20,6 @@ test("#791: `slug` is read when the role declares one and is simply absent when 
 });
 
 test("#791: a `slug` that is not one is refused BY FIELD NAME: the `[bot]` suffix, a path, a blank, a number; and one under `user-accounts`", () => {
-  const role = (value: unknown) => ({ github: { identity: { workers: value } } });
   const named = (slug: unknown) => refusalField(role({ ...APP, slug }));
   assert.equal(named("a11ign-workers[bot]"), "github.identity.workers.slug", "the wrapper appends `[bot]`, so a written one would answer `x[bot][bot]`");
   assert.equal(named("a11ign/workers"), "github.identity.workers.slug");
