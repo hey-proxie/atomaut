@@ -15,11 +15,15 @@ import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
 import { OUTCOME_SENT_BACK_FILE, outcomeKindsOf, refusedOutcomePrompt } from "./pool-outcome-send-back.ts";
 import type { PoolDeps as PoolDependencies } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { Case, RunShape } from "./pool-outcome-send-back.types.ts";
+import type { Case } from "./pool-outcome-send-back.types.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
+
+/** What a live run is started as: a planning run, the machine's settings, its tracker, the board's other fakes, and what the run is made after it starts (a review round, a step, sub-issues). */
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- the run shape names the fixture's return type, which stays beside the fixture import that only tests load, so the no-project-names scan keeps it out of product code
+type RunShape = Readonly<{ planning?: boolean; tickets?: Record<string, unknown>; source?: TicketSource; over?: (made: ReturnType<typeof poolFixture>) => Partial<PoolDependencies>; as?: (entry: Entry) => Entry }>;
 
 const KEY = "NBF-1";
 const HOUR = 3_600_000;
