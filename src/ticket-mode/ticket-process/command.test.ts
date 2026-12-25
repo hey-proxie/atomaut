@@ -283,3 +283,9 @@ test("HEY-294: a ticket process gets no session bus, so its browser stays in its
   await own.run("start", "--name=web", "--limit=30m", "--env=DBUS_SESSION_BUS_ADDRESS", "--", "node", "x.mjs");
   assert.deepEqual(own.launched[0]!.filter((arg) => arg.includes("DBUS")), ["--setenv=DBUS_SESSION_BUS_ADDRESS"]);
 });
+
+test("HEY-387: the unit is given the runtime directory by name", async () => {
+  const made = runOf({ env: { XDG_RUNTIME_DIR: "/run/user/7" } });
+  await made.run("start", "--name=web", "--limit=30m", "--", "node", "x.mjs");
+  assert.ok(made.launched[0]!.includes("--setenv=XDG_RUNTIME_DIR"));
+});
