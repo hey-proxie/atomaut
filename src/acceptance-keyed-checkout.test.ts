@@ -99,3 +99,13 @@ test("a row of the home tracker has no built-in clone, though the host names one
   }));
   assert.equal(builtInCheckoutOf(rowBody([CD_KEYED]), () => ({ declaration, host })), null);
 });
+
+test("a Region git cannot list throws out of the clone's lookup, and is never read as `cannot tell`", () => {
+  standInTrackedListing(() => { throw new Error("fatal: not a git repository"); });
+  const declaration = parseProjectDeclaration(JSON.stringify(DECLARATION));
+  const host = parseHostConfig(JSON.stringify({
+    schema: 1, home: "/home/agent", binDir: "/home/agent/.local/bin", primary: "proj",
+    projects: [{ id: "proj", checkout: CHECKOUT }], gh: { workers: "/home/agent/workers", leads: "/home/agent/leads", leadsHeader: [], leadsWorkspaces: [] },
+  }));
+  assert.throws(() => builtInCheckoutOf(rowBody([CD_KEYED]), () => ({ declaration, host })), /not a git repository/);
+});

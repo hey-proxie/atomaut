@@ -81,6 +81,16 @@ test("check:changed publishes nothing from a typecheck that failed", async () =>
   assert.equal(existsSync(join(project.main, SEEDS, "typecheck.tsbuildinfo")), false);
 });
 
+test("a seeded lint cache names the files of the checkout that takes it, not of the clone that published it", () => {
+  const project = clone({ "package.json": "{}" });
+  const key = lintCacheKey(project.main);
+  write(project.main, { [join("node_modules", ".cache", "eslint", key, "results")]: JSON.stringify({ [join(project.main, "src", "a.js")]: 1 }) });
+  publishCaches(project.main, { typecheck: false, wholeTreeLint: true }, () => {});
+  const linked = project.worktree();
+  seedCaches(linked, () => {});
+  assert.deepEqual(JSON.parse(readFileSync(lintCacheFile(linked, lintCacheKey(linked)), "utf8")), { [join(linked, "src", "a.js")]: 1 });
+});
+
 test("the seeded build info is the one `npm run typecheck` writes", () => {
   const scripts = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts;
   assert.ok(scripts.typecheck.endsWith(`--tsBuildInfoFile ${TSC_CACHE}`), scripts.typecheck);
