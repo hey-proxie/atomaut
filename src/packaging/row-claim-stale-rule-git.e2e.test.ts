@@ -12,7 +12,8 @@ import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import type { GitRunner } from "./row-claim-stale-rule-fixture.types.ts";
 import { setRef, syntheticRepository } from "./row-claim-stale-rule-fixture.ts";
 import type { Answer } from "./row-claim-stale-rule-git.e2e.types.ts";
-import { memoryRuleRepository, type RuleRepository } from "./row-claim-stale-rule-memory.ts";
+import { memoryRuleRepository } from "./row-claim-stale-rule-memory.ts";
+import type { RuleRepository } from "./row-claim-stale-rule-memory.types.ts";
 
 const RULE = "src/row-claim/rule.ts";
 const SPEC = ["src/row-claim.ts", "src/row-claim/"];

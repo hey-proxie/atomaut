@@ -11,6 +11,8 @@ import { testEach } from "../../lib/test-each.ts";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
 import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { forgetActivation } from "../../plugins/active.ts";
+import type { CliFailure } from "./filing.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { CLI, CLI_ENV, COMPLETE_BODY, DOCS_LANE, FILED_URL, PIPELINE_LANE, RELEASE, SKIP_NO_PACKAGES, afterRun, capturingWrites, filed, filingReportingStderr, happyDeps } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
@@ -35,10 +37,10 @@ test("#844 ACCEPTANCE, MUTATION TARGET: the board label is added via a SEPARATE 
   + "proved necessary: a `ready` label present before the item has a Status makes the row itself the "
   + "shape #747's board-safety floor refuses, on its own snapshot, every time", { skip: SKIP_NO_PACKAGES }, () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE, "--ready"];
-  const deps = happyDeps("worker-contracts", "ready");
+  const dependencies = happyDeps("worker-contracts", "ready");
   const order = filed.log.order;
   const code = createIssue(argv, {
-    ...deps,
+    ...dependencies,
     moveStatus: (n: number, s: string) => { order.push(`status:${s}`); return { moved: true as const }; },
   });
   assert.equal(code, 0);
@@ -83,7 +85,7 @@ test("#883 ACCEPTANCE: a MULTI-LANE Region derives and applies BOTH lane labels 
     ensureLabels: (labels: string[]) => { ensured.push(labels); },
   });
   assert.equal(code, 0);
-  assert.deepEqual(ensured[0]?.sort(), ["backlog", "lane:worker-a", "lane:worker-b"].sort());
+  assert.deepEqual(ensured[0]?.toSorted(compareCodeUnits), ["backlog", "lane:worker-a", "lane:worker-b"].toSorted(compareCodeUnits));
   const [edit] = filed.log.edits;
   assert.ok(edit, "expected an edit of the row's labels");
   assert.deepEqual(filed.log.edits.length, 1, "in the SAME edit as the board label");
@@ -93,30 +95,30 @@ test("#883 ACCEPTANCE: a MULTI-LANE Region derives and applies BOTH lane labels 
 test("#883 ACCEPTANCE, MUTATION TARGET: an unreadable/malformed docs/lane-ownership.json refuses BEFORE "
   + "gh issue create runs -- CANNOT_ASK, never \"nothing has a lane\"", () => {
   const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
-  let called = false;
+  let isCalled = false;
   const code = createIssue(argv, {
-    spawnGh: () => { called = true; return FILED_URL; },
+    spawnGh: () => { isCalled = true; return FILED_URL; },
     run: () => { throw new Error("gh exited 4: not logged in"); },
     loadLanesConfig: () => null,
   });
   assert.equal(code, 1);
-  assert.equal(called, false, "nothing must be filed when the lane cannot be derived");
+  assert.equal(isCalled, false, "nothing must be filed when the lane cannot be derived");
 });
 
 test("ACCEPTANCE: no --session= at all refuses -- spawnGh is NEVER called, even with a complete body", () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY];
-  let called = false;
-  const code = createIssue(argv, { spawnGh: () => { called = true; return FILED_URL; } });
+  let isCalled = false;
+  const code = createIssue(argv, { spawnGh: () => { isCalled = true; return FILED_URL; } });
   assert.equal(code, 1);
-  assert.equal(called, false);
+  assert.equal(isCalled, false);
 });
 
 test("ACCEPTANCE: an incomplete body still refuses even with --session= present -- spawnGh is NEVER called", () => {
   const argv = ["--title", "a real row", "--body", "no sections at all", "--session=worker-contracts", ...RELEASE];
-  let called = false;
-  const code = createIssue(argv, { spawnGh: () => { called = true; return FILED_URL; } });
+  let isCalled = false;
+  const code = createIssue(argv, { spawnGh: () => { isCalled = true; return FILED_URL; } });
   assert.equal(code, 1);
-  assert.equal(called, false, "gh issue create must never run when the body is incomplete");
+  assert.equal(isCalled, false, "gh issue create must never run when the body is incomplete");
 });
 
 test("a gh failure (non-zero exit) is surfaced as this tool's own exit code, not swallowed as success", { skip: SKIP_NO_PACKAGES }, () => {
@@ -191,7 +193,7 @@ testEach("REAL CLI: an unrecognised flag is refused by name, before gh ever runs
   assert.throws(
     () => execFileSync("node", scenario.args, { encoding: "utf8", env: CLI_ENV }),
     (error: unknown) => {
-      const failure = error as { status?: number; stderr?: string };
+      const failure = error as CliFailure;
       assert.equal(failure.status, scenario.status, `${scenario.statusMessage}${failure.stderr}`);
       for (const re of scenario.says) assert.match(failure.stderr ?? "", re);
       for (const re of scenario.notSays) assert.doesNotMatch(failure.stderr ?? "", re);
@@ -207,7 +209,7 @@ test("REAL CLI: a genuinely known gh flag (e.g. -l/--label) is NOT refused by th
       [CLI, "--title", "x", "--body", "no sections", "--session=worker-contracts", ...RELEASE, "-l", "backlog"],
       { encoding: "utf8", env: CLI_ENV }),
     (error: unknown) => {
-      const failure = error as { status?: number; stderr?: string };
+      const failure = error as CliFailure;
       assert.equal(failure.status, 1, `expected the section-check refusal (exit 1), got: ${failure.stderr}`);
       assert.match(failure.stderr ?? "", /missing/);
       assert.doesNotMatch(failure.stderr ?? "", /unknown flag/i);
@@ -220,7 +222,7 @@ test("REAL CLI: no --session= at all refuses with its own message, distinct from
   assert.throws(
     () => execFileSync("node", [CLI, "--title", "x", "--body", COMPLETE_BODY], { encoding: "utf8", env: CLI_ENV }),
     (error: unknown) => {
-      const failure = error as { status?: number; stderr?: string };
+      const failure = error as CliFailure;
       assert.equal(failure.status, 1);
       assert.match(failure.stderr ?? "", /--session=<name> is required/);
       return true;
