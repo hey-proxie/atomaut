@@ -110,7 +110,40 @@ test("HEY-404: a run woken late with no answer keeps the hold, and takes the new
   assert.deepEqual(await board.pass(), []);
   board.set(running([session()], {}, { at: 20 }));
   await board.pass();
-  assert.deepEqual(readHolds(board.stateDir)[URL].ask, { text: ASK, at: 20, head: "h1" });
+  assert.deepEqual(readHolds(board.stateDir)[URL].ask, { text: ASK, at: 20 });
+});
+
+test("HEY-404: a push made before a later declaration is not counted as one after its answer", async () => {
+  const board = await held();
+  board.set(running([session()], {}, { at: 20 }));
+  await board.pass();
+  board.answer(20);
+  await board.pass();
+  assert.deepEqual(await board.read("h2"), [], "h2 may be from before the second declaration");
+  assert.deepEqual(await board.read("h3"), [false]);
+});
+
+test("HEY-404: a Retry, which forgets what the first run opened, does not let it go", async () => {
+  const board = await held(stopped());
+  board.set({ ticket: { key: "HEY-403" }, phase: "queued" } as unknown as Entry);
+  assert.deepEqual(await board.pass(), []);
+  assert.ok(readHolds(board.stateDir)[URL].ask !== undefined);
+});
+
+test("HEY-404: an ask its run let go of unanswered keeps the hold, and the card says it was never answered", async () => {
+  const board = await held();
+  board.set(finished({ kind: "crashed", reason: "r" }));
+  assert.deepEqual(await board.pass(), []);
+  assert.equal(board.note(), "Kept out of the merge queue until a run of HEY-403 ends ready-pr or reviewed: its ask was never answered");
+});
+
+test("HEY-404: a record a review made under the pull request's name becomes the parked run's, so its answer finds the run", async () => {
+  const board = world(running([session()]));
+  writeHolds(board.stateDir, { [URL]: { key: "atomaut#2830", since: 1, forPerson: true, review: { head: "h1", by: null } } });
+  await board.pass();
+  board.answer();
+  await board.pass();
+  assert.deepEqual([readHolds(board.stateDir)[URL].key, readHolds(board.stateDir)[URL].ask?.answered], ["HEY-403", true]);
 });
 
 test("HEY-404: a run parked on a person holds until it pushes after that stop is over", async () => {

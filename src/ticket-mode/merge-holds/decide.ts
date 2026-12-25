@@ -42,7 +42,7 @@ export function holdChanges(queue: Queue, recorded: Holds, answers: AnswersFile)
   const rest = Object.entries(held).filter(([url]) => !wanted.has(url)).map(([url, hold]) => ({ url, act: unwanted(queue, url, hold) }));
   const urlsTo = (act: "lift" | "forget"): string[] => rest.filter((each) => each.act === act).map(({ url }) => url);
   const place = [...wanted].filter(([url]) => recorded[url] === undefined || held[url]?.refused === true).map(([url, key]) => ({ url, key }));
-  return { place, lift: urlsTo("lift"), forget: urlsTo("forget"), claim: [...forRounds.keys()].filter((url) => held[url]?.forPerson === true), asks };
+  return { place, lift: urlsTo("lift"), forget: urlsTo("forget"), claim: [...forRounds.keys()].filter((url) => recorded[url]?.forPerson === true), asks };
 }
 
 /** The pull requests of the `queue` that are to be held for a round, each with its ticket's key. */

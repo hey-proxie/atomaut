@@ -15,9 +15,9 @@ import type { Hold, Holds } from "./decide.ts";
 
 /**
  * Why a parked run holds a pull request: the ask (or, with `needsHuman`, the reason the run stopped for), the `at` of the note that declared it, and the pull request's `head` as last read while the ask was open.
- * `answered` marks one that is no longer open.
+ * `answered` marks one that is no longer open, and `dropped` one its run waits on no more although nobody answered it.
  */
-export type AskHold = Readonly<{ text: string; at: number; head?: string; answered?: true; needsHuman?: true }>;
+export type AskHold = Readonly<{ text: string; at: number; head?: string; answered?: true; dropped?: true; needsHuman?: true }>;
 
 /** The outcomes that answer what a hold was for. */
 export const LIFTING_OUTCOMES: ReadonlySet<string> = new Set(["reviewed", "ready-pr"]);
@@ -47,11 +47,11 @@ export function withAsks(held: Holds, queue: Queue, answers: AnswersFile): Holds
   return Object.fromEntries([...kept, ...asked]);
 }
 
-/** The record of a pull request held by `known` until now, with the `ask` it is standing under for the ticket `key`: the head already read is kept. */
+/** The record of a pull request held by `known` until now, with the `ask` it is standing under for the ticket `key`, which the record is then for. The head already read is kept for the same declaration only: a newer one may follow a push. */
 function askedHold(known: Hold | undefined, { key, ask }: Standing): Hold {
   if (known === undefined) return { key, since: ask.at, refused: true, forPerson: true, ask };
-  const head = known.ask?.head;
-  return { ...known, ask: head === undefined ? ask : { ...ask, head } };
+  const head = known.ask?.at === ask.at ? known.ask.head : undefined;
+  return { ...known, key, ask: head === undefined ? ask : { ...ask, head } };
 }
 
 /** Each open pull request of `run` with what the run is parked on, by the session's `answers`, or none. */
@@ -89,11 +89,14 @@ function closedAsk(runs: readonly Run[], { url, hold }: Readonly<{ url: string; 
   const { ask, ...rest } = hold;
   if (ask === undefined) return hold;
   const run = runs.find((each) => each.some((entry) => entry.ticket.key === hold.key));
-  if (run === undefined || !pullUrlsOf(run).includes(url)) return rest;
+  if (run === undefined || hasEnded(run, url)) return rest;
   const isAnswered = hasAnswer(run, ask, answers);
   if (isOver(run[0], { url, ask, isAnswered })) return rest;
-  return isAnswered ? { ...rest, ask: { ...ask, answered: true } } : hold;
+  return { ...rest, ask: isAnswered ? { ...ask, answered: true } : { ...ask, dropped: true } };
 }
+
+/** Whether `run` knows the pull request at `url` merged or closed. A retried run no longer lists what its first run opened, which ends nothing. */
+const hasEnded = (run: Run, url: string): boolean => run.some((entry) => ["merged", "closed"].includes(entry.pullStates?.[url] ?? ""));
 
 /** Whether the `ask`, which stands no more, was answered: a stop for a person is once it no longer stands, a session ask once the `answers` hold one for that declaration of `run`. */
 function hasAnswer(run: Run, ask: AskHold, answers: AnswersFile): boolean {
@@ -129,8 +132,9 @@ export function askAtHead(ask: AskHold, head: string, { isRunning }: Readonly<{ 
   return isPush ? null : { ...ask, head };
 }
 
-/** The card's line for the hold of the ask `text` of the run `key`, which is `answered` once it is no longer open. */
-export function askHoldLine(key: string, { text, answered }: AskHold): string {
+/** The card's line for the hold of the ask `text` of the run `key`, which is `answered` once it is, or `dropped` when the run let it go unanswered. */
+export function askHoldLine(key: string, { text, answered, dropped }: AskHold): string {
+  if (dropped === true) return `Kept out of the merge queue until a run of ${key} ends ready-pr or reviewed: its ask was never answered`;
   if (answered === true) return `Kept out of the merge queue until ${key} pushes or ends its run: its ask was answered`;
   return `Kept out of the merge queue until ${key}'s ask is answered: ${askCut(text)}`;
 }

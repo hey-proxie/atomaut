@@ -226,6 +226,13 @@ test("HEY-404: arm refuses a pull request a parked run's ask holds, one declared
   assert.deepEqual([await held(), host.stackMerges.requests], [DESCRIPTION, []]);
 });
 
+test("HEY-404: on a code host that cannot hold, a parked run's ask refuses nothing", async () => {
+  const parked = runOf("running", null, { working: { reason: "r", at: 1, waits: [{ kind: "session", ask: "run the comparison" }] } } as Partial<Entry>);
+  const { host, arm } = disarmedBoard({ key: "A11-2", since: NOW }, { record: ready(), entries: [parked] });
+  host.holdFromQueue = undefined;
+  assert.equal((await arm())[0], 200);
+});
+
 test("HEY-404: arm refuses, naming the file, when the session's answers cannot be read", async () => {
   const { stateDir, arm } = disarmedBoard({ key: "A11-2", since: NOW }, { record: ready() });
   writeFileSync(sessionAnswersPath(stateDir), "not json");

@@ -101,9 +101,9 @@ async function armRead(deps: PullArmDeps, named: Readonly<{ key: string; pull: P
   return recordThenAsk(deps, { key, pull, record, byHand, ...checked }, body);
 }
 
-/** Why an ask holds the pull request at `url`, by the queue and the record now, so one declared since the last pass counts too; null when none does, or the board serves no `queue` and `stateDir`. */
-function askRefusalOf({ stateDir, queue }: PullArmDeps, url: string): string | null {
-  if (stateDir === undefined || queue === undefined) return null;
+/** Why an ask holds the pull request at `url`, by the queue and the record now, so one declared since the last pass counts too; null when none does, or the board serves no `queue` and `stateDir`, or its `codeHost` can hold nothing. */
+function askRefusalOf({ stateDir, queue, codeHost }: PullArmDeps, url: string): string | null {
+  if (stateDir === undefined || queue === undefined || codeHost.holdFromQueue === undefined) return null;
   const held = recordedHolds(stateDir);
   return held === null ? null : askLineOf({ stateDir, queue, held }, url);
 }
