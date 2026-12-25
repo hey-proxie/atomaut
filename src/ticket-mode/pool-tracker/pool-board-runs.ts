@@ -8,7 +8,7 @@ import { fileRunTickets, FILING_FILE } from "../run-filing/file.ts";
 import type { WrittenTicket } from "../run-filing/tickets.types.ts";
 import { sectionsNeeded, settledDescription } from "../ticket-source/open-decisions.ts";
 import { type Ticket } from "../ticket-source/source.ts";
-import { inPickScope } from "../ticket-picking/pick-scope.ts";
+import { isInPickScope } from "../ticket-picking/pick-scope.ts";
 import { joined, writerOf } from "../queue-store/queue.ts";
 import { forgetRun, log, messageOf, publishPlace, update, writerPlace, writerAgentRunning } from "../pool/pool-state.ts";
 import { writerEnded, writerFiled, writerWaiting } from "../queue-store/queue.ts";
@@ -213,7 +213,7 @@ async function madeTicket(ctx: PoolContext, key: string): Promise<Readonly<{ tic
   if (read === null) return { ticket: unread, problem: null };
   if (read.found === null) return { ticket: unread, problem: `${key} is not in the tracker` };
   const found = read.found;
-  const ticket: WriterTicket = { key, url: found.url, inPick: inPickScope(settings.pick, found), title: found.title, priority: found.priority, project: found.project };
+  const ticket: WriterTicket = { key, url: found.url, inPick: isInPickScope(settings.pick, found), title: found.title, priority: found.priority, project: found.project };
   if (settings.plan !== null && !hasPlan(found, new RegExp(settings.plan))) return { ticket, problem: `${key} has no plan attached` };
   return { ticket, problem: null };
 }

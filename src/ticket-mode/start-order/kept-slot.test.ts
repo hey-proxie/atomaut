@@ -17,6 +17,7 @@ import { markRunning, markStarting, pauseQueue, planDone, resumeQueue } from "..
 import { parseTicketSettings } from "../settings/settings.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { startPlaces } from "./start-place.ts";
+import type { Gate } from "./kept-slot.types.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 
 const START = Date.UTC(2026, 11, 22, 15, 3);
@@ -28,9 +29,9 @@ const settle = async (): Promise<void> => { for (let turn = 0; turn < 5; turn +=
 /** A pool on one slot whose planner for HEY-1, of `priority`, has just left its plan. The tracker answers no read of blockers until `answer` is called, with an error to have it fail. */
 async function planning(priority = URGENT) {
   const root = tmpDir("ticket-kept-slot-");
-  const settings = parseTicketSettings({ clones: { atomaut: "/repos/atomaut" }, stateDir: join(root, "state"), tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
+  const settings = parseTicketSettings({ clones: { atomaut: "/repos/atomaut" }, stateDir: join(root, "state"), tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
   const tracker = createFakeTracker([fakeTicket(PLANNED, { priority }), fakeTicket(OTHER, { priority: HIGH })]);
-  const gate: { open: () => void; error?: Error } = { open: () => {} };
+  const gate: Gate = { open: () => {} };
   const opened = new Promise<void>((resolve) => { gate.open = resolve; });
   const source = { ...tracker, blockers: async (keys: readonly string[]) => { await opened; if (gate.error !== undefined) throw gate.error; return new Map(keys.map((key) => [key, []])); } };
   const held = { queue: changed(plannedFirst(priority), OTHER, { phase: "finished" }) };
@@ -40,10 +41,10 @@ async function planning(priority = URGENT) {
     load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
   await pool.tick();
   held.queue = changed(held.queue, OTHER, { phase: "queued" });
-  const dir = ticketDir(settings, PLANNED);
-  mkdirSync(join(dir, "plan"), { recursive: true });
-  writeFileSync(join(dir, "plan", `${PLANNED}-0001-plan-fit.md`), PLAN);
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+  const directory = ticketDir(settings, PLANNED);
+  mkdirSync(join(directory, "plan"), { recursive: true });
+  writeFileSync(join(directory, "plan", `${PLANNED}-0001-plan-fit.md`), PLAN);
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName(PLANNED), "idle");
   const phaseOf = (key: string): string | undefined => held.queue.entries.find((entry) => entry.ticket.key === key)?.phase;
   const pass = async (): Promise<void> => { clock.now += 1000; await pool.tick(); await settle(); };
@@ -120,6 +121,11 @@ testEach("HEY-276: a waiting request of a person's does not take a kept slot, an
 
 /** The queue of {@link plannedFirst}, on `max` slots and with HEY-1 of `priority`, once HEY-1's planning ended: it is planned, and its plan and blockers are unread. */
 const justPlanned = (max = 1, priority = URGENT): Queue => planDone(markStarting(plannedFirst(priority, max), PLANNED, { now: START }), PLANNED, { now: START + 1 });
+/** The queued run of `justPlanned` once it started its work and was queued again. */
+const queuedAgainAfterStart = (): Queue => {
+  const started = markStarting(justPlanned(), PLANNED, { now: START + 1 });
+  return changed(markRunning(started, PLANNED, { workspace: "w1", pane: "w1:p1" }), PLANNED, { phase: "queued" });
+};
 const startsOf = (queue: Queue): string[] => nextStarts(queue, { load: 0, cores: 4, now: START + 2 }).map((entry) => entry.ticket.key);
 
 test("HEY-276: the kept slot is one slot, and another free one goes to the next run", () => {
@@ -129,10 +135,10 @@ test("HEY-276: the kept slot is one slot, and another free one goes to the next 
 
 test("HEY-276: the slot is kept while another run is at work in the same repository, until the plan is read and overlaps it", () => {
   const working = changed(justPlanned(2), OTHER, { phase: "running", repos: ["atomaut"], paths: ["atomaut:src/fit.ts"] });
-  const inOneRepo = changed(working, PLANNED, { projectRepo: "atomaut" });
-  assert.equal(keptSlots(inOneRepo, START + 2), 1);
-  assert.equal(keptSlots(changed(inOneRepo, PLANNED, { paths: ["atomaut:src/other.ts"] }), START + 2), 1, "its plan touches other files, and its blockers are still unread");
-  assert.equal(keptSlots(changed(inOneRepo, PLANNED, { paths: ["atomaut:src/fit.ts"] }), START + 2), 0);
+  const inOneRepository = changed(working, PLANNED, { projectRepo: "atomaut" });
+  assert.equal(keptSlots(inOneRepository, START + 2), 1);
+  assert.equal(keptSlots(changed(inOneRepository, PLANNED, { paths: ["atomaut:src/other.ts"] }), START + 2), 1, "its plan touches other files, and its blockers are still unread");
+  assert.equal(keptSlots(changed(inOneRepository, PLANNED, { paths: ["atomaut:src/fit.ts"] }), START + 2), 0);
 });
 
 testEach("HEY-276: no slot is kept", [
@@ -141,7 +147,7 @@ testEach("HEY-276: no slot is kept", [
   { name: "after a failed read of its plan", queue: changed(justPlanned(), PLANNED, { pathsFailure: "gone" }) },
   { name: "for a run that is not urgent", queue: justPlanned(1, HIGH) },
   { name: "once both reads have ended", queue: changed(justPlanned(), PLANNED, { blockersReadAt: START, paths: [] }) },
-  { name: "for a run queued again after it started its work", queue: changed(markRunning(markStarting(justPlanned(), PLANNED, { now: START + 1 }), PLANNED, { workspace: "w1", pane: "w1:p1" }), PLANNED, { phase: "queued" }) },
+  { name: "for a run queued again after it started its work", queue: queuedAgainAfterStart() },
   { name: "while the Claude allowance is spent", queue: { ...justPlanned(), allowance: { text: "spent", until: START + 60_000 } } },
   { name: "while the queue is paused", queue: pauseQueue(justPlanned()) },
 ], ({ queue }) => {

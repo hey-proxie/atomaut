@@ -1,7 +1,7 @@
 /**
  * The check a queue route makes before it queues tickets: each ticket is read as the tracker says it now, and refused when another instance holds it (A11-144, A11-168).
  */
-import { inWork, takenRefusal, takenState } from "../ticket-picking/pick-taken.ts";
+import { isInWork, takenRefusal, takenState } from "../ticket-picking/pick-taken.ts";
 import { childOrder } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { holdsRun } from "../read-routes.ts";
@@ -68,7 +68,7 @@ export async function refuseTaken(board: TakenBoard, tickets: readonly Ticket[])
 }
 
 function isReadNeeded(board: TakenBoard, listed: Ticket): boolean {
-  return !holdsRun(board, listed.key) && inWork(listed, board.settings.takenStates);
+  return !holdsRun(board, listed.key) && isInWork(listed, board.settings.takenStates);
 }
 
 function keepAsListed(checked: Ticket[], listed: Ticket): null {

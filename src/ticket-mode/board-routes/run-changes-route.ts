@@ -6,7 +6,8 @@
  */
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent, RunEventKind } from "../queue/run-log.ts";
-import { type LastEvent, runLastEvent } from "../stalls/detect.ts";
+import { runLastEvent } from "../stalls/detect.ts";
+import type { LastEvent } from "../stalls/detect.types.ts";
 import { type PaperworkHold, paperworkHoldsNow } from "../paperwork/held-now.ts";
 import { countSendBacks, loadSendBacks, type SendBackCounts } from "../paperwork/send-backs.ts";
 

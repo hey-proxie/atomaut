@@ -3,7 +3,8 @@
  * `needs_attention`'s short-run-waiting item (HEY-284): a new-ticket, check, publish or deciding run queued for more than {@link SHORT_RUN_WAIT_MINUTES} minutes; and why a short run waits, which `board_status` says too. PURE.
  */
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
-import { DUE_AFTER_MS, PAUSED_HOLD, type ShortRunTurn } from "../../ticket-mode/short-run-turn/turn.ts";
+import { DUE_AFTER_MS, PAUSED_HOLD } from "../../ticket-mode/short-run-turn/turn.ts";
+import type { ShortRunTurn } from "../../ticket-mode/short-run-turn/turn.types.ts";
 import { agoWords, oneLine } from "../cap.ts";
 import type { HealthRead, QueueRead } from "../board-reads.ts";
 import type { AttentionItem } from "../needs-attention.ts";

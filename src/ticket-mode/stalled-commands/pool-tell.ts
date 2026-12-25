@@ -15,40 +15,40 @@ import { log } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logHas } from "../queue/run-log.ts";
 import { taskMarker } from "./commands.ts";
-import type { StalledNotice, Told } from "./watch.ts";
+import type { StalledNotice, Told } from "./watch.types.ts";
 
 /** Whether the run of `entry` is one that waits on its own background work: running, idle on a working note, and with no declared event the board watches for it. */
-const waitsOnItsShell = (entry: Entry): boolean => entry.phase === "running" && entry.working?.waiting === true && (entry.working.waits?.length ?? 0) === 0;
+const isWaitingOnItsShell = (entry: Entry): boolean => entry.phase === "running" && entry.working?.waiting === true && (entry.working.waits?.length ?? 0) === 0;
 
-/** Tell the worker of the run scoped under `unit` on the board of `ctx` that the command of the background task `task` stands still, by typing `text`, if the run waits on that shell. */
-export async function tellStalledCommand(ctx: PoolContext, unit: string, { task, text }: StalledNotice): Promise<Told> {
-  const entry = entryOfUnit(ctx, unit);
-  if (entry === undefined || !waitsOnItsShell(entry)) return "later";
-  if (wasTold(ctx, entry, task)) return "never";
-  const shells = await liveShells(ctx, entry);
+/** Tell the worker of the run scoped under `unit` on the board of `context` that the command of the background task `task` stands still, by typing `text`, if the run waits on that shell. */
+export async function tellStalledCommand(context: PoolContext, unit: string, { task, text }: StalledNotice): Promise<Told> {
+  const entry = entryOfUnit(context, unit);
+  if (entry === undefined || !isWaitingOnItsShell(entry)) return "later";
+  if (wasTold(context, entry, task)) return "never";
+  const shells = await liveShells(context, entry);
   if (shells === null) return "refused";
-  return shells.includes(task) ? typeNotice(ctx, entry.ticket.key, text) : "never";
+  return shells.includes(task) ? typeNotice(context, entry.ticket.key, text) : "never";
 }
 
-/** Whether the log of the run `entry` on the board of `ctx` already holds the notice of `task`. */
-const wasTold = (ctx: PoolContext, entry: Entry, task: string): boolean =>
-  logHas(ctx.store.get(), entry.ticket.key, (event) => event.kind === "pane-input" && event.by === "board" && event.sent.includes(taskMarker(task)));
+/** Whether the log of the run `entry` on the board of `context` already holds the notice of `task`. */
+const wasTold = (context: PoolContext, entry: Entry, task: string): boolean =>
+  logHas(context.store.get(), entry.ticket.key, (event) => event.kind === "pane-input" && event.by === "board" && event.sent.includes(taskMarker(task)));
 
-/** Type `text` into the pane of the run of `key` on the board of `ctx`. */
-async function typeNotice(ctx: PoolContext, key: string, text: string): Promise<Told> {
-  const told = await attemptAsync(() => tellFromBoard(ctx, key, text));
+/** Type `text` into the pane of the run of `key` on the board of `context`. */
+async function typeNotice(context: PoolContext, key: string, text: string): Promise<Told> {
+  const told = await attemptAsync(() => tellFromBoard(context, key, text));
   if (told.ok) return "told";
-  log(`stalled commands: ${key}'s worker was not told its command stands still (${messageOf(told.error).split("\n")[0]})`);
+  log(`stalled commands: ${key}'s worker was not told its command stands still (${messageOf(told.error).split("\n", 1)[0]})`);
   return "refused";
 }
 
-/** The background shells the transcript of the run `entry` shows as live, found through `ctx`, or null when it cannot be read. */
-async function liveShells(ctx: PoolContext, entry: Entry): Promise<readonly string[] | null> {
+/** The background shells the transcript of the run `entry` shows as live, found through `context`, or null when it cannot be read. */
+async function liveShells(context: PoolContext, entry: Entry): Promise<readonly string[] | null> {
   const read = await attemptAsync(async () => {
-    const path = transcriptOf(ctx, entry);
+    const path = transcriptOf(context, entry);
     if (path === null) return null;
     const pane = entry.pane ?? rootPaneOf(entry.workspace!);
-    const startedAt = (await ctx.paneClaudeStart?.(pane)) ?? undefined;
+    const startedAt = (await context.paneClaudeStart?.(pane)) ?? undefined;
     return liveBackgroundWork(await readFile(path, "utf8"), startedAt).shells;
   });
   return read.ok ? read.value : null;

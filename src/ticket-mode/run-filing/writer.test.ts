@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { CREATED_FILE, MAX_CREATED, createdKeyOf, createdKeysOf, createdTicketOf, parseWriterOutcome, readCreatedKeys } from "./writer.ts";
 import * as limits from "./writer-limits.ts";
-import { inPickScope } from "../ticket-picking/pick-scope.ts";
+import { isInPickScope } from "../ticket-picking/pick-scope.ts";
 
 /** How a tracker's creation names the ticket it made: under `issue` when it wraps it, as `identifier` or else `id` (the shape a tracker plugin declares in its manifest). */
 const SHAPE = { wrapper: "issue", fields: ["identifier", "id"] };
@@ -67,11 +67,11 @@ test("A11-135: the record is read from the run's folder: none when there is none
 
 test("A11-135: Pick lists a created ticket when it is assigned, in the team or project Pick names, and not otherwise", () => {
   const ticket = { team: "NBF", project: "Board" };
-  assert.equal(inPickScope("assigned", { team: "OTHER", project: null }), true);
-  assert.equal(inPickScope({ team: "NBF" }, ticket), true);
-  assert.equal(inPickScope({ team: "A11" }, ticket), false);
-  assert.equal(inPickScope({ project: "Board" }, ticket), true);
-  assert.equal(inPickScope({ project: "Other" }, ticket), false);
+  assert.equal(isInPickScope("assigned", { team: "OTHER", project: null }), true);
+  assert.equal(isInPickScope({ team: "NBF" }, ticket), true);
+  assert.equal(isInPickScope({ team: "A11" }, ticket), false);
+  assert.equal(isInPickScope({ project: "Board" }, ticket), true);
+  assert.equal(isInPickScope({ project: "Other" }, ticket), false);
 });
 
 test("A11-134: a decided outcome names the ticket it answered, and one that names no ticket key is refused", () => {

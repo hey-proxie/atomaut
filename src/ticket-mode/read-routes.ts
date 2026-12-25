@@ -15,7 +15,7 @@ import { publisherStateOf, reviewerStateOf } from "./reviewer-port/concern-state
 import { API_BODY_BYTES, readJson, refusal, sameSecret, sendJson, sendJsonFor, type Json } from "./board-routes/local-http.ts";
 import { pickEmptyText, pickLabel } from "./ticket-picking/pick-scope.ts";
 import type { Pool } from "./pool/pool.ts";
-import { inWork, takenState } from "./ticket-picking/pick-taken.ts";
+import { isInWork, takenState } from "./ticket-picking/pick-taken.ts";
 import type { PluginsApi } from "./plugin-settings/plugins-api.ts";
 import type { ProblemOptions } from "./plugin-settings/plugins.ts";
 import { queueEntryView, queueView, shownWriter } from "./queue-view/queue-view.ts";
@@ -442,7 +442,7 @@ async function readClaims(board: Pick<ReadBoard, "settings" | "source" | "store"
 
 /** The keys of `tickets` that a claim could matter for, whose claims `board` forgets first so that they are read again. */
 function forgetClaims(board: Pick<ReadBoard, "settings" | "store" | "known">, tickets: readonly Ticket[]): string[] {
-  const keys = tickets.filter((ticket) => !holdsRun(board, ticket.key) && inWork(ticket, board.settings.takenStates)).map((ticket) => ticket.key);
+  const keys = tickets.filter((ticket) => !holdsRun(board, ticket.key) && isInWork(ticket, board.settings.takenStates)).map((ticket) => ticket.key);
   for (const key of keys) board.known.claims.delete(key);
   return keys;
 }

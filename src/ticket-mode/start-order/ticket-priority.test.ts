@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { poolFixture, type FixtureOptions } from "../pool/pool-fixture.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
 import { PLANNER, settled } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource, TicketText } from "../../plugins/contracts/tracker.ts";
@@ -14,15 +14,14 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { startPlaces } from "./start-place.ts";
 import { withTicketPriorities } from "./ticket-priority.ts";
+import type { Act, Setup } from "./ticket-priority.types.ts";
 
 const [URGENT, HIGH, LOW, NONE] = [1, 2, 4, 0];
 const PULL = { repo: "atomaut", url: "https://github.com/hey-proxie/atomaut/pull/1" };
 
-/** A test's pool: the fixture's `options`, and `wrap`, which changes the tracker the pool is given. */
-type Setup = Readonly<{ options?: FixtureOptions; wrap?: (tracker: TicketSource) => TicketSource }>;
 
 /** The lines holding `words` that `act` wrote to the board's log. */
-async function logged(words: string, act: () => Promise<void>): Promise<string[]> {
+async function logged(words: string, act: Act): Promise<string[]> {
   const { write } = process.stderr;
   try {
     return await linesWritten(words, act);
@@ -32,9 +31,12 @@ async function logged(words: string, act: () => Promise<void>): Promise<string[]
 }
 
 /** Replace the board's log with a list for as long as `act` runs, and give its lines holding `words`. The caller puts the log back. */
-async function linesWritten(words: string, act: () => Promise<void>): Promise<string[]> {
+async function linesWritten(words: string, act: Act): Promise<string[]> {
   const written: string[] = [];
-  process.stderr.write = ((line: string) => written.push(line) > 0) as typeof process.stderr.write;
+  process.stderr.write = ((line: string) => {
+    written.push(line);
+    return true;
+  }) as typeof process.stderr.write;
   await act();
   return written.filter((line) => line.includes(words));
 }
@@ -88,10 +90,10 @@ test("HEY-312: a run raised during its planning keeps its planner's slot", async
   made.tracker.setPriority("NBF-1", URGENT);
   made.tracker.setPriority("NBF-2", HIGH);
   await made.pool.refreshTracker();
-  assert.equal(priorityOf(made, "NBF-1"), URGENT);
-  const dir = ticketDir(made.settings, "NBF-1");
-  writeFileSync(join(dir, "plan", "NBF-1-0001-plan-fit.md"), "# Fit\n");
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+  assert.equal(priorityOf(made), URGENT);
+  const directory = ticketDir(made.settings, "NBF-1");
+  writeFileSync(join(directory, "plan", "NBF-1-0001-plan-fit.md"), "# Fit\n");
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   made.status.set("t-nbf-1", "idle");
   const kept = await logged("a slot is kept for an urgent run that was just planned", async () => {
     await made.tick();
@@ -102,7 +104,7 @@ test("HEY-312: a run raised during its planning keeps its planner's slot", async
 });
 
 /** The priority the run of `key` on the queue of `made` has for its ticket. */
-const priorityOf = (made: ReturnType<typeof onOneSlot>, key: string): number => made.entry(key).ticket.priority;
+const priorityOf = (made: ReturnType<typeof onOneSlot>): number => made.entry("NBF-1").ticket.priority;
 
 /** A refresh on a tracker whose `texts` is `texts` leaves a queued run's ticket as it was. */
 async function assertKeepsTicket(texts: NonNullable<TicketSource["texts"]>): Promise<void> {
@@ -152,7 +154,7 @@ test("HEY-312: a ticket that cannot be read does not stop the watched runs' tick
   made.tracker.setPriority("NBF-1", URGENT);
   const said = await logged("could not be read", () => made.pool.refreshTracker());
   assert.equal(said.length, 1);
-  assert.deepEqual([asked, priorityOf(made, "NBF-1")], [[["NBF-1", "NBF-2"], ["NBF-1"]], URGENT]);
+  assert.deepEqual([asked, priorityOf(made)], [[["NBF-1", "NBF-2"], ["NBF-1"]], URGENT]);
 });
 
 test("HEY-312: a read the tracker fails is said in the board's log", async () => {

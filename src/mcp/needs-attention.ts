@@ -21,7 +21,7 @@ import { longWaitItems } from "./attention/long-wait.ts";
 import { shortRunWaitingItems } from "./attention/short-run-waiting.ts";
 import { boardSignalItems, withoutSignalledHold } from "./attention/board-signal-items.ts";
 import { IDLE_RESUME_MS } from "../ticket-mode/background-work/idle-limit.ts";
-import { explainedBy } from "../ticket-mode/stalls/detect.ts";
+import { isExplainedBy } from "../ticket-mode/stalls/detect.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import type { FilingsView } from "../ticket-mode/board-filing/route.ts";
 import { idlePassOf } from "../ticket-mode/queue/queue-pass-ending.ts";
@@ -154,7 +154,7 @@ function idleItems(entries: readonly ViewEntry[], now: number): AttentionItem[] 
 /** `items` less each `stalled` item that another item already explains (A11-552): the specific detectors keep priority, and one stall is listed once. This catches what the board's own sweep cannot see, the items worked out here. An `idle-at-prompt` item explains none (HEY-5): the operator run may answer a stalled run, and not an idle one. PURE. */
 const withoutExplainedStalls = (items: readonly AttentionItem[]): AttentionItem[] => {
   const explaining = items.filter((item) => item.kind !== "idle-at-prompt");
-  return items.filter((item) => item.kind !== "stalled" || item.target === undefined || !explainedBy(item.target, explaining));
+  return items.filter((item) => item.kind !== "stalled" || item.target === undefined || !isExplainedBy(item.target, explaining));
 };
 
 /** Where items of `kind` stand in the list: its place in {@link ATTENTION_KINDS}, or last for a kind a newer board serves that this version does not know (A11-542), never first. PURE. */

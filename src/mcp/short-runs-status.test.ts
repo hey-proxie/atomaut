@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import type { HostRead } from "../ticket-mode/board-routes/host-route.ts";
-import type { ShortRunTurn } from "../ticket-mode/short-run-turn/turn.ts";
+import type { ShortRunTurn } from "../ticket-mode/short-run-turn/turn.types.ts";
 import { healthOf, MINUTE, NOW, queueOf } from "./board-cases.test.support.ts";
 import type { QueueRead } from "./board-reads.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";

@@ -2,21 +2,10 @@
 /**
  * The browser loads this file as it is, with its types stripped, so it imports nothing and uses no Node API. PURE throughout.
  */
-
-/** A label on a ticket, and the group it belongs to, or `null` for a label in no group: see `source.ts`. */
-export type ViewLabel = Readonly<{ name: string; group: string | null }>;
-
-/** The part of a ticket these filters read. A ticket with no `labels`, as a source that reads none gives, has no label of any row. */
-export type Labelled = Readonly<{ labels?: readonly ViewLabel[] }>;
+import type { LabelChip, LabelRow, Labelled, ListOptions, RowSource, ViewLabel } from "./label-filters.types.ts";
 
 /** The name of the row of labels that belong to no group. */
 export const UNGROUPED = "Labels";
-
-/** One chip of a row: a label, or `null` for "no label of this row", what it reads, how many listed tickets it matches, and whether it is chosen. */
-export type LabelChip = Readonly<{ label: string | null; text: string; count: number; choice: string; pressed: boolean }>;
-
-/** One row of chips: its group (`null` for the labels in no group), the name it is shown under, its chips, and whether All is pressed. */
-export type LabelRow = Readonly<{ group: string | null; name: string; chips: readonly LabelChip[]; all: boolean }>;
 
 /**
  * What a chosen chip is remembered as: its group and label, as JSON, so neither a group's nor a label's name can be mistaken for the other's
@@ -52,11 +41,11 @@ const chipOrder = (a: LabelChip, b: LabelChip): number => (a.label === null ? 1 
 export function withLabels<T extends Labelled>(
   tickets: readonly T[],
   chosen: ReadonlySet<string>,
-  options: { listed?: readonly Labelled[]; universe?: readonly Labelled[] } = {},
+  options: ListOptions = {},
 ): T[] {
   const { listed = tickets, universe = listed } = options;
   const rows = labelRows(listed, chosen, universe);
-  return tickets.filter((t) => meetsLabels(t, rows));
+  return tickets.filter((t) => isMeetingLabels(t, rows));
 }
 
 /**
@@ -66,7 +55,7 @@ export function withLabels<T extends Labelled>(
  * @param ticket the ticket to test
  * @param rows the label rows the chosen chips are read from
  */
-export function meetsLabels(ticket: Labelled, rows: readonly LabelRow[]): boolean {
+export function isMeetingLabels(ticket: Labelled, rows: readonly LabelRow[]): boolean {
   return rows.every((row) => {
     const pressed = row.chips.filter((c) => c.pressed);
     if (pressed.length === 0) return true;
@@ -87,10 +76,10 @@ export function meetsLabels(ticket: Labelled, rows: readonly LabelRow[]): boolea
 export function labelRows(tickets: readonly Labelled[], chosen: ReadonlySet<string>, universe: readonly Labelled[] = tickets): LabelRow[] {
   const chips = new Map<string | null, LabelChip[]>(rowsOf(tickets, chosen).map((row) => [row.group, [...row.chips]]));
   for (const row of rowsOf(universe, chosen)) keepChosenChips(chips, row);
-  const order = [...chips.keys()].sort((a, b) => (a === null ? 1 : b === null ? -1 : a.localeCompare(b)));
+  const order = chips.keys().toArray().toSorted((a, b) => (a === null ? 1 : (b === null ? -1 : a.localeCompare(b))));
   return order.map((group) => {
-    const ordered = [...(chips.get(group) ?? [])].sort(chipOrder);
-    return { group, name: group ?? UNGROUPED, chips: ordered, all: !ordered.some((c) => c.pressed) };
+    const ordered = [...(chips.get(group) ?? [])].toSorted(chipOrder);
+    return { group, name: group ?? UNGROUPED, chips: ordered, all: ordered.every((c) => !c.pressed) };
   });
 }
 
@@ -102,7 +91,7 @@ export function labelRows(tickets: readonly Labelled[], chosen: ReadonlySet<stri
  */
 function rowsOf(tickets: readonly Labelled[], chosen: ReadonlySet<string>): LabelRow[] {
   const groups = countsByGroup(tickets);
-  return [...groups.keys()].map((group) => rowOf({ group, counts: groups.get(group) ?? new Map<string, number>(), tickets, chosen }));
+  return groups.keys().map((group) => rowOf({ group, counts: groups.get(group) ?? new Map<string, number>(), tickets, chosen })).toArray();
 }
 
 function countsByGroup(tickets: readonly Labelled[]): Map<string | null, Map<string, number>> {
@@ -112,33 +101,49 @@ function countsByGroup(tickets: readonly Labelled[]): Map<string | null, Map<str
 }
 
 function countTicket(groups: Map<string | null, Map<string, number>>, ticket: Labelled): void {
-  const seen = new Set<string>();
-  (ticket.labels ?? []).forEach(({ name, group }) => {
-    const counts = groups.get(group) ?? new Map<string, number>();
-    groups.set(group, counts);
-    if (seen.has(labelChoice(group, name))) return;
-    seen.add(labelChoice(group, name));
-    counts.set(name, (counts.get(name) ?? 0) + 1);
-  });
+  const labels = firstOfEachChoice(ticket.labels ?? []);
+  for (const label of labels) countLabel(groups, label);
 }
 
-function rowOf({ group, counts, tickets, chosen }: { group: string | null; counts: Map<string, number>; tickets: readonly Labelled[]; chosen: ReadonlySet<string> }): LabelRow {
+/**
+ * Counts one label of a ticket in its group, the first of its choice only.
+ * @param groups the counts of each group
+ * @param label the label, with its group and name
+ * @param label.group the group of the label, null for a loose one
+ * @param label.name the name of the label
+ */
+function countLabel(groups: Map<string | null, Map<string, number>>, { name, group }: NonNullable<Labelled["labels"]>[number]): void {
+  const counts = groups.get(group) ?? new Map<string, number>();
+  counts.set(name, (counts.get(name) ?? 0) + 1);
+  groups.set(group, counts);
+}
+
+/**
+ * The labels of a ticket with each label choice kept once, at its first place.
+ * @param labels the labels of the ticket
+ */
+function firstOfEachChoice(labels: NonNullable<Labelled["labels"]>): NonNullable<Labelled["labels"]> {
+  const choices = labels.map(({ name, group }) => labelChoice(group, name));
+  return labels.filter((_, index) => choices.indexOf(choices[index]!) === index);
+}
+
+function rowOf({ group, counts, tickets, chosen }: RowSource): LabelRow {
   const name = group ?? UNGROUPED;
   const chip = (label: string | null, text: string, count: number): LabelChip => {
     const choice = labelChoice(group, label);
     return { label, text, count, choice, pressed: chosen.has(choice) };
   };
-  const labels = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([label, count]) => chip(label, label, count));
+  const labels = [...counts].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([label, count]) => chip(label, label, count));
   const none = tickets.filter((t) => labelsOf(t, group).length === 0).length;
   const chips = none > 0 ? [...labels, chip(null, group === null ? "(no label)" : `(no ${name})`, none)] : labels;
-  return { group, name, chips, all: !chips.some((c) => c.pressed) };
+  return { group, name, chips, all: chips.every((c) => !c.pressed) };
 }
 
 function keepChosenChips(chips: Map<string | null, LabelChip[]>, row: LabelRow): void {
-  row.chips.forEach((chip) => {
+  for (const chip of row.chips) {
     const have = chips.get(row.group) ?? [];
-    if (chip.pressed && !have.some((c) => c.choice === chip.choice)) chips.set(row.group, [...have, { ...chip, count: 0 }]);
-  });
+    if (chip.pressed && have.every((c) => c.choice !== chip.choice)) chips.set(row.group, [...have, { ...chip, count: 0 }]);
+  }
 }
 
 /**
@@ -171,4 +176,4 @@ function groupOfPair(parsed: unknown): string | null | undefined {
  * @param ticket the ticket whose tags are read
  */
 export const groupTags = (ticket: Labelled): ViewLabel[] =>
-  (ticket.labels ?? []).filter((label) => label.group !== null).sort((a, b) => (a.group ?? "").localeCompare(b.group ?? "") || a.name.localeCompare(b.name));
+  (ticket.labels ?? []).filter((label) => label.group !== null).toSorted((a, b) => (a.group ?? "").localeCompare(b.group ?? "") || a.name.localeCompare(b.name));

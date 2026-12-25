@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { clearedRow } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
 import { planChoiceOf, prioritiesOf, type PlanChoice } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
-import { showsOwner } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import { isShowingOwner } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import type { TicketView } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { ofPicked } from "../shell/shell-model.ts";
@@ -62,6 +62,6 @@ export function useList(state: FilterState): ListView {
   const source: SegmentSource | null = config === null ? null : { ofProject: projectOfAll, all: allTickets, scope, config, held: shell.held, scopesRead: shell.scopesRead };
   return {
     sections: sectionsOf(projectTickets, kept, shell.contextParents), source,
-    showsOwner: config?.viewer !== undefined && showsOwner(scope), menus: state.menus(projectTickets, inScope, planPatternOf(config)),
+    showsOwner: config?.viewer !== undefined && isShowingOwner(scope), menus: state.menus(projectTickets, inScope, planPatternOf(config)),
   };
 }

@@ -9,7 +9,7 @@ import type { BoardLogRead } from "../ticket-mode/board-log/board-log.ts";
 import type { BoardLoadView } from "../ticket-mode/board-load/board-load.ts";
 import { eventSourcesLine, type EventSourceRow } from "../ticket-mode/change-hints/event-source.ts";
 import type { HostRead } from "../ticket-mode/board-routes/host-route.ts";
-import type { ShortRunTurn } from "../ticket-mode/short-run-turn/turn.ts";
+import type { ShortRunTurn } from "../ticket-mode/short-run-turn/turn.types.ts";
 import type { PaneRead } from "../ticket-mode/pane-screen/pane-route.ts";
 import type { HealthFigures } from "../ticket-mode/instance-health/health-figures.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";

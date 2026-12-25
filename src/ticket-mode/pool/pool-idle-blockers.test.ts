@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
-import { dismissedLast, idleBlockerSweep } from "../ticket-picking/idle-blockers.ts";
+import { isDismissedLast, idleBlockerSweep } from "../ticket-picking/idle-blockers.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { holderMove } from "../board-view/long-waits.ts";
@@ -143,12 +143,12 @@ test("HEY-158: a ticket whose run a person dismissed is not queued by the sweep,
 
 test("HEY-158: a ticket a person queued again after dismissing it is treated as before", () => {
   const dismissed = logEvent(emptyQueue(1), IDLE, { at: 900, body: { kind: "dismissed" } });
-  assert.equal(dismissedLast(dismissed, IDLE), true);
-  assert.equal(dismissedLast(logEvent(dismissed, IDLE, { at: 950, body: { kind: "queued" } as never }), IDLE), false);
-  assert.equal(dismissedLast(emptyQueue(1), IDLE), false, "no log reads false");
+  assert.equal(isDismissedLast(dismissed, IDLE), true);
+  assert.equal(isDismissedLast(logEvent(dismissed, IDLE, { at: 950, body: { kind: "queued" } as never }), IDLE), false);
+  assert.equal(isDismissedLast(emptyQueue(1), IDLE), false, "no log reads false");
 });
 
 test("HEY-261: a ticket whose process the board stopped after a person dismissed its run still reads as dismissed", () => {
   const dismissed = logEvent(emptyQueue(1), IDLE, { at: 900, body: { kind: "dismissed" } });
-  assert.equal(dismissedLast(logEvent(dismissed, IDLE, { at: 950, body: { kind: "ticket-process", name: "web", step: "ticket-ended", detail: "" } }), IDLE), true);
+  assert.equal(isDismissedLast(logEvent(dismissed, IDLE, { at: 950, body: { kind: "ticket-process", name: "web", step: "ticket-ended", detail: "" } }), IDLE), true);
 });

@@ -35,7 +35,8 @@ import { followDecisionsOf, followsDecisions, holdsSessionDecisions, holdSession
 import { asksForWork, decisionsChange, keepsPlan } from "../decisions/decisions-change.ts";
 import { withoutDecisions } from "../decisions/ticket-decisions.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { textsFollowingPriorities, type TextsRead } from "../start-order/follow-priority.ts";
+import { textsFollowingPriorities } from "../start-order/follow-priority.ts";
+import type { TextsRead } from "../start-order/follow-priority.types.ts";
 import { planFiles, titleOfDownload } from "./plan-file-reading.ts";
 import { saveFindings } from "./findings-file.ts";
 export { isPlanUnreadable, planDecisions, planFiles, planStepSection, planTexts, planUnreadableWords, plannedAgainstIn } from "./plan-file-reading.ts";

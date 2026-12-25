@@ -19,7 +19,7 @@ import { isCheckRun } from "../after-merge/verify.ts";
 import { isCiHeld } from "../ci-spend/hold.ts";
 import { pathsUnread, startReadHold } from "../queue/start-reads.ts";
 import { logOf } from "../queue/run-log.ts";
-import { awaitsReadsAfterPlanning } from "../start-order/kept-slot.ts";
+import { isAwaitingReadsAfterPlanning } from "../start-order/kept-slot.ts";
 import { approvedRoundsAhead, inStartOrder, isApprovedRound } from "../start-order/order.ts";
 import { afterPriority, hasPriority, isSelfQueuedFinding } from "../self-queued/after-priority.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
@@ -155,11 +155,11 @@ const isClearOfOverlap = (entry: Entry, queue: Queue): boolean => {
 export const keptSlots = (queue: Queue, now: number): number => (queue.paused ? 0 : queue.entries.filter((entry) => keepsSlot(entry, queue, now)).length);
 
 /**
- * Whether the queued run `entry` of `queue` keeps, at `now`, the slot its planner held until its first reads end ({@link awaitsReadsAfterPlanning}): nothing else that is known holds it. Overlap is asked only once its plan's paths are read, since a run whose paths are unread
+ * Whether the queued run `entry` of `queue` keeps, at `now`, the slot its planner held until its first reads end ({@link isAwaitingReadsAfterPlanning}): nothing else that is known holds it. Overlap is asked only once its plan's paths are read, since a run whose paths are unread
  * claims its whole repository. Without a clock no read is waited for, so none is kept. PURE.
  */
 const keepsSlot = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
-  now !== undefined && awaitsReadsAfterPlanning(entry, logOf(queue, entry.ticket.key)) && !heldByWhatIsKnown(entry, queue) && !stepPaused(entry) && !boardHoldsStarts(queue, now)
+  now !== undefined && isAwaitingReadsAfterPlanning(entry, logOf(queue, entry.ticket.key)) && !heldByWhatIsKnown(entry, queue) && !stepPaused(entry) && !boardHoldsStarts(queue, now)
   && isClearOfOverlap(entry, queue);
 
 /** Whether the run of `entry` does not fit the host. A batch is one run: once `fits` refuses a member, the run is kept in `unfit` and none of it starts. */

@@ -19,7 +19,7 @@ import { DEAD_BLOCKER_TARGET } from "../dead-blockers/detect.ts";
 import { syncDeadBlockers } from "../dead-blockers/sweep.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import { DO_NOT_QUEUE } from "../idle-fill/detect.ts";
-import { inWork, takenState } from "../ticket-picking/pick-taken.ts";
+import { isInWork, takenState } from "../ticket-picking/pick-taken.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
@@ -103,7 +103,7 @@ async function readTracker(ctx: PoolContext, memory: Memory): Promise<Reading> {
   const listed = await readListed(ctx, label);
   const onBoard = new Set(ctx.store.get().entries.map(({ ticket }) => ticket.key));
   const reading = observe(memory.seen, { listed, onBoard, label }, at);
-  const held = await heldBy(ctx, listed.map(({ ticket }) => ticket).filter((ticket) => inWork(ticket, ctx.settings.takenStates)));
+  const held = await heldBy(ctx, listed.map(({ ticket }) => ticket).filter((ticket) => isInWork(ticket, ctx.settings.takenStates)));
   remember(memory, { seen: reading.seen, readAt: at, listed: new Map(listed.map((each) => [each.ticket.key, each])), heldBy: held });
   return reading;
 }

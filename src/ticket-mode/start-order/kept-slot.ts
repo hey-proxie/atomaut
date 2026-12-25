@@ -14,7 +14,7 @@ import { isTicketUrgent } from "./order.ts";
  * Whether the queued run `entry` has an urgent ticket, has just been planned, and waits only for the first reads after its planning, neither of which has failed. A review round, a talk session, a later step and a run queued again after it
  * had started, as its `log` tells, are none of these. PURE.
  */
-export function awaitsReadsAfterPlanning(entry: Entry, log: readonly RunEvent[]): boolean {
+export function isAwaitingReadsAfterPlanning(entry: Entry, log: readonly RunEvent[]): boolean {
   const isPlannedWork = entry.phase === "queued" && entry.planned === true && entry.plan === undefined && entry.review === undefined && entry.talk !== true;
   const isUnread = entry.blockersReadAt === undefined || pathsUnread(entry);
   const hasFailed = entry.blockersFailure !== undefined || entry.pathsFailure !== undefined;

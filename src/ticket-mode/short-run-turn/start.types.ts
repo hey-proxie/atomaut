@@ -1,7 +1,7 @@
 import type { fitGate, Wait } from "../host-pressure/pool-fit.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import type { ShortRunTurn } from "./turn.ts";
+import type { ShortRunTurn } from "./turn.types.ts";
 
 /** How the pool opens a publish run and a new-ticket or check run, each recorded as starting before its call returns, and how it asks the host's preflight. */
 export type Starters = Readonly<{ publish: (context: PoolContext) => Promise<void>; writer: (context: PoolContext, run: WriterRun) => Promise<void>; preflight: (context: PoolContext) => Promise<string | null> }>;
