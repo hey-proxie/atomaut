@@ -316,8 +316,6 @@ const listing: StandIn = ({ file }) => (file === "gh" ? { stdout: '[{"number":20
  * @param commandArguments the command's own arguments
  */
 function cli(commandArguments: string[]) {
-  const { run, host } = listingOf([2049]);
-  host.rows!.runnerWith = () => run;
   const listing: StandIn = ({ file }) => (file === "gh" ? { stdout: '[{"number":2049}]' } : undefined);
   return answeringPrograms(listing, () => inProcess(asProgram(CLI_URL, commandArguments, crashingAsNode(main)), {}));
 }
