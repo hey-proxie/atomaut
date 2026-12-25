@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { activeCodeHost } from "../../plugins/active.ts";
 import type { CodeHostWrapper } from "../../plugins/contracts/code-host.ts";
 import { runsAnotherCopy } from "../../install/shell-command/shell-command.ts";
-import { installedToolLink, toolDir } from "../../install/tool-copy/tool-versions.ts";
+import { installedToolLink, toolDirectory } from "../../install/tool-copy/tool-versions.ts";
 import { wrapperInputsOf } from "../../plugins/host-place.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
 import { binDirectory, leadsDirectory, leadsListText, shippedContext, shippedScriptText, textOf, workersDirectory, type ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
@@ -139,7 +139,7 @@ function accountTextFiles({ deps, leadsDir, workersDir }: { deps: NonNullable<Pa
 function agentOrgLauncher(scriptDir: string, deps: ShippedDeps): OwnedIdentityFile[] {
   const { host } = shippedContext(deps);
   const env = deps.env ?? process.env;
-  const current = installedToolLink(toolDir(env, host().home));
+  const current = installedToolLink(toolDirectory(env, host().home));
   const target = join(scriptDir, "atomaut");
   const read = (path: string): string | null => textOf(path, deps.read ?? readFileSync);
   const stale = current !== null && runsAnotherCopy(target, current, { home: host().home, env, read });

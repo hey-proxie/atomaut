@@ -12,10 +12,11 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { findBun } from "../install/programs/bun.ts";
-import { isWholeRelease, pluginRelease, stagedReleaseDir, type PluginRelease } from "../install/terminal-holder/terminal-release.ts";
+import { isWholeRelease, pluginRelease, stagedReleaseDirectory } from "../install/terminal-holder/terminal-release.ts";
+import type { PluginRelease } from "../install/terminal-holder/index.types.ts";
 import { readOrNull } from "../install/paths.ts";
 import { servicePath } from "../install/service.ts";
-import { herdrConfigDir, localTerminalPort, pluginRoot, terminalPairProgram, type TerminalProgram } from "../install/terminal.ts";
+import { herdrConfigDirectory, localTerminalPort, pluginRoot, terminalPairProgram, type TerminalProgram } from "../install/terminal.ts";
 import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.ts";
@@ -146,7 +147,7 @@ function terminalPage(port: number, exposed: Exposed): string {
  * @param deps what this machine offers to read: its environment, home directory and files
  */
 export function terminalPair(settings: TicketSettings, port: number, deps: TerminalDeps): TerminalProgram | string {
-  const root = pluginRoot(deps.read(join(herdrConfigDir(deps.env, deps.home), "plugins.json")));
+  const root = pluginRoot(deps.read(join(herdrConfigDirectory(deps.env, deps.home), "plugins.json")));
   if (root === null) return "herdr web ui is not installed: run `atomaut onboard`, which installs it";
   const path = servicePath(deps.env.PATH);
   const bun = findBun(deps.home, path, deps.exists);
@@ -159,7 +160,7 @@ export function terminalPair(settings: TicketSettings, port: number, deps: Termi
 
 /** The folder the terminal runs `release` from, found with `deps`: its copy when the service has made it, else the plugin's own. Pairing copies nothing. */
 function servedRelease(release: PluginRelease, deps: TerminalDeps): string {
-  const staged = stagedReleaseDir(deps.env, deps.home, release.name);
+  const staged = stagedReleaseDirectory(deps.env, deps.home, release.name);
   return isWholeRelease(staged, deps.exists) ? staged : release.directory;
 }
 

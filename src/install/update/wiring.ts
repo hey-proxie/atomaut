@@ -20,8 +20,9 @@ import { pinnedPnpm } from "../programs/pnpm.ts";
 import { runProgram, stateOfRecord, updateConventions, type ConventionsUpdate, type Run } from "../programs/plugin-install.ts";
 import { updateStatusPath, writeUpdateStatus } from "./update-safety.ts";
 import { clearDrain, drainPath, readDrain, writeDrain } from "./update-drain.ts";
-import { toolDir } from "../tool-copy/tool-versions.ts";
-import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mirrorGit, pruneVersions, seedMirror, swapCurrent, uiBuildReleased, type Exec, type Git } from "../tool-copy/tool-install.ts";
+import { toolDirectory } from "../tool-copy/tool-versions.ts";
+import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mirrorGit, pruneVersions, didSeedMirror, swapCurrent, uiBuildReleased } from "../tool-copy/tool-install.ts";
+import type { Exec, Git } from "../tool-copy/tool-install.types.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { migrateThroughCurrent } from "../update-units.ts";
 import { isAlive, listenerRelease, restartsItself } from "../../messaging/watch/release-watch.ts";
@@ -31,11 +32,12 @@ import { gitRemoteTags, herdrStatusPath, herdrUpkeep, readHerdrStatus, runHerdr,
 import { standingFacts, standingFactsPath } from "../migration/standing-facts.ts";
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
 import { runPluginAction, type PluginActionRun } from "../herdr/herdr-program.ts";
-import { herdrConfigDir } from "../terminal.ts";
+import { herdrConfigDirectory } from "../terminal.ts";
 import { hostInstallUpkeep } from "../host/host-install.ts";
 import { hostCheckHistoryPath, recordHostCheck } from "../host/host-check-history.ts";
 import { messageOf } from "../doctor/doctor-repair.ts";
-import { UpdateRefusal, type Channel, type UpdateDeps } from "./deps.ts";
+import { UpdateRefusal } from "./dependencies.ts";
+import type { Channel, UpdateDependencies } from "./index.types.ts";
 
 /**
  * The production wiring of the update: the real mirror, builds, services, queue and status. Corepack fetches the pinned pnpm the first time, and with no person at a prompt it must not ask.
@@ -43,7 +45,7 @@ import { UpdateRefusal, type Channel, type UpdateDeps } from "./deps.ts";
  * @param upkeep what each enabled plugin keeps true
  * @param newestHerdr herdr's newest version, read before the lock
  */
-export function defaultUpdateDeps(upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewest): UpdateDeps {
+export function defaultUpdateDeps(upkeep: UpdateDependencies["upkeep"], newestHerdr: HerdrNewest): UpdateDependencies {
   process.env.COREPACK_ENABLE_DOWNLOAD_PROMPT = "0";
   const wired: WiringFacts = { home: homedir(), services: defaultServiceDeps(), settings: hostSettings() };
   return {
@@ -57,8 +59,8 @@ export function defaultUpdateDeps(upkeep: UpdateDeps["upkeep"], newestHerdr: Her
 /** What the wiring reads from this machine: the home folder, the service manager, and the host's ticket settings. */
 type WiringFacts = Readonly<{ home: string; services: ServiceDeps; settings: TicketSettings | null }>;
 
-function mirrorDeps(wired: WiringFacts): Pick<UpdateDeps, "root" | "git" | "fetch" | "build" | "completeUi" | "released" | "swap" | "current" | "pinned"> {
-  const tool = toolDir(process.env, wired.home);
+function mirrorDeps(wired: WiringFacts): Pick<UpdateDependencies, "root" | "git" | "fetch" | "build" | "completeUi" | "released" | "swap" | "current" | "pinned"> {
+  const tool = toolDirectory(process.env, wired.home);
   const git = mirrorGit(tool);
   return {
     root: TOOL_ROOT, git,
@@ -70,11 +72,11 @@ function mirrorDeps(wired: WiringFacts): Pick<UpdateDeps, "root" | "git" | "fetc
 
 function fetchTheMirror(tool: string, git: Git, channel: Channel): void {
   const exec: Exec = execFileSync;
-  if (!existsSync(join(tool, "repo.git", "HEAD"))) seedMirror(tool, execFileSync("git", ["-C", TOOL_ROOT, "remote", "get-url", "origin"], { encoding: "utf8", env: sandboxGitEnv() }).trim(), exec);
+  if (!existsSync(join(tool, "repo.git", "HEAD"))) didSeedMirror(tool, execFileSync("git", ["-C", TOOL_ROOT, "remote", "get-url", "origin"], { encoding: "utf8", env: sandboxGitEnv() }).trim(), exec);
   fetchMirror(git, channel);
 }
 
-function buildDeps(tool: string): Pick<UpdateDeps, "build" | "completeUi" | "released"> {
+function buildDeps(tool: string): Pick<UpdateDependencies, "build" | "completeUi" | "released"> {
   const exec: Exec = execFileSync;
   return {
     build: (name, ref) => buildVersion({ tool, name, ref, exec, pnpm: pinnedPnpm }),
@@ -83,7 +85,7 @@ function buildDeps(tool: string): Pick<UpdateDeps, "build" | "completeUi" | "rel
   };
 }
 
-function versionDeps(tool: string): Pick<UpdateDeps, "swap" | "current" | "pinned"> {
+function versionDeps(tool: string): Pick<UpdateDependencies, "swap" | "current" | "pinned"> {
   return {
     swap: (name) => swapCurrent(tool, name),
     current: () => currentVersionName(tool),
@@ -91,7 +93,7 @@ function versionDeps(tool: string): Pick<UpdateDeps, "swap" | "current" | "pinne
   };
 }
 
-function serviceDeps(wired: WiringFacts): Pick<UpdateDeps, "state" | "restart" | "restartsItself" | "liveRuns" | "startingRuns" | "pause" | "inUse" | "prune"> {
+function serviceDeps(wired: WiringFacts): Pick<UpdateDependencies, "state" | "restart" | "restartsItself" | "liveRuns" | "startingRuns" | "pause" | "inUse" | "prune"> {
   const { home, services } = wired;
   return {
     state: (name) => serviceState(name, services),
@@ -101,8 +103,8 @@ function serviceDeps(wired: WiringFacts): Pick<UpdateDeps, "state" | "restart" |
   };
 }
 
-function queueDeps({ home }: WiringFacts): Pick<UpdateDeps, "liveRuns" | "startingRuns" | "pause" | "inUse" | "prune"> {
-  const tool = toolDir(process.env, home);
+function queueDeps({ home }: WiringFacts): Pick<UpdateDependencies, "liveRuns" | "startingRuns" | "pause" | "inUse" | "prune"> {
+  const tool = toolDirectory(process.env, home);
   return {
     liveRuns: () => readLiveRuns(),
     startingRuns: () => readStartingRuns(),
@@ -114,7 +116,7 @@ function queueDeps({ home }: WiringFacts): Pick<UpdateDeps, "liveRuns" | "starti
   };
 }
 
-function recordDeps(wired: WiringFacts): Pick<UpdateDeps, "migrate" | "drain" | "maxDeferHours" | "now" | "status"> {
+function recordDeps(wired: WiringFacts): Pick<UpdateDependencies, "migrate" | "drain" | "maxDeferHours" | "now" | "status"> {
   return {
     ...migrateDeps(wired),
     ...drainDeps(wired),
@@ -123,8 +125,8 @@ function recordDeps(wired: WiringFacts): Pick<UpdateDeps, "migrate" | "drain" | 
   };
 }
 
-function migrateDeps({ home, services, settings }: WiringFacts): Pick<UpdateDeps, "migrate"> {
-  const tool = toolDir(process.env, home);
+function migrateDeps({ home, services, settings }: WiringFacts): Pick<UpdateDependencies, "migrate"> {
+  const tool = toolDirectory(process.env, home);
   return {
     migrate: () => migrateThroughCurrent({
       tool, oldRoot: TOOL_ROOT,
@@ -133,7 +135,7 @@ function migrateDeps({ home, services, settings }: WiringFacts): Pick<UpdateDeps
   };
 }
 
-function drainDeps({ home, settings }: WiringFacts): Pick<UpdateDeps, "drain" | "maxDeferHours"> {
+function drainDeps({ home, settings }: WiringFacts): Pick<UpdateDependencies, "drain" | "maxDeferHours"> {
   const drainFile = drainPath(process.env, home);
   return {
     drain: { read: () => readDrain(drainFile), write: (record) => writeDrain(drainFile, record), clear: () => clearDrain(drainFile) },
@@ -141,12 +143,12 @@ function drainDeps({ home, settings }: WiringFacts): Pick<UpdateDeps, "drain" | 
   };
 }
 
-function statusDeps({ home }: WiringFacts): Pick<UpdateDeps, "status"> {
+function statusDeps({ home }: WiringFacts): Pick<UpdateDependencies, "status"> {
   const statusPath = updateStatusPath(process.env, home);
   return { status: { write: (status) => writeUpdateStatus(statusPath, status) } };
 }
 
-function upkeepDeps({ home, services, settings }: WiringFacts, upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewest): Pick<UpdateDeps, "upkeep" | "conventions" | "herdr" | "watchdog" | "runsSlice" | "listener" | "restarts" | "hostInstall" | "hostCheckHistory" | "repair" | "out"> {
+function upkeepDeps({ home, services, settings }: WiringFacts, upkeep: UpdateDependencies["upkeep"], newestHerdr: HerdrNewest): Pick<UpdateDependencies, "upkeep" | "conventions" | "herdr" | "watchdog" | "runsSlice" | "listener" | "restarts" | "hostInstall" | "hostCheckHistory" | "repair" | "out"> {
   return {
     upkeep,
     ...conventionsWiring(settings, home),
@@ -158,8 +160,8 @@ function upkeepDeps({ home, services, settings }: WiringFacts, upkeep: UpdateDep
   };
 }
 
-function hostDeps(home: string): Pick<UpdateDeps, "hostInstall" | "hostCheckHistory" | "repair" | "out"> {
-  const tool = toolDir(process.env, home);
+function hostDeps(home: string): Pick<UpdateDependencies, "hostInstall" | "hostCheckHistory" | "repair" | "out"> {
+  const tool = toolDirectory(process.env, home);
   return {
     hostInstall: () => hostInstallUpkeep(tool),
     hostCheckHistory: (move) => recordHostCheck({ tool, path: hostCheckHistoryPath(process.env, home), move }),
@@ -182,7 +184,7 @@ export function versionsInUse(queue: Queue | null, { state, now, alive }: Readon
  * The production wiring of the update's repairs (A11-500): the doctor's own rows and repairs, read as `atomaut doctor` reads them. The doctor's modules are loaded only when the repairs run, so the move is not slowed by
  * its imports. A queue that cannot be read is taken as live, as `doctor --fix` takes it, so a restart waits.
  */
-function doctorRepairWiring(): UpdateDeps["repair"] {
+function doctorRepairWiring(): UpdateDependencies["repair"] {
   return {
     diagnose: async () => {
       const { defaultDoctorDeps } = await import("../doctor/machine-deps.ts");
@@ -215,7 +217,7 @@ export function pinnedVersion(env: NodeJS.ProcessEnv = process.env): string | un
  * @param services the service manager, files and env the wiring runs on
  * @param seams a stand-in `herdr` or git for a test
  */
-export function herdrWiring(newestHerdr: HerdrNewest, services: ServiceDeps, seams: HerdrSeams = {}): Pick<UpdateDeps, "herdr"> {
+export function herdrWiring(newestHerdr: HerdrNewest, services: ServiceDeps, seams: HerdrSeams = {}): Pick<UpdateDependencies, "herdr"> {
   const { env, home } = services;
   return {
     herdr: () => herdrUpkeep({
@@ -261,7 +263,7 @@ function herdrCommandWiring(seams: HerdrSeams): Pick<PluginReinstallDeps, "herdr
 function herdrMachineWiring(services: ServiceDeps): Pick<PluginReinstallDeps, "pluginsJson" | "bunDir" | "path" | "exists" | "terminalState" | "restartTerminal" | "now"> {
   const { env, home } = services;
   return {
-    pluginsJson: () => services.read(join(herdrConfigDir(env, home), "plugins.json")),
+    pluginsJson: () => services.read(join(herdrConfigDirectory(env, home), "plugins.json")),
     bunDir: () => bunFolder(services),
     path: env.PATH ?? "/usr/bin:/bin",
     exists: services.exists,
@@ -281,7 +283,7 @@ function bunFolder(services: ServiceDeps): string | null {
  * is a person's `atomaut stop watchdog`, and is left stopped. Exported so the wiring is tested with stand-in services.
  * @param services the service manager, files and env the wiring runs on
  */
-export function watchdogWiring(services: ServiceDeps): Pick<UpdateDeps, "watchdog"> {
+export function watchdogWiring(services: ServiceDeps): Pick<UpdateDependencies, "watchdog"> {
   return {
     watchdog: () => keepWatchdog(services),
   };
@@ -305,12 +307,12 @@ function registerWatchdog(services: ServiceDeps): ConventionsUpdate {
  * The production wiring of the listener's upkeep and the restart watch (HEY-374). Exported so the wiring is tested with stand-in services.
  * @param services the service manager, files and env the wiring runs on
  */
-export function listenerWiring(services: ServiceDeps): Pick<UpdateDeps, "listener" | "restarts"> {
+export function listenerWiring(services: ServiceDeps): Pick<UpdateDependencies, "listener" | "restarts"> {
   return { listener: () => keepListener(services), restarts: () => reportRestarts(liveRestartSeams(services)) };
 }
 
 /** The production wiring of the runs slice's upkeep (HEY-141) over `services`, so the slice reaches a host that is already installed. Exported so the wiring is tested with stand-in services. */
-export function runsSliceWiring(services: ServiceDeps): Pick<UpdateDeps, "runsSlice"> {
+export function runsSliceWiring(services: ServiceDeps): Pick<UpdateDependencies, "runsSlice"> {
   return { runsSlice: () => runsSliceUpkeep(services) };
 }
 
@@ -329,7 +331,7 @@ function runsSliceUpkeep(services: ServiceDeps): ConventionsUpdate {
  * @param home the user's home folder
  * @param run runs a program, `claude` by default
  */
-export function conventionsWiring(settings: Pick<TicketSettings, "plugins"> | null, home: string, run: Run = runProgram): Pick<UpdateDeps, "conventions"> {
+export function conventionsWiring(settings: Pick<TicketSettings, "plugins"> | null, home: string, run: Run = runProgram): Pick<UpdateDependencies, "conventions"> {
   return {
     conventions: () => (settings === null ? { said: [], failed: [] } : updateConventions(settings.plugins, { run, stateOf: stateOfRecord(home, { record: join(home, ".claude", "plugins", "installed_plugins.json") }) })),
   };

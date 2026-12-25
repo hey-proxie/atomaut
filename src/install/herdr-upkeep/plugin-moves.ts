@@ -7,7 +7,8 @@ import { pluginEntries, type InstalledPlugin, type PluginEntries } from "../herd
 import type { PluginFailure } from "../herdr/herdr-status.ts";
 import type { RunResult } from "../service.ts";
 import { TERMINAL_PLUGIN } from "../terminal.ts";
-import { missingPluginBuild, type PluginFiles } from "../terminal-holder/terminal-release.ts";
+import { missingPluginBuild } from "../terminal-holder/terminal-release.ts";
+import type { PluginFiles } from "../terminal-holder/index.types.ts";
 import type { HerdrUpkeepDeps, Lines, PluginReinstallDeps } from "./upkeep-seams.ts";
 
 /** The command a terminal that did not restart onto a moved plugin is recorded with: what a person would run, and what the next upkeep run does again. */

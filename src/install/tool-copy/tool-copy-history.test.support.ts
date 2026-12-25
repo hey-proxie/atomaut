@@ -7,12 +7,12 @@
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
+import type { CheckoutRequest, HistoryActs, InstallLayout } from "./tool-copy-history.test.support.types.ts";
+import type { HistoryCommits } from "./index.types.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { memoryCopyGit, type CopyRepositories } from "./tool-copy-git-memory.test.support.ts";
-import { realCopySeams, type CopySeams } from "./tool-copy.ts";
-
-/** The acts a history is made with, in either world. */
-export type HistoryActs = Readonly<{ commit: (message: string) => string; branch: (name: string) => void; tag: (name: string) => void; checkout: (name: string) => void }>;
+import { memoryCopyGit } from "./tool-copy-git-memory.test.support.ts";
+import type { CopyRepositories, CopySeams } from "./index.types.ts";
+import { realCopySeams } from "./tool-copy.ts";
 
 /** The machine's reads with git answered from `repositories`: paths and `package.json`s are the real ones. */
 export const memorySeams = (repositories: CopyRepositories): CopySeams => ({ ...realCopySeams, git: memoryCopyGit(repositories) });
@@ -35,7 +35,7 @@ export function memoryHistory() {
  * @param work the folder the files are written into
  * @param acts how this world commits, branches, tags and checks out
  */
-export function buildHistory(work: string, acts: HistoryActs): { old: string; source: string; ahead: string } {
+export function buildHistory(work: string, acts: HistoryActs): HistoryCommits {
   const commit = committing(work, acts);
   const old = commit("old", "0.2.0");
   const source = commit("source", "0.2.0");
@@ -58,7 +58,7 @@ const committing = (work: string, acts: HistoryActs) => (message: string, versio
  * @param tool the install's folder
  * @param installed the release folder that `current` names, such as `v0.304.1`
  */
-export function installAt(tool: string, installed: string): { tool: string; folder: (name: string) => string } {
+export function installAt(tool: string, installed: string): InstallLayout {
   const folder = (name: string): string => join(tool, "versions", name);
   for (const name of [installed, "v0.276.0", "v0.310.0"]) mkdirSync(join(folder(name), "src"), { recursive: true });
   symlinkSync(`versions/${installed}`, join(tool, "current"));
@@ -75,7 +75,7 @@ function memoryActs(repository: MemoryRepository, tags: Set<string>): HistoryAct
 }
 
 /** A clone of `from` at the folder `path`, detached at `at`, which joins `repositories`. */
-function checkoutOf(repositories: CopyRepositories, { from, path, at }: { from: MemoryRepository; path: string; at: string }): string {
+function checkoutOf(repositories: CopyRepositories, { from, path, at }: CheckoutRequest): string {
   mkdirSync(path, { recursive: true });
   const clone = from.cloneTo(path);
   clone.detach(at);

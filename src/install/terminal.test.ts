@@ -2,7 +2,7 @@
 // no-token: none -- pure functions over strings; nothing is read or run
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { effectiveTerminal, herdrConfigDir, herdrSocket, localTerminalPort, loopbackPort, PAIRING_STEPS, pluginConfigDir, pluginRoot, terminalAddress, terminalPairProgram, terminalProgram, terminalTarget } from "./terminal.ts";
+import { effectiveTerminal, herdrConfigDirectory, herdrSocket, localTerminalPort, loopbackPort, PAIRING_STEPS, pluginConfigDir, pluginRoot, terminalAddress, terminalPairProgram, terminalProgram, terminalTarget } from "./terminal.ts";
 
 const RELEASE = "/h/.agent-org/terminal/releases/0.5.16-aaaa";
 const released = { env: { XDG_CONFIG_HOME: "/x" }, home: "/h", session: "work", port: 7400, root: "/r", release: RELEASE, launcher: true, bun: "/h/.bun/bin/bun", path: "/usr/bin" };
@@ -92,7 +92,7 @@ test("the supervisor gets HERDR_SOCKET for its session, which the plugin reads, 
   assert.equal(program.environment.HERDR_SOCKET, "/x/herdr/sessions/tickets/herdr.sock");
   assert.equal(program.environment.HERDR_SOCKET_PATH, undefined);
   assert.equal(program.environment.PATH, "/h/.bun/bin:/usr/bin");
-  assert.equal(herdrConfigDir({ XDG_CONFIG_HOME: "relative" }, "/h"), "/h/.config/herdr");
+  assert.equal(herdrConfigDirectory({ XDG_CONFIG_HOME: "relative" }, "/h"), "/h/.config/herdr");
   assert.equal(herdrSocket({}, "/h", "work"), "/h/.config/herdr/sessions/work/herdr.sock");
 });
 

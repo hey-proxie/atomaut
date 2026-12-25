@@ -24,8 +24,8 @@ import { type Env, readOrNull } from "../paths.ts";
 import { keepListener } from "../listener-upkeep.ts";
 import { type ServiceDeps, startService } from "../service.ts";
 import { realShellDeps } from "../shell-command/shell-command.ts";
-import { herdrConfigDir } from "../terminal.ts";
-import { toolDir } from "../tool-copy/tool-versions.ts";
+import { herdrConfigDirectory } from "../terminal.ts";
+import { toolDirectory } from "../tool-copy/tool-versions.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import type { OnboardDeps } from "./run-inputs.ts";
 import { startEach } from "./service-starts.ts";
@@ -73,7 +73,7 @@ function installDeps(home: string) {
     ensureBun: () => ensureBun(realBunDeps({ home, env: process.env, platform: process.platform, arch: process.arch })),
     installHerdr: () => installHerdr(realHerdrInstallDeps({ home, env: process.env, platform: process.platform, arch: process.arch })),
     putOnPath: (dir) => { process.env.PATH = [process.env.PATH, dir].filter(Boolean).join(delimiter); },
-    herdrPlugins: () => readOrNull(join(herdrConfigDir(process.env, home), "plugins.json")),
+    herdrPlugins: () => readOrNull(join(herdrConfigDirectory(process.env, home), "plugins.json")),
     newestPluginTag: (repo) => newestPluginTag(repo),
   } satisfies Partial<OnboardDeps>;
 }
@@ -83,7 +83,7 @@ function programDeps(home: string) {
     run: runProgram,
     which: (name) => whichOn(name, process.env),
     ghAs: (account) => asAccount(defaultGh, account),
-    shell: realShellDeps(process.env, home, toolDir(process.env, home)),
+    shell: realShellDeps(process.env, home, toolDirectory(process.env, home)),
     diagnose: () => diagnose(defaultDoctorDeps()),
     chromium: () => chromiumReport(),
     isRoot: () => process.getuid?.() === 0,

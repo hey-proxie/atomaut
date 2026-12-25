@@ -3,7 +3,7 @@
  * Two worlds are behind it: `release-world-real.ts` starts the programs, for the end-to-end tests, and `release-world-memory.ts` starts none, for every other test.
  * `release-world.e2e.test.ts` runs one list of cases against both, so the stand-in cannot drift from the programs.
  */
-import type { Exec } from "../tool-copy/tool-install.ts";
+import type { Exec } from "../tool-copy/tool-install.types.ts";
 import type { ReleaseServer } from "../fixtures/release-server.ts";
 
 export type ReleaseWorld = Readonly<{

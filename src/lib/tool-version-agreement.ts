@@ -25,7 +25,7 @@ import { sandboxGitEnv } from "./git-env.ts";
 import { chooseReleaseTag, LATEST } from "./release-tag.ts";
 import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE, type RunnerFact } from "./runner-comparison.ts";
 import { liveToolVersion, gitIn } from "./tool-version.ts";
-import { installedToolLink, toolDir, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../install/tool-copy/tool-versions.ts";
+import { installedToolLink, toolDirectory, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../install/tool-copy/tool-versions.ts";
 
 export { agreement, agreementReport, type Agreement, type RunnerFact, type RunnerReading } from "./runner-comparison.ts";
 
@@ -169,7 +169,7 @@ export function readFacts(host: { tool: string; home?: string; primary?: string;
 }
 
 /** The installed tool's `current` link on the host whose agent-org home is `home`, else null (no home named, or nothing installed there). */
-const installedLinkOf = (home: string | undefined): string | null => home === undefined ? null : installedToolLink(toolDir(process.env, home));
+const installedLinkOf = (home: string | undefined): string | null => home === undefined ? null : installedToolLink(toolDirectory(process.env, home));
 
 function ciFact(checkout: string, tool: string, memo: RunMemo | undefined): RunnerFact {
   try {

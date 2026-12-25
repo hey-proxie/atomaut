@@ -13,7 +13,7 @@ import type { HerdrPlace } from "../herdr/herdr-place.ts";
 import type { StatusFile } from "../update/update-safety.ts";
 import type { ShellReading } from "../shell-command/shell-command.ts";
 import type { HerdrCopies } from "../herdr/herdr-copies.ts";
-import type { PluginFiles } from "../terminal-holder/terminal-release.ts";
+import type { PluginFiles } from "../terminal-holder/index.types.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
 import type { Drain } from "../update/update-drain.ts";
 import type { RunVersion, PluginCopy } from "../../ticket-mode/queue/queue-pins.ts";

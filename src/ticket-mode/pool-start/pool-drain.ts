@@ -1,7 +1,7 @@
 // @ts-check
 import { homedir } from "node:os";
 import { drainPath, readDrain, writeDrain, type Drain, type DrainRecord } from "../../install/update/update-drain.ts";
-import { holdStands, readBootId, readRebootHold, rebootHoldPath } from "../../install/update/reboot-hold.ts";
+import { isHoldStanding, readBootId, readRebootHold, rebootHoldPath } from "../../install/update/reboot-hold.ts";
 import { defaultServiceDeps, runAutoUpdateNow } from "../../install/service.ts";
 import { herdrReason } from "../../agents/herdr-agents.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
@@ -55,7 +55,7 @@ export function isRebootHeld(ctx: PoolContext): boolean {
   }
   if (read.kind !== "held") return false;
   const bootId = (ctx.deps.restartReads?.bootId ?? readBootId)();
-  return holdStands(read.hold, ctx.now(), typeof bootId === "string" ? bootId : null);
+  return isHoldStanding(read.hold, ctx.now(), typeof bootId === "string" ? bootId : null);
 }
 
 /**

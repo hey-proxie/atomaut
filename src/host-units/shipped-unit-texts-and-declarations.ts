@@ -7,7 +7,7 @@ import { UNIT_MODES } from "./unit-asks.ts";
 import { exposureSettings } from "../plugins/exposure-settings.ts";
 import { isActive, resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { agentOrgHome, hostFilePath } from "../install/paths.ts";
-import { installedToolLink, toolDir } from "../install/tool-copy/tool-versions.ts";
+import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host/host-config.ts";
 import type { BeforeTick, HostConfig, ShippedContext, ShippedDeps } from "./shipped-unit-texts-and-declarations/unit-declaration-types.ts";
 import { HOST_OPTIONAL_UNITS, OPTIONAL_UNITS, TUNNEL_TEMPLATE } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
@@ -296,12 +296,12 @@ export function hostFileTold(host: HostConfig, installers: string): string {
  * itself does not change: it is also `clones["agent-org"]`, which reviews fetch from. `env` names the agent-org home the link is looked for in.
  */
 export function runningToolOf(host: HostConfig, env: NodeJS.ProcessEnv): string | undefined {
-  return installedToolLink(toolDir(env, host.home)) ?? host.tool;
+  return installedToolLink(toolDirectory(env, host.home)) ?? host.tool;
 }
 
 /** Whether `tool`, the directory a unit of `host` runs (as `env` places the agent-org home), is the installed `current` link: a version folder, which is not a git checkout. */
 function runsInstalledRelease(host: HostConfig, env: NodeJS.ProcessEnv, tool: string): boolean {
-  return tool === installedToolLink(toolDir(env, host.home));
+  return tool === installedToolLink(toolDirectory(env, host.home));
 }
 
 /**

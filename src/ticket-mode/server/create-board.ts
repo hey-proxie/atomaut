@@ -18,7 +18,7 @@ import { boardWrites } from "../outside-calls/person-writes.ts";
 import type { QueuedWritten } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";
 import { defaultDrainStore, updateNoteOf } from "../pool-start/pool-drain.ts";
-import { runningToolVersion, toolDir } from "../../install/tool-copy/tool-versions.ts";
+import { runningToolVersion, toolDirectory } from "../../install/tool-copy/tool-versions.ts";
 import { nextVersion, toolFolderReads } from "../ui-server/update-next.ts";
 import { queueOnChoice } from "../queue/queue-rechoose.ts";
 import { markQueuedBy } from "../queue/run-log.ts";
@@ -209,7 +209,7 @@ function queueOrRefuse(board: Board, tickets: readonly Ticket[], { model, effort
 function updateReader(deps: BoardDeps, store: Pick<Board["store"], "get">): Board["update"] {
   const drainStore = deps.poolDeps?.drain ?? defaultDrainStore();
   const version = deps.version === undefined ? runningToolVersion() : deps.version;
-  const reads = toolFolderReads(toolDir(process.env, homedir()));
+  const reads = toolFolderReads(toolDirectory(process.env, homedir()));
   const next = deps.next ?? (() => nextVersion(version, reads));
   return () => ({ version, note: updateNoteOf(drainStore.read(), store.get()), next: nextOrNull(next) });
 }

@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { withoutKeys } from "../src/lib/without-keys.ts";
-import { buildVersion, fetchMirror, mirrorGit, seedMirror, swapCurrent, withUpdateLock, type Exec } from "../src/install/tool-copy/tool-install.ts";
+import { buildVersion, fetchMirror, mirrorGit, didSeedMirror, swapCurrent, withUpdateLock } from "../src/install/tool-copy/tool-install.ts";
+import type { Exec } from "../src/install/tool-copy/tool-install.types.ts";
 import { clearDrain, drainPath, readDrain, writeDrain } from "../src/install/update/update-drain.ts";
 import { update, type UpdateDeps } from "../src/install/update.ts";
 import { captureHost } from "../src/ticket-mode/ui-server/capture.ts";
@@ -357,7 +358,7 @@ function installFirst(layout: Layout, ports: { port: number; uiPort: number }): 
 
 function installFirstVersion(layout: Layout): void {
   const git = mirrorGit(layout.tool);
-  seedMirror(layout.tool, layout.remote);
+  didSeedMirror(layout.tool, layout.remote);
   fetchMirror(git, "release");
   const built = buildVersion({ tool: layout.tool, name: "v0.273.0", ref: "refs/tags/v0.273.0", exec: install, pnpm: (args) => ({ command: "pnpm", args }), ui: OFFLINE });
   if (built.state === "failed") throw new Error(built.reason);

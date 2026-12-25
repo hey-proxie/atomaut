@@ -8,7 +8,7 @@ import { missingUnitNodes, missingUnitPrograms } from "./missing-program-finding
 import { modelEffortDrift, permissionModeDrift } from "./host-settings-drift.ts";
 import { readdirSync } from "node:fs";
 import { LATEST } from "../lib/release-tag.ts";
-import { installedToolLink, toolDir } from "../install/tool-copy/tool-versions.ts";
+import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
 import { installPendingFindings } from "../update-tool.ts";
 import { pnpmDrift } from "../host/host-pnpm.ts";
 import { codexClientDaemonDrift } from "../agents/codex-drift.ts";
@@ -62,7 +62,7 @@ Parameters<typeof hostIdentityDrift>[0] & Parameters<typeof identityDrift>[0] & 
 export function hostInstallPending(deps: ShippedDeps & { installedDir?: string; run?: (args: string[]) => string } = {}): Finding[] {
   const host = deps.host ?? homeHostConfig();
   if (host.tool === undefined) return [];
-  if (installedToolLink(toolDir(deps.env ?? process.env, host.home)) !== null) return [];
+  if (installedToolLink(toolDirectory(deps.env ?? process.env, host.home)) !== null) return [];
   return installPendingFindings({ tool: host.tool, toolVersion: host.toolVersion ?? LATEST, binDir: host.binDir, prefix: unitPrefix(deps),
     installedDir: deps.installedDir ?? INSTALLED_DIR, read: deps.read, readDir: deps.readDir, run: deps.run });
 }

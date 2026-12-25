@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
-import { unitFor, type ServiceDeps } from "../service.ts";
+import { unitFor, type ServiceDeps as ServiceDependencies } from "../service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 import { migrateToolHome } from "./tool-home-migration.ts";
 
@@ -18,17 +18,17 @@ import { migrateToolHome } from "./tool-home-migration.ts";
  */
 function machine() {
   const home = tmpDir("tool-home-migration-");
-  const binDir = join(home, "bin");
-  mkdirSync(binDir, { recursive: true });
+  const binDirectory = join(home, "bin");
+  mkdirSync(binDirectory, { recursive: true });
   const warned: string[] = [];
-  const seams = { home, binDir, warn: (line: string) => { warned.push(line); } };
-  const oldDir = join(home, ".agent-org");
-  const newDir = join(home, ".atomaut");
+  const seams = { home, binDir: binDirectory, warn: (line: string) => { warned.push(line); } };
+  const oldDirectory = join(home, ".agent-org");
+  const newDirectory = join(home, ".atomaut");
   const putOldHome = () => {
-    mkdirSync(oldDir, { recursive: true });
-    writeFileSync(join(oldDir, "marker"), "old home");
+    mkdirSync(oldDirectory, { recursive: true });
+    writeFileSync(join(oldDirectory, "marker"), "old home");
   };
-  return { home, binDir, seams, warned, oldDir, newDir, putOldHome };
+  return { home, binDir: binDirectory, seams, warned, oldDir: oldDirectory, newDir: newDirectory, putOldHome };
 }
 
 /**
@@ -37,7 +37,7 @@ function machine() {
  * @param home the fixture's home
  * @param hostPath the host file the migration reads
  */
-function serviceManager(home: string, hostPath: string): ServiceDeps {
+function serviceManager(home: string, hostPath: string): ServiceDependencies {
   return {
     platform: "linux", env: { ATOMAUT_HOST: hostPath }, home, uid: 1000, node: "/opt/node/bin/node",
     toolRoot: join(home, ".atomaut", "tool", "current"), commands: COMMANDS, user: "alice",
@@ -84,7 +84,7 @@ test("HEY-280: an old home that holds only what an update wrote after the move i
   writeFileSync(join(fixture.oldDir, "update-status.json"), "{}");
   writeFileSync(join(fixture.oldDir, "herdr-status.json"), "{}");
   const [line = ""] = migrateToolHome(fixture.seams);
-  const aside = line.split(" aside in ")[1] ?? "";
+  const aside = line.split(" aside in ", 2)[1] ?? "";
   assert.ok(aside.startsWith(join(fixture.newDir, "left-in-old-")), line);
   assert.equal(readFileSync(join(aside, "update-status.json"), "utf8"), "{}");
   assert.equal(readlinkSync(fixture.oldDir), fixture.newDir);
@@ -179,12 +179,12 @@ test("the update that carries the move rewrites a stale unit onto the new home, 
   const hostPath = join(fixture.oldDir, "host.json");
   writeFileSync(hostPath, JSON.stringify({ tickets: { port: 4899 }, tool: "/old/checkout" }) + "\n");
   writeFileSync(join(fixture.oldDir, "host-file"), `${hostPath}\n`);
-  const staleEnv = { ATOMAUT_HOME: fixture.oldDir, ATOMAUT_HOST: hostPath };
-  const services = { ...serviceManager(fixture.home, hostPath), env: staleEnv };
+  const staleEnvironment = { ATOMAUT_HOME: fixture.oldDir, ATOMAUT_HOST: hostPath };
+  const services = { ...serviceManager(fixture.home, hostPath), env: staleEnvironment };
   const stale = unitFor("instance", { ...services, toolRoot: join(fixture.oldDir, "tool", "current") });
   services.write(stale.path, stale.text);
   const lines = migrateInstall({
-    oldRoot: "/old/checkout", tool: join(fixture.oldDir, "tool"), home: fixture.home, env: staleEnv, services,
+    oldRoot: "/old/checkout", tool: join(fixture.oldDir, "tool"), home: fixture.home, env: staleEnvironment, services,
     hostPath, binDir: fixture.binDir, warn: (line) => { fixture.warned.push(line); },
   });
   const stood = join(fixture.newDir, "tool", "current");
@@ -193,5 +193,6 @@ test("the update that carries the move rewrites a stale unit onto the new home, 
   assert.ok(unit.includes(stood), `the unit on disk now runs through ${stood}`);
   assert.ok(!unit.includes(fixture.oldDir), "the unit no longer names the home that is gone");
   assert.ok(unit.includes(join(fixture.newDir, "host.json")), "the unit names the host file under the new home");
-  assert.equal(JSON.parse(readFileSync(join(fixture.newDir, "host.json"), "utf8")).tool, stood, "the host file's tool names where the tool stands");
+  const newHostPath = join(fixture.newDir, "host.json");
+  assert.equal(JSON.parse(readFileSync(newHostPath, "utf8")).tool, stood, "the host file's tool names where the tool stands");
 });

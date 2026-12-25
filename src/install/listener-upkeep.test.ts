@@ -12,7 +12,7 @@ import { deps as onboardWorld, KEY, options } from "./onboard/onboard-world-fixt
 import { listenerPlist, switchListenerWith } from "./listener-switch.ts";
 import { keepListener } from "./listener-upkeep.ts";
 import { unitFor } from "./service.ts";
-import type { UpdateDeps } from "./update/deps.ts";
+import type { UpdateDependencies } from "./update/index.types.ts";
 import { runUpkeep } from "./update/upkeep.ts";
 import { stubServices } from "./update/update-fixture.ts";
 import { listenerWiring } from "./update/wiring.ts";
@@ -84,7 +84,7 @@ test("an update's upkeep reaches the listener step, and says what it unloaded", 
   const deps = {
     upkeep: () => [], conventions: quiet, hostInstall: quiet, herdr: () => ({ ...quiet(), newFailures: 0 }), watchdog: quiet, runsSlice: quiet,
     listener: listenerWiring(made.services).listener, restarts: quiet, out: { log: (line: string) => said.push(line), error: (line: string) => said.push(line) },
-  } as unknown as UpdateDeps;
+  } as unknown as UpdateDependencies;
   runUpkeep(deps);
   assert.equal(said.filter((line) => line.startsWith("atomaut update: unloaded the listener service")).length, 1, said.join("\n"));
 });

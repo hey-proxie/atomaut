@@ -5,28 +5,28 @@ import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { holdStands, readRebootHold, rebootHoldPath, rebootHoldStore } from "./reboot-hold.ts";
+import { isHoldStanding, readRebootHold, rebootHoldPath, rebootHoldStore } from "./reboot-hold.ts";
 
 test("the hold round-trips, is gone once cleared, and a corrupt one is unreadable", () => {
-  const dir = tmpDir("reboot-hold-");
-  const store = rebootHoldStore({ stateDir: () => dir, bootId: () => "boot-1" });
-  assert.deepEqual(readRebootHold(rebootHoldPath(dir)), { kind: "none" });
+  const directory = tmpDir("reboot-hold-");
+  const store = rebootHoldStore({ stateDir: () => directory, bootId: () => "boot-1" });
+  assert.deepEqual(readRebootHold(rebootHoldPath(directory)), { kind: "none" });
   store.write(10, 20);
-  assert.deepEqual(readRebootHold(rebootHoldPath(dir)), { kind: "held", hold: { since: 10, until: 20, bootId: "boot-1" } });
-  writeFileSync(rebootHoldPath(dir), "{torn");
-  assert.equal(readRebootHold(rebootHoldPath(dir)).kind, "unreadable");
-  writeFileSync(rebootHoldPath(dir), "null");
-  assert.equal(readRebootHold(rebootHoldPath(dir)).kind, "unreadable");
+  assert.deepEqual(readRebootHold(rebootHoldPath(directory)), { kind: "held", hold: { since: 10, until: 20, bootId: "boot-1" } });
+  writeFileSync(rebootHoldPath(directory), "{torn");
+  assert.equal(readRebootHold(rebootHoldPath(directory)).kind, "unreadable");
+  writeFileSync(rebootHoldPath(directory), "null");
+  assert.equal(readRebootHold(rebootHoldPath(directory)).kind, "unreadable");
   store.clear();
-  assert.deepEqual(readRebootHold(rebootHoldPath(dir)), { kind: "none" });
+  assert.deepEqual(readRebootHold(rebootHoldPath(directory)), { kind: "none" });
 });
 
 test("it stands before `until` on the same boot only", () => {
   const hold = { since: 10, until: 20, bootId: "boot-1" };
-  assert.equal(holdStands(hold, 19, "boot-1"), true);
-  assert.equal(holdStands(hold, 20, "boot-1"), false);
-  assert.equal(holdStands(hold, 19, "boot-2"), false);
-  assert.equal(holdStands(hold, 19, null), false);
+  assert.equal(isHoldStanding(hold, 19, "boot-1"), true);
+  assert.equal(isHoldStanding(hold, 20, "boot-1"), false);
+  assert.equal(isHoldStanding(hold, 19, "boot-2"), false);
+  assert.equal(isHoldStanding(hold, 19, null), false);
 });
 
 test("a write without a state directory or a boot id throws, so the reboot does not go on unheld", () => {

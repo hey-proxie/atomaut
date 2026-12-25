@@ -1,14 +1,17 @@
 /** no-token: none -- the processes, their signals and `systemctl` are stand-ins */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { freeTerminalPort, portHolder, serviceOf, type ProcessFacts } from "./holder.ts";
+import { didFreeTerminalPort, portHolder, serviceOf } from "./holder.ts";
+import type { ProcessFacts } from "./index.types.ts";
+import type { FreeCase, RunAnswer } from "./holder.types.ts";
 import { fakePortHost, launcherAndServer, LAUNCHER, oldCopy, SERVER, UID, UNIT_ENV } from "./port-host-fixture.ts";
 
 const UNIT_CGROUP = "/user.slice/app.slice/atomaut-terminal.service";
+const UNIT_SHOWN: RunAnswer = { status: 0, stdout: `${UNIT_CGROUP}\n` };
 
-function free(options: Parameters<typeof fakePortHost>[0] = {}, shown: { status: number; stdout: string } = { status: 0, stdout: `${UNIT_CGROUP}\n` }) {
+function free({ shown = UNIT_SHOWN, ...options }: FreeCase) {
   const made = fakePortHost(options);
-  const ended = freeTerminalPort({ id: "atomaut-terminal.service", environment: { ...UNIT_ENV, PATH: "/bin" } }, { host: made.host, uid: UID, run: () => ({ ...shown, stderr: "" }) });
+  const ended = didFreeTerminalPort({ id: "atomaut-terminal.service", environment: { ...UNIT_ENV, PATH: "/bin" } }, { host: made.host, uid: UID, run: () => ({ ...shown, stderr: "" }) });
   return { ...made, ended };
 }
 
@@ -16,7 +19,7 @@ function free(options: Parameters<typeof fakePortHost>[0] = {}, shown: { status:
 const both = (over: Partial<ProcessFacts>): [number, ProcessFacts][] => launcherAndServer().map(([pid, facts]) => [pid, { ...facts, ...over }]);
 
 test("HEY-296: an old copy is ended at its launcher first, which could start the server again, and only the unit's port is asked about", () => {
-  const { ended, signals, ports } = free();
+  const { ended, signals, ports } = free({});
   assert.equal(ended, true);
   assert.deepEqual(ports, [7318]);
   assert.deepEqual(signals, ["SIGTERM 100", "SIGKILL 101"], "this server outlives its launcher, so it is killed after the wait");
@@ -35,7 +38,7 @@ test("HEY-296: a server with no launcher of ours is ended itself", () => {
   assert.deepEqual(signals, ["SIGTERM 101"]);
 });
 
-([
+for (const [what, over, why] of ([
   ["another user's", { uid: 0 }, /belongs to another user/],
   ["another port", { environment: { ...UNIT_ENV, PORT: "7400" } }, /its PORT is not the unit's/],
   ["another session's socket", { environment: { ...UNIT_ENV, HERDR_SOCKET: "/h/sessions/default/herdr.sock" } }, /its HERDR_SOCKET is not the unit's/],
@@ -43,7 +46,7 @@ test("HEY-296: a server with no launcher of ours is ended itself", () => {
   ["another config folder", { environment: { ...UNIT_ENV, HERDR_PLUGIN_CONFIG_DIR: "/h/config" } }, /its HERDR_PLUGIN_CONFIG_DIR is not the unit's/],
   ["an unreadable environment", { environment: null }, /environment cannot be read/],
   ["an unreadable control group", { cgroup: null }, /control group cannot be read/],
-] as const).forEach(([what, over, why]) => {
+] as const)) {
   test(`HEY-296: nothing is signalled for ${what} server, and one line names it and the condition`, () => {
     const { ended, signals, said } = free({ processes: both(over) });
     assert.equal(ended, false);
@@ -53,7 +56,7 @@ test("HEY-296: a server with no launcher of ours is ended itself", () => {
     assert.match(said[0] ?? "", why);
     assert.doesNotMatch(said[0] ?? "", /sessions\/default|\/h\//, "no value of its environment is printed");
   });
-});
+}
 
 test("HEY-296: the unit's own server is left, and nothing is said of it", () => {
   const { ended, signals, said } = free({ processes: both({ cgroup: `${UNIT_CGROUP}` }) });
@@ -61,7 +64,7 @@ test("HEY-296: the unit's own server is left, and nothing is said of it", () => 
 });
 
 test("HEY-296: nothing is signalled when systemd cannot say which control group is the unit's", () => {
-  const { signals, said } = free({}, { status: 1, stdout: "" });
+  const { signals, said } = free({ shown: { status: 1, stdout: "" } });
   assert.deepEqual(signals, []);
   assert.match(said[0] ?? "", /systemd does not say the control group/);
 });
@@ -82,14 +85,14 @@ test("HEY-296: a free port is silent, and an unreadable one is said", () => {
 test("HEY-296: a pid reused since it was judged is not signalled", () => {
   const made = fakePortHost({ ignoresTerm: [LAUNCHER, SERVER] });
   const reusing = { ...made.host, pause: () => { made.table.set(LAUNCHER, oldCopy({ startTime: "2" })); made.table.set(SERVER, oldCopy({ startTime: "2" })); } };
-  freeTerminalPort({ id: "atomaut-terminal.service", environment: UNIT_ENV }, { host: reusing, uid: UID, run: () => ({ status: 0, stdout: "", stderr: "" }) });
+  didFreeTerminalPort({ id: "atomaut-terminal.service", environment: UNIT_ENV }, { host: reusing, uid: UID, run: () => ({ status: 0, stdout: "", stderr: "" }) });
   assert.deepEqual(made.signals, ["SIGTERM 100"], "no SIGKILL reaches the pid's new owner");
 });
 
 test("HEY-296: a copy that does not end is said, and counts as not ended", () => {
   const made = fakePortHost({ ignoresTerm: [LAUNCHER, SERVER] });
   const stuck = { ...made.host, signal: (pid: number, signal: "SIGTERM" | "SIGKILL") => { made.signals.push(`${signal} ${pid}`); } };
-  const ended = freeTerminalPort({ id: "atomaut-terminal.service", environment: UNIT_ENV }, { host: stuck, uid: UID, run: () => ({ status: 0, stdout: "", stderr: "" }) });
+  const ended = didFreeTerminalPort({ id: "atomaut-terminal.service", environment: UNIT_ENV }, { host: stuck, uid: UID, run: () => ({ status: 0, stdout: "", stderr: "" }) });
   assert.equal(ended, false);
   assert.match(made.said[0] ?? "", /did not end$/);
 });
@@ -107,16 +110,16 @@ test("HEY-330: the line about a holder that is left names its service, and none 
   assert.match(free({ processes: inScope }).said[0] ?? "", /^port 7318 is held by pid 101 \(program folder /);
 });
 
-([
+for (const [what, cgroup, service] of ([
   ["a user's service", "/user.slice/user-501.slice/user@501.service/app.slice/a.service", { unit: "a.service", isUserUnit: true }],
   ["a user's scope, which is not the manager", "/user.slice/user-501.slice/user@501.service/app.slice/a.scope", { unit: null, isUserUnit: false }],
   ["a system service", "/system.slice/web.service", { unit: "web.service", isUserUnit: false }],
   ["an unread control group", null, { unit: null, isUserUnit: false }],
-] as const).forEach(([what, cgroup, service]) => {
+] as const)) {
   test(`HEY-330: the service of ${what}`, () => {
     assert.deepEqual(serviceOf(cgroup), service);
   });
-});
+}
 
 test("HEY-330: who holds a port is asked without a signal, and the unit's own server is passed over", () => {
   const made = fakePortHost({ processes: both({ cgroup: UNIT_CGROUP }) });

@@ -1,11 +1,11 @@
 /**
- * What an update moves and repairs with: the dependencies its move and upkeep run on (`UpdateDeps`), the lock it takes (`UpdateLock`), the release channel (`Channel`), and the refusal it throws when it cannot move (`UpdateRefusal`).
+ * What an update moves and repairs with: the dependencies its move and upkeep run on (`UpdateDependencies`), the lock it takes (`UpdateLock`), the release channel (`Channel`), and the refusal it throws when it cannot move (`UpdateRefusal`).
  */
 import type { ConventionsUpdate } from "../programs/plugin-install.ts";
 import type { HerdrUpkeep } from "../herdr-upkeep.ts";
 import type { Move } from "../host/host-check-history.ts";
 import type { RepairableRow } from "../doctor/doctor-repair.ts";
-import type { Build, Git } from "../tool-copy/tool-install.ts";
+import type { Build, Git } from "../tool-copy/tool-install.types.ts";
 import type { UiAttached } from "./ui-asset.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
 import type { UpdateStatus } from "./update-safety.ts";
@@ -14,7 +14,7 @@ import type { StepResult } from "../../plugins/manifest.ts";
 
 export type Channel = "release" | "main";
 
-export type UpdateDeps = Readonly<{
+export type UpdateDependencies = Readonly<{
   /** The folder of the code running this: a version folder, or the checkout of an install that has not migrated. */
   root: string;
   /** git in the bare mirror. */
@@ -81,8 +81,6 @@ export type UpdateDeps = Readonly<{
   repair: Readonly<{ diagnose: () => Promise<readonly RepairableRow[]>; runsLive: () => boolean }>;
   out: Pick<Console, "log" | "error">;
 }>;
-
-export class UpdateRefusal extends Error {}
 
 /** Runs `work` holding the update's lock, and THROWS without running it when another update holds it. The repairs run after it is released, since a repair may take the lock itself (the UI build's fetch). */
 export type UpdateLock = (work: () => void) => void;

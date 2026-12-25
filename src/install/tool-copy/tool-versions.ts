@@ -1,17 +1,18 @@
 // @ts-check
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { agentOrgHome, TOOL_ROOT, type Env } from "../paths.ts";
+import { agentOrgHome, TOOL_ROOT, type Env as Environment } from "../paths.ts";
+import type { FileReader, PackageManifest } from "./tool-versions.types.ts";
 
 /** How often `auto-update` runs `atomaut update`: an update applies within minutes, and one with nothing new is a tag fetch that restarts nothing. Lives here, a leaf, so the version agreement can read it without `service.ts`'s plugin and terminal graph. */
 export const UPDATE_INTERVAL_SECONDS = 600;
 
 /**
  * The tool's install directory: `<agent-org home>/tool`. It holds the bare mirror `repo.git`, `versions/` and `current`.
- * @param env the environment the agent-org home is read from
+ * @param environment the environment the agent-org home is read from
  * @param home the user's home folder
  */
-export const toolDir = (env: Env, home: string): string => join(agentOrgHome(env, home), "tool");
+export const toolDirectory = (environment: Environment, home: string): string => join(agentOrgHome(environment, home), "tool");
 export const mirrorPath = (tool: string): string => join(tool, "repo.git");
 export const versionsDir = (tool: string): string => join(tool, "versions");
 export const versionFolder = (tool: string, name: string): string => join(versionsDir(tool), name);
@@ -41,15 +42,15 @@ export const runningToolVersion = (): string | null => toolVersionAt(TOOL_ROOT);
  * @param root the folder the code is at
  * @param read the reader of its `package.json`; a test replaces it
  */
-export function toolVersionAt(root: string, read: (path: string) => string = (path) => readFileSync(path, "utf8")): string | null {
+export function toolVersionAt(root: string, read: FileReader = (path) => readFileSync(path, "utf8")): string | null {
   const named = versionNameOf(root);
   if (named !== null) return named;
   return packagedVersionAt(root, read);
 }
 
-function packagedVersionAt(root: string, read: (path: string) => string): string | null {
+function packagedVersionAt(root: string, read: FileReader): string | null {
   try {
-    const { version } = JSON.parse(read(join(root, "package.json"))) as { version?: unknown };
+    const { version } = JSON.parse(read(join(root, "package.json"))) as PackageManifest;
     return typeof version === "string" ? `v${version}` : null;
   } catch {
     return null;

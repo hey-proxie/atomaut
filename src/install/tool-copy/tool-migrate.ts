@@ -1,14 +1,14 @@
 // @ts-check
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { migrateRenamedUnits, hasOldUnit, oldUnitNames, prepareUnit, reloadRewrittenLaunchd, resetFailed, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER, type ServiceDeps, type ServiceName, type Unit } from "../service.ts";
+import { migrateRenamedUnits, hasOldUnit, oldUnitNames, prepareUnit, reloadRewrittenLaunchd, resetFailed, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER, type ServiceDeps as ServiceDependencies, type Unit } from "../service.ts";
 import { finishMove, isWaitingToMove, linkBackToOld, standsMoved, type MovableFolder, type Warn } from "../migration/folder-move.ts";
 import { hostFileRefusal, rewriteHostFilePaths } from "../host/host-file-paths.ts";
 import { readQueue } from "../instance-queue.ts";
 import { removeOldLauncher } from "../shell-command/old-launcher.ts";
-import { migrateStateDirs, stateFolders } from "../migration/state-dir-migration.ts";
-import { envAfterHomeMove, hostFileBeforeHomeMove, migrateToolHome, pathAfterHomeMove, toolHomeFolder, toolHomePaths } from "./tool-home-migration.ts";
-import { agentOrgHome, type Env } from "../paths.ts";
+import { migrateStateDirs as migrateStateDirectories, stateFolders } from "../migration/state-dir-migration.ts";
+import { environmentAfterHomeMove, hostFileBeforeHomeMove, migrateToolHome, pathAfterHomeMove, toolHomeFolder, toolHomePaths } from "./tool-home-migration.ts";
+import { agentOrgHome, type Env as Environment } from "../paths.ts";
 import { unitEnvironment } from "../service/unit-environment.ts";
 import { repointUnitHomes } from "../service/unit-home-references.ts";
 import { currentLink, versionNameOf } from "./tool-versions.ts";
@@ -17,15 +17,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { replaceOldTerminal } from "../terminal-holder/after-update.ts";
 import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
 import { toolRootsInUse } from "../../ticket-mode/queue/queue-pins.ts";
-
-/** A unit that was rewritten, with the name of the service it runs. */
-type Rewritten = Readonly<{ name: ServiceName; unit: Unit }>;
-
-/** The install `migrateInstall` works on: the code the update came from, the tool's folder, the person's home, the update's environment, the service manager, the host file and the bin directory. */
-type Install = Readonly<{ oldRoot: string; tool: string; home: string; env: NodeJS.ProcessEnv; services: ServiceDeps; hostPath: string; binDir: string }>;
-
-/** How units are rewritten: the entry they run through, the update's environment, the service manager and where warnings go. */
-type Rewriting = Readonly<{ entry: string; env: NodeJS.ProcessEnv; services: ServiceDeps; warn: Warn }>;
+import type { CheckoutSeams, FileRewrite, Install, LaunchdReloading, MigrateOptions, Rewriting, Rewritten } from "./tool-migrate.types.ts";
 
 /** The services an update renames before its own, which is last: an update that fails or is killed on the way then leaves the one that finishes it. */
 const ALL_BUT_THE_UPDATER = SERVICE_NAMES.filter((name) => name !== UPDATER);
@@ -44,7 +36,7 @@ const ALL_BUT_THE_UPDATER = SERVICE_NAMES.filter((name) => name !== UPDATER);
  * @param given the install: the code the update came from, the tool's folder, the person's home, the update's environment, the service manager, the host file and the bin directory
  * @param given.warn where the move's `warn` sends its warnings; `console.error` by default
  */
-export function migrateInstall({ warn = console.error, ...given }: Install & { warn?: Warn }): string[] {
+export function migrateInstall({ warn = console.error, ...given }: MigrateOptions): string[] {
   finishMove(toolHomeFolder(given.home), warn);
   const install = { ...given, hostPath: hostFileBeforeHomeMove(given.hostPath, given.home) };
   const { oldRoot, home, binDir } = install;
@@ -58,32 +50,31 @@ export function migrateInstall({ warn = console.error, ...given }: Install & { w
 }
 
 function afterHomeMove({ tool, home, hostPath, services, env }: Install) {
-  const envAfter = envAfterHomeMove(services.env, home);
+  const environmentAfter = environmentAfterHomeMove(services.env, home);
   const entry = currentLink(pathAfterHomeMove(tool, home));
-  const moved = { ...services, toolRoot: entry, env: envAfter };
-  return { env: envAfter, entry, hostPath: pathAfterHomeMove(hostPath, home), services: moved, renaming: { ...moved, env: { ...envAfter, XPC_SERVICE_NAME: env.XPC_SERVICE_NAME } } };
+  const moved = { ...services, toolRoot: entry, env: environmentAfter };
+  return { env: environmentAfter, entry, hostPath: pathAfterHomeMove(hostPath, home), services: moved, renaming: { ...moved, env: { ...environmentAfter, XPC_SERVICE_NAME: env.XPC_SERVICE_NAME } } };
 }
 
 function renameUnits({ install, after, warn }: { install: Install; after: ReturnType<typeof afterHomeMove>; warn: Warn }): string[] {
   const { tool, home, binDir, env } = install;
-  const lines: string[] = [];
-  lines.push(...migrateRenamedUnits(after.renaming, { names: ALL_BUT_THE_UPDATER, warn }));
-  lines.push(...rewriteStaleUnits({ entry: after.entry, env, services: after.services, warn }));
+  const renamed = migrateRenamedUnits(after.renaming, { names: ALL_BUT_THE_UPDATER, warn });
+  const rewritten = rewriteStaleUnits({ entry: after.entry, env, services: after.services, warn });
   replaceOldTerminal(after.services, warn);
-  lines.push(...migrateRenamedUnits(after.renaming, { names: [UPDATER], warn }));
-  lines.push(...removeOldLauncher({ binDir, toolHomes: [dirname(tool), ...Object.values(toolHomePaths(home))], toolRootsInUse: () => versionsHeld(after.env) }, warn));
-  return lines;
+  const renamedUpdater = migrateRenamedUnits(after.renaming, { names: [UPDATER], warn });
+  const launcher = removeOldLauncher({ binDir, toolHomes: [dirname(tool), ...Object.values(toolHomePaths(home))], toolRootsInUse: () => versionsHeld(after.env) }, warn);
+  return [...renamed, ...rewritten, ...renamedUpdater, ...launcher];
 }
 
 /**
  * Point the launcher in `binDir` and the `tool` of the host file at `hostPath`, which name the checkout `oldRoot` this process runs from, at `entry`. From a version folder there is nothing to do: install.sh
  * wrote the launcher already. Nor on an org host, one that declares a project: its `tool` is the git checkout `update-tool` moves, and stays one. @returns one line per file rewritten
  */
-function leaveCheckout({ oldRoot, entry, binDir, hostPath }: Readonly<{ oldRoot: string; entry: string; binDir: string; hostPath: string }>): string[] {
+function leaveCheckout({ oldRoot, entry, binDir, hostPath }: CheckoutSeams): string[] {
   const lines: string[] = [];
   const launcher = join(binDir, "atomaut");
-  if (rewriteFile({ path: launcher, oldRoot, entry, modeOf: (path) => (existsSync(path) ? statSync(path).mode & 0o777 : 0o755) })) lines.push(`pointed ${launcher} at ${entry}`);
-  if (rewriteHostTool(hostPath, oldRoot, entry)) lines.push(`set the host file's tool to ${entry} (${hostPath})`);
+  if (didRewriteFile({ path: launcher, oldRoot, entry, modeOf: (path) => (existsSync(path) ? statSync(path).mode & 0o777 : 0o755) })) lines.push(`pointed ${launcher} at ${entry}`);
+  if (didRewriteHostTool(hostPath, oldRoot, entry)) lines.push(`set the host file's tool to ${entry} (${hostPath})`);
   return lines;
 }
 
@@ -100,20 +91,20 @@ function moveFolders({ home, hostPath, binDir }: Install, warn: Warn): string[] 
   const folders = [...stateFolders({ home, hostPath }), toolHomeFolder(home)];
   const refusal = hostFileRefusal(hostPath);
   if (refusal !== null && folders.some(isWaitingToMove)) return holdFolders(folders, refusal, warn);
-  const moved = [...migrateStateDirs({ home, hostPath, warn }), ...migrateToolHome({ home, binDir, warn })];
+  const moved = [...migrateStateDirectories({ home, hostPath, warn }), ...migrateToolHome({ home, binDir, warn })];
   return [...moved, ...rewriteHostFilePaths({ hostPath: pathAfterHomeMove(hostPath, home), folders: folders.filter(standsMoved), home }, warn)];
 }
 
 /** Leave `folders` where they are, for the `refusal` said on `warn`, and make each reachable at its new path. @returns no line, since nothing moved */
 function holdFolders(folders: readonly MovableFolder[], refusal: string, warn: Warn): string[] {
   warn(`atomaut update: no folder was moved to its new name, because ${refusal}`);
-  folders.forEach(linkBackToOld);
+  for (const folder of folders) linkBackToOld(folder);
   return [];
 }
 
-/** The version folders the runs on the queue hold, or null when the queue that `env` leads to cannot be read. */
-function versionsHeld(env: Env): string[] | null {
-  const queue = readQueue(env);
+/** The version folders the runs on the queue hold, or null when the queue that `environment` leads to cannot be read. */
+function versionsHeld(environment: Environment): string[] | null {
+  const queue = readQueue(environment);
   return queue === null ? null : toolRootsInUse(queue);
 }
 
@@ -140,7 +131,7 @@ function reloadRewrittenUnits(changed: readonly Rewritten[], how: Rewriting): st
 }
 
 /** Tell systemd to read its unit files again, through `services`; a refusal is said on `warn`. */
-function reloadSystemdManager(services: ServiceDeps, warn: (line: string) => void): void {
+function reloadSystemdManager(services: ServiceDependencies, warn: Warn): void {
   const { status, stderr } = services.run("systemctl", ["--user", "daemon-reload"]);
   if (status !== 0) warn(`atomaut update: systemd was not told to reload its units: ${stderr.trim()}`);
 }
@@ -149,14 +140,16 @@ function reloadSystemdManager(services: ServiceDeps, warn: (line: string) => voi
  * Tell systemd of the units in `changed`, through `services`. The auto-update timer is restarted to take its new cadence, and a rewritten terminal that runs is restarted: it is not one of the services
  * `update` restarts, so it would keep the program it was loaded with (HEY-78). A reload systemd refuses is said on `warn`.
  */
-function reloadSystemd(changed: readonly Rewritten[], services: ServiceDeps, warn: (line: string) => void): void {
+function reloadSystemd(changed: readonly Rewritten[], services: ServiceDependencies, warn: Warn): void {
   reloadSystemdManager(services, warn);
   if (changed.some(({ unit }) => unit.interval)) tryRestart("atomaut-auto-update.timer", services);
-  for (const { unit } of changed.filter(({ name }) => name === "terminal")) tryRestart(unit.id, services);
+  for (const { name, unit } of changed) {
+    if (name === "terminal") tryRestart(unit.id, services);
+  }
 }
 
 /** Restart `unit` through `services` when it runs, its failures forgotten first, so that its restart limit does not refuse it (HEY-296). */
-function tryRestart(unit: string, services: ServiceDeps): void {
+function tryRestart(unit: string, services: ServiceDependencies): void {
   resetFailed(unit, services);
   services.run("systemctl", ["--user", "try-restart", unit]);
 }
@@ -172,14 +165,14 @@ function tryRestart(unit: string, services: ServiceDeps): void {
  * @param how.warn where warnings go
  * @returns the lines to say
  */
-function reloadLaunchdJobs(changed: readonly Rewritten[], { env, services, warn }: { env: NodeJS.ProcessEnv; services: ServiceDeps; warn: (line: string) => void }): string[] {
+function reloadLaunchdJobs(changed: readonly Rewritten[], { env, services, warn }: LaunchdReloading): string[] {
   const lines: string[] = [];
   for (const { name, unit } of changed) {
     if (unit.id === env.XPC_SERVICE_NAME) {
       warn(`atomaut update: ${unit.id} is the job running this update, so it was not loaded again and still runs the code it was loaded with. Run \`atomaut start ${name}\` to load the plist just written.`);
       continue;
     }
-    if (reloadJob({ name, unit }, services, warn)) lines.push(`loaded ${unit.id} again from its new plist`);
+    if (didReloadJob({ name, unit }, services, warn)) lines.push(`loaded ${unit.id} again from its new plist`);
   }
   return lines;
 }
@@ -188,7 +181,7 @@ function reloadLaunchdJobs(changed: readonly Rewritten[], { env, services, warn 
  * Loads the rewritten job (`name`'s `unit`) again through `services`. A job launchd would not load again must not stop the update half-done: its refusal, which names the command that fixes it by hand, is
  * said on `warn`. @returns whether it was loaded again
  */
-function reloadJob({ name, unit }: Rewritten, services: ServiceDeps, warn: (line: string) => void): boolean {
+function didReloadJob({ name, unit }: Rewritten, services: ServiceDependencies, warn: Warn): boolean {
   const reloaded = attempt(() => reloadRewrittenLaunchd(name, unit, services));
   if (!reloaded.ok) warn(`atomaut update: ${unit.id} was not loaded again: ${(reloaded.error as Error).message}`);
   return reloaded.ok && reloaded.value;
@@ -207,11 +200,11 @@ function isOrgHost(hostPath: string): boolean {
 }
 
 /** Rewrite each unit registered with `services` whose text differs from what it would be now, saying on `warn` what could not be put in place. herdr's unit is written here though it is not enabled or started, so a herdr that dies or a reboot never has the instance spawn a server inside its own cgroup; starting it is `atomaut start herdr`'s. @returns the units rewritten */
-function rewriteUnits(services: ServiceDeps, warn: (line: string) => void): Rewritten[] {
+function rewriteUnits(services: ServiceDependencies, warn: Warn): Rewritten[] {
   const changed: Rewritten[] = [];
   for (const name of SERVICE_NAMES) {
     const unit = wanted(name, services);
-    if (unit !== null && unitStands(name, unit, services) && rewriteUnit(unit, services, warn)) changed.push({ name, unit });
+    if (unit !== null && isUnitStanding(name, unit, services) && didRewriteUnit(unit, services, warn)) changed.push({ name, unit });
   }
   return changed;
 }
@@ -225,25 +218,25 @@ function rewriteUnits(services: ServiceDeps, warn: (line: string) => void): Rewr
  * @param services the service seams that say what stands
  * @returns whether the unit is one to rewrite
  */
-function unitStands(name: (typeof SERVICE_NAMES)[number], unit: Unit, services: ServiceDeps): boolean {
+function isUnitStanding(name: (typeof SERVICE_NAMES)[number], unit: Unit, services: ServiceDependencies): boolean {
   return services.exists(unit.path) || (name === "herdr" && !hasOldUnit(name, services));
 }
 
 /** Put what `unit` runs in place and write its stale files, saying on `warn` what could not be put in place with `services`. @returns whether a file changed */
-const rewriteUnit = (unit: Unit, services: ServiceDeps, warn: (line: string) => void): boolean => tryPrepare(unit, services, warn) && writeStaleFiles(unit, services);
+const didRewriteUnit = (unit: Unit, services: ServiceDependencies, warn: Warn): boolean => didPrepare(unit, services, warn) && didWriteStaleFiles(unit, services);
 
 /**
  * Whether what `unit` runs is in place, put there with `services`. A unit with nothing to run is left as it is, quietly, as one `wanted` refuses is; a copy that could not be made is said on `warn`, and
  * the unit keeps naming what is there.
  */
-function tryPrepare(unit: Unit, services: ServiceDeps, warn: (line: string) => void): boolean {
+function didPrepare(unit: Unit, services: ServiceDependencies, warn: Warn): boolean {
   const ready = attempt(() => prepareUnit(unit, services));
   if (!ready.ok && !(ready.error instanceof ServiceRefusal)) warn(`atomaut update: ${unit.id} was not rewritten: ${(ready.error as Error).message}`);
   return ready.ok;
 }
 
 /** Write each of `unit`'s files that differs from what `services` reads, and say whether any did. */
-function writeStaleFiles(unit: Unit, services: ServiceDeps): boolean {
+function didWriteStaleFiles(unit: Unit, services: ServiceDependencies): boolean {
   const files = [{ path: unit.path, text: unit.text }, ...(unit.companion === null ? [] : [unit.companion])];
   const stale = files.filter((file) => services.read(file.path) !== file.text);
   for (const file of stale) services.write(file.path, file.text);
@@ -256,7 +249,7 @@ function writeStaleFiles(unit: Unit, services: ServiceDeps): boolean {
  * @param name the service
  * @param services the machine, whose `env` is the updater's
  */
-function wanted(name: (typeof SERVICE_NAMES)[number], services: ServiceDeps): Unit | null {
+function wanted(name: (typeof SERVICE_NAMES)[number], services: ServiceDependencies): Unit | null {
   const unit = unitOrNull(name, services);
   if (unit === null || !services.exists(unit.path)) return unit;
   const own = unitEnvironment(unit, services.read);
@@ -265,19 +258,19 @@ function wanted(name: (typeof SERVICE_NAMES)[number], services: ServiceDeps): Un
 
 /**
  * `env` with the `PATH` and `GH_CONFIG_DIR` the unit carries: its `PATH` when it has one, and its `GH_CONFIG_DIR` or none.
- * @param env the updater's environment
+ * @param environment the updater's environment
  * @param own what the unit on disk sets
  */
-function keepingOwn(env: Env, own: Readonly<Record<string, string>>): Env {
-  return { ...env, PATH: own.PATH ?? env.PATH, GH_CONFIG_DIR: own.GH_CONFIG_DIR };
+function keepingOwn(environment: Environment, own: Readonly<Record<string, string>>): Environment {
+  return { ...environment, PATH: own.PATH ?? environment.PATH, GH_CONFIG_DIR: own.GH_CONFIG_DIR };
 }
 
-function unitOrNull(name: (typeof SERVICE_NAMES)[number], services: ServiceDeps): Unit | null {
+function unitOrNull(name: (typeof SERVICE_NAMES)[number], services: ServiceDependencies): Unit | null {
   try {
     return unitFor(name, services);
-  } catch (err) {
-    if (err instanceof ServiceRefusal) return null;
-    throw err;
+  } catch (error) {
+    if (error instanceof ServiceRefusal) return null;
+    throw error;
   }
 }
 
@@ -289,7 +282,7 @@ function unitOrNull(name: (typeof SERVICE_NAMES)[number], services: ServiceDeps)
  * @param input.entry the path to name instead
  * @param input.modeOf the mode the file is written with, given its path
  */
-function rewriteFile({ path, oldRoot, entry, modeOf }: Readonly<{ path: string; oldRoot: string; entry: string; modeOf: (path: string) => number }>): boolean {
+function didRewriteFile({ path, oldRoot, entry, modeOf }: FileRewrite): boolean {
   if (!existsSync(path)) return false;
   const text = readFileSync(path, "utf8");
   const next = pointAt(text, oldRoot, entry);
@@ -300,7 +293,9 @@ function rewriteFile({ path, oldRoot, entry, modeOf }: Readonly<{ path: string; 
 
 /** Replace each spelling of `oldRoot` (as given, and real-pathed) in `text` with `entry`. */
 function pointAt(text: string, oldRoot: string, entry: string): string {
-  return [...spellingsOf(oldRoot)].reduce((rewritten, spelling) => rewritten.replaceAll(spelling, entry), text);
+  let rewritten = text;
+  for (const spelling of spellingsOf(oldRoot)) rewritten = rewritten.replaceAll(spelling, () => entry);
+  return rewritten;
 }
 
 /**
@@ -316,17 +311,19 @@ function spellingsOf(root: string): Set<string> {
   }
 }
 
+const quoted = (value: string): string => JSON.stringify(value);
+
 /**
  * The host file's top-level `"tool": "<oldRoot>"`, set to `entry` in the text as it is written (the file's formatting is kept). False when the file names another tool or none.
  * @param hostPath the host file's path
  * @param oldRoot the checkout path the file's tool names
  * @param entry the path to name instead
  */
-function rewriteHostTool(hostPath: string, oldRoot: string, entry: string): boolean {
+function didRewriteHostTool(hostPath: string, oldRoot: string, entry: string): boolean {
   if (!existsSync(hostPath)) return false;
   const text = readFileSync(hostPath, "utf8");
-  const quoted = (value: string) => JSON.stringify(value);
-  const next = text.replace(new RegExp(`("tool"\\s*:\\s*)${quoted(oldRoot).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), `$1${quoted(entry)}`);
+  const oldKey = RegExp.escape(quoted(oldRoot));
+  const next = text.replace(new RegExp(String.raw`("tool"\s*:\s*)${oldKey}`), (_match, prefix: string) => `${prefix}${quoted(entry)}`);
   if (next === text) return false;
   writeAtomic(hostPath, next, statSync(hostPath).mode & 0o777);
   return true;

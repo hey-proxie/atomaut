@@ -7,14 +7,9 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { writeAtomic } from "../write-atomic.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
+import type { HoldOptions, HoldRecord, HoldStore, RebootHold, RebootHoldRead } from "./reboot-hold.types.ts";
 
-/** `since` and `until` are epoch ms; `bootId` is the boot the hold was written in. */
-export type RebootHold = Readonly<{ since: number; until: number; bootId: string }>;
-export type RebootHoldRead = Readonly<{ kind: "none" }> | Readonly<{ kind: "held"; hold: RebootHold }> | Readonly<{ kind: "unreadable"; why: string }>;
-/** What the reboot holds the board's starts with: `write` THROWS when the hold cannot be written. */
-export type HoldStore = Readonly<{ write: (since: number, until: number) => void; clear: () => void }>;
-
-export const rebootHoldPath = (stateDir: string): string => join(stateDir, "tickets", "reboot-hold.json");
+export const rebootHoldPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "reboot-hold.json");
 
 /** This boot's id, from the kernel; null off Linux. */
 export function readBootId(): string | null {
@@ -33,12 +28,12 @@ export function readRebootHold(path: string): RebootHoldRead {
 }
 
 /** Whether `hold` still stands at `now` in the boot `bootId`. PURE. */
-export const holdStands = (hold: RebootHold, now: number, bootId: string | null): boolean => now < hold.until && hold.bootId === bootId;
+export const isHoldStanding = (hold: RebootHold, now: number, bootId: string | null): boolean => now < hold.until && hold.bootId === bootId;
 
 /**
  * The hold in the state directory `stateDir` names, written for the boot `bootId` names. A write with either unknown throws: a hold nothing would honour is no hold.
  */
-export function rebootHoldStore({ stateDir, bootId }: Readonly<{ stateDir: () => string | null; bootId: () => string | null }>): HoldStore {
+export function rebootHoldStore({ stateDir, bootId }: HoldOptions): HoldStore {
   const path = (): string => holdPathIn(stateDir());
   return {
     write: (since, until) => writeHold(path(), { since, until, bootId: bootId() }),
@@ -46,12 +41,12 @@ export function rebootHoldStore({ stateDir, bootId }: Readonly<{ stateDir: () =>
   };
 }
 
-function holdPathIn(stateDir: string | null): string {
-  if (stateDir === null) throw new Error("the host file's ticket settings cannot be read, so the state directory is unknown");
-  return rebootHoldPath(stateDir);
+function holdPathIn(stateDirectory: string | null): string {
+  if (stateDirectory === null) throw new Error("the host file's ticket settings cannot be read, so the state directory is unknown");
+  return rebootHoldPath(stateDirectory);
 }
 
-function writeHold(path: string, { since, until, bootId }: Readonly<{ since: number; until: number; bootId: string | null }>): void {
+function writeHold(path: string, { since, until, bootId }: HoldRecord): void {
   if (bootId === null) throw new Error("this boot's id cannot be read");
   writeAtomic(path, `${JSON.stringify({ since, until, bootId })}\n`, 0o644);
 }

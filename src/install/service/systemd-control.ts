@@ -4,7 +4,7 @@ import { rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { HERDR_UNIT } from "../herdr/herdr-place.ts";
 import { APPLY_WEIGHTS, RUNS_SLICE, RUNS_SLICE_TEXT, RUNS_WEIGHTS_DROPIN, RUNS_WEIGHTS_TEXT } from "./service-memory.ts";
-import { freeTerminalPort } from "../terminal-holder/holder.ts";
+import { didFreeTerminalPort } from "../terminal-holder/holder.ts";
 import { unitEnvironment } from "./unit-environment.ts";
 import { must } from "./command-runs.ts";
 import { hasOldUnit, oldUnitFiles } from "./service-state.ts";
@@ -91,7 +91,7 @@ function writeRunsSlice(deps: ServiceDeps): readonly string[] {
 export function freePort(name: ServiceName, unit: Unit, deps: ServiceDeps): boolean {
   const { portHost: host, uid, run } = deps;
   if (name !== "terminal" || unit.manager !== "systemd" || host === undefined) return false;
-  return freeTerminalPort({ id: unit.id, environment: unitEnvironment(unit, () => unit.text) ?? {} }, { host, uid, run });
+  return didFreeTerminalPort({ id: unit.id, environment: unitEnvironment(unit, () => unit.text) ?? {} }, { host, uid, run });
 }
 
 /** Restarts the systemd unit of `name`, which is `unit`, on `deps`, its port freed first (`freePort`). REFUSES as `restartUnit` does. */

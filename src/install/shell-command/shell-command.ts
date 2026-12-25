@@ -2,8 +2,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readlinkSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
-import { compareWithInstalled, type CopyComparison } from "../tool-copy/tool-copy.ts";
-import { currentLink, toolDir } from "../tool-copy/tool-versions.ts";
+import { compareWithInstalled } from "../tool-copy/tool-copy.ts";
+import type { CopyComparison } from "../tool-copy/index.types.ts";
+import { currentLink, toolDirectory } from "../tool-copy/tool-versions.ts";
 import { agentOrgHome, readOrNull, type Env } from "../paths.ts";
 import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
 
@@ -345,7 +346,7 @@ function versionsOf(comparison: CopyComparison | null): string {
 export function shellContext(env: Env, home: string, hostText: string | null): ShellContext {
   const host = hostRecordIn(hostText);
   const absolute = (value: unknown): string | null => (typeof value === "string" && isAbsolute(value) ? value : null);
-  return { tool: toolDir(env, home), binDir: absolute(env.ATOMAUT_BIN_DIR) ?? absolute(host.binDir) ?? join(home, ".local", "bin"), devTool: absolute(host.devTool), home, orgHost: hostInstallOwnsLauncher(host) };
+  return { tool: toolDirectory(env, home), binDir: absolute(env.ATOMAUT_BIN_DIR) ?? absolute(host.binDir) ?? join(home, ".local", "bin"), devTool: absolute(host.devTool), home, orgHost: hostInstallOwnsLauncher(host) };
 }
 
 /** Whether `host:install` owns the launcher of the host file `host`: it has a `primary`, or a `tickets` block and is not ticket-only (it declares projects). A file with neither, such as none yet, is not. */

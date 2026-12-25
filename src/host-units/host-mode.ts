@@ -8,7 +8,7 @@
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { stateEntryPath, type HostConfig, type HostMode } from "../host/host-config.ts";
-import { herdrConfigDir } from "../install/terminal.ts";
+import { herdrConfigDirectory } from "../install/terminal.ts";
 import { ORG_SESSION } from "../seat/seat-session.ts";
 
 /** What the mode is read from: the environment (for the state and herdr directories) and the one question asked of the disk. A test gives both. */
@@ -21,7 +21,7 @@ export type HostModeReading = Readonly<{ mode: HostMode; why: string }>;
 export function hostModeOf(host: HostConfig, { env = process.env, stat = statSync }: HostModeSeams = {}): HostModeReading {
   if (host.mode !== undefined) return { mode: host.mode, why: `host.json declares \`"mode": "${host.mode}"\`` };
   const ledger = stateEntryPath("wake-ledger", { host, home: host.home, env });
-  const orgSession = join(herdrConfigDir(env, host.home), "sessions", ORG_SESSION);
+  const orgSession = join(herdrConfigDirectory(env, host.home), "sessions", ORG_SESSION);
   const isTicketHost = host.servesTickets === true && isAbsent(ledger, stat) && isAbsent(orgSession, stat);
   return isTicketHost
     ? { mode: "tickets", why: `it has a \`tickets\` block, no wake ledger (${ledger}) and no herdr \`${ORG_SESSION}\` session (${orgSession}); \`"mode": "org"\` in host.json overrides this` }

@@ -6,8 +6,9 @@ import { TOOL_HERDR_VERSION } from "../herdr/herdr-install.ts";
 import { stableNode } from "./listener-service.ts";
 import { agentOrgHome, hostFilePath, hostGhConfigDir, type Env } from "../paths.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
-import { herdrConfigDir, pluginRoot, terminalProgram, terminalTarget } from "../terminal.ts";
-import { missingSourceBuild, pluginRelease, stagedReleaseDir, type PluginRelease } from "../terminal-holder/terminal-release.ts";
+import { herdrConfigDirectory, pluginRoot, terminalProgram, terminalTarget } from "../terminal.ts";
+import { missingSourceBuild, pluginRelease, stagedReleaseDirectory } from "../terminal-holder/terminal-release.ts";
+import type { PluginRelease } from "../terminal-holder/index.types.ts";
 import { UPDATE_INTERVAL_SECONDS } from "../tool-copy/tool-versions.ts";
 import { herdrSessionOfHost, hostJson } from "./host-file-reads.ts";
 import type { Program, ServiceDeps, ServiceName, UpdateChannel } from "./service-types.ts";
@@ -105,7 +106,7 @@ function listenerProgram(deps: ServiceDeps): Program {
  * @param deps the machine
  */
 function terminalServiceProgram(deps: ServiceDeps): Program {
-  const root = pluginRoot(deps.read(join(herdrConfigDir(deps.env, deps.home), "plugins.json")));
+  const root = pluginRoot(deps.read(join(herdrConfigDirectory(deps.env, deps.home), "plugins.json")));
   if (root === null) throw new ServiceRefusal(`the terminal service runs herdr web ui, which herdr has not installed. Run \`atomaut onboard\`, which installs it at its newest release tag.`);
   const path = servicePath(deps.env.PATH);
   const release = pluginRelease(root, deps);
@@ -121,7 +122,7 @@ type TerminalPlace = Readonly<{ machine: Readonly<{ env: Env; home: string; sess
 /** The program of a plugin with a prebuilt release, at `place`: the copy of `release` under the agent-org home, which `prepareUnit` makes. */
 function releaseProgram(place: TerminalPlace, release: PluginRelease) {
   const { machine, bun } = place;
-  return { ...terminalProgram({ ...machine, bun, release: stagedReleaseDir(machine.env, machine.home, release.name), launcher: release.launcher }), release };
+  return { ...terminalProgram({ ...machine, bun, release: stagedReleaseDirectory(machine.env, machine.home, release.name), launcher: release.launcher }), release };
 }
 
 /** The program of a plugin with no release, at `place`, built from its source: with no build either, asked of `exists`, it has nothing to run. REFUSES a machine with no bun. */

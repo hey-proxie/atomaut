@@ -14,17 +14,19 @@ import { hostSettings } from "./instance-queue.ts";
 import { declaresUiBuildIn } from "./update/ui-asset.ts";
 import { HOUR_MS } from "./update/update-safety.ts";
 import type { DrainRecord } from "./update/update-drain.ts";
-import { breakingLines, type BreakingLine } from "./update/breaking-release.ts";
-import { toolDir, toolVersionAt } from "./tool-copy/tool-versions.ts";
+import { breakingLines } from "./update/breaking-release.ts";
+import type { BreakingLine } from "./update/breaking-release.types.ts";
+import { toolDirectory, toolVersionAt } from "./tool-copy/tool-versions.ts";
 import { mainVersionName, mirrorTags, withUpdateLock } from "./tool-copy/tool-install.ts";
 import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
 import { fetchHerdrNewest, runHerdr } from "./herdr-upkeep.ts";
 import { attempt } from "../lib/attempt.ts";
-import { UpdateRefusal, type Channel, type UpdateDeps, type UpdateLock } from "./update/deps.ts";
+import { UpdateRefusal } from "./update/dependencies.ts";
+import type { Channel, UpdateDependencies, UpdateLock } from "./update/index.types.ts";
 import { defaultUpdateDeps } from "./update/wiring.ts";
 import { keepHostCheck, keepRepaired, runUpkeep } from "./update/upkeep.ts";
 
-export { UpdateRefusal, type Channel, type UpdateDeps, type UpdateLock };
+export { UpdateRefusal, type Channel, type UpdateDependencies as UpdateDeps, type UpdateLock };
 export { conventionsWiring, herdrPluginWiring, herdrWiring, pinnedVersion, runsSliceWiring, versionsInUse, watchdogWiring } from "./update/wiring.ts";
 
 /** What the move is to: the version folder's name, and the ref in the mirror it is built from. */
@@ -35,7 +37,7 @@ async function updateFromArgv(args: string[]): Promise<number> {
   const asked = updateOptions(args);
   const upkeep = await pluginUpkeep(hostSettings(), process.env, { hostText: readOrNull(hostFilePath(process.env)) });
   const newestHerdr = await fetchHerdrNewest(runHerdr);
-  return await runUpdate(asked, defaultUpdateDeps(upkeep, newestHerdr), (work) => withUpdateLock(toolDir(process.env, homedir()), work));
+  return await runUpdate(asked, defaultUpdateDeps(upkeep, newestHerdr), (work) => withUpdateLock(toolDirectory(process.env, homedir()), work));
 }
 
 /**
@@ -46,9 +48,9 @@ async function updateFromArgv(args: string[]): Promise<number> {
  * @param deps what the move and its repairs run on
  * @param lock takes the update's lock for the work it is given
  */
-export async function runUpdate(options: Parameters<typeof update>[0], deps: UpdateDeps, lock: UpdateLock = (work) => work()): Promise<number> {
+export async function runUpdate(options: Parameters<typeof update>[0], deps: UpdateDependencies, lock: UpdateLock = (work) => work()): Promise<number> {
   let newFailures = 0;
-  const herdr: UpdateDeps["herdr"] = () => { const upkeep = deps.herdr(); newFailures = upkeep.newFailures; return upkeep; };
+  const herdr: UpdateDependencies["herdr"] = () => { const upkeep = deps.herdr(); newFailures = upkeep.newFailures; return upkeep; };
   await moveThenRepair(deps, lock, () => update(options, { ...deps, herdr }));
   return newFailures > 0 ? 1 : 0;
 }
@@ -59,7 +61,7 @@ export async function runUpdate(options: Parameters<typeof update>[0], deps: Upd
  * @param lock takes the update's lock for the work it is given
  * @param move the move of the tool
  */
-async function moveThenRepair(deps: UpdateDeps, lock: UpdateLock, move: () => void): Promise<void> {
+async function moveThenRepair(deps: UpdateDependencies, lock: UpdateLock, move: () => void): Promise<void> {
   const locked = { held: false, current: null as string | null };
   try {
     lock(() => {
@@ -81,7 +83,7 @@ async function moveThenRepair(deps: UpdateDeps, lock: UpdateLock, move: () => vo
  * @param deps what the move and its upkeep run on
  * @returns whether `current` moved
  */
-export function update(options: { version: string | undefined; channel: Channel; force?: boolean }, deps: UpdateDeps): boolean {
+export function update(options: { version: string | undefined; channel: Channel; force?: boolean }, deps: UpdateDependencies): boolean {
   const from = deps.current();
   let moved = false;
   try {
@@ -105,7 +107,7 @@ const refuseNoRelease = (tags: readonly string[], wanted: string): never => {
  * The version this install is at: the folder `current` names, else the version of the code running this (an install that has not migrated).
  * @param deps what names the installed version
  */
-const installedName = (deps: UpdateDeps): string | null => deps.current() ?? toolVersionAt(deps.root);
+const installedName = (deps: UpdateDependencies): string | null => deps.current() ?? toolVersionAt(deps.root);
 
 /**
  * Moves the tool to the release asked for, or builds it and writes the drain record when a live run and a breaking release make it wait.
@@ -118,7 +120,7 @@ const installedName = (deps: UpdateDeps): string | null => deps.current() ?? too
  * @param deps what the move runs on
  * @returns whether `current` moved
  */
-function moveTool({ version, channel, force = false }: { version: string | undefined; channel: Channel; force?: boolean }, deps: UpdateDeps): boolean {
+function moveTool({ version, channel, force = false }: { version: string | undefined; channel: Channel; force?: boolean }, deps: UpdateDependencies): boolean {
   refuseBadVersionFlags(version, channel);
   const running = TOOL_SERVICES.filter((name) => deps.state(name) === "running");
   deps.fetch(channel);
@@ -142,7 +144,7 @@ function refuseBadVersionFlags(version: string | undefined, channel: Channel): v
  * @param target the release being moved to
  * @param installed the installed version, or null when none is known
  */
-function buildOrRefuse(deps: UpdateDeps, target: Target, installed: string | null): void {
+function buildOrRefuse(deps: UpdateDependencies, target: Target, installed: string | null): void {
   const built = deps.build(target.name, target.ref);
   if (built.state === "failed") {
     deps.drain.clear();
@@ -164,7 +166,7 @@ function buildOrRefuse(deps: UpdateDeps, target: Target, installed: string | nul
  * @param facts.breaking the breaking changelog lines between the installed release and the target
  * @returns whether `current` moved
  */
-function applyOrDrain(deps: UpdateDeps, { target, latest, installed, running, channel, force, breaking }: { target: Target; latest: string; installed: string | null; running: readonly ServiceName[]; channel: Channel; force: boolean; breaking: readonly BreakingLine[] }): boolean {
+function applyOrDrain(deps: UpdateDependencies, { target, latest, installed, running, channel, force, breaking }: { target: Target; latest: string; installed: string | null; running: readonly ServiceName[]; channel: Channel; force: boolean; breaking: readonly BreakingLine[] }): boolean {
   const live = running.includes("instance") ? deps.liveRuns() : null;
   if (mustDrain({ breaking: breaking.length > 0, force, live })) return drain(deps, { target, latest, installed, channel, live: live ?? 0, lines: breaking.map((line) => `${line.release}: ${line.summary}`) });
   return apply(deps, { target, latest, installed, running, channel, holdForStarts: !force });
@@ -183,7 +185,7 @@ function applyOrDrain(deps: UpdateDeps, { target, latest, installed, running, ch
  * @param facts.channel `release` or `main`
  * @returns false, since nothing moved
  */
-function stayAt(deps: UpdateDeps, { target, latest, installed, running, channel }: { target: Target; latest: string; installed: string | null; running: readonly ServiceName[]; channel: Channel }): false {
+function stayAt(deps: UpdateDependencies, { target, latest, installed, running, channel }: { target: Target; latest: string; installed: string | null; running: readonly ServiceName[]; channel: Channel }): false {
   deps.drain.clear();
   deps.out.log(`atomaut is at ${target.name}: nothing newer`);
   const noBuild = completeCurrentUi(deps, target.name);
@@ -193,7 +195,7 @@ function stayAt(deps: UpdateDeps, { target, latest, installed, running, channel 
   return false;
 }
 
-function migrateAndRestart(deps: UpdateDeps, running: readonly ServiceName[]): void {
+function migrateAndRestart(deps: UpdateDependencies, running: readonly ServiceName[]): void {
   const migrated = deps.migrate();
   sayMigrated(deps, migrated);
   if (migrated.length > 0) {
@@ -210,7 +212,7 @@ function migrateAndRestart(deps: UpdateDeps, running: readonly ServiceName[]): v
  * @param facts.installed the installed release, or null when none is known
  * @param facts.channel `release` or `main`
  */
-function breakingTo(deps: UpdateDeps, { target, installed, channel }: { target: Target; installed: string | null; channel: Channel }): ReturnType<typeof breakingLines> {
+function breakingTo(deps: UpdateDependencies, { target, installed, channel }: { target: Target; installed: string | null; channel: Channel }): ReturnType<typeof breakingLines> {
   if (channel === "main") return [];
   return changelogBreakingLines(deps, target, installed);
 }
@@ -221,7 +223,7 @@ function breakingTo(deps: UpdateDeps, { target, installed, channel }: { target: 
  * @param target the release being moved to
  * @param installed the installed release, or null when none is known
  */
-function changelogBreakingLines(deps: UpdateDeps, target: Target, installed: string | null): ReturnType<typeof breakingLines> {
+function changelogBreakingLines(deps: UpdateDependencies, target: Target, installed: string | null): ReturnType<typeof breakingLines> {
   try {
     return breakingLines(deps.git(["show", `${target.ref}:CHANGELOG.md`]), installed, target.name);
   } catch (err) {
@@ -236,7 +238,7 @@ function changelogBreakingLines(deps: UpdateDeps, target: Target, installed: str
  * @param version the release tag asked for, or undefined
  * @param channel `release` or `main`
  */
-function choose(deps: UpdateDeps, version: string | undefined, channel: Channel): Choice {
+function choose(deps: UpdateDependencies, version: string | undefined, channel: Channel): Choice {
   if (channel === "main") return { target: { name: mainVersionName(deps.git), ref: "refs/heads/main" }, latest: "main", notReleased: [] };
   const wanted = version ?? deps.pinned() ?? LATEST;
   const tags = mirrorTags(deps.git);
@@ -256,7 +258,7 @@ function choose(deps: UpdateDeps, version: string | undefined, channel: Channel)
  * @param newestFirst the release tags, newest first
  * @param installed the installed version, or null when none is known
  */
-function newestReleased(deps: UpdateDeps, newestFirst: readonly string[], installed: string | null): Readonly<{ tag: string; notReleased: string[] }> {
+function newestReleased(deps: UpdateDependencies, newestFirst: readonly string[], installed: string | null): Readonly<{ tag: string; notReleased: string[] }> {
   const [newest = ""] = newestFirst;
   if (installed === null || !newestFirst.includes(installed)) return { tag: newest, notReleased: [] };
   const tag = newestFirst.find((candidate) => candidate === installed || !awaitsUiBuild(deps, candidate)) ?? newest;
@@ -268,7 +270,7 @@ function newestReleased(deps: UpdateDeps, newestFirst: readonly string[], instal
  * @param deps what reads the tag's manifest and its UI build
  * @param tag the release tag
  */
-function awaitsUiBuild(deps: UpdateDeps, tag: string): boolean {
+function awaitsUiBuild(deps: UpdateDependencies, tag: string): boolean {
   const manifest = attempt(() => deps.git(["show", `refs/tags/${tag}:package.json`]));
   return manifest.ok && declaresUiBuildIn(manifest.value) && deps.released(tag) === "not-yet";
 }
@@ -298,7 +300,7 @@ function mustDrain({ breaking, force, live }: { breaking: boolean; force: boolea
  * @param facts.lines the breaking changelog lines, as `release: summary`
  * @returns false, since nothing moved
  */
-function drain(deps: UpdateDeps, { target, latest, installed, channel, live, lines }: { target: Target; latest: string; installed: string | null; channel: Channel; live: number; lines: readonly string[] }): false {
+function drain(deps: UpdateDependencies, { target, latest, installed, channel, live, lines }: { target: Target; latest: string; installed: string | null; channel: Channel; live: number; lines: readonly string[] }): false {
   const { since, startedAt } = drainStart(deps);
   writeDrainRecord(deps, { target, since, startedAt });
   deps.out.log(`atomaut update: ${target.name} is breaking (${lines.join("; ")}). ${live} ${live === 1 ? "run is" : "runs are"} live, so it is built and waits: no new run starts, the live runs finish, and any still live `
@@ -311,13 +313,13 @@ function drain(deps: UpdateDeps, { target, latest, installed, channel, live, lin
  * The drain record read now, and the moment the drain began: the earlier record's start, or now when there is none.
  * @param deps what reads the record and the clock
  */
-function drainStart(deps: UpdateDeps): Readonly<{ since: DrainRecord | null; startedAt: number }> {
+function drainStart(deps: UpdateDependencies): Readonly<{ since: DrainRecord | null; startedAt: number }> {
   const earlier = deps.drain.read();
   const since = earlier.kind === "draining" ? earlier.record : null;
   return { since, startedAt: since === null ? deps.now() : Date.parse(since.since) };
 }
 
-function writeDrainRecord(deps: UpdateDeps, { target, since, startedAt }: { target: Target; since: DrainRecord | null; startedAt: number }): void {
+function writeDrainRecord(deps: UpdateDependencies, { target, since, startedAt }: { target: Target; since: DrainRecord | null; startedAt: number }): void {
   deps.drain.write({
     target: target.name, since: new Date(startedAt).toISOString(), deadline: new Date(startedAt + deps.maxDeferHours * HOUR_MS).toISOString(),
     stopped: since?.stopped ?? [], ...(since?.forcedAt === undefined ? {} : { forcedAt: since.forcedAt }),
@@ -338,7 +340,7 @@ function writeDrainRecord(deps: UpdateDeps, { target, since, startedAt }: { targ
  * @param facts.holdForStarts whether the restart waits for runs that are starting
  * @returns true, since `current` moved
  */
-function apply(deps: UpdateDeps, { target, latest, installed, running, channel, holdForStarts }: { target: Target; latest: string; installed: string | null; running: readonly ServiceName[]; channel: Channel; holdForStarts: boolean }): boolean {
+function apply(deps: UpdateDependencies, { target, latest, installed, running, channel, holdForStarts }: { target: Target; latest: string; installed: string | null; running: readonly ServiceName[]; channel: Channel; holdForStarts: boolean }): boolean {
   swapTo(deps, target.name, installed);
   const migrated = deps.migrate();
   deps.out.log(`atomaut ${target.name} is current${installed !== null && installed !== target.name ? ` (it was ${installed})` : ""}`);
@@ -357,7 +359,7 @@ function apply(deps: UpdateDeps, { target, latest, installed, running, channel, 
  * @param deps what completes the UI build
  * @param name the version folder `current` names
  */
-function completeCurrentUi(deps: UpdateDeps, name: string): string | null {
+function completeCurrentUi(deps: UpdateDependencies, name: string): string | null {
   const done = deps.completeUi(name);
   if (done.state === "failed") return done.reason;
   if (done.said !== undefined) deps.out.log(`atomaut update: ${done.said}`);
@@ -369,7 +371,7 @@ function completeCurrentUi(deps: UpdateDeps, name: string): string | null {
  * @param deps the output the lines are said to
  * @param migrated the lines the migration answered
  */
-function sayMigrated(deps: UpdateDeps, migrated: readonly string[]): void {
+function sayMigrated(deps: UpdateDependencies, migrated: readonly string[]): void {
   for (const line of migrated) deps.out.log(`atomaut update: ${line}`);
 }
 
@@ -385,7 +387,7 @@ const MS_PER_SECOND = 1000;
  * @param deps what counts the starting runs and pauses
  * @param running the services that ran before the move
  */
-function waitForStarts(deps: UpdateDeps, running: readonly ServiceName[]): void {
+function waitForStarts(deps: UpdateDependencies, running: readonly ServiceName[]): void {
   if (!running.includes("instance")) return;
   const startingNow = (): number => deps.startingRuns() ?? 0;
   let starting = startingNow();
@@ -407,18 +409,18 @@ function countedRuns(count: number): string {
  * @param deps what restarts the services
  * @param running the services that ran before the move
  */
-function restartRunning(deps: UpdateDeps, running: readonly ServiceName[]): void {
+function restartRunning(deps: UpdateDependencies, running: readonly ServiceName[]): void {
   for (const name of running) deps.out.log(restartOrLeave(deps, name));
 }
 
 /** Restart the service `name` with `deps`, unless it restarts itself at a quiet moment; the line that says which. */
-function restartOrLeave(deps: UpdateDeps, name: ServiceName): string {
+function restartOrLeave(deps: UpdateDependencies, name: ServiceName): string {
   if (deps.restartsItself(name)) return `left the ${name} service running: it restarts itself on the version above at its next quiet moment, so a conversation is not cut`;
   deps.restart(name);
   return `restarted the ${name} service so it runs the version above`;
 }
 
-function swapTo(deps: UpdateDeps, name: string, installed: string | null): void {
+function swapTo(deps: UpdateDependencies, name: string, installed: string | null): void {
   try {
     deps.swap(name);
   } catch (err) {
@@ -435,7 +437,7 @@ function swapTo(deps: UpdateDeps, name: string, installed: string | null): void 
  * @param facts.latest the newest release the status file reports
  * @param facts.installed the version the install is at
  */
-function finish(deps: UpdateDeps, channel: Channel, { latest, installed }: { latest: string; installed: string | null }): void {
+function finish(deps: UpdateDependencies, channel: Channel, { latest, installed }: { latest: string; installed: string | null }): void {
   const inUse = deps.inUse();
   if (inUse !== null) {
     const removed = deps.prune(inUse);
@@ -450,7 +452,7 @@ function finish(deps: UpdateDeps, channel: Channel, { latest, installed }: { lat
  * @param tags the releases left alone
  * @param staysAt the version `current` stays at, or null when it moves
  */
-function sayNotReleased(deps: UpdateDeps, tags: readonly string[], staysAt: string | null): void {
+function sayNotReleased(deps: UpdateDependencies, tags: readonly string[], staysAt: string | null): void {
   const then = staysAt === null ? "the next update tries again" : `atomaut stays at ${staysAt} and the next update tries again`;
   for (const tag of tags) deps.out.log(`atomaut update: ${tag} has not attached its UI build yet, so it is not released until it has; ${then}`);
 }
@@ -463,7 +465,7 @@ function sayNotReleased(deps: UpdateDeps, tags: readonly string[], staysAt: stri
  * @param facts.latest the newest release that is released
  * @param facts.installed the version the install is at
  */
-function recordStatus(deps: UpdateDeps, channel: Channel, { latest, installed }: { latest: string; installed: string }): void {
+function recordStatus(deps: UpdateDependencies, channel: Channel, { latest, installed }: { latest: string; installed: string }): void {
   const date = (ref: string): string => {
     try {
       return deps.git(["log", "-1", "--format=%cI", ref]).trim();

@@ -8,13 +8,13 @@ import { clearDrain, drainPath, readDrain, writeDrain, type Drain } from "./upda
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import type { RunResult, ServiceDeps, ServiceName, ServiceState } from "../service.ts";
 import { toolVersionAt, versionNameOf } from "../tool-copy/tool-versions.ts";
-import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mainVersionName, mirrorGit, pruneVersions, seedMirror, swapCurrent, uiBuildReleased } from "../tool-copy/tool-install.ts";
+import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mainVersionName, mirrorGit, pruneVersions, didSeedMirror, swapCurrent, uiBuildReleased } from "../tool-copy/tool-install.ts";
 import type { UpdateDeps } from "../update.ts";
 import type { UpdateStatus } from "./update-safety.ts";
 import type { UiSource } from "./ui-asset.ts";
 import type { ReleaseWorld } from "./release-world.ts";
 import { memoryWorld } from "./release-world-memory.ts";
-import type { Exec } from "../tool-copy/tool-install.ts";
+import type { Exec } from "../tool-copy/tool-install.types.ts";
 
 /** Where UI builds are fetched from unless a test says: nowhere. A release that declares a build fails on it, and one that does not never asks. */
 const OFFLINE: UiSource = { releases: () => null, exec: () => { throw new Error("the update tests reach no network"); } };
@@ -135,7 +135,7 @@ const standInInstall = (scene: FixtureScene, name: string): Exec => (_file, _arg
 };
 
 function fetchChannel(scene: FixtureScene, channel: Parameters<UpdateDeps["fetch"]>[0]): void {
-  if (!existsSync(join(scene.tool, "repo.git", "HEAD"))) seedMirror(scene.tool, scene.remote.work, scene.world.exec);
+  if (!existsSync(join(scene.tool, "repo.git", "HEAD"))) didSeedMirror(scene.tool, scene.remote.work, scene.world.exec);
   fetchMirror(scene.git, channel);
 }
 

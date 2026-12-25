@@ -18,10 +18,10 @@ import { stateFolders } from "../migration/state-dir-migration.ts";
 import { toolHomeFolder } from "../tool-copy/tool-home-migration.ts";
 import { runHerdr, readHerdrStatus, herdrStatusPath } from "../herdr-upkeep.ts";
 import { readShellCommand, realShellDeps } from "../shell-command/shell-command.ts";
-import { toolDir, versionNameOf, runningToolVersion } from "../tool-copy/tool-versions.ts";
+import { toolDirectory, versionNameOf, runningToolVersion } from "../tool-copy/tool-versions.ts";
 import { readOrNull, TOOL_ROOT, hostFilePath, type Env } from "../paths.ts";
 import { join, delimiter } from "node:path";
-import { herdrConfigDir } from "../terminal.ts";
+import { herdrConfigDirectory } from "../terminal.ts";
 import { readHerdrCopies } from "../herdr/herdr-copies.ts";
 import { readDrain, drainPath } from "../update/update-drain.ts";
 import { readQueue } from "../instance-queue.ts";
@@ -91,9 +91,9 @@ const folderReadings = (): Pick<DoctorDeps, "standingFolders"> => ({ standingFol
 function terminalReadings(): Pick<DoctorDeps, "herdrIntegrations" | "herdrVersion" | "herdrPlugins" | "herdrPluginCopies" | "herdrStatus" | "shellCommand"> {
   return {
     herdrIntegrations: () => runHerdr(["integration", "status"]), herdrVersion: herdrVersionReading,
-    herdrPlugins: () => readOrNull(join(herdrConfigDir(process.env, homedir()), "plugins.json")), herdrPluginCopies: herdrPluginCopiesReading,
+    herdrPlugins: () => readOrNull(join(herdrConfigDirectory(process.env, homedir()), "plugins.json")), herdrPluginCopies: herdrPluginCopiesReading,
     herdrStatus: () => readHerdrStatus(herdrStatusPath(process.env, homedir())),
-    shellCommand: () => readShellCommand(realShellDeps(process.env, homedir(), toolDir(process.env, homedir()))),
+    shellCommand: () => readShellCommand(realShellDeps(process.env, homedir(), toolDirectory(process.env, homedir()))),
   };
 }
 
@@ -167,7 +167,7 @@ function herdrVersionReading() {
 }
 
 function herdrPluginCopiesReading() {
-  const configDir = herdrConfigDir(process.env, homedir());
+  const configDir = herdrConfigDirectory(process.env, homedir());
   return readHerdrCopies(configDir, readOrNull(join(configDir, "plugins.json")));
 }
 
@@ -264,7 +264,7 @@ function which(name: string, env: Env = process.env): string | null {
 
 /** The release tags this install holds, read with git and no network: the mirror's when the install is in version folders, else the checkout's. None when git cannot be run. */
 function localReleaseTags(): string[] {
-  const mirror = toolDir(process.env, homedir());
+  const mirror = toolDirectory(process.env, homedir());
   const tags = pathExists(join(mirror, "repo.git", "HEAD")) ? (() => { try { return mirrorTags(mirrorGit(mirror)); } catch { return null; } })() : null;
   if (tags !== null) return tags.filter((name) => isReleaseTag(name));
   const result = spawnSync("git", ["-C", TOOL_ROOT, "tag", "--list"], { encoding: "utf8", env: sandboxGitEnv() });

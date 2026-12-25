@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } 
 import { join } from "node:path";
 import { isReleaseTag } from "../../lib/release-tag.ts";
 import { UI_BUILD_DIR } from "../../ticket-mode/ui-server/ui-build.ts";
-import type { Exec } from "../tool-copy/tool-install.ts";
+import type { Exec } from "../tool-copy/tool-install.types.ts";
 
 /** The tarball a release carries for `tag`, and the name `scripts/ui-asset.ts` writes it under (a test holds the two together). */
 export const uiAssetName = (tag: string): string => `atomaut-ui-${tag}.tar.gz`;
