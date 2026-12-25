@@ -1,8 +1,9 @@
 /** The store's count of each row's wakes, set against wakes-per-row's count, and the reason each count that differs is different. */
 import type { TraceEvent } from "../store.ts";
 import { type PullRequest, reviewerTarget, type RowReading } from "../../readings/wakes-per-row.ts";
-import { type Keys, subjectsOfEvent } from "./pull-keys.ts";
-import type { MergedRow } from "./report-types.ts";
+import { subjectsOfEvent } from "./pull-keys.ts";
+import type { Keys } from "./pull-keys.types.ts";
+import type { MergedRow } from "./index.types.ts";
 
 export type WakeDifference = { row: number; store: number; wakesPerRow: number | null; reason: string; };
 

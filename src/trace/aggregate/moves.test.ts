@@ -4,13 +4,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aggregate, MOVES, renderAggregate } from "../aggregate.ts";
 import { readMoves } from "../trace.ts";
-import { ROW_REPO, at, WEEK_A, WEEK_B, HELD_FROM, turn, pull, AGENT_ORG, inRepo, present } from "./aggregate-fixture.ts";
+import { ROW_REPO, at, WEEK_A, WEEK_B, HELD_FROM, turn, pull, AGENT_ORG, inRepository, present } from "./aggregate-fixture.ts";
 
 test("MOVE: the weeks before, the week that holds it, and the weeks after, each its own population, with a row placed by its pull requests' paths", () => {
   const moves = [{ ...MOVES[0], at: at("2026-10-02T18:13:06Z") }];
   const pulls = [
     pull({ number: 1101, row: 101, openedIso: "2026-09-22T08:00:00Z", mergedIso: "2026-09-23T10:00:00Z" }), pull({ number: 1102, row: 102, openedIso: "2026-09-22T08:00:00Z", mergedIso: "2026-09-24T10:00:00Z" }), pull({ number: 1103, row: 103, openedIso: "2026-09-22T08:00:00Z", mergedIso: "2026-09-25T10:00:00Z" }),
-    pull({ number: 1104, row: 104, openedIso: "2026-09-22T08:00:00Z", mergedIso: "2026-09-26T10:00:00Z" }), pull({ number: 1201, row: 201, openedIso: "2026-09-29T08:00:00Z", mergedIso: "2026-09-30T10:00:00Z" }), inRepo({ repo: AGENT_ORG, number: 31, row: 301, openedIso: "2026-10-05T08:00:00Z", mergedIso: "2026-10-06T10:00:00Z" }),
+    pull({ number: 1104, row: 104, openedIso: "2026-09-22T08:00:00Z", mergedIso: "2026-09-26T10:00:00Z" }), pull({ number: 1201, row: 201, openedIso: "2026-09-29T08:00:00Z", mergedIso: "2026-09-30T10:00:00Z" }), inRepository({ repo: AGENT_ORG, number: 31, row: 301, openedIso: "2026-10-05T08:00:00Z", mergedIso: "2026-10-06T10:00:00Z" }),
   ];
   const pullPaths = new Map([
     [`${ROW_REPO}#1101`, ["packages/agent-org/src/a.mjs", "packages/agent-org/b.mjs"]],

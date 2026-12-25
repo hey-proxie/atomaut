@@ -1,7 +1,7 @@
 /** Sums of turns' tokens and dollars, the week's bounds, and the nearest-rank spread of a list of figures. */
 import type { Tokens, TraceEvent } from "../store.ts";
 import { DAYS_PER_WEEK, FIRST_RANK_PERCENT, LAST_RANK_PERCENT, MS_PER_DAY, PERCENT, THURSDAY, WEEK_MS } from "./constants.ts";
-import type { Tally } from "./report-types.ts";
+import type { Tally } from "./index.types.ts";
 
 export const spread = (values: number[]) => ({ n: values.length, p50: nearestRank(values, FIRST_RANK_PERCENT), p90: nearestRank(values, LAST_RANK_PERCENT) });
 export function nearestRank(values: number[], percent: number): number | null {

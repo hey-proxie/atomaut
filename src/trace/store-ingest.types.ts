@@ -6,7 +6,7 @@ import type { LedgerEntry } from "../readings/wakes-per-row.ts";
 import type { GhCallsReport } from "./gh-calls.types.ts";
 import type { IngestState, Carry, FileState } from "./ingest-state.types.ts";
 import type { TraceEvent, eventsOfTranscript, openStore } from "./store.ts";
-import type { OutcomesReport } from "./wake-outcome-settling.ts";
+import type { OutcomesReport } from "./wake-outcome-settling.types.ts";
 import type { ByteMeter } from "./store-ingest.ts";
 import type { planRead } from "./ingest-state.ts";
 

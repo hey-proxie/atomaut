@@ -2,7 +2,7 @@
  * The tables the trace commands print: the duplicate ids, the cost by group, the wake outcome split, and the tick-health footer.
  */
 import { CLIENT_CACHE_READ_RATE, DEFINITIONS, type Duplicates, type OutcomeRow, outcomeSplit } from "./store.ts";
-import type { CostBy, CostRow } from "./store.types.ts";
+import type { CostRows, CostReading, CostTable, OutcomeSplitExtra } from "./trace-tables.types.ts";
 import { TICK_COST_FILE, tickHealthLine, tickHealthOf } from "../ticks/work-tick-health.ts";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
@@ -25,13 +25,15 @@ const PRIMARY_COLUMN = "usd (PRICES)";
 
 const CLIENT_COLUMN = `usd (cache reads at $${CLIENT_CACHE_READ_RATE.toFixed(2)}/M)`;
 
+const usd = (value: number) => value.toFixed(COST_DECIMALS);
+
 /**
  * What `trace duplicates` prints: the line, then each id with the lines it is on, the most first.
  * @param found the duplicate ids of the store
  * @param store the path of the store
  */
 export function duplicatesReport(found: Duplicates, store: string): string[] {
-  const shown = [...found.ids].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, MAX_DUPLICATES_SHOWN);
+  const shown = [...found.ids].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, MAX_DUPLICATES_SHOWN);
   return [duplicatesLine(found), `${found.lines} lines, ${found.distinct} distinct ids in ${store}`,
     ...shown.map(([id, lines]) => `  ${id}: ${lines} lines`),
     ...(found.ids.size > shown.length ? [`  ... and ${found.ids.size - shown.length} more`] : []),
@@ -49,7 +51,7 @@ export function duplicatesReport(found: Duplicates, store: string): string[] {
  * @param reading.store the path of the store
  * @param reading.events the number of events read
  */
-export function costReport({ rows, total }: { rows: CostRow[]; total: CostRow; }, { by, since, store, events }: { by: CostBy; since: number | null; store: string; events: number; }): string[] {
+export function costReport({ rows, total }: CostRows, { by, since, store, events }: CostReading): string[] {
   return [`cost by ${by}: read through readStore, repriced from PRICES (the stored costUsd is not summed)`,
     `store: ${store}; ${events} events, one line per id; ${since === null ? "from the start of the store" : `since ${new Date(since).toISOString()}`}`,
     `"${PRIMARY_COLUMN}" is the primary reading, every turn priced at its model's cache-read rate in PRICES; "${CLIENT_COLUMN}" reprices the same turns with every cache-read token at $${CLIENT_CACHE_READ_RATE.toFixed(2)}/M, `
@@ -66,8 +68,7 @@ export function costReport({ rows, total }: { rows: CostRow[]; total: CostRow; }
  * @param table.rows one row per group
  * @param table.total the sum of every row
  */
-function costTableLines({ by, rows, total }: { by: CostBy; rows: CostRow[]; total: CostRow; }): string[] {
-  const usd = (value: number) => value.toFixed(COST_DECIMALS);
+function costTableLines({ by, rows, total }: CostTable): string[] {
   const table = [[by, "turns", "unpriced", PRIMARY_COLUMN, CLIENT_COLUMN], ...[...rows, total].map((row) => [row.key, String(row.turns), String(row.unpriced), usd(row.usd), usd(row.usdAtClientRate)])];
   const widths = table[0].map((_, column) => Math.max(...table.map((cells) => cells[column].length)));
   const layout = (cells: string[]) => cells.map((cell, column) => (column === 0 ? cell.padEnd(widths[column]) : cell.padStart(widths[column]))).join("  ");
@@ -100,7 +101,7 @@ export function tickHealthFooter(cache: string, now: number): string[] {
  * @param extra what is printed under the report
  * @param extra.footer the lines printed after the table
  */
-export function renderOutcomeSplit(report: ReturnType<typeof outcomeSplit>, extra: { footer?: string[]; } = {}) {
+export function renderOutcomeSplit(report: ReturnType<typeof outcomeSplit>, extra: OutcomeSplitExtra = {}) {
   const { total, byCause, window } = report;
   return [
     "TRACE --WAKE-OUTCOMES (a reading at a moment: re-run it, do not quote it)", "",

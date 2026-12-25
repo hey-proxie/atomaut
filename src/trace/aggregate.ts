@@ -1,6 +1,6 @@
 export { DEFINITIONS } from "./aggregate/definitions.ts";
 export { NOT_DERIVABLE, NOT_HELD } from "./aggregate/constants.ts";
-export type { MergedRow, Move, RedeliveredCause, RepeatClass, Share, Split, Tally, TrackerClass } from "./aggregate/report-types.ts";
+export type { MergedRow, Move, RedeliveredCause, RepeatClass, Share, Split, Tally, TrackerClass } from "./aggregate/index.types.ts";
 export { nearestRank, weekStart } from "./aggregate/tallies.ts";
 export { COMPACTION_SUMMARY_ESTIMATE_USD } from "./aggregate/repeat-classes.ts";
 export { MOVES } from "./aggregate/moves.ts";

@@ -1,16 +1,15 @@
 /** The keys that name a row or a pull request in the store's events: a row is `row <n>`, a pull request is its repository and number. */
 import type { TraceEvent } from "../store.ts";
 import { type PullRequest, rowsClosedBy } from "../../readings/wakes-per-row.ts";
-
-export type Keys = { rowRepo: string; org: string; prRows: Map<string, number[]>; };
+import type { Keys, SubjectsOfEvent } from "./pull-keys.types.ts";
 
 /**
  * The pull request's key, whatever repository it is in.
  * @param keys the repository and organization the keys are read in
- * @param repo the store's short name of the pull request's repository, `null` for the primary
+ * @param repository the store's short name of the pull request's repository, `null` for the primary
  * @param number the pull request's number
  */
-export const prKey = (keys: Keys, repo: string | null, number: number) => `${repo === null ? keys.rowRepo : `${keys.org}/${repo}`}#${number}`;
+export const prKey = (keys: Keys, repository: string | null, number: number) => `${repository === null ? keys.rowRepo : `${keys.org}/${repository}`}#${number}`;
 
 export const UNATTRIBUTABLE = /^(unnamed|codex):/;
 
@@ -35,24 +34,22 @@ export const subjectKeys = (named: Partial<TraceEvent>, keys: Keys) => [
  * @param event the turn, wake or other event that names rows
  * @param keys the repository and the rows each pull request closes
  */
-export function subjectsOfEvent(event: TraceEvent, keys: Keys): { rows: number[]; unresolved: boolean; } {
+export function subjectsOfEvent(event: TraceEvent, keys: Keys): SubjectsOfEvent {
   const rows = new Set([event.row, ...(event.rows ?? []), ...(event.touchedRows ?? [])].filter((row) => typeof row === "number"));
   const named = [event.pr, ...(event.prs ?? [])].filter((pr) => typeof pr === "number").map((pr) => prKey(keys, event.repo, pr));
   named.push(...(event.touchedPrs ?? []).map((pr) => prKey(keys, null, pr)));
-  let isResolved = rows.size > 0;
-  for (const key of named) {
-    for (const row of keys.prRows.get(key) ?? []) rows.add(row);
-    isResolved ||= (keys.prRows.get(key) ?? []).length > 0;
-  }
-  return { rows: [...rows].sort((a, b) => a - b), unresolved: named.length > 0 && !isResolved };
+  const closedRows = named.flatMap((key) => keys.prRows.get(key) ?? []);
+  const isResolved = rows.size > 0 || closedRows.length > 0;
+  for (const row of closedRows) rows.add(row);
+  return { rows: [...rows].toSorted((a, b) => a - b), unresolved: named.length > 0 && !isResolved };
 }
 
 /**
  * Pull request key -> the rows its body closes (a pull request that closes none is not in it).
  * @param pulls the pull requests to read
- * @param rowRepo the primary repository, `org/name`
+ * @param rowRepository the primary repository, `org/name`
  */
-export function prRowsOf(pulls: PullRequest[], rowRepo: string): Map<string, number[]> {
-  const closing = pulls.map((pull) => ([`${pull.repo}#${pull.number}`, rowsClosedBy(pull.body ?? "", rowRepo)] as [string, number[]]));
+export function prRowsOf(pulls: PullRequest[], rowRepository: string): Map<string, number[]> {
+  const closing = pulls.map((pull) => ([`${pull.repo}#${pull.number}`, rowsClosedBy(pull.body ?? "", rowRepository)] as [string, number[]]));
   return new Map(closing.filter(([, rows]) => rows.length > 0));
 }

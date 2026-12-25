@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NOT_DERIVABLE, renderAggregate } from "../aggregate.ts";
-import type { RedeliveredCause, Share, Split } from "./report-types.ts";
+import type { RedeliveredCause, Share, Split } from "./index.types.ts";
+import type { CauseDollars, CauseMedianGap, CauseRepeatCount, ClassCauses, ClassIdentity } from "./repeat-causes.types.ts";
 import { WEEK_B, assertNear, turn, wake, github, WEEK_B_TURNS, EVENTS, report, weekOf, present } from "./aggregate-fixture.ts";
 
 const causeEvents = (extra: never[]) => [
@@ -17,14 +18,14 @@ const causeEvents = (extra: never[]) => [
   wake({ id: "wake:c:5", when: "2026-09-29T10:00:00Z", session: "worker-9", causeKey: "worker-9/answer-owed/row-9", extra: { cause: "answer-owed" } }),
   ...extra,
 ];
-const causesOf = (events: any[]) => weekOf(report({ events }), WEEK_B).repeats.classes.find((entry: { id: string; }) => entry.id === "redelivered");
+const causesOf = (events: any[]) => weekOf(report({ events }), WEEK_B).repeats.classes.find((entry: ClassIdentity) => entry.id === "redelivered");
 
 test("BY GATE CAUSE: repeats, distinct keys, median gap and dollars per cause, the DEAREST first (not the most repeats), and a deferral retry its own row", () => {
   const redelivered = causesOf(causeEvents([]));
   assert.deepEqual(redelivered.causes.map(({ cause, deferred, count, keys }: RedeliveredCause) => [cause, deferred, count, keys]), [["pr-checks-failing", true, 1, 1], ["pr-checks-failing", false, 2, 1], ["answer-owed", false, 1, 1]]);
-  assert.deepEqual(redelivered.causes.map((own: { medianGapMs: any; }) => own.medianGapMs), [20 * 60 * 1000, 20 * 60 * 1000, (7 * 24 + 2) * 60 * 60 * 1000]);
-  assert.deepEqual(redelivered.causes.map((own: { dollars: any; floor: any; }) => [own.dollars, own.floor]), [[4, false], [3, false], [NOT_DERIVABLE, true]]);
-  assert.equal(redelivered.count, redelivered.causes.reduce((sum: any, own: { count: any; }) => sum + own.count, 0), "the rows add up to the class");
+  assert.deepEqual(redelivered.causes.map((own: CauseMedianGap) => own.medianGapMs), [20 * 60 * 1000, 20 * 60 * 1000, (7 * 24 + 2) * 60 * 60 * 1000]);
+  assert.deepEqual(redelivered.causes.map((own: CauseDollars) => [own.dollars, own.floor]), [[4, false], [3, false], [NOT_DERIVABLE, true]]);
+  assert.equal(redelivered.count, redelivered.causes.reduce((sum: any, own: CauseRepeatCount) => sum + own.count, 0), "the rows add up to the class");
   assertNear((redelivered.dollars), 7);
 });
 
@@ -38,7 +39,8 @@ test("BY GATE CAUSE: the report prints the table under the re-delivered line, th
   assert.match(lines[head + 3], /answer-owed\s+1\s+1\s+170\.0h\b.*dollars: not derivable/);
   const quiet = renderAggregate(report({ events: EVENTS.filter((event) => event.kind !== "wake") }));
   assert.equal(quiet.includes("by gate cause"), false, "no repeats, no table");
-  assert.equal(weekOf(report({ events: EVENTS.filter((event) => event.kind !== "wake") }), WEEK_B).repeats.classes[0].causes.length, 0);
+  const withoutWakes = EVENTS.filter((event) => event.kind !== "wake");
+  assert.equal(weekOf(report({ events: withoutWakes }), WEEK_B).repeats.classes[0].causes.length, 0);
 });
 
 test("BY GATE CAUSE: a fixture whose repeats are all one cause prints that cause first and alone", () => {
@@ -60,8 +62,15 @@ const SPLIT_ROW = [
   wake({ id: "wake:s:3", when: "2026-09-29T10:00:00Z", session: "worker-11", causeKey: ROW_KEY, extra: { cause: "ready-row-unclaimed" } }),
   turn({ when: "2026-09-29T09:05:00Z", session: "worker-11", cost: 3, wakeId: "wake:s:2" }), turn({ when: "2026-09-29T10:05:00Z", session: "worker-11", cost: 5, wakeId: "wake:s:3" }),
 ];
-const causeOf = (entry: { causes: RedeliveredCause[]; }, name: string) => present(entry.causes.find((own) => own.cause === name));
+const causeOf = (entry: ClassCauses, name: string) => present(entry.causes.find((own) => own.cause === name));
 const figures = (share: Share) => [share.count, share.dollars];
+const headWakes = (session: string, causeKey: string, cause: string) => [0, 20, 40].map((minute, index) => wake({ id: `wake:h:${session}:${index}`, when: `2026-09-29T08:${String(minute).padStart(2, "0")}:00Z`, session: session, causeKey: causeKey, extra: { cause } }));
+const checksWakes = (session: string, causeKey: string) => [0, 20, 40].map((minute, index) => wake({ id: `wake:c:${session}:${index}`, when: `2026-09-29T08:${String(minute).padStart(2, "0")}:00Z`, session: session, causeKey: causeKey, extra: { cause: "pr-checks-failing" } }));
+const movedOnPull = (pr: number) => [
+  github("opened", "2026-09-29T07:00:00Z", { pr }), github("head_moved", "2026-09-29T08:10:00Z", { pr, headSha: "ffffffff00112233" }),
+  github("head_moved", "2026-09-29T08:30:00Z", { pr, headSha: "abcdef1234567890" }),
+];
+const priced = (value: any) => (typeof value === "number" ? value : 0);
 /**
  * The three parts of a cause add up to its repeats and its dollars: a breakdown that does not is RED.
  * @param own the cause, with its split of repeats
@@ -72,7 +81,6 @@ const figures = (share: Share) => [share.count, share.dollars];
  */
 function assertAddsUp(own: RedeliveredCause) {
   const parts = Object.values(own.split);
-  const priced = (value: any) => (typeof value === "number" ? value : 0);
   assert.equal(parts.reduce((sum, part) => sum + part.count, 0), own.count, `${own.cause}: after a change + unchanged + unexplained must be the cause's repeats`);
   assertNear(parts.reduce((sum, part) => sum + priced(part.dollars), 0), priced(own.dollars));
 }
@@ -98,28 +106,22 @@ test("SPLIT: a repeat whose row has no GitHub events, and one whose key names no
 test("SPLIT: a key that carries a head reads after a change when the head moved to a DIFFERENT one; the same head, a CI run, a review, and a head moved on a key with no head are not", () => {
   const key = "worker-21/pr-checks-failing/pr-21/abcdef12";
   const bare = "worker-22/pr-review-blocked/pr-22";
-  const wakes = (session: string, causeKey: string, cause: string) => [0, 20, 40].map((minute, index) => wake({ id: `wake:h:${session}:${index}`, when: `2026-09-29T08:${String(minute).padStart(2, "0")}:00Z`, session: session, causeKey: causeKey, extra: { cause } }));
   const own = causeOf(causesOf([
     github("opened", "2026-09-29T07:00:00Z", { pr: 21 }), github("head_moved", "2026-09-29T08:10:00Z", { pr: 21, headSha: "ffffffff00112233" }),
     github("head_moved", "2026-09-29T08:30:00Z", { pr: 21, headSha: "abcdef1234567890" }), github("ci_run", "2026-09-29T08:35:00Z", { pr: 21, headSha: "abcdef1234567890" }),
     github("opened", "2026-09-29T07:00:00Z", { pr: 22 }), github("head_moved", "2026-09-29T08:10:00Z", { pr: 22, headSha: "ffffffff00112233" }), github("reviewed", "2026-09-29T08:30:00Z", { pr: 22 }),
-    ...wakes("worker-21", key, "pr-checks-failing"), ...wakes("worker-22", bare, "pr-review-blocked"),
+    ...headWakes("worker-21", key, "pr-checks-failing"), ...headWakes("worker-22", bare, "pr-review-blocked"),
   ]), "pr-checks-failing");
   assert.deepEqual(Object.values(own.split).map((share) => share.count), [1, 1, 0], "repeat 1 after the head moved away, repeat 2 on the same head");
   const noHead = causeOf(causesOf([github("opened", "2026-09-29T07:00:00Z", { pr: 22 }), github("head_moved", "2026-09-29T08:10:00Z", { pr: 22, headSha: "ffffffff00112233" }),
-    github("reviewed", "2026-09-29T08:30:00Z", { pr: 22 }), ...wakes("worker-22", bare, "pr-review-blocked")]), "pr-review-blocked");
+    github("reviewed", "2026-09-29T08:30:00Z", { pr: 22 }), ...headWakes("worker-22", bare, "pr-review-blocked")]), "pr-review-blocked");
   assert.deepEqual(Object.values(noHead.split).map((share) => share.count), [0, 2, 0], "a key with no head is not changed by a head moving, nor by a review");
   assertAddsUp(own);
   assertAddsUp(noHead);
 });
 
+const splitOfKey = (session: string, pr: number, causeKey: string) => causeOf(causesOf([...movedOnPull(pr), ...checksWakes(session, causeKey)]), "pr-checks-failing");
 test("SPLIT: a key whose head is followed by /conflicting or /refail-<n> reads that head as the plain key does; a suffixed key with no head reads none", () => {
-  const wakes = (session: string, causeKey: string) => [0, 20, 40].map((minute, index) => wake({ id: `wake:c:${session}:${index}`, when: `2026-09-29T08:${String(minute).padStart(2, "0")}:00Z`, session: session, causeKey: causeKey, extra: { cause: "pr-checks-failing" } }));
-  const movedOn = (pr: number) => [
-    github("opened", "2026-09-29T07:00:00Z", { pr }), github("head_moved", "2026-09-29T08:10:00Z", { pr, headSha: "ffffffff00112233" }),
-    github("head_moved", "2026-09-29T08:30:00Z", { pr, headSha: "abcdef1234567890" }),
-  ];
-  const splitOfKey = (session: string, pr: number, causeKey: string) => causeOf(causesOf([...movedOn(pr), ...wakes(session, causeKey)]), "pr-checks-failing");
   const conflicting = splitOfKey("worker-23", 23, "worker-23/pr-checks-failing/pr-23/abcdef12/conflicting");
   const refail = splitOfKey("worker-24", 24, "worker-24/pr-checks-failing/pr-24/abcdef12/refail-1");
   const noHead = splitOfKey("worker-27", 27, "worker-27/pr-checks-failing/pr-27/conflicting");

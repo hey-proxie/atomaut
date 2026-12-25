@@ -1,6 +1,7 @@
 /**
  * How the triage sample shares its places out among the causes: one place each first, then the rest in proportion to the wakes of each cause.
  */
+import type { RemainderInput, SettledCauses, WakesOf } from "./triage-allocation.types.ts";
 
 /**
  * Plain code-unit order, because `localeCompare` follows the machine's locale and a draw must not.
@@ -18,8 +19,8 @@ export const byText = (a: string, b: string) => (a < b ? -1 : (a > b ? 1 : 0));
  */
 export function allocate(counts: Map<string, number>, size: number): Map<string, number> {
   const wakesOf = (cause: string) => counts.get(cause) ?? 0;
-  const quota = new Map([...counts.keys()].map((cause) => [cause, 1]));
-  const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+  const quota = new Map(counts.keys().map((cause): [string, number] => [cause, 1]));
+  const total = counts.values().reduce((sum, count) => sum + count, 0);
   if (total <= size) return new Map(counts);
   const { open, spare } = settleFullCauses(counts, size);
   for (const cause of counts.keys()) if (!open.includes(cause)) quota.set(cause, wakesOf(cause));
@@ -31,9 +32,9 @@ export function allocate(counts: Map<string, number>, size: number): Map<string,
  * @param counts wakes per cause
  * @param size the places to share out
  */
-function settleFullCauses(counts: Map<string, number>, size: number): { open: string[]; spare: number; } {
+function settleFullCauses(counts: Map<string, number>, size: number): SettledCauses {
   const wakesOf = (cause: string) => counts.get(cause) ?? 0;
-  let open = [...counts.keys()];
+  let open = counts.keys().toArray();
   let spare = size - counts.size;
   for (let full = causesWithinShare(open, spare, wakesOf); full.length > 0; full = causesWithinShare(open, spare, wakesOf)) {
     spare -= full.reduce((sum, cause) => sum + wakesOf(cause) - 1, 0);
@@ -43,7 +44,7 @@ function settleFullCauses(counts: Map<string, number>, size: number): { open: st
 }
 
 /** The `open` causes whose every wake past the first fits in their proportional part of `spare`, by `wakesOf` each. */
-function causesWithinShare(open: string[], spare: number, wakesOf: (cause: string) => number): string[] {
+function causesWithinShare(open: string[], spare: number, wakesOf: WakesOf): string[] {
   const weight = open.reduce((sum, cause) => sum + wakesOf(cause), 0);
   return open.filter((cause) => (wakesOf(cause) - 1) <= (spare * wakesOf(cause)) / weight);
 }
@@ -56,7 +57,7 @@ function causesWithinShare(open: string[], spare: number, wakesOf: (cause: strin
  * @param options.open the causes still open to more places
  * @param options.spare the places left to share out
  */
-function shareRemainder({ quota, counts, open, spare }: { quota: Map<string, number>; counts: Map<string, number>; open: string[]; spare: number; }) {
+function shareRemainder({ quota, counts, open, spare }: RemainderInput) {
   const wakesOf = (cause: string) => counts.get(cause) ?? 0;
   const placed = (cause: string) => quota.get(cause) ?? 0;
   const weight = open.reduce((sum, cause) => sum + wakesOf(cause), 0);
