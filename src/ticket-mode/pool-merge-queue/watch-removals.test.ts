@@ -14,7 +14,7 @@ test("A11-264: a run Ready to merge whose pull request the queue removed gets a 
   const entry = run.entry();
   assert.equal(entry.rounds, 1, "one round");
   assert.deepEqual(entry.review, [PR], "for the pull request");
-  assert.match(entry.feedback ?? "", new RegExp(`^${URL} was removed from the merge queue at 2026-10-25T11:59:08Z because its merge_group run failed \\(${RUN_URL}\\)\\.`));
+  assert.match(entry.feedback ?? "", new RegExp(String.raw`^${URL} was removed from the merge queue at 2026-10-25T11:59:08Z because its merge_group run failed \(${RUN_URL}\)\.`));
   assert.match(entry.feedback ?? "", /^middleware failed at step "The Dependabot config is what the toolchain generates":\n  dependabot-config: FAIL /m);
   assert.deepEqual(entry.queueHeads, { [URL]: { head: HEAD, step: "round", removals: 1, jobs: ["middleware"], roundStarted: true } }, "carried into the round, so the same removal is not answered again");
 });
@@ -87,5 +87,5 @@ async function assertConflictRoundStarts(kind: string, outcome: Outcome, conflic
   const run = finishedRun({ outcome, over: afterRound, seed: seedQueue([conflict]) });
   await watching(run.pool);
   assert.equal(run.entry().rounds, 1, kind);
-  assert.match(run.entry().feedback ?? "", new RegExp(`^${URL} conflicts with its base branch main\\.\\nThe merge queue removed it at `), kind);
+  assert.match(run.entry().feedback ?? "", new RegExp(String.raw`^${URL} conflicts with its base branch main\.\nThe merge queue removed it at `), kind);
 }

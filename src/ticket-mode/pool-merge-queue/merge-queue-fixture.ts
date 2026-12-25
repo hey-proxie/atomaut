@@ -9,6 +9,7 @@ import { type QueueHead } from "../board-view/queue-head.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import type { Act, FakeHost, FinishedRunOptions, WatchablePool, WorldOptions } from "./merge-queue-fixture.types.ts";
 
 export const REPO = "a11ign/announcement-emulator";
 export const URL = `https://github.com/${REPO}/pull/18`;
@@ -60,11 +61,11 @@ export const settled = async () => {
  * @param pool the pool whose pull requests are watched
  * @param pool.watchFeedback the pool's watch of its pull requests
  */
-export const watching = async (pool: { watchFeedback: () => void }) => {
+export const watching = async (pool: WatchablePool) => {
   await pool.watchFeedback();
   await settled();
 };
-export const seedQueue = (removals: QueueRemoval[], head = HEAD) => (host: ReturnType<typeof createFakeCodeHost>) => { Object.assign(host.pullAt(URL)!, { head, queue: removedFrom(...removals) }); };
+export const seedQueue = (removals: QueueRemoval[], head = HEAD) => (host: FakeHost) => { Object.assign(host.pullAt(URL)!, { head, queue: removedFrom(...removals) }); };
 export const readyPr = { kind: "ready-pr", prs: [PR] } as Outcome;
 export const needsHuman = { kind: "needs-human", reason: "which colour?" } as Outcome;
 /** What a run that asked a question after a round holds: the pull request it answered, as its `review`. */
@@ -84,7 +85,7 @@ export async function watchedWithLog(run: ReturnType<typeof finishedRun>): Promi
 }
 
 /** Run `act` and return what the board wrote to its log meanwhile. */
-async function logged(act: () => Promise<void>): Promise<string> {
+async function logged(act: Act): Promise<string> {
   const lines: string[] = [];
   const write = redirectStderr(lines);
   await actThenRestore(act, write);
@@ -100,7 +101,7 @@ function redirectStderr(lines: string[]): typeof process.stderr.write {
   return write;
 }
 
-async function actThenRestore(act: () => Promise<void>, write: typeof process.stderr.write): Promise<void> {
+async function actThenRestore(act: Act, write: typeof process.stderr.write): Promise<void> {
   try {
     await act();
   } finally {
@@ -117,7 +118,7 @@ async function actThenRestore(act: () => Promise<void>, write: typeof process.st
  * @param options.readsRuns whether the host can read a run's conclusion
  * @param options.tickets the fake tracker's ticket settings, added to the defaults
  */
-export function finishedRun({ outcome, over = {}, seed = () => undefined, readsRuns = false, tickets = {} }: { outcome: Outcome; over?: Partial<Entry>; seed?: (host: ReturnType<typeof createFakeCodeHost>) => void; readsRuns?: boolean; tickets?: Record<string, unknown> }) {
+export function finishedRun({ outcome, over = {}, seed = () => undefined, readsRuns = false, tickets = {} }: FinishedRunOptions) {
   const clock = { at: NOW };
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { drafts: false, ...tickets }, now: () => clock.at });
   const host = createFakeCodeHost("worker-bot");
@@ -127,7 +128,7 @@ export function finishedRun({ outcome, over = {}, seed = () => undefined, readsR
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: NOW / 2, outcome, ...over }] });
   return { fixture, host, clock, pool: fixture.restart({ codeHost: readsRuns ? host : { ...host, readCiRun: undefined } }), entry: () => fixture.store.get().entries[0] };
 }
-function seedFinishedRun(host: ReturnType<typeof createFakeCodeHost>): void {
+function seedFinishedRun(host: FakeHost): void {
   host.seedPull(REPO, 18, { head: HEAD, feedback: { approvedAtHead: true } });
   host.checksAndClaims.logs.set(MIDDLEWARE, DRIFT);
   host.checksAndClaims.logs.set(GATE, stamped(["a job reported 'failure', not success"]));
@@ -144,18 +145,19 @@ export const noRound = (run: ReturnType<typeof finishedRun>) => assert.deepEqual
  * @param over.logs the log text of each job, by its address
  * @param over.readsRuns whether the host can read a run's conclusion
  */
-export function world(over: { runs?: (QueueFailure | null)[]; logs?: Record<string, string>; readsRuns?: boolean } = {}) {
+export function world(over: WorldOptions = {}) {
   const host = createFakeCodeHost();
   const clock = { at: 1_000_000 };
   const recorded: Flake[] = [];
   const flakes = { record: (found: readonly Flake[]) => void recorded.push(...found), view: () => flakesView(recorded, clock.at) };
   host.seedPull(REPO, 18, { head: HEAD });
-  (over.runs ?? [failure(), failure(), failure()]).forEach((run, n) => setRun(host, n, run));
-  for (const [url, text] of Object.entries(over.logs ?? { [MIDDLEWARE]: DRIFT, [GATE]: stamped(["a job reported 'failure', not success"]) })) host.checksAndClaims.logs.set(url, text);
-  const codeHost = over.readsRuns === true ? host : { ...host, readCiRun: undefined };
-  return { host, clock, recorded, ctx: { codeHost, now: () => clock.at, flakes, settings: { stateDir: "/nonexistent-state" } } as unknown as PoolContext };
+  const runs = over.runs ?? [failure(), failure(), failure()];
+  for (const [n, run] of runs.entries()) setRun(host, n, run);
+  const logs = over.logs ?? { [MIDDLEWARE]: DRIFT, [GATE]: stamped(["a job reported 'failure', not success"]) };
+  for (const [url, text] of Object.entries(logs)) host.checksAndClaims.logs.set(url, text);
+  return { host, clock, recorded, ctx: { codeHost: over.readsRuns === true ? host : { ...host, readCiRun: undefined }, now: () => clock.at, flakes, settings: { stateDir: "/nonexistent-state" } } as unknown as PoolContext };
 }
 
-function setRun(host: ReturnType<typeof createFakeCodeHost>, n: number, run: QueueFailure | null): void {
+function setRun(host: FakeHost, n: number, run: QueueFailure | null): void {
   if (run !== null) host.queues.failures.set(queueFailureKey(URL, GROUPS[n]), run);
 }

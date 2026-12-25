@@ -18,7 +18,7 @@ import { checkNames, checkStep, shortHead, takenRerun, type CheckStep, type Read
 import { QUOTED_LINES, readCheck } from "./check-log-reading.ts";
 import { checksToAnswer, updateHeld, updateOnFix } from "./held-pull-update.ts";
 import { notOursAnswer } from "./held-check-owners.ts";
-import type { AnswerChecksGiven, CheckAnswer, FinishInput, FlakeWrite, LogsRead, OpenPull, PassAnswers, PerformInput, PullAnswer, RedsWatch } from "./pool-checks.types.ts";
+import type { AnswerChecksGiven, CheckAnswer, FinishInput, FlakeWrite, LogsRead, OpenPull, PassAnswers, PerformInput, PullAnswer, PullAnswerInput, RedsWatch } from "./pool-checks.types.ts";
 
 export { QUOTED_LINES, readCheck } from "./check-log-reading.ts";
 export { askUpdate } from "./held-pull-update.ts";
@@ -103,7 +103,7 @@ export async function answerChecks(context: PoolContext, entry: Entry, given: An
  * @param given.pull the open pull request, with what the board read of it
  * @param given.foreign the checks that fail where the run's files are not
  */
-async function addPullAnswer(answers: PassAnswers, given: { ctx: PoolContext; entry: Entry; pull: OpenPull; foreign: ForeignReds; }): Promise<PassAnswers> {
+async function addPullAnswer(answers: PassAnswers, given: PullAnswerInput): Promise<PassAnswers> {
   const { ctx: context, entry, pull, foreign } = given;
   const known = entry.checkHeads?.[pull.url];
   const stays = isKept(known, pull.read) ? { [pull.url]: keptRecord(known, pull.read) } : {};
@@ -294,10 +294,10 @@ async function answerUnrelatedReply(watch: RedsWatch): Promise<PullAnswer> {
  * @param pull.read what the board read of the pull request
  */
 async function areRepliesSayingUnrelated(context: PoolContext, entry: Entry, { url, read }: OpenPull): Promise<boolean> {
+  if (typeof context.codeHost.readReplies !== "function") return false;
   const self = context.ownLogin.value;
+  if (self === null || entry.startedAt === undefined || context.repliesRead.has(`${url}@${read.head}`)) return false;
   const asked = `${url}@${read.head}`;
-  if (self === null || entry.startedAt === undefined) return false;
-  if (context.repliesRead.has(asked) || typeof context.codeHost.readReplies !== "function") return false;
   context.codeHost.refreshPull?.(url);
   const replies = await context.codeHost.readReplies(url, { since: entry.startedAt, authors: await replyingAccounts(self) });
   if (replies === null) return false;
@@ -306,9 +306,18 @@ async function areRepliesSayingUnrelated(context: PoolContext, entry: Entry, { u
 }
 
 /**
- * The accounts a worker may reply as: the board's own (`self`), and the workers' App where the host's roles are separate Apps (HEY-256). `review-trust.ts` is imported only here, not at the top: on a host with no readable
- * declaration, or one with no `primary`, it throws as it loads, which would stop such a board from starting. A host like that declares no role Apps, so the board's own login is the whole answer.
+ * The accounts a worker may reply as: the board's own (`self`), and the workers' App where the host's roles are separate Apps (HEY-256). A host with no role Apps declares none, so the board's own login is the whole answer.
  * @param self the board's own login
+ */
+async function replyingAccounts(self: string): Promise<string[]> {
+  const trust = await reviewTrustOrNull();
+  const workers = trust?.workersAppLogin() ?? null;
+  return workers === null ? [self] : [self, workers];
+}
+
+/**
+ * The review-trust module, or null when it cannot be loaded. `review-trust.ts` is imported only here, not at the top: on a host with no readable
+ * declaration, or one with no `primary`, it throws as it loads, which would stop such a board from starting.
  */
 async function reviewTrustOrNull() {
   try {
@@ -316,12 +325,6 @@ async function reviewTrustOrNull() {
   } catch {
     return null;
   }
-}
-
-async function replyingAccounts(self: string): Promise<string[]> {
-  const trust = await reviewTrustOrNull();
-  const workers = trust?.workersAppLogin() ?? null;
-  return workers === null ? [self] : [self, workers];
 }
 
 /**

@@ -5,9 +5,10 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 
+const url = (path: string) => JSON.stringify(new URL(path, import.meta.url).href);
+
 /** The source of a script that runs the scenario with a reply by the board's own login, and prints whether `review-trust.ts` threw as it loaded and how many reruns the host was asked for. It is run in a process of its own, because modules and the host declaration are cached per process. */
 function boardReplyScript(): string {
-  const url = (path: string) => JSON.stringify(new URL(path, import.meta.url).href);
   return `
     const threw = await import(${url("../../review/review-trust.ts")}).then(() => false, () => true);
     const { answerAfterReplyBy, BOARD } = await import(${url("./pool-checks-reply-fixture.ts")});

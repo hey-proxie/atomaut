@@ -13,11 +13,11 @@ import { logOf } from "../queue/run-log.ts";
 import { type CycleRound } from "../queue/queue-cycle.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { waitEndsIn } from "../board-view/waits-on.ts";
-import { type TicketRead } from "../ticket-source/ticket-read.ts";
 import { type Ticket } from "../ticket-source/source.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { CycleBriefFiles, PlanBriefFiles } from "./planner-round-briefs.types.ts";
 import { BRIEF_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 /**
  * The brief of the planner's round for a stand-off (A11-290): the plan's files are downloaded again first, so the planner reads the plan as the tracker holds it, and its own plan folder is made empty for the amended files it may write. A download the tracker refuses is
@@ -41,7 +41,7 @@ export async function writeStandoffPlanBrief(context: PoolContext, entry: Entry,
 function planNamesIn(context: PoolContext, pathsDirectory: string): string[] {
   const { plan } = context.settings;
   if (plan === null || !existsSync(pathsDirectory)) return [];
-  return readdirSync(pathsDirectory).filter((name) => new RegExp(plan).test(name)).sort();
+  return readdirSync(pathsDirectory).filter((name) => new RegExp(plan).test(name)).toSorted(compareCodeUnits);
 }
 
 /**
@@ -68,7 +68,7 @@ export async function writeCapPlanBrief(context: PoolContext, entry: Entry, file
   const { ticket, folder, dir: directory, read, notes, connectors } = files;
   await planDownloadedAgain(context, ticket, "round-cap");
   const pathsDirectory = join(directory, "paths");
-  const rounds = logOf(context.store.get(), ticket.key).flatMap((event) => (event.kind === "round" ? [`${event.cause}${event.reason === null ? "" : `: ${event.reason}`}`] : []));
+  const rounds = logOf(context.store.get(), ticket.key).flatMap((event) => (event.kind === "round" ? `${event.cause}${event.reason === null ? "" : `: ${event.reason}`}` : []));
   const blockers = (entry.blockers ?? []).filter(({ state }) => !waitEndsIn(state)).map(({ key, state }) => `${key} (${state})`);
   writeFileSync(join(directory, BRIEF_FILE), capPlanBriefText({ ticket, folder, ticketDir: directory, planDir: emptyPlanDirectory(directory), pathsDir: pathsDirectory, planNames: planNamesIn(context, pathsDirectory), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.capRound?.latest ?? entry.feedback ?? ""), facts: { rounds, blockers, asked: entry.capPlans ?? 1 }, notes, connectors, read, takesPlans: attachesPlans(context) }));
 }
@@ -82,7 +82,7 @@ export async function writeCapPlanBrief(context: PoolContext, entry: Entry, file
  */
 export function writeCycleBrief(context: PoolContext, round: CycleRound, files: CycleBriefFiles): void {
   const { ticket, dir: directory, notes, connectors } = files;
-  const keys = [...new Set(round.edges.flatMap(({ from, to }) => [from, to]))].sort();
+  const keys = [...new Set(round.edges.flatMap(({ from, to }) => [from, to]))].toSorted(compareCodeUnits);
   const tickets = keys.map((key) => (key === ticket.key ? ticket : context.store.get().entries.find((each) => each.ticket.key === key)?.ticket)).filter((each) => each !== undefined);
   writeFileSync(join(directory, BRIEF_FILE), cycleBriefText({ seat: ticket, ticketDir: directory, facts: { sentence: round.sentence, edges: round.edges, tickets }, notes, connectors }));
 }

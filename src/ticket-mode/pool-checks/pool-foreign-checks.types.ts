@@ -1,5 +1,5 @@
 // @ts-check
-import type { DefaultBranchRed, PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** One finished run of a watch pass, and what the pass read of its open pull requests. */

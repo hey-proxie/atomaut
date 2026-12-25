@@ -4,11 +4,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { MergeFlow, PullFeedback, StackMergeFacts } from "../../plugins/contracts/code-host.ts";
+import type { MergeFlow, PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { Seen } from "./pool-merge-queue-unarmed.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { queueNote } from "../board-view/run-reason.ts";
 import { firingWaits, unroutedWaits, type FiringWait } from "../unrouted-waits/detect.ts";
-import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 
 const REPO = "a11ign/agent-org";
 const NUMBER = 2146;
@@ -24,8 +25,6 @@ const START = Date.parse("2026-12-15T04:00:00Z");
 
 /** Let the tick a watch may wake, which it does not wait for, finish before the test removes the run's state folder. */
 const settled = async () => { for (let i = 0; i < 50; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
-
-type Seen = Readonly<{ feedback?: Partial<PullFeedback>; flow?: MergeFlow | null; base?: string; stack?: Partial<StackMergeFacts>; run?: Partial<Entry> }>;
 
 /** What the arm bot was asked by minute 16 of a run that reads `seen`. */
 async function askedAfter16Minutes(seen: Seen) {

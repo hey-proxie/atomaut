@@ -297,7 +297,7 @@ async function readRuns(context: PoolContext, url: string, ids: readonly number[
 /**
  * One read of a run, or null when the host would not say: a throw is a refusal, never an answer.
  * @param context the pool's context, with its code host
- * @param repo the repository the run is in
+ * @param repository the repository the run is in
  * @param id the id of the run
  */
 async function readRun(context: PoolContext, repository: string, id: number): Promise<CiRun | null> {
@@ -430,13 +430,6 @@ function conflictBrief({ url, read }: Pull, removal: QueueRemoval, generated: re
  * @param brief.read the failed jobs, split into those the code caused and those of the infrastructure
  * @param brief.history the rearms counted, whether the board will ask again, and the round before
  */
-/** The lines that name the failing jobs of a removed pull request's run, or say why they cannot be named. */
-function namedJobLinesOf(failure: FailedBriefInput["failure"], read: FailedBriefInput["read"]): string[] {
-  if (failure === null) return ["Its merge_group run could not be read, so the failing job is not named."];
-  if (failure.jobs.length === 0) return ["The run names no failing job."];
-  return read.own.length === 0 ? ownJobLines(read.infrastructure) : [...ownJobLines(read.own), ...read.infrastructure.map(infrastructureJobLine)];
-}
-
 function failedBrief({ pull, removal, failure, read, history }: FailedBriefInput): string {
   const { url, read: feedback } = pull;
   const base = feedback.base ?? "its base branch";
@@ -446,6 +439,17 @@ function failedBrief({ pull, removal, failure, read, history }: FailedBriefInput
   const named = namedJobLinesOf(failure, read);
   const closing = isBeforeTheCodeOnly ? beforeTheCode(base, history.rearms) : `Merge ${base} in, reproduce the failure, fix it, and push.`;
   return [`${url} was removed from the merge queue at ${timeOf(removal.at)} because its merge_group run failed${run}. ${where}`, ...rerunLines(history.earlier, read.own), ...named, closing, ...(history.willRearm ? [WHEN_NOTHING_TO_FIX] : [])].join("\n");
+}
+
+/**
+ * The lines that name the failing jobs of a removed pull request's run, or say why they cannot be named.
+ * @param failure the failing run, or null when it could not be read
+ * @param read the failed jobs, split into those the code caused and those of the infrastructure
+ */
+function namedJobLinesOf(failure: FailedBriefInput["failure"], read: FailedBriefInput["read"]): string[] {
+  if (failure === null) return ["Its merge_group run could not be read, so the failing job is not named."];
+  if (failure.jobs.length === 0) return ["The run names no failing job."];
+  return read.own.length === 0 ? ownJobLines(read.infrastructure) : [...ownJobLines(read.own), ...read.infrastructure.map(infrastructureJobLine)];
 }
 
 /**

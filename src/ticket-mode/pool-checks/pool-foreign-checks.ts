@@ -71,7 +71,7 @@ export function foreignRedsOf(context: PoolContext, pass: readonly PassRead[]): 
 function failingElsewhere(pass: readonly PassRead[], entry: Entry, url: string): ReadonlySet<string> {
   const paths = entry.paths ?? [];
   const repository = repositorySlugOf(url);
-  if (paths.length === 0 || repository === null) return new Set();
+  if (repository === null || paths.length === 0) return new Set();
   const names = pass.filter((other) => other.entry.ticket.key !== entry.ticket.key && !isSequenced(entry, other.entry)).flatMap((other) => other.open.flatMap(({ url: otherUrl, read }) => {
     const pullRepository = openPulls(other.entry).find((pr) => pr.url === otherUrl)?.repo;
     return pullRepository !== undefined && repositorySlugOf(otherUrl) === repository && isTouchingNone(read, pullRepository, paths) ? read.failures.map(({ name }) => name) : [];

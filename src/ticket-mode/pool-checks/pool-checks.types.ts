@@ -24,6 +24,15 @@ export type CheckAnswer = Readonly<{
 /** An open pull request and what the board read of it. */
 export type OpenPull = Readonly<{ url: string; read: PullFeedback }>;
 
+/** The options of a held pull request's answer in a test: the checks red elsewhere, and the run that is answered (the held one by default). */
+export type HeldAnswerOptions = { reds: ForeignReds; entry?: Entry };
+
+/** The open pull requests of a test's rerun-aware answer and the checks red elsewhere, when known. */
+export type RerunGiven = { open: AnswerChecksGiven["open"]; reds?: ForeignReds };
+
+/** The pool's context, the run, the open pull request and the checks that fail where the run's files are not: what one pull request's answer is made from. */
+export type PullAnswerInput = { ctx: PoolContext; entry: Entry; pull: OpenPull; foreign: ForeignReds };
+
 /** What the board does about one pull request's red checks: the lines a round answers, and the record for its head, or null. */
 export type PullAnswer = { lines: string[]; answer: CheckHead | null };
 

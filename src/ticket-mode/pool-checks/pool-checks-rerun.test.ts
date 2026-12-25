@@ -11,6 +11,7 @@ import type { ForeignReds } from "./pool-foreign-checks.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { ReplyFields } from "./pool-checks-rerun.types.ts";
 
 const URL_1 = "https://github.com/a11ign/agent-org/pull/1946";
 const HEAD = "fc707690".padEnd(40, "0");
@@ -146,7 +147,7 @@ function world(description = "") {
   const recorded: Flake[] = [];
   const clock = { at: NOW };
   const advance = (ms: number): void => { clock.at += ms; };
-  const reply = (text: string, over: Partial<{ author: string; at: number }> = {}): void => {
+  const reply = (text: string, over: Partial<ReplyFields> = {}): void => {
     host.pullAt(URL_1)!.replies = [{ author: WORKERS, at: NOW - 5 * MINUTE, url: `${URL_1}#issuecomment-1`, text, ...over }];
   };
   const context = { codeHost: host, now: () => clock.at, flakes: { record: (found: readonly Flake[]) => void recorded.push(...found), view: () => flakesView(recorded, clock.at) }, repliesRead: new Set<string>(), ownLogin: { value: WORKERS } } as unknown as PoolContext;
@@ -185,13 +186,16 @@ test("A11-300: red again after the rerun a reply asked for, a person decides: no
 test("A11-300: a reply that does not say so, a reply by someone else and a reply from before the round are not a rerun; a round's replies are read once", async () => {
   const { host, watch, ctx: context, reply } = world();
   reply("Fixed the assertion, see the new commit.");
-  assert.deepEqual([(await watch(RED, ROUND)).heads, host.checksAndClaims.reruns], [ROUND, []], "the worker says the failure is its own");
+  const firstWatch = await watch(RED, ROUND);
+  assert.deepEqual([firstWatch.heads, host.checksAndClaims.reruns], [ROUND, []], "the worker says the failure is its own");
   context.repliesRead.clear();
   reply("This is unrelated to my change.", { author: "someone-else" });
-  assert.deepEqual([(await watch(RED, ROUND)).heads, host.checksAndClaims.reruns], [ROUND, []], "only the workers' account counts");
+  const otherAuthorWatch = await watch(RED, ROUND);
+  assert.deepEqual([otherAuthorWatch.heads, host.checksAndClaims.reruns], [ROUND, []], "only the workers' account counts");
   context.repliesRead.clear();
   reply("This is unrelated to my change.", { at: NOW - 40 * MINUTE });
-  assert.deepEqual([(await watch(RED, ROUND)).heads, host.checksAndClaims.reruns], [ROUND, []], "a reply from before the round began is another round's");
+  const earlierWatch = await watch(RED, ROUND);
+  assert.deepEqual([earlierWatch.heads, host.checksAndClaims.reruns], [ROUND, []], "a reply from before the round began is another round's");
   context.repliesRead.clear();
   reply("Fixed the assertion, see the new commit.");
   await watch(RED, ROUND);
@@ -212,13 +216,15 @@ test("A11-300: the words that say a failure is not the change's, and the words t
   assert.deepEqual([says.filter((text) => !saysUnrelated(text)), not.filter(saysUnrelated)], [[], []]);
 });
 
+const read = (lines: readonly string[], name = "suite (2)"): ReadCheck => ({ name, lines, refusals: [], infrastructure: null, readable: true, detailsUrl: SUITE_JOB });
+
 test("A11-300: the test a failing check names is the first failing test of its log, else the first test file, else the check itself", () => {
-  const read = (lines: readonly string[], name = "suite (2)"): ReadCheck => ({ name, lines, refusals: [], infrastructure: null, readable: true, detailsUrl: SUITE_JOB });
   assert.equal(failedTestOf(read(["FAIL  src/a.test.ts > a thing > does it", "AssertionError: x"])), "src/a.test.ts > a thing > does it");
   assert.equal(failedTestOf(read(["not ok 3 - git spawn classification", "AssertionError: x"])), "git spawn classification");
   assert.equal(failedTestOf(read(["SandboxNotRemovedError at src/packaging/region-paths-checkout.test.ts:41"])), "src/packaging/region-paths-checkout.test.ts");
   assert.equal(failedTestOf(read(["npm error code ETARGET"], "publish")), "publish");
-  assert.equal(failedTestOf(read([`FAIL  ${"x".repeat(400)}`])).length, 160);
+  const longFailure = `FAIL  ${"x".repeat(400)}`;
+  assert.equal(failedTestOf(read([longFailure])).length, 160);
 });
 
 const FOREIGN_JOB = "https://github.com/a11ign/agent-org/actions/runs/40382975999/job/9";
@@ -269,13 +275,14 @@ test("A11-300: an infrastructure failure after a rerun of the code's own check i
 const UNRELATED_DECISION = "Do the work.\n\n## Decisions\n\n- `suite (2)` is red on main and unrelated to this change: this pull request does not fix it.\n";
 const OTHER_HEAD = "b".repeat(40);
 
+const unrelated = async (description: string) => {
+  const { watch, clock } = world(description);
+  const first = await watch(RED);
+  clock.at += 10 * MINUTE;
+  return watch(feedback(["suite (2)"], { failedAt: clock.at - MINUTE }), first.record);
+};
+
 test("A11-343: a round for a check the ticket's Decisions call unrelated is uncounted; a round for any other check, or with no such Decision, is one of the board's own", async () => {
-  const unrelated = async (description: string) => {
-    const { watch, clock } = world(description);
-    const first = await watch(RED);
-    clock.at += 10 * MINUTE;
-    return watch(feedback(["suite (2)"], { failedAt: clock.at - MINUTE }), first.record);
-  };
   const round = await unrelated(UNRELATED_DECISION);
   assert.deepEqual([round.heads[URL_1]?.step, round.uncounted], ["round", true]);
   const plain = await unrelated("Do the work.");
