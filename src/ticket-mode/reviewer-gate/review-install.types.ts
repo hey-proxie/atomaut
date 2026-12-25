@@ -1,4 +1,4 @@
-import type { LinkFs } from "./review-links.ts";
+import type { LinkFs } from "./index.types.ts";
 /** The shared facts of `installIntoTree` (`reviewer-gate-sync.ts`) and its async form: the tree, the clone it takes packages from, what the tree declares and what the clone lacks. */
 export type TreeInstallFacts = { fs: LinkFs; path: string; repoRoot: string; declared: string[]; missing: string[]; };
 

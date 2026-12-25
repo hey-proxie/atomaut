@@ -10,7 +10,7 @@ import { reviewerPathsFrom } from "./reviewer-tokens-and-checkouts.ts";
 import { defaultGh } from "./exit-and-limits.ts";
 import { defaultRun, removeReviewCheckout } from "../reviewer/reviewer-gate-sync.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
-export { closeReviewerAsync, closeReviewer, workspaceIdsOf, workspaceIdsOfAsync } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
+export { didCloseReviewerAsync, closeReviewer, workspaceIdsOf, workspaceIdsOfAsync } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
 export type { ReviewerInstance } from "./reviewer-teardown.ts";
 export { endFinishedReviewers, observeOpenReviewer, restoredReviewers } from "./reviewer-teardown.ts";
 import { endFinishedReviewers, restoredReviewers } from "./reviewer-teardown.ts";

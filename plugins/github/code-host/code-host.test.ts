@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 import type { PluginDeps } from "../../../src/plugins/manifest.ts";
 import { corePolicy } from "../../../src/plugins/policy.ts";
-import { REVIEW_PULL_FIELDS, settledGreenOf, unrequiredRedOf } from "../../../src/ticket-mode/reviewer-gate/verdict-orders.ts";
+import { REVIEW_PULL_FIELDS, isSettledGreenOf, unrequiredRedOf } from "../../../src/ticket-mode/reviewer-gate/verdict-orders.ts";
 import { createCodeHost } from "./code-host.ts";
 import { VIEW_FIELDS } from "../reviews/reviews.ts";
 
@@ -248,7 +248,7 @@ const PLAIN_FLOW: RepositoryMergeFlow = { private: false, mergeBot: false };
  */
 function hostWithChecks(rollup: unknown[], required: string[], { flow = PLAIN_FLOW, hasNextPage = false }: { flow?: RepositoryMergeFlow; hasNextPage?: boolean } = {}) {
   const asked: string[][] = [];
-  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,statusCheckRollup", trustOf: () => "inside", settledOf: settledGreenOf, unrequiredRedOf }));
+  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,statusCheckRollup", trustOf: () => "inside", settledOf: isSettledGreenOf, unrequiredRedOf }));
   const node = pullNode({ baseRef: baseRefRequiring(required), commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage }, nodes: rollup } } } }] } });
   const exec = (_file: string, args: readonly string[]) => {
     asked.push([...args]);

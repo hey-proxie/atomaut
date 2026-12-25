@@ -1,4 +1,4 @@
-import type { LinkResult } from "./review-links.ts";
+import type { LinkResult } from "./index.types.ts";
 import type { recordRemoval } from "../../worktree/worktree-removal-log.ts";
 /** `record` is #2827's removal log, a seam so a test can read the line or refuse it */
 export type CheckoutDependencies = {git?: (command: string, arguments_: string[], options?: object) => string, exists?: (path: string) => boolean, root?: string, repoRoot?: string, link?: (arguments_: {path: string, repoRoot: string}) => LinkResult, record?: typeof recordRemoval};

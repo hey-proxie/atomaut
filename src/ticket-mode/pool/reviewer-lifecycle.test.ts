@@ -18,7 +18,7 @@ import { REVIEWER_LOGIN, loadReviewerGate, readReviewerMemory, reviewerMemoryPat
 import { corePolicy } from "../../plugins/policy.ts";
 import { createCodeHost as createGithubCodeHost } from "../../../plugins/github/code-host/code-host.ts";
 import { fakePluginDeps } from "../../plugins/fakes/deps.ts";
-import { settledGreenOf, unrequiredRedOf } from "../reviewer-gate/verdict-orders.ts";
+import { isSettledGreenOf, unrequiredRedOf } from "../reviewer-gate/verdict-orders.ts";
 import { approvedPr, setup, sweptPr, endedOn, World, at, SWEPT_REPO, SWEPT_OTHER_PR, captureStderr } from "./run-setup-fixture.test.support.ts";
 import { reviewerWith, reviewOn } from "./tracker-and-writer-fixture.test.support.ts";
 import { feedbackPull, readyRun, ghFor, REVIEWING, roundStarted, startedFor, watchRound, fakeReviewer } from "./pull-and-reviewer-fixture.test.support.ts";
@@ -110,7 +110,7 @@ test("A11-119: a new head after requested changes gets a reviewer, though its ru
  * @param pull the pull request as `gh pr view` reports it, scripted for the plugin to read
  */
 function withPluginReviewState(world: World, pull: Record<string, unknown>): World {
-  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,statusCheckRollup", trustOf: () => "inside", settledOf: settledGreenOf, unrequiredRedOf }));
+  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,statusCheckRollup", trustOf: () => "inside", settledOf: isSettledGreenOf, unrequiredRedOf }));
   const { headRefOid, author, statusCheckRollup, reviews } = pull as { headRefOid: string; author: unknown; statusCheckRollup: Record<string, unknown>[]; reviews: unknown[] };
   const node = { number: 1, state: "OPEN", headRefOid, author, isCrossRepository: false, reviews: { nodes: reviews }, baseRef: null,
     commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: statusCheckRollup.map((check) => ({ __typename: "CheckRun", ...check })) } } } }] } };

@@ -12,7 +12,8 @@ import { isOneShotOrder, standInClaimer, type OrchestratorOneShot } from "../ses
 import { isCeoOneShotOrder, type CeoOneShot } from "../sessions/ceo-one-shot.ts";
 import { SPARE_FAMILIES, familyMember } from "../pulls/arm-pr.ts";
 import { CONTINUATION_CAUSES, MAX_CONTINUATIONS } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { MAX_SPAWNS_PER_TICK, isPilotOrder, isPullRequestSpawnOrder, ownRowOnly, reviewerEnvironment, rowRefOfOrder, spawnWorker, startsFresh, type ClaimRefused, type ClaimedRow, type ReviewerEntry, type SpawnClaimer, type ToolchainGate } from "./pull-request-spawn-orders.ts";
+import { MAX_SPAWNS_PER_TICK, isPilotOrder, isPullRequestSpawnOrder, ownRowOnly, reviewerEnvironment, rowRefOfOrder, spawnWorker, startsFresh, type ClaimRefused, type ClaimedRow, type SpawnClaimer, type ToolchainGate } from "./pull-request-spawn-orders.ts";
+import type { ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.types.ts";
 import { isReviewerOrder, repointedForReviewer, reviewerMismatch, reviewerTarget, type ReviewerDeps } from "./reviewer-tokens-and-checkouts.ts";
 import { relaneTarget, routeWithFallback, type SpareInstance, withSpareInstances } from "./exit-and-limits.ts";
 import { withoutKeys } from "../lib/without-keys.ts";

@@ -9,7 +9,8 @@ import { subjectRef, subjectMention, reviewerSeat } from "../../../review/review
 import { VERIFY_STATE } from "../../../specs/verify-stamp.ts";
 import { INSIDE, OUTSIDE, outsidePrompt, type ReviewTrust } from "../../../review/review-trust.ts";
 import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
-import { reviewerRoleFile, type ReviewHeads } from "../../../ticket-mode/reviewer-gate/verdict-orders.ts";
+import { reviewerRoleFile } from "../../../ticket-mode/reviewer-gate/verdict-orders.ts";
+import type { ReviewHeads } from "../../../ticket-mode/reviewer-gate/verdict-orders.types.ts";
 import { settledChecksOf } from "./pr-check-readings.ts";
 import { nobodyBasis, notConvincedBasis, ownerOfPr, ownershipOf, type PrOwner } from "./pr-owner-ladder.ts";
 

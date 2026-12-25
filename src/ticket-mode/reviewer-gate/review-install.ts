@@ -4,7 +4,8 @@
  * @module
  */
 
-import { type LinkFs, declaredPackages, type LinkResult, linkCloneEntries, PNPM_STORE, unlinkIfLink } from "./review-links.ts";
+import { declaredPackages, linkCloneEntries, PNPM_STORE, unlinkIfLink } from "./review-links.ts";
+import type { LinkFs, LinkResult } from "./index.types.ts";
 import { herdrReason, firstLine } from "../../agents/herdr-agents.ts";
 import type { TreeInstallFacts, UiStep, InstallNote, LackingFacts, TreeFacts, UnpublishedFacts } from "./review-install.types.ts";
 /**

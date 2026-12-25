@@ -7,7 +7,7 @@ import { availableParallelism, constants, loadavg } from "node:os";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { startsReviewers } from "./pool/pool.ts";
+import { doesStartReviewers } from "./reviewer-port/concern-states.ts";
 import { loadReviewerGate, warmOrigins, realOriginRun } from "./reviewer-port/reviewer-port.ts";
 import { claimantOf, readTicketSettings, type TicketSettings } from "./settings/settings.ts";
 import { readChoice } from "./read-routes.ts";
@@ -77,7 +77,7 @@ async function serve(): Promise<void> {
 async function settingsAtStart(): Promise<TicketSettings> {
   const settings = readTicketSettings();
   writeSearchIgnores(settings, liveIgnoreSeams((line) => void process.stderr.write(`ticket:serve: ${line}\n`)));
-  if (startsReviewers(settings) || settings.reviewerRequired) await loadReviewerGate();
+  if (doesStartReviewers(settings) || settings.reviewerRequired) await loadReviewerGate();
   await checkGhWrapperAtStart();
   return settings;
 }

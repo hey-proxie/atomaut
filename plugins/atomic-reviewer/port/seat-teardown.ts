@@ -31,7 +31,7 @@ export async function closeHeld(context: Context, seat: Seat, { pr, head }: Revi
  */
 async function closeAll(context: Context, pr: string, label: string): Promise<Readonly<{ state: "closed" }> | Readonly<{ refusal: string }>> {
   const problems: string[] = [];
-  const closed = await gateOf(context).wake.closeReviewerAsync(label, { run: herdrOf(context), warn: (line) => problems.push(line) });
+  const closed = await gateOf(context).wake.didCloseReviewerAsync(label, { run: herdrOf(context), warn: (line) => problems.push(line) });
   return closed ? { state: "closed" } : { refusal: `no close for ${pr}: ${problems.join(" ") || `${label} would not close`}` };
 }
 

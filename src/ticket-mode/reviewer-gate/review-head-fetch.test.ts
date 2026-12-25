@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { INSIDE } from "../../review/review-trust.ts";
-import { prepareReviewCheckoutAsync, type GitAsync } from "./reviewer-start-async.ts";
+import { prepareReviewCheckoutAsync } from "./reviewer-start-async.ts";
+import type { GitAsync } from "./reviewer-start-async.types.ts";
 import { commitIn, memoryReview } from "./review-git-memory.test.support.ts";
 import type { ExpectedHead } from "./review-head-fetch.types.ts";
 

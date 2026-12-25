@@ -24,7 +24,7 @@ import { LEGACY_TMP_ROOT } from "../run-environment/legacy-tmp.ts";
 import { liveServeCheck } from "../pool/pool-exposure.ts";
 import { defaultHerdr } from "../pool/pool-herdr.ts";
 import { log } from "../pool/pool-state.ts";
-import { startsReviewers } from "../pool/pool.ts";
+import { doesStartReviewers } from "../reviewer-port/concern-states.ts";
 import { type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { flushAtExit } from "../queue-store/store.ts";
 import { readChoice } from "../read-routes.ts";
@@ -86,7 +86,7 @@ async function activateForBoard(settings: TicketSettings) {
   const codeHost = active.codeHost();
   const publisher = active.publisher() ?? undefined;
   const reviewer = active.reviewer() ?? undefined;
-  if (reviewer !== undefined && startsReviewers(settings)) await reviewer.load();
+  if (reviewer !== undefined && doesStartReviewers(settings)) await reviewer.load();
   return { active, source, codeHost, publisher, reviewer, reviewerHeads, reviewerSeen };
 }
 

@@ -17,7 +17,7 @@ import { verdictAmong } from "../review/review-verdict.ts";
 import { CAUSE_OF_STALL, DEAD_OWNER_FALLBACK, DEPENDENCY_BOT_WORKER_CAUSES, MS_PER_MINUTE, REVIEW_CAUSES, UNOWNED_PR_SESSION, approvedAtHead, failingChecksOrder, isChairmanAuthoredPr, ownerOfPr, ownershipOf, reviewGateOf, settledVerdictOrder } from "./pr-orders/pr-gate-readings.ts";
 import { reviewerRoleFile, reviewHeadsOf, awaitingVerdictPrompt } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
 import { toDependencyBotWorker } from "./rerouted-orders.ts";
-export { reviewerRoleFile, settledGreenOf, unrequiredRedOf, reviewHeadsOf } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
+export { reviewerRoleFile, isSettledGreenOf, unrequiredRedOf, reviewHeadsOf } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
 export { OUTSIDE_IDLE_MS, OUTSIDE_IDLE_LABEL, fileOutsideIdleTriage, readOutsideIdleBodies, outsideIdleTriage, outsideIdlePrs } from "./outside-idle-triage.ts";
 export { OWNERLESS_ASK_FLAG, OWNERLESS_ASK_SESSION, ownerlessRedPrs, ownerlessAskOf, ownerlessAsks, ownerlessUnarmedOrders, type OwnerlessAsk } from "./ownerless-asks.ts";
 export { routeDeadOwnerRefusals } from "./rerouted-orders.ts";

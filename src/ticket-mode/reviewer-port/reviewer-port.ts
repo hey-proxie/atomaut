@@ -18,7 +18,7 @@ import type { ReviewWord } from "../board-view/pull-review-state.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.ts";
 import type { ReviewJudge } from "../../plugins/manifest.ts";
 import type { ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../../plugins/contracts/reviewer.ts";
-import type { ReviewerApp } from "../reviewer-gate/reviewer-environment.ts";
+import type { ReviewerApp } from "../reviewer-gate/reviewer-environment.types.ts";
 
 /**
  * THE PORT IS THE REVIEWER CONTRACT'S (`src/plugins/contracts/reviewer.ts`, A11-158); its types are re-exported here, so no caller changes.
@@ -164,7 +164,7 @@ type Clones = Readonly<Record<string, string>>;
 export function gateReviewJudge(): ReviewJudge {
   const { trust, orders } = reviewerGate();
   const declared = trust.declaredIdentities();
-  return { fields: orders.REVIEW_PULL_FIELDS, trustOf: (pr) => trust.reviewTrustOf(pr, declared), settledOf: (pr, required) => orders.settledGreenOf(pr, required), unrequiredRedOf: (pr, required) => orders.unrequiredRedOf(pr, required) };
+  return { fields: orders.REVIEW_PULL_FIELDS, trustOf: (pr) => trust.reviewTrustOf(pr, declared), settledOf: (pr, required) => orders.isSettledGreenOf(pr, required), unrequiredRedOf: (pr, required) => orders.unrequiredRedOf(pr, required) };
 }
 
 /**

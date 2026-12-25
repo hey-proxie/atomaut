@@ -1,4 +1,4 @@
-import type { GitAsync } from "./reviewer-start-async.ts";
+import type { GitAsync } from "./reviewer-start-async.types.ts";
 import type { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
 
 /** What a case asks of a world: the clone's git, the commits of the origin by name, and the origin's `main` moved back to its first commit. */

@@ -6,7 +6,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { differing, MemoryRepository } from "../../lib/memory-repository.test.support.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { GitAsync } from "./reviewer-start-async.ts";
+import type { GitAsync } from "./reviewer-start-async.types.ts";
 import type { MemoryWorld, GitCall, FetchOptions, StandInCommand } from "./review-git-memory.types.ts";
 
 /** A repository in memory with a `main` that holds `base.ts`, and the clone of it, whose `origin/main` stays at that first commit whatever `main` becomes. */

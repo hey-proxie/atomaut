@@ -6,7 +6,9 @@
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { CHECKOUT_REFUSAL_PREFIX } from "../board-view/pull-review-state.ts";
 import { DEPENDENCIES_REFUSAL_PREFIX } from "./dependencies-refusal.ts";
-import type { LinkResult } from "./review-links.ts";
+import type { LinkResult } from "./index.types.ts";
+import type { ReviewRefusal } from "./review-checkout.types.ts";
+import type { CheckoutAnswer, CheckoutMismatchFacts, CheckoutRequest, StderrCarrier } from "./reviewer-start-steps.types.ts";
 import { tokenNeedsRefresh } from "../../gh/app-token-cache.ts";
 import { REVIEWER_TOKEN_REFRESH_SECONDS } from "./reviewer-environment.ts";
 import type { AppIdentity } from "../../host/host-config.ts";
@@ -50,17 +52,22 @@ export const REVIEW_GIT = {
  * `~ ^ : ? * [ \`, `..` or `@{`, no leading `-` or `.`, no trailing `/`, `.` or `.lock`), since only such a name could make the refspec `+refs/heads/<base>:<ref>` mean more than one branch. Every name a code host can
  * give a branch passes, `release+1` and `feat/@x` among them.
  */
-export function baseNameRefusal(pr: number, base: string): { refusal: string; } | null {
+export function baseNameRefusal(pr: number, base: string): ReviewRefusal | null {
   if (base === "") return { refusal: `no review diff for PR #${pr}: the code host gave no base branch for it, so its own diff cannot be worked out` };
   return isBranchName(base) ? null : { refusal: `no review diff for PR #${pr}: its base \`${base}\` is not a branch name this checkout fetches` };
 }
 
 /** Whether `name` is one git takes as a branch, by `git check-ref-format`'s rules, read without running git. PURE. */
 export const isBranchName = (name: string): boolean =>
-  !/[\x00-\x20\x7f~^:?*[\\]|\.\.|@\{|\/\/|^[-./]|\/\.|[/.]$|\.lock(?:\/|$)/.test(name) && name !== "@";
+  !/[\u{0}-\u{20}\u{7f}~^:?*[\\]|\.\.|@\{|\/\/|^[-./]|\/\.|[/.]$|\.lock(?:\/|$)/u.test(name) && name !== "@";
 
-/** The refusal for pull request `pr` when a git call of its review diff against `base` threw `err`. PURE. */
-export const reviewDiffRefusal = (pr: number, base: string, err: unknown): { refusal: string; } => ({ refusal: `no review diff for PR #${pr} against ${base} (${firstLine(err)})` });
+/**
+ * The refusal for pull request `pr` when a git call of its review diff against `base` threw `error`. PURE.
+ * @param pr the pull request's number
+ * @param base the branch the diff is against
+ * @param error what the git call threw
+ */
+export const reviewDiffRefusal = (pr: number, base: string, error: unknown): ReviewRefusal => ({ refusal: `no review diff for PR #${pr} against ${base} (${firstLine(error)})` });
 
 /** The paths in `output`, what `git diff --name-only -z` printed, in its order. PURE. */
 export const changedPathsOf = (output: string): string[] => output.split("\0").filter((path) => path !== "");
@@ -74,8 +81,8 @@ export const changedPathsOf = (output: string): string[] => output.split("\0").f
  * @param checkout.at the head the tree is at, or empty when it is at none
  * @param checkout.present says whether the tree is there
  */
-export function checkoutMismatch({ pr, path, head, at, present }: { pr: number; path: string; head: string; at: string; present: () => boolean; }): { refusal: string; } | null {
-  return at !== head || !present() ? { refusal: `${CHECKOUT_REFUSAL_PREFIX}: ${path} is at ${at || "nothing"}, not PR #${pr}'s head ${head}` } : null;
+export function checkoutMismatch({ pr, path, head, at, present }: CheckoutMismatchFacts): ReviewRefusal | null {
+  return at === head && present() ? null : { refusal: `${CHECKOUT_REFUSAL_PREFIX}: ${path} is at ${at || "nothing"}, not PR #${pr}'s head ${head}` };
 }
 
 /**
@@ -84,23 +91,24 @@ export function checkoutMismatch({ pr, path, head, at, present }: { pr: number; 
  * @param path where the checkout was to be made
  * @param why the reason the checkout could not be made
  */
-export const checkoutRefusedBecause = (pr: number, path: string, why: string): { refusal: string; } => ({ refusal: `${CHECKOUT_REFUSAL_PREFIX} for PR #${pr} at ${path} (${why})` });
+export const checkoutRefusedBecause = (pr: number, path: string, why: string): ReviewRefusal => ({ refusal: `${CHECKOUT_REFUSAL_PREFIX} for PR #${pr} at ${path} (${why})` });
 
 /**
  * The refusal when a git call of the checkout threw. PURE.
  * @param pr the pull request's number
  * @param path where the checkout was to be made
- * @param err what the git call threw
+ * @param error what the git call threw
  */
-export const checkoutRefusal = (pr: number, path: string, err: unknown): { refusal: string; } => checkoutRefusedBecause(pr, path, gitReason(err));
+export const checkoutRefusal = (pr: number, path: string, error: unknown): ReviewRefusal => checkoutRefusedBecause(pr, path, gitReason(error));
 
 /**
- * What git itself said when a call threw `err`: its first `fatal:` or `error:` line, else the first line it wrote, else the error's own first line (a program that could not start or was cut at its bound has no `stderr`). The first line
+ * What git itself said when a call threw `error`: its first `fatal:` or `error:` line, else the first line it wrote, else the error's own first line (a program that could not start or was cut at its bound has no `stderr`). The first line
  * of the error's message is only `Command failed: git ...` (HEY-262). PURE.
+ * @param error what the git call threw
  */
-export function gitReason(err: unknown): string {
-  const lines = String((err as { stderr?: unknown } | null)?.stderr ?? "").split("\n").map((line) => line.trim()).filter((line) => line !== "");
-  return firstLine(lines.find((line) => /^(?:fatal|error):/.test(line)) ?? lines[0] ?? err);
+export function gitReason(error: unknown): string {
+  const lines = String((error as StderrCarrier | null)?.stderr ?? "").split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  return firstLine(lines.find((line) => /^(?:fatal|error):/.test(line)) ?? lines[0] ?? error);
 }
 
 /**
@@ -111,7 +119,7 @@ export function gitReason(err: unknown): string {
  * @param checkout.head the head the tree is at
  * @param unlinked what the dependency step answered
  */
-export function linkedCheckout({ pr, path, head }: { pr: number; path: string; head: string; }, unlinked: LinkResult): { path: string; head: string; note?: string; } | { refusal: string; } {
+export function linkedCheckout({ pr, path, head }: CheckoutRequest, unlinked: LinkResult): CheckoutAnswer {
   if (typeof unlinked === "string") return { refusal: `${DEPENDENCIES_REFUSAL_PREFIX} for PR #${pr} at ${path} (${unlinked})` };
   return unlinked === null ? { path, head } : { path, head, note: unlinked.note };
 }
@@ -123,8 +131,12 @@ export function linkedCheckout({ pr, path, head }: { pr: number; path: string; h
  */
 export const removalLine = (path: string, session: string) => ({ path, caller: "wake.ts removeReviewCheckout", reason: `the reviewer instance ${session} ended (#2401)` });
 
-/** Does the token cache in `dir` need a new mint at `now` (ms)? */
-export const tokenIsStale = (dir: string, now: number): boolean => tokenNeedsRefresh({ cacheDir: dir, role: "reviewer", now: now / 1000, marginSeconds: REVIEWER_TOKEN_REFRESH_SECONDS });
+/**
+ * Does the token cache in `directory` need a new mint at `now` (ms)?
+ * @param directory the token cache's directory
+ * @param now the time, in milliseconds
+ */
+export const isTokenStale = (directory: string, now: number): boolean => tokenNeedsRefresh({ cacheDir: directory, role: "reviewer", now: now / 1000, marginSeconds: REVIEWER_TOKEN_REFRESH_SECONDS });
 
 /**
  * The mint's whole environment: a PATH and the app's identity, with the scratch directory it writes the token into. The key is named here and nowhere else. PURE.
@@ -138,21 +150,22 @@ export const mintEnvironment = (app: AppIdentity, scratch: string): Record<strin
  * The refusal when the mint exited non-zero, from what it printed on stderr or why it could not start. PURE.
  * @param reason what the mint printed on stderr, or why it could not start
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- an empty reason must read as none given too, which a default parameter would not do
 export const mintRefusal = (reason: unknown): string => `the reviewer's app token could not be minted: ${firstLine(reason || "no reason was given")}`;
 
 /**
  * The refusal when the token cache could not be written (a checkout that is a file, a read-only disk). PURE.
- * @param dir the token cache's directory
+ * @param directory the token cache's directory
  * @param cause why the cache could not be written
  */
-export const tokenCacheRefusal = (dir: string, cause: unknown): string => `the reviewer's token cache at ${dir} could not be refreshed: ${firstLine(cause instanceof Error ? cause.message : String(cause))}`;
+export const tokenCacheRefusal = (directory: string, cause: unknown): string => `the reviewer's token cache at ${directory} could not be refreshed: ${firstLine(Error.isError(cause) ? cause.message : String(cause))}`;
 
 /**
  * The refusal when the reviewer's token could not be put in its tree. PURE.
  * @param session the reviewer instance whose spawn is refused
  * @param reason why the token could not be put in its tree
  */
-export const mintedRefusal = (session: string, reason: string): { refusal: string; } => ({ refusal: `no reviewer spawn for "${session}": ${reason}` });
+export const mintedRefusal = (session: string, reason: string): ReviewRefusal => ({ refusal: `no reviewer spawn for "${session}": ${reason}` });
 
 /** The `git` arguments that list a tree's uncommitted paths, after `-C <tree>`: shared with the async form (`reviewer-start-async.ts`). */
 export const UNCOMMITTED_STATUS = ["status", "--porcelain"];

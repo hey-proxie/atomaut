@@ -49,7 +49,7 @@ export { isStartDialog } from "../pool-start/pool-start.ts";
 export { findFolderSession, findTranscript } from "./pool-transcripts.ts";
 export { conflictLines, doneComment, feedbackSince, parseOutcome, publishResult } from "../pool-settle/pool-outcome.ts";
 export { readEdit } from "../ticket-source/outcome.ts";
-export { startsReviewers, type PoolDeps, type QueueStore } from "./pool-context.ts";
+export { type PoolDeps, type QueueStore } from "./pool-context.ts";
 export { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
 
 /**

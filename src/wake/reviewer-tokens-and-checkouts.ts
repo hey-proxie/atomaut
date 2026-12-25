@@ -5,7 +5,8 @@ import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-au
 import { reviewerInstance, subjectMention } from "../review/review-attribution.ts";
 import { INSIDE, OUTSIDE, type ReviewTrust } from "../review/review-trust.ts";
 import { route } from "./exit-and-limits.ts";
-import { type ReviewerEntry, spawnableReviewer, REVIEWER_REGISTRY_FILE } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { spawnableReviewer, REVIEWER_REGISTRY_FILE } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import type { ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.types.ts";
 import { reviewCheckoutPath, reviewedRepositoryOf } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
 import { reviewRepositoryRootOf } from "../ticket-mode/reviewer-gate/review-checkout.ts";
 import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";

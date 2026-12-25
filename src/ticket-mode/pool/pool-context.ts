@@ -10,7 +10,8 @@ import { type TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost, MergeFlow } from "../../plugins/contracts/code-host.ts";
 import { OwnLogin } from "./own-login.ts";
 import { SweepGate } from "../operator/sweep-gate.ts";
-import { type ReviewerState, reviewerStateOf, startsReviewers } from "../reviewer-port/concern-states.ts";
+import { reviewerStateOf, doesStartReviewers } from "../reviewer-port/concern-states.ts";
+import type { ReviewerState } from "../reviewer-port/concern-states.types.ts";
 import type { Publisher } from "../../plugins/contracts/publisher.ts";
 import { defaultHerdr, defaultHerdrAsync, defaultHerdrCall, defaultHerdrProbe, defaultWait, type Herdr, type HerdrAsync } from "./pool-herdr.ts";
 import { log, type Miss } from "./pool-state.ts";
@@ -57,7 +58,7 @@ export type QueueStore = Readonly<{ get: () => Queue; set: (queue: Queue) => voi
   /** Saves again a change whose save failed, and throws when it fails again (HEY-274). Absent on a store that saves nothing. */
   retry?: () => void }>;
 
-export { startsReviewers };
+
 
 /** What the pool's parts share: its store, deps and seams, and the state it keeps between passes. Built once by {@link newPoolContext}. */
 export type PoolContext = Readonly<{
@@ -270,7 +271,7 @@ function reviewersOf(deps: PoolDeps, store: QueueStore, settings: TicketSettings
 
 function stateOf(deps: PoolDeps, seams: ReturnType<typeof seamsOf>) {
   return {
-    stallMs: seams.settings.stallMinutes * 60_000, session: { session: seams.settings.herdrSession }, batches: plansInBatches(seams.settings.planner), reviewerOn: startsReviewers(seams.settings),
+    stallMs: seams.settings.stallMinutes * 60_000, session: { session: seams.settings.herdrSession }, batches: plansInBatches(seams.settings.planner), reviewerOn: doesStartReviewers(seams.settings),
     misses: new Map<string, Miss>(), answered: new Map<string, number>(), rebasing: new Set<string>(), startedHere: new Set<string>(), attaching: new Set<string>(), cloning: new Map<string, Promise<string>>(),
     cloneSweep: new SweepGate(), attachRetries: new Map<string, AttachRetry>(), writeRetries: new Map<string, WriteRetry>(), telling: new Set<string>(), answering: new Set<string>(), pendingMoves: new Map<string, Promise<void>>(), removing: new Set<string>(),
     offPulls: new Set<string>(), publisher: deps.publisher, closing: new Map<string, ReviewerRef>(), pullReads: new Map<string, PullRead>(), refusedHeads: new Set<string>(), greenSeen: new Map<string, number>(), reviewerDropped: new Set<string>(),
@@ -340,7 +341,7 @@ function herdrSeamsOf(deps: PoolDeps) {
  */
 function reviewerMemoryOf(deps: PoolDeps, store: QueueStore) {
   const settings = deps.settings;
-  const reviewerOn = startsReviewers(settings);
+  const reviewerOn = doesStartReviewers(settings);
   const reviewerFile = reviewerMemoryPath(settings.stateDir);
   const remembered = reviewerOn ? readReviewerMemory(reviewerFile) : undefined;
   if (remembered?.unreadable) log(`${reviewerFile} cannot be read, so the reviewers started before this restart are not remembered`);
@@ -360,7 +361,7 @@ function reviewerMemoryOf(deps: PoolDeps, store: QueueStore) {
  */
 function reviewerGateOf(deps: PoolDeps) {
   const settings = deps.settings;
-  const reviewerOn = startsReviewers(settings);
+  const reviewerOn = doesStartReviewers(settings);
   const gateRefusal = reviewerOn ? deps.reviewer?.refusal() ?? null : null;
   if (gateRefusal !== null) log(`tickets.reviewer is set, but no reviewer starts: ${gateRefusal}`);
   const reviewer: ReviewerPort | undefined = !reviewerOn || gateRefusal !== null ? undefined : deps.reviewer;

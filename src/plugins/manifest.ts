@@ -220,7 +220,7 @@ export type ReviewerGate = Readonly<{
     /** The pull request's own diff (A11-375), for the `options` its pull request, seat, base and head name: its base fetched by name, and the head's files against the merge base with it, as the code host lists them; or the refusal. `repoRoot` is the checkout's. */
     reviewDiffAsync(options: Readonly<{ pr: number; session: string; base: string; head: string; repoRoot?: string }>): Promise<ReviewDiff | Readonly<{ refusal: string }>>;
     uncommittedPathsOfAsync(path: string): Promise<string[]>;
-    closeReviewerAsync(session: string, deps: Readonly<{ run: (args: string[]) => Promise<string>; warn: (line: string) => void }>): Promise<boolean>;
+    didCloseReviewerAsync(session: string, deps: Readonly<{ run: (args: string[]) => Promise<string>; warn: (line: string) => void }>): Promise<boolean>;
     reviewerTokenMinterAsync(app: unknown): (tree: string) => Promise<string | null>;
   }>;
   trust: Readonly<{ INSIDE: ReviewTrust; runDoor: DoorRun; runDoorAsync: DoorRunAsync }>;
