@@ -8,10 +8,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
 
-import { type Answered, buttonData, createAnswers, type Orders, type RowRef, STEPS } from "../answers.ts";
+import { type Answered, buttonData, createAnswers, type RowRef, STEPS } from "../answers.ts";
 import { createInbound, type Handled } from "../inbound.ts";
 import { createLedger, deliveryLine, readLedgerLines, STATUS } from "../ledger/ledger.ts";
 import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
+import type {
+  AcceptedUpdate, FixtureLedger, FixtureOrder, FixtureRow, FixtureSession, FixtureWorld, GithubCall, GithubState, HarnessOptions, JsAnswersFactory, LedgerOpener, OrdersOutcome, PressOptions, Reply, ReplyOptions,
+} from "./answers-fixture.types.ts";
 
 export const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 /** The label the done-when names. In production the wiring builds it from the vocabulary's answer prefix; here it is spelled out so the order is pinned against the literal. */
@@ -25,21 +28,13 @@ export const BRIEF = "**Brief for the chairman**\nShall we publish?\n<!-- chairm
 
 export const scratch = mkdtempSync(join(tmpdir(), "messaging-answers-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextLedger = 0;
-
-export type Reply = Extract<Answered, { action: "reply" }>;
-export type FixtureRow = { state: string; labels: string[]; comments: { body: string; createdAt: string; authorAssociation?: string; }[]; };
-type Accepted = Extract<Handled, { action: "forward" }>["accepted"];
-type Outcome = Awaited<ReturnType<Orders["liaison"]>>;
-type Ledger = ReturnType<typeof createLedger>;
-type World = { github: ReturnType<typeof fixtureGithub>; now: () => number; orders: Orders | undefined; };
-type Session = { inbound: ReturnType<typeof createInbound>; answers: ReturnType<typeof createAnswers>; };
+const ledgerCounter = { count: 0 };
 
 export type Rig = ReturnType<typeof harness>;
 
 export async function assertAlreadyAnswered(rig: Rig, id: number, data: string) {
   const result = (await rig.hear(press((id), { data: (data) })));
-  assert.equal(result.reason, "already-answered", String(data));
+  assert.equal(result.reason, "already-answered", data);
   assert.equal(result.clearKeyboard, ASK_REF);
 }
 
@@ -50,7 +45,7 @@ export async function assertAlreadyAnswered(rig: Rig, id: number, data: string) 
  * @param options.data the callback data of the button pressed
  * @param options.messageId the bot message the press is under
  */
-export function press(id: number, { data = buttonData("A"), messageId = Number(ASK_REF), ...more }: { data?: string; messageId?: number; [field: string]: unknown; } = {}) {
+export function press(id: number, { data = buttonData("A"), messageId = Number(ASK_REF), ...more }: PressOptions = {}) {
   const message = { message_id: messageId, chat: { id: CHAIRMAN.chatId, type: "private" } };
   return { update_id: id, callback_query: { id: `cbq-${id}`, from: { id: CHAIRMAN.userId }, data, message, ...more } };
 }
@@ -62,7 +57,7 @@ export function press(id: number, { data = buttonData("A"), messageId = Number(A
  * @param options the reply's own fields
  * @param options.replyTo the bot message replied to
  */
-export function reply(id: number, text: string, { replyTo = Number(ASK_REF), ...more }: { replyTo?: number; [field: string]: unknown; } = {}) {
+export function reply(id: number, text: string, { replyTo = Number(ASK_REF), ...more }: ReplyOptions = {}) {
   const base = { message_id: 900 + id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text };
   return { update_id: id, message: { ...base, reply_to_message: { message_id: replyTo }, ...more } };
 }
@@ -77,11 +72,11 @@ export function harnessFailingOn(step: string) {
 /**
  * A ledger already holding the ask (sent as message 501) and a reminder (502), an inbound and an answers over it. `restart()` is a NEW process, same file.
  * The fixture clock ticks a second on every read, and `until` is taken one read before the line is stamped.
- * @param initial the row the fixture GitHub starts with
  * @param options the harness's own fields
+ * @param options.initial the row the fixture GitHub starts with
  * @param options.orders the orders port a test injects, or undefined
  */
-export function harness(initial: FixtureRow = openRow(), { orders }: { orders?: Orders; } = {}) {
+export function harness({ initial = openRow(), orders }: HarnessOptions = {}) {
   const { path, now } = clockedLedger();
   const github = fixtureGithub(initial);
   const ledger = () => createLedger({ path, now });
@@ -91,46 +86,47 @@ export function harness(initial: FixtureRow = openRow(), { orders }: { orders?: 
 }
 
 function clockedLedger() {
-  const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
+  const path = join(scratch, `ledger-${ledgerCounter.count += 1}.jsonl`);
   let at = Date.parse("2026-10-02T10:00:00Z");
   return { path, now: () => at += 1000 };
 }
 
-function seedAskAndReminder(seed: Ledger) {
+function seedAskAndReminder(seed: FixtureLedger) {
   for (const [ref, kind] of [[ASK_REF, "request"], [REMINDER_REF, "reminder"]]) {
     seed.append(deliveryLine({ key: KEY, provider: "fake", status: STATUS.sent, providerMessageId: ref, kind, stateHash: "h", text: `row ${ROW} needs you\nhttps://github.com/${REPO}/issues/${ROW}` }));
   }
 }
 
-function sessionOver(ledger: () => Ledger, world: World) {
-  const session: Session = sessionParts(ledger, world);
+function sessionOver(ledger: LedgerOpener, world: FixtureWorld) {
+  const session: FixtureSession = sessionParts(ledger, world);
   const heard = (update: unknown) => heardBy(session, update);
   return {
     heard,
     hear: async (update: unknown): Promise<Reply> => replyOf(await heard(update)),
     handled: (update: unknown): Handled => session.inbound.handle(update),
     minted: (update: unknown) => mintedBy(session, update),
+    // eslint-disable-next-line unicorn/prefer-await -- the writer's refusals are synchronous throws, which the tests assert with assert.throws; an async wrapper would turn them into rejections
     answers: () => ({ answer: (accepted: unknown) => session.answers.answer(accepted).then(replyOf) }),
     restart: () => Object.assign(session, sessionParts(ledger, world)),
   };
 }
 
-function sessionParts(ledger: () => Ledger, world: World): Session {
+function sessionParts(ledger: LedgerOpener, world: FixtureWorld): FixtureSession {
   const inbound = createInbound({ ledger: ledger(), chairman: CHAIRMAN });
   return { inbound, answers: createAnswers(setupOf(ledger, world)) };
 }
 
-function setupOf(ledger: () => Ledger, world: World) {
+function setupOf(ledger: LedgerOpener, world: FixtureWorld) {
   return { ledger: ledger(), github: world.github, chairman: CHAIRMAN, answerLabel: ANSWER_LABEL, now: world.now, orders: world.orders };
 }
 
-async function heardBy(session: Session, update: unknown): Promise<Answered> {
+async function heardBy(session: FixtureSession, update: unknown): Promise<Answered> {
   const handled = session.inbound.handle(update);
   assert.equal(handled.action, "forward", `the update was not forwarded: ${JSON.stringify(handled)}`);
   return session.answers.answer(acceptedOf(handled));
 }
 
-function mintedBy(session: Session, update: unknown): Accepted {
+function mintedBy(session: FixtureSession, update: unknown): AcceptedUpdate {
   const handled = session.inbound.handle(update);
   assert.equal(handled.action, "forward");
   return acceptedOf(handled);
@@ -141,7 +137,7 @@ export function replyOf(answered: Answered): Reply {
   return answered;
 }
 
-export function acceptedOf(handled: Handled): Accepted {
+export function acceptedOf(handled: Handled): AcceptedUpdate {
   if (handled.action !== "forward") throw new TypeError(`the update was not forwarded: ${handled.action}`);
   return handled.accepted;
 }
@@ -158,9 +154,6 @@ export function lastCommentOf(row: FixtureRow) {
 export function openRow(more: Partial<FixtureRow> = {}): FixtureRow {
   return { state: "OPEN", labels: ["ready", NEEDS_CHAIRMAN], comments: [{ body: BRIEF, createdAt: "2026-10-02T09:00:00Z", authorAssociation: "OWNER" }], ...more };
 }
-
-type Call = { op: string; arg?: string; };
-type GithubState = { calls: Call[]; failOnce: Set<string>; rows: Map<string, FixtureRow>; };
 
 /**
  * The fixture writer: records every call and applies it to `rows`. `failOnce` names a step that throws on its next call.
@@ -186,8 +179,9 @@ function writerOver(state: GithubState) {
   };
 }
 
-function attempt(state: GithubState, op: string, arg?: string) {
-  state.calls.push({ op, arg });
+function attempt(state: GithubState, op: string, argument?: string) {
+  const call: GithubCall = { op, arg: argument };
+  state.calls.push(call);
   if (state.failOnce.delete(op)) throw new Error(`${op} failed (503)`);
 }
 
@@ -203,12 +197,17 @@ export function stepsDone(lines: ReturnType<typeof readLedgerLines>): string[] {
 }
 
 /** An orders port that records each order and answers as `outcome` says. */
-export function fixtureOrders(outcome: Outcome = { queued: true, say: "queued for liaison, handoff h1", handoff: "h1" }) {
-  const calls: { text: string; messageRef: string; }[] = [];
-  return { calls, outcome, liaison: async (order: { text: string; messageRef: string; }) => { calls.push(order); return outcome; } };
+export function fixtureOrders(outcome: OrdersOutcome = queuedOutcome()) {
+  const calls: FixtureOrder[] = [];
+  return { calls, outcome, liaison: async (order: FixtureOrder) => { calls.push(order); return outcome; } };
+}
+
+/** The outcome an orders port gives when it queues the order. */
+function queuedOutcome(): OrdersOutcome {
+  return { queued: true, say: "queued for liaison, handoff h1", handoff: "h1" };
 }
 
 /**
  * `createAnswers` as a JavaScript caller reaches it: the compiler does not check what such a caller passes, and the refusals the tests name are the runtime's own.
  */
-export const answersFromJs: { create(setup: unknown): unknown; } = { create: createAnswers };
+export const answersFromJs: JsAnswersFactory = { create: createAnswers };

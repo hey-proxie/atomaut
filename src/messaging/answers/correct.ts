@@ -1,9 +1,9 @@
 import { pathToFileURL } from "node:url";
 
-import type { GithubWriter, RowRef } from "../answers.ts";
 import { alreadyDone, attribution, carryOut, checkMessage, finished, quoted, readRowOrRefuse, runCommand, stepsDone } from "../ledger/record.ts";
-import type { Ledger, Outcome } from "../ledger/record.ts";
+import type { Outcome } from "../ledger/record.ts";
 import { NEEDS_CHAIRMAN, requestEvent, requestKey } from "../sources/requests.ts";
+import type { AcceptedMessage, BriefCheck, CorrectMainDependencies, CorrectionRequest, CorrectorDependencies, PlanBuilder, PlannedCorrection, Said, VerbInput } from "./correct.types.ts";
 
 /**
  * The closed set, pinned by the test: a fourth verb changes what the liaison may do.
@@ -16,14 +16,6 @@ export const VERBS = Object.freeze(["withdraw", "reroute", "re-ask"]);
 export const WITHDRAW_REASONS = Object.freeze({ stale: "stale", "wrongly-labelled": "wrongly labelled", "already-done": "already done" } as Record<string, string>);
 /** The session `reroute` hands the row to. A constant and not an argument: the verb's whole meaning is that this one owns a wrong label, scope or done-when. */
 export const REROUTE_TO = "product-manager";
-
-/** What a plan is built from. */
-type Said = { ref: string; at: string; words: string; text: string; reason: string | undefined; row: RowRef };
-type Plan = { steps: (github: GithubWriter) => [string, () => Promise<void>][]; extra: Record<string, unknown> };
-type Corrector = { ledger: Ledger; github: GithubWriter; now: () => number; rerouteLabel: string };
-type Correction = { row: RowRef; ref: string; as: string; reason?: string; text: string };
-type Accepted = Extract<ReturnType<typeof checkMessage>, { ok: true }>;
-type Planned = { row: RowRef; job: Parameters<typeof stepsDone>[1] & Parameters<typeof carryOut>[0]["job"]; steps: ReturnType<Plan["steps"]>; verb: string };
 
 /**
  * An attribution, a sentence of what is being done, then his words quoted.
@@ -49,7 +41,7 @@ function reaskComment(body: string, { ref }: Said): string {
 }
 
 /** The three plans. Each builds its writes from what was said, and knows nothing of the ledger or the row's labels. */
-const PLANS: Record<string, (said: Said, rerouteLabel: string) => Plan> = {
+const PLANS: Record<string, PlanBuilder> = {
   withdraw: (said) => {
     const why = WITHDRAW_REASONS[said.reason as string];
     const body = commentOf("Withdrawn", said, [`\`${NEEDS_CHAIRMAN}\` is taken off because it is ${why}, as the chairman said:`]);
@@ -74,13 +66,13 @@ const VERB_DONE = Object.freeze({ withdraw: "Withdrawn", reroute: "Rerouted", "r
 /**
  * Returns the exit code.
  * @param argv the command-line arguments after the script name
- * @param deps the runCommand dependencies to override, such as `now` and `rerouteLabel`
+ * @param dependencies the runCommand dependencies to override, such as `now` and `rerouteLabel`
  */
-export function main(argv: string[], deps: Partial<Parameters<typeof runCommand>[0]["deps"]> & { rerouteLabel?: string; } = {}): Promise<number> {
+export function main(argv: string[], dependencies: CorrectMainDependencies = {}): Promise<number> {
   return runCommand({
-    name: "chairman:correct", argv, deps, options: { as: { type: "string" }, reason: { type: "string" } },
+    name: "chairman:correct", argv, deps: dependencies, options: { as: { type: "string" }, reason: { type: "string" } },
     perform: async ({ values, row, ref, text, ledger, github }) => createCorrector({
-      ledger, github, now: deps.now ?? Date.now, rerouteLabel: deps.rerouteLabel ?? await vocabularyRerouteLabel(),
+      ledger, github, now: dependencies.now ?? Date.now, rerouteLabel: dependencies.rerouteLabel ?? await vocabularyRerouteLabel(),
     }).correct({ row, ref, as: String(values.as), reason: values.reason, text }),
   });
 }
@@ -102,13 +94,13 @@ async function vocabularyRerouteLabel(): Promise<string> {
  * @param options.now the clock, in epoch milliseconds
  * @param options.rerouteLabel the label that wakes the product manager
  */
-export function createCorrector({ ledger, github, now, rerouteLabel }: Corrector) {
+export function createCorrector({ ledger, github, now, rerouteLabel }: CorrectorDependencies) {
   return {
-    correct: (correction: Correction): Promise<Outcome> => correctRow({ ledger, github, now, rerouteLabel }, correction),
+    correct: (correction: CorrectionRequest): Promise<Outcome> => correctRow({ ledger, github, now, rerouteLabel }, correction),
   };
 }
 
-async function correctRow(corrector: Corrector, correction: Correction): Promise<Outcome> {
+async function correctRow(corrector: CorrectorDependencies, correction: CorrectionRequest): Promise<Outcome> {
   const checked = checkCorrection(corrector, correction);
   if ("outcome" in checked) return checked;
   const { row, ref, as, reason, text } = correction;
@@ -117,7 +109,7 @@ async function correctRow(corrector: Corrector, correction: Correction): Promise
   return carryOutPlan(corrector, { row, job, steps: plan.steps(corrector.github), verb: VERB_DONE[as] });
 }
 
-function checkCorrection({ ledger, now }: Corrector, { row, ref, as, reason, text }: Correction): Outcome | Accepted {
+function checkCorrection({ ledger, now }: CorrectorDependencies, { row, ref, as, reason, text }: CorrectionRequest): Outcome | AcceptedMessage {
   const refused = verbProblem({ as, reason });
   if (refused !== null) return { outcome: "refused", say: refused };
   const checked = checkMessage(ledger.read(), { ref, text: as === "re-ask" ? null : text });
@@ -127,13 +119,13 @@ function checkCorrection({ ledger, now }: Corrector, { row, ref, as, reason, tex
   return checked;
 }
 
-function verbProblem({ as, reason }: { as: string; reason?: string; }): string | null {
+function verbProblem({ as, reason = "" }: VerbInput): string | null {
   if (!VERBS.includes(as)) return `${JSON.stringify(as)} is not one of ${VERBS.join(", ")}; those are the only corrections, and nothing was written`;
-  if (as === "withdraw" && !Object.hasOwn(WITHDRAW_REASONS, reason ?? "")) return `withdraw needs --reason=${Object.keys(WITHDRAW_REASONS).join("|")}; nothing was written`;
+  if (as === "withdraw" && !Object.hasOwn(WITHDRAW_REASONS, reason)) return `withdraw needs --reason=${Object.keys(WITHDRAW_REASONS).join("|")}; nothing was written`;
   return null;
 }
 
-async function carryOutPlan({ ledger, github }: Corrector, { row, job, steps, verb }: Planned): Promise<Outcome> {
+async function carryOutPlan({ ledger, github }: CorrectorDependencies, { row, job, steps, verb }: PlannedCorrection): Promise<Outcome> {
   const done = stepsDone(ledger.read(), job);
   if (steps.every(([name]) => done.has(name))) return alreadyDone({ row, verb });
   const read = await readRowOrRefuse(github, row);
@@ -149,7 +141,7 @@ async function carryOutPlan({ ledger, github }: Corrector, { row, job, steps, ve
  * @param options.brief the brief text
  * @param options.now the clock, in epoch milliseconds
  */
-function briefProblem({ row, brief, now }: { row: RowRef; brief: string; now: number; }): string | null {
+function briefProblem({ row, brief, now }: BriefCheck): string | null {
   const comments = [{ body: brief, createdAt: new Date(now).toISOString(), authorAssociation: "MEMBER" }];
   const { event, problem } = requestEvent({ repo: row.repo, row: { number: row.number, title: "", url: "", comments }, now });
   return event === null || problem !== null ? (problem ?? "the brief is not one the watcher reads") : null;

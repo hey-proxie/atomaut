@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { speaking, spokenForm, writtenFormProblems } from "./spoken.ts";
+import type { TextMessage } from "./spoken.types.ts";
 
 test("a URL is removed, with the hole it leaves, and the sentence around it stays", () => {
   assert.equal(spokenForm("Row 12 is ready. See https://example.com/a?b=1."), "Row 12 is ready. See.");
@@ -25,7 +26,7 @@ test("each URL and stamp still in a text is named, and a speakable text has none
 
 test("speaking() changes the text for a spoken provider only", () => {
   const given: string[] = [];
-  const send = (message: { text: string }) => given.push(message.text);
+  const send = (message: TextMessage) => { given.push(message.text); };
   speaking({ spoken: true }, send)({ text: "a https://a.example" });
   speaking({}, send)({ text: "a https://a.example" });
   assert.deepEqual(given, ["a", "a https://a.example"]);

@@ -11,6 +11,7 @@ import { PROVENANCE } from "../answers.ts";
 import { createCorrector, REROUTE_TO, VERBS, WITHDRAW_REASONS } from "./correct.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { latestBrief, requestEvent } from "../sources/requests.ts";
+import type { CorrectorOptions, FakeGithubOptions } from "./correct.types.ts";
 
 const NOW = Date.parse("2026-10-04T15:00:00Z");
 const REPO = "a11ign/a11ign";
@@ -24,7 +25,7 @@ const NEW_BRIEF = OLD_BRIEF.replace("the first publish is ready", "the publish i
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-correct-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextCase = 0;
+const ledgerCounter = { count: 0 };
 
 /**
  * @param text the text to hash
@@ -51,28 +52,34 @@ async function assertRefusedByRefAndWords(as: string, reason: string | undefined
   const { github, correct } = corrector();
   const unknownRef = await correct({ row: ROW, ref: "99", as, reason, text: as === "re-ask" ? NEW_BRIEF : WORDS });
   assert.equal(unknownRef.outcome, "refused", `${as}: unknown ref`);
-  if (as !== "re-ask") assert.equal((await correct({ row: ROW, ref: REF, as, reason, text: "something else" })).outcome, "refused", `${as}: other words`);
+  if (as !== "re-ask") {
+    const otherWords = await correct({ row: ROW, ref: REF, as, reason, text: "something else" });
+    assert.equal(otherWords.outcome, "refused", `${as}: other words`);
+  }
   assert.deepEqual(github.calls, [], as);
 }
 
 async function assertResumedAtSecondStep(as: string, second: string) {
   const { ledger, github, correct } = corrector({ github: fakeGithub({ failOnce: [second] }) });
   const ask = () => correct({ row: ROW, ref: REF, as, reason: "stale", text: WORDS });
-  assert.equal((await ask()).outcome, "failed", `${as}: first`);
+  const firstTry = await ask();
+  assert.equal(firstTry.outcome, "failed", `${as}: first`);
   assert.deepEqual(linesOf(ledger, as).map((line) => line.step), ["comment", "failed"]);
-  assert.equal((await ask()).outcome, "done", `${as}: second`);
-  assert.equal((await ask()).outcome, "already", `${as}: third`);
+  const secondTry = await ask();
+  assert.equal(secondTry.outcome, "done", `${as}: second`);
+  const thirdTry = await ask();
+  assert.equal(thirdTry.outcome, "already", `${as}: third`);
   assert.equal(github.row.comments.length, 2, `${as}: the old brief and ONE comment of ours`);
   assert.deepEqual(github.calls, ["comment", second, second], `${as}: the comment was not repeated`);
 }
 
 /**
- * The corrector over a ledger and a GitHub fake, with the clock at NOW.
- * @param ports the ledger and GitHub fake the corrector runs over
- * @param ports.ledger the ledger
+ * The corrector over a GitHub fake, with the clock at NOW.
+ * @param ports the GitHub fake the corrector runs over
  * @param ports.github the GitHub fake
  */
-function corrector({ ledger = ledgerWithMessage(), github = fakeGithub() }: { ledger?: import("../ledger/record.ts").Ledger; github?: ReturnType<typeof fakeGithub>; } = {}) {
+function corrector({ github = fakeGithub() }: CorrectorOptions = {}) {
+  const ledger = ledgerWithMessage();
   return { ledger, github, correct: createCorrector({ ledger, github, now: () => NOW, rerouteLabel: REROUTE_LABEL }).correct };
 }
 
@@ -82,9 +89,10 @@ function corrector({ ledger = ledgerWithMessage(), github = fakeGithub() }: { le
  * @param options.labels the labels the row starts with
  * @param options.failOnce the steps that fail once, by name
  */
-function fakeGithub({ labels = [NEEDS, "backlog"], failOnce = [] }: { labels?: string[]; failOnce?: string[]; } = {}) {
+export function fakeGithub({ labels = [NEEDS, "backlog"], failOnce = [] }: FakeGithubOptions = {}) {
   const row = { labels: [...labels], comments: [{ body: OLD_BRIEF, createdAt: new Date(NOW - 1000).toISOString(), authorAssociation: "MEMBER" }] };
-  const [calls, failing] = [([]), new Set(failOnce)];
+  const calls: string[] = [];
+  const failing = new Set(failOnce);
   const attempt = (step: string) => {
     calls.push(step);
     if (failing.delete(step)) throw new Error(`${step} failed`);
@@ -109,7 +117,7 @@ function fakeGithub({ labels = [NEEDS, "backlog"], failOnce = [] }: { labels?: s
 
 /** @returns a ledger holding message 45 and its receipt, in its own file, with the clock at NOW */
 function ledgerWithMessage(): import("../ledger/record.ts").Ledger {
-  const ledger = createLedger({ path: join(scratch, `ledger-${nextCase += 1}.jsonl`), now: () => NOW });
+  const ledger = createLedger({ path: join(scratch, `ledger-${ledgerCounter.count += 1}.jsonl`), now: () => NOW });
   ledger.append({ direction: "in", updateId: 11, verdict: "forward", reason: null, kind: "message", userId: 7, chatId: 7, chatType: "private", length: WORDS.length, sha256: sha256Of(WORDS) });
   ledger.append({ direction: "in", origin: "converse", updateId: 11, messageRef: REF, verdict: "queued", handoff: "handoff/liaison/x", ackRef: "46", error: null });
   return ledger;
@@ -143,7 +151,10 @@ describe("chairman:correct", () => {
   test("withdraw takes only a reason from the closed three", async () => {
     for (const reason of [undefined, "", "because", "constructor"]) await assertRefusedUnwritten({ row: ROW, ref: REF, as: "withdraw", reason, text: WORDS }, String(reason));
     assert.deepEqual(Object.keys(WITHDRAW_REASONS), ["stale", "wrongly-labelled", "already-done"]);
-    for (const reason of Object.keys(WITHDRAW_REASONS)) assert.equal((await corrector().correct({ row: ROW, ref: REF, as: "withdraw", reason, text: WORDS })).outcome, "done", reason);
+    for (const reason of Object.keys(WITHDRAW_REASONS)) {
+      const result = await corrector().correct({ row: ROW, ref: REF, as: "withdraw", reason, text: WORDS });
+      assert.equal(result.outcome, "done", reason);
+    }
   });
 
   test("reroute sets answer:product-manager and NO other label, and says what the chairman said; the control is withdraw, which does remove one", async () => {
@@ -205,8 +216,10 @@ describe("chairman:correct", () => {
     assert.match(fresh.say, /is not asking the chairman anything now/);
     assert.deepEqual(github.calls, []);
     const started = corrector({ github: fakeGithub({ failOnce: ["remove-label"] }) });
-    assert.equal((await started.correct({ row: ROW, ref: REF, as: "withdraw", reason: "stale", text: WORDS })).outcome, "failed");
+    const startedResult = await started.correct({ row: ROW, ref: REF, as: "withdraw", reason: "stale", text: WORDS });
+    assert.equal(startedResult.outcome, "failed");
     started.github.row.labels = ["backlog"];
-    assert.equal((await started.correct({ row: ROW, ref: REF, as: "withdraw", reason: "stale", text: WORDS })).outcome, "done");
+    const retried = await started.correct({ row: ROW, ref: REF, as: "withdraw", reason: "stale", text: WORDS });
+    assert.equal(retried.outcome, "done");
   });
 });
