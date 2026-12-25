@@ -13,6 +13,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { splitHeadKey, type Blocked } from "../reviewer-port/reviewer-port.ts";
 import { couldNotRun } from "./block.ts";
+import type { BlockedAt, BlockedPull, HeldBlock } from "./sweep.types.ts";
 
 const MS_PER_MINUTE = 60_000;
 /** How long a worker has to mend its acceptance before the block is an item: an hour from its round, or from the block when no round was asked. */
@@ -27,46 +28,49 @@ const WRITTEN = new WeakMap<PoolContext, string>();
 /**
  * Write the `review-blocks` signals of `ctx`'s board. The file is written only when the list changed, and once after a start that finds an item an earlier one may have left; a board that never had one never gains the source's key. A write that fails THROWS, which `syncBoardSignals` logs, and
  * the next sweep writes again.
- * @param ctx the board
+ * @param context the board
  */
-export function syncReviewBlocks(ctx: PoolContext): void {
-  const signals = signalsOf(ctx);
+export function syncReviewBlocks(context: PoolContext): void {
+  const signals = signalsOf(context);
   const list = JSON.stringify(signals);
-  if (list === WRITTEN.get(ctx)) return;
-  const { stateDir } = ctx.settings;
+  if (list === WRITTEN.get(context)) return;
+  const { stateDir } = context.settings;
   if (signals.length > 0 || loadSignals(stateDir).some(({ kind }) => kind === KIND)) setSignals(stateDir, "review-blocks", signals);
-  WRITTEN.set(ctx, list);
+  WRITTEN.set(context, list);
 }
 
-/** The signals of `ctx`'s blocked reviews that no worker is mending. */
-function signalsOf(ctx: PoolContext): BoardSignal[] {
-  if (ctx.reviewer === undefined) return [];
-  return [...ctx.reviewerReposts].flatMap(([key, { blocked }]) => {
+/**
+ * The signals of `context`'s blocked reviews that no worker is mending.
+ * @param context the pool's context
+ */
+function signalsOf(context: PoolContext): BoardSignal[] {
+  if (context.reviewer === undefined) return [];
+  return [...context.reviewerReposts].flatMap(([key, { blocked }]) => {
     const { url, head } = splitHeadKey(key);
-    if (blocked === undefined || ctx.settledPulls.has(url)) return [];
-    const ticket = heldBy(ctx, url)?.ticket.key ?? null;
-    if (isToldByFollowing(ctx, url, { blocked, ticket })) return [];
-    const why = unmendedWords(blocked, { ticket, now: ctx.now() });
-    return why === null ? [] : [signalOf({ url, head, ticket, started: ctx.reviewerStarted.has(key) }, blocked, why)];
+    if (blocked === undefined || context.settledPulls.has(url)) return [];
+    const ticket = heldBy(context, url)?.ticket.key ?? null;
+    if (isToldByFollowing(context, url, { blocked, ticket })) return [];
+    const why = unmendedWords(blocked, { ticket, now: context.now() });
+    return why === null ? [] : [signalOf({ url, head, ticket, started: context.reviewerStarted.has(key) }, blocked, why)];
   });
 }
 
 /**
  * Whether the block is a paperwork hold of a followed pull request, which its look tells once it is old (HEY-393). A follow record that cannot be read hides nothing.
- * @param ctx the board
+ * @param context the board
  * @param url the pull request's address
  * @param review the block, and the ticket whose run holds the pull request
  * @param review.blocked the blocked review
  * @param review.ticket the ticket's key, or null
  */
-const isToldByFollowing = (ctx: PoolContext, url: string, { blocked, ticket }: Readonly<{ blocked: Blocked; ticket: string | null }>): boolean =>
-  blocked.misses !== undefined && ticket === null && isInPersonsHands(ctx, url) === true;
+const isToldByFollowing = (context: PoolContext, url: string, { blocked, ticket }: HeldBlock): boolean =>
+  blocked.misses !== undefined && ticket === null && isInPersonsHands(context, url) === true;
 
 /** Why the `blocked` review of a pull request held by the run of `ticket` (null for none) is the session's at `now`, or null while the worker is to mend it. PURE. */
-function unmendedWords(blocked: Blocked, { ticket, now }: Readonly<{ ticket: string | null; now: number }>): string | null {
+function unmendedWords(blocked: Blocked, { ticket, now }: BlockedAt): string | null {
   const { fault, at, asked, misses } = blocked;
-  const subject = misses === undefined ? "acceptance" : "paperwork";
   if (fault === "environment") return "the checkout, its sandbox or the host is at fault";
+  const subject = misses === undefined ? "acceptance" : "paperwork";
   if (ticket === null) return `its ${subject} is at fault, and no run holds the pull request`;
   if (now - (asked ?? at) < UNMENDED_MS) return null;
   const minutes = UNMENDED_MS / MS_PER_MINUTE;
@@ -74,7 +78,7 @@ function unmendedWords(blocked: Blocked, { ticket, now }: Readonly<{ ticket: str
 }
 
 /** The signal for the `blocked` review of `pull`, which is the session's for `why`. PURE. */
-function signalOf(pull: Readonly<{ url: string; head: string; ticket: string | null; started: boolean }>, blocked: Blocked, why: string): BoardSignal {
+function signalOf(pull: BlockedPull, blocked: Blocked, why: string): BoardSignal {
   const { url, head, ticket, started } = pull;
   return {
     kind: KIND, key: ticket, target: url, since: blocked.at,

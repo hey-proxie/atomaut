@@ -13,10 +13,12 @@ import { tokenIsStale, mintEnvironment, mintRefusal, tokenCacheRefusal, TREE_INS
 import { mkdirSync, mkdtempSync, renameSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
-import { type TreeInstall, type TreeInstallFacts, clearedBeforeInstall, installArgs, installFailed, installFinished } from "../ticket-mode/reviewer-gate/review-install.ts";
+import { clearedBeforeInstall, installArguments, installFailed, installFinished } from "../ticket-mode/reviewer-gate/review-install.ts";
+import type { TreeInstall, TreeInstallFacts } from "../ticket-mode/reviewer-gate/review-install.types.ts";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { recordRemoval } from "../worktree/worktree-removal-log.ts";
-import { type CheckoutDeps, reviewRepoRootOf, reviewRefsOf, reviewTreeLocation } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+import { reviewRepositoryRootOf, reviewRefsOf, reviewTreeLocation } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
 import { firstLine, openPane, closedNote, herdrRun } from "../agents/herdr-agents.ts";
 import { INSIDE, type ReviewTrust, OUTSIDE } from "../review/review-trust.ts";
 import { type TreeAndClone, type LinkResult, unlinkModules, REAL_LINK_FS, reviewDependencyStep, linkReviewDependencies, withOwnSources, type LinkFs, linkCloneEntries, keyedPlan } from "../ticket-mode/reviewer-gate/review-links.ts";
@@ -105,16 +107,16 @@ const defaultInstall: TreeInstall = ({ cwd, args }) => {
  * @param options.record writes a line to the removal log
  */
 export function removeReviewCheckout({ pr, session, key = "", git = defaultGit, exists = existsSync,
-  root = REVIEW_CHECKOUT_ROOT, repoRoot: given, record = recordRemoval }: { pr: number; session: string; key?: string; } & CheckoutDeps): string | null {
+  root = REVIEW_CHECKOUT_ROOT, repoRoot: given, record = recordRemoval }: { pr: number; session: string; key?: string; } & CheckoutDependencies): string | null {
   const path = reviewCheckoutPath(session, root);
-  const where = given === undefined ? reviewRepoRootOf(session) : { repoRoot: given };
+  const where = given === undefined ? reviewRepositoryRootOf(session) : { repoRoot: given };
   if ("refusal" in where) return `could not remove ${path} (${where.refusal})`;
   return removeOrRefuse({ path, session, pr, key, git, exists, repoRoot: where.repoRoot, record });
 }
 
 type RemoveFacts = {
-  path: string; session: string; pr: number; key: string; git: NonNullable<CheckoutDeps["git"]>;
-  exists: NonNullable<CheckoutDeps["exists"]>; repoRoot: string; record: typeof recordRemoval;
+  path: string; session: string; pr: number; key: string; git: NonNullable<CheckoutDependencies["git"]>;
+  exists: NonNullable<CheckoutDependencies["exists"]>; repoRoot: string; record: typeof recordRemoval;
 };
 
 function removeOrRefuse(facts: RemoveFacts): string | null {
@@ -147,7 +149,7 @@ function removeTreeAndRefs({ path, session, pr, key, git, exists, repoRoot, reco
  * @param options.record writes a line to the removal log
  */
 function removeLoggedCheckout({ path, session, git, repoRoot, record }: {
-        path: string; session: string; git: NonNullable<CheckoutDeps["git"]>; repoRoot: string;
+        path: string; session: string; git: NonNullable<CheckoutDependencies["git"]>; repoRoot: string;
         record: typeof recordRemoval;
     }) {
   const line = removalLine(path, session);
@@ -157,7 +159,7 @@ function removeLoggedCheckout({ path, session, git, repoRoot, record }: {
 }
 
 function removeTreeOrRecord({ path, repoRoot, git, record, line }: {
-  path: string; repoRoot: string; git: NonNullable<CheckoutDeps["git"]>; record: typeof recordRemoval;
+  path: string; repoRoot: string; git: NonNullable<CheckoutDependencies["git"]>; record: typeof recordRemoval;
   line: ReturnType<typeof removalLine>;
 }) {
   try {
@@ -191,7 +193,7 @@ function removeTreeOrRecord({ path, repoRoot, git, record, line }: {
  * @param order.prompt the text being delivered
  * @param checkout the review checkout's dependencies, each defaulted
  */
-export function repointedForReviewer(order: { session: string; prompt: string; }, checkout: CheckoutDeps = {}): { prompt: string; } {
+export function repointedForReviewer(order: { session: string; prompt: string; }, checkout: CheckoutDependencies = {}): { prompt: string; } {
   const instance = reviewerInstance(order.session);
   if (notRepointedFor(instance)) return { prompt: order.prompt };
   const pr = instance.number;
@@ -246,7 +248,7 @@ function notRepointedFor(instance: { key: string; number: number; } | null): ins
  * @param options.link the dependency step to run, in place of the one the tree's shape picks
  */
 export function prepareReviewCheckout({ pr, session, trust = INSIDE, git = defaultGit, exists = existsSync, root = REVIEW_CHECKOUT_ROOT,
-  repoRoot: given, link }: { pr: number; session: string; trust?: ReviewTrust; } & CheckoutDeps): { path: string; head: string; note?: string; } | { refusal: string; } {
+  repoRoot: given, link }: { pr: number; session: string; trust?: ReviewTrust; } & CheckoutDependencies): { path: string; head: string; note?: string; } | { refusal: string; } {
   const path = reviewCheckoutPath(session, root);
   const where = reviewTreeSource(session, given, link);
   if ("refusal" in where) return where;
@@ -257,8 +259,8 @@ export function prepareReviewCheckout({ pr, session, trust = INSIDE, git = defau
 
 type CheckoutFacts = {
   pr: number; path: string; repoRoot: string; ref: string; trust: ReviewTrust;
-  git: NonNullable<CheckoutDeps["git"]>; exists: NonNullable<CheckoutDeps["exists"]>;
-  linkDependencies: NonNullable<CheckoutDeps["link"]>;
+  git: NonNullable<CheckoutDependencies["git"]>; exists: NonNullable<CheckoutDependencies["exists"]>;
+  linkDependencies: NonNullable<CheckoutDependencies["link"]>;
 };
 
 function checkoutOrRefuse(facts: CheckoutFacts): { path: string; head: string; note?: string; } | { refusal: string; } {
@@ -300,7 +302,7 @@ function currentHead({ path, git }: CheckoutFacts): string {
  * @param given the repository root to use, when the caller names one
  * @param link the dependency step a caller supplies, in place of the one the tree's shape picks
  */
-function reviewTreeSource(session: string, given: string | undefined, link: CheckoutDeps["link"]): { repoRoot: string; ref: (pr: number) => string; linkDependencies: NonNullable<CheckoutDeps["link"]>; } | { refusal: string; } {
+function reviewTreeSource(session: string, given: string | undefined, link: CheckoutDependencies["link"]): { repoRoot: string; ref: (pr: number) => string; linkDependencies: NonNullable<CheckoutDependencies["link"]>; } | { refusal: string; } {
   const where = reviewTreeLocation(session, given);
   if ("refusal" in where) return where;
   return { repoRoot: where.repoRoot, ref: where.ref, linkDependencies: link ?? linkShapedDependencies };
@@ -360,7 +362,7 @@ function installIntoTree({ fs, path, repoRoot, declared, missing, install }: { f
 
 function runTreeInstall(facts: TreeInstallFacts, install: TreeInstall): { failed: false } | { failed: true; error: unknown } {
   try {
-    install({ cwd: facts.path, args: installArgs(facts.fs, facts.path) });
+    install({ cwd: facts.path, args: installArguments(facts.fs, facts.path) });
     return { failed: false };
   } catch (error) {
     return { failed: true, error };

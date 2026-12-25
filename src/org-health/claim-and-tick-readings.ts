@@ -10,7 +10,7 @@ import type {
   ClaimRefusal, ClaimRefusalStormInput, FlagLine, FlagSwitchDetailInput, FlagSwitchInput, LedgerFileSource, ManualRerunsInput, PersonRerunInput, QueueHeadInput,
   QueueNoRunInput, RequiredRedInput, RerunOn5xx, TickRecordReadingInput, TickWallReadingInput,
 } from "./claim-and-tick-readings.types.ts";
-import { compareCodeUnits } from "./code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { CLAIM_REFUSAL_STORM_MINUTES, CLAIM_REFUSAL_STORM_REFUSALS } from "./overdue-readings.ts";
 import { CANARY_STATE_FILE } from "../ticket-mode/seat-prompt/canary-state.ts";
 export { CANARY_STATE_FILE } from "../ticket-mode/seat-prompt/canary-state.ts";

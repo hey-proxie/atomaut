@@ -7,23 +7,24 @@ import { dirname, join } from "node:path";
 import { differing, MemoryRepository } from "../../lib/memory-repository.test.support.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { GitAsync } from "./reviewer-start-async.ts";
+import type { MemoryWorld, GitCall, FetchOptions, StandInCommand } from "./review-git-memory.types.ts";
 
 /** A repository in memory with a `main` that holds `base.ts`, and the clone of it, whose `origin/main` stays at that first commit whatever `main` becomes. */
 export function memoryReview() {
-  const dir = tmpDir("review-git-memory-");
-  const origin = new MemoryRepository(join(dir, "origin"));
+  const directory = tmpDir("review-git-memory-");
+  const origin = new MemoryRepository(join(directory, "origin"));
   mkdirSync(origin.dir);
   const first = commitIn(origin, "base", ["base.ts"]);
-  const clone = new MemoryRepository(join(dir, "clone"));
+  const clone = new MemoryRepository(join(directory, "clone"));
   mkdirSync(clone.dir);
   copyCommit(origin, clone, first);
   clone.refs.set("refs/remotes/origin/main", first);
   const world = { origin, clone, trees: new Map<string, string>() };
-  return { dir, ...world, ...seamsOf(world) };
+  return { dir: directory, ...world, ...seamsOf(world) };
 }
 
 /** The calls of `world` by folder (`git`), and in its clone alone (`inClone`). */
-const seamsOf = (world: World) => ({ git: memoryReviewGit(world), inClone: async (args: string[]) => answer(world, { at: world.clone.dir, args }) });
+const seamsOf = (world: MemoryWorld) => ({ git: memoryReviewGit(world), inClone: async (arguments_: string[]) => answer(world, { at: world.clone.dir, args: arguments_ }) });
 
 /** Writes `files` in `repository` and commits them with `message`, answering the commit. */
 export function commitIn(repository: MemoryRepository, message: string, files: readonly string[]): string {
@@ -53,24 +54,16 @@ export const changedIn = (repository: MemoryRepository, one: string, other: stri
 function copyCommit(from: MemoryRepository, to: MemoryRepository, sha: string): void {
   const wanted = from.ancestors(sha);
   for (const [known, commit] of from.commits) if (wanted.has(known)) to.commits.set(known, commit);
-}
-
-/** The two repositories and the trees of the clone, each by its path with the commit it is at. */
-type World = { origin: MemoryRepository; clone: MemoryRepository; trees: Map<string, string> };
-
-/** One git call: the folder it is run in (`-C`), and what follows. */
-type Call = { at: string; args: readonly string[] };
-
-const memoryReviewGit = (world: World): GitAsync => async (cmd, argv) => {
-  const [flag, at, ...args] = argv;
-  if (cmd !== "git" || flag !== "-C" || at === undefined) throw unknown([cmd, ...argv]);
-  return answer(world, { at, args });
+}const memoryReviewGit = (world: MemoryWorld): GitAsync => async (command, argv) => {
+  const [flag, at, ...arguments_] = argv;
+  if (command !== "git" || flag !== "-C" || at === undefined) throw unknown([command, ...argv]);
+  return answer(world, { at, args: arguments_ });
 };
 
-const unknown = (args: readonly string[]): Error => new Error(`the stand-in git does not answer \`${args.join(" ")}\``);
+const unknown = (arguments_: readonly string[]): Error => new Error(`the stand-in git does not answer \`${arguments_.join(" ")}\``);
 
 /** The answer of each call, by the words it begins with. Each takes what follows them. */
-const COMMANDS: [readonly string[], (world: World, rest: readonly string[], at: string) => string][] = [
+const COMMANDS: StandInCommand[] = [
   [["fetch", "--quiet", "origin"], (world, [refspec]) => fetch(world, refspec!, { tracking: true })],
   [["fetch", "--quiet", "--refmap=", "origin"], (world, [refspec]) => fetch(world, refspec!, { tracking: false })],
   [["rev-parse", "--verify"], ({ clone }, [ref]) => `${clone.resolve(ref!)}\n`],
@@ -81,7 +74,7 @@ const COMMANDS: [readonly string[], (world: World, rest: readonly string[], at: 
   [["checkout", "--quiet", "--detach"], ({ trees }, [head], at) => { treeAt(trees, at); trees.set(at, head!); return ""; }],
 ];
 
-function answer(world: World, { at, args }: Call): string {
+function answer(world: MemoryWorld, { at, args }: GitCall): string {
   const found = COMMANDS.find(([words]) => words.every((word, index) => args[index] === word));
   if (found === undefined) throw unknown(args);
   const [words, command] = found;
@@ -105,14 +98,14 @@ function addTree(trees: Map<string, string>, path: string, head: string): string
  * The fetch of `refspec` from the `origin` into the `clone`. Without `--refmap=` (`tracking`), git also moves the clone's `origin/<branch>` for a branch it fetches.
  * A refspec with no `+` refuses to move a ref to a commit that does not come from the one it is at, as git does.
  */
-function fetch({ origin, clone }: World, refspec: string, { tracking }: { tracking: boolean }): string {
+function fetch({ origin, clone }: MemoryWorld, refspec: string, { tracking }: FetchOptions): string {
   const [source, into] = refspec.replace(/^\+/, "").split(":") as [string, string];
   const branch = source.replace(/^refs\/heads\//, "");
   const sha = origin.refs.get(branch);
   if (sha === undefined) throw failure(`fatal: couldn't find remote ref ${source}`);
   copyCommit(origin, clone, sha);
   const held = clone.refs.get(into);
-  if (!refspec.startsWith("+") && held !== undefined && !clone.ancestors(sha).has(held)) throw failure(` ! [rejected] ${source} -> ${into} (non-fast-forward)`);
+  if (held !== undefined && !refspec.startsWith("+") && !clone.ancestors(sha).has(held)) throw failure(` ! [rejected] ${source} -> ${into} (non-fast-forward)`);
   clone.refs.set(into, sha);
   if (tracking && branch !== source) clone.refs.set(`refs/remotes/origin/${branch}`, sha);
   return "";

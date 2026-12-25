@@ -2,7 +2,8 @@
 /**
  * Nothing here checks the `tickets.lessons` setting: `lessonsFor` in `pool-prepare.ts` does, before it calls this module.
  */
-import { type Lesson, readLessons } from "./lessons-store.ts";
+import { readLessons } from "./lessons-store.ts";
+import type { Lesson } from "./lessons-store.types.ts";
 import type { BriefLessonsOptions, RepositoryLessons } from "./lessons-brief.types.ts";
 
 /**

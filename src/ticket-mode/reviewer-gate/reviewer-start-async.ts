@@ -6,10 +6,12 @@
  */
 
 import { closeReviewerAsync } from "./reviewer-workspaces.ts";
-import { type CheckoutDeps, reviewTreeLocation, reviewRepoRootOf, reviewRefsOf } from "./review-checkout.ts";
-import { giveRootPackages, ownStoreArgs } from "./own-packages.ts";
+import { reviewTreeLocation, reviewRepositoryRootOf, reviewRefsOf } from "./review-checkout.ts";
+import type { CheckoutDependencies } from "./review-checkout.types.ts";
+import { giveRootPackages, ownStoreArguments } from "./own-packages.ts";
 import { type LinkResult, REAL_LINK_FS, type LinkFs, unlinkModules, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries, keyedPlan } from "./review-links.ts";
-import { fetchReviewHead, type ExpectedHead } from "./review-head-fetch.ts";
+import { fetchReviewHead } from "./review-head-fetch.ts";
+import type { ExpectedHead } from "./review-head-fetch.types.ts";
 import type { ExecOptions } from "../../plugins/manifest.ts";
 import { GIT_TIMEOUT_MS, TREE_INSTALL_TIMEOUT_MS, REVIEW_GIT, checkoutMismatch, OUTSIDE_CHECKOUT_NOTE, linkedCheckout, checkoutRefusal, checkoutRefusedBecause, baseNameRefusal, reviewDiffRefusal, changedPathsOf, removalLine, uncommittedPathsIn, UNCOMMITTED_STATUS, mintedRefusal, tokenIsStale, mintEnvironment, mintRefusal, tokenCacheRefusal } from "./reviewer-start-steps.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
@@ -19,8 +21,9 @@ import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { INSIDE, type ReviewTrust, OUTSIDE } from "../../review/review-trust.ts";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, type ReviewerApp, APP_TOKEN_SCRIPT, reviewerTokenDir, APP_TOKEN_MINT_TIMEOUT_MS } from "./reviewer-environment.ts";
-import { clearedBeforeInstall, installArgs, installFailed, installFinished, type TreeInstallAsync, type TreeInstallFacts, uiSteps, uiStepFailed } from "./review-install.ts";
-import type { ReviewDiff } from "./review-diff.ts";
+import { clearedBeforeInstall, installArguments, installFailed, installFinished, uiSteps, uiStepFailed } from "./review-install.ts";
+import type { TreeInstallAsync, TreeInstallFacts } from "./review-install.types.ts";
+import type { ReviewDiff } from "./review-diff.types.ts";
 import { recordRemoval } from "../../worktree/worktree-removal-log.ts";
 import type { Depth } from "../../review/review-depth.ts";
 import { type ReviewerEntry, reviewerToStart, paneEnvironment, startInvocation, startRefusal } from "./reviewer-invocation.ts";
@@ -33,7 +36,7 @@ export { closeReviewerAsync };
 export type GitAsync = (cmd: string, args: string[], opts?: { cwd?: string; timeout?: number; }) => Promise<string>;
 
 /** The checkout's dependencies as the async forms take them: a `git` that answers a promise, and a dependency step that may. The rest are the synchronous forms'. */
-export type CheckoutDepsAsync = Omit<CheckoutDeps, "git" | "link"> & { git?: GitAsync; link?: (args: { path: string; repoRoot: string; }) => LinkResult | Promise<LinkResult>; };
+export type CheckoutDepsAsync = Omit<CheckoutDependencies, "git" | "link"> & { git?: GitAsync; link?: (args: { path: string; repoRoot: string; }) => LinkResult | Promise<LinkResult>; };
 
 /** The environment options that give a program exactly `env` and nothing of this process's: what a synchronous spawn given an `env` does, which `realExecAsync` (it lays `env` over this process's) does not. */
 const exactly = (env: Record<string, string>): Pick<ExecOptions, "env" | "withoutEnv"> => ({ env, withoutEnv: Object.keys(process.env).filter((name) => !(name in env)) });
@@ -187,7 +190,7 @@ async function installMissingAsync(facts: TreeInstallFacts, install: TreeInstall
 
 async function installKeyedAsync(facts: TreeInstallFacts, install: TreeInstallAsync): Promise<{ answer: LinkResult; } | null> {
   try {
-    await install({ cwd: facts.path, args: installArgs(facts.fs, facts.path) });
+    await install({ cwd: facts.path, args: installArguments(facts.fs, facts.path) });
     return null;
   } catch (err) {
     return { answer: installFailed(facts, err) };
@@ -196,7 +199,7 @@ async function installKeyedAsync(facts: TreeInstallFacts, install: TreeInstallAs
 
 /** Runs the `ui/` steps of the tree at `path` (read through `fs`) with `install`, and answers `linked` with the note of the first that failed. */
 async function withUiTooling({ path, fs, install }: { path: string; fs: LinkFs; install: TreeInstallAsync; }, linked: null | { note: string; }): Promise<LinkResult> {
-  for (const step of uiSteps(fs, path, ownStoreArgs(path))) {
+  for (const step of uiSteps(fs, path, ownStoreArguments(path))) {
     const failed = await uiStepNote(install, step);
     if (failed !== null) return linked === null ? failed : { note: `${linked.note} ${failed.note}` };
   }
@@ -260,7 +263,7 @@ async function diffAgainstFetchedBase({ git, repoRoot, ref, base, head }: { git:
 export async function removeReviewCheckoutAsync({ pr, session, key = "", git = defaultGitAsync, exists = existsSync, root = REVIEW_CHECKOUT_ROOT, repoRoot: given, record = recordRemoval }:
   { pr: number; session: string; key?: string; } & CheckoutDepsAsync): Promise<string | null> {
   const path = reviewCheckoutPath(session, root);
-  const where = given === undefined ? reviewRepoRootOf(session) : { repoRoot: given };
+  const where = given === undefined ? reviewRepositoryRootOf(session) : { repoRoot: given };
   if ("refusal" in where) return `could not remove ${path} (${where.refusal})`;
   const { repoRoot } = where;
   return removeOrReasonAsync({ pr, path, session, key, git, exists, repoRoot, record });

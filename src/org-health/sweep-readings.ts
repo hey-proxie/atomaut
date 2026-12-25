@@ -18,7 +18,7 @@ import type {
   NamedTeamDeclarationInput, PrimaryStandingDrift, PrimaryStandingInput, ReleaseFailedInput, ReleaseFailuresInput, ReleaseIncidentItem, ReleaseFailureLine, ReleaseRunsRead,
   ReleasedIncidentsInput, SweepOverdueInput, TeamAccessSource, TeamDeclarationRead, TeamExceptionInput, TeamReach, UnopenedIncidentsInput,
 } from "./sweep-readings.types.ts";
-import { compareCodeUnits } from "./code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 export { copyDriftReading, readDeclaredCopies } from "./copy-drift-readings.ts";
 export { firstErrorLine } from "../lib/first-error-line.ts";

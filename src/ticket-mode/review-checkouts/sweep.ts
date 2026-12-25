@@ -14,35 +14,30 @@ import { DEPENDENCIES_REFUSAL_PREFIX } from "../reviewer-gate/dependencies-refus
 import { setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
+import type { Refused, Tracked, RefusalFailure, SignalAt } from "./sweep.types.ts";
 
 const MS_PER_MINUTE = 60_000;
 /** How long a checkout may be refused before it is an item: 15 minutes. */
 export const CHECKOUT_REFUSED_MS = 15 * MS_PER_MINUTE;
-
-/** A checkout refused at `head` since `since` (ms), in the words of the last refusal. */
-type Refused = Readonly<{ head: string; since: number; refusal: string }>;
-
-/** What the source keeps of one board: its refused checkouts by pull request, and the list it last wrote (undefined until it has). */
-type Tracked = Readonly<{ refused: ReadonlyMap<string, Refused>; written: string | undefined }>;
 
 const TRACKED = new WeakMap<PoolContext, Tracked>();
 
 /**
  * Write the `review-checkouts` signals of `ctx`'s board: one for each pull request whose checkout has been refused for {@link CHECKOUT_REFUSED_MS} or more. The file is written only when the list changed, and once after a start, so an item
  * left by an earlier start is cleared. An item's reason counts its minutes, so a list that stands changes at each sweep. A write that fails THROWS, which `syncBoardSignals` logs, and the next sweep writes again.
- * @param ctx the board
+ * @param context the board
  */
-export function syncReviewCheckouts(ctx: PoolContext): void {
-  const now = ctx.now();
-  const before = TRACKED.get(ctx);
-  const refused = refusedAfter(before?.refused ?? new Map<string, Refused>(), ctx.pullReads, now);
-  TRACKED.set(ctx, { refused, written: before?.written });
+export function syncReviewCheckouts(context: PoolContext): void {
+  const now = context.now();
+  const before = TRACKED.get(context);
+  const refused = refusedAfter(before?.refused ?? new Map<string, Refused>(), context.pullReads, now);
+  TRACKED.set(context, { refused, written: before?.written });
   const signals = [...refused].filter(([, { since }]) => now - since >= CHECKOUT_REFUSED_MS)
-    .map(([url, stands]) => signalOf(url, stands, { now, key: heldBy(ctx, url)?.ticket.key ?? null }));
+    .map(([url, stands]) => signalOf(url, stands, { now, key: heldBy(context, url)?.ticket.key ?? null }));
   const list = JSON.stringify(signals);
   if (list === before?.written) return;
-  setSignals(ctx.settings.stateDir, "review-checkouts", signals);
-  TRACKED.set(ctx, { refused, written: list });
+  setSignals(context.settings.stateDir, "review-checkouts", signals);
+  TRACKED.set(context, { refused, written: list });
 }
 
 /** The refused checkouts after the reads `reads` at `now`, given those `before`; a pull request no longer read is dropped. PURE. */
@@ -64,12 +59,12 @@ function refusedAt(before: Refused | undefined, read: PullRead, now: number): Re
 }
 
 /** Whether a start was refused, in the words `refusal`, for its checkout: the head could not be checked out, or its packages could not be given. PURE. */
-const isCheckoutRefusal = (refusal: string): boolean => refusal.startsWith(CHECKOUT_REFUSAL_PREFIX) || lacksPackages(refusal);
+const isCheckoutRefusal = (refusal: string): boolean => refusal.startsWith(CHECKOUT_REFUSAL_PREFIX) || isDependenciesRefusal(refusal);
 
-const lacksPackages = (refusal: string): boolean => refusal.startsWith(DEPENDENCIES_REFUSAL_PREFIX);
+const isDependenciesRefusal = (refusal: string): boolean => refusal.startsWith(DEPENDENCIES_REFUSAL_PREFIX);
 
 /** The signal for the pull request at `url`, held by the run of ticket `key` (null for none), at `now`: refused since `since`, in the words of `refusal`. PURE. */
-function signalOf(url: string, { since, refusal }: Refused, { now, key }: Readonly<{ now: number; key: string | null }>): BoardSignal {
+function signalOf(url: string, { since, refusal }: Refused, { now, key }: SignalAt): BoardSignal {
   const { what, look } = failureOf(refusal);
   return {
     kind: "unread-pull", key, target: url, since,
@@ -79,8 +74,8 @@ function signalOf(url: string, { since, refusal }: Refused, { now, key }: Readon
 }
 
 /** What failed, and where to see why, for a start refused in the words `refusal`. PURE. */
-function failureOf(refusal: string): Readonly<{ what: string; look: string }> {
-  return lacksPackages(refusal)
+function failureOf(refusal: string): RefusalFailure {
+  return isDependenciesRefusal(refusal)
     ? { what: "its checkout's packages could not be installed", look: "run the install the reason names in that checkout to see why it fails" }
     : { what: "its head could not be checked out", look: "fetch the pull request's head in the host's clone to see why it fails" };
 }

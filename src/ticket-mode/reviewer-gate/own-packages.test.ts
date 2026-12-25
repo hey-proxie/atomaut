@@ -15,10 +15,11 @@ import { dirname, join } from "node:path";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { hasOwnPackages, needsOwnPackages } from "./own-packages.ts";
-import type { TreeInstallAsync } from "./review-install.ts";
+import { hasOwnPackages, isOwnPackagesNeeded } from "./own-packages.ts";
+import type { TreeInstallAsync, InstallNote } from "./review-install.types.ts";
 import { reviewerEnvironment } from "./reviewer-environment.ts";
 import { defaultInstallAsync, linkReviewTreeAsync } from "./reviewer-start-async.ts";
+import type { FailingWorldOptions, LockfileOptions, ReadOnlyWork } from "./own-packages.types.ts";
 
 const SESSION = "reviewer-7";
 const STORE = "node_modules/.cache/pnpm-store";
@@ -38,8 +39,8 @@ async function installedWorld(version: string): Promise<World> {
 
 /** An empty clone and review tree beside each other. */
 function emptyWorld() {
-  const dir = tmpDir("own-packages-");
-  const at = { dir, clone: join(dir, "clone"), tree: join(dir, "reviews", SESSION) };
+  const directory = tmpDir("own-packages-");
+  const at = { dir: directory, clone: join(directory, "clone"), tree: join(directory, "reviews", SESSION) };
   for (const made of [at.clone, at.tree]) mkdirSync(made, { recursive: true });
   return at;
 }
@@ -70,35 +71,50 @@ function write(file: string, text = ""): void {
   writeFileSync(file, text);
 }
 
-/** Runs pnpm with `args` in `cwd`, with `env` over this process's; it fails the test when pnpm fails. */
-async function pnpm(cwd: string, args: string[], env: Record<string, string> = {}): Promise<void> {
-  const { command, args: cliArgs } = pnpmCliInvocation(args);
-  const answer = await realExecAsync(command, cliArgs, { cwd, env, timeoutMs: 60_000 });
-  assert.equal(answer.status, 0, `pnpm ${args.join(" ")}: ${answer.stdout}${answer.stderr}`);
+/**
+ * Runs pnpm with `args` in `cwd`, with `env` over this process's; it fails the test when pnpm fails.
+ * @param cwd the directory pnpm runs in
+ * @param arguments_ the arguments pnpm is given
+ * @param environment the variables set over this process's
+ */
+async function pnpm(cwd: string, arguments_: string[], environment: Record<string, string> = {}): Promise<void> {
+  const { command, args: cliArguments } = pnpmCliInvocation(arguments_);
+  const answer = await realExecAsync(command, cliArguments, { cwd, env: environment, timeoutMs: 60_000 });
+  assert.equal(answer.status, 0, `pnpm ${arguments_.join(" ")}: ${answer.stdout}${answer.stderr}`);
 }
 
 /** Which version of `dep` a program in the directory `from` of the tree of `at` gets. */
 const resolvedIn = (at: World, from = "."): string =>
   execFileSync(process.execPath, ["-p", "require('dep')"], { cwd: join(at.tree, from), encoding: "utf8" }).trim();
 
-/** The content, link target and inode of every entry under `dir`. */
-const stateOf = (dir: string): string[] => entriesOf(dir).map((path) => {
+/**
+ * The content, link target and inode of every entry under `dir`.
+ * @param directory the directory whose entries are described
+ */
+const stateOf = (directory: string): string[] => entriesOf(directory).map((path) => {
   const stat = lstatSync(path);
-  const content = stat.isSymbolicLink() ? readlinkSync(path) : stat.isFile() ? createHash("sha256").update(readFileSync(path)).digest("hex") : "directory";
+  const content = stat.isSymbolicLink() ? readlinkSync(path) : (stat.isFile() ? createHash("sha256").update(readFileSync(path)).digest("hex") : "directory");
   return `${path} ${stat.ino} ${content}`;
 });
 
-/** Every entry under `dir`, no link followed. */
-function entriesOf(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
+/**
+ * Every entry under `dir`, no link followed.
+ * @param directory the directory to list
+ */
+function entriesOf(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
     return entry.isDirectory() ? [path, ...entriesOf(path)] : [path];
   });
 }
 
-/** Runs `work` while nothing under `dir` can be written, which is what the reviewer's sandbox makes of the clone. */
-async function whileReadOnly(dir: string, work: () => Promise<void> | void): Promise<void> {
-  const directories = [dir, ...entriesOf(dir).filter((path) => lstatSync(path).isDirectory())];
+/**
+ * Runs `work` while nothing under `dir` can be written, which is what the reviewer's sandbox makes of the clone.
+ * @param directory the directory made read-only
+ * @param work what runs meanwhile
+ */
+async function whileReadOnly(directory: string, work: ReadOnlyWork): Promise<void> {
+  const directories = [directory, ...entriesOf(directory).filter((path) => lstatSync(path).isDirectory())];
   const allow = (mode: number) => { for (const path of directories) chmodSync(path, mode); };
   try {
     allow(0o555);
@@ -108,17 +124,25 @@ async function whileReadOnly(dir: string, work: () => Promise<void> | void): Pro
   }
 }
 
-/** The files under `dir` that are also a file somewhere outside it: more links to the inode than `dir` holds. */
-function sharedOutside(dir: string): string[] {
-  const files = entriesOf(dir).filter((path) => lstatSync(path).isFile());
+/**
+ * The files under `dir` that are also a file somewhere outside it: more links to the inode than `dir` holds.
+ * @param directory the directory to look in
+ */
+function sharedOutside(directory: string): string[] {
+  const files = entriesOf(directory).filter((path) => lstatSync(path).isFile());
   const inodes = files.map((path) => statSync(path).ino);
   return files.filter((path) => statSync(path).nlink !== inodes.filter((inode) => inode === statSync(path).ino).length);
 }
 
+/**
+ * An install that must not run: the test fails if one is asked for.
+ * @param options the install that was asked for
+ */
+const refuseInstall: TreeInstallAsync = async (options) => { throw new Error(`no install was expected: ${options.args.join(" ")}`); };
+
 test("unchanged lockfile: the tree is linked, no install runs, the acceptance runs without its install line, and nothing reaches the clone", async () => {
   const at = await installedWorld("1.0.0");
   const before = stateOf(at.clone);
-  const refuseInstall: TreeInstallAsync = async ({ args }) => { throw new Error(`no install was expected: ${args.join(" ")}`); };
   assert.equal(await giveDependencies(at, refuseInstall), null);
   await whileReadOnly(at.clone, () => assert.equal(resolvedIn(at), "1.0.0"));
   assert.equal(realpathSync(join(at.tree, "node_modules", "dep")), realpathSync(join(at.clone, "node_modules", "dep")));
@@ -165,20 +189,20 @@ const DECISIONS: [string, Parameters<typeof lockfiles>[0], boolean][] = [
 for (const [name, files, expected] of DECISIONS) {
   test(`${expected ? "own packages" : "links"} when ${name}`, () => {
     const at = lockfiles(files);
-    assert.equal(needsOwnPackages({ path: at.tree, repoRoot: at.clone }), expected);
+    assert.equal(isOwnPackagesNeeded({ path: at.tree, repoRoot: at.clone }), expected);
   });
 }
 
 test("own packages when an earlier head was given them, with the clone's own lockfile", () => {
   const at = lockfiles({ tree: "a", installed: "a" });
   mkdirSync(join(at.tree, STORE), { recursive: true });
-  assert.equal(needsOwnPackages({ path: at.tree, repoRoot: at.clone }), true);
+  assert.equal(isOwnPackagesNeeded({ path: at.tree, repoRoot: at.clone }), true);
 });
 
 const LOCK_OF_WEB = "importers:\n\n  .: {}\n\n  'apps/web':\n    dependencies: {}\n";
 
 /** A clone that has `yaml` installed from another lockfile, and a tree whose manifest declares `declared` and whose lockfile is `tree`; the clone's checkout has the lockfile `clone`. */
-function failingWorld({ tree, clone, declared = "yaml" }: { tree: string; clone: string; declared?: string; }): World {
+function failingWorld({ tree, clone, declared = "yaml" }: FailingWorldOptions): World {
   const at = lockfiles({ tree, clone, installed: "older" });
   write(join(at.clone, "node_modules/yaml/index.js"));
   write(join(at.tree, "package.json"), JSON.stringify({ dependencies: { [declared]: "1" } }));
@@ -188,7 +212,7 @@ function failingWorld({ tree, clone, declared = "yaml" }: { tree: string; clone:
 }
 
 /** A world that holds the lockfiles given, and nothing else: `tree` and `treeUi` are the tree's, `clone` and `cloneUi` the clone's checkout's, and `installed` is what the clone's packages came from. */
-function lockfiles({ tree, clone, installed, treeUi, cloneUi }: { tree?: string; clone?: string; installed?: string; treeUi?: string; cloneUi?: string; }): World {
+function lockfiles({ tree, clone, installed, treeUi, cloneUi }: LockfileOptions): World {
   const at = emptyWorld();
   const files: [string, string | undefined][] = [[join(at.tree, "pnpm-lock.yaml"), tree], [join(at.clone, "pnpm-lock.yaml"), clone], [join(at.clone, "node_modules/.pnpm/lock.yaml"), installed],
     [join(at.tree, "ui/pnpm-lock.yaml"), treeUi], [join(at.clone, "ui/pnpm-lock.yaml"), cloneUi]];
@@ -210,7 +234,7 @@ function assertNothingLeft(at: World): void {
 test("a failed install of the lockfile the clone's checkout has too starts on the clone's packages, and says so", async () => {
   const at = failingWorld({ tree: LOCK_OF_WEB, clone: LOCK_OF_WEB });
   const answer = await giveDependencies(at, failingInstall(at, "ERR_PNPM_META_FETCH_FAIL"));
-  assert.match((answer as { note: string }).note, /may not be the ones `pnpm-lock\.yaml` pins.*Do not try to install\. SAY SO in the verdict/);
+  assert.match((answer as InstallNote).note, /may not be the ones `pnpm-lock\.yaml` pins.*Do not try to install\. SAY SO in the verdict/);
   assert.equal(realpathSync(join(at.tree, "node_modules/yaml")), realpathSync(join(at.clone, "node_modules/yaml")));
   assertNothingLeft(at);
 });
@@ -232,7 +256,7 @@ test("a changed ui/ lockfile alone is refused too when the install fails", async
 test("a changed lockfile with a package no registry holds starts on the clone's packages with the note it has today", async () => {
   const at = failingWorld({ tree: LOCK_OF_WEB, clone: "older", declared: "unpublished" });
   const answer = await giveDependencies(at, failingInstall(at, "ERR_PNPM_FETCH_404  unpublished is not in the npm registry"));
-  assert.match((answer as { note: string }).note, /^Dependencies were NOT installed in this checkout: `unpublished` is declared/);
+  assert.match((answer as InstallNote).note, /^Dependencies were NOT installed in this checkout: `unpublished` is declared/);
   assert.ok(existsSync(join(at.tree, "node_modules/yaml/index.js")));
   assert.equal(realpathSync(join(at.tree, "node_modules/@acme/x")), realpathSync(join(at.tree, "packages/x")), "its own source is still the tree's");
   assertNothingLeft(at);
@@ -301,8 +325,8 @@ test("the ui/ package is installed from the tree's own store, and a workspace st
   write(join(at.clone, ".venv/pyvenv.cfg"));
   const calls: string[] = [];
   assert.equal(await giveDependencies(at, async ({ cwd, args }) => { calls.push(`${cwd} ${args.join(" ")}`); }), null);
-  const storeArgs = `install --frozen-lockfile --ignore-scripts --store-dir ${at.tree}/${STORE}`;
-  assert.deepEqual(calls, [`${at.tree} ${storeArgs}`, `${at.tree}/ui ${storeArgs}`]);
+  const storeArguments = `install --frozen-lockfile --ignore-scripts --store-dir ${at.tree}/${STORE}`;
+  assert.deepEqual(calls, [`${at.tree} ${storeArguments}`, `${at.tree}/ui ${storeArguments}`]);
   assert.equal(realpathSync(join(at.tree, ".venv")), realpathSync(join(at.clone, ".venv")));
 });
 

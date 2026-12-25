@@ -1,6 +1,8 @@
 // @ts-check
 import type { RetroItem } from "./evidence.types.ts";
-import { type Lesson, LESSON_TEXT_MAX, type Proposal } from "./lessons-store.ts";
+import { LESSON_TEXT_MAX } from "./lessons-store.ts";
+import type { Lesson, Proposal } from "./lessons-store.types.ts";
+import type { HeadlessAnswer, HeadlessReply, RawProposal, RetroAnswerBody } from "./retro-prompt.types.ts";
 
 /**
  * The fewest runs a new lesson cites. A lesson is a cause that recurs, not one run's mistake.
@@ -14,21 +16,21 @@ export const PERSONS_STEPS = "Never write or re-confirm a lesson that asks a wor
 
 /**
  * The prompt for `repo`'s retro: the instruction, its lessons so far and the items, one per line. PURE.
- * @param repo the repository whose retro this is
+ * @param repository the repository whose retro this is
  * @param lessons the lessons the board holds for the repository so far
  * @param items what went wrong in the repository's recent runs
  */
-export function retroPrompt(repo: string, lessons: readonly Lesson[], items: readonly RetroItem[]): string {
+export function retroPrompt(repository: string, lessons: readonly Lesson[], items: readonly RetroItem[]): string {
   const known = lessons.length === 0 ? "(none yet)" : lessons.map((lesson) => `- ${lesson.id}: ${lesson.text}`).join("\n");
   const read = items.map((item) => `- [${item.run}] (${item.source}) ${item.text}`).join("\n");
-  return [retroInstruction(repo), "", "Existing lessons:", known, "", "What went wrong:", read].join("\n");
+  return [retroInstruction(repository), "", "Existing lessons:", known, "", "What went wrong:", read].join("\n");
 }
 
-function retroInstruction(repo: string): string {
+function retroInstruction(repository: string): string {
   return [
-    `You are the daily retrospective of the ticket-mode workers of the repository ${repo}.`,
+    `You are the daily retrospective of the ticket-mode workers of the repository ${repository}.`,
     "Below are what went wrong in their recent runs: reviewer findings, rounds started by red checks, cap and stand-off events, and the reasons runs were handed to a person. Each line names its run in brackets.",
-    `Find the causes that RECUR: the same kind of mistake in at least ${RECURRING_MIN} different runs. For each, write one lesson: a short instruction a worker in ${repo} should follow, in one plain sentence. Ignore a one-off.`,
+    `Find the causes that RECUR: the same kind of mistake in at least ${RECURRING_MIN} different runs. For each, write one lesson: a short instruction a worker in ${repository} should follow, in one plain sentence. Ignore a one-off.`,
     "When a cause is one of the existing lessons, re-confirm it by giving that lesson's id instead of writing a new one.",
     PERSONS_STEPS,
     "",
@@ -42,7 +44,7 @@ function retroInstruction(repo: string): string {
  */
 export function replyOf(stdout: string): string | null {
   try {
-    const result = JSON.parse(stdout.trim().split("\n").pop() ?? "") as { result?: unknown; is_error?: unknown } | null;
+    const result = JSON.parse(stdout.trim().split("\n").pop() ?? "") as HeadlessReply | null;
     return isAnswer(result) ? result.result : null;
   } catch {
     return null;
@@ -50,7 +52,7 @@ export function replyOf(stdout: string): string | null {
 }
 
 /** Whether `result` is a headless run's result that answered with text, not an error. PURE. */
-function isAnswer(result: { result?: unknown; is_error?: unknown } | null): result is { result: string } {
+function isAnswer(result: HeadlessReply | null): result is HeadlessAnswer {
   if (result === null || typeof result !== "object") return false;
   return typeof result.result === "string" && result.is_error !== true;
 }
@@ -60,7 +62,7 @@ function isAnswer(result: { result?: unknown; is_error?: unknown } | null): resu
  * too few (one for a re-confirmation, {@link RECURRING_MIN} for a new lesson) or has no text. Null when the reply holds no `lessons` list: an answer that cannot be read changes nothing. PURE.
  */
 export function proposalsOf(reply: string, runs: ReadonlySet<string>, lessons: readonly Lesson[]): Proposal[] | null {
-  const answer = objectIn(reply) as { lessons?: unknown } | null;
+  const answer = objectIn(reply) as RetroAnswerBody | null;
   if (answer === null || typeof answer !== "object" || !Array.isArray(answer.lessons)) return null;
   const ids = new Set(lessons.map((lesson) => lesson.id));
   return (answer.lessons as unknown[]).map((raw) => proposalOf(raw, runs, ids)).filter((proposal): proposal is Proposal => proposal !== null);
@@ -94,10 +96,10 @@ function parseOrNull(text: string): unknown {
  */
 function proposalOf(raw: unknown, runs: ReadonlySet<string>, ids: ReadonlySet<string>): Proposal | null {
   if (raw === null || typeof raw !== "object") return null;
-  const { id, text, runs: cited } = raw as { id?: unknown; text?: unknown; runs?: unknown };
+  const { id, text, runs: cited } = raw as RawProposal;
   const known = typeof id === "string" && ids.has(id) ? id : undefined;
   const valid = Array.isArray(cited) ? [...new Set(cited.filter((run): run is string => typeof run === "string" && runs.has(run)))] : [];
-  const line = typeof text === "string" ? text.replace(/\s+/g, " ").trim().slice(0, LESSON_TEXT_MAX) : "";
+  const line = typeof text === "string" ? text.replaceAll(/\s+/g, " ").trim().slice(0, LESSON_TEXT_MAX) : "";
   if (known !== undefined) return valid.length > 0 ? { id: known, text: line, runs: valid } : null;
-  return valid.length >= RECURRING_MIN && line !== "" ? { text: line, runs: valid } : null;
+  return line !== "" && valid.length >= RECURRING_MIN ? { text: line, runs: valid } : null;
 }

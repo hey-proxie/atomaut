@@ -10,6 +10,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { tmpDir } from "../../lib/tmp-fixture.ts";
+import type { Setup, CheckoutSpoiler } from "./gate-declarations.types.ts";
 
 const PROJECT = fileURLToPath(new URL("../../packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url));
 const PORT = new URL("../reviewer-port/reviewer-port.ts", import.meta.url).href;
@@ -23,22 +24,16 @@ const primaryHost = (root: string, checkout: string) => ({ schema: 1, home: root
 
 /** A host file in `root` with no `primary`: the ticket board's own, on a machine that runs nothing else. */
 const ticketOnlyHost = (root: string) => ({ clones: { demo: join(root, "demo") }, stateDir: join(root, "state"), tickets: {} });
-
-interface Setup {
-  host?: (root: string, checkout: string) => object;
-  ticket?: string;
-}
-
 /** The gate's refusal, or `loads`, on a copy of the fixture project after `spoil` has broken it: under the host file `host` makes, in a run of the ticket `ticket` when one is given. */
-function refusalOf(spoil: (checkout: string) => void, { host = primaryHost, ticket }: Setup = {}): string {
+function refusalOf(spoil: CheckoutSpoiler, { host = primaryHost, ticket }: Setup = {}): string {
   const root = tmpDir("gate-declarations-");
   const checkout = join(root, "project");
   cpSync(PROJECT, checkout, { recursive: true });
   spoil(checkout);
   const hostPath = join(root, "host.json");
   writeFileSync(hostPath, JSON.stringify(host(root, checkout)));
-  const env = { PATH: process.env.PATH, HOME: root, ATOMAUT_HOST: hostPath, ...(ticket === undefined ? {} : { ATOMAUT_TICKET: ticket }) };
-  const child = spawnSync(process.execPath, ["--input-type=module", "-e", LOAD], { env, cwd: root, encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
+  const environment = { PATH: process.env.PATH, HOME: root, ATOMAUT_HOST: hostPath, ...(ticket === undefined ? {} : { ATOMAUT_TICKET: ticket }) };
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e", LOAD], { env: environment, cwd: root, encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
   assert.equal(child.status, 0, child.stderr);
   return child.stdout.trim();
 }

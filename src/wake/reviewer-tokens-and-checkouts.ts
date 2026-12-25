@@ -7,11 +7,13 @@ import { INSIDE, OUTSIDE, type ReviewTrust } from "../review/review-trust.ts";
 import { route } from "./exit-and-limits.ts";
 import { type ReviewerEntry, spawnableReviewer, REVIEWER_REGISTRY_FILE } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { reviewCheckoutPath, reviewedRepositoryOf } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
-import { type CheckoutDeps, reviewRepoRootOf } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+import { reviewRepositoryRootOf } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
 import { prepareReviewCheckout, spawnReviewer } from "../reviewer/reviewer-gate-sync.ts";
 import { OUTSIDE_CHECKOUT_NOTE } from "../ticket-mode/reviewer-gate/reviewer-start-steps.ts";
 export { reviewerTokenMinter, ensureReviewerToken, removeReviewCheckout, prepareReviewCheckout, repointedForReviewer, linkKeyedDependencies, spawnReviewer, defaultGit } from "../reviewer/reviewer-gate-sync.ts";
-export { REPO_ROOT, type CheckoutDeps, reviewCloneOf } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+export { REPO_ROOT, reviewCloneOf } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+export type { CheckoutDependencies as CheckoutDeps } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
 export { linkReviewDependencies } from "../ticket-mode/reviewer-gate/review-links.ts";
 export { spawnableReviewer, hasNoAgent, isReviewerOrder, REVIEWER_DEAD_AFTER_TICKS } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 
@@ -87,7 +89,7 @@ export function orderPullRequestRef(order: { causeKey?: string; }): { key: strin
 export const REVIEWER_DOOR = "$HOME/reviewer/bin/pr-review-verdict";
 
 /** `codexConfig` reads the reviewer's codex config, a seam so a test can hold either answer */
-export type ReviewerDeps = {run: (args: string[]) => string, reviewerEnv?: Record<string, string>, reviewerToken?: (tree: string) => string | null, checkout?: CheckoutDeps, registry?: () => Record<string, ReviewerEntry>, registerReviewer?: (session: string, trust?: ReviewTrust) => void, memory?: () => string | null, codexConfig?: () => string | null, startHold?: () => string | null};
+export type ReviewerDeps = {run: (args: string[]) => string, reviewerEnv?: Record<string, string>, reviewerToken?: (tree: string) => string | null, checkout?: CheckoutDependencies, registry?: () => Record<string, ReviewerEntry>, registerReviewer?: (session: string, trust?: ReviewTrust) => void, memory?: () => string | null, codexConfig?: () => string | null, startHold?: () => string | null};
 
 /**
  * WHERE A REVIEWER ORDER GOES, and what it carries: the instance for its pull request, started when none exists,
@@ -205,11 +207,11 @@ function spawnBlockSuffix(order: { session: string; cause?: string; causeKey?: s
  * made by fetching `refs/pull/<n>/head` from `origin` of a repository root, and the tick's own checkout's `origin` is the primary
  * project's repository: for `reviewer-<key>-<n>` that fetch would put the primary's pull request `<n>` in front of a reviewer of
  * another repository's -- the wrong review, presented as the right one. So the root of a keyed instance is its DECLARED CLONE
- * ({@link reviewRepoRootOf}); a key the project does not declare, or one the host gives no clone, is still REFUSED, by name, and not sent.
+ * ({@link reviewRepositoryRootOf}); a key the project does not declare, or one the host gives no clone, is still REFUSED, by name, and not sent.
  * @param session the reviewer's session, `reviewer-<n>` or a keyed one
  */
 export function noReviewCheckoutFor(session: string): string | null {
-  const where = reviewRepoRootOf(session);
+  const where = reviewRepositoryRootOf(session);
   return "refusal" in where ? where.refusal : null;
 }
 

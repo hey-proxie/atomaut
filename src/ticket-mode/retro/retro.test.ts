@@ -3,13 +3,17 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { appendOutcome, outcomeRecordOf, type OutcomeRecord, outcomesPath } from "../outcomes/outcome-record.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import { retroEvidence } from "./evidence.ts";
-import { type Lesson, LESSON_TTL_MS, LESSONS_MAX, lessonsDir, lessonsPath, mergeLessons, readLessons, writeLessons } from "./lessons-store.ts";
+import { LESSON_TTL_MS, LESSONS_MAX, lessonsDir, lessonsPath, mergeLessons, readLessons, writeLessons } from "./lessons-store.ts";
+import type { Lesson } from "./lessons-store.types.ts";
 import { PERSONS_STEPS, proposalsOf, retroPrompt } from "./retro-prompt.ts";
-import { askClaude, claudeArgs, RETRO_ENV, type RetroDeps, retroStatePath, retroSweep } from "./retro-job.ts";
+import { askClaude, claudeArguments, RETRO_ENV, retroStatePath, retroSweep } from "./retro-job.ts";
+import type { RetroDependencies } from "./retro-job.types.ts";
+import type { Board, BoardOptions, LessonSpec, PromptReply } from "./retro.types.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 14, 6);
@@ -21,13 +25,10 @@ function runOf(runNumber: number, daysAgo: number, repos: readonly string[] = ["
 }
 
 /** A round the reviewer's feedback started, `minutesIn` after run `run` began, with `reason`. */
-const feedback = (run: OutcomeRecord, reason: string, minutesIn = 10): RunEvent => ({ kind: "round", cause: "feedback", reason, at: run.rounds[0]!.startedAt! + minutesIn * 60_000 });
+const feedback = (run: OutcomeRecord, reason: string): RunEvent => ({ kind: "round", cause: "feedback", reason, at: run.rounds[0]!.startedAt! + 10 * 60_000 });
 
 /** The headless run's JSON result answering `reply`. */
 const answered = (reply: unknown): ExecResult => ({ status: 0, stdout: JSON.stringify({ type: "result", is_error: false, result: typeof reply === "string" ? reply : JSON.stringify(reply) }), stderr: "" });
-
-type Board = { deps: RetroDeps; prompts: string[]; said: string[]; dir: string; at: { now: number } };
-
 async function assertRetroStopsOn(run: OutcomeRecord, broken: string): Promise<void> {
   const harness = boardWith({ records: [run], runLog: { [run.ticket]: [feedback(run, "a finding")] } });
   mkdirSync(dirname(retroStatePath(harness.dir)), { recursive: true });
@@ -45,20 +46,20 @@ async function assertRetroStopsOn(run: OutcomeRecord, broken: string): Promise<v
  * @param given.reply the model's answer, or a function that answers each prompt
  * @param given.on whether the retro is switched on
  */
-function boardWith({ records = [], runLog = {}, reply = { lessons: [] }, on = true }: { records?: OutcomeRecord[]; runLog?: Record<string, RunEvent[]>; reply?: unknown | ((prompt: string) => ExecResult); on?: boolean }): Board {
-  const dir = tmpDir("retro-");
-  for (const record of records) appendOutcome(outcomesPath(dir), record);
+function boardWith({ records = [], runLog = {}, reply = { lessons: [] }, on = true }: BoardOptions): Board {
+  const directory = tmpDir("retro-");
+  for (const record of records) appendOutcome(outcomesPath(directory), record);
   const prompts: string[] = [];
   const said: string[] = [];
   const at = { now: NOW };
-  const deps: RetroDeps = {
-    on: () => on, stateDir: dir, runLog: () => runLog, now: () => at.now, log: (line) => { said.push(line); },
-    ask: async (prompt) => { prompts.push(prompt); return typeof reply === "function" ? (reply as (p: string) => ExecResult)(prompt) : answered(reply); },
+  const dependencies: RetroDependencies = {
+    on: () => on, stateDir: directory, runLog: () => runLog, now: () => at.now, log: (line) => { said.push(line); },
+    ask: async (prompt) => { prompts.push(prompt); return typeof reply === "function" ? (reply as PromptReply)(prompt) : answered(reply); },
   };
-  return { deps, prompts, said, dir, at };
+  return { deps: dependencies, prompts, said, dir: directory, at };
 }
 
-const lesson = ({ id, text, confirmedDaysAgo, runs = ["A11-90@1"] }: { id: string; text: string; confirmedDaysAgo: number; runs?: readonly string[] }): Lesson => ({ id, text, runs, since: NOW - 40 * DAY, confirmedAt: NOW - confirmedDaysAgo * DAY });
+const lesson = ({ id, text, confirmedDaysAgo, runs = ["A11-90@1"] }: LessonSpec): Lesson => ({ id, text, runs, since: NOW - 40 * DAY, confirmedAt: NOW - confirmedDaysAgo * DAY });
 
 test("A11-432: a week of agent-org runs in which three reviews flagged a missing changeset gives one lesson about changesets that names those three runs, and at most 15 lessons", async () => {
   const flagged = [runOf(1, 6), runOf(2, 4), runOf(3, 1)];
@@ -74,7 +75,7 @@ test("A11-432: a week of agent-org runs in which three reviews flagged a missing
   await retroSweep(harness.deps)();
 
   assert.equal(harness.prompts.length, 1, "one model run for the one repository with something to read");
-  for (const run of flagged) assert.match(harness.prompts[0]!, new RegExp(`\\[${run.run}\\] \\(round:feedback\\) Missing changeset`), "the prompt shows each flagged run's finding beside its run");
+  for (const run of flagged) assert.match(harness.prompts[0]!, new RegExp(String.raw`\[${run.run}\] \(round:feedback\) Missing changeset`), "the prompt shows each flagged run's finding beside its run");
   const lessons = readLessons(harness.dir, "agent-org");
   assert.equal(lessons.length, LESSONS_MAX, "21 proposals, 15 kept");
   const aboutChangesets = lessons.filter((each) => /changeset/i.test(each.text));
@@ -160,16 +161,16 @@ test("A11-432: an event is the run's of its ticket that started last before it, 
     "A11-2": [feedback(gone, "outside the window")],
   };
   const evidence = retroEvidence({ records: [first, second, gone], runLog, since: NOW - 7 * DAY });
-  assert.deepEqual([...evidence.keys()].sort(), ["agent-org", "control"]);
+  assert.deepEqual(evidence.keys().toArray().toSorted(compareCodeUnits), ["agent-org", "control"]);
   assert.deepEqual(evidence.get("agent-org")!.map(({ run, source }) => [run, source]), [[first.run, "round:feedback"], [second.run, "cap"]]);
   assert.deepEqual(evidence.get("control")!.map(({ run }) => run), [second.run]);
 });
 
 test("A11-432: the retro's model run reads its prompt on stdin, has no tools, no MCP server or connector, keeps no session and is bounded", async () => {
   const calls: unknown[] = [];
-  await askClaude(async (file, args, options) => { calls.push({ file, args, options }); return answered({ lessons: [] }); }, "/state")("the prompt");
-  assert.deepEqual(calls, [{ file: "claude", args: claudeArgs(), options: { timeoutMs: 15 * 60_000, cwd: "/state", input: "the prompt", env: { ENABLE_CLAUDEAI_MCP_SERVERS: "false" } } }]);
-  assert.deepEqual(claudeArgs(), ["-p", "--output-format", "json", "--model", "sonnet", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--permission-prompts", "none", "--max-turns", "2", "--max-budget-usd", "2"]);
+  await askClaude(async (file, arguments_, options) => { calls.push({ file, args: arguments_, options }); return answered({ lessons: [] }); }, "/state")("the prompt");
+  assert.deepEqual(calls, [{ file: "claude", args: claudeArguments(), options: { timeoutMs: 15 * 60_000, cwd: "/state", input: "the prompt", env: { ENABLE_CLAUDEAI_MCP_SERVERS: "false" } } }]);
+  assert.deepEqual(claudeArguments(), ["-p", "--output-format", "json", "--model", "sonnet", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--permission-prompts", "none", "--max-turns", "2", "--max-budget-usd", "2"]);
   assert.deepEqual(RETRO_ENV, { ENABLE_CLAUDEAI_MCP_SERVERS: "false" });
 });
 

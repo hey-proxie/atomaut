@@ -14,5 +14,5 @@ import { roleBriefPath } from "../../project/project-roles.ts";
 export function refuseUnreadableRoles(): void {
   const roster = roleBriefPath("sessions.json").absolute;
   const { live } = JSON.parse(readFileSync(roster, "utf8"));
-  if (!Array.isArray(live)) throw new Error(`${roster} has no \`live\` list of sessions`);
+  if (!Array.isArray(live)) throw new TypeError(`${roster} has no \`live\` list of sessions`);
 }

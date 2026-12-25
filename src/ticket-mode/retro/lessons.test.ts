@@ -13,9 +13,12 @@ import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import { briefLessons, lessonsText } from "./lessons-brief.ts";
-import { type Lesson, LESSON_TEXT_MAX, lessonsPath, readLessons, writeLessons } from "./lessons-store.ts";
-import { LESSON_DELETE_PATH, LESSON_EDIT_PATH, LESSONS_PATH, lessonsRoute, type LessonsView } from "./lessons-route.ts";
-import { runRetro, type RetroDeps as RetroDependencies } from "./retro-job.ts";
+import { LESSON_TEXT_MAX, lessonsPath, readLessons, writeLessons } from "./lessons-store.ts";
+import type { Lesson } from "./lessons-store.types.ts";
+import { LESSON_DELETE_PATH, LESSON_EDIT_PATH, LESSONS_PATH, lessonsRoute } from "./lessons-route.ts";
+import type { LessonsView } from "./lessons-route.types.ts";
+import { runRetro } from "./retro-job.ts";
+import type { RetroDependencies } from "./retro-job.types.ts";
 import type { BriefOptions, LessonsRequest, RefusedRequest } from "./lessons.types.ts";
 import type { ErrorAnswer } from "../remote-access/remote-proxy.types.ts";
 

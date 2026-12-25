@@ -1,4 +1,4 @@
-import type { Lesson } from "./lessons-store.ts";
+import type { Lesson } from "./lessons-store.types.ts";
 
 /** One repository's lessons, as a brief names them. */
 export type RepositoryLessons = Readonly<{ repo: string; lessons: readonly Lesson[] }>;
