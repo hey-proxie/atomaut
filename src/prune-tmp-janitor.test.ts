@@ -160,7 +160,7 @@ test("#3849: a run over an empty /tmp removes nothing and says so", () => {
 test("#3868: every report begins with ONE `tmp-entries: <N>` line, the count of the root's own entries, in a dry run, an applied run and an empty one", () => {
   const root = fresh("count");
   for (let i = 0; i < 7; i += 1) fixture(root, i < 3 ? `trace-weekly-${i}` : `unclassified-${i}`);
-  const first = (text: string) => text.split("\n")[0];
+  const first = (text: string) => text.split("\n", 1)[0];
   const dry = run(root, { dryRun: true });
   assert.equal(first(formatDryRunReport(dry)), "tmp-entries: 7");
   assert.equal(readdirSync(root).length, 7, "the dry run removed nothing");
@@ -181,8 +181,8 @@ test("#3868: the CLI prints the count on its first line", () => {
   const root = fresh("cli-count");
   fixture(root, "watch-cli-cnt1", { hoursOld: 6 });
   mkdirSync(join(root, "other"));
-  const env = { ...process.env, ATOMAUT_HOST: HOST };
-  const listed = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--fixtures-only"], { encoding: "utf8", env });
+  const environment = { ...process.env, ATOMAUT_HOST: HOST };
+  const listed = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--fixtures-only"], { encoding: "utf8", env: environment });
   assert.equal(listed.status, 0, listed.stderr);
-  assert.equal(listed.stdout.split("\n")[0], "tmp-entries: 2");
+  assert.equal(listed.stdout.split("\n", 1)[0], "tmp-entries: 2");
 });

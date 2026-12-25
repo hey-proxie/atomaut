@@ -109,7 +109,7 @@ function fakeRow(options: {
   code.addLabelsToRowIn = (request) => { row.writes.push("labels"); addLabels(request); };
   const setLabels = code.setRowLabels;
   code.setRowLabels = (request) => { row.writes.push("label-set"); setLabels(request); };
-  const deps = {
+  const dependencies = {
     run: (): string => { throw new Error("the fake code host acts on its own state: no gh is run"); },
     fetchBoardStatus: () => {
       if (options.unreadableBoard) throw new Error("HTTP 502");
@@ -125,7 +125,7 @@ function fakeRow(options: {
     ensureLabels: () => {},
     loadLanesConfig: LANES,
   };
-  return { row, deps, world };
+  return { row, deps: dependencies, world };
 }
 
 /**
@@ -290,24 +290,24 @@ function fakeGitHub(options: { itemAddLandsOn?: { owner: string; number: number 
     ensured: [] as string[], edits: [] as { repo: string; labels: string[] }[], milestoneReads: [] as string[], itemAdds: [] as { number: number; owner: string }[],
     statusMoves: [] as number[], reposNamedByWrites: [] as string[] };
   const boardKey = (owner: string, number: string | number) => `${owner}/${number}`;
-  const repoOfUrl = (url: string) => /github\.com\/([^/]+\/[^/]+)\//.exec(url)?.[1] ?? "";
+  const repositoryOfUrl = (url: string) => /github\.com\/([^/]+\/[^/]+)\//.exec(url)?.[1] ?? "";
   const filedIn = new Map<string, FakeRow>();
-  const labelsIn = (repo: string): string[] => [...(filedIn.get(repo)?.labels ?? [])];
+  const labelsIn = (repository: string): string[] => [...(filedIn.get(repository)?.labels ?? [])];
   const code = host.rows!;
   const addToProject = code.addRowToProject;
   code.addRowToProject = (request) => {
     gh.calls.push("addRowToProject");
     gh.itemAdds.push({ number: request.projectNumber, owner: request.owner });
-    gh.reposNamedByWrites.push(repoOfUrl(request.url));
+    gh.reposNamedByWrites.push(repositoryOfUrl(request.url));
     const landed = options.itemAddLandsOn ?? { owner: request.owner, number: request.projectNumber };
-    gh.boards.set(boardKey(landed.owner, landed.number), { repo: repoOfUrl(request.url), status: null });
+    gh.boards.set(boardKey(landed.owner, landed.number), { repo: repositoryOfUrl(request.url), status: null });
     addToProject(request);
   };
   const setStatus = code.setProjectStatus;
   code.setProjectStatus = (request) => {
     gh.calls.push("setProjectStatus");
     gh.statusMoves.push(request.projectNumber);
-    gh.reposNamedByWrites.push(repoOfUrl(request.url));
+    gh.reposNamedByWrites.push(repositoryOfUrl(request.url));
     const found = gh.boards.get(boardKey(request.owner, request.projectNumber));
     if (found === undefined) throw new Error("is not an item in project");
     found.status = request.status;
@@ -317,9 +317,9 @@ function fakeGitHub(options: { itemAddLandsOn?: { owner: string; number: number 
   code.ensureLabelIn = (request) => { gh.calls.push("ensureLabelIn"); gh.ensured.push(`${request.repo}:${request.name}`); gh.reposNamedByWrites.push(request.repo); ensureLabel(request); };
   const addLabels = code.addLabelsToRowIn;
   code.addLabelsToRowIn = (request) => { gh.calls.push("addLabelsToRowIn"); gh.edits.push({ repo: request.repo, labels: request.labels }); gh.reposNamedByWrites.push(request.repo); addLabels(request); };
-  const run = (_cmd: string, args: string[]): string => {
-    gh.calls.push(args.join(" "));
-    if (readsRowsByLabel(args) !== null) return connectionOf([]);
+  const run = (_command: string, arguments_: string[]): string => {
+    gh.calls.push(arguments_.join(" "));
+    if (readsRowsByLabel(arguments_) !== null) return connectionOf([]);
     return "";
   };
   const moveStatus = (issueNumber: number, status: string, moving: { run: typeof run; tracker: typeof HOME_TRACKER }) => {
@@ -330,24 +330,24 @@ function fakeGitHub(options: { itemAddLandsOn?: { owner: string; number: number 
     world.rows.get(900)!.boardStatus = status;
     return { moved: true as const };
   };
-  const deps = (extra: Record<string, unknown> = {}) => ({ run, moveStatus, spawnGh: (argv: string[]) => {
+  const dependencies = (extra: Record<string, unknown> = {}) => ({ run, moveStatus, spawnGh: (argv: string[]) => {
     gh.spawned.push(argv);
-    const repo = argv.includes("--repo") ? argv[argv.indexOf("--repo") + 1] : HOME_TRACKER.repo;
+    const repository = argv.includes("--repo") ? argv[argv.indexOf("--repo") + 1] : HOME_TRACKER.repo;
     const row = worldRow(world, 900, { labels: argv.flatMap((a, i) => (argv[i - 1] === "--label" ? [a] : [])), body: "## Region\n\nFiled-by: worker-4078\n" });
-    filedIn.set(repo, row);
+    filedIn.set(repository, row);
     world.rows.set(900, row);
-    if (repo !== world.repo) world.foreignRows.set(`${repo}#900`, row);
-    world.filing.rowMilestones.set(`${repo}#900`, argv[argv.indexOf("--milestone") + 1] ?? "");
-    return `https://github.com/${repo}/issues/900`;
+    if (repository !== world.repo) world.foreignRows.set(`${repository}#900`, row);
+    world.filing.rowMilestones.set(`${repository}#900`, argv[argv.indexOf("--milestone") + 1] ?? "");
+    return `https://github.com/${repository}/issues/900`;
   }, loadLanesConfig: () => ({ lanes: [] }), ...extra,
     fetchLabels: (_number: number, labelsOf: { repo?: string } = {}) => ({ number: 900, title: "t", state: "OPEN" as const, labels: labelsIn(labelsOf.repo ?? HOME_TRACKER.repo) }),
     ensureLabels: (labels: string[], ensuring: { repo?: string } = {}) => {
-      const repo = ensuring.repo ?? HOME_TRACKER.repo;
-      if (repo === HOME_TRACKER.repo) { for (const label of labels) gh.ensured.push(`${repo}:${label}`); return; }
-      ensureLabelsOn(labels, { run, repo });
+      const repository = ensuring.repo ?? HOME_TRACKER.repo;
+      if (repository === HOME_TRACKER.repo) { for (const label of labels) gh.ensured.push(`${repository}:${label}`); return; }
+      ensureLabelsOn(labels, { run, repo: repository });
     },
     milestones: ({ repo }: { repo: string }) => { gh.milestoneReads.push(`repos/${repo}/milestones`); return ["CI reset"]; } });
-  return { gh, deps, labelsIn };
+  return { gh, deps: dependencies, labelsIn };
 }
 const filing = (body: string, ...more: string[]) => ["--title", "a row", "--body", body, "--session=worker-4078", ...more];
 
@@ -358,11 +358,11 @@ test("#4078 ACCEPTANCE: an ORG row (a Region of only agent-org paths) is filed i
   assert.equal(outcome.gh.spawned.length, 1);
   const argv = outcome.gh.spawned[0];
   assert.equal(argv[argv.indexOf("--repo") + 1], ORG_TRACKER.repo, "gh is told the repository, or it files where the checkout's remote points");
-  assert.ok(!argv.some((a) => a.startsWith("--tracker")), "our own flag never reaches gh");
+  assert.ok(argv.every((a) => !a.startsWith("--tracker")), "our own flag never reaches gh");
   assert.match(outcome.out, /^https:\/\/github\.com\/a11ign\/agent-org\/issues\/900\n$/);
   assert.deepEqual(outcome.gh.edits.map((e) => e.repo), [ORG_TRACKER.repo]);
-  const everyRepoNamed = outcome.gh.reposNamedByWrites;
-  assert.ok(everyRepoNamed.length > 0 && everyRepoNamed.every((repo) => repo === ORG_TRACKER.repo), `repositories named: ${everyRepoNamed}`);
+  const everyRepositoryNamed = outcome.gh.reposNamedByWrites;
+  assert.ok(everyRepositoryNamed.length > 0 && everyRepositoryNamed.every((repository) => repository === ORG_TRACKER.repo), `repositories named: ${everyRepositoryNamed}`);
 });
 
 test("#4078 ACCEPTANCE: a PRODUCT row (one entry under a product releasable path, the others agent-org's) is filed in the product tracker, "

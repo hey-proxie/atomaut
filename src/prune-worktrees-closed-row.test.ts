@@ -50,7 +50,7 @@ const { REMOVAL_LOG_ENV } = await import("./worktree/worktree-removal.ts");
 process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");
 
 /** The prune of `primary` with `deps`, asked of its stand-in. */
-const pruneWorktrees = (primary: MemoryRepository, deps: NonNullable<Parameters<typeof prune.pruneWorktrees>[1]>) => prune.pruneWorktrees(primary.root, { git: primary.git, ...deps });
+const pruneWorktrees = (primary: MemoryRepository, dependencies: NonNullable<Parameters<typeof prune.pruneWorktrees>[1]>) => prune.pruneWorktrees(primary.root, { git: primary.git, ...dependencies });
 const NOBODY_CLAIMS = () => ({ refused: false as const });
 const CLOSED = () => ({ closed: true as const });
 const OPEN = () => ({ closed: false as const, reason: "row is open, so the stamp is not stale (stub)" });

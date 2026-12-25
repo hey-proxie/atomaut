@@ -203,9 +203,9 @@ const pad = (n: number) => String(n).padStart(2, "0");
  * Exit 2 means the watch could not ask, which is a fact about the watch and not about main, so it must stay distinct from exit 1: a caller could never separate `could not ask` from `main is red` otherwise.
  */
 function main() {
-  const { weekly } = parseArgs();
-  const repo = process.env.GITHUB_REPOSITORY ?? homeProjectDeclaration().repo;
-  const colour = mainColour({ repo });
+  const { weekly } = parseArguments();
+  const repository = process.env.GITHUB_REPOSITORY ?? homeProjectDeclaration().repo;
+  const colour = mainColour({ repo: repository });
   if (weekly) printWeeklyTable(colour);
   else printWatchReport(colour);
 }
@@ -249,7 +249,7 @@ function redLine(colour: ReturnType<typeof mainColour>): string {
     + `${colour.since} -- ${colour.firstFailing ?? "the failing log named no assertion"}`;
 }
 
-function parseArgs(): { weekly: boolean; } {
+function parseArguments(): { weekly: boolean; } {
   refuseUnknownFlags(["--weekly"], { entry: import.meta.url, command: "node packages/agent-org/src/org-watch.ts" });
   return { weekly: process.argv.includes("--weekly") };
 }

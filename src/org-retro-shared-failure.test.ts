@@ -105,7 +105,7 @@ test("one closure files an incident through the failure ledger, and the same win
   const logPath = join(tmpDir("shared-failure-retro-"), FAILURE_LEDGER_FILE);
   const result = recordFailures({ logPath, events: journalStats.sharedFailureEvents(filed), now: NOW, report: () => {} });
   assert.equal(result.appended, 1, "one incident for the one closure");
-  const [classKey, , ref] = readFileSync(logPath, "utf8").trimEnd().split("\t");
+  const [classKey, , ref] = readFileSync(logPath, "utf8").trimEnd().split("\t", 3);
   assert.deepEqual([classKey, ref], [journalStats.SHARED_FAILURE_NOT_SAME_KIND, "#900"], "the ledger line names the kind and the row");
 
   const quiet = join(tmpDir("shared-failure-retro-quiet-"), FAILURE_LEDGER_FILE);
@@ -132,9 +132,9 @@ test("the gate writes the lines this count reads, in the words it reads them wit
 });
 
 test("the retro files both counts through recordFailures in dailyRetrospective, and reads the closed rows in its own class", () => {
-  const src = moduleSource("org-retro.ts");
-  assert.match(src, /recordFailures\(\{[^}]*events: sharedFailureEvents\(report\.sharedFailures\)/);
-  assert.match(src, /name: "closed shared-failure rows"/);
+  const source = moduleSource("org-retro.ts");
+  assert.match(source, /recordFailures\(\{[^}]*events: sharedFailureEvents\(report\.sharedFailures\)/);
+  assert.match(source, /name: "closed shared-failure rows"/);
 });
 
 test("a closed row whose comments run past the first page is refused, so its closing comment is never missed as 0", () => {

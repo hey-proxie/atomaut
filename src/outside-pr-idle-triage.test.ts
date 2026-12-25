@@ -70,8 +70,8 @@ test("the row wakes no session: nothing is filed to a session, and the row is bo
   assert.match(row.body, /woke no session/);
   assert.deepEqual([row.onBoard, row.boardStatus], [true, "Backlog"], "the row is put in the Backlog");
   assert.ok(row.labels.every((label) => !/^session:/.test(label)), `no session label wakes a session: ${row.labels.join(", ")}`);
-  const allowed = ["readRowsByLabel", "ensureTriageLabel", "createRow", "boardFiledRow"];
-  assert.deepEqual(filed.calls.filter((call) => !allowed.includes(call.op)), [], "it asks the code host to read the filed rows, make the label, file the row and board it, and nothing else (no assignee, no dispatch)");
+  const allowed = new Set(["readRowsByLabel", "ensureTriageLabel", "createRow", "boardFiledRow"]);
+  assert.deepEqual(filed.calls.filter((call) => !allowed.has(call.op)), [], "it asks the code host to read the filed rows, make the label, file the row and board it, and nothing else (no assignee, no dispatch)");
 });
 
 test("with the flag OFF nothing is filed and the code host is not asked", () => {

@@ -74,7 +74,7 @@ type Primary = MemoryRepository;
 const buildPrimary = () => memoryRepository();
 
 /** The prune of `primary` with `deps`, asked of its stand-in. */
-const pruneWorktrees = (primary: Primary, deps: NonNullable<Parameters<typeof prune.pruneWorktrees>[1]>) => prune.pruneWorktrees(primary.root, { git: primary.git, ...deps });
+const pruneWorktrees = (primary: Primary, dependencies: NonNullable<Parameters<typeof prune.pruneWorktrees>[1]>) => prune.pruneWorktrees(primary.root, { git: primary.git, ...dependencies });
 
 /**
  * A STAMPED tree whose own commit is on main, so `heldByOwner` lets it go -- the case the session-label hold exists for.
@@ -124,7 +124,7 @@ function openPullsOf(pulls: OpenPull[], unread: string | null = null) {
   const asked: { repo: string, limit: number }[] = [];
   const { rows } = host;
   const read = rows!.readOpenPullHeads;
-  const watched = watchedRows({ ...host, rows: { ...rows!, readOpenPullHeads: (repo, run, limit) => { asked.push({ repo, limit }); return read(repo, run, limit); } } });
+  const watched = watchedRows({ ...host, rows: { ...rows!, readOpenPullHeads: (repository, run, limit) => { asked.push({ repo: repository, limit }); return read(repository, run, limit); } } });
   substituteCodeHost(watched.host);
   return { asked, listed: () => watched.calls.filter((call) => call.op === "readOpenPullHeads").length };
 }
@@ -256,7 +256,7 @@ async function withStderrCaptured<T>(run: () => Promise<T>): Promise<{ result: T
 
 function captureStderrInto(lines: string[]): () => void {
   const write = process.stderr.write.bind(process.stderr);
-  (process.stderr as { write: unknown }).write = (chunk: string) => { lines.push(String(chunk)); return true; };
+  (process.stderr as { write: unknown }).write = (chunk: string) => { lines.push(chunk); return true; };
   return () => {
     (process.stderr as { write: unknown }).write = write;
   };

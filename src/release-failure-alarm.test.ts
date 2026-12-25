@@ -72,15 +72,15 @@ const LOG = [
   "2026-10-11T08:42:10.1000000Z pnpm exec changeset version || echo \"error: the version step\"",
   "2026-10-11T08:42:10.2000000Z shell: /usr/bin/bash -e {0}",
   "2026-10-11T08:42:10.3000000Z ##[endgroup]",
-  `2026-10-11T08:42:11.0000000Z \u001b[31m ${QUOTE}\u001b[39m`,
+  `2026-10-11T08:42:11.0000000Z \u{1B}[31m ${QUOTE}\u{1B}[39m`,
   "2026-10-11T08:42:11.1000000Z Did you mean \"changesets\"?",
   "2026-10-11T08:42:11.2000000Z ##[error]Process completed with exit code 1.",
   "2026-10-11T08:42:11.3000000Z Post job cleanup.",
 ].join("\n");
 
 const failed = (runs: Run[]) => ({ runs, jobs: JOB, pending: ["a-change.md"] }) as never;
-const read = (repo: string, runs: Run[] | null, error?: { line: string } | { unread: string }) =>
-  ({ repo, runs: runs === null ? null : failed(runs), ...(error ? { firstError: error } : {}) }) as never;
+const read = (repository: string, runs: Run[] | null, error?: { line: string } | { unread: string }) =>
+  ({ repo: repository, runs: runs === null ? null : failed(runs), ...(error ? { firstError: error } : {}) }) as never;
 const LINE = { line: QUOTE };
 const readings = (reads: unknown[] | null) => releaseFailureReadings({ failures: reads as never });
 const tripped = (reads: unknown[]) => readings(reads).filter((r) => r.status === "tripped");
@@ -242,18 +242,18 @@ function world({ runs = { [PROJECT_REPO]: PROJECT_GREEN, [AGENT_ORG]: ATOMAUT_ST
   const watched = watchedRows(createFakeCodeHost());
   substituteCodeHost(watched.host);
   const health = (watched.host as unknown as { rowsWorld: ReturnType<typeof createFakeCodeHost>["rowsWorld"] }).rowsWorld;
-  for (const [repo, held] of Object.entries(runs)) health.reports.health.releaseRuns.set(repo, held);
+  for (const [repository, held] of Object.entries(runs)) health.reports.health.releaseRuns.set(repository, held);
   for (const [key, held] of Object.entries(jobs)) health.reports.health.releaseJobs.set(key, held);
-  for (const [repo, held] of Object.entries(changesets)) health.reports.health.changesets.set(repo, held);
+  for (const [repository, held] of Object.entries(changesets)) health.reports.health.changesets.set(repository, held);
   const logAsked: string[] = [];
-  watched.host.rows!.jobLogOf = (repo, jobId) => {
-    logAsked.push(`${repo} job ${jobId}`);
-    if (log instanceof Error) throw log;
+  watched.host.rows!.jobLogOf = (repository, jobId) => {
+    logAsked.push(`${repository} job ${jobId}`);
+    if (Error.isError(log)) throw log;
     return log;
   };
-  return { health, run: neverRun, logAsked, asked: (repo?: string) => watched.calls.filter((c) => repo === undefined || c.request.repo === repo).map((c) => c.op) };
+  return { health, run: neverRun, logAsked, asked: (repository?: string) => watched.calls.filter((c) => repository === undefined || c.request.repo === repository).map((c) => c.op) };
 }
-const neverRun = (args: string[]): string => { throw new Error(`the code host answers this, not a gh: ${args.join(" ")}`); };
+const neverRun = (arguments_: string[]): string => { throw new Error(`the code host answers this, not a gh: ${arguments_.join(" ")}`); };
 
 test("the reader asks ONE call of a repository that released, and FOUR of one that failed (runs, jobs, changesets, and the failed job's log)", () => {
   const { run, logAsked, asked } = world();
@@ -311,8 +311,8 @@ function tracker({ open = [] as Item[], closed = [] as Item[], unreadable = [] a
 }
 const TRACKER = PROJECT_REPO;
 const never = (): string => { throw new Error("a gh was run: the incident reads and writes are the code host's"); };
-const item = (repo: string, episode: number, number = 40): Item =>
-  ({ number, title: "x", createdAt: "2026-10-11T08:43:00Z", body: `Incident: ${RELEASE_INCIDENT_KEY}\nRelease-failure: ${repo}@${episode}\n` });
+const item = (repository: string, episode: number, number = 40): Item =>
+  ({ number, title: "x", createdAt: "2026-10-11T08:43:00Z", body: `Incident: ${RELEASE_INCIDENT_KEY}\nRelease-failure: ${repository}@${episode}\n` });
 const quiet = (lines: string[]) => (line: string) => { lines.push(line); };
 
 test("a first failure FILES ONE incident item: labelled `incident`, naming the repository, the run and the first error line, carrying the Incident key and the line it is found by", () => {
@@ -378,8 +378,8 @@ test("a tracker that cannot be read files and closes NOTHING and says so; a tick
   assert.deepEqual([unread, idle.asked()], [{ filed: [], closed: [] }, []]);
 });
 
-const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
-const tick = (io: Record<string, unknown>) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs, decided: [] } as never,
+const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+const tick = (io: Record<string, unknown>) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided: [] } as never,
   { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess: () => undefined,
     readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }), ...io } as never) as { subject: string; session: string; prompt: string }[];
 const ofSignal = <T extends { subject: string }>(orders: T[]) => orders.filter((o) => o.subject === SIGNAL);

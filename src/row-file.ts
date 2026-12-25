@@ -123,7 +123,7 @@ function printBoardResult(result: ReturnType<typeof boardExisting>): number {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   main().catch((error) => {
-    process.stderr.write(`row-file: failed before anything was filed: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(`row-file: failed before anything was filed: ${Error.isError(error) ? error.message : String(error)}\n`);
     process.exitCode = 1;
   });
 }

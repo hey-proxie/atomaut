@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { queueFor, topEntries } from "./prune-tmp/candidate-paths.ts";
 import type { Family } from "./prune-tmp/family-names.ts";
-import type { PruneDeps } from "./prune-tmp/run-options.ts";
+import type { PruneDeps as PruneDependencies } from "./prune-tmp/run-options.ts";
 import { formatAppliedReport, formatDryRunReport, type PruneReport } from "./prune-tmp/report-text.ts";
 import { startRun, sweepAll } from "./prune-tmp/sweep-run.ts";
 
@@ -32,12 +32,12 @@ export { agedPaths, doomedPaths, fixturePaths, sweepablePaths } from "./prune-tm
 async function main() {
   refuseUnknownFlags(["--apply", "--tmp", "--fixtures-only", "--timer"],
     { entry: import.meta.url, command: "node packages/agent-org/src/prune-tmp.ts" });
-  const dryRun = !process.argv.includes("--apply");
-  const tmpRoot = process.argv.find((a) => a.startsWith("--tmp="))?.slice("--tmp=".length) ?? "/tmp";
-  if (!existsSync(tmpRoot)) throw new Error(`prune-tmp: ${tmpRoot} does not exist -- nothing was read or written`);
+  const isDryRun = !process.argv.includes("--apply");
+  const temporaryRoot = process.argv.find((a) => a.startsWith("--tmp="))?.slice("--tmp=".length) ?? "/tmp";
+  if (!existsSync(temporaryRoot)) throw new Error(`prune-tmp: ${temporaryRoot} does not exist -- nothing was read or written`);
   const families = cliFamilies(process.argv);
-  const report = pruneTmp(tmpRoot, { dryRun, families });
-  process.stdout.write((dryRun ? formatDryRunReport(report) : formatAppliedReport(report)) + "\n");
+  const report = pruneTmp(temporaryRoot, { dryRun: isDryRun, families });
+  process.stdout.write((isDryRun ? formatDryRunReport(report) : formatAppliedReport(report)) + "\n");
 }
 
 /**
@@ -89,7 +89,7 @@ export function cliFamilies(argv: string[]): Family["family"][] | undefined {
  * @param deps.uid the user whose entries the aged family may remove, the process's own by default
  * @param deps.owner says whose a path is and on which device, `lstat` by default
  */
-export function pruneTmp(tmpRoot: string, deps: PruneDeps = {}): PruneReport {
+export function pruneTmp(tmpRoot: string, deps: PruneDependencies = {}): PruneReport {
   const { now = Date.now() } = deps;
   const topRead = topEntries(tmpRoot);
   const queue = queueFor(tmpRoot, topRead, deps);

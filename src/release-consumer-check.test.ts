@@ -131,10 +131,12 @@ function scan(root: string): { uses: Use[]; filesRead: number } {
   let filesRead = 0;
   for (const file of filesUnder(root)) {
     const found = usesOfReadableFile(file);
-    if (found !== undefined) {
-      filesRead += 1;
-      uses.push(...found);
+    if (found === undefined) {
+      continue;
     }
+
+    filesRead += 1;
+    uses.push(...found);
   }
   return { uses, filesRead };
 }
@@ -163,8 +165,8 @@ function usesInSource(file: string, text: string): Use[] {
     if (isModuleReference) {
       if (SPECIFIER.test(node.moduleSpecifier.text)) uses.push({ file, specifier: node.moduleSpecifier.text, names: boundNames(node) });
     } else if (ts.isCallExpression(node) && isModuleCall(node)) {
-      const arg = node.arguments[0];
-      if (arg !== undefined && ts.isStringLiteralLike(arg) && SPECIFIER.test(arg.text)) uses.push({ file, specifier: arg.text, names: destructuredNames(node) });
+      const argument = node.arguments[0];
+      if (argument !== undefined && ts.isStringLiteralLike(argument) && SPECIFIER.test(argument.text)) uses.push({ file, specifier: argument.text, names: destructuredNames(node) });
     }
     ts.forEachChild(node, visit);
   };

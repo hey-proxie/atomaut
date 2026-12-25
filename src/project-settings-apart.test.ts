@@ -6,10 +6,10 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { projectCauseDeclarations } from "./failures/cause-declaration.ts";
 import { HostConfigRefusal, parseHostConfig, primarySettingsOf, settingsOf } from "./host/host-config.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
 import { isSettingsPath, settingsRootOf } from "./lib/settings-root.ts";
 import { readMessagingConfig } from "./messaging/config.ts";
-import { trackerRepo } from "./messaging/ledger/state.ts";
+import { trackerRepo as trackerRepository } from "./messaging/ledger/state.ts";
 import { readTeamAccess } from "./org-health/sweep-readings.ts";
 import { ProjectDeclarationRefusal, oneFolder, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "./project/project-config.ts";
 import { homeRolesDir, roleBriefPath } from "./project/project-roles.ts";
@@ -146,7 +146,7 @@ function underHost<T>(host: string, read: () => T, before = process.env.ATOMAUT_
 
 test("HEY-2: the messaging leaf `trackerRepo`, handed a checkout, reads the declaration under the settings folder (`declaredCodeRepos`: messaging/sources/releases.test.ts)", () => {
   const fixture = apart();
-  assert.equal(underHost(fixture.host, () => trackerRepo(fixture.checkout)), "acme/widgets");
+  assert.equal(underHost(fixture.host, () => trackerRepository(fixture.checkout)), "acme/widgets");
 });
 
 test("HEY-2: the project's cause plugin is its CODE and is read in the checkout's `.agent-org/`, while the declaration that names it is read in the settings folder", () => {
@@ -162,7 +162,7 @@ test("HEY-2: the project's cause plugin is its CODE and is read in the checkout'
 test("HEY-2: the team-access reading takes `teamAccess` from the settings folder's declaration and the file it names from the checkout", () => {
   const fixture = apart({ teamAccess: { declaration: "docs/repository-access.json" } });
   write(join(fixture.checkout, "docs/repository-access.json"), JSON.stringify({ teams: { bots: { layer: "write" } }, repositories: { "acme/widgets": {} } }));
-  const run = (args: string[]) => (args.some((arg) => arg.includes("teams/bots/repos")) ? JSON.stringify([{ full_name: "acme/widgets", role_name: "write" }]) : "[]");
+  const run = (arguments_: string[]) => (arguments_.some((argument) => argument.includes("teams/bots/repos")) ? JSON.stringify([{ full_name: "acme/widgets", role_name: "write" }]) : "[]");
   const fact = readTeamAccess(run, { root: fixture.checkout, settings: fixture.settings });
   assert.ok(fact !== undefined && "teams" in fact, `the declaration was read: ${JSON.stringify(fact)}`);
   assert.equal(fact.teams[0].team, "bots");
@@ -172,7 +172,7 @@ test("HEY-2: the team-access reading takes `teamAccess` from the settings folder
 
 /** A clone with an `origin` that is one commit ahead, as the project's checkout is after a merge; and a settings folder that is a git repository with NO remote. */
 function checkoutBehindOrigin() {
-  const git = (cwd: string, args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd, env: sandboxGitEnv(), encoding: "utf8" }).trim();
+  const git = (cwd: string, arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...arguments_], { cwd, env: sandboxGitEnvironment(), encoding: "utf8" }).trim();
   const origin = scratch("origin");
   git(origin, ["init", "-q", "-b", "main"]);
   git(origin, ["commit", "-q", "--allow-empty", "-m", "first"]);

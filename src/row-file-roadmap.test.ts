@@ -78,7 +78,7 @@ function fakeBoard(options: { epicValue?: string | null; epicUnreadable?: boolea
   substituteCodeHost(host);
   const spawned: string[][] = [];
   const items = world.filing.roadmapItems;
-  const deps = { run: (_cmd: string, args: string[]) => (readsRowsByLabel(args) !== null ? connectionOf([]) : ""),    moveStatus: () => ({ moved: true as const }), fetchBoardStatus: () => "Backlog", ensureLabels: () => undefined,
+  const dependencies = { run: (_command: string, arguments_: string[]) => (readsRowsByLabel(arguments_) === null ? "" : connectionOf([])),    moveStatus: () => ({ moved: true as const }), fetchBoardStatus: () => "Backlog", ensureLabels: () => undefined,
     fetchLabels: () => ({ number: 900, title: "t", state: "OPEN", labels: ["backlog", "lane:any", "out-of-release"] }),
     loadLanesConfig: () => ({ lanes: [] }), milestones: () => ["CI reset"], primaryMilestones: () => ["CI reset"], declaration: DECLARATION,
     spawnGh: (argv: string[]) => {
@@ -87,7 +87,7 @@ function fakeBoard(options: { epicValue?: string | null; epicUnreadable?: boolea
       world.filing.rowMilestones.set(ROW, "CI reset");
       return "https://github.com/a11ign/a11ign/issues/900";
     } };
-  return { spawned, items, deps, world };
+  return { spawned, items, deps: dependencies, world };
 }
 
 test("#516 POSITIVE CONTROL: a parent whose epic has a Roadmap value and no --roadmap= is REFUSED, with the option list, before anything is filed", () => {
@@ -122,8 +122,8 @@ test("#516: our own flag never reaches gh, and --parent still does", () => {
   const outcome = file(["--parent=4437", "--roadmap=Clean boundaries"], fakeBoard({ epicValue: "Clean boundaries" }));
   const filed = outcome.log.spawned[0];
   assert.ok(filed.includes("--parent=4437"));
-  assert.ok(!filed.some((a) => a.startsWith("--roadmap")), `gh was given ${filed}`);
-  assert.ok(!withFiledBy(["--roadmap=x", "--title", "t"], "worker-516", BODY).some((a) => a.startsWith("--roadmap")));
+  assert.ok(filed.every((a) => !a.startsWith("--roadmap")), `gh was given ${filed}`);
+  assert.ok(withFiledBy(["--roadmap=x", "--title", "t"], "worker-516", BODY).every((a) => !a.startsWith("--roadmap")));
 });
 
 test("#516: an epic with NO Roadmap value changes nothing -- the row is filed and no field is written", () => {

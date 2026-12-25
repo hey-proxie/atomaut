@@ -15,8 +15,8 @@ import { splitRefusals } from "./wake/merge-queue-wait.ts";
 import { spareLabelForRow } from "./wake/pull-request-spawn-orders.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
 
-type DeliverArgs = { orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1]["agents"]; roster: Parameters<typeof settlingDeliver>[1]["roster"]; deps?: Parameters<typeof settlingDeliver>[2] };
-const deliver = ({ orders, agents, roster, deps }: DeliverArgs) => settlingDeliver(orders, { agents, roster }, { ...deps, sleep: () => {} });
+type DeliverArguments = { orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1]["agents"]; roster: Parameters<typeof settlingDeliver>[1]["roster"]; deps?: Parameters<typeof settlingDeliver>[2] };
+const deliver = ({ orders, agents, roster, deps }: DeliverArguments) => settlingDeliver(orders, { agents, roster }, { ...deps, sleep: () => {} });
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 
 const orderFor = (row: number, extra: Record<string, unknown> = {}) => ({
@@ -38,11 +38,11 @@ function offerOneRow(row: number, sent: string[], calls: string[]) {
 function recordingHerdr() {
   const calls: string[] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args.join(" "));
-    const answered = pane(args);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_.join(" "));
+    const answered = pane(arguments_);
     if (answered !== null) return answered;
-    if (args.includes("workspace") && args.includes("create")) {
+    if (arguments_.includes("workspace") && arguments_.includes("create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
     return "{}";
@@ -100,7 +100,7 @@ test("#459: an idle spare that never claimed is NOT prompted for another row; a 
   assert.equal(got.sent.length, 1);
   assert.match(got.sent[0], /^worker-4475 <- engineers\/ready-row-unclaimed\/4475 \(STARTED /);
   assert.equal(herdr.started().length, 1);
-  assert.ok(!herdr.calls().some((c) => c.includes("worker-4466")), "nothing was sent to the idle spare");
+  assert.ok(herdr.calls().every((c) => !c.includes("worker-4466")), "nothing was sent to the idle spare");
 });
 
 test("#459: an offer never targets a session that is not a fresh worker -- five rows over five ticks, one idle spare, none of them typed into it", () => {
@@ -111,7 +111,7 @@ test("#459: an offer never targets a session that is not a fresh worker -- five 
 
   assert.equal(sent.length, rows.length);
   for (const line of sent) assert.doesNotMatch(line, /^worker-4466 /);
-  assert.ok(!calls.some((c) => c.includes("worker-4466")));
+  assert.ok(calls.every((c) => !c.includes("worker-4466")));
 });
 
 test("#459: when no fresh worker can start either, the refusal names the row, the reason and the holders -- the spare is named for ITS row", () => {

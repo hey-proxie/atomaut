@@ -89,12 +89,12 @@ function writeQueue(dir: string, entries: QueueEntry[]) {
 
 /** A primary checkout with `origin/main`, and one ticket's tree of `shape` under a worktree root. */
 function ticketTree(shape: Shape) {
-  const repo = memoryRepository();
-  const root = join(repo.root, "worktrees");
-  const tree = repo.addTree("worktrees/HEY-1/repo-a", { branch: "ticket-branch" });
+  const repository = memoryRepository();
+  const root = join(repository.root, "worktrees");
+  const tree = repository.addTree("worktrees/HEY-1/repo-a", { branch: "ticket-branch" });
   if (shape === "ahead") {
-    repo.write(tree, "work.txt", "unpushed work\n");
-    repo.commit(tree);
+    repository.write(tree, "work.txt", "unpushed work\n");
+    repository.commit(tree);
   }
-  return { scratch: repo.root, primary: repo.root, root, tree, git: repo.git };
+  return { scratch: repository.root, primary: repository.root, root, tree, git: repository.git };
 }
