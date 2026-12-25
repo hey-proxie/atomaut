@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import type { CloseShown, EscapeListener, OutsidePressListener } from "./use-dismiss.types.ts";
 
 /**
  * Closes what the caller shows (it calls this only while it is shown) when the person presses Escape or clicks outside `container`, as the boards' popover and menus do. Escape also
@@ -7,7 +8,7 @@ import { useEffect, type RefObject } from "react";
  * @param container the element whose own clicks do not count as outside
  * @param opener the control that opened the shown element, focused again on Escape
  */
-export function useDismiss(close: () => void, container: RefObject<HTMLElement | null>, opener: RefObject<HTMLElement | null>): void {
+export function useDismiss(close: CloseShown, container: RefObject<HTMLElement | null>, opener: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const outside = closeOnOutsidePress(close, container);
     const escape = closeOnEscape(close, opener);
@@ -20,13 +21,13 @@ export function useDismiss(close: () => void, container: RefObject<HTMLElement |
   }, [close, container, opener]);
 }
 
-function closeOnOutsidePress(close: () => void, container: RefObject<HTMLElement | null>): (event: PointerEvent) => void {
+function closeOnOutsidePress(close: CloseShown, container: RefObject<HTMLElement | null>): OutsidePressListener {
   return (event) => {
     if (!container.current?.contains(event.target as Node)) close();
   };
 }
 
-function closeOnEscape(close: () => void, opener: RefObject<HTMLElement | null>): (event: KeyboardEvent) => void {
+function closeOnEscape(close: CloseShown, opener: RefObject<HTMLElement | null>): EscapeListener {
   return (event) => {
     if (event.key !== "Escape") return;
     close();

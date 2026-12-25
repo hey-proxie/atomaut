@@ -3,9 +3,10 @@ import { batchChoice } from "../../../src/ticket-mode/board-view/pull-status-and
 import type { TicketView } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { lookAtWriterRun, openTerminalWhenReady } from "./terminal.ts";
-import { planPatternOf, type QueueOptions } from "./tickets-model.ts";
-import type { QueueNow } from "./use-queue-now.ts";
-import type { BatchState, Selection } from "./use-queue-state.ts";
+import { planPatternOf } from "./tickets-model.ts";
+import type { QueueOptions } from "./tickets-model.types.ts";
+import type { QueueNow } from "./use-queue-now.types.ts";
+import type { BatchState, Selection } from "./use-queue-state.types.ts";
 
 /** What the page's buttons do, and what they last said. */
 export type TicketActions = Readonly<{

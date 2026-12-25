@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { ShellValue } from "../shell/ShellProvider.types.ts";
-import type { BatchState, Selection } from "../tickets/use-queue-state.ts";
+import type { BatchState, Selection } from "../tickets/use-queue-state.types.ts";
 import type { Handoff } from "./search-memory.types.ts";
 
 /** A call that ends a handoff: the Tickets page has taken it. */

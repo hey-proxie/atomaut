@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import type { Fetch } from "../api/request.types.ts";
 import type { ViewConnection } from "../api/types.ts";
 import { LOOP_POLL_MS, useLoopHealth } from "./use-loop-health.ts";
+import type { InstanceRead, RecordingFetch } from "./use-loop-health.types.ts";
 
 const HERE: ViewConnection = { name: "here", kind: "local" };
 const BOARD = { p50Ms: 1, p99Ms: 18, maxMs: 41, windowMs: 60_000, sinceStartMaxMs: 41, at: 1 };
@@ -10,7 +11,7 @@ const json = (status: number, body: unknown) => Response.json(body, { status, he
 const advance = (ms: number) => act(async () => { await rstest.advanceTimersByTimeAsync(ms); });
 
 /** A `fetch` that answers the instance's `/c/here/api/health` with `instance` and the root one with the page's loop, recording each path. */
-function healthFetch(instance: () => Promise<Response>): Fetch & { paths: string[] } {
+function healthFetch(instance: InstanceRead): RecordingFetch {
   const paths: string[] = [];
   const answer = async (input: RequestInfo | URL) => {
     const path = String(input);

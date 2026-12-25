@@ -3,7 +3,8 @@ import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts
 import { isParked, terminalLink } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import type { Client } from "../api/client.ts";
 import type { RunAction } from "../api/types.ts";
-import { openTerminalWhenReady, type TerminalLook } from "../tickets/terminal.ts";
+import { openTerminalWhenReady } from "../tickets/terminal.ts";
+import type { TerminalLook } from "../tickets/terminal.types.ts";
 import type { RunEntry } from "./index.types.ts";
 import type { ActionInputs, PressInputs, RunActions, SettleInputs } from "./use-run-actions.types.ts";
 

@@ -22,9 +22,9 @@ const ticked = (key: string) => (screen.getByLabelText(`Select ${key}`) as HTMLI
 
 /**
  * On screenreader-fleet, scope Mine: where the person searches from.
- * @param instance the instance the Tickets page reads, by default one with a project picker.
  */
-async function onFleetMine(instance: InstanceAnswers = byProject()) {
+async function onFleetMine() {
+  const instance = byProject();
   localStorage.setItem("ticket-mode.project", JSON.stringify(["screenreader-fleet"]));
   history.replaceState(null, "", "/tickets");
   const view = await ticketsOn(instance);

@@ -4,6 +4,7 @@ import type { QueueView } from "../api/types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 import { answers, BACKLOG, bar, openPage, posts, standOf, textOf, tick, rowOf } from "./tickets-harness.tsx";
+import type { Release } from "./tickets-queueing.types.ts";
 import { TicketsPage } from "./TicketsPage.tsx";
 
 const queued: QueueView = { entries: [{ ticket: { key: "A11-1" }, phase: "queued" }], paused: false } as unknown as QueueView;
@@ -58,7 +59,8 @@ describe("the Run options popover", () => {
   });
 
   it("offers Plan first only while a selected ticket has no plan of its own", async () => {
-    await openPage(standOf(answers([ticket({ key: "A11-1", uploads: ["plan.md"] } as never), ticket({ key: "A11-2" })], { post: () => queued })));
+    const instance = answers([ticket({ key: "A11-1", uploads: ["plan.md"] } as never), ticket({ key: "A11-2" })], { post: () => queued });
+    await openPage(standOf(instance));
     tick("A11-1");
     fireEvent.click(cog());
     expect(within(screen.getByRole("dialog", { name: "Run options" })).queryByLabelText(/^Plan first/)).toBeNull();
@@ -108,7 +110,8 @@ describe("queueing from the popover", () => {
   });
 
   it("sends no plan when no selected ticket needs one", async () => {
-    const { fetchWith } = await openPage(standOf(answers([ticket({ key: "A11-1", uploads: ["plan.md"] } as never)], { post: () => queued })));
+    const instance = answers([ticket({ key: "A11-1", uploads: ["plan.md"] } as never)], { post: () => queued });
+    const { fetchWith } = await openPage(standOf(instance));
     tick("A11-1");
     fireEvent.click(within(bar()).getByRole("button", { name: "Queue 1 ticket" }));
     await waitFor(() => expect(posts(fetchWith, "/api/queue")).toHaveLength(1));
@@ -116,6 +119,9 @@ describe("queueing from the popover", () => {
   });
 
 });
+
+const stayHeld: Release = () => undefined;
+const queueOneButton = (): HTMLButtonElement => within(bar()).getByRole("button", { name: "Queue 1 ticket" }) as HTMLButtonElement;
 
 describe("a queue the server refuses, and one still out", () => {
   it("shows the server's sentence when it refuses, keeps the selection, and Retry reads the tickets again", async () => {
@@ -141,13 +147,13 @@ describe("a queue the server refuses, and one still out", () => {
 
   it("cannot be pressed again while its request is out", async () => {
     const inner = standFetch(standWith());
-    let release: () => void = () => undefined;
+    let release: Release = stayHeld;
     const fetching = ((input: RequestInfo | URL, init?: RequestInit) => (init?.method === "POST" ? new Promise<Response>((done) => { release = () => done(Response.json(queued)); }) : inner(input, init))) as typeof fetch;
     render(<ShellProvider fetchWith={fetching}><ShellFrame page="tickets"><TicketsPage /></ShellFrame></ShellProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "Expand Backlog" }));
     tick("A11-1");
     fireEvent.click(within(bar()).getByRole("button", { name: "Queue 1 ticket" }));
-    await waitFor(() => expect((within(bar()).getByRole("button", { name: "Queue 1 ticket" }) as HTMLButtonElement).disabled).toBe(true));
+    await waitFor(() => expect(queueOneButton().disabled).toBe(true));
     await act(async () => release());
     await waitFor(() => expect(screen.queryByRole("region", { name: "Queue selected tickets" })).toBeNull());
   });

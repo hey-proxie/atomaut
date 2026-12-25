@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { OTHER, queueingConfig, ticket, type InstanceAnswers } from "../../test/fixtures.ts";
 import { MY_TICKETS_LABEL } from "../shell/shell-model.ts";
 import { answers, keysShown, openPage, posts, standOf, textOf, tick, bar } from "./tickets-harness.tsx";
+import type { QueuedKeysBody } from "./tickets-projects.types.ts";
 
 const MINE = [ticket({ key: "A11-1", project: "web" }), ticket({ key: "A11-2", project: "api" })];
 const WEB = [ticket({ key: "A11-1", project: "web" }), ticket({ key: "A11-5", project: "web", assignee: OTHER }), ticket({ key: "A11-6", project: "web", assignee: null })];
@@ -65,7 +66,7 @@ describe("the workspace search", () => {
     expect(textOf(found)).toContain("ops");
     tick("OPS-7");
     fireEvent.click(within(bar()).getByRole("button", { name: /^Queue/ }));
-    await waitFor(() => expect(posts(fetchWith, "/api/queue").map((request) => (request.body as { keys: string[] }).keys)).toEqual([["OPS-7"]]));
+    await waitFor(() => expect(posts(fetchWith, "/api/queue").map((request) => (request.body as QueuedKeysBody).keys)).toEqual([["OPS-7"]]));
   });
 
   it("asks the tracker nothing for one character", async () => {

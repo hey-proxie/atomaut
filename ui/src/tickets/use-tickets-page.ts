@@ -5,11 +5,12 @@ import { showsOwner } from "../../../src/ticket-mode/ticket-picking/assignee-fil
 import type { TicketView } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { ofPicked } from "../shell/shell-model.ts";
-import type { SegmentSource } from "./tickets-model.ts";
+import type { SegmentSource } from "./tickets-model.types.ts";
 import {
-  ALL_ITEM, groupOfMenu, labelMenus, planMenu, planPatternOf, priorityMenu, sectionsOf, shownTickets, type Filters, type Menu, type Section,
+  ALL_ITEM, groupOfMenu, labelMenus, planMenu, planPatternOf, priorityMenu, sectionsOf, shownTickets,
 } from "./tickets-model.ts";
 import { LABELS_MEMORY, PLAN_MEMORY, PRIORITIES_MEMORY, useRemembered } from "./use-remembered.ts";
+import type { Filters, Menu, Section } from "./tickets-model.types.ts";
 
 /** The filters the person has chosen, remembered under `ui.html`'s own names, and the menus that choose them. */
 export type FilterState = Readonly<{

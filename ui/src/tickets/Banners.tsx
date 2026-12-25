@@ -1,6 +1,5 @@
-import type { ReactNode } from "react";
-import type { FromSearch } from "../search/use-from-search.types.ts";
 import { runsHref } from "../shell/routes.ts";
+import type { FromSearchBannerProps, HeldBannerProps, StatusBannerProps } from "./Banners.types.ts";
 
 /** The banner under the filters while workers are paused: what happens to tickets queued now, and the way to start workers. */
 export function PausedBanner() {
@@ -17,7 +16,7 @@ export function PausedBanner() {
  * @param props.children the sentence the banner says
  * @param props.action a link or other control beside the sentence, when there is one
  */
-export function StatusBanner({ children, action }: Readonly<{ children: ReactNode; action?: ReactNode }>) {
+export function StatusBanner({ children, action }: StatusBannerProps) {
   return (
     <div role="status" className="status-banner">
       <div className="status-banner-text">{children}</div>
@@ -26,15 +25,12 @@ export function StatusBanner({ children, action }: Readonly<{ children: ReactNod
   );
 }
 
-/** What `tickets.preflight` holds: the check that failed and what it printed. `QueueView.held` is null while no run is held. */
-export type Held = Readonly<{ name: string; reason: string }>;
-
 /**
  * The banner while the instance starts no run (its host's `tickets.preflight` fails), on Tickets and on Runs: which check failed and what it printed. Nothing is drawn while no run is held.
  * @param props the held check, or nothing when no run is held
  * @param props.held the check that failed and what it printed
  */
-export function HeldBanner({ held }: Readonly<{ held: Held | null | undefined }>) {
+export function HeldBanner({ held }: HeldBannerProps) {
   if (held === null || held === undefined) return null;
   return <StatusBanner>No run starts while {held.name} fails: {held.reason}</StatusBanner>;
 }
@@ -44,7 +40,7 @@ export function HeldBanner({ held }: Readonly<{ held: Held | null | undefined }>
  * @param props the search view the ticket was opened from
  * @param props.view the ticket's key, its sentence and the way back
  */
-export function FromSearchBanner({ view }: Readonly<{ view: NonNullable<FromSearch> }>) {
+export function FromSearchBanner({ view }: FromSearchBannerProps) {
   return (
     <div role="status" className="from-search-banner">
       <div className="from-search-text">Showing <strong>{view.key}</strong> from search. {view.sentence}</div>

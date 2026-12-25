@@ -1,47 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { scopeToRead } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
-import type { Answer } from "../api/answer.types.ts";
 import type { Client } from "../api/client.ts";
-import type { People, Ticket, TicketsPageView, TicketView } from "../api/types.ts";
+import type { People, Ticket, TicketView } from "../api/types.ts";
 import { projectRead } from "./shell-model.ts";
-
-/** What the Tickets page reads beyond the first list, as `ui.html` does: the tickets of the scopes and projects chosen, who holds the rest, the projects to pick from, and the parents the tree nests under. */
-export type ScopeReads = Readonly<{
-  /** The tickets of the scopes and projects read on demand so far, which join the first list. */
-  extra: readonly TicketView[];
-  /** The parents of the listed tickets that are not listed themselves, so the tree keeps a child under its epic whatever the scope. */
-  parents: readonly Ticket[];
-  /** Who holds the open tickets, for the Assignee counts of an instance that reads scopes on demand; null until read, and on an instance that does not. */
-  held: People | null;
-  /** The names of the tracker's open projects, for an instance that reads a project at a time; null until read, and on an instance that does not. */
-  projectNames: readonly string[] | null;
-  /** The scope or project (`projectRead`) being read now, or null. */
-  reading: string | null;
-  /** The scopes and projects read so far. */
-  read: ReadonlySet<string>;
-  /** The scope or project that could not be read last and the server's sentence for it, or null. */
-  refusal: Readonly<{ scope: string; sentence: string }> | null;
-  /** Reads the tickets of `scope`, a page at a time, when this instance reads scopes on demand and does not hold them yet. */
-  readScope: (scope: string) => void;
-  /** Reads the open tickets of the project named `name`, a page at a time, when this instance reads a project at a time and has not read it yet. */
-  readProject: (name: string) => void;
-}>;
-
-/** One page of a list read on demand, from the page `after` names or from the first. */
-type PageReader = (after: string | null) => Promise<Answer<TicketsPageView>>;
-
-/** When the reads that follow the first list may be made: `listed` once it has arrived, `onDemand` is the config's `scopes`, and `projects` its `projects`. */
-export type ReadsWhen = Readonly<{ listed: boolean; onDemand: boolean; projects?: boolean }>;
-
-type FoundState = ReturnType<typeof useFoundState>;
-
-type ProgressState = ReturnType<typeof useProgressState>;
-
-type ReadRefs = ReturnType<typeof useReadRefs>;
-
-type ReadParents = ReturnType<typeof useReadParents>;
-
-type ReadCtx = Readonly<{ found: FoundState; progress: ProgressState; refs: ReadRefs; markRead: (want: string) => void; readParents: ReadParents }>;
+import type { FollowupReadsInputs, MarkRead, OnDemandReadsInputs, PageReader, PageTicketsCallback, ReadContext, ReadOnce, ReadOnceInputs, ReadRefs, ReadsWhen, FoundState, ProgressState, ScopeReads } from "./use-scope-reads.types.ts";
 
 /**
  * The reads that follow the first list. The parents, the people and the projects are read after it (the instance works the parents out from the tickets it last listed) and after the first paint, so
@@ -64,7 +26,7 @@ export function useScopeReads(client: Client, { listed, onDemand, projects = fal
   return { extra: found.extra, parents: found.parents, held: found.held, projectNames: found.projectNames, reading: progress.reading, read: progress.read, refusal: progress.refusal, readScope, readProject };
 }
 
-function useFoundState() {
+export function useFoundState() {
   const [extra, setExtra] = useState<readonly TicketView[]>([]);
   const [parents, setParents] = useState<readonly Ticket[]>([]);
   const [held, setHeld] = useState<People | null>(null);
@@ -72,14 +34,14 @@ function useFoundState() {
   return { extra, setExtra, parents, setParents, held, setHeld, projectNames, setProjectNames };
 }
 
-function useProgressState() {
+export function useProgressState() {
   const [reading, setReading] = useState<string | null>(null);
   const [read, setRead] = useState<ReadonlySet<string>>(new Set());
   const [refusal, setRefusal] = useState<ScopeReads["refusal"]>(null);
   return { reading, setReading, read, setRead, refusal, setRefusal };
 }
 
-function useReadRefs() {
+export function useReadRefs() {
   const mounted = useRef(true);
   const busy = useRef<string | null>(null);
   const done = useRef<ReadonlySet<string>>(new Set());
@@ -96,7 +58,7 @@ function useMountedTracking(refs: ReadRefs): void {
   }, []);
 }
 
-function useReadParents(client: Client, found: FoundState, refs: ReadRefs) {
+export function useReadParents(client: Client, found: FoundState, refs: ReadRefs) {
   const { mounted } = refs;
   const { setParents } = found;
   return useCallback(async () => {
@@ -105,7 +67,7 @@ function useReadParents(client: Client, found: FoundState, refs: ReadRefs) {
   }, [client]);
 }
 
-function useFollowupReads({ client, listed, onDemand, projects, found, refs, readParents }: Readonly<{ client: Client; listed: boolean; onDemand: boolean; projects: boolean; found: FoundState; refs: ReadRefs; readParents: ReadParents }>): void {
+function useFollowupReads({ client, listed, onDemand, projects, found, refs, readParents }: FollowupReadsInputs): void {
   useEffect(() => {
     if (!listed) return;
     void readParents();
@@ -127,12 +89,12 @@ function readPeople(client: Client, setHeld: FoundState["setHeld"], mounted: Rea
   });
 }
 
-function useReadOnce({ found, progress, refs, readParents }: Readonly<{ found: FoundState; progress: ProgressState; refs: ReadRefs; readParents: ReadParents }>): (want: string, readPage: PageReader) => void {
+function useReadOnce({ found, progress, refs, readParents }: ReadOnceInputs): ReadOnce {
   const markRead = useMarkRead(progress, refs);
   return useCallback((want: string, readPage: PageReader) => startRead({ found, progress, refs, markRead, readParents }, want, readPage), [markRead, readParents]);
 }
 
-function useMarkRead(progress: ProgressState, refs: ReadRefs): (want: string) => void {
+function useMarkRead(progress: ProgressState, refs: ReadRefs): MarkRead {
   const { done } = refs;
   const { setRead } = progress;
   return useCallback((want: string) => {
@@ -141,29 +103,29 @@ function useMarkRead(progress: ProgressState, refs: ReadRefs): (want: string) =>
   }, [done, setRead]);
 }
 
-function startRead(ctx: ReadCtx, want: string, readPage: PageReader): void {
-  const { busy } = ctx.refs;
+function startRead(context: ReadContext, want: string, readPage: PageReader): void {
+  const { busy } = context.refs;
   if (busy.current === want) return;
   busy.current = want;
-  ctx.progress.setReading(want);
-  ctx.progress.setRefusal(null);
-  void finishRead(ctx, want, readPage);
+  context.progress.setReading(want);
+  context.progress.setRefusal(null);
+  void finishRead(context, want, readPage);
 }
 
-async function finishRead(ctx: ReadCtx, want: string, readPage: PageReader): Promise<void> {
-  const { busy, mounted } = ctx.refs;
-  const failure = await readPages(readPage, (tickets) => keepPageTickets(ctx.found, mounted, tickets));
+async function finishRead(context: ReadContext, want: string, readPage: PageReader): Promise<void> {
+  const { busy, mounted } = context.refs;
+  const failure = await readPages(readPage, (tickets) => keepPageTickets(context.found, mounted, tickets));
   if (!mounted.current) return;
   if (failure === null) {
-    await markReadAndParents(ctx, want);
+    await markReadAndParents(context, want);
   } else {
-    ctx.progress.setRefusal({ scope: want, sentence: failure });
+    context.progress.setRefusal({ scope: want, sentence: failure });
   }
   busy.current = null;
-  if (mounted.current) ctx.progress.setReading(null);
+  if (mounted.current) context.progress.setReading(null);
 }
 
-async function markReadAndParents({ markRead, readParents }: ReadCtx, want: string): Promise<void> {
+async function markReadAndParents({ markRead, readParents }: ReadContext, want: string): Promise<void> {
   markRead(want);
   await readParents();
 }
@@ -173,7 +135,7 @@ function keepPageTickets(found: FoundState, mounted: ReadRefs["mounted"], ticket
   return mounted.current;
 }
 
-function useOnDemandReads({ client, onDemand, projects, readOnce, refs }: Readonly<{ client: Client; onDemand: boolean; projects: boolean; readOnce: (want: string, readPage: PageReader) => void; refs: ReadRefs }>) {
+function useOnDemandReads({ client, onDemand, projects, readOnce, refs }: OnDemandReadsInputs) {
   const { done } = refs;
   const readScope = useCallback((scope: string) => {
     const want = onDemand ? scopeToRead(scope, done.current) : null;
@@ -192,9 +154,9 @@ function useOnDemandReads({ client, onDemand, projects, readOnce, refs }: Readon
  * @param onPage takes a page's tickets and answers whether to read the next page
  * @param after the page to read from, or null for the first
  */
-async function readPages(readPage: PageReader, onPage: (tickets: readonly TicketView[]) => boolean, after: string | null = null): Promise<string | null> {
+async function readPages(readPage: PageReader, onPage: PageTicketsCallback, after: string | null = null): Promise<string | null> {
   const page = await readPage(after);
   if (!page.ok) return page.refusal;
-  const goesOn = onPage(page.data.tickets);
-  return goesOn && typeof page.data.next === "string" ? readPages(readPage, onPage, page.data.next) : null;
+  const isGoesOn = onPage(page.data.tickets);
+  return isGoesOn && typeof page.data.next === "string" ? readPages(readPage, onPage, page.data.next) : null;
 }

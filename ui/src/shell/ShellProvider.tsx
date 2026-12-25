@@ -18,7 +18,8 @@ import {
   ALL_GOALS_ID, MY_TICKETS, contextParentsOf, goalEntries, goalShown, mergedTickets, ofPicked, pickedProject, pickerEntries, projectRead, runningCount, scopeOf, ticketsInScope, ticketsView, isLive, unreachableOf,
 } from "./shell-model.ts";
 import { useReachability } from "./use-reachability.ts";
-import { useScopeReads, type ScopeReads } from "./use-scope-reads.ts";
+import { useScopeReads } from "./use-scope-reads.ts";
+import type { ScopeReads } from "./use-scope-reads.types.ts";
 import { NO_UPDATE } from "../updating/update-model.ts";
 import { useUpdate } from "../updating/use-update.ts";
 import { browserStorage, CONNECTION_MEMORY, PROJECT_MEMORY, recalled, remembered } from "./storage.ts";

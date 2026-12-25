@@ -4,24 +4,32 @@ import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 import { TicketsPage } from "./TicketsPage.tsx";
 import { answers, keysShown, openPage, pageOn, standOf, textOf } from "./tickets-harness.tsx";
+import type { Leave, MenuCase } from "./tickets-filters.types.ts";
+
+const group = () => screen.getByRole("group", { name: "Assignee" });
+const assigneeNames = (): string[] => within(group()).getAllByRole("button").map((button) => textOf(button));
+const isAnyoneRead = (path: string): boolean => path.includes("assignee=anyone");
+const stayPut: Leave = () => undefined;
 
 describe("the Assignee group", () => {
   const tickets = [ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER }), ticket({ key: "A11-3", assignee: null }), ticket({ key: "A11-4", assignee: OTHER })];
-  const group = () => screen.getByRole("group", { name: "Assignee" });
 
   it("lists Mine, Anyone, Unassigned and each other person, with the count on the pressed one", async () => {
-    await pageOn(standOf(answers(tickets)));
+    const instance = answers(tickets);
+    await pageOn(standOf(instance));
     expect(within(group()).getAllByRole("button").map((button) => textOf(button))).toEqual(["Mine1", "Anyone", "Unassigned", "Someone"]);
     expect(within(group()).getByRole("button", { name: /^Mine/ }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("moves the list, the count and the sidebar to the scope chosen", async () => {
-    await openPage(standOf(answers(tickets)));
+    const instance = answers(tickets);
+    await openPage(standOf(instance));
     fireEvent.click(within(group()).getByRole("button", { name: "Anyone" }));
     expect(within(group()).getByRole("button", { name: /^Anyone/ }).textContent).toBe("Anyone4");
     expect(keysShown()).toEqual(["A11-1", "A11-2", "A11-3", "A11-4"]);
     expect(textOf(document.querySelector(".page-count"))).toBe("4 open");
-    expect(textOf(screen.getAllByRole("link", { name: /Tickets/ }).find((link) => link.closest(".main-nav") !== null) as HTMLElement)).toContain("4");
+    const mainNavTickets = screen.getAllByRole("link", { name: /Tickets/ }).find((link) => link.closest(".main-nav") !== null) as HTMLElement;
+    expect(textOf(mainNavTickets)).toContain("4");
     fireEvent.click(within(group()).getByRole("button", { name: "Unassigned" }));
     expect(keysShown()).toEqual(["A11-3"]);
     expect(textOf(document.querySelector(".page-count"))).toBe("1 unassigned");
@@ -30,13 +38,15 @@ describe("the Assignee group", () => {
   });
 
   it("is not drawn on an instance that names no assignees, which lists every ticket as it did", async () => {
-    await pageOn(standOf(answers(tickets, { config: { ...queueingConfig(), viewer: undefined } as never })));
+    const instance = answers(tickets, { config: { ...queueingConfig(), viewer: undefined } as never });
+    await pageOn(standOf(instance));
     expect(screen.queryByRole("group", { name: "Assignee" })).toBeNull();
     expect(textOf(document.querySelector(".page-count"))).toBe("4 assigned to you");
   });
 
   it("says why there is no Mine when the tracker could not say whose key the board reads with", async () => {
-    await pageOn(standOf(answers(tickets, { config: queueingConfig({ viewer: null }) })));
+    const instance = answers(tickets, { config: queueingConfig({ viewer: null }) });
+    await pageOn(standOf(instance));
     expect(group().getAttribute("title")).toContain("The tracker could not say whose key this board reads with");
     expect(within(group()).getAllByRole("button").map((button) => textOf(button))).toEqual(["Anyone4", "Unassigned", "Someone", "Me"]);
   });
@@ -48,24 +58,24 @@ describe("the Assignee group", () => {
       pages: { [OTHER.id]: [{ tickets: [ticket({ key: "A11-2", assignee: OTHER })], next: "1" }, page(["A11-3"])] as never },
     });
     const { fetchWith } = await openPage(standOf(instance));
-    await waitFor(() => expect(within(group()).getAllByRole("button").map((button) => textOf(button))).toContain("Someone"));
+    await waitFor(() => expect(assigneeNames()).toContain("Someone"));
     fireEvent.click(within(group()).getByRole("button", { name: "Someone" }));
     await waitFor(() => expect(keysShown()).toEqual(["A11-2", "A11-3"]));
     expect(fetchWith.paths).toEqual(expect.arrayContaining([`/c/here/api/tickets?assignee=${OTHER.id}`, `/c/here/api/tickets?assignee=${OTHER.id}&after=1`]));
   });
 
   it("shows the instance's refusal of a scope in the banner, keeps the list, and reads the scope again on Retry", async () => {
-    let refuse = true;
+    let isRefuse = true;
     const instance: InstanceAnswers = {
       ...answers([ticket({ key: "A11-1" })], { config: queueingConfig({ scopes: true } as never), pages: { anyone: [{ tickets: [ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER })], next: null }] as never } }),
-      get pagesFail() { return refuse ? { status: 500, error: "tracker refused the page" } : undefined; },
+      get pagesFail() { return isRefuse ? { status: 500, error: "tracker refused the page" } : undefined; },
     };
     await openPage(standOf(instance));
     fireEvent.click(within(group()).getByRole("button", { name: "Anyone" }));
     const alert = await screen.findByRole("alert");
     expect(textOf(alert)).toContain("tracker refused the page");
     expect(keysShown()).toEqual(["A11-1"]);
-    refuse = false;
+    isRefuse = false;
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(keysShown()).toEqual(["A11-1", "A11-2"]));
     expect(screen.queryByRole("alert")).toBeNull();
@@ -85,7 +95,6 @@ const openMenu = (name: string) => {
 const itemsOf = (menu: HTMLElement, type: "checkbox" | "radio"): string[] => within(menu).getAllByRole(type).map((input) => textOf(input.parentElement));
 const rememberedUnder = (name: string): unknown => JSON.parse(localStorage.getItem(name) ?? "[]");
 
-type MenuCase = Readonly<{ menu: string; type: "checkbox" | "radio"; items: readonly string[]; pick: RegExp; clear: string; shown: readonly string[]; chosenButton: RegExp; storedKey: string; stored: readonly string[] }>;
 
 const MENU_CASES: readonly MenuCase[] = [
   { menu: "Priority", type: "checkbox", items: ["All priorities", "Urgent1", "Medium2"], pick: /^Medium/, clear: "All priorities", shown: ["A11-2", "A11-3"], chosenButton: /^Priority: Medium/, storedKey: "ticket-mode.priorities", stored: ["3"] },
@@ -95,7 +104,8 @@ const MENU_CASES: readonly MenuCase[] = [
 
 describe("the Priority, Plan and label menus", () => {
   it.each(MENU_CASES)("the $menu menu lists its items with their counts, keeps what is chosen, and remembers it under $storedKey", async (menuCase) => {
-    await openPage(standOf(answers(MENU_TICKETS)));
+    const instance = answers(MENU_TICKETS);
+    await openPage(standOf(instance));
     const menu = openMenu(menuCase.menu);
     expect(itemsOf(menu, menuCase.type)).toEqual(menuCase.items);
     fireEvent.click(within(menu).getByLabelText(menuCase.pick));
@@ -108,19 +118,22 @@ describe("the Priority, Plan and label menus", () => {
   });
 
   it("has no Plan menu on a machine that names no plan pattern", async () => {
-    await pageOn(standOf(answers(MENU_TICKETS, { config: queueingConfig({ plan: null } as never) })));
+    const instance = answers(MENU_TICKETS, { config: queueingConfig({ plan: null } as never) });
+    await pageOn(standOf(instance));
     expect(screen.queryByRole("button", { name: /^Plan/ })).toBeNull();
   });
 
   it("has no menu for the Goal group, which the sidebar's Goals choose", async () => {
-    await openPage(standOf(answers(MENU_TICKETS)));
+    const instance = answers(MENU_TICKETS);
+    await openPage(standOf(instance));
     expect(screen.queryAllByRole("button", { name: /^Goal/ }).filter((button) => !button.classList.contains("scope-chip"))).toEqual([]);
   });
 });
 
 describe("closing a menu, and the sidebar's goal", () => {
   it("closes on Escape and gives the focus back to its button, and on a click outside", async () => {
-    await openPage(standOf(answers(MENU_TICKETS)));
+    const instance = answers(MENU_TICKETS);
+    await openPage(standOf(instance));
     openMenu("Priority");
     expect(screen.getByRole("button", { name: /^Priority/ }).getAttribute("aria-expanded")).toBe("true");
     fireEvent.keyDown(document, { key: "Escape" });
@@ -132,7 +145,8 @@ describe("closing a menu, and the sidebar's goal", () => {
   });
 
   it("applies the goal the sidebar chooses", async () => {
-    await openPage(standOf(answers(MENU_TICKETS)));
+    const instance = answers(MENU_TICKETS);
+    await openPage(standOf(instance));
     fireEvent.click(within(screen.getByRole("complementary", { name: "Atomaut" })).getByRole("button", { name: /^Fleet/ }));
     expect(keysShown()).toEqual(["A11-1"]);
   });
@@ -141,21 +155,22 @@ describe("closing a menu, and the sidebar's goal", () => {
 describe("what a remembered label choice does when only another scope has the label", () => {
   it("filters nothing, as it does on ui.html, so the list is not emptied behind a chip nobody sees", async () => {
     localStorage.setItem("ticket-mode.labels", JSON.stringify([JSON.stringify(["Area", "Foo"])]));
-    await openPage(standOf(answers([ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER, labels: [{ name: "Foo", group: "Area" }] })])));
+    const instance = answers([ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER, labels: [{ name: "Foo", group: "Area" }] })]);
+    await openPage(standOf(instance));
     expect(keysShown()).toEqual(["A11-1"]);
     expect(screen.queryByRole("button", { name: /^Area/ })).toBeNull();
   });
 });
 
+const instance = (more: InstanceAnswers = {}): InstanceAnswers => answers([ticket({ key: "A11-1" })], {
+  config: queueingConfig({ scopes: true } as never), pages: { anyone: [{ tickets: [ticket({ key: "A11-2", assignee: OTHER })], next: "1" }, { tickets: [ticket({ key: "A11-3", assignee: OTHER })], next: null }] as never }, ...more,
+});
+const anyone = () => fireEvent.click(within(screen.getByRole("group", { name: "Assignee" })).getByRole("button", { name: "Anyone" }));
 describe("reading another scope's pages", () => {
-  const instance = (more: InstanceAnswers = {}): InstanceAnswers => answers([ticket({ key: "A11-1" })], {
-    config: queueingConfig({ scopes: true } as never), pages: { anyone: [{ tickets: [ticket({ key: "A11-2", assignee: OTHER })], next: "1" }, { tickets: [ticket({ key: "A11-3", assignee: OTHER })], next: null }] as never }, ...more,
-  });
-  const anyone = () => fireEvent.click(within(screen.getByRole("group", { name: "Assignee" })).getByRole("button", { name: "Anyone" }));
 
   it("stops asking for pages once the page has gone, so a switch of instance does not keep reading the old one", async () => {
     const inner = standFetch(standOf(instance()));
-    let leave: () => void = () => undefined;
+    let leave: Leave = stayPut;
     const fetching = ((input: RequestInfo | URL, init?: RequestInit) => {
       const answer = inner(input, init);
       if (String(input).includes("assignee=anyone") && !String(input).includes("after=")) void answer.then(() => leave());
@@ -165,7 +180,7 @@ describe("reading another scope's pages", () => {
     leave = () => view.unmount();
     await screen.findByRole("group", { name: "Assignee" });
     anyone();
-    await waitFor(() => expect(inner.paths.some((path) => path.includes("assignee=anyone"))).toBe(true));
+    await waitFor(() => expect(inner.paths.some(isAnyoneRead)).toBe(true));
     await new Promise((done) => setTimeout(done, 100));
     expect(inner.paths.filter((path) => path.includes("after=1"))).toEqual([]);
   });

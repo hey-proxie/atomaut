@@ -6,8 +6,7 @@ import { inProject } from "../../../src/ticket-mode/board-view/view-types-and-fi
 import type { PollState, PollView } from "../api/use-poll.types.ts";
 import type { ConfigView, QueueView, Ticket, TicketView, ViewConnection } from "../api/types.ts";
 import { NO_UPDATE, type UpdateView } from "../updating/update-model.ts";
-
-export type Pill = Readonly<{ tone: "connected" | "unreachable" | "updating"; label: string }>;
+import type { ConfigReadingSeams, ContextParentsOptions, GoalEntry, LaterReadSeams, PickerCounts, Pill, ScopedReads } from "./shell-model.types.ts";
 
 /**
  * The connection pill for the queue poll's state and the update the page is in (A11-217). Unreachable is only for an SSH connection its proxy cannot reach (the poll's `unreachable`) and always wins;
@@ -53,10 +52,7 @@ export const runningCount = (queue: QueueView): number => queue.entries.filter((
 export const scopeOf = (config: ConfigView | null, chosen: string | null): string => chosen ?? defaultScope(config?.pickDefault ?? "you", config?.viewer ?? null);
 
 /** The states of a read that failed. */
-const FAILED: readonly PollState[] = ["error", "unreachable", "reconnecting"];
-
-/** What the Tickets read has beyond its first answer: the scope chosen, the tickets of the scopes read on demand, the scope being read now, and why the last such read failed. */
-export type ScopedReads = Readonly<{ scope: string | null; extra: readonly TicketView[]; reading: string | null; refusal: string | null }>;
+const FAILED: ReadonlySet<PollState> = new Set(["error", "unreachable", "reconnecting"]);
 
 /**
  * The Tickets read as the shell shows it: only the tickets in the chosen Assignee scope, which needs the config; so until the config has answered the tickets are still `loading`, and a
@@ -90,25 +86,19 @@ export function ticketsView(tickets: PollView<TicketView[]>, config: PollView<Co
  * @returns the view to show, or null to go on
  */
 function refusedFirstRead(tickets: PollView<TicketView[]>, config: PollView<ConfigView>): PollView<TicketView[]> | null {
-  if (config.data === null && FAILED.includes(config.state)) return { state: config.state, data: null, refusal: config.refusal, cached: false };
-  if (tickets.state === "loading" || configStillReading({ state: config.state, data: tickets.data })) return { state: "loading", data: null, refusal: null, cached: false };
+  if (config.data === null && FAILED.has(config.state)) return { state: config.state, data: null, refusal: config.refusal, cached: false };
+  if (tickets.state === "loading" || isConfigStillReading({ state: config.state, data: tickets.data })) return { state: "loading", data: null, refusal: null, cached: false };
   return null;
 }
 
 /**
  * The read the page shows once the scope is worked out: the scope still being read is `loading`, and a refusal the tickets read has landed is the page's error in the server's own words. PURE.
  * @param seams what the later read is judged against
- * @param seams.tickets the tickets read
- * @param seams.data the tickets in the scope, once they are worked out
- * @param seams.shown the scope shown
- * @param seams.reading the scope being read now, if any
- * @param seams.refusal the scope read's refusal, if any
- * @param seams.cached whether either read is the tab's kept copy
  * @returns the view to show, or null to go on
  */
-function refusedLaterRead(seams: { tickets: PollView<TicketView[]>; data: TicketView[] | null; shown: string; reading: string | null; refusal: string | null; cached: boolean }): PollView<TicketView[]> | null {
+function refusedLaterRead(seams: LaterReadSeams): PollView<TicketView[]> | null {
   if (seams.data?.length === 0 && seams.reading === seams.shown) return { state: "loading", data: null, refusal: null, cached: false };
-  if (seams.refusal !== null && shownState(seams.tickets.state)) return { state: "error", data: seams.data, refusal: seams.refusal, cached: seams.cached };
+  if (seams.refusal !== null && isShownState(seams.tickets.state)) return { state: "error", data: seams.data, refusal: seams.refusal, cached: seams.cached };
   return null;
 }
 
@@ -126,11 +116,9 @@ function landedState(tickets: PollView<TicketView[]>, data: TicketView[] | null)
  * Whether the config's read is still going on behind tickets that have some: the page keeps loading until both
  * have arrived. PURE.
  * @param seams the config read's state (`state`) and the tickets read's data (`data`)
- * @param seams.state the config read's state
- * @param seams.data the tickets read's data, when it has any
  * @returns whether the config read is still going on
  */
-function configStillReading(seams: { state: string; data: unknown }): boolean {
+function isConfigStillReading(seams: ConfigReadingSeams): boolean {
   return seams.state === "loading" && seams.data !== null;
 }
 
@@ -139,7 +127,7 @@ function configStillReading(seams: { state: string; data: unknown }): boolean {
  * @param state the tickets read's state
  * @returns whether the read has landed in a showing state
  */
-function shownState(state: string): boolean {
+function isShownState(state: string): boolean {
   return state === "ready" || state === "empty";
 }
 
@@ -179,13 +167,10 @@ export function ticketsInScope(tickets: readonly TicketView[], config: ConfigVie
  * @param options.config the instance's config, or null until it is read.
  * @param options.scope the Assignee scope shown.
  */
-export function contextParentsOf(all: readonly TicketView[], parents: readonly Ticket[], { config, scope }: { config: ConfigView | null; scope: string }): TicketView[] {
+export function contextParentsOf(all: readonly TicketView[], parents: readonly Ticket[], { config, scope }: ContextParentsOptions): TicketView[] {
   const outside = config === null || config.viewer === undefined ? [] : all.filter((ticket) => !inScope(ticket, scope, config.viewer));
   return [...outside, ...parents];
 }
-
-/** What a goal entry of the sidebar stands for. The ids are opaque: a label is never mistaken for "All goals" or "(no Goal)". */
-export type GoalEntry = Readonly<{ id: string; label: string; count: number }>;
 
 export const ALL_GOALS_ID = "all";
 export const NO_GOAL_ID = "none";
@@ -205,7 +190,7 @@ export function goalEntries(tickets: readonly TicketView[]): GoalEntry[] {
   const goalsPerTicket = tickets.map(goalsOfTicket);
   const without = goalsPerTicket.filter((goals) => goals.length === 0).length;
   for (const name of goalsPerTicket.flat()) counts.set(name, (counts.get(name) ?? 0) + 1);
-  const named = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, count]) => ({ id: namedGoalId(name), label: name, count }));
+  const named = [...counts].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, count]) => ({ id: namedGoalId(name), label: name, count }));
   return [{ id: ALL_GOALS_ID, label: ALL_GOALS_LABEL, count: tickets.length }, ...named, ...(without === 0 ? [] : [{ id: NO_GOAL_ID, label: NO_GOAL_LABEL, count: without }])];
 }
 
@@ -259,12 +244,10 @@ export function pickedProject(names: readonly string[] | null, remembered: strin
  * tickets are in the scope shown once it has been read, and no count before. PURE.
  * @param names the projects the tracker lists.
  * @param shown the tickets in the scope shown.
- * @param options how many of the person's own tickets are listed, and the reads made on demand so far.
- * @param options.mine how many of the person's own tickets are listed.
- * @param options.read the reads made on demand so far.
+ * @param counts how many of the person's own tickets are listed, and the reads made on demand so far.
  */
-export function pickerEntries(names: readonly string[], shown: readonly TicketView[], { mine, read }: { mine: number; read: ReadonlySet<string> }): [string, number | null][] {
-  return [[MY_TICKETS, mine], ...names.map((name): [string, number | null] => [name, read.has(projectRead(name)) ? shown.filter((ticket) => ticket.project === name).length : null])];
+export function pickerEntries(names: readonly string[], shown: readonly TicketView[], counts: PickerCounts): [string, number | null][] {
+  return [[MY_TICKETS, counts.mine], ...names.map((name): [string, number | null] => [name, counts.read.has(projectRead(name)) ? shown.filter((ticket) => ticket.project === name).length : null])];
 }
 
 /**

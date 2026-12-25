@@ -3,13 +3,14 @@ import { labelChoice } from "../../../src/ticket-mode/ticket-picking/label-filte
 import { config, OTHER, queueingConfig, queueOf, ticket } from "../../test/fixtures.ts";
 import { ALL_GOALS_ID } from "../shell/shell-model.ts";
 import {
-  ALL_ITEM, countText, emptyPanelOf, everythingOpen, groupOfMenu, labelMenus, NO_TICKETS_TEXT, NOTHING_ASSIGNED_TEXT, pickableIn, planMenu, priorityMenu, queueOptionsOf, scopeWords,
-  sectionsOf, segmentsOf, shownTickets, type BatchChoice, type BatchOverride, type Filters, type SegmentSource,
+  ALL_ITEM, countText, emptyPanelOf, groupOfMenu, isEverythingOpen, labelMenus, NO_TICKETS_TEXT, NOTHING_ASSIGNED_TEXT, pickableIn, planMenu, priorityMenu, queueOptionsOf, scopeWords,
+  sectionsOf, segmentsOf, shownTickets,
 } from "./tickets-model.ts";
+import type { BatchChoice, BatchOverride, Filters, KeyedTicket, PlanFirstChoice, SegmentSource } from "./tickets-model.types.ts";
 
 const NO_FILTERS: Filters = { search: "", priorities: new Set(), plan: null, labels: new Set(), goal: ALL_GOALS_ID };
 const filtered = (changes: Partial<Filters>): Filters => ({ ...NO_FILTERS, ...changes });
-const keys = (tickets: readonly { key: string }[]): string[] => tickets.map((t) => t.key);
+const keys = (tickets: readonly KeyedTicket[]): string[] => tickets.map((t) => t.key);
 
 describe("shownTickets", () => {
   const tickets = [
@@ -17,24 +18,26 @@ describe("shownTickets", () => {
     ticket({ key: "A11-2", title: "Clean a boundary", priority: 3, goals: ["Clean boundaries"] }),
     ticket({ key: "A11-3", title: "Something else", project: "agent-org", labels: [{ name: "bug", group: "Type" }] }),
   ];
+  const shownKeys = (filters: Filters, plan: RegExp | null = null): string[] => keys(shownTickets(tickets, tickets, { filters, plan }));
 
   it("keeps every ticket with no filter", () => {
-    expect(keys(shownTickets(tickets, tickets, { filters: NO_FILTERS, plan: null }))).toEqual(["A11-1", "A11-2", "A11-3"]);
+    expect(shownKeys(NO_FILTERS)).toEqual(["A11-1", "A11-2", "A11-3"]);
   });
 
   it("keeps the tickets whose key, title or project has every word of the search", () => {
-    expect(keys(shownTickets(tickets, tickets, { filters: filtered({ search: "fleet" }), plan: null }))).toEqual(["A11-1"]);
-    expect(keys(shownTickets(tickets, tickets, { filters: filtered({ search: "agent-org" }), plan: null }))).toEqual(["A11-3"]);
+    expect(shownKeys(filtered({ search: "fleet" }))).toEqual(["A11-1"]);
+    expect(shownKeys(filtered({ search: "agent-org" }))).toEqual(["A11-3"]);
   });
 
   it("keeps the tickets of the priorities chosen", () => {
-    expect(keys(shownTickets(tickets, tickets, { filters: filtered({ priorities: new Set([3]) }), plan: null }))).toEqual(["A11-2"]);
+    const priorityThree = new Set([3]);
+    expect(shownKeys(filtered({ priorities: priorityThree }))).toEqual(["A11-2"]);
   });
 
   it("keeps the tickets with a plan, or without one, when the machine names a plan pattern", () => {
     const plan = /plan/;
-    expect(keys(shownTickets(tickets, tickets, { filters: filtered({ plan: "with" }), plan }))).toEqual(["A11-1"]);
-    expect(keys(shownTickets(tickets, tickets, { filters: filtered({ plan: "without" }), plan }))).toEqual(["A11-2", "A11-3"]);
+    expect(shownKeys(filtered({ plan: "with" }), plan)).toEqual(["A11-1"]);
+    expect(shownKeys(filtered({ plan: "without" }), plan)).toEqual(["A11-2", "A11-3"]);
   });
 
   it("ignores a plan choice on a machine that names no plan pattern", () => {
@@ -42,16 +45,18 @@ describe("shownTickets", () => {
   });
 
   it("keeps the tickets with a label chosen", () => {
-    expect(keys(shownTickets(tickets, tickets, { filters: filtered({ labels: new Set([labelChoice("Type", "bug")]) }), plan: null }))).toEqual(["A11-3"]);
+    const bugLabel = new Set([labelChoice("Type", "bug")]);
+    expect(shownKeys(filtered({ labels: bugLabel }))).toEqual(["A11-3"]);
   });
 
   it("leaves a remembered choice of the Goal group to the sidebar, whose Goals choose it", () => {
-    expect(shownTickets(tickets, tickets, { filters: filtered({ labels: new Set([labelChoice("Goal", "Fleet")]) }), plan: null })).toHaveLength(3);
+    const fleetLabel = new Set([labelChoice("Goal", "Fleet")]);
+    expect(shownKeys(filtered({ labels: fleetLabel }))).toHaveLength(3);
   });
 
   it("keeps the tickets of the goal the sidebar shows", () => {
     const fleet = `goal:Fleet`;
-    expect(keys(shownTickets(tickets, tickets, { filters: filtered({ goal: fleet }), plan: null }))).toEqual(["A11-1"]);
+    expect(shownKeys(filtered({ goal: fleet }))).toEqual(["A11-1"]);
   });
 });
 
@@ -107,7 +112,8 @@ describe("pickableIn", () => {
       ticket({ key: "A11-5", children: ["A11-6"] } as never),
     ];
     const [section] = sectionsOf(tickets, tickets, []);
-    expect(keys(pickableIn(section, queueOf("queued")))).toEqual(["A11-2"]);
+    const queued = queueOf("queued");
+    expect(keys(pickableIn(section, queued))).toEqual(["A11-2"]);
   });
 });
 
@@ -116,16 +122,16 @@ describe("everythingOpen", () => {
   const sections = sectionsOf([parent, ticket({ key: "A11-11", parent: "A11-10" }), ticket({ key: "A11-12", status: "Todo", statusOrder: 2 })], [parent, ticket({ key: "A11-11", parent: "A11-10" }), ticket({ key: "A11-12", status: "Todo", statusOrder: 2 })], []);
 
   it("is true when every section and every parent is open", () => {
-    expect(everythingOpen(sections, new Set(["Backlog", "Todo"]), new Set(["A11-10"]))).toBe(true);
+    expect(isEverythingOpen(sections, new Set(["Backlog", "Todo"]), new Set(["A11-10"]))).toBe(true);
   });
 
   it("is false while a section or a parent is closed", () => {
-    expect(everythingOpen(sections, new Set(["Backlog"]), new Set(["A11-10"]))).toBe(false);
-    expect(everythingOpen(sections, new Set(["Backlog", "Todo"]), new Set())).toBe(false);
+    expect(isEverythingOpen(sections, new Set(["Backlog"]), new Set(["A11-10"]))).toBe(false);
+    expect(isEverythingOpen(sections, new Set(["Backlog", "Todo"]), new Set())).toBe(false);
   });
 
   it("is false with no section", () => {
-    expect(everythingOpen([], new Set(), new Set())).toBe(false);
+    expect(isEverythingOpen([], new Set(), new Set())).toBe(false);
   });
 });
 
@@ -146,19 +152,23 @@ describe("the Assignee segments and the count", () => {
   });
 
   it("has no Mine when the tracker could not say whose key it is, and lists everyone with a ticket by name", () => {
-    expect(segmentsOf(source({ config: config({ viewer: null }), scope: ANYONE })).map(({ text }) => text)).toEqual(["Anyone", "Unassigned", "Me", "Someone"]);
+    const anyoneNoViewer = source({ config: config({ viewer: null }), scope: ANYONE });
+    expect(segmentsOf(anyoneNoViewer).map(({ text }) => text)).toEqual(["Anyone", "Unassigned", "Me", "Someone"]);
   });
 
   it("shows no count for a scope an on-demand instance has not read yet", () => {
-    expect(segmentsOf(source({ config: config({ scopes: true } as never), scope: ANYONE })).find(({ pressed }) => pressed)?.count).toBeUndefined();
-    expect(segmentsOf(source({ config: config({ scopes: true } as never), scope: ANYONE, scopesRead: new Set([ANYONE]) })).find(({ pressed }) => pressed)?.count).toBe(4);
+    const onDemand = source({ config: config({ scopes: true } as never), scope: ANYONE });
+    const onDemandRead = source({ config: config({ scopes: true } as never), scope: ANYONE, scopesRead: new Set([ANYONE]) });
+    expect(segmentsOf(onDemand).find(({ pressed }) => pressed)?.count).toBeUndefined();
+    expect(segmentsOf(onDemandRead).find(({ pressed }) => pressed)?.count).toBe(4);
   });
 
   it("words the count by the scope: assigned to you, unassigned, assigned to a person, or open", () => {
     expect(countText(2, source())).toBe("2 assigned to you");
     expect(countText(1, source({ scope: UNASSIGNED }))).toBe("1 unassigned");
     expect(countText(1, source({ scope: OTHER.id }))).toBe("1 assigned to Someone");
-    expect(countText(4, source({ scope: ANYONE, config: config({ pickOpen: "open in team A11" } as never) }))).toBe("4 open in team A11");
+    const openInTeam = source({ scope: ANYONE, config: config({ pickOpen: "open in team A11" } as never) });
+    expect(countText(4, openInTeam)).toBe("4 open in team A11");
   });
 
   it("words the count as the instance did before it named assignees", () => {
@@ -229,12 +239,13 @@ describe("the filter menus", () => {
     expect(menu.name).toBe("Type: bug");
     expect(menu.items[0]).toMatchObject({ id: ALL_ITEM, chosen: false });
     expect(groupOfMenu(menu.id)).toBe("Type");
-    expect(groupOfMenu(labelMenus(tickets, tickets, new Set())[1].id)).toBeNull();
+    const noGroupMenu = labelMenus(tickets, tickets, new Set())[1];
+    expect(groupOfMenu(noGroupMenu.id)).toBeNull();
     expect(groupOfMenu("priority")).toBeUndefined();
   });
 });
 
-const choice = (override: BatchOverride, { planFirst }: { planFirst: boolean }): BatchChoice => ({ override, planFirst });
+const choice = (override: BatchOverride, { planFirst }: PlanFirstChoice): BatchChoice => ({ override, planFirst });
 
 describe("queueOptionsOf", () => {
   const unplanned = [ticket({ key: "A11-1" })];

@@ -1,7 +1,7 @@
 import type { ActionInputs } from "../runs/use-run-actions.types.ts";
 import { type Dispatch, type SetStateAction } from "react";
 import type { RunEntry } from "../runs/index.types.ts";
-import type { TerminalLook } from "../tickets/terminal.ts";
+import type { TerminalLook } from "../tickets/terminal.types.ts";
 /** What a press of Talk to it does, and what it last said. */
 export type Talk = Readonly<{
   /** True while the request is out: the header's buttons wait for the answer. */

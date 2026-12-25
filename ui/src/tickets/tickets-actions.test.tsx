@@ -2,13 +2,16 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { queueingConfig, ticket, standInTab } from "../../test/fixtures.ts";
 import { answers, openPage, posts, rowOf, standOf, textOf } from "./tickets-harness.tsx";
 
+const postQueuedChildren = (path: string) => (path === "/api/queue-children" ? { queue: { entries: [], paused: false }, keys: ["A11-6", "A11-7"], note: "ordered by identifier" } : undefined);
+const postNoChildren = () => ({ queue: { entries: [], paused: false }, keys: [], note: null });
+
 describe("Queue its children and Grill", () => {
   const epic = ticket({ key: "A11-5", title: "An epic", children: ["A11-6", "A11-7"] } as never);
   const decision = ticket({ key: "A11-2", title: "Needs a ruling", needsDecision: { kind: "open", reason: "why" } } as never);
 
   it("queues a parent's children on the batch's choice, and says what was queued above the list", async () => {
-    const post = (path: string) => (path === "/api/queue-children" ? { queue: { entries: [], paused: false }, keys: ["A11-6", "A11-7"], note: "ordered by identifier" } : undefined);
-    const { fetchWith } = await openPage(standOf(answers([epic], { post })));
+    const instance = answers([epic], { post: postQueuedChildren });
+    const { fetchWith } = await openPage(standOf(instance));
     fireEvent.click(within(rowOf("A11-5")).getByRole("button", { name: "Queue its children" }));
     const notice = await screen.findByText("Queued A11-5's children: A11-6, A11-7. Note: ordered by identifier.");
     expect(notice.closest("[role=status]")).toBeTruthy();
@@ -16,14 +19,15 @@ describe("Queue its children and Grill", () => {
   });
 
   it("says when none of them could be queued", async () => {
-    const post = () => ({ queue: { entries: [], paused: false }, keys: [], note: null });
-    await openPage(standOf(answers([epic], { post })));
+    const instance = answers([epic], { post: postNoChildren });
+    await openPage(standOf(instance));
     fireEvent.click(within(rowOf("A11-5")).getByRole("button", { name: "Queue its children" }));
     expect(await screen.findByText("None of A11-5's sub-issues could be queued.")).toBeTruthy();
   });
 
   it("shows the server's sentence when it refuses to queue the children", async () => {
-    await openPage(standOf(answers([epic], { post: () => ({ status: 400, error: "A11-5 has no open sub-issues" }) })));
+    const instance = answers([epic], { post: () => ({ status: 400, error: "A11-5 has no open sub-issues" }) });
+    await openPage(standOf(instance));
     fireEvent.click(within(rowOf("A11-5")).getByRole("button", { name: "Queue its children" }));
     expect(textOf(await screen.findByRole("alert"))).toContain("A11-5 has no open sub-issues");
   });
@@ -45,7 +49,8 @@ describe("Queue its children and Grill", () => {
   it("closes the blank tab when the Grill is refused, and says why", async () => {
     const tab = standInTab();
     const open = rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
-    await openPage(standOf(answers([decision], { post: () => ({ status: 400, error: "no terminal" }) })));
+    const instance = answers([decision], { post: () => ({ status: 400, error: "no terminal" }) });
+    await openPage(standOf(instance));
     fireEvent.click(within(rowOf("A11-2")).getByRole("button", { name: "Grill" }));
     expect(textOf(await screen.findByRole("alert"))).toContain("no terminal");
     expect(tab.close).toHaveBeenCalled();
@@ -53,12 +58,14 @@ describe("Queue its children and Grill", () => {
   });
 
   it("disables Grill, with the reason, where the machine writes no tickets or has no terminal", async () => {
-    const { unmount } = await openPage(standOf(answers([decision], { config: queueingConfig({ writer: false }) })));
+    const instance = answers([decision], { config: queueingConfig({ writer: false }) });
+    const { unmount } = await openPage(standOf(instance));
     const grill = within(rowOf("A11-2")).getByRole("button", { name: "Grill" }) as HTMLButtonElement;
     expect(grill.disabled).toBe(true);
     expect(grill.title).toContain("names no tickets.writer");
     unmount();
-    await openPage(standOf(answers([decision], { config: queueingConfig({ writerGrill: false }) })));
+    const noTerminal = answers([decision], { config: queueingConfig({ writerGrill: false }) });
+    await openPage(standOf(noTerminal));
     expect((within(rowOf("A11-2")).getByRole("button", { name: "Grill" }) as HTMLButtonElement).title).toBe("Grill needs a terminal: name tickets.terminal in the host file");
   });
 });

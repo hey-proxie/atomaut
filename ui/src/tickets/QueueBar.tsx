@@ -1,28 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { batchChoice, batchOverride, queueLabel } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-import type { ConfigView } from "../api/types.ts";
 import { settingsSectionHref } from "../shell/routes.ts";
 import { OptionsIcon } from "./icons.tsx";
-import type { QueueOptions } from "./tickets-model.ts";
-import type { BatchState } from "./use-queue-state.ts";
 import type { SuggestionState } from "./use-suggestion.ts";
 import { useDismiss } from "./use-dismiss.ts";
-
-type PopoverProps = Readonly<{ config: ConfigView; options: QueueOptions; batch: BatchState; close: () => void; anchor: RefObject<HTMLElement | null>; cog: RefObject<HTMLElement | null> }>;
-
-type BarProps = Readonly<{
-  config: ConfigView;
-  count: number;
-  options: QueueOptions;
-  batch: BatchState;
-  busy: boolean;
-  /** True while the instance cannot be reached: nothing can be queued. */
-  paused: boolean;
-  /** The model and effort past runs of the selected tickets' kind suggest, with its reason and sample size (A11-435). It only advises: Queue sends the batch's own choice. */
-  suggestion: SuggestionState;
-  onClear: () => void;
-  onQueue: () => void;
-}>;
+import type { BarProps, ChoiceSelectProps, OptionsButtonProps, PopoverProps } from "./QueueBar.types.ts";
 
 /**
  * The bar that shows while tickets are selected: how many, Clear, the suggested model and effort when past runs give one, the Custom pill while the batch differs from the default, the Options cog that opens the popover, and Queue. It sticks
@@ -64,7 +46,7 @@ function RunOptionsButton({ config, options, batch }: Pick<PopoverProps, "config
   );
 }
 
-function OptionsButton({ open, cog, onToggle }: Readonly<{ open: boolean; cog: RefObject<HTMLButtonElement | null>; onToggle: () => void }>) {
+function OptionsButton({ open, cog, onToggle }: OptionsButtonProps) {
   return (
     <button ref={cog} type="button" className="ghost" aria-label="Run options" aria-expanded={open} aria-haspopup="dialog" onClick={onToggle}>
       <OptionsIcon />
@@ -157,7 +139,7 @@ function RunOptionsFoot({ batch }: Pick<PopoverProps, "batch">) {
  * @param props.choices the choices the config names
  * @param props.onChange called with the value the person picks
  */
-function ChoiceSelect({ label, value, choices, onChange }: Readonly<{ label: string; value: string; choices: readonly string[]; onChange: (value: string) => void }>) {
+function ChoiceSelect({ label, value, choices, onChange }: ChoiceSelectProps) {
   return (
     <label className="popover-field">
       {label}

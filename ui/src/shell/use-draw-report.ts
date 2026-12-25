@@ -5,6 +5,7 @@ import { pageNameOf } from "../updating/update-report.ts";
 import { drawReportOf, isDrawOver } from "./draw-report.ts";
 import type { DrawWatch } from "./draw-report.types.ts";
 import type { Page } from "./routes.types.ts";
+import type { DrawnCallback, DrawnPage, StopLooking } from "./use-draw-report.types.ts";
 
 /**
  * Sends, once for each page load, how long the page took to draw (HEY-30; see `draw-report.ts`): from the navigation's start to the first frame after hydration with nothing visibly loading, or at the longest
@@ -19,7 +20,7 @@ export function useDrawReport(page: Page, client: Pick<Client, "reportDraw">): v
 }
 
 /** Calls `drawn` with the time of the first frame at which the draw `watch` watches is over. Returns what stops looking. */
-function onDrawn(watch: DrawWatch, drawn: (ms: number) => void): () => void {
+function onDrawn(watch: DrawWatch, drawn: DrawnCallback): StopLooking {
   let frame = 0;
   const look = () => {
     const now = performance.now();
@@ -31,7 +32,7 @@ function onDrawn(watch: DrawWatch, drawn: (ms: number) => void): () => void {
 }
 
 /** Settle the load's one report of `watch`, and send it with the `client` when there is one: the `drawn` page and the time its draw took. */
-function deliver(client: Pick<Client, "reportDraw">, watch: DrawWatch, drawn: Readonly<{ page: Page; ms: number }>): void {
+function deliver(client: Pick<Client, "reportDraw">, watch: DrawWatch, drawn: DrawnPage): void {
   watch.stop();
   const report = drawReportOf({ kind: watch.kind, skeleton: watch.skeleton, hidden: watch.hidden, missed: wasMissedAtStart() }, pageNameOf(drawn.page), drawn.ms);
   if (report !== null) void client.reportDraw(report);

@@ -6,8 +6,8 @@ import type { Poll } from "../api/use-poll.types.ts";
 import type { LifecycleView } from "../lifecycle/Lifecycle.types.ts";
 import type { WriterRuns } from "../new-ticket/use-writer-runs.types.ts";
 import type { UpdateView } from "../updating/update-model.ts";
-import type { ScopeReads } from "./use-scope-reads.ts";
-import type { GoalEntry } from "./shell-model.ts";
+import type { ScopeReads } from "./use-scope-reads.types.ts";
+import type { GoalEntry } from "./shell-model.types.ts";
 
 /** Everything the sidebar reads, once, so a page reuses it and never reads it again. */
 export type ShellValue = Readonly<{

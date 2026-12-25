@@ -15,7 +15,7 @@ import { RunsApp } from "../runs/RunsApp.tsx";
 import { SettingsApp } from "../settings/SettingsApp.tsx";
 import { BACKLOG } from "../tickets/tickets-harness.tsx";
 import { App } from "./App.tsx";
-import { compareCodeUnits } from "../../../src/org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
 import type { HeldRequest, OpenedPage, PageOpener } from "./page-reads.types.ts";
 
 beforeEach(() => {
