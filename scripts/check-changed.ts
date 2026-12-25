@@ -219,7 +219,7 @@ export function executePlan(root: string, plan: CheckPlan): Promise<StagedRun> {
 }
 
 /** The `changesets` stage of the checkout at `root`: each problem goes to the file `out`, and any makes it fail. A change of only a changeset selects no test, so the suite's own test would not run here (HEY-303). */
-function checkChangesets(root: string, out: number): number {
+export function checkChangesets(root: string, out: number): number {
   const problems = changesetPackageProblems(root);
   for (const problem of problems) writeSync(out, `${problem}\n`);
   return problems.length === 0 ? 0 : 1;

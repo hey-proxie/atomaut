@@ -30,7 +30,6 @@
     "src/packaging/carry-branch.test.ts": 196,
     "src/packaging/changelog-from-changesets.test.ts": 78,
     "src/packaging/check-changed-selection.test.ts": 103,
-    "src/packaging/check-changed-stages.test.ts": 128,
     "src/packaging/check-changed-warm-caches.test.ts": 87,
     "src/packaging/door-refuses-stale-head.test.ts": 118,
     "src/packaging/gh-call-ledger.test.ts": 69,

@@ -112,3 +112,9 @@ test("a checkout at a release's tag displays as the tag, and a tag that is not t
   assert.equal(copyVersion(checkout("tagged", "v0.304.1"), seams), "v0.304.1");
   assert.match(copyVersion(checkout("untagged", ahead), seams), /^main@/);
 });
+
+test("a release folder of the same version as the installed one, somewhere else, is newer-or-same and not older", () => {
+  const { tool } = install("v0.304.1");
+  const elsewhere = install("v0.304.1").folder("v0.304.1");
+  assert.deepEqual(compareWithInstalled(elsewhere, { tool }, NO_GIT), { kind: "newer-or-same", copy: "v0.304.1", installed: "v0.304.1" });
+});
