@@ -7,7 +7,7 @@ import { holdAllowance, holdChanges, readAllowance, releaseAllowance, resumeAfte
 import { holdStarts, releaseStarts } from "../queue-store/queue.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { watchLogin } from "../claude-account/claude-login-hold.ts";
-import { type SpentAllowance } from "../../accounts/account-limit-message.ts";
+import type { SpentAllowance } from "../../accounts/account-limit-message.types.ts";
 import { type RunWatch, stillRunning } from "./run-state.ts";
 
 /** Whether a running run's watch ends here, and whether it is held out of Claude allowance. */

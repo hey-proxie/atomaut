@@ -17,7 +17,7 @@ import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-aut
 import { REPO } from "./project/project-identity.ts";
 import { roleBriefPath } from "./project/project-roles.ts";
 import { serveOrdersByRun } from "./readings/serve-by-run.ts";
-import type { AccountLimit } from "./accounts/account-limit.ts";
+import type { AccountLimit } from "./accounts/account-limit-record.types.ts";
 import { createOrchestratorOneShot } from "./sessions/orchestrator-one-shot.ts";
 import { createCeoOneShot } from "./sessions/ceo-one-shot.ts";
 import { spawnMemoryGate } from "./host/spawn-memory-floor.ts";

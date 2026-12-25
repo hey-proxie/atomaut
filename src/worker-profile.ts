@@ -4,7 +4,7 @@
 // command: worker-profile -- which model and effort a wake order's CAUSE deserves. Data, not judgment.
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { realpathSync, readFileSync } from "node:fs";
-import { codexArgs, modelRefusal, OPENCODE_EFFORTS, opencodeArgs } from "./agents/agent-kinds.ts";
+import { codexArguments, modelRefusal, OPENCODE_EFFORTS, opencodeArguments } from "./agents/agent-kinds.ts";
 import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import { extractRegionSection } from "./specs/region-paths.ts";
 import { extractAcceptanceSection } from "./acceptance-commands/suite-and-checkout-commands.ts";
@@ -331,7 +331,7 @@ export type HeadlessCaps = { maxTurns: number, maxBudgetUsd: number };
 
 /**
  * What a spawn hands an agent's arguments beside the profile: the headless caps (#4075), and `claimedWorktree` -- the claimed tree a codex worker starts in, which marks it as an
- * ENGINEER that commits and pushes rather than a reviewer that reads (`agent-kinds.ts`'s `codexArgs` says why that changes its sandbox). A claude worker ignores it.
+ * ENGINEER that commits and pushes rather than a reviewer that reads (`agent-kinds.ts`'s `codexArguments` says why that changes its sandbox). A claude worker ignores it.
  */
 export type AgentLaunch = { headless?: HeadlessCaps; claimedWorktree?: string };
 
@@ -370,7 +370,7 @@ function profileFromFlags(cause: string) {
  *
  * THREE PRODUCTS, THREE SPELLINGS, and none is guessable from the others. `claude` takes `--model` and
  * `--effort` as flags; `codex` takes `-m` and sets its reasoning effort through `-c key=value`, the same
- * override mechanism its own `config.toml` uses; `opencode` takes NEITHER at the TUI level (`agent-kinds.ts`'s `opencodeArgs`)
+ * override mechanism its own `config.toml` uses; `opencode` takes NEITHER at the TUI level (`agent-kinds.ts`'s `opencodeArguments`)
  * and is started with `--auto` alone.
  *
  * NOT STOPPING TO ASK IS DELIBERATE ON BOTH AND IS THE WHOLE POINT OF A SPAWNED WORKER:
@@ -396,8 +396,8 @@ function profileFromFlags(cause: string) {
  */
 export function agentArgs(profile: { kind: string; model: string; effort: string; autocompactWindow?: number; }, launch: AgentLaunch = {}): string[] {
   if (launch.headless) return headlessClaudeArgs(profile, launch.headless);
-  if (profile.kind === "codex") return codexArgs(profile, launch);
-  if (profile.kind === "opencode") return opencodeArgs();
+  if (profile.kind === "codex") return codexArguments(profile, launch);
+  if (profile.kind === "opencode") return opencodeArguments();
   return ["--model", profile.model, "--effort", profile.effort, "--dangerously-skip-permissions",
     "--disallowedTools", PER_ROW_DISALLOWED_TOOLS.join(","), "--autocompact", String(profile.autocompactWindow ?? AUTOCOMPACT_WINDOW_TOKENS),
     "--settings", WORKER_SETTINGS_PATH];

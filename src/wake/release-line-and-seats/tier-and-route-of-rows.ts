@@ -3,7 +3,7 @@
  */
 import { routeEngineer, type Routed } from "../../routes/engineer-route.ts";
 import { decisionLogPathFrom, decisionSwitchesPath } from "../../decisions/decision-provider.ts";
-import { agentTierProfile, namesAgent } from "../../agents/agent-label.ts";
+import { agentTierProfile, hasAgentLabel } from "../../agents/agent-label.ts";
 import { haikuTierProfile, type TierProfile } from "../../worker-profile.ts";
 import { HOME_SETTINGS } from "../../project/project-config.ts";
 import { REPO } from "../../project/project-identity.ts";
@@ -31,7 +31,7 @@ import type { RouteKey } from "./spawn-claimability-and-refusals.ts";
 export function tierOfRow(ref: RowRef, { readRow, switchPath, routes }: { readRow: (row: number, key?: string) => RowForTier; switchPath?: string; routes?: ReadonlyMap<RouteKey, Routed> }): TierProfile | null {
   const read = readForTier(ref, readRow);
   if (read === null) return null;
-  if (namesAgent(read.labels)) return agentTierProfile({ number: ref.number, ...read }, { log: sayOnStderr });
+  if (hasAgentLabel(read.labels)) return agentTierProfile({ number: ref.number, ...read }, { log: sayOnStderr });
   const routed = routes?.get(routeKeyOf(ref));
   if (routed !== undefined) return routedProfile(ref, routed);
   return ref.key === "" ? haikuTierProfile({ number: ref.number, ...read }, { switchPath, log: sayOnStderr }) : null;
@@ -136,7 +136,7 @@ async function routeOfStart(ref: RowRef, routing: StartRouting): Promise<readonl
  * reads and log a "routed" line the spawn then ignores. The row is left out of the map, and the log says which product decided instead.
  */
 async function routeOfRead(ref: RowRef, read: RowForTier, routing: StartRouting): Promise<readonly [RouteKey, Routed] | null> {
-  if (namesAgent(read.labels)) {
+  if (hasAgentLabel(read.labels)) {
     sayOnStderr(`wake: ${rowMention(ref)} carries an agent: label -- not routed; the label decides the worker (routes are claude cost rungs).`);
     return null;
   }

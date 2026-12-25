@@ -5,11 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Repair } from "../plugins/manifest.ts";
-
-/** The fields of `host-units.ts`'s `Finding` this check sets, declared here so the leaf names no module that resolves a project. */
-type Finding = { unit: string, problem: string, detail: string, manualFix?: boolean, hostProgram?: boolean, repair?: Repair };
-
-type DaemonFacts = { status?: unknown, cliVersion?: unknown, appServerVersion?: unknown, managedCodexPath?: unknown };
+import type { Asker, AskerAnswer, AskOnceAnswer, AskOnceOptions, BooleanSetting, CauseFields, CodexDriftOptions, ConfigReader, DaemonFacts, DaemonVersionsOfOptions, DeclaredFeatures, DeclaredReading, DifferingDefault, DisagreementOptions, DisagreementOwedOptions, DisagreementPartsOptions, DriftFindingsOptions, Finding, FeatureDefaultsOfBuildsOptions, FeatureDefaultsPair, NoteDifferingOptions, NotRunning, NotRunningOptions, ParsedVersionReport, ProgramReader, RemedyOptions, RunningReading, RunningVersionsOptions } from "./codex-drift.types.ts";
 
 /** The finding's problem when the client and the daemon are two builds that disagree on a version or a default no config declares. */
 export const CLIENT_DAEMON_DISAGREE = "CODEX CLIENT AND DAEMON DISAGREE";
@@ -31,8 +27,8 @@ const CODEX_INSTALL: Repair = { item: "frozen", says: `install Codex at its pin 
  * @param cause the error the failed read threw
  */
 const causeOf = (cause: unknown): string => {
-  const { code, message, stderr } = cause as { code?: unknown, message?: string, stderr?: unknown };
-  const said = String(stderr ?? "").trim() || String(message ?? cause).split("\n")[0];
+  const { code, message = String(cause), stderr = "" } = cause as CauseFields;
+  const said = String(stderr).trim() || String(message).split("\n", 1)[0];
   return typeof code === "string" ? `${code}: ${said}` : said;
 };
 
@@ -44,9 +40,7 @@ const causeOf = (cause: unknown): string => {
  * @param deps.run returns a program's stdout and throws as `execFileSync` does (`code: "ENOENT"` for a program that is not there)
  * @param deps.readCodexConfig reads the text of the Codex config file at a path, from the file system by default
  */
-export function codexClientDaemonDrift({ home, run = runProgram, readCodexConfig = (path: string) => readFileSync(path, "utf8") }: {
-  home: string; run?: (program: string, args: string[]) => string; readCodexConfig?: (path: string) => string;
-}): Finding[] {
+export function codexClientDaemonDrift({ home, run = runProgram, readCodexConfig = (path: string) => readFileSync(path, "utf8") }: CodexDriftOptions): Finding[] {
   const config = join(home, ".codex", "config.toml");
   const asked = askerFor(home, run);
 
@@ -59,13 +53,13 @@ export function codexClientDaemonDrift({ home, run = runProgram, readCodexConfig
   return driftFindings({ unit: "codex", config, configNote, configFinding, client, daemon, declared, cliVersion, appServerVersion });
 }
 
-function featureDefaultsOfBuilds({ asked, home, managedCodexPath }: { asked: ReturnType<typeof askerFor>; home: string; managedCodexPath: unknown; }): { client: Map<string, boolean> | Finding; daemon: Map<string, boolean> | Finding; } {
+function featureDefaultsOfBuilds({ asked, home, managedCodexPath }: FeatureDefaultsOfBuildsOptions): FeatureDefaultsPair {
   const client = featureDefaultsOf("CLI", asked("codex", ["features", "list"]));
   const daemon = featureDefaultsOf("daemon", asked(daemonProgramOf(home, managedCodexPath), ["features", "list"]));
   return { client, daemon };
 }
 
-function daemonVersionsOf({ home, asked }: { home: string; asked: ReturnType<typeof askerFor>; }): ReturnType<typeof runningVersions> {
+function daemonVersionsOf({ home, asked }: DaemonVersionsOfOptions): RunningReading {
   const version = asked("codex", ["app-server", "daemon", "version"]);
   if ("absent" in version) return { findings: [codexNotFoundFinding(home)] };
   return runningVersions({ version, asked, unit: "codex" });
@@ -82,20 +76,20 @@ function daemonProgramOf(home: string, managedCodexPath: unknown): string {
     ? managedCodexPath : join(home, ".codex", "packages", "app-server-daemon", "current", "bin", "codex");
 }
 
-function featureDefaultsOf(who: string, read: ReturnType<ReturnType<typeof askerFor>>): Map<string, boolean> | Finding {
+function featureDefaultsOf(who: string, read: AskerAnswer): Map<string, boolean> | Finding {
   if ("text" in read) return codexFeatureDefaults(read.text);
   return { unit: "codex", problem: "CODEX FEATURES UNREADABLE", manualFix: true,
     detail: `\`features list\` of the ${who} build ${"absent" in read ? "is not there" : `failed (${read.failure})`}, so its feature `
       + "defaults were not read and whether they agree is UNKNOWN rather than yes." };
 }
 
-function driftFindings({ unit, config, configNote, configFinding, client, daemon, declared, cliVersion, appServerVersion }: { unit: string; config: string; configNote: string; configFinding: Finding | null; client: Map<string, boolean> | Finding; daemon: Map<string, boolean> | Finding; declared: Set<string>; cliVersion: string; appServerVersion: string; }): Finding[] {
+function driftFindings({ unit, config, configNote, configFinding, client, daemon, declared, cliVersion, appServerVersion }: DriftFindingsOptions): Finding[] {
   const findings: Finding[] = [client, daemon].filter((one): one is Finding => !(one instanceof Map));
   if (configFinding !== null) findings.push(configFinding);
   const undeclared = differingDefaults({ client, daemon }).filter(({ flag }) => !declared.has(flag));
-  const skew = cliVersion !== appServerVersion;
-  if (owesDisagreement({ skew, configFinding, undeclared })) {
-    findings.unshift(disagreementFinding({ unit, config, configNote, skew, cliVersion, appServerVersion, undeclared, configReadable: configFinding === null }));
+  const isSkew = cliVersion !== appServerVersion;
+  if (doesOweDisagreement({ skew: isSkew, configFinding, undeclared })) {
+    findings.unshift(disagreementFinding({ unit, config, configNote, skew: isSkew, cliVersion, appServerVersion, undeclared, configReadable: configFinding === null }));
   }
   return findings;
 }
@@ -109,7 +103,7 @@ function driftFindings({ unit, config, configNote, configFinding, client, daemon
  * @param need.unit the finding's unit name
  * @returns the versions, or the findings
  */
-function runningVersions({ version, asked, unit }: { version: { text: string } | { failure: string; }; asked: ReturnType<typeof askerFor>; unit: string; }): { versions: { cliVersion: string; appServerVersion: string; managedCodexPath: unknown; }; } | { findings: Finding[]; } {
+function runningVersions({ version, asked, unit }: RunningVersionsOptions): RunningReading {
   const notRunning = (why: string): Finding[] => notRunningFinding({ unit, asked, why });
   if ("failure" in version) return { findings: notRunning(`failed (${version.failure})`) };
   const report = parsedVersionReport(version.text);
@@ -117,7 +111,7 @@ function runningVersions({ version, asked, unit }: { version: { text: string } |
   return versionsOfDaemon(report.parsed, notRunning);
 }
 
-function parsedVersionReport(text: string): { parsed: DaemonFacts } | null {
+function parsedVersionReport(text: string): ParsedVersionReport | null {
   try {
     return { parsed: JSON.parse(text) };
   } catch {
@@ -125,7 +119,7 @@ function parsedVersionReport(text: string): { parsed: DaemonFacts } | null {
   }
 }
 
-function versionsOfDaemon(facts: DaemonFacts, notRunning: (why: string) => Finding[]): { versions: { cliVersion: string; appServerVersion: string; managedCodexPath: unknown; }; } | { findings: Finding[]; } {
+function versionsOfDaemon(facts: DaemonFacts, notRunning: NotRunning): RunningReading {
   if (facts === null || typeof facts !== "object" || facts.status !== "running") return { findings: notRunning(`reports the daemon as ${JSON.stringify(facts?.status ?? null)}, not "running"`) };
   const { cliVersion, appServerVersion } = facts;
   if (typeof cliVersion !== "string" || typeof appServerVersion !== "string") return { findings: notRunning("did not report both `cliVersion` and `appServerVersion`") };
@@ -140,7 +134,7 @@ function versionsOfDaemon(facts: DaemonFacts, notRunning: (why: string) => Findi
  * @param need.why what the `version` output said
  * @returns the one finding
  */
-function notRunningFinding({ unit, asked, why }: { unit: string; asked: ReturnType<typeof askerFor>; why: string; }): Finding[] {
+function notRunningFinding({ unit, asked, why }: NotRunningOptions): Finding[] {
   return [{ unit, problem: "CODEX DAEMON NOT RUNNING", manualFix: true, repair: daemonStart(asked),
     detail: `\`codex app-server daemon version\` ${why}, so the daemon's version and feature defaults were not read and whether it agrees with `
       + `the CLI is UNKNOWN rather than yes. Start it with \`codex ${DAEMON_START.join(" ")}\` (this check starts nothing; \`host:check --fix\` does).` }];
@@ -153,14 +147,15 @@ function notRunningFinding({ unit, asked, why }: { unit: string; asked: ReturnTy
  * @param need.daemon the daemon's feature defaults, or its unreadable finding
  * @returns the differing defaults
  */
-function differingDefaults({ client, daemon }: { client: Map<string, boolean> | Finding; daemon: Map<string, boolean> | Finding; }): { flag: string; client: boolean; daemon: boolean; }[] {
-  const differing: { flag: string; client: boolean; daemon: boolean; }[] = [];
+function differingDefaults({ client, daemon }: FeatureDefaultsPair): DifferingDefault[] {
+  const differing: DifferingDefault[] = [];
   if (client instanceof Map && daemon instanceof Map) noteDifferingFlags({ client, daemon, differing });
   return differing;
 }
 
-function noteDifferingFlags({ client, daemon, differing }: { client: Map<string, boolean>; daemon: Map<string, boolean>; differing: { flag: string; client: boolean; daemon: boolean; }[] }): void {
-  for (const [flag, clientDefault] of [...client].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+function noteDifferingFlags({ client, daemon, differing }: NoteDifferingOptions): void {
+  const clientDefaults = [...client].toSorted(([a], [b]) => (a < b ? -1 : (a > b ? 1 : 0)));
+  for (const [flag, clientDefault] of clientDefaults) {
     const daemonDefault = daemon.get(flag);
     if (daemonDefault !== undefined && daemonDefault !== clientDefault) differing.push({ flag, client: clientDefault, daemon: daemonDefault });
   }
@@ -175,7 +170,7 @@ function noteDifferingFlags({ client, daemon, differing }: { client: Map<string,
  * @param seams.undeclared the disagreeing features that were never declared
  * @returns whether the disagreement finding is owed
  */
-function owesDisagreement(seams: { skew: boolean, configFinding: Finding | null, undeclared: { flag: string }[] }): boolean {
+function doesOweDisagreement(seams: DisagreementOwedOptions): boolean {
   return seams.skew || (seams.configFinding === null && seams.undeclared.length > 0);
 }
 
@@ -194,9 +189,9 @@ export function codexFeatureDefaults(text: string): Map<string, boolean> {
   return defaults;
 }
 
-function booleanSettingOf(line: string): { name: string, value: boolean } | null {
+function booleanSettingOf(line: string): BooleanSetting | null {
   const tokens = line.trim().split(/\s+/);
-  const value = tokens[tokens.length - 1];
+  const value = tokens.at(-1);
   const isBooleanSetting = tokens.length >= 2 && /^[A-Za-z0-9_.-]+$/.test(tokens[0]) && (value === "true" || value === "false");
   return isBooleanSetting ? { name: tokens[0], value: value === "true" } : null;
 }
@@ -206,7 +201,7 @@ function booleanSettingOf(line: string): { name: string, value: boolean } | null
  * It never throws: a start that fails, or a `codex` that has gone, is its line.
  * @param asked the reader the check asked with
  */
-function daemonStart(asked: ReturnType<typeof askerFor>): Repair {
+function daemonStart(asked: Asker): Repair {
   const command = `codex ${DAEMON_START.join(" ")}`;
   return {
     says: `run \`${command}\``,
@@ -224,22 +219,23 @@ function daemonStart(asked: ReturnType<typeof askerFor>): Repair {
  * @param home the host's home, where `.local/bin` is looked in
  * @param run returns a program's stdout and throws as `execFileSync` does
  */
-function askerFor(home: string, run: (program: string, args: string[]) => string) {
-  return (program: string, args: string[]): { text: string } | { absent: true } | { failure: string } => {
-    for (const candidate of program === "codex" ? ["codex", join(home, ".local", "bin", "codex")] : [program]) {
-      const asked = askOnce({ candidate, args, run });
+function askerFor(home: string, run: ProgramReader): Asker {
+  return (program: string, commandArguments: string[]): AskerAnswer => {
+    const candidates = program === "codex" ? ["codex", join(home, ".local", "bin", "codex")] : [program];
+    for (const candidate of candidates) {
+      const asked = askOnce({ candidate, args: commandArguments, run });
       if (asked !== null) return asked;
     }
     return { absent: true };
   };
 }
 
-function askOnce({ candidate, args, run }: { candidate: string; args: string[]; run: (program: string, args: string[]) => string; }): { text: string } | { failure: string } | null {
+function askOnce({ candidate, args, run }: AskOnceOptions): AskOnceAnswer {
   try {
     return { text: run(candidate, args) };
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return null;
-    return { failure: causeOf(cause) };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    return { failure: causeOf(error) };
   }
 }
 
@@ -248,7 +244,7 @@ function askOnce({ candidate, args, run }: { candidate: string; args: string[]; 
  * @param config the path of the Codex config file
  * @param readCodexConfig reads the text of the file at a path
  */
-function readDeclaredFeatures(config: string, readCodexConfig: (path: string) => string): { declared: Set<string>, configNote: string, configFinding: Finding | null } {
+function readDeclaredFeatures(config: string, readCodexConfig: ConfigReader): DeclaredFeatures {
   const read = declaredFeaturesOf(config, readCodexConfig);
   if ("declared" in read) return { declared: read.declared, configNote: "", configFinding: null };
   if ((read.cause as NodeJS.ErrnoException).code === "ENOENT") {
@@ -257,11 +253,11 @@ function readDeclaredFeatures(config: string, readCodexConfig: (path: string) =>
   return { declared: new Set<string>(), configNote: "", configFinding: unreadableConfigFinding(config, read.cause) };
 }
 
-function declaredFeaturesOf(config: string, readCodexConfig: (path: string) => string): { declared: Set<string> } | { cause: unknown } {
+function declaredFeaturesOf(config: string, readCodexConfig: ConfigReader): DeclaredReading {
   try {
     return { declared: codexDeclaredFeatures(readCodexConfig(config)) };
-  } catch (cause) {
-    return { cause };
+  } catch (error) {
+    return { cause: error };
   }
 }
 
@@ -295,7 +291,7 @@ function addDeclaredKey(declared: Set<string>, prefix: string, line: string): vo
 
 function prefixOfTable(table: string): string | null {
   if (table === "features") return "";
-  if (table.startsWith("features.")) return `${table.slice("features.".length).replace(/["']/g, "")}.`;
+  if (table.startsWith("features.")) return `${table.slice("features.".length).replaceAll(/["']/g, "")}.`;
   return null;
 }
 
@@ -312,10 +308,7 @@ function prefixOfTable(table: string): string | null {
  * @param given.undeclared the differing feature defaults the config does not declare
  * @param given.configReadable whether the config could be read
  */
-function disagreementFinding({ unit, config, configNote, skew, cliVersion, appServerVersion, undeclared, configReadable }: {
-  unit: string; config: string; configNote: string; skew: boolean; cliVersion: string; appServerVersion: string;
-  undeclared: { flag: string, client: boolean, daemon: boolean }[]; configReadable: boolean;
-}): Finding {
+function disagreementFinding({ unit, config, configNote, skew, cliVersion, appServerVersion, undeclared, configReadable }: DisagreementOptions): Finding {
   const parts = disagreementParts({ skew, cliVersion, appServerVersion, configNote, undeclared, configReadable });
   const lines = undeclared.map(({ flag, client: c }) => `\`${flag} = ${c}\``);
   return { unit, problem: CLIENT_DAEMON_DISAGREE, manualFix: true,
@@ -324,7 +317,7 @@ function disagreementFinding({ unit, config, configNote, skew, cliVersion, appSe
       + `${CODEX_UPDATE_OWNER} is the one owner of a version move (a daemon updating itself outside it is this drift), and it moves both.` };
 }
 
-function disagreementParts({ skew, cliVersion, appServerVersion, configNote, undeclared, configReadable }: { skew: boolean; cliVersion: string; appServerVersion: string; configNote: string; undeclared: { flag: string, client: boolean, daemon: boolean }[]; configReadable: boolean; }): string[] {
+function disagreementParts({ skew, cliVersion, appServerVersion, configNote, undeclared, configReadable }: DisagreementPartsOptions): string[] {
   const parts: string[] = [];
   if (skew) parts.push(`the CLI is ${cliVersion} and the daemon it talks to is ${appServerVersion}`);
   if (configReadable && undeclared.length > 0) {
@@ -335,15 +328,15 @@ function disagreementParts({ skew, cliVersion, appServerVersion, configNote, und
   return parts;
 }
 
-function disagreementRemedy({ config, lines }: { config: string; lines: string[] }): string {
+function disagreementRemedy({ config, lines }: RemedyOptions): string {
   return lines.length === 0 ? "Update the CLI to the daemon's release (or the daemon to the CLI's)."
     : `Once ruled, add ${lines.join(", ")} under \`[features]\` in \`${config}\`, the value the client already runs with.`;
 }
 
 /**
  * @param program the program to run
- * @param args its arguments
+ * @param commandArguments its arguments
  */
-function runProgram(program: string, args: string[]): string {
-  return execFileSync(program, args, { encoding: "utf8", timeout: CODEX_READ_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
+function runProgram(program: string, commandArguments: string[]): string {
+  return execFileSync(program, commandArguments, { encoding: "utf8", timeout: CODEX_READ_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
 }

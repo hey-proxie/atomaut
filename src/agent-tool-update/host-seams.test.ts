@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, lstatSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hostSeams } from "../agents/agent-tool-update.ts";
+import { hostSeams } from "./host-seams.ts";
 import { TRUST } from "./trust-fixture.ts";
+import type { ScratchHomeBody, SmokeFailures } from "./host-seams.types.ts";
 
 test("hostSeams.pinDaemon writes updater.autoUpdateEnabled=false, keeps every other key, and is idempotent; --check writes nothing", () => {
   withScratchHome((home) => {
@@ -46,12 +47,12 @@ test("hostSeams.revert repoints each `current` at the release directory for the 
 
 test("hostSeams.targets: Codex's is the newer of the two updater files with the platform stripped; Claude's is the flag, else the registry", () => {
   withScratchHome((home) => {
-    for (const [dir, text] of [["standalone", "0.157.0-x86_64-unknown-linux-musl"], ["app-server-daemon", "0.162.1-x86_64-unknown-linux-musl\n"]]) {
-      mkdirSync(join(home, ".codex", "packages", dir), { recursive: true });
-      writeFileSync(join(home, ".codex", "packages", dir, "auto-update-version"), text);
+    for (const [directory, text] of [["standalone", "0.157.0-x86_64-unknown-linux-musl"], ["app-server-daemon", "0.162.1-x86_64-unknown-linux-musl\n"]]) {
+      mkdirSync(join(home, ".codex", "packages", directory), { recursive: true });
+      writeFileSync(join(home, ".codex", "packages", directory, "auto-update-version"), text);
     }
     const asked: string[] = [];
-    const seams = hostSeams({ home, runProgram: (program, args) => { asked.push(`${program} ${args.join(" ")}`); return JSON.stringify({ name: "@anthropic-ai/claude-code", version: "2.1.297" }); } });
+    const seams = hostSeams({ home, runProgram: (program, commandArguments) => { asked.push(`${program} ${commandArguments.join(" ")}`); return JSON.stringify({ name: "@anthropic-ai/claude-code", version: "2.1.297" }); } });
     assert.deepEqual(seams.targets("2.1.300"), { "codex-cli": "0.162.1", "codex-daemon": "0.162.1", "claude-code": "2.1.300" });
     assert.deepEqual(asked, [], "a pinned Claude asks nobody");
     assert.equal(seams.targets()["claude-code"], "2.1.297");
@@ -73,7 +74,7 @@ test("hostSeams.smoke closes the scratch workspace on every road, and reports a 
   assert.equal(none.opened, false);
 });
 
-function assertSmokeRoad(calls: string[][], { startFails, readFails }: { startFails: boolean; readFails: boolean; }) {
+function assertSmokeRoad(calls: string[][], { startFails, readFails }: SmokeFailures) {
   const raw = hostSeams({ home: "/nonexistent", herdr: smokeAnswers(calls, { startFails, readFails }) }).smoke("worker", ["--model", "x"]);
   assert.ok(raw.opened);
   assert.equal(raw.opened && raw.started, !startFails);
@@ -84,10 +85,10 @@ function assertSmokeRoad(calls: string[][], { startFails, readFails }: { startFa
   assert.deepEqual(start.slice(start.indexOf("--") + 1), ["--model", "x"], "the seat's own launch arguments follow herdr's `--`");
 }
 
-function smokeAnswers(calls: string[][], { startFails, readFails }: { startFails: boolean; readFails: boolean; }) {
-  return (args: string[]): string => {
-    calls.push(args);
-    const verb = args.slice(2, 4).join(" ");
+function smokeAnswers(calls: string[][], { startFails, readFails }: SmokeFailures) {
+  return (commandArguments: string[]): string => {
+    calls.push(commandArguments);
+    const verb = commandArguments.slice(2, 4).join(" ");
     if (verb === "workspace create") return JSON.stringify({ result: { workspace: { workspace_id: "w9" }, root_pane: { pane_id: "p9" } } });
     if (verb.startsWith("agent start")) { if (startFails) throw Object.assign(new Error("timed out"), { stderr: "agent not ready after 90000 ms" }); return "{}"; }
     if (verb.startsWith("agent read")) { if (readFails) throw new Error("gone"); return TRUST; }
@@ -95,7 +96,7 @@ function smokeAnswers(calls: string[][], { startFails, readFails }: { startFails
   };
 }
 
-function withScratchHome(body: (home: string) => void): void {
+function withScratchHome(body: ScratchHomeBody): void {
   const { home, done } = scratchHome();
   try {
     body(home);

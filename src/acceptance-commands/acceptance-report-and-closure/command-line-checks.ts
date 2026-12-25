@@ -2,7 +2,7 @@
  * The verdict a command line gets before it runs: whether it is this job's to run, whether the test files a `tsx --test` line names exist, and which closure requirements it cannot meet.
  */
 import { stripLeadingCd, commandExists, FULL_CAPABILITIES, type JobCapabilities, type Classification, MUTATE_PATTERN, FLEET_LAB_PATTERNS, CORPUS_PATTERNS, tokenRefusal, firstRealToken, unmetClosureRequirements, isFile, UNVERIFIABLE_BUILTINS, SHELL_BLOCK_KEYWORDS } from "../command-classes-and-declarations.ts";
-import { leadingCdTarget, tsxTestFileArgs, type CommandTable, unmetCommandRequirements, commandTable, testFilesRunBy, operationalScriptEntries, runsTheWholeSuite } from "../suite-and-checkout-commands.ts";
+import { leadingCdTarget, tsxTestFileArguments, type CommandTable, unmetCommandRequirements, commandTable, testFilesRunBy, operationalScriptEntries, runsTheWholeSuite } from "../suite-and-checkout-commands.ts";
 import { globSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -18,7 +18,7 @@ export function testFileArgumentsResolve(command: string): { ok: true; } | { ok:
   const construct = unparseableConstruct(stripLeadingCd(command));
   if (construct) return { ok: false, unparseable: construct };
   const base = leadingCdTarget(command) ?? process.cwd();
-  const missing = tsxTestFileArgs(command).filter((pattern) => isMissingFileArgument(pattern, base));
+  const missing = tsxTestFileArguments(command).filter((pattern) => isMissingFileArgument(pattern, base));
   return missing.length === 0 ? { ok: true } : { ok: false, missing };
 }
 

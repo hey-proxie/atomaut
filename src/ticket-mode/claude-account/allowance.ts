@@ -1,6 +1,7 @@
 // @ts-check
 import { open, stat } from "node:fs/promises";
-import { LIMIT_UNREADABLE_HOLD_MS, TRANSCRIPT_TAIL_BYTES, lastSaidInTail, spentIn, spentOnPane, type SpentAllowance } from "../../accounts/account-limit-message.ts";
+import { LIMIT_UNREADABLE_HOLD_MS, TRANSCRIPT_TAIL_BYTES, lastSaidInTail, spentIn, spentOnPane } from "../../accounts/account-limit-message.ts";
+import type { SpentAllowance } from "../../accounts/account-limit-message.types.ts";
 import { replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { stillSpent } from "../queue-store/queue.ts";
 import { findTranscript } from "../pool/pool-transcripts.ts";
