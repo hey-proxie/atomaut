@@ -204,7 +204,7 @@ type AtPrompt = "prompt" | "waits" | "menu" | "not-yet";
 
 /**
  * Whether the run of `entry` at `place`, seen as `seen` this pass, is at a prompt the restart resumes: one that sits (idle or done), or one whose pane says it was
- * interrupted. A working one, one on a dialog, or one waiting for a person whose pane cannot be read, is not; one on the resume menu has it answered ({@link answeredResumeMenu}); an instance restart does not prompt a run kept waiting on its own wait, nor a boot or a herdr restart one waiting on something outside the host ({@link outsideWaitAnswer});
+ * interrupted. A working one, or one on a dialog, is not; one on the resume menu has it answered ({@link answeredResumeMenu}); an instance restart does not prompt a run kept waiting on its own wait, nor a boot or a herdr restart one waiting on something outside the host ({@link outsideWaitAnswer});
  * and a run that stopped being resumable while the screen was read is not prompted. An `unknown` agent, which herdr may not read for an interrupted session, is resumed when its pane says it was interrupted.
  * @param pr the pool, the restart, the run, its place and the status this pass read for it
  */
@@ -213,7 +213,6 @@ async function atPrompt(pr: PromptAtPr): Promise<AtPrompt> {
   const sitting = seen === "idle" || seen === "done";
   if (!sitting && seen !== "unknown") return "not-yet";
   const screen = await readScreen(ctx, place);
-  if (screen === null && entry.waiting === true) return "not-yet";
   if (await answeredResumeMenu(ctx, entry, { screen, name: place.name })) return "menu";
   const interrupted = screen?.includes(INTERRUPTED) === true;
   if (!sitting && !interrupted) return "not-yet";
@@ -223,11 +222,12 @@ async function atPrompt(pr: PromptAtPr): Promise<AtPrompt> {
 }
 
 /**
- * What the restart of `pr` answers for its run, at a prompt and not interrupted, when it leaves it unprompted, or null when it is to be prompted: an instance's own start leaves a run kept waiting
+ * What the restart of `pr` answers for its run, at a prompt and not interrupted, when it leaves it unprompted, or null when it is to be prompted: nothing is typed yet on a run waiting for a person whose pane cannot be read, an instance's own start leaves a run kept waiting
  * ({@link keptWaiting}, over the `screen` already read), a boot or a herdr restart one waiting outside the host ({@link outsideWaitAnswer}).
  */
 async function leftOnItsWait(pr: PromptAtPr, screen: string | null): Promise<"waits" | "not-yet" | null> {
   const { ctx, restart, entry } = pr;
+  if (screen === null && entry.waiting === true) return "not-yet";
   if (restart === "instance") return await keptWaiting(ctx, entry, screen) ? "waits" : null;
   return outsideWaitAnswer(ctx, pr);
 }
