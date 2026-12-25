@@ -22,7 +22,7 @@ import { recordClosedByBoard } from "../queue-store/queue.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host.ts";
 import { followTicketTexts, learnFromBlockers } from "../pool-ticket-text/pool-ticket-text.ts";
 import { readPlanSteps } from "../pool-ticket-text/pool-plan-steps.ts";
-import { readPullDeclarations } from "./pool-pull-declarations.ts";
+import { readPullDeclarations, recordOverdueDeclarations } from "./pool-pull-declarations.ts";
 import { adoptNamedBlockers, adoptNamingPulls, releaseMergedBlockers } from "./pool-blocker-cleared.ts";
 export { rebaseStacked } from "./stacked-branch-merge.ts";
 import { recordClosedWork } from "./pool-closed-work.ts";
@@ -49,10 +49,11 @@ type Notes = Readonly<Record<string, string>>;
 /**
  * Ask the tracker where each finished run's ticket and pull requests stand, so a run whose pull requests merged reads as completed, except a partial run whose ticket the tracker's integration completed, which is put back (A11-178) once the merged bodies are read, since a merged `Closes` or `Partial:` decides over the outcome's `partial`
  * (A11-181), and which tickets block each queued run, so a relation changed in the tracker and a blocker finished outside the queue both count. A refused read
- * changes nothing. A ticket's state and text are read again only when the tracker says it changed (HEY-288, {@link beginTrackerPass}).
+ * changes nothing. A ticket's state and text are read again only when the tracker says it changed (HEY-288, {@link beginTrackerPass}). First of all, a merged run whose declaration is overdue is recorded, so a read that hangs cannot keep it from a person (HEY-408).
  * @param ctx the pool's context
  */
 export async function refreshTracker(ctx: PoolContext): Promise<void> {
+  recordOverdueDeclarations(ctx);
   const pass = await readTrackerState(ctx);
   await advanceQueue(ctx);
   await settleAndHeads(ctx, pass);

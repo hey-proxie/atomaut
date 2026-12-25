@@ -16,6 +16,7 @@ Columns: **Item** is the list item the path maps to, or `none`. **Fallback** is 
 6. An After-merge check whose runner is `person` (`after-merge/dispatch.ts:15`).
 7. A `needs:chairman` label or order from the work gate (`src/work-gate/`).
 8. A refusal that stops the run until a person acts (`queue/queue-retry-refusal.ts`, `queue/queue-respond-refusal.ts`).
+9. A merged run whose pull request's declaration could not be read, or is not read 10 minutes after the merge (`declarationUnread`, `queue/queue-declaration-unread.ts`, HEY-408). It reads "Off the escalation list:", so that the cause is fixed. While the read is only pending the run is Waiting and no path reaches a person.
 
 ## The board's own stops
 

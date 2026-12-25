@@ -301,7 +301,8 @@ test("A11-206: a blocker whose merged pull request declared Partial: holds, unti
 });
 
 test("A11-206: a blocker's own finished run that declared Partial: and merged holds without any pull request body read, and releases once it closes or its ticket is Done", () => {
-  const stalled = blockerRun({ phase: "finished", partial: "step 1 of 2: the control pull request", outcome: { kind: "ready-pr", prs: [{ url: FLEET_PULL }] }, pullStates: { [FLEET_PULL]: "merged" } });
+  const stalled = blockerRun({ phase: "finished", partial: "step 1 of 2: the control pull request", outcome: { kind: "ready-pr", prs: [{ url: FLEET_PULL }] }, pullStates: { [FLEET_PULL]: "merged" },
+    declared: { kind: "partial", remains: "step 1 of 2: the control pull request", urls: [FLEET_PULL] } });
   const unread = behind183({ blockersDeclared: undefined });
   assert.equal(runStatus(stalled), "needs-you", "the board shows that run as Needs you");
   assert.deepEqual(heldWords(unread, stalled), ["blocked", "Waits for A11-183 (step 1 of 2 merged)"], "before the sweep read a body");

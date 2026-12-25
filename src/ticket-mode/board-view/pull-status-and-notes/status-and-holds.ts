@@ -1,6 +1,7 @@
 /** The status a run shows, the blockers that hold it back, and the blockers it stacks on. These read each other, so they stay in one module. */
 import { blockersFailureNote } from "../../queue/start-reads.ts";
 import { isParked, liveRunOf } from "../crashed-blockers.ts";
+import { awaitsDeclaration, isDeclarationUnread } from "../declaration-wait.ts";
 import { overlapWait } from "../overlap-hold.ts";
 import { reservedBy } from "../overlap-reserve.ts";
 import { awaitsNextPass, passOfRun } from "../plan-steps.ts";
@@ -185,12 +186,14 @@ function unFinishedStatus(entry: ViewEntry, entries: readonly ViewEntry[]): RunS
  * asks a person once the board handed it back at its limit of passes that merged nothing. `entry` is the finished run.
  * The tracker's integration completed a ticket whose work is partial, and the board could not put it back: a person is asked, ahead of the tracker's word.
  * A pull request declared partial that merged does not finish the run: the board queued the next step in its place, or, where it could not, a person is asked. A merged pass of a repeating step asks nobody while the run is live.
+ * Until the merged bodies are read the run is Waiting, and a person is asked only when the read failed or is overdue, or the run needs one for its own reason (HEY-408).
  * @param entry the finished run
  */
 function finishedTrackerStatus(entry: ViewEntry): RunStatus | null {
   if (completedEarly(entry)) return "needs-you";
   if (entry.trackerState === "completed") return "completed";
   if (entry.trackerState === "canceled" || entry.trackerState === "duplicate") return "cancelled";
+  if (isDeclarationUnread(entry)) return awaitsDeclaration(entry) ? "waiting" : "needs-you";
   const settled = settledByPulls(entry);
   if (settled === "completed" && entry.partial !== undefined) return awaitsNextPass(entry) ? "waiting" : "needs-you";
   if (settled === "cancelled" && entry.handedBack !== undefined && passOfRun(entry) !== null) return "needs-you";
