@@ -25,7 +25,7 @@ export const ACT = "no board action: fix what the line names on the default bran
 const KIND = "release-failed";
 
 /** What the sweep reads beside the code host: the repositories the board serves (`owner/name`), and where a line is said. A test gives its own. */
-export type ReleaseReads = Readonly<{ repositories: (ctx: PoolContext) => Promise<readonly string[]>; say: (line: string) => void }>;
+export type ReleaseReads = Readonly<{ repositories: (context: PoolContext) => Promise<readonly string[]>; say: (line: string) => void }>;
 
 /** When each board last read to the end: in memory, so a restarted board reads at its first refresh. */
 const lastRead = new WeakMap<PoolContext, number>();
@@ -33,24 +33,24 @@ const lastRead = new WeakMap<PoolContext, number>();
 const running = new WeakSet<PoolContext>();
 
 /** Write the release-runs signals of `ctx`'s board, when a read is due and none is under way, from the repositories and through the log `reads` gives. */
-export async function syncReleaseRuns(ctx: PoolContext, reads: ReleaseReads = { repositories: servedRepositories, say: log }): Promise<void> {
-  if (ctx.codeHost.readWorkflowStanding === undefined || running.has(ctx) || !isDue(lastRead.get(ctx), ctx.now())) return;
-  running.add(ctx);
-  await readAll(ctx, reads).finally(() => running.delete(ctx));
+export async function syncReleaseRuns(context: PoolContext, reads: ReleaseReads = { repositories: servedRepositories, say: log }): Promise<void> {
+  if (context.codeHost.readWorkflowStanding === undefined || running.has(context) || !isDue(lastRead.get(context), context.now())) return;
+  running.add(context);
+  await readAll(context, reads).finally(() => running.delete(context));
 }
 
 /** Whether a read is due at `now`, the last one having ended its read at `last` (ms, or undefined for none since the board started). PURE. */
 const isDue = (last: number | undefined, now: number): boolean => last === undefined || now - last >= READ_EVERY_MS;
 
 /** One read of every repository of `ctx`'s board, through `reads`: the signals written from it, and the time of the read kept. */
-async function readAll(ctx: PoolContext, reads: ReleaseReads): Promise<void> {
-  const { settings: { stateDir }, now } = ctx;
+async function readAll(context: PoolContext, reads: ReleaseReads): Promise<void> {
+  const { settings: { stateDir }, now } = context;
   const at = now();
   const before = loadSignals(stateDir).filter(({ kind }) => kind === KIND);
   const signals: BoardSignal[] = [];
-  for (const repository of await reads.repositories(ctx)) signals.push(...(await signalsOf({ codeHost: ctx.codeHost, say: reads.say, before }, repository)));
+  for (const repository of await reads.repositories(context)) signals.push(...(await signalsOf({ codeHost: context.codeHost, say: reads.say, before }, repository)));
   setSignals(stateDir, "release-runs", signals);
-  lastRead.set(ctx, at);
+  lastRead.set(context, at);
 }
 
 /** What one read takes a repository with: the code host, where a line is said, and the signals the source held `before` the read. */

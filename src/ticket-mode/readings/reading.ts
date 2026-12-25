@@ -64,7 +64,7 @@ export function parseReadingText(text: string): ReadingParse {
   try {
     return parseReading(JSON.parse(text));
   } catch (error) {
-    return refuse(`it is not valid JSON (${error instanceof Error ? error.message : "unreadable"})`);
+    return refuse(`it is not valid JSON (${Error.isError(error) ? error.message : "unreadable"})`);
   }
 }
 
@@ -102,8 +102,8 @@ function problemWithPeriod(period: unknown): string | null {
 }
 
 function problemWithCadence(cadenceDays: unknown): string | null {
-  const whole = Number.isInteger(cadenceDays) && (cadenceDays as number) >= 1 && (cadenceDays as number) <= MAX_CADENCE_DAYS;
-  return whole ? null : `cadenceDays must be a whole number of days from 1 to ${MAX_CADENCE_DAYS}`;
+  const isWhole = Number.isInteger(cadenceDays) && (cadenceDays as number) >= 1 && (cadenceDays as number) <= MAX_CADENCE_DAYS;
+  return isWhole ? null : `cadenceDays must be a whole number of days from 1 to ${MAX_CADENCE_DAYS}`;
 }
 
 /** What is wrong with `text`, or null when it is a reading's text. PURE. */

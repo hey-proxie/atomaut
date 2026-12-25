@@ -83,27 +83,27 @@ function boardOver({ declaration = DECLARED as Record<string, unknown>, reposito
     ...(hostHasRead ? { readArtifactFile: async (repository: string, name: string, file: string) => {
       asked.push([repository, name, file]);
       const held = artifacts.get(repository) ?? null;
-      if (held instanceof Error) throw held;
+      if (Error.isError(held)) throw held;
       return held === null ? null : { text: held, createdAt: new Date(clock.ms).toISOString() };
     } } : {}),
   } as unknown as CodeHost;
-  const ctx = { codeHost, settings: { stateDir }, now: () => clock.ms } as unknown as PoolContext;
+  const context = { codeHost, settings: { stateDir }, now: () => clock.ms } as unknown as PoolContext;
   const reads: ReadingReads = {
     repositories: async () => repositories, queued: queuedFiles, say: (line) => { said.push(line); },
     announce: (readings) => announceReadings(readings, { checkout, home, now: () => clock.ms, say: (line) => { said.push(line); }, said: new Set(), providerFor: async (config) => { built.push(config); return provider as never; } }),
   };
   return {
-    stateDir, provider, artifacts, asked, said, built, clock, ctx, reads,
+    stateDir, provider, artifacts, asked, said, built, clock, ctx: context, reads,
     publish: (reading: Reading | string) => artifacts.set(A11IGN, typeof reading === "string" ? reading : JSON.stringify(reading)),
-    read: () => syncReadings(ctx, reads),
+    read: () => syncReadings(context, reads),
     week: async (reading: Reading) => {
       artifacts.set(A11IGN, JSON.stringify(reading));
-      await syncReadings(ctx, reads);
+      await syncReadings(context, reads);
       clock.ms += WEEK_MS;
     },
     weeks: (count: number) => { clock.ms += count * WEEK_MS; },
     signals: () => loadSignals(stateDir).filter((signal) => signal.kind === "target-missed"),
-    told: () => provider.sent.filter((each) => each.destination === AUDIENCE.announcement).map((each) => each.text.split("\n")[0]),
+    told: () => provider.sent.filter((each) => each.destination === AUDIENCE.announcement).map((each) => each.text.split("\n", 1)[0]),
   };
 }
 
@@ -179,7 +179,7 @@ test("A11-548: a week the board did not see breaks the run, and a project's othe
   board.weeks(1);
   board.publish(readingOf("2026-12-07", [PASS_RATE, QUEUE_FAILURES]));
   await board.read();
-  assert.deepEqual(board.signals().map((signal) => signal.reason.split(" missed")[0]), ["acme/app: First-run pass rate"]);
+  assert.deepEqual(board.signals().map((signal) => signal.reason.split(" missed", 1)[0]), ["acme/app: First-run pass rate"]);
 });
 
 test("A11-548: a reading that is not valid is one log line naming where it came from and why, tells nothing, and is not kept", async () => {
@@ -408,8 +408,8 @@ test("HEY-388: a reading that a newer one has replaced, and whose send failed, i
 
 test("HEY-388: with more waiting than the messenger sends at once, the latest reading of each name goes out at the first read", async () => {
   const board = boardOverHistory();
-  ["2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"].forEach((period) => board.publish(readingOf(period)));
-  ["2026-11-21", "2026-11-22", "2026-11-23"].forEach((period) => board.publish(nightly(period)));
+  for (const period of ["2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"]) board.publish(readingOf(period));
+  for (const period of ["2026-11-21", "2026-11-22", "2026-11-23"]) board.publish(nightly(period));
   await board.read();
   assert.deepEqual(board.told().slice(0, 2).sort(), ["CI health, week of 2026-11-23", "Nightly ruleset read, day of 2026-11-23"]);
 });

@@ -63,7 +63,7 @@ function readExpiries(path: string): Map<string, number> {
   const saved = read.value;
   if (saved === null || typeof saved !== "object" || Array.isArray(saved)) throw refuse();
   const entries = Object.entries(saved);
-  if (!entries.every(([hashed, expires]) => /^[0-9a-f]{64}$/.test(hashed) && Number.isFinite(expires))) throw refuse();
+  if (entries.some(([hashed, expires]) => !(/^[0-9a-f]{64}$/.test(hashed) && Number.isFinite(expires)))) throw refuse();
   return new Map(entries as [string, number][]);
 }
 

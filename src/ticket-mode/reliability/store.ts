@@ -17,7 +17,7 @@ export const emptyWatches = (): WatchesFile => ({ watches: {} });
 /** Where `stateDir`'s board keeps its reliability watches. */
 export const reliabilityWatchesPath = (stateDir: string): string => join(stateDir, "tickets", RELIABILITY_WATCHES_FILE);
 
-const STATES: readonly unknown[] = ["open", "watching", "breached", "reopened", "held"];
+const STATES: ReadonlySet<unknown> = new Set(["open", "watching", "breached", "reopened", "held"]);
 
 /**
  * Read the file, change it, and write it back when the change gave a new file. Returns the file as it now is.
@@ -62,5 +62,5 @@ function isWatchesFile(value: unknown): value is WatchesFile {
   if (typeof value !== "object" || value === null) return false;
   const { watches } = value as { watches?: unknown };
   if (typeof watches !== "object" || watches === null || Array.isArray(watches)) return false;
-  return Object.values(watches).every((watch) => typeof watch === "object" && watch !== null && STATES.includes((watch as { state?: unknown }).state));
+  return Object.values(watches).every((watch) => typeof watch === "object" && watch !== null && STATES.has((watch as { state?: unknown }).state));
 }

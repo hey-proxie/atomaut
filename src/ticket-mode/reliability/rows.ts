@@ -41,7 +41,7 @@ function rowOf(watch: Watch, figures: HealthFigures | null): ReliabilityRow {
  * @param watch the watch whose standing is said
  */
 function standing(watch: Watch): string {
-  const end = watch.spec !== null && watch.began !== undefined ? `, the window ends ${iso(watch.began + watch.spec.windowMs)}` : "";
+  const end = watch.spec === null || watch.began === undefined ? "" : `, the window ends ${iso(watch.began + watch.spec.windowMs)}`;
   switch (watch.state) {
     case "open": return openStanding(watch);
     case "watching": return watch.began === undefined ? "closed, waiting for its fix to be installed on this host" : `watched since ${iso(watch.began)}${end}`;

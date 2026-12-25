@@ -60,7 +60,7 @@ const SENT = new Set(["sent", "duplicate"]);
 export async function announceReadings(readings: readonly Reading[], seams: AnnounceSeams): Promise<ReadonlySet<string>> {
   if (readings.length === 0) return new Set();
   return tellAll(readings, seams).catch((error: unknown) => {
-    seams.say(`readings: could not tell the chairman ${readings.map(readingKey).join(", ")}: ${error instanceof Error ? error.message : String(error)}`);
+    seams.say(`readings: could not tell the chairman ${readings.map(readingKey).join(", ")}: ${Error.isError(error) ? error.message : String(error)}`);
     return new Set<string>();
   });
 }
@@ -177,4 +177,4 @@ export function titleOf({ name, title }: Pick<Reading, "name" | "title">): strin
 }
 
 /** What the period is called in the heading: a week when its `cadenceDays` are seven, a day when it is one, else the days from its start. PURE. */
-const spanOf = (cadenceDays: number): string => (cadenceDays === WEEK_DAYS ? "week of" : cadenceDays === DAY_DAYS ? "day of" : "period from");
+const spanOf = (cadenceDays: number): string => (cadenceDays === WEEK_DAYS ? "week of" : (cadenceDays === DAY_DAYS ? "day of" : "period from"));

@@ -70,7 +70,7 @@ test("A11-548: run as `atomaut reading:put`, a good file lands in the host's sta
   const file = join(home, "reading.json");
   writeFileSync(file, JSON.stringify(GOOD));
   const bin = fileURLToPath(new URL("../../bin.ts", import.meta.url));
-  const run = (...args: string[]) => spawnSync(process.execPath, [bin, "reading:put", ...args], { encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: hostFile } });
+  const run = (...arguments_: string[]) => spawnSync(process.execPath, [bin, "reading:put", ...arguments_], { encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: hostFile } });
   const good = run(`--file=${file}`);
   assert.equal(good.status, 0, good.stderr);
   assert.equal(good.stdout, "reading ci-health 2026-11-30 queued for the board\n");

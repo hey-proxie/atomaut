@@ -90,12 +90,12 @@ export function figureOfDescription(description: string | null | undefined): Par
  * @param text the words after `Figure:` on the line
  */
 export function parseFigureText(text: string): Parsed {
-  const match = NUMBER_WORDS.exec(text.replace(/`/g, "").trim().replace(/\.$/, ""));
+  const match = NUMBER_WORDS.exec(text.replaceAll('`', "").trim().replace(/\.$/, ""));
   if (match === null) return refused(`"${text}" is not "<figure> under <number>", such as "synchronous holds under 10 an hour"`);
   const [, called, number, written, windowText] = match;
-  const def = FIGURES.find(({ called: pattern }) => pattern.test(called.toLowerCase().replace(/\s+/g, " ").trim()));
+  const def = FIGURES.find(({ called: pattern }) => pattern.test(called.toLowerCase().replaceAll(/\s+/g, " ").trim()));
   if (def === undefined) return refused(`"${called}" is not a figure the board serves; it serves ${FIGURE_NAMES.join(", ")}`);
-  const unit = unitOf(written?.toLowerCase().replace(/\s+/g, " "));
+  const unit = unitOf(written?.toLowerCase().replaceAll(/\s+/g, " "));
   if (unit !== null && unit !== def.unit) return refused(`${def.name} is counted in ${def.unit === "an hour" ? "holds an hour" : def.unit}, not "${written}"`);
   const window = windowText === undefined ? DEFAULT_WINDOW_MS : parseWindow(windowText);
   if (typeof window === "string") return refused(window);
@@ -136,7 +136,7 @@ export const sayReading = (figure: FigureId, reading: number): string => `${figu
  */
 export function saySpec({ figure, threshold, windowMs }: FigureSpec): string {
   const def = figureOf(figure);
-  const days = windowMs % 86_400_000 === 0 ? `${windowMs / 86_400_000}d` : windowMs % 3_600_000 === 0 ? `${windowMs / 3_600_000}h` : `${Math.round(windowMs / 60_000)}m`;
+  const days = windowMs % 86_400_000 === 0 ? `${windowMs / 86_400_000}d` : (windowMs % 3_600_000 === 0 ? `${windowMs / 3_600_000}h` : `${Math.round(windowMs / 60_000)}m`);
   return `${def.name} under ${withUnit(def, threshold)}, for ${days}`;
 }
 

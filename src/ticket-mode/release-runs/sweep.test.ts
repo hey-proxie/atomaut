@@ -53,7 +53,7 @@ test("HEY-303: a failed release is listed when its log cannot be read, has no er
 /** The reason listed for a failed release, `standing`, when the read of its job's log answers `log`: its text, none, or a rejection. */
 async function reasonWith({ log, standing = FAILED }: Readonly<{ log: string | null | Error; standing?: WorkflowStanding }>): Promise<string> {
   const board = boardOver();
-  Object.assign(board.host, { readCheckLog: () => (log instanceof Error ? Promise.reject(log) : Promise.resolve(log)) });
+  Object.assign(board.host, { readCheckLog: () => (Error.isError(log) ? Promise.reject(log) : Promise.resolve(log)) });
   await board.sweep(standing);
   return loadSignals(board.dir)[0]?.reason ?? "";
 }
@@ -65,18 +65,18 @@ function boardOver() {
   const dir = tmpDir("release-runs-");
   const clock = { ms: NOW };
   const said: string[] = [];
-  const ctx = { codeHost: host, settings: { stateDir: dir }, now: () => clock.ms } as unknown as PoolContext;
+  const context = { codeHost: host, settings: { stateDir: dir }, now: () => clock.ms } as unknown as PoolContext;
   const reads = { repositories: async () => [REPOSITORY], say: (line: string) => { said.push(line); } };
   const stands = (standing: WorkflowStanding | null): void => {
     host.workflowStandings.standings.set(REPOSITORY, new Map([["release.yml", standing]]));
   };
   const sweep = async (standing: WorkflowStanding | null): Promise<void> => {
     stands(standing);
-    await syncReleaseRuns(ctx, reads);
+    await syncReleaseRuns(context, reads);
     clock.ms += READ_EVERY_MS;
   };
   const items = () => attentionItems({ asks: [], queue: { entries: [] }, health: null, signals: loadSignals(dir) } as unknown as Parameters<typeof attentionItems>[0], clock.ms);
-  return { host, dir, clock, said, ctx, reads, stands, sweep, items };
+  return { host, dir, clock, said, ctx: context, reads, stands, sweep, items };
 }
 
 test("HEY-303: a repository with no release workflow gives no item", async () => {

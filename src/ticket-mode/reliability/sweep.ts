@@ -110,7 +110,7 @@ async function queueReopened(ctx: PoolContext, watch: Watch): Promise<boolean> {
   if (ticket === null) return refuse("the tracker has no such ticket");
   update(ctx, (queue) => enqueue(dismiss(queue, ticket.key, ctx.now()), [ticket], { choice, now: ctx.now() }));
   const entry = find(ctx.store.get(), ticket.key);
-  return entry !== undefined && entry.phase !== "finished" ? true : refuse("a finished run of it is still on the queue");
+  return entry === undefined || entry.phase === "finished" ? refuse("a finished run of it is still on the queue") : true;
 }
 
 /**
@@ -148,13 +148,13 @@ export async function syncReliabilityWatches(ctx: PoolContext): Promise<void> {
   await sweepOnce(ctx);
 }
 
-async function sweepOnce(ctx: PoolContext): Promise<void> {
-  const path = reliabilityWatchesPath(ctx.settings.stateDir);
+async function sweepOnce(context: PoolContext): Promise<void> {
+  const path = reliabilityWatchesPath(context.settings.stateDir);
   try {
-    const swept = await attemptAsync(() => sweepWatches(ctx, path));
+    const swept = await attemptAsync(() => sweepWatches(context, path));
     if (!swept.ok) log(`the reliability watches in ${path} could not be swept: ${messageOf(swept.error)}`);
   } finally {
-    sweeping.delete(ctx);
+    sweeping.delete(context);
   }
 }
 
@@ -175,11 +175,11 @@ async function sweepWatches(ctx: PoolContext, path: string): Promise<void> {
 /** What a sweep reads before it decides: the tracker's completed flags (null when it could not say), and the merge commits the running version holds. */
 type SweepRead = Readonly<{ completed: ReadonlyMap<string, boolean> | null; held: ReadonlySet<string> }>;
 
-function advancedWatches(ctx: PoolContext, file: WatchesFile, read: SweepRead): WatchesFile {
+function advancedWatches(context: PoolContext, file: WatchesFile, read: SweepRead): WatchesFile {
   const watches = Object.fromEntries(Object.entries(file.watches).map(([key, was]) => {
-    const merged = notingFixRelease(ctx, was);
-    const watch = read.completed?.get(key) === true ? notingHandFix(ctx, merged) : merged;
-    return [key, advance(watch, factsOf(ctx, watch, read))];
+    const merged = notingFixRelease(context, was);
+    const watch = read.completed?.get(key) === true ? notingHandFix(context, merged) : merged;
+    return [key, advance(watch, factsOf(context, watch, read))];
   }));
   return JSON.stringify(watches) === JSON.stringify(file.watches) ? file : { watches };
 }
@@ -246,8 +246,8 @@ function fixInstalled(ctx: PoolContext, watch: Watch, held: ReadonlySet<string>)
   const merges = fixMerges(ctx, watch);
   if (watch.reopenedAt === undefined) return isInstalled({ toolRoot, now: ctx.now, merges: () => merges, held }, watch.key);
   if (watch.releaseAtFix === undefined) return false;
-  const released = watch.releaseAtFix === null || releaseOf(toolRoot) !== watch.releaseAtFix;
-  return released && isInstalled({ toolRoot, now: ctx.now, merges: () => merges, held }, watch.key);
+  const isReleased = watch.releaseAtFix === null || releaseOf(toolRoot) !== watch.releaseAtFix;
+  return isReleased && isInstalled({ toolRoot, now: ctx.now, merges: () => merges, held }, watch.key);
 }
 
 /**
@@ -313,11 +313,11 @@ async function completedAmong(ctx: PoolContext, keys: readonly string[]): Promis
   return completedRead(ctx, ctx.source, keys);
 }
 
-async function completedRead(ctx: PoolContext, source: TicketSource, keys: readonly string[]): Promise<ReadonlyMap<string, boolean> | null> {
+async function completedRead(context: PoolContext, source: TicketSource, keys: readonly string[]): Promise<ReadonlyMap<string, boolean> | null> {
   try {
-    return new Map([...(await within(ctx, "read of the states of the reliability tickets", source.stateTypes!(keys)))].map(([key, type]) => [key, type === "completed"]));
-  } catch (err) {
-    sayOnce("states", `the reliability watches could not read their tickets' states: ${messageOf(err)}`);
+    return new Map([...(await within(context, "read of the states of the reliability tickets", source.stateTypes!(keys)))].map(([key, type]) => [key, type === "completed"]));
+  } catch (error) {
+    sayOnce("states", `the reliability watches could not read their tickets' states: ${messageOf(error)}`);
     return null;
   }
 }
@@ -348,7 +348,7 @@ function enrolled(file: WatchesFile, queue: Queue, now: number): WatchesFile {
 function withTicketsFigure(watch: Watch | undefined, ticket: Ticket): Watch {
   const parsed = figureOfDescription(ticket.description);
   const spec = parsed.kind === "figure" ? parsed.spec : null;
-  const why = parsed.kind === "refused" ? parsed.why : parsed.kind === "none" ? "its Done-when has no `Figure:` line" : undefined;
+  const why = parsed.kind === "refused" ? parsed.why : (parsed.kind === "none" ? "its Done-when has no `Figure:` line" : undefined);
   if (watch === undefined) return newWatch({ key: ticket.key, title: ticket.title, url: ticket.url, origin: "ticket" }, spec, why);
   if (watch.origin === "backfill" || watch.state === "held") return watch;
   const rest = withoutKeys(watch, "why");

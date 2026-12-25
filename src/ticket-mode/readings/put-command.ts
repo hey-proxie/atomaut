@@ -56,7 +56,7 @@ function textOf(file: string, files: PutFiles): Readonly<{ ok: true; text: strin
   try {
     return { ok: true, text: files.read(file) };
   } catch (error) {
-    return { ok: false, out: `reading:put: ${file} could not be read: ${error instanceof Error ? error.message : String(error)}` };
+    return { ok: false, out: `reading:put: ${file} could not be read: ${Error.isError(error) ? error.message : String(error)}` };
   }
 }
 

@@ -73,7 +73,7 @@ const windowClosed = (watch: Watch, spec: FigureSpec, now: number): boolean => w
 export function advance(watch: Watch, facts: Facts): Watch {
   const { completed, now } = facts;
   if (completed === null || owesReopen(watch)) return watch;
-  if (!completed) return watch.state === "open" ? watch : watch.state === "watching" ? withoutFixRelease(restarted(watch)) : restarted(watch);
+  if (!completed) return watch.state === "open" ? watch : (watch.state === "watching" ? withoutFixRelease(restarted(watch)) : restarted(watch));
   if (watch.state === "held") return watch;
   const closed: Watch = watch.state === "open" || watch.state === "reopened" ? { ...restarted(watch), state: "watching", closedAt: now } : watch;
   return watch.spec === null ? closed : watched(closed, watch.spec, facts);

@@ -50,7 +50,7 @@ function world(keys: readonly string[] = ["A11-900"], over: Parameters<typeof fa
   const served: { figures: HealthFigures | null } = { figures: figures(0) };
   let queue: Queue = enqueue(emptyQueue(3), keys.map((key) => tracker.ticketOf(key)!), { choice: { model: "sonnet", effort: "high" }, now: 0 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
-  const ctx = { settings: { stateDir, workingState: "In Progress" }, readMs: 50, store, source: tracker, now: () => clock.at, hook: { bin: "/tool/src/bin.ts" },
+  const context = { settings: { stateDir, workingState: "In Progress" }, readMs: 50, store, source: tracker, now: () => clock.at, hook: { bin: "/tool/src/bin.ts" },
     deps: { healthFigures: () => served.figures, runChoice: () => ({ model: "opus", effort: "max" }) } } as never;
   const path = reliabilityWatchesPath(stateDir);
   const finishRun = (key: string) => store.set({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key ? { ...entry, phase: "finished" as const } : entry)) });
@@ -58,7 +58,7 @@ function world(keys: readonly string[] = ["A11-900"], over: Parameters<typeof fa
     (tracker as { stateTypes: unknown }).stateTypes = replacement(tracker.stateTypes!);
   };
   return {
-    stateDir, tracker, ctx, path, finishRun, store, replaceStateTypes, sweep: () => syncReliabilityWatches(ctx), queue: () => queue, watch: (key = keys[0]) => loadWatches(path).watches[key],
+    stateDir, tracker, ctx: context, path, finishRun, store, replaceStateTypes, sweep: () => syncReliabilityWatches(context), queue: () => queue, watch: (key = keys[0]) => loadWatches(path).watches[key],
     now: () => clock.at,
     advance: (ms: number): void => { clock.at += ms; },
     serve: (next: HealthFigures | null): void => { served.figures = next; },

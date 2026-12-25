@@ -25,9 +25,9 @@ export const MAX_AHEAD_MS = 24 * 60 * 60 * 1000;
 
 /** What the sweep reads beside the code host: the repositories the board serves (`owner/name`), the readings queued on the host, what tells the chairman, and where a line is said. A test gives its own. */
 export type ReadingReads = Readonly<{
-  repositories: (ctx: PoolContext) => Promise<readonly string[]>;
+  repositories: (context: PoolContext) => Promise<readonly string[]>;
   queued: (stateDir: string) => readonly QueuedFile[];
-  announce: (readings: readonly Reading[], ctx: PoolContext) => Promise<ReadonlySet<string>>;
+  announce: (readings: readonly Reading[], context: PoolContext) => Promise<ReadonlySet<string>>;
   say: (line: string) => void;
 }>;
 
@@ -47,24 +47,24 @@ const running = new WeakSet<PoolContext>();
  * Write the readings signals of `ctx`'s board, when a read is due and none is under way, as `reads` says. A read that fails as a whole (the repositories could not be listed, the record could not be written) rejects, which the
  * board-signals sweep logs, and is tried again at the next refresh.
  */
-export async function syncReadings(ctx: PoolContext, reads: ReadingReads = defaultReads): Promise<void> {
-  if (running.has(ctx) || !isDue(lastRead.get(ctx), ctx.now())) return;
-  running.add(ctx);
-  await readAll(ctx, reads).finally(() => running.delete(ctx));
+export async function syncReadings(context: PoolContext, reads: ReadingReads = defaultReads): Promise<void> {
+  if (running.has(context) || !isDue(lastRead.get(context), context.now())) return;
+  running.add(context);
+  await readAll(context, reads).finally(() => running.delete(context));
 }
 
 /** Whether a read is due at `now`, the last one having ended its read at `last` (ms, or undefined for none since the board started). PURE. */
 const isDue = (last: number | undefined, now: number): boolean => last === undefined || now - last >= READ_EVERY_MS;
 
 /** One read of every reading of `ctx`'s board, through `reads`: each told, the record and the signals written from it, and the time of the read kept. */
-async function readAll(ctx: PoolContext, reads: ReadingReads): Promise<void> {
-  const at = ctx.now();
-  const readings = await readingsOf(ctx, reads);
-  await tellNew(readings, ctx, reads);
-  const { stateDir } = ctx.settings;
+async function readAll(context: PoolContext, reads: ReadingReads): Promise<void> {
+  const at = context.now();
+  const readings = await readingsOf(context, reads);
+  await tellNew(readings, context, reads);
+  const { stateDir } = context.settings;
   const before = recordOrNone(stateDir, reads.say);
   if (readings.length > 0 || Object.keys(before).length > 0) writeRecord(stateDir, readings.reduce(recordReading, before), at);
-  lastRead.set(ctx, at);
+  lastRead.set(context, at);
 }
 
 /** Keep `record` in `stateDir`, and write the signals it gives at `at`. A board that has never had a reading writes neither, so it never gains the source's key. */
@@ -74,11 +74,11 @@ function writeRecord(stateDir: string, record: ReadingsRecord, at: number): void
 }
 
 /** Tell the chairman those of `readings` that `ctx`'s board has not told, through `reads`, and keep which are told. */
-async function tellNew(readings: readonly Reading[], ctx: PoolContext, reads: ReadingReads): Promise<void> {
-  const kept = told.get(ctx) ?? new Set<string>();
-  told.set(ctx, kept);
+async function tellNew(readings: readonly Reading[], context: PoolContext, reads: ReadingReads): Promise<void> {
+  const kept = told.get(context) ?? new Set<string>();
+  told.set(context, kept);
   const fresh = readings.filter((reading) => !kept.has(readingKey(reading)));
-  for (const key of await reads.announce(latestFirst(fresh), ctx)) kept.add(key);
+  for (const key of await reads.announce(latestFirst(fresh), context)) kept.add(key);
 }
 
 /** `readings`, which are oldest first, as they are told: the latest of each name, then the older ones, newest first. The messenger sends only a few at once, so what is waiting from before must not delay the latest. PURE. */
@@ -99,16 +99,16 @@ function recordOrNone(stateDir: string, say: (line: string) => void): ReadingsRe
 }
 
 /** The valid readings of `ctx`'s board that `reads` finds, oldest period first, one for each name and period: those queued on the host, then each served repository's artifacts. A reading that is not valid is said and left out. */
-async function readingsOf(ctx: PoolContext, reads: ReadingReads): Promise<Reading[]> {
-  const sources = [...reads.queued(ctx.settings.stateDir), ...(await artifactsOf(ctx, reads))];
-  const found = sources.flatMap((source) => readingFrom(source, { say: sayingOnce(ctx, reads.say), now: ctx.now() }));
+async function readingsOf(context: PoolContext, reads: ReadingReads): Promise<Reading[]> {
+  const sources = [...reads.queued(context.settings.stateDir), ...(await artifactsOf(context, reads))];
+  const found = sources.flatMap((source) => readingFrom(source, { say: sayingOnce(context, reads.say), now: context.now() }));
   return oneForEach(found).sort((first, second) => first.period.localeCompare(second.period) || first.name.localeCompare(second.name));
 }
 
 /** `say`, but each line only the first time the board of `ctx` says it. */
-function sayingOnce(ctx: PoolContext, say: (line: string) => void): (line: string) => void {
-  const said = leftOut.get(ctx) ?? new Set<string>();
-  leftOut.set(ctx, said);
+function sayingOnce(context: PoolContext, say: (line: string) => void): (line: string) => void {
+  const said = leftOut.get(context) ?? new Set<string>();
+  leftOut.set(context, said);
   return (line) => {
     if (said.has(line)) return;
     said.add(line);
@@ -137,21 +137,21 @@ function oneForEach(readings: readonly Reading[]): Reading[] {
 }
 
 /** The `board-reading` artifacts of each repository that `reads` lists as served, one repository after another, each repository's newest first; none when the code host of `ctx` cannot read artifacts. */
-async function artifactsOf(ctx: PoolContext, reads: ReadingReads): Promise<QueuedFile[]> {
-  if (ctx.codeHost.readArtifactFiles === undefined && ctx.codeHost.readArtifactFile === undefined) return [];
+async function artifactsOf(context: PoolContext, reads: ReadingReads): Promise<QueuedFile[]> {
+  if (context.codeHost.readArtifactFiles === undefined && context.codeHost.readArtifactFile === undefined) return [];
   const found: QueuedFile[] = [];
-  for (const repository of await reads.repositories(ctx)) found.push(...(await artifactsIn(ctx, repository)));
+  for (const repository of await reads.repositories(context)) found.push(...(await artifactsIn(context, repository)));
   return found;
 }
 
 /** The `board-reading` artifacts of `repository`, each as a source named for a log line: every recent one, or the newest alone for a code host of `ctx` that reads no more; none when there is none or the host could not be asked. */
-async function artifactsIn(ctx: PoolContext, repository: string): Promise<QueuedFile[]> {
+async function artifactsIn(context: PoolContext, repository: string): Promise<QueuedFile[]> {
   const named = `${repository}'s ${READING_ARTIFACT} artifact`;
-  if (ctx.codeHost.readArtifactFiles === undefined) {
-    const file = await ctx.codeHost.readArtifactFile!(repository, READING_ARTIFACT, READING_FILE).catch(() => null);
+  if (context.codeHost.readArtifactFiles === undefined) {
+    const file = await context.codeHost.readArtifactFile!(repository, READING_ARTIFACT, READING_FILE).catch(() => null);
     return file === null ? [] : [{ source: named, text: file.text }];
   }
-  const files = await ctx.codeHost.readArtifactFiles(repository, READING_ARTIFACT, READING_FILE).catch(() => null);
+  const files = await context.codeHost.readArtifactFiles(repository, READING_ARTIFACT, READING_FILE).catch(() => null);
   return (files ?? []).map(({ text, createdAt }) => ({ source: `${named} of ${createdAt}`, text }));
 }
 
@@ -172,9 +172,9 @@ function readOrNull(path: string): string | null {
 }
 
 /** Tell the chairman `readings` through the messenger the board's project declares, with the checkout it names, and `ctx`'s clock. Nothing is loaded for no readings. */
-async function announceThroughHost(readings: readonly Reading[], ctx: PoolContext): Promise<ReadonlySet<string>> {
+async function announceThroughHost(readings: readonly Reading[], context: PoolContext): Promise<ReadonlySet<string>> {
   if (readings.length === 0) return new Set();
-  return announceReadings(readings, { checkout: await projectCheckout(() => import("../../project/project-config.ts")), now: ctx.now, say: log });
+  return announceReadings(readings, { checkout: await projectCheckout(() => import("../../project/project-config.ts")), now: context.now, say: log });
 }
 
 /**
