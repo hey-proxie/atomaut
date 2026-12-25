@@ -362,6 +362,7 @@ test("the plan for a leaf change lists the tests it will run and why, the lint s
   assert.deepEqual(lines.slice(2), [
     "typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)",
     "changesets: every file in .changeset/ names this package",
+    "leaks: no changed file holds a private address or a named SSH key file",
     "tests: 2 of 3: the tests that import or name a changed file (2)",
     "  src/deep.test.ts: reaches leaf in src/leaf.ts (changed)",
     "  src/direct.test.ts: reaches leaf in src/leaf.ts (changed)",
