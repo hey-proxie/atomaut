@@ -27,16 +27,6 @@ import type { Exposed, ExposedReader, PairDependencies, PairingCode, PairMode, T
 /** How long a terminal pairing code lasts, as herdr web ui's `pair` says: ten minutes, for one device. */
 const TERMINAL_MINUTES = 10;
 
-/** The mode the command line names, or an exit for the flags it cannot take. */
-function commandLineMode(): PairMode {
-  refuseUnknownFlags(["--board", "--terminal"], { entry: import.meta.url, command: "atomaut ticket:pair" });
-  if (process.argv.includes("--board") && process.argv.includes("--terminal")) {
-    process.stderr.write("ticket:pair: name --board or --terminal, not both: with neither, both codes are printed\n");
-    process.exit(1);
-  }
-  return process.argv.includes("--board") ? "board" : (process.argv.includes("--terminal") ? "terminal" : "both");
-}
-
 async function runFromCommandLine(): Promise<void> {
   const mode = commandLineMode();
   try {
@@ -236,6 +226,16 @@ async function askPairCode(settings: TicketSettings, key: string, request: typeo
   } catch {
     throw new Error(`no board page answers on 127.0.0.1:${settings.uiPort}: start it with atomaut ticket:ui`);
   }
+}
+
+/** The mode the command line names, or an exit for the flags it cannot take. */
+function commandLineMode(): PairMode {
+  refuseUnknownFlags(["--board", "--terminal"], { entry: import.meta.url, command: "atomaut ticket:pair" });
+  if (process.argv.includes("--board") && process.argv.includes("--terminal")) {
+    process.stderr.write("ticket:pair: name --board or --terminal, not both: with neither, both codes are printed\n");
+    process.exit(1);
+  }
+  return process.argv.includes("--board") ? "board" : (process.argv.includes("--terminal") ? "terminal" : "both");
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {

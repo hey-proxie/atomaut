@@ -27,7 +27,11 @@ function assertRefusedAsLastStep(body: string): void {
   for (const report of [ticketClosesReport(body, "A11-239", DEFAULT_KEYWORDS), namedTicketClosesReport(body, DEFAULT_KEYWORDS)]) assertRefusedReport(report, body);
 }
 
-/** Asserts that one report refuses the last step `body`, and names the fix. */
+/**
+ * Asserts that one report refuses the last step `body`, and names the fix.
+ * @param report the report the last step is checked by
+ * @param body the last step's body
+ */
 function assertRefusedReport(report: ReturnType<typeof ticketClosesReport>, body: string): void {
   assert.equal(report?.ok, false, JSON.stringify(body));
   assert.ok(report?.lines.join(" ").includes("The last step closes the ticket: write `Closes A11-239` and no `Partial:` line"), `${JSON.stringify(body)}: ${report?.lines.join(" ")}`);

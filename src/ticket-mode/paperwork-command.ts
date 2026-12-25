@@ -49,11 +49,6 @@ function askedOf(argv: readonly string[], environment: NodeJS.ProcessEnv): Paper
   return isUnderstood ? { url, ticket: key ?? environment[TICKET_ENV.key] ?? "" } : null;
 }
 
-/** The paperwork of the pull request `url`, read for the ticket `ticket` through the run's host settings. */
-async function paperworkOf(url: string, ticket: string) {
-  return readPaperwork(url, await seamsOf(ticket, hostSettingsOf(process.env)));
-}
-
 async function printPaperwork({ url, ticket }: PaperworkAsk): Promise<number> {
   try {
     process.stdout.write(`${JSON.stringify(await paperworkOf(url, ticket))}\n`);
@@ -62,6 +57,11 @@ async function printPaperwork({ url, ticket }: PaperworkAsk): Promise<number> {
     process.stderr.write(`ticket:paperwork: ${Error.isError(error) ? error.message.split("\n", 1)[0] : String(error)}\n`);
     return 1;
   }
+}
+
+/** The paperwork of the pull request `url`, read for the ticket `ticket` through the run's host settings. */
+async function paperworkOf(url: string, ticket: string) {
+  return readPaperwork(url, await seamsOf(ticket, hostSettingsOf(process.env)));
 }
 
 async function seamsOf(ticket: string, settings: TicketSettings): Promise<ReadSeams> {

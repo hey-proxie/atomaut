@@ -47,8 +47,8 @@ function answered(render: AnswerRenderer, environment: NodeJS.ProcessEnv, root: 
 
 /** The answer the board `environment` names gives for the tool folder `root`, read from its page reports file. */
 function answerFrom(environment: NodeJS.ProcessEnv, root: string): PageReportsAnswer {
-  const stateDir = hostSettingsOf(environment).stateDir;
-  return answerOf(readPageReports(pageReportsPath(stateDir)).updates, toolVersionAt(root));
+  const stateDirectory = hostSettingsOf(environment).stateDir;
+  return answerOf(readPageReports(pageReportsPath(stateDirectory)).updates, toolVersionAt(root));
 }
 
 /** The answer for the `updates` the file holds when this host runs `running`: the newest update to that version, or the newest update when the version is unknown. PURE. */
@@ -58,8 +58,8 @@ export function answerOf(updates: readonly ReportedUpdate[], running: string | n
 
 /** The lines a run reads for `answer`: a line for each page of the last update, or that none reported it, then a line for each other update the file holds, the newest first. PURE. */
 function asText(answer: PageReportsAnswer): string {
-  const { running, last, updates } = answer;
   // eslint-disable-next-line unicorn/prefer-default-parameters -- running is null, not undefined, when the version cannot be read, which a default would not take
+  const { running, last, updates } = answer;
   const head = last === null ? [`no page reported the update to ${running ?? "a newer version"}`] : last.pages.map(pageLine);
   const earlier = updates.filter((update) => update !== last).toReversed().map(earlierLine);
   return [...head, ...(earlier.length === 0 ? [] : ["earlier updates:", ...earlier])].join("\n");

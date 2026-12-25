@@ -26,7 +26,7 @@ import { hostFilePath, type TicketSettings } from "./settings/settings.ts";
 import type { TicketSource } from "./ticket-source/source.ts";
 import { onListenFailure } from "./server/start-exit.ts";
 import { applyCopies, copiesOf, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData } from "./thread-messages.ts";
-import type { AnswerHandler, AnswerTimedOptions, BoardPort, CommandOnPath, LatestReadParts, LatestSnapshot, ListenAnnounceOptions, PageRead, PageReadNoter, ReadBoardParts, Routes, Sender, SnapshotHandler, TerminalAddressParts, TerminalAddressRead } from "./request-thread.types.ts";
+import type { AnswerHandler, AnswerTimedOptions, RequestListener, BoardPort, CommandOnPath, LatestReadParts, LatestSnapshot, ListenAnnounceOptions, PageRead, PageReadNoter, ReadBoardParts, Routes, Sender, SnapshotHandler, TerminalAddressParts, TerminalAddressRead } from "./request-thread.types.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
 /**
@@ -93,8 +93,11 @@ function serverOf(data: RequestThreadData, routes: Routes, recorder: LoopRecorde
   return server;
 }
 
-/** The request listener of this thread: it answers each request, and says why and answers a 500 when answering fails. */
-function answerEach(options: AnswerTimedOptions): (request: IncomingMessage, response: ServerResponse) => Promise<void> {
+/**
+ * The request listener of this thread: it answers each request, and says why and answers a 500 when answering fails.
+ * @param options the instance's port and key, its route table and the loop recorder
+ */
+function answerEach(options: AnswerTimedOptions): RequestListener {
   return async (request, response) => {
     try {
       await answerTimed(request, response, options);

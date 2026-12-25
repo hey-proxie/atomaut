@@ -1,5 +1,5 @@
 // @ts-check
-import type { Server } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { LoopRecorder } from "./instance-health/loop-minutes.ts";
 import type { Api, ReadBoard } from "./read-routes.types.ts";
 import type { TicketSource } from "./ticket-source/source.ts";
@@ -49,3 +49,6 @@ export type TerminalAddressParts = Readonly<{ latest: () => BoardSnapshot; termi
 
 /** The terminal address as the board thread last read it, asked for again first. */
 export type TerminalAddressRead = () => Promise<BoardSnapshot["terminal"]>;
+
+/** Answers one request, with the response it is answered on. */
+export type RequestListener = (request: IncomingMessage, response: ServerResponse) => Promise<void>;
