@@ -97,7 +97,6 @@
     "src/packaging/changelog-from-changesets.test.ts",
     "src/packaging/changeset-sweep-gone.test.ts",
     "src/packaging/check-changed-lint-and-typecheck.test.ts",
-    "src/packaging/check-changed-selection.test.ts",
     "src/packaging/check-changed-warm-caches.test.ts",
     "src/packaging/close-rows-sweep.test.ts",
     "src/packaging/closes-mismatch-check.test.ts",
