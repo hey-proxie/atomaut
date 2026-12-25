@@ -20,15 +20,16 @@ const answers = (over: Record<string, unknown> = {}): Record<string, unknown> =>
 });
 
 /** `gh` over `world`, which adds each path asked for to `calls`: a path it does not hold is refused. */
-const over = (world: Record<string, unknown>, calls: string[] = []) => async (args: string[]): Promise<string> => {
-  calls.push(args[1]);
-  if (!Object.hasOwn(world, args[1])) throw new Error("HTTP 404");
-  return JSON.stringify(world[args[1]]);
+const over = (world: Record<string, unknown>, calls: string[] = []) => async (arguments_: string[]): Promise<string> => {
+  calls.push(arguments_[1]);
+  if (!Object.hasOwn(world, arguments_[1])) throw new Error("HTTP 404");
+  return JSON.stringify(world[arguments_[1]]);
 };
 
 test("HEY-278: the durations are those of the job of the same name in the newest successful runs of the same workflow, newest first", async () => {
   const calls: string[] = [];
-  assert.deepEqual(await readUsualDurations(JOB, over(answers(), calls)), [240_000, 180_000]);
+  const durations = await readUsualDurations(JOB, over(answers(), calls));
+  assert.deepEqual(durations, [240_000, 180_000]);
   assert.equal(calls.length, 5, "the job, its run, the list, and the jobs of each run listed");
 });
 
@@ -42,6 +43,7 @@ test("HEY-278: an address that names no job, a refused read and an answer of ano
   const partly = answers();
   delete partly[`${API}/runs/1/jobs?per_page=100`];
   assert.equal(await readUsualDurations(JOB, over(partly)), null, "one run whose jobs are refused");
-  assert.equal(await readUsualDurations(JOB, over(answers({ [`${API}/runs/51093527407`]: {} }))), null, "a run that names no workflow");
+  const unnamed = answers({ [`${API}/runs/51093527407`]: {} });
+  assert.equal(await readUsualDurations(JOB, over(unnamed)), null, "a run that names no workflow");
   assert.equal(await readUsualDurations(JOB, async () => "not json"), null);
 });

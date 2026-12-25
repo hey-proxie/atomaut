@@ -1,15 +1,17 @@
 import type { CiJob, CiRun, RunArtifact } from "../../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
-import { type ListedJob, withUnacquiredFacts } from "./unacquired-jobs.ts";
+import { withUnacquiredFacts } from "./unacquired-jobs.ts";
+import type { ListedJob } from "./unacquired-jobs.types.ts";
+import type { ListedArtifact, ListedArtifactEntry, ListedCiJob, ListedJobSteps, RunAddress, RunArtifactsAsk } from "./ci-run.types.ts";
 
 /** The fields asked of `gh run view`. */
 export const CI_RUN_FIELDS = "status,conclusion,url,name,jobs,attempt,startedAt,headSha";
 
 /** The statuses GitHub reports for a run that has not started: all are read as `queued`, the board's one word for "not running yet". A status this does not know is not guessed at. */
-const NOT_STARTED: readonly string[] = ["queued", "requested", "waiting", "pending"];
+const NOT_STARTED: ReadonlySet<string> = new Set(["queued", "requested", "waiting", "pending"]);
 
 /** The `gh` arguments that read run `runId` of `repository`. */
-const runArgs = (repository: string, runId: number): string[] => ["run", "view", String(runId), "--repo", repository, "--json", CI_RUN_FIELDS];
+const runArguments = (repository: string, runId: number): string[] => ["run", "view", String(runId), "--repo", repository, "--json", CI_RUN_FIELDS];
 
 /**
  * Run `runId` of `repository` (`owner/name`), or null for "could not ask". GitHub reports an empty `conclusion` for a run that has not finished, which is read as none; a run that has completed with none is not a run this can judge, and is null.
@@ -20,7 +22,7 @@ const runArgs = (repository: string, runId: number): string[] => ["run", "view",
  */
 export function readCiRun(repository: string, runId: number, gh: Gh): CiRun | null {
   try {
-    return runIn(gh(runArgs(repository, runId)));
+    return runIn(gh(runArguments(repository, runId)));
   } catch (error) {
     void error;
     return null;
@@ -34,11 +36,11 @@ export function readCiRun(repository: string, runId: number, gh: Gh): CiRun | nu
 function runIn(text: string): CiRun | null {
   const answer = JSON.parse(text);
   const { status, conclusion, url, name } = answer;
-  const known = NOT_STARTED.includes(status) ? "queued" : status;
-  if (!["queued", "in_progress", "completed"].includes(known) || typeof url !== "string" || typeof name !== "string") return null;
+  const known = NOT_STARTED.has(status) ? "queued" : status;
+  if (typeof url !== "string" || typeof name !== "string" || !["queued", "in_progress", "completed"].includes(known)) return null;
   const concluded = typeof conclusion === "string" && conclusion !== "" ? conclusion : null;
   if ((known === "completed") !== (concluded !== null)) return null;
-  const attempt = Number.isInteger(answer.attempt) ? { attempt: answer.attempt, startedAt: timeOf(answer.startedAt) } : {};
+  const attempt = Number.isSafeInteger(answer.attempt) ? { attempt: answer.attempt, startedAt: timeOf(answer.startedAt) } : {};
   const jobList = Array.isArray(answer.jobs) ? { jobList: answer.jobs.map(jobOf) } : {};
   const headSha = typeof answer.headSha === "string" && answer.headSha !== "" ? { headSha: answer.headSha } : {};
   return { status: known, conclusion: concluded, url, name, jobs: jobsOf(answer.jobs), ...attempt, ...jobList, ...headSha };
@@ -56,7 +58,7 @@ const timeOf = (value: unknown): string | null => (typeof value === "string" && 
  * @param job the listed job
  * @returns the job
  */
-function jobOf(job: { name?: unknown; status?: unknown; conclusion?: unknown; startedAt?: unknown; completedAt?: unknown; steps?: unknown; url?: unknown } | null): CiJob {
+function jobOf(job: ListedCiJob | null): CiJob {
   const status = job?.status === "queued" || job?.status === "in_progress" || job?.status === "completed" ? job.status : "waiting";
   const conclusion = typeof job?.conclusion === "string" && job.conclusion !== "" ? job.conclusion : null;
   return { name: String(job?.name ?? ""), status, conclusion, queuedAt: timeOf(job?.startedAt), completedAt: timeOf(job?.completedAt), ...listedOf(job) };
@@ -66,7 +68,7 @@ function jobOf(job: { name?: unknown; status?: unknown; conclusion?: unknown; st
  * The names of a job's failed steps and the address of its page, each left out when the job is listed with none.
  * @param job the listed job
  */
-const listedOf = (job: { steps?: unknown; url?: unknown } | null): Pick<CiJob, "failedSteps" | "detailsUrl"> =>
+const listedOf = (job: ListedJobSteps | null): Pick<CiJob, "failedSteps" | "detailsUrl"> =>
   ({ ...failedStepsOf(job?.steps), ...(typeof job?.url === "string" ? { detailsUrl: job.url } : {}) });
 
 /**
@@ -88,9 +90,13 @@ const ARTIFACTS_PER_PAGE = 100;
  * @param gh the plugin's `gh`
  * @returns the artifacts, or null
  */
-export async function readRunArtifactsAsync(ask: Readonly<{ repository: string; runId: number; name: string }>, gh: AsyncGh): Promise<readonly RunArtifact[] | null> {
+export async function readRunArtifactsAsync(ask: RunArtifactsAsk, gh: AsyncGh): Promise<readonly RunArtifact[] | null> {
   const path = `repos/${ask.repository}/actions/runs/${ask.runId}/artifacts?name=${encodeURIComponent(ask.name)}&per_page=${ARTIFACTS_PER_PAGE}`;
-  return gh(["api", path]).then(artifactsIn).catch(() => null);
+  try {
+    return artifactsIn(await gh(["api", path]));
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -109,7 +115,7 @@ function artifactsIn(text: string): readonly RunArtifact[] | null {
  * @param artifact the listed entry
  * @returns whether it can be read
  */
-const isListedArtifact = (artifact: { created_at?: unknown; expired?: unknown } | null): artifact is { created_at: string; expired: boolean } =>
+const isListedArtifact = (artifact: ListedArtifactEntry | null): artifact is ListedArtifact =>
   timeOf(artifact?.created_at) !== null && typeof artifact?.expired === "boolean";
 
 /**
@@ -130,7 +136,7 @@ function jobsOf(jobs: unknown): CiRun["jobs"] {
  */
 export async function readCiRunAsync(repository: string, runId: number, gh: AsyncGh): Promise<CiRun | null> {
   try {
-    return await withFacts({ repository, runId }, await gh(runArgs(repository, runId)), gh);
+    return await withFacts({ repository, runId }, await gh(runArguments(repository, runId)), gh);
   } catch (error) {
     void error;
     return null;
@@ -143,7 +149,7 @@ export async function readCiRunAsync(repository: string, runId: number, gh: Asyn
  * @param text what `gh` printed
  * @param gh the plugin's async `gh`
  */
-async function withFacts(at: Readonly<{ repository: string; runId: number }>, text: string, gh: AsyncGh): Promise<CiRun | null> {
+async function withFacts(at: RunAddress, text: string, gh: AsyncGh): Promise<CiRun | null> {
   const run = runIn(text);
   if (run?.jobList === undefined) return run;
   const listed = JSON.parse(text).jobs as readonly ListedJob[];

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { CI_RUN_FIELDS, readCiRun, readCiRunAsync, readRunArtifactsAsync } from "./ci-run.ts";
 import { GhFailure } from "../gh.ts";
 import type { Gh } from "../index.types.ts";
+import type { TextOf } from "./ci-run.types.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const URL = "https://github.com/a11ign/agent-org/actions/runs/42";
@@ -29,7 +30,7 @@ test("A11-245: a finished run is read with its conclusion, whatever the conclusi
 
 test("A11-245: the run is asked of its own repository by id, for the fields the reader needs and nothing else", () => {
   const calls: string[][] = [];
-  readCiRun(REPOSITORY, 42, (args) => { calls.push(args); return JSON.stringify(RUNNING); });
+  readCiRun(REPOSITORY, 42, (arguments_) => { calls.push(arguments_); return JSON.stringify(RUNNING); });
   assert.deepEqual(calls, [["run", "view", "42", "--repo", REPOSITORY, "--json", CI_RUN_FIELDS]]);
   assert.equal(CI_RUN_FIELDS, "status,conclusion,url,name,jobs,attempt,startedAt,headSha");
 });
@@ -38,8 +39,13 @@ test("A11-245: a run held for approval or a runner is queued, not unreadable", (
   for (const status of ["requested", "waiting", "pending"]) assert.equal(readCiRun(REPOSITORY, 42, answering({ ...RUNNING, status }))?.status, "queued", status);
 });
 
+/**
+ * A `gh` that GitHub refuses: the run is not found.
+ * @param arguments_ the `gh` argv
+ */
+const refusing: Gh = (arguments_) => { throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Could not resolve to a Run with the databaseId of 42 (HTTP 404)\n" }); };
+
 test("A11-245: a run GitHub refuses, or answers in a shape this cannot read, is null and never a verdict", () => {
-  const refusing: Gh = (args) => { throw new GhFailure(args, { status: 1, stdout: "", stderr: "gh: Could not resolve to a Run with the databaseId of 42 (HTTP 404)\n" }); };
   assert.equal(readCiRun(REPOSITORY, 42, refusing), null);
   assert.equal(readCiRun(REPOSITORY, 42, () => "not json"), null);
   assert.equal(readCiRun(REPOSITORY, 42, answering({ ...RUNNING, status: "stalled" })), null, "a status this does not know");
@@ -90,18 +96,20 @@ test("HEY-264: the run's attempt, its start and each job's state and queue time 
 test("HEY-264: the artifacts of a name are asked of the run, and read with their time and expiry", async () => {
   const calls: string[][] = [];
   const answer = { total_count: 1, artifacts: [{ id: 17550584978, name: "keep darwin", expired: false, created_at: "2026-12-22T13:42:39Z" }] };
-  const read = await readRunArtifactsAsync({ repository: REPOSITORY, runId: 42, name: "keep darwin" }, async (args) => { calls.push(args); return JSON.stringify(answer); });
+  const read = await readRunArtifactsAsync({ repository: REPOSITORY, runId: 42, name: "keep darwin" }, async (arguments_) => { calls.push(arguments_); return JSON.stringify(answer); });
   assert.deepEqual(read, [{ createdAt: "2026-12-22T13:42:39Z", expired: false }]);
   assert.deepEqual(calls, [["api", `repos/${REPOSITORY}/actions/runs/42/artifacts?name=keep%20darwin&per_page=100`]]);
 });
 
+/** The artifacts of run 42 that `text` answers the listing with, as {@link readRunArtifactsAsync} reads them. */
+const readArtifactsOf = (text: TextOf) => readRunArtifactsAsync({ repository: REPOSITORY, runId: 42, name: "k" }, async () => text());
+
 test("HEY-264: artifacts GitHub refuses, cuts short or answers in another shape are null, never none", async () => {
-  const read = (text: () => string) => readRunArtifactsAsync({ repository: REPOSITORY, runId: 42, name: "k" }, async () => text());
-  assert.equal(await read(() => { throw new Error("HTTP 404"); }), null);
-  assert.equal(await read(() => "not json"), null);
-  assert.equal(await read(() => JSON.stringify({ total_count: 101, artifacts: [] })), null);
-  assert.equal(await read(() => JSON.stringify({ total_count: 1, artifacts: [{ expired: false }] })), null);
-  assert.deepEqual(await read(() => JSON.stringify({ total_count: 0, artifacts: [] })), []);
+  assert.equal(await readArtifactsOf(() => { throw new Error("HTTP 404"); }), null);
+  assert.equal(await readArtifactsOf(() => "not json"), null);
+  assert.equal(await readArtifactsOf(() => JSON.stringify({ total_count: 101, artifacts: [] })), null);
+  assert.equal(await readArtifactsOf(() => JSON.stringify({ total_count: 1, artifacts: [{ expired: false }] })), null);
+  assert.deepEqual(await readArtifactsOf(() => JSON.stringify({ total_count: 0, artifacts: [] })), []);
 });
 
 test("HEY-369: a job's end and the names of its failed steps are read, and a job that lists no steps says none", () => {
@@ -125,10 +133,10 @@ const ENDED_RUN = { status: "completed", conclusion: "cancelled", url: URL, name
 /** A `gh` that answers the run with `jobs`, its job list, and the `annotations` (refused when they are null), and keeps what it was asked. */
 function emulator(jobs: readonly object[] = [UNTAKEN], annotations: unknown = ANNOTATIONS) {
   const calls: string[] = [];
-  const gh = async (args: string[]): Promise<string> => {
-    calls.push(args.join(" "));
-    if (args[0] === "run") return JSON.stringify({ ...ENDED_RUN, jobs });
-    if (!args[1].endsWith("/annotations")) return JSON.stringify(LISTED);
+  const gh = async (arguments_: string[]): Promise<string> => {
+    calls.push(arguments_.join(" "));
+    if (arguments_[0] === "run") return JSON.stringify({ ...ENDED_RUN, jobs });
+    if (!arguments_[1].endsWith("/annotations")) return JSON.stringify(LISTED);
     if (annotations === null) throw new Error("HTTP 403");
     return JSON.stringify(annotations);
   };
@@ -146,18 +154,21 @@ test("HEY-394: a job with no step and the not-acquired annotation is unacquired,
 
 test("HEY-394: a job any step of which ran is not one, whatever its annotations, and they are not read", async () => {
   const { read, calls } = emulator([{ ...UNTAKEN, steps: [{ name: "set up", conclusion: "cancelled" }] }]);
-  assert.equal((await read(EMULATOR, EMULATOR_RUN))?.jobList?.[0].notAcquired, false);
+  const run = await read(EMULATOR, EMULATOR_RUN);
+  assert.equal(run?.jobList?.[0].notAcquired, false);
   assert.equal(calls.length, 1);
 });
 
 test("HEY-394: a job cancelled by hand before a step ran is not one", async () => {
   const { read } = emulator([UNTAKEN], [{ message: "The operation was canceled." }]);
-  assert.equal((await read(EMULATOR, EMULATOR_RUN))?.jobList?.[0].notAcquired, false);
+  const run = await read(EMULATOR, EMULATOR_RUN);
+  assert.equal(run?.jobList?.[0].notAcquired, false);
 });
 
 test("HEY-394: annotations that cannot be read leave the fact absent", async () => {
   const { read } = emulator([UNTAKEN], null);
-  const job = (await read(EMULATOR, EMULATOR_RUN))?.jobList?.[0];
+  const run = await read(EMULATOR, EMULATOR_RUN);
+  const job = run?.jobList?.[0];
   assert.equal(job !== undefined && "notAcquired" in job, false);
 });
 

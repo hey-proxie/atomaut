@@ -6,6 +6,7 @@
  * and a page with no run that says how the workflow stands. Null too while a re-run newer than the run that says is unsettled, unless that run failed. A run a pull request started never says: a fork's branch can have the default branch's name, which the `branch` filter matches.
  */
 import type { WorkflowStanding } from "../../../src/plugins/contracts/code-host.ts";
+import type { FailedJobs, FailedJobsOf, Run, WorkflowOnBranch } from "./workflow-standing.types.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { FAILED, failedJobsIn, jobsArguments } from "../merge-flow/merge-queue.ts";
@@ -17,9 +18,6 @@ const NOT_FOUND = /\(HTTP 404\)/;
 /** The events whose success is a release: a success of any other event is not known to have released. */
 const RELEASING: ReadonlySet<string> = new Set(["push", "workflow_dispatch"]);
 
-/** One run of the workflow as far as its standing is read from it. */
-type Run = Readonly<{ id: number; html_url: string; event: string; conclusion: unknown; created_at: string; run_attempt?: unknown }>;
-
 /** How `workflow` (a file name) of `repository` (`owner/name`) stands on its default branch, read through `gh`, or null for "could not ask". */
 export async function readWorkflowStanding(repository: string, workflow: string, gh: AsyncGh): Promise<WorkflowStanding | null> {
   try {
@@ -29,9 +27,6 @@ export async function readWorkflowStanding(repository: string, workflow: string,
     return null;
   }
 }
-
-/** The workflow, by its file name, of a repository (`owner/name`), on the branch its standing is read on. */
-type WorkflowOnBranch = Readonly<{ repository: string; workflow: string; branch: string }>;
 
 /** The standing of the workflow `on` names, read through `gh`. THROWS what `gh` throws but a 404 for the runs, and a parse error. */
 async function standingOn(on: WorkflowOnBranch, gh: AsyncGh): Promise<WorkflowStanding | null> {
@@ -56,7 +51,7 @@ async function runsTextOf({ repository, workflow, branch }: WorkflowOnBranch, gh
  * The standing the `listed` runs make, newest first, with the failed jobs of the newest that says read by `jobsOf` when it failed. Null when it did not fail and a newer run's re-run has not concluded: a re-run takes its run's conclusion
  * away, so an older green run would clear a failure that no release has yet put right.
  */
-async function standingOf(listed: readonly Run[], jobsOf: (run: Run) => Promise<Extract<WorkflowStanding, { kind: "failed" }>["jobs"]>): Promise<WorkflowStanding | null> {
+async function standingOf(listed: readonly Run[], jobsOf: FailedJobsOf): Promise<WorkflowStanding | null> {
   const deciding = listed.filter(isDeciding);
   const [newest] = deciding;
   if (newest !== undefined && FAILED.has(newest.conclusion)) return failedStanding(deciding, await jobsOf(newest));
@@ -66,11 +61,11 @@ async function standingOf(listed: readonly Run[], jobsOf: (run: Run) => Promise<
 }
 
 /** The standing of the `deciding` runs, newest first and the newest a failure, whose newest failed `jobs` are these. PURE. */
-function failedStanding(deciding: readonly Run[], jobs: Extract<WorkflowStanding, { kind: "failed" }>["jobs"]): WorkflowStanding {
+function failedStanding(deciding: readonly Run[], jobs: FailedJobs): WorkflowStanding {
   const [newest] = deciding;
   const green = deciding.findIndex((run) => !FAILED.has(run.conclusion));
   const failures = green === -1 ? deciding : deciding.slice(0, green);
-  return { kind: "failed", runId: newest.id, runUrl: newest.html_url, since: Date.parse(failures[failures.length - 1].created_at), streak: failures.length, jobs };
+  return { kind: "failed", runId: newest.id, runUrl: newest.html_url, since: Date.parse(failures.at(-1)?.created_at ?? ""), streak: failures.length, jobs };
 }
 
 /** Whether a run is a re-run, by its `attempt` number, that is still going or was cancelled, of a run no pull request started (its `event`), by its `conclusion`. PURE. */
@@ -83,5 +78,5 @@ const isDeciding = ({ event, conclusion }: Run): boolean => (FAILED.has(conclusi
 /** Whether `run`, one run of GitHub's answer, has every field the standing reads. PURE. */
 function isRun(run: unknown): run is Run {
   const { id, html_url: url, event, created_at: created } = (run ?? {}) as Record<string, unknown>;
-  return Number.isInteger(id) && typeof url === "string" && typeof event === "string" && typeof created === "string" && !Number.isNaN(Date.parse(created));
+  return Number.isSafeInteger(id) && typeof url === "string" && typeof event === "string" && typeof created === "string" && !Number.isNaN(Date.parse(created));
 }

@@ -9,22 +9,24 @@
  */
 import type { WorkflowRunBrief } from "../../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh } from "../index.types.ts";
+import type { ReadableRun, RunsAsk } from "./workflow-runs.types.ts";
 
 /** The most runs GitHub answers in one page. */
 export const MAX_RUNS = 100;
 
-/** Which runs are asked for: the newest `limit` of `repository` (`owner/name`), only those `event` started when it is given. */
-export type RunsAsk = Readonly<{ repository: string; limit: number; event?: string | undefined }>;
-
 /** The `gh` arguments that read the newest `limit` runs of `repository`, `limit` held to one page, only those `event` started when it is given. */
-export const workflowRunsArgs = ({ repository, limit, event }: RunsAsk): string[] => {
+export const workflowRunsArguments = ({ repository, limit, event }: RunsAsk): string[] => {
   const filter = event === undefined ? "" : `&event=${encodeURIComponent(event)}`;
   return ["api", `repos/${repository}/actions/runs?per_page=${Math.min(Math.max(Math.trunc(limit), 1), MAX_RUNS)}${filter}`];
 };
 
 /** The newest workflow runs `asked` for, newest first, read through `gh`, or null for "could not ask": a refusal or an answer that is not a list of runs. */
-export function recentWorkflowRuns(asked: RunsAsk, gh: AsyncGh): Promise<readonly WorkflowRunBrief[] | null> {
-  return gh(workflowRunsArgs(asked)).then(runsIn).catch(() => null);
+export async function recentWorkflowRuns(asked: RunsAsk, gh: AsyncGh): Promise<readonly WorkflowRunBrief[] | null> {
+  try {
+    return runsIn(await gh(workflowRunsArguments(asked)));
+  } catch {
+    return null;
+  }
 }
 
 /** The runs in `text`, as `gh` printed it, each one the board can read, or null when it lists none as GitHub does. */
@@ -40,13 +42,13 @@ function runsIn(text: string): readonly WorkflowRunBrief[] | null {
 function runOf(run: unknown): WorkflowRunBrief | null {
   if (typeof run !== "object" || run === null) return null;
   const { path, name, id, html_url: url, event, conclusion, created_at: created } = run as Record<string, unknown>;
-  const createdAt = typeof created === "string" ? Date.parse(created) : Number.NaN;
+  const createdAt = typeof created === "string" ? Date.parse(created) : NaN;
   if (!isReadable({ texts: [path, url, event], id, createdAt, conclusion })) return null;
   return { workflow: path as string, name: typeof name === "string" && name !== "" ? name : path as string, runId: id as number, url: url as string, event: event as string, conclusion: conclusion === "" ? null : conclusion as string | null, createdAt };
 }
 
 /** Whether a run's fields are what the board reads: its `texts` (path, page and event) each a word or more, its `id` a number, its `createdAt` a time, and its `conclusion` text or null. */
-function isReadable({ texts, id, createdAt, conclusion }: Readonly<{ texts: readonly unknown[]; id: unknown; createdAt: number; conclusion: unknown }>): boolean {
+function isReadable({ texts, id, createdAt, conclusion }: ReadableRun): boolean {
   const named = texts.every((value) => typeof value === "string" && value !== "");
   return named && typeof id === "number" && !Number.isNaN(createdAt) && (conclusion === null || typeof conclusion === "string");
 }

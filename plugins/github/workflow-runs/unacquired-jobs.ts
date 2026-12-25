@@ -6,12 +6,13 @@
  */
 import type { CiJob } from "../../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh } from "../index.types.ts";
+import type { AnnotationRead, CreatedJob, KeptAnswer, KeptJobList, ListedJob, ListedJobCreation, ListedJobLabels, UnstartedAsk } from "./unacquired-jobs.types.ts";
 
 /** GitHub's annotation on a job no runner took: "The job was not acquired by Runner of type hosted even after multiple attempts". */
 const NOT_ACQUIRED = /was not acquired by Runner of type\b/i;
 
 /** The ways such a job ends. */
-const ENDED_UNSTARTED: readonly string[] = ["cancelled", "failure"];
+const ENDED_UNSTARTED: ReadonlySet<string> = new Set(["cancelled", "failure"]);
 
 /** The most answers kept: past it the memory starts again. */
 const KEPT_ANSWERS = 2000;
@@ -20,16 +21,7 @@ const KEPT_ANSWERS = 2000;
 const ANSWERS = new WeakMap<AsyncGh, Map<string, boolean>>();
 
 /** The job lists already read, by the `gh` they were read with and then by repository, run and the jobs' ids, which are new for each attempt. */
-const CREATED = new WeakMap<AsyncGh, Map<string, ReadonlyMap<number, Created>>>();
-
-/** A job as `gh run view --json jobs` lists it, as far as this reads it. */
-export type ListedJob = Readonly<{ databaseId?: unknown; steps?: unknown }> | null;
-
-/** What a job was created with: when, and the labels it asked a runner to have. */
-type Created = Readonly<{ createdAt: string | null; labels: readonly string[] }>;
-
-/** The run whose jobs are read: its repository, id and the jobs as listed. */
-export type UnstartedAsk = Readonly<{ repository: string; runId: number; listed: readonly ListedJob[] }>;
+const CREATED = new WeakMap<AsyncGh, Map<string, ReadonlyMap<number, CreatedJob>>>();
 
 /**
  * `jobs`, the parsed form of `ask.listed` in the same order, with `notAcquired` on each job that ended cancelled or failed, and `createdAt` and `labels` on each job when one is unacquired.
@@ -44,10 +36,10 @@ export async function withUnacquiredFacts(jobs: readonly CiJob[], ask: Unstarted
 }
 
 /** Whether `job`, listed as `listed`, is unacquired, as `read` answers of its annotations: undefined for a job that did not end cancelled or failed, or when it cannot be told. A job any step of which is listed is not one. */
-async function notAcquiredOf(job: CiJob, listed: ListedJob, read: (jobId: number) => Promise<boolean | undefined>): Promise<boolean | undefined> {
-  if (job.status !== "completed" || !ENDED_UNSTARTED.includes(job.conclusion ?? "") || !Array.isArray(listed?.steps)) return undefined;
+async function notAcquiredOf(job: CiJob, listed: ListedJob, read: AnnotationRead): Promise<boolean | undefined> {
+  if (job.status !== "completed" || !ENDED_UNSTARTED.has(job.conclusion ?? "") || !Array.isArray(listed?.steps)) return undefined;
   if (listed.steps.length > 0) return false;
-  return Number.isInteger(listed.databaseId) ? read(listed.databaseId as number) : undefined;
+  return Number.isSafeInteger(listed.databaseId) ? read(listed.databaseId as number) : undefined;
 }
 
 /** {@link readAnnotation} of job `jobId` of `repository` with `gh`, read once. */
@@ -61,7 +53,7 @@ async function annotated(gh: AsyncGh, repository: string, jobId: number): Promis
 }
 
 /** Keep the `answer` read with `gh` under `key`. */
-function keep(gh: AsyncGh, { key, answer }: Readonly<{ key: string; answer: boolean }>): void {
+function keep(gh: AsyncGh, { key, answer }: KeptAnswer): void {
   const answers = ANSWERS.get(gh) ?? new Map<string, boolean>();
   if (answers.size >= KEPT_ANSWERS) answers.clear();
   ANSWERS.set(gh, answers.set(key, answer));
@@ -92,13 +84,13 @@ async function withCreated(jobs: readonly CiJob[], ask: UnstartedAsk, gh: AsyncG
 const unsaid = ({ notAcquired, ...job }: CiJob): CiJob => (notAcquired === false ? { ...job, notAcquired } : job);
 
 /** When each job of the latest attempt of the run of `ask` was created and what labels it asked for, by job id, read with `gh` once for the jobs `repository`, `runId` and `listed` name, or null when the list cannot be read. */
-async function readCreated(gh: AsyncGh, ask: UnstartedAsk): Promise<ReadonlyMap<number, Created> | null> {
+async function readCreated(gh: AsyncGh, ask: UnstartedAsk): Promise<ReadonlyMap<number, CreatedJob> | null> {
   const key = `${ask.repository}#${ask.runId} ${ask.listed.map((job) => job?.databaseId).join(",")}`;
   return CREATED.get(gh)?.get(key) ?? await askCreated(gh, ask, key);
 }
 
 /** {@link readCreated} from the host: the list of run `runId` of `repository`, asked with `gh` and kept under `key`, or null when it cannot be read. */
-async function askCreated(gh: AsyncGh, { repository, runId }: UnstartedAsk, key: string): Promise<ReadonlyMap<number, Created> | null> {
+async function askCreated(gh: AsyncGh, { repository, runId }: UnstartedAsk, key: string): Promise<ReadonlyMap<number, CreatedJob> | null> {
   try {
     return keepCreated(gh, { key, created: createdIn(await gh(["api", `repos/${repository}/actions/runs/${runId}/jobs?filter=latest&per_page=100`])) });
   } catch {
@@ -107,18 +99,18 @@ async function askCreated(gh: AsyncGh, { repository, runId }: UnstartedAsk, key:
 }
 
 /** Keep the job list `created`, read with `gh`, under `key`, and answer it. */
-function keepCreated(gh: AsyncGh, { key, created }: Readonly<{ key: string; created: ReadonlyMap<number, Created> }>): ReadonlyMap<number, Created> {
-  const lists = CREATED.get(gh) ?? new Map<string, ReadonlyMap<number, Created>>();
+function keepCreated(gh: AsyncGh, { key, created }: KeptJobList): ReadonlyMap<number, CreatedJob> {
+  const lists = CREATED.get(gh) ?? new Map<string, ReadonlyMap<number, CreatedJob>>();
   if (lists.size >= KEPT_ANSWERS) lists.clear();
   CREATED.set(gh, lists.set(key, created));
   return created;
 }
 
 /** The job list in `text`, by job id. THROWS for text that is none. */
-function createdIn(text: string): ReadonlyMap<number, Created> {
+function createdIn(text: string): ReadonlyMap<number, CreatedJob> {
   const { jobs } = JSON.parse(text);
-  return new Map(jobs.map((job: { id: number; created_at?: unknown; labels?: unknown }) => [job.id, createdOf(job)]));
+  return new Map(jobs.map((job: ListedJobCreation) => [job.id, createdOf(job)]));
 }
 
-const createdOf = ({ created_at: created, labels }: { created_at?: unknown; labels?: unknown }): Created =>
+const createdOf = ({ created_at: created, labels }: ListedJobLabels): CreatedJob =>
   ({ createdAt: typeof created === "string" ? created : null, labels: Array.isArray(labels) ? labels.map(String) : [] });

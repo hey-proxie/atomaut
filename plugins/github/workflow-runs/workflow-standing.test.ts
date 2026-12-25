@@ -24,13 +24,19 @@ const failedJob = (runId: number) => ({ name: "release / version", step: null, d
 const read = (runs: unknown, asked?: string[]) => readWorkflowStanding(REPOSITORY, "release.yml", ghOver(runs, asked));
 
 /** A `gh` of a repository whose default branch is `trunk`, answering the workflow's runs with `runs` (newest first) and each run's jobs with one failed job and one that passed; every path asked is added to `asked`. */
+/**
+ * A `gh` that answers no jobs for the failed run, so its jobs cannot be read.
+ * @param arguments_ the `gh` argv
+ */
+const noJobsGh: AsyncGh = async (arguments_) => ((arguments_.at(-1) ?? "").includes("/jobs?") ? "{}" : ghOver([run(1, "failure")])(arguments_));
+
 function ghOver(runs: unknown, asked: string[] = []): AsyncGh {
-  return async (args) => {
-    const path = args[args.length - 1];
+  return async (arguments_) => {
+    const path = arguments_.at(-1) ?? "";
     asked.push(path);
     if (path === `repos/${REPOSITORY}`) return JSON.stringify({ default_branch: "trunk" });
     if (path === RUNS) {
-      if (runs instanceof Error) throw runs;
+      if (Error.isError(runs)) throw runs;
       return JSON.stringify({ workflow_runs: runs });
     }
     return JSON.stringify({ jobs: [{ id: 5, name: "consumer-check", conclusion: "success" }, { id: 6, name: "release / version", conclusion: "failure", steps: [] }] });
@@ -68,7 +74,8 @@ async function assertUnsettledRerun(conclusion: string | null): Promise<void> {
   const rerun = { ...run(2, conclusion), run_attempt: 2 };
   assert.equal(await read([rerun, run(1, "success")]), null, "after a green run");
   assert.equal(await read([rerun]), null, "with no other run");
-  assert.equal((await read([rerun, run(1, "failure")]))?.kind, "failed", "after a failed run");
+  const afterFailure = await read([rerun, run(1, "failure")]);
+  assert.equal(afterFailure?.kind, "failed", "after a failed run");
   assert.deepEqual(await read([run(3, "success"), rerun]), { kind: "green", runId: 3 }, "before a newer green run");
 }
 
@@ -89,13 +96,12 @@ test("HEY-303: a 404 for the workflow is none, and a refused read or an answer o
   assert.equal(await read("not a list"), null);
   assert.equal(await read([{ id: "1" }]), null);
   assert.equal(await readWorkflowStanding(REPOSITORY, "release.yml", async () => { throw refusal(404); }), null, "a repository it cannot read is not a missing workflow");
-  const noJobs: AsyncGh = async (args) => (args[args.length - 1].includes("/jobs?") ? "{}" : ghOver([run(1, "failure")])(args));
-  assert.equal(await readWorkflowStanding(REPOSITORY, "release.yml", noJobs), null);
+  assert.equal(await readWorkflowStanding(REPOSITORY, "release.yml", noJobsGh), null);
 });
 
 test("HEY-303: the GitHub code host serves the read through its own gh", async () => {
-  const host = createCodeHost(fakePluginDeps({ execAsync: async (_file, args) => {
-    const body = await ghOver([run(2, "success")])([...args]);
+  const host = createCodeHost(fakePluginDeps({ execAsync: async (_file, arguments_) => {
+    const body = await ghOver([run(2, "success")])([...arguments_]);
     return { status: 0, stdout: `HTTP/2.0 200 OK\r\n\r\n${body}`, stderr: "" };
   } }));
   assert.deepEqual(await host.readWorkflowStanding!(REPOSITORY, "release.yml"), { kind: "green", runId: 2 });
