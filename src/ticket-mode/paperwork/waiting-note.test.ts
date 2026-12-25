@@ -10,16 +10,17 @@ import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
-import type { PoolDependencies as PoolDeps } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies as PoolDependencies } from "../pool/pool-seams.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
-import { ticketDirectory as ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import type { PaperworkAnswer } from "./command-read.types.ts";
 import { toldPath } from "./told.ts";
+import type { RestoreStderr, Work } from "./waiting-note.types.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
@@ -229,12 +230,22 @@ test("a record that reads but cannot be written stops no round, and says so", as
 });
 
 /** What `work` wrote to standard error, which is where the board logs. */
-async function stderrOf(work: () => Promise<unknown>): Promise<string> {
+async function stderrOf(work: Work): Promise<string> {
   const said: string[] = [];
+  const restore = captureStderr(said);
+  try {
+    await work();
+    return said.join("");
+  } finally {
+    restore();
+  }
+}
+
+/** Sends what is written to standard error into `said`; the result puts the writer back. */
+function captureStderr(said: string[]): RestoreStderr {
   const { write } = process.stderr;
-  process.stderr.write = ((line: string) => said.push(line) > 0) as typeof write;
-  await work().finally(() => { process.stderr.write = write; });
-  return said.join("");
+  process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof write;
+  return () => { process.stderr.write = write; };
 }
 
 /** A hold recorded while the worker works is not told while the pull request is `state`, and is told once it reads open. */
@@ -266,24 +277,24 @@ async function waitingRun({ parked = true } = {}) {
   };
   const made = poolFixture({ now: () => clock, tickets: { reviewer: "atomic", drafts: false } });
   const refusal = { on: false, attempts: 0 };
-  const herdrAsync: PoolDeps["herdrAsync"] = async (args) => {
-    if (refusal.on && args.includes("prompt")) {
+  const herdrAsync: PoolDependencies["herdrAsync"] = async (commandArguments) => {
+    if (refusal.on && commandArguments.includes("prompt")) {
       refusal.attempts += 1;
       throw new Error("herdr refused the prompt");
     }
-    return made.herdr.run(args);
+    return made.herdr.run(commandArguments);
   };
-  const deps = { codeHost: host, reviewer: createFakeReviewer(), paperwork, herdrAsync };
-  await deps.reviewer.load();
-  let pool = made.restart(deps);
-  const restart = () => { pool = made.restart(deps); };
+  const dependencies = { codeHost: host, reviewer: createFakeReviewer(), paperwork, herdrAsync };
+  await dependencies.reviewer.load();
+  let pool = made.restart(dependencies);
+  const restart = () => { pool = made.restart(dependencies); };
   const start = async () => {
     await pool.tick();
     made.status.set(NAME, "working");
     await pool.tick();
   };
   if (parked) await start();
-  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
   const park = async (reason: string) => {
     writeFileSync(file, JSON.stringify({ kind: "working", reason, waitingOn: [{ ciRun: "a11ign/nbl-ui-netbox#1" }], until: "2026-10-28T10:00:00Z" }));
     utimesSync(file, new Date(clock), new Date(clock));
@@ -320,13 +331,13 @@ async function waitingRun({ parked = true } = {}) {
     await flush();
     await start();
   };
-  const brief = () => readFileSync(join(ticketDir(made.settings, "NBF-1"), BRIEF_FILE), "utf8");
+  const brief = () => readFileSync(join(ticketDirectory(made.settings, "NBF-1"), BRIEF_FILE), "utf8");
   const signals = () => {
-    syncReviewBlocks(newPoolContext(made.store, made.deps(deps)));
+    syncReviewBlocks(newPoolContext(made.store, made.deps(dependencies)));
     return loadSignals(made.settings.stateDir);
   };
   if (parked) await park("waits for CI");
-  const sent = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1)));
+  const sent = () => made.herdr.calls.filter((commandArguments) => commandArguments.includes("prompt") && commandArguments.includes(PANE)).map((commandArguments) => String(commandArguments.at(-1)));
   const prompts = () => sent().filter((text) => text.includes("paperwork"));
   return { ...made, host, url, pull, gaps, refusal, restart, park, sweep, pass, passes, sent, prompts, openAnother, reviewRoundOnly, signals, round, brief, entry: () => made.entry("NBF-1") };
 }

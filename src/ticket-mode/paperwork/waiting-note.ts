@@ -13,19 +13,13 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf, runPlace } from "../pool/pool-state.ts";
 import { paperworkHoldOf, rememberReviewers } from "../pool-reviewers/reviewer-start-attempts.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { Blocked } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { acceptanceRoundLine } from "../review-blocks/block.ts";
-import { readTold, recordTold, setDigest, takeBackTold, type Told, type ToldSet, wasToldSet } from "./told.ts";
+import { readTold, recordTold, setDigest, takeBackTold, wasToldSet } from "./told.ts";
+import type { Told, ToldSet } from "./told.types.ts";
+import type { Due, PullHeadQuery, RecordWrite, TellOutcome, UntoldHoldQuery, WaitingRead } from "./waiting-note.types.ts";
 
 /** How long the board waits for herdr's listing of the agents, in ms. */
 const HERDR_LIST_MS = 30_000;
-
-/** A set of gaps the worker is still to be told. */
-type Due = ToldSet & Readonly<{ blocked: Blocked }>;
-
-/** The read of one waiting run's pull requests. `isStillWaiting` answers whether the run that was read still waits. */
-export type WaitingRead = Readonly<{ context: PoolContext; entry: Entry; reads: ReadonlyMap<string, PullFeedback>; isStillWaiting: () => boolean }>;
 
 /**
  * Tells the worker, with one prompt, of every gap set on the run's own open pull requests that it was not yet told, when its session is still idle.
@@ -42,7 +36,8 @@ async function dueHolds({ context, entry, reads }: WaitingRead): Promise<Due[]> 
   if (told === null) return [];
   const due: Due[] = [];
   for (const { url } of openPulls(entry)) {
-    due.push(...(await dueAt({ context, told, url, head: await headOf(context, url, reads.get(url)) })));
+    const head = await headOf(context, url, reads.get(url));
+    due.push(...(await dueAt({ context, told, url, head })));
   }
   return due;
 }
@@ -56,7 +51,8 @@ async function dueHolds({ context, entry, reads }: WaitingRead): Promise<Due[]> 
 async function headOf(context: PoolContext, url: string, read: PullFeedback | undefined): Promise<string | undefined> {
   if (read !== undefined) return openHead(read);
   if (!isHeldAtSomeHead(context, url) || (await context.codeHost.readPullState(url)) !== "OPEN") return undefined;
-  return (await context.codeHost.readReviewState(url))?.head;
+  const state = await context.codeHost.readReviewState(url);
+  return state?.head;
 }
 
 /**
@@ -91,7 +87,7 @@ function toldOrSay(context: PoolContext): Told | null {
  * @param at.url the pull request
  * @param at.head the head this pass read, if the host named one
  */
-async function dueAt({ context, told, url, head }: Readonly<{ context: PoolContext; told: Told; url: string; head: string | undefined }>): Promise<Due[]> {
+async function dueAt({ context, told, url, head }: PullHeadQuery): Promise<Due[]> {
   if (head === undefined || untold({ context, told, url, head }).length === 0) return [];
   const state = await context.codeHost.readReviewState(url);
   if (state?.head !== head || await paperworkHoldOf(context, url, state) === null) return [];
@@ -106,7 +102,7 @@ async function dueAt({ context, told, url, head }: Readonly<{ context: PoolConte
  * @param at.url the pull request
  * @param at.head the head
  */
-function untold({ context, told, url, head }: Readonly<{ context: PoolContext; told: Told; url: string; head: string }>): Due[] {
+function untold({ context, told, url, head }: UntoldHoldQuery): Due[] {
   const blocked = context.reviewerReposts.get(`${url}@${head}`)?.blocked;
   if (blocked?.misses === undefined) return [];
   const due = { url, head, digest: setDigest(blocked.misses), blocked };
@@ -148,7 +144,7 @@ async function tell({ context, entry }: WaitingRead, due: readonly Due[]): Promi
  * @param sent.due the sets
  * @param sent.refusal herdr's refusal, or null
  */
-function say({ entry, due, refusal }: Readonly<{ entry: Entry; due: readonly Due[]; refusal: string | null }>): void {
+function say({ entry, due, refusal }: TellOutcome): void {
   const who = entry.batch ?? entry.ticket.key;
   const named = due.map(({ url }) => pullLabel(url)).join(", ");
   log(refusal === null ? levelLine(`${who} was told what paperwork holds back ${named}`, "info") : `${who} could not be told what paperwork holds back ${named}: ${refusal}`);
@@ -159,7 +155,7 @@ function say({ entry, due, refusal }: Readonly<{ entry: Entry; due: readonly Due
  * @param context the pool
  * @param write adds to the record or takes back from it
  */
-function wroteRecord(context: PoolContext, write: () => void): boolean {
+function wroteRecord(context: PoolContext, write: RecordWrite): boolean {
   const written = attempt(write);
   if (!written.ok) log(`the record of the paperwork told could not be written under ${context.settings.stateDir}: ${messageOf(written.error)}`);
   return written.ok;

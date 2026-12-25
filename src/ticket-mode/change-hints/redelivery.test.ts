@@ -11,18 +11,21 @@ import { test } from "node:test";
 import type { Fetch } from "../../event-tunnel.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MAX_ASKS_PER_LOOK, REDELIVERY_LOOK_MS, redeliveryLook, startRedelivery } from "./redelivery.ts";
+import type { DeliveryAttempt } from "./redelivery.types.ts";
 
 const NOW = Date.parse("2026-12-25T12:00:00Z");
 const MINUTE = 60_000;
+/** What stops a schedule that runs nothing. */
+const nothingStops = (): void => {};
+/** A schedule that runs nothing. */
+const unscheduled = () => nothingStops;
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
 
-type Attempt = { id: string; guid: string; event?: string; status_code?: number; minutesAgo?: number };
-
-const listing = (attempts: Attempt[]) => `[${attempts.map(({ id, guid, event = "pull_request", status_code = 502, minutesAgo = 1 }) =>
+const listing = (attempts: DeliveryAttempt[]) => `[${attempts.map(({ id, guid, event = "pull_request", status_code = 502, minutesAgo = 1 }) =>
   `{"id":${id},"guid":"${guid}","event":"${event}","action":null,"status":"failed","status_code":${status_code},"delivered_at":"${new Date(NOW - minutesAgo * MINUTE).toISOString()}"}`).join(",")}]`;
 
 /** A board over `attempts`, whose receiver has stored `stored`. */
-function board(attempts: Attempt[], { stored = [] as string[] } = {}) {
+function board(attempts: DeliveryAttempt[], { stored = [] as string[] } = {}) {
   const directory = temporaryDirectory("redelivery-");
   const keyPath = join(directory, "app.pem");
   writeFileSync(keyPath, privateKey);
@@ -36,9 +39,9 @@ function board(attempts: Attempt[], { stored = [] as string[] } = {}) {
     if (world.broken) return { status: 500, text: async () => "" };
     return method === "POST" ? { status: 202, text: async () => "" } : { status: 200, text: async () => listing(world.attempts) };
   };
-  const deps = { app: { appId: "1", keyPath }, queuePath, log: (line: string) => { logged.push(line); }, now: () => world.now, every: () => () => {}, fetch };
-  const asked = () => calls.filter((call) => call.startsWith("POST")).map((call) => call.split("/")[4]);
-  return { world, calls, logged, asked, deps, look: redeliveryLook(deps) };
+  const dependencies = { app: { appId: "1", keyPath }, queuePath, log: (line: string) => { logged.push(line); }, now: () => world.now, schedule: unscheduled, fetch };
+  const asked = () => calls.filter((call) => call.startsWith("POST")).map((call) => call.split("/", 5)[4]);
+  return { world, calls, logged, asked, deps: dependencies, look: redeliveryLook(dependencies) };
 }
 
 test("HEY-414: a failed delivery the receiver never stored is asked for, by its whole id", async () => {
@@ -99,7 +102,7 @@ test("HEY-414: a failing call is logged once until a look succeeds, and nothing 
 test("HEY-414: with no App it says once why nothing is asked for, and starts no timer", () => {
   const host = board([]);
   const timers: number[] = [];
-  startRedelivery({ ...host.deps, app: null, every: (_, ms) => { timers.push(ms); return () => {}; } });
+  startRedelivery({ ...host.deps, app: null, schedule: (_, ms) => { timers.push(ms); return unscheduled(); } });
   assert.equal(host.logged.length, 1);
   assert.match(host.logged[0], /not asked for again: `github\.identity\.scheduler` declares no GitHub App/);
   assert.deepEqual(timers, []);
@@ -108,7 +111,7 @@ test("HEY-414: with no App it says once why nothing is asked for, and starts no 
 test("HEY-414: with an App it looks every minute, and not at the start", () => {
   const host = board([]);
   const timers: number[] = [];
-  startRedelivery({ ...host.deps, every: (_, ms) => { timers.push(ms); return () => {}; } });
+  startRedelivery({ ...host.deps, schedule: (_, ms) => { timers.push(ms); return unscheduled(); } });
   assert.deepEqual(timers, [REDELIVERY_LOOK_MS]);
   assert.equal(REDELIVERY_LOOK_MS, MINUTE);
   assert.deepEqual(host.calls, []);

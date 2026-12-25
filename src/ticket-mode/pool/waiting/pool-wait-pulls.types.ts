@@ -51,3 +51,6 @@ export type EntryChange = (entry: Entry) => Entry;
 
 /** Restores the standard error writer a test replaced. */
 export type RestoreStderr = () => void;
+
+/** What telling the worker of the troubles gave: the troubles fed, and whether a prompt went out. */
+export type WorkerTellOutcome = { fed: Record<string, FedTrouble>; prompted: boolean };
