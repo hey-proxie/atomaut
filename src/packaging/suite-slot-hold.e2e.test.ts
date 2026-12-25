@@ -24,7 +24,7 @@ const SELF = join(REPO, "src", "suite-slots/suite-slot-hold.ts");
 const MAX_NICE = 19;
 const RELEASE_LIMIT_MS = 3000;
 /** How often a waiting stub tries the slots again: each try starts a shell for each slot. */
-const POLL_MS = 200;
+const POLL_MS = 500;
 const scratch = mkdtempSync(join(tmpdir(), "suite-slot-hold-e2e-"));
 const started: ChildProcess[] = [];
 const probe = flockProbe();
@@ -182,7 +182,7 @@ describe("a run that cannot get a slot waits, and names the holder's ticket", ()
     const host = await fullHost();
     const third = startRun(host.dir, { extra: { ATOMAUT_TICKET: "HEY-LATE" } });
     await until("the waiting message", () => third.said().includes("slot 1:"));
-    await pause(500);
+    await pause(700);
     assert.equal(third.proceeded(), false);
     assert.match(third.said(), /all 2 slots/);
     assert.match(third.said(), /slot 0: pid \d+, `ticket HEY-TEST · stub`/);
