@@ -20,7 +20,8 @@ import { log, messageOf, runPlace } from "../pool/pool-state.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
-import { configuredUrl, reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
+import { configuredUrl, reviewedRepositories } from "../ticketless-pulls/sweep.ts";
+import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
 
 /** An open pull request, and the repository it was listed under. */
 type Listed = Readonly<{ repository: string; url: string }>;

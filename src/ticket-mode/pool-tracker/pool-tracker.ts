@@ -40,7 +40,8 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import { sweepFollows, sweepRestacks } from "./restack-notes.ts";
 import { sweepStackMerges } from "./stack-merge-notes.ts";
-import { beginTrackerPass, type TrackerPass } from "../tracker-changes/changed-tickets.ts";
+import { beginTrackerPass } from "../tracker-changes/changed-tickets.ts";
+import type { TrackerPass } from "../tracker-changes/changed-tickets.types.ts";
 
 type CompleteFn = NonNullable<PoolContext["source"]["complete"]>;
 type StateTypesFn = NonNullable<PoolContext["source"]["stateTypes"]>;

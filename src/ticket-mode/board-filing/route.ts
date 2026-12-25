@@ -12,7 +12,8 @@
  */
 import { loadSignals } from "../board-signals/store.ts";
 import { filingRoom, reserveOf } from "../tracker-upkeep/filing-room.ts";
-import { loadUpkeep, type TrackerUpkeep } from "../tracker-upkeep/state.ts";
+import { loadUpkeep } from "../tracker-upkeep/state.ts";
+import type { TrackerUpkeep } from "../tracker-upkeep/index.types.ts";
 import { type Chain, chainsOf } from "./descent/chains.ts";
 import { inDrainOrder } from "./drain-order.ts";
 import { type Dropped, type FilingLedger, loadLedger } from "./ledger.ts";

@@ -5,7 +5,7 @@ import type { Connections } from "../remote-access/connections.ts";
 import { proxy } from "../remote-access/remote-proxy.ts";
 import type { Forward } from "../remote-access/remote-proxy.types.ts";
 import type { TerminalRun } from "../remote-access/terminal-pair.types.ts";
-import type { EndedRun } from "./pages.ts";
+import type { EndedRun } from "./index.types.ts";
 
 /** The lookup of a worker link's run: the connections, the transport, and the connection and link it is for. */
 export type TerminalLookup = Readonly<{ connections: Connections; forward: Forward | undefined; name: string; link: string }>;

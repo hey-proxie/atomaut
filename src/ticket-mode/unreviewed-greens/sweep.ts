@@ -13,7 +13,8 @@ import { loadSignals, setSignals, type BoardSignal } from "../board-signals/stor
 import type { PoolContext } from "../pool/pool-context.ts";
 import { reviewLabel } from "../pool-reviewers/pool-reviewers.ts";
 import { isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
-import { reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
+import { reviewedRepositories } from "../ticketless-pulls/sweep.ts";
+import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
 
 const MS_PER_MINUTE = 60_000;
 /** How long a green head may have no reviewer before it is an item: 30 minutes. */

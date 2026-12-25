@@ -39,7 +39,7 @@ import { createConnections, readConnections, type Connections, type ConnectionsR
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import type { Exposure } from "../plugins/contracts/exposure.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { readJson, refusal, sameSecret, sendJson, type Json, type Served } from "./board-routes/local-http.ts";
+import { readJson, refusal, sameSecret, sendJson, type Json } from "./board-routes/local-http.ts";
 import { createPairing, PAIR_MINUTES } from "./remote-access/pairing.ts";
 import type { Pairing } from "./remote-access/pairing.types.ts";
 import { createLastKnown, lastKnownDirectory } from "./remote-access/last-known.ts";
@@ -55,7 +55,9 @@ import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
 import { reportRoutes } from "./board-routes/ui-server-reports.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { healBuildOf, noBuildOf, PAGE_CSP, redirect, sendBuild } from "./ui-server/build-serving.ts";
-import { proxyConnection, workerLink, type Exchange } from "./ui-server/relay.ts";
+import { proxyConnection, workerLink } from "./ui-server/relay.ts";
+import type { Exchange } from "./ui-server/relay.types.ts";
+import type { Served } from "./board-routes/local-http.ts";
 
 export { endedPage, missingBuildPage, updatingPage } from "./ui-server/pages.ts";
 export { isEnded, sameTerminal } from "./ui-server/terminal-link.ts";
@@ -226,7 +228,7 @@ function boardContext(deps: UiDeps) {
 
 /**
  * Answers one request: a request that is refused by its `Host` or `Origin` is answered 403, a request that has not paired goes to the pairing page, and a paired one to its routes.
- * @param ctx the board's state
+ * @param context the board's state
  * @param request the request as it came in from the socket
  * @param response the response the route answers with
  */
@@ -245,7 +247,7 @@ async function handleRequest(ctx: BoardContext, request: IncomingMessage, respon
  * What a paired request is answered with before the instance calls and the build's pages: the Pair page load, the pairing code, a report, and a worker link. Says whether it answered.
  * A browser that is already paired can still be shown the pairing page: a browser that leaves the session cookie off a page load but sends it with the page's own request (iPad Chrome did).
  * Its Pair is answered as paired, spending no code, so the page reloads itself onto the board. A code pairs a new browser, so only the key makes one.
- * @param ctx the board's state
+ * @param context the board's state
  * @param exchange the request, its response, and what paired the browser
  */
 async function pairedFirst(ctx: BoardContext, exchange: Exchange): Promise<boolean> {
@@ -257,7 +259,7 @@ async function pairedFirst(ctx: BoardContext, exchange: Exchange): Promise<boole
 
 /**
  * The pairing routes: the Pair request, and a code for a browser, which only the key may make.
- * @param ctx the board's state
+ * @param context the board's state
  * @param exchange the request, its response, and what paired the browser
  * @param path the request's path
  */
@@ -272,7 +274,7 @@ function pairingAnswered(ctx: BoardContext, exchange: Exchange, path: string): b
 
 /**
  * A report of an update, which a paired browser may send and the key may not.
- * @param ctx the board's state
+ * @param context the board's state
  * @param exchange the request, its response, and what paired the browser
  * @param path the request's path
  */
@@ -287,7 +289,7 @@ function reportAnswered(ctx: BoardContext, exchange: Exchange, path: string): bo
 
 /**
  * A paired browser's follow of a worker link (`/c/<connection>/terminal`), answered by `workerLink`.
- * @param ctx the board's state
+ * @param context the board's state
  * @param exchange the request, its response, and what paired the browser
  * @param url the request's address
  */
@@ -300,7 +302,7 @@ async function workerAnswered(ctx: BoardContext, exchange: Exchange, url: URL): 
 
 /**
  * What a paired request gets after the pairing routes: a connection's instance call, the connections and health answers, and the build's pages, the /next addresses moved off, and the 404 for any other path.
- * @param ctx the board's state
+ * @param context the board's state
  * @param exchange the request, its response, and what paired the browser
  */
 async function pairedLast(ctx: BoardContext, exchange: Exchange): Promise<void> {
@@ -312,7 +314,7 @@ async function pairedLast(ctx: BoardContext, exchange: Exchange): Promise<void> 
 
 /**
  * The connections and health answers, and a connection's instance call.
- * @param ctx the board's state
+ * @param context the board's state
  * @param exchange the request, its response, and what paired the browser
  * @param url the request's address
  */
@@ -328,7 +330,7 @@ async function instanceAnswered(ctx: BoardContext, exchange: Exchange, url: URL)
 
 /**
  * The build's pages and the /next addresses moved off: a `GET` or `HEAD` that is not an instance call.
- * @param ctx the board's state
+ * @param context the board's state
  * @param exchange the request, its response, and what paired the browser
  * @param url the request's address
  */
@@ -358,7 +360,7 @@ function sendAnswered(response: ServerResponse, status: number, value: unknown):
 /**
  * `GET` of the pairing page, and the pairing of a browser by a code it is given. The body of a pairing request is read before the request is known to be anyone's,
  * so it is kept small: a request that is not a pairing request at all spends none of the live code's tries.
- * @param ctx the board's state
+ * @param context the board's state
  * @param exchange the request and its response
  * @param path the request's path
  */
@@ -388,7 +390,7 @@ async function readPairBody(request: IncomingMessage, response: ServerResponse):
 
 /**
  * Trades a live pairing code for a session of the browser's own, which it is given as a cookie. A wrong, used or old code is refused.
- * @param ctx the board's state
+ * @param context the board's state
  * @param response the response the answer is sent in
  * @param body the pairing request's body, with its code
  */

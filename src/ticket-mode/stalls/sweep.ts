@@ -20,8 +20,9 @@ import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { loadAnswers, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { waitingRunAsks } from "../session-asks/session-asks.ts";
-import { reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
-import { handedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
+import { reviewedRepositories } from "../ticketless-pulls/sweep.ts";
+import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
+import { isHandedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
 import { isExplainedBy, pullLastEvent, pullStall, runStall } from "./detect.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.ts";
 import type { PullEvents } from "./detect.types.ts";
@@ -186,7 +187,7 @@ function pullSignalOf(sweep: Sweep, url: string): BoardSignal[] {
  * @param holder the run that holds the pull request, if one does
  */
 const isLeftToOthers = (sweep: Sweep, url: string, holder: Entry | undefined): boolean =>
-  holder === undefined ? handedOffTo(sweep.context, url) : isCovered(sweep, holder);
+  holder === undefined ? isHandedOffTo(sweep.context, url) : isCovered(sweep, holder);
 
 /**
  * Whether the run that holds a pull request already stands for it: a run not finished is the target of the stall, its pull requests being part of it, and a run the queue explains is that item's.

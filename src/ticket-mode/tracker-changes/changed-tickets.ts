@@ -5,27 +5,14 @@
  */
 import { DEFAULT_RECONCILE_MINUTES } from "../../lib/reconcile-minutes.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { ChangedTicket, TicketSource, TicketText } from "../../plugins/contracts/tracker.ts";
+import type { ChangedTicket, TicketSource } from "../../plugins/contracts/tracker.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";
-import type { TextsRead } from "../start-order/follow-priority.types.ts";
+import type { Held, TrackerPass, Reading, TicketMemoryState, PassStart, KeepInput } from "./changed-tickets.types.ts";
 
 /** How far before the last good refresh's start the changes are asked from: it covers a host clock that differs from the tracker's, and one missed refresh. */
 const CHANGE_OVERLAP_MS = 5 * 60_000;
 const FULL_READ_MS = DEFAULT_RECONCILE_MINUTES * 60_000;
-
-/** What was read of the tickets, by key. A full read starts a new one, so a slower read of before it cannot write into it. */
-type Held = Readonly<{ states: Map<string, string>; texts: Map<string, TicketText> }>;
-
-/** The reads of one refresh, each undefined where the tracker has none of its kind. */
-export type TrackerPass = Readonly<{
-  states: TicketSource["stateTypes"];
-  /** Reads the unfinished runs' tickets whether or not they changed, since a change of priority is not shown to move `updatedAt`. */
-  texts: TextsRead | undefined;
-  /** Moves the time the next query asks from on to this refresh's start, unless the query or a read it caused failed. */
-  finish: () => void;
-}>;
-
 /** What one board keeps between refreshes. */
 class TicketMemory {
   private held: Held = { states: new Map(), texts: new Map() };
@@ -48,7 +35,7 @@ class TicketMemory {
   }
 
   /** What is held now, and the latest `updatedAt` of each ticket. */
-  reads(): Readonly<{ held: Held; updatedAt: ReadonlyMap<string, string> }> {
+  reads(): Readonly<TicketMemoryState> {
     return { held: this.held, updatedAt: this.updatedAt };
   }
 
@@ -71,7 +58,8 @@ class TicketMemory {
 
   /** Drops what is held of each ticket of `changed` whose `updatedAt` was not seen before. */
   private forget(changed: readonly ChangedTicket[]): void {
-    for (const { key, updatedAt } of changed.filter((each) => this.updatedAt.get(each.key) !== each.updatedAt)) {
+    const unseen = changed.filter((each) => this.updatedAt.get(each.key) !== each.updatedAt);
+    for (const { key, updatedAt } of unseen) {
       this.updatedAt.set(key, updatedAt);
       this.drop(key);
     }
@@ -85,12 +73,12 @@ class TicketMemory {
 
 const MEMORIES = new WeakMap<PoolContext, TicketMemory>();
 
-/** Starts a refresh of `ctx`'s board: notes the time, then asks the tracker what changed, or starts a full read when one is due. Never throws. */
-export async function beginTrackerPass(ctx: PoolContext): Promise<TrackerPass> {
-  const { source, now } = ctx;
+/** Starts a refresh of `context`'s board: notes the time, then asks the tracker what changed, or starts a full read when one is due. Never throws. */
+export async function beginTrackerPass(context: PoolContext): Promise<TrackerPass> {
+  const { source, now } = context;
   if (source.changedSince === undefined) return passThrough(source);
   const startedAt = now();
-  const memory = memoryOf(ctx);
+  const memory = memoryOf(context);
   const isQueried = await memory.refresh(startedAt, source.changedSince.bind(source));
   return passOver(source, memory, { startedAt, isQueried });
 }
@@ -103,14 +91,14 @@ function passThrough(source: TicketSource): TrackerPass {
 /** The reads of `source`, each still called on it. */
 const boundReads = (source: TicketSource): Pick<TicketSource, "stateTypes" | "texts"> => ({ stateTypes: source.stateTypes?.bind(source), texts: source.texts?.bind(source) });
 
-function memoryOf(ctx: PoolContext): TicketMemory {
-  const memory = MEMORIES.get(ctx) ?? new TicketMemory();
-  MEMORIES.set(ctx, memory);
+function memoryOf(context: PoolContext): TicketMemory {
+  const memory = MEMORIES.get(context) ?? new TicketMemory();
+  MEMORIES.set(context, memory);
   return memory;
 }
 
 /** The reads of the refresh that started at `startedAt`, answered from `memory` where it can, else by the reads of `source`. `isQueried` is false when the tracker could not say what changed. */
-function passOver(source: TicketSource, memory: TicketMemory, { startedAt, isQueried }: Readonly<{ startedAt: number; isQueried: boolean }>): TrackerPass {
+function passOver(source: TicketSource, memory: TicketMemory, { startedAt, isQueried }: Readonly<PassStart>): TrackerPass {
   const { texts, stateTypes } = boundReads(source);
   let succeeded = isQueried;
   const { held, updatedAt } = memory.reads();
@@ -121,15 +109,6 @@ function passOver(source: TicketSource, memory: TicketMemory, { startedAt, isQue
     finish: () => { if (succeeded) memory.succeededFrom(startedAt); },
   };
 }
-
-type Reading<T> = Readonly<{
-  held: Map<string, T>;
-  updatedAt: ReadonlyMap<string, string>;
-  read: (keys: readonly string[]) => Promise<ReadonlyMap<string, T>>;
-  failed: () => void;
-  always?: ReadonlySet<string>;
-}>;
-
 /** What the read of `reading` would give for `keys`, asking it only for those not held and those it says to read always. THROWS what the read throws. */
 async function readChanged<T>(keys: readonly string[], reading: Reading<T>): Promise<ReadonlyMap<string, T>> {
   const { held, always } = reading;
@@ -152,7 +131,7 @@ async function readAndHold<T>(asked: readonly string[], { held, updatedAt, read,
 }
 
 /** Holds `value` in `held` as what was read of `key`, or nothing when the tracker gave none or, by `isCurrent`, has reported a newer change since. */
-function keep<T>({ held, key, value, isCurrent }: Readonly<{ held: Map<string, T>; key: string; value: T | undefined; isCurrent: boolean }>): void {
+function keep<T>({ held, key, value, isCurrent }: Readonly<KeepInput<T>>): void {
   if (value === undefined || !isCurrent) held.delete(key);
   else held.set(key, value);
 }

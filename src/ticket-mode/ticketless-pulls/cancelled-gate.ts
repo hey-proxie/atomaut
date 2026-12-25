@@ -12,45 +12,33 @@ import { checksOf, cancelledGateRuns, headIsBusy } from "../pool-checks/pool-can
 import { cancelledStep, type CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
 import { cancelledRerunWords, type CancelledRerun } from "../board-view/cancelled-rerun-words.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import type { CodeHost, PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { entryAt, NO_TRIES, type PullTries, type RerunTries } from "./rerun-tries.ts";
-import type { GateStop } from "./detect.ts";
-
-/** An open pull request no ticket holds, at `url`, and what the board read of it (`read`). */
-type OpenPull = Readonly<{ url: string; read: PullFeedback }>;
-
-/** The tries to keep for the pull request (none when it has none at its head), and the stop to list when the board has stopped rerunning it. */
-export type GateAnswer = Readonly<{ tries: PullTries | undefined; stop: GateStop | undefined }>;
-
-/** The code host's whole-run rerun, answering the refusal's text or null when it took the run. */
-type RerunRuns = NonNullable<CodeHost["rerunRuns"]>;
-
-/** The case the board answers: the pull request, its `head`, the cancelled `runs` that block it there, and the host's `rerunRuns`, bound to it. */
-type Case = OpenPull & Readonly<{ head: string; runs: readonly string[]; rerunRuns: RerunRuns }>;
-
+import { entryAt, NO_TRIES } from "./rerun-tries.ts";
+import type { PullTries, RerunTries, GateStop, GateAnswer } from "./index.types.ts";
+import type { OpenPull, RerunRuns, Case } from "./cancelled-gate.types.ts";
 /**
- * What the board does about the cancelled runs that block `pull`, given the `kept` tries: it reruns the first one, on a head where no run of the workflow is in progress, and logs it, on the board `ctx`. At most `MAX_CANCELLED_RERUNS` reruns
+import type { GateAnswer } from "./index.types.ts";
+ * What the board does about the cancelled runs that block `pull`, given the `kept` tries: it reruns the first one, on a head where no run of the workflow is in progress, and logs it, on the board `context`. At most `MAX_CANCELLED_RERUNS` reruns
  * are taken at a head and the third cancelled run is the stop, which is logged once and listed; a refusal is logged and asked again up to `MAX_REFUSALS`. A pull request that is not the case, a head the board cannot read (its tries are kept), and a host that
  * cannot rerun a whole run (`rerunRuns` absent) are left alone.
  */
-export async function answerCancelledGate(ctx: PoolContext, pull: OpenPull, kept: RerunTries): Promise<GateAnswer> {
+export async function answerCancelledGate(context: PoolContext, pull: OpenPull, kept: RerunTries): Promise<GateAnswer> {
   const { url, read } = pull;
   const { head } = read;
   if (head === null) return { tries: kept[url], stop: undefined };
   const before = entryAt(kept, url, head);
   const runs = cancelledGateRuns(read);
-  const { rerunRuns } = ctx.codeHost;
-  if (runs.length === 0 || rerunRuns === undefined) return { tries: before, stop: undefined };
-  const tries = await nextStep(ctx, { url, read, head, runs, rerunRuns: rerunRuns.bind(ctx.codeHost) }, before);
+  const { rerunRuns } = context.codeHost;
+  if (rerunRuns === undefined || runs.length === 0) return { tries: before, stop: undefined };
+  const tries = await nextStep(context, { url, read, head, runs, rerunRuns: rerunRuns.bind(context.codeHost) }, before);
   return { tries, stop: tries?.stopped === true ? stopOf(pull, tries) : undefined };
 }
 
-/** The tries after the board's next step at the head of `target` on the board `ctx`: the step {@link cancelledStep} decides from the tries `before` and whether the head is quiet. */
-async function nextStep(ctx: PoolContext, target: Case, before: PullTries | undefined): Promise<PullTries | undefined> {
+/** The tries after the board's next step at the head of `target` on the board `context`: the step {@link cancelledStep} decides from the tries `before` and whether the head is quiet. */
+async function nextStep(context: PoolContext, target: Case, before: PullTries | undefined): Promise<PullTries | undefined> {
   const tries: CancelledTries = before ?? NO_TRIES;
   if (cancelledStep(tries, "unread").do === "leave") return before;
-  const step = cancelledStep(tries, await headIsBusy(ctx, target.runs, target.head));
-  if (step.do === "stop") return stopped(target, tries, ctx.now());
+  const step = cancelledStep(tries, await headIsBusy(context, target.runs, target.head));
+  if (step.do === "stop") return stopped(target, tries, context.now());
   if (step.do === "rerun") return rerun(target, tries);
   return before;
 }
@@ -75,13 +63,13 @@ async function refusalOf(rerunRuns: RerunRuns, run: string): Promise<string | nu
   try {
     const refused = await rerunRuns([run]);
     return refused === null ? null : firstLine(refused);
-  } catch (err) {
-    return firstLine(messageOf(err));
+  } catch (error) {
+    return firstLine(messageOf(error));
   }
 }
 
 /** The first line of `text`, or "no reason given" when it has none. PURE. */
-const firstLine = (text: string): string => text.trim().split("\n")[0] || "no reason given";
+const firstLine = (text: string): string => text.trim().split("\n", 1)[0] || "no reason given";
 
 /** Logs what the board did, in the board's own log, in the words `rerun` gives and the ticket path uses. */
 function say(rerun: CancelledRerun): void {

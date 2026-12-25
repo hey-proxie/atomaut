@@ -24,7 +24,8 @@ import { pairingCode } from "./pair-command.ts";
 import { buildCandidates, findBuild } from "./ui-server/ui-build.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "./settings/settings.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
-import { CaptureRefusal, DEFAULT_SIZE, HERDR_STUB, type Size, captureHost, captureName, parseRoute, parseSize, READY_SELECTOR, routeAddress } from "./ui-server/capture.ts";
+import { CaptureRefusal, DEFAULT_SIZE, HERDR_STUB, captureHost, captureName, parseRoute, parseSize, READY_SELECTOR, routeAddress } from "./ui-server/capture.ts";
+import type { Size } from "./ui-server/capture.types.ts";
 
 /** How long each child may take to answer on its port before the capture is refused, with what it printed. */
 const START_MS = 30_000;

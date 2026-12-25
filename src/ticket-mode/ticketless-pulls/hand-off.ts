@@ -7,10 +7,12 @@
  *
  * Both are routine work a worker does on the pull request's own branch. Neither case holds when the state and the feedback were read at different heads: a push came between the two reads, and the next sweep reads again.
  */
-import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { reviewBody, verdictAtHead } from "./detect.ts";
+import type { HandOffKind, HandOffCase, HandOffRead } from "./index.types.ts";
+import type { HandOffTicket, Facts } from "./hand-off.types.ts";
 
 /** How much of the head's commit a ticket names. */
 const SHORT_HEAD = 7;
@@ -23,19 +25,6 @@ const TITLE_CHARS = 200;
 
 /** The time the ticket gives its worker. */
 export const TIME_BUDGET = "45 minutes.";
-
-/** The two cases of a hand-off. */
-export type HandOffKind = "changes-requested" | "conflict";
-
-/** A case that holds at `head`: who took the side (the reviewer who requested changes, or the one who approved), and, for changes requested, when (ms) the review was posted. */
-export type HandOffCase = Readonly<{ kind: HandOffKind; head: string; by: string; reviewedAt: number }>;
-
-/** What a hand-off reads of one pull request. */
-export type HandOffRead = Readonly<{ url: string; state: ReviewState; feedback: PullFeedback | null }>;
-
-/** The ticket the board files for a hand-off: its fields, and the Decisions entry's text (recorded under the name `the board`). */
-export type HandOffTicket = Readonly<{ title: string; description: string; decision: string }>;
-
 /** What the ticket says in a word of its title for each case. */
 const TITLE_WORDS: Readonly<Record<HandOffKind, string>> = { "changes-requested": "answer the changes requested on", conflict: "resolve the merge conflict on" };
 
@@ -72,10 +61,6 @@ export function handOffTicket(read: HandOffRead, found: HandOffCase): HandOffTic
   const facts = factsOf(read, found);
   return { title: titleOf(facts), description: descriptionOf(facts), decision: `filed by the board from a ticketless pull request: ${found.kind}` };
 }
-
-/** What a ticket's text is made of: the pull request as read, the case, and the names of its branch and of the branch it merges into. */
-type Facts = Readonly<{ read: HandOffRead; found: HandOffCase; branch: string; base: string }>;
-
 /** The facts of the ticket for the pull request `read` at the case `found`. PURE. */
 function factsOf(read: HandOffRead, found: HandOffCase): Facts {
   const { view } = read.state;
@@ -91,7 +76,7 @@ function viewText(view: ReviewState["view"], name: string, fallback: string): st
 /** The title of the ticket of `facts`: its type and scope, what is done and the pull request's label, cut to the tracker's limit. PURE. */
 function titleOf(facts: Facts): string {
   const { read, found } = facts;
-  const repository = pullLabel(read.url).split(" #")[0]?.split("/")[1] ?? "";
+  const repository = pullLabel(read.url).split(" #", 1)[0]?.split("/", 2)[1] ?? "";
   return `fix(${repository}): ${TITLE_WORDS[found.kind]} ${pullLabel(read.url)}`.slice(0, TITLE_CHARS);
 }
 

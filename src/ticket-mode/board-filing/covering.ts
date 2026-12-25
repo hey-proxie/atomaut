@@ -5,7 +5,7 @@
  */
 import { messageOf } from "../pool/pool-state.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import type { ClosedAt } from "../tracker-upkeep/state.ts";
+import type { ClosedAt } from "../tracker-upkeep/state.types.ts";
 import { namesTarget } from "./detectors.ts";
 import { WINDOW_MS } from "./ledger.ts";
 

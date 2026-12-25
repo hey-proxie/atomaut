@@ -6,7 +6,7 @@ import { samePull } from "../board-view/pull-url.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { type HandReview, HandReviewRefusal, requireReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { handedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
+import { isHandedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
 import { lookAtFollowed, writeFollowedSignals } from "./look.ts";
 import { addFollowed, dropFollowed, isFollowedPull, loadFollowed } from "./store.ts";
 import { type FollowedLine, followedWords } from "./words.ts";
@@ -44,7 +44,7 @@ async function startFollowing(ctx: PoolContext, url: string): Promise<HandReview
 function requireNoRun(ctx: PoolContext, url: string): void {
   const holder = heldBy(ctx, url);
   if (holder !== undefined) throw new HandReviewRefusal(409, `${pullLabel(url)} belongs to ${holder.ticket.key}'s run, so the board already follows it: nothing was changed`);
-  if (handedOffTo(ctx, url)) throw new HandReviewRefusal(409, `${pullLabel(url)} was handed to a ticket whose run is under way, so the board already follows it: nothing was changed`);
+  if (isHandedOffTo(ctx, url)) throw new HandReviewRefusal(409, `${pullLabel(url)} was handed to a ticket whose run is under way, so the board already follows it: nothing was changed`);
 }
 
 /** THROWS {@link HandReviewRefusal} when the code host of `ctx` cannot read the pull request at `url`, or says it is not open. */

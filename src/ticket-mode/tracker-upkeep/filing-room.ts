@@ -3,7 +3,7 @@
  * How many more tickets agents may file on a tracker with an issue limit (HEY-293), from the upkeep's record: the board fills the limit up to a small reserve, which stays for people and urgent tickets (`file_ticket` asks for no
  * room). The filing pass, the hand-offs of pull requests and a release's sentence all ask here. PURE.
  */
-import type { TrackerUpkeep } from "./state.ts";
+import type { TrackerUpkeep } from "./index.types.ts";
 
 /** The share of the limit agents never fill, in percent: 10 of Linear's free plan's 250. */
 const RESERVE_PERCENT = 4;

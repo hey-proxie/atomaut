@@ -2,7 +2,7 @@
 import { repeatedSince, retryLater } from "../accepted-writes/scope.ts";
 import { WHO_CHARS, withDecision, wordsOf } from "../decisions/answer-decision.ts";
 import { coveredBy } from "../board-filing/covering.ts";
-import type { ClosedAt } from "../tracker-upkeep/state.ts";
+import type { ClosedAt } from "../tracker-upkeep/state.types.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { LINK_MARK, UNLINK_MARK } from "../decisions/decisions-change.ts";
 import { badName, dateOf, nameOf } from "../pool/pool-answer.ts";
