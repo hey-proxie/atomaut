@@ -122,10 +122,17 @@ test("a call that fails still ends its stretch, and the board's time after it is
 
 test("work that throws, or ends with a call still out, leaves no timer running", async () => {
   const clock = drivenClock();
-  const never = () => { void linearCall(() => new Promise<void>(() => {})); return new Promise((done) => { setImmediate(done); }); };
-  await assert.rejects(timedApartFromTracker(async () => { await never(); throw new Error("the route failed"); }, clock.seams), /the route failed/);
-  await timedApartFromTracker(never, clock.seams);
+  const answers: (() => void)[] = [];
+  const calls: Promise<void>[] = [];
+  const leftOut = () => {
+    calls.push(linearCall(() => new Promise<void>((answer) => { answers.push(answer); })));
+    return new Promise((done) => { setImmediate(done); });
+  };
+  await assert.rejects(timedApartFromTracker(async () => { await leftOut(); throw new Error("the route failed"); }, clock.seams), /the route failed/);
+  await timedApartFromTracker(leftOut, clock.seams);
   assert.equal(clock.running(), 0);
+  answers.forEach((answer) => answer());
+  await Promise.all(calls);
 });
 
 test("a call to GitHub is the board's own time", async () => {
