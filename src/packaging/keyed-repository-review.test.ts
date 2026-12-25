@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startedPanes } from "./started-pane.ts";
-import type { CheckoutNote, CloneAnswer, InstallRequest, InstallStep, KeyedLinkRequest, RefusalAnswer, ScopeOrder } from "./keyed-repository-review.test.types.ts";
+import type { CheckoutNote, CloneAnswer, HostFileReader, InstallRequest, InstallStep, KeyedLinkRequest, RefusalAnswer, ScopeOrder } from "./keyed-repository-review.test.types.ts";
 
 /** The clone the host file names, which `reviewCloneOf` reads back. */
 const CLONE = "/home/agent/repos/agent-org";
@@ -56,7 +56,7 @@ const refusalOf = (answer: CloneAnswer | RefusalAnswer) => ("refusal" in answer 
  * @param key the key the reviewer runs under
  * @param read what the host file reads as
  */
-const refusalWhenHostReads = (key: string, read: () => string) => String(refusalOf(reviewCloneOf(key, { path: "/h.json", read: read as never })));
+const refusalWhenHostReads = (key: string, read: HostFileReader) => String(refusalOf(reviewCloneOf(key, { path: "/h.json", read: read as never })));
 /** A host declaration `host-config.ts` accepts, with `extra` laid over it: `reviewCloneOf` reads through that reader (#2991), so a bare `{ clones }` is no host file. */
 const hostFile = (extra: Record<string, unknown>) => JSON.stringify({ schema: 1, home: "/h", binDir: "/h/bin", primary: "p",
   projects: [{ id: "p", checkout: "/h/p" }], gh: { workers: "/h/w", leads: "/h/l", leadsHeader: [], leadsWorkspaces: [] }, ...extra });
@@ -198,7 +198,10 @@ test("(2) a declared dependency missing from the clone's `node_modules` is a REF
   assert.match(String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs: broken.fs })), /\/t\/package\.json cannot be read as a manifest/);
 });
 
-/** Links a tree whose install always fails, as a registry that cannot be reached would. */
+/**
+ * Links a tree whose install always fails, as a registry that cannot be reached would.
+ * @param request the tree to link, and the clone it links from
+ */
 const linkWithFailingInstall = (request: KeyedLinkRequest) => linkKeyedDependencies({ ...request, install: () => { throw new Error("registry unreachable"); } });
 
 function assertNoTreeWhenCloneLacksDependency(directory: string) {
@@ -296,7 +299,10 @@ test("#4321 (positive) an install that 404s on a declared package STARTS the rev
   assert.doesNotMatch(order, /Acceptance runs there as written/);
 });
 
-/** A failing install whose pnpm verdict is on standard output, as `pnpm install` prints it. */
+/**
+ * A failing install whose pnpm verdict is on standard output, as `pnpm install` prints it.
+ * @param stdout what the failing install printed
+ */
 const withOutput = (stdout: string) => () => { throw Object.assign(new Error("Command failed: pnpm install"), { stderr: "", stdout }); };
 
 test("#4321 (negative) an install that fails any OTHER way still REFUSES, however the failure is spelled", () => {

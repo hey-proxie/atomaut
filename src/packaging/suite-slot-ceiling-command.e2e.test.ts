@@ -15,7 +15,6 @@ import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { OVERRUNS_LOG } from "../suite-slots/suite-slot-record.ts";
 import { MAX_HOLD_MS, runUnderSlot } from "../suite-slots/suite-slots.ts";
 import { environment, freed, freshIn, isGone, killAll, LOOP, overruns, pause, pidIn, procText, slotLock, until } from "./slot-ceiling.test.support.ts";
-import { isGone as gone } from "./slot-ceiling.test.support.ts";
 import { isLockFree } from "./slot-lock.test.support.ts";
 
 

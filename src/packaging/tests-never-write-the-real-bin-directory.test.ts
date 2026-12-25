@@ -30,22 +30,28 @@ export function unfixturedWriters(source: string): string[] {
   return [...writerCallsWithoutFixture(code), ...spawnsWithoutHostFile(code)];
 }
 
-/** The identity writers called with no arguments, or with arguments in a file that makes no temporary directory. */
+/**
+ * The identity writers called with no arguments, or with arguments in a file that makes no temporary directory.
+ * @param code the source text, with comments removed
+ */
 function writerCallsWithoutFixture(code: string): string[] {
   const isFixtures = MAKES_A_FIXTURE.test(code);
-  return WRITERS.flatMap((name) => [...code.matchAll(new RegExp(String.raw`(?<![\w.])${name}\(`, "g"))].flatMap((match) => {
-    const args = argumentsOf(code, (match.index ?? 0) + name.length);
-    if (args === null || (args.trim() !== "" && isFixtures)) return [];
-    return [`${name}(${args.trim().slice(0, 40)}${args.trim().length > 40 ? "…" : ""})`];
-  }));
+  return WRITERS.flatMap((name) => code.matchAll(new RegExp(String.raw`(?<![\w.])${name}\(`, "g"))
+    .map((match) => argumentsOf(code, (match.index ?? 0) + name.length)?.trim())
+    .filter((given) => given !== undefined)
+    .filter((given) => given === "" || !isFixtures)
+    .map((given) => `${name}(${given.slice(0, 40)}${given.length > 40 ? "…" : ""})`).toArray());
 }
 
-/** The spawns of `host-units.ts` in a file that never names `ATOMAUT_HOST`. */
+/**
+ * The spawns of `host-units.ts` in a file that never names `ATOMAUT_HOST`.
+ * @param code the source text, with comments removed
+ */
 function spawnsWithoutHostFile(code: string): string[] {
   if (/ATOMAUT_HOST|host-units-project\.ts/.test(code)) return [];
-  return [...code.matchAll(/(?<![\w.])(?:spawnSync|execFileSync|spawn|execFile|fork)\(/g)]
+  return code.matchAll(/(?<![\w.])(?:spawnSync|execFileSync|spawn|execFile|fork)\(/g)
     .filter((match) => /host-units\.ts|HOST_UNITS/.test(argumentsOf(code, (match.index ?? 0) + match[0].length - 1) ?? ""))
-    .map(() => "a spawn of host-units.ts that names no ATOMAUT_HOST, so the child reads the machine's host file");
+    .map(() => "a spawn of host-units.ts that names no ATOMAUT_HOST, so the child reads the machine's host file").toArray();
 }
 
 /**

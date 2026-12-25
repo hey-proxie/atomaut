@@ -56,7 +56,7 @@ const filesOf = (verdict: VerdictKind) => ("files" in verdict ? verdict.files : 
 test("#992 (4) failingFilesFromRstestLog reads the lab#81 leg's real failed log: exactly the two files, colour escapes included", () => {
   assert.deepEqual(failingFilesFromRstestLog(LAB81_LEG_LOG, LEG), FILES);
   assert.ok(LAB81_LEG_LOG.includes("^[[41m"), "the fixture still carries its colour escapes, so the stripping is what is tested");
-  const raw = LAB81_LEG_LOG.replaceAll("^[", ESCAPE_BYTE);
+  const raw = LAB81_LEG_LOG.replaceAll("^[", () => ESCAPE_BYTE);
   assert.ok(raw.includes(`${ESCAPE_BYTE}[41m`) && !raw.includes("^["));
   assert.deepEqual(failingFilesFromRstestLog(raw, LEG), FILES, "the raw ESC byte reads the same");
 });

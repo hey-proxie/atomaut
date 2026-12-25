@@ -90,7 +90,6 @@ type PrimaryTick = ReturnType<typeof primaryTick>;
  * @param args the named fields of the step
  * @param args.tick the primary's tick, whose `blocked` and `orders` are read
  * @param args.row the Ready row whose Region names the file of repository `index`
- * @param args.row.number the Ready row's number
  * @param args.code the declared repository the row overlaps
  * @param args.index the position of that repository in the declaration
  */

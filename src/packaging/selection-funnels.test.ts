@@ -39,7 +39,7 @@ const GATE_SYNC = "src/reviewer/reviewer-gate-sync.ts";
 const ROWS_FILES = ["src/claim-stall/", "src/plugins/rows.ts"] as const;
 
 /** The queue's entry module and its run log: what the outcome file and ticket references must not load. */
-const QUEUE_FILES: readonly string[] = ["src/ticket-mode/queue/queue-entries-and-outcomes.ts", "src/ticket-mode/queue/run-log.ts"];
+const QUEUE_FILES: ReadonlySet<string> = new Set(["src/ticket-mode/queue/queue-entries-and-outcomes.ts", "src/ticket-mode/queue/run-log.ts"]);
 
 /** One edge that must be there, as `[imported, importer]`: with none, a graph that read nothing would pass every case. */
 const CONTROL_EDGES = [["src/worktree/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree/worktree-removal.ts"],
@@ -89,7 +89,7 @@ test("the reviewer gate reaches no module of row mode's `rows` or claim readings
 });
 
 test("the outcome file and ticket references reach neither the queue's entry module nor its run log", () => {
-  const chains = chainsFrom(forward, ["src/ticket-mode/ticket-source/outcome.ts", "src/ticket-mode/ticket-source/ticket-references.ts"], (path) => QUEUE_FILES.includes(path));
+  const chains = chainsFrom(forward, ["src/ticket-mode/ticket-source/outcome.ts", "src/ticket-mode/ticket-source/ticket-references.ts"], (path) => QUEUE_FILES.has(path));
   assert.deepEqual(chains, [], `these chains bring the queue into every test of the outcome file:\n${chains.join("\n")}`);
 });
 

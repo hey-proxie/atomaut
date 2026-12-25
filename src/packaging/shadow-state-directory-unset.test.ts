@@ -16,9 +16,10 @@ writeFileSync(join(copy, SHADOW_COPY_MARKER), "made by the runner\n");
 
 /** The four paths are computed as their modules load, so the host (which declares no `stateDir`) and `HOME` are set before the load. */
 const hostFile = join(root, "host.json");
+const checkout = fileURLToPath(new URL("./fixtures/org-health/project", import.meta.url));
 writeFileSync(hostFile, JSON.stringify({
   schema: 1, home: "/srv/acme", binDir: "/srv/acme/bin", primary: "widgets",
-  projects: [{ id: "widgets", checkout: fileURLToPath(new URL("./fixtures/org-health/project", import.meta.url)) }],
+  projects: [{ id: "widgets", checkout }],
   gh: { workers: "/srv/acme/workers", leads: "/srv/acme/leads", leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
 }));
 Object.assign(process.env, { HOME: FIXTURE_HOME, ATOMAUT_HOST: hostFile });

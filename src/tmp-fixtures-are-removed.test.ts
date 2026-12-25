@@ -101,9 +101,9 @@ function removingFunctions(code: string): Set<string> {
   const bodies = new Map<string, string>();
   for (const match of code.matchAll(NAMED_FUNCTION)) bodies.set(match[1] ?? match[2] ?? match[3], bodyOf(code, match.index + match[0].length, match[0]));
   const removing = new Set<string>();
-  let isGrew = true;
-  while (isGrew) {
-    isGrew = addRemovingBodies(bodies, removing);
+  let hasGrown = true;
+  while (hasGrown) {
+    hasGrown = addRemovingBodies(bodies, removing);
   }
   return removing;
 }
@@ -115,11 +115,11 @@ function removingFunctions(code: string): Set<string> {
  * @returns whether this pass added a name
  */
 function addRemovingBodies(bodies: Map<string, string>, removing: Set<string>): boolean {
-  let isGrew = false;
+  let hasGrown = false;
   for (const [name, body] of bodies) {
-    isGrew = addAsRemover(name, body, removing) || isGrew;
+    hasGrown = addAsRemover(name, body, removing) || hasGrown;
   }
-  return isGrew;
+  return hasGrown;
 }
 
 /**

@@ -55,10 +55,14 @@ function fakeGit() {
 /** A reader of a host file whose `clones` are as given, and the project's declaration as the fixture holds it. */
 const hostOf = (clones: Record<string, string>) => ({ path: "/h.json", read: (() => hostFile(clones)) as never });
 const refusalOf = (answer: ReviewCloneAnswer) => ("refusal" in answer ? answer.refusal : undefined);
-/** The refusal text `reviewCloneOf` gives for a key and a host file, as a string. */
+/**
+ * The refusal text `reviewCloneOf` gives for a key and a host file, as a string.
+ * @param clone the key the clone is looked up by
+ * @param host the host file, as `hostOf` makes it
+ */
 const refusalFor = (clone: string, host: ReturnType<typeof hostOf>) => String(refusalOf(reviewCloneOf(clone, host)));
-/** Whether a git call ran in `clone` and carries every one of `words`. */
-const ranIn = (clone: string, ...words: string[]) => (call: string[]) => call[1] === clone && words.every((word) => call.includes(word));
+/** Whether a git call ran in {@link DOT_CLONE} and carries every one of `words`. */
+const ranInDotClone = (...words: string[]) => (call: string[]) => call[1] === DOT_CLONE && words.every((word) => call.includes(word));
 
 test("A11-292: the reviewer's seat for a pull request of .github carries the declared key, which the label reads back", () => {
   const label = reviewerSeat({ repoKey: "github", number: 6 });
@@ -72,10 +76,10 @@ test("A11-292: a reviewer of .github is checked out from clones[\".github\"]: th
   assert.deepEqual(made, { path: `/reviews-root/${SESSION}`, head: HEAD });
   const fetched = git.calls.find((commandArguments) => commandArguments.includes("fetch"));
   assert.deepEqual(fetched, ["-C", DOT_CLONE, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/github/pr-6"], "fetched from the clone the host lists under `.github`, into the key's ref");
-  assert.ok(git.calls.some(ranIn(DOT_CLONE, "worktree", "add")), "the worktree is added IN that clone");
+  assert.ok(git.calls.some(ranInDotClone("worktree", "add")), "the worktree is added IN that clone");
   assert.equal(noReviewCheckoutFor(SESSION), null);
   assert.equal(removeReviewCheckout({ pr: 6, session: SESSION, key: "github", ...git.seams, record: () => {} }), null);
-  assert.ok(git.calls.some(ranIn(DOT_CLONE, "update-ref", "refs/review/github/pr-6")), "and taken down from the same clone");
+  assert.ok(git.calls.some(ranInDotClone("update-ref", "refs/review/github/pr-6")), "and taken down from the same clone");
 });
 
 test("A11-292: the key's own clone is asked first, so the hand-added alias `clones.github` still wins until it is removed", () => {

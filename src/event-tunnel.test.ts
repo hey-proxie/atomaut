@@ -23,7 +23,7 @@ const { HOST_OPTIONAL_UNITS, SHIPPED_DIR, TOOL_ENTRIES, shippedUnitText, shipped
 const { LONG_RUNNING_TEMPLATES } = await import("./host/host-config.ts");
 const { hostUnitsInstall, hostUnitsUpkeep, unclassifiedEntries } = await import("./host-units.ts");
 const { HostConfigRefusal, parseHostConfig, readHostConfig, renderTemplate, templateValues } = await import("./host/host-config.ts");
-const { temporaryDirectory: temporaryDirectory } = await import("./lib/tmp-fixture.ts");
+const { temporaryDirectory } = await import("./lib/tmp-fixture.ts");
 const { EventTunnelFailure, READY_POLL_MS, READY_WAIT_MS, SUBSCRIBED_EVENTS, changeFunnel, changeTunnel, declaredTunnel, deliveryLine, ensureSecretFile, main, isPathServed, recentDeliveries, registerWebhook } = await import("./event-tunnel.ts");
 const { createFakeExposure } = await import("./plugins/fakes/exposure.ts");
 const { TicketSettingsRefusal } = await import("./ticket-mode/settings/settings-refusal.ts");

@@ -34,3 +34,6 @@ export interface InstallRequest {
 
 /** Installs a tree's dependencies, and throws when the install fails. */
 export type InstallStep = (request: InstallRequest) => void;
+
+/** Reads a host file, and answers its text. */
+export type HostFileReader = () => string;
