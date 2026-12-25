@@ -13,7 +13,6 @@ import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import type { Roots, Turn, TurnKey, TurnReader, TurnsOfText, TurnTotals } from "./token-audit.types.ts";
 
 /** `0` a report was produced; `2` nothing could be read, which is NOT an org that spent nothing. */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- this file is the token-audit command that runs by path, and the readers below are called by the trace, work-gate and tests from this same path
 export const EXIT = { REPORTED: 0, CANNOT_ASK: 2 };
 
 /**
@@ -98,7 +97,6 @@ function cacheRateLine(kept: Turn[]): string {
  * `12345` -> `12.3k`. Exact under 1,000, because a turn count of 7 must not read as `0.0k`.
  * @param count the number to format
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- this file is the token-audit command that runs by path, and the readers below are called by the trace, work-gate and tests from this same path
 export function human(count: number) {
   if (count < 1000) return String(count);
   if (count < 1_000_000) return `${(count / 1000).toFixed(1)}k`;
@@ -110,7 +108,6 @@ export function human(count: number) {
  * @param rows the totals of each key
  * @param label the name of the first column
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- this file is the token-audit command that runs by path, and the readers below are called by the trace, work-gate and tests from this same path
 export function table(rows: Map<string, TurnTotals>, label: string) {
   const lines = [`| ${label} | turns | fresh in | cache read | cache write | output | thinking |`,
     "|---|---:|---:|---:|---:|---:|---:|"];
@@ -132,7 +129,6 @@ export function table(rows: Map<string, TurnTotals>, label: string) {
  * @param turns the turns to group
  * @param by the key a turn is grouped under
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- this file is the token-audit command that runs by path, and the readers below are called by the trace, work-gate and tests from this same path
 export function summarise(turns: Turn[], by: TurnKey) {
   const rows: Map<string, TurnTotals> = new Map();
   for (const turn of turns) addTurnTo(rows, by(turn), turn);
@@ -154,7 +150,6 @@ function addTurnTo(rows: Map<string, TurnTotals>, key: string, turn: Turn) {
 /**
  * Every `*.jsonl` under `root`, recursively. A missing root is [], not a crash.
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- this file is the token-audit command that runs by path, and the readers below are called by the trace, work-gate and tests from this same path
 export function transcriptFiles(root: string) {
   const found: string[] = [];
   for (const entry of entriesOf(root)) {
@@ -183,7 +178,6 @@ function entriesOf(root: string) {
  * @param text the rollout's JSONL text
  * @param session the session name the turns are reported under
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- this file is the token-audit command that runs by path, and the readers below are called by the trace, work-gate and tests from this same path
 export function codexTurns(text: string, session: string): Turn[] {
   return turnsOf(text, (record, seen) => codexTurn(record, session, seen));
 }
@@ -300,7 +294,6 @@ function* records(text: string) {
  * @param text the transcript's JSONL text
  * @param fallbackSession the session named when no line of the transcript names one
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- this file is the token-audit command that runs by path, and the readers below are called by the trace, work-gate and tests from this same path
 export function claudeTurns(text: string, fallbackSession: string = "unattributed"): Turn[] {
   const session = sessionOf(text) ?? fallbackSession;
   return turnsOf(text, (record, seen) => claudeTurn(record, session, seen));
@@ -335,7 +328,6 @@ function claudeTurn(record: any, session: string, seen: Set<string>): Turn | nul
  * Both spellings are read, since a transcript written before the header changed still opens on the old phrase; when a text holds both, the one that comes first is the delivery's own, because the header is the first thing a delivery writes.
  * @param text the transcript's JSONL text
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- this file is the token-audit command that runs by path, and the readers below are called by the trace, work-gate and tests from this same path
 export function sessionOf(text: string) {
   const found = [/You are `([a-z0-9-]+)`/, /\[(?:order:\S+ )?session:([a-z0-9-]+)[ \]]/]
     .map((pattern) => pattern.exec(text))

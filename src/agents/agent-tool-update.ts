@@ -16,7 +16,6 @@ import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import type { DialogOf, Dependencies, InstalledReading, InstallToolOptions, KeptBound, MoveErrorOptions, MoveOutcome, MovePhaseBound, Options, Outcome, PlainDialog, Plan, ProfileKinds, Result, RevertBound, RevertReadBack, RevertToolOptions, SmokeResult, StillAfterRevertOptions } from "./agent-tool-update.types.ts";
 
 /** The incident's kind, the epic's class. Not seeded in `FAILURE_KINDS`, which a test pins at the six first-move kinds; `repeatsIn` reads any key. */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- this file is the agent-tool:update command that commands.ts runs by path, and the tests and the sessions reader import these from this same path
 export const TOOL_DRIFT_KIND = "tool-drift-interactive-prompt";
 
 const PREFIX = "agent-tool:update:";
@@ -158,7 +157,6 @@ function recordAndClockDependencies(ledger: string) {
  * @param dependencies the seams the run reads and moves through
  * @param options the flags the run was given
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- this file is the agent-tool:update command that commands.ts runs by path, and the tests and the sessions reader import these from this same path
 export function updateAgentTools(dependencies: Dependencies, options: Options = {}): Result {
   const read = readInstalled(dependencies);
   if (!read.ok) return resultOf("not-read", `NOT READ: ${read.why}; nothing was moved.`, 1);
@@ -355,7 +353,6 @@ function smokeRawOf(dependencies: Dependencies, kind: SmokeKind): SmokeRaw {
  * @param dialogOf reads the dialog a screen shows, or `null`
  * @returns the smoke's verdict from what the seam saw. A dialog on the screen outranks a start that reported ready.
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- this file is the agent-tool:update command that commands.ts runs by path, and the tests and the sessions reader import these from this same path
 export function judgeSmoke(kind: SmokeKind, raw: SmokeRaw, dialogOf: DialogOf): SmokeResult {
   if (!raw.opened) return { kind, status: "unrun", pane: "", detail: `no scratch pane could be opened (${oneLine(raw.why, 120)})` };
   const dialog = raw.pane === null ? null : (dialogOf(raw.pane) ?? plainDialogOnScreen(raw.pane));
@@ -370,7 +367,6 @@ export function judgeSmoke(kind: SmokeKind, raw: SmokeRaw, dialogOf: DialogOf): 
  * @param screen the pane text the dialog is read from
  * @returns the dialog `screen` shows, or `null`.
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- this file is the agent-tool:update command that commands.ts runs by path, and the tests and the sessions reader import these from this same path
 export function plainDialogOnScreen(screen: string): string | null {
   return PLAIN_DIALOGS.find((d) => d.any.some((pattern) => pattern.test(screen)))?.name ?? null;
 }
