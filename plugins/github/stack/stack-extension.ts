@@ -107,7 +107,7 @@ export async function stacksOf(run: AsyncProgramRunner, repo: string): Promise<S
  * The `owner/repo` a GitHub remote address names, for an https or an ssh address; null for any other. PURE.
  * @param remote the remote address, as git prints it
  */
-export function githubRepoOf(remote: string): string | null {
+export function githubRepositoryOf(remote: string): string | null {
   const match = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/.exec(remote.trim());
   return match === null ? null : `${match[1]}/${match[2]}`;
 }

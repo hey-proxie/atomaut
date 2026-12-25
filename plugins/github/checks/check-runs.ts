@@ -1,10 +1,11 @@
 import type { AsyncGh, Gh } from "../index.types.ts";
+import type { JobAddress, JobDetails, LineLogger, RefusalHandler, RunRef } from "./check-runs.types.ts";
 
 /**
  * An error's whole message on one line: the command on its first line and GitHub's reason after it.
- * @param err the error a refused call threw, or any other value
+ * @param error the error a refused call threw, or any other value
  */
-const wholeMessage = (err: unknown): string => String((err as Error)?.message ?? err).split("\n").map((line) => line.trim()).filter((line) => line !== "").join(" ");
+const wholeMessage = (error: unknown): string => String((error as Error)?.message ?? error).split("\n").map((line) => line.trim()).filter((line) => line !== "").join(" ");
 
 /**
  * The `gh` arguments that read the log of `job`. `gh api` exits 1 on a terminal escape sequence unless told to allow it, so the log is read with its colour codes and the caller strips them.
@@ -12,14 +13,14 @@ const wholeMessage = (err: unknown): string => String((err as Error)?.message ??
  * @param job.repo the repository, as owner/name
  * @param job.jobId the job's id in that repository
  */
-const logArgs = (job: { repo: string; jobId: number }): string[] => ["api", `repos/${job.repo}/actions/jobs/${job.jobId}/logs`, "--allow-escape-sequences"];
+const logArguments = (job: JobAddress): string[] => ["api", `repos/${job.repo}/actions/jobs/${job.jobId}/logs`, "--allow-escape-sequences"];
 
 /**
  * What is logged of a log that could not be read.
  * @param detailsUrl the address the check reports for its job
- * @param err the error the read threw
+ * @param error the error the read threw
  */
-const unreadable = (detailsUrl: string, err: unknown): string => `the log of the job at ${detailsUrl} could not be read: ${wholeMessage(err)}`;
+const unreadable = (detailsUrl: string, error: unknown): string => `the log of the job at ${detailsUrl} could not be read: ${wholeMessage(error)}`;
 
 /**
  * The log of the job `detailsUrl` names, its colour codes included. Null when the address
@@ -28,9 +29,9 @@ const unreadable = (detailsUrl: string, err: unknown): string => `the log of the
  * @param gh runs `gh` and answers what it printed
  * @param log receives the reason a log could not be read
  */
-export function readCheckLog(detailsUrl: string, gh: Gh, log: (line: string) => void): string | null {
+export function readCheckLog(detailsUrl: string, gh: Gh, log: LineLogger): string | null {
   const job = jobOfDetails(detailsUrl);
-  return job === null ? null : readJobLog(job, gh, (err) => log(unreadable(detailsUrl, err)));
+  return job === null ? null : readJobLog(job, gh, (error) => log(unreadable(detailsUrl, error)));
 }
 
 /**
@@ -41,11 +42,11 @@ export function readCheckLog(detailsUrl: string, gh: Gh, log: (line: string) => 
  * @param gh runs `gh` and answers what it printed
  * @param onRefused receives the error of a read that failed
  */
-function readJobLog(job: { repo: string; jobId: number }, gh: Gh, onRefused: (err: unknown) => void): string | null {
+function readJobLog(job: JobAddress, gh: Gh, onRefused: RefusalHandler): string | null {
   try {
-    return gh(logArgs(job));
-  } catch (err) {
-    onRefused(err);
+    return gh(logArguments(job));
+  } catch (error) {
+    onRefused(error);
     return null;
   }
 }
@@ -54,7 +55,7 @@ function readJobLog(job: { repo: string; jobId: number }, gh: Gh, onRefused: (er
  * The Actions job a check's details address names: its repository (`owner/name`), workflow run and job. `null` for any other address, a commit status's included.
  * @param detailsUrl the details address a check reports
  */
-export function jobOfDetails(detailsUrl: string): { repo: string; runId: number; jobId: number } | null {
+export function jobOfDetails(detailsUrl: string): JobDetails | null {
   const match = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)\/job\/(\d+)/.exec(detailsUrl);
   return match === null ? null : { repo: match[1], runId: Number(match[2]), jobId: Number(match[3]) };
 }
@@ -65,9 +66,9 @@ export function jobOfDetails(detailsUrl: string): { repo: string; runId: number;
  * @param gh runs `gh` and resolves with what it printed
  * @param log receives the reason a log could not be read
  */
-export async function readCheckLogAsync(detailsUrl: string, gh: AsyncGh, log: (line: string) => void): Promise<string | null> {
+export async function readCheckLogAsync(detailsUrl: string, gh: AsyncGh, log: LineLogger): Promise<string | null> {
   const job = jobOfDetails(detailsUrl);
-  return job === null ? null : readJobLogAsync(job, gh, (err) => log(unreadable(detailsUrl, err)));
+  return job === null ? null : readJobLogAsync(job, gh, (error) => log(unreadable(detailsUrl, error)));
 }
 
 /**
@@ -78,20 +79,20 @@ export async function readCheckLogAsync(detailsUrl: string, gh: AsyncGh, log: (l
  * @param gh runs `gh` and resolves with what it printed
  * @param onRefused receives the error of a read that failed
  */
-async function readJobLogAsync(job: { repo: string; jobId: number }, gh: AsyncGh, onRefused: (err: unknown) => void): Promise<string | null> {
+async function readJobLogAsync(job: JobAddress, gh: AsyncGh, onRefused: RefusalHandler): Promise<string | null> {
   try {
-    return await gh(logArgs(job));
-  } catch (err) {
-    onRefused(err);
+    return await gh(logArguments(job));
+  } catch (error) {
+    onRefused(error);
     return null;
   }
 }
 
 /**
  * The first line of a refusal: why GitHub would not rerun.
- * @param err the error the rerun threw
+ * @param error the error the rerun threw
  */
-export const refusalLine = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0];
+export const refusalLine = (error: unknown): string => String((error as Error)?.message ?? error).split("\n", 1)[0];
 
 /**
  * Reruns the failed jobs of the runs `detailsUrls` name. Answers why GitHub refused (the first line it gave), or null once they are rerun.
@@ -102,8 +103,8 @@ export function rerunFailedChecks(detailsUrls: readonly string[], gh: Gh): strin
   try {
     for (const { repo, runId } of runsOf(detailsUrls)) gh(["run", "rerun", String(runId), "--failed", "-R", repo]);
     return null;
-  } catch (err) {
-    return refusalLine(err);
+  } catch (error) {
+    return refusalLine(error);
   }
 }
 
@@ -111,13 +112,13 @@ export function rerunFailedChecks(detailsUrls: readonly string[], gh: Gh): strin
  * The workflow runs `detailsUrls` name, each once, as (repository, run id) pairs: a run's failed jobs are rerun together.
  * @param detailsUrls the details addresses the runs are read from
  */
-export function runsOf(detailsUrls: readonly string[]): { repo: string; runId: number }[] {
-  const seen = new Map<string, { repo: string; runId: number }>();
+export function runsOf(detailsUrls: readonly string[]): RunRef[] {
+  const seen = new Map<string, RunRef>();
   for (const url of detailsUrls) {
     const job = jobOfDetails(url);
     if (job !== null) seen.set(`${job.repo}#${job.runId}`, { repo: job.repo, runId: job.runId });
   }
-  return [...seen.values()];
+  return seen.values().toArray();
 }
 
 /**
@@ -129,7 +130,7 @@ export async function rerunFailedChecksAsync(detailsUrls: readonly string[], gh:
   try {
     for (const { repo, runId } of runsOf(detailsUrls)) await gh(["run", "rerun", String(runId), "--failed", "-R", repo]);
     return null;
-  } catch (err) {
-    return refusalLine(err);
+  } catch (error) {
+    return refusalLine(error);
   }
 }

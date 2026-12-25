@@ -2,7 +2,7 @@
 // no-token: none -- every runner is a fake: no GitHub CLI runs, and no extension is installed
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ensureStackExtension, githubRepoOf, installCommand, STACK_EXTENSION, stackExtensionIn, stacksOf, type Program, type ProgramRunner, workerAccount } from "./stack-extension.ts";
+import { ensureStackExtension, githubRepositoryOf, installCommand, STACK_EXTENSION, stackExtensionIn, stacksOf, type Program, type ProgramRunner, workerAccount } from "./stack-extension.ts";
 
 const LISTED = "gh stack  github/gh-stack  v0.2.1\ngh dash  dlvhdr/gh-dash  v4.0.0\n";
 const ok = (stdout = ""): Program => ({ status: 0, stdout, stderr: "" });
@@ -81,8 +81,8 @@ test("A11-106: the stacks question asks GitHub about the repository named", asyn
 });
 
 test("A11-106: a GitHub remote, https or ssh, names its owner and repository, and any other remote names none", () => {
-  assert.equal(githubRepoOf("https://github.com/a11ign/agent-org.git"), "a11ign/agent-org");
-  assert.equal(githubRepoOf("git@github.com:a11ign/agent-org.git"), "a11ign/agent-org");
-  assert.equal(githubRepoOf("https://gitlab.com/a11ign/agent-org.git"), null);
-  assert.equal(githubRepoOf(""), null);
+  assert.equal(githubRepositoryOf("https://github.com/a11ign/agent-org.git"), "a11ign/agent-org");
+  assert.equal(githubRepositoryOf("git@github.com:a11ign/agent-org.git"), "a11ign/agent-org");
+  assert.equal(githubRepositoryOf("https://gitlab.com/a11ign/agent-org.git"), null);
+  assert.equal(githubRepositoryOf(""), null);
 });

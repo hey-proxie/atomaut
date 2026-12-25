@@ -1,7 +1,7 @@
 import { SWEEP_MS } from "../calls/call-counter.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { MERGE_BOT_FILE, MERGE_BOT_GATE, readHeadHoldsMergeBotAsync } from "../merge-flow/merge-flow.ts";
-import { laterPageArgs, laterPageQuery, readRestOfRollup } from "./rollup-pages.ts";
+import { laterPageArguments, laterPageQuery, readRestOfRollup } from "./rollup-pages.ts";
 
 /** How long a repository's snapshot is kept, in ms: one sweep. */
 export const SNAPSHOT_TTL_MS = SWEEP_MS;
@@ -404,7 +404,7 @@ async function withEveryCheck(gh: AsyncGh, parsed: { owner: string; name: string
   const commit = node.commits?.nodes?.[0]?.commit;
   const rollup = commit?.statusCheckRollup;
   if (rollup?.contexts?.pageInfo?.hasNextPage !== true) return node;
-  const { contexts, cut } = await readRestOfRollup(rollup.contexts, (cursor) => gh(laterPageArgs(CHECKS_QUERY, parsed, { oid: String(commit.oid), cursor })));
+  const { contexts, cut } = await readRestOfRollup(rollup.contexts, (cursor) => gh(laterPageArguments(CHECKS_QUERY, parsed, { oid: String(commit.oid), cursor })));
   return { ...node, rollupCut: cut, commits: { nodes: [{ commit: { ...commit, statusCheckRollup: { ...rollup, contexts } } }] } };
 }
 

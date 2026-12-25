@@ -1,5 +1,5 @@
 import type { PluginDeps } from "../../../src/plugins/manifest.ts";
-import { createCallCounter, countingDeps } from "../calls/call-counter.ts";
+import { createCallCounter, countingDependencies } from "../calls/call-counter.ts";
 import { conditionalReads } from "../calls/conditional-reads.ts";
 import { createPullSnapshots } from "../pulls/pull-snapshot.ts";
 import { asyncGhRunner } from "../gh.ts";
@@ -15,7 +15,7 @@ export type HostSeams = ReturnType<typeof hostSeamsOf>;
  */
 export function hostSeamsOf(rawDeps: PluginDeps, now: () => number) {
   const counter = createCallCounter({ now, log: rawDeps.log });
-  const deps = countingDeps(rawDeps, counter);
+  const deps = countingDependencies(rawDeps, counter);
   const ghAsync = asyncGhRunner(deps);
   const snapshots = createPullSnapshots({ gh: ghAsync, now });
   const reviews = createReviewReads({ snapshots, now });

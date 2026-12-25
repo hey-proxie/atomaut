@@ -23,7 +23,7 @@ export const laterPageQuery = (nodeFields: string): string => `query($owner: Str
 } } }`;
 
 /** The `gh` arguments that ask `query`, a {@link laterPageQuery}, for the page of `named`'s repository that `at` names: the commit's `oid` and the `cursor` to read after. */
-export const laterPageArgs = (query: string, named: Readonly<{ owner: string; name: string }>, at: Readonly<{ oid: string; cursor: string }>): string[] =>
+export const laterPageArguments = (query: string, named: Readonly<{ owner: string; name: string }>, at: Readonly<{ oid: string; cursor: string }>): string[] =>
   ["api", "graphql", "-f", `query=${query}`, "-f", `owner=${named.owner}`, "-f", `repo=${named.name}`, "-f", `oid=${at.oid}`, "-f", `cursor=${at.cursor}`];
 
 /** The check list that begins with `first`, every later page read through `read` (`gh`'s answer to the page after a cursor). It never rejects: a list that cannot be completed is answered as far as it was read, with why. */
