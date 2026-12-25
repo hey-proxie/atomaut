@@ -18,7 +18,6 @@
     "plugins/voice/helper.test.ts",
     "src/acceptance-keyed-checkout.test.ts",
     "src/acceptance-primary-checkout.test.ts",
-    "src/acceptance-runs-in-worktree.test.ts",
     "src/agents/worker-stop-hook.test.ts",
     "src/bin.test.ts",
     "src/board-truth-audit/tick-and-poster.test.ts",
