@@ -21,19 +21,14 @@ import { levelLine } from "../lib/level-line.ts";
 export { NO_START_MS } from "./instance-health/no-start.ts";
 
 /** No `fill()` pass has completed for this long, in ms. */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the ticket:watchdog command runs this file by path, and other modules and tests import these exports
 export const NO_FILL_MS = 5 * 60_000;
 /** `/api/health` has not answered for this long, in ms. */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the ticket:watchdog command runs this file by path, and other modules and tests import these exports
 export const NO_ANSWER_MS = 30_000;
 /** A restart is held back while a run has been starting for less than this, in ms: its agent is not open yet, so a restart in that moment finds nothing of it in herdr. */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the ticket:watchdog command runs this file by path, and other modules and tests import these exports
 export const STARTING_GRACE_MS = 2 * 60_000;
 /** A unit that became active less than this long ago, in ms, is still starting: the instance reconciles with herdr before it listens. */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the ticket:watchdog command runs this file by path, and other modules and tests import these exports
 export const ACTIVE_GRACE_MS = 2 * 60_000;
 /** How long the watchdog waits for `/api/health`, in ms. */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the ticket:watchdog command runs this file by path, and other modules and tests import these exports
 export const PROBE_MS = NO_ANSWER_MS;
 
 const seconds = (ms: number): string => `${Math.round(ms / 1000)} s`;
@@ -46,7 +41,6 @@ const leave = (note: string, unansweredSince: number | null = null): Verdict => 
  * @param record the watchdog's record of its restarts
  * @param at the time, in ms, whose hour is counted
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the ticket:watchdog command runs this file by path, and other modules and tests import these exports
 export const restartsThisHour = (record: WatchdogRecord, at: number): number => restartsInHour(record, hourOf(at)).length;
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
@@ -63,7 +57,6 @@ const REFUSALS: ReadonlySet<number> = new Set([401, 403]);
  * @param seams the settings reader and the error output, this machine's when left out
  * @returns the exit code
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the ticket:watchdog command runs this file by path, and other modules and tests import these exports
 export async function main(argv: string[], seams: CommandSeams = {}): Promise<number> {
   if (argv.length > 0) {
     process.stderr.write("usage: atomaut ticket:watchdog\n");
@@ -145,7 +138,6 @@ function keyOf(read: ReadKey, log: LineLog): string | null {
  * @param options.fetchImpl the fetch that asks; the global one by default
  * @param options.key the board's key, sent as the route's token; null sends none
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the ticket:watchdog command runs this file by path, and other modules and tests import these exports
 export async function probeHealth(port: number, timeoutMs: number, options: ProbeOptions = {}): Promise<Probe> {
   const { fetchImpl = fetch, key = null } = options;
   try {
@@ -189,7 +181,6 @@ function whyOf(error: unknown, timeoutMs: number): string {
 }
 
 /** Whether `value` has every figure `judgeFigures` reads, each a finite number (or null where the figure may be absent). PURE. */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the ticket:watchdog command runs this file by path, and other modules and tests import these exports
 export function isHealthFigures(value: unknown): value is HealthFigures {
   const figures = value as FiguresBody | null;
   if (typeof figures !== "object" || figures === null || !isNumber(figures.uptimeMs)) return false;
@@ -214,7 +205,6 @@ function hasReadableOptionalRuns(runs: Record<string, unknown>): boolean {
  *
  * @param dependencies the clock, the probe, the unit's age, the restart, the record's path and the log
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the ticket:watchdog command runs this file by path, and other modules and tests import these exports
 export async function runWatchdog(dependencies: WatchdogDependencies): Promise<Verdict> {
   const { now } = dependencies;
   await reportPressure(dependencies);
@@ -263,7 +253,6 @@ function restartOrThrow(dependencies: WatchdogDependencies, log: WatchdogDepende
  * @param given.unansweredSince when `/api/health` first went unanswered, or null
  * @param given.activeForMs how long the instance's unit has been active, in ms, or null when it is not running
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the ticket:watchdog command runs this file by path, and other modules and tests import these exports
 export function decide({ probe, probedAt, now, unansweredSince, activeForMs }: Observation): Verdict {
   if (activeForMs === null) return leave("the instance is not running, so there is nothing to restart");
   if (probe.kind === "refused") return leave(`the instance answered but refused the watchdog (${probe.why}), so it is alive and is not restarted; its figures cannot be read until the watchdog is let in`);

@@ -56,7 +56,6 @@ async function runFromShell(argv: readonly string[]): Promise<void> {
 }
 
 /** The command on `argv` over `dependencies`; answers its exit code. */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- this file is the budget command that commands.ts runs by path, and the tests call main by this same path
 export async function main(argv: readonly string[], dependencies: CommandDependencies = liveDependencies()): Promise<number> {
   const request = requestOf(argv);
   if (typeof request === "string") return usage(dependencies, request);

@@ -7,7 +7,6 @@ import type { AuthorFlagOptions, CanaryState, ReadFile, WriteText } from "./auth
  * The switch: the key of the canary state's flags. While it is on, a write whose App token cannot be minted is refused, not authored as the shared account that every session uses; reads still fall back to the account.
  * Core's `src/gh/gh-author-fallback.ts` uses the same name, and `wrapper.test.ts` holds the two to one.
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging tests import the switch name from this script, so it stays exported
 export const REFUSE_AUTHOR_FALLBACK_FLAG = "gh.refuseFallbackAuthor";
 
 /**
@@ -46,7 +45,6 @@ function readCanary(path: string, read: ReadFile, writeError: WriteText): string
  * @param text the file's text, or `null` when it does not exist
  * @returns the state the wrapper acts on
  */
-// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging tests read the switch through this function, so it stays exported
 export function authorFallbackRefusalOn(text: string | null): boolean {
   if (text === null || text.trim() === "") return false;
   return isFlagOnIn(text);
