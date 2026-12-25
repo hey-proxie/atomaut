@@ -17,9 +17,8 @@ const startedAt = (pid: number): string => readFileSync(`/proc/${pid}/stat`, "ut
 function shipper(): { dir: string; session: ChildProcess; login: (command?: string) => { status: number | null; stdout: string; stderr: string } } {
   const dir = tmpDir("release-tunnel-");
   installReleaseScript(dir);
-  const standIn = join(dir, "sshd-stand-in");
-  writeFileSync(standIn, "#!/bin/sh\nread -r line\n", { mode: 0o755 });
-  const session = spawn(standIn, { stdio: ["pipe", "ignore", "ignore"] });
+  writeFileSync(join(dir, "sshd-stand-in"), "#!/bin/sh\nread -r line\n", { mode: 0o755 });
+  const session = spawn("./sshd-stand-in", { cwd: dir, stdio: ["pipe", "ignore", "ignore"] });
   mkdirSync(join(dir, "tunnel-sessions"));
   writeFileSync(join(dir, "tunnel-sessions", String(session.pid)), `${startedAt(session.pid ?? 0)}\n`);
   const login = (command?: string) => spawnSync("sh", [join(dir, RELEASE_SCRIPT)], { encoding: "utf8", env: { ...process.env, SSH_ORIGINAL_COMMAND: command } });
