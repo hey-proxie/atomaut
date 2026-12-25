@@ -5,6 +5,8 @@
  * of it (`src/test-host/test-host-project-tree.ts`). Each case here names a checkout made for it, runs a canary test under the real config's `globalSetup` and
  * `setupFiles` (or the `node --test` preload), and reads what the canary saw and what the run said of the checkout. The writer that goes round the
  * clone is the control: a sentinel that never fires would pass every other case. The last cases run the two real test files that need such a checkout.
+ *
+ * ITS SUBJECT IS A RUNNING PROGRAM (the test runners and what they do to a checkout), so it stays one that starts them. The checkout it names is built with git once and copied for each case.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -160,8 +162,20 @@ function runRealFiles(shell: Shell): ChildRun {
   return runNode(shell, REPO, ["--import", PRELOAD, "--test", "--test-reporter=spec", "--test-name-pattern=RAN|still the script's", ...files]);
 }
 
-/** A checkout in `dir` of a project that has `packages/` and a CI-health script, with one file not committed. */
+/** The checkout every case names a copy of, built by the first. */
+let template: string | undefined;
+
+/** A copy in `dir` of the planted checkout: its committed tree and its one file not committed. */
 function plantNamedCheckout(dir: string) {
+  template ??= buildCheckout(join(scratch, "template"));
+  cpSync(template, dir, { recursive: true });
+  const declaration = join(dir, ".agent-org", "project.json");
+  const read = () => [readFileSync(declaration, "utf8"), fixtureGit(dir, "status", "--porcelain")];
+  return { dir, declaration, read, planted: read() };
+}
+
+/** A checkout in `dir` of a project that has `packages/` and a CI-health script, with one file not committed. */
+function buildCheckout(dir: string): string {
   cpSync(FIXTURE, dir, { recursive: true });
   for (const [path, text] of [["packages/x/README.md", "a package\n"], ["scripts/ci-health.ts", CI_HEALTH_SCRIPT]] as const) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -171,7 +185,5 @@ function plantNamedCheckout(dir: string) {
   fixtureGit(dir, "add", "-A");
   fixtureGit(dir, "commit", "-q", "-m", "the named checkout");
   writeFileSync(join(dir, "uncommitted.txt"), "not yet");
-  const declaration = join(dir, ".agent-org", "project.json");
-  const read = () => [readFileSync(declaration, "utf8"), fixtureGit(dir, "status", "--porcelain")];
-  return { dir, declaration, read, planted: read() };
+  return dir;
 }
