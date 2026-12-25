@@ -242,7 +242,7 @@ test("#2110: main pays for it only when something is actually claimed", () => {
   const gate = workGateSource();
   assert.equal(gate.match(/(?<!`)readClaimedRowComments\(run\)/g)?.length, 1,
     "exactly one call site, and it is inside the condition below -- a second is a second price");
-  assert.match(gate, /const held = openRows\.some\(\(r\) => labelsOf\(r\)\.includes\(CLAIM_LABEL\)\);\s*\n\s*return held \? readClaimedRowComments\(run\) : null;/,
+  assert.match(gate, /const isHeld = openRows\.some\(\(r\) => labelsOf\(r\)\.includes\(CLAIM_LABEL\)\);\s*\n\s*return isHeld \? readClaimedRowComments\(run\) : null;/,
     "the condition is answered from rows already in hand, so asking it costs no call of its own");
   assert.equal(GH_READS.unconditional.length, 14,
     "#2110 adds no UNCONDITIONAL read -- the comment page is conditional on a claim existing");

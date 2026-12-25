@@ -268,8 +268,8 @@ async function doesBriefOfferItsKinds(shape: RunShape): Promise<boolean> {
   return kinds !== null && readFileSync(join(run.dir, "brief.md"), "utf8").includes(outcomeExamples(kinds));
 }
 
-/** The call a brief module makes to list `kinds` as its outcome examples, as its source spells it. PURE. */
-const listedIn = (kinds: readonly OutcomeKind[]): string => `outcomeExamples([${kinds.map((kind) => JSON.stringify(kind)).join(", ")}])`;
+/** The list of `kinds` a brief module gives `outcomeExamples`, as its source spells it. The call may choose between two lists, so the list alone is looked for. PURE. */
+const listedIn = (kinds: readonly OutcomeKind[]): string => `[${kinds.map((kind) => JSON.stringify(kind)).join(", ")}]`;
 
 /** The outcome file in `directory`, holding `outcome`, written at the pool's clock `now`, so it is newer than any stale mark the board made before. */
 function writeOutcome(directory: string, outcome: Record<string, unknown>, now: number): void {
