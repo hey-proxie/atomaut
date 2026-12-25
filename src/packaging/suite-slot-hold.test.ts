@@ -151,6 +151,13 @@ describe("every acquire is recorded, and `report` reads it", () => {
     assert.match(report, /runs that waited: 1, the longest 1m05s\n/);
   });
 
+  test("the longest wait the report names is the longest, wherever it stands in the log", () => {
+    const dir = fresh("longest");
+    const waited = (ms: number): string => `${new Date().toISOString()}\t1\t/w\t${ms}\t0\tb\n`;
+    writeFileSync(join(dir, WAITS_LOG), [5000, 65_000, 9000].map(waited).join(""));
+    assert.match(slotReport({ dir, hours: 1 }), /runs that waited: 3, the longest 1m05s\n/);
+  });
+
   test("the report counts and lists the runs ended at the ceiling in its window", () => {
     const dir = fresh("ended-report");
     const at = (hoursAgo: number): string => new Date(Date.now() - hoursAgo * 3_600_000).toISOString();

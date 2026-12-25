@@ -1,28 +1,26 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearBeforeOrder -- starts only `sh`, `sleep` and `cat` under flock in a temp directory; nothing here prompts or clears a session
 /**
- * The cases of the slot wrapper that need the real `flock`, `nice` and `ionice` in a temp directory: a fake lock would prove the wrapper and not the limit. What is only decided is in `suite-slots.test.ts`.
+ * The cases of the slot wrapper that need the real `flock` in a temp directory: a fake lock would prove the wrapper and not the limit. What is only decided is in `suite-slots.test.ts`.
  * The wait must never probe a slot lock, because a probe takes a free lock for an instant and a holder that tries in that instant loses and exits.
  * The plain holders in the kernel-lock test exec `sleep`, so killing one frees its lock.
  * The `comm` field of `/proc/<pid>/stat` may hold spaces, so the stat line is split after its last `)`.
  * The slot directory must not move with a sandbox's variables, because a private directory is a private limit.
- * The entry points (the command line, `SLOT_ENV`, the default directory from a sandbox) are in `suite-slots-entry.e2e.test.ts`.
+ * The entry points (the command line, `SLOT_ENV`, the default directory from a sandbox) and the priority a command gets, are in `suite-slots-entry.e2e.test.ts`.
  * A file may start 50 programs: a slot run here is two (its holder and the watcher behind it), and each try of a waiter one, so a waiter polls slowly.
  */
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { findOnPath, IONICE_CLASS, NICE_LEVEL, runUnderSlot, SLOT_ENV } from "../suite-slots/suite-slots.ts";
-import { flockProbe } from "./flock-probe.test.support.ts";
+import { runUnderSlot, SLOT_ENV } from "../suite-slots/suite-slots.ts";
+import { isLockFree } from "./slot-lock.test.support.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "suite-slots-e2e-"));
-const probe = flockProbe();
 after(() => {
-  probe.end();
   rmSync(scratch, { recursive: true, force: true });
 });
 /** How often a waiter tries the slots again: each try starts a shell for each slot. */
@@ -112,7 +110,7 @@ describe("done-when 4: the third contender waits for a slot (2 slots, the contro
     const held = (index: number) => join(dir, `slot-${index}.held`);
     const holders = [0, 1].map((index) => spawn("sh", ["-c", 'exec 9>>"$0"; flock -n 9 && { touch "$1"; exec sleep 30; }', join(dir, `slot-${index}.lock`), held(index)], { stdio: "ignore" }));
     await until("both plain holders to hold", () => [0, 1].every((index) => existsSync(held(index))));
-    for (const index of [0, 1]) assert.equal(await probe.isFree(join(dir, `slot-${index}.lock`)), false, `slot ${index} is held by the plain holder`);
+    for (const index of [0, 1]) assert.equal(isLockFree(join(dir, `slot-${index}.lock`)), false, `slot ${index} is held by the plain holder`);
     const messages: string[] = [];
     const third = runUnderSlot({ command: "true", dir, env: env(), ...quick, write: (text) => messages.push(text) });
     await until("the waiting message", () => messages.length > 0);
@@ -123,56 +121,16 @@ describe("done-when 4: the third contender waits for a slot (2 slots, the contro
   });
 });
 
-/** One plain shell that holds both slots of `dir` until it is killed. */
-async function bothSlotsHeld(dir: string) {
-  const held = join(dir, "held");
-  const script = 'exec 8>>"$0" 9>>"$1"; flock -n 8 && flock -n 9 && { touch "$2"; exec sleep 30; }';
-  const holder = spawn("sh", ["-c", script, join(dir, "slot-0.lock"), join(dir, "slot-1.lock"), held], { stdio: "ignore" });
-  await until("the plain holder to hold both", () => existsSync(held));
-  return holder;
-}
-
 describe("done-when 3: a runner (CI set) takes no slot and is not reniced", () => {
   test("with both slots held, a run with CI set starts at once and never touches the slot directory", async () => {
     const dir = fresh("ci");
-    const holder = await bothSlotsHeld(dir);
+    const [holderA, holderB] = [await hold(dir, "a"), await hold(dir, "b")];
     const out = join(dir, "ci.out");
     const status = await runUnderSlot({ command: "sh", args: ["-c", `echo "slot=\${${SLOT_ENV}-none}" > "$0"`, out], dir, env: env({ CI: "true" }), ...quick });
     assert.equal(status, 0);
     assert.equal(readFileSync(out, "utf8").trim(), "slot=none");
-    holder.kill("SIGKILL");
-  });
-});
-
-describe("done-when 6: every run starts under nice and ionice, and a missing one is a refusal", () => {
-  const niceOf = (stat: string): number => Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[16]);
-  const readBack = ['cat /proc/self/stat > "$0.stat"; ionice -p $$ > "$0.ionice"'];
-
-  test("CONTROL: the same command started without the module reads this process's own niceness", () => {
-    const out = join(fresh("nice-control"), "out");
-    spawnSync("sh", ["-c", readBack[0], out]);
-    assert.equal(niceOf(readFileSync(`${out}.stat`, "utf8")), niceOf(readFileSync("/proc/self/stat", "utf8")), "no renice without the module");
-  });
-
-  test("through the module the child's niceness reads back from /proc as this process's plus NICE_LEVEL (capped at 19), in the idle I/O class", async () => {
-    const dir = fresh("nice");
-    const out = join(dir, "out");
-    assert.equal(await runUnderSlot({ command: "sh", args: ["-c", readBack[0], out], dir, env: env(), ...quick }), 0);
-    const mine = niceOf(readFileSync("/proc/self/stat", "utf8"));
-    assert.equal(NICE_LEVEL, 15);
-    assert.equal(niceOf(readFileSync(`${out}.stat`, "utf8")), Math.min(19, mine + NICE_LEVEL));
-    assert.equal(IONICE_CLASS, 3);
-    assert.match(readFileSync(`${out}.ionice`, "utf8"), /^idle/);
-  });
-
-  function pathWith(...names: string[]): string {
-    const bin = fresh("bin");
-    for (const name of names) symlinkSync(findOnPath(name, process.env.PATH) as string, join(bin, name));
-    return bin;
-  }
-
-  test("CONTROL for the three above: with all three on PATH the same call runs", async () => {
-    const dir = fresh("all-present");
-    assert.equal(await runUnderSlot({ command: "/bin/sh", args: ["-c", "exit 0"], dir, env: env({ PATH: pathWith("flock", "nice", "ionice") }), ...quick }), 0);
+    holderA.release();
+    holderB.release();
+    await Promise.all([holderA.done, holderB.done]);
   });
 });

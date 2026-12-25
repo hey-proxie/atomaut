@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { allSlotsHeld, slotReport } from "../suite-slots/suite-slot-hold.ts";
 import { HOLDER_NAME, RUNS_LOG } from "../suite-slots/suite-slot-record.ts";
 import { NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots.ts";
-import { flockProbe } from "./flock-probe.test.support.ts";
+import { isLockFree, lockFreedWithin } from "./slot-lock.test.support.ts";
 import { whileStopped } from "./suite-slot-hold-stopped.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
@@ -27,10 +27,8 @@ const RELEASE_LIMIT_MS = 3000;
 const POLL_MS = 500;
 const scratch = mkdtempSync(join(tmpdir(), "suite-slot-hold-e2e-"));
 const started: ChildProcess[] = [];
-const probe = flockProbe();
 after(() => {
   for (const child of started) child.kill("SIGKILL");
-  probe.end();
   rmSync(scratch, { recursive: true, force: true });
 });
 let counter = 0;
@@ -62,9 +60,9 @@ const env = (dir: string, extra: Record<string, string | undefined> = {}): NodeJ
   ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: dir, ...extra });
 
 const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
-const until = async (what: string, holds: () => boolean | Promise<boolean>, ms = 10_000): Promise<void> => {
+const until = async (what: string, holds: () => boolean, ms = 10_000): Promise<void> => {
   const stop = Date.now() + ms;
-  while (!(await holds())) {
+  while (!holds()) {
     assert.ok(Date.now() < stop, `timed out waiting for ${what}`);
     await pause(10);
   }
@@ -126,8 +124,8 @@ function openFiles(pid: number): string[] {
   return readdirSync(`/proc/${pid}/fd`).map((fd) => readlinkSync(`/proc/${pid}/fd/${fd}`));
 }
 
-/** Whether slot `index` of `dir` can be locked now: asked only when no run is waiting for it. */
-const isFree = (dir: string, index: number): Promise<boolean> => probe.isFree(join(dir, `slot-${index}.lock`));
+/** The lock file of slot `index` of `dir`. */
+const slotLock = (dir: string, index: number): string => join(dir, `slot-${index}.lock`);
 
 const gone = (pid: number): boolean => /^$|\) Z /.test(procText(pid, "stat"));
 
@@ -213,19 +211,19 @@ describe("the slot is released when the run ends, however it ends", () => {
     const dir = fresh("exit");
     const run = await holding(dir);
     const holder = holderOf(run.child.pid as number);
-    assert.equal(await isFree(dir, 0), false, "CONTROL: held while the run lives");
+    assert.equal(isLockFree(slotLock(dir, 0)), false, "CONTROL: held while the run lives");
     await whileStopped(holder, async () => {
       await finish(run);
-      await until("the slot to be free", () => isFree(dir, 0), RELEASE_LIMIT_MS);
+      assert.ok(await lockFreedWithin(slotLock(dir, 0), RELEASE_LIMIT_MS / 1000), "timed out waiting for the slot to be free");
     });
   });
 
   test("a run that has died and is not reaped does not keep its slot", async () => {
     const dir = fresh("zombie");
     const { pid, parent } = await unreapedRun(dir);
-    assert.equal(await isFree(dir, 0), false, "CONTROL: held while the run lives");
+    assert.equal(isLockFree(slotLock(dir, 0)), false, "CONTROL: held while the run lives");
     process.kill(pid, "SIGKILL");
-    await until("the slot to be free", () => isFree(dir, 0), RELEASE_LIMIT_MS);
+    assert.ok(await lockFreedWithin(slotLock(dir, 0), RELEASE_LIMIT_MS / 1000), "timed out waiting for the slot to be free");
     assert.match(procText(pid, "stat"), /\) Z /, "CONTROL: it is still there, unreaped");
     parent.kill("SIGKILL");
   });
