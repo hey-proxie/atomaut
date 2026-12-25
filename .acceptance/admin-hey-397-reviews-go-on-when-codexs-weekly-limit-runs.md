@@ -1,6 +1,6 @@
-Reviews go on when Codex's limit is spent (HEY-397, step 1 of 2). With `tickets.providers.reviewer.fallbackEngine` set to `"claude"`, a review starts on Claude Code while a window of Codex's limit is over 97% used and not reset, and a reviewer cut off by a limit message is replaced once, with no continue. It returns to Codex at the reset. The Claude reviewer's shell commands run in `bwrap`. Without the setting the start is refused with the reset time. The end-to-end test of the sandbox script skips its two sandbox cases where `bwrap` cannot make a sandbox.
+Codex's limits are said early (HEY-397, step 2 of 2). `check_in`, `board_status` and `doctor` say both windows, their resets, the age of the reading, and when the last 12 hours' pace runs a window out before its reset. An old, missing or unreadable reading is said as not known. It also fixes step 1: the reviewer block's `fallbackEngine` and `fallbackModel` now reach the plugin.
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts plugins/atomic-reviewer/limits plugins/atomic-reviewer/engine plugins/atomic-reviewer/port/engine-start.test.ts plugins/atomic-reviewer/progress.test.ts plugins/atomic-reviewer/checks.test.ts src/ticket-mode/reviewer-stall/limit-stop.test.ts src/ticket-mode/reviewer-gate/claude-reviewer
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/review-limits src/ticket-mode/providers/providers.test.ts plugins/atomic-reviewer/checks.test.ts plugins/atomic-reviewer/engine plugins/atomic-reviewer/port/engine-start.test.ts src/mcp/host-lines.test.ts src/ticket-mode/board-routes/host-route.test.ts
 ```

@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
-import { secondEngineChecks, trustChecks } from "./checks.ts";
+import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";
+import type { LimitsSaid } from "../../src/ticket-mode/review-limits/limit-words.ts";
+import { codexLimitHelpers } from "../../src/ticket-mode/review-limits/review-limits.ts";
+import { limitsCheck, secondEngineChecks, trustChecks } from "./checks.ts";
 
 /**
  * Two clones the host file names, and the config Codex holds.
@@ -74,4 +77,18 @@ test("HEY-397: the second engine's row is asked only when the setting is on, and
   assert.match(rowsFor({ fallbackEngine: "claude" }, { which: 1 })[0]?.detail ?? "", /`claude` is not on PATH/);
   assert.match(rowsFor({ fallbackEngine: "claude" }, { bwrap: 1 })[0]?.detail ?? "", /cannot make a sandbox here \(bwrap: no user namespaces\)/);
   assert.match(rowsFor({ fallbackEngine: "codex" }, {})[0]?.detail ?? "", /names no engine/);
+  assert.equal(rowsFor({ fallbackEngine: " claude " }, {})[0]?.ok, true, "trimmed, as the plugin reads it");
+});
+
+test("HEY-397: the codex limits row fails only when a limit runs short with no second engine, and warns when nothing current says", async () => {
+  const row = async (state: LimitsSaid["state"], settings: Record<string, unknown> = {}) => {
+    const said: boolean[] = [];
+    const codex = { ...codexLimitHelpers, said: async (_env: unknown, { fallback }: { fallback: boolean }) => (said.push(fallback), { line: "the line", state }) };
+    const { ok, warning, detail } = await limitsCheck(settings, { env: {}, reviewing: { ...gateHelpers(), codex } });
+    return { ok, warning, detail, fallback: said[0] };
+  };
+  assert.deepEqual(await row("read"), { ok: true, warning: undefined, detail: "the line", fallback: false });
+  assert.deepEqual(await row("unknown"), { ok: true, warning: true, detail: "the line", fallback: false });
+  assert.deepEqual(await row("short"), { ok: false, warning: undefined, detail: "the line", fallback: false });
+  assert.deepEqual(await row("short", { fallbackEngine: "claude" }), { ok: true, warning: true, detail: "the line", fallback: true });
 });

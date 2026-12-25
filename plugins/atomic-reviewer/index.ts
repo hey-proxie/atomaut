@@ -7,7 +7,6 @@ import type { Reviewer } from "../../src/plugins/contracts/reviewer.ts";
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import { atomicChecks } from "./checks.ts";
 import { codexTrustSeam } from "./codex-trust.ts";
-import { codexSessionsDirOf, readCodexLimits } from "./limits/codex-limits.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
 import { atomicReviewerPort, portWhereGateLoads } from "./port.ts";
 
@@ -34,7 +33,7 @@ export const fallbackEngineOf = ({ fallbackEngine }: PluginSettings): { fallback
  */
 export function create(settings: PluginSettings, deps: PluginDeps): Reviewer {
   const { reviewing } = deps;
-  const engines = { readLimits: () => readCodexLimits(codexSessionsDirOf(deps.env)), file: { stateDir: deps.stateDir, log: deps.log } };
+  const engines = { readLimits: () => reviewing.codex.read(deps.env), file: { stateDir: deps.stateDir, log: deps.log } };
   const port = portWhereGateLoads(atomicReviewerPort(reviewing, { codexTrust: codexTrustSeam(deps), engines }, { ...fallbackOf(settings), ...fallbackEngineOf(settings) }), reviewing.gateRefusal);
   return { ...port, load: reviewing.loadGate, refusal: reviewing.gateRefusal };
 }

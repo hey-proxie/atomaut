@@ -114,7 +114,7 @@ function queuedPart({ record, reads }: Said): string[] {
 function hostPart({ reads, now }: Said): string[] {
   const host = reads.host.value;
   if (host === null) return [`Host: unknown (/api/host: ${oneLine(reads.host.failure ?? "not served", 160)})`];
-  return [loadLine(host), pressureLine(host), versionLine(host.update, now)];
+  return [loadLine(host, now), pressureLine(host), versionLine(host.update, now)];
 }
 
 /** Whether the host is calm or under `pressure` and of what, and its free memory. PURE. */

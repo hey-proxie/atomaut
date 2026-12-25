@@ -1,13 +1,17 @@
 /**
  * What Codex's session files say of the ChatGPT plan's limits (HEY-397). Codex writes `payload.rate_limits` into each session's records: `primary` is the 5-hour window and `secondary` the week's.
- * The newest record by its own `timestamp` is the reading. Only the end of each file is read, and a half-written line is skipped. Asynchronous, so it never holds the board's loop.
+ * The newest record by its own `timestamp` is the reading. Only the end of each file is read, and a half-written line is skipped. A file last written before the newest record found, and before the oldest
+ * reading asked for, is not read: it can hold neither. Asynchronous, so it never holds the board's loop.
  */
-import { open, readdir, type FileHandle } from "node:fs/promises";
+import { open, readdir, stat, type FileHandle } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 /** One window of the plan: how much of it is used, and when it resets (epoch ms). */
 export type LimitWindow = Readonly<{ usedPercent: number; resetsAt: number }>;
+
+/** One record of the limits: both windows, and when it was written (epoch ms). */
+export type LimitReading = Readonly<{ at: number; fiveHour: LimitWindow; week: LimitWindow }>;
 
 /** What the session files say: both windows and when they were written, or that there is no record, or why there is none that can be read. */
 export type CodexLimits =
@@ -34,10 +38,19 @@ export const codexSessionsDirOf = (env: Readonly<Record<string, string | undefin
  * @param sessions Codex's sessions folder
  */
 export async function readCodexLimits(sessions: string): Promise<CodexLimits> {
+  return (await readCodexHistory(sessions, Number.POSITIVE_INFINITY)).limits;
+}
+
+/**
+ * The newest reading of the limits under `sessions`, with every reading written at or after `since` that the files' ends hold, in no order: what a pace is worked out from.
+ * @param sessions Codex's sessions folder
+ * @param since the time of the oldest reading wanted (epoch ms)
+ */
+export async function readCodexHistory(sessions: string, since: number): Promise<Readonly<{ limits: CodexLimits; history: readonly LimitReading[] }>> {
   try {
-    return await newestReading(await newestDayFolders(sessions));
+    return await readingsIn(await newestDayFolders(sessions), since);
   } catch (err) {
-    return { kind: "unreadable", why: err instanceof Error ? err.message : String(err) };
+    return { limits: { kind: "unreadable", why: err instanceof Error ? err.message : String(err) }, history: [] };
   }
 }
 
@@ -72,23 +85,38 @@ const childrenOf = async (dir: string): Promise<string[]> => (await namesNewestF
 
 type Seen = { at: number; limits: unknown };
 
-async function newestReading(folders: readonly string[]): Promise<CodexLimits> {
+async function readingsIn(folders: readonly string[], since: number): Promise<{ limits: CodexLimits; history: LimitReading[] }> {
   const files = (await Promise.all(folders.map(childrenOf))).flat().filter((path) => path.endsWith(".jsonl"));
-  const newest = await newestIn(files);
-  return newest === null ? { kind: "missing" } : readingOf(newest);
+  const { newest, seen } = await seenIn(await latestWrittenFirst(files), since);
+  const history = seen.map(readingOf).filter((each) => each.kind === "read").map(({ at, fiveHour, week }) => ({ at, fiveHour, week }));
+  return { limits: newest === null ? { kind: "missing" } : readingOf(newest), history };
 }
 
-/** The newest record of the limits in `files`, read one at a time. */
-async function newestIn(files: readonly string[]): Promise<Seen | null> {
-  let newest: Seen | null = null;
-  for (const path of files) newest = newerOf(newest, lastLimitsIn(await tailOf(path)));
-  return newest;
+type Written = { path: string; writtenAt: number };
+
+async function latestWrittenFirst(files: readonly string[]): Promise<Written[]> {
+  const written = await Promise.all(files.map(async (path) => ({ path, writtenAt: (await stat(path)).mtimeMs })));
+  return written.sort((a, b) => b.writtenAt - a.writtenAt);
 }
 
-function newerOf(held: Seen | null, seen: Seen | null): Seen | null {
-  if (seen === null) return held;
-  return held !== null && held.at >= seen.at ? held : seen;
+/** The newest record of the limits in `files`, and every record written at or after `since`, read one file at a time. */
+async function seenIn(files: readonly Written[], since: number): Promise<Gathered> {
+  let gathered: Gathered = { newest: null, seen: [] };
+  for (const file of files) {
+    if (holdsNothingWanted(file, gathered.newest, since)) break;
+    gathered = withRecords(gathered, limitsIn(await tailOf(file.path), since), since);
+  }
+  return gathered;
 }
+
+type Gathered = { newest: Seen | null; seen: Seen[] };
+
+/** Whether a file last written at `writtenAt` can hold neither a record newer than `newest` nor one of `since` or later. */
+const holdsNothingWanted = ({ writtenAt }: Written, newest: Seen | null, since: number): boolean => newest !== null && writtenAt < Math.min(newest.at, since);
+
+const withRecords = ({ newest, seen }: Gathered, records: readonly Seen[], since: number): Gathered => ({ newest: records.reduce(newerOf, newest), seen: [...seen, ...records.filter((record) => record.at >= since)] });
+
+const newerOf = (held: Seen | null, seen: Seen): Seen => (held !== null && held.at >= seen.at ? held : seen);
 
 async function tailOf(path: string): Promise<string> {
   const handle = await open(path, "r");
@@ -108,14 +136,19 @@ async function endOf(handle: FileHandle): Promise<string> {
   return buffer.subarray(0, bytesRead).toString("utf8");
 }
 
-/** The last record of `text` that carries limits, or null. A line cut by the tail's start, or half written at its end, is no JSON and is skipped. */
-function lastLimitsIn(text: string): Seen | null {
+/** The records of `text` that carry limits, from the last back to the first one older than `since`, which is kept: it may be the newest. A line cut by the tail's start, or half written at its end, is no JSON and is skipped. */
+function limitsIn(text: string, since: number): Seen[] {
   const lines = text.split("\n");
-  for (let index = lines.length - 1; index >= 0; index -= 1) {
-    const seen = lines[index].includes('"rate_limits"') ? limitsOfLine(lines[index]) : null;
-    if (seen !== null) return seen;
-  }
-  return null;
+  const found: Seen[] = [];
+  for (let index = lines.length - 1; index >= 0 && !reachesPast(found, since); index -= 1) found.push(...seenInLine(lines[index]));
+  return found;
+}
+
+const reachesPast = (found: readonly Seen[], since: number): boolean => found.length > 0 && found[found.length - 1].at < since;
+
+function seenInLine(line: string): Seen[] {
+  const seen = line.includes('"rate_limits"') ? limitsOfLine(line) : null;
+  return seen === null ? [] : [seen];
 }
 
 function limitsOfLine(line: string): Seen | null {
@@ -138,7 +171,7 @@ function isOtherLimit(limits: unknown): boolean {
   return typeof id === "string" && id !== "codex";
 }
 
-function readingOf({ at, limits }: Seen): CodexLimits {
+function readingOf({ at, limits }: Seen): Extract<CodexLimits, { kind: "read" | "unreadable" }> {
   const { primary, secondary } = limits as { primary?: unknown; secondary?: unknown };
   const fiveHour = windowOf(primary);
   const week = windowOf(secondary);

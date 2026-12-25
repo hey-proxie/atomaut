@@ -14,6 +14,7 @@ import { hostFilePath, type TicketSettings } from "../settings/settings.ts";
 import type { View } from "../settings-view/settings-view.ts";
 import { pageAddressOf } from "../board-routes/page-address-route.ts";
 import { defaultHostDeps, readHost } from "../board-routes/host-route.ts";
+import { reviewLimitsReaderOf } from "../review-limits/board-reader.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
 import { recentlyArchivedIn } from "../tracker-upkeep/state.ts";
 import { readRoute } from "../read-routes.ts";
@@ -47,9 +48,10 @@ function releaseUnlinked(board: Board, blocker: string, waiter: string): void {
   wake();
 }
 
-/** The host's health as this board reads it, with its `pressure` when the board has a jobserver (HEY-143). */
-function hostReaderOf({ pressure }: BoardDeps): Pick<McpRouteDeps, "host"> {
-  return pressure === undefined ? {} : { host: () => readHost(defaultHostDeps(pressure)) };
+/** The host's health as this board reads it, with its `pressure` when the board has a jobserver (HEY-143), and its reviewer's Codex limits when the reviewer its `settings` name is the atomic one (HEY-397). */
+function hostReaderOf({ pressure, settings }: BoardDeps): Pick<McpRouteDeps, "host"> {
+  const limits = reviewLimitsReaderOf(settings.providers.blocks.reviewer);
+  return pressure === undefined && limits === undefined ? {} : { host: () => readHost(defaultHostDeps(pressure, limits)) };
 }
 
 /**

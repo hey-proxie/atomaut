@@ -6,7 +6,7 @@ import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
 import type { DoorRunAsync, ReviewerGate, ReviewerHelpers } from "../../../src/plugins/manifest.ts";
 import type { Ensured } from "../codex-trust.ts";
 import type { EngineFile } from "../engine/engine-state.ts";
-import type { CodexLimits } from "../limits/codex-limits.ts";
+import type { CodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.ts";
 
 /** The host's checkouts by repository name (`host.json`'s `clones`), which carry no owner: a name is one of this org's repositories. */
 export type Clones = Readonly<Record<string, string>>;

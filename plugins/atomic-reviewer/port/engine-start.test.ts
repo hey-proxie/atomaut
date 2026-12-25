@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
-import { readCodexLimits, type CodexLimits } from "../limits/codex-limits.ts";
+import { readCodexLimits, type CodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.ts";
 import { holdEngine, readEngines } from "../engine/engine-state.ts";
 import { atomicReviewerPort, type ReviewerSettings, type Seams } from "../port.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
@@ -22,7 +22,7 @@ const DURING = Date.parse("2026-12-25T02:00:00Z");
 async function recorded(name: "under-the-limit" | "over-the-limit" | "old"): Promise<CodexLimits> {
   const day = join(tmpDir("engine-sessions-"), "2026", "12", "25");
   mkdirSync(day, { recursive: true });
-  copyFileSync(new URL(`../limits/fixtures/${name}.jsonl`, import.meta.url), join(day, "rollout.jsonl"));
+  copyFileSync(new URL(`../../../src/ticket-mode/review-limits/fixtures/${name}.jsonl`, import.meta.url), join(day, "rollout.jsonl"));
   return readCodexLimits(join(day, "..", "..", ".."));
 }
 

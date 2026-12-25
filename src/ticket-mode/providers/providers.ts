@@ -205,7 +205,7 @@ function unnamedTailnetOf(own: (name: string) => Found | undefined, tickets: Rec
 }
 
 /**
- * The reviewer block: its plugin, its `required`, and the old `tickets.reviewer` key read as its `atomic` alias.
+ * The reviewer block: its plugin, the plugin's own settings, its `required`, and the old `tickets.reviewer` key read as its `atomic` alias.
  * @param options the inputs of the read
  * @param options.block the `reviewer` block, as the file holds it
  * @param options.tickets the host file's tickets
@@ -216,13 +216,23 @@ function reviewerOf({ block, tickets, read, catalog }: ReadInputs): BlockReport 
   const named = providerOf("reviewer", block, catalog);
   const alias = tickets.reviewer;
   if (alias !== undefined && alias !== "atomic") throw new TicketSettingsRefusal("tickets.reviewer", `must be "atomic" or absent, not ${JSON.stringify(alias)}`);
-  const settings = { required: requiredOf(block) };
+  const settings = { ...pluginSettingsOf(block, "reviewer"), required: requiredOf(block) };
   if (named === undefined) return unnamedReviewerOf({ alias, settings }, read);
   if (alias !== undefined) {
     if (named.provider !== "atomic") throw new TicketSettingsRefusal("tickets.reviewer", "is set, but tickets.providers.reviewer names provider none: remove one of them");
     read.push({ old: "tickets.reviewer", new: "tickets.providers.reviewer", stale: true });
   }
   return reportOf(named, settings, sourceOf(block, read));
+}
+
+/**
+ * The settings of `block` that are its plugin's own, each as the file holds it: the plugin is built with these (HEY-397), and {@link providerOf} has already refused a name it does not declare.
+ * @param block the block, as the file holds it
+ * @param name the block's name
+ */
+function pluginSettingsOf(block: unknown, name: ProviderBlock): Record<string, Setting> {
+  const own = Object.entries(isObject(block) ? block : {}).filter(([key]) => !["provider", "enabled", "required"].includes(key));
+  return Object.fromEntries(own.map(([key, value]) => [key, { value, at: `tickets.providers.${name}.${key}` }]));
 }
 
 /**

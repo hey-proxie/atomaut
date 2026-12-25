@@ -16,6 +16,7 @@ const noGate = (): ReviewerHelpers => ({
   gateRefusal: () => GATE_NOT_INJECTED,
   gate: () => { throw new Error(GATE_NOT_INJECTED); },
   board: () => { throw new Error("the reviewer's board collaborators are not injected: a test that needs them gives `reviewing` itself"); },
+  codex: { read: async () => ({ kind: "missing" }), spentWindows: () => [], said: async () => ({ line: GATE_NOT_INJECTED, state: "unknown" }) },
 });
 
 /**

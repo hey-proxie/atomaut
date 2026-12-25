@@ -125,3 +125,9 @@ test("HEY-320: the compile cache's status file is served as read: none, unreadab
   assert.equal((await served())?.clearingAllowed, true);
   assert.equal(join(home, ".atomaut", "compile-cache-status.json"), path, "CONTROL: the file is under the home the test made");
 });
+
+test("HEY-397: the reviewer's Codex limits are served when the board has a reader of them", async () => {
+  const reviewLimits = { limits: { kind: "missing" }, pace: { fiveHour: "unknown", week: "unknown" }, fallback: true } as const;
+  assert.deepEqual((await readHost({ ...DEPS, reviewLimits: async () => reviewLimits })).reviewLimits, reviewLimits);
+  assert.equal("reviewLimits" in await readHost(DEPS), false);
+});

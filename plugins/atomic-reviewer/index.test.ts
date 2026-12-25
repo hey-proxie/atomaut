@@ -13,8 +13,8 @@ import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import * as plugin from "./index.ts";
 import { doctorChecks, onboardSteps } from "./index.ts";
 
-/** The gate as doctor sees it: it loads, or refuses with `refusal`, and no module is read. */
-const gate = (refusal: string | null = null): ReviewerHelpers => ({ ...gateHelpers(), loadGate: async () => undefined, gateRefusal: () => refusal });
+/** The gate as doctor sees it: it loads, or refuses with `refusal`, and no module is read; nor is any session of Codex's. */
+const gate = (refusal: string | null = null): ReviewerHelpers => ({ ...gateHelpers(), loadGate: async () => undefined, gateRefusal: () => refusal, codex: { ...gateHelpers().codex, said: async () => ({ line: "Codex: read", state: "read" }) } });
 
 /** `which codex` finds `path` (or nothing), and `codex login status` exits `status` (or cannot run). Any other program cannot start. */
 const exec = ({ path = "/home/me/.local/bin/codex", status = 0 }: { path?: string | null; status?: number | null } = {}) => (file: string, args: readonly string[]): ExecResult => {
@@ -42,7 +42,7 @@ test("the plugin has no release: disabling the reviewer stops new starts only, a
 
 test("doctor: the gate loads and Codex is installed and logged in are two passing rows, in the words doctor always used", async () => {
   const rows = await doctorChecks({}, depsOf());
-  assert.deepEqual(rows.map(({ name, ok, detail }) => [name, ok, detail]), [["reviewer gate", true, "the gate's modules load"], ["codex", true, "/home/me/.local/bin/codex, logged in"], ["codex trust", true, "the host file names no repositories, so Codex has none to trust"]]);
+  assert.deepEqual(rows.map(({ name, ok, detail }) => [name, ok, detail]), [["reviewer gate", true, "the gate's modules load"], ["codex", true, "/home/me/.local/bin/codex, logged in"], ["codex trust", true, "the host file names no repositories, so Codex has none to trust"], ["codex limits", true, "Codex: read"]]);
 });
 
 test("doctor: a gate that does not load fails its row, with what it names, and the reviewer starts none until it does", async () => {

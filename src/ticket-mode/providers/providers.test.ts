@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ALIASES_REFUSED_FROM, isActive, providersOfText, resolveProviders } from "./providers.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
+import { settingsOfBlock } from "../../plugins/loader.ts";
 import { buildCatalog } from "../../plugins/registry.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
@@ -280,4 +281,10 @@ test("A11-447: a GitHub Issues host that still holds Linear's old key does not r
   assert.deepEqual(resolved.blocks.tracker.settings.token.value, { path: "/k/github.token" }, "its own token is read");
   const linear = resolveProviders({ tickets: { linearKey: { path: "/k/linear" } } });
   assert.deepEqual(linear.blocks.tracker.settings.key, { value: { path: "/k/linear" }, at: "tickets.linearKey" }, "a Linear host still reads the old key");
+});
+
+test("HEY-397: the reviewer block's own settings are the ones its plugin is built with", () => {
+  const block = { provider: "atomic", required: true, fallbackEngine: "claude", fallbackModel: "a-model" };
+  const built = (tickets: Record<string, unknown>) => settingsOfBlock(resolveProviders({ tickets }).blocks.reviewer);
+  assert.deepEqual(built({ providers: { reviewer: block } }), { required: true, fallbackEngine: "claude", fallbackModel: "a-model" });
 });
