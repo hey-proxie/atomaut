@@ -53,7 +53,7 @@ type Stacked = ReturnType<typeof stackedWorktree>;
  */
 const moveBlocker = (origin: Stacked["origin"], text: string) => origin.commit("blocker", { "blocker.txt": text }, { message: "blocker: review fix" });
 
-/** The run's own edit to `blocker.txt`, pushed, and the blocker's edit to the same line after it: a merge of the blocker's branch into the run conflicts. Returns the blocker's head. */
+/** The run's own edit to `blocker.txt`, pushed, and the blocker's edit to the same line after it: a merge of the blocker's branch into the run conflicts. Returns the blocker's head. Takes `run`, `worktree`, `origin`. */
 const conflictingEdits = ({ run, worktree, origin }: Stacked) => {
   commit({ run, cwd: worktree }, "blocker.txt", { text: "ours\n", message: "ticket: edits the blocker's file" });
   run(worktree, "push", "-q", "origin", "HEAD:ticket");
@@ -145,7 +145,7 @@ test("A11-150: a push the remote refuses puts the run's branch back where it was
   assert.equal(run(worktree, "rev-parse", "HEAD"), before, "the branch is put back where it was");
 });
 
-/** A commit pushed to the run's branch from another clone, after the worktree was made: someone else moving the branch. Its sha. */
+/** A commit pushed to the run's branch from another clone, after the worktree was made: someone else moving the branch. Its sha. Takes `origin`. */
 const pushFromElsewhere = (origin: Stacked["origin"]): string => origin.commit("ticket", { "other.txt": "elsewhere\n" }, { message: "ticket: pushed from elsewhere" });
 
 test("#2059: a run's branch that the remote moved on is caught up first: the merge is made on the remote's head, so the other commit stays and the push is accepted", async () => {
@@ -207,7 +207,7 @@ test("A11-150: a conflict a worker's round resolved by hand is cleared once its 
   const record = { key: "NBF-1", repo: "agent-org", branch: "blocker", sha: base.sha, conflict: { head, files: ["blocker.txt"] } };
   assert.equal((await mergeBaseIn({ git, worktree, own: "ticket", base })).ok, false);
   assert.equal(await mergedIn({ git, worktree, head }), false, "the head is not in the branch yet");
-  assert.throws(() => run(worktree, ...IDENTITY, "merge", "--no-edit", "origin/blocker"]), "its own merge conflicts too");
+  assert.throws(() => run(worktree, ...IDENTITY, "merge", "--no-edit", "origin/blocker"), "its own merge conflicts too");
   writeFileSync(join(worktree, "blocker.txt"), "both\n");
   run(worktree, "add", "blocker.txt");
   run(worktree, ...IDENTITY, "commit", "-q", "--no-edit");

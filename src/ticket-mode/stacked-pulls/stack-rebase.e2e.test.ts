@@ -9,11 +9,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { mergeBaseIn, remoteHead } from "./stack-rebase.ts";
 
-const root = tmpDir("stack-merge-e2e-");
+const root = tmpDirForFile("stack-merge-e2e-");
 after(() => rmSync(root, { recursive: true, force: true }));
 const origin = join(root, "origin.git");
 const clone = join(root, "clone");
@@ -27,7 +27,7 @@ const commit = (cwd: string, file: string, text: string) => {
   return run(cwd, "rev-parse", "HEAD");
 };
 
-/** The blocker's branch moves in the clone and is pushed. */
+/** The blocker's branch moves in the clone and is pushed. Takes `text`. */
 const moveBlocker = (text: string) => {
   run(clone, "checkout", "-q", "blocker");
   const head = commit(clone, "blocker.txt", text);
