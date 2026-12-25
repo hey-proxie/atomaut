@@ -37,9 +37,10 @@ test("HEY-324: the plain ways of saying security or data loss are read, and an o
   assert.equal(isExempt({ title: "blankComments is quadratic on deep nesting", description: "", escalation: null }), false);
 });
 
+const ticket = (key: string, title: string, description = foundByLine("HEY-257")) => ({ ticket: { key, title, description } });
+
 test("HEY-324: a finding filed before its line was recorded is still told as one, unless it speaks of security", () => {
   const { stateDir } = chainBoard();
-  const ticket = (key: string, title: string, description = foundByLine("HEY-257")) => ({ ticket: { key, title, description } });
   const entries = [ticket("OLD-1", "A comment is misread"), ticket("OLD-2", "The log leaks the API key"), ticket("OWN-1", "Somebody's own ticket", "Text.")];
   assert.deepEqual([...findingKeys(stateDir, entries)], ["OLD-1"]);
 });

@@ -29,7 +29,8 @@ import type { PassState } from "./pass-state.ts";
 import { severityField } from "./pending.ts";
 import type { Filing, Pending, PendingDetector, PendingFinding, PendingRequest } from "./pending.types.ts";
 import { relateOrRetry } from "./settle-group.ts";
-import { type Asked, readWriterRequests, requestTitle, WRITER_REQUEST_FILE, writerRequestId } from "./writer-requests.ts";
+import { readWriterRequests, requestTitle, WRITER_REQUEST_FILE, writerRequestId } from "./writer-requests.ts";
+import type { Asked } from "./writer-requests.types.ts";
 import type { Run, Read, Named, ReleasedDrop, NameOf, Settle } from "./gather.types.ts";
 
 const HOUR_MS = 60 * 60 * 1000;

@@ -7,7 +7,8 @@
  * released at its next tracker refresh, so nothing is filed twice. A refusal is the route's own sentence, unchanged. They are the person's, so the ticket hook refuses them to every run under any server name (`tool-names.ts`).
  */
 import { foundByWords, moreLikeIt, whyWords } from "../ticket-mode/board-filing/held-words.ts";
-import type { FilingActionView, FilingGroupView, FilingState } from "../ticket-mode/board-filing/route.ts";
+import type { FilingActionView, FilingGroupView } from "../ticket-mode/board-filing/route.types.ts";
+import type { FilingState } from "../ticket-mode/board-filing/route.ts";
 import { actionTool, type ActionDeps, CHANGES } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, objectSchema, optionalText, textArg, wantsDetail } from "./args.ts";
 import { agoWords, CONCISE_BYTES, detailText, fitLines, oneLine, type TrimmableList } from "./cap.ts";

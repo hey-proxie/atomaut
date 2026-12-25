@@ -1,6 +1,6 @@
 import type { HoldReason } from "./agent-hold.types.ts";
 import type { Drainable, Severity } from "./drain-order.types.ts";
-import type { Asked } from "./writer-requests.ts";
+import type { Asked } from "./writer-requests.types.ts";
 
 /** What a ticket is filed with, beyond what every filing shares: its title and description, who it is filed as and the Decisions entry's text. */
 /** The text a pending filing is made with: its title and description, who it is for, and the decision it records. */

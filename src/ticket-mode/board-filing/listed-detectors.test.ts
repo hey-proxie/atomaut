@@ -14,7 +14,8 @@ import type { TicketSource } from "../ticket-source/source.ts";
 import { saveHeld } from "./held.ts";
 import { detectorId, EMPTY_LEDGER, loadLedger, saveLedger, withFiled } from "./ledger.ts";
 import { loadMarks, NO_MARKS, saveMarks, withMerged } from "./marks.ts";
-import { type FilingsView, filingsRoute } from "./route.ts";
+import { filingsRoute } from "./route.ts";
+import type { FilingsView } from "./route.types.ts";
 import { syncBoardFiling } from "./sweep.ts";
 import type { ActionReply } from "./listed-detectors.types.ts";
 

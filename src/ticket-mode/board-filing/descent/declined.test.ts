@@ -3,7 +3,8 @@
 /** HEY-324: a ticket's decision that no more of a kind is wanted is read before its findings are filed. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filingsRoute, type FilingsView } from "../route.ts";
+import { filingsRoute } from "../route.ts";
+import type { FilingsView } from "../route.types.ts";
 import { chainBoard, NO_MORE_DECISION, LAST_TWO } from "./chain.test.support.ts";
 import { decliningSentence } from "./declined.ts";
 import { loadLedger, saveLedger, withDropped } from "../ledger.ts";
@@ -22,7 +23,8 @@ const dismissed = (made: ReturnType<typeof chainBoard>) => (filingsRoute({ state
 
 test("HEY-324: HEY-309's Decisions, word for word, drop both of its finds with the sentence as the reason, and a finding of another kind is filed", async () => {
   const made = decided(NO_MORE_DECISION);
-  assert.equal((await made.run("HEY-257", [...LAST_TWO, OTHER])).length, 1);
+  const filed = await made.run("HEY-257", [...LAST_TWO, OTHER]);
+  assert.equal(filed.length, 1);
   assert.deepEqual(dismissed(made).map(({ reason }) => reason), LAST_TWO.map(() => `HEY-257's Decisions want no more of this kind: "${SENTENCE}"`));
 });
 
@@ -52,7 +54,8 @@ test("HEY-324: a declined finding is released through the route and filed, even 
   const board = { stateDir: made.stateDir, now: made.now };
   const [status] = filingsRoute(board, { method: "POST", path: "/api/filings/release", body: { id: dismissed(made)[0].id } })!;
   assert.equal(status, 200);
-  assert.equal((await made.run("HEY-999", [])).length, 1);
+  const filedLater = await made.run("HEY-999", []);
+  assert.equal(filedLater.length, 1);
 });
 
 test("HEY-324: a finding dropped for another reason is not released", () => {

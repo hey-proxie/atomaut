@@ -6,23 +6,27 @@ import assert from "node:assert/strict";
 import { attentionItems } from "../../../mcp/needs-attention.ts";
 import { fakeBoard } from "../../../mcp/fake-board.test.support.ts";
 import { filedUnqueued } from "../../operator/filed.ts";
-import { filingsRoute, type FilingsView } from "../route.ts";
+import { filingsRoute } from "../route.ts";
+import type { FilingsView } from "../route.types.ts";
+import { byCodeUnit } from "../../../lib/code-unit-order.ts";
 import { chainBoard, IN_HEAD, WRONG_NAME, BEFORE_PAREN, UNBALANCED, LAST_TWO } from "./chain.test.support.ts";
+import type { BetweenStep } from "./replay.test.types.ts";
+
+const found = (key: string) => [{ key, title: key, status: "Todo", statusType: "unstarted", project: null }];
 
 /** What the operator is offered of the tickets `made` filed that are not in `onBoard`. */
 async function offered(made: ReturnType<typeof chainBoard>, onBoard: ReadonlySet<string> = new Set()): Promise<string[]> {
-  const found = (key: string) => [{ key, title: key, status: "Todo", statusType: "unstarted", project: null }];
   const keys = ["FAKE-1", "FAKE-2", "FAKE-3", "FAKE-4", "FAKE-5", "FAKE-6"];
   const board = fakeBoard(Object.fromEntries(keys.map((key) => [`GET /api/search?q=${key}`, found(key)])));
   const { items } = await filedUnqueued({ board, stateDir: made.stateDir, onBoard, now: made.now(), notOpen: new Map() });
-  return items.map((item) => item.key!).sort();
+  return items.map((item) => item.key!).toSorted(byCodeUnit);
 }
 
 /**
  * The chain as it ran: HEY-257 found HEY-269 and HEY-270, they found HEY-307 and HEY-309, and HEY-309 found two more.
  * @param between what happens to the board's `made` before each later generation runs
  */
-async function replay(between: (made: ReturnType<typeof chainBoard>) => void = () => {}) {
+async function replay(between: BetweenStep = () => {}) {
   const made = chainBoard();
   const first = await made.run("HEY-257", [IN_HEAD, WRONG_NAME]);
   between(made);
@@ -36,11 +40,11 @@ async function replay(between: (made: ReturnType<typeof chainBoard>) => void = (
 test("HEY-324: HEY-257's finds are offered to be queued, and the later ones of the chain are filed, left in the backlog and listed as one line", async () => {
   const { made, first, later, last, beforeLast } = await replay();
   assert.deepEqual([first.length, later.length, last.length], [2, 2, 2], made.said.join("\n"));
-  assert.deepEqual(await offered(made), [...first].sort());
+  assert.deepEqual(await offered(made), [...first].toSorted(byCodeUnit));
   assert.deepEqual(made.descentOf(last[0])?.line, [later[1], first[1], "HEY-257"]);
-  assert.match(made.tracker.ticketOf(later[0])!.description, new RegExp(`Found by ${first[0]}'s worker outside its ticket's Region\\.\\n\\nLine of descent: ${first[0]}, HEY-257\\n`));
+  assert.match(made.tracker.ticketOf(later[0])!.description, new RegExp(String.raw`Found by ${first[0]}'s worker outside its ticket's Region\.\n\nLine of descent: ${first[0]}, HEY-257\n`));
   assert.equal(beforeLast.length, 1, "one line for both of HEY-269's and HEY-270's finds");
-  assert.match(beforeLast[0].reason, new RegExp(`2 generations deep on one subject; 2 wait in the backlog and are not queued: ${later.join(", ")}\\.`));
+  assert.match(beforeLast[0].reason, new RegExp(String.raw`2 generations deep on one subject; 2 wait in the backlog and are not queued: ${later.join(", ")}\.`));
   const lines = chainLines(made);
   const waiting = [later[0], ...last];
   assert.deepEqual(lines.map(({ kind, lane, target, reason, act }) => ({ kind, lane, target, reason, act })), [{ kind: "findings-backlog", lane: "watching", target: "chain:HEY-257",

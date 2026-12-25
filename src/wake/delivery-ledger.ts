@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { ESCALATED, JUDGMENT_TTL_MS, RESET, VOIDED, ledgerKeyOf } from "./seat-reset.ts";
+import type { EndedRunsFiles, LedgerLineOptions, LiveCause, ReadLedgerOptions, ReadText } from "./delivery-ledger.types.ts";
 
 /**
  * HOW LONG A WAKE COUNTS FOR. After this, a cause still true is asked again.
@@ -56,8 +57,8 @@ export const NO_CLEAR_FIELD = "no-clear";
  * @param options.recipient the session the delivery went to, or empty when there is none
  * @param options.noClear whether the seat was not cleared before the prompt
  */
-export function ledgerLine(at: number, key: string, { recipient, noClear = false }: { recipient?: string; noClear?: boolean; } = {}): string {
-  const fields = noClear ? [recipient ?? "", NO_CLEAR_FIELD] : recipient ? [recipient] : [];
+export function ledgerLine(at: number, key: string, { recipient, noClear = false }: LedgerLineOptions = {}): string {
+  const fields = noClear ? [recipient ?? "", NO_CLEAR_FIELD] : (recipient ? [recipient] : []);
   return `${[at, key, ...fields].join("\t")}\n`;
 }
 
@@ -89,7 +90,7 @@ export function ledgerLine(at: number, key: string, { recipient, noClear = false
  * @param options.now the instant the window is measured from, in epoch milliseconds
  * @param options.judgment the causes whose answer is a judgment
  */
-export function readLedger(path: string, { read = readFileSync, now = Date.now(), judgment = new Set() }: { read?: (p: any, enc: any) => any; now?: number; judgment?: Set<unknown>; } = {}): Set<string> {
+export function readLedger(path: string, { read = readFileSync, now = Date.now(), judgment = new Set() }: ReadLedgerOptions = {}): Set<string> {
   const raw = readTextIfPresent(path, read);
   if (raw === null) return new Set();
   return liveCauses(deliveryTimes(raw), now, judgment);
@@ -101,8 +102,8 @@ function liveCauses(times: Map<string, number[]>, now: number, judgment: Set<unk
   return live;
 }
 
-function isLiveCause({ key, list, now, judgment }: { key: string; list: number[]; now: number; judgment: Set<unknown>; }): boolean {
-  const cause = key.split("/")[1] ?? "";
+function isLiveCause({ key, list, now, judgment }: LiveCause): boolean {
+  const cause = key.split("/", 2)[1] ?? "";
   const ttl = judgment.has(cause) ? JUDGMENT_TTL_MS : WAKE_TTL_MS;
   return list.length > 0 && now - Math.max(...list) < ttl;
 }
@@ -124,8 +125,8 @@ function countDeliveryLine(times: Map<string, number[]>, line: string): void {
   if (!text || tab === -1) return;
   const at = Number(text.slice(0, tab));
   const key = ledgerKeyOf(text.slice(tab + 1));
-  if (!Number.isFinite(at) || !key) return;
-  if (key.startsWith(`${VOIDED}\t`)) takeBackDelivery(times, key.slice(VOIDED.length + 1), Number(text.split("\t")[3]));
+  if (!key || !Number.isFinite(at)) return;
+  if (key.startsWith(`${VOIDED}\t`)) takeBackDelivery(times, key.slice(VOIDED.length + 1), Number(text.split("\t", 4)[3]));
   else times.set(key, [...(times.get(key) ?? []), at]);
 }
 
@@ -158,7 +159,7 @@ function takeBackDelivery(times: Map<string, number[]>, key: string, deliveredAt
  * @param path the ledger's path
  * @param read how the file is read, the real reader by default
  */
-export function escalatedKeys(path: string, read: (p: any, enc: any) => any = readFileSync): Set<string> {
+export function escalatedKeys(path: string, read: ReadText = readFileSync): Set<string> {
   const escalated: Set<string> = new Set();
   const raw = readTextIfPresent(path, read);
   if (raw === null) return escalated;
@@ -198,7 +199,7 @@ function applyEscalationLine(escalated: Set<string>, line: string): void {
  * @param files.write the file writer
  * @returns the keys to mark RESET, in the order they were last seen
  */
-export function endedRuns(emitted: string[], path: string, { read = readFileSync, write = writeFileSync }: { read?: typeof readFileSync; write?: typeof writeFileSync; } = {}): string[] {
+export function endedRuns(emitted: string[], path: string, { read = readFileSync, write = writeFileSync }: EndedRunsFiles = {}): string[] {
   const previous = previousRunKeys(path, read);
   const now = new Set(emitted);
   mkdirSync(dirname(path), { recursive: true });
@@ -216,11 +217,11 @@ function previousRunKeys(path: string, read: typeof readFileSync): string[] {
  * @param path the file's path
  * @param read how the file is read
  */
-export function readTextIfPresent(path: string, read: (path: string, encoding: BufferEncoding) => unknown): string | null {
+export function readTextIfPresent(path: string, read: ReadText): string | null {
   try {
     return String(read(path, "utf8"));
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT") return null;
-    throw err;
+  } catch (error) {
+    if ((error as any)?.code === "ENOENT") return null;
+    throw error;
   }
 }

@@ -23,7 +23,7 @@ import { boardSignalItems, withoutSignalledHold } from "./attention/board-signal
 import { IDLE_RESUME_MS } from "../ticket-mode/background-work/idle-limit.ts";
 import { explainedBy } from "../ticket-mode/stalls/detect.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
-import type { FilingsView } from "../ticket-mode/board-filing/route.ts";
+import type { FilingsView } from "../ticket-mode/board-filing/route.types.ts";
 import { idlePassOf } from "../ticket-mode/queue/queue-pass-ending.ts";
 import { withGroupedFilings } from "./attention/filing-items.ts";
 import { findingsBacklogItems } from "./attention/findings-backlog.ts";

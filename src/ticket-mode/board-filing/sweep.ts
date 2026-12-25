@@ -25,7 +25,7 @@
 import { boardKeyPath } from "../remote-access/board-key.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { owningBoardDeps, type OwningBoardDeps } from "../repo-holds/owning-board.ts";
+import { owningBoardDeps as owningBoardDependencies, type OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import { retired } from "./descent/chains.ts";
 import { gatherPending } from "./gather.ts";
 import { runOf } from "./held-pass.ts";
@@ -34,7 +34,7 @@ import { isTicketKey } from "./marks.ts";
 import { PassState } from "./pass-state.ts";
 import type { Say } from "./pass-state.types.ts";
 import { groupsOf } from "./pending.ts";
-import { compareHeld, fileInOrder, holdGroup, relate } from "./settle-group.ts";
+import { compareHeld, fileInOrder, holdGroup, isRelated } from "./settle-group.ts";
 
 export { QUIET_MS } from "./pass-state.ts";
 
@@ -44,32 +44,48 @@ const running = new WeakSet<PoolContext>();
 const said = new WeakMap<PoolContext, Set<string>>();
 
 /**
- * One filing pass of `ctx`'s board, unless one is running already or its tracker cannot file and search. A pass that fails (the ledger or the signals cannot be read) is said through `say`, files nothing it could not check, and is
+ * One filing pass of `context`'s board, unless one is running already or its tracker cannot file and search. A pass that fails (the ledger or the signals cannot be read) is said through `say`, files nothing it could not check, and is
  * tried again at the next refresh.
- * @param ctx the board
+ * @param context the board
  * @param say where a line is said, the board's log unless a test replaces it
  * @param owning how the board that owns a moved repository is found and reached
  */
-export async function syncBoardFiling(ctx: PoolContext, say: Say = log, owning: OwningBoardDeps = owningBoardOf(ctx)): Promise<void> {
-  if (ctx.source.createTicket === undefined || ctx.source.search === undefined || running.has(ctx)) return;
-  running.add(ctx);
-  await runPass(ctx, once(ctx, say), owning).catch((err: unknown) => say(`board filing: the pass failed: ${messageOf(err)}`)).finally(() => running.delete(ctx));
+export async function syncBoardFiling(context: PoolContext, say: Say = log, owning: OwningBoardDependencies = owningBoardOf(context)): Promise<void> {
+  if (context.source.createTicket === undefined || context.source.search === undefined || running.has(context)) return;
+  await passGuarded(context, say, owning);
 }
 
 /**
- * How `ctx`'s board finds and reaches the board that owns a moved repository.
- * @param ctx the board
+ * One pass of `context`'s board, marked running while it lasts; a failure is said, and the board is unmarked either way.
+ * @param context the board
+ * @param say where a line is said
+ * @param owning how the board that owns a moved repository is found and reached
  */
-const owningBoardOf = (ctx: PoolContext): OwningBoardDeps => owningBoardDeps({ port: ctx.settings.port, keyPath: boardKeyPath(ctx.settings.stateDir) });
+async function passGuarded(context: PoolContext, say: Say, owning: OwningBoardDependencies): Promise<void> {
+  try {
+    running.add(context);
+    await runPass(context, once(context, say), owning);
+  } catch (error: unknown) {
+    say(`board filing: the pass failed: ${messageOf(error)}`);
+  } finally {
+    running.delete(context);
+  }
+}
+
+/**
+ * How `context`'s board finds and reaches the board that owns a moved repository.
+ * @param context the board
+ */
+const owningBoardOf = (context: PoolContext): OwningBoardDependencies => owningBoardDependencies({ port: context.settings.port, keyPath: boardKeyPath(context.settings.stateDir) });
 
 /**
  * One pass: everything gathered, drained in order and written, and the ledger saved, whatever failed. A pass that fails part way leaves the last pass's held filings as they were.
- * @param ctx the board
+ * @param context the board
  * @param say where a line is said
  * @param owning how the board that owns a moved repository is reached
  */
-async function runPass(ctx: PoolContext, say: Say, owning: OwningBoardDeps): Promise<void> {
-  const state = new PassState(ctx, say, owning);
+async function runPass(context: PoolContext, say: Say, owning: OwningBoardDependencies): Promise<void> {
+  const state = new PassState(context, say, owning);
   try {
     await drain(state);
     state.writeHeld();
@@ -84,7 +100,8 @@ async function runPass(ctx: PoolContext, say: Say, owning: OwningBoardDeps): Pro
  */
 async function drain(state: PassState): Promise<void> {
   const waiting = await fileInOrder(state, groupsOf(await gatherPending(state)));
-  for (const held of await compareHeld(state, waiting)) holdGroup(state, held);
+  const stillHeld = await compareHeld(state, waiting);
+  for (const held of stillHeld) holdGroup(state, held);
   await settleMerged(state);
   await retireParked(state);
 }
@@ -108,7 +125,7 @@ async function settleMember(state: PassState, member: string, into: string): Pro
   if (key === undefined || isFiled(state.ledger, member, state.at)) return;
   const run = runOf(member);
   if (run === null) state.record((ledger) => withFiled(ledger, member, { key, now: state.at, counted: false }));
-  else await relate(state, { id: member, runKey: run }, key);
+  else await isRelated(state, { id: member, runKey: run }, key);
 }
 
 /**
@@ -116,21 +133,21 @@ async function settleMember(state: PassState, member: string, into: string): Pro
  * @param state the pass
  */
 async function retireParked(state: PassState): Promise<void> {
-  const { entries, runLog } = state.ctx.store.get();
+  const { entries, runLog = {} } = state.ctx.store.get();
   const { source } = state.ctx;
-  const onBoard = new Set([...entries.map(({ ticket }) => ticket.key), ...Object.keys(runLog ?? {})]);
+  const onBoard = new Set([...entries.map(({ ticket }) => ticket.key), ...Object.keys(runLog)]);
   const next = await retired({ ledger: state.ledger, onBoard, now: state.at, ...(source.stateTypes === undefined ? {} : { stateTypes: (keys) => source.stateTypes!(keys) }) });
   state.record(() => next);
 }
 
 /**
- * `say`, but a line `ctx`'s board has said before is not said again.
- * @param ctx the board
+ * `say`, but a line `context`'s board has said before is not said again.
+ * @param context the board
  * @param say where a line is said
  */
-function once(ctx: PoolContext, say: Say): Say {
-  const lines = said.get(ctx) ?? new Set<string>();
-  said.set(ctx, lines);
+function once(context: PoolContext, say: Say): Say {
+  const lines = said.get(context) ?? new Set<string>();
+  said.set(context, lines);
   return (line) => {
     if (lines.size >= 500) lines.clear();
     if (!lines.has(line)) say(line);

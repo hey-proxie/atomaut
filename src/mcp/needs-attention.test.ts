@@ -13,7 +13,7 @@ import { trustSentence } from "../ticket-mode/pane-screen/safety-prompt.ts";
 import { groupHeld } from "../ticket-mode/board-filing/held.ts";
 import type { HeldEntry } from "../ticket-mode/board-filing/held.types.ts";
 import { REAL_HELD } from "../ticket-mode/board-filing/held-titles.test.support.ts";
-import type { FilingGroupView, FilingsView } from "../ticket-mode/board-filing/route.ts";
+import type { FilingGroupView, FilingsView } from "../ticket-mode/board-filing/route.types.ts";
 import { ATTENTION_LANES } from "./attention/lanes.ts";
 
 const quiet = healthOf();

@@ -14,14 +14,12 @@ import { join } from "node:path";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { queueWriter } from "../queue-store/queue.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { TicketSettings } from "../settings/settings.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
 import { agentFilingHold } from "./agent-hold.ts";
-import type { HoldReason } from "./agent-hold.types.ts";
 import { parsedArray, readRunFile } from "./found.ts";
 import { logAgentRequest, agentRequestsToday } from "./agent-requests.ts";
 import { WRITER_REQUEST_PREFIX } from "./ledger.ts";
-import type { FilingLedger } from "./ledger.types.ts";
+import type { Asked, AgentAsk, AgentQueue, AgentQueued, AskedAnswer, RequestsPass, RequestsRead } from "./writer-requests.types.ts";
 
 /** The file's name in a ticket's folder. */
 export const WRITER_REQUEST_FILE = "writer-request.json";
@@ -41,15 +39,6 @@ export const REQUEST_CHARS = WRITER_REQUEST_CHARS - 200;
 /** The most characters of the `agent` a request names. */
 export const AGENT_CHARS = 40;
 
-/** A request of a run: its id, the run's key, and what it asked for. */
-export type Asked = Readonly<{ id: string; key: string; request: string }>;
-
-/** What the filing pass lends to {@link queueAsked}: the board's queue, its ledger, whether the tracker is full, and whether a person released the request. */
-export type RequestsPass = Readonly<{ queue: AgentQueue; ledger: FilingLedger; trackerFull: boolean; released: boolean }>;
-
-/** What came of handing a request to the ticket writer: the writer run it was queued as, the hold that stopped it, or why the queue did not take it. */
-export type AskedAnswer = AgentQueued | Readonly<{ failed: string }>;
-
 /**
  * Hand the request `asked` to the ticket writer. A queue that refuses (three requests are unfinished) is an answer, and the request is left for the next pass.
  * @param pass what the filing pass lends
@@ -65,18 +54,15 @@ export function queueAsked(pass: RequestsPass, asked: Asked): AskedAnswer {
  * The first characters of a request, on one line: what a held one is listed as. PURE.
  * @param request what the run asked for
  */
-export const requestTitle = (request: string): string => request.replace(/\s+/g, " ").slice(0, 120);
-
-/** What a read of one run's file found: its requests, a line for each thing it had to skip or drop, and `unread` when there is a file that could not be read at all. */
-export type RequestsRead = Readonly<{ requests: readonly string[]; skipped: readonly string[]; unread?: true }>;
+export const requestTitle = (request: string): string => request.replaceAll(/\s+/g, " ").slice(0, 120);
 
 /**
- * The requests in the run `key`'s file in `dir`, its ticket's folder: none for a folder with no file; a file that is no regular file, is too big or cannot be read is one skip, with the reason.
- * @param dir the ticket's folder
+ * The requests in the run `key`'s file in `directory`, its ticket's folder: none for a folder with no file; a file that is no regular file, is too big or cannot be read is one skip, with the reason.
+ * @param directory the ticket's folder
  * @param key the run's ticket key
  */
-export function readWriterRequests(dir: string, key: string): RequestsRead {
-  const read = readRunFile(join(dir, WRITER_REQUEST_FILE), "requests");
+export function readWriterRequests(directory: string, key: string): RequestsRead {
+  const read = readRunFile(join(directory, WRITER_REQUEST_FILE), "requests");
   if (read === null) return { requests: [], skipped: [] };
   return "skip" in read ? { requests: [], skipped: [read.skip], unread: true } : parseWriterRequests(read.text, key);
 }
@@ -126,21 +112,6 @@ export function agentName(value: unknown): string {
  * @param value what a request names as its `agent`
  */
 const isNameOfOneLine = (value: unknown): value is string => typeof value === "string" && /^[^\r\n]{1,}$/.test(value.trim()) && value.trim().length <= AGENT_CHARS;
-
-/** What queueing an agent's request needs of a board: the settings it reads, the queue's store, the saved writer choice, the clock and the wake. */
-export type AgentQueue = Readonly<{
-  settings: Pick<TicketSettings, "writer" | "filing" | "stateDir">;
-  store: Readonly<{ get: () => Queue; set: (next: Queue) => void }>;
-  choice: () => Readonly<{ writerModel?: string; writerEffort?: string }>;
-  now: () => number;
-  wake: () => void;
-}>;
-
-/** An agent's request: its text, who asked, the ledger the cap is counted from, whether the tracker is full, and whether a person released it from the cap. */
-export type AgentAsk = Readonly<{ request: string; agent: string; ledger: FilingLedger; trackerFull: boolean; released?: boolean }>;
-
-/** What queueing answered: the id of the run it queued, or the hold that stopped it. */
-export type AgentQueued = Readonly<{ id: string }> | Readonly<{ held: HoldReason }>;
 
 /**
  * Queue `ask` as a quick request with auto placement, stamped with who asked, unless {@link agentFilingHold} holds it (a request a person released is held only by a full tracker). THROWS when the machine names no

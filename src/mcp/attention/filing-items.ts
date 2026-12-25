@@ -4,7 +4,7 @@
  * `installed-layout.test.ts` are one item, with the tools that release or dismiss all four. A finding held for an escalation item is a person's, and goes under needs you; the rest wait.
  */
 import { whyWords } from "../../ticket-mode/board-filing/held-words.ts";
-import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.ts";
+import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
 import type { AttentionItem } from "../needs-attention.ts";
 
 /**
