@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG, type ChildRun } from "../lib/canary-run-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { BASE_ENV } from "./private-tmp.ts";
@@ -142,4 +142,9 @@ test("CONTROL: a run that does not ask for the count makes none, so it fails on 
   const run = counted(starts(TEST_SPAWN_LIMIT + 1), { asked: "" });
   assert.equal(run.status, 0, run.output);
   assert.throws(run.counts, { code: "ENOENT" });
+});
+
+test("the counts a run writes are not tracked: every check that counts rewrites them, and a commit of everything took them along (HEY-389)", () => {
+  const ignored = readFileSync(new URL("../../.gitignore", import.meta.url), "utf8").split("\n");
+  assert.ok(ignored.includes(`${dirname(SPAWN_COUNTS_FILE)}/`), ignored.join("\n"));
 });

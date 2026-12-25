@@ -7,11 +7,13 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { testEach } from "../lib/test-each.ts";
+import { closureOf } from "../lib/import-closure-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import rstestConfig from "../../scripts/rstest/rstest.config.ts";
 import { buildImporterMap, loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
 import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintScope, SUITE_TEST_FILES, selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
-import { changedSince, describePlan, mergeBaseOf, needsSlot, parseArguments, planChecks, spawnLimitEnvironment, suiteEnvironment } from "../../scripts/check-changed.ts";
+import { describePlan, needsSlot, parseArguments, spawnLimitEnvironment, suiteEnvironment } from "../../scripts/check-changed.ts";
+import { changedSince, mergeBaseOf, planChecks } from "../../scripts/check-plan.ts";
 
 type Tree = Record<string, string>;
 
@@ -481,4 +483,14 @@ test("a run on Linux takes a host suite slot; a plan run, a run already inside a
   assert.equal(needsSlot(["--plan"], {}, "linux"), false);
   assert.equal(needsSlot([], { ATOMAUT_SUITE_SLOT: "0" }, "linux"), false);
   assert.equal(needsSlot([], {}, "darwin"), false);
+});
+
+const TYPESCRIPT_LOAD = /^import\s+(?!type\s)[^;]*?from\s+"typescript"|resolve-typescript\.ts"/m;
+
+const loadingTypeScript = (entry: string): string[] => [...closureOf(entry)].filter(([, text]) => TYPESCRIPT_LOAD.test(text)).map(([path]) => path);
+
+test("the process that waits for the tests loads no TypeScript and not the planner, which does (HEY-389)", () => {
+  assert.deepEqual(loadingTypeScript("scripts/check-changed.ts"), []);
+  assert.equal(closureOf("scripts/check-changed.ts").has("scripts/check-plan.ts"), false);
+  assert.notDeepEqual(loadingTypeScript("scripts/check-plan.ts"), [], "the same walk from the planner finds TypeScript");
 });
