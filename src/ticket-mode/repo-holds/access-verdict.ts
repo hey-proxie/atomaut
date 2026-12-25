@@ -4,11 +4,11 @@
  *
  * One judgement for both readers: `away-moves.ts` acts on it, and `moved-signals.ts` says it. No sentence here proposes giving this board more access.
  */
-import type { ConnectionsRead } from "../remote-access/connections.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { heldName, isExemptFromHolds, reposOfEntry } from "./holds.ts";
 import { owningConnection, startedWorkOf } from "./owning-board.ts";
 import { repositoryOwner } from "./repository-owner.ts";
+import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 
 /** A repository a run is held for because the board cannot push there: its key, its hold and the `owner/name`. */
 export type Unpushable = Readonly<{ repo: string; hold: RepoHold; name: string }>;

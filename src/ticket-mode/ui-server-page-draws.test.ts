@@ -7,11 +7,12 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
-import { createConnections, type ConnectionsRead } from "./remote-access/connections.ts";
+import { createConnections } from "./remote-access/connections.ts";
 import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
 import type { Forward } from "./remote-access/remote-proxy.ts";
 import { createUi } from "./ui-server.ts";
 import { listen, verdictOf } from "./board-routes/ui-server-fixture.ts";
+import type { ConnectionsRead } from "./remote-access/connections.types.ts";
 
 const draw = { page: "Plugins", kind: "first-load", ms: 640, skeleton: true };
 

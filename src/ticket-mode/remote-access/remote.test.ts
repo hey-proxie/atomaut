@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, statSync } from "node:fs";
 import { dirname } from "node:path";
-import type { SshConnection } from "./connections.ts";
 import { createRemotes, localTerminal, parseRemoteInfo, processRunner, redact, terminalPort, tunnelArgv, type Exit, type Runner } from "./remote.ts";
+import type { SshConnection } from "./connections.types.ts";
 
 const KEY = "b".repeat(48);
 const PERSONAL: SshConnection = { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "agent-org" };

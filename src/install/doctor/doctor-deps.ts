@@ -21,7 +21,6 @@ import type { LongWait } from "../../ticket-mode/board-view/long-waits.ts";
 import type { WaitDaysRead } from "./doctor-wait-days.ts";
 import type { SpansRead } from "./doctor-spans.ts";
 import type { HealthFigures } from "../../ticket-mode/instance-health/health-figures.ts";
-import type { Watch } from "../../ticket-mode/reliability/watch.ts";
 import type { WatchdogView } from "../../ticket-mode/instance-health/watchdog-record.ts";
 import type { DeclaredRepository } from "../../project/declared-clone.ts";
 import type { FlakesView } from "../../ticket-mode/pull-reading/flakes.types.ts";
@@ -37,6 +36,7 @@ import type { MessagingState } from "../../plugins/view.ts";
 import type { Check } from "./rows/check-row.ts";
 import type { Restarting } from "../restart-watch/finding.ts";
 import type { RepairSeams } from "./doctor-repair.ts";
+import type { Watch } from "../../ticket-mode/reliability/watch.types.ts";
 
 /** The board UI's build as this machine has it (A11-191): the folder `/` is served from, or null; whether the running version's release ships one; and where it is looked for. */
 export type UiBuildReading = Readonly<{ found: string | null; declared: boolean; looked: string; version: string | null }>;

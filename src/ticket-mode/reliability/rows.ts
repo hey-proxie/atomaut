@@ -1,10 +1,10 @@
 // @ts-check
 import type { HealthFigures } from "../instance-health/health-figures.ts";
-import { breaches, FIGURE_NAMES, readFigure, sayReading, saySpec } from "./figures.ts";
-import { owesReopen, type Watch } from "./watch.ts";
+import { doesBreach, FIGURE_NAMES, readFigure, sayReading, saySpec } from "./figures.ts";
+import { doesOweReopen } from "./watch.ts";
+import type { ReliabilityRow } from "./rows.types.ts";
+import type { Watch } from "./watch.types.ts";
 
-/** One row of the list: the ticket, what it says, and the fix for a warning. A warning sets doctor's exit code, as every board row's warning does. */
-export type ReliabilityRow = Readonly<{ name: string; detail: string; warning: boolean; fix: string | null }>;
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
@@ -12,7 +12,7 @@ const iso = (ms: number): string => new Date(ms).toISOString();
  * Whether a watch is listed: not held, and not a backfilled ticket this board has never seen closed (another board's tickets are not on this one's tracker).
  * @param watch the watch to list or not
  */
-const listed = (watch: Watch): boolean => watch.state !== "held" && !(watch.origin === "backfill" && watch.closedAt === undefined && watch.reopens === 0);
+const isListed = (watch: Watch): boolean => watch.state !== "held" && !(watch.origin === "backfill" && watch.closedAt === undefined && watch.reopens === 0);
 
 /**
  * The rows for the reliability tickets not yet held, and each one's current reading from `figures` (null when the board serves none). PURE.
@@ -20,7 +20,7 @@ const listed = (watch: Watch): boolean => watch.state !== "held" && !(watch.orig
  * @param figures the health figures the board serves, or null when it serves none
  */
 export function reliabilityRows(watches: readonly Watch[], figures: HealthFigures | null): readonly ReliabilityRow[] {
-  return watches.filter(listed).toSorted((a, b) => a.key.localeCompare(b.key)).map((watch): ReliabilityRow => rowOf(watch, figures));
+  return watches.filter(isListed).toSorted((a, b) => a.key.localeCompare(b.key)).map((watch): ReliabilityRow => rowOf(watch, figures));
 }
 
 function rowOf(watch: Watch, figures: HealthFigures | null): ReliabilityRow {
@@ -30,8 +30,8 @@ function rowOf(watch: Watch, figures: HealthFigures | null): ReliabilityRow {
   }
   const reading = figures === null ? null : readFigure(watch.spec.figure, figures);
   const now = reading === null ? "no reading now" : `${sayReading(watch.spec.figure, reading)} now`;
-  const over = reading !== null && breaches(reading, watch.spec);
-  const owed = owesReopen(watch);
+  const over = reading !== null && doesBreach(reading, watch.spec);
+  const owed = doesOweReopen(watch);
   return { name, detail: `${watch.title}: ${saySpec(watch.spec)}; ${now}; ${standing(watch)}`, warning: over || owed,
     fix: over || owed ? "the board reopens a closed ticket whose figure does not hold; `GET /api/health` names the calls that hold the loop and the failing service" : null };
 }

@@ -48,12 +48,12 @@ import type { DeclaredProject } from "../../plugins/manifest.ts";
 import { pinnedPnpm } from "../programs/pnpm.ts";
 import { viewOfFile, watchdogPath } from "../../ticket-mode/instance-health/watchdog-record.ts";
 import type { HealthFigures } from "../../ticket-mode/instance-health/health-figures.ts";
-import type { Watch } from "../../ticket-mode/reliability/watch.ts";
 import { loadWatches, reliabilityWatchesPath } from "../../ticket-mode/reliability/store.ts";
 import { request } from "node:http";
 import { mirrorTags, mirrorGit } from "../tool-copy/tool-install.ts";
 import { isReleaseTag } from "../../lib/release-tag.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
+import type { Watch } from "../../ticket-mode/reliability/watch.types.ts";
 
 const ANSWER_TIMEOUT_MS = 2000;
 

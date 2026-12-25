@@ -3,11 +3,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { SshConnection } from "./connections.ts";
 import { terminalPort } from "./terminal-address.ts";
 import { type Exit, runToEnd, startDetached } from "./remote-process-runs.ts";
 export type { Exit } from "./remote-process-runs.ts";
 import { parseRemoteInfo, Unreachable, type RemoteInfo } from "./remote-info-parsing.ts";
+import type { SshConnection } from "./connections.types.ts";
 
 export { localTerminal, terminalPort } from "./terminal-address.ts";
 export { parseRemoteInfo, Unreachable, type RemoteInfo } from "./remote-info-parsing.ts";

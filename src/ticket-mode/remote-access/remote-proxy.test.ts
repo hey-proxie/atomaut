@@ -12,10 +12,10 @@ import { gzipSync } from "node:zlib";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createServer as createTcpServer, type Server } from "node:net";
-import type { Connection, Target } from "./connections.ts";
 import type { RunAction } from "../board-view/pull-status-and-notes.ts";
 import { forwardHeaders, httpForward, passedOn, proxy, type Forward } from "./remote-proxy.ts";
 import { KEY, TERMINAL, PERSONAL, LOCAL, LAB, overSsh, fixed } from "./remote-proxy-fixture.ts";
+import type { Connection, Target } from "./connections.types.ts";
 
 async function listenOnSocket(server: Server, socket: string) {
   await new Promise<void>((done, fail) => {

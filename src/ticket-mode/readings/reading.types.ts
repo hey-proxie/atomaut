@@ -9,3 +9,6 @@ export type ReadingParse = Readonly<{ ok: true; reading: Reading }> | Readonly<{
 
 /** A JSON object of unknown fields, as a reading's file holds it before the fields are checked. */
 export type Fields = Readonly<Record<string, unknown>>;
+
+/** The options of a test reading: the misses it lists, and the fields that change from the example. */
+export type ReadingOfOptions = Readonly<{ misses?: readonly Miss[]; over?: Partial<Reading> }>;

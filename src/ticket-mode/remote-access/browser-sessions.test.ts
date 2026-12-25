@@ -26,7 +26,8 @@ test("a session expires after a year, and an expired one is dropped from the fil
   at += 1;
   assert.equal(sessions.holds(old), false);
   sessions.open();
-  assert.equal(Object.keys(JSON.parse(readFileSync(path, "utf8"))).length, 1);
+  const written = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  assert.equal(Object.keys(written).length, 1);
 });
 
 test("a sessions file that does not hold sessions is refused, with how to fix it, rather than unpairing every browser without a word", () => {

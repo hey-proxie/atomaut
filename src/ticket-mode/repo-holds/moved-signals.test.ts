@@ -10,12 +10,12 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
-import type { Connection } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { syncStalls } from "../stalls/sweep.ts";
 import { dropMoveRecord, saveMoveRecord } from "./move-record.ts";
 import { movedSignals, syncRepoMoves } from "./moved-signals.ts";
+import type { Connection } from "../remote-access/connections.types.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 16, 8);

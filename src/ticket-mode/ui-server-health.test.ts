@@ -9,7 +9,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
-import { createConnections, type ConnectionsRead } from "./remote-access/connections.ts";
+import { createConnections } from "./remote-access/connections.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";
 import type { HealthView } from "./health-route.ts";
 import type { LoopReading } from "./instance-health/loop-delay.ts";
@@ -17,6 +17,7 @@ import { passedOn } from "./remote-access/remote-proxy.ts";
 import { createBoard } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import { createUi } from "./ui-server.ts";
+import type { ConnectionsRead } from "./remote-access/connections.types.ts";
 
 const PAGE: LoopReading = { p50Ms: 0, p99Ms: 1.2, maxMs: 3, windowMs: 60_000, sinceStartMaxMs: 9, at: 1_761_400_000_000 };
 const BOARD_LOOP: LoopReading = { ...PAGE, p99Ms: 2_013 };

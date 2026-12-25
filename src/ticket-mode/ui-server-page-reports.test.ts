@@ -8,12 +8,13 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
-import { createConnections, type ConnectionsRead } from "./remote-access/connections.ts";
+import { createConnections } from "./remote-access/connections.ts";
 import type { PageReport } from "./page-reports/page-reports.ts";
 import { pageReportsPath, readPageReports } from "./page-reports/page-reports-file.ts";
 import type { Forward } from "./remote-access/remote-proxy.ts";
 import { createUi } from "./ui-server.ts";
 import { listen, verdictOf } from "./board-routes/ui-server-fixture.ts";
+import type { ConnectionsRead } from "./remote-access/connections.types.ts";
 
 const report = (over: Partial<PageReport> = {}): PageReport => ({
   id: "r1", connection: "local", page: "Tickets", from: "v0.323.0", to: "v0.324.0", views: ["updating", "back"], updatingAt: 1_000, slowAt: null, backAt: 2_000, ...over,

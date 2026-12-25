@@ -156,7 +156,7 @@ test("A11-548: a target met the next week clears its item, and a miss after that
   const board = boardOver();
   const weeks = [["2026-11-23", [PASS_RATE]], ["2026-11-30", [PASS_RATE]], ["2026-12-07", []], ["2026-12-14", [PASS_RATE]]] as const;
   for (const [at, [period, misses]] of weeks.entries()) {
-    await board.week(readingOf(period, misses));
+    await board.week(readingOf(period, { misses }));
     assert.equal(board.signals().length, at === 1 ? 1 : 0, `after week ${at + 1}`);
   }
 });
@@ -187,7 +187,7 @@ test("A11-548: a week the board did not see breaks the run, and a project's othe
   await board.read();
   assert.deepEqual(board.signals(), [], "P and P minus two weeks");
   board.weeks(1);
-  board.publish(readingOf("2026-12-07", [PASS_RATE, QUEUE_FAILURES]));
+  board.publish(readingOf("2026-12-07", { misses: [PASS_RATE, QUEUE_FAILURES] }));
   await board.read();
   assert.deepEqual(board.signals().map((signal) => signal.reason.split(" missed", 1)[0]), ["acme/app: First-run pass rate"]);
 });
@@ -229,7 +229,7 @@ test("A11-548: a reading handed over by reading:put is told and judged as an art
   board.weeks(1);
   writeFileSync(file, JSON.stringify({ ...GOOD, name: "token-cost", period: "2026-11-30", misses: [{ id: "calls", label: "Calls per merged pull request", value: "77", target: "at most 70" }] }));
   assert.equal(putReading(file, board.stateDir).code, 0);
-  board.publish(readingOf("2026-11-30", []));
+  board.publish(readingOf("2026-11-30", { misses: [] }));
   await board.read();
   assert.deepEqual(board.signals().map((signal) => signal.reason), ["Calls per merged pull request missed two readings running: 81 (2026-11-23), 77 (2026-11-30); target at most 70"]);
   const twin = boardOver();
@@ -366,7 +366,7 @@ test("A11-548: a host that declares no project has no checkout, and its readings
   assert.equal(board.provider.sent.length, 0);
 });
 
-const nightly = (period: string): Reading => readingOf(period, [PASS_RATE], { name: "nightly-ruleset-read", title: "Nightly ruleset read", cadenceDays: 1 });
+const nightly = (period: string): Reading => readingOf(period, { misses: [PASS_RATE], over: { name: "nightly-ruleset-read", title: "Nightly ruleset read", cadenceDays: 1 } });
 
 test("HEY-388: a nightly reading and a CI-health reading, both published before one read, are both recorded and announced, whichever came first", async () => {
   await assertBothRead([nightly("2026-11-23"), readingOf("2026-11-23")]);
@@ -379,15 +379,15 @@ test("HEY-388: two missed nights in a row, the second behind a CI-health reading
   await board.read();
   board.clock.ms += READ_EVERY_MS;
   board.publish(nightly("2026-11-23"));
-  board.publish(readingOf("2026-11-23", []));
+  board.publish(readingOf("2026-11-23", { misses: [] }));
   await board.read();
   assert.deepEqual(board.signals().map((signal) => signal.since), [Date.parse("2026-11-23")]);
 });
 
 test("HEY-388: of two artifacts with the same name and period the newer is kept, and the period is announced once", async () => {
   const board = boardOverHistory();
-  board.publish(readingOf("2026-11-23", [{ ...PASS_RATE, value: "10%" }]));
-  board.publish(readingOf("2026-11-23", [QUEUE_FAILURES]));
+  board.publish(readingOf("2026-11-23", { misses: [{ ...PASS_RATE, value: "10%" }] }));
+  board.publish(readingOf("2026-11-23", { misses: [QUEUE_FAILURES] }));
   await board.read();
   assert.equal(board.told().length, 1);
   assert.deepEqual(recordOf(board.stateDir)["ci-health"].map((each) => each.misses.map((miss) => miss.id)), [[QUEUE_FAILURES.id]]);

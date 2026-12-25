@@ -2,23 +2,17 @@
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { BrowserSessions, SavedJson, SessionClock } from "./browser-sessions.types.ts";
 
 /** How long a paired browser stays paired: a year, within the 400 days browsers allow a cookie. */
 export const SESSION_SECONDS = 365 * 24 * 60 * 60;
 
-export type BrowserSessions = Readonly<{
-  /** A new session for a browser that has just paired. */
-  open: () => string;
-  /** Whether `value` is a session the board opened and that has not expired. */
-  holds: (value: string) => boolean;
-}>;
-
 /**
  * Where the paired browsers' sessions live under the host's state directory.
- * @param stateDir the directory the board keeps its state in
+ * @param stateDirectory the directory the board keeps its state in
  */
-export function browserSessionsPath(stateDir: string): string {
-  return join(stateDir, "tickets", "browsers.json");
+export function browserSessionsPath(stateDirectory: string): string {
+  return join(stateDirectory, "tickets", "browsers.json");
 }
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -28,15 +22,15 @@ const hash = (value: string) => createHash("sha256").update(value).digest("hex")
  * @param path the file the sessions are kept in
  * @param now the clock the expiries are read against, in milliseconds
  */
-export function browserSessions(path: string, now: () => number = Date.now): BrowserSessions {
+export function browserSessions(path: string, now: SessionClock = Date.now): BrowserSessions {
   const expiries = existsSync(path) ? readExpiries(path) : new Map<string, number>();
   return {
     open: () => openSession(path, expiries, now),
-    holds: (value) => holdsSession(expiries, value, now),
+    holds: (value) => doesHoldSession(expiries, value, now),
   };
 }
 
-function openSession(path: string, expiries: Map<string, number>, now: () => number): string {
+function openSession(path: string, expiries: Map<string, number>, now: SessionClock): string {
   const session = randomBytes(24).toString("hex");
   for (const [key, expires] of expiries) if (expires <= now()) expiries.delete(key);
   expiries.set(hash(session), now() + SESSION_SECONDS * 1000);
@@ -44,7 +38,7 @@ function openSession(path: string, expiries: Map<string, number>, now: () => num
   return session;
 }
 
-function holdsSession(expiries: Map<string, number>, value: string, now: () => number): boolean {
+function doesHoldSession(expiries: Map<string, number>, value: string, now: SessionClock): boolean {
   const expires = expiries.get(hash(value));
   return expires !== undefined && expires > now();
 }
@@ -67,7 +61,7 @@ function readExpiries(path: string): Map<string, number> {
   return new Map(entries as [string, number][]);
 }
 
-function readSavedJson(path: string): { value: unknown } | undefined {
+function readSavedJson(path: string): SavedJson | undefined {
   try {
     return { value: JSON.parse(readFileSync(path, "utf8")) };
   } catch {

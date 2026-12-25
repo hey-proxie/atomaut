@@ -55,13 +55,13 @@ test("A11-548: a reading goes once to the announcement destination, silent, and 
   assert.equal(provider.sent[0].actions?.length ?? 0, 0, "an announcement carries no buttons");
   assert.deepEqual(ledger().filter((line) => line.status === "sent").map((line) => [line.key, line.audience]), [["summary:reading:ci-health:2026-11-30", AUDIENCE.announcement]]);
   await announceReadings([reading], seams);
-  await announceReadings([reading, readingOf("2026-11-30", [])], seams);
+  await announceReadings([reading, readingOf("2026-11-30", { misses: [] })], seams);
   assert.equal(provider.sent.length, 1, "the same name and period is told once, however often it is read");
 });
 
 test("A11-548: a new period is a new announcement, and two readings with their own names are two", async () => {
   const { provider, seams } = host();
-  await announceReadings([readingOf("2026-11-30"), readingOf("2026-11-30", [], { name: "token-cost", title: "Calls and dollars" })], seams);
+  await announceReadings([readingOf("2026-11-30"), readingOf("2026-11-30", { misses: [], over: { name: "token-cost", title: "Calls and dollars" } })], seams);
   await announceReadings([readingOf("2026-12-07")], seams);
   assert.deepEqual(provider.sent.map((each) => each.text.split("\n", 1)[0]), ["CI health, week of 2026-11-30", "Calls and dollars, week of 2026-11-30", "CI health, week of 2026-12-07"]);
 });
@@ -75,11 +75,11 @@ test("A11-548: the control: with the kind declared as an ask the same reading go
 });
 
 test("A11-548: the message is titled, carries the reading's text, ends by saying nothing is asked, and has no question mark", () => {
-  const text = renderAnnouncement(readingOf("2026-11-30", [PASS_RATE], { text: "Is it? acme/app First-run pass rate: 72% MISSED" }));
+  const text = renderAnnouncement(readingOf("2026-11-30", { misses: [PASS_RATE], over: { text: "Is it? acme/app First-run pass rate: 72% MISSED" } }));
   assert.equal(text, `CI health, week of 2026-11-30\n\nIs it acme/app First-run pass rate: 72% MISSED\n\n${NOTHING_ASKED}`);
   assert.equal(text.includes("?"), false);
-  assert.equal(renderAnnouncement(readingOf("2026-11-30", [], { cadenceDays: 1 })).split("\n", 1)[0], "CI health, day of 2026-11-30");
-  assert.equal(renderAnnouncement(readingOf("2026-11-30", [], { cadenceDays: 30 })).split("\n", 1)[0], "CI health, period from 2026-11-30");
+  assert.equal(renderAnnouncement(readingOf("2026-11-30", { misses: [], over: { cadenceDays: 1 } })).split("\n", 1)[0], "CI health, day of 2026-11-30");
+  assert.equal(renderAnnouncement(readingOf("2026-11-30", { misses: [], over: { cadenceDays: 30 } })).split("\n", 1)[0], "CI health, period from 2026-11-30");
 });
 
 test("A11-548: a reading without a title is titled by its name", () => {
