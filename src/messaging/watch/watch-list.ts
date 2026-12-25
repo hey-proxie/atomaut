@@ -10,8 +10,7 @@ import { hostFilePath } from "../../install/paths.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import { stateFingerprint } from "./event.ts";
 import { STATUS, createLedger, describeError } from "../ledger/ledger.ts";
-import type { Clock } from "../sources/watched.types.ts";
-import type { ArgvAssertion, ArgvRunner, CommandResult, HostFiles, HostFilesInput, LineSink, Outcome, PerformInput, Ports, Watch, WatchFold, WatchListing, WatchThing, WatchThingRef, WatchableKind } from "./watch-list.types.ts";
+import type { ArgvAssertion, ArgvRunner, CommandResult, HostFiles, HostFilesInput, LineSink, Outcome, PerformInput, Ports, Watch, WatchFold, WatchListing, WatchReadersOptions, WatchThing, WatchThingRef, WatchableKind } from "./watch-list.types.ts";
 import type { ReadDependencies } from "./walk.types.ts";
 import { createGhReaders, parsePlaceholders, readPlaceholders } from "../placeholders.ts";
 import type { Readers } from "../placeholders.types.ts";
@@ -130,7 +129,7 @@ async function runVerb(argv: string[], { root, env, home, now, readers, out, err
   const site = messagingSiteOf({ cwd: root, hostPath: hostFilePath(env, home) });
   if (!hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
   if (!isAccountDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)");
-  const watches = createWatchList({ ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: readers ?? createWatchReaders(site.ticketOnly ? undefined : trackerRepository(site.root), now), now });
+  const watches = createWatchList({ ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: readers ?? createWatchReaders(site.ticketOnly ? undefined : trackerRepository(site.root), { now }), now });
   const [verb = "", ...rest] = positionals;
   const { lines, code } = await perform({ watches, verb, positionals: rest, ref: values.message });
   for (const line of lines) (code === EXIT.ok ? out : err)(code === EXIT.ok ? line : `chairman:watch: ${line}`);
@@ -335,14 +334,16 @@ function exitCodeFor(error: Error): number {
 /**
  * Returns the real reads, over `gh` and `systemctl` runners that make no write.
  * @param repository the tracker repository the GitHub reads are for, or undefined when the host has none
- * @param now the clock, in epoch milliseconds
- * @param files what `hostFiles` names: the fleet state files and the gate's completion record
- * @param files.fleet the two fleet-watch files, or none
- * @param files.fleet.statePath the state file `fleet-watch` writes
- * @param files.fleet.capturesPath the roster file that stamps every answering worker
- * @param files.gateRecordPath the work-tick completion record, when the host can name it
+ * @param options what the reads use: the clock and the files
+ * @param options.now the clock, in epoch milliseconds
+ * @param options.files what `hostFiles` names: the fleet state files and the gate's completion record
+ * @param options.files.fleet the two fleet-watch files, or none
+ * @param options.files.fleet.statePath the state file `fleet-watch` writes
+ * @param options.files.fleet.capturesPath the roster file that stamps every answering worker
+ * @param options.files.gateRecordPath the work-tick completion record, when the host can name it
  */
-export function createWatchReaders(repository: string | undefined, now: Clock = Date.now, files: Partial<HostFiles> = {}): Readers {
+export function createWatchReaders(repository: string | undefined, options: WatchReadersOptions = {}): Readers {
+  const { now = Date.now, files = {} } = options;
   return createGhReaders({ gh: guardedGh, systemctl: guardedRunner("systemctl", assertReadOnlySystemctl), repo: repository, now, ...files });
 }
 

@@ -10,6 +10,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compareCodeUnits } from "./code-unit-order.ts";
 
 /** `src/`, found from this file (`src/lib/`), so a test reads the checkout it runs in. */
 const SRC = fileURLToPath(new URL("..", import.meta.url));
@@ -24,7 +25,7 @@ export function moduleSource(file: string, sourceDirectory: string = SRC): strin
     ? readdirSync(stemDirectory, { recursive: true, encoding: "utf8" })
         .map((entry) => entry.replaceAll("\\", "/"))
         .filter((entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts"))
-        .toSorted((a, b) => (a < b ? -1 : 1))
+        .toSorted(compareCodeUnits)
     : [];
   return [readFileSync(join(sourceDirectory, file), "utf8"), ...moved.map((entry) => readFileSync(join(stemDirectory, entry), "utf8"))].join("\n");
 }

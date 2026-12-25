@@ -168,7 +168,7 @@ describe("chairman:ask-ceo, its target and what `prompt:session` answers", () =>
     const code = readFileSync(new URL("./ask-ceo.ts", import.meta.url), "utf8").split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
     assert.match(code, /export const RECIPIENT = "ceo";/);
     assert.equal((code.match(/"ceo"/g) ?? []).length, 1, "the literal appears once");
-    assert.match(code, /const args = \["run", "prompt:session", "--", RECIPIENT, DECISION_FLAG\];/, "the invocation names the constant");
+    assert.match(code, /const commandArguments = \["run", "prompt:session", "--", RECIPIENT, DECISION_FLAG\];/, "the invocation names the constant");
     assert.equal(/process\.argv\.slice\(2\)/.test(code), true, "argv reaches only main, whose parseArgs is strict");
     assert.equal(/values\.(to|session|label|target)/.test(code), false, "no option is read as a target");
   });

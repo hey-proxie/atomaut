@@ -126,7 +126,9 @@ function openFiles(pid: number): string[] {
 /** The lock file of slot 0 of `directory`. */
 const slotLock = (directory: string): string => join(directory, "slot-0.lock");
 
-const gone = (pid: number): boolean => /^$|\) Z /.test(procText(pid, "stat"));
+function gone(pid: number): boolean {
+  return /^$|\) Z /.test(procText(pid, "stat"));
+}
 
 const records = (directory: string): string[][] => readFileSync(join(directory, RUNS_LOG), "utf8").trim().split("\n").map((line) => line.split("\t"));
 

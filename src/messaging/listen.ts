@@ -256,7 +256,7 @@ export const verifyingReaders = async (site: Parameters<typeof projectReaders>[0
 async function projectReaders(site: ProjectSite): Promise<Readers | undefined> {
   const { root, now, err } = site;
   try {
-    return createWatchReaders(trackerRepository(root), now, await hostFiles({ root, err: (line) => err(`messaging:listen: ${line}`) }));
+    return createWatchReaders(trackerRepository(root), { now, files: await hostFiles({ root, err: (line) => err(`messaging:listen: ${line}`) }) });
   } catch (error) {
     err(`messaging:listen: walk-throughs are off, so a procedure brief is refused: ${describeError(error)}`);
     return undefined;

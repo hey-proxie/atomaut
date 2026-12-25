@@ -1,3 +1,5 @@
+import type { Place } from "./install.types.ts";
+
 /** What a refresh runs through, for tests to replace: the commands, the messages it says, and the wait before a collector is believed. */
 export interface RefreshSeams {
   /** Runs `command` with `arguments_`. It throws, with what the command printed, when the command fails. */
@@ -30,3 +32,6 @@ export type CommandRecord = { words: string; running: string };
 
 /** Whether a command is refused, given its words and how many times it has run before. */
 export type RefusalRule = (words: string, times: number) => boolean;
+
+/** Where the collector is installed, and what a refresh runs through: each defaults to the live installation. */
+export type RefreshRulesOptions = Readonly<{ place?: Place; seams?: RefreshSeams }>;

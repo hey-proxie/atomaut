@@ -89,7 +89,7 @@ export function upkeepSteps(dependencies: UnitsInstallDependencies = {}): Upkeep
     { name: "the identity files, the launcher and the workers README", run: () => hostIdentityInstall({ onlyChanged: true }) },
     { name: "the reviewers' door", run: () => reviewerDoorInstall({ onlyChanged: true }) },
     { name: "the row-review skill", run: () => rowReviewSkillInstall({ onlyChanged: true }) },
-    { name: "the monitoring rules", run: () => refreshRules(dependencies.monitoring?.place, dependencies.monitoring?.seams) },
+    { name: "the monitoring rules", run: () => refreshRules({ place: dependencies.monitoring?.place, seams: dependencies.monitoring?.seams }) },
     { name: "the monitoring tunnel's release script", run: () => refreshReleaseScript(dependencies.monitoring?.place, dependencies.monitoring?.seams) },
   ];
 }

@@ -1,6 +1,7 @@
 import type { Readers } from "../placeholders.types.ts";
 import type { WalkDependencies } from "./walk.types.ts";
 import type { createWatchList } from "./watch-list.ts";
+import type { Clock } from "../sources/watched.types.ts";
 
 /** How one kind of thing is watched: its placeholder, its label and link, and the states after which nothing can change. */
 export type WatchableKind = {
@@ -70,3 +71,6 @@ export type CliPlace = { home: string; root: string; };
 
 /** The settings a command test runs with: messaging on or off, the environment, and the states the readers answer with. */
 export type RunOptions = { messaging?: boolean; env?: Record<string, string | undefined>; states?: Record<string, string>; };
+
+/** What the real reads use: the clock, and the files `hostFiles` names; each defaults to the live host. */
+export type WatchReadersOptions = Readonly<{ now?: Clock; files?: Partial<HostFiles> }>;

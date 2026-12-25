@@ -12,6 +12,7 @@ import { fakeBoard } from "./fake-board.test.support.ts";
 import { HOST_READ_MS, readTools } from "./read-tools.ts";
 import type { UpdateStatus } from "../install/update/update-safety.types.ts";
 import type { Routes } from "./fake-board.test.support.types.ts";
+import type { CallOptions } from "./read-tools.test.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import type { ToolAnswer } from "./protocol.types.ts";
 import type { LanedKindItems, NeedsAttentionDetail, Omitted, QueueOnly, QueueWithFinishedRuns, QueueWithOmitted, RunLogItems, RunLogWithOmitted, HeldGroupSpec } from "./read-tools.types.ts";
@@ -54,18 +55,18 @@ const toolOf = (name: string, board: BoardClient) => {
   assert.ok(tool, name);
   return tool;
 };
-const call = (name: string, commandArguments: Record<string, unknown> = {}, routes: Routes = ROUTES) => toolOf(name, fakeBoard(routes)).call(commandArguments);
+const call = (name: string, { commandArguments = {}, routes = ROUTES }: CallOptions = {}) => toolOf(name, fakeBoard(routes)).call(commandArguments);
 
 /** The `board_status` lines answered for `routes`. */
 const boardStatusLines = async (routes: Routes): Promise<string[]> => {
-  const answer = await call("board_status", {}, routes);
+  const answer = await call("board_status", { routes });
   return answer.text.split("\n");
 };
 
 /** The `board_status` lines that start with `prefix`, when the route `route` serves the fields of `change` instead. */
 const statusLinesWith = async (route: string, change: Readonly<Record<string, unknown>>, prefix: string): Promise<string[]> => {
   const served = { ...(ROUTES[route] as object), ...change };
-  const { text } = await call("board_status", {}, { ...ROUTES, [route]: served });
+  const { text } = await call("board_status", { routes: { ...ROUTES, [route]: served } });
   return text.split("\n").filter((line) => line.startsWith(prefix));
 };
 
@@ -114,7 +115,7 @@ const update = (status: Partial<UpdateStatus> | "absent" | "unreadable"): HostRe
 
 /** board_status's four host lines (A11-478) for `host`. */
 async function hostLinesOf(host: HostRead): Promise<string[]> {
-  const { text } = await call("board_status", {}, { ...ROUTES, "GET /api/host": host });
+  const { text } = await call("board_status", { routes: { ...ROUTES, "GET /api/host": host } });
   return text.split("\n").filter((line) => /^(?:Host|Pressure|Services|Version|Auto-update): /.test(line));
 }
 
@@ -155,11 +156,11 @@ test("A11-478: the version and auto-update lines say the newest release, the mai
 });
 
 test("A11-478: a host route that fails is one line that says why, and the rest of board_status stands; detail: true carries the host", async () => {
-  const { text } = await call("board_status", {}, { ...ROUTES, "GET /api/host": () => [500, { error: "spawnSync systemctl ENOENT" }] });
+  const { text } = await call("board_status", { routes: { ...ROUTES, "GET /api/host": () => [500, { error: "spawnSync systemctl ENOENT" }] } });
   assert.deepEqual(text.split("\n").slice(4, 7), ["Last hour: 6 of 120 outside calls failed, 3 loop holds, 1 watchdog restarts", "Host: unknown (/api/host: spawnSync systemctl ENOENT)", "Queued, and why each is not starting:"]);
-  const older = await call("board_status", {}, { ...ROUTES, "GET /api/host": undefined });
+  const older = await call("board_status", { routes: { ...ROUTES, "GET /api/host": undefined } });
   assert.match(older.text, /\nHost: unknown \(\/api\/host: no route GET \/api\/host\)\n/, "an instance older than A11-478 says so in one line");
-  const detailed = await call("board_status", { detail: true });
+  const detailed = await call("board_status", { commandArguments: { detail: true } });
   assert.deepEqual(JSON.parse(detailed.text).host, HOST);
 });
 
@@ -179,7 +180,7 @@ test("board_status on a board that does not answer says so as an answer, not a r
 });
 
 test("board_status words a queued run with no held reason by the card's wait note", async () => {
-  const { text } = await call("board_status", {}, { ...ROUTES, "GET /api/health": healthOf({}) });
+  const { text } = await call("board_status", { routes: { ...ROUTES, "GET /api/health": healthOf({}) } });
   assert.match(text, /\n {2}A11-232: Waits on A11-231, which crashed$/);
 });
 
@@ -195,23 +196,23 @@ test("needs_attention lists the real cases with the tool that acts on each", asy
 });
 
 test("needs_attention says so when nothing needs attention, and when the health route could not be read", async () => {
-  const { text } = await call("needs_attention", {}, { ...ROUTES, "GET /api/queue": queueOf([]), "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/health": undefined });
+  const { text } = await call("needs_attention", { routes: { ...ROUTES, "GET /api/queue": queueOf([]), "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/health": undefined } });
   assert.equal(text, "needs you: 0 · findings waiting: 0 · watching: 0 · health: 0 (board health unread, so a board that starts nothing is not checked: no route GET /api/health)\nNothing needs attention.");
 });
 
 test("A11-533: needs_attention lists the board's signals, and says so when they could not be read", async () => {
   const signal = { kind: "tracker-full", key: null, reason: "the tracker holds 248 of its 250 issues", since: NOW - HOUR, act: "archive closed issues" };
   const quiet = { ...ROUTES, "GET /api/queue": queueOf([]), "GET /api/session-asks": { at: NOW, asks: [] } };
-  const { text } = await call("needs_attention", {}, { ...quiet, "GET /api/board-signals": { at: NOW, signals: [signal] } });
+  const { text } = await call("needs_attention", { routes: { ...quiet, "GET /api/board-signals": { at: NOW, signals: [signal] } } });
   assert.equal(text.split("\n", 1)[0], "needs you: 0 · findings waiting: 0 · watching: 0 · health: 1");
   assert.equal(text.split("\n", 2)[1], "Health (1):");
   assert.match(text.split("\n", 3)[2], /^- \[tracker-full\] board: the tracker holds 248 of its 250 issues .*-> archive closed issues$/);
-  const unread = await call("needs_attention", {}, { ...quiet, "GET /api/board-signals": undefined });
+  const unread = await call("needs_attention", { routes: { ...quiet, "GET /api/board-signals": undefined } });
   assert.equal(unread.text, "needs you: 0 · findings waiting: 0 · watching: 0 · health: 0 (board signals unread: no route GET /api/board-signals)\nNothing needs attention.");
 });
 
 test("ticket answers the phase, outcome, plan step, pull requests with review and checks, blockers and the last 10 log events", async () => {
-  const { text } = await call("ticket", { key: "A11-390" });
+  const { text } = await call("ticket", { commandArguments: { key: "A11-390" } });
   const lines = text.split("\n");
   assert.deepEqual(lines.slice(0, 3), ["A11-390: Merge the gate fix", "Phase: finished; status: awaiting-review; outcome: ready-pr", "Plan step: 1 of 2"]);
   assert.ok(lines.includes("Blockers: A11-389 (Done)"), text);
@@ -222,20 +223,20 @@ test("ticket answers the phase, outcome, plan step, pull requests with review an
 });
 
 test("ticket of a key neither the board nor the tracker holds is refused with the board's own sentence (A11-507: the tracker is read when there is no run)", async () => {
-  assert.deepEqual(await call("ticket", { key: "A11-999" }), { text: "no route GET /api/tracker/A11-999/text", isError: true });
+  assert.deepEqual(await call("ticket", { commandArguments: { key: "A11-999" } }), { text: "no route GET /api/tracker/A11-999/text", isError: true });
 });
 
 test("search_tickets answers the board's search, narrowed by its filters, with whether each ticket is on the board", async () => {
-  const all = await call("search_tickets", { query: "board" });
+  const all = await call("search_tickets", { commandArguments: { query: "board" } });
   assert.equal(all.text, [
     "3 tickets match \"board\":",
     "- A11-390 [In Progress] Merge the gate fix (on the board: awaiting-review)",
     "- A11-600 [Todo] A board page (not on the board)",
     "- A11-601 [Todo] Another board thing (not on the board)",
   ].join("\n"));
-  const narrowed = await call("search_tickets", { query: "board", state: "todo", project: "agent" });
+  const narrowed = await call("search_tickets", { commandArguments: { query: "board", state: "todo", project: "agent" } });
   assert.equal(narrowed.text, "1 ticket match \"board\" (3 more filtered out):\n- A11-600 [Todo] A board page (not on the board)", "a named state reads closed tickets too, and keeps that state's");
-  const assigned = await call("search_tickets", { query: "board", assignee: "some" });
+  const assigned = await call("search_tickets", { commandArguments: { query: "board", assignee: "some" } });
   assert.equal(assigned.text.split("\n").length, 2);
 });
 
@@ -251,28 +252,28 @@ test("search_tickets reads open tickets only with no state, and with state: \"an
 
 test("search_tickets with a state keeps the open matches even when closed tickets fill the closed search's page", async () => {
   const crowded = { ...ROUTES, "GET /api/search?q=board&closed=1": Array.from({ length: 25 }, (_, n) => ({ key: `A11-${n}`, title: `Old board ${n}`, status: "Done", statusType: "completed", project: "Agent org", assignee: null })) };
-  const todo = await call("search_tickets", { query: "board", state: "Todo" }, crowded);
+  const todo = await call("search_tickets", { commandArguments: { query: "board", state: "Todo" }, routes: crowded });
   assert.match(todo.text, /^2 tickets match "board" \(26 more filtered out\):\n- A11-600 \[Todo\]/);
 });
 
 test("search_tickets with a named state reads closed tickets too, so a closed state can be found", async () => {
-  const done = await call("search_tickets", { query: "board", state: "Done" });
+  const done = await call("search_tickets", { commandArguments: { query: "board", state: "Done" } });
   assert.equal(done.text, "1 ticket match \"board\" (3 more filtered out):\n- A11-300 [Done] The first board (not on the board)");
 });
 
 test("run_log answers the events after since, newest last, for an ISO time and for a duration", async () => {
-  const byTime = await call("run_log", { key: "A11-390", since: new Date(NOW - 3 * HOUR - MINUTE).toISOString() });
+  const byTime = await call("run_log", { commandArguments: { key: "A11-390", since: new Date(NOW - 3 * HOUR - MINUTE).toISOString() } });
   assert.deepEqual(byTime.text.split("\n").slice(1).map((line) => /reason=(.*)$/.exec(line)?.[1]), ["round 11", "round 12", "round 13"]);
   assert.match(byTime.text.split("\n", 1)[0], /^A11-390: 3 events since 2026-12-04T14:59Z, newest last:$/);
-  const byDuration = await call("run_log", { key: "A11-390", since: "2h" });
+  const byDuration = await call("run_log", { commandArguments: { key: "A11-390", since: "2h" } });
   assert.equal(byDuration.text.split("\n").length, 2, "an event exactly at since is not after it");
-  assert.deepEqual(await call("run_log", { key: "A11-390", since: "yesterday-ish" }),
+  assert.deepEqual(await call("run_log", { commandArguments: { key: "A11-390", since: "yesterday-ish" } }),
     { text: "since must be an ISO time, such as 2026-12-04T18:00:00Z, or a duration back from now, such as 30m, 2h or 1d", isError: true });
 });
 
 test("HEY-248: run_log words a removed run's merged steps by their numbers, not as JSON", async () => {
   const removed = { at: NOW, kind: "removed", steps: [{ step: 1, of: 3, prs: ["https://github.com/o/r/pull/1"] }, { step: 2, of: 3, prs: [] }], planSteps: 3 };
-  const { text } = await call("run_log", { key: "A11-390", since: "2h" }, { ...ROUTES, "GET /api/queue/A11-390": { entry: PR_2017_RUN, runLog: [removed] } });
+  const { text } = await call("run_log", { commandArguments: { key: "A11-390", since: "2h" }, routes: { ...ROUTES, "GET /api/queue/A11-390": { entry: PR_2017_RUN, runLog: [removed] } } });
   assert.match(text, / removed steps=1,2 planSteps=3$/m);
 });
 
@@ -296,23 +297,23 @@ testEach("no read tool's default answer is over 2 KB, against a host-sized board
   { name: "search_tickets", args: { query: "ticket" }, full: "A11-499" },
   { name: "run_log", args: { key: bigEntry.ticket.key }, full: "number 0" },
 ], async ({ name, args: commandArguments, full }) => {
-  const concise = await call(name, commandArguments, BIG);
+  const concise = await call(name, { commandArguments, routes: BIG });
   assert.equal(concise.isError, undefined, concise.text);
   assert.ok(Buffer.byteLength(concise.text) <= CONCISE_BYTES, `${name}: ${Buffer.byteLength(concise.text)} bytes`);
   assert.ok(!concise.text.includes(full), `${name}'s concise answer leaves the rest to detail`);
-  const detailed = await call(name, { ...commandArguments, detail: true }, BIG);
+  const detailed = await call(name, { commandArguments: { ...commandArguments, detail: true }, routes: BIG });
   assert.ok(detailed.text.includes(full), `${name}'s detail answers the full record`);
 });
 
 test("a list cut to fit says how many it left out and how to read them all", async () => {
-  const { text } = await call("needs_attention", {}, BIG);
+  const { text } = await call("needs_attention", { routes: BIG });
   assert.match(text, /\nand \d+ more: call again with detail: true for all of them$/);
   assert.match(text, /^needs you: \d+ · findings waiting: \d+ · watching: \d+ · health: \d+\nNeeds you \(\d+\):\n- /);
 });
 
 test("the pull request line says a conflict, red checks and running checks", async () => {
   const entry: ViewEntry = { ...PR_2017_RUN, pullHeads: { [PR_2017]: { head: "aa", approved: false, review: "changes-requested", red: ["suite"], pending: [], conflict: { base: "main" } } } };
-  const { text } = await call("ticket", { key: "A11-390" }, { ...ROUTES, "GET /api/queue/A11-390": { entry, runLog: [] } });
+  const { text } = await call("ticket", { commandArguments: { key: "A11-390" }, routes: { ...ROUTES, "GET /api/queue/A11-390": { entry, runLog: [] } } });
   assert.ok(text.includes("  a11ign/agent-org #2017: open, review changes-requested, checks red: suite, conflicts with main"), text);
 });
 
@@ -332,7 +333,7 @@ const finishedMany = (count: number): ViewEntry[] => Array.from({ length: count 
 
 test("board_status detail over the cap parses, fits, and drops the oldest queued runs with how many and how to read them", async () => {
   const routes = { ...ROUTES, "GET /api/queue": queueOf(queuedMany.toReversed()) };
-  const answer = parsedDetail(await call("board_status", { detail: true }, routes));
+  const answer = parsedDetail(await call("board_status", { commandArguments: { detail: true }, routes }));
   const { queue, omitted } = answer as QueueWithOmitted;
   const { dropped, get, keys = [] } = omitted["queue.entries"];
   assert.ok(dropped > 0 && dropped < 400, `dropped ${dropped}`);
@@ -343,14 +344,14 @@ test("board_status detail over the cap parses, fits, and drops the oldest queued
 
 test("board_status detail over the cap drops queued runs before a running run, even one that joined the queue earlier", async () => {
   const routes = { ...ROUTES, "GET /api/queue": queueOf([A11_256, ...queuedMany]) };
-  const answer = parsedDetail(await call("board_status", { detail: true }, routes));
+  const answer = parsedDetail(await call("board_status", { commandArguments: { detail: true }, routes }));
   const { queue, omitted } = answer as QueueWithOmitted;
   assert.ok(omitted["queue.entries"].dropped > 0);
   assert.equal(queue.entries[0].ticket.key, "A11-256", `${A11_256.ticket.key} started ${(NOW - (A11_256.startedAt ?? 0)) / HOUR} h ago, before any queued run, and is kept`);
 });
 
 test("board_status detail leaves the finished runs out by default, and counts them under finishedRuns", async () => {
-  const answer = parsedDetail(await call("board_status", { detail: true }));
+  const answer = parsedDetail(await call("board_status", { commandArguments: { detail: true } }));
   const { queue, finishedRuns } = answer as QueueWithFinishedRuns;
   assert.deepEqual(queue.entries.map(({ ticket }) => ticket.key), ["A11-256", "A11-232"]);
   assert.deepEqual(finishedRuns, { total: 2, shown: 0, get: "board_status with detail: true, finished: true and page: 1; needs_attention lists the finished runs that need acting on" });
@@ -361,7 +362,7 @@ test("board_status detail with finished: true pages the finished runs 50 at a ti
   const noFinish: ViewEntry = { ...A11_231, ticket: { ...A11_231.ticket, key: "A11-4999" }, finishedAt: undefined };
   const finished = [...finishedMany(119), noFinish].toReversed();
   const routes = { ...ROUTES, "GET /api/queue": queueOf([...finished, A11_232]) };
-  const pageOf = async (page: number) => parsedDetail(await call("board_status", { detail: true, finished: true, page }, routes)) as QueueWithFinishedRuns;
+  const pageOf = async (page: number) => parsedDetail(await call("board_status", { commandArguments: { detail: true, finished: true, page }, routes })) as QueueWithFinishedRuns;
   const second = await pageOf(2);
   assert.deepEqual(second.queue.entries.map(({ ticket }) => ticket.key), ["A11-232", ...Array.from({ length: 50 }, (_, n) => `A11-${n + 5050}`)]);
   assert.deepEqual(second.finishedRuns, { total: 120, page: 2, pages: 3, perPage: 50 });
@@ -370,14 +371,14 @@ test("board_status detail with finished: true pages the finished runs 50 at a ti
   const past = await pageOf(4);
   assert.deepEqual(past.queue.entries.map(({ ticket }) => ticket.key), ["A11-232"]);
   assert.deepEqual(past.finishedRuns, { total: 120, page: 4, pages: 3, perPage: 50 });
-  const first = parsedDetail(await call("board_status", { detail: true, finished: true }, routes)) as QueueOnly;
+  const first = parsedDetail(await call("board_status", { commandArguments: { detail: true, finished: true }, routes })) as QueueOnly;
   assert.equal(first.queue.entries[1].ticket.key, "A11-5000", "page 1 when no page is given");
 });
 
 test("board_status detail over the cap with finished runs shown drops the finished runs, oldest first, before any unfinished run", async () => {
   const bigFinished = finishedMany(50).map((entry) => ({ ...entry, ticket: { ...entry.ticket, title: PADDING.repeat(4) } as ViewEntry["ticket"] }));
   const routes = { ...ROUTES, "GET /api/queue": queueOf([...queuedMany.slice(0, 100), ...bigFinished]) };
-  const answer = parsedDetail(await call("board_status", { detail: true, finished: true }, routes));
+  const answer = parsedDetail(await call("board_status", { commandArguments: { detail: true, finished: true }, routes }));
   const { queue, omitted } = answer as QueueWithOmitted;
   const { dropped, keys } = omitted["queue.entries"];
   assert.ok(dropped > 0 && dropped < 50, `dropped ${dropped}`);
@@ -394,7 +395,7 @@ testEach("board_status refuses finished or page it cannot use, naming the argume
   { name: "page as a string", args: { detail: true, finished: true, page: "2" }, refusal: "page must be a whole number of at least 1" },
   { name: "finished as a string", args: { detail: true, finished: "yes" }, refusal: "finished must be true or false" },
 ], async ({ args: commandArguments, refusal }) => {
-  assert.deepEqual(await call("board_status", commandArguments), { text: refusal, isError: true });
+  assert.deepEqual(await call("board_status", { commandArguments }), { text: refusal, isError: true });
 });
 
 const hugeLog = Array.from({ length: 3000 }, (_, n) => ({ kind: "round", cause: "asked", reason: `${"a long reason ".repeat(10)}number ${n}`, at: NOW - (3000 - n) * MINUTE }));
@@ -411,26 +412,26 @@ testEach("every read tool's detail over the cap parses, fits, and says how many 
   { name: "needs_attention", args: {}, list: "items", get: /^ticket with each key under keys/ },
   { name: "search_tickets", args: { query: "ticket" }, list: "items", get: /^search_tickets with a narrower query/ },
 ], async ({ name, args: commandArguments, list, get }) => {
-  const answer = parsedDetail(await call(name, { ...commandArguments, detail: true }, HUGE));
+  const answer = parsedDetail(await call(name, { commandArguments: { ...commandArguments, detail: true }, routes: HUGE }));
   const note = (answer.omitted as Omitted)[list];
   assert.ok(note.dropped > 0, JSON.stringify(note));
   assert.match(note.get, get);
 });
 
 test("run_log's note leads to the events it dropped: until reads back to the newest of them", async () => {
-  const first = parsedDetail(await call("run_log", { key: bigEntry.ticket.key, detail: true }, HUGE)) as RunLogWithOmitted;
+  const first = parsedDetail(await call("run_log", { commandArguments: { key: bigEntry.ticket.key, detail: true }, routes: HUGE })) as RunLogWithOmitted;
   const until = /until: "(.*)"$/.exec(first.omitted.items.get)?.[1] ?? "";
-  const back = parsedDetail(await call("run_log", { key: bigEntry.ticket.key, detail: true, until }, HUGE)) as RunLogItems;
+  const back = parsedDetail(await call("run_log", { commandArguments: { key: bigEntry.ticket.key, detail: true, until }, routes: HUGE })) as RunLogItems;
   const dropped = first.omitted.items.dropped;
   assert.equal(back.items.at(-1)?.at, hugeLog[dropped - 1].at, "the second read ends at the newest event the first one dropped");
   assert.equal(first.items[0].at, hugeLog[dropped].at);
 });
 
 test("run_log's until keeps the events at or before it, and says so in its head", async () => {
-  const { text } = await call("run_log", { key: "A11-390", since: "4h", until: "2h" });
+  const { text } = await call("run_log", { commandArguments: { key: "A11-390", since: "4h", until: "2h" } });
   assert.equal(text.split("\n", 1)[0], "A11-390: 2 events since 2026-12-04T14:00Z until 2026-12-04T16:00Z, newest last:");
   assert.deepEqual(text.split("\n").slice(1).map((line) => /reason=(.*)$/.exec(line)?.[1]), ["round 11", "round 12"]);
-  assert.deepEqual(await call("run_log", { key: "A11-390", until: "soon" }),
+  assert.deepEqual(await call("run_log", { commandArguments: { key: "A11-390", until: "soon" } }),
     { text: "until must be an ISO time, such as 2026-12-04T18:00:00Z, or a duration back from now, such as 30m, 2h or 1d", isError: true });
 });
 
@@ -456,7 +457,7 @@ const group = (id: string, title: string, held: HeldGroupSpec) => ({ id, title, 
 test("HEY-160: needs_attention starts with the four counts, and lists one item for a group of held filings under the lane it is in", async () => {
   const filings = { at: NOW, state: "held", groups: [group("found:HEY-28:aa", "pnpm 12 breaks install", { why: "cap", runs: ["HEY-28", "HEY-110", "HEY-128"] }), group("found:HEY-77:bb", "no jq", { why: "escalation", runs: ["HEY-77"] })] };
   const signals = { at: NOW, signals: [HELD_SIGNAL, { ...HELD_SIGNAL, target: "found:HEY-110:cc" }, { ...HELD_SIGNAL, target: "found:HEY-128:dd" }, ESCALATED_SIGNAL] };
-  const { text } = await call("needs_attention", {}, { ...QUIET_BOARD, "GET /api/board-signals": signals, "GET /api/filings?state=held": filings });
+  const { text } = await call("needs_attention", { routes: { ...QUIET_BOARD, "GET /api/board-signals": signals, "GET /api/filings?state=held": filings } });
   assert.deepEqual(text.split("\n"), [
     "needs you: 1 · findings waiting: 1 · watching: 0 · health: 0",
     "Needs you (1):",
@@ -468,7 +469,7 @@ test("HEY-160: needs_attention starts with the four counts, and lists one item f
 
 test("HEY-160: a board without the held filings route (a 404) keeps the raw signals, places an escalation hold by its words, and names the failed read", async () => {
   const signals = { at: NOW, signals: [HELD_SIGNAL, ESCALATED_SIGNAL] };
-  const { text } = await call("needs_attention", {}, { ...QUIET_BOARD, "GET /api/board-signals": signals, "GET /api/filings?state=held": undefined });
+  const { text } = await call("needs_attention", { routes: { ...QUIET_BOARD, "GET /api/board-signals": signals, "GET /api/filings?state=held": undefined } });
   const lines = text.split("\n");
   assert.equal(lines[0], "needs you: 1 · findings waiting: 1 · watching: 0 · health: 0 (held filings unread, so each is listed as the board's signal says it: no route GET /api/filings?state=held)");
   const items = lines.filter((line) => line.startsWith("- "));
@@ -480,17 +481,17 @@ test("HEY-160: a board without the held filings route (a 404) keeps the raw sign
 
 test("HEY-265: with 85 groups held, the concise answer still shows the backlog item, before the findings it is about", async () => {
   const groups = Array.from({ length: 85 }, (_, index) => ({ ...group(`found:HEY-${index}:aa`, `defect number ${index} with a title as long as the ones that workers write`, { why: "cap", runs: [`HEY-${index}`] }), since: NOW - (index + 1) * HOUR }));
-  const { text } = await call("needs_attention", {}, { ...QUIET_BOARD, "GET /api/board-signals": { at: NOW, signals: [] }, "GET /api/filings?state=held": { at: NOW, state: "held", groups } });
+  const { text } = await call("needs_attention", { routes: { ...QUIET_BOARD, "GET /api/board-signals": { at: NOW, signals: [] }, "GET /api/filings?state=held": { at: NOW, state: "held", groups } } });
   assert.match(text, /^Watching \(1\):\n- \[findings-backlog\] board: 85 filing groups are held; the oldest, "defect number 84 [^"]*" \(found:HEY-84:aa\), has waited 3 d 13 h.*filing_release\(ids: /m);
   assert.ok(text.indexOf("Watching (1):") < text.indexOf("Findings waiting (85):"));
 });
 
 test("HEY-160: needs_attention with detail: true carries each item's lane and the counts", async () => {
-  const { text } = await call("needs_attention", { detail: true }, QUIET_BOARD);
+  const { text } = await call("needs_attention", { commandArguments: { detail: true }, routes: QUIET_BOARD });
   const { counts, items } = JSON.parse(text) as NeedsAttentionDetail;
   assert.deepEqual(counts, { "needs-you": 0, "findings-waiting": 0, watching: 0, health: 0 });
   assert.deepEqual(items, []);
-  const withAskAnswer = await call("needs_attention", { detail: true }, { ...ROUTES });
+  const withAskAnswer = await call("needs_attention", { commandArguments: { detail: true }, routes: { ...ROUTES } });
   const withAsk = JSON.parse(withAskAnswer.text) as LanedKindItems;
   assert.deepEqual(withAsk.items.map(({ kind, lane }) => `${lane}:${kind}`), ["needs-you:session-ask", "watching:crashed", "watching:not-merging"]);
 });

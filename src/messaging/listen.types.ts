@@ -1,7 +1,8 @@
 import type { Answered, GithubWriter } from "./answers.types.ts";
 import type { LineSink } from "./chats.types.ts";
 import type { MessagingOn } from "./config.types.ts";
-import type { createConverse, QueuePort } from "./converse.ts";
+import type { createConverse } from "./converse.ts";
+import type { QueuePort } from "./converse.types.ts";
 import type { createLedger } from "./ledger/ledger.ts";
 import type { readChairman } from "./ledger/state.ts";
 import type { NoticeSend } from "./listen/notice-retries.types.ts";

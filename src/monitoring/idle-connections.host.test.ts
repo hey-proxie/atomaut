@@ -37,7 +37,7 @@ after(() => {
 async function startReceivers(): Promise<number[]> {
   const receive = { logs: await freePort(), metrics: await freePort() };
   const nowhere = { logs: await freePort(), metrics: await freePort() };
-  vector(`data_dir: "${temporaryDirectory("vector-receive-")}"\n${receiveConfig(nowhere, receive)}`);
+  vector(`data_dir: "${temporaryDirectory("vector-receive-")}"\n${receiveConfig({ ports: nowhere, receive })}`);
   for (const port of [receive.logs, receive.metrics]) await until("a receiver listens", () => isListening(port));
   return [receive.logs, receive.metrics];
 }

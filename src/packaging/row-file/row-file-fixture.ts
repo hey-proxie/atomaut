@@ -93,7 +93,7 @@ export const DOCS_LANE = { lane: "docs", owner: "pm", branchPrefixes: ["pm/"], p
 export const FILED_URL = "https://github.com/a11ign/a11ign/issues/900";
 
 /** The fake code host the last {@link afterRun} made: a test reads what the filing wrote to it. */
-export let filed = afterFiling("");
+export const filed: { current: ReturnType<typeof afterFiling> } = { current: afterFiling("") };
 
 /**
  * Every filing declares a release: row-file refuses a row with neither a milestone nor `out-of-release`, because the org's health check reads such a row as a finding within thirty minutes. The milestone is forwarded untouched, and `withFiledBy` appends `--body` last, so the milestone sits before it.
@@ -107,7 +107,7 @@ export const MILESTONES = () => ["CI reset", "Road to version one"];
 export function filingReportingStderr(overrides: Record<string, unknown> = {}, failure?: FilingFailure) {
   const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   const dependencies = happyDependencies("worker-contracts", "backlog", overrides);
-  if (failure !== undefined) filed.world.failures.set(failure.operation, new Error(failure.message));
+  if (failure !== undefined) filed.current.world.failures.set(failure.operation, new Error(failure.message));
   const { result: code, text: stderr } = capturingWrites("stderr", () => createIssue(argv, { ...dependencies, ...overrides }));
   return { code, stderr };
 }
@@ -155,8 +155,8 @@ function filingRun(given: FilingRunGiven): ReturnType<typeof afterRun> {
  * @param milestone the milestone the row reads back with
  */
 export function afterRun(body: string, milestone = "CI reset") {
-  filed = afterFiling(body, milestone);
-  return filed.run;
+  filed.current = afterFiling(body, milestone);
+  return filed.current.run;
 }
 
 /**
@@ -272,7 +272,7 @@ export function fileWatching(argv: string[], overrides: Record<string, unknown> 
     moveStatus: (_n: number, status: string) => { moved.push(status); return { moved: true as const }; },
     ...overrides,
   }));
-  const added = filed.log.edits.flat();
+  const added = filed.current.log.edits.flat();
   return { code: result.code, created: result.created as string[] | null, added, moved, said };
 }
 

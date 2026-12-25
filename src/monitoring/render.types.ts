@@ -35,3 +35,6 @@ export interface ShouldRun {
 
 /** A provisioning file of Grafana's, as far as the installer reads it back: its groups of rules, and the rules it deletes. */
 export type ProvisioningFile = { groups?: { rules: { uid: string }[] }[]; deleteRules?: { uid: string }[] };
+
+/** Which ports the receiving store listens on, and which the shipping host sends to: each defaults to the installer's. */
+export type ReceiveConfigOptions = Readonly<{ ports?: Ports; receive?: Ports }>;

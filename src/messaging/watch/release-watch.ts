@@ -23,7 +23,13 @@ export const CHECK_EVERY_MS = 5_000;
  */
 export async function listenUntilReplaced(provider: Watched, options: ListenOptions, watching: Watching): Promise<void> {
   const watch = watchRelease(provider, watching);
-  await provider.listen?.({ ...options, endWhenQuiet: watch.replaced }).finally(watch.stop);
+  if (provider.listen) {
+    try {
+      await provider.listen({ ...options, endWhenQuiet: watch.replaced });
+    } finally {
+      watch.stop();
+    }
+  }
   if (watch.replaced()) throw new Error(RESTARTING_FOR_RELEASE);
 }
 
