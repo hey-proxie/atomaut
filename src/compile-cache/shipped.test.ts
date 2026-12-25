@@ -9,6 +9,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { MONITORING_DIR } from "../monitoring/journal.ts";
 import { reportLines } from "./report.ts";
 import { Tally } from "./tally.ts";
+import type { DashboardFile } from "./shipped.test.types.ts";
 
 const HOST_TEXT = {
   schema: 1, home: "/srv/ci", binDir: "/srv/ci/bin", primary: "acme",
@@ -45,10 +46,10 @@ test("the timer starts it hourly at minute 35, and an install starts no run", ()
 });
 
 test("the dashboard panel picks the janitor's logfmt line and takes its entries left from it", () => {
-  const dashboard = JSON.parse(readFileSync(join(MONITORING_DIR, "grafana/dashboards/hosts-and-failures.json"), "utf8")) as { panels: { title: string; targets: { expr: string }[] }[] };
-  const expr = dashboard.panels.find((panel) => panel.title === "Compile cache entries left")?.targets[0]?.expr ?? "";
-  const picked = /_msg:~"([^"]+)"/.exec(expr)?.[1] ?? "no filter";
-  const [before, after] = (/extract "([^"]*)<left>([^"]*)"/.exec(expr)?.slice(1) ?? ["no pattern", ""]) as [string, string];
+  const dashboard = JSON.parse(readFileSync(join(MONITORING_DIR, "grafana/dashboards/hosts-and-failures.json"), "utf8")) as DashboardFile;
+  const expression = dashboard.panels.find((panel) => panel.title === "Compile cache entries left")?.targets[0]?.expr ?? "";
+  const picked = /_msg:~"([^"]+)"/.exec(expression)?.[1] ?? "no filter";
+  const [before, after] = (/extract "([^"]*)<left>([^"]*)"/.exec(expression)?.slice(1) ?? ["no pattern", ""]) as [string, string];
   const tally = new Tally();
   tally.add("left", { entries: 212_000, bytes: 5 });
   tally.add("removed", { entries: 7, bytes: 5 });

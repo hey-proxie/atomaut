@@ -8,7 +8,8 @@ import { join } from "node:path";
 import cls, {
   ALLOWED, ESCALATE, MAX_ROWS, NONE_PROMOTABLE, RECORD_ITEM, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, TIER_DEFAULT, TIER_LARGER, actionsFor, buildQuestion, itemOf, refOf, tierQuestion,
 } from "./ready-queue-empty.ts";
-import { loadClasses, whyNotClass, type DecisionOrder } from "../registry.ts";
+import { loadClasses, whyNotClass } from "../registry.ts";
+import type { DecisionOrder } from "../registry.types.ts";
 import { serveByRun, type ServeOrder } from "../../readings/serve-by-run.ts";
 import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
 

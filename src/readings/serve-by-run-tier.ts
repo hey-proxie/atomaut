@@ -3,8 +3,8 @@
  * Nothing here starts a process or reaches the tracker: the provider and the ticket port are handed in, and a run starts at Haiku when nothing asks.
  */
 import { decide as decideDefault, type Answer, type DecisionDeps, type Question } from "../decisions/decision-provider.ts";
-import type { BriefQuestion } from "../decision-run/brief.ts";
-import type { DecisionClass, DecisionOrder } from "../decision-run/registry.ts";
+import type { BriefQuestion } from "../decision-run/brief.types.ts";
+import type { DecisionClass, DecisionOrder } from "../decision-run/registry.types.ts";
 import type { TicketPort } from "../ticket-port/port.ts";
 
 type TierInput = Readonly<{ cls: DecisionClass; order: DecisionOrder; port: TicketPort; decide?: typeof decideDefault; decisionDeps?: DecisionDeps }>;

@@ -12,9 +12,12 @@ import { dirname, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { decide as decideDefault, decisionLogPathFrom, decisionsIn, type DecisionDeps } from "../decisions/decision-provider.ts";
-import { applyDecision, leaseItem, releaseItem, type ApplyResult, type LeaseResult } from "../decision-run/apply.ts";
-import { BriefTooLargeError, BriefUnreadableItemError, buildBrief, type Brief } from "../decision-run/brief.ts";
-import { DecisionClassError, loadClasses, type DecisionClass, type DecisionOrder } from "../decision-run/registry.ts";
+import { applyDecision, leaseItem, didReleaseItem } from "../decision-run/apply.ts";
+import type { ApplyResult, LeaseResult } from "../decision-run/apply.types.ts";
+import { BriefTooLargeError, BriefUnreadableItemError, buildBrief } from "../decision-run/brief.ts";
+import type { Brief } from "../decision-run/brief.types.ts";
+import { DecisionClassError, loadClasses } from "../decision-run/registry.ts";
+import type { DecisionClass, DecisionOrder } from "../decision-run/registry.types.ts";
 import { runDecision, type DecisionRunDeps, type DecisionRunResult, type ExecOptions, type ExecResult } from "../decision-run/run.ts";
 import { seatModeOf, seatsPath } from "../seat/seat-mode.ts";
 import type { AccountLimit } from "../accounts/account-limit-record.types.ts";
@@ -369,7 +372,7 @@ async function serveWhileLeased(input: LeasedInput & Readonly<{ leaseId: string 
   try {
     return await serveLeased(input);
   } finally {
-    releaseItem(input.deps.stateDir, input.ref, input.leaseId);
+    didReleaseItem(input.deps.stateDir, input.ref, input.leaseId);
   }
 }
 

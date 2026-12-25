@@ -16,7 +16,8 @@ import { join } from "node:path";
 import readyRows, {
   ALLOWED, ESCALATE, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, SONNET_LINE, TIER_DEFAULT, TIER_LARGER, acceptanceIsCommand, actionsFor, buildQuestion, itemOf, reasonOf, tierQuestion,
 } from "./ready-rows-untiered.ts";
-import { loadClasses, whyNotClass, type DecisionOrder } from "../registry.ts";
+import { loadClasses, whyNotClass } from "../registry.ts";
+import type { DecisionOrder } from "../registry.types.ts";
 import { serveByRun, type ServeOrder } from "../../readings/serve-by-run.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { hasTierDecision } from "../../untiered-ready-rows.ts";

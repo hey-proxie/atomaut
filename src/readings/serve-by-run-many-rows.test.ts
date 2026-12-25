@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyDecision } from "../decision-run/apply.ts";
-import type { DecisionAction, DecisionClass } from "../decision-run/registry.ts";
+import type { DecisionAction, DecisionClass } from "../decision-run/registry.types.ts";
 import { serveByRun, type ServeByRunDeps, type ServeOrder } from "./serve-by-run.ts";
 import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.ts";
 

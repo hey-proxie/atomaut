@@ -1,7 +1,8 @@
 // @ts-check
 import { execFile } from "node:child_process";
 import { availableParallelism, homedir, loadavg } from "node:os";
-import { type CompileCacheRead, readCompileCache } from "../../compile-cache/status.ts";
+import { readCompileCache } from "../../compile-cache/status.ts";
+import type { CompileCacheRead } from "../../compile-cache/status.types.ts";
 import { defaultServiceDeps, type RunResult, SERVICE_NAMES, type ServiceName, type ServiceState, serviceStateAsync } from "../../install/service.ts";
 import { readUpdateStatus, type StatusFile, updateStatusPath } from "../../install/update/update-safety.ts";
 import type { BoardShare } from "../board-load/share.ts";

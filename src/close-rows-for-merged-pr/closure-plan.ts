@@ -1,17 +1,9 @@
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { answersOwedBy } from "../holds/waiting-condition.ts";
-
-/** Whose word a closure is made on: GitHub's own resolution, the body's `Closes #N` lines (#2822), or a `Closes: none` that names its own row (agent-org#750). */
-export type ClosureBasis = "github" | "body" | "closes-none";
+import type { BodyPlan, BodyPlanInput, ClosesNoneInput, ClosesNonePlan, ClosurePlan, ClosurePlanOptions, IsPullRequest, LabelledIssue, LabelledRow, MergedPrPlan, MergedPrPlanInput, NamesOwnRowInput, OwedAnswer, OwnRow, OwnRowInput, PlannedIssue, ReopenedAt, RowReader } from "./closure-plan.types.ts";
 
 /** `owner/repo#7` or a bare `#7` in a reason; a bare one is the pull request's own repository's. NOT `a11ign#7`: an owner alone is no repository. */
 const ROW_REFERENCE = /(?<![A-Za-z0-9_./-])(?:([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+))?#(\d+)\b/g;
-
-export type ClosesNonePlan =
-  | { kind: "none" }
-  | { kind: "unclaimed"; number: number; reason: string }
-  | { kind: "pull-request"; number: number; reason: string }
-  | { kind: "plan"; plan: ReturnType<typeof closurePlan> & { unreadable?: number[]; }; leftover: { number: number; reason: string; }; unreadable: number[]; };
 
 /**
  * #2822: WHICH PLAN A MERGED PR GETS, AND ON WHOSE WORD. GitHub's answer wins whenever it is non-empty -- so the
@@ -25,20 +17,14 @@ export type ClosesNonePlan =
  * @param lookupRow reads one declared row, `null` when it cannot be read
  * @returns the plan, its basis, the declared rows and the unreadable ones
  */
-export function planForMergedPr({ issues, prMergedAt, prBody }: {
-        issues: { number: number; state: string; labels?: string[]; reopenedAt?: string | null; }[];
-        prMergedAt: string | null; prBody: string;
-    }, lookupRow: (n: number) => { number: number; state: string; labels: string[]; reopenedAt: string | null; } | null): {
-    plan: ReturnType<typeof closurePlan> & { unreadable?: number[]; }; basis: "github" | "body";
-    declared: number[]; unreadable: number[];
-} {
+export function planForMergedPr({ issues, prMergedAt, prBody }: MergedPrPlanInput, lookupRow: RowReader): MergedPrPlan {
   const fromGitHub = closurePlan(issues, { prMergedAt });
   const declared = fromGitHub.none ? declaredRowsFromBody(prBody) : [];
   if (declared.length === 0) return { plan: fromGitHub, basis: "github", declared, unreadable: [] };
   return planFromBody({ prMergedAt, declared, lookupRow });
 }
 
-function planFromBody({ prMergedAt, declared, lookupRow }: { prMergedAt: string | null; declared: number[]; lookupRow: (n: number) => { number: number; state: string; labels: string[]; reopenedAt: string | null; } | null; }): { plan: ReturnType<typeof closurePlan> & { unreadable?: number[]; }; basis: "body"; declared: number[]; unreadable: number[]; } {
+function planFromBody({ prMergedAt, declared, lookupRow }: BodyPlanInput): BodyPlan {
   const rows = declared.map((n) => ({ n, row: lookupRow(n) }));
   const readable = rows.flatMap(({ row }) => (row === null ? [] : [row]));
   const unreadable = rows.filter(({ row }) => row === null).map(({ n }) => n);
@@ -60,11 +46,13 @@ function planFromBody({ prMergedAt, declared, lookupRow }: { prMergedAt: string 
  * @param body the pull request's body
  * @returns distinct, in the order written
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null and undefined both mean no body, and a default parameter would only take undefined
 export function declaredRowsFromBody(body: string | null | undefined): number[] {
-  const numbers = (body ?? "").split(/\r?\n/).flatMap((line) => {
+  const lines = (body ?? "").split(/\r?\n/);
+  const numbers = lines.flatMap((line) => {
     const match = /^\s*closes:?\s*(#\d+(?:\s*(?:,|and)\s*#\d+)*)(.*)$/i.exec(line);
     if (!match || /^\s*(?:,|and)\s*[A-Za-z0-9_./-]*#/i.test(match[2])) return [];
-    return [...match[1].matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
+    return match[1].matchAll(/#(\d+)/g).map((m) => Number(m[1])).toArray();
   });
   return [...new Set(numbers)];
 }
@@ -103,28 +91,24 @@ export function declaredRowsFromBody(body: string | null | undefined): number[] 
  * @param ctx.prMergedAt `reopenedAt` (the issue's own last `ReopenedEvent`, off the timeline GitHub itself keeps) compared against `prMergedAt` answers, mechanically, "was this reopen AFTER the PR that would otherwise close it" -- the read `close-rows-sweep re-closes a row reopened for a documented reason` (#1877) says `closurePlan` never took.
  * @returns
  */
-export function closurePlan(issues: { number: number; state: string; labels?: string[]; reopenedAt?: string | null; }[], { prMergedAt = null }: { prMergedAt?: string | null; } = {}): {
-    close: { number: number; labels: string[]; }[]; already: { number: number; labels: string[]; }[];
-    skip: { number: number; labels: string[]; }[]; none: boolean;
-    owed: { number: number; session: string; }[];
-} {
-  const reopenedAfterMerge = (i: { reopenedAt?: string | null; }) => reopenedAfter(i, prMergedAt);
+export function closurePlan(issues: PlannedIssue[], { prMergedAt = null }: ClosurePlanOptions = {}): ClosurePlan {
+  const isReopenedAfterMerge = (i: ReopenedAt) => isReopenedAfter(i, prMergedAt);
   const open = issues.filter((i) => i.state === "OPEN");
-  const skip = open.filter(reopenedAfterMerge).map(labelledRow);
-  const close = open.filter((i) => !reopenedAfterMerge(i)).map(labelledRow);
+  const skip = open.filter(isReopenedAfterMerge).map(labelledRow);
+  const close = open.filter((i) => !isReopenedAfterMerge(i)).map(labelledRow);
   const already = issues.filter((i) => i.state !== "OPEN").map(labelledRow);
   return { close, already, skip, none: issues.length === 0, owed: owedOf([...close, ...already]) };
 }
 
-function reopenedAfter(i: { reopenedAt?: string | null; }, prMergedAt: string | null): boolean {
+function isReopenedAfter(i: ReopenedAt, prMergedAt: string | null): boolean {
   return prMergedAt !== null && i.reopenedAt !== null && i.reopenedAt !== undefined && Date.parse(i.reopenedAt) > Date.parse(prMergedAt);
 }
 
-function labelledRow(i: { number: number; labels?: string[]; }): { number: number; labels: string[]; } {
+function labelledRow(i: LabelledIssue): LabelledRow {
   return { number: i.number, labels: i.labels ?? [] };
 }
 
-function owedOf(rows: { number: number; labels: string[]; }[]): { number: number; session: string; }[] {
+function owedOf(rows: LabelledRow[]): OwedAnswer[] {
   return rows.flatMap((row) => answersOwedBy(row).map((session) => ({ number: row.number, session })));
 }
 
@@ -145,10 +129,7 @@ function owedOf(rows: { number: number; labels: string[]; }[]): { number: number
  * @param isPullRequest whether the number is a pull request, asked only when no row is found
  * @returns what the `Closes: none` leads to: no row, an unclaimed row, a pull request, or a plan
  */
-export function planClosesNone({ prMergedAt, prBody, headRefName, prRepo, rowsRepo }: {
-  prMergedAt: string | null; prBody: string | null | undefined; headRefName: string | null | undefined; prRepo: string; rowsRepo: string;
-}, lookupRow: (n: number) => { number: number; state: string; labels: string[]; reopenedAt: string | null; } | null,
-isPullRequest: (n: number) => boolean = () => false): ClosesNonePlan {
+export function planClosesNone({ prMergedAt, prBody, headRefName, prRepo, rowsRepo }: ClosesNoneInput, lookupRow: RowReader, isPullRequest: IsPullRequest = () => false): ClosesNonePlan {
   const leftover = closesNoneOwnRow({ body: prBody, headRefName, prRepo, rowsRepo });
   if (leftover === null) return { kind: "none" };
   const row = lookupRow(leftover.number);
@@ -170,12 +151,14 @@ isPullRequest: (n: number) => boolean = () => false): ClosesNonePlan {
  * @param given.rowsRepo the repository whose rows are closed
  * @returns the row and the reason, or `null` when no line names the branch's row
  */
-export function closesNoneOwnRow({ body, headRefName, prRepo, rowsRepo }: { body: string | null | undefined; headRefName: string | null | undefined; prRepo: string; rowsRepo: string; }): { number: number; reason: string; } | null {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null and undefined both mean no body or branch, and a default parameter would only take undefined
+export function closesNoneOwnRow({ body, headRefName, prRepo, rowsRepo }: OwnRowInput): OwnRow | null {
   const own = rowNumberFromBranch(headRefName);
   if (own === null) return null;
-  for (const line of (body ?? "").split(/\r?\n/)) {
+  const lines = (body ?? "").split(/\r?\n/);
+  for (const line of lines) {
     const reason = closesNoneReasonOf(line);
-    if (reason !== null && namesOwnRow({ reason, own, prRepo, rowsRepo })) return { number: own, reason };
+    if (reason !== null && doesNameOwnRow({ reason, own, prRepo, rowsRepo })) return { number: own, reason };
   }
   return null;
 }
@@ -183,12 +166,12 @@ export function closesNoneOwnRow({ body, headRefName, prRepo, rowsRepo }: { body
 function closesNoneReasonOf(line: string): string | null {
   const match = /^\s*closes:\s*none\b(.*)$/i.exec(line);
   if (!match) return null;
-  const reason = match[1].replace(/^[\s:\u2014\u2013-]+/, "").trim();
+  const reason = match[1].replace(/^[\s:\u{2014}\u{2013}-]+/u, "").trim();
   return reason === "" ? null : reason;
 }
 
-function namesOwnRow({ reason, own, prRepo, rowsRepo }: { reason: string; own: number; prRepo: string; rowsRepo: string; }): boolean {
-  return [...reason.matchAll(ROW_REFERENCE)].some((ref) => Number(ref[2]) === own && (ref[1] ?? prRepo).toLowerCase() === rowsRepo.toLowerCase());
+function doesNameOwnRow({ reason, own, prRepo, rowsRepo }: NamesOwnRowInput): boolean {
+  return reason.matchAll(ROW_REFERENCE).some((ref) => Number(ref[2]) === own && (ref[1] ?? prRepo).toLowerCase() === rowsRepo.toLowerCase());
 }
 
 /**
@@ -199,6 +182,7 @@ function namesOwnRow({ reason, own, prRepo, rowsRepo }: { reason: string; own: n
  * @param headRefName the branch the pull request was built from
  * @returns the row number the branch ends in, or `null`
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null and undefined both mean no branch, and a default parameter would only take undefined
 export function rowNumberFromBranch(headRefName: string | null | undefined): number | null {
   const match = /-(\d+)$/.exec((headRefName ?? "").trim());
   return match ? Number(match[1]) : null;

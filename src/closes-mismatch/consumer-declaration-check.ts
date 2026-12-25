@@ -3,16 +3,12 @@
  * The consumer-declaration direction of the closes check: whether the consumer files that a pull request's `Consumer-declaration:` lines name
  * hold the value those lines declare. Each file is read through the code host, and each line that does not hold is named.
  */
+import type { ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { closesReferences } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { parseConsumerDeclarations, valueAtKey, valueMatches, CONSUMER_DECLARATION_KEYWORD, type ConsumerDeclaration, type ConsumerDeclarationError } from "../project/consumer-declaration.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
-
-/** One file of a consumer repository's default branch: its text, or `null` when it could not be READ (missing, unreadable, or the call failed). */
-export type ConsumerFileReader = (repo: string, path: string) => string | null;
-export type ConsumerDeclarationReport =
-  | { ok: true, note: string | null }
-  | { ok: false, reasons: string[] };
+import type { ConsumerDeclarationReport, ConsumerDeclarationVerdict, ConsumerFileReader, ConsumerJsonRead, ConsumerTextReader } from "./consumer-declaration-check.types.ts";
 
 /**
  * The fourth direction end to end: the acceptance text is asked of `readText` (null when the source could not be resolved, which is reported and
@@ -21,7 +17,7 @@ export type ConsumerDeclarationReport =
  * @param readText reads the acceptance text, with the line that names its source
  * @param read the reader of a consumer file, `null` when it could not be read
  */
-export function consumerDeclarationStep(declaration: import("../acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, readText: () => { text: string | null; named: string; }, read: ConsumerFileReader = lookupConsumerFile): { exit: 0 | 1; lines: string[]; } | null {
+export function consumerDeclarationStep(declaration: ClosesDeclaration, readText: ConsumerTextReader, read: ConsumerFileReader = lookupConsumerFile): ConsumerDeclarationVerdict | null {
   const { text, named } = readText();
   if (text === null) return { exit: 0, lines: [`CLOSES MISMATCH: skipped the consumer-declaration comparison -- ${named}, which the acceptance job's own report refuses`] };
   return consumerDeclarationVerdict(consumerDeclarationReport(declaration, text, read));
@@ -31,7 +27,7 @@ export function consumerDeclarationStep(declaration: import("../acceptance-comma
  * Pure. What the fourth direction prints and exits with: a refusal exits 1 and names both ways out; `null` when nothing was declared.
  * @param report the fourth direction's report
  */
-export function consumerDeclarationVerdict(report: ConsumerDeclarationReport): { exit: 0 | 1; lines: string[]; } | null {
+export function consumerDeclarationVerdict(report: ConsumerDeclarationReport): ConsumerDeclarationVerdict | null {
   if (report.ok) return report.note === null ? null : { exit: 0, lines: [`CLOSES MISMATCH: consumer declaration ok -- ${report.note}`] };
   return { exit: 1, lines: [
     "CLOSES MISMATCH: REFUSED -- this PR says a consumer's declaration must carry a value and closes a row while it does not (class closed-on-merge-not-outcome):",
@@ -52,7 +48,7 @@ export function consumerDeclarationVerdict(report: ConsumerDeclarationReport): {
  * @param acceptanceText the text of the acceptance file the pull request adds
  * @param read the reader of a consumer file on its default branch
  */
-export function consumerDeclarationReport(declaration: import("../acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, acceptanceText: string, read: ConsumerFileReader): ConsumerDeclarationReport {
+export function consumerDeclarationReport(declaration: ClosesDeclaration, acceptanceText: string, read: ConsumerFileReader): ConsumerDeclarationReport {
   const { declarations, errors } = parseConsumerDeclarations(acceptanceText);
   if (declarations.length === 0 && errors.length === 0) return { ok: true, note: null };
   const closes = declaration.kind === "closes" ? closesReferences(declaration) : [];
@@ -87,7 +83,7 @@ function reasonOfLine(wanted: ConsumerDeclaration, text: string | null): string 
   return null;
 }
 
-function readJson(text: string): { parsed: true, value: unknown } | { parsed: false } {
+function readJson(text: string): ConsumerJsonRead {
   try {
     return { parsed: true, value: JSON.parse(text) };
   } catch {
@@ -101,9 +97,9 @@ function unreadLine(error: ConsumerDeclarationError): string {
 
 function readEachFileOnce(read: ConsumerFileReader): ConsumerFileReader {
   const files = new Map<string, string | null>();
-  return (repo, path) => {
-    const id = `${repo}:${path}`;
-    if (!files.has(id)) files.set(id, read(repo, path));
+  return (repository, path) => {
+    const id = `${repository}:${path}`;
+    if (!files.has(id)) files.set(id, read(repository, path));
     return files.get(id) as string | null;
   };
 }
@@ -113,10 +109,10 @@ function readEachFileOnce(read: ConsumerFileReader): ConsumerFileReader {
  * the default branch, raw. It is the code host's `consumerFileTextOf` now (A11-160, step 9); it is not a fifth ticket operation (ADR 0046 decision 3). The parser's
  * closed character set for `repo` and `path` is what lets them into the address. `ref` (agent-org#839) is a validated commit oid naming the commit a merge left, so the detector reads the file as it was then; absent is the default branch. `null` on any
  * failure: "could not read" is never "read, and it held it".
- * @param repo the repository the file is read from
+ * @param repository the repository the file is read from
  * @param path the file's path in that repository
  * @param ref the commit to read the file at, when given
  */
-export function lookupConsumerFile(repo: string, path: string, ref?: string): string | null {
-  return lookup(() => rows().consumerFileTextOf({ repo, path, ...(ref === undefined ? {} : { ref }), run: gh }));
+export function lookupConsumerFile(repository: string, path: string, ref?: string): string | null {
+  return lookup(() => rows().consumerFileTextOf({ repo: repository, path, ...(ref === undefined ? {} : { ref }), run: gh }));
 }

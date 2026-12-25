@@ -4,8 +4,8 @@ import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { homeProjectDeclaration, toolRepoIn } from "../../project/project-config.ts";
 import { formatRowCallCountAssessment } from "../../work-gate/row-call-count-assessment.ts";
 import type { ItemRef, TicketFlag, TicketItem, TicketPort } from "../../ticket-port/port.ts";
-import type { BriefQuestion } from "../brief.ts";
-import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";
+import type { BriefQuestion } from "../brief.types.ts";
+import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.types.ts";
 
 export const CAUSE = "row-call-count-signal";
 export const ROW_TRACKER = "github";

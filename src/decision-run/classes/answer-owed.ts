@@ -5,8 +5,8 @@
  */
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import type { ItemRef, TicketItem } from "../../ticket-port/port.ts";
-import type { BriefQuestion } from "../brief.ts";
-import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";
+import type { BriefQuestion } from "../brief.types.ts";
+import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.types.ts";
 
 export const CAUSE = "answer-owed";
 export const ANSWERED = "answered";

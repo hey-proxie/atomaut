@@ -21,11 +21,13 @@ import { rows } from "../plugins/rows.ts";
 import { attempt } from "../lib/attempt.ts";
 
 export { CLASS_LABEL_PREFIX, FAILURE_CLASSES_PATH, parseFailureClasses } from "../class-repeat/failure-class-index.ts";
-export type { FailureClass } from "../class-repeat/failure-class-index.ts";
-import { CLASS_LABEL_PREFIX, FAILURE_CLASSES_PATH, parseFailureClasses, type FailureClass } from "../class-repeat/failure-class-index.ts";
+export type { FailureClass } from "../class-repeat/failure-class-index.types.ts";
+import { CLASS_LABEL_PREFIX, FAILURE_CLASSES_PATH, parseFailureClasses } from "../class-repeat/failure-class-index.ts";
+import type { FailureClass } from "../class-repeat/failure-class-index.types.ts";
 export { CLASS_REPEAT_WINDOW_MS, CLASS_ROW_MILESTONE, classRowArgv, classRowBody, fileClassRepeats, groupByClass, guardChangedCommand, newestOccurrence, occurrencesOf } from "../class-repeat/class-row-filing.ts";
-export type { ClassGroup, ClassRepeatFact, ClassRow, Filing, LedgerRepeat } from "../class-repeat/class-row-filing.ts";
-import { CLASS_REPEAT_WINDOW_MS, CLASS_LABEL_DESCRIPTION, fileClassRepeats, firstLine, isClassRowTitle, readRemembered, writeRemembered, type ClassRow, type LedgerRepeat, type ClassRepeatFact } from "../class-repeat/class-row-filing.ts";
+export type { ClassGroup, ClassRepeatFact, ClassRow, Filing, LedgerRepeat } from "../class-repeat/class-row-filing.types.ts";
+import { CLASS_REPEAT_WINDOW_MS, CLASS_LABEL_DESCRIPTION, fileClassRepeats, firstLine, isClassRowTitle, readRemembered, writeRemembered } from "../class-repeat/class-row-filing.ts";
+import type { ClassRow, LedgerRepeat, ClassRepeatFact } from "../class-repeat/class-row-filing.types.ts";
 
 const RECENT_CLOSED_WINDOW = 100;
 

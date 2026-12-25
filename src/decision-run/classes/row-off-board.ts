@@ -1,8 +1,8 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads an item through the port it is handed and returns actions for the caller to apply; nothing here writes, spawns or reaches a tracker.
 import type { ItemRef, StateChange, TicketFlag, TicketItem, TicketPort, TicketState } from "../../ticket-port/port.ts";
-import type { BriefQuestion } from "../brief.ts";
-import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";
+import type { BriefQuestion } from "../brief.types.ts";
+import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.types.ts";
 
 /** The wake cause this class serves, as `seats.json` and the gate name it. */
 export const CAUSE = "row-off-board";

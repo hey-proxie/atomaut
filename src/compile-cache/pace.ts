@@ -7,6 +7,8 @@ import { readFileSync } from "node:fs";
 import { parsePsi } from "../ticket-mode/host-pressure/psi.ts";
 import { IO_FULL_MARK } from "../ticket-mode/host-pressure/io-full-mark.ts";
 
+import type { ClockReader, PaceSeams, PauseWait, PressureReader } from "./pace.types.ts";
+
 export const REMOVALS_PER_PAUSE = 100;
 export const REMOVAL_PAUSE_MS = 1_000;
 export const LOOKS_PER_PAUSE = 1_000;
@@ -14,16 +16,10 @@ export const LOOK_PAUSE_MS = 250;
 /** How long between two reads of the pressure while it stays at the mark. */
 export const PRESSURE_WAIT_MS = 5_000;
 
-export type PaceSeams = Readonly<{
-  now?: () => number;
-  pause?: (ms: number) => void;
-  pressure?: () => string | null;
-}>;
-
 export class Pace {
-  readonly #now: () => number;
-  readonly #pause: (ms: number) => void;
-  readonly #pressure: () => string | null;
+  readonly #now: ClockReader;
+  readonly #pause: PauseWait;
+  readonly #pressure: PressureReader;
   readonly #deadline: number;
   #removals = 0;
   #looks = 0;

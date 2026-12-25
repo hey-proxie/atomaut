@@ -9,13 +9,18 @@ import assert from "node:assert/strict";
 import { existsSync, lstatSync, lutimesSync, mkdirSync, opendirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
-import { aged, DAY, folder, host, noPile, NOW, status, timer, UNUSED, USED, type Host } from "./compile-cache.test.support.ts";
+import { aged, DAY, folder, host, noPile, NOW, status, timer, UNUSED, USED } from "./compile-cache.test.support.ts";
+import type { Host } from "./compile-cache.test.support.types.ts";
 import { cacheRootOf, DOOMED_PREFIX } from "./cache-root.ts";
-import { isResting, runCommand, TIMER_RUN_MS, type CommandDeps } from "./command.ts";
-import { recordsReads } from "./mounts.ts";
+import { isResting, runCommand, TIMER_RUN_MS } from "./command.ts";
+import type { CommandDependencies } from "./command.types.ts";
+import type { PassFacts } from "./compile-cache.types.ts";
+import { doesRecordReads } from "./mounts.ts";
 import { execStartNodes, nodesInUse } from "./nodes-in-use.ts";
 import { LOOK_PAUSE_MS, LOOKS_PER_PAUSE, PRESSURE_WAIT_MS } from "./pace.ts";
 import { clearingAllowedPath, statusPath } from "./status.ts";
+
+const byCodeUnit = (a: string, b: string): number => Number(a > b) - Number(a < b);
 
 test("an unused version's folder goes whole, and a used version's stays", () => {
   const at = host();
@@ -60,7 +65,7 @@ test("the search for Nodes finds the running and the installed ones, and says wh
   writeFileSync(join(home, ".config", "systemd", "user", "x.service"), "[Service]\nExecStart=-%h/from-unit/node app.js\n");
   const versions: Record<string, string> = { [join(proc, "7", "exe")]: "v1.0.0", [onPath]: "v2.0.0", [local]: "v3.0.0", [nvm]: "v4.0.0", [unit]: "v5.0.0" };
   const found = nodesInUse({ home, pathEnv: join(home, "onpath"), procRoot: proc, versionOf: (path) => `${versions[path]}\n` });
-  assert.deepEqual([...found.versions].sort(), ["1.0.0", "2.0.0", "3.0.0", "4.0.0", "5.0.0"]);
+  assert.deepEqual([...found.versions].toSorted(byCodeUnit), ["1.0.0", "2.0.0", "3.0.0", "4.0.0", "5.0.0"]);
   assert.deepEqual(found.unsure, []);
 
   const blind = nodesInUse({ home, pathEnv: "", procRoot: join(home, "no-proc"), versionOf: () => "v9.9.9" });
@@ -90,7 +95,7 @@ test("a run stopped half way through an unused folder is finished by the next, t
 });
 
 /** A directory stream after whose `entries`-th entry of a doomed folder the run's time is up on `clock`. */
-function outOfTimeAfter(clock: Map<"at", number>, entries: number): NonNullable<CommandDeps["openDir"]> {
+function outOfTimeAfter(clock: Map<"at", number>, entries: number): NonNullable<CommandDependencies["openDir"]> {
   let read = 0;
   return (path) => {
     const stream = opendirSync(path);
@@ -107,9 +112,9 @@ function outOfTimeAfter(clock: Map<"at", number>, entries: number): NonNullable<
 test("in the current version's folder an entry neither written nor read for 7 days goes, and the folder stays", () => {
   const at = host();
   noPile(at);
-  const dir = folder(at.root, USED, { entries: { old: 8, young: 6 } });
+  const directory = folder(at.root, USED, { entries: { old: 8, young: 6 } });
   timer(at);
-  assert.deepEqual(readdirSync(dir), ["young"]);
+  assert.deepEqual(readdirSync(directory), ["young"]);
   assert.deepEqual([status(at).removed.entries, status(at).left.entries, status(at).complete], [1, 1, true]);
   assert.ok(status(at).removed.bytes > 0);
 });
@@ -123,39 +128,39 @@ test("an entry in use (an old write and a recent read) stays where reads are rec
 function afterAPassOn(options: string): string[] {
   const at = host({ mountInfo: () => `22 1 8:1 / / ${options} shared:1 - ext4 /dev/sda rw\n` });
   noPile(at);
-  const dir = folder(at.root, USED, { entries: {} });
-  aged(join(dir, "in-use"), 30, 1);
+  const directory = folder(at.root, USED, { entries: {} });
+  aged(join(directory, "in-use"), 30, 1);
   timer(at);
-  return readdirSync(dir);
+  return readdirSync(directory);
 }
 
 test("the mount that holds the cache is the deepest one above it", () => {
   const info = "1 0 8:1 / / rw,noatime - ext4 a rw\n2 1 8:2 / /home rw,relatime - ext4 b rw\n3 1 8:3 / /homework rw,noatime - ext4 c rw\n";
-  assert.equal(recordsReads(info, "/home/x/.cache/node-compile-cache"), true);
-  assert.equal(recordsReads(info, "/var/node-compile-cache"), false);
+  assert.equal(doesRecordReads(info, "/home/x/.cache/node-compile-cache"), true);
+  assert.equal(doesRecordReads(info, "/var/node-compile-cache"), false);
 });
 
 const pressed = (avg10: number) => `some avg10=50.00 avg60=1.00 avg300=1.00 total=1\nfull avg10=${avg10.toFixed(2)} avg60=1.00 avg300=1.00 total=1\n`;
 
 test("nothing is removed while io full avg10 is 10 or more, and removal goes on once it falls", () => {
   let reads = 0;
-  let dir = "";
+  let directory = "";
   const seen: number[] = [];
-  const at = host({ pressure: () => { seen.push(readdirSync(dir).length); return pressed(reads++ < 3 ? 10 : 9.99); } });
+  const at = host({ pressure: () => { seen.push(readdirSync(directory).length); return pressed(reads++ < 3 ? 10 : 9.99); } });
   noPile(at);
-  dir = folder(at.root, USED, { entries: { a: 8, b: 8 } });
+  directory = folder(at.root, USED, { entries: { a: 8, b: 8 } });
   timer(at);
   assert.deepEqual(seen, [2, 2, 2, 2]);
   assert.deepEqual(at.pauses, [PRESSURE_WAIT_MS, PRESSURE_WAIT_MS, PRESSURE_WAIT_MS]);
-  assert.deepEqual(readdirSync(dir), []);
+  assert.deepEqual(readdirSync(directory), []);
 });
 
 test("a host that stays pressed has nothing removed, and the run ends at its time", () => {
   const at = host({ pressure: () => pressed(40) });
   noPile(at);
-  const dir = folder(at.root, USED, { entries: { a: 8 } });
+  const directory = folder(at.root, USED, { entries: { a: 8 } });
   timer(at);
-  assert.deepEqual(readdirSync(dir), ["a"]);
+  assert.deepEqual(readdirSync(directory), ["a"]);
   assert.equal(status(at).complete, false);
   assert.equal(at.pauses.reduce((sum, ms) => sum + ms, 0), TIMER_RUN_MS);
 });
@@ -163,8 +168,8 @@ test("a host that stays pressed has nothing removed, and the run ends at its tim
 test("it pauses 1 s after every 100 removals and 250 ms after every 1,000 entries looked at", () => {
   const at = host();
   noPile(at);
-  const dir = folder(at.root, USED, { entries: {} });
-  for (let i = 0; i < 1000; i++) aged(join(dir, `e${i}`), i < 250 ? 8 : 1);
+  const directory = folder(at.root, USED, { entries: {} });
+  for (let i = 0; i < 1000; i++) aged(join(directory, `e${i}`), i < 250 ? 8 : 1);
   timer(at);
   assert.deepEqual(at.pauses.filter((ms) => ms === 1000).length, 2);
   assert.deepEqual(at.pauses.filter((ms) => ms === 250).length, 1);
@@ -263,10 +268,10 @@ test("a pass whose time runs out before the last removal does not call itself co
   const clock = new Map([["at", NOW]] as const);
   const at = host({ now: () => clock.get("at")!, pause: (ms) => { if (ms === LOOK_PAUSE_MS) clock.set("at", NOW + TIMER_RUN_MS); } });
   noPile(at);
-  const dir = folder(at.root, USED, { entries: {} });
-  for (let i = 0; i < LOOKS_PER_PAUSE; i++) aged(join(dir, `e${i}`), 8);
+  const directory = folder(at.root, USED, { entries: {} });
+  for (let i = 0; i < LOOKS_PER_PAUSE; i++) aged(join(directory, `e${i}`), 8);
   timer(at);
-  assert.equal(readdirSync(dir).length, 1);
+  assert.equal(readdirSync(directory).length, 1);
   assert.equal(status(at).complete, false);
 });
 
@@ -303,7 +308,7 @@ test("a folder that is only counted comes after the folders whose limit this run
 });
 
 /** A directory stream of `path` in name order, which notes the folder in `opened`. */
-function inNameOrder(path: string, opened: string[]): ReturnType<NonNullable<CommandDeps["openDir"]>> {
+function inNameOrder(path: string, opened: string[]): ReturnType<NonNullable<CommandDependencies["openDir"]>> {
   opened.push(basename(path));
   const entries = readdirSync(path, { withFileTypes: true }).toSorted((left, right) => left.name.localeCompare(right.name));
   return { readSync: () => entries.shift() ?? null, closeSync: () => {} };
@@ -327,7 +332,7 @@ function piled(): Host {
 test("a start with no flag removes nothing, and lists what waits", () => {
   const at = piled();
   const lines = runCommand([], at.deps);
-  assert.deepEqual([readdirSync(join(at.root, USED)).sort(), readdirSync(join(at.root, UNUSED))], [["old-pile", "young"], ["a"]]);
+  assert.deepEqual([readdirSync(join(at.root, USED)).toSorted(byCodeUnit), readdirSync(join(at.root, UNUSED))], [["old-pile", "young"], ["a"]]);
   assert.match(lines.at(-1)!, /^compile-cache removed=0 removed_bytes=0 left=1 left_bytes=\d+ waiting=2 waiting_bytes=\d+ complete=true$/);
   assert.equal(status(at).firstRunAt, new Date(NOW).toISOString());
 
@@ -343,7 +348,7 @@ test("without permission the timer removes an expired entry newer than the first
   const later = { ...at, deps: { ...at.deps, now: () => NOW + 20 * DAY } };
   aged(join(at.root, USED, "newer"), -1);
   timer(later);
-  assert.deepEqual(readdirSync(join(at.root, USED)).sort(), ["old-pile", "young"]);
+  assert.deepEqual(readdirSync(join(at.root, USED)).toSorted(byCodeUnit), ["old-pile", "young"]);
   assert.deepEqual(readdirSync(join(at.root, UNUSED)), ["a"], "an unused folder made before the first run waits, under its own name");
   assert.deepEqual([status(at).removed.entries, status(at).waiting.entries], [1, 3]);
 
@@ -369,7 +374,7 @@ test("the timer rests 24 hours after a pass that was complete or removed nothing
   timer(at);
   assert.deepEqual(readdirSync(join(at.root, USED)), []);
 
-  const pass = ({ complete, removed }: { complete: boolean; removed: number }) => ({ firstRunAt: new Date(NOW).toISOString(), lastTimerPass: { endedAt: new Date(NOW).toISOString(), complete, removed } });
+  const pass = ({ complete, removed }: PassFacts) => ({ firstRunAt: new Date(NOW).toISOString(), lastTimerPass: { endedAt: new Date(NOW).toISOString(), complete, removed } });
   assert.equal(isResting(pass({ complete: false, removed: 5 }), NOW + 1), false, "an unfinished pass that removed goes on at once");
   assert.equal(isResting(pass({ complete: false, removed: 0 }), NOW + 1), true);
   assert.equal(isResting(pass({ complete: true, removed: 5 }), NOW + DAY), false);

@@ -16,7 +16,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadClasses, type DecisionOrder } from "../registry.ts";
+import { loadClasses } from "../registry.ts";
+import type { DecisionOrder } from "../registry.types.ts";
 import { checkAgainstSchema } from "../../lib/json-schema-check.ts";
 import { serveByRun, type ServeByRunDeps } from "../../readings/serve-by-run.ts";
 import cls, {

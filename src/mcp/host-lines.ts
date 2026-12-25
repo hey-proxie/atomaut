@@ -1,7 +1,7 @@
 // @ts-check
 import type { ServiceRow, HostRead, PressureRead } from "../ticket-mode/board-routes/host-route.ts";
 import { gigabytes, megabytes } from "../compile-cache/report.ts";
-import type { CompileCacheRead, CompileCacheStatus } from "../compile-cache/status.ts";
+import type { CompileCacheRead, CompileCacheStatus } from "../compile-cache/status.types.ts";
 import { checkedWords, isOldCheck, lastCheckOf, type StatusFile, type UpdateStatus } from "../install/update/update-safety.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
 import { shareWords } from "../ticket-mode/board-load/words.ts";

@@ -1,7 +1,7 @@
 /**
  * The row plans of one decision: each post of the class's answer with the change to its own row, checked whole before the first row is applied, so a refusal writes nothing.
  */
-import type { DecisionAction } from "../decision-run/registry.ts";
+import type { DecisionAction } from "../decision-run/registry.types.ts";
 import type { ItemRef, StateChange } from "../ticket-port/port.ts";
 
 /** One row's decision: its post, and the change to that row's own state (`{}` for none). What `applyDecision` takes, once per row. */

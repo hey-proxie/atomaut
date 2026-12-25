@@ -5,8 +5,8 @@ import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { READY_LABEL } from "../../claims/claim-labels.ts";
 import { hasTierDecision } from "../../untiered-ready-rows.ts";
 import { HAIKU_TIER_LABEL } from "../../worker-profile.ts";
-import type { BriefQuestion } from "../brief.ts";
-import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";
+import type { BriefQuestion } from "../brief.types.ts";
+import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.types.ts";
 
 export const CAUSE = "ready-rows-untiered";
 export const SONNET_LINE = "sonnet-line";

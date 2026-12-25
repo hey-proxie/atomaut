@@ -2,8 +2,8 @@
 // no-token: none -- a class file: it builds a question and maps an answer to port changes; it spawns nothing and reaches no tracker.
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import type { ItemRef, TicketItem } from "../../ticket-port/port.ts";
-import type { BriefQuestion } from "../brief.ts";
-import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";
+import type { BriefQuestion } from "../brief.types.ts";
+import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.types.ts";
 
 export const CAUSE = "unclaimed-blocker-cleared";
 export const PROMOTE = "promote";

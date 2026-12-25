@@ -28,7 +28,8 @@ import { prName } from "./close-rows-for-merged-pr/row-names.ts";
 import { EXIT, closeRowsExit } from "./close-rows-for-merged-pr/close-rows-exit.ts";
 import { logRateLimit, rateLimitHeaders, rateLimitLine } from "./close-rows-for-merged-pr/rate-limit-reading.ts";
 import { fileVerifyRowsFor, liveReadBuildRow, verifyOutcomeLine } from "./close-rows-for-merged-pr/verify-row-filing.ts";
-import { closurePlan, closesNoneOwnRow, declaredRowsFromBody, planClosesNone, planForMergedPr, rowNumberFromBranch, type ClosureBasis, type ClosesNonePlan } from "./close-rows-for-merged-pr/closure-plan.ts";
+import { closurePlan, closesNoneOwnRow, declaredRowsFromBody, planClosesNone, planForMergedPr, rowNumberFromBranch } from "./close-rows-for-merged-pr/closure-plan.ts";
+import type { ClosesNonePlan, ClosureBasis } from "./close-rows-for-merged-pr/closure-plan.types.ts";
 import { declarationLine, liveOrphanEffects, orphanedRowReport, reportOrphanedRow } from "./close-rows-for-merged-pr/orphan-row-report.ts";
 import { closingComment, owedNote } from "./close-rows-for-merged-pr/closing-comment.ts";
 

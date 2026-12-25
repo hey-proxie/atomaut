@@ -3,8 +3,8 @@
  * What a run of the compile-cache janitor prints (HEY-320).
  * @module
  */
-import { type Figure } from "./figures.ts";
-import { type SweepOptions } from "./pass.ts";
+import type { Figure } from "./figures.types.ts";
+import type { SweepOptions } from "./pass.types.ts";
 import { type Tally } from "./tally.ts";
 
 const BYTES_PER_GB = 1e9;
