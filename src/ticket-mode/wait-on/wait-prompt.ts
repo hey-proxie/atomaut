@@ -1,5 +1,5 @@
-import type { Verdict } from "./wait-verdict.ts";
-import { oneLine, type Woke } from "./wait-types.ts";
+import { lineOf, type Verdict } from "./wait-verdict.ts";
+import { oneLine, subjectOf, type Woke } from "./wait-types.ts";
 
 /** An answer of the person's session the worker has not been told, which the wait's reading does not word (HEY-405). */
 export type UntoldAnswer = Readonly<{ ask: string; result: string }>;
@@ -7,6 +7,14 @@ export type UntoldAnswer = Readonly<{ ask: string; result: string }>;
 /** The sentence for each of `answers`, the ask in full: asks often share their first words. PURE. */
 const alsoAnswered = (answers: readonly UntoldAnswer[]): string =>
   answers.map(({ ask, result }) => ` The person's session also answered "${oneLine(ask)}": ${oneLine(result)}.`).join("");
+
+/** `verdict` with the line of each ask `answers` answers, read before the answer arrived, saying so instead of that it has none. PURE. */
+const withAnswered = (verdict: Verdict, answers: readonly UntoldAnswer[]): Verdict => ({ ...verdict, lines: verdict.lines.map((line) => answeredLine(line, answers)) });
+
+function answeredLine(line: string, answers: readonly UntoldAnswer[]): string {
+  const stale = answers.map(({ ask }) => ({ kind: "session", ask }) as const).find((wait) => line === lineOf({ wait, status: "pending", result: null }));
+  return stale === undefined ? line : `${subjectOf(stale)} was answered since the board last read it`;
+}
 
 /** The asks of the session whose answers the prompt for `verdict` words: a finished or failed wait names each item that ended, a pending one only what is pending. PURE. */
 export const wordedAsks = (verdict: Verdict | null): string[] =>
@@ -35,7 +43,7 @@ const undeclaredPrompt = (deadline: string): string => `your wait has passed its
  */
 export function wakePrompt(woke: Woke, verdict: Verdict | null, { deadline, answers = [] }: Readonly<{ deadline: number; answers?: readonly UntoldAnswer[] }>): string {
   const until = new Date(deadline).toISOString();
-  return verdict === null ? `${undeclaredPrompt(until)}${alsoAnswered(answers)}` : declaredPrompt({ woke, verdict, deadline: until, also: alsoAnswered(answers) });
+  return verdict === null ? `${undeclaredPrompt(until)}${alsoAnswered(answers)}` : declaredPrompt({ woke, verdict: withAnswered(verdict, answers), deadline: until, also: alsoAnswered(answers) });
 }
 
 /**

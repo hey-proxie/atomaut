@@ -19,7 +19,8 @@ export const sessionAnswersPath = (stateDir: string): string => join(stateDir, "
 /**
  * One answer: the run's ticket, the ask as it was listed, the `at` of the working note it was given for, what the session saw, and when the board recorded it.
  * `toldAt` is when the board handed it to the worker, null while it has not (HEY-405), and absent on a record an older board wrote.
- * A told answer, and an older board's, belongs to its own declaration: a later one of the same words waits for its own. An untold one also answers a later declaration of the same ask by the same run.
+ * An untold one also answers a later declaration of the same ask by the same run, and, once handed over, every declaration it had been made by then.
+ * One told before a declaration was made, and an older board's, answers only its own: a later declaration of the same words waits for its own.
  */
 export type AnswerRecord = Readonly<{ key: string; ask: string; at: number; result: string; answeredAt: number; toldAt?: number | null }>;
 
@@ -69,7 +70,7 @@ export function resultOf(file: AnswersFile, keys: readonly string[], declared: D
 }
 
 /**
- * The record that answers a declaration by a run of any of `keys` (a batch's tickets share one): the one given for that `at`, told or not, else an untold one of the same run for an earlier declaration of the same ask. PURE.
+ * The record that answers a declaration by a run of any of `keys` (a batch's tickets share one): the one given for that `at`, told or not, else one of the same run for an earlier declaration of the same ask that is untold, or was handed over once this declaration was made. PURE.
  * @param file the answers on disk
  * @param keys the tickets of the run
  * @param declared the ask, the `at` of the working note that declared it, and when the run first started
@@ -77,7 +78,21 @@ export function resultOf(file: AnswersFile, keys: readonly string[], declared: D
 function answerFor(file: AnswersFile, keys: readonly string[], declared: Declaration): AnswerRecord | undefined {
   const { ask, at, since } = declared;
   const ofAsk = file.answers.filter((answer) => keys.includes(answer.key) && answer.ask === ask);
-  return ofAsk.find((answer) => answer.at === at) ?? ofAsk.findLast((answer) => answer.at < at && isUntold(answer, since));
+  return ofAsk.find((answer) => answer.at === at) ?? ofAsk.findLast((answer) => answer.at >= since && answer.at < at && isNewTo(answer, at));
+}
+
+/** Whether the worker had not been told an answer, whose `toldAt` is given, when it made the declaration of `at`. A record an older board wrote says neither. PURE. */
+const isNewTo = ({ toldAt }: AnswerRecord, at: number): boolean => toldAt === null || (typeof toldAt === "number" && toldAt >= at);
+
+/**
+ * Whether the worker has, or needs no telling of, the answer to a declaration: it is answered, and not only by an answer to an earlier declaration that no wake has handed over yet (HEY-405). PURE.
+ * @param file the answers on disk
+ * @param keys the tickets of the run
+ * @param declared the ask, the `at` of the working note that declared it, and when the run first started
+ */
+export function isHeard(file: AnswersFile, keys: readonly string[], declared: Declaration): boolean {
+  const answer = answerFor(file, keys, declared);
+  return answer !== undefined && (answer.at === declared.at || answer.toldAt !== null);
 }
 
 /** The answers of `file` given for a run of any of `keys` after the time `since`, oldest first. PURE. */

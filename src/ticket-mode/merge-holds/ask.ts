@@ -10,7 +10,7 @@ import { HOLD_OWN_JOBS } from "../../pulls/red-pr.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { resultOf, runsOf, type AnswersFile } from "../session-asks/session-answers.ts";
+import { isHeard, resultOf, runsOf, type AnswersFile } from "../session-asks/session-answers.ts";
 import { askCut, type SessionWait } from "../wait-on/wait-types.ts";
 import type { Hold, Holds } from "./decide.ts";
 
@@ -65,13 +65,13 @@ function standingOf(run: Run, answers: AnswersFile): [string, Standing][] {
 
 const pullUrlsOf = (run: Run): string[] => [...new Set(run.flatMap((entry) => openPulls(entry).map(({ url }) => url)))];
 
-/** The first `session` ask of the running `run` that concerns its pull request and has none of the `answers`, or null. */
+/** The first `session` ask of the running `run` that concerns its pull request and whose result, by the `answers`, the worker has not heard ({@link isHeard}), or null. */
 function sessionAsk(run: Run, answers: AnswersFile): AskHold | null {
   const [first] = run;
   const note = first.working;
   if (first.phase !== "running" || note === undefined) return null;
   const keys = run.map((entry) => entry.ticket.key);
-  const open = sessionWaitsOf(first).find((wait) => wait.holdsMerge !== false && resultOf(answers, keys, { ask: wait.ask, at: note.at, since: ciSinceOf(first) }) === null);
+  const open = sessionWaitsOf(first).find((wait) => wait.holdsMerge !== false && !isHeard(answers, keys, { ask: wait.ask, at: note.at, since: ciSinceOf(first) }));
   return open === undefined ? null : { text: open.ask, at: note.at };
 }
 

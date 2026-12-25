@@ -10,6 +10,8 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { workingNote } from "../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
+import { withAsks } from "../merge-holds/ask.ts";
+import type { Holds } from "../merge-holds/decide.ts";
 import { loadAnswers, sessionAnswersPath, sessionAnswerRoute } from "../session-asks/session-answers.ts";
 import { sessionAsksRoute, type SessionAsksView } from "../session-asks/session-asks.ts";
 
@@ -193,4 +195,34 @@ test("HEY-405: a wake that carries an answer is not sent when the record cannot 
   await run.passes(8);
   assert.deepEqual(run.prompts(), []);
   assert.match(run.working()?.stallReason ?? "", /could not be recorded as told/);
+});
+
+/** What the merge queue's hold makes of the pull request of `run`, given the answers on disk and the hold it had (`held`). */
+function holdOf(run: Awaited<ReturnType<typeof askingRun>>, held: Holds = {}) {
+  const url = "https://github.com/x/nbl-ui-netbox/pull/1";
+  const queue = run.store.get();
+  const opened = { ...queue, entries: queue.entries.map((entry) => ({ ...entry, opened: [{ repo: "nbl-ui-netbox", url }] })) };
+  const holds = withAsks(held, opened, loadAnswers(sessionAnswersPath(run.settings.stateDir)));
+  return { holds, ask: holds[url]?.ask };
+}
+
+test("HEY-405: an answer handed over still answers the declaration it was handed to", async () => {
+  const run = await answeredAtWork();
+  await run.write(declaring(ASK));
+  await run.passes(6);
+  assert.equal(run.prompts().length, 1);
+  assert.equal(holdOf(run).ask, undefined, "no hold is placed for an ask the worker has the answer to");
+  assert.deepEqual(run.answer("installed 0.312.0")[0], 200, "the same answer again is not refused");
+  assert.equal((run.answer("installed 0.312.0")[1] as { run: string }).run, "told");
+});
+
+test("HEY-405: the merge queue holds the pull request until the worker has been told, then counts the ask answered", async () => {
+  const run = await answeredAtWork();
+  await run.write(declaring(ASK));
+  const before = holdOf(run);
+  assert.equal(before.ask?.answered, undefined, "held: the worker has not heard the result");
+  await run.passes(1);
+  await run.passes(6);
+  assert.equal(run.prompts().length, 1);
+  assert.equal(holdOf(run, before.holds).ask?.answered, true);
 });

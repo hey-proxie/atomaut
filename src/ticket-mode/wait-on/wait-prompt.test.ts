@@ -27,3 +27,10 @@ test("A11-245: a late wake names the deadline and each pending item's progress; 
     "Your wait passed its deadline (2026-10-25T12:00:00.000Z) with these still pending: fleet job fj-1 is running, 4 of 6 pages. Check them, then carry on, or write a new working outcome with a new until if they are still worth waiting for.");
   assert.equal(wakePrompt({ at: 1, why: "late" }, null, { deadline: DEADLINE }), "your wait has passed its bound (2026-10-25T12:00:00.000Z); check it and carry on");
 });
+
+test("HEY-405: an ask answered since the board last read it is not also said to be unanswered", () => {
+  const pending: Reading = { wait: { kind: "session", ask: "look" }, status: "pending", result: null };
+  const text = wakePrompt({ at: 1, why: "late" }, judgeWaits([slow, pending]), { deadline: DEADLINE, answers: [{ ask: "look", result: "seen" }] });
+  assert.equal(text.includes("has not answered yet"), false, text);
+  assert.ok(text.includes(`the person's session: look was answered since the board last read it. The person's session also answered "look": seen.`), text);
+});
