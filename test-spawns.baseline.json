@@ -163,7 +163,6 @@
     "src/packaging/row-file-refuses-unreadable-wait.test.ts",
     "src/packaging/row-file/filing.test.ts",
     "src/packaging/row-mode-cycle.test.ts",
-    "src/packaging/row-reachability/region-walk.test.ts",
     "src/packaging/ruling-check.test.ts",
     "src/packaging/selection-funnels.test.ts",
     "src/packaging/shadow-state-dir.test.ts",
