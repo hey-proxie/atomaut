@@ -7,6 +7,7 @@ import type { Reviewer } from "../../src/plugins/contracts/reviewer.ts";
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import { atomicChecks } from "./checks.ts";
 import { codexTrustSeam } from "./codex-trust.ts";
+import { namesClaude } from "./engine/engine-choice.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
 import { atomicReviewerPort, portWhereGateLoads } from "./port.ts";
 
@@ -22,7 +23,7 @@ export const fallbackOf = ({ fallbackModel }: PluginSettings): { fallbackModel?:
  * @param settings the reviewer block of the host file
  * @param settings.fallbackEngine the engine that reviews while Codex's limit is spent
  */
-export const fallbackEngineOf = ({ fallbackEngine }: PluginSettings): { fallbackEngine?: "claude" } => (typeof fallbackEngine === "string" && fallbackEngine.trim() === "claude" ? { fallbackEngine: "claude" } : {});
+export const fallbackEngineOf = ({ fallbackEngine }: PluginSettings): { fallbackEngine?: "claude" } => (namesClaude(fallbackEngine) ? { fallbackEngine: "claude" } : {});
 
 /**
  * The atomic reviewer. `load` reads the gate's modules and keeps a refusal rather than throwing it, and `refusal` says it: a host with no `primary` cannot load the gate, so the reviewer starts

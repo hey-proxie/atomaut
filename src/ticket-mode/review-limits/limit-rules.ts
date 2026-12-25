@@ -4,7 +4,7 @@
 import type { CodexLimits, LimitReading, LimitWindow } from "./codex-limits.ts";
 
 /** A window used above this has under 3% left, and counts as spent. */
-export const SPENT_ABOVE_PERCENT = 97;
+const SPENT_ABOVE_PERCENT = 97;
 
 /** How far back a pace looks. */
 export const PACE_OVER_MS = 12 * 60 * 60_000;

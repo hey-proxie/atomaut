@@ -1,6 +1,7 @@
 // @ts-check
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import { hostRepositories, untrustedHostRepositories } from "./codex-trust.ts";
+import { namesClaude } from "./engine/engine-choice.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
@@ -21,7 +22,7 @@ export const codexStatus = (deps: Pick<PluginDeps, "exec">): number | null => de
 const entryOf = (root: string): string => `\`[projects."${root}"]\``;
 
 /**
- * The gate's check (its modules must load, or no reviewer starts a run), Codex's checks and Codex's trust of the host file's repositories. They are asked only of an enabled atomic reviewer, since a disabled one needs neither the gate nor Codex.
+ * The gate's check (its modules must load, or no reviewer starts a run), Codex's checks, Codex's trust of the host file's repositories and what is left of its limits. They are asked only of an enabled atomic reviewer, since a disabled one needs neither the gate nor Codex.
  * @param settings the plugin's settings: `fallbackEngine`, when set, asks for its row
  * @param deps the reviewer's gate, the process runner and the environment
  */
@@ -41,7 +42,7 @@ const LIMITS_ROW = "codex limits";
  * @param deps the reading of the limits and the environment it is read from
  */
 export async function limitsCheck(settings: PluginSettings, deps: Pick<PluginDeps, "reviewing" | "env">): Promise<PluginCheck> {
-  const fallback = String(settings.fallbackEngine ?? "").trim() === "claude";
+  const fallback = namesClaude(settings.fallbackEngine);
   const { line, state } = await deps.reviewing.codex.said(deps.env, { fallback });
   if (state === "read") return ok(LIMITS_ROW, line);
   if (state === "unknown") return { ...ok(LIMITS_ROW, line), warning: true, fix: "nothing to do: the next Codex session writes a new reading" };

@@ -6,7 +6,7 @@ import type { CodexLimits, LimitReading } from "./codex-limits.ts";
 import { type Pace, spentWindows, WINDOW_KEYS, WINDOW_NAMES, type WindowKey } from "./limit-rules.ts";
 
 /** A reading older than this is called old: reviews write one far more often, and another host may have spent the plan since. */
-export const OLD_AFTER_MS = 3 * 60 * 60_000;
+const OLD_AFTER_MS = 3 * 60 * 60_000;
 
 /** What is reported of the limits: the newest reading, the pace of each window, and whether Claude Code is set to review while Codex is spent. */
 export type ReviewLimits = Readonly<{ limits: CodexLimits; pace: Readonly<Record<WindowKey, Pace>>; fallback: boolean }>;

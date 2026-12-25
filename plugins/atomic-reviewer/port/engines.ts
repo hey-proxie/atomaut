@@ -15,7 +15,8 @@ export async function engineForStart(context: Context): Promise<Readonly<{ engin
   const { engines } = context.seams;
   if (engines === undefined) return { engine: "codex" };
   const limits = await engines.readLimits();
-  return chooseEngine({ spent: context.helpers.codex.spentWindows(limits, nowOf(context)), holds: readEngines(engines.file).holds, fallback: context.settings.fallbackEngine === "claude", now: nowOf(context) });
+  const now = nowOf(context);
+  return chooseEngine({ spent: context.helpers.codex.spentWindows(limits, now), holds: readEngines(engines.file).holds, fallback: context.settings.fallbackEngine === "claude", now });
 }
 
 /**

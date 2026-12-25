@@ -216,7 +216,7 @@ function reviewerOf({ block, tickets, read, catalog }: ReadInputs): BlockReport 
   const named = providerOf("reviewer", block, catalog);
   const alias = tickets.reviewer;
   if (alias !== undefined && alias !== "atomic") throw new TicketSettingsRefusal("tickets.reviewer", `must be "atomic" or absent, not ${JSON.stringify(alias)}`);
-  const settings = { ...pluginSettingsOf(block, "reviewer"), required: requiredOf(block) };
+  const settings = { ...reviewerPluginSettingsOf(block), required: requiredOf(block) };
   if (named === undefined) return unnamedReviewerOf({ alias, settings }, read);
   if (alias !== undefined) {
     if (named.provider !== "atomic") throw new TicketSettingsRefusal("tickets.reviewer", "is set, but tickets.providers.reviewer names provider none: remove one of them");
@@ -226,13 +226,12 @@ function reviewerOf({ block, tickets, read, catalog }: ReadInputs): BlockReport 
 }
 
 /**
- * The settings of `block` that are its plugin's own, each as the file holds it: the plugin is built with these (HEY-397), and {@link providerOf} has already refused a name it does not declare.
+ * The settings of the reviewer `block` that are its plugin's own, each as the file holds it: the plugin is built with these (HEY-397), and {@link providerOf} has already refused a name it does not declare.
  * @param block the block, as the file holds it
- * @param name the block's name
  */
-function pluginSettingsOf(block: unknown, name: ProviderBlock): Record<string, Setting> {
+function reviewerPluginSettingsOf(block: unknown): Record<string, Setting> {
   const own = Object.entries(isObject(block) ? block : {}).filter(([key]) => !["provider", "enabled", "required"].includes(key));
-  return Object.fromEntries(own.map(([key, value]) => [key, { value, at: `tickets.providers.${name}.${key}` }]));
+  return Object.fromEntries(own.map(([key, value]) => [key, { value, at: `tickets.providers.reviewer.${key}` }]));
 }
 
 /**
