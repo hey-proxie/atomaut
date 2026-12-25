@@ -1,7 +1,8 @@
 /**
  * This module adds no client, key read or switch of its own.
  */
-import { decide, recordOutcome, type Answer, type DecisionDeps } from "../decisions/decision-provider.ts";
+import type { Answer, DecisionDependencies } from "../decisions/decision-provider.types.ts";
+import { decide, recordOutcome } from "../decisions/decision-provider.ts";
 
 /** The answer that names no class. */
 export const NONE_OF_THESE = "none-of-these";
@@ -63,7 +64,7 @@ const result = (classId: string, settled: Settled): ClassMatch =>
  * @param index the declared failure classes to choose from
  * @param deps the decision dependencies, whose id is the incident's ref
  */
-export async function matchFailureClass(incident: Incident, index: readonly MatchableClass[], deps: DecisionDeps): Promise<ClassMatch> {
+export async function matchFailureClass(incident: Incident, index: readonly MatchableClass[], deps: DecisionDependencies): Promise<ClassMatch> {
   const entries = offered(index);
   const expected = classOfKind(incident.kind, entries);
   const state = incidentState(incident);
@@ -72,7 +73,7 @@ export async function matchFailureClass(incident: Incident, index: readonly Matc
   return result(settled.value, settled);
 }
 
-async function ask({ state, instructions, criteria, fallback }: Step, deps: DecisionDeps): Promise<Settled> {
+async function ask({ state, instructions, criteria, fallback }: Step, deps: DecisionDependencies): Promise<Settled> {
   const decision = await decide(USE, { state, questions: { [QUESTION]: { type: "choice", instructions, criteria, fallback } }, deps });
   const answer = decision.answers[QUESTION];
   return { value: String(answer.value), answer, via: decision.via };
@@ -87,7 +88,7 @@ async function ask({ state, instructions, criteria, fallback }: Step, deps: Deci
  * @param options.expected the class the deterministic rule names for the incident, if any
  * @param options.deps the decision dependencies
  */
-async function matchByGuard(state: Record<string, string>, entries: MatchableClass[], options: { expected?: MatchableClass; deps: DecisionDeps; }): Promise<ClassMatch> {
+async function matchByGuard(state: Record<string, string>, entries: MatchableClass[], options: { expected?: MatchableClass; deps: DecisionDependencies; }): Promise<ClassMatch> {
   const { expected, deps } = options;
   const groups = groupsOf(entries);
   const groupCriteria = Object.fromEntries([...groups].map(([key, members]) => [key, `classes guarded by: ${key} (${members.map((m) => m.id).join(", ")})`]));
@@ -117,6 +118,6 @@ export function classOfKind(kind: string, index: readonly MatchableClass[]): Mat
  * @param label.labelKept true when the human kept the label, false when they removed it
  * @param deps the decision log's path, clock and diagnostic
  */
-export function recordLabelOutcome(incidentId: string, { labelKept }: { labelKept: boolean; }, deps: Pick<DecisionDeps, "logPath" | "now" | "diagnostic">): void {
+export function recordLabelOutcome(incidentId: string, { labelKept }: { labelKept: boolean; }, deps: Pick<DecisionDependencies, "logPath" | "now" | "diagnostic">): void {
   recordOutcome(USE, incidentId, { outcome: labelKept ? "kept" : "removed", deps });
 }

@@ -1,7 +1,7 @@
 /**
  * The shapes a route is written in: the route and its row, the provider's answers and probabilities, the dependencies a route reads, and the row id and log-line helpers the route modules share.
  */
-import type { DecisionDeps } from "../decisions/decision-provider.ts";
+import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
 import type { RouteName, RoutingDeclaration } from "../project/project-config.ts";
 import type { TierProfile } from "../worker-profile.ts";
 
@@ -32,7 +32,7 @@ export type Answers = { mechanical: boolean | null; subsystems: boolean | null; 
 export type Readings = { mechanical: number | null; subsystems: number | null; debugging: number | null; score: Readonly<Record<string, number>> | null };
 
 /** The dependencies a route is decided with: the decision's, plus the two a test or a caller may set. */
-export type RouteDeps = DecisionDeps & { /** For a test: the Haiku switch file. */ haikuSwitchPath?: string;
+export type RouteDeps = DecisionDependencies & { /** For a test: the Haiku switch file. */ haikuSwitchPath?: string;
   /** For a test, or a caller that has read it: the project's `routing` block. Absent is the home project's declaration, and that unreadable is {@link ABSENT_ROUTING}. */ routing?: RoutingDeclaration };
 /** What the provider answered, for the window only: the answers composed, and why each one that is `null` was not given. */
 export type Provided = { answers: Answers; notGiven: Partial<Record<keyof Answers, string>> };

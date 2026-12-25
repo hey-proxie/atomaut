@@ -10,7 +10,8 @@ import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, repeatsIn } from "./failure-ledger.ts";
-import { decisionLogPathFrom, decisionSwitchesPath, readSwitches, type DecisionDeps } from "../decisions/decision-provider.ts";
+import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
+import { decisionLogPathFrom, decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { matchFailureClass, recordLabelOutcome, type ClassMatch, type Incident } from "./class-match.ts";
 import { homeHostConfig, stateEntryPath, type HostConfig } from "../host/host-config.ts";
 import { processState } from "../routes/triage-provider.ts";
@@ -292,7 +293,7 @@ function settledKindOf(entry: Asked[string], row: ListedRow | undefined, now: nu
   return kept ? "kept" : "removed";
 }
 
-type ClassifyIo = { run: RowsRun, repo: string, index: FailureClass[], deps: DecisionDeps, statePath: string, now?: () => number, log?: (line: string) => void };
+type ClassifyIo = { run: RowsRun, repo: string, index: FailureClass[], deps: DecisionDependencies, statePath: string, now?: () => number, log?: (line: string) => void };
 
 /** The argv a detached child is given: this file, the flag, the repository and the rows as JSON.
  * @param repo the repository the rows are in
@@ -348,7 +349,7 @@ async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const given = parseClassifyArgv(argv);
   if (given === null) return;
   const index = parseFailureClasses(readFileSync(join(HOME_SETTINGS, FAILURE_CLASSES_PATH), "utf8")) ?? [];
-  const deps: DecisionDeps = { host: homeHostConfig(), switchesPath: decisionSwitchesPath(HOME_SETTINGS), logPath: decisionLogPathFrom(stateEntryPath("wake-ledger")) };
+  const deps: DecisionDependencies = { host: homeHostConfig(), switchesPath: decisionSwitchesPath(HOME_SETTINGS), logPath: decisionLogPathFrom(stateEntryPath("wake-ledger")) };
   await labelUnclassedRows(given.rows, { run: liveGh, repo: given.repo, index, deps, statePath: stateEntryPath(ASKED_STATE) });
 }
 
@@ -395,7 +396,7 @@ export async function labelUnclassedRows(unclassed: UnclassedRow[], { run, repo,
   return applied;
 }
 
-async function labelOneRow({ row, run, repo, index, deps, statePath, now, log }: { row: UnclassedRow; run: RowsRun; repo: string; index: FailureClass[]; deps: DecisionDeps; statePath: string; now: () => number; log: (line: string) => void; }): Promise<string | null> {
+async function labelOneRow({ row, run, repo, index, deps, statePath, now, log }: { row: UnclassedRow; run: RowsRun; repo: string; index: FailureClass[]; deps: DecisionDependencies; statePath: string; now: () => number; log: (line: string) => void; }): Promise<string | null> {
   const { label } = await classifyIncident({ kind: DEFECT_LABEL, title: row.title, cause: "" }, index, { ...deps, id: decisionIdOf(row.number) });
   const labelled = attempt(() => applyLabel({ repo, row, label, run, log }));
   if (!labelled.ok) log(`class-repeat: could not label #${row.number} as ${label} (${firstLine(labelled.error)}) (#4633)\n`);
@@ -424,7 +425,7 @@ function rememberAsked({ statePath, row, now, applied, log }: { statePath: strin
  * @param index the failure-class index to match against
  * @param deps what the provider call needs
  */
-export async function classifyIncident(incident: Incident, index: FailureClass[], deps: DecisionDeps): Promise<ClassMatch & { label: string | null }> {
+export async function classifyIncident(incident: Incident, index: FailureClass[], deps: DecisionDependencies): Promise<ClassMatch & { label: string | null }> {
   const match = await matchFailureClass(incident, index, deps);
   return { ...match, label: match.classId === null ? null : `${CLASS_LABEL_PREFIX}${match.classId}` };
 }

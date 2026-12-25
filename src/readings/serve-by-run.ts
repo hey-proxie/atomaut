@@ -11,14 +11,16 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { decide as decideDefault, decisionLogPathFrom, decisionsIn, type DecisionDeps } from "../decisions/decision-provider.ts";
+import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
+import { decide as decideDefault, decisionLogPathFrom, decisionsIn } from "../decisions/decision-provider.ts";
 import { applyDecision, leaseItem, didReleaseItem } from "../decision-run/apply.ts";
 import type { ApplyResult, LeaseResult } from "../decision-run/apply.types.ts";
 import { BriefTooLargeError, BriefUnreadableItemError, buildBrief } from "../decision-run/brief.ts";
 import type { Brief } from "../decision-run/brief.types.ts";
 import { DecisionClassError, loadClasses } from "../decision-run/registry.ts";
 import type { DecisionClass, DecisionOrder } from "../decision-run/registry.types.ts";
-import { runDecision, type DecisionRunDeps, type DecisionRunResult, type ExecOptions, type ExecResult } from "../decision-run/run.ts";
+import { runDecision } from "../decision-run/run.ts";
+import type { DecisionRunDependencies, DecisionRunResult, ExecOptions, ExecResult } from "../decision-run/run.types.ts";
 import { seatModeOf, seatsPath } from "../seat/seat-mode.ts";
 import type { AccountLimit } from "../accounts/account-limit-record.types.ts";
 import { githubTicketAdapter } from "../ticket-port/github-adapter.ts";
@@ -97,7 +99,7 @@ export type ServeByRunDeps = Readonly<{
   /** The ticket port of the item's scope. */
   port: (ref: ItemRef) => TicketPort;
   /** `runDecision`'s dependency: the injected `exec` and the fixed working directory. */
-  run: DecisionRunDeps;
+  run: DecisionRunDependencies;
   /** Where the item leases live (`apply.ts`'s `leaseItem`). */
   stateDir: string;
   /** The role excerpt of the session the order is addressed to; `null` is "could not read", and the order falls back. */
@@ -107,7 +109,7 @@ export type ServeByRunDeps = Readonly<{
   memoryExcerpt?: string;
   /** `decide`, and the deps it is given. Both default to the provider's own. */
   decide?: typeof decideDefault;
-  decisionDeps?: DecisionDeps;
+  decisionDeps?: DecisionDependencies;
   /** `applyDecision`, injected so a test can name what it is given. */
   apply?: (port: TicketPort, input: Parameters<typeof applyDecision>[1]) => ApplyResult;
   /** The rows the class named in its answer, beyond the served item (which is always named). Absent is the served item alone. */
@@ -155,7 +157,7 @@ export type ServeOrdersOptions = Readonly<{
   exec?: typeof claudeExec;
   decide?: typeof decideDefault;
   /** The provider's deps: the host declaration, the switches and the log. A run's tier is asked through `decide("model-routing", ...)`, so its switch is that use's. */
-  decisionDeps: DecisionDeps;
+  decisionDeps: DecisionDependencies;
   apply?: ServeByRunDeps["apply"];
   now?: () => number;
   diagnostic?: (line: string) => void;

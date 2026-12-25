@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { type Answer, type Decision, recordOutcome } from "../decisions/decision-provider.ts";
+import type { Answer, Decision } from "../decisions/decision-provider.types.ts";
+import { recordOutcome } from "../decisions/decision-provider.ts";
 import type { RoutingDeclaration } from "../project/project-config.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, clampWindow } from "../worker-profile.ts";
 import { QUESTIONS } from "../engineer-route/route-criteria.ts";

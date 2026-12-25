@@ -4,7 +4,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { decisionLogPathFrom, decisionSwitchesPath, type DecisionDeps } from "../decisions/decision-provider.ts";
+import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
+import { decisionLogPathFrom, decisionSwitchesPath } from "../decisions/decision-provider.ts";
 import { QUESTIONS, type Answers, type Route, type RouteRow } from "../routes/engineer-route.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { ABSENT_ROUTING, type RoutingDeclaration } from "../project/project-config.ts";
@@ -126,7 +127,7 @@ function fakeFetchOf(opts: RigOpts, sent: unknown[], countCall: () => number): t
   }) as unknown as typeof fetch;
 }
 
-function rigDeps({ dir, opts, haikuSwitch, reads, logPath, fake }: { dir: string; opts: RigOpts; haikuSwitch: string; reads: string[]; logPath: string; fake: typeof fetch }): DecisionDeps & { haikuSwitchPath: string; routing: RoutingDeclaration } {
+function rigDeps({ dir, opts, haikuSwitch, reads, logPath, fake }: { dir: string; opts: RigOpts; haikuSwitch: string; reads: string[]; logPath: string; fake: typeof fetch }): DecisionDependencies & { haikuSwitchPath: string; routing: RoutingDeclaration } {
   return {
     host: withTriage(opts.triage), fetch: opts.fetch === undefined ? fake : opts.fetch as typeof fetch, state: freshState(), timeoutMs: 50, diagnostic: () => {}, switchesPath: decisionSwitchesPath(dir), logPath, now: () => 1_000,
     readKey: (path) => readFakeKey(reads, path), haikuSwitchPath: haikuSwitch, routing: ABSENT_ROUTING,

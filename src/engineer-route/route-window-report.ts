@@ -2,7 +2,8 @@
  * The window's verdicts and report: the `window too small` line written to the decision log, the route's outcome line, and the report that reads the log's routes and windows and joins what the trace store measured.
  */
 import { readFileSync } from "node:fs";
-import { decisionLogPathFrom, recordOutcome, type DecisionDeps } from "../decisions/decision-provider.ts";
+import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
+import { decisionLogPathFrom, recordOutcome } from "../decisions/decision-provider.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import type { measuresOf } from "../trace/haiku-tier-report.ts";
 import type { TraceEvent } from "../trace/store/event-types.ts";
@@ -74,7 +75,7 @@ function recordTooSmallRows(readings: readonly WindowReading[], facts: ReadonlyM
  * @param outcome the outcome line
  * @param deps the log path, clock and diagnostic
  */
-export function recordRouteOutcome(row: number, outcome: string, deps: Pick<DecisionDeps, "logPath" | "now" | "diagnostic">): void {
+export function recordRouteOutcome(row: number, outcome: string, deps: Pick<DecisionDependencies, "logPath" | "now" | "diagnostic">): void {
   recordOutcome("model-routing", `${ID_PREFIX}${row}`, { outcome, deps });
 }
 
@@ -86,7 +87,7 @@ export function recordRouteOutcome(row: number, outcome: string, deps: Pick<Deci
  * @param verdict.compactions the compactions it took
  * @param deps the log path, clock and diagnostic
  */
-export function recordWindowTooSmall(row: number, { window, compactions }: { window: string; compactions: number }, deps: Pick<DecisionDeps, "logPath" | "now" | "diagnostic">): void {
+export function recordWindowTooSmall(row: number, { window, compactions }: { window: string; compactions: number }, deps: Pick<DecisionDependencies, "logPath" | "now" | "diagnostic">): void {
   recordOutcome("model-routing", `${ID_PREFIX}${row}`, { outcome: `${WINDOW_TOO_SMALL}: ${compactions} compactions at ${window}`, deps });
 }
 

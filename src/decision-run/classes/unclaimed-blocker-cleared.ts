@@ -4,6 +4,7 @@ import { homeProjectDeclaration } from "../../project/project-config.ts";
 import type { ItemRef, TicketItem } from "../../ticket-port/port.ts";
 import type { BriefQuestion } from "../brief.types.ts";
 import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.types.ts";
+import type { PromoteCall, UnclaimedAnswer, UnclaimedReading, WhyState } from "./unclaimed-blocker-cleared.types.ts";
 
 export const CAUSE = "unclaimed-blocker-cleared";
 export const PROMOTE = "promote";
@@ -55,8 +56,7 @@ export const OPEN_CHECK_PATTERN = /^\s*(?:#+\s*)?open-check\b/im;
 const SHELVED = new Set<TicketItem["state"]>(["backlog", null]);
 
 /** What `buildQuestion` learned about an order, for `actionsFor`, which is not given the item. Keyed by the order, overwritten each time it is asked. */
-type Read = Readonly<{ ref: ItemRef | null; gap: boolean; head: string | null; promotable: boolean }>;
-const read = new Map<string, Read>();
+const read = new Map<string, UnclaimedReading>();
 
 const headOf = (order: DecisionOrder): string | null => HEAD_PATTERN.exec(order.prompt ?? "")?.[1]?.toLowerCase() ?? null;
 
@@ -70,22 +70,21 @@ const headOf = (order: DecisionOrder): string | null => HEAD_PATTERN.exec(order.
 export function buildQuestion(order: DecisionOrder, port: Parameters<DecisionClass["buildQuestion"]>[1], nowMs: number = Date.now()): BriefQuestion {
   const ref = itemOf(order);
   const item = ref === null ? null : port.readItem(ref);
-  const gap = item !== null && SHELVED.has(item.state);
+  const isGap = item !== null && SHELVED.has(item.state);
   const head = headOf(order);
-  const promotable = item !== null && gap && head !== null && OPEN_CHECK_PATTERN.test(item.body) && edgesClosed(item, nowMs)
-    && !item.flags.some((f) => f === "hold" || f.startsWith("answer-owed:"));
-  read.set(order.causeKey, { ref, gap, head, promotable });
-  const why = whyOf({ promotable, gap, head });
-  const allowed: readonly string[] = promotable ? ALLOWED : gap ? [HOLD, ESCALATE] : [ESCALATE];
+  const isPromotable = item !== null && isGap && head !== null && OPEN_CHECK_PATTERN.test(item.body) && areEdgesClosed(item, nowMs)
+    && item.flags.every((f) => !(f === "hold" || f.startsWith("answer-owed:")));
+  read.set(order.causeKey, { ref, gap: isGap, head, promotable: isPromotable });
+  const why = whyOf({ promotable: isPromotable, gap: isGap, head });
+  const allowed: readonly string[] = isPromotable ? ALLOWED : (isGap ? [HOLD, ESCALATE] : [ESCALATE]);
   return { text: questionText(order, why), default: HOLD, allowed };
 }
 
 /** Why the row cannot be promoted now, per `ask`: null when it can, else the one reason the question must say. */
-function whyOf(ask: { promotable: boolean; gap: boolean; head: string | null }): string | null {
-  return ask.promotable ? null
-    : ask.gap && ask.head === null ? "the order names no head to re-read the Open-check at."
-    : ask.gap ? "the row's Open-check, an edge, a hold or a wait still stands in the way of a promotion."
-    : "the row is no longer unclaimed in the backlog, so there is nothing to decide.";
+function whyOf(ask: WhyState): string | null {
+  if (ask.promotable) return null;
+  if (ask.gap && ask.head === null) return "the order names no head to re-read the Open-check at.";
+  return ask.gap ? "the row's Open-check, an edge, a hold or a wait still stands in the way of a promotion." : "the row is no longer unclaimed in the backlog, so there is nothing to decide.";
 }
 
 /** The question `order`'s row is asked with: what it said, the three answers, the default, and `why` when the row cannot be promoted now. */
@@ -104,7 +103,7 @@ function questionText(order: DecisionOrder, why: string | null): string {
  * @param item the row whose edges are read
  * @param nowMs the time a `Not-before` is judged against, in milliseconds since the epoch
  */
-function edgesClosed(item: TicketItem, nowMs: number): boolean {
+function areEdgesClosed(item: TicketItem, nowMs: number): boolean {
   const relations = item.relations;
   if (relations.blockedBy.length > 0 || relations.waitingFor.length > 0) return false;
   if (relations.notBefore === null) return true;
@@ -135,7 +134,7 @@ export function tierQuestion(): BriefQuestion {
  */
 export function actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAction[] {
   if (typeof answer !== "object" || answer === null) return [];
-  const { answer: chosen, text, openCheckHead } = answer as { answer?: unknown; text?: unknown; openCheckHead?: unknown };
+  const { answer: chosen, text, openCheckHead } = answer as UnclaimedAnswer;
   if (typeof chosen !== "string" || typeof text !== "string" || text.trim() === "") return [];
   const seen = read.get(order.causeKey);
   if (seen === undefined || seen.ref === null || !seen.gap) return [];
@@ -154,10 +153,10 @@ export function actionsFor(answer: unknown, order: DecisionOrder): readonly Deci
  * @param ask.item the row the answer is about
  * @param ask.text the answer's text, which the post carries
  */
-function promoteActions(ask: { seen: Read; openCheckHead: unknown; item: ItemRef; text: string }): readonly DecisionAction[] {
-  if (!ask.seen.promotable || ask.seen.head === null) return [];
-  if (typeof ask.openCheckHead !== "string" || !ask.openCheckHead.trim()) return [];
-  const said = ask.openCheckHead.trim().toLowerCase().replace(/`/g, "");
+function promoteActions(ask: PromoteCall): readonly DecisionAction[] {
+  const given = typeof ask.openCheckHead === "string" ? ask.openCheckHead.trim() : "";
+  if (given === "" || !ask.seen.promotable || ask.seen.head === null) return [];
+  const said = given.toLowerCase().replaceAll('`', "");
   if (!ask.seen.head.startsWith(said) && !said.startsWith(ask.seen.head)) return [];
   return [
     { type: "post", item: ask.item, kind: "promote", text: ask.text },

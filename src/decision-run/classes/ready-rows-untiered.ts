@@ -7,6 +7,7 @@ import { hasTierDecision } from "../../untiered-ready-rows.ts";
 import { HAIKU_TIER_LABEL } from "../../worker-profile.ts";
 import type { BriefQuestion } from "../brief.types.ts";
 import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.types.ts";
+import type { ReadyRowsAnswer, ReadyRowsQuestion, ReadyRowsReading, ReadyRowsState, TierActionCall } from "./ready-rows-untiered.types.ts";
 
 export const CAUSE = "ready-rows-untiered";
 export const SONNET_LINE = "sonnet-line";
@@ -47,8 +48,7 @@ const SCHEMA = {
 } as const;
 
 /** What `buildQuestion` learned about an order, for `actionsFor`, which is not given the item. Keyed by the order, overwritten each time it is asked. */
-type Read = Readonly<{ ref: ItemRef | null; open: boolean; checkable: boolean }>;
-const read = new Map<string, Read>();
+const read = new Map<string, ReadyRowsReading>();
 
 /**
  * The port cannot show a `Tier:` comment or the `tier:haiku` label, so the gap is read from the state, the body and any flag the row does show; the apply's staleness check covers the rest.
@@ -58,23 +58,23 @@ const read = new Map<string, Read>();
 export function buildQuestion(order: DecisionOrder, port: Parameters<DecisionClass["buildQuestion"]>[1]): BriefQuestion {
   const ref = itemOf(order);
   const item = ref === null ? null : port.readItem(ref);
-  const decided = item !== null && tierDecided(item);
-  const open = item !== null && item.state === READY_LABEL && !decided;
-  const checkable = open && acceptanceIsCommand(item.body);
-  read.set(order.causeKey, { ref, open, checkable });
-  return { text: questionText(order, { item, open, checkable }), default: SONNET_LINE, allowed: allowedAnswers({ open, checkable }) };
+  const isDecided = item !== null && isTierDecided(item);
+  const isOpen = item !== null && item.state === READY_LABEL && !isDecided;
+  const isCheckable = isOpen && isAcceptanceCommand(item.body);
+  read.set(order.causeKey, { ref, open: isOpen, checkable: isCheckable });
+  return { text: questionText(order, { item, open: isOpen, checkable: isCheckable }), default: SONNET_LINE, allowed: allowedAnswers({ open: isOpen, checkable: isCheckable }) };
 }
 
-function tierDecided(item: TicketItem): boolean {
+function isTierDecided(item: TicketItem): boolean {
   return (item.flags as readonly string[]).includes(HAIKU_TIER_LABEL)
     || hasTierDecision({ number: item.ref.id, body: item.body, labels: [], comments: [] });
 }
 
-function allowedAnswers({ open, checkable }: { open: boolean; checkable: boolean }): readonly string[] {
-  return checkable ? [...ALLOWED] : open ? [SONNET_LINE, ESCALATE] : [ESCALATE];
+function allowedAnswers({ open, checkable }: ReadyRowsState): readonly string[] {
+  return checkable ? [...ALLOWED] : (open ? [SONNET_LINE, ESCALATE] : [ESCALATE]);
 }
 
-function questionText(order: DecisionOrder, { item, open, checkable }: { item: TicketItem | null; open: boolean; checkable: boolean }): string {
+function questionText(order: DecisionOrder, { item, open, checkable }: ReadyRowsQuestion): string {
   return [
     `A \`${READY_LABEL}\` row has made no tier decision. The order said: ${order.prompt ?? "(no text)"}`,
     "Decide the FIRST row listed only. Post `Tier: sonnet -- <reason>` (`sonnet-line`, the default; the reason, one clause, in `text`), or label it `tier:haiku` " +
@@ -89,7 +89,7 @@ function questionText(order: DecisionOrder, { item, open, checkable }: { item: T
  * allowed on this test and not on a run's say-so.
  * @param body the row's markdown body.
  */
-export function acceptanceIsCommand(body: string): boolean {
+export function isAcceptanceCommand(body: string): boolean {
   const section = /^#{1,6}[ \t]*Acceptance\b[^\n]*\n([\s\S]*?)(?=^#{1,6}[ \t]|(?![\s\S]))/im.exec(body);
   if (section === null) return false;
   const block = /^[ \t]*(?:```|~~~)[^\n]*\n([\s\S]*?)^[ \t]*(?:```|~~~)/m.exec(section[1] ?? "");
@@ -113,13 +113,13 @@ export function itemOf(order: Pick<DecisionOrder, "prompt">): ItemRef | null {
  */
 export function scopeOf(trackerKey: string): string | null {
   try {
-    return trackerRepo(homeProjectDeclaration().tracker, trackerKey);
+    return trackerRepository(homeProjectDeclaration().tracker, trackerKey);
   } catch {
     return null;
   }
 }
 
-function trackerRepo(trackers: ReturnType<typeof homeProjectDeclaration>["tracker"], trackerKey: string): string | null {
+function trackerRepository(trackers: ReturnType<typeof homeProjectDeclaration>["tracker"], trackerKey: string): string | null {
   if (trackerKey === "" || trackerKey === trackers[0]?.key) return trackers[0]?.repo ?? null;
   return trackers.find((t) => t.key === trackerKey)?.repo ?? null;
 }
@@ -141,7 +141,7 @@ export function tierQuestion(): BriefQuestion {
  */
 export function actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAction[] {
   if (typeof answer !== "object" || answer === null) return [];
-  const { answer: chosen, text } = answer as { answer?: unknown; text?: unknown };
+  const { answer: chosen, text } = answer as ReadyRowsAnswer;
   if (typeof chosen !== "string") return [];
   const seen = read.get(order.causeKey);
   if (seen === undefined || seen.ref === null || !seen.open) return [];
@@ -150,7 +150,7 @@ export function actionsFor(answer: unknown, order: DecisionOrder): readonly Deci
   return tierActions({ chosen, reason, item: seen.ref, checkable: seen.checkable });
 }
 
-function tierActions({ chosen, reason, item, checkable }: { chosen: string; reason: string; item: ItemRef; checkable: boolean }): readonly DecisionAction[] {
+function tierActions({ chosen, reason, item, checkable }: TierActionCall): readonly DecisionAction[] {
   if (chosen === SONNET_LINE) return [{ type: "post", item, kind: "tier", text: `${SONNET_PREFIX}${reason}` }];
   if (chosen !== HAIKU_LABEL || !checkable) return [];
   return [
@@ -165,7 +165,7 @@ function tierActions({ chosen, reason, item, checkable }: { chosen: string; reas
  */
 export function reasonOf(text: unknown): string {
   if (typeof text !== "string") return "";
-  const one = text.replace(/```|~~~/g, " ").replace(/\s+/g, " ").trim().replace(/^Tier:\s*sonnet\s*--\s*/i, "").trim();
+  const one = text.replaceAll(/```|~~~/g, " ").replaceAll(/\s+/g, " ").trim().replace(/^Tier:\s*sonnet\s*--\s*/i, "").trim();
   return one.length > REASON_MAX_CHARS ? `${one.slice(0, REASON_MAX_CHARS - 1).trimEnd()}…` : one;
 }
 

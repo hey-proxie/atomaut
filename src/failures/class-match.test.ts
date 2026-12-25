@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { classifyChildArgv, classifyIncident, labelUnclassedRows, liveClassRepeatIo, liveMatchIo, parseClassifyArgv, parseFailureClasses, readClassRepeat, type FailureClass, type MatchIo, type UnclassedRow } from "./class-repeat.ts";
 import { classOfKind, FLAT_CLASS_LIMIT, incidentState, matchFailureClass, NONE_OF_THESE, NO_GUARD, recordLabelOutcome, type Incident } from "./class-match.ts";
-import { decisionLogPathFrom, type DecisionDeps } from "../decisions/decision-provider.ts";
+import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
+import { decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { freshState } from "../routes/triage-provider.ts";
@@ -38,19 +39,19 @@ type Reply = { status?: number; body?: unknown; throws?: boolean; hangs?: boolea
 const choice = (value: string, confidence: number) => ({ answers: { class: { type: "choice", choice: value, probabilities: {}, confidence } } });
 const sent = (call: { init: any }) => JSON.parse(call.init.body);
 
-async function assertSwitchedOffNoAsk(switches: DecisionDeps["switches"]): Promise<void> {
+async function assertSwitchedOffNoAsk(switches: DecisionDependencies["switches"]): Promise<void> {
   const rigged = rig({ triage: JEV, switches });
   const matched = await matchFailureClass(KIND_MATCH, INDEX, rigged.deps);
   assert.deepEqual([matched.classId, matched.via, matched.reason, rigged.net.calls.length, rigged.reads, rigged.log()], ["main-red", "none", "the use is switched off", 0, [], []]);
 }
 
-function rig(opts: { triage?: unknown, switches?: DecisionDeps["switches"], reply?: Reply | Reply[], readKey?: (path: string) => string } = {}) {
+function rig(opts: { triage?: unknown, switches?: DecisionDependencies["switches"], reply?: Reply | Reply[], readKey?: (path: string) => string } = {}) {
   const dir = tmpDir("class-match-");
   const net = fakeFetch(opts.reply ?? { body: choice("copy-drift", 0.95) });
   const lines: string[] = [];
   const reads: string[] = [];
   const logPath = decisionLogPathFrom(join(dir, "state", "wake-ledger"));
-  const deps: DecisionDeps = {
+  const deps: DecisionDependencies = {
     host: withTriage(opts.triage), fetch: net.fn, state: freshState(), timeoutMs: 50, diagnostic: (line) => lines.push(line),
     readKey: opts.readKey ?? ((path) => { reads.push(path); return FAKE_KEY; }),
     switches: "switches" in opts ? opts.switches : ON, logPath, id: "incident-1", now: () => 1_000,

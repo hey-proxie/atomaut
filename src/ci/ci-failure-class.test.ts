@@ -12,7 +12,8 @@ import {
 } from "./ci-failure-class.ts";
 import type { FailureSignature, RedCheck, RedPr, Run } from "../ci-failure-class/shared-failure-groups.types.ts";
 import type { CiFailure, ClosedIncident, FakeCall, Job, OpenBehindOptions, OrderPrompt, Reply, RigOptions } from "./ci-failure-class.types.ts";
-import { MAX_STATE_BYTES, type DecisionDeps as DecisionDependencies } from "../decisions/decision-provider.ts";
+import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
+import { MAX_STATE_BYTES } from "../decisions/decision-provider.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { freshState } from "../routes/triage-provider.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

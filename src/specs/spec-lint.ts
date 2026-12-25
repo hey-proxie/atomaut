@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import type { Question, ScoreLevels } from "../decisions/decision-provider.ts";
+import type { Question, ScoreLevels } from "../decisions/decision-provider.types.ts";
 import { parseSpec, quoteAfter, type SpecMap, type SpecValue } from "../spec-lint/spec-block-parser.ts";
 
 export { parseSpec, type ParseResult, type SpecMap, type SpecValue } from "../spec-lint/spec-block-parser.ts";

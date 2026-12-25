@@ -3,6 +3,7 @@
 import type { ItemRef, StateChange, TicketFlag, TicketItem, TicketPort, TicketState } from "../../ticket-port/port.ts";
 import type { BriefQuestion } from "../brief.types.ts";
 import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.types.ts";
+import type { ChangeCall, Clock, DeclaredScope, DecisionActionCall, OffBoardFacts, ScopeOfKey } from "./row-off-board.types.ts";
 
 /** The wake cause this class serves, as `seats.json` and the gate name it. */
 export const CAUSE = "row-off-board";
@@ -47,18 +48,17 @@ export const SCHEMA = Object.freeze({
   properties: { answer: { type: "string", enum: [...ALLOWED] }, text: { type: "string" } },
 });
 
-type Facts = Readonly<{ ref: ItemRef; item: TicketItem }>;
 /** The facts `buildQuestion` read, keyed on the order object so that nothing outlives the order. */
-const READ = new WeakMap<object, Facts>();
+const READ = new WeakMap<object, OffBoardFacts>();
 
 /**
  * Whether the order's gap is still open on this item: the gate boards a row that carries a state, so a row with one (other than `parked`, which the gate leaves) has
  * nothing left for this decision, and a closed row has none either.
  * @param item the row, as the port read it
  */
-export const gapOpen = (item: TicketItem): boolean => item.state === null || item.state === "parked";
+export const isGapOpen = (item: TicketItem): boolean => item.state === null || item.state === "parked";
 
-const lineOf = (text: string): string => text.replace(/\s+/g, " ").trim();
+const lineOf = (text: string): string => text.replaceAll(/\s+/g, " ").trim();
 
 /**
  * What the class is, over `scopeOf` and a clock. Exported so a test can name both; the default export is this over the project's declaration.
@@ -67,7 +67,7 @@ const lineOf = (text: string): string => text.replace(/\s+/g, " ").trim();
  * @param scopeOf maps a tracker key to its repository, or `null` when it has none
  * @param now the clock a start is judged at, in epoch milliseconds
  */
-export function rowOffBoardClass(scopeOf: (trackerKey: string) => string | null, now: () => number = Date.now): DecisionClass {
+export function rowOffBoardClass(scopeOf: ScopeOfKey, now: Clock = Date.now): DecisionClass {
   return Object.freeze({
     cause: CAUSE,
     schema: SCHEMA,
@@ -79,7 +79,7 @@ export function rowOffBoardClass(scopeOf: (trackerKey: string) => string | null,
   } satisfies DecisionClass);
 }
 
-function placementQuestion(order: DecisionOrder, port: Pick<TicketPort, "readItem">, scopeOf: (trackerKey: string) => string | null): BriefQuestion {
+function placementQuestion(order: DecisionOrder, port: Pick<TicketPort, "readItem">, scopeOf: ScopeOfKey): BriefQuestion {
   const ref = itemOfOrder(order, scopeOf);
   const item = ref === null ? null : port.readItem(ref);
   if (ref !== null && item !== null) READ.set(order, { ref, item });
@@ -96,9 +96,9 @@ function tierQuestion(): BriefQuestion {
   };
 }
 
-function placementActions(answer: unknown, order: DecisionOrder, now: () => number): readonly DecisionAction[] {
+function placementActions(answer: unknown, order: DecisionOrder, now: Clock): readonly DecisionAction[] {
   const facts = READ.get(order);
-  if (facts === undefined || !gapOpen(facts.item)) return [];
+  if (facts === undefined || !isGapOpen(facts.item)) return [];
   const given = typeof answer === "object" && answer !== null ? (answer as Record<string, unknown>) : {};
   const picked = allowedAnswer(given.answer);
   if (picked === null || picked === "escalate") return [];
@@ -113,7 +113,7 @@ function allowedAnswer(choice: unknown): RowOffBoardAnswer | null {
   return choice as RowOffBoardAnswer;
 }
 
-function decisionActions({ ref, picked, change, said }: { ref: ItemRef; picked: RowOffBoardAnswer; change: StateChange; said: unknown }): readonly DecisionAction[] {
+function decisionActions({ ref, picked, change, said }: DecisionActionCall): readonly DecisionAction[] {
   const reason = typeof said === "string" ? lineOf(said).slice(0, REASON_CAP_CHARS) : "";
   const state: TicketState | undefined = change.state;
   const text = `row-off-board: ${picked}${state === undefined ? "" : ` -> ${state}`}${reason === "" ? "" : `. ${reason}`}`;
@@ -128,9 +128,9 @@ function decisionActions({ ref, picked, change, said }: { ref: ItemRef; picked: 
  * @param change.item the row the answer is about
  * @param change.now the clock a start is judged at
  */
-function changeFor({ picked, item, now }: { picked: RowOffBoardAnswer; item: TicketItem; now: () => number; }): StateChange | null {
+function changeFor({ picked, item, now }: ChangeCall): StateChange | null {
   if (picked === "backlog") return { state: "backlog" };
-  if (picked === "ready") return startable(item, now()) ? { state: "ready" } : null;
+  if (picked === "ready") return isStartable(item, now()) ? { state: "ready" } : null;
   if (picked === "parked") return declaredCondition(item) === null ? null : { state: "parked" };
   const lane = item.flags.some((f) => f.startsWith("lane:"));
   return lane ? { state: "backlog" } : { state: "backlog", addFlags: ["lane:any" satisfies TicketFlag] };
@@ -164,10 +164,10 @@ function questionText(item: TicketItem | null): string {
  * @param item the row, as the port read it
  * @param nowMs the clock a not-before date is compared with, in epoch milliseconds
  */
-export function startable(item: TicketItem, nowMs: number): boolean {
+export function isStartable(item: TicketItem, nowMs: number): boolean {
   const relations = item.relations;
-  if (relations.blockedBy.length > 0 || relations.waitingFor.length > 0 || item.flags.includes("hold")) return false;
-  if (item.flags.some((f) => f.startsWith("answer-owed:"))) return false;
+  const isBlocked = relations.blockedBy.length > 0 || relations.waitingFor.length > 0;
+  if (isBlocked || item.flags.includes("hold") || item.flags.some((f) => f.startsWith("answer-owed:"))) return false;
   if (relations.notBefore === null) return true;
   const until = Date.parse(relations.notBefore);
   return !Number.isNaN(until) && until <= nowMs;
@@ -178,7 +178,7 @@ export function startable(item: TicketItem, nowMs: number): boolean {
  * @param order the decision order, whose `causeKey` names the item
  * @param scopeOf maps a tracker key to its repository, or `null` when it has none
  */
-function itemOfOrder(order: DecisionOrder, scopeOf: (key: string) => string | null): ItemRef | null {
+function itemOfOrder(order: DecisionOrder, scopeOf: ScopeOfKey): ItemRef | null {
   const found = /(?:^|\/)(?:([a-z0-9-]+)#)?(\d+)$/.exec(order.causeKey);
   if (found === null) return null;
   const scope = scopeOf(found[1] ?? "");
@@ -189,23 +189,24 @@ function itemOfOrder(order: DecisionOrder, scopeOf: (key: string) => string | nu
  * The project's tracker key as a repository, read once and lazily: a declaration that cannot be read answers `null` for every key.
  * A class file cannot take its repository as a parameter, so the default export is built over this read.
  */
-let declared: ((key: string) => string | null) | undefined;
-async function declaredScopeOf(): Promise<(key: string) => string | null> {
-  if (declared !== undefined) return declared;
-  declared = await readScopeOf();
-  return declared;
+const declaredCache: DeclaredScope = {};
+async function declaredScopeOf(): Promise<ScopeOfKey> {
+  declaredCache.scopeOf ??= await readScopeOf();
+  return declaredCache.scopeOf;
 }
 
-async function readScopeOf(): Promise<(key: string) => string | null> {
+const noScopeOf: ScopeOfKey = () => null;
+
+async function readScopeOf(): Promise<ScopeOfKey> {
   try {
     const { homeProjectDeclaration } = await import("../../project/project-config.ts");
     return scopeIn(homeProjectDeclaration());
   } catch {
-    return () => null;
+    return noScopeOf;
   }
 }
 
-function scopeIn(project: ReturnType<typeof import("../../project/project-config.ts").homeProjectDeclaration>): (key: string) => string | null {
+function scopeIn(project: ReturnType<typeof import("../../project/project-config.ts").homeProjectDeclaration>): ScopeOfKey {
   return (key) => (key === "" ? project.repo : project.tracker.find((tracker) => tracker.key === key)?.repo ?? null);
 }
 

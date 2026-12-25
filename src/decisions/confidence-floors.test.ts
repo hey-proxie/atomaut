@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { calibrateFloors, COMPACTIONS_TOO_MANY, FIRST_PASS_MERGED, FLAT_FLOOR, MIN_SAMPLE, TURNS_TOO_MANY } from "./confidence-floors.ts";
+import type { RoutingSpec } from "./confidence-floors.types.ts";
 
 const USE = "model-routing";
 const QUESTION = "mechanical";
@@ -28,7 +29,7 @@ const outcome = (id: string, label: string): Record<string, unknown> => ({ use: 
  * @param options.confidence the confidence each answer is given at
  * @param options.label the outcome that closes each routing
  */
-const routings = (prefix: string, n: number, { confidence, label }: { confidence: number; label: string; }): Record<string, unknown>[] =>
+const routings = (prefix: string, n: number, { confidence, label }: RoutingSpec): Record<string, unknown>[] =>
   Array.from({ length: n }, (_, i) => [request(`${prefix}-${i}`, confidence), outcome(`${prefix}-${i}`, label)]).flat();
 
 test("a floor moves UP when the answers just above the flat floor were wrong", () => {

@@ -9,8 +9,9 @@ import { dirname, join } from "node:path";
 import { projectRootOrRefuse } from "../lib/settings-root.ts";
 import { DEFAULT_TRIAGE_MIN_CONFIDENCE } from "../host/host-config.ts";
 import { askProvider, printDiagnostic, processState, TRIAGE_UNAVAILABLE } from "../routes/triage-provider.ts";
-import type { Described, ProviderQuestion, TriageDeps } from "../routes/triage-provider.types.ts";
+import type { ProviderQuestion } from "../routes/triage-provider.types.ts";
 import { OUTCOME_ASKED } from "../decision-provider/decision-log-reading.ts";
+import type { WithEnvironment, AnswerCall, DecideCall, DecisionDependencies, Decision, Environment, Floors, JsonFile, Question, Switches, WarningSink, Answer, SwitchesReading, ErrorWithCode, LoggedCall, DecisionRequest, WriteIfAskedCall, SettleCall, ReadAnswer, RawAnswer, OutcomeCall, Diagnostic } from "./decision-provider.types.ts";
 export { decisionsIn, OUTCOME_ASKED } from "../decision-provider/decision-log-reading.ts";
 export type { LoggedDecision } from "../decision-provider/decision-log-reading.types.ts";
 
@@ -25,43 +26,13 @@ export const SCORE_LEVELS = 5;
 const MIN_SCORE = 1;
 const MAX_SCORE = MIN_SCORE + SCORE_LEVELS - 1;
 
-/** The five descriptions of a `score`'s levels, level 1 first: what the API is sent as `criteria`, where a description's position is its score. A level is text or structure. */
-export type ScoreLevels = readonly [Described, Described, Described, Described, Described];
-/** A `choice` among `criteria` or a `score` from 1 to 5 over `levels`, with the deterministic `fallback` this use takes in the provider's place and an optional floor of its own. */
-export type Question = (
-  | { type: "choice"; instructions: string; criteria: Readonly<Record<string, Described>>; fallback: string }
-  | { type: "score"; instructions: string; levels: ScoreLevels; fallback: number }
-) & { minConfidence?: number };
-export type Value = string | number;
-/**
- * `asked` is what the provider said when `fellBack` replaced it (an answer under the floor); `reason` says why it was replaced. `probabilities` is the provider's WHOLE distribution,
- * kept whether or not the floor replaced the value: keyed by choice for a `choice` and by the 1..5 level for a `score` (the scale `value` is on). It is absent when the
- * answer carried none that could be read, and a caller that decides on probabilities must treat absent as "not given", never as zero. `value` and `fellBack` stay as they were
- * for every caller that does not read the probabilities.
- */
-export type Answer = { value: Value; confidence?: number; probabilities?: Readonly<Record<string, number>>; fellBack: boolean; reason?: string; asked?: Value };
-/**
- * `via` is `jev` when at least one answer came from the provider, else `none` with the `reason`. The answers are always there: the fallback is a value, not an absence.
- * An answer the floor held back still counts as the provider's, since it carries a confidence; a malformed one does not.
- */
-export type Decision = { use: DecisionUse; via: "jev" | "none"; fellBack: boolean; reason?: string; answers: Record<string, Answer> };
-export type DecisionDeps = TriageDeps & {
-  /** The switches already read (a caller whose own declaration is its switch); otherwise they are read from `switchesPath`. */
-  switches?: Readonly<Partial<Record<DecisionUse, boolean>>>;
-  switchesPath?: string;
-  logPath?: string;
-  /** The caller's name for the subject (a causeKey, a row number): what `recordOutcome` is later given. */
-  id?: string;
-  now?: () => number;
-  read?: typeof readFileSync;
-};
 
 /**
  * The project's switch file, relative to the project root.
  *
- * @param projectDir the project directory the root is found from
+ * @param projectDirectory the project directory the root is found from
  */
-export const decisionSwitchesPath = (projectDir: string): string => join(projectRootOrRefuse(projectDir, "the decision switches (.agent-org/decisions.json)"), SWITCHES_FILE);
+export const decisionSwitchesPath = (projectDirectory: string): string => join(projectRootOrRefuse(projectDirectory, "the decision switches (.agent-org/decisions.json)"), SWITCHES_FILE);
 /**
  * The decision log sits beside the wake ledger, the way the digest does.
  *
@@ -69,10 +40,6 @@ export const decisionSwitchesPath = (projectDir: string): string => join(project
  */
 export const decisionLogPathFrom = (ledgerPath: string): string => join(dirname(ledgerPath), "decisions");
 
-type Switches = Readonly<Partial<Record<DecisionUse, boolean>>>;
-/** The calibrated floor of each `<use>.<question>` that has one. */
-type Floors = ReadonlyMap<string, number>;
-type Env = Required<Pick<TriageDeps, "diagnostic">> & { state: NonNullable<TriageDeps["state"]>; read: typeof readFileSync };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -81,22 +48,22 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
  * which is all the line says -- the file's text is configuration somebody wrote and the line is not the place to echo it.
  *
  * @param path the switches file to read
- * @param env the diagnostic, state and reader the file is read with
+ * @param environment the diagnostic, state and reader the file is read with
  */
-export function readSwitches(path: string, env: Env): Switches {
-  return readSwitchesChecked(path, env).switches;
+export function readSwitches(path: string, environment: Environment): Switches {
+  return readSwitchesChecked(path, environment).switches;
 }
 
 /**
  * {@link readSwitches}, and whether the file was there and could not be used: that is a different reason from a use that is simply off.
  *
  * @param path the switches file to read
- * @param env the diagnostic, state and reader the file is read with
- * @param env.diagnostic where a warning is said
- * @param env.state the process state a warning is said once under
- * @param env.read the reader the file is read with
+ * @param environment the diagnostic, state and reader the file is read with
+ * @param environment.diagnostic where a warning is said
+ * @param environment.state the process state a warning is said once under
+ * @param environment.read the reader the file is read with
  */
-function readSwitchesChecked(path: string, { diagnostic, state, read }: Env): { switches: Switches; unusable: boolean } {
+function readSwitchesChecked(path: string, { diagnostic, state, read }: Environment): SwitchesReading {
   const file = readJsonFile(path, read);
   if (file.kind === "absent") return { switches: {}, unusable: false };
   if (file.kind === "unreadable") return switchesFileRefused(`${path} could not be read as JSON`, { diagnostic, state });
@@ -104,18 +71,17 @@ function readSwitchesChecked(path: string, { diagnostic, state, read }: Env): { 
   return { switches: file.value as Switches, unusable: false };
 }
 
-/** A file read as JSON: `absent` when there is no file, `unreadable` when it could not be read or parsed, else the `value` it held. */
-type JsonFile = { kind: "absent" } | { kind: "unreadable" } | { kind: "parsed"; value: unknown };
 
 function readJsonFile(path: string, read: typeof readFileSync): JsonFile {
   try {
     return { kind: "parsed", value: JSON.parse(String(read(path, "utf8"))) };
-  } catch (err) {
-    return (err as { code?: string })?.code === "ENOENT" ? { kind: "absent" } : { kind: "unreadable" };
+  } catch (error) {
+    const isAbsent = (error as ErrorWithCode)?.code === "ENOENT";
+    return { kind: isAbsent ? "absent" : "unreadable" };
   }
 }
 
-function switchesFileRefused(what: string, sink: WarningSink): { switches: Switches; unusable: boolean } {
+function switchesFileRefused(what: string, sink: WarningSink): SwitchesReading {
   warnSwitchesOnce(what, sink);
   return { switches: {}, unusable: true };
 }
@@ -130,8 +96,6 @@ function warnSwitchesOnce(what: string, sink: WarningSink): void {
  */
 const warned = new WeakMap<object, Set<"switches" | "floors">>();
 
-/** Where a warning is said: the `diagnostic` it is written to, and the process `state` it is said once under. */
-type WarningSink = Pick<Env, "diagnostic" | "state">;
 
 /**
  * Says `line` on `diagnostic` unless a line of this `kind` was already said under `state`.
@@ -176,12 +140,12 @@ const PROBABILITY_SLACK = 0.05;
  * @param seams the decision, the state it was made from, the caller's dependencies and the time
  * @param seams.decision the decision the line records
  * @param seams.state the state the provider was asked about
- * @param seams.deps the caller's dependencies, whose `id` the line names
+ * @param seams.dependencies the caller's dependencies, whose `id` the line names
  * @param seams.at the time the line is stamped with
  */
-const logged = ({ decision, state, deps, at }: { decision: Decision; state: Readonly<Record<string, unknown>>; deps: DecisionDeps; at: number }) => ({
+const logged = ({ decision, state, dependencies, at }: LoggedCall) => ({
   use: decision.use,
-  ...(deps.id === undefined ? {} : { id: deps.id }),
+  ...(dependencies.id === undefined ? {} : { id: dependencies.id }),
   fields: Object.keys(state),
   questions: Object.keys(decision.answers),
   answers: decision.answers,
@@ -203,37 +167,36 @@ const logged = ({ decision, state, deps, at }: { decision: Decision; state: Read
  * @param given.questions the questions to ask, by name
  * @param given.deps the caller's dependencies: the host, the switches, the log and the clock
  */
-export async function decide(use: DecisionUse, { state, questions, deps }: { state: Readonly<Record<string, unknown>>; questions: Readonly<Record<string, Question>>; deps: DecisionDeps; }): Promise<Decision> {
+export async function decide(use: DecisionUse, { state, questions, deps: dependencies }: DecisionRequest): Promise<Decision> {
   try {
-    return await decideAsked({ use, state, questions, deps });
+    return await decideAsked({ use, state, questions, dependencies });
   } catch {
-    (deps.diagnostic ?? printDiagnostic)(`atomaut: decision-provider: the ${use} decision failed, so it takes its deterministic rule`);
+    (dependencies.diagnostic ?? printDiagnostic)(`atomaut: decision-provider: the ${use} decision failed, so it takes its deterministic rule`);
     return unasked(use, questions, "the decision read failed");
   }
 }
 
-type DecideCall = { use: DecisionUse; state: Readonly<Record<string, unknown>>; questions: Readonly<Record<string, Question>>; deps: DecisionDeps };
 
-async function decideAsked({ use, state, questions, deps }: DecideCall): Promise<Decision> {
-  const env = envOf(deps);
-  const early = earlyRefusal(use, questions, deps);
+async function decideAsked({ use, state, questions, dependencies }: DecideCall): Promise<Decision> {
+  const environment = environmentOf(dependencies);
+  const early = earlyRefusal(use, questions, dependencies);
   if (early !== null) return early;
-  const { switches, unusable } = switchesOf(deps, env);
+  const { switches, unusable } = switchesOf(dependencies, environment);
   if (switches[use] !== true) return unasked(use, questions, unusable ? "the use is switched off: the switches file could not be used" : "the use is switched off");
   if (Buffer.byteLength(JSON.stringify(state)) > MAX_STATE_BYTES) return unasked(use, questions, "the state is too large to send");
-  return askedDecision({ use, state, questions, deps, env });
+  return askedDecision({ use, state, questions, dependencies, environment });
 }
 
-function envOf(deps: DecisionDeps): Env {
-  const { diagnostic = printDiagnostic, state = processState, read = readFileSync } = deps;
+function environmentOf(dependencies: DecisionDependencies): Environment {
+  const { diagnostic = printDiagnostic, state = processState, read = readFileSync } = dependencies;
   return { diagnostic, state, read };
 }
 
-async function askedDecision({ use, state, questions, deps, env }: DecideCall & { env: Env }): Promise<Decision> {
-  const floors = floorsOf(deps.switchesPath, env);
-  const reply = await askProvider({ state, questions: Object.fromEntries(Object.entries(questions).map(([name, q]) => [name, wire(q)])) }, deps);
-  const decision = "failed" in reply ? unasked(use, questions, reply.failed) : answered({ use, questions, raw: reply.answers, floorDefault: deps.host.triage?.minConfidence ?? DEFAULT_TRIAGE_MIN_CONFIDENCE, floors });
-  writeIfAsked({ decision, state, deps, now: deps.now ?? Date.now, diagnostic: env.diagnostic, asked: !("failed" in reply) || reply.failed !== TRIAGE_UNAVAILABLE });
+async function askedDecision({ use, state, questions, dependencies, environment }: DecideCall & WithEnvironment): Promise<Decision> {
+  const floors = floorsOf(dependencies.switchesPath, environment);
+  const reply = await askProvider({ state, questions: Object.fromEntries(Object.entries(questions).map(([name, q]) => [name, wire(q)])) }, dependencies);
+  const decision = "failed" in reply ? unasked(use, questions, reply.failed) : answered({ use, questions, raw: reply.answers, floorDefault: dependencies.host.triage?.minConfidence ?? DEFAULT_TRIAGE_MIN_CONFIDENCE, floors });
+  writeIfAsked({ decision, state, dependencies, now: dependencies.now ?? Date.now, diagnostic: environment.diagnostic, asked: !("failed" in reply) || reply.failed !== TRIAGE_UNAVAILABLE });
   return decision;
 }
 
@@ -242,11 +205,11 @@ async function askedDecision({ use, state, questions, deps, env }: DecideCall & 
  * caller that gives no switches path gets no calibrated floors. The floors sit beside the switches, not in them, since that file must hold booleans only: a number there would switch every use off.
  *
  * @param path the switches file the caller named, or undefined for none
- * @param env the diagnostic, state and reader the floors file is read with
+ * @param environment the diagnostic, state and reader the floors file is read with
  * @returns the calibrated floors, empty for no switches path
  */
-function floorsOf(path: string | undefined, env: Env): Floors {
-  return path === undefined ? new Map<string, number>() : readFloors(join(dirname(path), FLOORS_NAME), env);
+function floorsOf(path: string | undefined, environment: Environment): Floors {
+  return path === undefined ? new Map<string, number>() : readFloors(join(dirname(path), FLOORS_NAME), environment);
 }
 
 /**
@@ -256,13 +219,13 @@ function floorsOf(path: string | undefined, env: Env): Floors {
  * @param seams the decision, the state it was made from and the caller's dependencies
  * @param seams.decision the decision that was made
  * @param seams.state the state the provider was asked about
- * @param seams.deps the caller's dependencies, whose `logPath` the line goes to
+ * @param seams.dependencies the caller's dependencies, whose `logPath` the line goes to
  * @param seams.now the clock the line is stamped with
  * @param seams.diagnostic where a write failure is said
  * @param seams.asked whether the provider was actually asked
  */
-function writeIfAsked({ decision, state, deps, now, diagnostic, asked }: { decision: Decision; state: Readonly<Record<string, unknown>>; deps: DecisionDeps; now: () => number; diagnostic: (line: string) => void; asked: boolean; }): void {
-  if (asked && deps.logPath !== undefined) writeLine(deps.logPath, logged({ decision, state, deps, at: now() }), diagnostic);
+function writeIfAsked({ decision, state, dependencies, now, diagnostic, asked }: WriteIfAskedCall): void {
+  if (asked && dependencies.logPath !== undefined) writeLine(dependencies.logPath, logged({ decision, state, dependencies, at: now() }), diagnostic);
 }
 
 /**
@@ -271,13 +234,13 @@ function writeIfAsked({ decision, state, deps, now, diagnostic, asked }: { decis
  *
  * @param use the routing being decided
  * @param questions the questions asked of the provider
- * @param deps the caller's dependencies, whose `host` names the triage provider
+ * @param dependencies the caller's dependencies, whose `host` names the triage provider
  * @returns the deterministic rule's decision, or `null` when the provider may be asked
  */
-function earlyRefusal(use: DecisionUse, questions: Readonly<Record<string, Question>>, deps: DecisionDeps): Decision | null {
+function earlyRefusal(use: DecisionUse, questions: Readonly<Record<string, Question>>, dependencies: DecisionDependencies): Decision | null {
   if (!DECISION_USES.includes(use)) return unasked(use, questions, "the use is not one this tool knows");
   if (Object.keys(questions).length === 0) return unasked(use, questions, "no question was asked");
-  if (deps.host.triage?.provider !== "jev") return unasked(use, questions, "no triage provider is declared");
+  if (dependencies.host.triage?.provider !== "jev") return unasked(use, questions, "no triage provider is declared");
   return null;
 }
 
@@ -286,23 +249,22 @@ function earlyRefusal(use: DecisionUse, questions: Readonly<Record<string, Quest
  * caller named (read here, and only here), else none. `unusable` says the file was there and could not be
  * used, which the switched-off reason names.
  *
- * @param deps the caller's dependencies, whose `switches` and `switchesPath` these are
- * @param env the diagnostic, state and reader the switches file is read with
+ * @param dependencies the caller's dependencies, whose `switches` and `switchesPath` these are
+ * @param environment the diagnostic, state and reader the switches file is read with
  * @returns the switches and whether their file could not be used
  */
-function switchesOf(deps: DecisionDeps, env: Env): { switches: Switches; unusable: boolean; } {
-  const file = deps.switches !== undefined || deps.switchesPath === undefined ? undefined : readSwitchesChecked(deps.switchesPath, env);
-  return { switches: deps.switches ?? file?.switches ?? {}, unusable: file?.unusable ?? false };
+function switchesOf(dependencies: DecisionDependencies, environment: Environment): SwitchesReading {
+  const file = dependencies.switches !== undefined || dependencies.switchesPath === undefined ? undefined : readSwitchesChecked(dependencies.switchesPath, environment);
+  return { switches: dependencies.switches ?? file?.switches ?? {}, unusable: file?.unusable ?? false };
 }
 
-type AnswerCall = { use: DecisionUse; questions: Readonly<Record<string, Question>>; raw: Record<string, unknown>; floorDefault: number; floors: Floors };
 
 function answered({ use, questions, raw, floorDefault, floors }: AnswerCall): Decision {
   const answers = Object.fromEntries(Object.entries(questions).map(([name, q]) => [name, settle({ question: q, raw: raw[name], calibrated: floors.get(`${use}.${name}`), floorDefault })]));
   const all = Object.values(answers);
-  const fellBack = all.some((a) => a.fellBack);
-  if (all.every((a) => a.confidence === undefined)) return { use, via: "none", fellBack, reason: all[0]?.reason, answers };
-  return { use, via: "jev", fellBack, answers };
+  const isFellBack = all.some((a) => a.fellBack);
+  if (all.every((a) => a.confidence === undefined)) return { use, via: "none", fellBack: isFellBack, reason: all[0]?.reason, answers };
+  return { use, via: "jev", fellBack: isFellBack, answers };
 }
 
 /**
@@ -316,7 +278,7 @@ function answered({ use, questions, raw, floorDefault, floors }: AnswerCall): De
  * @param seams.calibrated the question's calibrated floor, or undefined when it has none
  * @param seams.floorDefault the host's floor, used when the question has none of its own
  */
-function settle({ question, raw, calibrated, floorDefault }: { question: Question; raw: unknown; calibrated: number | undefined; floorDefault: number }): Answer {
+function settle({ question, raw, calibrated, floorDefault }: SettleCall): Answer {
   const read = readAnswer(question, raw);
   if (read === undefined) return { value: question.fallback, fellBack: true, reason: `the API's answer was not ${question.type === "choice" ? "a choice" : "a score from 1 to 5"} with a confidence` };
   const floor = question.minConfidence ?? calibrated ?? floorDefault;
@@ -332,10 +294,10 @@ function settle({ question, raw, calibrated, floorDefault }: { question: Questio
  * @param question the question the reply answers
  * @param raw the provider's reply for this question, not yet checked
  */
-function readAnswer(question: Question, raw: unknown): { value: Value; confidence: number; probabilities?: Record<string, number> } | undefined {
-  const { choice, score, confidence, probabilities } = (isRecord(raw) ? raw : {}) as { choice?: unknown; score?: unknown; confidence?: unknown; probabilities?: unknown };
-  const confidenceRefused = typeof confidence !== "number" || !(confidence >= 0 && confidence <= 1);
-  if (confidenceRefused) return undefined;
+function readAnswer(question: Question, raw: unknown): ReadAnswer | undefined {
+  const { choice, score, confidence, probabilities } = (isRecord(raw) ? raw : {}) as RawAnswer;
+  const isConfidenceRefused = typeof confidence !== "number" || !(confidence >= 0 && confidence <= 1);
+  if (isConfidenceRefused) return undefined;
   const distribution = readProbabilities(question, probabilities);
   const kept = distribution === undefined ? {} : { probabilities: distribution };
   if (question.type === "choice") return typeof choice === "string" && Object.hasOwn(question.criteria, choice) ? { value: choice, confidence, ...kept } : undefined;
@@ -357,7 +319,7 @@ function readProbabilities(question: Question, raw: unknown): Record<string, num
   if (entries.length === 0) return undefined;
   const kept: Array<[string, number]> = [];
   for (const entry of entries) {
-    if (!keepIfUsable(kept, question, entry)) return undefined;
+    if (!isKeptIfUsable(kept, question, entry)) return undefined;
   }
   const distribution = Object.fromEntries(kept);
   return Object.values(distribution).reduce((sum, p) => sum + p, 0) > 1 + PROBABILITY_SLACK ? undefined : distribution;
@@ -369,7 +331,7 @@ function readProbabilities(question: Question, raw: unknown): Record<string, num
  * @param question the question the entry is for
  * @param entry the key the provider gave and the probability it gave for it
  */
-function keepIfUsable(kept: Array<[string, number]>, question: Question, entry: [string, unknown]): boolean {
+function isKeptIfUsable(kept: Array<[string, number]>, question: Question, entry: [string, unknown]): boolean {
   const [key, probability] = entry;
   const at = probabilityKey(question, key);
   if (at === undefined || !isUsableProbability(probability)) return false;
@@ -398,12 +360,12 @@ function probabilityKey(question: Question, key: string): string | undefined {
  * A value outside 0 to 1 is not a floor anyone can meet (above 1) or a floor that asks nothing (below 0), so the whole file is refused rather than the one value.
  *
  * @param path the calibrated floors file to read
- * @param env the diagnostic, state and reader the file is read with
- * @param env.diagnostic where a warning is said
- * @param env.state the process state a warning is said once under
- * @param env.read the reader the file is read with
+ * @param environment the diagnostic, state and reader the file is read with
+ * @param environment.diagnostic where a warning is said
+ * @param environment.state the process state a warning is said once under
+ * @param environment.read the reader the file is read with
  */
-function readFloors(path: string, { diagnostic, state, read }: Env): Floors {
+function readFloors(path: string, { diagnostic, state, read }: Environment): Floors {
   const file = readJsonFile(path, read);
   if (file.kind === "absent") return new Map();
   if (file.kind === "unreadable" || isMalformedFloors(file.value)) {
@@ -433,7 +395,7 @@ function warnFloorsOnce(path: string, sink: WarningSink): void {
  * @param line the entry to write, as one JSON line
  * @param diagnostic where a failure to write is said
  */
-function writeLine(path: string, line: object, diagnostic: (line: string) => void): void {
+function writeLine(path: string, line: object, diagnostic: Diagnostic): void {
   try {
     mkdirSync(dirname(path), { recursive: true });
     appendFileSync(path, `${JSON.stringify(line)}\n`);
@@ -454,7 +416,7 @@ function writeLine(path: string, line: object, diagnostic: (line: string) => voi
  * @param given.deps the log path, clock and diagnostic the line is written with
  * @param given.reason why the outcome is not the provider's, when it is not
  */
-export function recordOutcome(use: DecisionUse, id: string, { outcome, deps, reason }: { outcome: string; deps: Pick<DecisionDeps, "logPath" | "now" | "diagnostic">; reason?: string; }): void {
-  if (deps.logPath === undefined) return;
-  writeLine(deps.logPath, { use, id, outcome, ...(reason === undefined ? {} : { reason }), at: (deps.now ?? Date.now)() }, deps.diagnostic ?? printDiagnostic);
+export function recordOutcome(use: DecisionUse, id: string, { outcome, deps: dependencies, reason }: OutcomeCall): void {
+  if (dependencies.logPath === undefined) return;
+  writeLine(dependencies.logPath, { use, id, outcome, ...(reason === undefined ? {} : { reason }), at: (dependencies.now ?? Date.now)() }, dependencies.diagnostic ?? printDiagnostic);
 }

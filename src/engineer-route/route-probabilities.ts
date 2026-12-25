@@ -1,7 +1,7 @@
 /**
  * The provider's probabilities read as numbers: P(yes) of each yes/no question, the sum of a score distribution up to a level, and the wording a missing reading is printed with.
  */
-import type { Answer } from "../decisions/decision-provider.ts";
+import type { Answer } from "../decisions/decision-provider.types.ts";
 import type { Readings } from "./route-shapes.ts";
 
 /** A sum of probabilities is rounded to this many places, so a row that is exactly 0.6 by the arithmetic is not 0.5999999999999999 by the machine's. */

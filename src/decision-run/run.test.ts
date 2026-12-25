@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runDecision, decisionRunArgv } from "./run.ts";
-import type { DecisionRunInput, ExecOptions, ExecResult } from "./run.ts";
+import type { DecisionRunInput, ExecCall, ExecOptions, ExecReply, ExecResult } from "./run.types.ts";
 
 const SCHEMA = {
   type: "object", required: ["answer", "reason"], additionalProperties: false,
@@ -25,11 +25,11 @@ async function assertRefusedBeforeExec(caps: Record<string, number | undefined>)
   assert.equal(execStub.calls.length, 0, "exec must not be called");
 }
 
-function stub(res: ExecResult | (() => Promise<ExecResult>)) {
-  const calls: { argv: readonly string[]; options: ExecOptions }[] = [];
+function stub(response: ExecReply) {
+  const calls: ExecCall[] = [];
   const exec = async (argv: readonly string[], options: ExecOptions): Promise<ExecResult> => {
     calls.push({ argv, options });
-    return typeof res === "function" ? res() : res;
+    return typeof response === "function" ? response() : response;
   };
   return { exec, calls, deps: { exec, cwd: "/fixed/cwd" } };
 }
@@ -49,7 +49,7 @@ test("POSITIVE CONTROL: a well-formed result is a decision with its usage, and a
   assert.equal(at("--permission-prompts"), "none");
   assert.equal(at("--disallowedTools"), "AskUserQuestion");
   assert.ok(argv.includes("--exclude-dynamic-system-prompt-sections"));
-  assert.ok(!argv.some((a) => a.includes(BRIEF.dynamic)), "the dynamic part goes on stdin, never in argv");
+  assert.ok(argv.every((a) => !a.includes(BRIEF.dynamic)), "the dynamic part goes on stdin, never in argv");
   assert.equal(options.stdin, BRIEF.dynamic);
   assert.equal(options.env.CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS, "1");
   assert.equal(options.cwd, "/fixed/cwd");
@@ -60,8 +60,8 @@ test("NEGATIVE CONTROL: a non-zero exit is exit-nonzero", async () => {
 });
 
 test("NEGATIVE CONTROL: an exec that rejects is exit-nonzero and does not throw", async () => {
-  const deps = { cwd: "/x", exec: async () => { throw new Error("spawn ENOENT"); } };
-  assert.deepEqual(await runDecision(INPUT, deps), { ok: false, reason: "exit-nonzero" });
+  const dependencies = { cwd: "/x", exec: async () => { throw new Error("spawn ENOENT"); } };
+  assert.deepEqual(await runDecision(INPUT, dependencies), { ok: false, reason: "exit-nonzero" });
 });
 
 test("NEGATIVE CONTROL: an exec that reports timedOut, or never returns, is timeout", async () => {
@@ -72,12 +72,14 @@ test("NEGATIVE CONTROL: an exec that reports timedOut, or never returns, is time
 
 test("NEGATIVE CONTROL: text that is not JSON is unparseable, and a result with no structured output is too", async () => {
   assert.deepEqual(await runDecision(INPUT, stub({ exitCode: 0, stdout: "I think merge." }).deps), { ok: false, reason: "unparseable" });
-  assert.deepEqual(await runDecision(INPUT, stub({ exitCode: 0, stdout: result({ structured_output: undefined }) }).deps), { ok: false, reason: "unparseable" });
+  const noStructured = stub({ exitCode: 0, stdout: result({ structured_output: undefined }) });
+  assert.deepEqual(await runDecision(INPUT, noStructured.deps), { ok: false, reason: "unparseable" });
 });
 
 test("NEGATIVE CONTROL: JSON that fails the schema is schema-mismatch (wrong type, outside the enum, missing field, extra field)", async () => {
   for (const bad of [{ answer: "hold", reason: 7 }, { answer: "close", reason: "r" }, { answer: "hold" }, { answer: "hold", reason: "r", extra: 1 }, "hold"]) {
-    assert.deepEqual(await runDecision(INPUT, stub({ exitCode: 0, stdout: result({ structured_output: bad }) }).deps), { ok: false, reason: "schema-mismatch" }, JSON.stringify(bad));
+    const badStub = stub({ exitCode: 0, stdout: result({ structured_output: bad }) });
+    assert.deepEqual(await runDecision(INPUT, badStub.deps), { ok: false, reason: "schema-mismatch" }, JSON.stringify(bad));
   }
 });
 
@@ -87,7 +89,7 @@ test("NEGATIVE CONTROL: a budget stop is over-budget", async () => {
 });
 
 test("NEGATIVE CONTROL: a missing or non-positive cap is refused before exec is called", async () => {
-  for (const caps of [{ maxTurns: 0 }, { maxTurns: -1 }, { maxTurns: undefined }, { maxBudgetUsd: 0 }, { maxBudgetUsd: Number.NaN }, { maxBudgetUsd: undefined }]) await assertRefusedBeforeExec(caps);
+  for (const caps of [{ maxTurns: 0 }, { maxTurns: -1 }, { maxTurns: undefined }, { maxBudgetUsd: 0 }, { maxBudgetUsd: NaN }, { maxBudgetUsd: undefined }]) await assertRefusedBeforeExec(caps);
   assert.throws(() => decisionRunArgv({ ...INPUT, maxTurns: 0 }));
 });
 

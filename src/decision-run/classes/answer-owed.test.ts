@@ -23,8 +23,8 @@ import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts"
 
 const ROOT = mkdtempSync(join(tmpdir(), "answer-owed-905-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));
-let made = 0;
-const fresh = (): string => { const dir = join(ROOT, `case-${made += 1}`); mkdirSync(dir, { recursive: true }); return dir; };
+const made = { count: 0 };
+const fresh = (): string => { const directory = join(ROOT, `case-${(made.count += 1)}`); mkdirSync(directory, { recursive: true }); return directory; };
 
 const REF: ItemRef = { tracker: "github", scope: "a11ign/agent-org", id: 905 };
 const ORDER: ServeOrder = {
@@ -68,7 +68,8 @@ test("POSITIVE CONTROL: the question holds the order, the default and the allowe
 
 test("POSITIVE CONTROL: the file is a loadable class, the role excerpt is under its cap, and the tier question defaults to Haiku", async () => {
   assert.equal(whyNotClass(answerOwed), null);
-  assert.equal((await loadClasses(join(import.meta.dirname))).get("answer-owed")?.cause, "answer-owed");
+  const classes = await loadClasses(join(import.meta.dirname));
+  assert.equal(classes.get("answer-owed")?.cause, "answer-owed");
   assert.ok(Buffer.byteLength(ROLE_EXCERPT, "utf8") <= ROLE_EXCERPT_CAP_BYTES, "under the named cap");
   assert.match(ROLE_EXCERPT, /RULING/);
   assert.deepEqual(tierQuestion(), { text: tierQuestion().text, default: TIER_DEFAULT, allowed: [TIER_DEFAULT, TIER_LARGER] });
@@ -113,36 +114,39 @@ test("NEGATIVE CONTROL: a relabel to a session outside the closed list, or back 
   }
 });
 
+/** Runs the order through `serveByRun` with a run that answers `structured`, against a fixture row carrying the order's flag. */
+async function runServed(structured: unknown) {
+  const item = itemWith();
+  const directory = fresh();
+  writeFileSync(join(directory, "seats.json"), JSON.stringify({ "answer-owed": "run" }));
+  const { port, log } = stubPort(item);
+  const result = await serveByRun(ORDER, {
+    classes: new Map([["answer-owed", answerOwed]]), seats: { path: join(directory, "seats.json") }, itemOf: () => REF, port: () => port, stateDir: fresh(),
+    roleExcerpt: () => ROLE_EXCERPT, now: () => NOW,
+    run: { cwd: directory, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: structured, session_id: "run-1" }), timedOut: false }) },
+  });
+  return { result, log };
+}
+
 test("through serveByRun: the answer is posted and the flag removed; an escalate writes nothing and falls back to the seat", async () => {
-  const run = async (structured: unknown, item = itemWith()) => {
-    const dir = fresh();
-    writeFileSync(join(dir, "seats.json"), JSON.stringify({ "answer-owed": "run" }));
-    const { port, log } = stubPort(item);
-    const result = await serveByRun(ORDER, {
-      classes: new Map([["answer-owed", answerOwed]]), seats: { path: join(dir, "seats.json") }, itemOf: () => REF, port: () => port, stateDir: fresh(),
-      roleExcerpt: () => ROLE_EXCERPT, now: () => NOW,
-      run: { cwd: dir, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: structured, session_id: "run-1" }), timedOut: false }) },
-    });
-    return { result, log };
-  };
-  const answered = await run({ answer: "answered", text: "Yes, include it." });
+  const answered = await runServed({ answer: "answered", text: "Yes, include it." });
   assert.equal(answered.result.outcome, "served");
   assert.equal(answered.log.posts.length, 1);
   assert.deepEqual(answered.log.changes, [{ removeFlags: ["answer-owed:ceo"] }]);
-  const escalated = await run({ answer: "escalate", text: "Needs the seat." });
+  const escalated = await runServed({ answer: "escalate", text: "Needs the seat." });
   assert.deepEqual(escalated.result, { outcome: "fallback", reason: "no-action" });
   assert.deepEqual(escalated.log, { posts: [], changes: [] });
 });
 
 test("NEGATIVE CONTROL: the tier is Haiku with no provider configured and Sonnet for a low-confidence pick", async () => {
   const tierOf = async (decide?: NonNullable<Parameters<typeof serveByRun>[1]["decide"]>) => {
-    const dir = fresh();
-    writeFileSync(join(dir, "seats.json"), JSON.stringify({ "answer-owed": "run" }));
+    const directory = fresh();
+    writeFileSync(join(directory, "seats.json"), JSON.stringify({ "answer-owed": "run" }));
     const { port } = stubPort(itemWith());
     const result = await serveByRun(ORDER, {
-      classes: new Map([["answer-owed", answerOwed]]), seats: { path: join(dir, "seats.json") }, itemOf: () => REF, port: () => port, stateDir: fresh(),
+      classes: new Map([["answer-owed", answerOwed]]), seats: { path: join(directory, "seats.json") }, itemOf: () => REF, port: () => port, stateDir: fresh(),
       roleExcerpt: () => ROLE_EXCERPT, now: () => NOW, decisionDeps: { host: {} }, ...(decide === undefined ? {} : { decide }),
-      run: { cwd: dir, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: { answer: "answered", text: "Yes." }, session_id: "r" }), timedOut: false }) },
+      run: { cwd: directory, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: { answer: "answered", text: "Yes." }, session_id: "r" }), timedOut: false }) },
     });
     assert.equal(result.outcome, "served");
     return result.outcome === "served" ? result.tier : "";

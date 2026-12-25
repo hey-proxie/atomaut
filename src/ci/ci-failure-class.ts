@@ -7,7 +7,8 @@
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { rows } from "../plugins/rows.ts";
 import type { RedCheckRead } from "../plugins/contracts/code-host-rows-classes.ts";
-import { decide, MAX_STATE_BYTES, type Decision, type DecisionDeps as DecisionDependencies, type Question } from "../decisions/decision-provider.ts";
+import type { Decision, DecisionDependencies, Question } from "../decisions/decision-provider.types.ts";
+import { decide, MAX_STATE_BYTES } from "../decisions/decision-provider.ts";
 import { CI_CLASS, ERROR_LINE, FAILING_ASSERTION, LOG_LINES_KEPT, NOT_THE_FAILURE, isRateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "./ci-log-lines.ts";
 export { CI_CLASS } from "./ci-log-lines.ts";
 export { ERROR_LINE } from "./ci-log-lines.ts";

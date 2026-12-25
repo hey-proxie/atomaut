@@ -1,4 +1,5 @@
-import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome, type DecisionDeps, type Question } from "./decisions/decision-provider.ts";
+import type { DecisionDependencies, Question } from "./decisions/decision-provider.types.ts";
+import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome } from "./decisions/decision-provider.ts";
 import { printDiagnostic, processState } from "./routes/triage-provider.ts";
 import { readFileSync } from "node:fs";
 import { DUPLICATE_SIMILARITY, doesNameDifferRepos, similarity, wordsOf } from "./board/board-truth-audit.ts";
@@ -33,11 +34,11 @@ export type DuplicateInput = {
   repo: string;
   /** The caller's own `gh`, handed on to the code host's reads; absent, the code host runs `gh` itself. */
   run?: RowsRun;
-  host: DecisionDeps["host"];
+  host: DecisionDependencies["host"];
   /** Where the project's `decisions.json` and the decision log are; absent means no switches file and no log. */
   projectDir?: string;
   ledgerPath?: string;
-  deps?: Omit<DecisionDeps, "host" | "id" | "logPath" | "switchesPath">;
+  deps?: Omit<DecisionDependencies, "host" | "id" | "logPath" | "switchesPath">;
 };
 
 const numberOf = (text: string): number | null => (/^#?(\d+)$/.test(text.trim()) ? Number(text.trim().replace(/^#/, "")) : null);

@@ -4,7 +4,8 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { decide, type Decision, type Question } from "../decisions/decision-provider.ts";
+import type { Decision, Question } from "../decisions/decision-provider.types.ts";
+import { decide } from "../decisions/decision-provider.ts";
 import { printDiagnostic } from "../routes/triage-provider.ts";
 import { routeState } from "./route-row-reading.ts";
 import { idOf, jsonOrNothing, type RouteDeps, type RouteRow } from "./route-shapes.ts";
