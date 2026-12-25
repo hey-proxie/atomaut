@@ -5,6 +5,7 @@ import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
 import type { ReviewerProgress, ReviewerRef, ReviewerSettled } from "../../../src/plugins/contracts/reviewer.ts";
 import { paneProgress } from "../progress.ts";
 import { listedOf, readPane } from "./herdr-reads.ts";
+import { holdSpentEngine, seatEngineOf } from "./engines.ts";
 import { seatOf } from "./seats.ts";
 import { boardOf, nowOf, type Context } from "./port-context.ts";
 
@@ -77,18 +78,24 @@ export async function progressOfReviewer(context: Context, { pr, head }: Reviewe
   const agents = await listedOf(context);
   if (agents === null) return { unread: `herdr did not list the ${boardOf(context).session} session` };
   const holders = agents.filter((agent) => agent.label === seat.label);
-  return isJudged(holders) ? readProgress(context, seat.label, holders) : null;
+  return isJudged(holders) ? readProgress(context, { label: seat.label, head }, holders) : null;
 }
 
 /** Whether a seat's `holders` include a reviewer whose pane says something of its progress: not none, not gone, and not blocked. */
 const isJudged = (holders: readonly ListedAgent[]): boolean => !holders.every((agent) => agent.paneless === true) && !holders.some((agent) => agent.status === BLOCKED_STATUS);
 
-/** The progress the pane of the seat `label` shows through `context`, marked idle when all its `holders` are between turns. */
-async function readProgress(context: Context, label: string, holders: readonly ListedAgent[]): Promise<ReviewerProgress> {
+/**
+ * The progress the pane of the seat `label` at `head` shows through `context`, marked idle when all its `holders` are between turns. A usage limit holds its engine, and is marked `limited` only where the port
+ * has a second engine to start the review again on (HEY-397): without one the reviewer is continued and replaced as any stalled one is.
+ */
+async function readProgress(context: Context, { label, head }: { label: string; head: string }, holders: readonly ListedAgent[]): Promise<ReviewerProgress> {
   const pane = await readPane(boardOf(context), label);
   if (typeof pane !== "string") return pane;
   const idle = holders.every((agent) => BETWEEN_TURNS_STATUSES.includes(agent.status));
-  return { ...paneProgress(pane), ...(idle ? { idle: true as const } : {}) };
+  const engine = seatEngineOf(context, label, head)?.engine ?? "codex";
+  const { limited, ...seen } = paneProgress(pane, engine);
+  const restartable = limited === true && await holdSpentEngine(context, engine);
+  return { ...seen, ...(restartable ? { limited: true as const } : {}), ...(idle ? { idle: true as const } : {}) };
 }
 
 /** Whether herdr, asked through `context`, says the seat `label` is working, or null when it lists nothing it can read. */

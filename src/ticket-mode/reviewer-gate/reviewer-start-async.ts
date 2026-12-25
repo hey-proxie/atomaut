@@ -16,6 +16,7 @@ import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { programFailure, firstLine, herdrRunAsync, openPaneAsync, closedNoteAsync } from "../../agents/herdr-agents.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
+import { claudeReviewerEnvironment, prepareClaudeReviewer } from "./claude-reviewer.ts";
 import { INSIDE, type ReviewTrust, OUTSIDE } from "../../review/review-trust.ts";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, type ReviewerApp, APP_TOKEN_SCRIPT, reviewerTokenDir, APP_TOKEN_MINT_TIMEOUT_MS } from "./reviewer-environment.ts";
@@ -341,18 +342,21 @@ export async function uncommittedPathsOfAsync(path: string, git: GitAsync = defa
  * @param options.registry the reviewer entries the config holds, by session
  * @param options.codexConfig reads the Codex config, or null when there is none
  * @param options.token mints the reviewer's token in a tree; answers why it could not be made, or null when it is in the tree
+ * @param options.claudeReady checks, for a review on Claude Code (HEY-397), that its sandbox works and trusts the tree; answers why it cannot, or null
  */
-export async function spawnReviewerAsync(order: { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; model?: string; trust?: ReviewTrust; }, agents: { label: string; status: string; }[],
-  { run = herdrRunAsync, env, cwd, registry, codexConfig, token, tmpBase }: {
+export async function spawnReviewerAsync(order: SpawnOrder, agents: { label: string; status: string; }[],
+  { run = herdrRunAsync, env, cwd, registry, codexConfig, token, tmpBase, claudeReady = prepareClaudeReviewer }: {
     run?: (args: string[]) => Promise<string>; env?: Record<string, string>; cwd: string; tmpBase?: string;
-    registry?: Record<string, ReviewerEntry>; codexConfig?: () => string | null; token?: (tree: string) => Promise<string | null>;
+    registry?: Record<string, ReviewerEntry>; codexConfig?: () => string | null; token?: (tree: string) => Promise<string | null>; claudeReady?: (tree: string) => Promise<string | null>;
   }): Promise<{ label: string; workspace: string; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; }> {
   const start = reviewerToStart(order, agents, registry);
   if ("refusal" in start) return start;
+  const unready = order.engine === "claude" ? await claudeReady(cwd) : null;
+  if (unready !== null) return { refusal: `no reviewer spawn for "${start.session}": ${unready}` };
   return spawnPaneAsync({ order, session: start.session, run, env, cwd, tmpBase, codexConfig, token });
 }
 
-type SpawnOrder = { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; model?: string; trust?: ReviewTrust; };
+type SpawnOrder = { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; model?: string; trust?: ReviewTrust; engine?: "claude"; hidden?: string; };
 
 type SpawnAnswer = { label: string; workspace: string; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; };
 
@@ -361,7 +365,8 @@ type PaneSpawn = { order: SpawnOrder; session: string; run: (args: string[]) => 
 async function spawnPaneAsync({ order, session, run, env, cwd, tmpBase, codexConfig, token }: PaneSpawn): Promise<SpawnAnswer> {
   const minted = order.trust === OUTSIDE || token === undefined ? null : await token(cwd);
   if (minted !== null) return mintedRefusal(session, minted);
-  const pane = await openPaneAsync(run, session, { env: paneEnvironment(session, order.trust, { env, cwd, tmpBase }), cwd: cwd, tmpBase });
+  const claude = order.engine === "claude" ? claudeReviewerEnvironment({ checkout: cwd, hidden: order.hidden }) : {};
+  const pane = await openPaneAsync(run, session, { env: { ...paneEnvironment(session, order.trust, { env, cwd, tmpBase }), ...claude }, cwd: cwd, tmpBase });
   if ("refusal" in pane) return pane;
   return startPaneAgentAsync({ order, session, run, codexConfig, pane: pane.pane, workspace: pane.workspace });
 }

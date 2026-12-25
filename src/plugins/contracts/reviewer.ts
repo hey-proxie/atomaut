@@ -25,9 +25,10 @@ export type ReviewBodyLine = Readonly<{ kind: "removed" | "added"; text: string 
  * `rereview.decisions` is the lines of those decisions that changed since the reviewer's last look at the head, absent when they did not change; `rereview.unsupported` is each reply or new
  * description line that claims a person decided something and does not link the ticket's decisions, absent when none does.
  * `rereview.askedDecision` is true when the review being answered is the reviewer's own `needs a decision` comment and not a block: the verdict door refuses no second verdict over it.
+ * `authorModels` is the models that wrote the change, the run's own first and then those of its recorded rounds (HEY-397), absent when no run holds the pull request: a reviewer picks a different one where it has one.
  * `approvalOnlyRed` is true when the head's checks have not settled green and the only ones not green wait for this review, directly (the refusal that its approval does not cover it) or through the board's review hold: the reviewer is started for it, and told that its verdict is what clears them. Absent otherwise.
  */
-export type ReviewBrief = Readonly<{ doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; closedWork?: string; step?: ReviewStep; closing?: ReviewClosing; approvalOnlyRed?: true; rereview?: Readonly<{ replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decisions?: readonly ReviewBodyLine[]; planDecisions?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true }> }>;
+export type ReviewBrief = Readonly<{ doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; closedWork?: string; step?: ReviewStep; closing?: ReviewClosing; approvalOnlyRed?: true; authorModels?: readonly string[]; rereview?: Readonly<{ replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decisions?: readonly ReviewBodyLine[]; planDecisions?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true }> }>;
 
 /**
  * The plan step a pull request is judged against: step `step` of `of`, and the plan's text for it, or null when the pool found none. `part` is set when the pull request is one part of that step and its `Partial:` line names another,
@@ -117,9 +118,10 @@ export type BlockedRead = ReviewBlock | Readonly<{ unusable: string }>;
 
 /**
  * What a look at a reviewer's progress read: `output` is a digest that changes only when the reviewer says something new, `error` the provider error line it shows, or null, and `idle` marks one between turns.
- * `unread` is a look that could not be made, with why.
+ * `unread` is a look that could not be made, with why. `limited` marks an error that is the engine's spent usage limit, where the reviewer can start the review again on another engine (HEY-397): it is replaced
+ * at once, with no continue.
  */
-export type ReviewerProgress = Readonly<{ output: string; error: string | null; idle?: true }> | Readonly<{ unread: string }>;
+export type ReviewerProgress = Readonly<{ output: string; error: string | null; idle?: true; limited?: true }> | Readonly<{ unread: string }>;
 
 /**
  * How a reviewer is started.

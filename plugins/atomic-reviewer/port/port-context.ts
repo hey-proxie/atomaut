@@ -5,6 +5,8 @@ import { existsSync } from "node:fs";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
 import type { DoorRunAsync, ReviewerGate, ReviewerHelpers } from "../../../src/plugins/manifest.ts";
 import type { Ensured } from "../codex-trust.ts";
+import type { EngineFile } from "../engine/engine-state.ts";
+import type { CodexLimits } from "../limits/codex-limits.ts";
 
 /** The host's checkouts by repository name (`host.json`'s `clones`), which carry no owner: a name is one of this org's repositories. */
 export type Clones = Readonly<Record<string, string>>;
@@ -50,10 +52,14 @@ export type Seams = Readonly<{
    * `ensure` trusts it when the host file names it, and `log` says what was added. Absent, the port trusts nothing.
    */
   codexTrust?: Readonly<{ rootOf: (tree: string) => Promise<string | null>; ensure: (root: string) => Ensured; log: (line: string) => void }>;
+  /**
+   * The second engine (HEY-397): how Codex's limits are read, and where the holds and each seat's engine are kept. Absent, every review is Codex's and no verdict says its engine.
+   */
+  engines?: Readonly<{ readLimits: () => Promise<CodexLimits>; file: EngineFile }>;
 }>;
 
-/** What the host file sets for the reviewer: `fallbackModel` is the model a replacement of a stalled reviewer starts on. */
-export type ReviewerSettings = Readonly<{ fallbackModel?: string }>;
+/** What the host file sets for the reviewer: `fallbackModel` is the model a replacement of a stalled reviewer starts on, and `fallbackEngine` the engine that reviews while Codex's limit is spent. */
+export type ReviewerSettings = Readonly<{ fallbackModel?: string; fallbackEngine?: "claude" }>;
 
 export const spawnOf = (context: Context) => context.seams.spawn ?? gateOf(context).wake.spawnReviewerAsync;
 export const checkoutSeam = (context: Context) => context.seams.checkout ?? gateOf(context).wake.prepareReviewCheckoutAsync;

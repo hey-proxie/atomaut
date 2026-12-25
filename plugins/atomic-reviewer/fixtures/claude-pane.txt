@@ -1,0 +1,10 @@
+● Bash(sleep 25 && rm probe-link)
+  ⎿  Error: Permission to use Bash with command sleep 25 && rm probe-link has been denied.
+
+✽ Zigzagging… (11s · ↓ 895 tokens · thinking with high effort)
+  ⎿  Tip: Try the fullscreen renderer for flicker-free output and mouse support · /tui fullscreen
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · gh auth login for PR status · esc to interrupt

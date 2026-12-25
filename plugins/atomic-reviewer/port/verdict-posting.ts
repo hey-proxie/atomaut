@@ -1,10 +1,13 @@
 /**
  * Posting a reviewer's verdict again through the verdict door, when the reviewer ended without posting it, and the reason the door gives when a post fails.
  */
+import { readFileSync, writeFileSync } from "node:fs";
 import type { RepostAnswer, ReviewerRef } from "../../../src/plugins/contracts/reviewer.ts";
 import { checkoutPathOf, doorOf, gateOf, mintOf, type Context, type Seat } from "./port-context.ts";
 import { pullOf, reviewerEnvOf, seatOf } from "./seats.ts";
 import { verdictWordOf } from "./verdict-files.ts";
+import { engineLineOf } from "./engines.ts";
+import { withEngineLine } from "../engine/engine-words.ts";
 
 /** The door's exits a repost cannot cure: 2 (a malformed call), 3 (a second review at an equal patch) and 5 (the head moved, or an unknown commit with the checkout not at the head). */
 const FINAL_DOOR_EXITS: readonly number[] = [2, 3, 5];
@@ -21,7 +24,16 @@ export async function repostReviewerVerdict(context: Context, { pr, head }: Revi
   const tree = checkoutPathOf(context, seat.label);
   const minted = await mintOf(context, tree);
   if (minted !== null) return { refusal: minted, final: false };
+  addEngineLine(context, file, { label: seat.label, head });
   return postThroughDoor(context, { seat, pr, word, file, tree });
+}
+
+/** A verdict `file` that does not say which engine wrote it gets the line `context` kept for the reviewer of the seat `label` at `head` (HEY-397). */
+function addEngineLine(context: Context, file: string, { label, head }: { label: string; head: string }): void {
+  const line = engineLineOf(context, label, head);
+  if (line === null) return;
+  const added = withEngineLine(readFileSync(file, "utf8"), line);
+  if (added !== null) writeFileSync(file, added);
 }
 
 /** Posts the verdict `word` in `file` for the pull request `pr` through `context`'s reviewer door, run in the checkout `tree` as the reviewer of `seat`. */

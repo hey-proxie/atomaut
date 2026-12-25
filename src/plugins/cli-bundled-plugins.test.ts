@@ -65,7 +65,7 @@ test("A11-161: `required` is the reviewer concern's setting: `plugin config atom
   const read = await host.run("config", "atomic", "required");
   assert.equal(read.out, "tickets.providers.reviewer.required: false");
   const listed = await host.run("config", "atomic");
-  assert.equal(listed.out, "tickets.providers.reviewer.fallbackModel: not set\ntickets.providers.reviewer.required: false", "the plugin's own setting and the concern's are listed");
+  assert.equal(listed.out, "tickets.providers.reviewer.fallbackEngine: not set\ntickets.providers.reviewer.fallbackModel: not set\ntickets.providers.reviewer.required: false", "the plugin's own setting and the concern's are listed");
   const refused = await host.run("config", "atomic", "--set", "required=sometimes");
   assert.equal(refused.status, 1);
   assert.match(refused.err, /tickets\.providers\.reviewer\.required.*must be true or false/);

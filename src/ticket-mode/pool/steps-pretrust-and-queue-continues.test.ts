@@ -111,7 +111,7 @@ test("A11-175: a step the plan numbers as a table row is quoted with its header,
 });
 
 test("A11-175: a pull request without a Partial: step in its body is briefed as it always was: no step in the brief", async () => {
-  const cases = [[undefined, ["doneWhen"]], ["Closes NBF-1\n\nThe whole ticket.", ["doneWhen"]], ["Refs NBF-1\n\nPartial: the settings page\n", ["doneWhen", "closing"]]] as const;
+  const cases = [[undefined, ["doneWhen", "authorModels"]], ["Closes NBF-1\n\nThe whole ticket.", ["doneWhen", "authorModels"]], ["Refs NBF-1\n\nPartial: the settings page\n", ["doneWhen", "closing", "authorModels"]]] as const;
   await eachCaseAsync((cases), async ([body, keys]) => {
     const { port, starts } = rereviewer();
     const ctx = await sweptWithPlan(port, { 1: feedbackPull(body === undefined ? {} : { body }) }, STEPPED_PLAN);

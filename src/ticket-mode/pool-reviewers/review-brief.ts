@@ -78,14 +78,21 @@ async function refreshedHeldBy(ctx: PoolContext, url: string): Promise<Entry | u
   return heldBy(ctx, url);
 }
 
-type TicketPart = Readonly<{ doneWhen: string | null; decisions: string | null; planned: string | null; closedWork: string | null; step: ReviewStep | null }>;
+type TicketPart = Readonly<{ doneWhen: string | null; decisions: string | null; planned: string | null; closedWork: string | null; step: ReviewStep | null; authorModels: readonly string[] }>;
 
 function ticketPartOf(ctx: PoolContext, { url, state, held }: Readonly<{ url: string; state: ReviewState; held: Entry | undefined }>): TicketPart {
   const step = reviewStepOf(ctx, held, { url, body: bodyOf(state) });
   const decisions = decisionsOf(held?.ticket.description);
   const planned = held === undefined ? null : planDecisions(ctx, held.ticket.key);
   const closedWork = held === undefined ? null : closedWorkLines(closedWorkOf(ticketDir(ctx.settings, held.ticket.key)));
-  return { doneWhen: contractOf(held?.ticket.description), decisions, planned, closedWork, step };
+  return { doneWhen: contractOf(held?.ticket.description), decisions, planned, closedWork, step, authorModels: authorModelsOf(held) };
+}
+
+/** The models that wrote the work of the run `held`: its own, then those its recorded rounds spent tokens on (HEY-397). None with no run. */
+function authorModelsOf(held: Entry | undefined): readonly string[] {
+  if (held === undefined) return [];
+  const spent = (held.outcomeRun?.rounds ?? []).flatMap(({ tokens }) => Object.keys(tokens ?? {}));
+  return [...new Set([held.model, ...spent])].filter((model) => typeof model === "string" && model !== "");
 }
 
 /** The step the pull request `pull` is judged against, from its address, its body and the run `held` that holds it, with the plan's section for it read through `ctx`, or null when there is none to judge. */
@@ -94,7 +101,7 @@ function reviewStepOf(ctx: PoolContext, held: Entry | undefined, pull: Readonly<
   return step === null ? null : { ...step, section: held === undefined ? null : planStepSection(ctx, held.ticket.key, step.step) };
 }
 
-function briefOfParts({ doneWhen, decisions, planned, closedWork, step }: TicketPart, { approvalOnlyRed, closing }: Readonly<{ approvalOnlyRed: boolean; closing: ReviewClosing | null }>): ReviewBrief {
+function briefOfParts({ doneWhen, decisions, planned, closedWork, step, authorModels }: TicketPart, { approvalOnlyRed, closing }: Readonly<{ approvalOnlyRed: boolean; closing: ReviewClosing | null }>): ReviewBrief {
   return {
     doneWhen,
     ...(approvalOnlyRed ? { approvalOnlyRed } : {}),
@@ -103,5 +110,6 @@ function briefOfParts({ doneWhen, decisions, planned, closedWork, step }: Ticket
     ...(closedWork === null ? {} : { closedWork }),
     ...(step === null ? {} : { step }),
     ...(closing === null ? {} : { closing }),
+    ...(authorModels.length === 0 ? {} : { authorModels }),
   };
 }
