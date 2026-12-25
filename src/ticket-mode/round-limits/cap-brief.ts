@@ -125,10 +125,10 @@ ${connectorsText(connectors)}${notes?.trim() ? `\n## On this machine\n\n${notes.
 `;
 }
 
-function outcomeSectionText(ticketDir: string): string {
+function outcomeSectionText(ticketDirectory: string): string {
   return `## The outcome file
 
-Write \`${ticketDir}/${OUTCOME_FILE}\` as the last thing you do, after \`${CAP_DECISION_FILE}\`, with exactly one of:
+Write \`${ticketDirectory}/${OUTCOME_FILE}\` as the last thing you do, after \`${CAP_DECISION_FILE}\`, with exactly one of:
 
 \`\`\`json
 ${outcomeExamples(["reviewed", "needs-human"])}

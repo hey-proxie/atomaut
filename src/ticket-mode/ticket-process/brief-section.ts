@@ -7,9 +7,9 @@ import { recordsOf } from "./record.ts";
 import type { ProcessRecord } from "./record.types.ts";
 import { boardsEnd, listed, recordLine } from "./words.ts";
 
-/** Add the section to the brief at `path` when the ticket `key`, whose files are in `ticketDir`, has processes, as they are at `now`. Records that cannot be read are said to be so: they must not keep the session from starting, nor pass for none. */
-export function addProcessesSection(path: string, ticketDir: string, { key, now }: ProcessesSectionOptions): void {
-  const read = attempt(() => recordsOf(ticketDir, key));
+/** Add the section to the brief at `path` when the ticket `key`, whose files are in `ticketDirectory`, has processes, as they are at `now`. Records that cannot be read are said to be so: they must not keep the session from starting, nor pass for none. */
+export function addProcessesSection(path: string, ticketDirectory: string, { key, now }: ProcessesSectionOptions): void {
+  const read = attempt(() => recordsOf(ticketDirectory, key));
   if (!read.ok) appendFileSync(path, unreadableText(messageOf(read.error)));
   else if (read.value.length > 0) appendFileSync(path, processesText(read.value, now));
 }

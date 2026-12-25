@@ -230,18 +230,18 @@ function folderAfter(words: readonly string[], from: string | undefined): readon
   return from === undefined ? [] : [resolve(from, path)];
 }
 
-/** Whether unread code in `command`, which has a board file `named`, can reach it at its real place from one of the `folders` it runs in, by the run of `ticketDir`. With no ticket folder to tell by, it may. */
-function doesReachBoardFolders({ command, folders }: ReachesQuestion, { named }: Names, ticketDir: string | undefined): boolean {
-  if (ticketDir === undefined) return true;
-  const state = stateFolderOf(ticketDir);
+/** Whether unread code in `command`, which has a board file `named`, can reach it at its real place from one of the `folders` it runs in, by the run of `ticketDirectory`. With no ticket folder to tell by, it may. */
+function doesReachBoardFolders({ command, folders }: ReachesQuestion, { named }: Names, ticketDirectory: string | undefined): boolean {
+  if (ticketDirectory === undefined) return true;
+  const state = stateFolderOf(ticketDirectory);
   const goesUp = new RegExp(String.raw`\.\./[^\s'"]*${named.source}`);
-  const inTicket = new RegExp(String.raw`(?<![\w.-])${escapeRegExp(basename(ticketDir))}/${named.source}`);
+  const inTicket = new RegExp(String.raw`(?<![\w.-])${escapeRegExp(basename(ticketDirectory))}/${named.source}`);
   return doesNameStatePath(command, state) || goesUp.test(command) || inTicket.test(command) || folders.some((folder) => doesLeadToBoard(folder, state));
 }
 
-/** The folder whose `tickets` the ticket folder stands in, or `ticketDir` itself when it stands in none. */
-function stateFolderOf(ticketDir: string): string {
-  const full = resolve(ticketDir);
+/** The folder whose `tickets` the ticket folder stands in, or `ticketDirectory` itself when it stands in none. */
+function stateFolderOf(ticketDirectory: string): string {
+  const full = resolve(ticketDirectory);
   const parts = full.split(sep);
   const at = parts.lastIndexOf("tickets");
   return at === -1 ? full : parts.slice(0, at).join(sep);

@@ -32,7 +32,6 @@ import { defaultGit } from "../worktree-ready/worktree.ts";
 import { createBoard } from "./create-board.ts";
 import { pressureGuardOf } from "./pressure-guard.ts";
 import { isHostFileReadable } from "../run-environment/host-file-check.ts";
-import { isHostFileReadable as hostFileReadable } from "../run-environment/host-file-check.ts";
 import { LEGACY_TMP_ROOT } from "../run-environment/legacy-temporary.ts";
 import { doesStartReviewers } from "../reviewer-port/concern-states.ts";
 import type { TicketSettings } from "../settings/index.types.ts";

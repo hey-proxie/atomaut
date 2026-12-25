@@ -7,7 +7,7 @@
 import { profileFor, agentArguments } from "../../worker-profile.ts";
 import { herdrStartRefusal, herdrReason, agentStartArguments } from "../../agents/herdr-agents.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
-import { OUTSIDE, outsideReviewerEnvironment, INSIDE, outsideReviewArguments, outsideReviewArguments as outsideReviewArgs } from "../../review/review-trust.ts";
+import { OUTSIDE, outsideReviewerEnvironment, INSIDE, outsideReviewArguments } from "../../review/review-trust.ts";
 import type { Depth } from "../../review/review-depth.ts";
 import { reviewedRepositoryOf, reviewerEnvironment } from "./reviewer-environment.ts";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ import { reviewerInstance } from "../../review/review-attribution.ts";
 import { reviewCloneOf } from "./review-checkout.ts";
 import { readFileSync } from "node:fs";
 import { BASE_ENV } from "../../test-host/private-tmp.ts";
-import { CLAUDE_REVIEWER_EFFORT, claudeReviewerArgs } from "./claude-reviewer.ts";
+import { CLAUDE_REVIEWER_EFFORT, claudeReviewerArguments } from "./claude-reviewer.ts";
 import { runTemporaryDirectory } from "../../test-host/session-tmp.ts";
 import type { AgentStatusHolder, CauseOrder, CodexConfigRead, InvocationResult, LabelledWorkspaceAgent, PaneEnvironmentOptions, ReviewerEntry, ReviewerInstanceOrder, ReviewerStartAnswer, ReviewerStartOrder, SessionCauseOrder, SpawnInvocationOptions, StartedReviewer, StartOrder, WorkspaceAgent } from "./reviewer-invocation.types.ts";
 
@@ -155,7 +155,7 @@ function codexInvocation(order: StartOrder, session: string, pane: string): Invo
 function claudeInvocation(order: StartOrder, session: string, pane: string): InvocationResult {
   if (order.trust === OUTSIDE) return { refusal: `no outside reviewer for "${session}": Claude Code cannot be started read-only` };
   const profile = { kind: "claude", model: order.model ?? "opus", effort: CLAUDE_REVIEWER_EFFORT };
-  return { profile, args: agentStartArguments(session, profile.kind, { pane, agentTail: claudeReviewerArgs({ model: profile.model, hidden: order.hidden }) }) };
+  return { profile, args: agentStartArguments(session, profile.kind, { pane, agentTail: claudeReviewerArguments({ model: profile.model, hidden: order.hidden }) }) };
 }
 
 /**
