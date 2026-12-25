@@ -19,7 +19,8 @@ import { localRoute, readBoardOf } from "./request-thread.ts";
 import { createBoard } from "./server.ts";
 import { claimantOf, parseTicketSettings } from "./settings/settings.ts";
 import type { Ticket } from "./ticket-source/source.ts";
-import { copiesOf, type Known, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData, type ToBoard, type ToRequests } from "./thread-messages.ts";
+import { copiesOf, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData } from "./thread-messages.ts";
+import type { Known, ToBoard, ToRequests } from "./thread-messages.types.ts";
 
 const KEY = "a".repeat(48);
 /**

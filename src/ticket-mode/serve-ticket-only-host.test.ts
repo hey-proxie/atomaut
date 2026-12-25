@@ -18,6 +18,10 @@ import { herdrName } from "./pool/pool.ts";
 import { TICKET_ENV } from "./worktree-command.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import type { TicketSource } from "./ticket-source/source.ts";
+import type { ListeningPort } from "./ui-server.types.ts";
+import type { AsyncWork } from "./secret-route.types.ts";
+import type { LoadRecorder, ModuleOutcome, ModuleRun, ReadyCheck, ServeOutcome, ServeRunOptions, TicketKey } from "./serve-ticket-only-host.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { programStandIns } from "./pool/program-stand-ins.test.support.ts";
@@ -34,7 +38,7 @@ const WAIT_MS = 30_000;
  * @param prefix the prefix of the folder's name
  * @param tickets the keys added to the `tickets` block, if any
  */
-async function serveFreshHost(prefix: string, tickets?: Record<string, unknown>): Promise<Outcome> {
+async function serveFreshHost(prefix: string, tickets?: Record<string, unknown>): Promise<ServeOutcome> {
   const root = tmpDir(prefix);
   const host = await hostFile(root, {}, tickets);
   return runServe(host, root);
@@ -67,7 +71,7 @@ async function hostFile(root: string, host: Record<string, unknown>, tickets: Re
 async function freePort(except?: number): Promise<number> {
   const probe = createServer();
   await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
-  const port = (probe.address() as { port: number }).port;
+  const port = (probe.address() as ListeningPort).port;
   await new Promise<void>((done) => probe.close(() => done()));
   return port === except ? freePort(except) : port;
 }
@@ -104,9 +108,10 @@ const GATE_FILES = ["reviewer/reviewer-gate-sync.ts", "ticket-mode/reviewer-gate
  * hook only records what the process asks for, so a load the entry never makes leaves nothing there.
  * @param root the folder the preload and its record are written in
  */
-function loadRecorder(root: string): { preload: string; loads: string } {
+function loadRecorder(root: string): LoadRecorder {
   const preload = join(root, "record-loads.mjs");
   const loads = join(root, "loads.txt");
+  // eslint-disable-next-line unicorn/prefer-string-raw -- the template writes JavaScript source, whose "\n" escape must reach the file as an escape, not as a backslash
   writeFileSync(preload, `import { registerHooks } from "node:module";
 import { appendFileSync } from "node:fs";
 const GATE = ${JSON.stringify(GATE_FILES.map((file) => `/src/${file}`))};
@@ -126,10 +131,9 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 function gateLoads(loads: string): string[] {
   if (!existsSync(loads)) return [];
   const urls = new Set(readFileSync(loads, "utf8").split("\n").filter((line) => line !== ""));
-  return [...urls].map((url) => url.slice(url.indexOf("/src/") + "/src/".length)).sort();
+  return [...urls].map((url) => url.slice(url.indexOf("/src/") + "/src/".length)).toSorted(compareCodeUnits);
 }
 
-type Outcome = { code: number | null; stdout: string; stderr: string; started: boolean };
 
 /**
  * The environment of a child: this process's, less what the board gives a ticket run. With {@link TICKET_ENV}'s key set, a host file that has no `primary`
@@ -149,7 +153,7 @@ const outsideATicketRun = (): Record<string, string | undefined> => withoutKeys(
  * @param options.gh the script of the stand-in gh
  * @param options.stopWhen what ends the child instead of the start line
  */
-function runServe(host: string | null, root: string, options: { home?: string; preload?: string; gh?: string; stopWhen?: () => boolean } = {}): Promise<Outcome> {
+function runServe(host: string | null, root: string, options: ServeRunOptions = {}): Promise<ServeOutcome> {
   const childEnvironment: Record<string, string | undefined> = { ...outsideATicketRun(), HOME: options.home ?? process.env.HOME ?? root, PATH: `${fakeBin(root, options.gh)}:${process.env.PATH}` };
   if (host === null) delete childEnvironment[HOST_FILE_ENV];
   else childEnvironment[HOST_FILE_ENV] = host;
@@ -161,7 +165,7 @@ function runServe(host: string | null, root: string, options: { home?: string; p
   child.stderr?.on("data", (chunk) => { stderr += chunk; });
   return new Promise((done, fail) => {
     const timer = setTimeout(() => { child.kill("SIGKILL"); fail(new Error(`ticket:serve neither started nor exited in ${WAIT_MS} ms: ${stderr}`)); }, WAIT_MS);
-    const finish = (outcome: Outcome) => { clearTimeout(timer); done(outcome); };
+    const finish = (outcome: ServeOutcome) => { clearTimeout(timer); done(outcome); };
     child.on("exit", (code) => finish({ code, stdout, stderr, started: stdout.includes(STARTED) }));
     const poll = setInterval(() => {
       if (!(options.stopWhen?.() ?? stdout.includes(STARTED))) return;
@@ -249,7 +253,7 @@ test("ticket:serve with tickets.reviewer set on a host file with only clones and
  * @param options.host the host file's path
  * @param options.preload a module loaded before the code, if any
  */
-function runModule(options: { code: string; root: string; host: string; preload?: string; }): Promise<{ code: number | null; stdout: string; stderr: string }> {
+function runModule(options: ModuleRun): Promise<ModuleOutcome> {
   const { code, root, host, preload } = options;
   const arguments_ = [...(preload === undefined ? [] : ["--import", pathToFileURL(preload).href]), "--input-type=module", "-e", code];
   return new Promise((done) => {
@@ -269,7 +273,7 @@ const PORT_URL = JSON.stringify(pathToFileURL(REVIEWER_PORT).href);
  * another refusal ({@link outsideATicketRun}), so a test run this way fails on every machine, CI included, if its child is handed it.
  * @param run the test's steps, run while the variable is set
  */
-async function inATicketRunsShell<T>(run: () => Promise<T>): Promise<T> {
+async function inATicketRunsShell<T>(run: AsyncWork<T>): Promise<T> {
   const before = process.env[TICKET_ENV.key];
   try {
     process.env[TICKET_ENV.key] = "A11-1";
@@ -287,6 +291,7 @@ function restoreTicketKey(before: string | undefined): void {
 test("loading the gate on a ticket-only host keeps its refusal: reviewerRefusal names the project declaration it cannot read, and nothing throws", async () => {
   const root = tmpDir("serve-import-no-primary-");
   const host = await hostFile(root, {}, { reviewer: "atomic", drafts: false });
+  // eslint-disable-next-line unicorn/prefer-string-raw -- the code is JavaScript source, whose "\n" escape must reach node as an escape, not as a backslash
   const outcome = await inATicketRunsShell(() => runModule({ code: `const port = await import(${PORT_URL}); await port.loadReviewerGate(); process.stdout.write("refusal: " + port.reviewerRefusal() + "\\n");`, root, host }));
   assert.equal(outcome.code, 0, outcome.stderr);
   assert.match(outcome.stdout, /^refusal: .*project\.json/m);
@@ -302,7 +307,7 @@ test("importing reviewer-port.ts loads none of the gate's modules, even on a hos
 test("loading the gate loads all of its modules, which is what a machine that starts reviewers does before its pool is made", async () => {
   const { outcome, recorder } = await runWithPrimaryHost("serve-gate-loads-", `const port = await import(${PORT_URL}); await port.loadReviewerGate();`);
   assert.equal(outcome.code, 0, outcome.stderr);
-  assert.deepEqual(gateLoads(recorder.loads), [...GATE_FILES].sort(), "every gate module is loaded once the gate is asked for");
+  assert.deepEqual(gateLoads(recorder.loads), [...GATE_FILES].toSorted(compareCodeUnits), "every gate module is loaded once the gate is asked for");
 });
 
 test("ticket:serve on a host with primary and no tickets.reviewer loads none of the gate's modules", async () => {
@@ -320,7 +325,7 @@ test("ticket:serve with tickets.reviewer on and drafts off loads the gate's modu
   const recorder = loadRecorder(root);
   const outcome = await runServe(host, root, { preload: recorder.preload });
   assert.equal(outcome.started, true, outcome.stderr);
-  assert.deepEqual(gateLoads(recorder.loads), [...GATE_FILES].sort(), "an instance that starts reviewers loads the gate");
+  assert.deepEqual(gateLoads(recorder.loads), [...GATE_FILES].toSorted(compareCodeUnits), "an instance that starts reviewers loads the gate");
 });
 
 test("ticket:serve with ATOMAUT_HOST unset reads ~/.atomaut/host.json and starts on it", async () => {
@@ -377,12 +382,12 @@ async function awaitEnded(pid: number): Promise<boolean> {
 const WRITER_HOST = { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } };
 
 /**
- * Resolves once `ready` holds, polling the pool's background work; fails the test when it does not hold in time. The pool starts a run in the background, and a tick that finds the pool busy returns at once, so the start has to be waited for.
- * @param ready the condition to wait for
+ * Resolves once `isReady` holds, polling the pool's background work; fails the test when it does not hold in time. The pool starts a run in the background, and a tick that finds the pool busy returns at once, so the start has to be waited for.
+ * @param isReady the condition to wait for
  */
-async function waitFor(ready: () => boolean): Promise<void> {
+async function waitFor(isReady: ReadyCheck): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt += 1) {
-    if (ready()) return;
+    if (isReady()) return;
     await new Promise((done) => setTimeout(done, 10));
   }
   assert.fail("the background work did not finish");
@@ -427,16 +432,16 @@ test("on a ticket-only host, a new-ticket request runs the writer, which files i
   await waitFor(() => board.store.get().writers?.[0].phase === "running");
   const label = herdrName(`writer-${id}`);
   assert.equal(board.store.get().writers?.[0].phase, "running", "the writer started on the ticket-only host");
-  const dir = join(root, "state", "tickets", "writer", id);
-  assert.match(readFileSync(join(dir, "brief.md"), "utf8"), /for this request: Show the requests a person made, in /);
-  writeFileSync(join(dir, "created-issues.jsonl"), `${JSON.stringify({ identifier: "NBF-101" })}\n`);
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "created", created: ["NBF-101"] }));
+  const directory = join(root, "state", "tickets", "writer", id);
+  assert.match(readFileSync(join(directory, "brief.md"), "utf8"), /for this request: Show the requests a person made, in /);
+  writeFileSync(join(directory, "created-issues.jsonl"), `${JSON.stringify({ identifier: "NBF-101" })}\n`);
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "created", created: ["NBF-101"] }));
   status.set(label, "idle");
   await board.pool.tick();
   await waitFor(() => board.store.get().writers?.[0].phase === "finished");
   assert.equal(board.store.get().entries.length, 0, "and queued nothing: the person queues it from Pick, if they want it queued");
   const [, ready] = await board.api("GET", "/api/writer", { body: {} }) as [number, any];
-  assert.deepEqual([ready.runs[0].status, ready.runs[0].tickets.map(({ key }: { key: string }) => key)], ["done", ["NBF-101"]]);
+  assert.deepEqual([ready.runs[0].status, ready.runs[0].tickets.map(({ key }: TicketKey) => key)], ["done", ["NBF-101"]]);
 });
 
 test("HEY-287: ticket:serve on a host with a webhook receiver looks at the stored deliveries, by a cursor of its own", async () => {

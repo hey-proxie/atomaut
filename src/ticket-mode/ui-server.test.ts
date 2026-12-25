@@ -4,23 +4,31 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pairedBy } from "./ui-server.ts";
 import { builtUi, pairedCookie, pairWith, ui, WORK, type Served } from "./ui-server/ui-server-fixture.ts";
+import type { ErrorAnswer } from "./secret-route.types.ts";
+import type { PairCodeAnswer } from "./ui-server.types.ts";
+import type { Closable } from "./ui-server.types.ts";
+
+/**
+ * A served board that is closed when the scope that holds it ends, however that scope ends.
+ * @param served the board, with the `close` that ends it
+ */
+const closedWhenDone = <T extends Closable>(served: T) => Object.assign(served, { [Symbol.asyncDispose]: () => served.close() });
 
 test("a browser that has not paired gets the pairing page and no API, and a code from ticket:pair gets it a cookie that lasts a year", async () => {
-  const served = await ui([WORK], { uiBuilds: [builtUi().root] });
-  try {
-    await assertPairingFlow(served);
-  } finally {
-    await served.close();
-  }
+  await using served = closedWhenDone(await ui([WORK], { uiBuilds: [builtUi().root] }));
+  await assertPairingFlow(served);
 });
 
 async function assertPairingFlow(served: Served) {
-  assert.equal((await fetch(`${served.base}/c/work/api/queue`)).status, 401);
+  const queue = await fetch(`${served.base}/c/work/api/queue`);
+  assert.equal(queue.status, 401);
   const unpaired = await fetch(`${served.base}/`);
   assert.equal(unpaired.status, 200);
   assert.match(await unpaired.text(), /<title>Pair this browser<\/title>/);
-  assert.equal((await fetch(`${served.base}/?token=${served.local.key}`, { redirect: "manual" })).headers.get("set-cookie"), null, "the key in a URL pairs nothing");
-  const { code } = await (await fetch(`${served.base}/api/pair-code`, { method: "POST", headers: { "x-ticket-token": served.local.key } })).json() as { code: string };
+  const query = await fetch(`${served.base}/?token=${served.local.key}`, { redirect: "manual" });
+  assert.equal(query.headers.get("set-cookie"), null, "the key in a URL pairs nothing");
+  const minted = await fetch(`${served.base}/api/pair-code`, { method: "POST", headers: { "x-ticket-token": served.local.key } });
+  const { code } = await minted.json() as PairCodeAnswer;
   const paired = await pairWith(served.base, code);
   assert.equal(paired.status, 200);
   const cookie = String(paired.headers.get("set-cookie"));
@@ -28,64 +36,63 @@ async function assertPairingFlow(served: Served) {
   assert.equal(cookie.includes(served.local.key), false, "the browser gets a session of its own, not the key");
   const page = await fetch(`${served.base}/`, { headers: { cookie: cookie.split(";", 1)[0] } });
   assert.match(await page.text(), /<title>Next root<\/title>/, "a paired browser's / is the built UI");
-  assert.equal((await pairWith(served.base, code)).status, 401, "a code pairs one browser");
+  const reused = await pairWith(served.base, code);
+  assert.equal(reused.status, 401, "a code pairs one browser");
 }
 
 test("a browser that is already paired and presses Pair again is answered as paired, with no new cookie, and spends no code", async () => {
-  const served = await ui([WORK], { uiBuilds: [builtUi().root] });
-  try {
-    await assertAlreadyPairedAnswer(served);
-  } finally {
-    await served.close();
-  }
+  await using served = closedWhenDone(await ui([WORK], { uiBuilds: [builtUi().root] }));
+  await assertAlreadyPairedAnswer(served);
 });
 
 async function assertAlreadyPairedAnswer(served: Served) {
   const cookie = await pairedCookie(served.base, served.local.key);
-  const { code } = await (await fetch(`${served.base}/api/pair-code`, { method: "POST", headers: { "x-ticket-token": served.local.key } })).json() as { code: string };
+  const minted = await fetch(`${served.base}/api/pair-code`, { method: "POST", headers: { "x-ticket-token": served.local.key } });
+  const { code } = await minted.json() as PairCodeAnswer;
   const again = await fetch(`${served.base}/pair`, { method: "POST", headers: { "Content-Type": "application/json", cookie }, body: JSON.stringify({ code: "WRONG-CODE" }) });
   assert.equal(again.status, 200, "not `no route POST /pair`");
   assert.deepEqual(await again.json(), { paired: true });
   assert.equal(again.headers.get("set-cookie"), null, "its own session stands");
-  assert.equal((await pairWith(served.base, code)).status, 200, "the live code was not spent");
+  const spent = await pairWith(served.base, code);
+  assert.equal(spent.status, 200, "the live code was not spent");
 }
 
 test("A11-202: the pairing page takes a paired browser back to the address it was asked for, with its query and anchor", async () => {
-  const served = await ui([WORK], { uiBuilds: [builtUi().root] });
-  try {
-    await assertPairingPageReturnsToAddress(served);
-  } finally {
-    await served.close();
-  }
+  await using served = closedWhenDone(await ui([WORK], { uiBuilds: [builtUi().root] }));
+  await assertPairingPageReturnsToAddress(served);
 });
 
 async function assertPairingPageReturnsToAddress(served: Served) {
-  const page = await (await fetch(`${served.base}/runs/A11-1?connection=work`)).text();
+  const response = await fetch(`${served.base}/runs/A11-1?connection=work`);
+  const page = await response.text();
   assert.match(page, /<title>Pair this browser<\/title>/);
   assert.ok(page.includes("location.replace(location.pathname + location.search + location.hash)"), "the page returns to its own address and not to /");
   assert.equal(page.includes('location.replace("/")'), false);
 }
 
 test("a wrong code, a pairing request that is too big or not an object, and a browser asking for a code are each refused", async () => {
-  const served = await ui([WORK]);
-  try {
-    await assertBadPairingRefused(served);
-  } finally {
-    await served.close();
-  }
+  await using served = closedWhenDone(await ui([WORK]));
+  await assertBadPairingRefused(served);
 });
 
 async function assertBadPairingRefused(served: Served) {
   const wrong = await pairWith(served.base, "ABCD-EFGH");
   assert.equal(wrong.status, 401);
-  assert.match((await wrong.json() as { error: string }).error, /wrong, used or out of date\. Run atomaut ticket:pair/);
-  const { code } = await (await fetch(`${served.base}/api/pair-code`, { method: "POST", headers: { "x-ticket-token": served.local.key } })).json() as { code: string };
-  for (const body of ["null", "[]", "{", JSON.stringify({ code, pad: "x".repeat(2048) })]) assert.equal((await fetch(`${served.base}/pair`, { method: "POST", body })).status, 400, body.slice(0, 20));
-  const cookie = String((await pairWith(served.base, code)).headers.get("set-cookie")).split(";", 1)[0];
+  const wrongAnswer = await wrong.json() as ErrorAnswer;
+  assert.match(wrongAnswer.error, /wrong, used or out of date\. Run atomaut ticket:pair/);
+  const minted = await fetch(`${served.base}/api/pair-code`, { method: "POST", headers: { "x-ticket-token": served.local.key } });
+  const { code } = await minted.json() as PairCodeAnswer;
+  for (const body of ["null", "[]", "{", JSON.stringify({ code, pad: "x".repeat(2048) })]) {
+    const refused = await fetch(`${served.base}/pair`, { method: "POST", body });
+    assert.equal(refused.status, 400, body.slice(0, 20));
+  }
+  const paired = await pairWith(served.base, code);
+  const cookie = String(paired.headers.get("set-cookie")).split(";", 1)[0];
   assert.notEqual(cookie, "null", "the bad requests left the code live");
   const browser = await fetch(`${served.base}/api/pair-code`, { method: "POST", headers: { cookie } });
   assert.equal(browser.status, 403);
-  assert.match((await browser.json() as { error: string }).error, /made with the board key: run atomaut ticket:pair/);
+  const browserAnswer = await browser.json() as ErrorAnswer;
+  assert.match(browserAnswer.error, /made with the board key: run atomaut ticket:pair/);
 }
 
 test("a request is paired by the board key in its header, or by a session the service opened in its cookie, and never by the key as a cookie", () => {

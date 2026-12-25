@@ -14,7 +14,8 @@ import { createLoopRecorder, loopMinutesPath, parseMinutes, READS_A_ROUTE, TRIM_
 import { serveRequests } from "../request-thread.ts";
 import type { BoardPort } from "../request-thread.types.ts";
 import { claimantOf, parseTicketSettings } from "../settings/settings.ts";
-import { REQUEST_THREAD, type RequestThreadData, type ToRequests } from "../thread-messages.ts";
+import { REQUEST_THREAD, type RequestThreadData } from "../thread-messages.ts";
+import type { ToRequests } from "../thread-messages.types.ts";
 
 const MINUTE = 60_000;
 const START = Date.UTC(2026, 11, 16, 14, 0);

@@ -9,20 +9,21 @@ import { poolFixture } from "./pool/pool-fixture.ts";
 import { BRIEF_FILE, OUTCOME_FILE } from "./worker-files/worker-files.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
 
-const PLAN = { plan: "-plan-[^/]*\\.md$" };
+const PLAN = { plan: String.raw`-plan-[^/]*\.md$` };
+const RUN_KEY = "NBF-1";
 const PLAN_TEXT = ["# Plan", "", "### Step 1 of 3: Read the queue", "", "text", "", "### Step 2 of 3: Record it", "", "### Step 3 of 3: Show it", ""].join("\n");
 
-const briefOf = (made: ReturnType<typeof poolFixture>, key: string): string => readFileSync(join(ticketDir(made.settings, key), BRIEF_FILE), "utf8");
+const briefOf = (made: ReturnType<typeof poolFixture>): string => readFileSync(join(ticketDir(made.settings, RUN_KEY), BRIEF_FILE), "utf8");
 
 test("A11-219: a work run's plan steps are read from its plan files when it starts, and the worker is recorded", async () => {
   const made = poolFixture({ tickets: PLAN });
-  writePlan(made, "NBF-1", PLAN_TEXT);
+  writePlan(made, PLAN_TEXT);
   await made.pool.tick();
   const entry = made.entry("NBF-1");
   assert.deepEqual(entry.plannedSteps, [{ n: 1, title: "Read the queue" }, { n: 2, title: "Record it" }, { n: 3, title: "Show it" }]);
   assert.deepEqual(entry.worker, { instance: made.settings.instance, host: hostname() });
   assert.equal(entry.currentStep, undefined, "a single-pull-request plan has no current step until its worker writes one");
-  assert.match(briefOf(made, "NBF-1"), /"currentStep": <N>/, "a plan with steps has its worker write the step it is on");
+  assert.match(briefOf(made), /"currentStep": <N>/, "a plan with steps has its worker write the step it is on");
 });
 
 test("A11-219: a run with no plan file carries no steps and no current step, and still records its worker", async () => {
@@ -32,16 +33,16 @@ test("A11-219: a run with no plan file carries no steps and no current step, and
   assert.equal(entry.plannedSteps, undefined);
   assert.equal(entry.currentStep, undefined);
   assert.deepEqual(entry.worker, { instance: made.settings.instance, host: hostname() });
-  assert.doesNotMatch(briefOf(made, "NBF-1"), /currentStep/, "a run without steps is not told to write one");
+  assert.doesNotMatch(briefOf(made), /currentStep/, "a run without steps is not told to write one");
 });
 
 test("A11-219: a plan that numbers no step, or a machine with no plan setting, gives a run no steps", async () => {
   const noSteps = poolFixture({ tickets: PLAN });
-  writePlan(noSteps, "NBF-1", "## Approach\n\nDo it.\n");
+  writePlan(noSteps, "## Approach\n\nDo it.\n");
   await noSteps.pool.tick();
   assert.equal(noSteps.entry("NBF-1").plannedSteps, undefined);
   const noSetting = poolFixture();
-  writePlan(noSetting, "NBF-1", PLAN_TEXT);
+  writePlan(noSetting, PLAN_TEXT);
   await noSetting.pool.tick();
   assert.equal(noSetting.entry("NBF-1").plannedSteps, undefined);
   assert.ok(noSetting.entry("NBF-1").worker !== undefined);
@@ -49,7 +50,7 @@ test("A11-219: a plan that numbers no step, or a machine with no plan setting, g
 
 test("A11-219: a run queued for a later step of a multi-pull-request plan starts on that step", async () => {
   const made = poolFixture({ tickets: PLAN });
-  writePlan(made, "NBF-1", PLAN_TEXT);
+  writePlan(made, PLAN_TEXT);
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, steps: [{ step: 1, of: 3, prs: ["https://github.com/a11ign/agent-org/pull/1"] }] })) });
   await made.pool.tick();
   assert.equal(made.entry("NBF-1").currentStep, 2);
@@ -57,13 +58,13 @@ test("A11-219: a run queued for a later step of a multi-pull-request plan starts
 
 test("A11-219: the current step a worker writes in its outcome file is recorded while it works, as written, and the run keeps running", async () => {
   const made = await workingRun(PLAN_TEXT);
-  writeOutcome(made, "NBF-1", { kind: "working", reason: "reading the queue", currentStep: 2 });
+  writeOutcome(made, { kind: "working", reason: "reading the queue", currentStep: 2 });
   await made.pool.tick();
   assert.equal(made.entry("NBF-1").currentStep, 2);
   assert.equal(made.entry("NBF-1").phase, "running");
   await made.pool.tick();
   assert.equal(made.entry("NBF-1").currentStep, 2, "reading the same file again changes nothing");
-  writeOutcome(made, "NBF-1", { kind: "working", reason: "past the plan", currentStep: 9 });
+  writeOutcome(made, { kind: "working", reason: "past the plan", currentStep: 9 });
   await made.pool.tick();
   assert.equal(made.entry("NBF-1").currentStep, 9, "a step past the last planned one is recorded as written");
   assert.equal(made.entry("NBF-1").phase, "running");
@@ -76,7 +77,7 @@ test("A11-219: the current step a worker writes in its outcome file is recorded 
  */
 async function endedOn(made: Awaited<ReturnType<typeof workingRun>>, outcome: Record<string, unknown>) {
   made.status.set("t-nbf-1", "idle");
-  writeOutcome(made, "NBF-1", outcome);
+  writeOutcome(made, outcome);
   await made.pool.tick();
   return made.entry("NBF-1");
 }
@@ -84,18 +85,17 @@ async function endedOn(made: Awaited<ReturnType<typeof workingRun>>, outcome: Re
 /**
  * Write the run's outcome file.
  * @param made the pool fixture the run is in
- * @param key the ticket key of the run, e.g. NBF-1
  * @param outcome the outcome the file holds
  */
-function writeOutcome(made: ReturnType<typeof poolFixture>, key: string, outcome: Record<string, unknown>): void {
-  mkdirSync(ticketDir(made.settings, key), { recursive: true });
-  writeFileSync(join(ticketDir(made.settings, key), OUTCOME_FILE), JSON.stringify(outcome));
+function writeOutcome(made: ReturnType<typeof poolFixture>, outcome: Record<string, unknown>): void {
+  mkdirSync(ticketDir(made.settings, RUN_KEY), { recursive: true });
+  writeFileSync(join(ticketDir(made.settings, RUN_KEY), OUTCOME_FILE), JSON.stringify(outcome));
 }
 
 /** A pool whose run NBF-1 has started with a plan of `text` and is working. */
 async function workingRun(text: string | null) {
   const made = poolFixture({ tickets: PLAN });
-  if (text !== null) writePlan(made, "NBF-1", text);
+  if (text !== null) writePlan(made, text);
   await made.pool.tick();
   made.status.set("t-nbf-1", "working");
   return made;
@@ -104,18 +104,17 @@ async function workingRun(text: string | null) {
 /**
  * Write a plan file into the folder the pool downloads a queued run's plan to.
  * @param made the pool fixture the run is in
- * @param key the ticket key of the run, e.g. NBF-1
  * @param text the plan's text
  */
-function writePlan(made: ReturnType<typeof poolFixture>, key: string, text: string): void {
-  const dir = join(ticketDir(made.settings, key), "paths");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${key}-plan-run-detail.md`), text);
+function writePlan(made: ReturnType<typeof poolFixture>, text: string): void {
+  const directory = join(ticketDir(made.settings, RUN_KEY), "paths");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, `${RUN_KEY}-plan-run-detail.md`), text);
 }
 
 test("A11-219: a final outcome's currentStep is recorded with it, and an outcome without one keeps the step the run was on", async () => {
   const made = await workingRun(PLAN_TEXT);
-  writeOutcome(made, "NBF-1", { kind: "working", reason: "step 2", currentStep: 2 });
+  writeOutcome(made, { kind: "working", reason: "step 2", currentStep: 2 });
   await made.pool.tick();
   const kept = await endedOn(made, { kind: "checked", reason: "nothing to change" });
   assert.deepEqual([kept.phase, kept.currentStep], ["finished", 2]);
@@ -125,7 +124,7 @@ test("A11-219: a final outcome's currentStep is recorded with it, and an outcome
 
 test("A11-219: a currentStep that is no whole number of 1 or more is not recorded", async () => {
   const made = await workingRun(null);
-  writeOutcome(made, "NBF-1", { kind: "working", reason: "step zero", currentStep: 0 });
+  writeOutcome(made, { kind: "working", reason: "step zero", currentStep: 0 });
   await made.pool.tick();
   assert.equal(made.entry("NBF-1").currentStep, undefined);
 });
@@ -155,7 +154,7 @@ test("A11-219: a plan file over the size limit, or a ticket with no plan folder,
   await absent.pool.tick();
   assert.equal(absent.entry("NBF-1").phase, "running");
   const big = poolFixture({ tickets: PLAN });
-  writePlan(big, "NBF-1", `${PLAN_TEXT}${"x".repeat(1_000_001)}`);
+  writePlan(big, `${PLAN_TEXT}${"x".repeat(1_000_001)}`);
   await big.pool.tick();
   assert.equal(big.entry("NBF-1").phase, "running");
   assert.equal(big.entry("NBF-1").plannedSteps, undefined);

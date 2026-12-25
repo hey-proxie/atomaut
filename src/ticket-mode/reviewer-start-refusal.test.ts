@@ -36,7 +36,7 @@ const refusedWith = (reason: string, workspace: string): string => `herdr refuse
 
 type Run = Pick<Awaited<ReturnType<typeof refusedRun>>, "reviewer" | "pool">;
 
-let workspaces = 0;
+const workspaceCount = { value: 0 };
 
 /**
  * Two sweeps in a row over which herdr refuses for the same reason: the run reads Needs you.
@@ -59,8 +59,8 @@ async function refusedTwice(run: Run & Pick<Awaited<ReturnType<typeof refusedRun
  * @param reason herdr's reason for refusing the start
  */
 async function sweepRefused({ reviewer, pool }: Run, reason: string = HERDR_SAYS): Promise<void> {
-  workspaces += 1;
-  reviewer.refuseWith(refusedWith(reason, `w${workspaces}`));
+  workspaceCount.value += 1;
+  reviewer.refuseWith(refusedWith(reason, `w${workspaceCount.value}`));
   await pool.reviewNewHeads();
 }
 
@@ -109,9 +109,9 @@ test("A11-241: the first refusal is said on the pull request's line with herdr's
 test("A11-241: the second identical refusal is Needs you, and the card says herdr's reason; the closed workspace's id, which differs each time, does not make two refusals different", async () => {
   const run = await refusedRun();
   await refusedTwice(run);
-  const { line } = reasonOf(run.view());
-  assert.match(line ?? "", /^Off the escalation list: a11ign\/nbl-ui-netbox #11: herdr refused to start "reviewer-nbl-ui-netbox-11" \(invalid_agent_name: agent name must start with a lowercase letter/);
-  assert.doesNotMatch(line ?? "", /workspace it opened/, "the changing note about the closed workspace is not what the card says");
+  const line = reasonOf(run.view()).line ?? "";
+  assert.match(line, /^Off the escalation list: a11ign\/nbl-ui-netbox #11: herdr refused to start "reviewer-nbl-ui-netbox-11" \(invalid_agent_name: agent name must start with a lowercase letter/);
+  assert.doesNotMatch(line, /workspace it opened/, "the changing note about the closed workspace is not what the card says");
   assert.equal(run.needsYouEvents(), 1);
 });
 
@@ -175,7 +175,8 @@ test("A11-241: a new head is a new review, so the old head's refusals are forgot
 
 test("A11-241: a pull request that is no longer open takes its refusal, and the Needs you, with it", async () => {
   const run = await refusedRun();
-  for (const repository of reviewedRepositoriesOf(run.fixture.settings.clones, await warmOrigins(run.fixture.settings.clones, realOriginRun))) run.host.seedRepository(repository);
+  const repositories = reviewedRepositoriesOf(run.fixture.settings.clones, await warmOrigins(run.fixture.settings.clones, realOriginRun));
+  for (const repository of repositories) run.host.seedRepository(repository);
   await sweepRefused(run);
   await sweepRefused(run);
   assert.equal(run.entry().reviewerRefused !== undefined, true);

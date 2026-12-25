@@ -3,7 +3,7 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { LoopRecorder } from "./instance-health/loop-minutes.ts";
 import type { Api, ReadBoard } from "./read-routes.types.ts";
 import type { TicketSource } from "./ticket-source/source.ts";
-import type { BoardSnapshot, SnapshotPost, ToBoard, ToRequests } from "./thread-messages.ts";
+import type { BoardSnapshot, SnapshotPost, ToBoard, ToRequests } from "./thread-messages.types.ts";
 
 /** The board thread as this thread reaches it: `parentPort`, or a test's stand-in. */
 export type BoardPort = Readonly<{ postMessage: (message: ToBoard) => void; on: (event: "message", listener: (message: ToRequests) => void) => unknown }>;

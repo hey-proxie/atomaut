@@ -11,11 +11,14 @@ import type { Ticket, TicketSource } from "./ticket-source/source.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { ticket, KEY, board, planningBoard, trackerClaimedBy, inProgress } from "./server/board-fixture.ts";
+import type { FiledTicket, PlacedRun } from "./server.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 test("A11-129: /api/terminal-run says whether a worker link's terminal is a run's now, a run that has ended, or none the board holds", async () => {
   const served = board({ port: 4747, ticketSettings: WRITER });
   served.store.set(queueWriter(served.store.get(), { id: "w1", request: "Show the requests", mode: "grill", placement: "auto", form: {} }, 1));
-  served.store.set(markWriterRunning(markWriterStarting(served.store.get(), "w1", 2), "w1", { workspace: "w1", pane: "w1:p1" }));
+  const starting = markWriterStarting(served.store.get(), "w1", 2);
+  served.store.set(markWriterRunning(starting, "w1", { workspace: "w1", pane: "w1:p1" }));
   const link = "http://127.0.0.1:7318/?ws=w1&pane=w1%3Ap1&view=terminal";
   assert.deepEqual(await served.api("POST", "/api/terminal-run", { body: { link } }), [200, { state: "live" }], "a waiting or working run's terminal is live");
   served.store.set(writerFailed(served.store.get(), "w1", { failure: "its agent exited: its herdr workspace is gone", now: 3 }));
@@ -47,7 +50,7 @@ function creating(): TicketSource {
  * @param b the board the run is on
  * @param tickets the tickets the run filed, each with its key, its address and whether the Pick view lists it
  */
-function filedBy(b: ReturnType<typeof board>, tickets: readonly { key: string; url: string | null; inPick: boolean }[]) {
+function filedBy(b: ReturnType<typeof board>, tickets: readonly FiledTicket[]) {
   b.store.set({ ...b.store.get(), writers: b.store.get().writers!.map((run) => ({ ...run, phase: "finished" as const, finishedAt: 4, tickets })) });
 }
 
@@ -71,7 +74,7 @@ test("a new-ticket request is queued as a run of the writer and shown with its s
  * The placement and form of the one run a body queued, as `/api/writer` shows them.
  * @param body the fields the request is sent with, besides its text
  */
-async function placedBy(body: Record<string, unknown>): Promise<{ placement: string; form: unknown; mode: string }> {
+async function placedBy(body: Record<string, unknown>): Promise<PlacedRun> {
   const served = board({ port: 4747, ticketSettings: WRITER, extra: {}, tracker: creating() });
   const [status, writers] = await served.api("POST", "/api/writer", { body: { request: "Show requests", ...body } }) as [number, any];
   assert.equal(status, 200);
@@ -89,15 +92,18 @@ test("A11-199: an auto request queues a run that places nothing, and a manual on
 });
 
 test("A11-199: a body that names no placement is read as its choices imply, so a caller from before placement behaves as it did", async () => {
-  assert.equal((await placedBy({})).placement, "auto");
+  const bare = await placedBy({});
+  assert.equal(bare.placement, "auto");
   assert.deepEqual(await placedBy({ repo: "nbl-ui-netbox", priority: "high" }), { placement: "manual", form: { repo: "nbl-ui-netbox", priority: "high" }, mode: "quick" });
-  assert.equal((await placedBy({ priority: "none" })).placement, "manual", "ui.html always sends a priority, even 'No priority', and that is a choice");
+  const none = await placedBy({ priority: "none" });
+  assert.equal(none.placement, "manual", "ui.html always sends a priority, even 'No priority', and that is a choice");
 });
 
 test("A11-199: a choice that is only spaces is not set, so an auto request naming one is not refused for it and a manual one leaves it to the writer", async () => {
-  assert.deepEqual(await placedBy({ placement: "auto", project: "   ", goal: " " }), { placement: "auto", form: {}, mode: "quick" });
+  assert.deepEqual(await placedBy({ placement: "auto", project: " ".repeat(3), goal: " " }), { placement: "auto", form: {}, mode: "quick" });
   assert.deepEqual(await placedBy({ placement: "manual", project: "  ", priority: "low" }), { placement: "manual", form: { priority: "low" }, mode: "quick" });
-  assert.equal((await placedBy({ goal: "  " })).placement, "auto", "and with no placement it implies none");
+  const goal = await placedBy({ goal: "  " });
+  assert.equal(goal.placement, "auto", "and with no placement it implies none");
 });
 
 test("A11-199: a placement that is not auto or manual is refused, and so is an auto request that names a choice", async () => {
@@ -115,10 +121,11 @@ test("A11-199: a placement that is not auto or manual is refused, and so is an a
   assert.deepEqual(served.ticks, [], "and wakes nothing");
 });
 
+const vague = () => createFakeTracker([{ ...ticket("NBF-1"), description: "Make the board nicer." }]);
+
 test("A11-443: POST /api/readiness scores the page's listed tickets through the board, once per description, and /api/config says whether the page asks; off, the model is never asked", async () => {
   const asked: string[] = [];
   const askReadiness = async (prompt: string) => { asked.push(prompt); return { status: 0, stdout: JSON.stringify({ result: '{"score": 15, "reasons": ["No acceptance criteria."]}' }), stderr: "" }; };
-  const vague = () => createFakeTracker([{ ...ticket("NBF-1"), description: "Make the board nicer." }]);
   const on = board({ port: 4747, ticketSettings: { readiness: true }, extra: { askReadiness }, tracker: vague() });
   await on.api("GET", "/api/tickets", { body: {} });
   const [, config] = await on.api("GET", "/api/config", { body: {} }) as [number, any];
@@ -153,7 +160,8 @@ test("the settings save the ticket writer's model and effort apart from the othe
   assert.deepEqual(saved.choice, { model: "opus", effort: "high", planModel: "opus", planEffort: "high", writerModel: "sonnet", writerEffort: "max" });
   const [, cleared] = await served.api("POST", "/api/choice", { body: { writerEffort: "" } }) as [number, any];
   assert.deepEqual(cleared.choice, { model: "opus", effort: "high", planModel: "opus", planEffort: "high", writerModel: "sonnet" }, "an empty effort clears the writer's effort alone");
-  assert.equal("writerEffort" in JSON.parse(readFileSync(join(served.dir, "choice.json"), "utf8")), false, "and the file names no value for it");
+  const choiceFile = JSON.parse(readFileSync(join(served.dir, "choice.json"), "utf8"));
+  assert.equal("writerEffort" in choiceFile, false, "and the file names no value for it");
   await assert.rejects(served.api("POST", "/api/choice", { body: { writerModel: "gpt" } }), /model must be one of/);
   await assert.rejects(served.api("POST", "/api/choice", { body: { writerEffort: "huge" } }), /effort must be one of/);
   assert.deepEqual(served.ticks, [], "a setting for new runs wakes nothing");
@@ -210,7 +218,7 @@ test("A11-420: a run's tickets are queued in the order given, on the choice it w
   const known = [{ ...ticket("NBF-1"), uploads: ["NBF-1-0001-plan-x.md"] }, ticket("NBF-2")];
   for (const listed of known) served.known.tickets.set(listed.key, listed);
   assert.deepEqual(await served.queueWritten(["NBF-2", "NBF-1"], { model: "sonnet", effort: "high", plan: true }, () => true), { queued: 2 });
-  assert.deepEqual(served.store.get().entries.map((e) => [e.ticket.key, e.model, e.effort, e.plan ?? null]),
+  assert.deepEqual(served.store.get().entries.map((entry) => [entry.ticket.key, entry.model, entry.effort, entry.plan ?? null]),
     [["NBF-2", "sonnet", "high", { model: "opus", effort: "max" }], ["NBF-1", "sonnet", "high", null]], "the order the run made them, each without a plan planned first");
 });
 
@@ -234,7 +242,7 @@ test("A11-420: a run's queueing is refused with the queue's own sentence when an
   const parent = board({ port: 4747, ticketSettings: {}, extra: {}, tracker: createFakeTracker([{ ...ticket("A11-24"), children: ["A11-25"] }, ticket("A11-25"), ticket("A11-30")]) });
   const queued = await parent.queueWritten(["A11-24", "A11-25", "A11-30"], { model: "sonnet", effort: "high", plan: false }, () => true);
   assert.deepEqual(queued, { queued: 2 }, "an epic a writer run filed, with its sub-issue, queues the sub-issue once and not the epic (A11-429)");
-  assert.deepEqual(parent.store.get().entries.map((e) => e.ticket.key), ["A11-25", "A11-30"]);
+  assert.deepEqual(parent.store.get().entries.map((entry) => entry.ticket.key), ["A11-25", "A11-30"]);
   await assert.rejects(parent.queueWritten(["NBF-404"], { model: "sonnet", effort: "high", plan: false }, () => true), /no ticket NBF-404/, "a ticket that cannot be read throws, as the route's read does");
 });
 
@@ -311,20 +319,24 @@ test("A11-257: the page is sent no needsDecision for a ticket with an open decis
   assert.equal(tickets[0].needsDecision, undefined);
   const [status, queue] = await served.api("POST", "/api/queue", { body: { keys: ["A11-50"], model: "opus", effort: "high" } }) as [number, any];
   assert.equal(status, 200);
-  assert.deepEqual(queue.entries.map((e: any) => e.ticket.key), ["A11-50"], "a ticket with an open decision is queued, not refused");
+  assert.deepEqual(queue.entries.map((entry: any) => entry.ticket.key), ["A11-50"], "a ticket with an open decision is queued, not refused");
 });
 
 test("A11-257: Queue its children takes a sub-issue with an open decision with the rest", async () => {
   const sub = { ...ticket("A11-51"), description: "" } as Ticket;
   const tracker: TicketSource = {
     assigned: async () => [DECIDING],
-    read: async (key) => (key === "A11-24" ? { ...ticket(key), children: ["A11-50", "A11-51"] } : key === "A11-50" ? DECIDING : key === "A11-51" ? sub : null),
+    read: async (key) => {
+      if (key === "A11-24") return { ...ticket(key), children: ["A11-50", "A11-51"] };
+      if (key === "A11-50") return DECIDING;
+      return key === "A11-51" ? sub : null;
+    },
     download: async () => [],
   };
   const served = board({ port: 4747, ticketSettings: {}, extra: {}, tracker });
   await served.api("GET", "/api/tickets", { body: {} });
   const [, answer] = await served.api("POST", "/api/queue-children", { body: { key: "A11-24", model: "opus", effort: "high" } }) as [number, any];
-  assert.deepEqual([...answer.keys].sort(), ["A11-50", "A11-51"]);
+  assert.deepEqual([...answer.keys].toSorted(compareCodeUnits), ["A11-50", "A11-51"]);
   assert.doesNotMatch(String(answer.note), /open decision/);
 });
 
@@ -359,7 +371,8 @@ test("A11-255: the board's dependency sweep asks the writer for a major, records
   const [, writing] = await served.api("GET", "/api/writer", { body: {} }) as [number, any];
   assert.equal(writing.runs.length, 1, "one request, however often it is swept");
   assert.equal(writing.runs[0].team, "A11", "the request carries the epic's team (A11-267)");
-  assert.equal(JSON.parse(readFileSync(join(served.dir, "dependency-tickets.json"), "utf8")).tickets["o/r:@x/y@2"].state, "requested");
+  const dependencyTickets = JSON.parse(readFileSync(join(served.dir, "dependency-tickets.json"), "utf8"));
+  assert.equal(dependencyTickets.tickets["o/r:@x/y@2"].state, "requested");
   served.store.set({ ...served.store.get(), writers: served.store.get().writers!.map((run) => ({ ...run, phase: "finished" as const, finishedAt: 4, tickets: [{ key: "NBF-101", url: null, inPick: true }] })) });
   await served.api("POST", "/api/choice", { body: { model: "sonnet", effort: "low" } });
   await sweep();

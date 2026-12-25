@@ -4,7 +4,8 @@ import type { WaitingAsk } from "./jobserver/index.types.ts";
 import type { EventSourceRow } from "./change-hints/event-source.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { createBoard } from "./server.ts";
-import type { RequestThreadData, ToBoard, ToRequests } from "./thread-messages.ts";
+import type { RequestThreadData } from "./thread-messages.ts";
+import type { ToBoard, ToRequests } from "./thread-messages.types.ts";
 
 /** The board the board thread reads and routes through: the board `createBoard` made. */
 export type ThreadBoard = Pick<ReturnType<typeof createBoard>, "api" | "known" | "store" | "pool" | "update" | "terminalAddress">;

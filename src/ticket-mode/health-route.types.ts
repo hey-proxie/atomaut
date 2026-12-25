@@ -6,7 +6,7 @@ import type { CallFigures, CallLedger } from "./outside-calls/call-outcomes.ts";
 import type { HealthFigures, MeasuredFigures } from "./instance-health/health-figures.ts";
 import type { RollingCount } from "./outside-calls/rolling-count.ts";
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
-import type { BoardSnapshot } from "./thread-messages.ts";
+import type { BoardSnapshot } from "./thread-messages.types.ts";
 import type { WatchdogView } from "./instance-health/watchdog-record.ts";
 
 /**
