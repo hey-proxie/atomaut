@@ -16,19 +16,19 @@ export const queueFileOf = (settings: Pick<TicketSettings, "stateDir">): string 
 /**
  * The instance's live runs, from its queue file in the state directory the host file names. Null when there is no host file or it holds no
  * ticket settings: that machine's update is not held back by a queue it cannot read. A queue that cannot be read gives null, never zero, so the drain can tell unknown from none.
- * @param env the environment that may name the host file
+ * @param environment the environment that may name the host file
  */
-export function readLiveRuns(env: NodeJS.ProcessEnv = process.env): number | null {
-  const queue = readQueue(env);
+export function readLiveRuns(environment: NodeJS.ProcessEnv = process.env): number | null {
+  const queue = readQueue(environment);
   return queue === null ? null : liveRunCount(queue);
 }
 
 /**
  * The instance's queue, from the state directory the host file names, or null when that cannot be read. The instance is the queue's one writer, so this reads it as the instance last saved it.
- * @param env the environment that may name the host file
+ * @param environment the environment that may name the host file
  */
-export function readQueue(env: NodeJS.ProcessEnv = process.env): Queue | null {
-  const settings = hostSettings(env);
+export function readQueue(environment: NodeJS.ProcessEnv = process.env): Queue | null {
+  const settings = hostSettings(environment);
   return settings === null ? null : loadedQueue(settings);
 }
 
@@ -42,11 +42,11 @@ function loadedQueue(settings: TicketSettings): Queue | null {
 
 /**
  * The host file's ticket settings, or null when they cannot be read.
- * @param env the environment that may name the host file
+ * @param environment the environment that may name the host file
  */
-export function hostSettings(env: NodeJS.ProcessEnv = process.env): TicketSettings | null {
+export function hostSettings(environment: NodeJS.ProcessEnv = process.env): TicketSettings | null {
   try {
-    return readTicketSettings({ ...env, [HOST_FILE_ENV]: hostFilePath(env) });
+    return readTicketSettings({ ...environment, [HOST_FILE_ENV]: hostFilePath(environment) });
   } catch {
     return null;
   }
@@ -54,9 +54,9 @@ export function hostSettings(env: NodeJS.ProcessEnv = process.env): TicketSettin
 
 /**
  * How many of the instance's runs are still starting (A11-294), or null when its queue cannot be read.
- * @param env the environment that may name the host file
+ * @param environment the environment that may name the host file
  */
-export function readStartingRuns(env: NodeJS.ProcessEnv = process.env): number | null {
-  const queue = readQueue(env);
+export function readStartingRuns(environment: NodeJS.ProcessEnv = process.env): number | null {
+  const queue = readQueue(environment);
   return queue === null ? null : startingRunCount(queue);
 }

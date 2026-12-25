@@ -6,15 +6,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONNECTORS as LINEAR_CONNECTORS } from "../../plugins/linear/connectors.ts";
 import { onboard } from "./onboard.ts";
-import { KEY, TERMINAL, options, deps } from "./onboard/onboard-world-fixture.ts";
+import { KEY, TERMINAL, options, deps as dependencies } from "./onboard/onboard-world-fixture.ts";
 
 test("onboard writes clones and the key source from flags, keeps the host file's other keys in their blocks, and starts the instance service", async () => {
-  const { deps: onboardDeps, home, repo, stored, printed, started } = deps();
+  const { deps: onboardDependencies, home, repo, stored, printed, started } = dependencies();
   stored.set("keychain:agent-org-linear", KEY);
   const hostFile = join(home, ".atomaut", "host.json");
   mkdirSync(join(home, ".atomaut"));
   writeFileSync(hostFile, JSON.stringify({ stateDir: "/var/agent-org", tickets: { max: 5 } }));
-  await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear" }), onboardDeps);
+  await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear" }), onboardDependencies);
   assert.deepEqual(JSON.parse(readFileSync(hostFile, "utf8")), {
     stateDir: "/var/agent-org", clones: { netbox: repo },
     tickets: {
@@ -32,32 +32,32 @@ test("onboard writes clones and the key source from flags, keeps the host file's
 });
 
 test("onboard refuses to write over a host file that is not JSON", async () => {
-  const { deps: onboardDeps, home, repo } = deps();
+  const { deps: onboardDependencies, home, repo } = dependencies();
   mkdirSync(join(home, ".atomaut"));
   writeFileSync(join(home, ".atomaut", "host.json"), "{ not json");
-  await assert.rejects(onboard(options({ repos: [repo] }), onboardDeps), /is not valid JSON, so onboard will not write over it/);
+  await assert.rejects(onboard(options({ repos: [repo] }), onboardDependencies), /is not valid JSON, so onboard will not write over it/);
 });
 
 test("onboard refuses a Keychain service name a shell would not read as it is", async () => {
-  const { deps: onboardDeps, repo } = deps();
-  await assert.rejects(onboard(options({ repos: [repo], keychain: "x; touch pwned" }), onboardDeps), /is not a Keychain service name/);
+  const { deps: onboardDependencies, repo } = dependencies();
+  await assert.rejects(onboard(options({ repos: [repo], keychain: "x; touch pwned" }), onboardDependencies), /is not a Keychain service name/);
 });
 
 test("onboard records the host file's path for shells with no ATOMAUT_HOST, and the update channel it is given", async () => {
-  const { deps: onboardDeps, home, repo } = deps({ env: { ATOMAUT_HOST: "/elsewhere/host.json" } });
+  const { deps: onboardDependencies, home, repo } = dependencies({ env: { ATOMAUT_HOST: "/elsewhere/host.json" } });
   const writes = new Map<string, string>();
-  const write = onboardDeps.writeFile;
-  await onboard(options({ repos: [repo], updateChannel: "main" }), { ...onboardDeps, writeFile: (path, text) => { writes.set(path, text); if (!path.startsWith("/elsewhere")) write(path, text); } });
+  const write = onboardDependencies.writeFile;
+  await onboard(options({ repos: [repo], updateChannel: "main" }), { ...onboardDependencies, writeFile: (path, text) => { writes.set(path, text); if (!path.startsWith("/elsewhere")) write(path, text); } });
   assert.equal(writes.get(join(home, ".atomaut", "host-file")), "/elsewhere/host.json\n");
   assert.equal(writes.get(join(home, ".atomaut", "update-channel")), "main\n");
   assert.ok(writes.has("/elsewhere/host.json"));
 });
 
 test("HEY-280: onboard --no-auto-update marks updates as off on purpose, and onboard without it does not", async () => {
-  const opted = deps();
+  const opted = dependencies();
   await onboard(options({ repos: [opted.repo], autoUpdate: false }), opted.deps);
   assert.equal(existsSync(join(opted.home, ".atomaut", "auto-update-off")), true);
-  const kept = deps();
+  const kept = dependencies();
   await onboard(options({ repos: [kept.repo] }), kept.deps);
   assert.equal(existsSync(join(kept.home, ".atomaut", "auto-update-off")), false);
 });

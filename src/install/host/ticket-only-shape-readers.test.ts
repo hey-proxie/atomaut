@@ -17,7 +17,7 @@ import { planHostFix } from "../migration/migrate-host.ts";
 import { onboard, type OnboardDeps, type OnboardOptions } from "../onboard.ts";
 import { realShellDeps, shellContext } from "../shell-command/shell-command.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
-import type { Prompts } from "../prompts.ts";
+import type { Prompts } from "../prompts.types.ts";
 import { unitFor, type RunResult, type ServiceDeps } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import type { ChromiumReport } from "../programs/chromium.ts";

@@ -11,7 +11,8 @@
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { agentOrgHome, type Env } from "../paths.ts";
+import { agentOrgHome } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 
 /** What a release must hold to run: the server and the browser client it serves. */
 const RELEASE_FILES = ["ovis-server", join("dist", "index.html")] as const;

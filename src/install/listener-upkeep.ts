@@ -7,7 +7,7 @@ import { attempt, messageOf } from "../lib/attempt.ts";
 import { listenerWanted } from "../messaging/listener-wanted.ts";
 import { hostFilePath } from "./paths.ts";
 import type { ConventionsUpdate } from "./programs/plugin-install.ts";
-import { type ServiceDeps, unloadLaunchdService } from "./service.ts";
+import { type ServiceDeps as ServiceDependencies, unloadLaunchdService } from "./service.ts";
 
 const NOTHING: ConventionsUpdate = Object.freeze({ said: [], failed: [] });
 
@@ -15,13 +15,13 @@ const NOTHING: ConventionsUpdate = Object.freeze({ said: [], failed: [] });
  * Unloads a loaded listener on a Mac where no messaging is set, and says so in one line. A listener is left as it is when messaging is on or cannot be read. Never throws.
  * @param services the service manager, files and env of the machine
  */
-export function keepListener(services: ServiceDeps): ConventionsUpdate {
+export function keepListener(services: ServiceDependencies): ConventionsUpdate {
   if (services.platform !== "darwin") return NOTHING;
   const done = attempt(() => unloadWhereOff(services));
-  return done.ok ? done.value : { said: [], failed: [`the listener service could not be unloaded: ${messageOf(done.error).split("\n")[0]}. Run \`atomaut stop listener\``] };
+  return done.ok ? done.value : { said: [], failed: [`the listener service could not be unloaded: ${messageOf(done.error).split("\n", 1)[0]}. Run \`atomaut stop listener\``] };
 }
 
-function unloadWhereOff(services: ServiceDeps): ConventionsUpdate {
+function unloadWhereOff(services: ServiceDependencies): ConventionsUpdate {
   const hostPath = hostFilePath(services.env, services.home, services.read);
   const wanted = listenerWanted({ hostPath, home: services.home, read: (path) => textOf(services, path) });
   if (wanted !== "off" || !unloadLaunchdService("listener", services)) return NOTHING;
@@ -29,7 +29,7 @@ function unloadWhereOff(services: ServiceDeps): ConventionsUpdate {
 }
 
 /** The text of `path` as the reader of `services` gives it. THROWS when it cannot be read. */
-function textOf(services: ServiceDeps, path: string): string {
+function textOf(services: ServiceDependencies, path: string): string {
   const text = services.read(path);
   if (text === null) throw new Error(`${path} cannot be read`);
   return text;

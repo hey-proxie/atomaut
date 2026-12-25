@@ -12,7 +12,8 @@ import { editProjectDeclaration } from "../../ticket-mode/settings-view/settings
 import { newTeam, stubLinear } from "../../../plugins/linear/stub.ts";
 import { type ExecResult } from "../../plugins/manifest.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-import { PromptCancelled, type Prompts } from "../prompts.ts";
+import { PromptCancelled } from "../prompts.ts";
+import type { Prompts } from "../prompts.types.ts";
 import { KEY, PEM, pluginWorld, BROWSERS_READY, linearKnowsTheKey, hostOf, deps, NO_PROMPTS, STACK_LISTED } from "./onboard-world-fixture.ts";
 
 export const TRACKER_ROWS = ["tracker states", "ticket label", "dependency epic"];

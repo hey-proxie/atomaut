@@ -8,8 +8,8 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { shimTextFor } from "./launcher.ts";
 import type { CopyComparison } from "../tool-copy/tool-copy.ts";
 import { checkCommand, outcomeLines } from "../shell-command-cli.ts";
-import { fixShellCommand, type FixDeps } from "./shell-command-fix.ts";
-import { judgeShellCommand, readShellCommand, realShellDeps, shellContext, type ShellDeps } from "./shell-command.ts";
+import { fixShellCommand, type FixDependencies } from "./shell-command-fix.ts";
+import { judgeShellCommand, readShellCommand, realShellDeps, shellContext, type ShellDependencies } from "./shell-command.ts";
 
 const OLD: CopyComparison = { kind: "older", copy: "v0.276.0", installed: "v0.304.1" };
 const NEWER: CopyComparison = { kind: "newer-or-same", copy: "main@1a2b3c4", installed: "v0.304.1" };
@@ -129,7 +129,7 @@ test("with SHELL unset the first atomaut on PATH is read, as a file", () => {
   const sandbox = world();
   const shim = join(sandbox.binDir, "atomaut");
   writeFileSync(shim, shimTextFor(sandbox.tool), { mode: 0o755 });
-  const deps: ShellDeps = { ...sandbox.shell(null, () => ({ kind: "installed" }), {}), which: () => shim };
+  const deps: ShellDependencies = { ...sandbox.shell(null, () => ({ kind: "installed" }), {}), which: () => shim };
   assert.equal(judgeShellCommand(readShellCommand(deps), sandbox.context).ok, true);
 });
 
@@ -241,8 +241,8 @@ function world() {
   symlinkSync("versions/v0.304.1", join(tool, "current"));
   mkdirSync(binDir, { recursive: true });
   const context = { tool, binDir, devTool: null, home, orgHost: false };
-  const fix: FixDeps = { home, binDir, tool, now: () => NOW, orgHost: false, accepts: () => true };
-  const shell = (typed: string | null, compare: ShellDeps["compare"] = () => OLD, env: Record<string, string | undefined> = { SHELL: "/bin/zsh" }): ShellDeps => ({
+  const fix: FixDependencies = { home, binDir, tool, now: () => NOW, orgHost: false, accepts: () => true };
+  const shell = (typed: string | null, compare: ShellDependencies["compare"] = () => OLD, env: Record<string, string | undefined> = { SHELL: "/bin/zsh" }): ShellDependencies => ({
     ...realShellDeps(env, home, tool), type: () => typed, compare,
   });
   const rc = (name: string, text: string): string => {
@@ -256,7 +256,7 @@ function world() {
  * A shell that answers `type agent-org` from the files it would read: the alias in `.zshrc` while it is live, else the file in `binDir`, else nothing.
  * @param sandbox the home folder and the install the shell reads
  */
-function fakeShell(sandbox: ReturnType<typeof world>): ShellDeps {
+function fakeShell(sandbox: ReturnType<typeof world>): ShellDependencies {
   const type = (): string | null => {
     const rc = existsSync(join(sandbox.home, ".zshrc")) ? readFileSync(join(sandbox.home, ".zshrc"), "utf8") : "";
     const alias = /^alias atomaut='(.*)'$/m.exec(rc);

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { herdrVersionOf } from "../herdr-upkeep.ts";
-import type { Env } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 import { runProgram } from "../programs/plugin-install.ts";
 import { writeAtomic } from "../write-atomic.ts";
 

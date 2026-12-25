@@ -10,8 +10,9 @@ import { attempt } from "../../lib/attempt.ts";
 import { isToolVersion, LATEST } from "../../lib/release-tag.ts";
 import { keepListener } from "../listener-upkeep.ts";
 import { liveRestartSeams, reportRestarts } from "../restart-watch/report.ts";
-import { defaultServiceDeps, ioWeightWarning, keepRunsSlice, registerService, reloadService, restartService, serviceState, type ServiceDeps } from "../service.ts";
-import { hostFilePath, readOrNull, TOOL_ROOT, type Env } from "../paths.ts";
+import { defaultServiceDependencies, ioWeightWarning, keepRunsSlice, registerService, reloadService, restartService, serviceState, type ServiceDeps } from "../service.ts";
+import { hostFilePath, readOrNull, TOOL_ROOT } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 import { hostSettings, readLiveRuns, readQueue, readStartingRuns } from "../instance-queue.ts";
 import { toolRootsInUse } from "../../ticket-mode/queue/queue-pins.ts";
 import type { Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
@@ -31,7 +32,7 @@ import { gitRemoteTags, herdrStatusPath, herdrUpkeep, readHerdrStatus, runHerdr,
 import { standingFacts, standingFactsPath } from "../migration/standing-facts.ts";
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
 import { runPluginAction, type PluginActionRun } from "../herdr/herdr-program.ts";
-import { herdrConfigDir } from "../terminal.ts";
+import { herdrConfigDirectory } from "../terminal.ts";
 import { hostInstallUpkeep } from "../host/host-install.ts";
 import { hostCheckHistoryPath, recordHostCheck } from "../host/host-check-history.ts";
 import { messageOf } from "../doctor/doctor-repair.ts";
@@ -45,7 +46,7 @@ import { UpdateRefusal, type Channel, type UpdateDeps } from "./deps.ts";
  */
 export function defaultUpdateDeps(upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewest): UpdateDeps {
   process.env.COREPACK_ENABLE_DOWNLOAD_PROMPT = "0";
-  const wired: WiringFacts = { home: homedir(), services: defaultServiceDeps(), settings: hostSettings() };
+  const wired: WiringFacts = { home: homedir(), services: defaultServiceDependencies(), settings: hostSettings() };
   return {
     ...mirrorDeps(wired),
     ...serviceDeps(wired),
@@ -261,7 +262,7 @@ function herdrCommandWiring(seams: HerdrSeams): Pick<PluginReinstallDependencies
 function herdrMachineWiring(services: ServiceDeps): Pick<PluginReinstallDependencies, "pluginsJson" | "bunDir" | "path" | "exists" | "terminalState" | "restartTerminal" | "now"> {
   const { env, home } = services;
   return {
-    pluginsJson: () => services.read(join(herdrConfigDir(env, home), "plugins.json")),
+    pluginsJson: () => services.read(join(herdrConfigDirectory(env, home), "plugins.json")),
     bunDir: () => bunFolder(services),
     path: env.PATH ?? "/usr/bin:/bin",
     exists: services.exists,

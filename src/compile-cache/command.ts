@@ -8,7 +8,7 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { type Env } from "../install/paths.ts";
+import type { Env } from "../install/paths.types.ts";
 import { cacheRootOf } from "./cache-root.ts";
 import { readMountInfo, recordsReads, resolved } from "./mounts.ts";
 import { nodesInUse, type NodesInUse } from "./nodes-in-use.ts";

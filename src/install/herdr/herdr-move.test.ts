@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { startHerdr, type MoveDeps } from "./herdr-move.ts";
+import { startHerdr, type MoveDependencies } from "./herdr-move.ts";
 import { IN_UNIT, macStandIn, type MacStandIn } from "./herdr-move-mac.ts";
 import { main } from "../service.ts";
 
@@ -66,7 +66,7 @@ test("a launchctl that refuses the unit fails step 3 with the fix, and a herdr t
 
 test("a unit that cannot be written fails step 1 and says which folder to make writable", async () => {
   const { deps, unit } = mac({ from: { kind: "none" } });
-  const unwritable: MoveDeps = { ...deps, services: { ...deps.services, write: () => { throw new Error("EACCES: permission denied"); } } };
+  const unwritable: MoveDependencies = { ...deps, services: { ...deps.services, write: () => { throw new Error("EACCES: permission denied"); } } };
   await assert.rejects(() => startHerdr({ move: true }, unwritable), (err: Error) => err.message.startsWith("step 1 of 4 (registering the unit) failed: EACCES: permission denied. Make ")
     && err.message.includes(unit.path.slice(0, unit.path.lastIndexOf("/"))));
 });

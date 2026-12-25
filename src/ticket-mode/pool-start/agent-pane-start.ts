@@ -4,7 +4,7 @@
 import { closesOut, closesSettled } from "../pool/pool-close.ts";
 import { agentStartArgs, closedNoteAsync, openPaneAsync, readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { defaultStartServer, herdrRefusal, herdrServiceOf } from "../pool/pool-herdr.ts";
-import { defaultServiceDeps } from "../../install/service.ts";
+import { defaultServiceDependencies } from "../../install/service.ts";
 import { refuseUnreadableHostFile } from "../run-environment/host-file-check.ts";
 import { capPane } from "../run-scope/cap-pane.ts";
 import { RUN_UNIT_ENV, runUnitName } from "../run-scope/scope.ts";
@@ -151,7 +151,7 @@ export async function ensureSession(ctx: PoolContext): Promise<void> {
 
 function startHerdrServer(ctx: PoolContext): void {
   const { deps, settings } = ctx;
-  const service = deps.herdrService ?? (deps.startServer === undefined ? herdrServiceOf(defaultServiceDeps()) : undefined);
+  const service = deps.herdrService ?? (deps.startServer === undefined ? herdrServiceOf(defaultServiceDependencies()) : undefined);
   if (service?.registered()) service.start();
   else (deps.startServer ?? defaultStartServer)(settings.herdrSession);
 }

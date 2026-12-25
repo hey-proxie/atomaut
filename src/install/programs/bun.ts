@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { crc32, inflateRawSync } from "node:zlib";
 import { delimiter, join } from "node:path";
-import type { Env } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 import { writeAtomic } from "../write-atomic.ts";
 
 export class BunRefusal extends Error {}

@@ -2,7 +2,8 @@
 // @ts-check
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { agentOrgHome, type Env } from "../paths.ts";
+import { agentOrgHome } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import { agoWords } from "../../lib/ago-words.ts";
 import { attempt } from "../../lib/attempt.ts";

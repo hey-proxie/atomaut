@@ -4,7 +4,8 @@
 import type { RunnableRepair } from "../../plugins/manifest.ts";
 import type { Check } from "../doctor/rows/check-row.ts";
 import { messageOf, needsFix } from "../doctor/doctor-repair.ts";
-import { PromptCancelled, type Prompts } from "../prompts.ts";
+import { PromptCancelled } from "../prompts.ts";
+import type { Prompts } from "../prompts.types.ts";
 import type { OnboardOptions, Session } from "./run-inputs.ts";
 
 /** A row whose repair onboard runs: it creates something, which is asked first, or it writes a setting onboard would write itself (`Repair.atOnboarding`). */

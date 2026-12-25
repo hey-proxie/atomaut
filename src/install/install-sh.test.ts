@@ -13,7 +13,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PINNED_PNPM, INSTALL_FLAGS, ESCAPE, SCRIPT_IS_UTIL_LINUX, currentOf, dependencyRelease, fixture, install, installOnTerminal, lastLine, launch, oldNodeDirectory, shown, stub, toolsDirectory } from "./install-sh-fixture.ts";
+import { PINNED_PNPM, INSTALL_FLAGS, ESCAPE, IS_SCRIPT_UTIL_LINUX, currentOf, dependencyRelease, fixture, install, installOnTerminal, lastLine, launch, oldNodeDirectory, shown, stub, toolsDirectory } from "./install-sh-fixture.ts";
 
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
 
@@ -220,7 +220,7 @@ test("a success ends with the OK line, and its whole report is the plain form: n
   assert.equal(result.stdout.includes(ESCAPE) || result.stdout.includes("✓"), false);
 });
 
-test("on a terminal the report is the ticket's example, in colour, and NO_COLOR keeps the marks and drops the colour", { skip: !SCRIPT_IS_UTIL_LINUX && "util-linux `script` gives a pseudo-terminal; this machine's `script` is not that one" }, () => {
+test("on a terminal the report is the ticket's example, in colour, and NO_COLOR keeps the marks and drops the colour", { skip: !IS_SCRIPT_UTIL_LINUX && "util-linux `script` gives a pseudo-terminal; this machine's `script` is not that one" }, () => {
   const { root, home, repo, path } = fixture();
   dependencyRelease(root, repo);
   const corepack = join(stub({ root, folder: "pnpm-bin", name: "corepack" }), "corepack");
@@ -250,7 +250,7 @@ test("on a terminal the report is the ticket's example, in colour, and NO_COLOR 
   assert.equal(plainColour.stdout.replaceAll("\r", ""), expected);
 });
 
-test("on a terminal a failure marks the failed step, says atomaut was not installed, then the reasons and the fix commands, indented", { skip: !SCRIPT_IS_UTIL_LINUX && "util-linux `script` gives a pseudo-terminal; this machine's `script` is not that one" }, () => {
+test("on a terminal a failure marks the failed step, says atomaut was not installed, then the reasons and the fix commands, indented", { skip: !IS_SCRIPT_UTIL_LINUX && "util-linux `script` gives a pseudo-terminal; this machine's `script` is not that one" }, () => {
   const { root, home, repo } = fixture();
   const result = installOnTerminal({ home, path: `${oldNodeDirectory(root)}:${toolsDirectory(root)}`, repo });
   assert.equal(result.status, 1);

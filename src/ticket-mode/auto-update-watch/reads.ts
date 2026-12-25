@@ -5,7 +5,7 @@
  */
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { areUpdatesMarkedOff, defaultServiceDeps, disabledProbe, hasOldUnit, oldUnitEnv, oldUnitNames, type RunResult, type ScheduleNames, type ServiceDeps, serviceStateAsync, unitFor, UPDATER, UPDATER_NAMES } from "../../install/service.ts";
+import { areUpdatesMarkedOff, defaultServiceDependencies, disabledProbe, hasOldUnit, oldUnitEnv, oldUnitNames, type RunResult, type ScheduleNames, type ServiceDeps, serviceStateAsync, unitFor, UPDATER, UPDATER_NAMES } from "../../install/service.ts";
 import { isUpdateRunning } from "../../install/tool-copy/tool-install.ts";
 import { toolDir } from "../../install/tool-copy/tool-versions.ts";
 import { readUpdateStatus, type StatusFile, updateStatusPath } from "../../install/update/update-safety.ts";
@@ -37,7 +37,7 @@ const ACTIVE: readonly string[] = ["active", "activating"];
 
 /** This machine's auto-update. */
 export function liveAutoUpdateSeams(): AutoUpdateSeams {
-  const deps = defaultServiceDeps();
+  const deps = defaultServiceDependencies();
   return {
     startedAt: Date.now() - process.uptime() * MS_PER_SECOND,
     state: () => updaterState(deps, stateCall),

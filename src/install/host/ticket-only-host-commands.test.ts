@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { isTicketOnlyHost } from "../../project/project-config.ts";
-import { defaultServiceDeps, main } from "../service.ts";
+import { defaultServiceDependencies, main } from "../service.ts";
 import { hostInstallUpkeep } from "./host-install.ts";
 
 const CHECKOUT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -79,7 +79,7 @@ function runOnHost(program: string, args: string[], host: string) {
 /** `start listener` on `host`, on a machine that states it is Linux and whose service manager must not be asked (HEY-373: on a Mac this test replaced the user's own listener). */
 async function startListenerOnLinux(host: string) {
   const errors: string[] = [];
-  const deps = { ...defaultServiceDeps(), platform: "linux" as const, env: childEnv(host), home: freshHome(), run: () => assert.fail("no service manager is asked") };
+  const deps = { ...defaultServiceDependencies(), platform: "linux" as const, env: childEnv(host), home: freshHome(), run: () => assert.fail("no service manager is asked") };
   const status = await main(["start", "listener"], deps, { out: { log: () => undefined, error: (line: string) => errors.push(line) } });
   return { status, stderr: errors.join("\n") };
 }

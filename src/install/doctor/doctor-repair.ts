@@ -11,8 +11,9 @@ import { defaultGit } from "../../ticket-mode/worktree-ready/worktree.ts";
 import { ensureBun, realBunDeps } from "../programs/bun.ts";
 import { installHerdr, realHerdrInstallDeps } from "../herdr/herdr-install.ts";
 import { reinstallPlugin } from "../herdr-upkeep.ts";
-import { hostFilePath, readOrNull, TOOL_ROOT, type Env } from "../paths.ts";
-import { defaultServiceDeps } from "../service.ts";
+import { hostFilePath, readOrNull, TOOL_ROOT } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
+import { defaultServiceDependencies } from "../service.ts";
 import { fetchMissingUiBuild } from "../tool-copy/tool-install.ts";
 import { writeAtomic } from "../write-atomic.ts";
 
@@ -286,7 +287,7 @@ function pluginSeams({ env, home, platform, arch }: Machine): Pick<RepairSeams, 
       if (underTests(env)) throw new Error(UNDER_TESTS);
       const bun = await ensureBun(realBunDeps({ home, env, platform, arch }));
       const { herdrPluginWiring } = await importUpdate();
-      const did = reinstallPlugin(herdrPluginWiring(defaultServiceDeps()), repo, tag);
+      const did = reinstallPlugin(herdrPluginWiring(defaultServiceDependencies()), repo, tag);
       return bun.installed ? `installed bun at ${bun.path}; ${did}` : did;
     },
   };

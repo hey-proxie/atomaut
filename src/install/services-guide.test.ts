@@ -11,7 +11,7 @@ const guide = read("docs/guide/services.md");
 const voiceReadme = read("plugins/voice/README.md");
 
 /** The services `command`'s row names in brackets: `[herdr\|instance]` is `herdr` and `instance`. */
-const listedIn = (command: string): string[] => /\[([a-z\\|-]+)\]/.exec(row(command))?.[1]?.split("\\|") ?? [];
+const listedIn = (command: string): string[] => /\[([a-z\\|-]+)\]/.exec(row(command))?.[1]?.split(String.raw`\|`) ?? [];
 
 /** The table row of `atomaut <command>`, where `command` is its first word. */
 function row(command: string): string {

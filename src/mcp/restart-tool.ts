@@ -1,5 +1,5 @@
 // @ts-check
-import { defaultServiceDeps, restartService, type ServiceName, type ServiceState, serviceState } from "../install/service.ts";
+import { defaultServiceDependencies, restartService, type ServiceName, type ServiceState, serviceState } from "../install/service.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, objectSchema } from "./args.ts";
 import { type BoardClient, failureText } from "./board-client.ts";
@@ -24,7 +24,7 @@ export const HEALTH_EVERY_MS = 3_000;
  * The restart runs from this process on the host, because an instance that restarts itself is killed before it can answer the call.
  */
 export function hostServices(): ServiceControl {
-  return { restart: (name) => restartService(name, defaultServiceDeps()), state: (name) => serviceState(name, defaultServiceDeps()) };
+  return { restart: (name) => restartService(name, defaultServiceDependencies()), state: (name) => serviceState(name, defaultServiceDependencies()) };
 }
 
 const refused = (text: string): ToolAnswer => ({ text, isError: true });

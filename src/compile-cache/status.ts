@@ -6,7 +6,8 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { access, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { agentOrgHome, type Env } from "../install/paths.ts";
+import { agentOrgHome } from "../install/paths.ts";
+import type { Env } from "../install/paths.types.ts";
 import { type Figure } from "./figures.ts";
 
 const PERMISSION_TEXT = "The compile-cache pile may be cleared on this host. `atomaut prune-compile-cache --hold-clearing` takes it back.\n";

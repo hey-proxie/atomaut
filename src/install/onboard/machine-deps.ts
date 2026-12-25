@@ -20,11 +20,12 @@ import { newestPluginTag } from "../herdr-upkeep.ts";
 import { defaultMoveDeps, startHerdr } from "../herdr/herdr-move.ts";
 import { clackPrompts } from "../prompts.ts";
 import { runProgram } from "../programs/plugin-install.ts";
-import { type Env, readOrNull } from "../paths.ts";
+import { readOrNull } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 import { keepListener } from "../listener-upkeep.ts";
 import { type ServiceDeps, startService } from "../service.ts";
 import { realShellDeps } from "../shell-command/shell-command.ts";
-import { herdrConfigDir } from "../terminal.ts";
+import { herdrConfigDirectory } from "../terminal.ts";
 import { toolDir } from "../tool-copy/tool-versions.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import type { OnboardDeps } from "./run-inputs.ts";
@@ -73,7 +74,7 @@ function installDeps(home: string) {
     ensureBun: () => ensureBun(realBunDeps({ home, env: process.env, platform: process.platform, arch: process.arch })),
     installHerdr: () => installHerdr(realHerdrInstallDeps({ home, env: process.env, platform: process.platform, arch: process.arch })),
     putOnPath: (dir) => { process.env.PATH = [process.env.PATH, dir].filter(Boolean).join(delimiter); },
-    herdrPlugins: () => readOrNull(join(herdrConfigDir(process.env, home), "plugins.json")),
+    herdrPlugins: () => readOrNull(join(herdrConfigDirectory(process.env, home), "plugins.json")),
     newestPluginTag: (repo) => newestPluginTag(repo),
   } satisfies Partial<OnboardDeps>;
 }

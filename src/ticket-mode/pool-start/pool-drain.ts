@@ -2,7 +2,7 @@
 import { homedir } from "node:os";
 import { drainPath, readDrain, writeDrain, type Drain, type DrainRecord } from "../../install/update/update-drain.ts";
 import { holdStands, readBootId, readRebootHold, rebootHoldPath } from "../../install/update/reboot-hold.ts";
-import { defaultServiceDeps, runAutoUpdateNow } from "../../install/service.ts";
+import { defaultServiceDependencies, runAutoUpdateNow } from "../../install/service.ts";
 import { herdrReason } from "../../agents/herdr-agents.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
@@ -25,7 +25,7 @@ export const defaultDrainStore = (): DrainStore => {
 
 /** Starts the auto-update service now. A refusal is said and never thrown: the timer applies the update at its next run all the same. */
 export const defaultStartUpdate = (): void => {
-  const started = attempt(() => runAutoUpdateNow(defaultServiceDeps()));
+  const started = attempt(() => runAutoUpdateNow(defaultServiceDependencies()));
   if (!started.ok) log(`the update could not be started now (${messageOf(started.error)}); the next timer run applies it`);
 };
 

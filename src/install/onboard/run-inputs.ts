@@ -5,15 +5,15 @@ import type { ConventionsUpdate } from "../programs/plugin-install.ts";
 import type { Check } from "../doctor/rows/check-row.ts";
 import type { ChromiumReport } from "../programs/chromium.ts";
 import type { Account, ProgramRunner } from "../gh-account.types.ts";
-import type { Env } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { LoadResult } from "../../plugins/loader.ts";
 import type { Catalog, PluginDeps } from "../../plugins/manifest.ts";
 import type { Providers } from "../../ticket-mode/providers/providers.ts";
-import type { Prompts } from "../prompts.ts";
+import type { Prompts } from "../prompts.types.ts";
 import type { OnboardOutput } from "./onboard-output.ts";
 import type { RunResult, ServiceName, UpdateChannel } from "../service.ts";
-import type { ShellDeps } from "../shell-command/shell-command.ts";
+import type { ShellDependencies } from "../shell-command/shell-command.ts";
 import type { ServiceOutcome } from "./service-starts.ts";
 
 export type OnboardOptions = Readonly<{
@@ -85,7 +85,7 @@ export type OnboardDeps = Readonly<{
   /** The GitHub CLI as `account` (A11-106): the gh stack extension is listed and installed through it. */
   ghAs: (account: Account) => ProgramRunner;
   /** What the person's login shell runs for `atomaut`, and the copy it ends in (A11-285). A test injects one, so no shell is started. */
-  shell: ShellDeps;
+  shell: ShellDependencies;
   /** The checks `atomaut doctor` runs, read now: printed as onboard's last report (A11-145). */
   diagnose: () => Promise<Check[]>;
   /** The Chromium builds this machine has, read now: onboard installs what is missing, and says what it cannot (A11-151). */

@@ -1,13 +1,8 @@
 /**
  * Test support: the three git reads of `settings-uncommitted.ts`, answered from each folder's state. `settings-git.e2e.test.ts` runs one list of cases against this and git.
  */
-import type { GitRead } from "./settings-uncommitted.ts";
-
-/**
- * What git would see of a settings folder's `project.json`: committed, changed, staged, deleted, never committed (untracked or only added), ignored, in a `.git`
- * folder (inside a repository, in no work tree), or in no repository at all.
- */
-export type SettingsState = "committed" | "changed" | "staged" | "deleted" | "untracked" | "added" | "ignored" | "gitdir" | "plain";
+import type { GitRead } from "./settings-uncommitted.types.ts";
+import type { SettingsState, StubGitAnswer } from "./settings-git-memory.test.support.types.ts";
 
 const PORCELAIN: Partial<Record<SettingsState, string>> = { changed: " M", staged: "M ", deleted: " D", untracked: "??", added: "A " };
 
@@ -16,19 +11,19 @@ const PORCELAIN: Partial<Record<SettingsState, string>> = { changed: " M", stage
  * @param folders each settings folder's state
  */
 export function memorySettingsGit(folders: Readonly<Record<string, SettingsState>>): GitRead {
-  return async (root, args) => answer(folders[root] ?? "plain", args);
+  return async (root, arguments_) => answer(folders[root] ?? "plain", arguments_);
 }
 
-function answer(state: SettingsState, args: readonly string[]): { status: number; stdout: string } {
+function answer(state: SettingsState, arguments_: readonly string[]): StubGitAnswer {
   if (state === "plain") return { status: 128, stdout: "" };
-  if (args.includes("rev-parse")) return { status: 0, stdout: `${state !== "gitdir"}\n` };
-  if (args.includes("status")) return { status: 0, stdout: porcelain(state, args) };
-  if (args.includes("ls-files")) return { status: ["untracked", "ignored"].includes(state) ? 1 : 0, stdout: "" };
-  throw new Error(`the stand-in git does not answer ${args.join(" ")}`);
+  if (arguments_.includes("rev-parse")) return { status: 0, stdout: `${state !== "gitdir"}\n` };
+  if (arguments_.includes("status")) return { status: 0, stdout: porcelain(state, arguments_) };
+  if (arguments_.includes("ls-files")) return { status: ["untracked", "ignored"].includes(state) ? 1 : 0, stdout: "" };
+  throw new Error(`the stand-in git does not answer ${arguments_.join(" ")}`);
 }
 
-function porcelain(state: SettingsState, args: readonly string[]): string {
-  const hidden = state === "untracked" && args.includes("--untracked-files=no");
-  const code = hidden ? undefined : PORCELAIN[state];
+function porcelain(state: SettingsState, arguments_: readonly string[]): string {
+  const isHidden = state === "untracked" && arguments_.includes("--untracked-files=no");
+  const code = isHidden ? undefined : PORCELAIN[state];
   return code === undefined ? "" : `${code} .agent-org/project.json\n`;
 }

@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { findBun } from "../programs/bun.ts";
 import { TOOL_HERDR_VERSION } from "../herdr/herdr-install.ts";
 import { stableNode } from "./listener-service.ts";
-import { agentOrgHome, hostFilePath, hostGhConfigDir, type Env } from "../paths.ts";
+import { agentOrgHome, hostFilePath, hostGhConfigDir } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
-import { herdrConfigDir, pluginRoot, terminalProgram, terminalTarget } from "../terminal.ts";
+import { herdrConfigDirectory, pluginRoot, terminalProgram, terminalTarget } from "../terminal.ts";
 import { missingSourceBuild, pluginRelease, stagedReleaseDir, type PluginRelease } from "../terminal-holder/terminal-release.ts";
 import { UPDATE_INTERVAL_SECONDS } from "../tool-copy/tool-versions.ts";
 import { herdrSessionOfHost, hostJson } from "./host-file-reads.ts";
@@ -105,7 +106,7 @@ function listenerProgram(deps: ServiceDeps): Program {
  * @param deps the machine
  */
 function terminalServiceProgram(deps: ServiceDeps): Program {
-  const root = pluginRoot(deps.read(join(herdrConfigDir(deps.env, deps.home), "plugins.json")));
+  const root = pluginRoot(deps.read(join(herdrConfigDirectory(deps.env, deps.home), "plugins.json")));
   if (root === null) throw new ServiceRefusal(`the terminal service runs herdr web ui, which herdr has not installed. Run \`atomaut onboard\`, which installs it at its newest release tag.`);
   const path = servicePath(deps.env.PATH);
   const release = pluginRelease(root, deps);

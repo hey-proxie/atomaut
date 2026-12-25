@@ -1,5 +1,6 @@
 import { unicode } from "@clack/prompts";
-import type { Choice, PickQuestion } from "./prompts.ts";
+import type { Choice, PickQuestion } from "./prompts.types.ts";
+import type { KeyAction } from "./list-model.types.ts";
 
 const HINT = "↑↓ move · space select · enter confirm";
 const FILTER_HINT = `${HINT} · type to filter`;
@@ -9,9 +10,6 @@ const LABELS_SHOWN = 3;
 
 /** The marks a list draws: Unicode where the terminal has it, ASCII where it does not. */
 export const marks = unicode ? { on: "◼", off: "◻", pointer: "›", more: "…" } : { on: "[x]", off: "[ ]", pointer: ">", more: "..." };
-
-/** What a key does to a list. */
-export type KeyAction = "cancel" | "submit" | "up" | "down" | "toggle" | "erase" | { typed: string } | null;
 
 /** A list as the person sees it: what is highlighted, ticked and typed. The values it holds are the question's, so a tick survives a change of filter. */
 export class ListModel<V extends string> {
@@ -31,8 +29,8 @@ export class ListModel<V extends string> {
   press(action: Exclude<KeyAction, "cancel" | "submit" | null>): void {
     this.error = null;
     const shown = this.matches();
-    const editsFilter = action === "erase" || typeof action === "object";
-    if (editsFilter && !this.question.filter) return;
+    const isEditsFilter = action === "erase" || typeof action === "object";
+    if (isEditsFilter && !this.question.filter) return;
     if (action === "up") this.cursor = shown.length === 0 ? 0 : (this.cursor + shown.length - 1) % shown.length;
     else if (action === "down") this.cursor = shown.length === 0 ? 0 : (this.cursor + 1) % shown.length;
     else if (action === "toggle") this.toggle(shown[this.cursor]);
@@ -94,6 +92,6 @@ export class ListModel<V extends string> {
   /** The one line a finished list leaves behind: the message and the labels of `picked`, the values ticked. */
   summary(picked: readonly V[]): string {
     const labels = this.question.choices.filter(({ value }) => picked.includes(value)).map(({ label }) => label);
-    return `${this.question.message}  ${labels.length === 0 ? "none" : labels.length <= LABELS_SHOWN ? labels.join(", ") : `${labels.length} selected`}`;
+    return `${this.question.message}  ${labels.length === 0 ? "none" : (labels.length <= LABELS_SHOWN ? labels.join(", ") : `${labels.length} selected`)}`;
   }
 }

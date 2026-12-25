@@ -25,7 +25,8 @@ import { defaultCatalog } from "../../plugins/registry.ts";
 import type { ChromiumReport } from "../programs/chromium.ts";
 import type { ProgramRunner } from "../gh-account.types.ts";
 import type { onboard as Onboard, OnboardDeps, OnboardOptions } from "../onboard.ts";
-import type { clackPrompts as ClackPrompts, Prompts } from "../prompts.ts";
+import type { clackPrompts as ClackPrompts } from "../prompts.ts";
+import type { Prompts } from "../prompts.types.ts";
 import { Screen } from "../screen-fixture.ts";
 import type { RunResult } from "../service.ts";
 

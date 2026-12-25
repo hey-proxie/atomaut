@@ -3,7 +3,7 @@ import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../.
 import { organisationsAmong } from "../../ticket-mode/worktree-ready/org-repos.ts";
 import type { OnboardOutput } from "./onboard-output.ts";
 import { surroundingsOf, type Checkout, type Surroundings } from "./onboard-surroundings.ts";
-import type { Choice, Prompts } from "../prompts.ts";
+import type { Choice, Prompts } from "../prompts.types.ts";
 
 export type PickerDeps = Readonly<{
   /** The folder onboard runs in. */

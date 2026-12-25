@@ -4,8 +4,8 @@
  */
 
 import type { PreflightExec } from "../../ticket-mode/pool/preflight.ts";
-import type { GitRead } from "../settings-uncommitted.ts";
-import type { Env } from "../paths.ts";
+import type { GitRead } from "../settings-uncommitted.types.ts";
+import type { Env } from "../paths.types.ts";
 import type { ServiceName, ServiceState, RunResult } from "../service.ts";
 import type { PluginDeps, ProbeRequest, HostPlaceReading, ReviewerHelpers, DeclaredProject, Catalog } from "../../plugins/manifest.ts";
 import type { PnpmRunner } from "../programs/pnpm.ts";

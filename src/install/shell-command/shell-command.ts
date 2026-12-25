@@ -4,7 +4,8 @@ import { existsSync, readlinkSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { compareWithInstalled, type CopyComparison } from "../tool-copy/tool-copy.ts";
 import { currentLink, toolDir } from "../tool-copy/tool-versions.ts";
-import { agentOrgHome, readOrNull, type Env } from "../paths.ts";
+import { agentOrgHome, readOrNull } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
 
 export const COMMAND_CHECK_NAME = "atomaut command";
@@ -26,7 +27,7 @@ export type ShellReading =
     /** This machine has no installed tool (no `current`), so there is nothing to compare the command with. */
     noInstall: boolean }>;
 
-export type ShellDeps = Readonly<{
+export type ShellDependencies = Readonly<{
   env: Env;
   home: string;
   /** Runs `<shell> -lic 'type atomaut'`: its text, or null when the shell could not be run or timed out. */
@@ -67,7 +68,7 @@ export function syntaxOk(shell: string, file: string): boolean {
  * @param home the person's home folder
  * @param tool the tool's folder, whose installed copy the shell's command is compared with
  */
-export function realShellDeps(env: Env, home: string, tool: string): ShellDeps {
+export function realShellDeps(env: Env, home: string, tool: string): ShellDependencies {
   return { env, home, type: (shell) => typeInShell(shell, env), read: readOrNull, readlink: readLink, which: (name) => firstOnPath(name, env), compare: (copyRoot) => compareWithInstalled(copyRoot, { tool }), hasInstall: () => existsSync(join(currentLink(tool), "src", "bin.ts")) };
 }
 
@@ -101,7 +102,7 @@ const SOURCE_LINE = /^\s*(?:source|\.)\s+(["']?)([^"'\s;]+)\1/;
  * This is the only impure part: it runs the shell and reads files, so the judgement takes its answer as a value.
  * @param deps the shell's answer, the files it reads and the PATH to search, the machine's own unless a test passes its own
  */
-export function readShellCommand(deps: ShellDeps): ShellReading {
+export function readShellCommand(deps: ShellDependencies): ShellReading {
   const shell = deps.env.SHELL ?? "";
   if (shell === "") {
     const found = deps.which("atomaut");
@@ -114,7 +115,7 @@ export function readShellCommand(deps: ShellDeps): ShellReading {
   return said === null ? { kind: "unreadable", reason: `${shell} answered \`type atomaut\` with nothing this check understands: ${text.trim().split("\n").at(-1)}` } : readingOf(said, shell, deps);
 }
 
-function readingOf(said: Said, shell: string, deps: ShellDeps): ShellReading {
+function readingOf(said: Said, shell: string, deps: ShellDependencies): ShellReading {
   const defined = said.kind === "file" ? { file: said.path, line: null } : findDefinition(shell, said.kind, deps);
   const command = said.kind === "alias" ? said.command : said.kind === "function" ? `${said.body}\n${bodyAt(defined, deps)}` : said.path;
   const { bin, launcher } = said.kind === "file" ? { bin: binOfLauncher(said.path, deps), launcher: said.path } : binOfCommand(command, deps);
@@ -124,7 +125,7 @@ function readingOf(said: Said, shell: string, deps: ShellDeps): ShellReading {
 }
 
 /** What following a launcher needs: the files and links it reads, and what `~` and `$HOME` in it stand for. */
-type LauncherReads = Pick<ShellDeps, "read" | "readlink" | "home" | "env">;
+type LauncherReads = Pick<ShellDependencies, "read" | "readlink" | "home" | "env">;
 
 /**
  * The `src/bin.ts` a launcher file runs: a symlink chain of at most `linksLeft` links that ends in one, else the `exec node '<path>/src/bin.ts'` line of a script.
@@ -164,7 +165,7 @@ export function runsAnotherCopy(path: string, current: string, reads: Omit<Launc
  * @param deps.home the person's home folder
  * @param deps.env the environment, which holds `ATOMAUT_HOME`
  */
-export function expandHome(word: string, { home, env }: Pick<ShellDeps, "home" | "env">): string {
+export function expandHome(word: string, { home, env }: Pick<ShellDependencies, "home" | "env">): string {
   const stripped = word.replace(/^["']|["']$/g, "");
   if (stripped === "~" || stripped.startsWith("~/")) return home + stripped.slice(1);
   const variable = /^\$\{?(HOME|ATOMAUT_HOME)\}?(\/.*)?$/.exec(stripped);
@@ -177,7 +178,7 @@ export function expandHome(word: string, { home, env }: Pick<ShellDeps, "home" |
  * @param command the command line, as the alias or function text states it
  * @param deps what to read and the home folder to expand `~` in
  */
-function binOfCommand(command: string, deps: ShellDeps): { bin: string | null; launcher: string | null } {
+function binOfCommand(command: string, deps: ShellDependencies): { bin: string | null; launcher: string | null } {
   const words = command.split(/\s+/).filter((word) => word !== "").map((word) => expandHome(word, deps));
   const direct = words.find((word) => BIN_TS.test(word));
   if (direct !== undefined) return { bin: direct, launcher: null };
@@ -191,7 +192,7 @@ function binOfCommand(command: string, deps: ShellDeps): { bin: string | null; l
  * @param kind whether the definition is an alias or a function
  * @param deps what to read and the home folder the start-up files are in
  */
-export function findDefinition(shell: string, kind: "alias" | "function", deps: ShellDeps): Definition | null {
+export function findDefinition(shell: string, kind: "alias" | "function", deps: ShellDependencies): Definition | null {
   return startupFiles(shell, deps).flatMap((file) => definitionsIn({ file, kind, deps })).at(-1) ?? null;
 }
 
@@ -203,7 +204,7 @@ export function findDefinition(shell: string, kind: "alias" | "function", deps: 
  * @param options.deps what to read and the home folder that sourced paths expand in
  * @param options.depth how many files deep the reading already is
  */
-function definitionsIn(options: { file: string; kind: "alias" | "function"; deps: ShellDeps; depth?: number }): Definition[] {
+function definitionsIn(options: { file: string; kind: "alias" | "function"; deps: ShellDependencies; depth?: number }): Definition[] {
   const { file, kind, deps, depth = 0 } = options;
   const lines = (deps.read(file) ?? "").split("\n");
   const found: Definition[] = [];
@@ -221,7 +222,7 @@ function definitionsIn(options: { file: string; kind: "alias" | "function"; deps
  * @param shell the shell whose start-up files are listed
  * @param deps the home folder and the environment, which holds `ZDOTDIR`
  */
-function startupFiles(shell: string, deps: ShellDeps): string[] {
+function startupFiles(shell: string, deps: ShellDependencies): string[] {
   const zsh = basename(shell) === "zsh";
   const directory = zsh ? deps.env.ZDOTDIR ?? deps.home : deps.home;
   const names = zsh ? [".zshenv", ".zprofile", ".zshrc", ".zlogin"] : [".bash_profile", ".bash_login", ".profile", ".bashrc"];
@@ -233,7 +234,7 @@ function startupFiles(shell: string, deps: ShellDeps): string[] {
  * @param defined where the function is defined, or null when no file defines it
  * @param deps what to read the start-up file with
  */
-function bodyAt(defined: Definition | null, deps: ShellDeps): string {
+function bodyAt(defined: Definition | null, deps: ShellDependencies): string {
   if (defined === null || defined.line === null) return "";
   const lines = (deps.read(defined.file) ?? "").split("\n").slice(defined.line - 1);
   const end = lines.findIndex((line, index) => (index === 0 ? /\}\s*$/.test(line) && line.includes("{") : line.trim() === "}"));

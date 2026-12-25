@@ -15,7 +15,8 @@ import { findBun } from "../install/programs/bun.ts";
 import { isWholeRelease, pluginRelease, stagedReleaseDir, type PluginRelease } from "../install/terminal-holder/terminal-release.ts";
 import { readOrNull } from "../install/paths.ts";
 import { servicePath } from "../install/service.ts";
-import { herdrConfigDir, localTerminalPort, pluginRoot, terminalPairProgram, type TerminalProgram } from "../install/terminal.ts";
+import { herdrConfigDirectory, localTerminalPort, pluginRoot, terminalPairProgram } from "../install/terminal.ts";
+import type { TerminalProgram } from "../install/terminal.types.ts";
 import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.ts";
@@ -146,7 +147,7 @@ function terminalPage(port: number, exposed: Exposed): string {
  * @param deps what this machine offers to read: its environment, home directory and files
  */
 export function terminalPair(settings: TicketSettings, port: number, deps: TerminalDeps): TerminalProgram | string {
-  const root = pluginRoot(deps.read(join(herdrConfigDir(deps.env, deps.home), "plugins.json")));
+  const root = pluginRoot(deps.read(join(herdrConfigDirectory(deps.env, deps.home), "plugins.json")));
   if (root === null) return "herdr web ui is not installed: run `atomaut onboard`, which installs it";
   const path = servicePath(deps.env.PATH);
   const bun = findBun(deps.home, path, deps.exists);

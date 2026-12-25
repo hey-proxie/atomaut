@@ -4,7 +4,8 @@ import { existsSync, readdirSync, readFileSync, realpathSync, type Dirent } from
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { browsersPath } from "../../lib/playwright-browsers-path.ts";
-import { TOOL_ROOT, type Env } from "../paths.ts";
+import { TOOL_ROOT } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 
 /** The two builds, by the names `playwright-core`'s `browsers.json` gives them. */
 export const BUILDS = ["chromium", "chromium-headless-shell"] as const;
