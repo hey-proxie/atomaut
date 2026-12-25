@@ -6,7 +6,7 @@
 import type { CurrentName } from "../../../plugins/contracts/code-host.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps } from "../doctor-deps.ts";
-import { type Check, withRepair, warned, ok, failed } from "./check-row.ts";
+import { type Check, withRepair, warned, ok, failed, rateLimited } from "./check-row.ts";
 import { messageOf, type RepairSeams } from "../doctor-repair.ts";
 import { repositoryOfClone, type DeclaredRepository, cloneOfDeclared } from "../../../project/declared-clone.ts";
 import { reviewerSeat, reviewerInstance } from "../../../review/review-attribution.ts";
@@ -55,7 +55,7 @@ function clonesToComeRow(name: string, uncloned: readonly string[]): Check {
  * @param unreadable Why the listing could not be read.
  */
 function unreadableListingRow(name: string, unreadable: string): Check {
-  if (isRateLimited(unreadable)) return warned(name, `could not check: ${unreadable}`, "run `atomaut doctor` again after that time");
+  if (isRateLimited(unreadable)) return rateLimited(name, unreadable);
   return withRepair(warned(name, `could not check: ${unreadable}`, "run `gh auth status`, and check the code host plugin in the host file"),
     { item: "access", says: "run `gh auth status`, and mend the code host account's login" });
 }
