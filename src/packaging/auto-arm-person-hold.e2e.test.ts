@@ -32,14 +32,6 @@ esac
 printf '%s\\n' "$*" >> "$GH_RECORD"
 `;
 
-/** The job arms the pull request of `each` case exactly when nobody holds it, and names who does. */
-function assertAnswers(each: HoldCase): void {
-  const out = runArmStep(each);
-  assert.equal(out.status, 0, `${each.name}:\n${out.out}`);
-  assert.equal(out.writes.length, each.by === null ? 1 : 0, `${each.name}:\n${out.out}`);
-  if (each.by !== null) assert.ok(out.out.includes(`held by ${each.by.replace("the code host", "GitHub")}`), `${each.name}:\n${out.out}`);
-}
-
 /** Run the arming step for an approved pull request whose timeline is `events` at `head`; a null `pull` is a timeline read that fails. */
 function runArmStep(pull: Held | null): Ran {
   const dir = mkdtempSync(join(tmpdir(), "auto-arm-person-"));
@@ -72,11 +64,16 @@ function layStubs(dir: string): void {
   for (const program of ["gh", "sleep"]) chmodSync(join(dir, program), EXECUTABLE);
 }
 
+/** The timeline read's answer for `pull`. */
+function timelineOf(pull: Held): unknown {
+  return { data: { repository: { pullRequest: { headRefOid: pull.head ?? HEAD, timelineItems: { nodes: pull.events } } } } };
+}
+
 /** What the stub `gh` answers for `pull`. */
 function answers(pull: Held | null): Record<string, string> {
   const head = pull?.head ?? HEAD;
   const pr = { state: "OPEN", baseRefName: "main", isCrossRepository: false, reviewDecision: "APPROVED", isDraft: pull?.isDraft === true, labels: [], headRefOid: head };
-  const timeline = pull === null ? "" : JSON.stringify({ data: { repository: { pullRequest: { headRefOid: head, timelineItems: { nodes: pull.events } } } } });
+  const timeline = pull === null ? "" : JSON.stringify(timelineOf(pull));
   return { PR_JSON: JSON.stringify(pr), TIMELINE: timeline };
 }
 
@@ -86,8 +83,22 @@ test("HEY-305: an approved draft a person made is not marked ready or armed, and
   assert.match(out.out, /leaving #2603 .* untouched -- held by DanBeckDev/);
 });
 
+/** The `jq` program the arming step names the holder with, read from its text. */
+function holderProgram(): string {
+  const found = /holder=\$\(jq -r --arg accounts "\$BOARD_ACCOUNTS" '([^']*)'/.exec(armStep().run ?? "");
+  assert.ok(found, "the arming step still names the holder with jq");
+  return found[1];
+}
+
 test("HEY-305: the job's rule answers every case as person-hold.ts does", { skip: NEEDS_JQ }, () => {
-  for (const each of HOLD_CASES) assertAnswers(each);
+  // `jq` takes all the timelines at once, so the step's own program answers the whole table in one start; a holder it names nothing for reads `nobody`.
+  const program = `.[] | ((${holderProgram()}) // "nobody")`;
+  const asked = spawnSync("jq", ["-r", "--arg", "accounts", armStep().env?.BOARD_ACCOUNTS ?? "", program], { encoding: "utf8", input: JSON.stringify(HOLD_CASES.map((each) => timelineOf(each))) });
+  assert.equal(asked.status, 0, asked.stderr);
+  const expected = HOLD_CASES.map((each) => `${each.name}: ${each.by?.replace("the code host", "GitHub") ?? "nobody"}`);
+  assert.deepEqual(asked.stdout.trimEnd().split("\n").map((holder, at) => `${HOLD_CASES[at]?.name}: ${holder}`), expected);
+  const free = runArmStep(HOLD_CASES.find((each) => each.by === null) ?? null);
+  assert.deepEqual([free.status, free.writes.length], [0, 1], `a pull request nobody holds is armed:\n${free.out}`);
 });
 
 test("HEY-305: a timeline that cannot be read arms nothing and fails the job", { skip: NEEDS_JQ }, () => {

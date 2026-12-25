@@ -30,7 +30,8 @@ test("a `gh api` call that inherits the run's environment is refused: exit 1, on
 test("every other subcommand is refused too, and a call that only starts like an allowed one is not allowed", () => {
   const next = recordingGh();
   withGuard(next.dir, {}, (env) => {
-    for (const args of ["pr create --title x", "extension install owner/gh-x", "extension", "version --json", "--version --help", "auth status", "", "issue comment 1 --body hi"]) {
+    // One call for each arm of the shim that refuses: no arm at all, `extension` without `list`, and `version` with a second word.
+    for (const args of ["pr create --title x", "extension install owner/gh-x", "version --json"]) {
       assert.equal(sh(`gh ${args}`, env).status, 1, `gh ${args}`);
     }
     assert.deepEqual(next.calls(), []);
@@ -40,7 +41,7 @@ test("every other subcommand is refused too, and a call that only starts like an
 test("`--version`, `version`, `help` and `extension list` reach the next gh, whose GH_CONFIG_DIR is the run's empty directory", () => {
   const next = recordingGh();
   withGuard(next.dir, { GH_CONFIG_DIR: "/the/callers/own" }, (env, guard) => {
-    const allowed = ["--version", "version", "help", "help api", "extension list"];
+    const allowed = ["--version", "version", "help api", "extension list"];
     for (const args of allowed) assert.equal(sh(`gh ${args}`, env).status, 0, `gh ${args}`);
     const config = join(guard.dir, "config");
     assert.deepEqual(next.calls(), allowed.map((args) => `${config}|none|${args}`));

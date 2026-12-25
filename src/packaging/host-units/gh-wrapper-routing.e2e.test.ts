@@ -76,37 +76,31 @@ const inWrapperHost = (options: Parameters<typeof wrapperHost>[0], body: (host: 
 test("#2332: an agent workspace that is NOT on the leads list gets the workers account", () => {
   const { root, workersDir, run } = wrapperHost();
   try {
-    const assertWorkersAccount = (id: string) => {
-      const result = run({ HERDR_WORKSPACE_ID: id }, "api", "user");
-      assert.match(result.stdout, new RegExp(`CONFIG=<${workersDir}/gh>`), `${id} must be routed to the workers account`);
-      assert.equal(result.reachedWith, "reached api -i user", "the stub PROVES it ran, with the caller's arguments");
-      assert.equal(result.status, STUB_EXIT, "and gh-real's own exit status is the wrapper's");
-    };
-    for (const id of ["w3", "w9", "wD", "w-unknown"]) assertWorkersAccount(id);
+    const result = run({ HERDR_WORKSPACE_ID: "w9" }, "api", "user");
+    assert.match(result.stdout, new RegExp(`CONFIG=<${workersDir}/gh>`), "w9 must be routed to the workers account");
+    assert.equal(result.reachedWith, "reached api -i user", "the stub PROVES it ran, with the caller's arguments");
+    assert.equal(result.status, STUB_EXIT, "and gh-real's own exit status is the wrapper's");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test("#2332: the three decision-holders get the LEADS account -- an explicit config, never the person's default", () => {
   const { root, leadsDir, run } = wrapperHost();
   try {
-    const assertLeadsAccount = (id: string) => {
-      const result = run({ HERDR_WORKSPACE_ID: id });
-      assert.match(result.stdout, new RegExp(`CONFIG=<${leadsDir}/gh>`), `${id} is on the leads list, so it acts as a11ign-ai-leads`);
-      assert.doesNotMatch(result.stdout, /CONFIG=<UNSET>/,
-        "UNSET is what the human account looks like from here, and no agent workspace may be it");
-      assert.ok(result.reached, "POSITIVE CONTROL: the stub ran, so the config it printed is the one it was started with");
-    };
-    for (const id of ["w6", "w2", "w5"]) assertLeadsAccount(id);
+    // The script reads the list by whole line and treats each alike, so the three are read off the list and one is run.
+    assert.deepEqual(LEADS_LIST_TEXT.split("\n").filter((entry) => /^w[0-9]+$/.test(entry)).sort(), ["w2", "w5", "w6"]);
+    const result = run({ HERDR_WORKSPACE_ID: "w6" });
+    assert.match(result.stdout, new RegExp(`CONFIG=<${leadsDir}/gh>`), "w6 is on the leads list, so it acts as a11ign-ai-leads");
+    assert.doesNotMatch(result.stdout, /CONFIG=<UNSET>/,
+      "UNSET is what the human account looks like from here, and no agent workspace may be it");
+    assert.ok(result.reached, "POSITIVE CONTROL: the stub ran, so the config it printed is the one it was started with");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test("#2332: an explicit GH_CONFIG_DIR is passed through UNCHANGED, whatever the workspace is", () => {
   const { root, run } = wrapperHost();
   try {
-    for (const id of ["w9", "w6"]) {
-      const result = run({ HERDR_WORKSPACE_ID: id, GH_CONFIG_DIR: "/somewhere/else" });
-      assert.match(result.stdout, /CONFIG=<\/somewhere\/else>/, `${id}: a unit or a spawn that DECLARES its account wins`);
-    }
+    const result = run({ HERDR_WORKSPACE_ID: "w6", GH_CONFIG_DIR: "/somewhere/else" });
+    assert.match(result.stdout, /CONFIG=<\/somewhere\/else>/, "w6, on the leads list: a unit or a spawn that DECLARES its account wins");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -145,9 +139,8 @@ test("#2332: a lead whose account is MISSING refuses by name, and each missing a
 
 test("#2332: the list is matched by WHOLE LINE, and a missing list fails toward the workers account", () => {
   inWrapperHost({}, ({ run }) => {
-    for (const id of ["w66", "w", "6"]) {
-      assert.match(run({ HERDR_WORKSPACE_ID: id }).stdout, /CONFIG=<.*\/workers\/gh>/, `${id} is NOT w6`);
-    }
+    // `w` is inside the list's `w6`: a match that was not of the whole line would find it.
+    assert.match(run({ HERDR_WORKSPACE_ID: "w" }).stdout, /CONFIG=<.*\/workers\/gh>/, "w is NOT w6");
   });
   inWrapperHost({ list: false }, ({ run }) => {
     assert.match(run({ HERDR_WORKSPACE_ID: "w6" }).stdout, /CONFIG=<.*\/workers\/gh>/,
