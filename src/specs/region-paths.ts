@@ -315,13 +315,13 @@ export function regionCovers(entry: string, file: string) {
  * @param body the string
  * @param [options] the root of the tree the paths are of: a pull request's own (HEY-393). Each half defaults to the project's, and a test
  *   passes its own so the rule can be checked without the repository it runs in
- * @param options.rootFiles the files at the root
+ * @param options.rootFiles the files at the root, read from `origin/main` only for a body with a Region section
  * @param options.rootDirs the folders at the root, which a file named in prose lies under
- * @returns
  */
-export function declaredRegionFiles(body: string, { rootFiles: known = rootFilesOnMain().files, rootDirs }: Partial<TreeRoot> = {}): string[] | null {
+export function declaredRegionFiles(body: string, { rootFiles, rootDirs }: Partial<TreeRoot> = {}): string[] | null {
   const section = extractRegionSection(body);
   if (section === null) return null;
+  const known = rootFiles ?? rootFilesOnMain().files;
   const roots = [...section.matchAll(ROOT_FILE_CANDIDATE)].map((m) => m[1]).filter((name) => known.has(name));
   const directories = standaloneDirectoryEntries(section);
   const bareRoots = bareRootEntries(section, known);

@@ -121,7 +121,6 @@
     "src/packaging/modules-find-the-project.test.ts",
     "src/packaging/named-project-tree.test.ts",
     "src/packaging/no-update-branch-sweep.test.ts",
-    "src/packaging/org-health.test.ts",
     "src/packaging/org-retro.test.ts",
     "src/packaging/outcome-clock-feed.test.ts",
     "src/packaging/outcome-clock.test.ts",
