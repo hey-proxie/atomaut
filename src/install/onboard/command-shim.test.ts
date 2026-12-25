@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { onboard, type OnboardDeps as OnboardDependencies } from "../onboard.ts";
+import { onboard, type OnboardDependencies } from "../onboard.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
 import { judgeShellCommand, readShellCommand, realShellDeps as realShellDependencies, shellContext } from "../shell-command/shell-command.ts";
 import { type CopyComparison } from "../tool-copy/tool-copy.ts";

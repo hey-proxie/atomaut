@@ -3,7 +3,8 @@
  */
 import { describeMoves, planHostFix, writeHostFix } from "../migration/migrate-host.ts";
 import { inHome } from "./home-paths.ts";
-import { OnboardRefusal, type Session } from "./run-inputs.ts";
+import { OnboardRefusal } from "./run-inputs.ts";
+import type { Session } from "./run-inputs.types.ts";
 
 export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 

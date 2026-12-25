@@ -5,7 +5,8 @@ import { dirname } from "node:path";
 import { ServiceRefusal } from "./service-refusal.ts";
 import { serviceState } from "./service-state.ts";
 import { launchdTarget } from "./unit-files.ts";
-import { UPDATER, type LaunchdAgent, type RunResult, type ServiceDeps, type ServiceName, type Unit } from "./service-types.ts";
+import { UPDATER, type LaunchdAgent, type RunResult, type ServiceDeps as ServiceDependencies, type ServiceName, type Unit } from "./service-types.ts";
+import type { LaunchdFailure, LaunchdStep, LineWarning } from "./launchd-control.types.ts";
 
 const BOOTOUT_WAIT_SECONDS = 25;
 /** How long a bootout is waited for: launchd gives a job `ExitTimeOut` (20 s by default) to exit before it kills it, so a little longer than that. */
@@ -20,35 +21,30 @@ const ROOT_ADVICE = /^Try re-running the command as root for richer errors\.?$/i
 
 const sleepSync = (ms: number) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 
-/** What a launchd failure was doing, which picks the sentence that says what did not happen and the one command that undoes the failure. */
-type LaunchdStep = "enable" | "disable" | "stop" | "restart" | "register";
 const LAUNCHD_PROBLEM: Readonly<Record<LaunchdStep, string>> = { enable: "could not be enabled", disable: "could not be disabled", stop: "did not stop", restart: "did not restart", register: "did not load" };
-
-/** A launchctl command that failed: the step it was part of, the command line, and what launchctl said. */
-type LaunchdFailure = Readonly<{ step: LaunchdStep; command: string; said: string }>;
 
 export const isLoaded = ({ unit, deps }: LaunchdAgent) => deps.run("launchctl", ["print", launchdTarget(unit, deps)]).status === 0;
 
 export const bootstrap = (agent: LaunchdAgent) => launchctlMust(agent, "register", ["bootstrap", `gui/${agent.deps.uid}`, agent.unit.path]);
 
-/** Runs `launchctl <args>`. REFUSES, in {@link launchdRefusal}'s words, any exit but 0.
+/** Runs `launchctl <arguments_>`. REFUSES, in {@link launchdRefusal}'s words, any exit but 0.
  * @param agent the service the command acts on
  * @param step what the command was doing
- * @param args the launchctl arguments
+ * @param arguments_ the launchctl arguments
  */
-export function launchctlMust(agent: LaunchdAgent, step: LaunchdStep, args: string[]): void {
-  const result = agent.deps.run("launchctl", args);
-  if (result.status !== 0) throw launchdRefusal(agent, failureOf(step, args, result));
+export function launchctlMust(agent: LaunchdAgent, step: LaunchdStep, arguments_: string[]): void {
+  const result = agent.deps.run("launchctl", arguments_);
+  if (result.status !== 0) throw launchdRefusal(agent, failureOf(step, arguments_, result));
 }
 
 /** What launchctl said to a command that failed, without the advice to run as root, or its exit status when it said nothing.
  * @param step the step the command was part of
- * @param args the arguments the command ran with
+ * @param arguments_ the arguments the command ran with
  * @param result what the command returned
  */
-function failureOf(step: LaunchdStep, args: string[], result: RunResult): LaunchdFailure {
+function failureOf(step: LaunchdStep, arguments_: string[], result: RunResult): LaunchdFailure {
   const said = (result.stderr || result.stdout).replace(ROOT_ADVICE, "").trim();
-  return { step, command: `launchctl ${args.join(" ")} failed`, said: said || `exit ${result.status}` };
+  return { step, command: `launchctl ${arguments_.join(" ")} failed`, said: said || `exit ${result.status}` };
 }
 
 /** The refusal for a failed launchctl step: which service, what launchctl said, and the one line that fixes it by hand. Never "re-run as root". PURE.
@@ -80,12 +76,12 @@ function launchdRefusal({ name, unit, deps }: LaunchdAgent, { step, command, sai
  * `serviceState` counts an interval job as running while it is loaded, and a daemon only while it runs, so a daemon left loaded after it exited is not started here.
  * @param name the service
  * @param unit the unit, whose plist was just written
- * @param deps the machine
+ * @param dependencies the machine
  * @returns whether the job was loaded again
  */
-export function reloadRewrittenLaunchd(name: ServiceName, unit: Unit, deps: ServiceDeps): boolean {
-  const agent = { name, unit, deps };
-  if (name === "herdr" || serviceState(name, deps) !== "running") return false;
+export function didReloadRewrittenLaunchd(name: ServiceName, unit: Unit, dependencies: ServiceDependencies): boolean {
+  const agent = { name, unit, deps: dependencies };
+  if (name === "herdr" || serviceState(name, dependencies) !== "running") return false;
   bootoutAndWait(agent);
   bootstrap(agent);
   return true;
@@ -97,9 +93,9 @@ export function reloadRewrittenLaunchd(name: ServiceName, unit: Unit, deps: Serv
 function bootoutAndWait(agent: LaunchdAgent): void {
   const { unit, deps } = agent;
   const target = launchdTarget(unit, deps);
-  const args = ["bootout", target];
-  const booted = deps.run("launchctl", args);
-  if (booted.status !== 0 && !LABEL_NOT_LOADED.includes(booted.status)) throw launchdRefusal(agent, failureOf("register", args, booted));
+  const arguments_ = ["bootout", target];
+  const booted = deps.run("launchctl", arguments_);
+  if (booted.status !== 0 && !LABEL_NOT_LOADED.includes(booted.status)) throw launchdRefusal(agent, failureOf("register", arguments_, booted));
   const pause = deps.pause ?? sleepSync;
   for (let waited = 0; isLoaded(agent); waited += BOOTOUT_POLL_MS) {
     if (waited >= BOOTOUT_WAIT_MS) throw launchdRefusal(agent, { step: "register", command: `launchctl bootout ${target} did not finish`, said: `the service is still loaded after ${BOOTOUT_WAIT_SECONDS} s` });
@@ -111,11 +107,11 @@ function bootoutAndWait(agent: LaunchdAgent): void {
  * The old-named job is booted out. A bootout the manager answers with "not loaded" is the job that was never running, and goes on; any other
  * refusal is said.
  * @param label the old job's label
- * @param deps the machine
+ * @param dependencies the machine
  */
-export function bootOutOldJob(label: string, deps: ServiceDeps): void {
-  const target = `gui/${deps.uid}/${label}`;
-  const booted = deps.run("launchctl", ["bootout", target]);
+export function bootOutOldJob(label: string, dependencies: ServiceDependencies): void {
+  const target = `gui/${dependencies.uid}/${label}`;
+  const booted = dependencies.run("launchctl", ["bootout", target]);
   if (booted.status !== 0 && !LABEL_NOT_LOADED.includes(booted.status)) {
     throw new ServiceRefusal(`launchctl bootout ${target} failed: ${(booted.stderr || booted.stdout).trim() || `exit ${booted.status}`}`);
   }
@@ -125,18 +121,18 @@ export function bootOutOldJob(label: string, deps: ServiceDeps): void {
  * Whether the launchd job `label` is the auto-update job this process runs in, under its old name or its new one. Booting it out would kill this
  * process. No other job is asked about: a job's children inherit the name, so a shell in a herdr pane has it too.
  * @param label the job's label
- * @param deps the machine, whose `env` holds the name launchd gives a job
+ * @param dependencies the machine, whose `env` holds the name launchd gives a job
  */
-export const isOwnUpdaterJob = (label: string, deps: ServiceDeps): boolean => label.endsWith(`.${UPDATER}`) && deps.env.XPC_SERVICE_NAME === label;
+export const isOwnUpdaterJob = (label: string, dependencies: ServiceDependencies): boolean => label.endsWith(`.${UPDATER}`) && dependencies.env.XPC_SERVICE_NAME === label;
 
 /**
  * Leaves the job this process runs in as it is until it ends, and keeps it from loading at the next login.
  * @param label the job's label
- * @param deps the machine
+ * @param dependencies the machine
  * @param warn where it is said
  */
-export function keepOwnJob(label: string, deps: ServiceDeps, warn: (line: string) => void): void {
-  deps.run("launchctl", ["disable", `gui/${deps.uid}/${label}`]);
+export function keepOwnJob(label: string, dependencies: ServiceDependencies, warn: LineWarning): void {
+  dependencies.run("launchctl", ["disable", `gui/${dependencies.uid}/${label}`]);
   warn(`atomaut update: ${label} is the job running this update, so it was not unloaded; the next update removes it`);
 }
 

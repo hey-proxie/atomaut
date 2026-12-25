@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { onboard, OnboardRefusal, type OnboardDeps as OnboardDependencies } from "../onboard.ts";
+import { onboard, OnboardRefusal, type OnboardDependencies } from "../onboard.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { PassThrough, Writable } from "node:stream";
 import { clackPrompts, PromptCancelled, type Prompts } from "../prompts.ts";

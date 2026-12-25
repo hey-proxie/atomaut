@@ -5,14 +5,13 @@
  */
 import { join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
-import { agentOrgHome, type Env } from "../paths.ts";
-import type { Reading } from "./reading.ts";
+import { agentOrgHome, type Env as Environment } from "../paths.ts";
+import type { Reading } from "./reading.types.ts";
+import type { Sample } from "./samples.types.ts";
 
 export const WINDOW_MS = 60 * 60_000;
 
-export type Sample = Readonly<{ service: string; at: number; runs: number }>;
-
-export const samplesPath = (env: Env, home: string): string => join(agentOrgHome(env, home), "service-restarts.json");
+export const samplesPath = (environment: Environment, home: string): string => join(agentOrgHome(environment, home), "service-restarts.json");
 
 const isSample = (value: unknown): value is Sample => {
   const sample = value as Partial<Sample> | null;
@@ -20,6 +19,7 @@ const isSample = (value: unknown): value is Sample => {
 };
 
 /** The samples in `text`, or none when there is no file or it does not parse: a damaged file starts again. */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a default covers only undefined, and a null text (no file) must read as empty too
 export function samplesOf(text: string | null): Sample[] {
   const parsed = attempt((): unknown => JSON.parse(text ?? "[]"));
   return parsed.ok && Array.isArray(parsed.value) ? parsed.value.filter(isSample) : [];

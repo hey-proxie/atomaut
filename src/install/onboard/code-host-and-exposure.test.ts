@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { onboard, type OnboardDeps as OnboardDependencies } from "../onboard.ts";
+import { onboard, type OnboardDependencies } from "../onboard.ts";
 import { createTailscale, freshState } from "../../../plugins/tailscale/stub.ts";
 import { STACK_LISTED, trimmed, options, hostOf, stackDependencies, onboardWorld, seedExposure } from "./onboard-world-fixture.ts";
 

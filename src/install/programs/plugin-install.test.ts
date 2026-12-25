@@ -2,7 +2,8 @@
 // no-token: none -- every program is a stand-in that answers from a list; the install record is an in-memory file, and no `claude` or `gh` is run
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { installConventions, marketplacesOf, pluginVersion, runProgram, type ConventionsDeps, type Run, updateConventions } from "./plugin-install.ts";
+import { installConventions, marketplacesOf, pluginVersion, runProgram, updateConventions } from "./plugin-install.ts";
+import type { ConventionsDependencies, RecordedInstall, Run } from "./plugin-install.types.ts";
 import type { ProgramRunner } from "../gh-account.ts";
 import { conventionsWiring, update } from "../update.ts";
 import { updateFixture } from "../update/update-fixture.ts";
@@ -31,8 +32,8 @@ const INSTALL_PATH = "/home/me/.claude/plugins/cache/example-marketplace/example
 function world({ marketplaces = [] as unknown[], record = {} as Record<string, unknown>, answers = {} as Record<string, RunResult> } = {}) {
   const calls: string[] = [];
   const state = { marketplaces: [...marketplaces], record: { ...record }, files: new Map<string, string>() };
-  const run: Run = (file, args) => {
-    const line = [file, ...args].join(" ");
+  const run: Run = (file, arguments_) => {
+    const line = [file, ...arguments_].join(" ");
     calls.push(line);
     const answer = Object.entries(answers).find(([words]) => line.startsWith(words));
     if (answer !== undefined) return answer[1];
@@ -46,17 +47,17 @@ function world({ marketplaces = [] as unknown[], record = {} as Record<string, u
     return OK;
   };
   const stateOf = (plugin: string): PluginState => {
-    const installs = (state.record[plugin] as { scope: "user" | "project"; projectPath?: string; installPath: string }[] | undefined) ?? [];
+    const installs = (state.record[plugin] as RecordedInstall[] | undefined) ?? [];
     const loaded = installs.find((install) => install.scope === "user");
     return {
       plugin,
-      installs: installs.map(({ scope, projectPath }) => ({ scope, projectPath: projectPath ?? null })),
+      installs: installs.map(({ scope, projectPath = null }) => ({ scope, projectPath })),
       loads: loaded !== undefined,
       why: loaded === undefined ? `${plugin} is not installed: install it for every folder` : null,
       installPath: loaded === undefined ? null : loaded.installPath,
     };
   };
-  const gh = (args: string[]) => run("gh", args);
+  const gh = (arguments_: string[]) => run("gh", arguments_);
   return { calls, state, deps: { run, gh, stateOf, read: (path: string) => state.files.get(path) ?? "" } };
 }
 
@@ -83,10 +84,10 @@ test("A11-160: the install asks the code host for the arguments that read the re
   assert.equal(calls[0], `gh fake-repo-view ${REPO}`, "the arguments are the code host's own, and a host that serves ticket mode only has them");
 });
 
-function installWithRowlessCodeHost(deps: ConventionsDeps, gh: ProgramRunner) {
+function installWithRowlessCodeHost(dependencies: ConventionsDependencies, gh: ProgramRunner) {
   try {
     substituteCodeHost({ ...createFakeCodeHost(), rows: undefined });
-    installConventions({ plugin: PLUGIN, repo: REPO }, deps, gh);
+    installConventions({ plugin: PLUGIN, repo: REPO }, dependencies, gh);
   } finally {
     forgetActivation();
   }
@@ -106,7 +107,7 @@ test("a second run changes nothing: the marketplace and the install are there, s
 test("a marketplace listed from another source is left as it is and said, never replaced", () => {
   const { calls, deps } = world({ marketplaces: [{ name: "example-marketplace", source: "directory", repo: null }] });
   const step = installConventions({ plugin: PLUGIN, repo: REPO }, deps, deps.gh);
-  assert.ok(!calls.some((line) => line.startsWith("claude plugin marketplace add")), "no marketplace is added over it");
+  assert.ok(calls.every((line) => !line.startsWith("claude plugin marketplace add")), "no marketplace is added over it");
   assert.ok(step.lines.includes("the marketplace example-marketplace is listed from directory, not from example-org/example-plugin: it is left as it is, and not replaced"));
 });
 
@@ -128,7 +129,7 @@ test("an install that fails is said with its reason, and the plugin is not repor
 test("a marketplace list that cannot be read is said, and nothing is added", () => {
   const { calls, deps } = world({ answers: { "claude plugin marketplace list": FAILED("claude: not found") } });
   const step = installConventions({ plugin: PLUGIN, repo: REPO }, deps, deps.gh);
-  assert.ok(!calls.some((line) => line.includes("marketplace add")));
+  assert.ok(calls.every((line) => !line.includes("marketplace add")));
   assert.deepEqual(step.lines, ["could not list Claude Code's marketplaces: is `claude` on PATH?"]);
 });
 
@@ -147,9 +148,9 @@ test("update refreshes each repository-sourced marketplace of the plugins and th
   deps.read = (path) => files.get(path) ?? "";
   const update = updateConventions([PLUGIN], {
     ...deps,
-    run: (file, args) => {
-      const result = deps.run(file, args);
-      if (args.join(" ") === `plugin update ${PLUGIN}`) files.set(`${INSTALL_PATH}/.claude-plugin/plugin.json`, JSON.stringify({ name: "example", version: "1.1.0" }));
+    run: (file, arguments_) => {
+      const result = deps.run(file, arguments_);
+      if (arguments_.join(" ") === `plugin update ${PLUGIN}`) files.set(`${INSTALL_PATH}/.claude-plugin/plugin.json`, JSON.stringify({ name: "example", version: "1.1.0" }));
       return result;
     },
   });
@@ -168,7 +169,7 @@ test("an update that moves nothing says nothing; a marketplace from another sour
   deps.read = (path) => files.get(path) ?? "";
   const failed = updateConventions([PLUGIN, "other@local"], deps);
   assert.deepEqual(failed.failed, ["could not update the marketplace example-marketplace: network down"]);
-  assert.ok(!calls.some((line) => line.includes("other@local") || line.includes("marketplace update local")));
+  assert.ok(calls.every((line) => !(line.includes("other@local") || line.includes("marketplace update local"))));
   const unchanged = world({ marketplaces: [{ name: "example-marketplace", source: "github", repo: REPO }], record: { [PLUGIN]: [{ scope: "user", installPath: INSTALL_PATH }] } });
   unchanged.deps.read = (path) => files.get(path) ?? "";
   assert.deepEqual(updateConventions([PLUGIN], unchanged.deps).said, []);
@@ -195,9 +196,9 @@ function claudeWithPlugin(home: string) {
   };
   install("0.1.0", "aaa");
   const calls: string[] = [];
-  const run: Run = (file, args) => {
-    calls.push([file, ...args].join(" "));
-    const line = args.join(" ");
+  const run: Run = (file, arguments_) => {
+    calls.push([file, ...arguments_].join(" "));
+    const line = arguments_.join(" ");
     if (line === "plugin marketplace list --json") return { status: 0, stdout: JSON.stringify([{ name: "m", source: "github", repo: "org/conv" }]), stderr: "" };
     if (line === "plugin update conv@m") install("0.2.0", "bbb");
     return { status: 0, stdout: "", stderr: "" };

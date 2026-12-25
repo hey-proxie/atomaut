@@ -4,7 +4,7 @@ On the base, the pane, check-hold and resume cases of `pool-claude-login.test.ts
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/claude-login.test.ts src/ticket-mode/pool-claude-login.test.ts src/install/doctor-claude-login.test.ts src/install/service-claude-env.test.ts src/install/doctor.test.ts src/packaging/gh-call-ratchet.test.ts src/packaging/git-spawn-classification.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/claude-login.test.ts src/ticket-mode/pool-claude-login.test.ts src/install/doctor-claude-login.test.ts src/install/service-claude-environment.test.ts src/install/doctor.test.ts src/packaging/gh-call-ratchet.test.ts src/packaging/git-spawn-classification.test.ts
 grep -c 'claude setup-token' docs/guide/install.md
 grep -c 'CLAUDE_CODE_OAUTH_TOKEN' docs/guide/install.md
 ```

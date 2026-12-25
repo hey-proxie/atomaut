@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COMMANDS } from "../../commands.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { CLAUDE_ENV_LINE, SERVICE_NAMES, unitFor, type ServiceDeps, type ServiceName } from "../service.ts";
+import { CLAUDE_ENV_LINE, SERVICE_NAMES, unitFor, type ServiceDeps as ServiceDependencies, type ServiceName } from "../service.ts";
 
 function assertOneLineInService(name: "herdr" | "instance"): void {
   const text = textOf(name, machine("linux"))!;
@@ -13,9 +13,9 @@ function assertOneLineInService(name: "herdr" | "instance"): void {
   assert.ok(text.indexOf(CLAUDE_ENV_LINE) < text.indexOf("[Install]") && text.indexOf(CLAUDE_ENV_LINE) > text.indexOf("[Service]"), `${name}: in its [Service] section`);
 }
 
-const textOf = (name: ServiceName, deps: ServiceDeps): string | null => {
+const textOf = (name: ServiceName, dependencies: ServiceDependencies): string | null => {
   try {
-    return unitFor(name, deps).text;
+    return unitFor(name, dependencies).text;
   } catch {
     return null;
   }
@@ -24,22 +24,22 @@ const textOf = (name: ServiceName, deps: ServiceDeps): string | null => {
 test("HEY-120: the herdr and instance units carry the one optional EnvironmentFile line, and no other unit does", () => {
   assert.equal(CLAUDE_ENV_LINE, "EnvironmentFile=-%h/.config/agent-org/claude.env", "the leading - makes the file optional: a host with no token starts as it did");
   const withLine = SERVICE_NAMES.filter((name) => textOf(name, machine("linux"))?.split("\n").includes(CLAUDE_ENV_LINE));
-  assert.deepEqual([...withLine].sort(), ["herdr", "instance"]);
-  (["herdr", "instance"] as const).forEach((name) => assertOneLineInService(name));
+  assert.deepEqual(withLine.toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["herdr", "instance"]);
+  for (const name of (["herdr", "instance"] as const)) assertOneLineInService(name);
 });
 
 test("HEY-120: a token in the environment of the process that writes the unit is never an Environment= value or an argument of any unit", () => {
   const secret = "sk-ant-oat01-THE-SECRET-TOKEN";
-  const deps = machine("linux", { CLAUDE_CODE_OAUTH_TOKEN: secret });
-  SERVICE_NAMES.forEach((name) => assert.ok(!(textOf(name, deps) ?? "").includes(secret), `${name}'s unit does not carry the token`));
+  const dependencies = machine("linux", { CLAUDE_CODE_OAUTH_TOKEN: secret });
+  for (const name of SERVICE_NAMES) assert.ok(!(textOf(name, dependencies) ?? "").includes(secret), `${name}'s unit does not carry the token`);
 });
 
 test("HEY-120: a macOS launchd unit is not changed: it has no EnvironmentFile", () => {
-  (["herdr", "instance"] as const).forEach((name) => assert.ok(!(textOf(name, machine("darwin")) ?? "").includes("EnvironmentFile"), name));
+  for (const name of (["herdr", "instance"] as const)) assert.ok(!(textOf(name, machine("darwin")) ?? "").includes("EnvironmentFile"), name);
 });
 
-function machine(platform: NodeJS.Platform, env: NodeJS.ProcessEnv = {}): ServiceDeps {
+function machine(platform: NodeJS.Platform, environment: NodeJS.ProcessEnv = {}): ServiceDependencies {
   const home = tmpDir("service-claude-env-");
-  return { platform, env: { PATH: "/opt/bin:/usr/bin", ...env }, home, uid: 501, node: "/opt/node/bin/node", toolRoot: "/opt/agent-org", commands: COMMANDS, user: "alice",
-    exists: () => true, read: (path: string) => (path.endsWith("host.json") ? "{}" : null), write: () => {}, run: () => ({ status: 0, stdout: "", stderr: "" }) } as unknown as ServiceDeps;
+  return { platform, env: { PATH: "/opt/bin:/usr/bin", ...environment }, home, uid: 501, node: "/opt/node/bin/node", toolRoot: "/opt/agent-org", commands: COMMANDS, user: "alice",
+    exists: () => true, read: (path: string) => (path.endsWith("host.json") ? "{}" : null), write: () => {}, run: () => ({ status: 0, stdout: "", stderr: "" }) } as unknown as ServiceDependencies;
 }

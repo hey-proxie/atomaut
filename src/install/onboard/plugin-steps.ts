@@ -13,7 +13,8 @@ import type { CatalogPlugin, OnboardStep, OnboardStepDeps as OnboardStepDependen
 import { type BlockReport, type Providers } from "../../ticket-mode/providers/providers.ts";
 import { agentOrgHome } from "../paths.ts";
 import type { OnboardOutput } from "./onboard-output.types.ts";
-import { type OnboardOptions, OnboardRefusal, type Session } from "./run-inputs.ts";
+import { OnboardRefusal } from "./run-inputs.ts";
+import type { OnboardOptions, Session } from "./run-inputs.types.ts";
 import { plannedProviders } from "./provider-blocks.ts";
 import type { PlannedBlocks } from "./provider-blocks.types.ts";
 import type { PluginContext, PluginDependencyInput, PluginSayInput, PluginStepInput } from "./plugin-steps.types.ts";

@@ -13,7 +13,7 @@ const OFFERS = [
   'Create the label "Ticket mode" in Linear team ZZ? [yes]',
   'Create the epic "Dependency updates" in Linear team ZZ? [yes]',
 ];
-const byFlags = (repo: string) => options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear" });
+const byFlags = (repository: string) => options({ repos: [`netbox=${repository}`], keychain: "agent-org-linear" });
 
 test("HEY-8: onboarding at a terminal asks for each thing the new team lacks, default yes, and a yes leaves every tracker row ok", async () => {
   const run = newTrackerTeam({ confirm: true, over: { interactive: true, ask: async () => "" } });
@@ -86,7 +86,7 @@ test("HEY-8: a team that already has a Ticket mode label gets the setting writte
   const run = newTrackerTeam({ team, confirm: false, over: { interactive: true, ask: async () => "" } });
   await onboard(byFlags(run.repo), run.deps);
   assert.equal(hostOf(run.home).tickets.providers.tracker.ticketLabel, "Ticket mode");
-  assert.ok(!run.offered.some((message) => message.includes("label")), run.offered.join("\n"));
+  assert.ok(run.offered.every((message) => !message.includes("label")), run.offered.join("\n"));
 });
 
 test("HEY-8: a creation Linear refuses is said with its reason, and onboarding goes on to the rest", async () => {

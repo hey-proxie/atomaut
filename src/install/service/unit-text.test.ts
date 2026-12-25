@@ -10,11 +10,12 @@ import { limitFault, restarts } from "../../packaging/restart-limit-fixture.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
 import { reloadService, restartService, SERVICE_NAMES, servicePath, serviceState, startService, stopService, unitFor, type ServiceDeps } from "../service.ts";
-import { Answer, done, absent, ROOT, withTerminal, addSourceBuild, deps } from "./service-rig-fixture.ts";
+import { done, absent, ROOT, withTerminal, addSourceBuild, dependencies } from "./service-rig-fixture.ts";
+import type { Answer } from "./service-rig-fixture.types.ts";
 
 /** `withTerminal` on `platform` with `answers`, with the plugin in a temporary folder that holds a release and no `node_modules` or `dist`, on the machine's real files for it. */
 function withRelease(platform: NodeJS.Platform, answers: Record<string, Answer> = {}) {
-  const made = withTerminal(platform, {}, answers);
+  const made = withTerminal(platform, { host: {}, answers: answers });
   const root = tmpDir("service-plugin-");
   const env = { PATH: "/opt/bin:/usr/bin", ATOMAUT_HOME: join(made.home, ".atomaut") };
   made.files.set(join(made.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: root, source: { owner: "devswha", repo: "herdr-web-ui" } }]));
@@ -72,7 +73,7 @@ test("HEY-78: a plugin with neither a release nor a build gets no unit, yet a re
 });
 
 test("the instance service's systemd unit runs ticket:serve with the host file, from this node", () => {
-  const { deps: serviceDeps, home } = deps("linux");
+  const { deps: serviceDeps, home } = dependencies("linux");
   const unit = unitFor("instance", serviceDeps);
   assert.equal(unit.path, join(home, ".config", "systemd", "user", "atomaut-instance.service"));
   assert.match(unit.text, /^ExecStart="\/opt\/node\/bin\/node" "\/opt\/agent-org\/src\/bin\.ts" "ticket:serve" "--no-open"$/m);
@@ -81,7 +82,7 @@ test("the instance service's systemd unit runs ticket:serve with the host file, 
 });
 
 test("the launchd agent carries the same command, and a path is escaped for XML", () => {
-  const { deps: serviceDeps, home } = deps("darwin", {}, { toolRoot: "/opt/a&b" });
+  const { deps: serviceDeps, home } = dependencies("darwin", { answers: {}, overrides: { toolRoot: "/opt/a&b" } });
   const unit = unitFor("instance", serviceDeps);
   assert.equal(unit.path, join(home, "Library", "LaunchAgents", "io.github.atomaut.instance.plist"));
   assert.match(unit.text, /<string>\/opt\/a&amp;b\/src\/bin\.ts<\/string>\n {4}<string>ticket:serve<\/string>/);
@@ -91,15 +92,15 @@ test("the launchd agent carries the same command, and a path is escaped for XML"
 test("a service whose command the table lacks is refused by name, and is not registered", () => {
   const commands = { ...COMMANDS } as Record<string, string>;
   delete commands["ticket:ui"];
-  const { deps: serviceDeps } = deps("linux", {}, { commands });
+  const { deps: serviceDeps } = dependencies("linux", { answers: {}, overrides: { commands } });
   assert.throws(() => unitFor("ui", serviceDeps), /runs `atomaut ticket:ui`, which this version of atomaut does not have/);
   assert.equal(serviceState("ui", serviceDeps), "not-registered");
 });
 
 test("a unit escapes $ and % for systemd, and refuses a line break in any value it carries", () => {
-  const { deps: serviceDeps } = deps("linux", {}, { toolRoot: "/opt/a$b%c" });
+  const { deps: serviceDeps } = dependencies("linux", { answers: {}, overrides: { toolRoot: "/opt/a$b%c" } });
   assert.match(unitFor("instance", serviceDeps).text, /^ExecStart="\/opt\/node\/bin\/node" "\/opt\/a\$\$b%%c\/src\/bin\.ts"/m);
-  const broken = deps("linux", {}, { env: { ATOMAUT_HOME: "/x\n[Service]\nExecStartPre=/bin/false" } }).deps;
+  const broken = dependencies("linux", { answers: {}, overrides: { env: { ATOMAUT_HOME: "/x\n[Service]\nExecStartPre=/bin/false" } } }).deps;
   assert.throws(() => unitFor("instance", broken), /line break/);
 });
 
@@ -109,7 +110,7 @@ test("the service's PATH keeps absolute entries and drops a project's node_modul
 });
 
 test("the linux unit writes WorkingDirectory unquoted, while ExecStart and Environment keep their quotes", () => {
-  const { deps: serviceDeps } = deps("linux");
+  const { deps: serviceDeps } = dependencies("linux");
   const unit = unitFor("instance", serviceDeps);
   assert.match(unit.text, /^WorkingDirectory=\/opt\/agent-org$/m);
   assert.match(unit.text, /^ExecStart="\/opt\/node\/bin\/node" /m);
@@ -117,9 +118,9 @@ test("the linux unit writes WorkingDirectory unquoted, while ExecStart and Envir
 });
 
 test("a tool root with a space is written as is, and one with % is written %%, both unquoted", () => {
-  const spaced = unitFor("instance", deps("linux", {}, { toolRoot: "/opt/my agent" }).deps);
+  const spaced = unitFor("instance", dependencies("linux", { answers: {}, overrides: { toolRoot: "/opt/my agent" } }).deps);
   assert.match(spaced.text, /^WorkingDirectory=\/opt\/my agent$/m);
-  const percent = unitFor("instance", deps("linux", {}, { toolRoot: "/opt/a%b" }).deps);
+  const percent = unitFor("instance", dependencies("linux", { answers: {}, overrides: { toolRoot: "/opt/a%b" } }).deps);
   assert.match(percent.text, /^WorkingDirectory=\/opt\/a%%b$/m);
 });
 
@@ -128,7 +129,7 @@ test("a tool root with a space is written as is, and one with % is written %%, b
  */
 const systemdAnalyze = spawnSync("systemd-analyze", ["--version"]);
 test("systemd-analyze reads the written unit and reports no WorkingDirectory finding", { skip: systemdAnalyze.error && "systemd-analyze is not on this machine" }, () => {
-  const { deps: serviceDeps } = deps("linux", {}, { toolRoot: "/opt/a b%c" });
+  const { deps: serviceDeps } = dependencies("linux", { answers: {}, overrides: { toolRoot: "/opt/a b%c" } });
   const path = join(tmpDir("unit-"), "atomaut-instance.service");
   writeFileSync(path, unitFor("instance", serviceDeps).text);
   const verify = spawnSync("systemd-analyze", ["verify", path], { encoding: "utf8" });
@@ -137,7 +138,7 @@ test("systemd-analyze reads the written unit and reports no WorkingDirectory fin
 });
 
 test("the launchd plist of the instance, byte for byte: the linux unit's settings are not in it, and the refusal variable is (HEY-123)", () => {
-  const { deps: serviceDeps } = deps("darwin", {}, { home: "/home/tester", toolRoot: "/opt/agent-org" });
+  const { deps: serviceDeps } = dependencies("darwin", { answers: {}, overrides: { home: "/home/tester", toolRoot: "/opt/agent-org" } });
   assert.equal(unitFor("instance", serviceDeps).text, `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -199,12 +200,12 @@ test("the terminal unit runs the plugin's supervisor with bun, on 127.0.0.1:7318
 
 test("the terminal serves the host file's herdr session, on the port its tickets.terminal names, and the launchd agent carries the same", () => {
   const host = { tickets: { herdrSession: "work", terminal: "http://127.0.0.1:7400/?ws={workspace}&pane={pane}&view=terminal" } };
-  const { deps: serviceDeps, home } = withTerminal("linux", host);
+  const { deps: serviceDeps, home } = withTerminal("linux", { host: host });
   const text = unitFor("terminal", serviceDeps).text;
   assert.ok(text.includes(`Environment="HERDR_SOCKET=${home}/.config/herdr/sessions/work/herdr.sock"`));
   assert.ok(text.includes(`Environment="PORT=7400"`));
   assert.ok(text.includes(`Environment="HERDR_PLUGIN_STATE_DIR=${home}/.local/state/herdr-web-ui-work"`));
-  const plist = unitFor("terminal", withTerminal("darwin", host).deps);
+  const plist = unitFor("terminal", withTerminal("darwin", { host: host }).deps);
   assert.equal(plist.id, "io.github.atomaut.terminal");
   assert.match(plist.text, /<key>HERDR_SOCKET<\/key>\n {4}<string>[^<]*\/sessions\/work\/herdr\.sock<\/string>/);
   assert.match(plist.text, /<key>RunAtLoad<\/key>\n {2}<true\/>/);
@@ -226,7 +227,7 @@ test("the terminal is refused, naming the fix, without the plugin or without bun
 
 test("HEY-296: every service unit atomaut writes on Linux that restarts has a limit it can reach, or says why it is endless", () => {
   const withHerdr = () => {
-    const made = deps("linux");
+    const made = dependencies("linux");
     made.files.set("/opt/bin/herdr", "");
     return made.deps;
   };
@@ -253,7 +254,7 @@ test("A11-184: reloading the terminal writes its unit from the plugin_root insta
   restartService("terminal", linux.deps);
   assert.deepEqual(linux.calls, ["systemctl --user reset-failed atomaut-terminal.service", "systemctl --user restart atomaut-terminal.service"], "HEY-296: a restart alone forgets the failures too");
   const prints = [done("state = running\n"), absent];
-  const mac = withTerminal("darwin", {}, { "launchctl print": () => prints.shift() ?? absent });
+  const mac = withTerminal("darwin", { host: {}, answers: { "launchctl print": () => prints.shift() ?? absent } });
   moved(mac);
   const plist = unitFor("terminal", mac.deps);
   reloadService("terminal", { ...mac.deps, pause: () => {} });

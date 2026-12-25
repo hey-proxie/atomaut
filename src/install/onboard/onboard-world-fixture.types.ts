@@ -1,5 +1,5 @@
 import type { ExecOptions } from "../../plugins/manifest.ts";
-import type { OnboardDeps as OnboardDependencies } from "../onboard.ts";
+import type { OnboardDependencies } from "../onboard.ts";
 import type { RunResult } from "../service.ts";
 
 /** A marketplace the fake `claude` lists: its name, its source, and the repository it is in. */

@@ -215,7 +215,7 @@ test("A11-160: the upkeep asks the code host plugin to keep the stacking extensi
     programs.push({ file, args, env: options?.env });
     return { status: 0, stdout: "", stderr: "" };
   };
-  const upkeep = await pluginUpkeep(settingsFor(), {}, { deps: fakePluginDeps({ exec }) });
+  const upkeep = await pluginUpkeep(settingsFor(), { env: {}, deps: fakePluginDeps({ exec }) });
   assert.equal(programs.length, 0, "nothing runs until the update is done: the modules are imported, not built");
   const said = upkeep();
   assert.deepEqual([...new Set(programs.map(({ file }) => file))], ["gh"], "only gh is run: the Linear key is not read from the Keychain to ask what it keeps");
@@ -230,7 +230,7 @@ test("A11-160: a host whose extension is listed keeps nothing to say, and one th
     programs.push({ args, env: options?.env });
     return { status: 0, stdout: "gh stack  github/gh-stack  v0.2.1\n", stderr: "" };
   };
-  const upkeep = await pluginUpkeep(settingsFor({ providers: { codeHost: { provider: "github", gh: { workers: "/home/agent/workers" } } } }), {}, { deps: fakePluginDeps({ exec }) });
+  const upkeep = await pluginUpkeep(settingsFor({ providers: { codeHost: { provider: "github", gh: { workers: "/home/agent/workers" } } } }), { env: {}, deps: fakePluginDeps({ exec }) });
   assert.deepEqual(upkeep(), []);
   assert.deepEqual(programs, [{ args: ["extension", "list"], env: { GH_CONFIG_DIR: "/home/agent/workers/gh" } }]);
 });
@@ -241,7 +241,7 @@ test("A11-160: a host file that does not read as ticket settings still has the e
     runs.push({ args, env: options?.env });
     return { status: 0, stdout: "x  github/gh-" + "stack  v0.2.1\n", stderr: "" };
   };
-  const keepFor = async (hostText: string | null) => (await pluginUpkeep(null, {}, { deps: fakePluginDeps({ exec }), hostText }))();
+  const keepFor = async (hostText: string | null) => (await pluginUpkeep(null, { env: {}, deps: fakePluginDeps({ exec }), hostText }))();
   runs.length = 0;
   assert.deepEqual(await keepFor(JSON.stringify({ gh: { workers: "/home/agent/workers" }, tickets: { providers: { codeHost: { provider: "github" } } } })), []);
   assert.deepEqual(runs, [{ args: ["extension", "list"], env: { GH_CONFIG_DIR: "/home/agent/workers/gh" } }], "a file with no clones, which the settings reader refuses, still names the workers' account");
@@ -260,7 +260,7 @@ test("A11-160: a plugin that cannot be imported, and a keep that throws, are sai
     if (url.endsWith("/plugins/linear/index.ts")) throw new Error("cannot import");
     return { create: () => ({}), doctorChecks: () => [], onboardSteps: [], keep: () => { throw new Error("gh exploded"); } };
   };
-  const said = (await pluginUpkeep(settingsFor(), {}, { deps: fakePluginDeps(), importModule: importing }))();
+  const said = (await pluginUpkeep(settingsFor(), { env: {}, deps: fakePluginDeps(), importModule: importing }))();
   assert.deepEqual(said.map(({ ok, detail }) => [ok, detail]), [
     [false, "the tracker plugin linear was refused: cannot import"],
     [false, "the github plugin could not be kept up: gh exploded"],

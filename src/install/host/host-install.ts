@@ -2,7 +2,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { hostFilePath } from "../paths.ts";
-import { runProgram, type ConventionsUpdate } from "../programs/plugin-install.ts";
+import { runProgram } from "../programs/plugin-install.ts";
+import type { ConventionsUpdate } from "../programs/plugin-install.types.ts";
 import { currentLink } from "../tool-copy/tool-versions.ts";
 import type { HostInstallSeams } from "./host-install.types.ts";
 

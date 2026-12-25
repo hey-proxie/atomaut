@@ -11,7 +11,7 @@ import { loadEnabled } from "../../plugins/loader.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { defaultGh } from "../../lib/tool-version-agreement.ts";
 import { asAccount } from "../gh-account.ts";
-import { ensureBun, realBunDeps as realBunDependencies } from "../programs/bun.ts";
+import { ensureBun, realBunDependencies } from "../programs/bun.ts";
 import { chromiumReport } from "../programs/chromium.ts";
 import { defaultDoctorDeps as defaultDoctorDependencies } from "../doctor/machine-deps.ts";
 import { diagnose } from "../doctor/diagnose.ts";
@@ -27,7 +27,7 @@ import { realShellDeps as realShellDependencies } from "../shell-command/shell-c
 import { herdrConfigDir as herdrConfigDirectory } from "../terminal.ts";
 import { toolDir as toolDirectory } from "../tool-copy/tool-versions.ts";
 import { writeAtomic } from "../write-atomic.ts";
-import type { OnboardDeps as OnboardDependencies } from "./run-inputs.ts";
+import type { OnboardDependencies } from "./run-inputs.types.ts";
 import { startEach } from "./service-starts.ts";
 
 /**

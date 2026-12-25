@@ -8,7 +8,8 @@ import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
 import { onboardOutput } from "./onboard-output.ts";
 import { pluginRoot, TERMINAL_PLUGIN } from "../terminal.ts";
 import { firstLine } from "./program-lines.ts";
-import { type HerdrStepDeps as HerdrStepDependencies, type OnboardDeps as OnboardDependencies, OnboardRefusal, type Session } from "./run-inputs.ts";
+import { OnboardRefusal } from "./run-inputs.ts";
+import type { HerdrStepDependencies, OnboardDependencies, Session } from "./run-inputs.types.ts";
 import type { IntegrationOutcome, InstalledHerdr, StepStyle } from "./herdr-setup.types.ts";
 
 /**

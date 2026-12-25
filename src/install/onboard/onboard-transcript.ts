@@ -7,7 +7,7 @@
  *
  * A11-222's After-merge check ("re-running onboard on the laptop reads cleanly from start to finish") needs a transcript, and no run can look at a terminal on the laptop or set a machine up to see one. This drives the REAL
  * `onboard()` twice, once as `linux` on `x64` and once as `darwin` on `arm64`, in a scratch world: the real prompts (`clackPrompts`) are fed the bytes a terminal sends and drawn on a `Screen`, the plugins' own steps print their
- * own wording, and everything machine-wide is a stand-in inside `OnboardDeps` (the Keychain is a map, Linear is a stubbed `fetch`, `exec` and `run` answer from memory, the services are reported as started), so NO program is spawned
+ * own wording, and everything machine-wide is a stand-in inside `OnboardDependencies` (the Keychain is a map, Linear is a stubbed `fetch`, `exec` and `run` answer from memory, the services are reported as started), so NO program is spawned
  * and nothing outside `<dir>` and a temporary home that is removed afterwards is written. It is the flow `onboard.test.ts` ("A11-222: the whole flow reads as a setup wizard") drives, written again here because a shipped file
  * cannot import a test file. A transcript shows wording, order and ending only: not the macOS prompt for the Keychain, launchd, or a real Linear key (the key is the fixed, visibly fake `FAKE_KEY`).
  *
@@ -22,9 +22,9 @@ import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import type { ChromiumReport } from "../programs/chromium.ts";
+import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { ProgramRunner } from "../gh-account.ts";
-import type { OnboardDeps as OnboardDependencies, OnboardOptions } from "../onboard.ts";
+import type { OnboardDependencies, OnboardOptions } from "../onboard.ts";
 import type { clackPrompts as ClackPrompts } from "../prompts.ts";
 import { Screen } from "../screen-fixture.ts";
 import type { RunResult } from "../service.ts";

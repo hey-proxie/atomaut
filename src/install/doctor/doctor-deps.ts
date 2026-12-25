@@ -26,7 +26,7 @@ import type { WatchdogView } from "../../ticket-mode/instance-health/watchdog-re
 import type { DeclaredRepository } from "../../project/declared-clone.ts";
 import type { FlakesView } from "../../ticket-mode/pull-reading/flakes.ts";
 import type { FolderPaths } from "../migration/folder-move.types.ts";
-import type { ChromiumReport } from "../programs/chromium.ts";
+import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { EventTunnelReading } from "./doctor-event-tunnel.ts";
 import type { HostFacts } from "../../ticket-mode/plugin-settings/plugin-contract.ts";
 import type { PluginProblems } from "../../ticket-mode/plugin-settings/plugins.ts";
@@ -34,7 +34,7 @@ import type { Providers, ProviderBlock } from "../../ticket-mode/providers/provi
 import type { LoadResult } from "../../plugins/loader.ts";
 import type { MessagingState } from "../../plugins/view.ts";
 import type { Check } from "./rows/check-row.ts";
-import type { Restarting } from "../restart-watch/finding.ts";
+import type { Restarting } from "../restart-watch/finding.types.ts";
 import type { RepairSeams } from "./doctor-repair.ts";
 
 /** The board UI's build as this machine has it (A11-191): the folder `/` is served from, or null; whether the running version's release ships one; and where it is looked for. */

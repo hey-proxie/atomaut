@@ -12,7 +12,8 @@ import { repoCloneArgs as repositoryCloneArguments } from "../../ticket-port/rep
 import { expandHome, inHome } from "./home-paths.ts";
 import { isObject, ticketsOf } from "./host-file.ts";
 import { firstLine } from "./program-lines.ts";
-import { OnboardRefusal, type Session } from "./run-inputs.ts";
+import { OnboardRefusal } from "./run-inputs.ts";
+import type { Session } from "./run-inputs.types.ts";
 
 /**
  * The clone map: the profile's repositories, then the `--repo` flags, which override them by name. A checkout a profile names that is missing is cloned.

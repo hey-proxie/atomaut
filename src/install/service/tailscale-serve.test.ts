@@ -9,7 +9,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { reapplyServes, runWithin, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDeps } from "../service.ts";
 import { TAILSCALE_UNDER_TESTS } from "../../plugins/real-seams.ts";
 import { TAILSCALE_MISSING } from "../../../plugins/tailscale/tailnet.ts";
-import { done, ROOT, addSourceBuild, deps } from "./service-rig-fixture.ts";
+import { done, ROOT, addSourceBuild, dependencies } from "./service-rig-fixture.ts";
 
 const STATUS = JSON.stringify({ BackendState: "Running", Self: { DNSName: "agents.tail1234.ts.net.", TailscaleIPs: ["100.64.0.7"] } });
 /**
@@ -128,7 +128,7 @@ test("a host file the tailnet cannot be checked from refuses before anything sta
   badTickets.files.set(hostPath(badTickets), JSON.stringify({ tickets: "tailscale" }));
   await assert.rejects(startService("ui", badTickets.deps), /the `tickets` block of .* must be an object, so the exposure cannot be checked/);
   assert.deepEqual([...notJson.calls, ...list.calls, ...badTickets.calls], [], "no unit was written and no tailscale was asked");
-  const unreadable = deps("linux", {}, { read: () => null, exists: () => true });
+  const unreadable = dependencies("linux", { answers: {}, overrides: { read: () => null, exists: () => true } });
   await assert.rejects(startService("ui", unreadable.deps), /exists but cannot be read, so the exposure cannot be checked/);
 });
 
@@ -238,7 +238,7 @@ function onTailnet(tickets: Record<string, unknown>, answers: { status?: RunResu
     if (args.includes("off")) return answers.remove ?? done();
     return answers.put ?? done();
   };
-  const made = deps("linux", {}, { run });
+  const made = dependencies("linux", { answers: {}, overrides: { run } });
   made.files.set(join(made.home, ".atomaut", "host.json"), JSON.stringify({ clones: { a: "/src/a" }, tickets }));
   made.files.set(join(made.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: ROOT }]));
   made.files.set(join(made.home, ".bun", "bin", "bun"), "");

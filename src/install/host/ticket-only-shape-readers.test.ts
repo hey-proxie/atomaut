@@ -14,14 +14,14 @@ import { COMMANDS } from "../../commands.ts";
 import { diagnose } from "../doctor/diagnose.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor/doctor-deps.ts";
 import { planHostFix } from "../migration/migrate-host.ts";
-import { onboard, type OnboardDeps as OnboardDependencies, type OnboardOptions } from "../onboard.ts";
+import { onboard, type OnboardDependencies, type OnboardOptions } from "../onboard.ts";
 import { realShellDeps as realShellDependencies, shellContext } from "../shell-command/shell-command.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
 import type { Prompts } from "../prompts.ts";
 import type { QueryBody, ShimOutcome, ToolPointer } from "./ticket-only-shape-readers.types.ts";
 import { unitFor, type RunResult, type ServiceDeps as ServiceDependencies } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import type { ChromiumReport } from "../programs/chromium.ts";
+import type { ChromiumReport } from "../programs/chromium.types.ts";
 
 const TICKETS = { dependencyEpic: "FAKE-1", providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" }, exposure: { provider: "local", port: 4800, uiPort: 4801 } } };
 /** A ticket-only host's file, as the chairman's work Mac holds it: the clones and the tickets, and nothing of a project. */

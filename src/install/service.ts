@@ -31,11 +31,11 @@ export type { Companion, DisabledProbe, Run, RunResult, ScheduleNames, ServiceDe
 export { runWithin } from "./service/command-runs.ts";
 export { herdrSessionOfHost } from "./service/host-file-reads.ts";
 export { CLAUDE_ENV_LINE, CLAUDE_ENV_UNITS, unitFor } from "./service/unit-files.ts";
-export { reloadRewrittenLaunchd } from "./service/launchd-control.ts";
+export { didReloadRewrittenLaunchd } from "./service/launchd-control.ts";
 export { activeForMs, areUpdatesMarkedOff, areUpdatesOff, disabledProbe, hasOldUnit, ioWeightWarning, oldUnitEnv, oldUnitNames, serviceName, serviceState, serviceStateAsync, unitProblem, UPDATER_NAMES } from "./service/service-state.ts";
 export { keepRunsSlice, resetFailed } from "./service/systemd-control.ts";
 export { reapplyServes, TailnetRefusal } from "./service/exposure-serving.ts";
-export type { ServeCheck } from "./service/exposure-serving.ts";
+export type { ServeCheck } from "./service/exposure-serving.types.ts";
 export { prepareUnit, registerService, reloadService, restartFreedTerminal, restartService, runAutoUpdateNow, startService, stopService, unloadLaunchdService } from "./service/unit-install.ts";
 
 /**

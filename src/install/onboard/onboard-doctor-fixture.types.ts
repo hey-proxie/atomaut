@@ -1,4 +1,4 @@
-import type { OnboardDeps as OnboardDependencies } from "../onboard.ts";
+import type { OnboardDependencies } from "../onboard.ts";
 import type { Check } from "../doctor/rows/check-row.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor/doctor-deps.ts";
 import type { RepairSeams } from "../doctor/doctor-repair.ts";

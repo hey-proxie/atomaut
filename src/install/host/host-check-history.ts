@@ -12,7 +12,8 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { agentOrgHome, hostFilePath, readOrNull, type Env as Environment } from "../paths.ts";
-import { runProgram, type ConventionsUpdate } from "../programs/plugin-install.ts";
+import { runProgram } from "../programs/plugin-install.ts";
+import type { ConventionsUpdate } from "../programs/plugin-install.types.ts";
 import type { RunResult } from "../service.ts";
 import type { EntryInput, HistoryEntry, HistoryFinding, HostCheckRequest, ReadingCandidate, Reading, Seams, UnvalidatedReport } from "./host-check-history.types.ts";
 import { currentLink } from "../tool-copy/tool-versions.ts";

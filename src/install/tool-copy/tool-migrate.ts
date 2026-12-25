@@ -1,7 +1,7 @@
 // @ts-check
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { migrateRenamedUnits, hasOldUnit, oldUnitNames, prepareUnit, reloadRewrittenLaunchd, resetFailed, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER, type ServiceDeps, type ServiceName, type Unit } from "../service.ts";
+import { migrateRenamedUnits, hasOldUnit, oldUnitNames, prepareUnit, didReloadRewrittenLaunchd, resetFailed, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER, type ServiceDeps, type ServiceName, type Unit } from "../service.ts";
 import { finishMove, isWaitingToMove, linkBackToOld, isMovedAndPresent } from "../migration/folder-move.ts";
 import type { MovableFolder, Warn } from "../migration/index.types.ts";
 import { hostFileRefusal, rewriteHostFilePaths } from "../host/host-file-paths.ts";
@@ -190,7 +190,7 @@ function reloadLaunchdJobs(changed: readonly Rewritten[], { env, services, warn 
  * said on `warn`. @returns whether it was loaded again
  */
 function reloadJob({ name, unit }: Rewritten, services: ServiceDeps, warn: (line: string) => void): boolean {
-  const reloaded = attempt(() => reloadRewrittenLaunchd(name, unit, services));
+  const reloaded = attempt(() => didReloadRewrittenLaunchd(name, unit, services));
   if (!reloaded.ok) warn(`atomaut update: ${unit.id} was not loaded again: ${(reloaded.error as Error).message}`);
   return reloaded.ok && reloaded.value;
 }

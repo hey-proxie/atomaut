@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type OnboardDeps as OnboardDependencies } from "../onboard.ts";
+import { type OnboardDependencies } from "../onboard.ts";
 import { type Check } from "../doctor/rows/check-row.ts";
 import { diagnose } from "../doctor/diagnose.ts";
 import { type DoctorDeps as DoctorDependencies } from "../doctor/doctor-deps.ts";

@@ -5,13 +5,14 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
+import type { CommandAnswer } from "./service-cli.types.ts";
 
 const BIN = new URL("../../bin.ts", import.meta.url).pathname;
 
-function agentOrg(args: string[]) {
+function agentOrg(arguments_: string[]) {
   const home = tmpDir("service-cli-");
   const missingHost = join(home, "no-such-host.json");
-  const result = spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: home, ATOMAUT_HOST: missingHost }, timeout: 60_000 });
+  const result = spawnSync(process.execPath, [BIN, ...arguments_], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: home, ATOMAUT_HOST: missingHost }, timeout: 60_000 });
   return { ...result, missingHost };
 }
 
@@ -33,7 +34,7 @@ test("stop and status of herdr run through the same entry and refuse or answer, 
   for (const verb of ["stop", "status"]) assertRefusedOrAnswered(verb, agentOrg([verb, "herdr"]));
 });
 
-function assertRefusedOrAnswered(verb: string, { status, stderr }: { status: number | null; stderr: string }) {
+function assertRefusedOrAnswered(verb: string, { status, stderr }: CommandAnswer) {
   assert.doesNotMatch(stderr, /unsettled|ended before it finished/);
   assert.ok(status === 2 || status === 3, `${verb}: exit ${status}: ${stderr}`);
 }

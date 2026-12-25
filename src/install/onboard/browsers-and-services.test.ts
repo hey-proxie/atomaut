@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { onboard, onboardServices, startServices } from "../onboard.ts";
 import { ServiceRefusal, TailnetRefusal } from "../service.ts";
-import { PLAYWRIGHT_CLI, type ChromiumReport } from "../programs/chromium.ts";
+import { PLAYWRIGHT_CLI } from "../programs/chromium.ts";
+import type { ChromiumReport } from "../programs/chromium.types.ts";
 import { KEY, options, BROWSERS_READY, hostOf, onboardWorld } from "./onboard-world-fixture.ts";
 
 const LACKING: ChromiumReport = {

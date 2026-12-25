@@ -10,7 +10,8 @@ import { parseArgs, type ParseArgsConfig } from "node:util";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
 import { type Contract } from "../ticket-mode/plugin-settings/plugin-contract.ts";
-import { chromiumProblems, lacksLibraries, type ChromiumReport, PLAYWRIGHT_CLI } from "./programs/chromium.ts";
+import { chromiumProblems, hasMissingLibraries, PLAYWRIGHT_CLI } from "./programs/chromium.ts";
+import type { ChromiumReport } from "./programs/chromium.types.ts";
 import { UPDATES_OFF_TEXT, updatesOffPath } from "./update/update-safety.ts";
 import { defaultServiceDeps, type UpdateChannel, updateChannelPath } from "./service.ts";
 import { hostFilePath, hostPointerPath } from "./paths.ts";
@@ -26,11 +27,13 @@ import { houseNotes } from "./host/house-notes.ts";
 import type { HouseNotes } from "./host/house-notes.types.ts";
 import { askProfile, parseProfile, profilePathOf, ProfileRefusal, profileText, providerBlocksOf } from "./onboard/onboard-profile.ts";
 import type { Profile, ProfileRepository } from "./onboard/onboard-profile.types.ts";
-import type { ConventionsStep } from "./programs/plugin-install.ts";
-import { OnboardRefusal, type OnboardDeps, type OnboardOptions, type Session } from "./onboard/run-inputs.ts";
+import type { ConventionsStep } from "./programs/plugin-install.types.ts";
+import { OnboardRefusal } from "./onboard/run-inputs.ts";
+import type { OnboardDependencies, OnboardOptions, Session } from "./onboard/run-inputs.types.ts";
 import { ensureHerdr, refuseWithoutHerdr, setUpHerdrIntegrations, isTerminalSetUp } from "./onboard/herdr-setup.ts";
 import { machineDependencies } from "./onboard/machine-dependencies.ts";
-import { onboardServices, sayServices, type ServiceOutcome } from "./onboard/service-starts.ts";
+import { onboardServices, sayServices } from "./onboard/service-starts.ts";
+import type { ServiceOutcome } from "./onboard/service-starts.types.ts";
 import { conventionSettings, conventionsSetup } from "./onboard/conventions-setup.ts";
 import { consentOf, offerRepairs } from "./onboard/repair-offers.ts";
 import { currentHost, heldClones, readHostText, ticketsOf } from "./onboard/host-file.ts";
@@ -41,9 +44,9 @@ import { runPluginSteps } from "./onboard/plugin-steps.ts";
 import { blocksOf, fill, providersWith } from "./onboard/provider-blocks.ts";
 import type { PlannedBlocks } from "./onboard/provider-blocks.types.ts";
 
-export type { HerdrStepDeps, OnboardDeps, OnboardOptions } from "./onboard/run-inputs.ts";
+export type { HerdrStepDependencies, OnboardDependencies, OnboardOptions } from "./onboard/run-inputs.types.ts";
 export { OnboardRefusal } from "./onboard/run-inputs.ts";
-export type { ServiceOutcome } from "./onboard/service-starts.ts";
+export type { ServiceOutcome } from "./onboard/service-starts.types.ts";
 export { onboardServices, startEach, startServices } from "./onboard/service-starts.ts";
 export { herdrStep } from "./onboard/herdr-setup.ts";
 export { whichOn } from "./onboard/machine-dependencies.ts";
@@ -76,7 +79,7 @@ function commandOptions(args: string[]): OnboardOptions {
  * @param options the command's options
  * @param injected this machine's dependencies, or a test's
  */
-export async function onboard(options: OnboardOptions, injected: OnboardDeps): Promise<string> {
+export async function onboard(options: OnboardOptions, injected: OnboardDependencies): Promise<string> {
   const deps: Session = { ...injected, say: onboardOutput(injected.out, { verbose: options.verbose, color: injected.color }) };
   await ensureHerdr(deps);
   const hostFile = hostFilePath(deps.env, deps.home, (path) => readHostText(path, deps));
@@ -280,7 +283,7 @@ function sayChromium(problems: readonly string[], notes: readonly string[], say:
  */
 function chromiumAfterLibraries(deps: Session): { report: ChromiumReport; notes: string[] } {
   const report = deps.chromium();
-  if (!lacksLibraries(report) || !mayInstallLibraries(deps)) return { report, notes: [] };
+  if (!hasMissingLibraries(report) || !mayInstallLibraries(deps)) return { report, notes: [] };
   const notes = installLibraries(deps);
   return { report: deps.chromium(), notes };
 }

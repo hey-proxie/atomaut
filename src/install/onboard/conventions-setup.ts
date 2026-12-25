@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { readPluginContract, type Contract } from "../../ticket-mode/plugin-settings/plugin-contract.ts";
 import type { OnboardOutput } from "./onboard-output.types.ts";
 import type { Profile } from "./onboard-profile.types.ts";
-import { type ConventionsStep, installConventions, stateOfRecord } from "../programs/plugin-install.ts";
-import type { Session } from "./run-inputs.ts";
+import { installConventions, stateOfRecord } from "../programs/plugin-install.ts";
+import type { ConventionsStep } from "../programs/plugin-install.types.ts";
+import type { Session } from "./run-inputs.types.ts";
 import type { ConventionSettings, ConventionsSetup } from "./conventions-setup.types.ts";
 
 /**

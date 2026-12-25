@@ -8,7 +8,7 @@ import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
 import { type Edit, spliceJson } from "../../ticket-mode/settings-view/json-edit.ts";
 import { ensureCloned } from "../../ticket-mode/worktree-ready/org-repos.ts";
 import { defaultGit } from "../../ticket-mode/worktree-ready/worktree.ts";
-import { ensureBun, realBunDeps } from "../programs/bun.ts";
+import { ensureBun, realBunDependencies } from "../programs/bun.ts";
 import { installHerdr, realHerdrInstallDependencies } from "../herdr/herdr-install.ts";
 import { reinstallPlugin } from "../herdr-upkeep.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT, type Env } from "../paths.ts";
@@ -284,7 +284,7 @@ function pluginSeams({ env, home, platform, arch }: Machine): Pick<RepairSeams, 
   return {
     reinstallHerdrPlugin: async (repo, tag) => {
       if (underTests(env)) throw new Error(UNDER_TESTS);
-      const bun = await ensureBun(realBunDeps({ home, env, platform, arch }));
+      const bun = await ensureBun(realBunDependencies({ home, env, platform, arch }));
       const { herdrPluginWiring } = await importUpdate();
       const did = reinstallPlugin(herdrPluginWiring(defaultServiceDeps()), repo, tag);
       return bun.installed ? `installed bun at ${bun.path}; ${did}` : did;

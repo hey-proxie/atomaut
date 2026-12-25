@@ -1,4 +1,4 @@
-import type { ConventionsStep } from "../programs/plugin-install.ts";
+import type { ConventionsStep } from "../programs/plugin-install.types.ts";
 import type { Contract } from "../../ticket-mode/plugin-settings/plugin-contract.ts";
 
 /** What setting up the conventions plugin gives: its install step, and the contract it provides. */

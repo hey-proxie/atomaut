@@ -33,7 +33,7 @@ type Target = Readonly<{ name: string; ref: string }>;
 
 async function updateFromArgv(args: string[]): Promise<number> {
   const asked = updateOptions(args);
-  const upkeep = await pluginUpkeep(hostSettings(), process.env, { hostText: readOrNull(hostFilePath(process.env)) });
+  const upkeep = await pluginUpkeep(hostSettings(), { env: process.env, hostText: readOrNull(hostFilePath(process.env)) });
   const newestHerdr = await fetchHerdrNewest(runHerdr);
   return await runUpdate(asked, defaultUpdateDeps(upkeep, newestHerdr), (work) => withUpdateLock(toolDir(process.env, homedir()), work));
 }

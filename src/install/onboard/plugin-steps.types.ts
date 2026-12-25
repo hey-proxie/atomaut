@@ -1,7 +1,7 @@
 import type { CatalogPlugin, PluginDeps as PluginDependencies, StepResult } from "../../plugins/manifest.ts";
 import type { Providers } from "../../ticket-mode/providers/providers.ts";
 import type { PlannedBlocks } from "./provider-blocks.types.ts";
-import type { OnboardOptions, Session } from "./run-inputs.ts";
+import type { OnboardOptions, Session } from "./run-inputs.types.ts";
 
 /** What the plugin steps of one block are run with: onboard's options, the planned blocks, the answers, the providers and the session. */
 export type PluginContext = Readonly<{ options: OnboardOptions; planned: PlannedBlocks | null; answered: boolean; providers: Providers; existing: Providers["blocks"]; pluginDependencies: PluginDependencies; dependencies: Session }>;

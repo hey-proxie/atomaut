@@ -3,7 +3,7 @@
  */
 
 import { test } from "node:test";
-import type { ChromiumReport } from "../../programs/chromium.ts";
+import type { ChromiumReport } from "../../programs/chromium.types.ts";
 import { BROWSERS_READY, byName, deps as dependencies, HOST, OLD_ALIAS } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";

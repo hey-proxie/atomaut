@@ -7,7 +7,7 @@ import { type PnpmRunner, TOOL_PNPM_VERSION, COREPACK_FIXES } from "../../progra
 import { type Check, failed, ok, withRepair } from "./check-row.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor-deps.ts";
 import { updateRepair } from "../atomaut-repairs.ts";
-import { BUILD_LABELS, buildStarts, PLAYWRIGHT_CLI } from "../../programs/chromium.ts";
+import { BUILD_LABELS, isBuildStarting, PLAYWRIGHT_CLI } from "../../programs/chromium.ts";
 import { programRepair } from "../doctor-repair.ts";
 
 export const MIN_NODE_MAJOR = 24;
@@ -64,7 +64,7 @@ export function chromiumChecks(dependencies: DoctorDependencies): Check[] {
 
 function chromiumBuildCheck(build: ReturnType<DoctorDependencies["chromium"]>["builds"][number], repairs: DoctorDependencies["repairs"]): Check {
   const label = BUILD_LABELS[build.build];
-  if (buildStarts(build)) return ok(label, build.binary ?? "");
+  if (isBuildStarting(build)) return ok(label, build.binary ?? "");
   if (build.binary === null) return noBrowserCheck(label, repairs);
   const asRoot = `run \`sudo node ${PLAYWRIGHT_CLI} install-deps chromium\``;
   return withRepair(failed(label, `lacks ${build.missing.join(", ")}`, asRoot), { item: "access", says: `${asRoot} as root` });
