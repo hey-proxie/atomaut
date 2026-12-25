@@ -9,7 +9,7 @@ import { listenToPull } from "../calls/event-listen.ts";
 import type { ListenSpawn } from "../calls/event-listen.types.ts";
 import { ghRunner } from "../gh.ts";
 import { createRepositories } from "../repository/repositories.ts";
-import { repoCloneArgs as repositoryCloneArguments, repoViewArgs as repositoryViewArguments } from "../repository/repo-args.ts";
+import { repositoryCloneArguments, repositoryViewArguments } from "../repository/repository-arguments.ts";
 import { armedReasonOf, armMergeOf, type ArmMergeSeams } from "../rows/pulls/arming.ts";
 import { createRows, type RowsRunners } from "../rows/index.ts";
 import { gateRunner, runGhTogether } from "../rows/gate/gate-runner.ts";

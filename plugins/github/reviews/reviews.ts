@@ -1,8 +1,8 @@
 import type { Review, ReviewState } from "../../../src/plugins/contracts/code-host.ts";
-import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
 import { flowGateOf, rollupOf } from "../pulls/pull-snapshot.ts";
-import type { PullNode, PullRead, PullSnapshots, RepositoryFlow } from "../pulls/pull-snapshot.types.ts";
+import type { PullNode } from "../pulls/pull-snapshot.types.ts";
 import { labelsOf } from "../pulls/pull-record.ts";
+import type { ReviewReads, Remembered, StateAsk, AuthorNode, AuthorIdentity, CheckEvent, ReviewReadsOptions, StateReadArguments, PullStateArguments, PeekArguments, JudgedPull, PullReviewNode, RepositoryPull, WaitedOnChecksArguments } from "./reviews.types.ts";
 
 /** The fields of `gh pr view --json` that {@link ghViewOf} supplies: the policy may name no other (a field it names that is not here THROWS the read, which a test of the real policy holds to). */
 export const VIEW_FIELDS: readonly string[] = ["headRefOid", "reviews", "author", "isCrossRepository", "isDraft", "statusCheckRollup", "body", "state", "number", "baseRefName", "headRefName", "title", "url", "updatedAt", "checkEvents"];
@@ -11,10 +11,10 @@ export const VIEW_FIELDS: readonly string[] = ["headRefOid", "reviews", "author"
  * The login `gh` prints for an author: a bot is `app/<login>`, as `gh pr view --json author` spells it, and the policy's declared identities are written for that.
  * @param author the author GraphQL names, with its login and its type, or none
  */
-const authorOf = (author: { login?: unknown; __typename?: unknown } | null | undefined): { login: string; is_bot: boolean } | null => {
+const authorOf = (author: AuthorNode): AuthorIdentity | null => {
   if (typeof author?.login !== "string") return null;
-  const bot = author.__typename === "Bot";
-  return { login: bot ? `app/${author.login}` : author.login, is_bot: bot };
+  const isBot = author.__typename === "Bot";
+  return { login: isBot ? `app/${author.login}` : author.login, is_bot: isBot };
 };
 
 /** The time `gh pr view --json statusCheckRollup` prints for a check run that has not started or finished, where GraphQL answers null. */
@@ -32,34 +32,11 @@ const checkOf = (check: Record<string, any>): Record<string, unknown> => (check.
  * When each check of the rollup started and ended, as the stall timeout reads a pull request's activity (A11-552): one `{ name, event, at }` for each time the host printed, `at` in ms. A check that has not started or ended has no such time (`NO_TIME`), and a commit status has its creation as its start.
  * @param checks the rollup as {@link checkOf} words it
  */
-const checkEventsOf = (checks: readonly Record<string, unknown>[]): { name: string; event: "started" | "completed"; at: number }[] =>
+const checkEventsOf = (checks: readonly Record<string, unknown>[]): CheckEvent[] =>
   checks.flatMap((check) => (["started", "completed"] as const).flatMap((event) => {
     const at = Date.parse(String(check[`${event}At`] ?? ""));
-    return Number.isFinite(at) && at > 0 ? [{ name: String(check.name ?? check.context ?? "a check"), event, at }] : [];
+    return Number.isFinite(at) && at > 0 ? { name: String(check.name ?? check.context ?? "a check"), event, at } : [];
   }));
-
-/**
- * What the reviewer reads of a pull request, over the repository's snapshot. The reads are asynchronous: the instance's loop goes on while GitHub answers.
- */
-export type ReviewReads = Readonly<{
-  /**
-   * The pull request's state as the reviewer sees it, or null when GitHub does not say: no reading, which the caller takes as no verdict. The policy judges it by the fields it names, through its trustOf and settledOf, and asking for the policy throws before anything is read where the gate does not load.
-   * @param url the pull request's address
-   * @param policy the reviewer's policy, which names the fields read and judges the pull request
-   * @param options the read's switches: `fresh` drops what is held of its repository first, so the answer is read after the call
-   */
-  state(url: string, policy: CodeHostPolicy, options?: Readonly<{ fresh?: boolean }>): Promise<ReviewState | null>;
-  /**
-   * The pull request's state as GitHub names it, or null when it does not say. A merged or closed pull request is the one `retire` is for; an unreadable one is nothing to act on.
-   * @param url the pull request's address
-   */
-  pullState(url: string): Promise<string | null>;
-  /**
-   * The state {@link ReviewReads.state} last answered for the pull request, if that was within {@link PEEK_MS}; null otherwise. Reads nothing.
-   * @param url the pull request's address
-   */
-  peek(url: string): ReviewState | null;
-}>;
 
 /** How long {@link ReviewReads.peek} answers what `state` last read: the reviewer starts for a head the sweep has just read, and a start that comes later than this reads nothing and is asked again on the next sweep. */
 export const PEEK_MS = 60_000;
@@ -68,10 +45,10 @@ export const PEEK_MS = 60_000;
  * The reads of the reviewer over the repository's `snapshots`: a repository's open pull requests are read once for every pull request of it and every caller of it within a sweep, with the checks its base requires and its merge flow
  * in the same answer; a pull request the list does not hold (a merged one, a closed one) is read by its number once. This file asks GitHub for nothing itself, so the reviewer's reads of ten pull requests of a repository are one call.
  * @param options the repository snapshots the reads come from, and the clock
- * @param options.snapshots the snapshots of the repositories' pull requests
+ * @param options.snapshots the `PullSnapshots` of the repositories' pull requests
  * @param options.now the clock, in ms
  */
-export function createReviewReads({ snapshots, now = Date.now }: Readonly<{ snapshots: PullSnapshots; now?: () => number }>): ReviewReads {
+export function createReviewReads({ snapshots, now = Date.now }: ReviewReadsOptions): ReviewReads {
   const read = new Map<string, Remembered>();
   const remember = (url: string, state: ReviewState): void => {
     for (const [other, last] of read) if (now() - last.at >= PEEK_MS) read.delete(other);
@@ -84,7 +61,7 @@ export function createReviewReads({ snapshots, now = Date.now }: Readonly<{ snap
   };
 }
 
-async function stateRead({ snapshots, url, policy, options, remember }: { snapshots: PullSnapshots; url: string; policy: CodeHostPolicy; options: Readonly<{ fresh?: boolean }> | undefined; remember: (url: string, state: ReviewState) => void }): Promise<ReviewState | null> {
+async function stateRead({ snapshots, url, policy, options, remember }: StateReadArguments): Promise<ReviewState | null> {
   const judge = policy.review();
   const unheld = judge.fields.split(",").map((field) => field.trim()).filter((field) => field !== "" && !VIEW_FIELDS.includes(field));
   if (unheld.length > 0) throw new Error(`the reviewer's policy reads ${unheld.join(", ")} of a pull request, which the snapshot of its repository does not hold (plugins/github/reviews/reviews.ts VIEW_FIELDS)`);
@@ -96,25 +73,19 @@ async function stateRead({ snapshots, url, policy, options, remember }: { snapsh
   return stateOrNull({ url, pull, got, judge, snapshots, remember });
 }
 
-async function pullStateOf({ snapshots, url }: { snapshots: PullSnapshots; url: string }): Promise<string | null> {
+async function pullStateOf({ snapshots, url }: PullStateArguments): Promise<string | null> {
   const pull = pullOf(url);
   if (pull === null) return null;
-  const state = (await snapshots.pull(pull.repository, pull.number))?.node.state;
-  return state === "OPEN" || state === "MERGED" || state === "CLOSED" ? state : null;
+  const found = await snapshots.pull(pull.repository, pull.number);
+  const state = found?.node.state;
+  return ["OPEN", "MERGED", "CLOSED"].includes(state) ? state : null;
 }
 
-function peekState({ read, now, url }: { read: Map<string, Remembered>; now: () => number; url: string }): ReviewState | null {
+function peekState({ read, now, url }: PeekArguments): ReviewState | null {
   const last = read.get(url);
   if (last !== undefined && now() - last.at >= PEEK_MS) read.delete(url);
   return last !== undefined && now() - last.at < PEEK_MS ? last.state : null;
 }
-
-type Remembered = { state: ReviewState; at: number };
-
-/** What the read of one pull request's state is given: its address, its snapshot, the policy's judge, the snapshots to read more from and how to remember the answer. */
-type StateAsk = {
-  url: string; pull: { repository: string; number: number }; got: PullRead; judge: ReturnType<CodeHostPolicy["review"]>; snapshots: PullSnapshots; remember: (url: string, state: ReviewState) => void;
-};
 
 /** The state of the pull request `ask` names, or null when GitHub does not say or the answer is of another shape: no reading, which is not a verdict. */
 async function stateOrNull(ask: StateAsk): Promise<ReviewState | null> {
@@ -152,7 +123,7 @@ async function judgedStateOf(ask: StateAsk, pr: Record<string, any>): Promise<Re
 }
 
 /** What the view says the judgement of `node` was made from, for the words that explain it (HEY-329): why its check list is cut (absent when whole), and the checks it was `required` to wait on (absent when every check counts). And its `labels` (HEY-391), absent when GitHub cut the list short. */
-function judgedFrom(node: PullNode, required: readonly string[] | undefined): { checksCut?: string; requiredChecks?: readonly string[]; labels?: string[] } {
+function judgedFrom(node: PullNode, required: readonly string[] | undefined): JudgedPull {
   return {
     ...labelsOf(node),
     ...(rollupOf(node).cut ? { checksCut: String(node.rollupCut ?? "the check list could not be read whole: another page of it was not read") } : {}),
@@ -162,7 +133,7 @@ function judgedFrom(node: PullNode, required: readonly string[] | undefined): { 
 
 /** The reviews of the pull request's view `pr`, each as the reviewer reads it. */
 function reviewsOf(pr: Record<string, any>): Review[] {
-  return (pr.reviews ?? []).map((review: { author?: { login?: string }; state?: string; body?: string; commit?: { oid?: string }; submittedAt?: string }) => ({
+  return (pr.reviews ?? []).map((review: PullReviewNode) => ({
     author: String(review.author?.login ?? ""), state: String(review.state ?? ""), commit: String(review.commit?.oid ?? ""),
     at: Date.parse(String(review.submittedAt ?? "")) || 0, body: String(review.body ?? ""),
   }));
@@ -172,7 +143,7 @@ function reviewsOf(pr: Record<string, any>): Review[] {
  * The pull request's repository (`owner/name`) and number, or null for a url that is none.
  * @param url the pull request's address
  */
-export function pullOf(url: string): { repository: string; number: number } | null {
+export function pullOf(url: string): RepositoryPull | null {
   const match = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([1-9][0-9]*)(?:[/?#].*)?$/.exec(url);
   return match === null ? null : { repository: match[1], number: Number(match[2]) };
 }
@@ -187,7 +158,7 @@ export function pullOf(url: string): { repository: string; number: number } | nu
  * @param input.repository the repository, `owner/name`
  * @param input.snapshots the repository snapshots the gate is read from
  */
-async function waitedOnChecksOf({ node, flow, repository, snapshots }: { node: PullNode; flow: RepositoryFlow; repository: string; snapshots: PullSnapshots }): Promise<string[]> {
+async function waitedOnChecksOf({ node, flow, repository, snapshots }: WaitedOnChecksArguments): Promise<string[]> {
   const required = [...new Set<string>(rollupOf(node).checks.filter((check) => check?.isRequired === true).map((check) => String(check.name ?? check.context ?? "")).filter((name) => name !== ""))];
   return required.length > 0 ? required : await flowGateOf(snapshots, repository, { node, flow });
 }

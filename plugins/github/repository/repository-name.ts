@@ -15,7 +15,7 @@ const FULL_NAME = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
  *
  * @param repository the `owner/name` a clone's origin names
  */
-export const repositoryNameArgs = (repository: string): string[] => ["api", `repos/${repository}`, "--jq", ".full_name"];
+export const repositoryNameArguments = (repository: string): string[] => ["api", `repos/${repository}`, "--jq", ".full_name"];
 
 /**
  * THE `owner/name` GITHUB KNOWS `repository` BY NOW, or `null` for "could not ask". A name that is no `owner/name` is not asked about.
@@ -26,6 +26,12 @@ export const repositoryNameArgs = (repository: string): string[] => ["api", `rep
 export const currentRepositoryName = (repository: string, gh: AsyncGh): Promise<string | null> =>
   (FULL_NAME.test(repository) ? readName(repository, gh) : Promise.resolve(null));
 
+/** The full name `printed` says, when it is one; null otherwise. */
+const nameOf = (printed: string): string | null => {
+  const name = printed.trim();
+  return FULL_NAME.test(name) ? name : null;
+};
+
 /**
  * What `gh` prints for the repository's full name, when it is one; null when the call fails or prints something else.
  *
@@ -34,8 +40,7 @@ export const currentRepositoryName = (repository: string, gh: AsyncGh): Promise<
  */
 async function readName(repository: string, gh: AsyncGh): Promise<string | null> {
   try {
-    const name = (await gh(repositoryNameArgs(repository))).trim();
-    return FULL_NAME.test(name) ? name : null;
+    return nameOf(await gh(repositoryNameArguments(repository)));
   } catch {
     return null;
   }

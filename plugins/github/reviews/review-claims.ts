@@ -23,8 +23,8 @@ export async function readReviewClaims(repository: string, head: string, gh: Asy
   try {
     const printed = await gh(["api", "--paginate", "-H", "Cache-Control: no-cache", `repos/${repository}/commits/${head}/statuses?per_page=100`, "--jq", `.[] | select(.context == "${REVIEW_CLAIM_CONTEXT}") | [.id, .created_at, .description] | @tsv`]);
     return { entries: printed.split("\n").filter((line) => line !== "").map(claimOf) };
-  } catch (err) {
-    return { unreadable: reasonOf(err) };
+  } catch (error) {
+    return { unreadable: reasonOf(error) };
   }
 }
 
@@ -36,11 +36,11 @@ function claimOf(line: string) {
 /**
  * Why a `gh` call failed: the first line `gh` printed on stderr, which is GitHub's own reason (`gh: Resource not accessible by integration (HTTP 403)`), and only when it printed none the
  * first line of the error's message (`Command failed: gh api ...`, which names the command and tells a reader nothing of why).
- * @param err the error the `gh` call threw
+ * @param error the error the `gh` call threw
  */
-export function reasonOf(err: unknown): string {
-  const printed = err instanceof GhFailure ? firstLineOf(err.stderr) : "";
-  return printed !== "" ? printed : firstLineOf(String((err as Error)?.message ?? err));
+export function reasonOf(error: unknown): string {
+  const printed = error instanceof GhFailure ? firstLineOf(error.stderr) : "";
+  return printed === "" ? firstLineOf(String((error as Error)?.message ?? error)) : printed;
 }
 
 /**
@@ -55,7 +55,7 @@ export async function writeReviewClaim({ repository, head, description }: Review
   try {
     await gh(["api", "--method", "POST", `repos/${repository}/statuses/${head}`, "--silent", "-f", "state=success", "-f", `context=${REVIEW_CLAIM_CONTEXT}`, "-f", `description=${description}`]);
     return null;
-  } catch (err) {
-    return reasonOf(err);
+  } catch (error) {
+    return reasonOf(error);
   }
 }

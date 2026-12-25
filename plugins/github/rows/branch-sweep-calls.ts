@@ -1,11 +1,12 @@
 /** Each read takes the runner its caller made with its policy, and THROWS when `gh` refuses. */
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type { HeadRefsPage, SweptPull } from "../../../src/plugins/contracts/code-host-rows-pullwork.ts";
+import type { ListedHeadRef, ListedPullNumber, ParsedJson } from "./branch-sweep-calls.types.ts";
+import type { OpenPullNumberOfBranchArguments, PullHeadRefsPageArguments, OpenPullsForSweepArguments, CommentOnCheckoutPullArguments, CloseCheckoutPullArguments, PullsListedForStopArguments } from "./branch-sweep-calls.types.ts";
 
-export function openPullNumberOfBranch({ repo, branch, run }: { repo: string; branch: string; run: RowsRun }): number | null {
+export function openPullNumberOfBranch({ repo, branch, run }: OpenPullNumberOfBranchArguments): number | null {
   const found: unknown = JSON.parse(run(["pr", "list", "--repo", repo, "--head", branch, "--state", "open", "--json", "number"]));
   if (!Array.isArray(found) || found.length === 0) return null;
-  return (found[0] as { number: number }).number;
+  return (found[0] as ListedPullNumber).number;
 }
 
 /**
@@ -18,7 +19,7 @@ export function openPullNumberOfBranch({ repo, branch, run }: { repo: string; br
  * @param input.pageSize how many pull requests a page holds
  * @param input.run the runner that asks gh for the answer
  */
-export function pullHeadRefsPageOf({ repo, page, pageSize, run }: { repo: string; page: number; pageSize: number; run: RowsRun }): HeadRefsPage {
+export function pullHeadRefsPageOf({ repo, page, pageSize, run }: PullHeadRefsPageArguments): HeadRefsPage {
   const raw = run(["api", `repos/${repo}/pulls?state=all&per_page=${pageSize}&sort=created&direction=asc&page=${page}`, "--jq", "[.[] | {ref: .head.ref}]"]);
   const read = jsonParsedFrom(raw);
   if (read === null) return { unreadable: `gh's PR list (page ${page}) was not JSON -- refusing to guess. First 200 chars: ${raw.slice(0, 200)}` };
@@ -26,7 +27,7 @@ export function pullHeadRefsPageOf({ repo, page, pageSize, run }: { repo: string
   return headRefsOf(read.parsed, page);
 }
 
-function jsonParsedFrom(raw: string): { parsed: unknown } | null {
+function jsonParsedFrom(raw: string): ParsedJson | null {
   try {
     return { parsed: JSON.parse(raw) };
   } catch {
@@ -34,8 +35,9 @@ function jsonParsedFrom(raw: string): { parsed: unknown } | null {
   }
 }
 
+const refOf = (row: unknown) => (row as ListedHeadRef | undefined)?.ref;
+
 function headRefsOf(entries: unknown[], page: number): HeadRefsPage {
-  const refOf = (row: unknown) => (row as { ref?: unknown })?.ref;
   const missing = entries.findIndex((row) => typeof refOf(row) !== "string");
   if (missing !== -1) return { unreadable: `PR entry ${missing} on page ${page} has no head ref -- refusing to guess. Got: ${JSON.stringify(entries[missing]).slice(0, 200)}` };
   return { refs: entries.map(refOf) as string[] };
@@ -48,13 +50,13 @@ function headRefsOf(entries: unknown[], page: number): HeadRefsPage {
  * @param input.limit how many open pull requests to list at most
  * @param input.run the runner that asks gh for the answer
  */
-export function openPullsForSweep({ limit, run }: { limit: number; run: RowsRun }): SweptPull[] {
+export function openPullsForSweep({ limit, run }: OpenPullsForSweepArguments): SweptPull[] {
   const parsed = JSON.parse(run(["pr", "list", "--state", "open", "--limit", String(limit), "--json", "number,headRefName,createdAt,isDraft,labels,mergeStateStatus"]));
-  if (!Array.isArray(parsed)) throw new Error("gh pr list did not return an array");
+  if (!Array.isArray(parsed)) throw new TypeError("gh pr list did not return an array");
   return parsed;
 }
 
-export function commentOnCheckoutPull({ number, body, run }: { number: number; body: string; run: RowsRun }): void {
+export function commentOnCheckoutPull({ number, body, run }: CommentOnCheckoutPullArguments): void {
   run(["pr", "comment", String(number), "--body", body]);
 }
 
@@ -65,12 +67,12 @@ export function commentOnCheckoutPull({ number, body, run }: { number: number; b
  * @param input.number the pull request's number
  * @param input.run the runner that asks gh for the answer
  */
-export function closeCheckoutPull({ number, run }: { number: number; run: RowsRun }): void {
+export function closeCheckoutPull({ number, run }: CloseCheckoutPullArguments): void {
   run(["pr", "close", String(number)]);
 }
 
-export function pullsListedForStop({ repo, limit, run }: { repo: string; limit: number; run: RowsRun }): Record<string, any>[] {
+export function pullsListedForStop({ repo, limit, run }: PullsListedForStopArguments): Record<string, any>[] {
   const listed = JSON.parse(run(["pr", "list", "--repo", repo, "--state", "all", "--limit", String(limit), "--json", "number,state,headRefName,title,labels,body"]));
-  if (!Array.isArray(listed)) throw new Error("`gh pr list` did not print a list");
+  if (!Array.isArray(listed)) throw new TypeError("`gh pr list` did not print a list");
   return listed;
 }

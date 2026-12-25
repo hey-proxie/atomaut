@@ -3,11 +3,12 @@
  * A read answers `null` for "could not ask", never for "there is none".
  */
 import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../../src/plugins/contracts/code-host.ts";
-import type { PluginDeps } from "../../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { asyncGhRunner, GhFailure, ghRunner } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import { readOwnLogin } from "../pulls/pull-feedback.ts";
-import { repoCloneArgs } from "./repo-args.ts";
+import { repositoryCloneArguments } from "./repository-arguments.ts";
+import type { ListedRepository } from "./repositories.types.ts";
 
 /** The most repositories one `gh repo list` returns. A list AT this length may be cut short, so it is no reading (`null`), as `openPullUrlsOf`'s is not. */
 export const REPOSITORY_LIST_LIMIT = 1000;
@@ -17,22 +18,22 @@ export const CLONE_TIMEOUT_MS = 600_000;
 
 const SEGMENT = "[A-Za-z0-9._-]+";
 /** `https://github.com/o/n`, `http://`, `git+https://`, `ssh://git@github.com/o/n` and `git://`, each with an optional user and port. */
-const URL_REMOTE = new RegExp(`^(?:git\\+)?(?:https?|ssh|git)://(?:[^@/]+@)?github\\.com(?::\\d+)?/(${SEGMENT})/(${SEGMENT}?)(?:\\.git)?/?$`, "i");
+const URL_REMOTE = new RegExp(String.raw`^(?:git\+)?(?:https?|ssh|git)://(?:[^@/]+@)?github\.com(?::\d+)?/(${SEGMENT})/(${SEGMENT}?)(?:\.git)?/?$`, "i");
 /** `git@github.com:o/n`. */
-const SCP_REMOTE = new RegExp(`^(?:[^@/\\s]+@)?github\\.com:(${SEGMENT})/(${SEGMENT}?)(?:\\.git)?/?$`, "i");
+const SCP_REMOTE = new RegExp(String.raw`^(?:[^@/\s]+@)?github\.com:(${SEGMENT})/(${SEGMENT}?)(?:\.git)?/?$`, "i");
 
 /**
  * A word of a command as a person would type it: quoted when a shell would split or expand it.
  * @param word the word as it is passed to the command
  */
-const shellWord = (word: string): string => (/^[A-Za-z0-9_@%+=:,./~-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
+const shellWord = (word: string): string => (/^[A-Za-z0-9_@%+=:,./~-]+$/.test(word) ? word : `'${word.replaceAll("'", String.raw`'\''`)}'`);
 
 /**
  * The command `cloneRepository` runs, as a person would type it.
  * @param fullName the repository to clone, as owner/name
  * @param path the directory the clone is made in
  */
-export const cloneCommand = (fullName: string, path: string): string => ["gh", ...repoCloneArgs(fullName, path)].map(shellWord).join(" ");
+export const cloneCommand = (fullName: string, path: string): string => ["gh", ...repositoryCloneArguments(fullName, path)].map(shellWord).join(" ");
 
 /**
  * The first line of `text` that says something, or "".
@@ -44,27 +45,27 @@ const firstLineOf = (text: string): string => text.split("\n").map((line) => lin
  * The arguments that list the owner's repositories. With no owner, `gh repo list` lists the signed-in account's own repositories, private ones included.
  * @param owner the account or organisation whose repositories are listed
  */
-const listArgs = (owner: RepositoryOwner): string[] =>
+const listArguments = (owner: RepositoryOwner): string[] =>
   ["repo", "list", ...(owner.kind === "account" ? [] : [owner.login]), "--no-archived", "--limit", String(REPOSITORY_LIST_LIMIT), "--json", "name,nameWithOwner"];
 
 /**
  * The `repositories` group of the GitHub code host. A caller that gives no asynchronous exec (a CLI command's) gets no asynchronous read, and its caller reads through the synchronous one.
- * @param deps the plugin's dependencies: its exec, and an asynchronous exec when the caller has one
+ * @param dependencies the plugin's dependencies: its exec, and an asynchronous exec when the caller has one
  */
-export function createRepositories(deps: Pick<PluginDeps, "exec"> & Partial<Pick<PluginDeps, "execAsync">>): CodeHostRepositories {
-  const gh = ghRunner(deps);
-  const cloning = ghRunner(deps, {}, { timeoutMs: CLONE_TIMEOUT_MS });
+export function createRepositories(dependencies: Pick<PluginDependencies, "exec"> & Partial<Pick<PluginDependencies, "execAsync">>): CodeHostRepositories {
+  const gh = ghRunner(dependencies);
+  const cloning = ghRunner(dependencies, {}, { timeoutMs: CLONE_TIMEOUT_MS });
   return {
     readOwners: () => readOwners(gh),
     readRepositories: (owner) => readRepositories(owner, gh),
-    ...asyncReadingOf(deps.execAsync),
+    ...asyncReadingOf(dependencies.execAsync),
     repositoryOfRemote,
     cloneCommand,
     cloneRepository: (fullName, path) => cloneAs(cloning, fullName, path),
   };
 }
 
-function asyncReadingOf(execAsync: PluginDeps["execAsync"] | undefined): Pick<CodeHostRepositories, "readRepositoriesAsync"> {
+function asyncReadingOf(execAsync: PluginDependencies["execAsync"] | undefined): Pick<CodeHostRepositories, "readRepositoriesAsync"> {
   if (execAsync === undefined) return {};
   const asking = asyncGhRunner({ execAsync });
   return { readRepositoriesAsync: (owner: RepositoryOwner) => readRepositoriesAsync(owner, asking) };
@@ -78,11 +79,11 @@ function asyncReadingOf(execAsync: PluginDeps["execAsync"] | undefined): Pick<Co
  */
 function cloneAs(gh: Gh, fullName: string, path: string): string | null {
   try {
-    gh(repoCloneArgs(fullName, path));
+    gh(repositoryCloneArguments(fullName, path));
     return null;
   } catch (error) {
     const said = error instanceof GhFailure ? firstLineOf(error.stderr) : "";
-    return said !== "" ? said : firstLineOf((error as Error).message) || "gh failed";
+    return said === "" ? firstLineOf((error as Error).message) || "gh failed" : said;
   }
 }
 
@@ -93,7 +94,7 @@ function cloneAs(gh: Gh, fullName: string, path: string): string | null {
  */
 export async function readRepositoriesAsync(owner: RepositoryOwner, gh: AsyncGh): Promise<readonly HostRepository[] | null> {
   try {
-    return repositoriesOf(await gh(listArgs(owner)));
+    return repositoriesOf(await gh(listArguments(owner)));
   } catch (error) {
     void error;
     return null;
@@ -107,9 +108,9 @@ export async function readRepositoriesAsync(owner: RepositoryOwner, gh: AsyncGh)
 function repositoriesOf(printed: string): readonly HostRepository[] | null {
   const listed: unknown = JSON.parse(printed);
   if (!Array.isArray(listed) || listed.length >= REPOSITORY_LIST_LIMIT) return null;
-  const repositories = listed.map((entry: { name?: unknown; nameWithOwner?: unknown }): HostRepository | null =>
+  const repositories = listed.map((entry: ListedRepository): HostRepository | null =>
     (typeof entry?.name === "string" && typeof entry.nameWithOwner === "string" ? { name: entry.name, fullName: entry.nameWithOwner } : null));
-  return repositories.includes(null) ? null : (repositories as HostRepository[]).sort((a, b) => a.name.localeCompare(b.name) || a.fullName.localeCompare(b.fullName));
+  return repositories.includes(null) ? null : (repositories as HostRepository[]).toSorted((a, b) => a.name.localeCompare(b.name) || a.fullName.localeCompare(b.fullName));
 }
 
 /**
@@ -119,7 +120,7 @@ function repositoriesOf(printed: string): readonly HostRepository[] | null {
  */
 export function readRepositories(owner: RepositoryOwner, gh: Gh): readonly HostRepository[] | null {
   try {
-    return repositoriesOf(gh(listArgs(owner)));
+    return repositoriesOf(gh(listArguments(owner)));
   } catch (error) {
     void error;
     return null;
@@ -147,7 +148,7 @@ export function readOwners(gh: Gh): readonly RepositoryOwner[] | null {
 function ownersOfAccount(gh: Gh): readonly RepositoryOwner[] | null {
   const login = readOwnLogin(gh);
   if (login === null) return null;
-  const organisations = gh(["api", "user/orgs", "--paginate", "--jq", ".[].login"]).split("\n").map((line) => line.trim()).filter((line) => line !== "").sort();
+  const organisations = gh(["api", "user/orgs", "--paginate", "--jq", ".[].login"]).split("\n").map((line) => line.trim()).filter((line) => line !== "").toSorted((a, b) => (a < b ? -1 : Number(a > b)));
   return [{ login, kind: "account" }, ...organisations.map((org): RepositoryOwner => ({ login: org, kind: "organisation" }))];
 }
 

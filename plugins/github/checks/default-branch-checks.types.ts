@@ -1,4 +1,4 @@
-import type { Contexts } from "../pulls/rollup-pages.ts";
+import type { Contexts } from "../pulls/rollup-pages.types.ts";
 
 /** Runs `gh` with its arguments and returns the text it printed. */
 export type GhRunner = (arguments_: string[]) => string;

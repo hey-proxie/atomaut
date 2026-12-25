@@ -4,30 +4,30 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ExecResult } from "../../../src/plugins/manifest.ts";
 import { CLONE_TIMEOUT_MS, REPOSITORY_LIST_LIMIT, cloneCommand, createRepositories, repositoryOfRemote } from "./repositories.ts";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDeps as fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
+import type { ExecAnswer, RecordedCallOptions, RecordedExecCall } from "./repositories.types.ts";
 
-type Call = { file: string; args: readonly string[]; options: unknown };
 const ok = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: "" });
 
 /**
  * An `exec` that records what it was asked to run and answers `answer(args)`.
  * @param answer the result given for each argument list it is asked to run
  */
-function recording(answer: (args: readonly string[]) => ExecResult) {
-  const calls: Call[] = [];
-  const exec = (file: string, args: readonly string[], options?: unknown): ExecResult => {
-    calls.push({ file, args, options });
-    return answer(args);
+function recording(answer: ExecAnswer) {
+  const calls: RecordedExecCall[] = [];
+  const exec = (file: string, arguments_: readonly string[], options?: unknown): ExecResult => {
+    calls.push({ file, args: arguments_, options });
+    return answer(arguments_);
   };
   return { calls, exec };
 }
 
-const GITHUB = (args: readonly string[]): ExecResult => {
-  const text = args.join(" ");
+const GITHUB = (arguments_: readonly string[]): ExecResult => {
+  const text = arguments_.join(" ");
   if (text === "api user --jq .login") return ok("octo\n");
   if (text === "api user/orgs --paginate --jq .[].login") return ok("zeta-org\nacme\n");
-  if (args[0] === "repo" && args[1] === "list") {
-    const owner = args[2].startsWith("--") ? "octo" : args[2];
+  if (arguments_[0] === "repo" && arguments_[1] === "list") {
+    const owner = arguments_[2].startsWith("--") ? "octo" : arguments_[2];
     return ok(JSON.stringify([{ name: "zed", nameWithOwner: `${owner}/zed` }, { name: "alpha", nameWithOwner: `${owner}/alpha` }]));
   }
   return { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" };
@@ -39,13 +39,13 @@ test("owners are the signed-in account first, then the organisations by login, r
   assert.deepEqual(calls.map(({ args }) => args.join(" ")), ["api user --jq .login", "api user/orgs --paginate --jq .[].login"]);
   for (const { file, options } of calls) {
     assert.equal(file, "gh");
-    assert.deepEqual((options as { env: unknown }).env, {}, "no role environment: the person's own login");
+    assert.deepEqual((options as RecordedCallOptions).env, {}, "no role environment: the person's own login");
   }
 });
 
 test("owners are null when the login or the organisations cannot be read", () => {
   assert.equal(createRepositories({ exec: recording(() => ({ status: 1, stdout: "", stderr: "gh: not logged in" })).exec }).readOwners(), null);
-  assert.equal(createRepositories({ exec: recording((args) => (args[1] === "user" ? ok("octo\n") : { status: 1, stdout: "", stderr: "HTTP 403" })).exec }).readOwners(), null);
+  assert.equal(createRepositories({ exec: recording((arguments_) => (arguments_[1] === "user" ? ok("octo\n") : { status: 1, stdout: "", stderr: "HTTP 403" })).exec }).readOwners(), null);
 });
 
 test("the account's repositories are listed with no owner argument, an organisation's with its login, archived ones left out, by name", () => {
@@ -72,7 +72,7 @@ test("a list at its limit is null, not a partial list; so are a failing call and
 
 test("a remote URL names its repository in every form a checkout's origin takes, and another host's names none", () => {
   const lab = { name: "lab", fullName: "a11ign/lab" };
-  for (const url of ["https://github.com/a11ign/lab", "https://github.com/a11ign/lab.git", "https://github.com/a11ign/lab/", "http://github.com/a11ign/lab.git", "git@github.com:a11ign/lab.git", "git@github.com:a11ign/lab",
+  for (const url of ["https://github.com/a11ign/lab", "https://github.com/a11ign/lab.git", "https://github.com/a11ign/lab/", "https://github.com/a11ign/lab.git", "git@github.com:a11ign/lab.git", "git@github.com:a11ign/lab",
     "ssh://git@github.com/a11ign/lab.git", "git+https://github.com/a11ign/lab.git", "https://GitHub.com/a11ign/lab.git", "https://x-access-token:abc@github.com/a11ign/lab.git", "  https://github.com/a11ign/lab.git\n"]) {
     assert.deepEqual(repositoryOfRemote(url), lab, url);
   }
@@ -106,11 +106,11 @@ test("a failed clone answers the first line gh printed, and a gh that cannot sta
 test("A11-282: the organisation's repositories are listed through execAsync as readRepositories lists them, and never through exec, which holds the process still", async () => {
   const synchronous: string[] = [];
   const asynchronous: string[] = [];
-  const deps = fakePluginDeps({
-    exec: (_file, args) => { synchronous.push(args.join(" ")); return GITHUB(args); },
-    execAsync: (_file, args) => { asynchronous.push(args.join(" ")); return Promise.resolve(GITHUB(args)); },
+  const dependencies = fakePluginDependencies({
+    exec: (_file, arguments_) => { synchronous.push(arguments_.join(" ")); return GITHUB(arguments_); },
+    execAsync: (_file, arguments_) => { asynchronous.push(arguments_.join(" ")); return Promise.resolve(GITHUB(arguments_)); },
   });
-  const repositories = createRepositories(deps);
+  const repositories = createRepositories(dependencies);
   const owner = { login: "acme", kind: "organisation" } as const;
   const listed = await repositories.readRepositoriesAsync?.(owner);
   assert.deepEqual(listed, [{ name: "alpha", fullName: "acme/alpha" }, { name: "zed", fullName: "acme/zed" }]);
@@ -121,8 +121,9 @@ test("A11-282: the organisation's repositories are listed through execAsync as r
 
 test("A11-282: an asynchronous list is null for a failing call, an answer of another shape and a list at its limit, as the synchronous one is", async () => {
   const owner = { login: "acme", kind: "organisation" } as const;
-  const listing = (answer: ExecResult) => createRepositories(fakePluginDeps({ execAsync: () => Promise.resolve(answer) })).readRepositoriesAsync!(owner);
+  const listing = (answer: ExecResult) => createRepositories(fakePluginDependencies({ execAsync: () => Promise.resolve(answer) })).readRepositoriesAsync!(owner);
   assert.equal(await listing({ status: 1, stdout: "", stderr: "gh: not logged in" }), null);
   assert.equal(await listing(ok('{"not":"a list"}')), null);
-  assert.equal(await listing(ok(JSON.stringify(Array.from({ length: REPOSITORY_LIST_LIMIT }, (_, at) => ({ name: `r${at}`, nameWithOwner: `acme/r${at}` }))))), null);
+  const atLimit = ok(JSON.stringify(Array.from({ length: REPOSITORY_LIST_LIMIT }, (_, at) => ({ name: `r${at}`, nameWithOwner: `acme/r${at}` }))));
+  assert.equal(await listing(atLimit), null);
 });

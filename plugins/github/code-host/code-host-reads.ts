@@ -9,7 +9,7 @@ import { readOwnLoginAsync, readPullFeedback } from "../pulls/pull-feedback.ts";
 import { readClosedWorkAsync, readOpenWorkAsync } from "../closed-work.ts";
 import { readPullMerge } from "../pulls/pull-merge.ts";
 import { readPullRecord } from "../pulls/pull-record.ts";
-import { readRepoPathAsync as readRepositoryPathAsync } from "../repository/repo-file.ts";
+import { readRepositoryPathAsync } from "../repository/repository-file.ts";
 import { readMergeFlowAsync } from "../merge-flow/merge-flow.ts";
 import { readQueueFailureAsync } from "../merge-flow/merge-queue.ts";
 import { readMergedFindings } from "../pulls/merged-findings.ts";

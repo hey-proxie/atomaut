@@ -7,7 +7,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { casesFor, CLEARED_3422, EDGES_3422, REPO, UNBLOCKED, type Fixture } from "./arm-refuses-open-blocker.test.support.ts";
+import { casesFor, CLEARED_3422, EDGES_3422, REPO, UNBLOCKED } from "./arm-refuses-open-blocker.test.support.ts";
+import type { Fixture } from "./arm-refuses-open-blocker.types.ts";
 import { inProcessSweep } from "./sweep-drive.test.support.ts";
 
 const sweep = await inProcessSweep();

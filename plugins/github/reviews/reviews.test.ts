@@ -6,9 +6,10 @@ import { corePolicy } from "../../../src/plugins/policy.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { createPullSnapshots, SNAPSHOT_TTL_MS } from "../pulls/pull-snapshot.ts";
 import { createReviewReads, PEEK_MS } from "./reviews.ts";
+import type { GithubStubOptions, LabelPageInfo, TestClock } from "./reviews.types.ts";
 
 const REPO = "owner/repo";
-const urlOf = (number: number, repo = REPO) => `https://github.com/${repo}/pull/${number}`;
+const urlOf = (number: number, repository = REPO) => `https://github.com/${repository}/pull/${number}`;
 const head = (number: number) => String(number).padStart(40, "0");
 const policy = corePolicy(() => ({ fields: "headRefOid,reviews", trustOf: () => "inside", settledOf: () => true, unrequiredRedOf: () => [] }));
 
@@ -21,37 +22,46 @@ const pull = (number: number, state = "OPEN") => ({ number, state, headRefOid: h
   reviews: { nodes: [{ author: { login: "reviewer" }, state: "APPROVED", commit: { oid: head(number) }, submittedAt: "2026-10-28T10:00:00Z" }] }, baseRef: null,
   commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: [{ __typename: "CheckRun", name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }] } } } }] } });
 
+const read = async (pageInfo: LabelPageInfo) => {
+  const labelsRead = await readsOver(github({ [REPO]: [labelled(pageInfo)] }).gh).state(urlOf(1), policy);
+  return labelsRead?.view.labels;
+};
+
 /**
  * A `gh` that answers the list of open pull requests per repository and a query by number for any pull request it holds, and records every call.
  * @param held the pull requests each repository holds, by repository name
  * @param options the settings of the reader
  * @param options.listFails makes the list query fail
  */
-function github(held: Record<string, ReturnType<typeof pull>[]>, options: { listFails?: boolean } = {}) {
+function github(held: Record<string, ReturnType<typeof pull>[]>, options: GithubStubOptions = {}) {
   const calls: string[][] = [];
-  const gh: AsyncGh = async (args) => {
-    calls.push(args);
-    const value = (name: string) => args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
-    const repo = `${value("owner")}/${value("repo")}`;
+  const gh: AsyncGh = async (arguments_) => {
+    calls.push(arguments_);
+    const value = (name: string) => arguments_.find((argument) => argument.startsWith(`${name}=`))?.slice(name.length + 1);
+    const repository = `${value("owner")}/${value("repo")}`;
     const query = value("query") ?? "";
     if (query.includes("pullRequests(states: OPEN")) {
       if (options.listFails === true) throw new Error("gh is down");
-      return JSON.stringify({ data: { repository: { isPrivate: false, bot: null, pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: (held[repo] ?? []).filter(({ state }) => state === "OPEN") } } } });
+      return JSON.stringify({ data: { repository: { isPrivate: false, bot: null, pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: (held[repository] ?? []).filter(({ state }) => state === "OPEN") } } } });
     }
-    const found = (held[repo] ?? []).find(({ number }) => String(number) === value("number"));
+    const found = (held[repository] ?? []).find(({ number }) => String(number) === value("number"));
     return JSON.stringify({ data: { repository: { isPrivate: false, bot: null, pullRequest: found ?? null } } });
   };
   return { calls, gh };
 }
+
+const startClock = (): TestClock => ({ now: 0 });
+
+const labelled = (pageInfo: LabelPageInfo) => ({ ...pull(1), labels: { pageInfo, nodes: [{ name: "hold:board" }] } }) as unknown as ReturnType<typeof pull>;
 
 /**
  * The open pull requests of a repository are read with one query, shared by every pull request of it and every caller, with the checks its base requires and its merge flow in the same answer: a `gh pr view` of its own for each caller would run 35 a minute, each holding the loop for a second.
  * @param gh the reader that answers GitHub's queries
  * @param clock the time the reads see, which a test moves
  */
-const readsOver = (gh: AsyncGh, clock = { now: 0 }) => createReviewReads({ snapshots: createPullSnapshots({ gh, now: () => clock.now }), now: () => clock.now });
-const listsOf = (calls: readonly string[][]) => calls.filter((call) => call.some((arg) => arg.includes("pullRequests(states: OPEN")));
-const byNumber = (calls: readonly string[][]) => calls.filter((call) => call.some((arg) => arg.startsWith("number=")));
+const readsOver = (gh: AsyncGh, clock = startClock()) => createReviewReads({ snapshots: createPullSnapshots({ gh, now: () => clock.now }), now: () => clock.now });
+const listsOf = (calls: readonly string[][]) => calls.filter((call) => call.some((argument) => argument.includes("pullRequests(states: OPEN")));
+const byNumber = (calls: readonly string[][]) => calls.filter((call) => call.some((argument) => argument.startsWith("number=")));
 
 test("A11-552: the view carries the pull request's updatedAt, which is the time of its last push, review, comment or label", async () => {
   const { gh } = github({ [REPO]: [{ ...pull(1), updatedAt: "2026-12-06T07:30:00Z" } as unknown as ReturnType<typeof pull>] });
@@ -85,7 +95,7 @@ test("A11-356: each repository is its own list, and the state of a pull request 
   const { calls, gh } = github({ "owner/a": [pull(1)], "owner/b": [pull(1)] });
   const reads = readsOver(gh);
   await Promise.all([reads.state(urlOf(1, "owner/a"), policy), reads.state(urlOf(1, "owner/b"), policy), reads.state(urlOf(1, "owner/a"), policy)]);
-  assert.deepEqual(listsOf(calls).map((call) => call.find((arg) => arg.startsWith("repo="))).sort(), ["repo=a", "repo=b"]);
+  assert.deepEqual(listsOf(calls).map((call) => call.find((argument) => argument.startsWith("repo=")) ?? "").toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["repo=a", "repo=b"]);
 });
 
 test("A11-356: a pull request the list does not hold is read by its number once, and a merged one is remembered", async () => {
@@ -94,7 +104,8 @@ test("A11-356: a pull request the list does not hold is read by its number once,
   const merged = urlOf(2);
   assert.equal(await reads.pullState(merged), "MERGED");
   assert.equal(await reads.pullState(merged), "MERGED");
-  assert.equal((await reads.state(merged, policy))?.head, head(2), "the review state of a merged pull request is read too");
+  const mergedState = await reads.state(merged, policy);
+  assert.equal(mergedState?.head, head(2), "the review state of a merged pull request is read too");
   assert.equal(byNumber(calls).length, 1, "the merged pull request is read on its own once");
 });
 
@@ -123,12 +134,15 @@ test("A11-356: after the sweep the list is read again, so a sweep reads what Git
   const { calls, gh } = github(held);
   const clock = { now: 0 };
   const reads = readsOver(gh, clock);
-  assert.equal((await reads.state(urlOf(1), policy))?.head, head(1));
+  const before = await reads.state(urlOf(1), policy);
+  assert.equal(before?.head, head(1));
   held[REPO] = [{ ...pull(1), headRefOid: head(9) }];
   clock.now = SNAPSHOT_TTL_MS - 1;
-  assert.equal((await reads.state(urlOf(1), policy))?.head, head(1), "within the sweep");
+  const within = await reads.state(urlOf(1), policy);
+  assert.equal(within?.head, head(1), "within the sweep");
   clock.now = SNAPSHOT_TTL_MS;
-  assert.equal((await reads.state(urlOf(1), policy))?.head, head(9), "past it");
+  const past = await reads.state(urlOf(1), policy);
+  assert.equal(past?.head, head(9), "past it");
   assert.equal(listsOf(calls).length, 2);
 });
 
@@ -137,7 +151,8 @@ test("A11-356: each read answers a state of its own, so a caller that changes th
   const reads = readsOver(gh);
   const first = await reads.state(urlOf(1), policy);
   (first!.reviews as unknown[]).length = 0;
-  assert.equal((await reads.state(urlOf(1), policy))?.reviews.length, 1);
+  const again = await reads.state(urlOf(1), policy);
+  assert.equal(again?.reviews.length, 1);
 });
 
 test("A11-356: the state a read answered can be peeked for a minute, and not after", async () => {
@@ -156,10 +171,13 @@ test("A11-356: a fresh read asks for the list again, though the list was read wi
   const held = { [REPO]: [pull(1)] };
   const { calls, gh } = github(held);
   const reads = readsOver(gh);
-  assert.equal((await reads.state(urlOf(1), policy))?.reviews.length, 1);
+  const listed = await reads.state(urlOf(1), policy);
+  assert.equal(listed?.reviews.length, 1);
   held[REPO] = [{ ...pull(1), reviews: { nodes: [] } }];
-  assert.equal((await reads.state(urlOf(1), policy))?.reviews.length, 1, "within the sweep, the list of before");
-  assert.equal((await reads.state(urlOf(1), policy, { fresh: true }))?.reviews.length, 0, "fresh, the list of now");
+  const listedWithin = await reads.state(urlOf(1), policy);
+  assert.equal(listedWithin?.reviews.length, 1, "within the sweep, the list of before");
+  const listedFresh = await reads.state(urlOf(1), policy, { fresh: true });
+  assert.equal(listedFresh?.reviews.length, 0, "fresh, the list of now");
   assert.equal(listsOf(calls).length, 2);
 });
 
@@ -193,8 +211,6 @@ test("A11-365: a policy that reads a field of the pull request the snapshot does
 });
 
 test("HEY-391: the view names the pull request's labels, and none at all when GitHub cut the list short", async () => {
-  const labelled = (pageInfo: { hasNextPage: boolean }) => ({ ...pull(1), labels: { pageInfo, nodes: [{ name: "hold:board" }] } }) as unknown as ReturnType<typeof pull>;
-  const read = async (pageInfo: { hasNextPage: boolean }) => (await readsOver(github({ [REPO]: [labelled(pageInfo)] }).gh).state(urlOf(1), policy))?.view.labels;
   assert.deepEqual(await read({ hasNextPage: false }), ["hold:board"]);
   assert.equal(await read({ hasNextPage: true }), undefined);
 });

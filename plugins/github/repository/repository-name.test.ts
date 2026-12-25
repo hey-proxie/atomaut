@@ -5,14 +5,14 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currentRepositoryName, repositoryNameArgs } from "./repository-name.ts";
+import { currentRepositoryName, repositoryNameArguments } from "./repository-name.ts";
 import type { AsyncGh } from "../index.types.ts";
 
 const recording = (answer: string | Error) => {
   const calls: string[][] = [];
-  const gh: AsyncGh = async (args) => {
-    calls.push(args);
-    if (answer instanceof Error) throw answer;
+  const gh: AsyncGh = async (arguments_) => {
+    calls.push(arguments_);
+    if (Error.isError(answer)) throw answer;
     return answer;
   };
   return { gh, calls };
@@ -22,11 +22,12 @@ test("HEY-109: it asks `gh api repos/<repository> --jq .full_name`, which follow
   const { gh, calls } = recording("hey-proxie/atomaut\n");
   assert.equal(await currentRepositoryName("a11ign/agent-org", gh), "hey-proxie/atomaut");
   assert.deepEqual(calls, [["api", "repos/a11ign/agent-org", "--jq", ".full_name"]]);
-  assert.deepEqual(repositoryNameArgs("a11ign/agent-org"), calls[0]);
+  assert.deepEqual(repositoryNameArguments("a11ign/agent-org"), calls[0]);
 });
 
 test("HEY-109: a failed call is null, never 'it has not moved'", async () => {
-  assert.equal(await currentRepositoryName("a11ign/agent-org", recording(new Error("gh: Not Found (HTTP 404)")).gh), null);
+  const failing = recording(new Error("gh: Not Found (HTTP 404)"));
+  assert.equal(await currentRepositoryName("a11ign/agent-org", failing.gh), null);
 });
 
 test("HEY-109: an answer that is no owner/name is null", async () => {
