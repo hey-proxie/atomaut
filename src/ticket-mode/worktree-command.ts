@@ -9,7 +9,8 @@ import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "./settin
 import { stackBaseFile, writeStackBase } from "./stacked-pulls/stack-rebase.ts";
 import { installDependencies } from "./worktree-ready/install.ts";
 import { stepBranchOf } from "./board-view/plan-steps.ts";
-import { addWorktree, defaultGit, reuseWorktree, worktreePath, type Prepared } from "./worktree-ready/worktree.ts";
+import type { Prepared } from "./worktree-ready/worktree.types.ts";
+import { addWorktree, defaultGit, reuseWorktree, worktreePath } from "./worktree-ready/worktree.ts";
 import type { CommandResult, MakeWorktreeOptions, Seams, TicketOptions, WorktreeRun } from "./worktree-command.types.ts";
 
 /**

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import { memoryCheckoutGit } from "./checkout-git-memory.test.support.ts";
 import type { MemoryCheckout } from "./checkout-git-memory.types.ts";
 import { projectCheckoutAlerts } from "./reading.ts";

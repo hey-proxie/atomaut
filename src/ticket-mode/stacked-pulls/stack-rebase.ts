@@ -8,7 +8,7 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
 import { regenerationWords } from "../generated-files/conflict-words.ts";
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { AfterMergeOptions, Conflict, MergedInInput, MergeBaseInput, MergeResult, PushedResultRequest, PushOrRefusalRequest, RefUpdate, StackBaseFile } from "./stack-rebase.types.ts";
 

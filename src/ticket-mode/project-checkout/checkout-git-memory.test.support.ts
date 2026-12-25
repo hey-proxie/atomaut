@@ -1,7 +1,7 @@
 /**
  * Test support: the git reads of `behind.ts` that the alert's reading makes, answered from checkouts held as plain data. `checkout-git.e2e.test.ts` runs one list of cases against this and git.
  */
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import type { MemoryCheckout } from "./checkout-git-memory.types.ts";
 
 const ORIGIN_REF = "origin/main";

@@ -1,4 +1,4 @@
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import type { MemoryCheckout } from "./checkout-git-memory.types.ts";
 import type { ProjectCheckout } from "./projects.types.ts";
 

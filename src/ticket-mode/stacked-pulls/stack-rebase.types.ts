@@ -1,6 +1,6 @@
 import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import type { Generated } from "../generated-files/declared.ts";
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 
 /** What `stack-base.json` holds. */
 export type StackBaseFile = Readonly<{ repo: string; branch: string; sha: string }>;

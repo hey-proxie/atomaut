@@ -5,7 +5,7 @@ import { repoOf } from "../board-view/waits-on.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import { type Generated, GENERATED_DECLARATION, parseGenerated, prefixedGenerated } from "./declared.ts";
 
 /** How long the board keeps what it read of a repository's declaration before it reads it again. */

@@ -2,7 +2,7 @@
  * How far a checkout is behind origin's default branch, by git alone (HEY-247). "Behind for" is the age of the OLDEST FIRST-PARENT COMMIT that `HEAD` lacks: it measures how long main has been ahead of the checkout, and it
  * needs no memory, so a board restart loses nothing. The mover and the alert both read it, and neither fetches here.
  */
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import type { Behind } from "./behind.types.ts";
 
 /**

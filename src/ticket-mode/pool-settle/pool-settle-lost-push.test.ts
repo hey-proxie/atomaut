@@ -12,7 +12,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { logEvent, logOf } from "../queue/run-log.ts";
 import { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 
 const KEY = "NBF-1";
 const REPO = "nbl-ui-netbox";

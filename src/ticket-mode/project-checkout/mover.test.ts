@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import { argvOf, projectCheckoutPass } from "./mover.ts";
 import type { MoverFixture, MoverOverrides, ScriptedRun } from "./mover.types.ts";
 import { readRecord } from "./record.ts";

@@ -10,7 +10,7 @@ import { memoryClaimGit } from "../row-claim/claim-git-memory.test.support.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import { TICKET_ENV, main as command, makeWorktree } from "./worktree-command.ts";
-import type { Git } from "./worktree-ready/worktree.ts";
+import type { Git } from "./worktree-ready/index.types.ts";
 
 const memory = memoryClaimGit();
 const gitSync = (cwd: string, ...commandArguments: string[]) => memory.git(cwd, ...commandArguments);

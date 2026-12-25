@@ -9,7 +9,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import { logged, nextStepQueue, REPOSITORY, URL, until } from "../fixtures/pool-base-merge-fixture.ts";
 import { KEY, NOW } from "./pool-base-merge-unheld-fixture.ts";
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 
 afterEach(wokenPassFinished);
 

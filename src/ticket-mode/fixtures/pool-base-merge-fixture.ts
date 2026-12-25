@@ -8,7 +8,7 @@ import { gitStandIn, type Repository } from "../pool/git-stand-in.test.support.t
 import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { finishedWith, nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import { find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { KEY, NOW } from "../pool-base-merge/pool-base-merge-unheld-fixture.ts";

@@ -15,7 +15,7 @@ import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import { readCommittedFiles, readPushedHeads } from "./pool-overlap.ts";
 
 const REPO = "agent-org";

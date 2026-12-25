@@ -19,7 +19,7 @@ import { type FitState, newFitState } from "../host-pressure/pool-fit.ts";
 import { newHostAlertState, type HostAlertState } from "../run-environment/host-alerts.ts";
 import { newClaudeLoginState, type ClaudeLoginState } from "../claude-account/claude-login-hold.ts";
 import { newLegacySweepState, type LegacySweepState } from "../run-environment/legacy-tmp.ts";
-import { type Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import { codexSessionsDir } from "../outcomes/reviewer-tokens.ts";
 import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewerRef, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
 import { moveReviewerFile, moveReviewerMemory } from "../repo-moves/rewrite.ts";

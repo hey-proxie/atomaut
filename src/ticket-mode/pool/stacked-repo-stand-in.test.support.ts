@@ -2,7 +2,7 @@
  * A stacked run's repositories, kept in memory: the bare origin, the clone's remote-tracking branches and the ticket's worktree on its own branch, with commits that have parents and files, so that a merge
  * conflicts where both sides changed a file. It answers the commands the pool gives a stack and throws by name for any other. `stacked-repo-stand-in.e2e.test.ts` holds it to real git.
  */
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 
 type Files = Readonly<Record<string, string>>;
 type Commit = Readonly<{ parents: readonly string[]; files: Files }>;
