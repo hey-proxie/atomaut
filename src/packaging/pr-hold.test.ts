@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { holdDecision } from "../pulls/pr-hold.ts";
 import { armVerdict, disarmVerdict, REARM_LABEL } from "../pulls/pr-hold-state.ts";
 import { holdOverFake, type HoldPull, type HoldRepoSpec } from "../plugins/fakes/pr-hold-cli.test.support.ts";
+import { PR_HOLD_CLI, DISPLACED_NOT_HELD_EXIT, PR } from "./pr-hold.test.support.ts";
 
 test("an unheld PR is taken, and says it was unheld", () => {
   const decision = holdDecision({ holders: [], session: "worker-capture", steal: false });
@@ -161,11 +162,6 @@ test("#822's two writes are verified the SAME WAY -- the source proves the marke
     "the refusal must say what will happen next -- `pr:release` leaving the PR unarmed is the "
     + "consequence, and a message naming only the failed write does not tell the operator that");
 });
-
-const PR_HOLD_CLI = fileURLToPath(new URL("../pulls/pr-hold.ts", import.meta.url));
-/** The exit code pr-hold.ts documents for DISPLACED_NOT_HELD. */
-const DISPLACED_NOT_HELD_EXIT = 3;
-const PR = "9001";
 const FIRST = "a11ign/a11ign";
 const PROJECT = { first: FIRST, keyed: {} };
 const LABEL_WRITE = `editHeldPullLabel #${PR}`;

@@ -4,15 +4,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { loadedCodeHost, forgetActivation, substituteCodeHost } from "./active.ts";
 import { loadCodeHostSync } from "./activate-host-sync.ts";
 import { createFakeCodeHost } from "./fakes/code-host.ts";
 import { fakePluginDeps } from "./fakes/deps.ts";
 import { defaultCatalog, pluginNamed } from "./registry.ts";
 import { rows } from "./rows.ts";
+import { SRC } from "./rows.test.support.ts";
 
-const SRC = fileURLToPath(new URL("../", import.meta.url));
 const DEPS = () => fakePluginDeps();
 
 /** A code host that serves ticket mode only: the fake, with no `rows`. */

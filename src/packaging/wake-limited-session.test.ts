@@ -2,7 +2,7 @@
 // no-token: gh -- drives `deliver`, `escalateStuck` and the tick through an injected `run` and a PATH stub for `herdr`; PATH holds nothing else, so the tick's default GitHub reader cannot be reached (and its absence is what the escalation assertions read)
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_DELIVERIES, COMPACT_THRESHOLD_TOKENS } from "../wake/fyi-delivery-and-limits.ts";
@@ -15,6 +15,7 @@ import { escalateStuck } from "../wake/merge-queue-wait.ts";
 import { poolEngineerReason } from "../wake/ci-class-and-spares.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { HOUR, SESSION, agentGet, homeWith, scratch, CAUSE, orderTo, say } from "./wake-limited-session.test.support.ts";
 
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
@@ -33,21 +34,7 @@ const deliver = (call: DeliverCall) =>
   settlingDeliver(call.orders, { agents: call.agents, roster: call.roster }, { ...call.deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
 const deliverHandoffs = (call: DeliverHandoffsCall) =>
   settlingDeliverHandoffs(call.handoffs, { agents: call.agents, roster: call.roster }, { ...call.deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
-
-const HOUR = 3_600_000;
-const SESSION = "5f0c8e3a-1b2d-4c6e-9a7f-0123456789ab";
 const OTHER = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
-
-const say = ({ role, text, at, extra = {} }: { role: "assistant" | "user"; text: string; at: number; extra?: object }) => JSON.stringify(
-  { type: role, timestamp: new Date(at).toISOString(), message: { role, content: role === "user" ? text : [{ type: "text", text }] }, ...extra });
-
-/**
- * `herdr agent get` for one session, as the real CLI shapes it.
- * @param label the session's name in the pane
- * @param over fields that replace the defaults of the agent
- */
-const agentGet = (label: string, over: object = {}) => JSON.stringify({ result: { agent: {
-  agent: "claude", agent_session: { kind: "id", value: SESSION }, agent_status: "idle", name: label, ...over } } });
 
 const WRITTEN = Date.parse("2026-09-23T21:58:11.993Z");
 const SHORT = "You've hit your weekly limit · resets 8am (Europe/London)";
@@ -81,28 +68,6 @@ function allowance(lines: string[], now: number, over: { get?: string | Error; i
     const run = () => { if (get instanceof Error) throw get; return get; };
     return sessionAllowance("worker-capture", { run, home, now });
   });
-}
-
-/**
- * A home directory whose `.claude/projects/<dir>/<id>.jsonl` holds these lines.
- * @param dir the scratch directory that becomes the home
- * @param lines the transcript lines, one entry each
- * @param id the session id that names the transcript file
- */
-function homeWith(dir: string, lines: string[], id = SESSION) {
-  const project = join(dir, ".claude", "projects", "-home-agent-repos-a11y-witness");
-  mkdirSync(project, { recursive: true });
-  writeFileSync(join(project, `${id}.jsonl`), `${lines.join("\n")}\n`);
-  return dir;
-}
-
-function scratch<T>(body: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "limited-session-"));
-  try {
-    return body(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 }
 
 test("a session whose LAST word is the limit message is limited, until the reset", () => {
@@ -159,9 +124,6 @@ test("CANNOT TELL is never CLEAR: herdr, the id and the JSON that fail are `unkn
   assert.equal(unavailableReason("worker-capture", { run: () => { throw new Error("no"); }, home: "/nonexistent", now }), null,
     "and `unknown` reaches the deliverer as today's behaviour, not as a refusal");
 });
-
-const CAUSE = "worker-capture/verdict-not-convinced/pr-2253/a308b8b6";
-const orderTo = (session: string, causeKey = CAUSE) => ({ session, causeKey, prompt: "PR #2253 has a Region line to correct" });
 
 /**
  * A transcript under `$HOME/.claude/projects` that says `label`'s last turn read more than the compact threshold.
@@ -359,4 +321,3 @@ test("the limited session is offered work again once its allowance is back", () 
   const ran = outage({ dir, home, now: RESETS + 60_000, seat: "worker-2500" });
   assert.equal(ran.sent.length, MAX_DELIVERIES, "a stale message does not hold the seat");
 }));
-

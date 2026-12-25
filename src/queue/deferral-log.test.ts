@@ -3,23 +3,16 @@
  * `finishTick` is the gate's one caller, and it hands the ledger over. The quiet-tick test asks no herdr, since the quiet exit comes before the roster is read.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { DEFERRAL_LOG_FILE, deferralLogText, endedDeferrals, parseDeferralLog, recordEndedDeferrals } from "./deferral-log.ts";
 import { deferralAges } from "../wake/merge-queue-wait.ts";
 import { ledgerLine } from "../wake/session-endings.ts";
+import { T0, KEY, inTmp, logOf } from "./deferral-log.test.support.ts";
 
-const T0 = 1_000_000_000_000;
 const MINUTE = 60_000;
-const KEY = "orchestrator/pr-review-blocked/pr-3406";
-
-function inTmp(body: (dir: string) => void) {
-  const dir = mkdtempSync(join(tmpdir(), "deferral-log-"));
-  try { body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
 
 const noDeliveries = () => [];
 
@@ -61,8 +54,6 @@ test("the ledger is read only when something ended", () => {
 function tick(dir: string, keys: string[], now: number) {
   return deferralAges(join(dir, "wake-deferred"), { keys, now }, { ledgerPath: join(dir, "wake-ledger") });
 }
-
-const logOf = (dir: string) => { try { return readFileSync(join(dir, DEFERRAL_LOG_FILE), "utf8"); } catch (cause) { if ((cause as any).code === "ENOENT") return ""; throw cause; } };
 
 test("through the gate's own writer: a deferral is logged by the tick that ENDS it, once, with how it ended", () => {
   inTmp((dir) => {

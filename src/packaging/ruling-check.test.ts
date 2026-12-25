@@ -23,6 +23,7 @@ import { REPO } from "../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { PR_CHECK } from "./ruling-check.test.support.ts";
 
 afterEach(() => forgetActivation());
 
@@ -38,7 +39,6 @@ function codeHost() {
   return { world, run };
 }
 const ROW_CHECK = 'no-open-row-body-matches "Not-before: 2026-10-03T18:2"';
-const PR_CHECK = "no-open-pr-label hold:ceo";
 const RULED_AT = "2026-10-02T10:40:00Z";
 const at = (iso: string) => Date.parse(iso);
 

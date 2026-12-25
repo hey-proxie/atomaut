@@ -6,22 +6,15 @@
  * with the repository it was listed from, since a bare `#<row>` in a body names that repository.
  */
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
 import type { Gh } from "./worker-state.ts";
 import type { Seams, StopPr } from "./worker-stop-hook.ts";
+import { HOST_FILE } from "./worker-stop-hook.test.support.ts";
 
-const SCRATCH = mkdtempSync(join(tmpdir(), "worker-stop-hook-project-"));
-test.after(() => rmSync(SCRATCH, { recursive: true, force: true }));
-const PROJECT = join(SCRATCH, "project");
-cpSync(fileURLToPath(new URL("../packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
-const HOST_FILE = join(SCRATCH, "host.json");
-writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
-  gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { WORKER_STATE_DIR, readDeclarations, writeDeclaration } = await import("./worker-state.ts");

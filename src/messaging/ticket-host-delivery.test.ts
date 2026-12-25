@@ -12,44 +12,15 @@
  * Each test runs as a child process of its own where it must, because the checkout is resolved when `project-config.ts` is imported, and this process's is the fixture project's.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isLeadSeat, sessionsFile } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { isPersistentRole } from "../ticket-mode/seat-prompt/context-window.ts";
 import { hostMessagingConfig, messagingRootOf, readMessagingConfig, TICKET_ONLY_CHECKOUT } from "./config.ts";
-import { createFakeProvider } from "./providers/fake-provider.ts";
 import { main as reply } from "./replies/reply-cli.ts";
-
-const SESSION = "board-x";
-
-const scratch = mkdtempSync(join(tmpdir(), "ticket-host-delivery-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
-let made = 0;
-
-/** A ticket-only host on disk: its folder, its host file and the `HOME` of the processes that run on it. */
-type TicketHost = { dir: string; hostPath: string; home: string };
-
-/** A ticket-only host file in a new directory: `tickets.herdrSession` is {@link SESSION}, and `tickets.messaging` is `messaging` when it is given. */
-function ticketHost(messaging?: unknown): TicketHost {
-  const dir = freshDirectory();
-  const home = join(dir, "home");
-  mkdirSync(home);
-  const hostPath = join(dir, "host.json");
-  writeFileSync(hostPath, JSON.stringify({ clones: {}, tickets: { port: 4899, herdrSession: SESSION, ...(messaging === undefined ? {} : { messaging }) } }));
-  return { dir, hostPath, home };
-}
-
-/** A new directory in the scratch directory. */
-function freshDirectory(): string {
-  const dir = join(scratch, `case-${made++}`);
-  mkdirSync(dir);
-  return dir;
-}
-
-const VOICE = { provider: "voice", liveDelivery: ["liaison"] };
+import { scratch, ticketHost, freshDirectory, VOICE, replyOn } from "./ticket-host-delivery.test.support.ts";
 
 test("the roster the tool ships for a ticket-only host marks the liaison a persistent lead seat; a project host reads its own file as before", () => {
   const shipped = fileURLToPath(new URL("../ticket-mode/liaison/sessions.json", import.meta.url));
@@ -59,16 +30,6 @@ test("the roster the tool ships for a ticket-only host marks the liaison a persi
   assert.notEqual(sessionsFile(), shipped, "this process is a project host (the fixture the runner lays), so it reads the project's roster");
   assert.match(sessionsFile(), /\.agent-org\/roles\/sessions\.json$/);
 });
-
-/** `chairman:reply` run with `argv` under `host`'s environment, with the voice provider replaced by `provider`. */
-async function replyOn(host: TicketHost, argv: string[], provider = createFakeProvider({ id: "voice", capabilities: { spoken: true } })) {
-  const [out, err]: string[][] = [[], []];
-  const code = await reply(argv, {
-    root: freshDirectory(), home: host.home, env: { ATOMAUT_HOST: host.hostPath, GH_CONFIG_DIR: join(host.home, "gh") }, providers: { voice: () => provider },
-    out: (line) => out.push(line), err: (line) => err.push(line),
-  });
-  return { code, out: out.join("\n"), err: err.join("\n"), provider };
-}
 
 test("a ticket host's reply to a row or a pull request is refused by name, not thrown out of the command", async () => {
   const host = ticketHost(VOICE);

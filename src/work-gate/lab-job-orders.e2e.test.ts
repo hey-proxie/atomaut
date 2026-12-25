@@ -10,8 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseHostConfig } from "../host/host-config.ts";
 import { inProcess } from "../lib/in-process-command.test.support.ts";
@@ -19,15 +18,11 @@ import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { main as statePath } from "../ticks/state-path-command.ts";
 import { labJobFinishedOrders, type LabJobRecord } from "./lab-job-orders.ts";
+import { FINISHED_AT, record, writeRecords } from "./lab-job-orders.test.support.ts";
 
 const MODULE = JSON.stringify(fileURLToPath(new URL("./lab-job-orders.ts", import.meta.url)));
 const STDERR_EXCERPT = 400;
-const FINISHED_AT = "2026-12-20T00:00:00.000Z";
 const NOW_MS = Date.parse(FINISHED_AT) + 60_000;
-
-const record = (invocation: string, extra: Partial<LabJobRecord> = {}): LabJobRecord => ({
-  schema: 1, job: "corpus-snapshot", row: 7, invocation, outcome: "success", exit: 0, finishedAt: FINISHED_AT, ...extra,
-});
 
 /** A record written where `state:path` points on a host declaring `stateDir` is read, and wakes the row's holder. */
 async function assertAskedRecordWakes(stateDir: string | undefined): Promise<void> {
@@ -82,12 +77,6 @@ async function askedRecordDir(host: string, home: string): Promise<string> {
   const run = await inProcess(() => statePath(["lab-jobs"], { host: declared, home, env: {} }));
   assert.equal(run.status, 0, `state:path failed: ${run.stderr.slice(0, STDERR_EXCERPT)}`);
   return run.stdout.trim();
-}
-
-/** Write `records` as one file each into `dir`. */
-function writeRecords(dir: string, records: LabJobRecord[]): void {
-  mkdirSync(dir, { recursive: true });
-  for (const r of records) writeFileSync(join(dir, `${r.invocation}.json`), JSON.stringify(r));
 }
 
 /** Run `expression` (over `lab`, the module) as a child under `host` and `home`, and return what it printed, parsed. */

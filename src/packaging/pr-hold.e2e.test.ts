@@ -16,12 +16,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const PR_HOLD_CLI = fileURLToPath(new URL("../pulls/pr-hold.ts", import.meta.url));
-/** The exit code pr-hold.ts documents for DISPLACED_NOT_HELD. */
-const DISPLACED_NOT_HELD_EXIT = 3;
-const PR = "9001";
+import { PR_HOLD_CLI, DISPLACED_NOT_HELD_EXIT, PR } from "./pr-hold.test.support.ts";
 
 const EXECUTABLE = 0o755;
 

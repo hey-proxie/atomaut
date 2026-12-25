@@ -4,19 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { createServer } from "node:net";
 import { awaitAnswerOrExit, OutputTail } from "../../scripts/loop-load.ts";
-
-/** A port nothing listens on: bound, read, and let go. */
-async function deadPort(): Promise<number> {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  server.close();
-  await once(server, "close");
-  assert.ok(typeof address === "object" && address !== null);
-  return address.port;
-}
+import { deadPort } from "./loop-load-start.test.support.ts";
 
 test("an instance killed by a signal ends the wait at once, and the error names the signal and carries its stderr", async () => {
   const child = spawn(process.execPath, ["-e", "process.stderr.write('port 41001 is taken\\n'); setTimeout(() => {}, 60000)"], { stdio: ["ignore", "pipe", "pipe"] });

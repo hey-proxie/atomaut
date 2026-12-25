@@ -7,20 +7,11 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-const { main } = await import("./worker-stop-hook.ts");
+import { HOST_FILE } from "./worker-stop-hook.test.support.ts";
 
-const SCRATCH = mkdtempSync(join(tmpdir(), "worker-stop-hook-project-"));
-test.after(() => rmSync(SCRATCH, { recursive: true, force: true }));
-const PROJECT = join(SCRATCH, "project");
-cpSync(fileURLToPath(new URL("../packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
-const HOST_FILE = join(SCRATCH, "host.json");
-writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
-  gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
+const { main } = await import("./worker-stop-hook.ts");
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 test("the program itself, run as the hook is: stop_hook_active ends in exit 0 and says nothing, and a payload that is not JSON exits 0 and says why", async () => {

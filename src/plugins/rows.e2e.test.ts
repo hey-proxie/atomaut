@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { SRC } from "./rows.test.support.ts";
 
-const SRC = fileURLToPath(new URL("../", import.meta.url));
 const PROJECT = join(SRC, "packaging", "fixtures", "row-claim-file-overlap-rule", "project");
 
 const PROJECT_FILES = ["project/project-config.ts", "board/board-snapshot-scope.ts", "project/project-vocabulary.ts", "holds/wait-condition.ts"];

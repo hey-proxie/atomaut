@@ -9,22 +9,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { readLabJobRecords, type LabJobRecord } from "./lab-job-orders.ts";
-
-const FINISHED_AT = "2026-12-20T00:00:00.000Z";
-
-const record = (invocation: string, extra: Partial<LabJobRecord> = {}): LabJobRecord => ({
-  schema: 1, job: "corpus-snapshot", row: 7, invocation, outcome: "success", exit: 0, finishedAt: FINISHED_AT, ...extra,
-});
-
-/** Write `records` as one file each into `dir`. */
-function writeRecords(dir: string, records: LabJobRecord[]): void {
-  mkdirSync(dir, { recursive: true });
-  for (const r of records) writeFileSync(join(dir, `${r.invocation}.json`), JSON.stringify(r));
-}
+import { readLabJobRecords } from "./lab-job-orders.ts";
+import { record, writeRecords } from "./lab-job-orders.test.support.ts";
 
 test("HEY-213: the same invocation in two directories is one record", () => {
   const first = tmpDir("lab-job-first-");

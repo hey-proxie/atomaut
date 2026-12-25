@@ -9,28 +9,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { stateEntryPath } from "../host/host-config.ts";
-
-const SRC = fileURLToPath(new URL("../", import.meta.url));
-const FIXTURE_HOME = "/home/fixture";
-const DEFAULT_STATE = `${FIXTURE_HOME}/.cache/atomaut`;
-const FIXTURE_STATE_DIR = "/srv/acme/state";
-/** The fixture project's checkout. It does not exist, and `project-config.ts` now reads `project.json` from the primary's checkout
- * (#2873), so `readFourUnder` swaps in a checkout that does: this file reads the four paths, not the vocabulary. */
-const FIXTURE_CHECKOUT = "/srv/acme/repos/widgets";
-
-/**
- * A host that is nothing like a11ign's, with or without a `stateDir`.
- *
- * @param extra the fields added to the fixture host, over its defaults
- */
-const fixtureHost = (extra: Record<string, unknown> = {}) => JSON.stringify({
-  schema: 1, home: "/srv/acme", binDir: "/srv/acme/bin", primary: "widgets",
-  projects: [{ id: "widgets", checkout: FIXTURE_CHECKOUT }],
-  gh: { workers: "/srv/acme/workers", leads: "/srv/acme/leads", leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
-  ...extra,
-});
+import { SRC, FIXTURE_HOME, DEFAULT_STATE, FIXTURE_STATE_DIR, fixtureHost } from "./host-state-dir-wiring.test.support.ts";
 
 test("#2799: `stateEntryPath` is `stateFilePath`'s answer under a declared `stateDir` and the documented default otherwise", () => {
   const host = (extra: Record<string, unknown>) => ({ ...JSON.parse(fixtureHost()), ...extra });

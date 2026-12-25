@@ -13,29 +13,19 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createFakeProvider } from "./providers/fake-provider.ts";
 import { readLedgerLines } from "./ledger/ledger.ts";
-import { main as reply } from "./replies/reply-cli.ts";
 import { SPOKEN_PERSONA } from "./answers/spoken.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
+import { SESSION, type TicketHost, ticketHost, VOICE, replyOn } from "./ticket-host-delivery.test.support.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const CONVERSE = join(SRC, "messaging", "converse.ts");
 const REPLY_CLI = join(SRC, "messaging", "replies/reply-cli.ts");
-const SESSION = "board-x";
 const LIAISON_REPLY = "The board is quiet. Nothing is waiting on you.";
-
-const scratch = mkdtempSync(join(tmpdir(), "ticket-host-delivery-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
-let made = 0;
-
-/** A ticket-only host on disk: its folder, its host file and the `HOME` of the processes that run on it. */
-type TicketHost = { dir: string; hostPath: string; home: string };
 
 let idleRun: { host: TicketHost; sent: ReturnType<typeof forwardSpokenMessage> } | undefined;
 
@@ -46,25 +36,6 @@ function idleForward() {
   idleRun = { host, sent: forwardSpokenMessage(host, "idle") };
   return idleRun;
 }
-
-/** A ticket-only host file in a new directory: `tickets.herdrSession` is {@link SESSION}, and `tickets.messaging` is `messaging` when it is given. */
-function ticketHost(messaging?: unknown): TicketHost {
-  const dir = freshDirectory();
-  const home = join(dir, "home");
-  mkdirSync(home);
-  const hostPath = join(dir, "host.json");
-  writeFileSync(hostPath, JSON.stringify({ clones: {}, tickets: { port: 4899, herdrSession: SESSION, ...(messaging === undefined ? {} : { messaging }) } }));
-  return { dir, hostPath, home };
-}
-
-/** A new directory in the scratch directory. */
-function freshDirectory(): string {
-  const dir = join(scratch, `case-${made++}`);
-  mkdirSync(dir);
-  return dir;
-}
-
-const VOICE = { provider: "voice", liveDelivery: ["liaison"] };
 const CALL_END = "\n--end of call--\n";
 
 /** What the forward script printed, run as a child on `host` over a herdr that lists the liaison as `status`, and the calls herdr got. */
@@ -141,16 +112,6 @@ test("a spoken message to a working liaison is typed into it at once, in the hos
   assert.equal(promptsOf(sent.calls).length, 1);
   assert.deepEqual([...new Set(sent.calls.map((args) => args[1]))], [SESSION]);
 });
-
-/** `chairman:reply` run with `argv` under `host`'s environment, with the voice provider replaced by `provider`. */
-async function replyOn(host: TicketHost, argv: string[], provider = createFakeProvider({ id: "voice", capabilities: { spoken: true } })) {
-  const [out, err]: string[][] = [[], []];
-  const code = await reply(argv, {
-    root: freshDirectory(), home: host.home, env: { ATOMAUT_HOST: host.hostPath, GH_CONFIG_DIR: join(host.home, "gh") }, providers: { voice: () => provider },
-    out: (line) => out.push(line), err: (line) => err.push(line),
-  });
-  return { code, out: out.join("\n"), err: err.join("\n"), provider };
-}
 
 test("`chairman:reply --to <the inbound's ref>` on a ticket-only host sends through the voice provider and exits 0", async () => {
   const { host, sent: forwarded } = idleForward();

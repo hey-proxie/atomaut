@@ -4,23 +4,13 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { DEFERRAL_LOG_FILE, parseDeferralLog } from "./deferral-log.ts";
+import { parseDeferralLog } from "./deferral-log.ts";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
-
-const T0 = 1_000_000_000_000;
-const KEY = "orchestrator/pr-review-blocked/pr-3406";
-
-function inTmp(body: (dir: string) => void) {
-  const dir = mkdtempSync(join(tmpdir(), "deferral-log-"));
-  try { body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-
-const logOf = (dir: string) => { try { return readFileSync(join(dir, DEFERRAL_LOG_FILE), "utf8"); } catch (cause) { if ((cause as any).code === "ENOENT") return ""; throw cause; } };
+import { T0, KEY, inTmp, logOf } from "./deferral-log.test.support.ts";
 
 test("the QUIET tick (nothing offered, nothing queued) ends a deferral that went away: `finishTick` is never reached from there, so the entry itself must", () => {
   inTmp((dir) => {

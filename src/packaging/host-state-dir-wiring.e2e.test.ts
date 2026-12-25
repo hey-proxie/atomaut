@@ -11,17 +11,10 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { homeHostConfig } from "../host/host-config.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { SRC, FIXTURE_HOME, DEFAULT_STATE, FIXTURE_STATE_DIR, FIXTURE_CHECKOUT, fixtureHost } from "./host-state-dir-wiring.test.support.ts";
 
-const SRC = fileURLToPath(new URL("../", import.meta.url));
-const FIXTURE_HOME = "/home/fixture";
-const DEFAULT_STATE = `${FIXTURE_HOME}/.cache/atomaut`;
-const FIXTURE_STATE_DIR = "/srv/acme/state";
-/** The fixture project's checkout. It does not exist, and `project-config.ts` now reads `project.json` from the primary's checkout
- * (#2873), so `readFourUnder` swaps in a checkout that does: this file reads the four paths, not the vocabulary. */
-const FIXTURE_CHECKOUT = "/srv/acme/repos/widgets";
 const REAL_CHECKOUT = HOME_CHECKOUT;
 const STDERR_EXCERPT = 400;
 /** The directory (twice: the reviewer state and the shadow gate's live directory), the drain marker and the ledger. */
@@ -30,18 +23,6 @@ const DISTINCT_PATHS = 3;
 /** The four readings, in the order the row names them. */
 const FOUR = ["DRAIN_MARKER", "REVIEWER_STATE_DIR", "LIVE_STATE_DIR", "ledgerPathFrom([])"] as const;
 type Four = Record<(typeof FOUR)[number], string>;
-
-/**
- * A host that is nothing like a11ign's, with or without a `stateDir`.
- *
- * @param extra the fields added to the fixture host, over its defaults
- */
-const fixtureHost = (extra: Record<string, unknown> = {}) => JSON.stringify({
-  schema: 1, home: "/srv/acme", binDir: "/srv/acme/bin", primary: "widgets",
-  projects: [{ id: "widgets", checkout: FIXTURE_CHECKOUT }],
-  gh: { workers: "/srv/acme/workers", leads: "/srv/acme/leads", leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
-  ...extra,
-});
 
 const READER = `
   const gate = await import(${JSON.stringify(`${SRC}work-gate/reads/read-memo-and-exit.ts`)});

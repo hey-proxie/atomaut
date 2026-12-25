@@ -2,22 +2,10 @@
 // no-token: gh -- no instance starts; the only processes are a node child of this test and a read of a port nothing listens on
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { createServer } from "node:net";
 import { onOtherPortsWhenTaken, describeReadError, exitOf, OutputTail, startFailure, timedRead } from "../../scripts/loop-load.ts";
+import { deadPort } from "./loop-load-start.test.support.ts";
 
 const FACTS = { waitedMs: 60_000, lastRead: "ECONNREFUSED", exit: null, port: 41001, uiPort: 41002, output: "" } as const;
-
-/** A port nothing listens on: bound, read, and let go. */
-async function deadPort(): Promise<number> {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  server.close();
-  await once(server, "close");
-  assert.ok(typeof address === "object" && address !== null);
-  return address.port;
-}
 
 test("exitOf says how a child ended, by code or by signal, and null while it runs", () => {
   assert.equal(exitOf({ exitCode: null, signalCode: null }), null);

@@ -14,11 +14,11 @@ import { unroutedWaitSweep } from "./unrouted-waits/sweep.ts";
 import { waitsPathOf } from "./unrouted-waits/state.ts";
 import { defectRequests } from "./instance-health/watchdog-defect.ts";
 import { HOUR_MS, type WatchdogRecord } from "./instance-health/watchdog-record.ts";
+import { REPO } from "./no-a11ign-defaults.test.support.ts";
 
 const MINUTE = 60_000;
 /** The start of a whole hour. */
 const HOUR = Date.parse("2026-12-01T12:00:00Z");
-const REPO = "acme/widgets";
 const A11IGN = /A11-\d|a11ign\//;
 
 /** A finished run whose reviewer posted no verdict: an unrouted wait once it has stood long enough. */

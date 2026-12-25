@@ -15,17 +15,13 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, chmodSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, chmodSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readHandoffs, handoffId, handoffQueuePath } from "../wake/seat-reset.ts";
+import { readHandoffs, handoffQueuePath } from "../wake/seat-reset.ts";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
-
-const HOUR = 3_600_000;
-const NOW = Date.parse("2026-09-25T07:30:00Z");
-const AT_TEARDOWN = Date.parse("2026-09-25T05:00:00Z");
+import { HOUR, AT_TEARDOWN, queueWith, scratch, order } from "./wake-stranded-order.test.support.ts";
 
 const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
 const STUB_MODE = 0o755;
@@ -80,44 +76,11 @@ function tick(present: string[] | null, queued: object[], { teardown = true } = 
 }
 
 /**
- * Queue file with these entries, one JSON line each, as `prompt-session` leaves them.
- * @param dir the scratch directory the queue file is written in
- * @param entries the orders to write, one per line
- */
-function queueWith(dir: string, entries: object[]) {
-  const path = join(dir, "prompt-session-handoffs");
-  writeFileSync(path, entries.map((e) => `${JSON.stringify(e)}\n`).join(""));
-  return path;
-}
-
-function scratch<T>(body: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "stranded-order-"));
-  try {
-    return body(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-/**
  * The real entry's `queuedAt` is wall-clock, so the fixture ages are measured from the real clock here.
  * @param session the session the order is queued to
  * @param text the order's own text
  */
 const real = (session: string, text: string) => order({ session, text, ageHours: 7.1, extra: { queuedAt: Date.now() - 7.1 * HOUR } });
-
-/**
- * The shape of the real entry: `prompt-session`'s attribution line, then the order.
- * @param options what the order is made of
- * @param options.session the session the order is queued to
- * @param options.text the order's own text
- * @param options.ageHours how many hours before NOW the order was queued
- * @param options.extra fields merged over the entry, such as `decision` or `queuedAt`
- */
-function order({ session, text, ageHours = 7.1, extra = {} }: { session: string; text: string; ageHours?: number; extra?: object }) {
-  const prompt = `Sent to you by \`product-manager\` (reply by messaging that session, or on the row), through \`prompt:session\`:\n\n${text}`;
-  return { id: handoffId(session, prompt), session, prompt, queuedAt: NOW - ageHours * HOUR, decision: false, ...extra };
-}
 
 test("THE TICK drops an order to an ENDED session and says so -- the entry point, not the functions it calls", () => {
   const { ran } = droppedTick();

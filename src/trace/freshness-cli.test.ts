@@ -1,36 +1,19 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the CLI cases run with a PATH whose `gh` is a recorder that exits 1; the incident's own `gh` is injected as a recording effect
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { after, afterEach, test } from "node:test";
+import { afterEach, test } from "node:test";
 import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { readStore } from "./store.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { MINUTE, turn, writeStore, message, setMtime } from "./freshness-fixture.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { SCRATCH, PROJECT, HOST_FILE, GH_BIN, GH_CALLS, wakeRecord, blockRecord } from "./freshness-cli.test.support.ts";
 
 afterEach(() => forgetActivation());
 
 const TRACE = new URL("./trace.ts", import.meta.url);
-const SCRATCH = mkdtempSync(join(tmpdir(), "freshness-cli-"));
-after(() => rmSync(SCRATCH, { recursive: true, force: true }));
-const PROJECT = join(SCRATCH, "project");
-cpSync(fileURLToPath(new URL("../packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
-const HOST_FILE = join(SCRATCH, "host.json");
-writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT },],
-  gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-/** A `gh` that records that it was called and fails: a mode that "calls no GitHub" leaves the record absent. */
-const GH_BIN = join(SCRATCH, "fake-bin");
-const GH_CALLS = join(SCRATCH, "gh-calls.log");
-mkdirSync(GH_BIN);
-writeFileSync(join(GH_BIN, "gh"), `#!/bin/sh\necho "$@" >> ${GH_CALLS}\nexit 1\n`, { mode: 0o755 });
-
-const wakeRecord = (timestamp: string, session: string) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content: `\n\n<pasted_content id="1">\nYou are \`${session}\` -- row 9001 has been claimed for you.\n</pasted_content>` } });
-const blockRecord = (timestamp: string, id: string) => JSON.stringify({ type: "assistant", timestamp, requestId: `req_${id}`, message: { id, model: "claude-sonnet-5-5", role: "assistant", content: [{ type: "text", text: "x" }],
-  usage: { input_tokens: 2, output_tokens: 50, cache_read_input_tokens: 6448, cache_creation_input_tokens: 100, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 100 } } } });
 
 process.env.ATOMAUT_HOST = HOST_FILE;
 const { mainOrReportStop } = await import("./trace.ts");

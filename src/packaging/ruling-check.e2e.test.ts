@@ -21,11 +21,11 @@ import { readRulings, main as recordMain, RULINGS_FILE } from "../decisions/ruli
 import { forgetActivation } from "../plugins/active.ts";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 import { inProcess } from "../lib/in-process-command.test.support.ts";
+import { PR_CHECK } from "./ruling-check.test.support.ts";
 
 afterEach(() => forgetActivation());
 
 const RECORD_CLI = fileURLToPath(new URL("../decisions/ruling-record.ts", import.meta.url));
-const PR_CHECK = "no-open-pr-label hold:ceo";
 
 async function scratch<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), "ruling-check-"));
