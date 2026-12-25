@@ -162,7 +162,7 @@ function membersNamedDirectly(source: string, accessors: string): string[] {
   const reaches = source.matchAll(new RegExp(`\\bdelegates?\\(([^)]*)\\)|\\b(?:${accessors})\\(\\)\\.(\\w+)|\\{([^{}]*)\\}\\s*=\\s*(?:${accessors})\\(\\)(?!\\.)`, "g"));
   return [...reaches].flatMap(([, delegated, member, destructured]) => {
     if (member !== undefined) return [member];
-    if (destructured !== undefined) return destructured.split(",").map((name) => name.split(":")[0]!.trim());
+    if (destructured !== undefined) return destructured.split(",").map((name) => name.split(":", 1)[0]!.trim());
     return [...delegated!.matchAll(/"(\w+)"/g)].map((name) => name[1]!);
   });
 }

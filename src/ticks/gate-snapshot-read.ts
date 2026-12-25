@@ -62,9 +62,9 @@ export function main(argv: readonly string[], { nowMs = Date.now(), env = proces
   const [what, ...rest] = argv;
   const misuse = usageMisuse(what, rest);
   if (misuse !== null) return exitWithStderr(`${misuse}\n`, 2);
-  const repo = flagValue(rest, "--repo") ?? env.GH_REPO;
-  if (repoMissing(what, repo)) return exitWithStderr(`gate-snapshot-read ${what}: name the repository with --repo <owner/name>\n${USAGE}\n`, 2);
-  const read = what === "board" ? readBoard({ dir: snapshotDirFor(flagValue(rest, "--root") ?? root) }) : readStoreFromState({ what, rest, repo: repo!, nowMs });
+  const repository = flagValue(rest, "--repo") ?? env.GH_REPO;
+  if (isRepositoryMissing(what, repository)) return exitWithStderr(`gate-snapshot-read ${what}: name the repository with --repo <owner/name>\n${USAGE}\n`, 2);
+  const read = what === "board" ? readBoard({ dir: snapshotDirFor(flagValue(rest, "--root") ?? root) }) : readStoreFromState({ what, rest, repo: repository!, nowMs });
   return printRead({ what, read, json: rest.includes("--json"), nowMs });
 }
 
@@ -114,7 +114,7 @@ function usageMisuse(what: string, rest: readonly string[]): string | null {
  * @param repo the repository named by `--repo` or the environment, if any
  * @returns whether the run must refuse for want of a repository
  */
-function repoMissing(what: string, repo: string | undefined): boolean {
+function isRepositoryMissing(what: string, repo: string | undefined): boolean {
   return what !== "board" && (repo === undefined || !/^[^/\s]+\/[^/\s]+$/.test(repo));
 }
 
@@ -128,7 +128,7 @@ function repoMissing(what: string, repo: string | undefined): boolean {
  */
 function readStoreFromState({ what, rest, repo, nowMs }: { what: string; rest: readonly string[]; repo: string; nowMs: number; }): SnapshotRead | string {
   const stateDir = stateDirFor(flagValue(rest, "--state"));
-  if ("error" in stateDir) return `gate-snapshot-read: the state directory is not known here: ${(stateDir.error as Error).message.split("\n")[0]}\n`;
+  if ("error" in stateDir) return `gate-snapshot-read: the state directory is not known here: ${(stateDir.error as Error).message.split("\n", 1)[0]}\n`;
   return readOpenStore({ what, stateDir: stateDir.dir, repo, nowMs });
 }
 
@@ -208,7 +208,7 @@ export function readOpenRows({ path, repo }: { path: string; repo: string; }): S
   const parsed = keptReadsOf(path);
   if ("error" in parsed) {
     const code = (parsed.error as NodeJS.ErrnoException).code;
-    return { ok: false, source: path, reason: code === "ENOENT" ? "missing: no kept reads" : `unreadable: ${(parsed.error as Error).message.split("\n")[0]}` };
+    return { ok: false, source: path, reason: code === "ENOENT" ? "missing: no kept reads" : `unreadable: ${(parsed.error as Error).message.split("\n", 1)[0]}` };
   }
   const rows = parsed.kept?.[repo]?.rows;
   if (rows === undefined) return { ok: false, source: path, reason: `missing: no open rows kept for ${repo}` };
@@ -232,7 +232,7 @@ function keptReadsOf(path: string): { kept: any; } | { error: unknown; } {
  * @param given.nowMs the instant the read is judged at
  */
 export function readOpenPrs({ path, repo, nowMs }: { path: string; repo: string; nowMs: number; }): SnapshotRead {
-  const read = readPrList({ path, repo, nowMs, maxAgeMs: Number.POSITIVE_INFINITY });
+  const read = readPrList({ path, repo, nowMs, maxAgeMs: Infinity });
   if (!read.ok) return { ok: false, source: path, reason: `${read.reason}: ${read.detail}` };
   return { ok: true, source: path, readAtMs: read.readAtMs, items: read.prs.map(titled) };
 }

@@ -126,9 +126,9 @@ export async function claimHead({ instance, now, read, write, wait = delay, cloc
   const listingOfHead = rereview ? listingAfterVerdict : listingOf;
   const first = await listingOfHead(read, "read");
   if ("answer" in first) return first.answer;
-  const live = claimsIn(first.entries).filter((claim) => now - claim.created < REVIEW_LEASE_MS);
-  if (live[0]?.instance === instance) return { outcome: "won", tookOver: null };
-  if (live[0] !== undefined) return { outcome: "held", instance: live[0].instance, since: live[0].created };
+  const live = claimsIn(first.entries).find((claim) => now - claim.created < REVIEW_LEASE_MS);
+  if (live?.instance === instance) return { outcome: "won", tookOver: null };
+  if (live !== undefined) return { outcome: "held", instance: live.instance, since: live.created };
   return claimOverFreeHead({ instance, now, read, write, wait, clock, otherSeen, listingOfHead, entries: first.entries });
 }
 
@@ -146,7 +146,7 @@ async function claimOverFreeHead({ instance, now, read, write, wait, clock, othe
 }
 
 function tookOverOf({ entries, instance, now }: { entries: readonly ClaimEntry[]; instance: string; now: number }): string | null {
-  const expired = claimsIn(entries).filter((claim) => now - claim.created >= REVIEW_LEASE_MS && claim.instance !== instance).at(-1);
+  const expired = claimsIn(entries).findLast((claim) => now - claim.created >= REVIEW_LEASE_MS && claim.instance !== instance);
   return expired === undefined ? null : `took over the claim of ${expired.instance}, ${minutesOf(now - expired.created)} old with no verdict`;
 }
 
@@ -239,8 +239,8 @@ async function aloneOrRefused({ refused, instance, now, read, otherSeen }: {
 async function attempt<T>(step: ClaimStep, action: () => Promise<T>): Promise<Readonly<{ value: T }> | Readonly<{ unclaimed: Extract<ClaimAnswer, { outcome: "unclaimed" }> }>> {
   try {
     return { value: await action() };
-  } catch (err) {
-    return { unclaimed: { outcome: "unclaimed", reason: reasonOf(err), step } };
+  } catch (error) {
+    return { unclaimed: { outcome: "unclaimed", reason: reasonOf(error), step } };
   }
 }
 
@@ -251,8 +251,8 @@ async function attempt<T>(step: ClaimStep, action: () => Promise<T>): Promise<Re
  */
 export function reasonOf(err: unknown): string {
   const stderr = (err as { stderr?: unknown } | null)?.stderr;
-  const printed = firstLineOf(typeof stderr === "string" ? stderr : Buffer.isBuffer(stderr) ? stderr.toString("utf8") : "");
-  const reason = printed !== "" ? printed : firstLineOf(String((err as Error)?.message ?? err));
+  const printed = firstLineOf(typeof stderr === "string" ? stderr : (Buffer.isBuffer(stderr) ? stderr.toString("utf8") : ""));
+  const reason = printed === "" ? firstLineOf(String((err as Error)?.message ?? err)) : printed;
   return reason.length > MAX_REASON_CHARACTERS ? `${reason.slice(0, MAX_REASON_CHARACTERS)}...` : reason;
 }
 

@@ -69,7 +69,7 @@ test("(f) the command runs with no gh call: a gh on PATH that records a call is 
   const calls = join(bin, "calls");
   writeFileSync(join(bin, "gh"), `#!/bin/sh\necho called >> "${calls}"\nexit 9\n`);
   chmodSync(join(bin, "gh"), 0o755);
-  const run = (args: string[]) => spawnSync(process.execPath, [READER, ...args], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, cwd: state });
+  const run = (arguments_: string[]) => spawnSync(process.execPath, [READER, ...arguments_], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, cwd: state });
 
   const prs = run(["prs", "--repo", REPO, "--state", state]);
   assert.equal(prs.status, 0, prs.stderr);
@@ -142,16 +142,16 @@ test("(a)-(d) the command: rows --json writes one JSON object to stdout and exit
   assert.match(missing.stderr, /no snapshot \(missing: no kept reads\)/);
 });
 
-function assertJsonFlagRefused(args: string[]): void {
-  const refused = spawnSync(process.execPath, [READER, ...args], { encoding: "utf8" });
-  assert.equal(refused.status, 2, args.join(" "));
+function assertJsonFlagRefused(arguments_: string[]): void {
+  const refused = spawnSync(process.execPath, [READER, ...arguments_], { encoding: "utf8" });
+  assert.equal(refused.status, 2, arguments_.join(" "));
   assert.equal(refused.stdout, "");
   assert.match(refused.stderr, /^gate-snapshot-read \w+: --json is for rows only\nusage: atomaut gate-snapshot-read /);
 }
 
 test("(f) prs and board take no --json: the flag is refused with the usage line and exit 2, never ignored", () => {
   const state = gateState();
-  for (const args of [["prs", "--repo", REPO, "--state", state, "--json"], ["board", "--json"]]) {
-    assertJsonFlagRefused(args);
+  for (const arguments_ of [["prs", "--repo", REPO, "--state", state, "--json"], ["board", "--json"]]) {
+    assertJsonFlagRefused(arguments_);
   }
 });

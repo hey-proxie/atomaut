@@ -66,12 +66,12 @@ const lineId = (line: string) => createHash("sha1").update(normaliseLine(line)).
  */
 export function normaliseLine(line: string) {
   return line
-    .replace(/\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:?\d\d)?/g, "T")
-    .replace(/\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/g, "H")
-    .replace(/\d+/g, "N");
+    .replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:?\d\d)?/g, "T")
+    .replaceAll(/\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/g, "H")
+    .replaceAll(/\d+/g, "N");
 }
 
-const journalctl = (args: string[]) => execFileSync("journalctl", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 10_000 });
+const journalctl = (arguments_: string[]) => execFileSync("journalctl", arguments_, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 10_000 });
 
 /**
  * The detector's whole tick: read the journal, say on stderr what repeats, return the orders. Never throws, because a detector that can crash the gate stops every order behind it (`diskHeadroomTick`'s rule). A journal that cannot be read is said, never reported as a clean bill: absence of a reading is not a reading of absence.
@@ -87,13 +87,13 @@ const journalctl = (args: string[]) => execFileSync("journalctl", args, { encodi
  */
 export function repeatingLinesTick({ run = journalctl, allow = loadAllowlist, minTicks = REPEAT_TICKS,
   log = (line) => process.stderr.write(line), settle }: {
-        run?: (args: string[]) => string; allow?: ReturnType<typeof loadAllowlist> | (() => ReturnType<typeof loadAllowlist>);
+        run?: (arguments_: string[]) => string; allow?: ReturnType<typeof loadAllowlist> | (() => ReturnType<typeof loadAllowlist>);
         minTicks?: number; log?: (line: string) => void; settle?: (groups: RepeatingGroup[]) => RepeatingGroup[];
     } = {}) {
   try {
     return ordersFromJournal({ run, allow, minTicks, log, settle });
-  } catch (err) {
-    log(`${SELF} could not run (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 160)}) -- no order this tick.\n`);
+  } catch (error) {
+    log(`${SELF} could not run (${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 160)}) -- no order this tick.\n`);
     return [];
   }
 }
@@ -107,7 +107,7 @@ export function repeatingLinesTick({ run = journalctl, allow = loadAllowlist, mi
  * @param seams.log where each report line is written
  * @param seams.settle the function handed every group that repeats
  */
-function ordersFromJournal({ run, allow, minTicks, log, settle }: { run: (args: string[]) => string; allow: ReturnType<typeof loadAllowlist> | (() => ReturnType<typeof loadAllowlist>); minTicks: number; log: (line: string) => void; settle: ((groups: RepeatingGroup[]) => RepeatingGroup[]) | undefined; }) {
+function ordersFromJournal({ run, allow, minTicks, log, settle }: { run: (arguments_: string[]) => string; allow: ReturnType<typeof loadAllowlist> | (() => ReturnType<typeof loadAllowlist>); minTicks: number; log: (line: string) => void; settle: ((groups: RepeatingGroup[]) => RepeatingGroup[]) | undefined; }) {
   const ticks = parseTicks(run(["--user", "-u", "a11ign-work-tick", "--since", JOURNAL_SINCE, "-o", "short-iso"]));
   const groups = repeatingLines({ ticks, minTicks, allow: typeof allow === "function" ? allow() : allow });
   for (const g of groups) {
@@ -129,7 +129,7 @@ function settledGroups({ settle, groups, log }: { settle: ((groups: RepeatingGro
   if (settle === undefined || groups.length === 0) return groups;
   const settled = attempt(() => settle(groups));
   if (settled.ok) return settled.value;
-  log(`${SELF} could not look for rows citing these lines (${String((settled.error as any)?.message ?? settled.error).split("\n")[0].slice(0, 160)}) -- every line is offered.\n`);
+  log(`${SELF} could not look for rows citing these lines (${String((settled.error as any)?.message ?? settled.error).split("\n", 1)[0].slice(0, 160)}) -- every line is offered.\n`);
   return groups;
 }
 
@@ -269,7 +269,7 @@ export function loadAllowlist(path: URL | string = ALLOWLIST_FILE) {
  */
 export function parseAllowlist(parsed: unknown): { pattern: RegExp; reason: string; }[] {
   const entries = (parsed as any)?.allow;
-  if (!Array.isArray(entries)) throw new Error("repeating-lines allowlist: `allow` must be an array");
+  if (!Array.isArray(entries)) throw new TypeError("repeating-lines allowlist: `allow` must be an array");
   return entries.map((entry: any, entryIndex) => allowEntryOf(entry, entryIndex));
 }
 

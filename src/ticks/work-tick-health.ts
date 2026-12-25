@@ -65,23 +65,23 @@ export function phaseMarker(path: string, start: { at: number; pid: number; }, s
   return (phase: string) => {
     try {
       writeStartMarker(path, { ...start, phase, phaseAt: Date.now() });
-    } catch (err) {
-      sayOnce(phaseRefusalText(path, err));
+    } catch (error) {
+      sayOnce(phaseRefusalText(path, error));
     }
   };
 }
 
 function sayFirstOnly(say: (text: string) => void): (text: string) => void {
-  let said = false;
+  let isSaid = false;
   return (text) => {
-    if (said) return;
-    said = true;
+    if (isSaid) return;
+    isSaid = true;
     say(text);
   };
 }
 
-function phaseRefusalText(path: string, err: unknown): string {
-  return `TICK PHASE NOT RECORDED at ${path}: ${String((err as Error)?.message ?? err).split("\n")[0]}. A killed tick will not say which phase it was in.\n`;
+function phaseRefusalText(path: string, error: unknown): string {
+  return `TICK PHASE NOT RECORDED at ${path}: ${String((error as Error)?.message ?? error).split("\n", 1)[0]}. A killed tick will not say which phase it was in.\n`;
 }
 
 /**
@@ -153,8 +153,8 @@ function markerOfText(text: string): Marker | null {
 }
 
 function namedMarkerOf({ at, pid, phase, phaseAt }: { at: number; pid: number; phase: unknown; phaseAt: unknown }): Marker {
-  const named = typeof phase === "string" && typeof phaseAt === "number" && Number.isFinite(phaseAt);
-  return { at, pid, unreadable: false, phase: named ? phase : null, phaseAt: named ? phaseAt : null };
+  const isNamed = typeof phase === "string" && typeof phaseAt === "number" && Number.isFinite(phaseAt);
+  return { at, pid, unreadable: false, phase: isNamed ? phase : null, phaseAt: isNamed ? phaseAt : null };
 }
 
 /**
@@ -219,7 +219,7 @@ export function tickRecordRowBody(): string {
  * @param given.create creates the standing row in a repository and returns its number
  */
 export function standingRowFor({ declarationText, state, statePath, create }:
-  { declarationText: string; state: TickRecordState; statePath: string; create: (repo: string) => number }): { repo: string; issue: number } | { refusal: string } {
+  { declarationText: string; state: TickRecordState; statePath: string; create: (repository: string) => number }): { repo: string; issue: number } | { refusal: string } {
   const target = tickRecordTargetFrom(declarationText, state.row);
   if ("refusal" in target) return target;
   if (target.issue !== null) return { repo: target.repo, issue: target.issue };
@@ -229,7 +229,7 @@ export function standingRowFor({ declarationText, state, statePath, create }:
   return { repo: target.repo, issue };
 }
 
-function createdStandingRow({ repo, create }: { repo: string; create: (repo: string) => number }): number | { refusal: string } {
+function createdStandingRow({ repo, create }: { repo: string; create: (repository: string) => number }): number | { refusal: string } {
   try {
     return create(repo);
   } catch (error) {
@@ -241,7 +241,7 @@ function keepStandingRow({ statePath, state, issue, repo }: { statePath: string;
   try {
     writeTickRecordState(statePath, { ...state, row: issue });
   } catch (error) {
-    process.stderr.write(`TICK RECORD ROW #${issue} CREATED IN ${repo} BUT NOT KEPT at ${statePath}: ${String((error as Error).message).split("\n")[0]}. Declare units.${TICK_RECORD_ISSUE_KEY}: ${issue} in the project declaration, or the next tick creates another.\n`);
+    process.stderr.write(`TICK RECORD ROW #${issue} CREATED IN ${repo} BUT NOT KEPT at ${statePath}: ${String((error as Error).message).split("\n", 1)[0]}. Declare units.${TICK_RECORD_ISSUE_KEY}: ${issue} in the project declaration, or the next tick creates another.\n`);
   }
 }
 
@@ -256,11 +256,11 @@ function keepStandingRow({ statePath, state, issue, repo }: { statePath: string;
 export function tickRecordTargetFrom(text: string, created: number | null = null): { repo: string; issue: number | null } | { refusal: string } {
   const parsed = declarationOf(text);
   if (parsed === undefined) return { refusal: "the project declaration is not valid JSON" };
-  const repo = Array.isArray(parsed?.tracker) ? parsed.tracker[0]?.repo : undefined;
-  if (typeof repo !== "string" || repo === "") return { refusal: "the project declaration names no tracker repository" };
+  const repository = Array.isArray(parsed?.tracker) ? parsed.tracker[0]?.repo : undefined;
+  if (typeof repository !== "string" || repository === "") return { refusal: "the project declaration names no tracker repository" };
   const issue = parsed?.units?.[TICK_RECORD_ISSUE_KEY];
   if (issue !== undefined && !(Number.isInteger(issue) && issue > 0)) return { refusal: `the project declaration's units.${TICK_RECORD_ISSUE_KEY} is not a positive integer` };
-  return { repo, issue: issue ?? created };
+  return { repo: repository, issue: issue ?? created };
 }
 
 /**
@@ -347,7 +347,7 @@ function writeStateOrSay({ statePath, state, say, after }: { statePath: string; 
   try {
     writeTickRecordState(statePath, state);
   } catch (error) {
-    say(`TICK RECORD STATE NOT WRITTEN at ${statePath}: ${String((error as Error).message).split("\n")[0]}${after}\n`);
+    say(`TICK RECORD STATE NOT WRITTEN at ${statePath}: ${String((error as Error).message).split("\n", 1)[0]}${after}\n`);
   }
 }
 
@@ -373,7 +373,7 @@ function saveRecordComment({ target, body, cachedId }: { target: RecordIo; body:
  * @returns the first line
  */
 function refusalLine(error: unknown): string {
-  return String((error as any)?.stderr ?? "").trim().split("\n")[0] || String((error as Error)?.message ?? error).split("\n")[0];
+  return String((error as any)?.stderr ?? "").trim().split("\n", 1)[0] || String((error as Error)?.message ?? error).split("\n", 1)[0];
 }
 
 /**
@@ -440,12 +440,12 @@ export function killedTickOrders(marker: Marker | null, { foundAt, costPath }: {
 }
 
 function killedPhaseText(marker: Marker, { foundAt, costPath }: { foundAt: number; costPath: string; }): string {
-  return marker.phase !== null && marker.phaseAt !== null
-    ? `It was in phase "${marker.phase}" for at most ${elapsed(foundAt - marker.phaseAt)} when it was killed (the last phase it began at ${clock(marker.phaseAt)}). `
+  return marker.phase === null || marker.phaseAt === null
+    ? "No phase was recorded, so the marker cannot say where it was killed. A killed tick writes no cost line, so look at the ones before it: "
+      + `\`tail -n 5 ${costPath}\` (phases, then the slowest and hottest command lines), and at the unit's own journal for what it said last.`
+    : `It was in phase "${marker.phase}" for at most ${elapsed(foundAt - marker.phaseAt)} when it was killed (the last phase it began at ${clock(marker.phaseAt)}). `
       + "Read the unit's own journal from that time first: it says what the phase was waiting on. Then the cost lines before it, "
-      + `\`tail -n 5 ${costPath}\` (phases, then the slowest and hottest command lines).`
-    : "No phase was recorded, so the marker cannot say where it was killed. A killed tick writes no cost line, so look at the ones before it: "
-      + `\`tail -n 5 ${costPath}\` (phases, then the slowest and hottest command lines), and at the unit's own journal for what it said last.`;
+      + `\`tail -n 5 ${costPath}\` (phases, then the slowest and hottest command lines).`;
 }
 
 /**

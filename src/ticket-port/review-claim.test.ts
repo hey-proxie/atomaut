@@ -29,7 +29,7 @@ function laggingHead(...listings: (ClaimEntry[] | Error)[]) {
   let reads = 0;
   const read = async () => {
     const listing = listings[reads++] ?? await head.read();
-    if (listing instanceof Error) throw listing;
+    if (Error.isError(listing)) throw listing;
     return listing;
   };
   return { store: head.store, write: head.write, read, reads: () => reads };

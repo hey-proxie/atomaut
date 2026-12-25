@@ -96,7 +96,7 @@ test("agent-org#1208: a 181 s tick is ONE write to the standing comment and carr
   const one = recording({ dir, line: costLine(181), io: first.io });
   assert.equal(one.outcome, "written");
   assert.deepEqual(first.calls, ["find", "post"], "no cached id: look for the comment by its marker once, then post it");
-  assert.equal(first.bodies[0].split("\n")[0], TICK_RECORD_MARKER);
+  assert.equal(first.bodies[0].split("\n", 1)[0], TICK_RECORD_MARKER);
 
   writeFileSync(one.statePath, JSON.stringify({ commentId: 6_100_000_001, unwritten: null }));
   const second = sink();
@@ -115,7 +115,7 @@ test("agent-org#1208: the body is the 24 h table: marker first, p50/p95 over EVE
   assert.equal(record.p95Ms, 250_000);
   assert.deepEqual(record.slow.map((tick) => tick.wallMs), [190_000, 250_000], "the slow ones, newest first");
   const body = renderTickRecord(record, { now: NOW, costPath: COST_PATH });
-  assert.equal(body.split("\n")[0], TICK_RECORD_MARKER);
+  assert.equal(body.split("\n", 1)[0], TICK_RECORD_MARKER);
   assert.match(body, /\*\*6\*\* ticks, wall \*\*p50 80\.0 s, p95 250\.0 s\*\*/);
   assert.match(body, /\*\*2\*\* over the 180 s limit/);
   assert.match(body, /\| 190\.0 \| 25\.0 \| `gate` \| 152\.0 \| 15\.0 \|/);
@@ -361,7 +361,7 @@ test("#3567: delivery hands `wake` one JSON line per order, and a `wake` that re
   const [order] = killedTickOrders({ at: START, pid: 1, unreadable: false, phase: null, phaseAt: null }, { foundAt: START + 613_000, costPath: COST_PATH });
   const said: string[] = [];
   const seen: { input: string }[] = [];
-  const fake = (status: number) => ((_node: string, _args: string[], options: { input: string }) => { seen.push(options); return { status, stdout: "", stderr: "" }; }) as unknown as typeof spawnSync;
+  const fake = (status: number) => ((_node: string, _arguments: string[], options: { input: string }) => { seen.push(options); return { status, stdout: "", stderr: "" }; }) as unknown as typeof spawnSync;
   assert.equal(deliverTickOrders([], { node: "n", args: [], spawn: fake(0), say: (text) => said.push(text) }), false, "no order, no wake");
   assert.equal(seen.length, 0);
   assert.equal(deliverTickOrders([order], { node: "n", args: [], spawn: fake(0), say: (text) => said.push(text) }), true);
@@ -377,7 +377,7 @@ const DECLARATION = (units: object) => JSON.stringify({ tracker: [{ key: "", rep
 test("agent-org#1208: with no row declared the tick creates the standing row ONCE, keeps its number, and never creates a second", () => inDir((dir) => {
   const statePath = join(dir, TICK_RECORD_FILE);
   const created: string[] = [];
-  const create = (repo: string) => { created.push(repo); return 4242; };
+  const create = (repository: string) => { created.push(repository); return 4242; };
   const first = standingRowFor({ declarationText: DECLARATION({}), state: readTickRecordState(statePath, NOW), statePath, create });
   assert.deepEqual(first, { repo: "a11ign/a11ign", issue: 4242 });
   assert.equal(readTickRecordState(statePath, NOW).row, 4242, "the number is on disk before anything else is done with it");

@@ -42,7 +42,7 @@ function main() {
 function timeFlag(name: string, value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
   const at = Date.parse(value);
-  if (Number.isNaN(at)) throw new Error(`check-time: --${name} is not an ISO time: ${value}`);
+  if (Number.isNaN(at)) throw new TypeError(`check-time: --${name} is not an ISO time: ${value}`);
   return at;
 }
 

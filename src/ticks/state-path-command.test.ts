@@ -36,7 +36,7 @@ test("HEY-267: state:path answers from a directory that holds no project", () =>
 
 test("HEY-267: state:path refuses anything but one relative entry", () => {
   const where = site(projectHost("/srv/state"));
-  for (const args of [[], ["lab-jobs", "events"], [""], ["/etc/passwd"], ["../lab-jobs"], ["lab-jobs/../.."], ["--help"], ["-x"], ["lab-jobs", "--json"]]) assertUsage(where, args);
+  for (const arguments_ of [[], ["lab-jobs", "events"], [""], ["/etc/passwd"], ["../lab-jobs"], ["lab-jobs/../.."], ["--help"], ["-x"], ["lab-jobs", "--json"]]) assertUsage(where, arguments_);
 });
 
 test("HEY-267: state:path never answers the default for a host file it cannot read", () => {
@@ -50,9 +50,9 @@ function projectHost(stateDir?: string): string {
 }
 
 /** `args` on `where` is refused with the usage and no path. */
-function assertUsage(where: ReturnType<typeof site>, args: string[]) {
-  const run = statePath(where, ...args);
-  assert.deepEqual([run.status, run.stdout], [USAGE_EXIT, ""], `${JSON.stringify(args)}: ${run.stderr}`);
+function assertUsage(where: ReturnType<typeof site>, arguments_: string[]) {
+  const run = statePath(where, ...arguments_);
+  assert.deepEqual([run.status, run.stdout], [USAGE_EXIT, ""], `${JSON.stringify(arguments_)}: ${run.stderr}`);
   assert.match(run.stderr, /usage: atomaut state:path <entry>/);
 }
 
@@ -65,11 +65,11 @@ function site(hostJson: string) {
 }
 
 /** `atomaut state:path` with `args`, from `cwd`, with `ATOMAUT_HOST` unset so the host file is the one under `home`. */
-function statePath({ home, cwd }: ReturnType<typeof site>, ...args: string[]) {
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home };
-  delete env.ATOMAUT_HOST;
-  delete env.ATOMAUT_HOME;
-  const { status, stdout, stderr } = spawnSync(process.execPath, [BIN, "state:path", ...args], { cwd, env, encoding: "utf8", timeout: RUN_LIMIT_MS });
+function statePath({ home, cwd }: ReturnType<typeof site>, ...arguments_: string[]) {
+  const environment: NodeJS.ProcessEnv = { ...process.env, HOME: home };
+  delete environment.ATOMAUT_HOST;
+  delete environment.ATOMAUT_HOME;
+  const { status, stdout, stderr } = spawnSync(process.execPath, [BIN, "state:path", ...arguments_], { cwd, env: environment, encoding: "utf8", timeout: RUN_LIMIT_MS });
   return { status, stdout, stderr };
 }
 

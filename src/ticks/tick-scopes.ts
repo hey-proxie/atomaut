@@ -6,15 +6,15 @@ import { dirname } from "node:path";
 import type { Scope } from "../events/event-queue.ts";
 
 const VERSION = 1;
-const NUMBERED = ["pr", "issue"];
-const COMMITTED = ["sha", "merge-group"];
+const NUMBERED = new Set(["pr", "issue"]);
+const COMMITTED = new Set(["sha", "merge-group"]);
 
 const isScope = (value: unknown): value is Scope => {
   if (typeof value !== "object" || value === null) return false;
   const { repo, kind, number, sha } = value as Record<string, unknown>;
   if (typeof repo !== "string" || repo === "") return false;
-  if (NUMBERED.includes(kind as string)) return Number.isInteger(number);
-  return COMMITTED.includes(kind as string) && typeof sha === "string" && sha !== "";
+  if (NUMBERED.has(kind as string)) return Number.isInteger(number);
+  return COMMITTED.has(kind as string) && typeof sha === "string" && sha !== "";
 };
 
 /**
