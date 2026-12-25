@@ -7,7 +7,8 @@ import type { ConsumerReading } from "./consumer-declaration.types.ts";
 import { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, main } from "../closes-mismatch-check.ts";
 import { extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { type ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { answeringPrograms, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 

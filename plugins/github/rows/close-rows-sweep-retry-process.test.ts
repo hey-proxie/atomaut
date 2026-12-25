@@ -2,7 +2,8 @@
 // no-token: gh -- the sweep runs in this process and every program it starts is answered here; nothing reaches the real `gh` or the network
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answeringPrograms, type StandIn } from "../../../src/lib/stand-in-programs.test.support.ts";
+import { answeringPrograms } from "../../../src/lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../../src/lib/stand-in-programs.test.support.types.ts";
 import { main } from "../../../src/close-rows-sweep.ts";
 import { asProgram, inProcess } from "../../../src/lib/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";

@@ -14,9 +14,11 @@
 import { test } from "node:test";
 import { closesMismatchReport, findClosingPhrase, isRepositoryWideResolutionFault, recentClosesSiblings, refusal, mismatchVerdict, REPO_WIDE_WARNING, main } from "../closes-mismatch-check.ts";
 import type { ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
+import type { RefusedMismatch } from "../closes-mismatch-check.types.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
+import type { GhAnswers, KeepsExitOneCase, KeepsExitOneRow } from "./closes-mismatch-check.test.types.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import assert from "node:assert/strict";
 
@@ -127,10 +129,12 @@ test("#549 MUTATION TARGET: an accidental closure with NO declared numbers at al
 test("#549 MUTATION TARGET: extra undeclared closures alongside correctly-declared ones are still named", () => {
   const report = closesMismatchReport(CLOSES([510]), [510, 999], { body: "Closes #510" });
   assert.equal(report.ok, false);
-  if (report.ok === false) {
-    assert.equal(report.reasons.length, 1);
-    assert.match(report.reasons[0], /#999/);
+  if (report.ok !== false) {
+    return;
   }
+
+  assert.equal(report.reasons.length, 1);
+  assert.match(report.reasons[0], /#999/);
 });
 
 
@@ -169,7 +173,7 @@ test("#2810 decider POSITIVE CONTROLS: every other input is a lone mismatch", ()
     ["the PR under test resolved its own declaration", [{ declared: [2810], resolved: [2810] }, THREE_DEAD]],
     ["the PR under test declares no number", [{ declared: [], resolved: [] }, THREE_DEAD]],
   ];
-  for (const [name, args] of cases) assert.equal(isRepositoryWideResolutionFault(...args), false, name);
+  for (const [name, arguments_] of cases) assert.equal(isRepositoryWideResolutionFault(...arguments_), false, name);
 });
 
 test("#2810 siblings: the 3 newest OTHER open PRs declaring a non-empty Closes, drafts included", () => {
@@ -181,7 +185,7 @@ test("#2810 siblings: the 3 newest OTHER open PRs declaring a non-empty Closes, 
   assert.equal(recentClosesSiblings(null, 10), null, "could not ask stays null, never []");
 });
 
-const OPEN_REFUSAL = closesMismatchReport(CLOSES([2810]), [], { body: "Closes #2810" }) as { ok: false; reasons: string[] };
+const OPEN_REFUSAL = closesMismatchReport(CLOSES([2810]), [], { body: "Closes #2810" }) as RefusedMismatch;
 const LONE_WORDS = [
   "CLOSES MISMATCH: REFUSED -- what you declared and what GitHub will actually close disagree:",
   "  you declared #2810, but GitHub will NOT close it -- the declaration did not produce a real closing "
@@ -204,18 +208,16 @@ test("#2822 DONE-WHEN 1: the repo-wide case PASSES (exit 0) with a WARNING that 
   assert.match(lines.join("\n"), /post-merge closer .* close the declared rows FROM THE BODY'S DECLARATION/);
 });
 
-function assertKeepsExitOne({ name, report, underTest, siblings }: {
-  name: string, report: { ok: false, reasons: string[] }, underTest: { declared: number[], resolved: number[] }, siblings: ReturnType<typeof recentClosesSiblings>,
-}): void {
+function assertKeepsExitOne({ name, report, underTest, siblings }: KeepsExitOneCase): void {
   const verdict = mismatchVerdict(report, underTest, siblings);
   assert.equal(verdict.exit, 1, name);
   assert.deepEqual(verdict.lines, refusal(report).lines, name);
 }
 
 test("#2822 DONE-WHEN 2 POSITIVE CONTROLS: every other mismatch keeps exit 1 and today's words, byte for byte", () => {
-  const partial = closesMismatchReport(CLOSES([2810, 2811]), [2810], { body: "Closes #2810, #2811" }) as { ok: false; reasons: string[] };
-  const accidental = closesMismatchReport(CLOSES([2810]), [55], { body: "Closes #2810\nCloses #55" }) as { ok: false; reasons: string[] };
-  const cases: [string, { ok: false; reasons: string[] }, { declared: number[]; resolved: number[] }, ReturnType<typeof recentClosesSiblings>][] = [
+  const partial = closesMismatchReport(CLOSES([2810, 2811]), [2810], { body: "Closes #2810, #2811" }) as RefusedMismatch;
+  const accidental = closesMismatchReport(CLOSES([2810]), [55], { body: "Closes #2810\nCloses #55" }) as RefusedMismatch;
+  const cases: KeepsExitOneRow[] = [
     ["a lone mismatch (one sibling resolved a number)", OPEN_REFUSAL, LONE, [sibling(1), sibling(2, [77]), sibling(3)]],
     ["fewer than 3 siblings", OPEN_REFUSAL, LONE, [sibling(1), sibling(2)]],
     ["no siblings at all", OPEN_REFUSAL, LONE, []],
@@ -241,7 +243,7 @@ test("#2822 DONE-WHEN 2 POSITIVE CONTROLS: every other mismatch keeps exit 1 and
  * @param ghAnswers.open the open pull requests the siblings are read from, or `fail`
  * @param body the PR body the check reads
  */
-async function runCheck(ghAnswers: { own: number[]; open: unknown[] | "fail" }, body = "Closes #2810") {
+async function runCheck(ghAnswers: GhAnswers, body = "Closes #2810") {
   const open = ghAnswers.open === "fail" ? null : { data: { repository: { pullRequests: { nodes: ghAnswers.open } } } };
   const own = { data: { repository: { pullRequest: { closingIssuesReferences: {
     nodes: ghAnswers.own.map((number) => ({ number, title: "t", labels: { nodes: [] } })) } } } } };
@@ -302,7 +304,7 @@ const STUCK_WINDOW = (mergedResolved: number[]) => [
   openPr(2821, "Closes #2782", mergedResolved), openPr(2805, "Closes #2790", [2790]),
 ];
 const STUCK_UNDER_TEST = { declared: [2783], resolved: [] as number[] };
-const STUCK_REPORT = closesMismatchReport(CLOSES([2783]), [], { body: "Closes #2783" }) as { ok: false; reasons: string[] };
+const STUCK_REPORT = closesMismatchReport(CLOSES([2783]), [], { body: "Closes #2783" }) as RefusedMismatch;
 
 test("#2830 DONE-WHEN 2: an older open resolving PR, two open dead siblings and a MERGED dead one is repo-wide", () => {
   const siblings = recentClosesSiblings(STUCK_WINDOW([]), 2826);
@@ -323,6 +325,7 @@ test("#2830 DONE-WHEN 2 POSITIVE CONTROL: the same list with the MERGED sibling 
 test("#2830 CLI: the sibling query asks for OPEN and MERGED PRs, newest first by creation", async () => {
   const merged = deadNode(2809);
   const stale = { number: 2805, body: "Closes #2790", closingIssuesReferences: { nodes: [{ number: 2790 }] } };
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- siblingQuery is null, not missing, when the check never asked, and a destructuring default takes only a missing value
   const { status, out, siblingQuery } = await runCheck({ own: [], open: [deadNode(2812), deadNode(2811), merged, stale] });
   assert.match(siblingQuery ?? "", /pullRequests\(states:\[OPEN,MERGED\],first:\$count,orderBy:\{field:CREATED_AT,direction:DESC\}\)/);
   assert.equal(status, 0);

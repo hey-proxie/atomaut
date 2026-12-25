@@ -19,7 +19,8 @@ import { readCommitShas, readFailingChecks, withPatchIds } from "./work-gate/cau
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import type { FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
-import { answeringPrograms, type StandIn } from "./lib/stand-in-programs.test.support.ts";
+import { answeringPrograms } from "./lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "./lib/stand-in-programs.test.support.types.ts";
 import { inProcess } from "./lib/in-process-command.test.support.ts";
 import type { EnrichedPr, ReadBody } from "./work-gate-refused-read.types.ts";
 

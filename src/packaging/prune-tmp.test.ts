@@ -19,7 +19,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
 import { LIVE_SESSION, NOTHING_LIVE, leftover } from "./prune-tmp.test.support.ts";
 import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.test.support.ts";
 import { pruneTemporary as pruneTmp } from "./fixtures/prune-temporary-fixture.ts";
 import assert from "node:assert/strict";

@@ -21,6 +21,7 @@ import { checkInText } from "../mcp/check-in/check-in-text.ts";
 import type { CheckInReads } from "../mcp/check-in/check-in-reads.types.ts";
 import type { TicketSource } from "./ticket-source/source.ts";
 import type { Entry, Outcome } from "./queue/queue-entries-and-outcomes.ts";
+import type { WorldOptions } from "./declaration-wait.test.types.ts";
 
 const PR = "https://github.com/a11ign/announcement-emulator/pull/2";
 const STEP_ONE = "step 1 of 3: the board reads a body; steps 2 and 3 remain";
@@ -31,7 +32,7 @@ const MINUTE = 60_000;
 const MERGED_AT = 5 * HOUR;
 
 /** NBF-1 finished on a ready pull request that has merged, over the in-memory tracker, code host and a clock the test moves. `finished` overrides the run's fields, and `body`, when given, is what the merged pull request says. */
-function world({ finished = {}, body }: { finished?: Partial<Entry>; body?: string } = {}) {
+function world({ finished = {}, body }: WorldOptions = {}) {
   const clock = { now: MERGED_AT };
   const tracker = createFakeTracker([fakeTicket("NBF-1", { status: "In Progress", statusType: "started" })]);
   const { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState } = tracker;

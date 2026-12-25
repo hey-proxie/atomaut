@@ -9,7 +9,8 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { standInForFile, type StandIn } from "./lib/stand-in-programs.test.support.ts";
+import { standInForFile } from "./lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "./lib/stand-in-programs.test.support.types.ts";
 import type { CiFailure } from "./ci/ci-failure-class.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-same-head-refail-"));

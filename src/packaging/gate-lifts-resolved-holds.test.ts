@@ -13,7 +13,8 @@
  */
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { answeringProgramsSync, standInForFile, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { answeringProgramsSync, standInForFile } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import { scriptSays } from "../lib/script-answered.test.support.ts";
 import { main as prHold } from "../pulls/pr-hold.ts";
 import { WAIT_FIELDS, WAIT_MARKER, waitItemOf, staleWaits, liftableHolds } from "../holds/wait-condition.ts";

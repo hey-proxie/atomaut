@@ -10,7 +10,8 @@ import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
-import { answeringPrograms, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.test.support.ts";
 import type { CommandSwitches, TodaysPosting } from "./board-outside-commands.types.ts";
 

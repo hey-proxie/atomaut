@@ -36,13 +36,13 @@ export function serveCheckBy({ run, check, settle, isStopping }: ServeCheckSeams
 
 /** `run`, noting whether a signal ended any call made through it. */
 function notingSignals(run: Run): NotedRun {
-  let cut = false;
+  let isCut = false;
   const noting: Run = (file, arguments_) => {
     const result = run(file, arguments_);
-    cut ||= Boolean(result.signal);
+    isCut ||= Boolean(result.signal);
     return result;
   };
-  return { run: noting, wasCut: () => cut };
+  return { run: noting, wasCut: () => isCut };
 }
 
 /** The machine's own check: the exposure the host file enables, asked about each registered service, with a time limit on every `tailscale` call. The instance passes it as `serveCheck`; no test does. */
