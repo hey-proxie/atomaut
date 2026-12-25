@@ -32,7 +32,6 @@
     "src/packaging/bootstrap-copies-match-toolchain.test.ts": 97,
     "src/packaging/carry-branch.test.ts": 196,
     "src/packaging/changelog-from-changesets.test.ts": 78,
-    "src/packaging/changeset-sweep-run.test.ts": 225,
     "src/packaging/check-changed-selection.test.ts": 103,
     "src/packaging/check-changed-stages.test.ts": 128,
     "src/packaging/check-changed-warm-caches.test.ts": 87,

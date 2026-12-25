@@ -3,17 +3,19 @@
  * two detached releases (the way toolchain's `release-per-merge` makes them: a commit on no branch that deletes every changeset its parent held, reachable only from its tag), and what it
  * leaves on a bare remote is read back. `gh` is a stand-in that logs its arguments; `git push` goes to the bare remote, because `url.<remote>.insteadOf` maps `https://github.com/` onto it.
  *
+ * Each history is built once, by one `git fast-import`, and every case runs in a copy of it.
+ *
  * What each case must show: the right files are deleted (the NEWEST tag by version, not by name; only files still on `main`; never `README.md`), the pull request is opened once with its
  * acceptance file, an open sweep pull request, no tag, nothing left to sweep and a path that is not a changeset each push nothing, and the acceptance file's one command fails when a swept file comes back.
  */
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { sandboxGitEnv } from "../lib/git-sandbox.ts";
 
 const ROOT = resolve(fileURLToPath(import.meta.url), "..", "..", "..");
@@ -22,82 +24,75 @@ const SWEEP_STEP: string = parse(readFileSync(join(ROOT, ".github", "workflows",
 const STUB_GH = `#!/bin/sh\nprintf '%s\\n' "$*" >> "$GH_LOG"\ncase "$*" in *"pulls?state=open"*) printf '%s' "$OPEN_PR" ;; esac\n`;
 const IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@localhost", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@localhost", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
 
-const scratches: string[] = [];
-after(() => { for (const scratch of scratches) rmSync(scratch, { recursive: true, force: true }); });
-
 interface Fixture { scratch: string; remote: string; checkout: string; mainBefore: string }
 interface Shape { released?: boolean; prunedOnMain?: boolean; consumedExtras?: string[]; releaseAlsoDeletesReadme?: boolean }
 
-/**
- * Two detached releases: v1.9.0 consumed `x.md`; v1.10.0 consumed `x.md`, `a.md`, `b.md` and `consumedExtras`. `c.md` is added to `main` after v1.10.0 was cut, so it is not consumed.
- * @param shape what differs from the usual history
- * @returns the scratch directory, the bare remote, a full checkout of `main` and the remote's `main` before any run
- */
-function fixture(shape: Shape = {}): Fixture {
-  const scratch = mkdtempSync(join(tmpdir(), "changeset-sweep-run-"));
-  scratches.push(scratch);
-  const remote = join(scratch, "host", "o", "r.git");
-  const work = join(scratch, "work");
-  mkdirSync(remote, { recursive: true });
-  git(remote, ["init", "-q", "--bare", "-b", "main"]);
-  mkdirSync(work);
-  git(work, ["init", "-q", "-b", "main"]);
-  commitFiles(work, { ".changeset/config.json": "{}\n", ".changeset/README.md": "readme\n", ".changeset/x.md": "x\n" }, "first");
-  if (shape.released !== false) release(work, "v1.9.0", [".changeset/x.md"]);
-  const extras = shape.consumedExtras ?? [];
-  commitFiles(work, { ".changeset/a.md": "a\n", ".changeset/b.md": "b\n", ...Object.fromEntries(extras.map((path) => [path, "e\n"])) }, "second");
-  if (shape.released !== false) release(work, "v1.10.0", [".changeset/x.md", ".changeset/a.md", ".changeset/b.md", ...extras, ...(shape.releaseAlsoDeletesReadme ? [".changeset/README.md"] : [])]);
-  commitFiles(work, shape.prunedOnMain ? { ".changeset/x.md": null, ".changeset/a.md": null, ".changeset/b.md": null } : { ".changeset/c.md": "c\n" }, "third");
-  git(work, ["push", "-q", remote, "main", "--tags"]);
-  const checkout = join(scratch, "checkout");
-  git(scratch, ["clone", "-q", remote, checkout]);
-  return { scratch, remote, checkout, mainBefore: git(remote, ["rev-parse", "main"]).trim() };
-}
+/** A commit on `ref` as `git fast-import` reads one: `from` is the mark it follows, and a file of null is deleted. */
+interface Commit { ref: string; from?: number; mark?: number; message: string; files: Record<string, string | null> }
+
+const dataOf = (text: string): string => `data ${Buffer.byteLength(text)}\n${text}\n`;
 
 /**
- * A release as toolchain makes it: a commit on no branch that deletes what its parent's `.changeset/` held, tagged, with `main` checked out again.
- * @param work the working repository
+ * A release as toolchain makes it: a commit on no branch that deletes what its parent's `.changeset/` held, reachable only from its tag.
  * @param tag the release tag
+ * @param from the mark of the commit on `main` it follows
  * @param deletes the paths the release commit deletes
  */
-function release(work: string, tag: string, deletes: string[]): void {
-  git(work, ["checkout", "-q", "--detach"]);
-  commitFiles(work, Object.fromEntries(deletes.map((path) => [path, null])), `Release ${tag}`);
-  git(work, ["tag", tag]);
-  git(work, ["checkout", "-q", "main"]);
+const release = (tag: string, from: number, deletes: string[]): Commit => ({ ref: `refs/tags/${tag}`, from, message: `Release ${tag}`, files: Object.fromEntries(deletes.map((path) => [path, null])) });
+
+const histories = new Map<string, () => Fixture>();
+
+/** A copy of the history of `shape`, which is built the first time it is asked for. */
+function fixture(shape: Shape = {}): Fixture {
+  const key = JSON.stringify(shape);
+  const copy = histories.get(key) ?? copiedRepository("changeset-sweep-run-", (scratch) => build(scratch, shape));
+  histories.set(key, copy);
+  return copy();
 }
 
 /**
- * @param work the working repository
- * @param files file name to content, written under the repository root
- * @param message the commit message
+ * The scratch directory `scratch` holding the history of `shape`: the bare remote, a full checkout of `main` and the remote's `main` before any run.
+ * @param scratch the directory to build in
+ * @param shape what differs from the usual history
  */
-function commitFiles(work: string, files: Record<string, string | null>, message: string): void {
-  for (const [path, content] of Object.entries(files)) {
-    if (content === null) git(work, ["rm", "-q", "--", path]);
-    else stage(work, path, content);
-  }
-  git(work, ["commit", "-q", "-m", message]);
+function build(scratch: string, shape: Shape): Fixture {
+  const remote = join(scratch, "host", "o", "r.git");
+  mkdirSync(remote, { recursive: true });
+  git(remote, ["init", "-q", "--bare", "-b", "main"]);
+  git(remote, ["fast-import", "--quiet"], historyOf(shape).map(streamOf).join(""));
+  const checkout = join(scratch, "checkout");
+  git(scratch, ["clone", "-q", remote, checkout]);
+  return { scratch, remote, checkout, mainBefore: git(checkout, ["rev-parse", "HEAD"]).trim() };
 }
 
-/**
- * @param work the working repository
- * @param path the file's path under the repository root
- * @param content what to write
- */
-function stage(work: string, path: string, content: string): void {
-  mkdirSync(dirname(join(work, path)), { recursive: true });
-  writeFileSync(join(work, path), content);
-  git(work, ["add", "--", path]);
+/** The history `shape` names, of two detached releases: v1.9.0 consumed `x.md`; v1.10.0 consumed `x.md`, `a.md`, `b.md` and `consumedExtras`. `c.md` is added to `main` after v1.10.0 was cut, so it is not consumed. */
+function historyOf(shape: Shape): Commit[] {
+  const extras = shape.consumedExtras ?? [];
+  const main = "refs/heads/main";
+  const consumed = [".changeset/x.md", ".changeset/a.md", ".changeset/b.md", ...extras, ...(shape.releaseAlsoDeletesReadme ? [".changeset/README.md"] : [])];
+  const releases = shape.released === false ? [] : [release("v1.9.0", 1, [".changeset/x.md"]), release("v1.10.0", 2, consumed)];
+  return [
+    { ref: main, mark: 1, message: "first", files: { ".changeset/config.json": "{}\n", ".changeset/README.md": "readme\n", ".changeset/x.md": "x\n" } },
+    { ref: main, mark: 2, from: 1, message: "second", files: { ".changeset/a.md": "a\n", ".changeset/b.md": "b\n", ...Object.fromEntries(extras.map((path) => [path, "e\n"])) } },
+    ...releases,
+    { ref: main, from: 2, message: "third", files: shape.prunedOnMain ? { ".changeset/x.md": null, ".changeset/a.md": null, ".changeset/b.md": null } : { ".changeset/c.md": "c\n" } },
+  ];
+}
+
+function streamOf({ ref, from, mark, message, files }: Commit, at: number): string {
+  const changes = Object.entries(files).map(([path, content]) => (content === null ? `D ${path}\n` : `M 100644 inline ${path}\n${dataOf(content)}`));
+  const head = `commit ${ref}\n${mark === undefined ? "" : `mark :${mark}\n`}committer t <t@localhost> ${at} +0000\n${dataOf(message)}`;
+  return `${head}${from === undefined ? "" : `from :${from}\n`}${changes.join("")}\n`;
 }
 
 /**
  * @param cwd the directory to run git in
  * @param args git's arguments
+ * @param input what git reads on its standard input
  * @returns what git printed
  */
-function git(cwd: string, args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8", env: { ...sandboxGitEnv(), PATH: process.env.PATH, HOME: cwd, ...IDENTITY } });
+function git(cwd: string, args: string[], input?: string): string {
+  return execFileSync("git", args, { cwd, input, encoding: "utf8", env: { ...sandboxGitEnv(), PATH: process.env.PATH, HOME: cwd, ...IDENTITY } });
 }
 
 /**
