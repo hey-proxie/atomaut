@@ -192,7 +192,9 @@ function deliveryTools(wiring: TickWiring): Partial<DeliverOptions> {
   };
 }
 
-function deliverySpawning(wiring: TickWiring): Partial<DeliverOptions> {
+export function deliverySpawning(wiring: {
+  paths: Pick<TickPaths, "ledgerPath">; ready: Pick<ReadyTick, "spares" | "drained">; handoffs: Pick<HandoffsTick, "unavailable">;
+}): Partial<DeliverOptions> {
   return {
     claimOrders: claimOrdersIn(claimOrdersPath(wiring.paths.ledgerPath)), counts: deliveryCounts(wiring.paths.ledgerPath),
     ineligibleReason: poolEngineerReason(poolEligibility(wiring.ready.spares, wiring.ready.drained), wiring.handoffs.unavailable),
@@ -410,10 +412,11 @@ export function relaneFacts(ledgerPath: string, log: (line: string) => void = (l
  * @param given.ledgerPath the delivery ledger's path
  * @param given.hostLayout where the host keeps its worktrees and checkout
  * @param given.routes the route each row starts on
+ * @param given.exec how the claim runs `git` and `row-claim`; the real one when not given
  */
-function claimerFor({ spares, ledgerPath, hostLayout, routes }: { spares: ReturnType<typeof sparePathsFrom>; ledgerPath: string; hostLayout: TickPaths["hostLayout"]; routes: ReadonlyMap<RouteKey, Routed>; }) {
+export function claimerFor({ spares, ledgerPath, hostLayout, routes, exec }: { spares: ReturnType<typeof sparePathsFrom>; ledgerPath: string; hostLayout: TickPaths["hostLayout"]; routes: ReadonlyMap<RouteKey, Routed>; exec?: NonNullable<Parameters<typeof spawnClaimer>[0]>["exec"]; }) {
   const keptPath = keptClaimsPath(ledgerPath);
-  return spawnClaimer({ ...hostLayout, routes, settle: (role) => { settleAbsentInstance(spares, role); },
+  return spawnClaimer({ ...hostLayout, routes, ...(exec && { exec }), settle: (role) => { settleAbsentInstance(spares, role); },
     kept: (row) => readKeptClaims(keptPath)[row] ?? null,
     forget: (row) => { const all = readKeptClaims(keptPath); delete all[row]; writeKeptClaims(keptPath, all); } });
 }
