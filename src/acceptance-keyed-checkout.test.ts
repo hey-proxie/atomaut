@@ -89,3 +89,13 @@ test("a host that names no clone for the org tracker cannot tell, so the keyed b
 test("a sibling directory whose name only starts with the clone's is not a `cd` into it", () => {
   assert.equal(primaryCheckoutCdReason(rowBody([`cd ${KEYED}-2 && ls`]), "row-file", { primaryCheckout: PRIMARY, builtInCheckout: KEYED }), null);
 });
+
+test("a row of the home tracker has no built-in clone, though the host names one under the home tracker's empty key", () => {
+  const declaration = parseProjectDeclaration(JSON.stringify({ ...DECLARATION, tracker: [DECLARATION.tracker[0]] }));
+  const host = parseHostConfig(JSON.stringify({
+    schema: 1, home: "/home/agent", binDir: "/home/agent/.local/bin", primary: "proj",
+    projects: [{ id: "proj", checkout: CHECKOUT }], gh: { workers: "/home/agent/workers", leads: "/home/agent/leads", leadsHeader: [], leadsWorkspaces: [] },
+    clones: { "": CLONE },
+  }));
+  assert.equal(builtInCheckoutOf(rowBody([CD_KEYED]), () => ({ declaration, host })), null);
+});
