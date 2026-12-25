@@ -28,17 +28,20 @@ import { readTrunkRed, trunkOfCodeRepository } from "../trunk/trunk-red.ts";
 import { runArmPr, EXIT } from "../pulls/arm-pr.ts";
 import { refusalBeforeArming } from "../pulls/auto-arm-sweep.ts";
 import { CROSS_REPO_LEG, crossRepositoryRedMarker, crossRepositoryRedVerdict, declaredTickets, failingFilesFromRstestLog } from "../pulls/cross-repo-red.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { trunkRunsKey } from "../plugins/fakes/code-host-queue.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 import { BODY, DECLARED_BODY, FILES, LAB, LAB81_LEG_LOG, LAB81_LEG_LOG_LINES, LEG, PRIMARY, PR_HEAD, STEP, TRUNK_RUN, failLine, labWorld, logOf, type LabOptions } from "./fixtures/cross-repo-red-world.ts";
+import type { LegNameVerdict, SweepOptions, VerdictKind } from "./cross-repository-red-refusal.types.ts";
 
 afterEach(() => forgetActivation());
 
 const DECLARED = [{ key: "", repo: PRIMARY }, { key: "lab", repo: LAB }];
 
-
+/** The escape byte that colour codes open with, which a raw log carries and a pasted one carries as `^[`. */
+const ESCAPE_BYTE = "\u{1B}";
 
 /** The run `crossRepositoryRedVerdict` is handed: the fake code host acts on its own state, so one that is reached is a mistake. */
 const NO_RUN = (): string => { throw new Error("the fake code host answers from its world, never through the run it is handed"); };
@@ -46,14 +49,14 @@ const NO_RUN = (): string => { throw new Error("the fake code host answers from 
 /** Operations of the code host's rows the verdict reads (CI), so a case can say "and nothing else was asked". */
 const CI_READS = ["headOfChange", "checkRunsOfHead", "workflowRunsOf", "jobsOfRun", "failedLogOfRun"];
 
-const why = (verdict: { kind: string }) => ("why" in verdict ? String(verdict.why) : "");
-const filesOf = (verdict: { kind: string }) => ("files" in verdict ? verdict.files : null);
+const why = (verdict: VerdictKind) => ("why" in verdict ? String(verdict.why) : "");
+const filesOf = (verdict: VerdictKind) => ("files" in verdict ? verdict.files : null);
 
 test("#992 (4) failingFilesFromRstestLog reads the lab#81 leg's real failed log: exactly the two files, colour escapes included", () => {
   assert.deepEqual(failingFilesFromRstestLog(LAB81_LEG_LOG, LEG), FILES);
   assert.ok(LAB81_LEG_LOG.includes("^[[41m"), "the fixture still carries its colour escapes, so the stripping is what is tested");
-  const raw = LAB81_LEG_LOG.replaceAll("^[", "\u001b");
-  assert.ok(raw.includes("\u001b[41m") && !raw.includes("^["));
+  const raw = LAB81_LEG_LOG.replaceAll("^[", ESCAPE_BYTE);
+  assert.ok(raw.includes(`${ESCAPE_BYTE}[41m`) && !raw.includes("^["));
   assert.deepEqual(failingFilesFromRstestLog(raw, LEG), FILES, "the raw ESC byte reads the same");
 });
 
@@ -71,7 +74,7 @@ test("#992 (4) failingFilesFromRstestLog: distinct and sorted, a file that faile
   const log = [failLine(FILES[1]), failLine(FILES[1]), failLine(FILES[0]),
     `${LEG}\t${STEP}\t2026-10-11T15:35:54.0000000Z  FAIL  packages/lab/src/load.test.ts`,
     `${LEG}\t${STEP}\t2026-10-11T15:35:54.0000000Z  FAIL  packages/lab/src/at.test.ts:12:5 > a name`].join("\n");
-  assert.deepEqual(failingFilesFromRstestLog(log, LEG), [...FILES, "packages/lab/src/at.test.ts", "packages/lab/src/load.test.ts"].sort());
+  assert.deepEqual(failingFilesFromRstestLog(log, LEG), [...FILES, "packages/lab/src/at.test.ts", "packages/lab/src/load.test.ts"].toSorted(compareCodeUnits));
 });
 
 test("#992 the leg-name rule agrees with `readTrunkRed`'s, name by name (the copy here is held to the original by driving it)", () => {
@@ -90,7 +93,7 @@ test("#992 the leg-name rule agrees with `readTrunkRed`'s, name by name (the cop
  * @param names the job names to try as the cross-repo leg
  * @param stateDir the directory the trunk reader keeps its state in
  */
-function legNameVerdicts(names: string[], stateDir: string): { name: string; theirs: boolean; ours: boolean }[] {
+function legNameVerdicts(names: string[], stateDir: string): LegNameVerdict[] {
   return names.map((name) => {
     const host = createFakeCodeHost();
     const lab = trunkOfCodeRepository("lab", LAB);
@@ -108,7 +111,7 @@ function legNameVerdicts(names: string[], stateDir: string): { name: string; the
  *
  * @param verdicts each name with the trunk reader's answer and the rule's
  */
-function assertLegNameAgreement(verdicts: { name: string; theirs: boolean; ours: boolean }[]): void {
+function assertLegNameAgreement(verdicts: LegNameVerdict[]): void {
   assert.ok(verdicts.some((v) => v.theirs) && verdicts.some((v) => !v.theirs), "both answers occur, so agreement is not two silences");
   for (const v of verdicts) assert.equal(v.ours, v.theirs, v.name);
 }
@@ -118,7 +121,7 @@ test("#992 (1) POSITIVE CONTROL: the lab#81 reading -- two files failing on the 
   assert.equal(verdict.kind, "cross-repo-red", why(verdict));
   assert.deepEqual(filesOf(verdict), FILES);
   for (const file of FILES) assert.ok(why(verdict).includes(file), file);
-  assert.match(why(verdict), new RegExp(`newest trunk run \\(https://github\\.com/${LAB}/actions/runs/${TRUNK_RUN}, success\\)`));
+  assert.match(why(verdict), new RegExp(String.raw`newest trunk run \(https://github\.com/${LAB}/actions/runs/${TRUNK_RUN}, success\)`));
   assert.match(why(verdict), /Add a line `Cross-repo-red: <ticket>`/);
   assert.match(why(verdict), /its body carries no `Cross-repo-red:` line/);
 });
@@ -143,13 +146,13 @@ function assertDeclaredTicketClears(key: string): void {
  * a read that cannot be made is the world's (`LabOptions`: an `Error` for a log, `refuse` for an operation).
  * @param options the world's faults for this case, as `LabOptions` describes them
  * @param prBody the pull request's body, or null when it was not read
- * @param repo the repository the pull request is in, the lab by default
+ * @param repository the repository the pull request is in, the lab by default
  */
-function ask(options: LabOptions = {}, prBody: string | null = BODY, repo = LAB) {
+function ask(options: LabOptions = {}, prBody: string | null = BODY, repository = LAB) {
   const { host } = labWorld({ prLog: LAB81_LEG_LOG, ...options });
   const watched = watchedRows(host);
   substituteCodeHost(watched.host);
-  return { calls: watched.calls, verdict: crossRepositoryRedVerdict({ number: 81, repo, prBody, run: NO_RUN, codeRepositories: DECLARED }) };
+  return { calls: watched.calls, verdict: crossRepositoryRedVerdict({ number: 81, repo: repository, prBody, run: NO_RUN, codeRepositories: DECLARED }) };
 }
 /**
  * A GitHub row named as the declaration is refused, with a `why` that says the form is not a ticket key.
@@ -190,7 +193,7 @@ test("#992 (2) NEGATIVE CONTROL: a leg that PASSED, a PR with no leg at all, and
 function assertNotRedLegIsClear(prLeg: LabOptions["prLeg"]): void {
   const { verdict, calls } = ask({ prLeg });
   assert.deepEqual(verdict, { kind: "clear" }, String(prLeg));
-  assert.ok(!calls.some((call) => call.op === "workflowRunsOf" || call.op === "jobsOfRun"), `${prLeg}: a leg that is not red asks nothing of the trunk`);
+  assert.ok(calls.every((call) => !(call.op === "workflowRunsOf" || call.op === "jobsOfRun")), `${prLeg}: a leg that is not red asks nothing of the trunk`);
 }
 
 test("#992 (2) NEGATIVE CONTROL: an INHERITED red is not the PR's -- the same two files failing on the newest trunk run too are `clear`", () => {
@@ -211,18 +214,18 @@ test("#992 (2) NEGATIVE CONTROL: a PR touching only SOME of trunk's failing file
 });
 
 /**
- * A PR in `repo`, which is not a repository with a cross-repo leg, is cleared with no read of the code host's rows.
+ * A PR in `repository`, which is not a repository with a cross-repo leg, is cleared with no read of the code host's rows.
  *
- * @param repo the primary project, or a repository that is not declared
+ * @param repository the primary project, or a repository that is not declared
  */
-function assertNoCodeHostReadFor(repo: string): void {
-  const { verdict, calls } = ask({}, BODY, repo);
-  assert.deepEqual(verdict, { kind: "clear" }, repo);
-  assert.deepEqual(calls, [], `${repo}: the code host's rows recorded no call`);
+function assertNoCodeHostReadFor(repository: string): void {
+  const { verdict, calls } = ask({}, BODY, repository);
+  assert.deepEqual(verdict, { kind: "clear" }, repository);
+  assert.deepEqual(calls, [], `${repository}: the code host's rows recorded no call`);
 }
 
 test("#992 (2) NEGATIVE CONTROL: a primary-project PR and an undeclared repository are `clear` with ZERO reads of the code host", () => {
-  for (const repo of [PRIMARY, "someone/else"]) assertNoCodeHostReadFor(repo);
+  for (const repository of [PRIMARY, "someone/else"]) assertNoCodeHostReadFor(repository);
   assert.equal(ask({}, BODY, LAB).verdict.kind, "cross-repo-red", "the control: the same world, asked of the lab, is refused");
 });
 
@@ -271,7 +274,7 @@ function driveArm(options: LabOptions = {}) {
   const { pull } = labWorld({ prLog: LAB81_LEG_LOG, ...options, body: options.body ?? BODY });
   const said: string[] = [];
   const code = runArmPr({ argv: ["--pr=81", `--repo=${LAB}`], env: {}, sleep: () => "ok" as const,
-    log: (line: string) => said.push(line), error: (line: string) => said.push(line), lanes: { lanes: [] } });
+    log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(line); }, lanes: { lanes: [] } });
   return { code, said: said.join("\n"), merged: pull.armed, commented: pull.comments.slice(seeded.length) };
 }
 
@@ -312,7 +315,7 @@ test("#992 (5) arm-pr: the refusal is COMMENTED once -- its marker holds the fil
   assert.match(text, /Not armed: the cross-repo leg of #81 fails on 2 test files/);
   assert.doesNotMatch(text, /nothing needs doing here/, "something DOES need doing: the line to add");
 
-  const marker = text.split("\n")[0];
+  const marker = text.split("\n", 1)[0];
   const again = driveArm({ comments: ["unrelated", `${marker}\n**Disarmed: yes (disarmed).**\nNot armed`] });
   assert.equal(again.commented.length, 0, "ONE comment for one file set");
   assert.equal(again.merged, false);
@@ -322,7 +325,7 @@ test("#992 (5) arm-pr: the refusal is COMMENTED once -- its marker holds the fil
 });
 
 test("#992 (5) the sweep's `refusalBeforeArming` refuses the SAME pull request, and clears it when the ticket is declared", () => {
-  const ask2 = (options: LabOptions, { refuseChecks = false }: { refuseChecks?: boolean } = {}) => {
+  const ask2 = (options: LabOptions, { refuseChecks = false }: SweepOptions = {}) => {
     const { world } = labWorld({ prLog: LAB81_LEG_LOG, ...options });
     if (refuseChecks) world.ci.checks.set(PR_HEAD, new Error("HTTP 502"));
     return refusalBeforeArming({ number: "81", repo: LAB, author: "worker-1", prBody: options.body ?? BODY });
@@ -335,7 +338,7 @@ test("#992 (5) the sweep's `refusalBeforeArming` refuses the SAME pull request, 
   const { host } = labWorld({ prLog: LAB81_LEG_LOG });
   const checkRunReads: string[] = [];
   const checkRuns = host.rows!.checkRunsOfHead;
-  host.rows!.checkRunsOfHead = (repo, head, run) => { checkRunReads.push(head); return checkRuns(repo, head, run); };
+  host.rows!.checkRunsOfHead = (repository, head, run) => { checkRunReads.push(head); return checkRuns(repository, head, run); };
   assert.equal(refusalBeforeArming({ number: "81", repo: PRIMARY, author: "worker-1", prBody: BODY }).kind, "clear");
   assert.deepEqual(checkRunReads, [], "a primary PR is not asked about a leg");
 });

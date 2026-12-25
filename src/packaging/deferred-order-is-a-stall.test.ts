@@ -13,14 +13,13 @@ import { CAPACITY_WAIT_LIMIT_MS } from "../wake/session-endings.ts";
 import { refusalReport, deferralAges, stalledOrdersOf } from "../wake/merge-queue-wait.ts";
 import { handoffBacklog } from "../wake/fyi-queue.ts";
 import { orderStallOrdersNow } from "../wake.ts";
+import type { Stalled } from "./deferred-order-is-a-stall.types.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_000_000_000_000;
 const KEY = "orchestrator/draft-convinced-not-ready/pr-3406/caf5b440";
-const BUSY = (key: string, seat = "orchestrator") => `${key}: "${seat}" is working`;
+const BUSY = `${KEY}: "orchestrator" is working`;
 const at = (minutes: number) => (keys: string[]) => new Map(keys.map((k) => [k, minutes * MINUTE]));
-
-type Stalled = Parameters<typeof orderStallReading>[0]["stalled"];
 
 test("#3448: the bound is ONE named constant, fifteen minutes, and the waker's deferral limit is that constant", () => {
   assert.equal(ORDER_STALL_MINUTES, 15);
@@ -29,18 +28,18 @@ test("#3448: the bound is ONE named constant, fifteen minutes, and the waker's d
 });
 
 test("#3448 (2): a deferral aged 16 minutes is raised, and one aged 14 is not -- in the report and as a health signal", () => {
-  const sixteen = refusalReport([BUSY(KEY)], at(16));
+  const sixteen = refusalReport([BUSY], at(16));
   assert.equal(sixteen.undelivered.length, 1, "POSITIVE CONTROL: over the bound it is `nowhere to go` after all");
   assert.match(sixteen.undelivered[0], /deferred 16 min, over the 15-minute limit for a seat mid-turn/);
-  const fourteen = refusalReport([BUSY(KEY)], at(14));
+  const fourteen = refusalReport([BUSY], at(14));
   assert.deepEqual(fourteen.undelivered, []);
   assert.equal(fourteen.summary, null);
   assert.equal(fourteen.deferred.length, 1, "under the bound it is only DEFERRED, with its age");
-  assert.equal(refusalReport([BUSY(KEY)], at(15)).undelivered.length, 0, "exactly 15 minutes is not yet over, as 60 was not");
+  assert.equal(refusalReport([BUSY], at(15)).undelivered.length, 0, "exactly 15 minutes is not yet over, as 60 was not");
 
   const over = orderStallReading({ now: T0 + 16 * MINUTE, stalled: [{ kind: "deferred", name: KEY, since: T0 }] });
   assert.equal(over.status, "tripped");
-  assert.match(over.detail, new RegExp(KEY.replace(/[/]/g, "\\/")), "the signal names the order");
+  assert.match(over.detail, new RegExp(KEY.replaceAll('/', String.raw`\/`)), "the signal names the order");
   assert.equal(orderStallReading({ now: T0 + 14 * MINUTE, stalled: [{ kind: "deferred", name: KEY, since: T0 }] }).status, "clear");
   assert.equal(orderStallReading({ now: T0 + 15 * MINUTE, stalled: [{ kind: "deferred", name: KEY, since: T0 }] }).status, "clear", "strictly over, as the report is");
 });
@@ -63,8 +62,8 @@ test("#3448: what is NOT a stall -- a key the gate no longer emits, an `org-heal
   assert.deepEqual(stalledOrdersOf({ ...facts, emitted: new Set() }), [], "an order delivered since is not still waiting on the strength of an old file");
 });
 
-function assertOneOrderFromRecord(dir: string): void {
-  const { tick, lines } = recordedTick(dir);
+function assertOneOrderFromRecord(directory: string): void {
+  const { tick, lines } = recordedTick(directory);
   assertOrderForCeo(tick(16));
   assert.deepEqual(tick(14), [], "the same record 2 minutes younger raises nothing");
   assert.deepEqual(tick(16), tick(16), "byte-identical across ticks, so the waker's ledger delivers it once");
@@ -73,12 +72,12 @@ function assertOneOrderFromRecord(dir: string): void {
   assert.match(lines.join(""), /order-deferred-too-long UNKNOWN -- sessions\.json: unreadable; it is not read as clear/, "...and says so");
 }
 
-function recordedTick(dir: string) {
-  const ledgerPath = join(dir, "wake-ledger");
-  deferralAges(join(dir, "wake-deferred"), { keys: [KEY], now: T0 });
+function recordedTick(directory: string) {
+  const ledgerPath = join(directory, "wake-ledger");
+  deferralAges(join(directory, "wake-deferred"), { keys: [KEY], now: T0 });
   const lines: string[] = [];
   const tick = (minutes: number, over: Record<string, unknown> = {}) => orderStallOrdersNow({ ledgerPath, emitted: new Set([KEY]), backlog: [], now: T0 + minutes * MINUTE,
-    log: (line: string) => lines.push(line), standingSeats: () => ["ceo"], ...over });
+    log: (line: string) => { lines.push(line); }, standingSeats: () => ["ceo"], ...over });
   return { tick, lines };
 }
 
@@ -90,10 +89,10 @@ function assertOrderForCeo([order]: ReturnType<typeof orderStallOrdersNow>): voi
 }
 
 test("#3448: the tick builds ONE org-health order for `ceo` from the waker's own record, and says so when the record cannot be read", () => {
-  const dir = mkdtempSync(join(tmpdir(), "order-stall-"));
+  const directory = mkdtempSync(join(tmpdir(), "order-stall-"));
   try {
-    assertOneOrderFromRecord(dir);
+    assertOneOrderFromRecord(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });

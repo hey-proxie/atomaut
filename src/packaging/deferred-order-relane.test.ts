@@ -19,6 +19,7 @@ import { relaneTarget } from "../wake/exit-and-limits.ts";
 import { relaneFacts } from "../wake.ts";
 import { refusalReport } from "../wake/merge-queue-wait.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
+import type { FlippableOrder, PromptSent, RecordedDelivery, RecordOptions } from "./deferred-order-relane.types.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_000_000_000_000;
@@ -38,11 +39,11 @@ const noSettle = () => {};
  * @param minutes how old the deferral record is, or null for no record
  */
 function tick(order: Record<string, unknown>, spec: Record<string, string>, minutes: number | null) {
-  const prompts: { to: string; text: string }[] = [];
-  const recorded: { key: string; recipient?: string }[] = [];
+  const prompts: PromptSent[] = [];
+  const recorded: RecordedDelivery[] = [];
   const result = settlingDeliver([order as never], { agents: agents(spec), roster: ROSTER }, {
-    run: (args: string[]) => { if (args[3] === "prompt" && args[4] !== undefined && !args.includes("/clear")) prompts.push({ to: args[4], text: String(args[5] ?? "") }); return ""; },
-    record: (key: string, { recipient }: { recipient?: string; } = {}) => { recorded.push({ key, recipient }); },
+    run: (arguments_: string[]) => { if (arguments_[3] === "prompt" && arguments_[4] !== undefined && !arguments_.includes("/clear")) prompts.push({ to: arguments_[4], text: String(arguments_[5] ?? "") }); return ""; },
+    record: (key: string, { recipient }: RecordOptions = {}) => { recorded.push({ key, recipient }); },
     sleep: noSettle, relane: minutes === null ? undefined : since(minutes) });
   return { ...result, prompts, recorded };
 }
@@ -95,16 +96,16 @@ test("#3465: what is not re-laned -- an engineer the tick may not offer the orde
   assert.equal(relaneTarget({ ...DECLARED, session: "engineers" }, { ...since(16), live: agents(BUSY_PM), roster: ROSTER }), null, "an order already for the pool has nowhere further to go");
 });
 
-function assertRecordReadFrom(dir: string): void {
-  process.chdir(dir);
+function assertRecordReadFrom(directory: string): void {
+  process.chdir(directory);
   const lines: string[] = [];
   const log = (line: string) => { lines.push(line); };
   const ledger = "ledger";
   assertMissingRecordIsNoHistory(relaneFacts(ledger, log), lines);
-  writeFileSync(join(dir, "wake-deferred"), `${KEY}\tnot-a-number\n`);
+  writeFileSync(join(directory, "wake-deferred"), `${KEY}\tnot-a-number\n`);
   assert.equal(relaneFacts(ledger, log), undefined, "a malformed one is NOT no history: a wrong age would hand an owner's order away");
   assert.match(lines.join(""), /re-laning UNKNOWN -- .*not "<causeKey>\\t<ms>".*nothing is re-laned this tick/);
-  writeFileSync(join(dir, "wake-deferred"), `${KEY}\t${T0 - 16 * MINUTE}\n`);
+  writeFileSync(join(directory, "wake-deferred"), `${KEY}\t${T0 - 16 * MINUTE}\n`);
   assert.equal(relaneFacts(ledger, log)?.deferredSince.get(KEY), T0 - 16 * MINUTE, "and a well-formed one is read as written");
 }
 
@@ -114,13 +115,13 @@ function assertMissingRecordIsNoHistory(missing: ReturnType<typeof relaneFacts>,
 }
 
 test("#3465: an unreadable deferral record re-lanes nothing and SAYS SO, rather than guessing an age", () => {
-  const dir = mkdtempSync(join(tmpdir(), "relane-"));
+  const directory = mkdtempSync(join(tmpdir(), "relane-"));
   const origin = process.cwd();
   try {
-    assertRecordReadFrom(dir);
+    assertRecordReadFrom(directory);
   } finally {
     process.chdir(origin);
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -129,8 +130,7 @@ test("#3465: the gate declares only the ATTRIBUTED ready-flip re-laneable -- a v
   const pr = (by: string) => ({ number: 4, isDraft: true, headRefOid: HEAD, author: { login: "worker-judge" }, labels: [],
     statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }],
     comments: [{ body: `Review of #4 at \`${HEAD.slice(0, 8)}\`, by \`${by}\`: convinced.` }] });
-  type FlippableOrder = ReturnType<typeof decide>[number] & { mayRelane?: boolean, action?: { kind: string } };
-  const [attributed] = decide({ prs: [pr("reviewer")], readyRows: [] }) as FlippableOrder[];
+    const [attributed] = decide({ prs: [pr("reviewer")], readyRows: [] }) as FlippableOrder[];
   assert.equal(attributed.cause, "draft-convinced-not-ready", "POSITIVE CONTROL: the order exists");
   assert.equal(attributed.mayRelane, true);
   assert.equal(attributed.action?.kind, "ready", "and it is the one the gate flips itself: the declaration and the action share a condition");
