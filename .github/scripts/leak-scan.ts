@@ -36,9 +36,18 @@ function main(): void {
 }
 
 export function scan(root: string): { scanned: number; leaks: string[] } {
+  return scanFiles(root, filesUnder(root));
+}
+
+/**
+ * The scan of the named files alone, for a check that knows which ones a change touches (`scripts/check-changed.ts`).
+ * @param root The directory the files are in.
+ * @param files The files to read, relative to `root`.
+ */
+export function scanFiles(root: string, files: readonly string[]): { scanned: number; leaks: string[] } {
   let scanned = 0;
   const leaks: string[] = [];
-  for (const file of filesUnder(root)) scanned += scanFile(root, file, leaks);
+  for (const file of files) scanned += scanFile(root, file, leaks);
   return { scanned, leaks };
 }
 
