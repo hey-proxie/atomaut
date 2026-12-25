@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` and `journalctl` here is a script that exits 1, written into a temp directory and put first on PATH; HOME is a temp directory, so no transcript is read
+// no-token: gh -- every read is a seam that refuses; HOME is a temp directory, so no transcript is read
 /**
  * a11ign/agent-org#1089: THE RETRO READ HAS ITS OWN TICK BUDGET. The DORA read was cut into ticks (#3736), but once it was complete the rest of the read ran in ONE
  * tick with no budget: the merged lists, the journal, the transcripts and the GitHub reads, past the gate's 300 s. The tick was cut before the order was written, so the
@@ -11,7 +11,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as retro_0 from "../org-retro.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
@@ -20,20 +20,14 @@ import { FakeClock } from "./fixtures/fake-clock.ts";
 const NOW = Date.parse("2026-10-12T01:00:00Z");
 const NEXT_TICK = NOW + 2 * 60 * 1000;
 
-/** `gh` and `journalctl` answer nothing: every read they make is refused, which is a reading that says so, not a throw. */
-function installRefusingTools() {
-  const bin = tmpDirForFile("retro-budget-tools-");
-  for (const name of ["gh", "journalctl"]) writeRefusingScript(bin, name);
-  process.env.PATH = `${bin}:${process.env.PATH}`;
-  process.env.HOME = tmpDirForFile("retro-budget-home-");
-}
-installRefusingTools();
-
-function writeRefusingScript(bin: string, name: string): void {
-  const script = join(bin, name);
-  writeFileSync(script, "#!/bin/sh\nexit 1\n");
-  chmodSync(script, 0o755);
-}
+/** Every read the retrospective makes is refused, which is a reading that says so, not a throw: no program is asked. */
+const refused = () => null;
+const REFUSED_READS = {
+  readHandFixes: refused, readDoraReport: refused, readUnwaited: refused, readUntiered: refused, readAgentListing: refused, readIdleHours: refused,
+  readOpenRowIncidents: refused, readInertOptionReading: refused, readDenials: refused, readUnderspecifiedStops: refused, readSharedRows: refused,
+  readOpenPrs: refused, readUnitJournal: refused,
+} as unknown as Omit<Parameters<typeof retro_0.readRetroClasses>[0], "now" | "stateDir">;
+process.env.HOME = tmpDirForFile("retro-budget-home-");
 
 /**
  * One gate tick of the daily retrospective, with the merged lists as the class that spends the clock: `MERGED_COST_MS` on the fake clock, every time it is read.
@@ -49,6 +43,7 @@ function tickWith(stateDir: string, now: number, { budgetMs, clock }: { budgetMs
       dora: { repositories: [] },
       readRest: (rest) => retro_0.readRetroClasses({
         ...rest,
+        ...REFUSED_READS,
         readMergedRepositories: () => {
           merged.reads += 1;
           clock.advance(MERGED_COST_MS);
@@ -76,6 +71,12 @@ test("THE CUT: a class that starts past the budget waits for the next tick, noth
   const stop = first.said.find((line) => line.startsWith("org-retro: read stopped at "));
   assert.equal(stop, "org-retro: read stopped at open pull requests after 70 s (1 of 15 classes read); no org-retrospective order until every class is read.\n");
   assert.equal(existsSync(join(stateDir, retro_0.RETRO_CLASSES_FILE)), true);
+});
+
+test("THE DEFAULT: a tick handed no budget cuts at the constant", () => {
+  const { orders, said } = tickWith(tmpDir("retro-budget-default-"), NOW, { clock: new FakeClock(NOW) });
+  assert.equal(orders.length, 0);
+  assert.ok(said.some((line) => line.startsWith("org-retro: read stopped at ")), said.join(""));
 });
 
 test("THE RESUME: the next tick reads the classes the first left, not the merged lists again, and offers exactly one order", () => {
