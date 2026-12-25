@@ -3,7 +3,8 @@
  * The chains of parked findings (HEY-324): one for each root ticket with findings waiting in the backlog. A parked ticket leaves its chain once it has been on the board or has ended in the tracker; its parked mark stays, so the
  * board never queues it by itself later.
  */
-import { type Descent, type FilingLedger, loadLedger } from "../ledger.ts";
+import { loadLedger } from "../ledger.ts";
+import type { Descent, FilingLedger } from "../ledger.types.ts";
 import { isExempt } from "./exempt.ts";
 import { parentIn } from "./line.ts";
 

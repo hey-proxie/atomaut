@@ -3,7 +3,7 @@
  * A filed finding's line of descent (HEY-324): the ticket whose run found it, then that one's, back to a ticket no run found. The filing ledger holds the line of what it filed; for a ticket filed before, the line is read from the
  * sentence `Found by <KEY>'s worker outside its ticket's Region.` of its description.
  */
-import type { Descent } from "../ledger.ts";
+import type { Descent } from "../ledger.types.ts";
 
 /** The most steps a walk takes. */
 export const LINE_STEPS = 50;

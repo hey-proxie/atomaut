@@ -2,17 +2,22 @@
 /** What one filing pass knows and writes (`sweep.ts`): the board's signals, the ledger as it stands, the person's marks, the room left under the tracker's issue limit, and what the pass holds so far. Every change to the ledger goes through it. */
 import { loadSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { OwningBoardDeps } from "../repo-holds/owning-board.ts";
+import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";
-import { agentFilingHold, type HoldReason } from "./agent-hold.ts";
+import { agentFilingHold } from "./agent-hold.ts";
+import type { HoldReason } from "./agent-hold.types.ts";
 import { agentRequestsToday } from "./agent-requests.ts";
-import { type Candidate, candidatesOf } from "./detectors.ts";
-import type { HeldEntry, HeldMeta } from "./held.ts";
-import { type Marked, readMarked, writeHeld } from "./held-pass.ts";
-import { comparedAt, comparedOnly, type FilingLedger, isFiled, isQuiet, loadLedger, observed, quietedUntil, saveLedger } from "./ledger.ts";
-import type { MovedPass } from "./moved.ts";
+import { candidatesOf } from "./detectors.ts";
+import type { Candidate } from "./detectors.types.ts";
+import type { HeldMeta } from "./held.types.ts";
+import { readMarked, writeHeld } from "./held-pass.ts";
+import type { Marked } from "./held-pass.types.ts";
+import { comparedAt, comparedOnly, isFiled, isQuiet, loadLedger, observed, quietedUntil, saveLedger } from "./ledger.ts";
+import type { FilingLedger } from "./ledger.types.ts";
+import type { MovedPass } from "./moved.types.ts";
+import type { Say, Hold, Holding, LedgerChange } from "./pass-state.types.ts";
 
 /** How long a pass leaves an item alone after a search found it covered, or the tracker refused it: a lasting duplicate is not searched for at every refresh. */
 export const QUIET_MS = 30 * 60 * 1000;
@@ -22,15 +27,6 @@ const HELD_ACT = "no board action: it is filed on a later day, or once the track
 /** What acts on a filing whose last try failed: the tracker did not take it, or the ticket writer had no room. */
 const RETRY_ACTS = { retry: "no board action: the board tries it again", writer: "no board action: the board hands it to the ticket writer once that has room" } as const;
 
-/** Where a line of the pass is said: the board's log unless a test replaces it. */
-export type Say = (line: string) => void;
-
-/** One thing a pass holds: its signal, and its entry in the held filings. */
-type Hold = Readonly<{ signal: BoardSignal; entry: HeldEntry }>;
-
-/** A filing as it is held: its id, title, run, severity and since when, and the words that say why. */
-export type Holding = Pick<HeldEntry, "id" | "title" | "runKey" | "severity" | "since"> & Readonly<{ reason: string }>;
-
 export class PassState {
   readonly ctx: PoolContext;
   readonly say: Say;
@@ -38,7 +34,7 @@ export class PassState {
   readonly marked: Marked;
   readonly signals: readonly BoardSignal[];
   readonly candidates: readonly Candidate[];
-  private readonly owning: OwningBoardDeps;
+  private readonly owning: OwningBoardDependencies;
   private readonly loaded: FilingLedger;
   private kept: FilingLedger;
   /** The tickets this pass has read, by key: each is read once. */
@@ -53,21 +49,21 @@ export class PassState {
   private readonly aside: Hold[] = [];
 
   /**
-   * A pass of `ctx`'s board at its clock's time, from its signals, its ledger and the person's marks. THROWS when any cannot be read.
-   * @param ctx the board
+   * A pass of `context`'s board at its clock's time, from its signals, its ledger and the person's marks. THROWS when any cannot be read.
+   * @param context the board
    * @param say where a line is said
    * @param owning how the board that owns a moved repository is reached
    */
-  constructor(ctx: PoolContext, say: Say, owning: OwningBoardDeps) {
-    this.ctx = ctx;
+  constructor(context: PoolContext, say: Say, owning: OwningBoardDependencies) {
+    this.ctx = context;
     this.say = say;
     this.owning = owning;
-    this.at = ctx.now();
-    this.signals = loadSignals(ctx.settings.stateDir);
+    this.at = context.now();
+    this.signals = loadSignals(context.settings.stateDir);
     this.candidates = candidatesOf(this.signals);
-    this.loaded = loadLedger(ctx.settings.stateDir);
+    this.loaded = loadLedger(context.settings.stateDir);
     this.kept = observed(this.loaded, this.candidates.map(({ id }) => id), this.at);
-    this.marked = readMarked(ctx.settings.stateDir);
+    this.marked = readMarked(context.settings.stateDir);
   }
 
   /**
@@ -135,7 +131,7 @@ export class PassState {
    * Change the ledger and write it at once, so what was filed or sent is not forgotten by a pass that fails later.
    * @param change the new ledger from the pass's
    */
-  record(change: (ledger: FilingLedger) => FilingLedger): void {
+  record(change: LedgerChange): void {
     this.kept = change(this.ledger);
     saveLedger(this.ctx.settings.stateDir, this.ledger);
   }
@@ -146,7 +142,7 @@ export class PassState {
    */
   isDone(id: string): boolean {
     const { dismissed, merged } = this.marked.marks;
-    return isFiled(this.ledger, id, this.at) || (id in (this.ledger.dropped ?? {}) && !this.marked.released.has(id)) || id in dismissed || id in merged;
+    return isFiled(this.ledger, id, this.at) || (Object.hasOwn(this.ledger.dropped ?? {}, id) && !this.marked.released.has(id)) || Object.hasOwn(dismissed, id) || Object.hasOwn(merged, id);
   }
 
   /**
@@ -163,8 +159,8 @@ export class PassState {
    * @param id the item's or finding's id
    */
   holdReason(id: string): HoldReason | null {
-    const { settings: { stateDir, filing } } = this.ctx;
-    return agentFilingHold({ ledger: this.ledger, requestedToday: agentRequestsToday(stateDir, this.at), trackerFull: this.full, dailyCap: this.marked.released.has(id) ? Infinity : filing.dailyCap, now: this.at });
+    const { settings: { stateDir: stateDirectory, filing } } = this.ctx;
+    return agentFilingHold({ ledger: this.ledger, requestedToday: agentRequestsToday(stateDirectory, this.at), trackerFull: this.full, dailyCap: this.marked.released.has(id) ? Infinity : filing.dailyCap, now: this.at });
   }
 
   /**

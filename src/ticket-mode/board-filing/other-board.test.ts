@@ -14,8 +14,8 @@ import { loadSignals } from "../board-signals/store.ts";
 import type { Connection } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { OriginRun } from "../reviewer-port/reviewer-port.ts";
-import type { Entry, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { OwningBoardDeps } from "../repo-holds/owning-board.ts";
+import type { Entry, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import type { ForwardRequest } from "../remote-access/remote-proxy.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
@@ -26,7 +26,7 @@ import { syncBoardFiling } from "./sweep.ts";
 const NOW = Date.UTC(2026, 11, 23, 8);
 const THEIRS = "hey-proxie/atomaut";
 const OWNER: Connection = { name: "atomaut", kind: "https", origin: "https://atomaut.example", keyFile: "/k", repos: [THEIRS] };
-const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: NOW, configured: "a11ign/agent-org", movedTo: "hey-proxie/agent-org" };
+const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: NOW, configured: "a11ign/agent-org", movedTo: "hey-proxie/agent-org" };
 const TITLE = "the board drops a note";
 const finding = (more: Readonly<Record<string, unknown>> = {}) => ({ title: TITLE, description: "In src/x.ts, a note is lost.", ...more });
 const idOf = (title: string) => `found:X-1:${findingHash(title)}`;
@@ -38,17 +38,17 @@ const idOf = (title: string) => `found:X-1:${findingHash(title)}`;
  * @param connections the connections it starts with
  */
 function boardOf(found: unknown, connections: readonly Connection[] = [OWNER]) {
-  const stateDir = tmpDir("other-board-");
+  const stateDirectory = tmpDir("other-board-");
   const tracker = createFakeTracker([fakeTicket("X-1", { team: "X", title: "The run's ticket" })]);
   tracker.setFiling({ teams: ["X"], labels: { X: ["Ticket mode"] } });
   const entry = { ticket: { key: "X-1" }, phase: "finished", repos: ["plugin", "agent-org"] } as unknown as Entry;
   const queue = { entries: [entry], repoHolds: { "agent-org": TRANSFER } };
-  const settings = { stateDir, filing: { afterHours: 6, dailyCap: 10 }, clones: { plugin: cloneOf("a11ign/plugin"), atomaut: cloneOf(THEIRS) } };
+  const settings = { stateDir: stateDirectory, filing: { afterHours: 6, dailyCap: 10 }, clones: { plugin: cloneOf("a11ign/plugin"), atomaut: cloneOf(THEIRS) } };
   const codeHost = { readPullMerge: async () => ({ state: "merged" }) };
-  const ctx = { deps: { originRun }, source: tracker, codeHost, store: { get: () => queue }, settings, now: () => NOW } as unknown as PoolContext;
+  const context = { deps: { originRun }, source: tracker, codeHost, store: { get: () => queue }, settings, now: () => NOW } as unknown as PoolContext;
   const sent: ForwardRequest[] = [];
   let listed = connections;
-  const owning: OwningBoardDeps = {
+  const owning: OwningBoardDependencies = {
     read: () => ({ connections: listed, refusal: null, migrated: null }),
     connect: () => ({ reach: async () => ({ key: "k", host: "h", address: { origin: "https://atomaut.example" }, terminal: (template) => template }), close: () => {} }),
     forward: async (_target, request) => {
@@ -61,13 +61,13 @@ function boardOf(found: unknown, connections: readonly Connection[] = [OWNER]) {
   const said: string[] = [];
   return {
     sent, said,
-    pass: () => syncBoardFiling(ctx, (line) => { said.push(line); }, owning),
+    pass: () => syncBoardFiling(context, (line) => { said.push(line); }, owning),
     leave: () => { queue.entries = []; },
     list: (next: readonly Connection[]) => { listed = next; },
     filedHere: () => tracker.ticketOf("FAKE-1")?.title,
-    ledger: () => loadLedger(stateDir),
-    held: () => loadSignals(stateDir).filter(({ kind }) => kind === "filing-held"),
-    heldWhy: () => loadHeld(stateDir).map(({ why }) => why),
+    ledger: () => loadLedger(stateDirectory),
+    held: () => loadSignals(stateDirectory).filter(({ kind }) => kind === "filing-held"),
+    heldWhy: () => loadHeld(stateDirectory).map(({ why }) => why),
   };
 }
 
@@ -84,9 +84,9 @@ const originRun: OriginRun = async (path) => {
  * @param slug the `owner/name`
  */
 function cloneOf(slug: string): string {
-  const dir = tmpDir("other-board-clone-");
-  origins.set(dir, `https://github.com/${slug}.git`);
-  return dir;
+  const directory = tmpDir("other-board-clone-");
+  origins.set(directory, `https://github.com/${slug}.git`);
+  return directory;
 }
 
 testEach("HEY-318: a finding about this board's own repository is filed here, though its run also worked in a transferred one", [

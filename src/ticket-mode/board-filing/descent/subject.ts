@@ -2,7 +2,7 @@
 /**
  * Whether two tickets are about the same subject (HEY-324): the same file, or the same symptom. A finding about its parent ticket's subject is parked from the second generation on. PURE.
  */
-import { HELD_LIKENESS, joins, tokensOf, weightsOf } from "../held.ts";
+import { HELD_LIKENESS, doesJoin, tokensOf, weightsOf } from "../held.ts";
 
 /** A ticket's or a finding's words. */
 export type Text = Readonly<{ title: string; description: string }>;
@@ -52,5 +52,5 @@ function isSameFile(one: Text, other: Text): boolean {
  */
 function isSameSymptom(one: string, other: string): boolean {
   const tokens = [tokensOf(one), tokensOf(other)] as const;
-  return joins(tokens, weightsOf(tokens), HELD_LIKENESS);
+  return doesJoin(tokens, weightsOf(tokens), HELD_LIKENESS);
 }

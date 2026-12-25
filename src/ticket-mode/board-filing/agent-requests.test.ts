@@ -13,19 +13,19 @@ const NOON = Date.UTC(2026, 11, 17, 12);
 const MIDNIGHT = Date.UTC(2026, 11, 17);
 
 test("HEY-161: no log counts none, and each logged request counts once on its own UTC day", () => {
-  const dir = tmpDir("agent-requests-");
-  assert.equal(agentRequestsToday(dir, NOON), 0);
-  logAgentRequest(dir, "w1", MIDNIGHT - 1);
-  logAgentRequest(dir, "w2", MIDNIGHT);
-  logAgentRequest(dir, "w3", NOON);
-  assert.equal(agentRequestsToday(dir, NOON), 2, "w1 is yesterday's, by a millisecond");
-  assert.equal(agentRequestsToday(dir, MIDNIGHT - 1), 1);
+  const directory = tmpDir("agent-requests-");
+  assert.equal(agentRequestsToday(directory, NOON), 0);
+  logAgentRequest(directory, "w1", MIDNIGHT - 1);
+  logAgentRequest(directory, "w2", MIDNIGHT);
+  logAgentRequest(directory, "w3", NOON);
+  assert.equal(agentRequestsToday(directory, NOON), 2, "w1 is yesterday's, by a millisecond");
+  assert.equal(agentRequestsToday(directory, MIDNIGHT - 1), 1);
 });
 
 test("HEY-161: a line that cannot be read counts as today's, so a damaged log never lets the cap fail open", () => {
-  const dir = tmpDir("agent-requests-");
-  logAgentRequest(dir, "w1", NOON);
-  appendFileSync(agentRequestsPath(dir), "{ not json\n{\"id\":\"w9\"}\n\n");
-  logAgentRequest(dir, "w2", NOON);
-  assert.equal(agentRequestsToday(dir, NOON), 4, "two lines of the log, two that cannot be read, and the blank line is no request");
+  const directory = tmpDir("agent-requests-");
+  logAgentRequest(directory, "w1", NOON);
+  appendFileSync(agentRequestsPath(directory), "{ not json\n{\"id\":\"w9\"}\n\n");
+  logAgentRequest(directory, "w2", NOON);
+  assert.equal(agentRequestsToday(directory, NOON), 4, "two lines of the log, two that cannot be read, and the blank line is no request");
 });

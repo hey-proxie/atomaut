@@ -14,12 +14,10 @@ import type { BoardSignal, BoardSignalKind } from "../board-signals/store.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { TITLE_CHARS } from "../board-routes/tracker-write-route.ts";
 import { detectorId } from "./ledger.ts";
+import type { Candidate } from "./detectors.types.ts";
 
 /** The kinds of signal the board files a ticket for. */
 export const FILED_KINDS: readonly BoardSignalKind[] = ["workflow-not-starting", "ticketless-pull", "stalled", "round-not-done"];
-
-/** One detector item the board may file: its kind and target, the repository it is about (`owner/name`, or null when its target names none), the signal's words, what acts on it, and since when (ms, or null). */
-export type Candidate = Readonly<{ id: string; kind: BoardSignalKind; target: string; repository: string | null; reason: string; act: string; since: number | null }>;
 
 /** A repository as `owner/name`. */
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
@@ -46,7 +44,7 @@ export function candidatesOf(signals: readonly BoardSignal[]): Candidate[] {
  * Whether the board files a ticket for `signal`: one of the filed kinds, and not a stall of a ticket that exists. PURE.
  * @param signal the board signal
  */
-const isFiledSignal = (signal: BoardSignal): boolean => FILED_KINDS.includes(signal.kind) && !(signal.kind === "stalled" && signal.key !== null);
+const isFiledSignal = (signal: BoardSignal): boolean => FILED_KINDS.includes(signal.kind) && (signal.kind !== "stalled" || signal.key === null);
 
 /**
  * The detector item `signal` is. PURE.
@@ -109,4 +107,4 @@ export const decisionOf = (kind: BoardSignalKind): string => `filed by the board
  * @param text the text of a ticket
  * @param target the key, address or title
  */
-export const namesTarget = (text: string, target: string): boolean => new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(target)}(?![A-Za-z0-9_-])`).test(text);
+export const doesNameTarget = (text: string, target: string): boolean => new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(target)}(?![A-Za-z0-9_-])`).test(text);

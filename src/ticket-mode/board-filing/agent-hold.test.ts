@@ -6,10 +6,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentFilingHold } from "./agent-hold.ts";
-import { EMPTY_LEDGER, type FilingLedger, withFiled } from "./ledger.ts";
+import { EMPTY_LEDGER, withFiled } from "./ledger.ts";
+import type { FilingLedger } from "./ledger.types.ts";
 
 const NOW = Date.UTC(2026, 11, 17, 12);
-const ledgerOf = (filed: number): FilingLedger => Array.from({ length: filed }).reduce<FilingLedger>((each, _, index) => withFiled(each, `found:K-${index}:x`, { key: `K-${index}`, now: NOW, counted: true }), EMPTY_LEDGER);
+const ledgerOf = (filed: number): FilingLedger => {
+  let ledger = EMPTY_LEDGER;
+  for (let index = 0; index < filed; index += 1) ledger = withFiled(ledger, `found:K-${index}:x`, { key: `K-${index}`, now: NOW, counted: true });
+  return ledger;
+};
 const ask = (over: Partial<Parameters<typeof agentFilingHold>[0]> = {}) => agentFilingHold({ ledger: EMPTY_LEDGER, requestedToday: 0, trackerFull: false, dailyCap: 3, now: NOW, ...over });
 
 test("HEY-161: below the cap nothing holds, and at it the sentence names the cap", () => {

@@ -18,7 +18,7 @@ pnpm exec rstest run --config scripts/rstest/rstest.config.ts \
   src/repeating-lines-primary-update-echo.test.ts \
   src/row-file-board.test.ts \
   src/row-tracker.test.ts \
-  src/ticket-mode/board-filing/moved-repo.test.ts \
+  src/ticket-mode/board-filing/moved-repository.test.ts \
   src/ticket-mode/board-view.test.ts \
   src/ticket-mode/generated-files/declared.test.ts \
   src/ticket-mode/generated-files/overlap.test.ts \

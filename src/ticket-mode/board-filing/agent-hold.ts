@@ -6,13 +6,8 @@
  * A request counts as one ticket against the day's cap when it is queued, whatever number of tickets its run later files: that is the only count known before the run. The ledger holds the tickets filed (`perDay`); the requests are
  * counted from their own append-only log (`agent-requests.ts`), so a request a person dismisses before the filing pass still counts.
  */
-import { filedToday, type FilingLedger } from "./ledger.ts";
-
-/** Why an agent may not file now: the kind of hold, and its sentence. */
-export type HoldReason = Readonly<{ why: "cap" | "tracker-full"; text: string }>;
-
-/** What {@link agentFilingHold} reads: the ledger, how many agent requests were queued today, whether the tracker is full, the day's cap and the time (ms). */
-export type HoldInput = Readonly<{ ledger: FilingLedger; requestedToday: number; trackerFull: boolean; dailyCap: number; now: number }>;
+import { filedToday } from "./ledger.ts";
+import type { HoldReason, HoldInput } from "./agent-hold.types.ts";
 
 /**
  * Why an agent may not file now, or null when it may: the tracker is full, or the day's count (the tickets the ledger holds, plus the agent requests queued today, which `agent-requests.ts` logs) is at the daily cap. A cap of 0 holds everything. PURE.

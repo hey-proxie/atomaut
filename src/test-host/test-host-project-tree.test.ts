@@ -14,7 +14,8 @@ import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } f
 import type { CheckoutTarget } from "./test-host-project-tree.types.ts";
 import type { LaidHost } from "./test-host.types.ts";
 import { layTestHost, watchNamedTree } from "./test-host.ts";
-import { memoryTreeGit, type Checkout } from "./tree-git-memory.test.support.ts";
+import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
+import type { Checkout } from "./tree-git-memory.test.support.types.ts";
 
 const HEAD = "a".repeat(40);
 

@@ -16,10 +16,12 @@ import { queueWriter } from "../queue-store/queue.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
-import { agentFilingHold, type HoldReason } from "./agent-hold.ts";
+import { agentFilingHold } from "./agent-hold.ts";
+import type { HoldReason } from "./agent-hold.types.ts";
 import { parsedArray, readRunFile } from "./found.ts";
 import { logAgentRequest, agentRequestsToday } from "./agent-requests.ts";
-import { type FilingLedger, WRITER_REQUEST_PREFIX } from "./ledger.ts";
+import { WRITER_REQUEST_PREFIX } from "./ledger.ts";
+import type { FilingLedger } from "./ledger.types.ts";
 
 /** The file's name in a ticket's folder. */
 export const WRITER_REQUEST_FILE = "writer-request.json";

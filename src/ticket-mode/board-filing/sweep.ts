@@ -31,7 +31,8 @@ import { gatherPending } from "./gather.ts";
 import { runOf } from "./held-pass.ts";
 import { isFiled, withFiled } from "./ledger.ts";
 import { isTicketKey } from "./marks.ts";
-import { PassState, type Say } from "./pass-state.ts";
+import { PassState } from "./pass-state.ts";
+import type { Say } from "./pass-state.types.ts";
 import { groupsOf } from "./pending.ts";
 import { compareHeld, fileInOrder, holdGroup, relate } from "./settle-group.ts";
 

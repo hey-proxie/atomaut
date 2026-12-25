@@ -8,8 +8,13 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describeSpawn } from "../lib/spawn-census.ts";
+import { byCodeUnit } from "../lib/code-unit-order.ts";
 import { RUN_ROOT_ENV, testFileOf } from "./private-tmp.ts";
-import { countsDir, SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
+import { countsDirectory, SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
+import type { FileSpawns, SpawnList, Teardown } from "./test-spawn-limit.types.ts";
+
+/** The committed list of counted files, which a packaging test reads its shape from. */
+export type { SpawnList } from "./test-spawn-limit.types.ts";
 
 /** The most programs a `*.e2e.test.ts` file that is not in the list may start. A unit test file that is not in it may start none. */
 export const TEST_SPAWN_LIMIT = 50;
@@ -28,12 +33,6 @@ export const SPAWN_LIST_FILE = "spawn-limits.baseline.json";
 export const SPAWN_COUNTS_FILE = join(".rstest", "spawn-counts.json");
 const COMMANDS_NAMED = 4;
 const PERCENT = 100;
-
-/** What one test file started: its path from the root, how many programs, and how many of each command, most first. */
-export type FileSpawns = { file: string; programs: number; commands: [string, number][] };
-
-/** The committed list: each heavy file's measured number of programs, each light unit test file's, and which of the heavy files wait by asking again. */
-export type SpawnList = Readonly<{ files: Readonly<Record<string, number>>; light?: Readonly<Record<string, number>>; waits?: readonly string[] }>;
 
 const END_TO_END = /\.e2e\.test\.(?:ts|tsx|mjs)$/;
 
@@ -61,18 +60,18 @@ function commandOf(line: string): string {
 }
 
 /** rstest's globalSetup entry, after `private-tmp.ts`, which names the run root; the teardown judges the run, and rstest fails a run whose teardown throws. */
-export default function setup(): (() => void) | undefined {
+export default function setup(): Teardown | undefined {
   const runRoot = process.env[RUN_ROOT_ENV];
-  if (process.env[SPAWN_LIMIT_ENV] !== "1" || !runRoot) return undefined;
+  if (!runRoot || process.env[SPAWN_LIMIT_ENV] !== "1") return undefined;
   process.env[SPAWN_LIMIT_ENV] = runRoot;
-  mkdirSync(countsDir(runRoot));
+  mkdirSync(countsDirectory(runRoot));
   const root = process.cwd();
-  return () => judgeRun(countsDir(runRoot), root);
+  return () => judgeRun(countsDirectory(runRoot), root);
 }
 
-function judgeRun(dir: string, root: string): void {
-  const files = readdirSync(dir).sort().map((name) => spawnsIn(dir, name));
-  rmSync(dir, { recursive: true, force: true });
+function judgeRun(directory: string, root: string): void {
+  const files = readdirSync(directory).toSorted(byCodeUnit).map((name) => spawnsIn(directory, name));
+  rmSync(directory, { recursive: true, force: true });
   writeCounts(root, files);
   const problems = spawnProblems(files, listedIn(root));
   if (problems.length > 0) throw new Error(`test-spawn-limit: a unit test starts no program and a *.e2e.test.ts at most ${TEST_SPAWN_LIMIT}, or the file's number in ${SPAWN_LIST_FILE}:\n${problems.join("\n")}`);
@@ -123,11 +122,12 @@ function helperFor([command]: [string, number]): string {
   return "stand in for the program in the test's own process, and keep one real start";
 }
 
-function spawnsIn(dir: string, name: string): FileSpawns {
-  const lines = readFileSync(join(dir, name), "utf8").split("\n").filter(Boolean);
+function spawnsIn(directory: string, name: string): FileSpawns {
+  const lines = readFileSync(join(directory, name), "utf8").split("\n").filter(Boolean);
   const counts = new Map<string, number>();
-  for (const command of lines.map(nameOrUnknown)) counts.set(command, (counts.get(command) ?? 0) + 1);
-  return { file: testFileOf(name), programs: lines.length, commands: [...counts].sort(([, a], [, b]) => b - a) };
+  const commands = lines.map(nameOrUnknown);
+  for (const command of commands) counts.set(command, (counts.get(command) ?? 0) + 1);
+  return { file: testFileOf(name), programs: lines.length, commands: counts.entries().toArray().toSorted(([, a], [, b]) => b - a) };
 }
 
 function listedIn(root: string): SpawnList {
@@ -142,5 +142,6 @@ function listedIn(root: string): SpawnList {
 /** Leaves under `root` the count of each of `files`, which is what the owner reads the spread between runs from. */
 function writeCounts(root: string, files: readonly FileSpawns[]): void {
   mkdirSync(join(root, ".rstest"), { recursive: true });
-  writeFileSync(join(root, SPAWN_COUNTS_FILE), JSON.stringify(Object.fromEntries(files.map(({ file, programs }) => [file, programs]))));
+  const counts = files.map(({ file, programs }) => [file, programs]);
+  writeFileSync(join(root, SPAWN_COUNTS_FILE), JSON.stringify(Object.fromEntries(counts)));
 }

@@ -2,9 +2,9 @@ A finding routed to the board that owns a moved repository (HEY-138) is searched
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/board-filing/moved-repo.test.ts src/ticket-mode/tracker-write-route.test.ts src/ticket-mode/repo-holds/owning-board.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/board-filing/moved-repository.test.ts src/ticket-mode/tracker-write-route.test.ts src/ticket-mode/repo-holds/owning-board.test.ts
 ```
 
-Mutation: make `fileTicket` ignore `unlessCovered` and the HEY-218 cases in `tracker-write-route.test.ts` and `moved-repo.test.ts` fail.
+Mutation: make `fileTicket` ignore `unlessCovered` and the HEY-218 cases in `tracker-write-route.test.ts` and `moved-repository.test.ts` fail.
 
 Consumer-declaration: none -- no host file key or contract changes.

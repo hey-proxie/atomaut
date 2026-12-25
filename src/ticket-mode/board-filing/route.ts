@@ -15,11 +15,14 @@ import { filingRoom, reserveOf } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep, type TrackerUpkeep } from "../tracker-upkeep/state.ts";
 import { type Chain, chainsOf } from "./descent/chains.ts";
 import { inDrainOrder } from "./drain-order.ts";
-import { type Dropped, type FilingLedger, loadLedger } from "./ledger.ts";
+import { loadLedger } from "./ledger.ts";
+import type { Dropped, FilingLedger } from "./ledger.types.ts";
 import { listedDetectors, settledWords } from "./listed-detectors.ts";
-import { groupHeld, groupOf, type HeldEntry, type HeldGroup, loadHeld } from "./held.ts";
+import { groupHeld, groupOf, loadHeld } from "./held.ts";
+import type { HeldEntry, HeldGroup } from "./held.types.ts";
 import { declinedIn } from "./descent/declined.ts";
-import { type FilingMarks, isMarked, isTicketKey, loadMarks, saveMarks, releasedIds, withDismissed, withMerged, withReleased } from "./marks.ts";
+import { isMarked, isTicketKey, loadMarks, saveMarks, releasedIds, withDismissed, withMerged, withReleased } from "./marks.ts";
+import type { FilingMarks } from "./marks.types.ts";
 
 /** The fewest characters of a prefix that names a held id. */
 export const PREFIX_CHARS = 12;

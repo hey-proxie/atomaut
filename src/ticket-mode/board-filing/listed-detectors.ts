@@ -5,20 +5,17 @@
  */
 import { loadSignals } from "../board-signals/store.ts";
 import { candidatesOf, titleOf } from "./detectors.ts";
-import type { HeldEntry } from "./held.ts";
-import { type FilingLedger, isFiled } from "./ledger.ts";
-import type { FilingMarks } from "./marks.ts";
-
-/** What says which detector items are settled: the person's marks, the filing ledger and the time (ms). */
-type Settled = Readonly<{ marks: FilingMarks; ledger: FilingLedger; now: number }>;
+import type { HeldEntry } from "./held.types.ts";
+import { isFiled } from "./ledger.ts";
+import type { Settled } from "./listed-detectors.types.ts";
 
 /**
- * The listed detector items of the board in `stateDir` that are not settled, each as a held filing of its own. A file that cannot be read THROWS.
- * @param stateDir the board's state directory
+ * The listed detector items of the board in `stateDirectory` that are not settled, each as a held filing of its own. A file that cannot be read THROWS.
+ * @param stateDirectory the board's state directory
  * @param settled the marks, the ledger and the time
  */
-export function listedDetectors(stateDir: string, settled: Settled): HeldEntry[] {
-  return candidatesOf(loadSignals(stateDir)).filter(({ id }) => settledWords(settled, id) === null)
+export function listedDetectors(stateDirectory: string, settled: Settled): HeldEntry[] {
+  return candidatesOf(loadSignals(stateDirectory)).filter(({ id }) => settledWords(settled, id) === null)
     .map((item): HeldEntry => ({ id: item.id, title: titleOf(item), runKey: null, why: "cap", escalation: null, since: item.since }));
 }
 
@@ -31,7 +28,7 @@ export function listedDetectors(stateDir: string, settled: Settled): HeldEntry[]
  * @param id a filing's id
  */
 export function settledWords({ marks, ledger, now }: Settled, id: string): string | null {
-  if (id in marks.dismissed) return "is dismissed already: filings with state dismissed lists it";
-  if (id in marks.merged) return `is merged into ${marks.merged[id]} already`;
+  if (Object.hasOwn(marks.dismissed, id)) return "is dismissed already: filings with state dismissed lists it";
+  if (Object.hasOwn(marks.merged, id)) return `is merged into ${marks.merged[id]} already`;
   return isFiled(ledger, id, now) ? `is filed already, as ${ledger.filed[id].key}` : null;
 }

@@ -5,8 +5,10 @@
  * ({@link foundTooComment}), so a wrong match costs a misplaced comment and not a lost defect.
  */
 import type { Ticket } from "../ticket-source/source.ts";
-import { type Covering, coveredBy, type Tracker } from "./covering.ts";
-import { joins, type Likeness, tokensOf, weightsOf } from "./held.ts";
+import { coveredBy } from "./covering.ts";
+import type { Covering, Tracker } from "./covering.types.ts";
+import { doesJoin, tokensOf, weightsOf } from "./held.ts";
+import type { Likeness } from "./held.types.ts";
 
 /** What an open ticket's title and a finding's must have in common. No title of the 51 a host held on 2026-12-17 covers another, but within the one known group (`same-defect.test.ts`): raise it if one ever does, never lower it. */
 export const TICKET_LIKENESS: Likeness = { sharedTokens: 4, similarity: 0.6 };
@@ -32,7 +34,7 @@ export function alikeTicket(compared: Compared, open: readonly Pick<Ticket, "key
   const others = open.filter(({ key }) => !compared.runKeys.includes(key));
   const found = tokensOf(compared.title);
   const weights = weightsOf([...new Set([compared.title, ...compared.heldTitles, ...others.map(({ title }) => title)])].map(tokensOf));
-  return others.find(({ title }) => joins([found, tokensOf(title)], weights, TICKET_LIKENESS))?.key ?? null;
+  return others.find(({ title }) => doesJoin([found, tokensOf(title)], weights, TICKET_LIKENESS))?.key ?? null;
 }
 
 /**
