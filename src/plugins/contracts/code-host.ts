@@ -164,6 +164,9 @@ export type HostRepository = Readonly<{ name: string; fullName: string }>;
  * The repositories a person can pick at onboard (contract 1.14). Every operation is synchronous and acts as the person who runs onboard: their own login, with no role environment, as `repoViewArgs` and `repoCloneArgs` do.
  * A read answers `null` for "could not ask", never for "there is none".
  */
+/** What `listRepositories` answers: the repositories, when a rate limit lets them be asked for again (ISO 8601, UTC), or why they could not be listed. */
+export type RepositoryListing = readonly HostRepository[] | Readonly<{ rateLimitedUntil: string }> | Readonly<{ unreadable: string }>;
+
 export interface CodeHostRepositories {
   /** The signed-in account first, then the organisations it belongs to, by login. Null: could not ask. */
   readOwners(): readonly RepositoryOwner[] | null;
@@ -178,6 +181,12 @@ export interface CodeHostRepositories {
    * @param owner the account or organisation whose repositories are listed
    */
   readRepositoriesAsync?(owner: RepositoryOwner): Promise<readonly HostRepository[] | null>;
+  /**
+   * {@link CodeHostRepositories.readRepositories} saying why it could not list (contract 5.7), OPTIONAL: the doctor reads the organisation with it, so its row says when to ask again. It may run as another account
+   * than `readRepositories` does: the one the board works as.
+   * @param owner the account or organisation whose repositories are listed
+   */
+  listRepositories?(owner: RepositoryOwner): RepositoryListing;
   /**
    * The repository a git remote URL names on this host, or null for another host's URL. Pure: it reads nothing.
    * @param url the git remote's URL

@@ -181,6 +181,29 @@ test("an installation that cannot be asked about is unknown, not installed and n
   assert.equal(rows[0].detail, "whether the scheduler App is installed on acme/app is unknown: app token: key: /keys/scheduler.pem cannot be read");
 });
 
+test("HEY-75: with a scheduler App an organisation's board is read with the App's token alone, so an account that is not signed in is not asked", async () => {
+  const world = github({ owners: { acme: { kind: "Organization", projects: [{ number: 1, title: "app" }] } }, apps: { acme: "write" }, signedOut: true });
+  const rows = await preflightChecks(SCHEDULER_APP, depsOf(world, project([entry("", "acme/app", "acme#1")])));
+  assert.deepEqual(rows.find(({ name }) => name === "project board acme#1"), { name: "project board acme#1", ok: true, detail: "acme has it", fix: null });
+  const asked = world.calls.filter(({ said }) => said.startsWith("gh "));
+  assert.deepEqual(asked.map(({ env }) => env.GH_TOKEN), ["ghs_scheduler", "ghs_scheduler"]);
+});
+
+test("HEY-75: where the App is not installed and the account is signed out, the row is a person's: install the App, or sign their own account in", async () => {
+  const world = github({ owners: {}, signedOut: true });
+  const [row] = await preflightChecks({ ...SCHEDULER_APP, gh: { workers: "/w" } }, depsOf(world, project([entry("", "acme/app", "acme#1")])));
+  assert.deepEqual([row.ok, row.repair?.item], [false, "access"]);
+  assert.equal(row.fix, "install atom-bot on acme: https://github.com/apps/atom-bot/installations/new, or, if acme is your own account, sign it in (`GH_CONFIG_DIR=/w/gh gh auth login`)");
+});
+
+test("HEY-75: a person's board is still read with the account when the App cannot be asked, and an organisation's then says why it could not be", async () => {
+  const owners = { casey: { kind: "User" as const, projects: [{ number: 1, title: "own" }] }, acme: { kind: "Organization" as const, projects: [] } };
+  const world = github({ owners, minterFails: "app token: key: /keys/scheduler.pem cannot be read" });
+  const rows = await preflightChecks(SCHEDULER_APP, depsOf(world, project([entry("", "casey/own", "casey#1"), entry("app", "acme/app", "acme#1")])));
+  const [own, org] = rows.filter(({ name }) => name.startsWith("project board"));
+  assert.deepEqual([own.ok, org.ok, org.detail], [true, false, "whether acme has it is unknown: app token: key: /keys/scheduler.pem cannot be read"]);
+});
+
 /** The plugin's deps over `world` and the project `at`, with `over` laid over them. */
 function depsOf(world: ReturnType<typeof github>, at: ReturnType<typeof project>, over: Partial<PluginDeps> = {}): PluginDeps {
   return fakePluginDeps({ execAsync: world.execAsync, declaredProject: at.declaredProject, repairs: at.repairs, ...over });
@@ -210,7 +233,7 @@ function entry(key: string, repo: string, at: string) {
   return { key, repo, board: { owner, number: Number(number) } };
 }
 
-type World = { owners: Record<string, OwnerWorld>; refuse?: "create" | "read"; apps?: Record<string, string | null>; uninstalled?: string[]; created: string[] };
+type World = { signedOut?: boolean; minterFails?: string; owners: Record<string, OwnerWorld>; refuse?: "create" | "read"; apps?: Record<string, string | null>; uninstalled?: string[]; created: string[] };
 
 /** The value of the field `name` in a `gh api graphql` call's `args`. */
 const fieldOf = (args: readonly string[], name: string): string => args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1) ?? "";
@@ -225,6 +248,7 @@ function github(given: Omit<World, "created">) {
   const execAsync = async (file: string, args: readonly string[], options: ExecOptions = {}): Promise<ExecResult> => {
     const said = file === "gh" ? /(mutation|projectsV2|projectV2|repositoryOwner)/.exec(args.join(" "))?.[0] : args.slice(1).join(" ");
     calls.push({ said: `${file} ${said}`, env: options.env ?? {} });
+    if (file === "gh" && world.signedOut && options.env?.GH_TOKEN === undefined) return refused("the gh account in /w/gh is not signed in, so GitHub was not asked");
     return file === "gh" ? graphql(world, args) : minter(world, args);
   };
   return { execAsync, calls, created: world.created };
@@ -262,6 +286,7 @@ function readBoard(world: World, args: readonly string[], root: string): ExecRes
 /** The minter run with `args`, in `world`: a token for a role alone, else where the App is installed. */
 function minter(world: World, args: readonly string[]): ExecResult {
   const [, mode, , ...rest] = args;
+  if (world.minterFails !== undefined) return refused(world.minterFails);
   if (args.length === 2) return done(`ghs_${args[1]}\n`);
   if (mode === "installed") return done({ appSlug: "atom-bot", missing: rest.filter((repo) => world.uninstalled?.includes(repo)) });
   const level = world.apps?.[rest[0]];

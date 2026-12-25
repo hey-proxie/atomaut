@@ -1,4 +1,5 @@
 import type { PluginCheck, PluginDeps, PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.ts";
+import { rateLimitedUntilIn } from "../app-token.ts";
 import { asyncAccountRunner } from "../gh.ts";
 import { ensured } from "../onboard.ts";
 import { type Account, githubRepoOf, installCommand, STACK_EXTENSION, stackExtensionIn, stackRequired, stacksOf, workerAccount } from "../stack/stack-extension.ts";
@@ -97,11 +98,18 @@ function availabilityOf(repos: readonly string[], readings: readonly (readonly [
     return failed(AVAILABILITY_CHECK, `GitHub refuses stacked pull requests for ${refused.join(", ")}`,
       `stacked pull requests are a GitHub preview that must be available to each repository: confirm ${refused.join(", ")} has access, or, where your organization controls previews, the organization, and that the workers' account can see it; see ${STACK_DOCS}`);
   }
-  const unread = readings.flatMap(([repo, reading]) => (reading.kind === "unknown" ? [`${repo}: ${reading.reason}`] : []));
+  const unread = unreadOf(readings);
   if (unread.length > 0) {
     return failed(AVAILABILITY_CHECK, `GitHub's answer could not be read for ${unread.join("; ")}`, "run `gh api repos/<owner>/<repo>/stacks` with the workers' GH_CONFIG_DIR to see why");
   }
   return ok(AVAILABILITY_CHECK, `available for ${repos.join(", ")}`);
+}
+
+/** What the `readings` could not read, each with why. A rate limit is named only when it is all that happened (HEY-75): beside another reason, the row is a failure and not a warning. */
+function unreadOf(readings: Parameters<typeof availabilityOf>[1]): string[] {
+  const unread = readings.flatMap(([repo, reading]) => (reading.kind === "unknown" ? [`${repo}: ${reading.reason}`] : []));
+  const others = unread.filter((said) => rateLimitedUntilIn(said) === null);
+  return others.length === 0 ? unread : others;
 }
 
 /**

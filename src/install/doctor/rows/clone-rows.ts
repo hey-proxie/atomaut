@@ -10,6 +10,7 @@ import { messageOf, type RepairSeams } from "../doctor-repair.ts";
 import { repositoryOfClone, type DeclaredRepository, cloneOfDeclared } from "../../../project/declared-clone.ts";
 import { reviewerSeat, reviewerInstance } from "../../../review/review-attribution.ts";
 import { isAbsolute } from "node:path";
+import { isRateLimited } from "../../../ticket-mode/worktree-ready/org-repos.ts";
 import type { Repair } from "../../../plugins/manifest.ts";
 
 /**
@@ -48,12 +49,13 @@ function clonesToComeRow(name: string, uncloned: readonly string[]): Check {
 }
 
 /**
- * The failing row for a listing the code host would not give. The listing runs as the code host's account: a refusal is its login's to mend (A11-500).
+ * The warning row for a listing the code host would not give. The listing runs as the code host's account: a refusal is its login's to mend (A11-500), but for a rate limit, which passes by itself (HEY-75).
  * @param name The row's name.
  * @param unreadable Why the listing could not be read.
  */
 function unreadableListingRow(name: string, unreadable: string): Check {
-  return withRepair(warned(name, `the organisation's repositories could not be listed (${unreadable}), so doctor cannot say which have no clone`, "run `gh auth status`, and check the code host plugin in the host file"),
+  if (isRateLimited(unreadable)) return warned(name, `could not check: ${unreadable}`, "run `atomaut doctor` again after that time");
+  return withRepair(warned(name, `could not check: ${unreadable}`, "run `gh auth status`, and check the code host plugin in the host file"),
     { item: "access", says: "run `gh auth status`, and mend the code host account's login" });
 }
 

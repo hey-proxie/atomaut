@@ -1,6 +1,8 @@
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../../src/plugins/manifest.ts";
+import { rateLimitedUntilIn } from "../app-token.ts";
 import { githubRepositoriesOfAsync } from "../checks/checks.ts";
-import { asyncGhRunner, type AsyncGh } from "../gh.ts";
+import { couldNotCheck } from "../checks/doctor-gh.ts";
+import { asyncGhRunner, type AsyncGh, GhFailure } from "../gh.ts";
 import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, readOrganisationFlowsAsync, readRepositoryFlowsAsync, type RepositoryFlow } from "./merge-flow.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
 
@@ -50,7 +52,32 @@ export async function mergeFlowChecks(settings: PluginSettings, deps: PluginDeps
   if (clones.length === 0) return [];
   const account = workerAccount(settings.gh, deps.env);
   const run = asyncGhRunner(deps, account.GH_CONFIG_DIR === undefined ? {} : { GH_CONFIG_DIR: account.GH_CONFIG_DIR });
-  return [mergeFlowRow(await readingsOf(ownersOf(clones), clones, run))];
+  const noted = notingRateLimits(run);
+  const readings = await readingsOf(ownersOf(clones), clones, noted.run);
+  return [rowUnderLimit(readings, noted.until())];
+}
+
+/** `run`, with the latest time a rate-limited call of its said to ask again: the readings drop why a call failed. */
+function notingRateLimits(run: AsyncGh): Readonly<{ run: AsyncGh; until: () => string | null }> {
+  const times: string[] = [];
+  const noting: AsyncGh = (args) => run(args).catch((error: unknown) => {
+    times.push(...timeSaidBy(error));
+    throw error;
+  });
+  return { run: noting, until: () => times.toSorted().at(-1) ?? null };
+}
+
+/** The time the failed call of `error` said to ask again, or none. */
+function timeSaidBy(error: unknown): string[] {
+  const until = error instanceof GhFailure ? rateLimitedUntilIn(error.stderr) : null;
+  return until === null ? [] : [until];
+}
+
+/** {@link mergeFlowRow} of the `readings`, or a warning when it fails only for what was not read and a call was rate limited `until` a time: a repository found without a flow still fails it. */
+function rowUnderLimit(readings: Readings, until: string | null): PluginCheck {
+  const row = mergeFlowRow(readings);
+  const lacks = readings.repositories.some(({ flow }) => flow !== null && !hasMergeFlow(flow));
+  return row.ok || lacks || until === null ? row : couldNotCheck(NAME, until);
 }
 
 /**

@@ -11,7 +11,7 @@ import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import { parseLine } from "../../src/gh-ledger/parse-ledger.ts";
 import { tmpDir, tmpDirForFile } from "../../src/lib/tmp-fixture.ts";
 import {
-  AppTokenFailure, REFRESH_MARGIN_SECONDS, appJwt, appToken, formatTokenFile, installationGrant, mintInstallationToken, parseTokenFile, permissionsMain, tokenPath,
+  AppTokenFailure, REFRESH_MARGIN_SECONDS, appJwt, appToken, formatTokenFile, installationGrant, mintInstallationToken, rateLimitedUntilIn, parseTokenFile, permissionsMain, tokenPath,
   type AppIdentity, type Fetch,
 } from "./app-token.ts";
 import { createWrapper, wrapperRoles } from "./wrapper.ts";
@@ -443,3 +443,29 @@ test("A11-172: `app-token.ts permissions <role>` prints the grant as JSON for th
   });
   assert.match(errors[0], /app token: key: .*missing\.pem cannot be read/);
 });
+
+test("HEY-75: a mint GitHub refuses for a rate limit says when to ask again, at the reply's reset", async () => {
+  assert.equal((await refusedMint(403, { "x-ratelimit-reset": "1800000000" })).message, "app token: token: rate limited, retry after 2027-01-15T08:00:00Z");
+  assert.equal((await refusedMint(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1800000000" }, "forbidden")).until, 1_800_000_000_000);
+  assert.equal((await refusedMint(429, {}, "slow down")).message.startsWith("app token: token: rate limited, retry after "), true);
+  assert.match((await refusedMint(403, {}, "Resource not accessible by integration")).message, /answered 403: Resource not accessible/, "a refusal that is no rate limit stays as it was");
+});
+
+test("HEY-75: `retry-after` comes before the reset, and a refusal that names neither says a minute from now", async () => {
+  await assertWaits({ "retry-after": "300", "x-ratelimit-reset": "1800000000" }, 300_000);
+  await assertWaits({}, 60_000);
+});
+
+/** A refused mint of `headers` says to ask again about `wait` ms from now. */
+async function assertWaits(headers: Record<string, string>, wait: number): Promise<void> {
+  const before = Date.now();
+  const { until } = await refusedMint(403, headers);
+  assert.ok(until >= before + wait - 1000 && until <= Date.now() + wait, `${until - before} is about ${wait}`);
+}
+
+/** What a mint whose every request GitHub answers `status` with `headers` and `body` fails with. */
+async function refusedMint(status: number, headers: Record<string, string>, body = "API rate limit exceeded for app") {
+  const fetch: Fetch = async () => ({ status, text: async () => body, headers: { get: (name) => headers[name] ?? null } });
+  const message = await mintInstallationToken({ app: { ...APP, installationId: "77" }, privateKey, fetch, now: NOW }).then(() => "", (refused: Error) => refused.message);
+  return { message, until: Date.parse(rateLimitedUntilIn(message) ?? "") };
+}

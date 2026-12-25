@@ -373,6 +373,9 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     expect(owners === null || (Array.isArray(owners) && owners.length > 0 && owners[0].kind === "account" && owners.slice(1).every((owner) => owner.kind === "organisation") && owners.every((owner) => isString(owner.login) && owner.login !== "")),
       "readOwners() must be null (could not ask), or the signed-in account first and then the organisations, each with a login");
     expect(repositories.readRepositories({ login: "no-such-owner-on-this-host", kind: "organisation" }) === null, "readRepositories must answer null for an owner it cannot ask about: null is never 'it has no repositories'");
+    const listed = repositories.listRepositories?.({ login: "no-such-owner-on-this-host", kind: "organisation" });
+    expect(listed === undefined || (isObject(listed) && !Array.isArray(listed) && ("unreadable" in listed ? isString(listed.unreadable) && listed.unreadable !== "" : "rateLimitedUntil" in listed && isString(listed.rateLimitedUntil))),
+      "listRepositories, where there is one, must answer { unreadable } or { rateLimitedUntil } for an owner it cannot ask about");
   }),
   "repositoryOfRemote names the repository of its own remote URLs, and of no other host's": withRepositories("the repositories a person can pick are not asked", ({ repositories, probe }) => {
     for (const url of probe.remote?.urls ?? []) expect(JSON.stringify(repositories.repositoryOfRemote(url)) === JSON.stringify(probe.remote!.repository), `repositoryOfRemote(${url}) must name ${probe.remote!.repository.fullName}`);

@@ -6,7 +6,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync,
 import { dirname, join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { addCloneToHostFile, cloneKeyOf, cloneRoot, ensureCloned, namedIn, ownersOf, readOrganisation, readOrganisationAsync, unclonedOf } from "./org-repos.ts";
+import { addCloneToHostFile, cloneKeyOf, cloneRoot, ensureCloned, isRateLimited, namedIn, ownersOf, readOrganisation, readOrganisationAsync, unclonedOf } from "./org-repos.ts";
 import type { Git } from "./worktree.ts";
 
 /** A machine with clones of acme/web (held as `main-app`) and acme/tools, and an organisation that also holds acme/corpus, acme/.github and an archived repository the listing leaves out. */
@@ -71,6 +71,17 @@ test("an organisation that cannot be listed is unreadable, never empty: no origi
   const silent = createFakeCodeHost("worker");
   assert.match((readOrganisation(clones, silent) as { unreadable: string }).unreadable, /repositories of acme could not be listed/, "the fake cannot be asked about an owner it was not told of");
   assert.match((readOrganisation(clones, { ...host, repositories: undefined }) as { unreadable: string }).unreadable, /lists no repositories/);
+});
+
+test("HEY-75: a code host that says why it cannot list is read with that: a rate limit's time, or the reason beside the owner; the list it gives is the organisation's", () => {
+  const { clones, host } = machine();
+  const reading = (listRepositories: NonNullable<NonNullable<typeof host.repositories>["listRepositories"]>) =>
+    readOrganisation(clones, { ...host, repositories: { ...host.repositories!, readRepositories: () => null, listRepositories } });
+  assert.deepEqual(reading(() => ({ rateLimitedUntil: "2026-12-25T10:32:00Z" })), { unreadable: "rate limited, retry after 2026-12-25T10:32:00Z" });
+  assert.equal(isRateLimited("rate limited, retry after 2026-12-25T10:32:00Z"), true);
+  assert.deepEqual(reading(() => ({ unreadable: "HTTP 500" })), { unreadable: "the repositories of acme could not be listed: HTTP 500" });
+  assert.equal(isRateLimited("the repositories of acme could not be listed: HTTP 500"), false);
+  assert.deepEqual(reading(() => [{ name: "web", fullName: "acme/web" }]), { repositories: [{ name: "web", fullName: "acme/web" }] });
 });
 
 test("a worker's sentence names a repository by its first word: owner/name, a bare name, or the key of a clone; an outsider or an unknown one names none", () => {
