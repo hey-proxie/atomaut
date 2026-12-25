@@ -30,7 +30,7 @@ test("the doctor's real deps run a plugin's programs without holding the event l
 test("doctor passes every check on a working install, and never prints the key", async () => {
   const checks = await diagnose(deps());
   assert.deepEqual(checks.map(({ name, ok }) => [name, ok]), [
-    ["node", true], ["pnpm", true], ["launcher", true], ["atomaut command", true], ["host file", true], ["herdr", true], ["herdr claude integration", true], ["herdr codex integration", true], ["herdr opencode integration", true], ["herdr version", true], ["claude login", true], ["claude token", true], ["ticket writer", true], ["instance service", true],
+    ["node", true], ["pnpm", true], ["launcher", true], ["atomaut command", true], ["host file", true], ["host file format", true], ["herdr", true], ["herdr claude integration", true], ["herdr codex integration", true], ["herdr opencode integration", true], ["herdr version", true], ["claude login", true], ["claude token", true], ["ticket writer", true], ["instance service", true],
     ["instance answering", true], ["live-run hour", true], ["update readings", true], ["draw-report hour", true], ["herdr service", true], ["herdr scope", true], ["ui service", true], ["ui answering", true], ["ui build", true], ["terminal address", true], ["terminal service", true],
     ["terminal answering", true], ["tracker key", true], ["linear mcp", true], ["linear calls", true], ["tracker states", true], ["ticket label", true], ["dependency epic", true], ["tracker (linear)", true], ["gh wrapper", true], ["gh stack", true], ["code host (github)", true],
     ["publisher (none)", true], ["reviewer (none)", true], ["local ports", true], ["local terminal", true], ["exposure (local)", true], ["messaging (none)", true], ["pairing", true],

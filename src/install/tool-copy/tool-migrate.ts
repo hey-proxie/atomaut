@@ -11,7 +11,7 @@ import { envAfterHomeMove, hostFileBeforeHomeMove, migrateToolHome, pathAfterHom
 import { agentOrgHome, type Env } from "../paths.ts";
 import { unitEnvironment } from "../service/unit-environment.ts";
 import { repointUnitHomes } from "../service/unit-home-references.ts";
-import { currentLink, versionNameOf } from "./tool-versions.ts";
+import { currentLink, installedToolLink, versionNameOf } from "./tool-versions.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { replaceOldTerminal } from "../terminal-holder/after-update.ts";
@@ -77,7 +77,7 @@ function renameUnits({ install, after, warn }: { install: Install; after: Return
 
 /**
  * Point the launcher in `binDir` and the `tool` of the host file at `hostPath`, which name the checkout `oldRoot` this process runs from, at `entry`. From a version folder there is nothing to do: install.sh
- * wrote the launcher already. Nor on an org host, one that declares a project: its `tool` is left as it is here, and `tool:check --fix` points it at the link (HEY-400). @returns one line per file rewritten
+ * wrote the launcher already. Nor on an org host, one that declares a project: its `tool` is left as it is here, and the host file's migration 3 points it at the link (HEY-400). @returns one line per file rewritten
  */
 function leaveCheckout({ oldRoot, entry, binDir, hostPath }: Readonly<{ oldRoot: string; entry: string; binDir: string; hostPath: string }>): string[] {
   const lines: string[] = [];
@@ -109,6 +109,21 @@ function holdFolders(folders: readonly MovableFolder[], refusal: string, warn: W
   warn(`atomaut update: no folder was moved to its new name, because ${refusal}`);
   folders.forEach(linkBackToOld);
   return [];
+}
+
+/**
+ * Where the host file of an install stands once {@link migrateInstall} ran, which may have moved its folder, the installed `current` link, and the version folders the runs hold, each read only when asked.
+ * @param install the person's home, the tool's folder, the host file the update named and its environment
+ * @param install.tool the tool's folder
+ * @param install.home the person's home
+ * @param install.hostPath the host file the update named
+ * @param install.env the update's environment
+ */
+export function hostAfterMove({ home, tool, hostPath, env }: Pick<Install, "home" | "tool" | "hostPath" | "env">): Readonly<{ hostPath: string; toolLink: () => string | null; heldRoots: () => string[] | null }> {
+  return {
+    hostPath: pathAfterHomeMove(hostFileBeforeHomeMove(hostPath, home), home), toolLink: () => installedToolLink(pathAfterHomeMove(tool, home)),
+    heldRoots: () => versionsHeld(envAfterHomeMove(env, home)),
+  };
 }
 
 /** The version folders the runs on the queue hold, or null when the queue that `env` leads to cannot be read. */

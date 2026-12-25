@@ -17,7 +17,7 @@ import { hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts
 import { editHostFile } from "./doctor/doctor-repair.ts";
 import { hostToolCheck } from "./doctor/rows/host-tool-row.ts";
 import { hostFilePath, readOrNull } from "./paths.ts";
-import { type HostTool, judgeHostTool } from "./tool-copy/host-tool.ts";
+import { DISK_READS, type HostTool, judgeHostTool } from "./tool-copy/host-tool.ts";
 import { installedToolLink, toolDir } from "./tool-copy/tool-versions.ts";
 
 const OK = 0;
@@ -46,7 +46,7 @@ type WrapperPlan = Readonly<{ write: () => string }> | Readonly<{ skipped: strin
  */
 export async function toolCheck(fix: boolean, io: ToolCheckIo): Promise<ToolCheckOutcome> {
   const text = readFileSync(io.hostPath, "utf8");
-  const judged = judgeHostTool(JSON.parse(text), io.link, { readFile: (path) => readOrNull(path) ?? "", realpath: realpathSync });
+  const judged = judgeHostTool(JSON.parse(text), io.link, DISK_READS);
   const row = hostToolCheck(judged);
   if (row === null) return { lines: [`${io.hostPath} names no \`tool\`, so there is nothing to check`], code: OK };
   const said = `${row.ok ? "✓" : "✗"} ${row.name}: ${row.detail}`;

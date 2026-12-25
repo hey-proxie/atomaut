@@ -47,6 +47,7 @@ test("HEY-280: from the state of 2026-12-19, the host file names no old path, lo
     projects: [{ id: "atomaut", settings: join(home, "projects", "atomaut") }],
     tool: join(home, "tool", "current"),
     notes: { ownFolder: "/srv/repos/atomaut/.agent-org/project.json", lookAlike: `${host.at(".agent-orgs")}/host.json` },
+    formatVersion: 2,
   });
   assert.equal(existsSync(host.at(".local", "bin", "agent-org")), false);
   assert.equal(host.read(".atomaut/host-file").trim(), join(home, "host.json"));
