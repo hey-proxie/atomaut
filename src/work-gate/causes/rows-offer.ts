@@ -3,12 +3,14 @@ import { REPO } from "../../project/project-identity.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { recordEmergencyPriority } from "../../failures/failure-recorders.ts";
 import { defaultRun } from "../reads/read-memo-and-exit.ts";
-import { CHAIRMAN_LOGINS, CHAIRMAN_PRIORITY_LABEL, LAUNCH_PLACEHOLDER, MAX_ROW_ORDERS_PER_TICK, PRIORITY_LABEL, type Yielding,
+import type { Yielding } from "../vocabulary.types.ts";
+import { CHAIRMAN_LOGINS, CHAIRMAN_PRIORITY_LABEL, LAUNCH_PLACEHOLDER, MAX_ROW_ORDERS_PER_TICK, PRIORITY_LABEL,
   isChairmanRow, labelsOf, laneOwnerOf, sessionOf } from "../vocabulary.ts";
-import { EMERGENCY_PRIORITY_LABEL, newestLabeller, readEmergencyPriority, removeExpiredEmergencyLabels, type EmergencyIgnored, type EmergencyPriorityOption } from "../cause-parts/emergency-priority-reading.ts";
+import { EMERGENCY_PRIORITY_LABEL, newestLabeller, readEmergencyPriority, removeExpiredEmergencyLabels } from "../cause-parts/emergency-priority-reading.ts";
+import type { EmergencyIgnored, EmergencyPriorityOption } from "../cause-parts/emergency-priority-reading.types.ts";
 
 export { EMERGENCY_PRIORITY_LABEL, EMERGENCY_PRIORITY_OFF, EMERGENCY_SETTER_LOGINS, ORG_BLOCKING_INCIDENT_KEYS, parseEmergencyPriorityOption, readEmergencyPriority, readEmergencyPriorityOption } from "../cause-parts/emergency-priority-reading.ts";
-export type { EmergencyHonoured, EmergencyIgnored, EmergencyPriorityOption, EmergencyReading } from "../cause-parts/emergency-priority-reading.ts";
+export type { EmergencyHonoured, EmergencyIgnored, EmergencyPriorityOption, EmergencyReading } from "../cause-parts/emergency-priority-reading.types.ts";
 export { ENGINEER_STARTS_FILE, PRODUCT_SHARE_FLOOR, PRODUCT_SHARE_WINDOW, SHARE_LINE_FILE, SHARE_LINE_REMINDER_MS, engineerShareReads, offeredByShare, productRegionsOf, productShare, recordEngineerStarts, rowKind } from "../cause-parts/product-share-floor.ts";
 
 /** What the offer hierarchy needs beyond the rows: who the chairman's rows are, whose label was refused, and the milestone ranking. EVERY FIELD IS OPTIONAL: absent is not asked. */

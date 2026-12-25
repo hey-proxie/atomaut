@@ -13,7 +13,8 @@ import { writeJsonObject } from "../../claims/claim-stall.ts";
 import { worktreeOwner } from "../../worktree/worktree-owner.ts";
 import { REPO_CHECKOUT, branchesToReplace } from "../reads.ts";
 import { branchIndex, branchesText } from "../cause-parts/row-branch-orders.ts";
-import { MAX_ROW_ORDERS_PER_TICK, REVIEWER_STATE_DIR, type Yielding, digestOf, isChairmanRow, labelsOf, laneOwnerOf, sessionOf } from "../vocabulary.ts";
+import { MAX_ROW_ORDERS_PER_TICK, REVIEWER_STATE_DIR, digestOf, isChairmanRow, labelsOf, laneOwnerOf, sessionOf } from "../vocabulary.ts";
+import type { Yielding } from "../vocabulary.types.ts";
 
 const templateGapText = (missing: string[]): string => `its body has no ${missing.map((f) => `\`## ${f}\``).join(", ")}`;
 

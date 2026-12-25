@@ -3,22 +3,23 @@ import { join } from "node:path";
 import { newestPerName } from "../../ci/newest-check-run.ts";
 import { sharedFailureTick, type RedPr } from "../../ci/ci-failure-class.ts";
 import { subjectRef } from "../../review/review-attribution.ts";
-import { machineryCanaryTick, readCanaryOptions, realCanaryIo, type Suppression, type CanaryIo } from "../../org-health.ts";
+import { machineryCanaryTick, readCanaryOptions, realCanaryIo, type Suppression } from "../../org-health.ts";
 import { readClaimRefusals } from "../../org-health/claim-and-tick-readings.ts";
-import type { ReleaseRuns } from "../../org-health/release-run-readings.types.ts";
 import { type UnarmedFacts, hungCheckOf } from "../pr-orders/pr-gate-readings.ts";
 import { blockingChecks, checksSettledGreen } from "../pr-state.ts";
-import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
+import { defaultRun, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REVIEWER_STATE_DIR } from "../vocabulary.ts";
 import { accountAuthoringTimes, type AuthorLedger } from "../../gh/gh-author-fallback.ts";
-import { GITHUB_ROLES, type GithubRole, homeHostConfig, roleIdentity, type HostConfig } from "../../host/host-config.ts";
+import { GITHUB_ROLES, homeHostConfig, roleIdentity } from "../../host/host-config.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../../review/review-trust.ts";
-import { GITHUB_STATUS_URL } from "../github-status-url.ts";
-import type { GithubIncident } from "../cause-parts/github-status-reading.ts";
+import type { GhRun } from "../index.types.ts";
+import type { GithubStatusReading } from "../cause-parts/github-status-reading.types.ts";
+import type { AuthorFallbackOptions, CanaryNowInput, EjectionReads, ErrorWithCode, FileTextReader, GithubIncidentOrder, GithubIncidentPromptInput, HeldOrder, HoldFacts, HoldResult, IncidentFacts, KeepOrderInput, LedgerFile, LedgerNote, OrderNamingCheck, QueuedBoundInput, ReadThunk, RunnerStartReads, SharedFailuresOptions } from "../org-health-github-incident.types.ts";
+export { GITHUB_STATUS_URL } from "../github-status-url.ts";
+import type { GithubIncident } from "../cause-parts/github-status-reading.types.ts";
 
-export { GITHUB_STATUS_URL };
-export { GITHUB_STATUS_TIMEOUT_MS, githubIncidentOf, startGithubStatus, type GithubIncident } from "../cause-parts/github-status-reading.ts";
+export { GITHUB_STATUS_TIMEOUT_MS, githubIncidentOf, startGithubStatus } from "../cause-parts/github-status-reading.ts";
 
 const ACTIONS_JOB_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/\d+\/job\/(\d+)/;
 
@@ -27,7 +28,7 @@ const ACTIONS_JOB_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/
  *
  * @param job the job as the Actions API gives it
  */
-const neverStarted = (job: any) => job !== null && typeof job === "object" && job.steps === 0 && !job.runner_name;
+const isNeverStarted = (job: any) => job !== null && typeof job === "object" && job.steps === 0 && !job.runner_name;
 
 const NOT_FAILING_JOB_CONCLUSIONS = Object.freeze(["success", "skipped", "neutral"]);
 
@@ -42,7 +43,7 @@ const NOT_FAILING_JOB_CONCLUSIONS = Object.freeze(["success", "skipped", "neutra
  * @param facts.prs the pull requests of every repository
  * @param facts.required the required checks of the primary repository, or `null`
  */
-export function holdForIncidentNow(status: { settle: () => GithubIncident; }, orders: any[], facts: { prs: any[]; required: string[] | null; }) {
+export function holdForIncidentNow(status: GithubStatusReading, orders: any[], facts: IncidentFacts) {
   const incident = status.settle();
   const wall = incident.wallMs === undefined ? "wall not read" : `${incident.wallMs} ms`;
   const { orders: runnerKept, held } = holdForGithubIncident(orders, incident, facts);
@@ -63,7 +64,7 @@ export function holdForIncidentNow(status: { settle: () => GithubIncident; }, or
  * @param options.run the `gh` call, the real one unless a test hands another
  * @param options.nowMs the clock the age is read against
  */
-export function sharedFailuresNow(orders: any[], prs: any[], { run = defaultRun, nowMs }: { run?: typeof defaultRun; nowMs?: number } = {}): any[] {
+export function sharedFailuresNow(orders: any[], prs: any[], { run = defaultRun, nowMs }: SharedFailuresOptions = {}): any[] {
   return sharedFailureTick(orders, { prs: redPrsOf(prs), run, nowMs }).orders;
 }
 
@@ -74,7 +75,7 @@ export function sharedFailuresNow(orders: any[], prs: any[], { run = defaultRun,
  */
 function redPrsOf(prs: any[]): RedPr[] {
   return prs.map((pr) => ({
-    ref: `pr-${subjectRef(pr.repoKey, pr.number)}`, repo: pr.repo ?? repoNow(), number: pr.number,
+    ref: `pr-${subjectRef(pr.repoKey, pr.number)}`, repo: pr.repo ?? repositoryNow(), number: pr.number,
     checks: newestPerName(pr.statusCheckRollup ?? []).filter((c: any) => ["FAILURE", "TIMED_OUT"].includes(String(c.conclusion).toUpperCase()) && ACTIONS_JOB_URL.test(String(c.detailsUrl ?? "")))
       .map((c: any) => ({ name: String(c.name), detailsUrl: String(c.detailsUrl), completedAt: c.completedAt })),
   })).filter((pr) => pr.checks.length > 0);
@@ -87,9 +88,9 @@ function redPrsOf(prs: any[]): RedPr[] {
  * @param incident the status reading
  * @param held the orders the incident held this tick
  */
-export function githubIncidentOrder(incident: GithubIncident, held: { subject: string; session: string; why: string; }[]): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
+export function githubIncidentOrder(incident: GithubIncident, held: HeldOrder[]): GithubIncidentOrder[] {
   if (incident?.state !== "incident") return [];
-  const key = incident.id ?? incident.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const key = incident.id ?? incident.name.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-");
   return [{
     session: "ceo",
     cause: "org-health",
@@ -100,7 +101,7 @@ export function githubIncidentOrder(incident: GithubIncident, held: { subject: s
   }];
 }
 
-function githubIncidentPrompt({ name, components, held }: { name: string; components: { name: string; status: string }[]; held: { subject: string; session: string; why: string; }[] }): string {
+function githubIncidentPrompt({ name, components, held }: GithubIncidentPromptInput): string {
   return `GITHUB REPORTS AN INCIDENT: "${name}" (${components.map((c) => `${c.name} ${c.status}`).join(", ")}; githubstatus.com). `
     + `This is the gate's one signal for it, raised once. WHILE IT STANDS the gate withholds the orders whose failure is a runner start -- a job cancelled with no steps and `
     + `no runner, a check queued past its bound, a merge-queue ejection whose jobs never got a runner -- so owners are not woken to re-run something that failed to START, `
@@ -123,27 +124,28 @@ function githubIncidentPrompt({ name, components, held }: { name: string; compon
  * @param facts.run the `gh` call, the real one unless a test hands it another
  * @param facts.nowMs the clock the screen is read against
  */
-export function holdForGithubIncident(orders: any[], incident: GithubIncident, { prs, required = null, run = defaultRun, nowMs = Date.now() }: { prs: any[]; required?: string[] | null; run?: (args: string[]) => string; nowMs?: number; }): { orders: any[]; held: { subject: string; session: string; why: string; }[]; } {
+export function holdForGithubIncident(orders: any[], incident: GithubIncident, { prs, required = null, run = defaultRun, nowMs = Date.now() }: HoldFacts): HoldResult {
   if (incident?.state !== "incident") return { orders, held: [] };
   const byRef = new Map(prs.map((pr) => [`pr-${subjectRef(pr.repoKey, pr.number)}`, pr]));
   const job = actionsJobReader(run);
-  const ejectionRuns = (repo: string) => orNull(() => rows().mergeGroupRunsOf({ repo, withConclusion: false, run }));
-  const jobsOfRun = (repo: string, runId: number) => orNull(() => rows().jobsOfMergeGroupRun({ repo, runId, run }));
+  const ejectionRuns = (repository: string) => orNull(() => rows().mergeGroupRunsOf({ repo: repository, withConclusion: false, run }));
+  const jobsOfRun = (repository: string, runId: number) => orNull(() => rows().jobsOfMergeGroupRun({ repo: repository, runId, run }));
   const reads = { job, ejectionRuns, jobsOfRun };
-  const held: { subject: string; session: string; why: string; }[] = [];
-  const kept = orders.filter((order) => keepUnlessRunnerStart(order, { byRef, required, nowMs, reads, held }));
+  const held: HeldOrder[] = [];
+  const kept = orders.filter((order) => isKeptUnlessRunnerStart(order, { byRef, required, nowMs, reads, held }));
   return { orders: kept, held };
 }
 
-function keepUnlessRunnerStart(order: { cause: string; subject: string; session: string; }, { byRef, required, nowMs, reads, held }: { byRef: Map<string, { repo?: string; }>; required: string[] | null; nowMs: number; reads: Pick<Parameters<typeof runnerStartOf>[2], "job" | "ejectionRuns" | "jobsOfRun">; held: { subject: string; session: string; why: string; }[]; }): boolean {
+function isKeptUnlessRunnerStart(order: OrderNamingCheck, { byRef, required, nowMs, reads, held }: KeepOrderInput): boolean {
   const pr = order.cause === "pr-checks-failing" ? byRef.get(order.subject) : undefined;
   const why = pr === undefined ? null : runnerStartOf(order, pr, { required: pr.repo === undefined ? required : null, nowMs, ...reads });
   if (why !== null) held.push({ subject: order.subject, session: order.session, why });
   return why === null;
 }
 
-function actionsJobReader(run: (args: string[]) => string) {
+function actionsJobReader(run: GhRun) {
   const jobs: Map<string, any> = new Map();
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- `null` must read as "" here, which an undefined-only default would not give
   return (url: unknown) => {
     const found = ACTIONS_JOB_URL.exec(String(url ?? ""));
     if (found === null) return null;
@@ -156,7 +158,7 @@ function actionsJobReader(run: (args: string[]) => string) {
  * @param read the call to make
  * @returns what `read` answered, or `null` when GitHub refused or said something that is not JSON: UNCLASSIFIED, which is never held
  */
-function orNull<T>(read: () => T): T | null {
+function orNull<T>(read: ReadThunk<T>): T | null {
   try {
     return read();
   } catch {
@@ -181,15 +183,15 @@ function orNull<T>(read: () => T): T | null {
  * @param reads.ejectionRuns the merge-queue runs of a repository
  * @param reads.jobsOfRun the jobs of one merge-queue run
  */
-function runnerStartOf(order: any, pr: any, reads: { required: string[] | null; nowMs: number; job: (url: unknown) => any; ejectionRuns: (repo: string) => any[] | null; jobsOfRun: (repo: string, runId: number) => any[] | null; }): string | null {
+function runnerStartOf(order: any, pr: any, reads: RunnerStartReads): string | null {
   if (order.discriminator === "ejected") return ejectionNeverStarted(order, pr, reads);
   if (order.discriminator === "hung-check") return queuedPastItsBound(pr, reads);
   const red = blockingChecks(newestPerName(pr.statusCheckRollup ?? []), reads.required).filter((c) => checksSettledGreen([c]) === false);
-  if (red.length === 0 || !red.every((c) => neverStarted(reads.job(c.detailsUrl)))) return null;
+  if (red.length === 0 || red.some((c) => !isNeverStarted(reads.job(c.detailsUrl)))) return null;
   return `${red.map((c) => `\`${c.name}\``).join(", ")}: no step ran and no runner was assigned`;
 }
 
-function queuedPastItsBound(pr: any, { required, nowMs }: { required: string[] | null; nowMs: number; }): string | null {
+function queuedPastItsBound(pr: any, { required, nowMs }: QueuedBoundInput): string | null {
   const hung = hungCheckOf(pr, required, nowMs);
   const named: any = hung && newestPerName(pr.statusCheckRollup ?? []).find((c: any) => String(c.name) === hung.name);
   return hung && String(named?.status).toUpperCase() === "QUEUED" ? `\`${hung.name}\` has been QUEUED ${hung.runningMinutes} minutes with no runner` : null;
@@ -204,15 +206,15 @@ function queuedPastItsBound(pr: any, { required, nowMs }: { required: string[] |
  * @param reads.ejectionRuns the queue's runs of a repository
  * @param reads.jobsOfRun the jobs of one queue run
  */
-function ejectionNeverStarted(order: any, pr: any, { ejectionRuns, jobsOfRun }: { ejectionRuns: (repo: string) => any[] | null; jobsOfRun: (repo: string, runId: number) => any[] | null; }): string | null {
+function ejectionNeverStarted(order: any, pr: any, { ejectionRuns, jobsOfRun }: EjectionReads): string | null {
   const removedAt = /\/ejected\/(.+)$/.exec(String(order.causeKey))?.[1];
-  const repo = pr.repo ?? repoNow();
-  const runs = removedAt === undefined ? null : ejectionRuns(repo);
+  const repository = pr.repo ?? repositoryNow();
+  const runs = removedAt === undefined ? null : ejectionRuns(repository);
   const ejected = (Array.isArray(runs) ? runs : []).filter((r) => String(r.head_branch).includes(`/pr-${pr.number}-`) && String(r.created_at) <= String(removedAt))
-    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
-  const jobs = ejected === undefined ? null : jobsOfRun(repo, ejected.id);
+    .toSorted((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  const jobs = ejected === undefined ? null : jobsOfRun(repository, ejected.id);
   const failing = (Array.isArray(jobs) ? jobs : []).filter((j) => !NOT_FAILING_JOB_CONCLUSIONS.includes(String(j.conclusion)));
-  return failing.length > 0 && failing.every(neverStarted) ? `the queue's run ${ejected.id} failed only in jobs that never got a runner` : null;
+  return failing.length > 0 && failing.every(isNeverStarted) ? `the queue's run ${ejected.id} failed only in jobs that never got a runner` : null;
 }
 
 /**
@@ -222,7 +224,7 @@ function ejectionNeverStarted(order: any, pr: any, { ejectionRuns, jobsOfRun }: 
  * @param held the orders the incident held, with the reason for each
  * @param orders the tick's orders, to find the order each hold keeps
  */
-export function incidentSuppressions(held: { subject: string; session: string; why: string; }[], orders: any[]): Suppression[] {
+export function incidentSuppressions(held: HeldOrder[], orders: any[]): Suppression[] {
   return held.map((entry) => {
     const order = orders.find((candidate) => candidate.session === entry.session && candidate.subject === entry.subject && candidate.cause === "pr-checks-failing") ?? null;
     return { key: String(order?.causeKey ?? `${entry.session}/${entry.subject}`), kind: "hold", holder: entry.session, reason: `GitHub reports an incident and the failure is a runner that never started (${entry.why})`, order, claimedRow: null };
@@ -239,11 +241,11 @@ export function incidentSuppressions(held: { subject: string; session: string; w
  * @param options.reviewerDir the reviewer's `gh` config directory
  * @param options.read the file reader, the real one unless a test hands another
  */
-export function authorFallbackTimes({ host = homeHostConfig(), reviewerDir = REVIEWER_GH_CONFIG_DIR, read = readFileSync }: { host?: HostConfig; reviewerDir?: string; read?: typeof readFileSync; } = {}): number[] | null {
-  const files: { home: GithubRole; path: string; }[] = [
+export function authorFallbackTimes({ host = homeHostConfig(), reviewerDir: reviewerDirectory = REVIEWER_GH_CONFIG_DIR, read = readFileSync }: AuthorFallbackOptions = {}): number[] | null {
+  const files: LedgerFile[] = [
     { home: "workers", path: join(host.gh.workers, "gh", "gh-calls.tsv") },
     { home: "managers", path: join(host.gh.leads, "gh", "gh-calls.tsv") },
-    { home: "reviewer", path: join(reviewerDir, "gh-calls.tsv") },
+    { home: "reviewer", path: join(reviewerDirectory, "gh-calls.tsv") },
   ];
   const ledgers = authorLedgersOf(files, read);
   if (ledgers === null) return null;
@@ -251,21 +253,21 @@ export function authorFallbackTimes({ host = homeHostConfig(), reviewerDir = REV
   return accountAuthoringTimes(ledgers, declared);
 }
 
-function authorLedgersOf(files: { home: GithubRole; path: string; }[], read: typeof readFileSync): AuthorLedger[] | null {
+function authorLedgersOf(files: LedgerFile[], read: typeof readFileSync): AuthorLedger[] | null {
   const ledgers: AuthorLedger[] = [];
   for (const { home, path } of files) {
-    const unreadable = noteLedger({ home, path, read, ledgers });
-    if (unreadable) return null;
+    const isUnreadable = isLedgerUnreadable({ home, path, read, ledgers });
+    if (isUnreadable) return null;
   }
   return ledgers;
 }
 
-function noteLedger({ home, path, read, ledgers }: { home: GithubRole; path: string; read: typeof readFileSync; ledgers: AuthorLedger[]; }): boolean {
+function isLedgerUnreadable({ home, path, read, ledgers }: LedgerNote): boolean {
   try {
     ledgers.push({ home, lines: String(read(path, "utf8")).split("\n") });
     return false;
-  } catch (cause) {
-    return (cause as { code?: string }).code !== "ENOENT";
+  } catch (error) {
+    return (error as ErrorWithCode).code !== "ENOENT";
   }
 }
 
@@ -292,17 +294,11 @@ function noteLedger({ home, path, read, ledgers }: { home: GithubRole; path: str
  * @param input.run the `gh` call, the real one unless a test hands another
  * @param input.io the canary's I/O, the real one unless a test hands another
  */
-export function machineryCanaryNow({ unread, unarmed, releaseRuns, suppressions, stranded = [], ownerless, authorFallbacks, ejectedNetwork, conflictingIdle = null, verdictUndelivered = null, sessionPrOutside = null, boardTruthOffers = null, now = Date.now(), dir = REVIEWER_STATE_DIR, run = defaultRun, io }: {
-  unread: string[] | null; unarmed: number[] | UnarmedFacts | null; releaseRuns: ReleaseRuns | null; suppressions?: Suppression[]; stranded?: number[]; ownerless?: number[] | null; authorFallbacks?: number[] | null; ejectedNetwork?: number[] | null;
-  conflictingIdle?: number[] | null;
-  verdictUndelivered?: number[] | null;
-  sessionPrOutside?: number[] | null;
-  boardTruthOffers?: number | null; now?: number; dir?: string; run?: typeof defaultRun; io?: CanaryIo;
-}): any[] {
+export function machineryCanaryNow({ unread, unarmed, releaseRuns, suppressions, stranded = [], ownerless = null, authorFallbacks = null, ejectedNetwork = null, conflictingIdle = null, verdictUndelivered = null, sessionPrOutside = null, boardTruthOffers = null, now = Date.now(), dir: directory = REVIEWER_STATE_DIR, run = defaultRun, io }: CanaryNowInput): any[] {
   const options = canaryOptionsSayingProblem();
   const numbers = unarmedAndStranded(unarmed, stranded);
-  return machineryCanaryTick({ now, dir, options, suppressed: suppressions, io: io ?? realCanaryIo({ fileIncident: incidentFilerOf(run) }),
-    facts: { claimRefusals: readClaimRefusals(), unread, deferredWakes: deferredWakeCount(dir), unarmed: numbers, releaseRuns, ownerless: ownerless ?? null, authorFallbacks: authorFallbacks ?? null, ejectedNetwork: ejectedNetwork ?? null, verdictUndelivered, conflictingIdle, sessionPrOutside, boardTruthOffers } });
+  return machineryCanaryTick({ now, dir: directory, options, suppressed: suppressions, io: io ?? realCanaryIo({ fileIncident: incidentFilerOf(run) }),
+    facts: { claimRefusals: readClaimRefusals(), unread, deferredWakes: deferredWakeCount(directory), unarmed: numbers, releaseRuns, ownerless, authorFallbacks, ejectedNetwork, verdictUndelivered, conflictingIdle, sessionPrOutside, boardTruthOffers } });
 }
 
 function canaryOptionsSayingProblem() {
@@ -333,12 +329,12 @@ function unarmedNumberOf(unarmed: number[] | UnarmedFacts | null): number[] | nu
 /**
  * The deferred wakes the waker left in `wake-deferred` (`<causeKey>\t<first deferred, ms>` a line); `null` is a file that is not there, which is not "none deferred". An unreadable file reads as `null` as well.
  *
- * @param dir the state directory the waker writes to
+ * @param directory the state directory the waker writes to
  * @param read the file reader, the real one unless a test hands another
  */
-export function deferredWakeCount(dir: string, read: (path: string) => string = (path) => readFileSync(path, "utf8")): number | null {
+export function deferredWakeCount(directory: string, read: FileTextReader = (path) => readFileSync(path, "utf8")): number | null {
   try {
-    return read(`${dir}/wake-deferred`).split("\n").filter((line) => line.trim() !== "").length;
+    return read(`${directory}/wake-deferred`).split("\n").filter((line) => line.trim() !== "").length;
   } catch {
     return null;
   }

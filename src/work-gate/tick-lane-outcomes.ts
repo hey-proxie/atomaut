@@ -4,8 +4,8 @@
 import { EXIT, defaultRun } from "./reads/read-memo-and-exit.ts";
 import { cannotAskReport } from "./causes/org-health-host.ts";
 import { machineryCanaryNow } from "./causes/org-health-github-incident.ts";
-import { declaredGhAccount } from "../gh/gh-identity.ts";
 import { unreadLanes } from "./tick/tick-decisions-and-flags.ts";
+import type { CannotAskExitInput, TickLanesInput, TickLanesOutcome } from "./tick-lane-outcomes.types.ts";
 
 
 
@@ -23,10 +23,7 @@ import { unreadLanes } from "./tick/tick-decisions-and-flags.ts";
  * @param given.io the canary's file access, when a test supplies it
  * @param given.write where the report is written, stderr by default
  */
-export function cannotAskExit({ prs, readyRows, identity, run = defaultRun, now, dir, io, write = (text: string) => process.stderr.write(text) }: {
-  prs: any[] | null; readyRows: any[] | null; identity: () => ReturnType<typeof declaredGhAccount>; run?: typeof defaultRun; now?: number; dir?: string;
-  io?: Parameters<typeof machineryCanaryNow>[0]["io"]; write?: (text: string) => void;
-}): number | null {
+export function cannotAskExit({ prs, readyRows, identity, run = defaultRun, now, dir, io, write = (text: string) => process.stderr.write(text) }: CannotAskExitInput): number | null {
   if (prs !== null || readyRows !== null) return null;
   write(cannotAskReport({ run, identity: identity() }));
   tickLanes({ prs, readyRows, others: [], pacedSkips: [], unarmed: null, releaseRuns: null, run, now, dir, io });
@@ -45,7 +42,7 @@ export function cannotAskExit({ prs, readyRows, identity, run = defaultRun, now,
  * @param given.primaryRefused the primary's tracker lanes that were asked and refused
  * @param given.canary the canary's other inputs, passed on unchanged
  */
-export function tickLanes({ prs, readyRows, others, pacedSkips, primaryRefused = [], ...canary }: Omit<Parameters<typeof machineryCanaryNow>[0], "unread"> & { prs: any[] | null; readyRows: any[] | null; others: { refused: string[]; }[]; pacedSkips: { refused: string[]; }[]; primaryRefused?: string[]; }): { orders: any[]; unread: string[]; refused: string[]; paced: string[]; } {
+export function tickLanes({ prs, readyRows, others, pacedSkips, primaryRefused = [], ...canary }: TickLanesInput): TickLanesOutcome {
   const refused = [...unreadLanes({ prs, readyRows, others }), ...primaryRefused];
   const paced = pacedSkips.flatMap((skip) => skip.refused);
   return {

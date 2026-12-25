@@ -1,12 +1,13 @@
 import { subjectRef } from "../../review/review-attribution.ts";
-import { machineryFlagOn, type CanaryState } from "../../org-health/fleet-build-readings.ts";
+import { machineryFlagOn } from "../../org-health/fleet-build-readings.ts";
 import { MAX_TICK_GAP_MS, type BlockingOrder } from "../../blocking-impact.ts";
 import { brokenChecks } from "../../pulls/red-pr.ts";
-import { declaredWaitsOf, isItemWait, type Wait, waitItemOf } from "../../holds/wait-condition.ts";
+import { declaredWaitsOf, isItemWait, waitItemOf } from "../../holds/wait-condition.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../../claims/claim-stall.ts";
 import { CONFLICT_STATE, conflictStateOf } from "../pr-state.ts";
 import { sessionOf } from "../vocabulary.ts";
+import type { BlockedItem, BrokenChain, BrokenChainsInput, ChainAdvance, ChainEpisode, ChainEscalationOptions, ChainMove, ChainMoveResult, ChainRecordInput, ChainRecordPath, ChainStep, ChainWait, ChainWaitOrdersInput, ChainWaitsOfInput, NoteChainWaitInput, StepChainInput } from "../org-health-chain-wait.types.ts";
 
 /**
  * The machinery flag that lets the gate wake a holder waiting on a blocked pull request. It is off by default, in `machinery-canary.json`.
@@ -22,21 +23,16 @@ export const CHAIN_WAIT_ESCALATION_SESSION = "orchestrator";
 
 const CHAIN_WAIT_MS = CHAIN_WAIT_MINUTES * 60 * 1000;
 
-/** One holder waiting on one blocked pull request, as the tick read it. `session` is the holder's `session:` label, `null` when it carries none. `target` is how a person is told (`owner/repo#n`), `targetRef` the ledger spelling (`n`, or `key#n`, {@link subjectRef}). */
-export type ChainWait = { key: string; holder: string; holderKind: "pull request" | "row"; session: string | null; target: string; targetRef: string; reason: string };
-
-/** A chain standing across ticks: when it was first read, when its holder was woken (`null` for not yet), and whether it was escalated. */
-export type ChainEpisode = { since: number; woke: number | null; escalated: boolean };
-
-export type ChainMove = { kind: "wake-holder"; wait: ChainWait; since: number } | { kind: "escalate"; wait: ChainWait; since: number; woken: boolean };
 
 /**
  * The repository an item is in, as `waitItemOf` reads it: empty for the home tracker's, whose bare `#n` carries none.
  * @param raw the item as the tick read it
  */
-const repoOf = (raw: any): string => (raw?.repoKey && raw.repo ? String(raw.repo) : "");
+const repositoryOf = (raw: any): string => (raw?.repoKey && raw.repo ? String(raw.repo) : "");
 
-const refOf = (raw: any): string => `${repoOf(raw)}#${Number(raw?.number)}`;
+const refOf = (raw: any): string => `${repositoryOf(raw)}#${Number(raw?.number)}`;
+
+const display = (item: any): string => `${repositoryOf(item) === "" ? "" : repositoryOf(item)}#${Number(item.number)}`;
 
 /**
  * THE ONE PLACE THE GATE ASKS FOR CHAIN WAITS: the orders this tick owes. FLAG OFF reads nothing, writes nothing and returns none. Never throws. A record that cannot be written returns NO order, because a wake
@@ -49,25 +45,25 @@ const refOf = (raw: any): string => `${repoOf(raw)}#${Number(raw?.number)}`;
  * @param input.now the tick's time, in milliseconds
  * @param input.log where the tick's log lines go
  */
-export function chainWaitOrders({ prs, rows, stateDir, state, now, log }: { prs: readonly any[]; rows: readonly any[]; stateDir: string; state: CanaryState; now: number; log: (line: string) => void }): BlockingOrder[] {
+export function chainWaitOrders({ prs, rows, stateDir, state, now, log }: ChainWaitOrdersInput): BlockingOrder[] {
   if (!machineryFlagOn(state, CHAIN_WAIT_FLAG)) return [];
   return recordChainWaits({ prs, rows, stateDir, now, log });
 }
 
-function recordChainWaits({ prs, rows, stateDir, now, log }: Omit<Parameters<typeof chainWaitOrders>[0], "state">): BlockingOrder[] {
+function recordChainWaits({ prs, rows, stateDir, now, log }: ChainRecordInput): BlockingOrder[] {
   const path = `${stateDir}/${CHAIN_WAIT_FILE}`;
   try {
     return advanceRecordedChainWaits({ path, prs, rows, now, log });
   } catch (error) {
-    log(`chain-wait: no order this tick, the record was not kept (${String((error as Error).message).split("\n")[0]}).\n`);
+    log(`chain-wait: no order this tick, the record was not kept (${String((error as Error).message).split("\n", 1)[0]}).\n`);
     return [];
   }
 }
 
-function advanceRecordedChainWaits({ path, prs, rows, now, log }: Omit<Parameters<typeof chainWaitOrders>[0], "state" | "stateDir"> & { path: string }): BlockingOrder[] {
+function advanceRecordedChainWaits({ path, prs, rows, now, log }: Omit<ChainRecordInput, "stateDir"> & ChainRecordPath): BlockingOrder[] {
   const recorded = readJsonObject(path);
-  const continuous = typeof recorded.at === "number" && now >= recorded.at && now - recorded.at <= MAX_TICK_GAP_MS;
-  const { episodes, moves, broken } = advanceChainWaits(continuous ? recorded.episodes ?? {} : {}, chainWaitsOf({ prs, rows }), now);
+  const isContinuous = typeof recorded.at === "number" && now >= recorded.at && now - recorded.at <= MAX_TICK_GAP_MS;
+  const { episodes, moves, broken } = advanceChainWaits(isContinuous ? recorded.episodes ?? {} : {}, chainWaitsOf({ prs, rows }), now);
   writeJsonObject(path, { at: now, episodes });
   for (const { key, minutes } of broken) log(`chain-wait: ${key} is no longer standing after ${minutes} minutes.\n`);
   return moves.map((move) => chainWaitOrder(move, now));
@@ -83,7 +79,7 @@ function advanceRecordedChainWaits({ path, prs, rows, now, log }: Omit<Parameter
 export function chainWaitOrder(move: ChainMove, now: number): BlockingOrder {
   const { wait, since } = move;
   const minutes = Math.max(0, Math.round((now - since) / 60000));
-  const slug = `${wait.key.replace(/[^\w.-]+/g, "-")}-${since}`;
+  const slug = `${wait.key.replaceAll(/[^\w.-]+/g, "-")}-${since}`;
   const subject = `pr-${wait.targetRef}`;
   if (move.kind === "wake-holder") {
     const session = wait.session as string;
@@ -120,7 +116,7 @@ export function chainWaitWakeText({ holder, holderKind, target, reason }: ChainW
  * @param options.minutes how long the holder has waited, in whole minutes
  * @param options.woken whether the holder was woken before this escalation
  */
-export function chainWaitEscalationText({ holder, holderKind, target, reason, session }: ChainWait, { minutes, woken }: { minutes: number; woken: boolean }): string {
+export function chainWaitEscalationText({ holder, holderKind, target, reason, session }: ChainWait, { minutes, woken }: ChainEscalationOptions): string {
   const before = woken ? `${session} was woken ${CHAIN_WAIT_MINUTES} minutes ago with the choice to rebase or take ${target}'s change in, and the chain is still standing.`
     : "No session is known to hold it, so nobody could be woken with the choice.";
   return `chain wait: ${holderKind} ${holder} has waited ${minutes} minutes on ${target}, which is blocked (${reason}). ${before} `
@@ -134,27 +130,27 @@ export function chainWaitEscalationText({ holder, holderKind, target, reason, se
  * @param seen the chains read on this tick
  * @param now the tick's time, in milliseconds
  */
-export function advanceChainWaits(previous: Record<string, ChainEpisode>, seen: readonly ChainWait[], now: number): { episodes: Record<string, ChainEpisode>; moves: ChainMove[]; broken: { key: string; minutes: number }[] } {
+export function advanceChainWaits(previous: Record<string, ChainEpisode>, seen: readonly ChainWait[], now: number): ChainAdvance {
   const episodes: Record<string, ChainEpisode> = {};
   const moves: ChainMove[] = [];
+  // eslint-disable-next-line clean-code/max-block-statements -- the continue form is what prefer-continue asks for, and moving the two writes into a helper would mutate a parameter
   for (const wait of seen) {
     const step = stepChainWait({ previous, episodes, wait, now });
-    if (step !== null) {
-      episodes[wait.key] = step.episode;
-      moves.push(...step.moves);
-    }
+    if (step === null) continue;
+    episodes[wait.key] = step.episode;
+    moves.push(...step.moves);
   }
   return { episodes, moves, broken: brokenChainsOf({ previous, episodes, now }) };
 }
 
-function stepChainWait({ previous, episodes, wait, now }: { previous: Record<string, ChainEpisode>; episodes: Record<string, ChainEpisode>; wait: ChainWait; now: number }): { episode: ChainEpisode; moves: ChainMove[] } | null {
+function stepChainWait({ previous, episodes, wait, now }: StepChainInput): ChainStep | null {
   if (Object.hasOwn(episodes, wait.key)) return null;
   const prior = Object.hasOwn(previous, wait.key) ? previous[wait.key] : { since: now, woke: null, escalated: false };
   const move = nextChainMove(prior, wait, now);
   return { episode: move === null ? prior : move.episode, moves: move === null ? [] : [move.move] };
 }
 
-function brokenChainsOf({ previous, episodes, now }: { previous: Record<string, ChainEpisode>; episodes: Record<string, ChainEpisode>; now: number }): { key: string; minutes: number }[] {
+function brokenChainsOf({ previous, episodes, now }: BrokenChainsInput): BrokenChain[] {
   return Object.entries(previous).filter(([key]) => !Object.hasOwn(episodes, key)).map(([key, { since }]) => ({ key, minutes: Math.max(0, Math.round((now - since) / 60000)) }));
 }
 
@@ -164,7 +160,7 @@ function brokenChainsOf({ previous, episodes, now }: { previous: Record<string, 
  * @param wait the chain as this tick read it
  * @param now the tick's time, in milliseconds
  */
-function nextChainMove(prior: ChainEpisode, wait: ChainWait, now: number): { episode: ChainEpisode; move: ChainMove } | null {
+function nextChainMove(prior: ChainEpisode, wait: ChainWait, now: number): ChainMoveResult | null {
   if (prior.escalated) return null;
   if (prior.woke === null && now - prior.since >= CHAIN_WAIT_MS) {
     if (wait.session === null) return { episode: { ...prior, woke: now, escalated: true }, move: { kind: "escalate", wait, since: prior.since, woken: false } };
@@ -181,20 +177,21 @@ function nextChainMove(prior: ChainEpisode, wait: ChainWait, now: number): { epi
  * @param input.prs the pull requests the gate listed
  * @param input.rows the rows handed over
  */
-export function chainWaitsOf({ prs, rows }: { prs: readonly any[]; rows: readonly any[] }): ChainWait[] {
+export function chainWaitsOf({ prs, rows }: ChainWaitsOfInput): ChainWait[] {
   const blocked = blockedItemsOf(prs);
   const found = new Map<string, ChainWait>();
   const holders = [...prs.map((raw) => ({ raw, kind: "pr" as const })), ...rows.map((raw) => ({ raw, kind: "row" as const }))];
   for (const { raw, kind } of holders) {
-    for (const wait of declaredWaitsOf(waitItemOf(raw, kind)).waits) {
+    const waits = declaredWaitsOf(waitItemOf(raw, kind)).waits;
+    for (const wait of waits) {
       noteChainWait({ raw, kind, wait, blocked, found });
     }
   }
-  return [...found.values()];
+  return found.values().toArray();
 }
 
-function blockedItemsOf(prs: Parameters<typeof chainWaitsOf>[0]["prs"]) {
-  const blocked = new Map<string, { raw: (typeof prs)[number]; reason: string }>();
+function blockedItemsOf(prs: ChainWaitsOfInput["prs"]) {
+  const blocked = new Map<string, BlockedItem>();
   for (const raw of prs) {
     const reason = blockedReasonOf(raw);
     if (reason !== null) blocked.set(refOf(raw), { raw, reason });
@@ -202,15 +199,14 @@ function blockedItemsOf(prs: Parameters<typeof chainWaitsOf>[0]["prs"]) {
   return blocked;
 }
 
-function noteChainWait({ raw, kind, wait, blocked, found }: { raw: any; kind: "pr" | "row"; wait: Wait; blocked: Map<string, { raw: any; reason: string }>; found: Map<string, ChainWait>; }): void {
-  const notSettled = !isItemWait(wait) || (wait.state !== "merged" && wait.state !== "closed");
-  if (notSettled) return;
+function noteChainWait({ raw, kind, wait, blocked, found }: NoteChainWaitInput): void {
+  const isNotSettled = !isItemWait(wait) || (wait.state !== "merged" && wait.state !== "closed");
+  if (isNotSettled) return;
   const target = blocked.get(`${wait.repo ?? ""}#${wait.number}`);
   if (target === undefined || target.raw === raw) return;
   const session = sessionOf(raw);
   const key = `${session ?? `${kind}:${refOf(raw)}`}->${refOf(target.raw)}`;
   if (found.has(key)) return;
-  const display = (item: any) => `${repoOf(item) === "" ? "" : repoOf(item)}#${Number(item.number)}`;
   found.set(key, { key, holder: display(raw), holderKind: kind === "pr" ? "pull request" : "row", session, target: display(target.raw), targetRef: subjectRef(target.raw.repoKey, target.raw.number), reason: target.reason });
 }
 

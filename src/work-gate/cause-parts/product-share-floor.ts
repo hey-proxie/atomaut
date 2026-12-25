@@ -5,11 +5,12 @@
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { subjectRef } from "../../review/review-attribution.ts";
 import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../../specs/region-paths.ts";
-import { homeProjectDeclaration, toolRepoIn } from "../../project/project-config.ts";
+import { homeProjectDeclaration, toolRepoIn as toolRepositoryIn } from "../../project/project-config.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../../claims/claim-stall.ts";
 import { PRIORITY_LABEL, REVIEWER_STATE_DIR, isChairmanRow, labelsOf, laneOwnerOf } from "../vocabulary.ts";
+import type { EngineerStartsOptions, FloorOptions, KeptStartsInput, NewStartsInput, OfferWithoutFloorInput, OfferedByShareRead, PoolEntry, ProductDeclaration, ProductShare, RecordedStart, RegionPaths, RowKind, ShareLineInput, ShareMemory, StartRecord } from "./product-share-floor.types.ts";
 
 /**
  * #4524: a row the offer may not hold to the product-share floor -- the chairman's, or `priority`'s.
@@ -44,7 +45,7 @@ export const SHARE_LINE_REMINDER_MS = 24 * 60 * 60 * 1000;
  * @param offerable the rows on offer
  * @param read `offeredByFloor`'s options, and the verified chairman rows and emergency rows
  */
-export function offeredByShare(offerable: any[], read: NonNullable<Parameters<typeof offeredByFloor>[1]> & { chairmanRows?: ReadonlySet<number>; emergencyRows?: ReadonlySet<number>; } = {}) {
+export function offeredByShare(offerable: any[], read: OfferedByShareRead = {}) {
   const exempt = offerable.filter((row) => exemptFromFloor(row, read.chairmanRows, read.emergencyRows));
   if (exempt.length === 0) return offeredByFloor(offerable, read);
   const rest = offerable.filter((row) => !exempt.includes(row));
@@ -64,12 +65,11 @@ export function offeredByShare(offerable: any[], read: NonNullable<Parameters<ty
  * @param options.starts the recorded engineer starts, absent when not asked
  * @param options.declaration the project declaration `dora` is read from, absent when not asked
  * @param options.shareLog writes the line, to stderr by default
- * @param options.shareMemory where the line is remembered, when given
- * @param options.shareMemory.stateDir the directory the line is remembered in
- * @param options.shareMemory.now the tick's time, when the line is remembered
+ * @param options.shareMemory where the line is remembered (its directory, and the tick's time), when given
  * @param options.paced true when pacing skipped the open rows this tick, so the line says the offer was not read rather than claiming no row is offerable
  */
-function offeredByFloor(offerable: any[], { starts, declaration, shareLog = (line) => process.stderr.write(line), shareMemory, paced = false }: { starts?: { at: number; kind: string; }[]; declaration?: Parameters<typeof productRegionsOf>[0]; shareLog?: (line: string) => void; shareMemory?: { stateDir: string; now?: number; }; paced?: boolean; } = {}) {
+function offeredByFloor(offerable: any[], options: FloorOptions = {}) {
+  const { starts, declaration, shareLog = (line) => process.stderr.write(line), shareMemory, paced = false } = options;
   if (starts === undefined || declaration === undefined) return offerable;
   const { product, of } = productShare(starts);
   if (product >= PRODUCT_SHARE_FLOOR) {
@@ -79,7 +79,7 @@ function offeredByFloor(offerable: any[], { starts, declaration, shareLog = (lin
   return offerWithoutFloor({ offerable, declaration, share: { product, of }, paced, shareLog, shareMemory });
 }
 
-function offerWithoutFloor({ offerable, declaration, share, paced, shareLog, shareMemory }: { offerable: any[]; declaration: Parameters<typeof productRegionsOf>[0]; share: { product: number; of: number; }; paced: boolean; shareLog: (line: string) => void; shareMemory?: { stateDir: string; now?: number; }; }) {
+function offerWithoutFloor({ offerable, declaration, share, paced, shareLog, shareMemory }: OfferWithoutFloorInput) {
   const pool = poolOf(offerable, declaration);
   const productRows = pool.filter((entry) => entry.kind === "product").map((entry) => entry.row);
   if (productRows.length > 0) {
@@ -91,14 +91,14 @@ function offerWithoutFloor({ offerable, declaration, share, paced, shareLog, sha
   return offerable;
 }
 
-function poolOf(offerable: any[], declaration: Parameters<typeof productRegionsOf>[0]) {
+function poolOf(offerable: any[], declaration: ProductDeclaration) {
   const regions = productRegionsOf(declaration);
   return offerable.filter((row) => laneOwnerOf(row) === null).map((row) => ({ row, ...rowKind(declaredRegionFiles(String(row.body ?? "")), regions) }));
 }
 
-function shareLineText({ paced, share, pool }: { paced: boolean; share: { product: number; of: number; }; pool: { row: any; unreadable: boolean; }[]; }): string {
-  const unreadable = pool.filter((entry) => entry.unreadable).map((entry) => subjectRef(entry.row.repoKey, entry.row.number));
+function shareLineText({ paced, share, pool }: ShareLineInput): string {
   if (paced) return `PRODUCT ROW OFFER NOT READ (share ${share.product}/${share.of}): the open rows were skipped by pacing this tick\n`;
+  const unreadable = pool.filter((entry: PoolEntry) => entry.unreadable).map((entry) => subjectRef(entry.row.repoKey, entry.row.number));
   return `NO PRODUCT ROW OFFERABLE (share ${share.product}/${share.of})${unreadable.length > 0 ? `; counted org, Region unreadable or empty: ${unreadable.join(", ")}` : ""}\n`;
 }
 
@@ -109,11 +109,11 @@ function shareLineText({ paced, share, pool }: { paced: boolean; share: { produc
  * entry sits under one reads `org`, while ONE entry under an adopter-facing repository keeps it `product` (`rowKind` reads `some`). An entry that omits the key is adopter-facing, as before.
  * A `dora` repository `code` does not declare has no key a Region entry could carry, so it is left out rather than guessed.
  */
-export function productRegionsOf({ code, dora }: { code: { key: string; repo: string; }[]; dora: { repo: string; releasablePaths: string[]; adopterFacing?: boolean; }[]; }): { key: string; paths: string[]; }[] {
-  const toolRepo = toolRepoIn(code);
-  return dora.filter((entry) => entry.repo !== toolRepo && entry.adopterFacing !== false).flatMap((entry) => {
+export function productRegionsOf({ code, dora }: ProductDeclaration): RegionPaths[] {
+  const toolRepository = toolRepositoryIn(code);
+  return dora.filter((entry) => entry.repo !== toolRepository && entry.adopterFacing !== false).flatMap((entry) => {
     const key = code.find((repository) => repository.repo === entry.repo)?.key;
-    return key === undefined ? [] : [{ key, paths: entry.releasablePaths }];
+    return key === undefined ? [] : { key, paths: entry.releasablePaths };
   });
 }
 
@@ -124,7 +124,7 @@ export function productRegionsOf({ code, dora }: { code: { key: string; repo: st
  * @param entries what `declaredRegionFiles` read
  * @param regions the releasable paths per repository key, from `productRegionsOf`
  */
-export function rowKind(entries: string[] | null, regions: { key: string; paths: string[]; }[]): { kind: "product" | "org"; unreadable: boolean; } {
+export function rowKind(entries: string[] | null, regions: RegionPaths[]): RowKind {
   if (entries === null || entries.length === 0) return { kind: "org", unreadable: true };
   const product = entries.some((entry) => {
     const { key, path } = splitRegionEntry(entry);
@@ -138,8 +138,8 @@ export function rowKind(entries: string[] | null, regions: { key: string; paths:
  * count as not product, so a gate with no history offers product rows first, which is the direction the order points.
  * @param starts the recorded starts, each with its time `at` and its `kind`
  */
-export function productShare(starts: { at: number; kind: string; }[]): { product: number; of: number; } {
-  const last = [...starts].sort((a, b) => a.at - b.at).slice(-PRODUCT_SHARE_WINDOW);
+export function productShare(starts: StartRecord[]): ProductShare {
+  const last = starts.toSorted((a, b) => a.at - b.at).slice(-PRODUCT_SHARE_WINDOW);
   return { product: last.filter((start) => start.kind === "product").length, of: PRODUCT_SHARE_WINDOW };
 }
 
@@ -150,7 +150,7 @@ export function productShare(starts: { at: number; kind: string; }[]): { product
  * @param line the text that would print
  * @param memory where the line is remembered, when given
  */
-function shareLineDue(line: string, memory: { stateDir: string; now?: number; } | undefined) {
+function shareLineDue(line: string, memory: ShareMemory | undefined) {
   if (memory === undefined) return true;
   const { stateDir, now = Date.now() } = memory;
   const path = `${stateDir}/${SHARE_LINE_FILE}`;
@@ -173,7 +173,7 @@ function rememberShareLine(path: string, value: Record<string, unknown>) {
  * A tick that stocked the shelf (a product row on offer, or the share at the floor) ends the standing state, so a recurrence prints.
  * @param memory where the line is remembered, when given
  */
-function forgetShareLine(memory: { stateDir: string; } | undefined) {
+function forgetShareLine(memory: ShareMemory | undefined) {
   if (memory === undefined) return;
   const path = `${memory.stateDir}/${SHARE_LINE_FILE}`;
   if (Object.keys(readJsonObject(path)).length === 0) return;
@@ -211,28 +211,29 @@ export function engineerShareReads(openRows: any[]) {
  * @param options.now the tick's time
  * @param options.log where a failure is said
  */
-export function recordEngineerStarts(openRows: any[], { stateDir = REVIEWER_STATE_DIR, declaration, now = Date.now(), log = (line) => process.stderr.write(line) }: { stateDir?: string; declaration: Parameters<typeof productRegionsOf>[0]; now?: number; log?: (line: string) => void; }): { row: string; at: number; kind: string; }[] {
+export function recordEngineerStarts(openRows: any[], { stateDir: stateDirectory = REVIEWER_STATE_DIR, declaration, now = Date.now(), log = (line) => process.stderr.write(line) }: EngineerStartsOptions): RecordedStart[] {
   try {
-    return keptStarts({ openRows, stateDir, declaration, now }).map(([row, start]) => ({ row, ...start }));
-  } catch (err: any) {
-    log(`engineer-starts: could not run (${String(err?.message ?? err).split("\n")[0]}) -- no history, so product rows are offered first this tick.\n`);
+    return keptStarts({ openRows, stateDir: stateDirectory, declaration, now }).map(([row, start]) => ({ row, ...start }));
+  } catch (error: any) {
+    log(`engineer-starts: could not run (${String(error?.message ?? error).split("\n", 1)[0]}) -- no history, so product rows are offered first this tick.\n`);
     return [];
   }
 }
 
-function keptStarts({ openRows, stateDir, declaration, now }: { openRows: any[]; stateDir: string; declaration: Parameters<typeof productRegionsOf>[0]; now: number; }) {
+function keptStarts({ openRows, stateDir, declaration, now }: KeptStartsInput) {
   const path = `${stateDir}/${ENGINEER_STARTS_FILE}`;
   const before = readJsonObject(path);
   const after = withNewStarts({ before, openRows, declaration, now });
-  const kept = Object.entries(after).sort(([, a], [, b]) => a.at - b.at).slice(-PRODUCT_SHARE_WINDOW);
+  const kept = Object.entries(after).toSorted(([, a], [, b]) => a.at - b.at).slice(-PRODUCT_SHARE_WINDOW);
   if (JSON.stringify(Object.fromEntries(kept)) !== JSON.stringify(before)) writeJsonObject(path, Object.fromEntries(kept));
   return kept;
 }
 
-function withNewStarts({ before, openRows, declaration, now }: { before: Record<string, any>; openRows: any[]; declaration: Parameters<typeof productRegionsOf>[0]; now: number; }) {
+function withNewStarts({ before, openRows, declaration, now }: NewStartsInput) {
   const regions = productRegionsOf(declaration);
   const after = { ...before };
-  for (const row of openRows.filter(startedByAnEngineer)) {
+  const engineerRows = openRows.filter(startedByAnEngineer);
+  for (const row of engineerRows) {
     const ref = subjectRef(row.repoKey, row.number);
     after[ref] ??= { at: now, kind: rowKind(declaredRegionFiles(String(row.body ?? "")), regions).kind };
   }

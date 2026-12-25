@@ -8,6 +8,8 @@ import { readTrackerLanes } from "./tick.ts";
 import { readLanes } from "./tick/tick-decisions-and-flags.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { type Scope, scopesOf } from "./vocabulary.ts";
+import type { GhRunInRepository } from "./index.types.ts";
+import type { ScopeLanesRead } from "./tick-lane-reads.types.ts";
 
 /**
  * (agent-org#1240) THE POOL THIS TICK LEFT, read ONCE PER PROCESS: `readOtherScopes` (inside the first wave, which asks it twice) and `main` both
@@ -25,7 +27,7 @@ let tickPool: Pacing | undefined;
  * @param run how commands run, `defaultRun` by default
  * @param batch the batch runner, `runBatch` for `gh` itself and none for a `run` handed in
  */
-export function readLanesAfterOutageCheck(run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined) {
+export function readLanesAfterOutageCheck(run: GhRunInRepository = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined) {
   return readWithFirstWaveTogether((read) => ({ ...primaryLanes(read, homeScopeOf(), { read: () => readTrackerLanes(read), skipped: { promotableRows: null, chairmanBlocked: null, openRowsRead: null } }), otherScopes: readOtherScopes(read) }), { run, batch });
 }
 
@@ -37,13 +39,14 @@ export function readLanesAfterOutageCheck(run: (args: string[], repo?: string) =
  * @param run how commands run, `defaultRun` by default
  *  @param batch the batch runner: `runBatch` for `gh` itself, none for a `run` handed in
  */
-export function readOtherScopes(run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined): { scope: Scope; read: ReturnType<typeof readLanes>; }[] {
+export function readOtherScopes(run: GhRunInRepository = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined): ScopeLanesRead[] {
   const scopes = scopesOf([homeProjectDeclaration()]).filter((scope) => scope.key !== "");
   const wanted = otherScopesForTick(run, { scopes, pacing: tickPacing() });
   return readWithFirstWaveTogether((aimed) => wanted.map((scope) => ({ scope, read: readLanes(scope, aimed) })), { run, batch });
 }
 
 export function tickPacing(): Pacing {
+  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the gate's source test (gate-graphql-pacing.test.ts) matches this exact line, so it stays as written
   tickPool ??= pacingOn() ? pacingNow(defaultRun) : unpacedNow();
   return tickPool;
 }

@@ -5,6 +5,7 @@ import { subjectIdentity, subjectMention, subjectRef } from "../../review/review
 import { loadLanes, inLane, MANAGERS_APP_LOGINS } from "../../ownership/lane-ownership.ts";
 import { decidedBy } from "../../decisions/decided-by.ts";
 import { sessionOf } from "../vocabulary.ts";
+import type { LanePathRule, MissingCodeownerReview, PipelineLane, PrChangedFiles } from "./pipeline-codeowner-review.types.ts";
 
 /**
  * A lane's role-name owner, spelled as the GitHub login CODEOWNERS names -- `codeowners-lane-sync.test.ts`'s
@@ -46,17 +47,17 @@ const ROLE_LOGIN: Readonly<Record<string, string>> = Object.freeze({});
  * @param prFiles the changed file paths of each open pull request, keyed by number and repository
  * @returns ascending by PR number
  */
-export function pipelineCodeownerReviewMissing(prs: any[], prFiles: { number: number; files: string[]; repoKey?: string; }[]): { number: number; repoKey?: string; session: string | null; }[] {
+export function pipelineCodeownerReviewMissing(prs: any[], prFiles: PrChangedFiles[]): MissingCodeownerReview[] {
   const lane = pipelineLane();
   const login = lane && (ROLE_LOGIN as Record<string, string>)[lane.owner];
   if (!login) return [];
   const filesByRef = new Map(prFiles.map((p) => [subjectRef(p.repoKey, p.number), p.files]));
   return prs
     .filter((pr) => pr.author?.login !== login)
-    .filter((pr) => touchesOwnedLanePath(filesByRef.get(subjectRef(pr.repoKey, pr.number)) ?? [], lane))
-    .filter((pr) => !ownerHasReviewed(pr, login, lane.owner))
+    .filter((pr) => hasOwnedLanePath(filesByRef.get(subjectRef(pr.repoKey, pr.number)) ?? [], lane))
+    .filter((pr) => !hasOwnerReviewed(pr, login, lane.owner))
     .map((pr) => ({ number: Number(pr.number), ...subjectIdentity(pr), session: sessionOf(pr) }))
-    .sort((a, b) => a.number - b.number);
+    .toSorted((a, b) => a.number - b.number);
 }
 
 /**
@@ -69,7 +70,7 @@ export function pipelineCodeownerReviewMissing(prs: any[], prFiles: { number: nu
  * @param lane.paths the path patterns the lane owns
  * @param lane.except the path patterns the lane gives up, which win over `paths`
  */
-function touchesOwnedLanePath(files: string[], lane: { paths: string[]; except?: string[]; }) {
+function hasOwnedLanePath(files: string[], lane: LanePathRule) {
   return files.some((f) => inLane(f, lane.paths) && !inLane(f, lane.except ?? []));
 }
 
@@ -81,7 +82,7 @@ function touchesOwnedLanePath(files: string[], lane: { paths: string[]; except?:
  * "clear" because it could not find its own rules is worse than no check, and `pipelineCodeownerReviewMissing`
  * below reads this return the same way.
  */
-function pipelineLane(): { owner: string; paths: string[]; except?: string[]; } | null {
+function pipelineLane(): PipelineLane | null {
   return loadLanes()?.lanes.find((laneEntry) => laneEntry.lane === "the pipeline") ?? null;
 }
 
@@ -106,12 +107,12 @@ export const CODEOWNER_REVIEW_APPROVED_ONLY_ENV = "ATOMAUT_CODEOWNER_REVIEW_APPR
  * @param login the code owner's GitHub login
  * @param seat the lane's role name, such as "ceo"
  */
-function ownerHasReviewed(pr: any, login: string, seat: string): boolean {
-  const approvedOnly = process.env[CODEOWNER_REVIEW_APPROVED_ONLY_ENV] === "1";
+function hasOwnerReviewed(pr: any, login: string, seat: string): boolean {
+  const isApprovedOnly = process.env[CODEOWNER_REVIEW_APPROVED_ONLY_ENV] === "1";
   const head = typeof pr.headRefOid === "string" ? pr.headRefOid : "";
   return (pr.reviews ?? []).some((review: any) => {
     if (!isOwnersReview(review, login, seat)) return false;
-    if (approvedOnly) return review?.state === "APPROVED";
+    if (isApprovedOnly) return review?.state === "APPROVED";
     const at = typeof review?.commit?.oid === "string" ? review.commit.oid : "";
     if (at !== "" && head !== "") return (review?.state === "APPROVED" || review?.state === "CHANGES_REQUESTED") && at === head;
     return review?.state === "APPROVED";
@@ -150,11 +151,11 @@ function isOwnersReview(review: any, login: string, seat: string): boolean {
  *
  * @param missing the pull requests still waiting for the code owner's review
  */
-export function pipelineCodeownerReviewOrders(missing: { number: number; repoKey?: string; session: string | null; }[]) {
+export function pipelineCodeownerReviewOrders(missing: MissingCodeownerReview[]) {
   return missing.length === 0 ? [] : [codeownerReviewOrder(missing)];
 }
 
-function codeownerReviewOrder(missing: { number: number; repoKey?: string; session: string | null; }[]) {
+function codeownerReviewOrder(missing: MissingCodeownerReview[]) {
   const key = missing.map((m) => subjectRef(m.repoKey, m.number)).join(".");
   return {
     session: "ceo", cause: "pr-codeowner-review-missing", subject: "pr-codeowner-review-missing", discriminator: key,
@@ -162,7 +163,7 @@ function codeownerReviewOrder(missing: { number: number; repoKey?: string; sessi
   };
 }
 
-function codeownerReviewPrompt(missing: { number: number; repoKey?: string; session: string | null; }[]): string {
+function codeownerReviewPrompt(missing: MissingCodeownerReview[]): string {
   const named = missing.map((m) => `${subjectMention(m)}${m.session ? ` (${m.session})` : ""}`).join(", ");
   return `${missing.length} open pull request(s) touch a \`.github/workflows/\` path CODEOWNERS `
     + `assigns to you and carry NO APPROVED or CHANGES_REQUESTED review from you on their current head: ${named}.\n`
