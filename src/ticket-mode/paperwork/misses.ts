@@ -5,6 +5,7 @@
 import { endsInOperator, endsInsideQuote, extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { regionScopeOf, standingAgainstRegion } from "../../pulls/pr-open-region.ts";
 import { acceptanceFileForBranch, resolveAcceptanceSource } from "../../specs/acceptance-file.ts";
+import type { TreeRoot } from "../../region-paths/tree-root.ts";
 import { declaredRegionFiles, extractRegionSection, splitRegionEntry, type UnreadRegionItem, unreadRegionItems } from "../../specs/region-paths.ts";
 import type { Title } from "../../test-titles/read-titles.ts";
 import { goneTitles, verdictOf } from "../../test-titles/test-titles.ts";
@@ -29,8 +30,7 @@ export type PaperworkFacts = Readonly<{
   changed: readonly string[];
   added: readonly string[];
   /** The files and folders at the root of the pull request's tree, head and base. */
-  rootFiles: ReadonlySet<string>;
-  rootDirs: readonly string[];
+  root: TreeRoot;
   /** What the run's ticket states, or null for a pull request no run holds, whose Region is its body's own. */
   ticket: TicketFacts | null;
   /** The titles of the test files that differ, on each side. */
@@ -60,21 +60,16 @@ export function paperworkOf(facts: PaperworkFacts): Paperwork {
 }
 
 function regionMisses(facts: PaperworkFacts): Paperwork {
-  const { body, ticket, tree, changed } = facts;
+  const { body, ticket, root, tree, changed } = facts;
   const regionText = ticket?.regionText ?? body.split("\n").filter((line) => !OUTSIDE_LINE.test(line)).join("\n");
-  const declared = declaredRegionFiles(regionText, rootOf(facts));
+  const declared = declaredRegionFiles(regionText, root);
   if (declared === null) return { misses: [], unchecked: ["no Region is declared, so no changed path was checked against one"] };
-  const unread = unreadRegionItems(regionText, rootOf(facts));
+  const unread = unreadRegionItems(regionText, root);
   if (declared.length === 0 && ticket === null) return { misses: [unreadableRegion(regionText, changed, unread)], unchecked: [] };
   const scope = regionScopeOf(tree, declared, body);
   const outside = changed.filter((file) => standingAgainstRegion(file, { region: scope.region, declared: scope.escaped, treeKey: scope.tree }) === "outside");
   const ignored = scope.malformed.length === 0 ? "" : ` (ignored, an em dash and a reason are required: ${scope.malformed.join("; ")})`;
   return { misses: outside.map((file) => outsideMiss(file, ignored, unread)), unchecked: [] };
-}
-
-/** The `rootFiles` and `rootDirs` of the pull request's tree, as the Region reader takes them. PURE. */
-function rootOf({ rootFiles, rootDirs }: PaperworkFacts): { rootFiles: Set<string>; rootDirs: readonly string[] } {
-  return { rootFiles: new Set(rootFiles), rootDirs };
 }
 
 /** The miss of a changed `file` outside the Region, with the `ignored` escape lines and the `unread` items it lies under. PURE. */

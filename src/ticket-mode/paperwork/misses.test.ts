@@ -18,7 +18,7 @@ const ticket = (...afterMerge: string[]) => ({ regionText: "## Region\n\n- `src/
 const title = (text: string) => ({ path: "src/a.test.ts", text, plain: true });
 
 const facts = (over: Partial<PaperworkFacts> = {}, acceptance = ACCEPTANCE): PaperworkFacts => ({
-  body: COMPLETE, branch: BRANCH, author: "worker", tree: "app", changed: ["src/a.ts", FILE], added: [FILE], rootFiles: new Set(["package.json"]), rootDirs: ["src", "lib"],
+  body: COMPLETE, branch: BRANCH, author: "worker", tree: "app", changed: ["src/a.ts", FILE], added: [FILE], root: { rootFiles: new Set(["package.json"]), rootDirs: ["src", "lib"] },
   ticket: ticket("the check"), titles: { base: [title("works")], head: [title("works")] }, owesAcceptance: true, read: () => acceptance, ...over,
 });
 
@@ -180,6 +180,6 @@ No ticket sets one, so this names it:
 
 test("HEY-393: the two files a11ign/announcement-emulator #308 listed are read by the root folders of its own tree", () => {
   const changed = [".acceptance/fix~build-download-limits.md", "middleware/bundle/build.sh", "middleware/bundle/test_bundle.py", "middleware/other.sh"];
-  const answer = paperworkOf(facts({ ticket: null, body: BODY_308, changed, rootDirs: [".acceptance", "middleware"] }));
+  const answer = paperworkOf(facts({ ticket: null, body: BODY_308, changed, root: { rootFiles: new Set(), rootDirs: [".acceptance", "middleware"] } }));
   assert.deepEqual(answer.misses.filter(({ kind }) => kind === "region").map(({ what }) => what), ["middleware/other.sh is outside the Region and no line says why"]);
 });

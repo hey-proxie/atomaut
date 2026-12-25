@@ -118,7 +118,7 @@ function checkClosedRows(body: string, rest: string[], deps: ClosedRowsDeps): Re
   const prRepo = flagAfter(rest, "--repo") ?? REPO;
   const rows = deps.references.map(referenceName).join(", ");
   const treeKey = treeKeyOf(rest, deps.code);
-  const root = { ...readTreeRoot(deps.git, ["HEAD", `origin/${flagAfter(rest, "--base") ?? "main"}`]), ...(deps.rootFiles ? { rootFiles: deps.rootFiles } : {}) };
+  const root = readTreeRoot(deps.git, ["HEAD", `origin/${flagAfter(rest, "--base") ?? "main"}`], deps.rootFiles);
   const read = readRegions(deps.references, { rowBody: deps.rowBody, root, tree: { key: treeKey, repo: prRepo }, code: deps.code ?? homeProjectDeclaration().code });
   if (read.kind !== "region") return unreadRegionVerdict(read, rows);
   const otherHalf = deps.openPulls ? otherHalfRefusal(read.rows, { prRepo, openPulls: deps.openPulls }) : null;

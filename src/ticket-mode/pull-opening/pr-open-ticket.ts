@@ -345,7 +345,7 @@ export function ticketDraftRefusal(mode: string, rest: string[], ticket: TicketC
  * @param deps.rootFiles the files at the root of the tree, when the caller has listed them
  */
 function regionCheck(body: string, ticket: TicketContext, { git, base, rootFiles }: { git: (args: string[]) => string; base: string; rootFiles?: Set<string>; }): StepVerdict {
-  const declared = declaredRegionFiles(ticket.regionText, { ...readTreeRoot(git, ["HEAD", base]), ...(rootFiles ? { rootFiles } : {}) });
+  const declared = declaredRegionFiles(ticket.regionText, readTreeRoot(git, ["HEAD", base], rootFiles));
   if (declared === null) return { refusal: null, note: "REGION: not checked -- the ticket has no Region section" };
   const scope = regionScopeOf(ticket.treeKey ?? "", declared, body);
   const diff = readDiffNames(git, base);

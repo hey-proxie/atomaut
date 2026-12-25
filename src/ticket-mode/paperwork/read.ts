@@ -83,14 +83,14 @@ async function fetchedCommits({ git }: Clone, { head, view }: ReviewState): Prom
 }
 
 /** What the trees of `base` and `head` say to `git`: the changed and added paths, the root files and folders and the acceptance folder. */
-async function treeFacts({ git }: Clone, { base, head }: Commits): Promise<Pick<PaperworkFacts, "changed" | "added" | "rootFiles" | "rootDirs" | "owesAcceptance" | "read">> {
+async function treeFacts({ git }: Clone, { base, head }: Commits): Promise<Pick<PaperworkFacts, "changed" | "added" | "root" | "owesAcceptance" | "read">> {
   const names = async (args: readonly string[]): Promise<string[]> => (await git(args)).split("\0").filter(Boolean);
   const diff = (only: readonly string[]) => names(["diff", "--name-only", "--no-renames", "-z", ...only, base, head]);
   const [changed, added] = [await diff([]), await diff(["--diff-filter=A"])];
   const sources = new Map(await Promise.all(added.filter(isAcceptancePath).map(async (path) => [path, await git(["show", `${head}:${path}`])] as const)));
   return {
     changed, added,
-    ...treeRootOf(await Promise.all([head, base].map((commit) => git(["ls-tree", "-z", commit])))),
+    root: treeRootOf(await Promise.all([head, base].map((commit) => git(["ls-tree", "-z", commit])))),
     owesAcceptance: (await names(["ls-tree", "--name-only", "-z", base, "--", ACCEPTANCE_DIR])).length > 0,
     read: (path) => sources.get(path) ?? "",
   };

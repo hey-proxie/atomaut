@@ -9,13 +9,15 @@ export type TreeRoot = Readonly<{ rootFiles: Set<string>; rootDirs: readonly str
 const ENTRY = /^\d+ (blob|tree) [0-9a-f]+\t(.+)$/;
 
 /**
- * The root of the tree `git` runs in, at those of `refs` that can be read, or undefined when none names anything: the reader then asks the project's checkout, as it did.
+ * The root of the tree `git` runs in, at those of `refs` that can be read. Where none names anything it is empty, and the reader asks the project's checkout, as it did.
  * @param git runs one git command in the tree
  * @param refs the refs to list
+ * @param rootFiles the files at the root, when the caller has listed them
  */
-export function readTreeRoot(git: (args: string[]) => string, refs: readonly string[]): TreeRoot | undefined {
-  const root = treeRootOf(refs.map((ref) => listingOf(git, ref)));
-  return root.rootFiles.size === 0 && root.rootDirs.length === 0 ? undefined : root;
+export function readTreeRoot(git: (args: string[]) => string, refs: readonly string[], rootFiles?: Set<string>): Partial<TreeRoot> {
+  const read = treeRootOf(refs.map((ref) => listingOf(git, ref)));
+  const root = read.rootFiles.size === 0 && read.rootDirs.length === 0 ? {} : read;
+  return rootFiles ? { ...root, rootFiles } : root;
 }
 
 /**

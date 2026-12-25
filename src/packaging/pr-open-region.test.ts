@@ -442,5 +442,5 @@ test("HEY-393: a row's exact files are read by the root folders of the tree `pr:
   const rowBody = () => "## Region\n\n- `middleware/bundle/build.sh`\n- `middleware/bundle/test_bundle.py`\n";
   const verdict = checkRegion(prBody("Closes #2417"), [], { git, rowBody, rootFiles: NO_ROOT_FILES, code: [] });
   assert.equal(verdict.refusal, null, String(verdict.refusal));
-  assert.match(String(verdict.note), /REGION/);
+  assert.match(String(verdict.note), /2 inside, 0 exempt, 0 cleared/);
 });
