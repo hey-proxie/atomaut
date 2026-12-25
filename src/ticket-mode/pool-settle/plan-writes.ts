@@ -1,6 +1,7 @@
 // @ts-check
 
 /** What an attached plan writes: the Before-merge lines it moves to After merge in the ticket, the stamp it is written with, and its attach to the tracker. */
+import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
 import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { type PlannedAgainst, recordStampedPlan } from "../queue/queue-ticket-text.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
@@ -8,7 +9,7 @@ import { isTransient } from "../outside-calls/attach-retry.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { type PlanStamp, stampedPlan, urlsNamedIn } from "../plan-claims/plan-stamp.ts";
-import { descriptionHash, ticketReadOf, type TicketRead } from "../ticket-source/ticket-read.ts";
+import { ticketReadOf, type TicketRead } from "../ticket-source/ticket-read.ts";
 import { type Move, withMoves } from "../pool-ticket-text/after-merge-move.ts";
 import { dateOf } from "../pool/pool-answer.ts";
 import { recordAnswer } from "../queue/queue-answer.ts";
@@ -118,7 +119,7 @@ async function writeMoves(ctx: PoolContext, { key, moves, briefed }: Moving): Pr
   if ("why" in written) return unwrittenMove(key, briefed, written.why);
   const { fresh, rewritten } = written;
   const planned = briefed === undefined ? null : withMoves(briefed.description, moves, date);
-  return planned !== null && descriptionHash(planned) === descriptionHash(rewritten) ? ticketReadOf({ description: rewritten, updatedAt: fresh.updatedAt }, now()) : briefed;
+  return planned !== null && isSameApartFromRecords(planned, rewritten, boardRecordsOf(ctx.store.get(), key)) ? ticketReadOf({ description: rewritten, updatedAt: fresh.updatedAt }, now()) : briefed;
 }
 
 function unwrittenMove(key: string, briefed: TicketRead | undefined, why: string): TicketRead | undefined {

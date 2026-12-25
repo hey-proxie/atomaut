@@ -34,6 +34,17 @@ test("HEY-406: a fenced look-alike stays, and with no record the description is 
   assert.equal(withoutBoardRecords("a\n\n\n\nb\n", []), "a\n\n\n\nb\n");
 });
 
+test("HEY-406: an edit outside the recorded entry is still a change: a blank line in a fence, or a hard break", () => {
+  const armed = (body: string): string => `${body}\n\n${HEADING}\n\n* **Decision:** ${ARM}\n`;
+  for (const [before, after] of [["```\na\n\n\nb\n```", "```\na\n\nb\n```"], ["one  \ntwo", "one\ntwo"]]) assert.equal(isSameApartFromRecords(armed(before), armed(after), [ARM]), false, before);
+});
+
+test("HEY-406: an entry taken from between two others, or from a section before another, leaves no trace", () => {
+  const notes = "## Notes\n\nMore.";
+  assert.equal(withoutBoardRecords(`${HEADING}\n\n* **Decision:** Keep.\n* **Decision:** ${ARM}\n\n${notes}`, [ARM]), `${HEADING}\n\n* **Decision:** Keep.\n\n${notes}`);
+  assert.equal(withoutBoardRecords(`${BODY}\n\n${HEADING}\n\n* **Decision:** ${ARM}\n\n${notes}`, [ARM]), `${BODY}\n\n${notes}`);
+});
+
 test("HEY-406: the comparisons leave recorded entries out of both texts", () => {
   const armed = `${BODY}\n\n${HEADING}\n\n* **Decision:** ${ARM}\n`;
   assert.equal(changeApartFromRecords(BODY, armed, [ARM]), null);

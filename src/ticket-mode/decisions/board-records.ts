@@ -34,8 +34,8 @@ export const isSameApartFromRecords = (a: string, b: string, records: readonly s
   descriptionHash(withoutBoardRecords(a, records)) === descriptionHash(withoutBoardRecords(b, records));
 
 /**
- * `description` without each `**Decision:**` entry whose whole text is on the record, and without a `## Decisions` heading that leaves with nothing under it. With a record, blank lines are collapsed too, so two texts that differ only in recorded entries come out the same;
- * with none, the description is returned as it is. PURE.
+ * `description` without each `**Decision:**` entry whose whole text is on the record, and without a `## Decisions` section that leaves with nothing in it. Every other line is kept as written, so an edit of one is still a change; with a record, the
+ * description's trailing space is dropped too, so two texts that differ only in recorded entries come out the same. With none, the description is returned as it is. PURE.
  * @param description the ticket's description, or its Decisions alone
  * @param records the texts of the entries the board wrote for the record
  */
@@ -43,28 +43,31 @@ export function withoutBoardRecords(description: string, records: readonly strin
   if (records.length === 0) return description;
   const lines = linesOf(description);
   const recorded = new Set(records.map((text) => entryWords(bulletOf("Decision", text))));
-  const dropped = new Set(lines.flatMap((_, at) => (isRecordedAt(lines, at, recorded) ? span(at, entryEnd(lines, at)) : [])));
-  for (const at of emptiedHeadings(lines, dropped)) dropped.add(at);
-  return lines.filter((_, at) => !dropped.has(at)).map(({ text }) => text.trimEnd()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const dropped = new Set(lines.flatMap((_, at) => (isRecordedAt(lines, at, recorded) ? span(at, textEnd(lines, at)) : [])));
+  for (const at of emptiedSections(lines, dropped)) dropped.add(at);
+  return lines.filter((_, at) => !dropped.has(at)).map(({ text }) => text).join("\n").trimEnd();
 }
 
 const entryWords = (entry: string): string => wordsOf(entry.replace(LINK, "$1"));
 
 const isRecordedAt = (lines: readonly Line[], at: number, recorded: ReadonlySet<string>): boolean =>
-  !lines[at].fenced && ENTRY_START.test(lines[at].text) && recorded.has(entryWords(lines.slice(at, entryEnd(lines, at)).map(({ text }) => text).join("\n")));
+  !lines[at].fenced && ENTRY_START.test(lines[at].text) && recorded.has(entryWords(lines.slice(at, textEnd(lines, at)).map(({ text }) => text).join("\n")));
 
-/** The index past the last line of the entry of `lines` whose bullet is at `from`: the next top-level bullet or heading, outside a fence. */
-function entryEnd(lines: readonly Line[], from: number): number {
+/** The index past the last line of text of the entry of `lines` whose bullet is at `from`: it ends before the next top-level bullet or heading outside a fence, and the blank lines before that one are not its own. */
+function textEnd(lines: readonly Line[], from: number): number {
   const next = lines.findIndex(({ text, fenced }, at) => at > from && !fenced && ENTRY_END.test(text));
-  return next === -1 ? lines.length : next;
+  let end = next === -1 ? lines.length : next;
+  while (lines[end - 1].text.trim() === "") end -= 1;
+  return end;
 }
 
-/** Which of `lines` are `## Decisions` headings that lose an entry to `dropped` and keep nothing but blank lines. */
-function emptiedHeadings(lines: readonly Line[], dropped: ReadonlySet<number>): number[] {
+/** Which of `lines` are in a `## Decisions` section, heading included, that loses an entry to `dropped` and keeps nothing but blank lines. */
+function emptiedSections(lines: readonly Line[], dropped: ReadonlySet<number>): number[] {
   return lines.flatMap(({ text, fenced }, at) => {
     if (fenced || !DECISIONS_HEADING.test(text)) return [];
-    const under = span(at + 1, sectionEnd(lines, at, text.indexOf(" ")));
+    const end = sectionEnd(lines, at, text.indexOf(" "));
+    const under = span(at + 1, end);
     const isEmptied = under.some((line) => dropped.has(line)) && under.every((line) => dropped.has(line) || lines[line].text.trim() === "");
-    return isEmptied ? [at] : [];
+    return isEmptied ? span(at, end) : [];
   });
 }

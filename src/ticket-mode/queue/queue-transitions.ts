@@ -336,12 +336,15 @@ export function batchPlanDone(queue: Queue, key: string, { repo, waitMerged = []
  * @param options.now the time the plan was done
  */
 export function planDone(queue: Queue, key: string, { unattended = true, now }: { unattended?: boolean; now?: number } = {}): Queue {
-  const planned = replace(queue, key, ({ ticket, repos, model, effort, queuedAt, blockers, plan, learned, blockersDeclared, plannedAgainst, movedFrom, steps, continues, stepBase, overlapOverride, brokenBlockers, fallbacks, refiled }) =>
-    ({ ticket, repos, model, effort, ...(unattended ? { planned: true } : {}), ...(plan ? { plannedWith: plan } : {}), ...(learned ? { learned } : {}), ...(blockersDeclared ? { blockersDeclared } : {}), ...(plannedAgainst ? { plannedAgainst } : {}),
+  const planned = replace(queue, key, ({ ticket, repos, model, effort, queuedAt, blockers, plan, learned, blockersDeclared, plannedAgainst, movedFrom, steps, continues, stepBase, overlapOverride, brokenBlockers, fallbacks, refiled, ...rest }) =>
+    ({ ticket, repos, model, effort, ...(unattended ? { planned: true } : {}), ...(plan ? { plannedWith: plan } : {}), ...(learned ? { learned } : {}), ...(blockersDeclared ? { blockersDeclared } : {}), ...(plannedAgainst ? { plannedAgainst } : {}), ...recordsOf(rest),
       ...(movedFrom ? { movedFrom } : {}), ...(refiled ? { refiled } : {}), ...(steps ? { steps } : {}), ...(continues ? { continues } : {}), ...(stepBase ? { stepBase } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(fallbacks ? { fallbacks } : {}), phase: "queued", queuedAt, ...(blockers ? { blockers } : {}) }));
   const entry = find(queue, key);
   return entry === undefined ? planned : logEvent(planned, key, { at: now, body: { kind: "planned", link: entry.ticket.url ?? null } });
 }
+
+/** The record of the board's own Decisions entries (`boardRecords`, HEY-406), which a planned run keeps beside its plan's stamp when it has one. PURE. */
+const recordsOf = ({ boardRecords }: Readonly<{ boardRecords?: Entry["boardRecords"] }>): Pick<Entry, "boardRecords"> => (boardRecords ? { boardRecords } : {});
 
 /**
  * A person answered a parked run's agent, which is working again: the run is live once more, and its old outcome and tracker state are dropped.
