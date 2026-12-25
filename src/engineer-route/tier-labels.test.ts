@@ -9,7 +9,8 @@ test("`tier:haiku` decides before the provider is asked, and the provider's cont
   const labelled = await routeEngineer(rowOf({ labels: ["ready", "tier:haiku"] }), rigged.deps);
   assert.deepEqual([labelled.route, labelled.via, labelled.profile?.model], ["haiku/high", "override", HAIKU_MODEL_ID]);
   assert.equal(rigged.calls(), 0);
-  assert.equal((await routeEngineer(rowOf(), rigged.deps)).route, "sonnet/high", "the control: the same row unlabelled is routed by the (contrary) answers");
+  const unlabelled = await routeEngineer(rowOf(), rigged.deps);
+  assert.equal(unlabelled.route, "sonnet/high", "the control: the same row unlabelled is routed by the (contrary) answers");
   assert.equal(rigged.calls(), 1);
 });
 
@@ -24,7 +25,8 @@ test("`tier:haiku` keeps its refusals: lane:ceo, needs:chairman, a workflows Reg
     assert.deepEqual([routed.route, routed.via, routed.profile], ["sonnet/high", "override", null], JSON.stringify(over));
   }
   assert.equal(rigged.calls(), 0);
-  assert.equal((await routeEngineer(rowOf({ labels: ["tier:haiku"] }), rigged.deps)).route, "haiku/high", "the control: none of the four is the same row");
+  const control = await routeEngineer(rowOf({ labels: ["tier:haiku"] }), rigged.deps);
+  assert.equal(control.route, "haiku/high", "the control: none of the four is the same row");
 });
 
 test("a row nothing may lower is never asked: lane:ceo, needs:chairman, a workflows Region, no command Acceptance, and not even the fallback's Sonnet/medium", async () => {
@@ -34,5 +36,6 @@ test("a row nothing may lower is never asked: lane:ceo, needs:chairman, a workfl
     assert.deepEqual([routed.route, routed.via], ["sonnet/high", "refused"], JSON.stringify(over));
   }
   assert.equal(rigged.calls(), 0);
-  assert.equal((await routeEngineer(rowOf(), rigged.deps)).via, "jev", "the control: the unrefused row IS asked");
+  const unrefused = await routeEngineer(rowOf(), rigged.deps);
+  assert.equal(unrefused.via, "jev", "the control: the unrefused row IS asked");
 });

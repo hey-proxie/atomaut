@@ -10,7 +10,7 @@ import { orgHealthOrders, orgHealthReadings } from "../org-health/fleet-build-re
 import { SIGNALS } from "../org-health/thresholds.ts";
 import { STALL_UNTOLD_RELEASE_MS } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { BOARD, DAY, MINUTE, NOW, claimRecord, edged, facts, found, held, mergedPull, requestsOf, row, tracker } from "../board-truth-audit/board-truth.test.support.ts";
 
 afterEach(() => forgetActivation());

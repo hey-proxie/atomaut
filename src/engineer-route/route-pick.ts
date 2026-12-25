@@ -9,7 +9,8 @@ import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 import { ROUTE_DATA } from "./route-criteria.ts";
 import { ROUTE_COST } from "./route-costs.ts";
 import { PROBABILITY_PLACES, showProbability } from "./route-probabilities.ts";
-import type { Because, Picked, Route, RouteDeps, Verdict } from "./route-shapes.ts";
+import type { Because, Picked, Route, RouteDependencies, Verdict } from "./route-shapes.types.ts";
+import type { PickedOutcome, ThresholdRule } from "./route-pick.types.ts";
 
 const ROUTE_INSTRUCTIONS = "Pick the cheapest route that finishes this row in one pass, with no move up to a stronger route afterwards. When unsure between two, pick the dearer: a row that moves up costs more than one that started there.";
 /** The key in `.agent-org/decisions.json` that makes a Tests-first row Haiku's unless the provider vetoes. */
@@ -19,10 +20,10 @@ export const HAIKU_DEFAULT_CI_FAILURES = 3;
 
 /**
  * The flag's reading from `.agent-org/decisions.json`; an unreadable file is OFF, which is what the route was before.
- * @param deps where the switches come from
+ * @param dependencies where the switches come from
  */
-export function haikuDefaultOn(deps: Pick<RouteDeps, "switches" | "switchesPath" | "diagnostic" | "state" | "read">): boolean {
-  const switches = deps.switches ?? (deps.switchesPath === undefined ? {} : readSwitches(deps.switchesPath, { diagnostic: deps.diagnostic ?? printDiagnostic, state: deps.state ?? processState, read: deps.read ?? readFileSync }));
+export function isHaikuDefaultOn(dependencies: Pick<RouteDependencies, "switches" | "switchesPath" | "diagnostic" | "state" | "read">): boolean {
+  const switches = dependencies.switches ?? (dependencies.switchesPath === undefined ? {} : readSwitches(dependencies.switchesPath, { diagnostic: dependencies.diagnostic ?? printDiagnostic, state: dependencies.state ?? processState, read: dependencies.read ?? readFileSync }));
   return (switches as Record<string, boolean | undefined>)[HAIKU_DEFAULT_SWITCH] === true;
 }
 
@@ -66,25 +67,25 @@ export function acceptPick(answer: Answer, fallback: Route, routing: Pick<Routin
   return { route: pick, via: "jev", because: "jev", why: `the provider picked ${pick} at P=${showProbability(probability)} (${rule})` };
 }
 
-function thresholdOf(pick: Route, fallback: Route, routing: Pick<RoutingDeclaration, "cheaperMinP" | "dearerMinP">): { needed: number; rule: string } {
-  const cheaper = ROUTE_COST[pick] < ROUTE_COST[fallback];
-  const needed = cheaper ? routing.cheaperMinP : routing.dearerMinP;
-  return { needed, rule: `a pick ${cheaper ? "cheaper" : "dearer"} than the fallback ${fallback} needs P >= ${needed}` };
+function thresholdOf(pick: Route, fallback: Route, routing: Pick<RoutingDeclaration, "cheaperMinP" | "dearerMinP">): ThresholdRule {
+  const isCheaper = ROUTE_COST[pick] < ROUTE_COST[fallback];
+  const needed = isCheaper ? routing.cheaperMinP : routing.dearerMinP;
+  return { needed, rule: `a pick ${isCheaper ? "cheaper" : "dearer"} than the fallback ${fallback} needs P >= ${needed}` };
 }
 
 /**
  * The project's `routing` block: the caller's, else the home declaration's. A declaration that cannot be read routes as before, and says so: the route lowers cost and must not cost a start.
- * @param deps the caller's `routing` block and diagnostic, when given
+ * @param dependencies the caller's `routing` block and diagnostic, when given
  */
-export function routingOf(deps: Pick<RouteDeps, "routing" | "diagnostic">): RoutingDeclaration {
-  return deps.routing === undefined ? declaredRouting(deps.diagnostic) : deps.routing;
+export function routingOf(dependencies: Pick<RouteDependencies, "routing" | "diagnostic">): RoutingDeclaration {
+  return dependencies.routing === undefined ? declaredRouting(dependencies.diagnostic) : dependencies.routing;
 }
 
-function declaredRouting(diagnostic: RouteDeps["diagnostic"]): RoutingDeclaration {
+function declaredRouting(diagnostic: RouteDependencies["diagnostic"]): RoutingDeclaration {
   try {
     return homeProjectDeclaration().routing;
-  } catch (err) {
-    (diagnostic ?? printDiagnostic)(`atomaut: engineer-route: the project declaration could not be read (${err instanceof Error ? err.message : String(err)}), so the route is composed as before`);
+  } catch (error) {
+    (diagnostic ?? printDiagnostic)(`atomaut: engineer-route: the project declaration could not be read (${Error.isError(error) ? error.message : String(error)}), so the route is composed as before`);
     return ABSENT_ROUTING;
   }
 }
@@ -112,18 +113,18 @@ const PICKED_LINE = /\[pick (\S+); ran (\S+); because (\S+); P (.*?); (\d+)ms\]/
 
 export function pickedText(ran: Route, { pick, because, probabilities, ms }: Picked): string {
   const given = probabilities === null ? "not given" : Object.entries(probabilities).map(([route, p]) => `${route}=${showProbability(p)}`).join(" ");
-  return `[pick ${pick ?? "none"}; ran ${ran}; because ${because}; P ${given}; ${Math.round(ms)}ms]`;
+  return `[pick ${pick === null ? "none" : pick}; ran ${ran}; because ${because}; P ${given}; ${Math.round(ms)}ms]`;
 }
 
 /**
  * The route question's bracket out of an outcome line, or `null` for a line that has none (a `traits` line, or one written before #4904).
  * @param outcome an outcome line of the decision log
  */
-export function pickedOf(outcome: string): (Picked & { ran: string }) | null {
+export function pickedOf(outcome: string): PickedOutcome | null {
   const [, pick, ran, because, given, ms] = PICKED_LINE.exec(outcome) ?? [];
   if (ran === undefined) return null;
   const probabilities = given === "not given" ? null : Object.fromEntries(given.split(" ").map((entry) => {
-    const [route, share] = entry.split("=");
+    const [route, share] = entry.split("=", 2);
     return [route, Number(share)];
   }));
   return { pick: pick === "none" ? null : pick, ran, because: because as Because, probabilities, ms: Number(ms) };

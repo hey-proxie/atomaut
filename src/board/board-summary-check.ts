@@ -15,7 +15,7 @@ import { REPO, ROOT, gh, REPORTED_KINDS } from "./board-data.ts";
 import { rows } from "../plugins/rows.ts";
 import { dirOnOriginMain, summaryOnOriginMain } from "./board-origin-main-reads.ts";
 import { editionDay } from "./board-discussion.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { AbsenceFinish, AbsenceNotice, AbsencePosting, InstantDriftInput, LondonWallClock, RecordReader, ReportedRecordInput, StatedWritingTime, SummaryOnMainInput, SummaryVerdictInput, Verdict } from "./board-summary-check.types.ts";
 
 const ISSUE = "20";

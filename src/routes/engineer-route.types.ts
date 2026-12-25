@@ -1,5 +1,5 @@
 import type { Answer, Decision } from "../decisions/decision-provider.types.ts";
-import type { Provided, Route, RouteDeps as RouteDependencies, RouteRow, Routed, Verdict, Via } from "../engineer-route/route-shapes.ts";
+import type { Provided, Route, RouteDependencies, RouteRow, Routed, Verdict, Via } from "../engineer-route/route-shapes.types.ts";
 
 /** A route before its window is sized, with the row, the provider's answers and the dependencies the switch is read from. */
 export type WindowInput = { routed: Routed; row: RouteRow; provided: Provided | null; dependencies: RouteDependencies };

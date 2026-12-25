@@ -8,7 +8,7 @@ import { APPROVED_DIRTY_MINUTES, APPROVED_DIRTY_SIGNAL, HOLDS_PER_PR, HOLDS_PER_
 import type { DirtyPr, PoolReading } from "./claim-and-tick-readings.types.ts";
 import { MAX_NAMED, MS_PER_MINUTE, POOL_LOW_FRACTION, SIGNALS, ageText, clear, hourOf, unknown } from "./thresholds.ts";
 import type { Reading } from "./index.types.ts";
-import { compareCodeUnits } from "./code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type {
   ApprovedDirtyInput, ApprovedDirtyReadingInput, ApprovedRequiredInput, ApprovedRequiredPr, ApprovedRequiredReadingInput, HoldsPerPrInput, HostLookup, LedgerPathsInput,
   PoolLowInput, RerunFailure, RerunPr, SameWayRerunInput, SessionPrOutsideInput, SessionPrOutsideReadingInput, SpenderLookup, SpenderOfAccountInput,

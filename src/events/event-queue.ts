@@ -2,23 +2,11 @@
  * Reads only the queue and cursor files: no `gh` and no network, which a test pins through the import list.
  */
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import type { AckThroughOptions, Cursor, QueueCursorPaths, ReadLines, ReadResult, Scope, QueueLineNote } from "./event-queue.types.ts";
+export type { Scope } from "./event-queue.types.ts";
 import type { QueueLine } from "../event-receiver.ts";
 
-export type Scope =
-  | { repo: string; kind: "pr" | "issue"; number: number; }
-  | { repo: string; kind: "sha" | "merge-group"; sha: string; };
-
-export type ReadResult = {
-  events: QueueLine[];
-  /** Complete lines after the cursor that did not parse as an event. Named on stderr; never thrown over, never silently dropped. */
-  unreadable: number;
-  /** The byte offset just past the last complete line read: what to hand `ackThrough` once the events are handled. */
-  through: number;
-  /** The inode of the file `through` is an offset of, to hand `ackThrough` with it. */
-  inode?: number;
-};
-
-const CHECK_EVENTS = ["check_suite", "check_run", "workflow_run"];
+const CHECK_EVENTS = new Set(["check_suite", "check_run", "workflow_run"]);
 const NEWLINE = 0x0a;
 
 /**
@@ -29,19 +17,17 @@ const NEWLINE = 0x0a;
  * @param given.queuePath the queue file the receiver appends to
  * @param given.cursorPath the file holding the cursor
  */
-export function readNewEvents({ queuePath, cursorPath }: { queuePath: string; cursorPath: string; }): ReadResult {
+export function readNewEvents({ queuePath, cursorPath }: QueueCursorPaths): ReadResult {
   const cursor = readCursor(cursorPath);
   const inode = inodeOf(queuePath);
   if (inode === undefined) return { events: [], unreadable: 0, through: cursor.offset };
-  const rotated = wasRenamed(queuePath, cursor, inode);
-  const before = rotated ? unreadOfRenamed(`${queuePath}.1`, cursor) : NOTHING;
-  const after = readLines(queuePath, rotated ? 0 : cursor.offset);
+  const isRotated = wasRenamed(queuePath, cursor, inode);
+  const before = isRotated ? unreadOfRenamed(`${queuePath}.1`, cursor) : NOTHING;
+  const after = readLines(queuePath, isRotated ? 0 : cursor.offset);
   return { events: [...before.events, ...after.events], unreadable: before.unreadable + after.unreadable, through: after.through, inode };
 }
 
-type Lines = { events: QueueLine[]; unreadable: number; through: number; };
-
-const NOTHING: Lines = { events: [], unreadable: 0, through: 0 };
+const NOTHING: ReadLines = { events: [], unreadable: 0, through: 0 };
 
 const inodeOf = (path: string): number | undefined => statSync(path, { throwIfNoEntry: false })?.ino;
 
@@ -63,7 +49,7 @@ const sizeOf = (path: string): number => statSync(path, { throwIfNoEntry: false 
  * @param path the renamed queue file
  * @param cursor the offset the reader stopped at, and the inode of the file it was in
  */
-function unreadOfRenamed(path: string, cursor: Cursor): Lines {
+function unreadOfRenamed(path: string, cursor: Cursor): ReadLines {
   return cursor.inode === undefined || inodeOf(path) === cursor.inode ? readLines(path, cursor.offset) : NOTHING;
 }
 
@@ -72,7 +58,7 @@ function unreadOfRenamed(path: string, cursor: Cursor): Lines {
  * @param path the file to read
  * @param start the byte offset to read from
  */
-function readLines(path: string, start: number): Lines {
+function readLines(path: string, start: number): ReadLines {
   const bytes = readFileSync(path);
   const from = offsetWithin(path, bytes, start);
   const through = Math.max(from, bytes.lastIndexOf(NEWLINE) + 1);
@@ -85,12 +71,12 @@ function readLines(path: string, start: number): Lines {
  * @param text the whole lines
  * @param firstLine the number of the first of them in the file
  */
-function eventsIn(path: string, text: string, firstLine: number): Omit<Lines, "through"> {
+function eventsIn(path: string, text: string, firstLine: number): Omit<ReadLines, "through"> {
   const events: QueueLine[] = [];
   let unreadable = 0;
-  text.split("\n").forEach((line, index) => {
+  for (const [index, line] of text.split("\n").entries()) {
     if (line.trim() !== "") unreadable += noteEventLine({ text: line.trim(), lineNumber: firstLine + index, queuePath: path, events });
-  });
+  }
   return { events, unreadable };
 }
 
@@ -117,7 +103,7 @@ function lineNumberAt(bytes: Buffer, offset: number): number {
   return number;
 }
 
-function noteEventLine({ text, lineNumber, queuePath, events }: { text: string; lineNumber: number; queuePath: string; events: QueueLine[] }): number {
+function noteEventLine({ text, lineNumber, queuePath, events }: QueueLineNote): number {
   const event = parseEvent(text);
   if (event === null) {
     process.stderr.write(`event-queue: ${queuePath} line ${lineNumber} is not an event; counted unreadable\n`);
@@ -132,10 +118,14 @@ function noteEventLine({ text, lineNumber, queuePath, events }: { text: string; 
  * @param text one line of the queue, trimmed
  */
 export function parseEvent(text: string): QueueLine | null {
-  const value: any = jsonOrNull(text);
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
-  if (typeof value.deliveryId !== "string" || typeof value.event !== "string") return null;
-  return value as QueueLine;
+  const value: unknown = jsonOrNull(text);
+  return isQueueLine(value) ? value : null;
+}
+
+function isQueueLine(value: unknown): value is QueueLine {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return typeof record.deliveryId === "string" && typeof record.event === "string";
 }
 
 function jsonOrNull(text: string): unknown {
@@ -146,10 +136,6 @@ function jsonOrNull(text: string): unknown {
   }
 }
 
-/**
- * The cursor: a byte offset into the queue, with the inode of the file the offset is in. It is a byte offset and not a line count, so that a half-written last line is not consumed.
- */
-type Cursor = { offset: number; inode: number | undefined; };
 
 /**
  * The cursor, or offset 0 when there is none. It holds the offset and, since the receiver renames a full queue, the inode of the file the offset is in. One that is neither is a damaged file, and
@@ -172,8 +158,8 @@ function readCursor(cursorPath: string): Cursor {
  * @param given.through the byte offset just past the last line handled
  * @param given.inode the inode of the file the offset is in
  */
-export function ackThrough({ cursorPath, through, inode }: { cursorPath: string; through: number; inode?: number | undefined; }): void {
-  if (!Number.isInteger(through) || through < 0) throw new Error(`event-queue: cannot ack through ${through}: not a byte offset`);
+export function ackThrough({ cursorPath, through, inode }: AckThroughOptions): void {
+  if (!Number.isSafeInteger(through) || through < 0) throw new Error(`event-queue: cannot ack through ${through}: not a byte offset`);
   const temporary = `${cursorPath}.tmp`;
   writeFileSync(temporary, inode === undefined ? `${through}\n` : `${through} ${inode}\n`);
   renameSync(temporary, cursorPath);
@@ -188,12 +174,12 @@ export function scopesOf(events: QueueLine[]): Scope[] {
   const scopes: Scope[] = [];
   for (const event of events) {
     const scope = scopeOf(event);
-    if (scope !== null && addIfNew(seen, scope)) scopes.push(scope);
+    if (scope !== null && isNewScope(seen, scope)) scopes.push(scope);
   }
   return scopes;
 }
 
-function addIfNew(seen: Set<string>, scope: Scope): boolean {
+function isNewScope(seen: Set<string>, scope: Scope): boolean {
   const key = `${scope.repo}\n${scope.kind}\n${"number" in scope ? scope.number : scope.sha}`;
   if (seen.has(key)) return false;
   seen.add(key);
@@ -208,9 +194,9 @@ function scopeOf(event: QueueLine): Scope | null {
   const { repo, number, sha } = event;
   if (typeof repo !== "string" || repo === "") return null;
   if (event.event === "merge_group") return typeof sha === "string" && sha !== "" ? { repo, kind: "merge-group", sha } : null;
-  if (event.event === "issues" || event.event === "issue_comment") return Number.isInteger(number) ? { repo, kind: "issue", number: number as number } : null;
-  if (event.event === "pull_request" || event.event === "pull_request_review" || CHECK_EVENTS.includes(event.event)) {
-    if (Number.isInteger(number)) return { repo, kind: "pr", number: number as number };
+  if (event.event === "issues" || event.event === "issue_comment") return Number.isSafeInteger(number) ? { repo, kind: "issue", number: number as number } : null;
+  if (event.event === "pull_request" || event.event === "pull_request_review" || CHECK_EVENTS.has(event.event)) {
+    if (Number.isSafeInteger(number)) return { repo, kind: "pr", number: number as number };
     return typeof sha === "string" && sha !== "" ? { repo, kind: "sha", sha } : null;
   }
   return null;

@@ -5,7 +5,8 @@
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { countSuppressed, driftOf, fileDrift, type Drift, type Facts, type FileDrift, noContentChange, suppressedPath } from "../events/event-drift.ts";
+import { countSuppressed, driftOf, fileDrift, isNoContentChange, suppressedPath } from "../events/event-drift.ts";
+import type { Drift, Facts, FileDrift } from "../events/event-drift.types.ts";
 import { rows } from "../plugins/rows.ts";
 
 /** A repository is re-read at least this often even when every probe says unchanged: what a probe cannot see (a non-Actions status) is bounded by it. */
@@ -149,7 +150,7 @@ function repoReadOf(repo: string, ctx: ReadContext): RepoRead {
   const probes = !ctx.viaEvents || due ? probePaths(repo).map((path) => ({ path, held: held.tags[path], heldFacts: held.facts?.[path], ...probeOnce({ path, held: held.tags[path] }) })) : [];
   const readAt = held.factsReadAt ?? held.bumpedAt; const namedSince = eventNamed || held.bumpedAt > readAt;
   const drift = ctx.viaEvents && due ? driftOf({ repo, probes, namedSince, windowStartS: readAt, nowS: ctx.nowS }) : null;
-  const isUnchangedContent = ctx.viaEvents && due && drift === null && probes.some(noContentChange);
+  const isUnchangedContent = ctx.viaEvents && due && drift === null && probes.some(isNoContentChange);
   const sameContent = isUnchangedContent ? 1 : 0;
   const changed = (ctx.viaEvents && eventNamed) || probes.some((p) => p.changed);
   return { repo, held, before, due, probes, drift, sameContent, changed, eventNamed, readAt };
