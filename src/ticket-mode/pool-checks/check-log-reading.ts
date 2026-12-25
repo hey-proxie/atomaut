@@ -3,7 +3,7 @@
  * What a failing check's job log says: the cause of a failure that is the infrastructure's or the package registry's, and the reading of one failing
  * check, with its error lines and refusals.
  */
-import { CI_CLASS, errorLinesOfLog, LOG_TIMESTAMP, rateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "../../ci/ci-log-lines.ts";
+import { CI_CLASS, errorLinesOfLog, LOG_TIMESTAMP, isRateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "../../ci/ci-log-lines.ts";
 import { rerunOn5xx } from "../../ci/ci-rerun-on-5xx.ts";
 import type { FailingCheck } from "../../plugins/contracts/code-host.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
@@ -85,7 +85,7 @@ function refusalLinesOfLog(log: string): string[] {
 export function infrastructureCause(log: string): string | null {
   const plain = plainLog(log);
   const tail = errorLinesOfLog(plain).slice(-CAUSE_WINDOW);
-  if (rateLimitOrLostRunner(tail.join("\n"), CI_CLASS)) return "a runner was lost or a rate limit was hit";
+  if (isRateLimitOrLostRunner(tail.join("\n"), CI_CLASS)) return "a runner was lost or a rate limit was hit";
   if (rerunOn5xx({ log: plain, conclusion: "failure", rerunsOnThisHead: false }).action === "rerun") return "GitHub answered with a server error";
   if (tail.some((line) => READS_OUTSIDE.test(line))) return "a network error";
   return null;

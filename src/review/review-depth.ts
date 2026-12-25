@@ -14,7 +14,7 @@
 import { decide, recordOutcome, type DecisionDeps, type Question } from "../decisions/decision-provider.ts";
 import { regionEntries } from "../routes/engineer-route.ts";
 import { splitRegionEntry } from "../specs/region-paths.ts";
-import type { Gh } from "../ci/ci-failure-class.ts";
+import type { Gh } from "../ci/ci-failure-class.types.ts";
 import { rows } from "../plugins/rows.ts";
 export { depthEffort } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 

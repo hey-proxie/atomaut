@@ -5,7 +5,8 @@
  */
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readRows, recordIncident, type FailureSignature, type Run, type SharedGroup, standingOf } from "../ci/ci-failure-class.ts";
+import { readRows, recordIncident, standingOf } from "../ci/ci-failure-class.ts";
+import type { FailureSignature, Run, SharedGroup } from "../ci-failure-class/shared-failure-groups.types.ts";
 
 const MS = 1000;
 const KEEP_DAYS = 14;

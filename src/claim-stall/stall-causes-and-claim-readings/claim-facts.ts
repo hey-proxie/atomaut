@@ -2,11 +2,15 @@
 
 import { resolve } from "node:path";
 import { ownsPr, type Claim } from "../../pulls/pr-ownership.ts";
-import { claimRecordOf, type ClaimRecord } from "../../claims/claim-record.ts";
+import { claimRecordOf } from "../../claims/claim-record.ts";
 import { claimClock, commentMove, landedWork, sessionLabelAddedAt } from "./claim-dating.ts";
 import { holderWorkAtRisk } from "./holder-work-at-risk.ts";
 import { fileMove, newestOwnCommit, type HostReads } from "./git-reads.ts";
-import type { ClaimFacts, ClaimInput, PullRequestLists } from "./claim-types.ts";
+import type { ClaimFacts, ClaimInput, PullRequestLists } from "./claim-types.types.ts";
+import type {
+  FactsArguments, IdentityArguments, LabelledAt, MoveReaders, OnceHeld, OnceRead, PullRequestArguments, ReadersArguments, SkippedClaim,
+} from "./claim-facts.types.ts";
+import type { LabelledAtReader } from "./claim-dating.types.ts";
 
 /**
  * One claimed row's facts, or `{ skip }` saying why it is NOT EVALUATED this tick -- a row with no claim record cannot say
@@ -21,7 +25,7 @@ import type { ClaimFacts, ClaimInput, PullRequestLists } from "./claim-types.ts"
  * @param input the claim's row, its claim record and the tick's lists of pull requests
  * @param io the git, filesystem and label reads the facts are made from
  */
-export function claimFactsFrom(input: ClaimInput, io: HostReads): ClaimFacts | { skip: string; } {
+export function claimFactsFrom(input: ClaimInput, io: HostReads): ClaimFacts | SkippedClaim {
   const record = claimRecordOf(input.comments);
   if (record === null) return { skip: `#${input.row} carries session:${input.session} but no claim record names when or where` };
   const prs = pullRequestsAcrossRepos(input);
@@ -31,47 +35,39 @@ export function claimFactsFrom(input: ClaimInput, io: HostReads): ClaimFacts | {
   return factsOfClaim({ input, io, record, prs });
 }
 
-type FactsArgs = { input: ClaimInput; io: HostReads; record: ClaimRecord; prs: PullRequestLists; };
-
-function factsOfClaim({ input, io, record, prs }: FactsArgs): ClaimFacts {
+function factsOfClaim({ input, io, record, prs }: FactsArguments): ClaimFacts {
   const worktree = record.worktree === null ? null : resolve(input.repo, record.worktree);
-  const dir = worktree !== null && io.exists(worktree) ? worktree : input.repo;
+  const directory = worktree !== null && io.exists(worktree) ? worktree : input.repo;
   const claimant = { row: input.row, branch: record.branch, session: input.session, soleHolder: input.sessionRows === 1,
     ...(input.trackerRepo === undefined ? {} : { trackerRepo: input.trackerRepo }) };
   const labelledAt = labelledAtOf(io, claimant);
   const { merged, held } = landedWork({ merged: prs.merged ?? [], claimant, record, io, labelledAt });
   const clock = claimClock({ record, input, io, labelledAt });
-  const readers = readersOf({ input, io, dir, worktree, record, claimant, merged });
+  const readers = readersOf({ input, io, directory, worktree, record, claimant, merged });
   return { ...identityFactsOf({ input, record, worktree, claimedAt: clock.at }), ...readers,
     ...pullRequestFactsOf({ input, record, claimant, prs, merged, held, clockHeld: clock.held }) };
 }
 
-function labelledAtOf(io: HostReads, claimant: Claim): () => number | null {
-  let labelled: { at: number | null } | undefined;
+function labelledAtOf(io: HostReads, claimant: Claim): LabelledAtReader {
+  let labelled: LabelledAt | undefined;
   return (): number | null => (labelled ??= { at: sessionLabelAddedAt(io.labelEvents?.(claimant.row) ?? null, claimant.session) }).at;
 }
 
-type ReadersArgs = { input: ClaimInput; io: HostReads; dir: string; worktree: string | null; record: ClaimRecord; claimant: Claim; merged: ReturnType<typeof landedWork>["merged"]; };
-
-function readersOf({ input, io, dir, worktree, record, claimant, merged }: ReadersArgs) {
-  const { commit, push } = moveReadersOf(record.branch, io, dir);
+function readersOf({ input, io, directory, worktree, record, claimant, merged }: ReadersArguments) {
+  const { commit, push } = moveReadersOf(record.branch, io, directory);
   return { commit, push,
     file: once(() => (worktree !== null && io.exists(worktree) ? fileMove(io, worktree) : null)),
     work: once(() => holderWorkAtRisk(io, { worktree, branch: record.branch, repo: input.repo,
       ...(merged?.repoKey ? { merged: { repoKey: merged.repoKey, head: merged.headRefName, claimant } } : {}) })) };
 }
 
-type IdentityArgs = { input: ClaimInput; record: ClaimRecord; worktree: string | null; claimedAt: number; };
-
-function identityFactsOf({ input, record, worktree, claimedAt }: IdentityArgs) {
+function identityFactsOf({ input, record, worktree, claimedAt }: IdentityArguments) {
   return { row: input.row, session: input.session, claimedAt, branch: record.branch, worktree,
     ...(input.title === undefined ? {} : { title: input.title }),
     comment: commentMove(input.comments, record, input.session) };
 }
 
-type PullRequestArgs = { input: ClaimInput; record: ClaimRecord; claimant: Claim; prs: PullRequestLists; merged: ReturnType<typeof landedWork>["merged"]; held: string | null; clockHeld: string | null; };
-
-function pullRequestFactsOf({ input, record, claimant, prs, merged, held, clockHeld }: PullRequestArgs) {
+function pullRequestFactsOf({ input, record, claimant, prs, merged, held, clockHeld }: PullRequestArguments) {
   const ownPrs = prs.open.filter((p) => ownsPr(claimant, p) !== null);
   return { openPrs: ownPrs.length, mergedPr: mergedPrOf(merged), waiting: input.waiting, blockedBy: input.blockedBy,
     ...(input.waitKind === undefined ? {} : { waitKind: input.waitKind }),
@@ -84,12 +80,12 @@ function pullRequestFactsOf({ input, record, claimant, prs, merged, held, clockH
  * claim that names no branch.
  * @param branch the claim record's branch, or `null` when it names none
  * @param io the host's reads
- * @param dir the directory the reads run in
+ * @param directory the directory the reads run in
  * @returns the two readers
  */
-function moveReadersOf(branch: string | null, io: HostReads, dir: string): { commit: ClaimFacts["commit"]; push: ClaimFacts["push"]; } {
-  return { commit: branch === null ? () => null : once(() => newestOwnCommit(io.git, dir, branch)),
-    push: branch === null ? () => null : once(() => newestOwnCommit(io.git, dir, `origin/${branch}`)) };
+function moveReadersOf(branch: string | null, io: HostReads, directory: string): MoveReaders {
+  return { commit: branch === null ? () => null : once(() => newestOwnCommit(io.git, directory, branch)),
+    push: branch === null ? () => null : once(() => newestOwnCommit(io.git, directory, `origin/${branch}`)) };
 }
 
 /**
@@ -108,8 +104,8 @@ function mergedPrOf(merged: ReturnType<typeof landedWork>["merged"]): ClaimFacts
  * {@link holderWorkAtRisk} itself and never through a memo, which is what makes it a re-read.
  * @template T @param {() => T} read @returns {() => T}
  */
-export function once<T>(read: () => T): () => T {
-  let held: { value: T } | undefined;
+export function once<T>(read: OnceRead<T>): OnceRead<T> {
+  let held: OnceHeld<T> | undefined;
   return () => (held ??= { value: read() }).value;
 }
 

@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { newestPerName } from "../../ci/newest-check-run.ts";
-import { sharedFailureTick, type RedPr } from "../../ci/ci-failure-class.ts";
+import { sharedFailureTick } from "../../ci/ci-failure-class.ts";
+import type { RedPr } from "../../ci-failure-class/shared-failure-groups.types.ts";
 import { subjectRef } from "../../review/review-attribution.ts";
 import { machineryCanaryTick, readCanaryOptions, realCanaryIo, type Suppression, type CanaryIo } from "../../org-health.ts";
 import { readClaimRefusals } from "../../org-health/claim-and-tick-readings.ts";

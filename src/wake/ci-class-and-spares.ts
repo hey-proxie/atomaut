@@ -1,5 +1,6 @@
 import { writeFileSync, existsSync } from "node:fs";
-import { classifyCiFailure, classLine, classNote, notesTheOrder, readCiFailure, type CiFailure, type Gh } from "../ci/ci-failure-class.ts";
+import { classifyCiFailure, classLine, classNote, doesNoteTheOrder, readCiFailure } from "../ci/ci-failure-class.ts";
+import type { CiFailure, Gh } from "../ci/ci-failure-class.types.ts";
 import { CI_RERUN_ON_5XX } from "../ci/ci-rerun-on-5xx.ts";
 import { depthLine, readDepthState, reviewDepth, type Depth } from "../review/review-depth.ts";
 import { firstLine } from "../agents/herdr-agents.ts";
@@ -25,7 +26,7 @@ export type { ReleaseDeps, ReleaseRequest } from "./ci-class-and-spares/claim-re
 
 /**
  * `ci-failure-class` for each settled-red order. The class and the route go in the journal line whoever chose; the ORDER's text gains them only when the PROVIDER chose, or when a rule
- * names a route a rerun cannot clear (`notesTheOrder`), so otherwise with no provider the order is the gate's, byte for byte.
+ * names a route a rerun cannot clear (`doesNoteTheOrder`), so otherwise with no provider the order is the gate's, byte for byte.
  * A re-fail beyond the cap is still told what failed: reading one log is not a provider call, and classifying costs one.
  * A same-head re-fail is told what failed whoever chose the class, since an order that exists because a rerun did not clear it is half an order without the assertion.
  * @param orders the orders the gate wrote
@@ -136,7 +137,7 @@ async function classifyInto({ notes, order, deps, classify, red, failure, rerunN
  * @param given.failure the check's failure
  */
 function classifiedNote({ rerunNote, decision, red, failure }: { rerunNote: string | null; decision: Awaited<ReturnType<typeof classifyCiFailure>>; red: NonNullable<ReturnType<typeof redPullRequestOf>>; failure: CiFailure; }): string {
-  const parts = [rerunNote, notesTheOrder(decision) ? classNote(decision) : null, red.refail ? refailNote(failure.errorLines) : null];
+  const parts = [rerunNote, doesNoteTheOrder(decision) ? classNote(decision) : null, red.refail ? refailNote(failure.errorLines) : null];
   return parts.filter((part): part is string => part !== null).join("\n\n");
 }
 

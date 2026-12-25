@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Run } from "../ci/ci-failure-class.ts";
+import type { Run } from "../ci-failure-class/shared-failure-groups.types.ts";
 import type { Drift } from "./event-drift.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

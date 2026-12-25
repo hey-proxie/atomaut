@@ -1,15 +1,17 @@
 import { readFileSync } from "node:fs";
-import { cloneOfKey, type CloneAnswer } from "../project/clone-of-key.ts";
-import { parseWaits, conditionHolds, isItemWait, type RefFact } from "../holds/wait-condition.ts";
+export {type CloneAnswer} from "../project/clone-of-key.ts";
+export {cloneOfKey} from "../project/clone-of-key.ts";
+import { parseWaits, conditionHolds, isItemWait } from "../holds/wait-condition.ts";
+import type { ItemReader } from "./stall-causes-and-claim-readings.types.ts";
 
-export { cloneOfKey, type CloneAnswer };
+
 export {
   MINUTE_MS, CLAIM_STALLED, CONTINUATION_CAUSES, MAX_CONTINUATIONS, STALL_INTERVAL_MS, STALL_UNTOLD_RELEASE_MS, INTERRUPTED_SETTLE_MS,
   GONE_CONFIRM_MS, RESTART_RESEND_WINDOW_MS, STALL_STATE_FILE, KEPT_CLAIMS_FILE, RESTART_STATE_FILE, INTERRUPTED_TEXT, THRASH_TEXT, DONE_FOOTER,
 } from "./stall-causes-and-claim-readings/stall-constants.ts";
 export { type GitRun, type HostReads, Unreadable, gitRun, gitInvocation, fileMove, newestOwnCommit } from "./stall-causes-and-claim-readings/git-reads.ts";
 export { holderWorkAtRisk, workAtRisk, workAtRiskInPrRepo } from "./stall-causes-and-claim-readings/holder-work-at-risk.ts";
-export { type ClaimFacts, type Reading, type StallState, type OpenPr, type MergedPr, type ElsewherePrs, type ClaimInput } from "./stall-causes-and-claim-readings/claim-types.ts";
+export { type ClaimFacts, type Reading, type StallState, type OpenPr, type MergedPr, type ElsewherePrs, type ClaimInput } from "./stall-causes-and-claim-readings/claim-types.types.ts";
 export { commentMove, sessionLabelAddedAt, readLabelEvents, prMention } from "./stall-causes-and-claim-readings/claim-dating.ts";
 export { claimFactsFrom, once } from "./stall-causes-and-claim-readings/claim-facts.ts";
 export { withRedChecks, WAIT_RELEASE_KINDS, readClaim, claimReading } from "./stall-causes-and-claim-readings/claim-reading.ts";
@@ -20,11 +22,15 @@ export { withRedChecks, WAIT_RELEASE_KINDS, readClaim, claimReading } from "./st
  * the question the gate's release did. `readRef` is the reader of one referenced item's state (`null` when it could not be read) and `repo` the tracker the
  * row is in, which a bare `#n` of the line names. An UNKNOWN condition (`null`: an unread reference, `manual`, a line outside the grammar) is NOT unmet: a failed
  * read never refuses a claim. A met condition is not refused, so the row is claimable the tick it becomes true.
- * @param body @param {string} repo @param {(ref: { repo: string, number: number }) => RefFact | null} readRef @returns {string | null} the unmet line's text
+ * @param body the row's body
+ * @param repository the tracker the row is in
+ * @param readRef the reader of one referenced item's state, or `null` when it could not be read
+ * @returns the unmet line's text, or `null` when none is unmet
  */
-export function unmetWaitingFor(body: string | null, repo: string, readRef: (ref: { repo: string; number: number; }) => RefFact | null): string | null {
-  for (const wait of parseWaits(body).filter(isItemWait)) {
-    const fact = readRef({ repo: wait.repo ?? repo, number: wait.number });
+export function unmetWaitingFor(body: string | null, repository: string, readRef: ItemReader): string | null {
+  const itemWaits = parseWaits(body).filter(isItemWait);
+  for (const wait of itemWaits) {
+    const fact = readRef({ repo: wait.repo ?? repository, number: wait.number });
     if (fact !== null && conditionHolds(wait, { items: { [wait.key]: fact } }) === false) return wait.text;
   }
   return null;

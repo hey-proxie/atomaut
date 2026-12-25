@@ -4,26 +4,10 @@
 import { attempt } from "../lib/attempt.ts";
 import { ERROR_LINE, LOG_TIMESTAMP, NOT_THE_FAILURE, withoutColour } from "../ci/ci-log-lines.ts";
 import { rows } from "../plugins/rows.ts";
-
-export type Run = (args: string[]) => string;
-/** One red Actions check of an open pull request, as the rollup carries it. */
-export type RedCheck = { name: string; detailsUrl: string; completedAt?: string };
-/** An open pull request with red checks: `ref` is the order's own subject (`pr-7`, `pr-agent-org#7`), `repo` is `owner/name`. */
-export type RedPr = { ref: string; repo: string; number: number; checks: RedCheck[]; headBehind?: boolean };
-/** `file` is the source file the failure names (`null` when the log names none): it decides whether a match is outside the PR's diff, so it is part of the key unless the step is setup. */
-export type FailureSignature = { check: string; step: string; line: string; file: string | null };
-/** `prs` are the orders' subjects; `noted` the same pull requests as `owner/name#n`, which is how an incident row names them. */
-export type SharedGroup = { key: string; signature: FailureSignature; prs: string[]; noted: string[] };
-export type HeldOrder = { subject: string; session: string; key: string };
-export type ReleasedOrder = { subject: string; session: string; key: string; why: "closed" | "unrecorded"; line: string };
-/**
- * What the rows say about a group: hold it (no row yet, or an open row), or release it because its row was closed or could not be filed (a hold with no row behind it is
- * exactly the hold #5098 forbids).
- */
-export type Standing = { hold: true } | { hold: false; why: ReleasedOrder["why"]; row?: number };
-export type OrderLike = { cause?: string; subject?: string; session?: string; discriminator?: string; prompt?: string };
-type KeyedCauses = { keyed: Map<string, { signature: FailureSignature; prs: Set<string> }>; unshared: Set<string> };
-type HoldState = { groupOf: Map<string, SharedGroup>; standingFor: (group: SharedGroup) => Standing; held: HeldOrder[]; freed: ReleasedOrder[] };
+import type {
+  ChangedFilesAt, ChangedFilesOf, FailureSignature, GroupsOfOrdersInput, HoldState, JobRef, KeyedCauses, OrderGroups, OrderLike, RedCheck, RedPr, ReleasedOrder,
+  ReleasedStanding, Run, SharedCandidate, SharedGroup, SharedHoldOptions, SharedHoldResult, SignatureReader, Standing, StandingOf,
+} from "./shared-failure-groups.types.ts";
 
 export const MAX_LINE_CHARS = 160;
 const MAX_SIGNATURE_READS = 12;
@@ -53,22 +37,22 @@ const RELEASE_REASON: Readonly<Record<ReleasedOrder["why"], string>> = {
  * which are never held again. `standing` is what the incident rows say about a group (absent: hold it); a RELEASED group's orders go out carrying the failing job's own line (#5098).
  * Pure given `run`.
  * @param orders the orders the tick would send
- * @param args the pull requests, the gh reader, the refused ones and the standing of each group
- * @param args.prs the red open pull requests
- * @param args.run the gh reader
- * @param args.refused the pull requests whose refresh was refused
- * @param args.standing what the incident rows say about a group
+ * @param options the pull requests, the gh reader, the refused ones and the standing of each group
+ * @param options.prs the red open pull requests
+ * @param options.run the gh reader
+ * @param options.refused the pull requests whose refresh was refused
+ * @param options.standing what the incident rows say about a group
  */
 export function holdSharedFailures<Order extends OrderLike>(
-  orders: readonly Order[], { prs, run, refused = [], standing = () => ({ hold: true }) }: { prs: readonly RedPr[]; run: Run; refused?: readonly string[]; standing?: (group: SharedGroup) => Standing },
-): { orders: Order[]; held: HeldOrder[]; released: ReleasedOrder[]; groups: SharedGroup[] } {
+  orders: readonly Order[], { prs, run, refused = [], standing = () => ({ hold: true }) }: SharedHoldOptions,
+): SharedHoldResult<Order> {
   const { groups, groupOf } = groupsOfOrders(orders, { prs, run, refused });
   const state: HoldState = { groupOf, standingFor: memoStanding(standing), held: [], freed: [] };
   const kept = orders.flatMap((order) => keptOrder(order, state));
   return { orders: kept, held: state.held, released: state.freed, groups };
 }
 
-function groupsOfOrders(orders: readonly OrderLike[], { prs, run, refused }: { prs: readonly RedPr[]; run: Run; refused: readonly string[] }): { groups: SharedGroup[]; groupOf: Map<string, SharedGroup> } {
+function groupsOfOrders(orders: readonly OrderLike[], { prs, run, refused }: GroupsOfOrdersInput): OrderGroups {
   const ordered = new Set(orders.filter(isHoldable).map((o) => o.subject));
   const open = candidates(prs.filter((pr) => ordered.has(pr.ref)));
   const released = new Set(prs.filter((pr) => refused.includes(notedAs(pr))).map((pr) => pr.ref));
@@ -92,12 +76,13 @@ function isHoldable(order: OrderLike): boolean {
  * @param changedOf the files a pull request changes, or `null` when unknown
  */
 export function sharedFailureGroups(
-  prs: readonly RedPr[], read: (check: RedCheck) => FailureSignature | null, changedOf: (pr: RedPr) => readonly string[] | null = () => null,
+  prs: readonly RedPr[], read: SignatureReader, changedOf: ChangedFilesOf = () => null,
 ): SharedGroup[] {
   const { keyed, unshared } = readCauses(prs, read);
   const changedAt = changedAtOf(prs, changedOf);
-  const shared = [...keyed.entries()].map(([key, g]) => ({ key, signature: g.signature, refs: outsideDiff(g.signature, g.prs, changedAt) }))
-    .filter((g) => g.refs.length >= 2 || (g.refs.length === 1 && RUNNER_SETUP_STEP.test(g.signature.step)));
+  const shared = keyed.entries().map(([key, g]) => ({ key, signature: g.signature, refs: outsideDiff(g.signature, g.prs, changedAt) }))
+    .filter((g) => g.refs.length >= 2 || (g.refs.length === 1 && RUNNER_SETUP_STEP.test(g.signature.step)))
+    .toArray();
   return wholeGroups(shared, prs, unshared);
 }
 
@@ -108,11 +93,14 @@ export const notedAs = (pr: Pick<RedPr, "repo" | "number">): string => `${pr.rep
  */
 const candidates = (prs: readonly RedPr[]): RedPr[] => {
   const seen = new Map<string, number>();
-  for (const pr of prs) for (const name of new Set(causes(pr).map((c) => c.name))) seen.set(name, (seen.get(name) ?? 0) + 1);
+  for (const pr of prs) {
+    const names = new Set(causes(pr).map((c) => c.name));
+    for (const name of names) seen.set(name, (seen.get(name) ?? 0) + 1);
+  }
   return prs.filter((pr) => causes(pr).some((c) => (seen.get(c.name) ?? 0) >= 2));
 };
 
-function changedOfMemo(run: Run): (pr: RedPr) => string[] | null {
+function changedOfMemo(run: Run): ChangedFilesOf {
   const changed = new Map<string, string[] | null>();
   return (pr) => {
     if (!changed.has(pr.ref)) changed.set(pr.ref, changedFiles(pr, run));
@@ -130,7 +118,7 @@ function changedFiles(pr: RedPr, run: Run): string[] | null {
   return read.ok && read.value !== null && read.value.length < CHANGED_FILES_PAGE ? read.value : null;
 }
 
-function changedAtOf(prs: readonly RedPr[], changedOf: (pr: RedPr) => readonly string[] | null): (ref: string) => readonly string[] | null {
+function changedAtOf(prs: readonly RedPr[], changedOf: ChangedFilesOf): ChangedFilesAt {
   const byRef = new Map(prs.map((pr) => [pr.ref, pr]));
   return (ref) => {
     const pr = byRef.get(ref);
@@ -138,17 +126,21 @@ function changedAtOf(prs: readonly RedPr[], changedOf: (pr: RedPr) => readonly s
   };
 }
 
-function readCauses(prs: readonly RedPr[], read: (check: RedCheck) => FailureSignature | null): KeyedCauses {
+function readCauses(prs: readonly RedPr[], read: SignatureReader): KeyedCauses {
   const out: KeyedCauses = { keyed: new Map(), unshared: new Set() };
   let reads = 0;
   for (const pr of prs) {
-    causes(pr).forEach((check) => {
+    for (const check of causes(pr)) {
       const signature = reads < MAX_SIGNATURE_READS ? (reads++, read(check)) : null;
-      if (signature === null) out.unshared.add(pr.ref);
-      else addToGroup(out.keyed, pr.ref, signature);
-    });
+      addCause(out, pr.ref, signature);
+    }
   }
   return out;
+}
+
+function addCause(out: KeyedCauses, ref: string, signature: FailureSignature | null): void {
+  if (signature === null) out.unshared.add(ref);
+  else addToGroup(out.keyed, ref, signature);
 }
 
 function addToGroup(keyed: KeyedCauses["keyed"], ref: string, signature: FailureSignature): void {
@@ -158,11 +150,11 @@ function addToGroup(keyed: KeyedCauses["keyed"], ref: string, signature: Failure
   keyed.set(key, group);
 }
 
-function outsideDiff(signature: FailureSignature, refs: Set<string>, changedAt: (ref: string) => readonly string[] | null): string[] {
+function outsideDiff(signature: FailureSignature, refs: Set<string>, changedAt: ChangedFilesAt): string[] {
   return [...refs].filter((ref) => {
     if (isSetup(signature)) return true;
     const changed = signature.file === null ? null : changedAt(ref);
-    return signature.file !== null && changed !== null && !touchesDiff(signature.file, changed);
+    return signature.file !== null && changed !== null && !isTouchingDiff(signature.file, changed);
   });
 }
 
@@ -171,23 +163,24 @@ function outsideDiff(signature: FailureSignature, refs: Set<string>, changedAt: 
  * @param file the failing file
  * @param changed the files the pull request changes
  */
-export function touchesDiff(file: string, changed: readonly string[]): boolean {
-  const bare = (path: string) => path.replace(/\.(?:test|spec)(?=\.[^./]+$)/, "");
-  const same = (a: string, b: string) => a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
-  return changed.some((path) => same(bare(path), bare(file)));
+export function isTouchingDiff(file: string, changed: readonly string[]): boolean {
+  return changed.some((path) => isSameFile(bareFileName(path), bareFileName(file)));
 }
 
-function wholeGroups(shared: readonly { key: string; signature: FailureSignature; refs: string[] }[], prs: readonly RedPr[], unshared: Set<string>): SharedGroup[] {
+const bareFileName = (path: string): string => path.replace(/\.(?:test|spec)(?=\.[^./]+$)/, "");
+const isSameFile = (a: string, b: string): boolean => a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
+
+function wholeGroups(shared: readonly SharedCandidate[], prs: readonly RedPr[], unshared: Set<string>): SharedGroup[] {
   const sharedRefs = new Map<string, number>();
   for (const g of shared) for (const ref of g.refs) sharedRefs.set(ref, (sharedRefs.get(ref) ?? 0) + 1);
   const redCount = new Map(prs.map((pr) => [pr.ref, causes(pr).length]));
-  const whole = (ref: string) => !unshared.has(ref) && (sharedRefs.get(ref) ?? 0) === redCount.get(ref);
+  const isWhole = (ref: string) => !unshared.has(ref) && (sharedRefs.get(ref) ?? 0) === redCount.get(ref);
   const noted = new Map(prs.map((pr) => [pr.ref, notedAs(pr)]));
-  return shared.map((g) => ({ key: g.key, signature: g.signature, prs: g.refs.filter(whole) })).filter((g) => g.prs.length > 0)
+  return shared.map((g) => ({ key: g.key, signature: g.signature, prs: g.refs.filter(isWhole) })).filter((g) => g.prs.length > 0)
     .map((g) => ({ ...g, noted: g.prs.map((ref) => noted.get(ref)!) }));
 }
 
-function memoStanding(standing: (group: SharedGroup) => Standing): (group: SharedGroup) => Standing {
+function memoStanding(standing: StandingOf): StandingOf {
   const standings = new Map<string, Standing>();
   return (group) => {
     const known = standings.get(group.key);
@@ -210,7 +203,7 @@ function keptOrder<Order extends OrderLike>(order: Order, state: HoldState): Ord
   return [{ ...order, prompt: `${order.prompt === undefined ? "" : `${order.prompt}\n\n`}${releasedWords(group, verdict)}` }];
 }
 
-const releasedWords = (group: SharedGroup, standing: Extract<Standing, { hold: false }>): string =>
+const releasedWords = (group: SharedGroup, standing: ReleasedStanding): string =>
   `SHARED-FAILURE HOLD RELEASED (${standing.row === undefined ? "" : `#${standing.row}: `}${RELEASE_REASON[standing.why]}): this red is NOT being held for an incident, so it is yours to read. `
   + `The failing job \`${group.signature.check}\`, step \`${group.signature.step}\`, says: ${group.signature.line}`;
 
@@ -227,7 +220,7 @@ export function readSignature(check: RedCheck, run: Run): FailureSignature | nul
   return read.ok ? read.value : null;
 }
 
-function signatureOfJob(check: RedCheck, job: { repo: string; jobId: string }, run: Run): FailureSignature | null {
+function signatureOfJob(check: RedCheck, job: JobRef, run: Run): FailureSignature | null {
   const failedStep = rows().jobFailedStepOf({ ...job, run });
   if (failedStep === null || AGGREGATOR_STEP.test(failedStep)) return null;
   const lines = withoutColour(rows().jobLogTextOf({ ...job, run })).split("\n");
@@ -241,11 +234,12 @@ function signatureOfJob(check: RedCheck, job: { repo: string; jobId: string }, r
  * @param lines the job's log lines
  */
 function failureLine(lines: readonly string[]): number {
-  const text = (line: string) => line.replace(LOG_TIMESTAMP, "").trim();
-  const plausible = lines.map((line, at) => [at, text(line)] as const).filter(([, line]) => ERROR_LINE.test(line) && !NOT_THE_FAILURE.test(line));
+  const plausible = lines.map((line, at) => [at, plainLogText(line)] as const).filter(([, line]) => ERROR_LINE.test(line) && !NOT_THE_FAILURE.test(line));
   const named = plausible.find(([, line]) => TEST_FAILURE.test(line)) ?? plausible[0];
   return named?.[0] ?? lines.findIndex((line) => ERROR_LINE.test(line));
 }
+
+const plainLogText = (line: string): string => line.replace(LOG_TIMESTAMP, "").trim();
 
 /**
  * The first source file named from the failing line on, as the repository writes it (the runner's checkout prefix and any `:line:col` removed); `null` when none is named.
@@ -253,7 +247,8 @@ function failureLine(lines: readonly string[]): number {
  * @param from the index of the failing line
  */
 function failingFile(lines: readonly string[], from: number): string | null {
-  for (const line of lines.slice(from, from + FILE_WINDOW_LINES)) {
+  const window = lines.slice(from, from + FILE_WINDOW_LINES);
+  for (const line of window) {
     const found = namedFileOf(line);
     if (found !== undefined) return found;
   }
@@ -266,7 +261,11 @@ function namedFileOf(line: string): string | undefined {
   return found.replace(/^.*?\/work\/[^/]+\/[^/]+\//, "").replace(/^\.\//, "");
 }
 
-const normalise = (line: string): string => SIGNATURE_NOISE.reduce((text, [pattern, to]) => text.replace(pattern, to), withoutColour(line)).trim().slice(0, MAX_LINE_CHARS);
+function normalise(line: string): string {
+  let text = withoutColour(line);
+  for (const [pattern, to] of SIGNATURE_NOISE) text = text.replace(pattern, () => to);
+  return text.trim().slice(0, MAX_LINE_CHARS);
+}
 const isSetup = (signature: FailureSignature): boolean => SETUP_STEP.test(signature.step);
 /**
  * The key two failures share when they are the same failure. A setup step's file is incidental (a path in an npm error), so only another step's file is part of it.

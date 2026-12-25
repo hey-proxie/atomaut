@@ -2,7 +2,7 @@
 
 import { STALL_INTERVAL_MS, STALL_UNTOLD_RELEASE_MS } from "./stall-constants.ts";
 import { latest } from "./claim-dating.ts";
-import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.ts";
+import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.types.ts";
 
 /**
  * The second reading of a REMEMBERED nudge, for a claim the clock called quiet-but-fine. The worktree is read HERE and only here: a row with no

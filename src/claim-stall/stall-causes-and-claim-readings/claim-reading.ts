@@ -7,7 +7,8 @@ import { STALL_INTERVAL_MS } from "./stall-constants.ts";
 import { latest, prMention } from "./claim-dating.ts";
 import { goneReading, goneWithOpenPrReading } from "./gone-holder-reading.ts";
 import { rememberedNudge, secondReading } from "./nudge-second-reading.ts";
-import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.ts";
+import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.types.ts";
+import type { CreatedAtPr, IdleAgainArguments, TreesRead, WithRedChecks } from "./claim-reading.types.ts";
 
 /**
  * The reading of one claim, or why it is left alone: {@link clockReading}'s, and then -- for a claim it called `pr-owned` or `moving` -- the
@@ -27,26 +28,26 @@ import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.ts";
  *
  * The stopped clock is for a claim that names a branch: a `Claimed-nothing:` claim keeps N, since it is idle at its prompt by design.
  * @param facts what the claim record, the row and the holder's pull requests say
- * @param ctx the reading's context
- * @param ctx.now the tick's time
- * @param ctx.restartAt when the gate last restarted, or null
- * @param ctx.nudge the nudge the claim holds, or null
- * @param ctx.agents the herdr listing's agents, or null when it could not be read
- * @param ctx.goneSince when the holder was first seen gone, or null
- * @param ctx.idleSince when the holder was first seen idle, or null
- * @param ctx.intervalMs the stall interval, defaulting to STALL_INTERVAL_MS
+ * @param context the reading's context
+ * @param context.now the tick's time
+ * @param context.restartAt when the gate last restarted, or null
+ * @param context.nudge the nudge the claim holds, or null
+ * @param context.agents the herdr listing's agents, or null when it could not be read
+ * @param context.goneSince when the holder was first seen gone, or null
+ * @param context.idleSince when the holder was first seen idle, or null
+ * @param context.intervalMs the stall interval, defaulting to STALL_INTERVAL_MS
  */
-function overlayReading(facts: ClaimFacts, ctx: ReadingContext): Reading {
-  const base = clockReading(facts, ctx);
+function overlayReading(facts: ClaimFacts, context: ReadingContext): Reading {
+  const base = clockReading(facts, context);
   if (base.kind !== "pr-owned" && base.kind !== "moving") return base;
-  const red = facts.nothing !== true && redOwnPrs(withRedChecks(facts.ownPrs)).length > 0;
-  if (facts.openPrs > 0 && !red) return base;
-  const idle = idleClaimantReading(idleArgsOf(facts), ctx);
+  const isRed = facts.nothing !== true && redOwnPrs(withRedChecks(facts.ownPrs)).length > 0;
+  if (!isRed && facts.openPrs > 0) return base;
+  const idle = idleClaimantReading(idleArgumentsOf(facts), context);
   if (idle.kind === "waiting") return base;
-  const counted = facts.openPrs > 0 && facts.nothing !== true;
-  const held = heldNudgeOf(facts, idle, ctx);
-  if (held !== null) return held.kind === "nudged" && !counted ? idleAgainReading({ held, idle, facts, ctx }) : held;
-  return idleTailOf(idle, ctx) ?? base;
+  const isCounted = facts.openPrs > 0 && facts.nothing !== true;
+  const held = heldNudgeOf(facts, idle, context);
+  if (held !== null) return !isCounted && held.kind === "nudged" ? idleAgainReading({ held, idle, facts, context }) : held;
+  return idleTailOf(idle, context) ?? base;
 }
 
 /**
@@ -54,10 +55,10 @@ function overlayReading(facts: ClaimFacts, ctx: ReadingContext): Reading {
  * regime is on (#460), and the wait kinds the claim names. A declaration turns the regime on, in which an idle holder with no fresh and still-true declaration is stalled at M, and a young pull request of its own is no excuse.
  * @param facts what the claim record, the row and the holder's pull requests say
  */
-function idleArgsOf(facts: ClaimFacts): Parameters<typeof idleClaimantReading>[0] {
-  const regime = facts.declared !== undefined && facts.nothing !== true;
+function idleArgumentsOf(facts: ClaimFacts): Parameters<typeof idleClaimantReading>[0] {
+  const isRegime = facts.declared !== undefined && facts.nothing !== true;
   return { session: facts.session, prs: withRedChecks(facts.ownPrs), built: facts.nothing !== true,
-    ...(regime ? { declared: facts.declared } : {}),
+    ...(isRegime ? { declared: facts.declared } : {}),
     waitKinds: [...(facts.waitKind ? [facts.waitKind] : []), ...(facts.blockedBy.length > 0 ? ["blocked-by"] : [])] };
 }
 
@@ -65,25 +66,25 @@ function idleArgsOf(facts: ClaimFacts): Parameters<typeof idleClaimantReading>[0
  * The nudge a claim holds, if any: a counted holder's is answered per stall (a11ign#4437), one held without a counted holder is the remembered nudge's second reading.
  * @param facts what the claim record and the row say
  * @param idle the idle reading the overlay took
- * @param ctx the reading's context: the clock, the nudge and the tick's time
+ * @param context the reading's context: the clock, the nudge and the tick's time
  * @returns the held reading, or `null` when no nudge is outstanding
  */
-function heldNudgeOf(facts: ClaimFacts, idle: IdleReading, ctx: Parameters<typeof claimReading>[1]): Reading | null {
-  const counted = facts.openPrs > 0 && facts.nothing !== true;
-  return ctx.nudge === null ? null : counted ? unansweredNudges(facts, idle, ctx) : rememberedNudge(facts, ctx);
+function heldNudgeOf(facts: ClaimFacts, idle: IdleReading, context: Parameters<typeof claimReading>[1]): Reading | null {
+  const isCounted = facts.openPrs > 0 && facts.nothing !== true;
+  return context.nudge === null ? null : (isCounted ? unansweredNudges(facts, idle, context) : rememberedNudge(facts, context));
 }
 
 /**
  * The reading an idle claim takes when no nudge is outstanding: a stalled claim is nudged once more, a watching one keeps its watch, and an unknown
  * one watches from the remembered idle time (#743).
  * @param idle the idle reading the overlay took
- * @param ctx the reading's context: the clock and the remembered idle time
+ * @param context the reading's context: the clock and the remembered idle time
  * @returns the reading, or `null` when the clock's base reading stands
  */
-function idleTailOf(idle: IdleReading, ctx: Parameters<typeof claimReading>[1]): Reading | null {
-  if (idle.kind === "stall") return { kind: "nudge", idle: true, lastMoveAt: ctx.now - idle.idleMs, idleMs: idle.idleMs };
+function idleTailOf(idle: IdleReading, context: Parameters<typeof claimReading>[1]): Reading | null {
+  if (idle.kind === "stall") return { kind: "nudge", idle: true, lastMoveAt: context.now - idle.idleMs, idleMs: idle.idleMs };
   if (idle.kind === "watching") return { kind: "idle-watch", since: idle.since };
-  if (idle.kind === "unknown" && ctx.idleSince !== null && ctx.idleSince !== undefined) return { kind: "idle-watch", since: ctx.idleSince };
+  if (idle.kind === "unknown" && context.idleSince !== null && context.idleSince !== undefined) return { kind: "idle-watch", since: context.idleSince };
   return null;
 }
 
@@ -92,11 +93,9 @@ function idleTailOf(idle: IdleReading, ctx: Parameters<typeof claimReading>[1]):
  * `hold:`'s own two jobs left out). `idleClaimantReading`, `idleLimitMs` and `redOwnPrs` read that field and nothing of the rollup.
  * @param prs @returns {any[]}
  */
-export function withRedChecks<T extends object>(prs: T[] | undefined): (T & { failingChecks: string[] })[] {
-  return (prs ?? []).map((pr) => ({ ...pr, failingChecks: [...new Set(brokenChecks(pr as never).map((check) => check.name))] }));
+export function withRedChecks<T extends object>(prs: T[] | undefined = []): WithRedChecks<T> {
+  return prs.map((pr) => ({ ...pr, failingChecks: [...new Set(brokenChecks(pr as never).map((check) => check.name))] }));
 }
-
-type IdleAgainArgs = { held: Reading & { kind: "nudged"; }; idle: IdleReading; facts: ClaimFacts; ctx: ReadingContext; };
 
 /**
  * (agent-org#860, a11ign#4957 cause 3) A NUDGED HOLDER THAT IS IDLE AGAIN. The chairman's rule is that a second idle period after the nudge files an incident, and the
@@ -110,15 +109,15 @@ type IdleAgainArgs = { held: Reading & { kind: "nudged"; }; idle: IdleReading; f
  * @param args.held the nudged reading whose holder may be idle again
  * @param args.idle the idle reading the overlay took
  * @param args.facts what the claim record, the row and the holder's pull requests say
- * @param args.ctx the reading's context: the clock, the nudge and the tick's time
+ * @param args.context the reading's context: the clock, the nudge and the tick's time
  */
-function idleAgainReading({ held, idle, facts, ctx }: IdleAgainArgs): Reading {
+function idleAgainReading({ held, idle, facts, context }: IdleAgainArguments): Reading {
   if (idle.kind !== "watching" && idle.kind !== "stall") return held;
   const limit = idleLimitMs({ built: facts.nothing !== true, prs: withRedChecks(facts.ownPrs),
-    ...(facts.declared !== undefined && facts.nothing !== true ? { declared: facts.declared } : {}) });
+    ...(facts.declared === undefined || facts.nothing === true ? {} : { declared: facts.declared }) });
   const runStart = held.deliveredAt === null ? idle.since : Math.max(idle.since, held.deliveredAt);
-  const again = held.deliveredAt !== null && ctx.now - runStart >= limit;
-  return { ...held, idleSince: idle.since, ...(again ? { idleAgain: true as const } : {}) };
+  const isAgain = held.deliveredAt !== null && context.now - runStart >= limit;
+  return { ...held, idleSince: idle.since, ...(isAgain ? { idleAgain: true as const } : {}) };
 }
 
 /**
@@ -136,23 +135,23 @@ function idleAgainReading({ held, idle, facts, ctx }: IdleAgainArgs): Reading {
  * claim as it did before this: the count adds a release and removes none.
  * @param facts what the claim record, the row and the holder's pull requests say
  * @param idle the idle reading the overlay took
- * @param ctx the reading's context: the clock, the nudge and the tick's time
+ * @param context the reading's context: the clock, the nudge and the tick's time
  */
-function unansweredNudges(facts: ClaimFacts, idle: IdleReading, ctx: ReadingContext): Reading | null {
-  const nudge = ctx.nudge as NonNullable<typeof ctx.nudge>;
-  if (progressedSince(nudge.nudgedAt, facts, ctx)) return null;
+function unansweredNudges(facts: ClaimFacts, idle: IdleReading, context: ReadingContext): Reading | null {
+  const nudge = context.nudge as NonNullable<typeof context.nudge>;
+  if (hasProgressedSince(nudge.nudgedAt, facts, context)) return null;
   const count = nudge.count ?? 1;
-  const lastMoveAt = (latest([facts.claimedAt, facts.comment, facts.commit(), facts.push(), ctx.restartAt]) as number);
+  const lastMoveAt = (latest([facts.claimedAt, facts.comment, facts.commit(), facts.push(), context.restartAt]) as number);
   const told = idleAgainReading({ held: { kind: "nudged", nudgedAt: nudge.nudgedAt, deliveredAt: nudge.deliveredAt, lastMoveAt, ...(nudge.idle === true ? { idle: true } : {}),
-    ...(count > 1 ? { count } : {}) }, idle, facts, ctx });
+    ...(count > 1 ? { count } : {}) }, idle, facts, context });
   if (told.kind !== "nudged" || told.idleAgain !== true || idle.kind !== "stall") return told;
   if (count >= MAX_UNANSWERED_NUDGES) return { kind: "release", why: "stalled", lastMoveAt, idleMs: idle.idleMs, nudgedAt: nudge.nudgedAt, idle: true, count, idleSince: idle.since };
-  return { kind: "nudge", idle: true, lastMoveAt: ctx.now - idle.idleMs, idleMs: idle.idleMs, count: count + 1, unanswered: nudge.nudgedAt };
+  return { kind: "nudge", idle: true, lastMoveAt: context.now - idle.idleMs, idleMs: idle.idleMs, count: count + 1, unanswered: nudge.nudgedAt };
 }
 
-function progressedSince(nudgedAt: number, facts: ClaimFacts, ctx: ReadingContext): boolean {
-  const opened = (facts.ownPrs ?? []).map((pr) => Date.parse(String((pr as { createdAt?: string }).createdAt ?? ""))).filter(Number.isFinite);
-  const progress = latest([facts.claimedAt, facts.commit(), facts.push(), ctx.restartAt, ...opened]);
+function hasProgressedSince(nudgedAt: number, facts: ClaimFacts, context: ReadingContext): boolean {
+  const opened = (facts.ownPrs ?? []).map((pr) => Date.parse(String((pr as CreatedAtPr).createdAt ?? ""))).filter(Number.isFinite);
+  const progress = latest([facts.claimedAt, facts.commit(), facts.push(), context.restartAt, ...opened]);
   return progress !== null && nudgedAt <= progress;
 }
 
@@ -179,28 +178,28 @@ function progressedSince(nudgedAt: number, facts: ClaimFacts, ctx: ReadingContex
  * specific, positive outcome that deserves its own message even from a holder that has since closed its workspace.
  *
  * @param facts what the claim record, the row and the holder's pull requests say
- * @param ctx the reading's context: the clock, the nudge, the restart time and the interval
+ * @param context the reading's context: the clock, the nudge, the restart time and the interval
  */
-function clockReading(facts: ClaimFacts, ctx: Parameters<typeof claimReading>[1]): Reading {
-  if (facts.openPrs > 0) return goneWithOpenPrReading(facts, ctx) ?? { kind: "pr-owned" };
+function clockReading(facts: ClaimFacts, context: Parameters<typeof claimReading>[1]): Reading {
+  if (facts.openPrs > 0) return goneWithOpenPrReading(facts, context) ?? { kind: "pr-owned" };
   const landed = mergedReading(facts);
   if (landed !== null) return landed;
-  const gone = goneReading(facts, ctx);
+  const gone = goneReading(facts, context);
   if (gone !== null) return gone;
   if (facts.blockedBy.length > 0) return blockedReading(facts);
   if (facts.waiting !== null) return waitReading(facts, facts.waiting);
-  return quietClaimReading(facts, ctx);
+  return quietClaimReading(facts, context);
 }
 
-function quietClaimReading(facts: ClaimFacts, ctx: ReadingContext): Reading {
-  const interval = ctx.intervalMs ?? STALL_INTERVAL_MS;
-  const cheap = (latest([facts.claimedAt, facts.comment, facts.commit(), facts.push(), ctx.restartAt]) as number);
-  if (ctx.now - cheap < interval) return { kind: "moving", lastMoveAt: cheap };
+function quietClaimReading(facts: ClaimFacts, context: ReadingContext): Reading {
+  const interval = context.intervalMs ?? STALL_INTERVAL_MS;
+  const cheap = (latest([facts.claimedAt, facts.comment, facts.commit(), facts.push(), context.restartAt]) as number);
+  if (context.now - cheap < interval) return { kind: "moving", lastMoveAt: cheap };
   const lastMoveAt = (latest([cheap, facts.file()]) as number);
-  if (ctx.now - lastMoveAt < interval) return { kind: "moving", lastMoveAt };
-  const second = secondReading(facts, ctx, lastMoveAt);
+  if (context.now - lastMoveAt < interval) return { kind: "moving", lastMoveAt };
+  const second = secondReading(facts, context, lastMoveAt);
   if (second !== null) return second;
-  return { kind: "nudge", lastMoveAt, idleMs: ctx.now - lastMoveAt };
+  return { kind: "nudge", lastMoveAt, idleMs: context.now - lastMoveAt };
 }
 
 /**
@@ -227,7 +226,7 @@ function mergedReading(facts: ClaimFacts): Reading | null {
  * @param work @returns {string} the worktrees of the pull request's repository that were read, for a line naming where the work is
  * @param work.trees the list of string
  */
-function treesRead(work: { trees?: string[]; }): string {
+function treesRead(work: TreesRead): string {
   return work.trees === undefined || work.trees.length === 0 ? "" : `, in ${work.trees.join(", ")}`;
 }
 
@@ -271,14 +270,14 @@ function waitReading(facts: ClaimFacts, waiting: string): Reading {
  * `claimReading` that a read which will not answer cannot crash and cannot turn into a release: the thunks reach git, and
  * git that fails is `holding`, the reading that emits nothing and keeps the row's nudge memory out of it.
  * @param facts what the claim record, the row and the holder's pull requests say
- * @param ctx the reading's context: the clock, the nudge, the restart time and the herdr listing
+ * @param context the reading's context: the clock, the nudge, the restart time and the herdr listing
  */
-export function readClaim(facts: ClaimFacts, ctx: Parameters<typeof claimReading>[1]): Reading {
+export function readClaim(facts: ClaimFacts, context: Parameters<typeof claimReading>[1]): Reading {
   try {
-    return claimReading(facts, ctx);
-  } catch (err) {
-    if (err instanceof Unreadable) return { kind: "holding", why: err.message };
-    throw err;
+    return claimReading(facts, context);
+  } catch (error) {
+    if (error instanceof Unreadable) return { kind: "holding", why: error.message };
+    throw error;
   }
 }
 
@@ -288,13 +287,13 @@ export function readClaim(facts: ClaimFacts, ctx: Parameters<typeof claimReading
  * a commit; the clock can only ask its holder, so a stalled one stays `nudged` (the nudge is sent once, and its memory kept) and every other release
  * is `holding`, EXPECTED and so silent -- a line said every tick about it is the defect this row removes. Releasing one is a ruling for `product-manager`.
  * @param facts what the claim record, the row and the holder's pull requests say
- * @param ctx the reading's context, as the overlay takes it
+ * @param context the reading's context, as the overlay takes it
  */
-export function claimReading(facts: ClaimFacts, ctx: Parameters<typeof overlayReading>[1]): Reading {
-  const reading = overlayReading(facts, ctx);
+export function claimReading(facts: ClaimFacts, context: Parameters<typeof overlayReading>[1]): Reading {
+  const reading = overlayReading(facts, context);
   if (facts.nothing !== true || reading.kind !== "release") return reading;
   if (reading.why === "stalled" && reading.nudgedAt !== null) {
-    return { kind: "nudged", nudgedAt: reading.nudgedAt, deliveredAt: ctx.nudge?.deliveredAt ?? null, lastMoveAt: (reading.lastMoveAt as number),
+    return { kind: "nudged", nudgedAt: reading.nudgedAt, deliveredAt: context.nudge?.deliveredAt ?? null, lastMoveAt: (reading.lastMoveAt as number),
       ...(reading.idle ? { idle: true } : {}) };
   }
   return { kind: "holding", expected: true, why: `a claim that names no branch or worktree is never released (${reading.why})` };
