@@ -7,16 +7,12 @@ import { REPO } from "../project/project-identity.ts";
 import { githubIo, ineligibility, mergedClosersOf, PARKED } from "../queue/unpark-satisfied.ts";
 import { waitingOn } from "../holds/waiting-condition.ts";
 import { rows } from "../plugins/rows.ts";
+import type { ReadyGhRunner, ReadyIo, ReadyLabel, ReadyLogLine, ReadyNotPromotableOptions, ReadyOutcomeOptions, ReadyPassOptions, ReadyPromoteOptions, ReadyResult, ReadyStepOptions } from "./ready-when-unblocked.types.ts";
 
 /** The body line a filer writes. A heading prefix is tolerated, the value is exactly `yes` (any other word is not a declaration). */
 const DECLARATION = /^[ \t]*#{0,6}[ \t]*Ready-when-unblocked:[ \t]*yes[ \t]*$/im;
 /** The log line's tail, which the Open-check's PROMOTED count greps for. */
 export const PROMOTED_REASON = "blockers cleared, Ready-when-unblocked";
-
-type LiveRow = { labels: string[], state: string, body: string, blockedBy: { nodes?: { number?: number, state?: string }[] } };
-export type ReadyIo = { read: (number: number) => LiveRow, mergedClosers: (number: number) => { number: number, mergedAt: string }[],
-           promote: (number: number) => { ok: true } | { ok: false, refusal: string } };
-export type ReadyResult = { promoted: number[], kept: { number: number, reason: string }[], errors: { number: number, message: string }[] };
 
 /**
  * @param body the row's body as text; a missing one declares nothing
@@ -36,7 +32,7 @@ const labelsOf = (row: any): string[] => (row?.labels ?? []).map((label: any) =>
  * @param options.now the tick's time, in milliseconds
  * @param io the reads and the promotion, against GitHub or a fake
  */
-export function promoteReadyWhenUnblocked({ clearings, notStartable, now }: { clearings: { row: any; }[]; notStartable: readonly string[]; now: number; }, io: ReadyIo): ReadyResult {
+export function promoteReadyWhenUnblocked({ clearings, notStartable, now }: ReadyPassOptions, io: ReadyIo): ReadyResult {
   const result: ReadyResult = { promoted: [], kept: [], errors: [] };
   for (const clearing of clearings) {
     if (!hasReadyWhenUnblockedDeclaration(clearing.row.body)) continue;
@@ -45,7 +41,7 @@ export function promoteReadyWhenUnblocked({ clearings, notStartable, now }: { cl
   return result;
 }
 
-function stepClearing({ clearing, result, io, notStartable, now }: { clearing: { row: any; }; result: ReadyResult; io: ReadyIo; notStartable: readonly string[]; now: number; }): { name: string; }[] | null {
+function stepClearing({ clearing, result, io, notStartable, now }: ReadyStepOptions): ReadyLabel[] | null {
   try {
     return recordOutcome({ clearing, result, why: tryPromote({ row: clearing.row, io, notStartable, now }) });
   } catch (error) {
@@ -54,7 +50,7 @@ function stepClearing({ clearing, result, io, notStartable, now }: { clearing: {
   }
 }
 
-function recordOutcome({ clearing, result, why }: { clearing: Parameters<typeof stepClearing>[0]["clearing"]; result: ReadyResult; why: string | null; }): { name: string; }[] | null {
+function recordOutcome({ clearing, result, why }: ReadyOutcomeOptions): ReadyLabel[] | null {
   if (why !== null) {
     result.kept.push({ number: Number(clearing.row.number), reason: why });
     return null;
@@ -72,7 +68,7 @@ function recordOutcome({ clearing, result, why }: { clearing: Parameters<typeof 
  * @param options.now the tick's time, in milliseconds
  *     @returns why the row was left alone, or `null` when promoted
  */
-function tryPromote({ row, io, notStartable, now }: { row: any; io: ReadyIo; notStartable: readonly string[]; now: number; }): string | null {
+function tryPromote({ row, io, notStartable, now }: ReadyPromoteOptions): string | null {
   const number = Number(row.number);
   const live = io.read(number);
   const why = notPromotable({ number, live, notStartable, now }) ?? ineligibility({ number, body: live.body }, live.labels, io.mergedClosers);
@@ -89,7 +85,7 @@ function tryPromote({ row, io, notStartable, now }: { row: any; io: ReadyIo; not
  * @param options.notStartable the labels that mean a row is not startable
  * @param options.now the tick's time, in milliseconds
  */
-function notPromotable({ number, live, notStartable, now }: { number: number; live: LiveRow; notStartable: readonly string[]; now: number; }): string | null {
+function notPromotable({ number, live, notStartable, now }: ReadyNotPromotableOptions): string | null {
   if (live.state !== "OPEN") return `#${number} is ${live.state}`;
   const standing = [CLAIM_LABEL, READY_LABEL, PARKED, NEEDS_CHAIRMAN_LABEL, ...notStartable].filter((label) => live.labels.includes(label));
   const answer = live.labels.find((label) => label.startsWith(ANSWER_PREFIX));
@@ -100,7 +96,7 @@ function notPromotable({ number, live, notStartable, now }: { number: number; li
   return waiting === null ? null : `it is waiting again (${waiting.kind})`;
 }
 
-export function reportReadyWhenUnblocked(result: ReadyResult, log: (line: string) => void) {
+export function reportReadyWhenUnblocked(result: ReadyResult, log: ReadyLogLine) {
   for (const number of result.promoted) log(`PROMOTED #${number} (${PROMOTED_REASON})\n`);
   for (const { number, reason } of result.kept) log(`NOT PROMOTED #${number} (Ready-when-unblocked declared): ${reason.split("\n", 1)[0]} -- product-manager is asked as before\n`);
   for (const { number, message } of result.errors) log(`COULD NOT promote #${number} (Ready-when-unblocked declared): ${message} -- product-manager is asked as before\n`);
@@ -110,7 +106,7 @@ export function reportReadyWhenUnblocked(result: ReadyResult, log: (line: string
  * THE REAL WORLD, through the gate's own `gh` runner. The promotion is `unpark-satisfied`'s `promote` (a `row-file --promote` child), so there is one promotion act in the gate and not two.
  * @param run the gate's own `gh` runner: an argument list in, its output out
  */
-export function githubReadyIo(run: (commandArguments: string[]) => string): ReadyIo {
+export function githubReadyIo(run: ReadyGhRunner): ReadyIo {
   const github = githubIo(run);
   return {
     read: (number) => {

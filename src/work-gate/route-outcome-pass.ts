@@ -6,13 +6,12 @@ import { stateEntryPath } from "../host/host-config.ts";
 import { outsideTrunkOnHost } from "../outside/outside-trunk.ts";
 import { HOME_SETTINGS } from "../project/project-config.ts";
 import { recordClosedRow, ROUTE_OUTCOMES } from "../routes/route-outcome.ts";
-import type { ClosedRowDependencies } from "../routes/route-outcome.types.ts";
-import type { RouteOutcome } from "../routes/route-outcome.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 import { measuresOf, pullOutcome, readClosedRows } from "../trace/haiku-tier-report.ts";
 import type { ClosedRow } from "../trace/haiku-tier-report.types.ts";
 import { defaultStore } from "../trace/otel-receiver.ts";
 import type { TraceEvent } from "../trace/store.ts";
+import type { ClosingPullRequest, ClosedRowsRead, DueContext, EscalationLogEntry, LineTaker, NodeErrorLike, OneRowContext, OwedPass, PullReading, RouteLogEntry, RouteOutcomeHostOptions, RouteOutcomeHostRun, RouteOutcomePassInput, RouteOutcomePassResult, RouteOutcomeSay, RoutedLine, TakeLinesOptions } from "./route-outcome-pass.types.ts";
 
 /** How many closed rows one tick writes for. The first run on a host meets every routed row since the log began; the rest are owed still and go on the next tick. */
 export const ROWS_PER_TICK = 25;
@@ -26,23 +25,6 @@ export const HORIZON_MS = 14 * 24 * 60 * 60 * 1000;
 const USE = "model-routing";
 const ROUTE_LINE = /^route /;
 const ROW_ID = /^row-(\d+)$/;
-type Switches = ReturnType<typeof readSwitches>;
-
-/** What the pass is handed. Each read is injected, so a test needs no network and no store. */
-export type RouteOutcomePassInput = {
-  /** The gate's own condition for the closed-row pass: herdr's listing is complete. `false` is not asked, and says nothing (the claim-label pass has said it). */
-  listed: boolean;
-  /** The decision log's path and the clock, as `recordClosedRow` takes them; `switches` is resolved by the caller, once, so a host with the use off asks GitHub nothing. */
-  record: ClosedRowDependencies & { switches: Switches };
-  /** The rows closed in `[from, to]`, each with its closing pull request. Throws when the read was refused. */
-  closedRows: (from: number, to: number) => ClosedRow[];
-  /** The trace store's events about these pull requests (their `gh:<repo>#<n>:` id prefixes) and every compaction, asked only when a row closed within {@link GRACE_MS} is owed an outcome; `null` when it could not be read. */
-  events: (prefixes: readonly string[]) => TraceEvent[] | null;
-};
-
-export type RouteOutcomePassResult = { written: { row: number; outcome: RouteOutcome }[]; owed: number };
-
-type PullReading = { state: "merged"; rejections: number } | { state: "closed" } | { state: "undecided" };
 
 const firstLine = (error: unknown): string => (Error.isError(error) ? error.message : String(error)).split("\n", 1)[0];
 
@@ -62,7 +44,7 @@ const NEWLINE = 10;
  * @param seams.readSwitchesOf the host's switches
  * @param seams.outside the outside trunk's call: the live ones by default, and a test's own so that the call is read from what it does
  */
-export function recordRouteOutcomesOnHost({ listed, gh, readSwitchesOf = () => readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: printDiagnostic, state: processState, read: readFileSync }), outside = outsideTrunkOnHost }: { listed: boolean; gh: (commandArguments: string[]) => string; readSwitchesOf?: () => Readonly<Record<string, boolean | undefined>>; outside?: typeof outsideTrunkOnHost }): RouteOutcomePassResult {
+export function recordRouteOutcomesOnHost({ listed, gh, readSwitchesOf = () => readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: printDiagnostic, state: processState, read: readFileSync }), outside = outsideTrunkOnHost }: RouteOutcomeHostOptions): RouteOutcomePassResult {
   try {
     return runRouteOutcomePass({ listed, gh, readSwitchesOf, outside });
   } catch (error) {
@@ -71,7 +53,7 @@ export function recordRouteOutcomesOnHost({ listed, gh, readSwitchesOf = () => r
   }
 }
 
-function runRouteOutcomePass({ listed, gh, readSwitchesOf, outside }: { listed: boolean; gh: (commandArguments: string[]) => string; readSwitchesOf: () => Readonly<Record<string, boolean | undefined>>; outside: typeof outsideTrunkOnHost }): RouteOutcomePassResult {
+function runRouteOutcomePass({ listed, gh, readSwitchesOf, outside }: RouteOutcomeHostRun): RouteOutcomePassResult {
   const say = printDiagnostic;
   const switches = readSwitchesOf();
   outside(switches);
@@ -105,7 +87,7 @@ export function readStoreFor(path: string, prefixes: readonly string[], chunkByt
   return last.values().toArray();
 }
 
-function storeLineTaker(last: Map<string, TraceEvent>, needles: Buffer[]): (line: Buffer) => void {
+function storeLineTaker(last: Map<string, TraceEvent>, needles: Buffer[]): LineTaker {
   return (line) => {
     if (line.length === 0 || needles.every((needle) => !line.includes(needle))) return;
     const event = JSON.parse(line.toString("utf8")) as TraceEvent;
@@ -114,7 +96,7 @@ function storeLineTaker(last: Map<string, TraceEvent>, needles: Buffer[]): (line
   };
 }
 
-function scanLines(path: string, chunkBytes: number, take: (line: Buffer) => void): void {
+function scanLines(path: string, chunkBytes: number, take: LineTaker): void {
   const fd = openSync(path, "r");
   try {
     takeAllLines(fd, chunkBytes, take);
@@ -123,7 +105,7 @@ function scanLines(path: string, chunkBytes: number, take: (line: Buffer) => voi
   }
 }
 
-function takeAllLines(fd: number, chunkBytes: number, take: (line: Buffer) => void): void {
+function takeAllLines(fd: number, chunkBytes: number, take: LineTaker): void {
   const chunk = Buffer.allocUnsafe(chunkBytes);
   let carry: Buffer = Buffer.alloc(0);
   for (let read = readSync(fd, chunk, 0, chunkBytes, null); read > 0; read = readSync(fd, chunk, 0, chunkBytes, null)) {
@@ -134,7 +116,7 @@ function takeAllLines(fd: number, chunkBytes: number, take: (line: Buffer) => vo
 }
 
 /** Takes each complete line of `rest` with `take`, and returns the partial line left after the last newline. */
-function takeLines({ rest, take }: { rest: Buffer; take: (line: Buffer) => void; }): Buffer {
+function takeLines({ rest, take }: TakeLinesOptions): Buffer {
   let left = rest;
   for (let end = left.indexOf(NEWLINE); end >= 0; end = left.indexOf(NEWLINE)) {
     take(left.subarray(0, end));
@@ -168,8 +150,6 @@ export function routeOutcomePass({ listed, record, closedRows, events }: RouteOu
   return writeOwedOutcomes({ lines, owedAt, now, closedRows, events, record, say });
 }
 
-type OwedPass = Pick<RouteOutcomePassInput, "closedRows" | "events" | "record"> & { lines: unknown[]; owedAt: Map<number, number>; now: number; say: (line: string) => void };
-
 function writeOwedOutcomes({ lines, owedAt, now, closedRows, events, record, say }: OwedPass): RouteOutcomePassResult {
   const closed = closedRowsOrNull(() => closedRows(Math.min(...owedAt.values()), now), say);
   if (closed === null) return { written: [], owed: owedAt.size };
@@ -181,7 +161,7 @@ function writeOwedOutcomes({ lines, owedAt, now, closedRows, events, record, say
   return { written, owed: owedAt.size };
 }
 
-function closedRowsOrNull(read: () => ClosedRow[], say: (line: string) => void): ClosedRow[] | null {
+function closedRowsOrNull(read: ClosedRowsRead, say: RouteOutcomeSay): ClosedRow[] | null {
   try {
     return read();
   } catch (error) {
@@ -190,7 +170,7 @@ function closedRowsOrNull(read: () => ClosedRow[], say: (line: string) => void):
   }
 }
 
-function storeOfDue(events: RouteOutcomePassInput["events"], due: ClosedRow[], say: (line: string) => void): TraceEvent[] | null {
+function storeOfDue(events: RouteOutcomePassInput["events"], due: ClosedRow[], say: RouteOutcomeSay): TraceEvent[] | null {
   const store = events(due.flatMap((row) => (row.pr === null ? [] : `gh:${row.pr.repo}#${row.pr.number}:`)));
   if (store === null) {
     say(`atomaut: route-outcome pass: the trace store could not be read, so the ${due.length} closed row(s) owed an outcome got none this tick`);
@@ -200,12 +180,10 @@ function storeOfDue(events: RouteOutcomePassInput["events"], due: ClosedRow[], s
 
 function escalatedIds(lines: unknown[]): Set<string> {
   return new Set(lines.flatMap((line) => {
-    const entry = line as { use?: unknown; id?: unknown } | null;
+    const entry = line as EscalationLogEntry | null;
     return entry?.use === ESCALATION_USE && typeof entry.id === "string" ? [entry.id] : [];
   }));
 }
-
-type DueContext = { store: TraceEvent[]; escalated: Set<string>; record: RouteOutcomePassInput["record"]; say: (line: string) => void };
 
 function writeDueRows(due: ClosedRow[], context: DueContext): RouteOutcomePassResult["written"] {
   const written: RouteOutcomePassResult["written"] = [];
@@ -259,8 +237,8 @@ function routedAtByRow(lines: unknown[], outstanding: Set<number>): Map<number, 
   return routedAt;
 }
 
-function routedLineOf(line: unknown, outstanding: Set<number>): { row: number; at: number } | null {
-  const entry = line as { use?: unknown; id?: unknown; outcome?: unknown; at?: unknown } | null;
+function routedLineOf(line: unknown, outstanding: Set<number>): RoutedLine | null {
+  const entry = line as RouteLogEntry | null;
   const row = typeof entry?.id === "string" ? Number(ROW_ID.exec(entry.id)?.[1]) : NaN;
   const isMalformedRouteLine = entry?.use !== USE || !outstanding.has(row) || typeof entry.outcome !== "string" || !ROUTE_LINE.test(entry.outcome);
   if (isMalformedRouteLine || typeof entry.at !== "number") return null;
@@ -275,7 +253,7 @@ function routedLineOf(line: unknown, outstanding: Set<number>): { row: number; a
  * @param options.escalated the log's own `model-escalation` line ids
  * @param options.record the record's own dependencies, as `routeOutcomePass` takes them
  */
-function writeOneRowOutcome(row: ClosedRow, { store, escalated, record }: { store: TraceEvent[]; escalated: Set<string>; record: RouteOutcomePassInput["record"]; }): RouteOutcomePassResult["written"][number] | null {
+function writeOneRowOutcome(row: ClosedRow, { store, escalated, record }: OneRowContext): RouteOutcomePassResult["written"][number] | null {
   const reading: PullReading = row.pr === null ? { state: "closed" } : pullReading(store, row.pr);
   if (reading.state === "undecided") return null;
   const facts = { mergedPr: reading.state === "merged", rejectedReviews: reading.state === "merged" ? reading.rejections : 0, escalated: escalated.has(`row-${row.number}`),
@@ -290,11 +268,11 @@ function writeOneRowOutcome(row: ClosedRow, { store, escalated, record }: { stor
  * @param logPath the decision log's path
  * @param say where a read that fails is reported
  */
-function logLines(logPath: string, say: (line: string) => void): unknown[] | null {
+function logLines(logPath: string, say: RouteOutcomeSay): unknown[] | null {
   try {
     return readFileSync(logPath, "utf8").split("\n").filter((line) => line !== "").flatMap((line) => parsedLogLine(line));
   } catch (error) {
-    if ((error as { code?: string })?.code !== "ENOENT") say("atomaut: route-outcome pass: the decision log could not be read, so no outcome was written");
+    if ((error as NodeErrorLike)?.code !== "ENOENT") say("atomaut: route-outcome pass: the decision log could not be read, so no outcome was written");
     return null;
   }
 }
@@ -317,7 +295,7 @@ function parsedLogLine(line: string): unknown[] {
  * @param pr.repo the repository the pull request is in
  * @param pr.number the pull request's number
  */
-function pullReading(events: readonly TraceEvent[], pr: { repo: string; number: number }): PullReading {
+function pullReading(events: readonly TraceEvent[], pr: ClosingPullRequest): PullReading {
   const prefix = `gh:${pr.repo}#${pr.number}:`;
   const own = events.filter((event) => event.source === "github" && event.id.startsWith(prefix));
   const { merged, rejections } = pullOutcome(own, pr);

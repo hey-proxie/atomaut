@@ -4,20 +4,12 @@
  */
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { claimedScopeOf, scopeHash } from "../claims/claim-scope.ts";
+import type { ClaimedScope, ClaimedScopesOptions, OpenRow, ScopeAddedOrderOptions, ScopeAddedOrdersOptions, ScopeAddedReading, ScopeAddedReadingsOptions } from "./scope-added-orders.types.ts";
 
 /** Who hears about a row amended under its holder: `product-manager`, the first reader for rows (routing, chairman 2026-09-14), and not `ceo`. */
 const REPORTED_TO = "product-manager";
 /** The reading's name AND its `org-health` class (declared in `org-health-suppression.ts`'s table): one word, so a grep for it finds both. The test pins that the causeKey's literal agrees. */
 const CLASS = "scope-added-mid-row";
-
-/** One claimed row: the scope its claim record holds (`null` for none) beside the hash of the live row. */
-export type ClaimedScope = { number: number; holder: string | null; scope: string | null; live: string };
-
-/** A claimed row whose Region or Acceptance reads differently from what was claimed. */
-export type ScopeAddedReading = { kind: typeof CLASS; number: number; holder: string | null; claimed: string; live: string };
-
-type OpenRow = { number: number; body?: unknown; labels?: (string | { name?: string })[]; repoKey?: string };
-type RowComments = { number?: number; comments?: { body?: unknown }[] };
 
 const namesOf = (row: OpenRow): string[] => (row.labels ?? []).map((label) => (typeof label === "string" ? label : String(label?.name)));
 
@@ -33,7 +25,7 @@ const namesOf = (row: OpenRow): string[] => (row.labels ?? []).map((label) => (t
  * @param options.claimedComments the comment pages of the claimed rows, or `null` when refused
  * @param options.holderOf reads the session holding a row
  */
-export function claimedScopesOf({ openRows, claimedComments, holderOf }: { openRows: OpenRow[] | null | undefined; claimedComments: RowComments[] | null | undefined; holderOf: (row: OpenRow) => string | null; }): ClaimedScope[] {
+export function claimedScopesOf({ openRows, claimedComments, holderOf }: ClaimedScopesOptions): ClaimedScope[] {
   if (!Array.isArray(openRows) || !Array.isArray(claimedComments)) return [];
   const bodiesOf = new Map(claimedComments.map((row) => [Number(row?.number), (row?.comments ?? []).map((c) => String(c?.body ?? ""))]));
   return openRows.flatMap((row) => {
@@ -48,7 +40,7 @@ export function claimedScopesOf({ openRows, claimedComments, holderOf }: { openR
  * @param options what the readings are made from
  * @param options.claimed the claimed rows, from `claimedScopesOf`
  */
-export function scopeAddedReadings({ claimed }: { claimed: ClaimedScope[]; }): ScopeAddedReading[] {
+export function scopeAddedReadings({ claimed }: ScopeAddedReadingsOptions): ScopeAddedReading[] {
   return claimed.flatMap(({ number, holder, scope, live }) => (scope === null || scope === live ? [] : { kind: CLASS, number, holder, claimed: scope, live }));
 }
 
@@ -61,7 +53,7 @@ export function scopeAddedReadings({ claimed }: { claimed: ClaimedScope[]; }): S
  * @param options the order cap
  * @param options.limit the most orders one tick emits
  */
-export function scopeAddedOrders(readings: ScopeAddedReading[], { limit }: { limit: number; }): any[] {
+export function scopeAddedOrders(readings: ScopeAddedReading[], { limit }: ScopeAddedOrdersOptions): any[] {
   const seen = new Set<string>();
   return readings.flatMap(({ number, holder, claimed, live }) => {
     const discriminator = `${number}:${live}`;
@@ -71,7 +63,7 @@ export function scopeAddedOrders(readings: ScopeAddedReading[], { limit }: { lim
   }).slice(0, limit);
 }
 
-function scopeAddedOrder({ number, holder, claimed, live, discriminator }: { number: number; holder: string | null; claimed: string; live: string; discriminator: string; }) {
+function scopeAddedOrder({ number, holder, claimed, live, discriminator }: ScopeAddedOrderOptions) {
   return { session: REPORTED_TO, cause: "org-health", subject: `${CLASS}-${number}`, discriminator,
     prompt: `SCOPE ADDED UNDER A HOLDER. #${number}${holder === null ? "" : `, held by \`${holder}\`,`} has a Region or Acceptance that no longer reads as it did when it was claimed `
       + `(\`Claimed-scope: ${claimed}\`, now \`${live}\`). An amendment to a claimed row is a NEW row: FILE the added scope as its own row (a new number, \`blocked-by\` #${number} `

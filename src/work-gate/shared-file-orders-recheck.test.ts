@@ -15,10 +15,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { sharedFileOrders, RECHECK_FLAG } from "./shared-file-orders.ts";
 import { testEach } from "../lib/test-each.ts";
+import type { DirtyCheck, RecheckOrder, RecheckSwitch } from "./shared-file-orders-recheck.types.ts";
 
-type Order = { session: string, fallback?: string, cause: string, causeKey: string, prompt: string, subject: string, discriminator: string };
-type Pr = { number: number, files: { path: string }[], changedFiles: number, labels: { name: string }[], body: string, comments: unknown[],
-  headRefName: string, reviewDecision?: string | null, isDraft?: boolean, mergeStateStatus?: string, statusCheckRollup?: unknown[] };
 
 const GREEN = [{ name: "test", status: "COMPLETED", conclusion: "SUCCESS" }];
 const RED = [{ name: "test", status: "COMPLETED", conclusion: "FAILURE" }];
@@ -26,22 +24,30 @@ const APPROVED = { reviewDecision: "APPROVED", statusCheckRollup: GREEN };
 const HOLD = { name: "hold:worker-149" };
 const WAIT = "Waiting-for: merged #148";
 
-const prOf = (number: number, paths: string[], over: Partial<Pr> & { session?: string | null } = {}): Pr => {
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- the fixture's fields name the check rollup, and a types file that names it would be read as a red-state module by src/packaging/red-pr-one-decider.test.ts
+const prOf = (number: number, paths: string[], over: Partial<RecheckPr> & { session?: string | null } = {}): RecheckPr => {
   const { session = `worker-${number}`, ...rest } = over;
   return { number, files: paths.map((path) => ({ path })), changedFiles: paths.length, headRefName: `agent/some-slug-${number}`,
     labels: session === null ? [] : [{ name: `session:${session}` }], body: "", comments: [], mergeStateStatus: "CLEAN", statusCheckRollup: [], reviewDecision: null,
     isDraft: false, ...rest };
 };
-const ordersOf = (prs: Pr[], { recheck }: { recheck: boolean }): Order[] => sharedFileOrders(prs, () => undefined, { recheck }) as Order[];
+const ordersOf = (prs: RecheckPr[], { recheck }: RecheckSwitch): RecheckOrder[] => sharedFileOrders(prs, () => undefined, { recheck }) as RecheckOrder[];
 const quiet = () => undefined;
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- the fixture's fields name the check rollup, and a types file that names it would be read as a red-state module by src/packaging/red-pr-one-decider.test.ts
+type RecheckPr = { number: number, files: { path: string }[], changedFiles: number, labels: { name: string }[], body: string, comments: unknown[],
+  headRefName: string, reviewDecision?: string | null, isDraft?: boolean, mergeStateStatus?: string, statusCheckRollup?: unknown[] };
+const pairAfterDrop = () => [prOf(148, ["src/a.ts"]), prOf(149, ["src/shared.ts"], { labels: [{ name: "session:worker-149" }, HOLD], body: WAIT })];
+const pairApprovedLater = () => [prOf(148, ["src/a.ts", "src/shared.ts"]), prOf(149, ["src/shared.ts"], APPROVED)];
+const pairBothApproved = () => [prOf(148, ["src/shared.ts"], APPROVED), prOf(149, ["src/shared.ts"], APPROVED)];
+const pairDirty = () => [prOf(148, ["src/a.ts", "src/shared.ts"]), prOf(149, ["src/shared.ts"], { mergeStateStatus: "DIRTY" })];
+const pairExtraFile = () => [prOf(148, ["src/a.ts", "src/shared.ts"]), prOf(149, ["src/shared.ts", "src/b.ts"])];
 
 const IS_OFF = false;
 const IS_ON = true;
 
 test(`(1) ${RECHECK_FLAG}: a hold whose overlap has gone is released -- #148 dropped the shared file, #149 still holds behind it`, () => {
-  const prs = () => [prOf(148, ["src/a.ts"]), prOf(149, ["src/shared.ts"], { labels: [{ name: "session:worker-149" }, HOLD], body: WAIT })];
-  assert.deepEqual(ordersOf(prs(), { recheck: IS_OFF }), [], "off: today's ordering, which reads the hold and says nothing");
-  const [release, ...rest] = ordersOf(prs(), { recheck: IS_ON });
+  assert.deepEqual(ordersOf(pairAfterDrop(), { recheck: IS_OFF }), [], "off: today's ordering, which reads the hold and says nothing");
+  const [release, ...rest] = ordersOf(pairAfterDrop(), { recheck: IS_ON });
   assert.equal(rest.length, 0, "one order, to the owner of the held pull request");
   assert.equal(release.session, "worker-149");
   assert.equal(release.subject, "pr-149");
@@ -62,11 +68,10 @@ test("(1) the CONTROL: a hold with no wait on the pull request ahead is nobody's
 });
 
 test(`(2) ${RECHECK_FLAG}: the approved, green pull request goes first, although it was opened later`, () => {
-  const prs = () => [prOf(148, ["src/a.ts", "src/shared.ts"]), prOf(149, ["src/shared.ts"], APPROVED)];
-  const [off] = ordersOf(prs(), { recheck: IS_OFF });
+  const [off] = ordersOf(pairApprovedLater(), { recheck: IS_OFF });
   assert.equal(off.session, "worker-149", "off: the later number is told to hold, whatever its approval");
   assert.match(off.prompt, /#148, which is ahead of it \(opened first\)/);
-  const orders = ordersOf(prs(), { recheck: IS_ON });
+  const orders = ordersOf(pairApprovedLater(), { recheck: IS_ON });
   assert.equal(orders.length, 1, "one order, to the pull request that is NOT approved");
   assert.equal(orders[0].session, "worker-148");
   assert.equal(orders[0].subject, "pr-148");
@@ -84,14 +89,11 @@ test("(2) the CONTROL: an approval on RED checks is not approved and green, so t
 });
 
 test("(2) the CONTROL: two approved pull requests overlapping keep the number order, since neither is ahead by approval", () => {
-  const prs = () => [prOf(148, ["src/shared.ts"], APPROVED), prOf(149, ["src/shared.ts"], APPROVED)];
-  assert.deepEqual(ordersOf(prs(), { recheck: IS_ON }), ordersOf(prs(), { recheck: IS_OFF }));
-  assert.equal(ordersOf(prs(), { recheck: IS_ON })[0].session, "worker-149");
+  assert.deepEqual(ordersOf(pairBothApproved(), { recheck: IS_ON }), ordersOf(pairBothApproved(), { recheck: IS_OFF }));
+  assert.equal(ordersOf(pairBothApproved(), { recheck: IS_ON })[0].session, "worker-149");
 });
 
-type DirtyOrders = { off: Order; on: Order };
-
-const DIRTY_CHECKS: { name: string; check: (orders: DirtyOrders) => void }[] = [
+const DIRTY_CHECKS: DirtyCheck[] = [
   {
     name: "off: the hold, as it always was",
     check: ({ off }) => assert.match(off.prompt, /Do not rebase onto `main` yet and do not ask for a review; hold behind it/, "off: the hold, as it always was"),
@@ -116,9 +118,8 @@ const DIRTY_CHECKS: { name: string; check: (orders: DirtyOrders) => void }[] = [
 ];
 
 testEach(`(3) ${RECHECK_FLAG}: a pull request GitHub reports DIRTY against main is told to rebase now, and is not held`, DIRTY_CHECKS, (dirtyCheck) => {
-  const prs = () => [prOf(148, ["src/a.ts", "src/shared.ts"]), prOf(149, ["src/shared.ts"], { mergeStateStatus: "DIRTY" })];
-  const [off] = ordersOf(prs(), { recheck: IS_OFF });
-  const [on] = ordersOf(prs(), { recheck: IS_ON });
+  const [off] = ordersOf(pairDirty(), { recheck: IS_OFF });
+  const [on] = ordersOf(pairDirty(), { recheck: IS_ON });
   dirtyCheck.check({ off, on });
 });
 
@@ -146,7 +147,6 @@ test(`(4) ${RECHECK_FLAG} OFF is today's ordering byte for byte, on every fixtur
 });
 
 test(`(4) ${RECHECK_FLAG} ON changes nothing for an ordinary overlap that nobody holds, approves or marks DIRTY`, () => {
-  const prs = () => [prOf(148, ["src/a.ts", "src/shared.ts"]), prOf(149, ["src/shared.ts", "src/b.ts"])];
-  assert.deepEqual(ordersOf(prs(), { recheck: IS_ON }), ordersOf(prs(), { recheck: IS_OFF }));
-  assert.equal(ordersOf(prs(), { recheck: IS_ON }).length, 1);
+  assert.deepEqual(ordersOf(pairExtraFile(), { recheck: IS_ON }), ordersOf(pairExtraFile(), { recheck: IS_OFF }));
+  assert.equal(ordersOf(pairExtraFile(), { recheck: IS_ON }).length, 1);
 });

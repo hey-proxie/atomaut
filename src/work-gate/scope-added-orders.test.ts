@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
+import type { ClaimedFixture, FixtureRow, RecordFixture, TickOrder } from "./scope-added-orders.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "scope-added-orders-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -41,6 +42,7 @@ const BODY = [
 const WIDER = BODY.replace("scope-added-orders.ts\n", "scope-added-orders.ts\natomaut:src/row-claim.ts\n");
 const NEW_ACCEPTANCE = BODY.replace("scope-added-orders.test.ts", "scope-added-orders.test.ts src/row-claim.test.ts");
 const PROSE_ONLY = BODY.replace("Prose the hash does not read.", "A different introduction.").replace("1. merged", "1. merged, and read back");
+const WIDER_AND_WAKE = WIDER.replace("atomaut:src/row-claim.ts", "atomaut:src/row-claim.ts\natomaut:src/wake.ts");
 
 /**
  * The claim record as `claimRecordComment` writes it: the marker, who, the git objects, and `Claimed-scope:` when the claim read the body.
@@ -48,28 +50,30 @@ const PROSE_ONLY = BODY.replace("Prose the hash does not read.", "A different in
  * @param options.scope the scope hash the claim recorded, or `null` for none
  * @param options.released whether the record is a release
  */
-const record = ({ scope, released = false }: { scope?: string | null; released?: boolean } = {}) => [
+const record = ({ scope, released = false }: RecordFixture = {}) => [
   CLAIM_RECORD_MARKER, `**Claim record** -- ${released ? "released" : "claimed"} by \`worker-1\`.`, "",
   ...(released ? [] : ["Claimed-branch: agent/x-1", "Claimed-worktree: ../wt-1", ...(scope ? [`${CLAIM_RECORD_SCOPE} ${scope}`] : [])]),
 ].join("\n");
 
 const CLAIMED_HASH = scopeHash(BODY);
+const RECORD_SCOPED = record({ scope: CLAIMED_HASH });
+const RECORD_RELEASED = record({ released: true });
+const RECORD_WIDER = record({ scope: scopeHash(WIDER) });
+const RECORD_NO_SCOPE = record({ scope: null });
 
 const readingsOf = (input: ReturnType<typeof claimed>) => scopeAddedReadings({ claimed: claimedScopesOf(input) });
+const holderOf = (row: FixtureRow) => String((row.labels ?? []).map((label) => (typeof label === "string" ? label : label.name)).find((n) => String(n).startsWith("session:")) ?? "").slice(8) || null;
 /**
  * One open row, claimed by `worker-1`, whose live body is `body` and whose comment page carries `comments` (record bodies, oldest first).
  * @param options the row's fixture
  * @param options.body the row's live body
  * @param options.comments the record bodies on its comment page, or `null` when the page was refused
  * @param options.labels the row's labels
- * @param options.number the row's number
  * @param options.extra fields added to the row
  */
-function claimed({ body = BODY, comments = [record({ scope: CLAIMED_HASH })], labels = ["in-progress", "session:worker-1"], number = 7, extra = {} }:
-  { body?: unknown; comments?: string[] | null; labels?: string[]; number?: number; extra?: Record<string, unknown> } = {}) {
-  const openRows = [{ number, body, labels: labels.map((name) => ({ name })), ...extra }];
-  const claimedComments = comments === null ? null : [{ number, comments: comments.map((b) => ({ body: b, createdAt: "2026-10-10T09:00:00Z" })) }];
-  const holderOf = (row: { labels?: ({ name?: string } | string)[] }) => String((row.labels ?? []).map((label) => (typeof label === "string" ? label : label.name)).find((n) => String(n).startsWith("session:")) ?? "").slice(8) || null;
+function claimed({ body = BODY, comments = [RECORD_SCOPED], labels = ["in-progress", "session:worker-1"], extra = {} }: ClaimedFixture = {}) {
+  const openRows = [{ number: 7, body, labels: labels.map((name) => ({ name })), ...extra }];
+  const claimedComments = comments === null ? null : [{ number: 7, comments: comments.map((b) => ({ body: b, createdAt: "2026-10-10T09:00:00Z" })) }];
   return { openRows: openRows as never, claimedComments: claimedComments as never, holderOf: holderOf as never };
 }
 const LIMIT = 10;
@@ -105,19 +109,19 @@ test("a never-claimed row is not flagged: no in-progress label, or a claimed row
   assert.deepEqual(readingsOf(claimed({ body: WIDER, labels: ["ready"], comments: [] })), [], "a ready row with no record");
   assert.deepEqual(readingsOf(claimed({ body: WIDER, labels: ["ready"] })), [], "a record in its comments does not make an unlabelled row claimed");
   const input = claimed({ body: WIDER });
-  assert.deepEqual(scopeAddedReadings({ claimed: claimedScopesOf({ ...input, claimedComments: [{ number: 99, comments: [] }] as never }) }), [], "no page for this row is an unknown");
+  assert.deepEqual(readingsOf({ ...input, claimedComments: [{ number: 99, comments: [] }] as never }), [], "no page for this row is an unknown");
 });
 
 test("a claim recorded before the line existed is not flagged: `null` is nothing to compare, never an empty scope", () => {
-  assert.deepEqual(readingsOf(claimed({ body: WIDER, comments: [record({ scope: null })] })), []);
-  assert.equal(claimedScopeOf([record({ scope: null })]), null);
-  assert.equal(readingsOf(claimed({ body: WIDER, comments: [record({ scope: CLAIMED_HASH })] })).length, 1, "CONTROL: the same row with the line IS flagged");
+  assert.deepEqual(readingsOf(claimed({ body: WIDER, comments: [RECORD_NO_SCOPE] })), []);
+  assert.equal(claimedScopeOf([RECORD_NO_SCOPE]), null);
+  assert.equal(readingsOf(claimed({ body: WIDER, comments: [RECORD_SCOPED] })).length, 1, "CONTROL: the same row with the line IS flagged");
 });
 
 test("the NEWEST record is the one compared: a release remembers no scope, and a re-claim is compared with what its current holder agreed to", () => {
-  assert.deepEqual(readingsOf(claimed({ body: WIDER, comments: [record({ scope: CLAIMED_HASH }), record({ released: true })] })), [], "released: nothing remembered");
-  assert.deepEqual(readingsOf(claimed({ body: WIDER, comments: [record({ scope: CLAIMED_HASH }), record({ released: true }), record({ scope: scopeHash(WIDER) })] })), [], "claimed again at the wider scope");
-  assert.equal(readingsOf(claimed({ body: BODY, comments: [record({ scope: scopeHash(WIDER) }), record({ released: true }), record({ scope: CLAIMED_HASH })] })).length, 0);
+  assert.deepEqual(readingsOf(claimed({ body: WIDER, comments: [RECORD_SCOPED, RECORD_RELEASED] })), [], "released: nothing remembered");
+  assert.deepEqual(readingsOf(claimed({ body: WIDER, comments: [RECORD_SCOPED, RECORD_RELEASED, RECORD_WIDER] })), [], "claimed again at the wider scope");
+  assert.equal(readingsOf(claimed({ body: BODY, comments: [RECORD_WIDER, RECORD_RELEASED, RECORD_SCOPED] })).length, 0);
   assert.equal(claimedScopeOf(["an ordinary comment", record({ scope: "aaaaaaaaaaaa" }), "a later ordinary comment"]), "aaaaaaaaaaaa", "ordinary comments are not records");
   assert.equal(claimedScopeOf(["quoting the line: Claimed-scope: bbbbbbbbbbbb"]), null, "a mention without the marker is not a record");
 });
@@ -130,14 +134,14 @@ test("the same live hash is ordered once: the key is identical on every tick, an
   assert.equal(scopeAddedOrders([...duplicated, ...duplicated], { limit: LIMIT }).length, 1, "one reading listed twice is one order");
   const widerStill = scopeAddedOrders(readingsOf(claimed({ body: `${WIDER}\n## Open-check\n\nx\n` })), { limit: LIMIT });
   assert.equal(widerStill[0].causeKey, first[0].causeKey, "CONTROL: a change outside the sections is the same live hash and the same key");
-  const widerAgain = scopeAddedOrders(readingsOf(claimed({ body: WIDER.replace("atomaut:src/row-claim.ts", "atomaut:src/row-claim.ts\natomaut:src/wake.ts") })), { limit: LIMIT });
+  const widerAgain = scopeAddedOrders(readingsOf(claimed({ body: WIDER_AND_WAKE })), { limit: LIMIT });
   assert.notEqual(widerAgain[0].causeKey, first[0].causeKey, "the row amended again is a new key");
 });
 
 test("a read that was refused or not asked judges nothing, and a row that is not this tracker's is skipped", () => {
   assert.deepEqual(readingsOf(claimed({ body: WIDER, comments: null })), [], "the comments page was refused");
-  assert.deepEqual(scopeAddedReadings({ claimed: claimedScopesOf({ ...claimed({ body: WIDER }), claimedComments: undefined }) }), [], "not asked");
-  assert.deepEqual(scopeAddedReadings({ claimed: claimedScopesOf({ ...claimed({ body: WIDER }), openRows: null }) }), [], "the open rows were refused");
+  assert.deepEqual(readingsOf({ ...claimed({ body: WIDER }), claimedComments: undefined as never }), [], "not asked");
+  assert.deepEqual(readingsOf({ ...claimed({ body: WIDER }), openRows: null as never }), [], "the open rows were refused");
   assert.deepEqual(readingsOf(claimed({ body: undefined })), [], "a body that was not read is not judged: hashing it would say the scope was emptied");
   assert.deepEqual(readingsOf(claimed({ body: WIDER, extra: { repoKey: "agent-org" } })), [], "another tracker's row shares a number and not a comment page");
 });
@@ -163,7 +167,7 @@ const NOW = Date.parse("2026-10-10T12:00:00Z");
 function tick(input: ReturnType<typeof claimed>, { ask = true } = {}) {
   const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: input.openRows, ...(ask && { claimedComments: input.claimedComments }), decideArgs: decideArguments, decided: [] } as never,
     { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess: () => undefined,
-      readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }) } as never) as { subject: string; session: string; prompt: string }[];
+      readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }) } as never) as TickOrder[];
   return orders.filter((o) => o.subject.startsWith("scope-added-mid-row"));
 }
 

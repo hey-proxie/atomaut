@@ -6,6 +6,7 @@ import { NOT_STARTABLE } from "./vocabulary.ts";
 import { testEach } from "../lib/test-each.ts";
 import { unclaimedBlockerClearedOrders, unclaimedClearings } from "./causes/rows-blocker-cleared.ts";
 import { PROMOTED_REASON, hasReadyWhenUnblockedDeclaration, promoteReadyWhenUnblocked, reportReadyWhenUnblocked } from "./ready-when-unblocked.ts";
+import type { ReadyIo, ReadyWorldSetup, ReopenedEdgeCheck } from "./ready-when-unblocked.types.ts";
 
 const NOW = Date.parse("2026-10-11T00:05:00Z");
 const TODAY = "2026-10-11";
@@ -62,9 +63,9 @@ function tick(setup: Parameters<typeof world>[0]) {
  * @param setup.refuse the refusal a promotion of a row gives, by row number
  * @param setup.fail the names of the calls that throw (`read`)
  */
-function world({ rows, live = {}, merged = {}, refuse = {}, fail = [] }: { rows: any[]; live?: Record<number, { labels?: string[]; body?: string; state?: string; blockedBy?: any; }>; merged?: Record<number, { number: number; mergedAt: string; }>; refuse?: Record<number, string>; fail?: string[]; }) {
+function world({ rows, live = {}, merged = {}, refuse = {}, fail = [] }: ReadyWorldSetup) {
   const calls: string[] = [];
-  const io: import("./ready-when-unblocked.ts").ReadyIo = {
+  const io: ReadyIo = {
     read: (rowNumber) => {
       calls.push(`read ${rowNumber}`);
       if (fail.includes("read")) throw new Error(`HTTP 502 on read #${rowNumber}`);
@@ -142,7 +143,7 @@ test("THE DECLARATION IS RE-READ TOO: a line removed since the tick read the row
 
 type ReopenedRun = ReturnType<typeof tick>;
 
-const REOPENED_EDGE_CHECKS: { name: string; check: (run: ReopenedRun) => void }[] = [
+const REOPENED_EDGE_CHECKS: ReopenedEdgeCheck<ReopenedRun>[] = [
   { name: "promotes nothing", check: ({ result }) => assert.deepEqual(result.promoted, []) },
   { name: "keeps the row for the waiting reason", check: ({ result }) => assert.match(result.kept[0].reason, /waiting again \(row\)/) },
   { name: "writes no promotion", check: ({ calls }) => assert.ok(!calls.includes("promote 10")) },
