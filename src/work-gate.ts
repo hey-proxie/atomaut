@@ -218,7 +218,7 @@ function decideTick(lanes: GateLanes) {
 }
 
 function withPrReads({ openPrs, allOpen, required, armingSplit }: Pick<DecideLanes, "openPrs" | "allOpen" | "required" | "armingSplit">) {
-  return endGateSpan("withStaleRefusals", withStaleRefusals(endGateSpan("withVerifyStamps", withVerifyStamps(endGateSpan("withEjections", withEjections(endGateSpan("withWaitingEdges", withWaitingEdges(endGateSpan("withPrOwners", withPrOwners(endGateSpan("withEvidenceLabelAges", withEvidenceLabelAges(endGateSpan("withPatchIds", withPatchIds(withCheckMarkers(openPrs, defaultRun, required), defaultRun, required)))), allOpen, { stampOf: stampLookup(), io: { agents: liveWorkspaceLabels, ended: endedSessionLabels } })), allOpen, { dir: REVIEWER_STATE_DIR })), armingSplit?.ejections)), { checkout: verifyCheckoutOf("") })), required));
+  return endGateSpan("withStaleRefusals", withStaleRefusals(endGateSpan("withVerifyStamps", withVerifyStamps(endGateSpan("withEjections", withEjections(endGateSpan("withWaitingEdges", withWaitingEdges(endGateSpan("withPrOwners", withPrOwners(endGateSpan("withEvidenceLabelAges", withEvidenceLabelAges(endGateSpan("withPatchIds", withPatchIds(withCheckMarkers(openPrs, defaultRun, required), defaultRun, required)))), allOpen, { stampOf: stampLookup(), io: { agents: liveWorkspaceLabels, ended: endedSessionLabels } })), allOpen, { directory: REVIEWER_STATE_DIR })), armingSplit?.ejections)), { checkout: verifyCheckoutOf("") })), required));
 }
 
 function decideRowArgs(lanes: DecideLanes) {

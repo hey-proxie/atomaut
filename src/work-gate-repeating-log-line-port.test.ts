@@ -64,7 +64,7 @@ function tick({ count = 30, lines = LINE, rows, held, env = {} }: { count?: numb
   const said: string[] = [];
   const orders = repeatingLinesTick({
     run: () => journalOf(count, (i) => [lines(2600 + i)]), allow: [], log: (line) => said.push(line),
-    settle: (groups) => settleCitedRepeatingLines(groups, { openRows: rows, portFor: ports.portFor, env, log: (line) => said.push(line), now: 1_790_000_000_000 }),
+    settle: (groups) => settleCitedRepeatingLines(groups, { openRows: rows, portFor: ports.portFor, environment: env, log: (line) => said.push(line), now: 1_790_000_000_000 }),
   });
   return { orders, said, ...ports };
 }
@@ -187,7 +187,7 @@ test("a write that fails is said and the cite still holds; a lookup that throws 
   const failing = (scope: string): TicketPort => ({ ...ports.portFor(scope), postDecision() { throw new Error("HTTP 502\nbad gateway"); } });
   const said: string[] = [];
   const orders = repeatingLinesTick({ run: () => journalOf(30, (i) => [LINE(2600 + i)]), allow: [], log: (line) => said.push(line),
-    settle: (groups) => settleCitedRepeatingLines(groups, { openRows: CITING, portFor: failing, env: {}, log: (line) => said.push(line) }) });
+    settle: (groups) => settleCitedRepeatingLines(groups, { openRows: CITING, portFor: failing, environment: {}, log: (line) => said.push(line) }) });
   assert.deepEqual(orders, []);
   assert.ok(said.some((line) => /cited by open row a11ign\/a11ign#4001 -- no order, COULD NOT WRITE THE COUNT \(HTTP 502\)/.test(line)), said.join(""));
   const thrown: string[] = [];
@@ -202,10 +202,10 @@ test("two lines, one cited: the cited one is settled and the other is still offe
   assert.deepEqual([orders.length, writes.length], [0, 1]);
   const ports = fakePorts(new Map([heldRow(4001)]));
   const both = repeatingLinesTick({ run: () => journalOf(30, (i) => [LINE(2600 + i), OTHER(2600 + i)]), allow: [], log: () => {},
-    settle: (groups) => settleCitedRepeatingLines(groups, { openRows: CITING, portFor: ports.portFor, env: {}, log: () => {} }) });
+    settle: (groups) => settleCitedRepeatingLines(groups, { openRows: CITING, portFor: ports.portFor, environment: {}, log: () => {} }) });
   assert.deepEqual(both, []);
   const second = repeatingLinesTick({ run: () => journalOf(31, (i) => [i >= 1 ? LINE(2600 + i) : "", OTHER(2600 + i)].filter(Boolean)), allow: [], log: () => {},
-    settle: (groups) => settleCitedRepeatingLines(groups, { openRows: CITING, portFor: ports.portFor, env: {}, log: () => {} }) });
+    settle: (groups) => settleCitedRepeatingLines(groups, { openRows: CITING, portFor: ports.portFor, environment: {}, log: () => {} }) });
   assert.equal(second.length, 1, "the group the cited line is not in is still offered");
   assert.match(second[0].prompt, /claim-stall: #2630 carries session:orchestrator/);
   assert.doesNotMatch(second[0].prompt, /ALSO REPEATING/, "the settled line is not listed as still repeating");

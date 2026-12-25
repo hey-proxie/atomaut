@@ -2,6 +2,7 @@ import { newestPerName } from "../ci/newest-check-run.ts";
 import { armabilityOf } from "../pulls/pr-hold-state.ts";
 import { labelsOf } from "./vocabulary.ts";
 import { checksSettledGreen, blockingChecks } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
+import type { GreenUnheldOptions, ReviewStateReading } from "./pr-state.types.ts";
 export { conclusionOf, checksSettledGreen, stillRunning, blockingChecks } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
 
 /**
@@ -12,7 +13,7 @@ export { conclusionOf, checksSettledGreen, stillRunning, blockingChecks } from "
  * thing it is gating.
  * @param prs the open pull requests, with their checks
  */
-export function anyChecksRed(prs: any[]) {
+export function anyChecksRed(prs: any[]): boolean {
   return prs.some((pr) => checksSettledGreen(newestPerName(pr?.statusCheckRollup ?? [])) === false);
 }
 
@@ -30,7 +31,7 @@ export function anyChecksRed(prs: any[]) {
  * @param required the required check names, or `null` when the caller names none
  */
 export function mergeCandidates(prs: any[], required: string[] | null = null): any[] {
-  return greenUnheldPrs(prs, required)
+  return greenUnheldPrs(prs, { required })
     .filter((pr) => conflictStateOf(pr) !== CONFLICT_STATE.CONFLICTING);
 }
 
@@ -42,7 +43,7 @@ export function mergeCandidates(prs: any[], required: string[] | null = null): a
  * @param required the required check names, or `null` when the caller names none
  */
 export function draftCandidates(prs: any[], required: string[] | null = null): any[] {
-  return greenUnheldPrs(prs, required, { drafts: true })
+  return greenUnheldPrs(prs, { required, drafts: true })
     .filter((pr) => pr.isDraft === true)
     .filter((pr) => conflictStateOf(pr) !== CONFLICT_STATE.CONFLICTING);
 }
@@ -55,11 +56,12 @@ export function draftCandidates(prs: any[], required: string[] | null = null): a
  * argument for extracting `mergeCandidates`, applied once more).
  * A draft is excluded here, not by the hold rule, because `gh pr merge --auto` refuses a draft outright, so an unarmed draft is correct rather than stranded.
  * @param prs the open pull requests
- * @param required the required check names, or `null` when the caller names none
  * @param options what to keep
+ * @param options.required the required check names, or `null` when the caller names none
  * @param options.drafts whether the drafts are kept, as `draftCandidates` keeps them
  */
-function greenUnheldPrs(prs: any[], required: string[] | null = null, { drafts = false }: { drafts?: boolean } = {}): any[] {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- readPrs answers null for a refused read (#1286), and `??` must keep turning that null into no pull requests
+function greenUnheldPrs(prs: any[] | null, { required = null, drafts = false }: GreenUnheldOptions = {}): any[] {
   return (prs ?? [])
     .filter((pr) => pr && (drafts || pr.isDraft !== true) && Number.isFinite(Number(pr.number)))
     .filter((pr) => armabilityOf({ labels: labelsOf(pr) }).arm)
@@ -116,9 +118,9 @@ export function conflictStateOf(pr: any): string {
  * @returns ascending by PR number
  */
 export function conflictedPrs(prs: any[], required: string[] | null = null): any[] {
-  return greenUnheldPrs(prs, required)
+  return greenUnheldPrs(prs, { required })
     .filter((pr) => conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING)
-    .sort((a, b) => Number(a.number) - Number(b.number));
+    .toSorted((a, b) => Number(a.number) - Number(b.number));
 }
 
 /**
@@ -151,7 +153,7 @@ export function conflictedPrs(prs: any[], required: string[] | null = null): any
  * this code cannot name must never be the state that lets a pull request read as healthy.
  * @param pr the pull request as the tick read it
  */
-export function reviewStateOf(pr: any): { code: string; why: string; } {
+export function reviewStateOf(pr: any): ReviewStateReading {
   if (!Object.hasOwn(pr ?? {}, "reviewDecision")) {
     return { code: REVIEW_STATE.UNREADABLE,
       why: "the payload carries no `reviewDecision` field at all -- this read never asked GitHub, so it is "
@@ -160,7 +162,7 @@ export function reviewStateOf(pr: any): { code: string; why: string; } {
   return decisionStateOf(pr.reviewDecision);
 }
 
-function decisionStateOf(decision: unknown): { code: string; why: string; } {
+function decisionStateOf(decision: unknown): ReviewStateReading {
   if (decision === null || decision === "") {
     return { code: REVIEW_STATE.NO_DECISION,
       why: "`reviewDecision` is empty: the base branch computes no decision, so no approval is required and "
@@ -173,7 +175,7 @@ function decisionStateOf(decision: unknown): { code: string; why: string; } {
       + "state, and an unrecognised state must not read as a mergeable one" };
 }
 
-function blockingStateOf(decision: unknown): { code: string; why: string; } | null {
+function blockingStateOf(decision: unknown): ReviewStateReading | null {
   if (decision === "REVIEW_REQUIRED") {
     return { code: REVIEW_STATE.AWAITING_REVIEW,
       why: "`reviewDecision` is REVIEW_REQUIRED: GitHub is holding it for an approval nobody has posted" };

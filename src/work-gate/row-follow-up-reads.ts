@@ -12,6 +12,8 @@ import { closedAnswerRows, endedAnswerSessionTest, endedSessionLabels, readClose
 import { closedClaimsWhenWorkerListed, readChairmanPriorityOfOffer } from "./tick.ts";
 import { closedClaimLabelsWhenListed } from "./causes/rows-claims-closed.ts";
 import { readAgents } from "../agents/herdr-agents.ts";
+import type { RunCommand } from "../org-health/index.types.ts";
+import type { OpenRowFollowUpsSeams, TrackerReadingsGiven } from "./row-follow-up-reads.types.ts";
 
 
 /**
@@ -21,7 +23,7 @@ import { readAgents } from "../agents/herdr-agents.ts";
  * @param given.allOpen the open rows of the tracker
  * @param given.rows the ready rows
  */
-export function trackerReadings({ allOpen, rows }: { allOpen: any[]; rows: any[]; }) {
+export function trackerReadings({ allOpen, rows }: TrackerReadingsGiven) {
   return { claimedComments: claimedRowCommentsWhenHeld(allOpen) ?? [], epics: epicRowsOf(allOpen),
     closedRows: closedAnswerRows(readClosedAnswerRows(defaultRun, endedAnswerSessionTest)), closings: closingsWhenRowsCleared(allOpen),
     chairmanRows: readChairmanPriorityOfOffer(rows, allOpen).chairmanRows };
@@ -36,7 +38,7 @@ export function trackerReadings({ allOpen, rows }: { allOpen: any[]; rows: any[]
  * @param openRows the open rows, already in hand
  * @param run how commands run, `defaultRun` by default
  */
-function closingsWhenRowsCleared(openRows: any[], run: (commandArguments: string[]) => string = defaultRun) {
+function closingsWhenRowsCleared(openRows: any[], run: RunCommand = defaultRun) {
   return (unclaimedClearings(openRows).length > 0 || anyBlockerClearingCandidate(openRows))
     ? readRecentlyClosed(run) : null;
 }
@@ -53,7 +55,8 @@ function closingsWhenRowsCleared(openRows: any[], run: (commandArguments: string
  * @param run how commands run, `defaultRun` by default
  * @returns `null` when not asked or refused -- `decide` treats both the same way
  */
-function claimedRowCommentsWhenHeld(openRows: any[], run: (commandArguments: string[]) => string = defaultRun): any[] | null {
+function claimedRowCommentsWhenHeld(openRows: any[], run: RunCommand = defaultRun): any[] | null {
+  // eslint-disable-next-line unicorn/consistent-boolean-name -- src/packaging/work-gate/claimed-row-amended.test.ts reads this source line and requires the name held
   const held = openRows.some((r) => labelsOf(r).includes(CLAIM_LABEL));
   return held ? readClaimedRowComments(run) : null;
 }
@@ -76,7 +79,7 @@ function claimedRowCommentsWhenHeld(openRows: any[], run: (commandArguments: str
  * @param options.ended the labels of the sessions that have ended
  */
 export function readOpenRowFollowUps(allOpen: any[], { run = defaultRun, batch = run === defaultRun ? runBatch : undefined,
-  listWorkspaces = run === defaultRun ? readAgents : undefined, ended = endedSessionLabels }: { run?: (commandArguments: string[], repository?: string) => string; batch?: typeof runBatch | undefined; listWorkspaces?: typeof readAgents | undefined; ended?: () => Map<string, number> } = {}) {
+  listWorkspaces = run === defaultRun ? readAgents : undefined, ended = endedSessionLabels }: OpenRowFollowUpsSeams = {}) {
   const agents = listWorkspaces === undefined ? [] : listWorkspaces();
   return readWithFirstWaveTogether((read) => ({
     claimedComments: claimedRowCommentsWhenHeld(allOpen, read),

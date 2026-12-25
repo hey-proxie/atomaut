@@ -13,7 +13,7 @@ import { DEPENDENCY_BOT_WORKER_SESSION, UNOWNED_PR_SESSION, ownerOfPr } from "./
  * @param order the order the gate made
  */
 export function toDependencyBotWorker(order: any) {
-  return { ...withoutKeys(order, "fallback", "fallbackOnlyIfAbsent", "fallbackPrompt"), session: DEPENDENCY_BOT_WORKER_SESSION, causeKey: order.causeKey.replace(`${UNOWNED_PR_SESSION}/`, `${DEPENDENCY_BOT_WORKER_SESSION}/`) };
+  return { ...withoutKeys(order, "fallback", "fallbackOnlyIfAbsent", "fallbackPrompt"), session: DEPENDENCY_BOT_WORKER_SESSION, causeKey: order.causeKey.replace(`${UNOWNED_PR_SESSION}/`, () => `${DEPENDENCY_BOT_WORKER_SESSION}/`) };
 }
 
 /**
@@ -40,7 +40,7 @@ function toFreshWorker(order: any, pr: any) {
   const { session, causeKey, prompt, ...rest } = order;
   const findings = refusingReviewWords(pr);
   return {
-    ...rest, session: DEPENDENCY_BOT_WORKER_SESSION, causeKey: causeKey.replace(`${session}/`, `${DEPENDENCY_BOT_WORKER_SESSION}/`),
+    ...rest, session: DEPENDENCY_BOT_WORKER_SESSION, causeKey: causeKey.replace(`${session}/`, () => `${DEPENDENCY_BOT_WORKER_SESSION}/`),
     prompt: `Its session \`${session}\` has ENDED and nobody holds the row this pull request closes, so this rework is a FRESH worker's: take up `
       + `this pull request's branch \`${pr.headRefName}\` and its row, and act on the refusal below as the reviewer wrote it.\n`
       + `${prompt.replace(/It carries your session label, so [^.]*\.\s*/, "")}\n${findings}`,

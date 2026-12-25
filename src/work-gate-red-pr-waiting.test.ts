@@ -53,7 +53,7 @@ const NO_EDGE = row(4278, []);
  * @param rows the rows the gate reads on the tick
  */
 const ordersOf = (dir: string, prs: Pr[], rows: unknown[]): Order[] =>
-  (perPullRequestOrders(withWaitingEdges(prs, rows as never, { dir, rowsRepo: HOME_REPO }), null, { baseTip: null }) as Order[]).filter((o) => o.cause === ORDERED);
+  (perPullRequestOrders(withWaitingEdges(prs, rows as never, { directory: dir, rowsRepository: HOME_REPO }), null, { baseTip: null }) as Order[]).filter((o) => o.cause === ORDERED);
 
 function inTemp<T>(body: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "pr-waits-"));
@@ -109,7 +109,7 @@ test("a PR red with no edge emits it", () => {
 
 test("a PR with no memory to consult is not stamped, so nothing here changes for a caller that names no directory", () => {
   const prs = [labPr(49, HEAD_A, { row: 4278 })];
-  assert.deepEqual(withWaitingEdges(prs, [OPEN_EDGE], { rowsRepo: HOME_REPO }), prs);
+  assert.deepEqual(withWaitingEdges(prs, [OPEN_EDGE], { rowsRepository: HOME_REPO }), prs);
   assert.equal((perPullRequestOrders(prs, null, { baseTip: null }) as Order[]).filter((o) => o.cause === ORDERED).length, 1);
 });
 
@@ -166,7 +166,7 @@ test("an unwritable memory costs one stderr line and no order: the wait still ho
   inTemp((tmp) => {
     const file = join(tmp, "file");
     writeFileSync(file, "x");
-    const stamped = withWaitingEdges([labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE] as never, { dir: join(file, "under-a-file"), rowsRepo: HOME_REPO });
+    const stamped = withWaitingEdges([labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE] as never, { directory: join(file, "under-a-file"), rowsRepository: HOME_REPO });
     assert.equal(isWaitingRed(stamped[0] as never), true);
   });
 });
