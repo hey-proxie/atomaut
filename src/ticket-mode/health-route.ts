@@ -14,7 +14,7 @@ import type { HealthFigures, MeasuredFigures } from "./instance-health/health-fi
 import { rollingCount, type RollingCount } from "./outside-calls/rolling-count.ts";
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
 import type { BoardSnapshot } from "./thread-messages.ts";
-import type { WatchdogView } from "./instance-health/watchdog-record.ts";
+import type { WatchdogView } from "./instance-health/watchdog-record.types.ts";
 
 /**
  * How long the last hour's reading is kept before it is worked out again, in ms. The hour merges sixty histograms, and the snapshot is read at every queue change, so the reading is kept this long.

@@ -15,7 +15,8 @@ import type { Ticket } from "./ticket-source/source.ts";
 import { unroutedWaitSweep } from "./unrouted-waits/sweep.ts";
 import { waitsPathOf } from "./unrouted-waits/state.ts";
 import { defectRequests } from "./instance-health/watchdog-defect.ts";
-import { HOUR_MS, type WatchdogRecord } from "./instance-health/watchdog-record.ts";
+import { HOUR_MS } from "./instance-health/watchdog-record.ts";
+import type { WatchdogRecord } from "./instance-health/watchdog-record.types.ts";
 
 const MINUTE = 60_000;
 /** The start of a whole hour. */

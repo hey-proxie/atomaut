@@ -11,7 +11,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.ts";
 import { createFakeCodeHost, type FakePull } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { Hold, Holds } from "../merge-holds/decide.ts";
+import type { Hold, Holds } from "../merge-holds/decide.types.ts";
 import { mergeHoldsPath, readHolds, writeHolds } from "../merge-holds/store.ts";
 import { type PullDisarmDeps, pullDisarmRoute } from "./pull-disarm-route.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

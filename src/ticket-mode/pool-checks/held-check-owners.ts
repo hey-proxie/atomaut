@@ -7,7 +7,7 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 import { MAX_LINES } from "../dependency-updates/ticket-request.ts";
 import { isRollUpCheck } from "../../ci/newest-check-run.ts";
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { FixOwner, FixReads } from "../main-red/fix-owners.ts";
+import type { FixOwner, FixReads } from "../main-red/fix-owners.types.ts";
 import { repositoryOfPull } from "../main-red/fix-request.ts";
 import { type CheckHead } from "../board-view/view-types-and-filters.ts";
 import { type ForeignRedsRead } from "./pool-foreign-checks.ts";

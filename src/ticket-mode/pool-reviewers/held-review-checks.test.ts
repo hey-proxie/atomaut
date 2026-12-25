@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import type { Hold } from "../merge-holds/decide.ts";
+import type { Hold } from "../merge-holds/decide.types.ts";
 import { mergeHoldsPath, writeHolds } from "../merge-holds/store.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";

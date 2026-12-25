@@ -13,7 +13,8 @@ import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";
 import type { TicketSettings } from "./settings/settings.ts";
 import { reportPressure } from "./host-memory/report.ts";
 import { liveSampleSeams, type Sample, takeSample } from "./host-pressure/sample.ts";
-import { DEFECT_RESTARTS, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord, type WatchdogReason, type WatchdogRecord, emptyRecord } from "./instance-health/watchdog-record.ts";
+import { DEFECT_RESTARTS, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord, emptyRecord } from "./instance-health/watchdog-record.ts";
+import type { WatchdogReason, WatchdogRecord } from "./instance-health/watchdog-record.types.ts";
 
 /** Queued runs could start and nothing has started for this long, in ms. Defined with the stall (`no-start.ts`), and still exported from here. */
 export { NO_START_MS };

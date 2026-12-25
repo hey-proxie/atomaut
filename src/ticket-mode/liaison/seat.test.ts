@@ -17,11 +17,22 @@ import { SPOKEN_PERSONA } from "../../messaging/answers/spoken.ts";
 import { startRefusal } from "../../mcp/server.ts";
 import { MCP_SERVER_NAME, MCP_TOOL_NAMES } from "../../mcp/tool-names.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { boardSeat, createOf, logged, SESSION, startOf, VOICE, writesOf, type HostShape } from "./seat.test.support.ts";
-import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, TERMINAL_LINE_BYTES, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnv, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
+import { boardSeat, createOf, logged, SESSION, startOf, VOICE, writesOf } from "./seat.test.support.ts";
+import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, TERMINAL_LINE_BYTES, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnvironment, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
+import type { AsyncBody, BriefTools, HostShape, ShippedRoster } from "./seat.types.ts";
 
 const BRIEF = fileURLToPath(new URL("./brief.md", import.meta.url));
 const INTERRUPT = fileURLToPath(new URL("../../sessions/interrupt-session.ts", import.meta.url));
+
+/**
+ * The order of two strings by their code units, which is the order a plain `sort()` gives them.
+ * @param left the first string
+ * @param right the second string
+ */
+const codeUnitOrder = (left: string, right: string): number => {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+};
 
 /**
  * Sweep a board whose liaison reads `status` and say what it wrote.
@@ -39,7 +50,7 @@ async function writesWhenListed(status: string): Promise<string[]> {
  * @param shape the host file's shape
  */
 async function writesWhenHostIs(shape: HostShape): Promise<string[]> {
-  const board = boardSeat(shape);
+  const board = boardSeat({ shape });
   await board.sweep();
   return writesOf(board.calls());
 }
@@ -76,7 +87,7 @@ async function switchedOffWhile(status: string) {
  * The `--env` pairs of a `workspace create` call.
  * @param create its argv
  */
-const envOf = (create: readonly string[]): Record<string, string> => Object.fromEntries(create.flatMap((arg, at) => (create[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : [])));
+const environmentOf = (create: readonly string[]): Record<string, string> => Object.fromEntries(create.flatMap((argument, at) => (create[at - 1] === "--env" ? [[argument.slice(0, argument.indexOf("=")), argument.slice(argument.indexOf("=") + 1)]] : [])));
 
 test("scenario 1: a ticket-only host with messaging on gets a liaison, started in the host's herdr session beside the runs that are there", async () => {
   const board = boardSeat();
@@ -86,8 +97,8 @@ test("scenario 1: a ticket-only host with messaging on gets a liaison, started i
   assert.deepEqual(create.slice(0, 6), ["--session", SESSION, "workspace", "create", "--label", LIAISON_SEAT]);
   assert.equal(create[create.indexOf("--cwd") + 1], board.folder, "it works in its own folder");
   assert.deepEqual(start.slice(0, 10), ["--session", SESSION, "agent", "start", LIAISON_SEAT, "--kind", "claude", "--pane", "w1:p1", "--"]);
-  assert.ok(start.some((arg) => arg.includes(BRIEF)), "its first prompt names the shipped brief by its path");
-  assert.ok(board.calls().every((args) => args[1] === SESSION), "every call names the host's session, never org");
+  assert.ok(start.some((argument) => argument.includes(BRIEF)), "its first prompt names the shipped brief by its path");
+  assert.ok(board.calls().every((commandArguments) => commandArguments[1] === SESSION), "every call names the host's session, never org");
   assert.deepEqual(said, [`liaison: started in workspace w1 (session ${SESSION})`]);
   assert.deepEqual(board.trusted, [board.folder], "its folder is trusted before Claude starts there");
 });
@@ -108,14 +119,14 @@ test("scenario 1: a seat that died is closed and started again at the next sweep
 
 test("a seat started again after its first conversation continues that conversation, and one with a style skill has the style note in its folder", async () => {
   const config = tmpDir("seat-config-");
-  await withConfigDir(config, async () => {
+  await withConfigDirectory(config, async () => {
     const board = boardSeat();
     const host = JSON.parse(readFileSync(board.hostFile, "utf8"));
     writeFileSync(board.hostFile, JSON.stringify({ ...host, tickets: { ...host.tickets, liaison: { styleSkill: "human-writing" } } }));
     await logged(board.sweep);
     assert.equal(startOf(board.calls()).includes("--continue"), false, "a first start has nothing to continue");
     assert.match(readFileSync(join(board.folder, "CLAUDE.md"), "utf8"), /`human-writing` skill/);
-    const conversations = join(config, "projects", board.folder.replace(/[^a-zA-Z0-9]/g, "-"));
+    const conversations = join(config, "projects", board.folder.replaceAll(/[^a-zA-Z0-9]/g, "-"));
     mkdirSync(conversations, { recursive: true });
     writeFileSync(join(conversations, "first.jsonl"), "{}\n");
     board.status.set(LIAISON_SEAT, "unknown");
@@ -128,17 +139,17 @@ test("a seat started again after its first conversation continues that conversat
 });
 
 /**
- * Run `body` with `CLAUDE_CONFIG_DIR` set to `dir`, and put it back after.
- * @param dir the config folder Claude Code is to use
+ * Run `body` with `CLAUDE_CONFIG_DIR` set to `directory`, and put it back after.
+ * @param directory the config folder Claude Code is to use
  * @param body what runs with it
  */
-async function withConfigDir(dir: string, body: () => Promise<void>): Promise<void> {
+async function withConfigDirectory(directory: string, body: AsyncBody): Promise<void> {
   const saved = process.env.CLAUDE_CONFIG_DIR;
   try {
-    process.env.CLAUDE_CONFIG_DIR = dir;
+    process.env.CLAUDE_CONFIG_DIR = directory;
     await body();
   } finally {
-    restoreConfigDir(saved);
+    restoreConfigDirectory(saved);
   }
 }
 
@@ -146,7 +157,7 @@ async function withConfigDir(dir: string, body: () => Promise<void>): Promise<vo
  * Put `CLAUDE_CONFIG_DIR` back as it was.
  * @param saved its value before, or undefined when it was not set
  */
-function restoreConfigDir(saved: string | undefined): void {
+function restoreConfigDirectory(saved: string | undefined): void {
   if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
   else process.env.CLAUDE_CONFIG_DIR = saved;
 }
@@ -163,9 +174,9 @@ test("scenario 1: a workspace that reads unknown with an agent in it is a seat t
   const gone = boardSeat();
   gone.status.set(LIAISON_SEAT, "unknown");
   const first = gone.herdr.run;
-  gone.herdr.run = (args: string[]) => {
-    if (args.includes("pane") && args.includes("read")) throw Object.assign(new Error("herdr exited 1"), { stderr: "pane_not_found" });
-    return first(args);
+  gone.herdr.run = (commandArguments: string[]) => {
+    if (commandArguments.includes("pane") && commandArguments.includes("read")) throw Object.assign(new Error("herdr exited 1"), { stderr: "pane_not_found" });
+    return first(commandArguments);
   };
   await gone.sweep();
   assert.deepEqual(writesOf(gone.calls()).slice(0, 1), ["workspace close"]);
@@ -187,16 +198,16 @@ test("scenario 1: a listing herdr could not give starts nothing, at the first re
 test("scenario 1: a start herdr refuses closes the workspace it opened, and the next sweep tries again", async () => {
   const board = boardSeat();
   const refusing = board.herdr.run;
-  let refuse = true;
-  board.herdr.run = (args: string[]) => {
-    if (refuse && args.includes("agent") && args.includes("start")) board.herdr.calls.push(args);
-    if (refuse && args.includes("agent") && args.includes("start")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: "no such kind" } }) });
-    return refusing(args);
+  let isRefuse = true;
+  board.herdr.run = (commandArguments: string[]) => {
+    if (isRefuse && commandArguments.includes("agent") && commandArguments.includes("start")) board.herdr.calls.push(commandArguments);
+    if (isRefuse && commandArguments.includes("agent") && commandArguments.includes("start")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: "no such kind" } }) });
+    return refusing(commandArguments);
   };
   const said = await logged(board.sweep);
   assert.deepEqual(writesOf(board.calls()), ["workspace create", "agent start", "workspace close"]);
   assert.match(said[0], /^liaison: not started: herdr refused to start it \(no such kind\) -- the workspace it opened \(w1\) was closed$/);
-  refuse = false;
+  isRefuse = false;
   board.advance(LIAISON_EVERY_MS);
   await board.sweep();
   assert.deepEqual(writesOf(board.calls()).slice(-2), ["workspace create", "agent start"]);
@@ -223,12 +234,12 @@ test("scenario 1: sweeps are a minute apart", async () => {
 });
 
 test("scenario 1: a pass that finds a sweep still out begins none, so the seat is not started twice", async () => {
-  let release: () => void = () => {};
-  const board = boardSeat(undefined, { holding: new Promise<void>((resolve) => { release = resolve; }) });
+  const held = Promise.withResolvers<void>();
+  const board = boardSeat({ holding: held.promise });
   keepLiaisonSeat(board.ctx);
   board.advance(LIAISON_EVERY_MS);
   keepLiaisonSeat(board.ctx);
-  release();
+  held.resolve();
   await liaisonSeatSettled(board.ctx);
   assert.deepEqual(writesOf(board.calls()), ["workspace create", "agent start"]);
 });
@@ -246,12 +257,12 @@ test("scenario 3: the stop intent, `interrupt:session liaison`, reaches the seat
   await board.sweep();
   board.status.set(LIAISON_SEAT, "working");
   const listing = board.herdr.run(["--session", SESSION, "workspace", "list"]);
-  const dir = tmpDir("liaison-stop-");
-  const log = join(dir, "calls");
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *"workspace list"*) echo '${listing}';; esac\n`);
-  chmodSync(join(dir, "herdr"), 0o755);
-  const env = { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: dir, ATOMAUT_HOST: board.hostFile };
-  const ran = spawnSync(process.execPath, [INTERRUPT, LIAISON_SEAT], { env, encoding: "utf8" });
+  const directory = tmpDir("liaison-stop-");
+  const log = join(directory, "calls");
+  writeFileSync(join(directory, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *"workspace list"*) echo '${listing}';; esac\n`);
+  chmodSync(join(directory, "herdr"), 0o755);
+  const environment = { PATH: `${directory}:${process.env.PATH ?? ""}`, HOME: directory, ATOMAUT_HOST: board.hostFile };
+  const ran = spawnSync(process.execPath, [INTERRUPT, LIAISON_SEAT], { env: environment, encoding: "utf8" });
   assert.equal(ran.status, 0, ran.stderr);
   assert.equal(ran.stdout.trim(), "interrupt:session liaison: interrupted");
   assert.deepEqual(readFileSync(log, "utf8").split("\n").filter(Boolean), [`--session ${SESSION} workspace list`, `--session ${SESSION} agent send-keys liaison esc`]);
@@ -266,7 +277,7 @@ test("scenario 4: messaging switched off closes the seat the board started, work
 });
 
 test("scenario 4: turning messaging on again without restarting the board starts the seat", async () => {
-  const board = boardSeat({});
+  const board = boardSeat({ shape: {} });
   await board.sweep();
   assert.deepEqual(board.calls(), []);
   board.setHost({ messaging: VOICE });
@@ -276,7 +287,7 @@ test("scenario 4: turning messaging on again without restarting the board starts
 });
 
 test("scenario 4: a messaging key its reader refuses is off, said once", async () => {
-  const board = boardSeat({ messaging: { provider: 7 } });
+  const board = boardSeat({ shape: { messaging: { provider: 7 } } });
   const said = await logged(async () => { await board.sweep(); board.advance(LIAISON_EVERY_MS); await board.sweep(); });
   assert.deepEqual(board.calls(), []);
   assert.equal(said.length, 1);
@@ -284,7 +295,7 @@ test("scenario 4: a messaging key its reader refuses is off, said once", async (
 });
 
 test("scenario 4: on a host with a project the sweep makes no herdr call at all, and a host file that cannot be read is left alone", async () => {
-  const project = boardSeat({ messaging: VOICE, project: true });
+  const project = boardSeat({ shape: { messaging: VOICE, project: true } });
   await project.sweep();
   assert.deepEqual(project.herdr.calls, []);
   const unreadable = boardSeat();
@@ -317,36 +328,37 @@ test("scenario 5: the mcp.json is written again at each start, naming the host f
   board.agentless.add(LIAISON_SEAT);
   board.advance(LIAISON_EVERY_MS);
   await board.sweep();
-  assert.deepEqual(JSON.parse(readFileSync(join(board.folder, "mcp.json"), "utf8")), liaisonMcpConfig(board.hostFile));
+  const written: unknown = JSON.parse(readFileSync(join(board.folder, "mcp.json"), "utf8"));
+  assert.deepEqual(written, liaisonMcpConfig(board.hostFile));
 });
 
 test("scenario 5: the pane carries the host file and no ticket variable, so `atomaut mcp` starts there; it works outside every ticket worktree", async () => {
   const board = boardSeat();
   await board.sweep();
   const create = createOf(board.calls());
-  const env = envOf(create);
-  assert.equal(env.ATOMAUT_HOST, board.hostFile);
-  assert.equal(env.ATOMAUT_TICKET, undefined);
-  assert.equal(env.ATOMAUT_TICKET_HOST, undefined);
-  assert.equal(env.DBUS_SESSION_BUS_ADDRESS, "disabled:", "what the liaison starts stays in its scope (HEY-294)");
-  assert.equal(startRefusal(env), null);
+  const environment = environmentOf(create);
+  assert.equal(environment.ATOMAUT_HOST, board.hostFile);
+  assert.equal(environment.ATOMAUT_TICKET, undefined);
+  assert.equal(environment.ATOMAUT_TICKET_HOST, undefined);
+  assert.equal(environment.DBUS_SESSION_BUS_ADDRESS, "disabled:", "what the liaison starts stays in its scope (HEY-294)");
+  assert.equal(startRefusal(environment), null);
   const cwd = create[create.indexOf("--cwd") + 1];
   assert.ok(!cwd.startsWith(`${board.settings.worktreeRoot}/`) && !cwd.startsWith(join(board.settings.stateDir, "tickets")), `${cwd} is not under a ticket's worktree`);
-  assert.deepEqual(liaisonPaneEnv("/h/host.json", { GH_CONFIG_DIR: "/gh" }), { ATOMAUT_HOST: "/h/host.json", GH_CONFIG_DIR: "/gh" }, "the board's GitHub account goes with it, which `chairman:reply` asks for");
-  assert.deepEqual(liaisonPaneEnv("/h/host.json", {}), { ATOMAUT_HOST: "/h/host.json" });
+  assert.deepEqual(liaisonPaneEnvironment("/h/host.json", { GH_CONFIG_DIR: "/gh" }), { ATOMAUT_HOST: "/h/host.json", GH_CONFIG_DIR: "/gh" }, "the board's GitHub account goes with it, which `chairman:reply` asks for");
+  assert.deepEqual(liaisonPaneEnvironment("/h/host.json", {}), { ATOMAUT_HOST: "/h/host.json" });
 });
 
 /** The backticked names that begin each bullet of the brief's read list, and those in its list of the tools that change something. */
-function briefTools(): { reads: string[]; changes: string[] } {
+function briefTools(): BriefTools {
   const text = readFileSync(BRIEF, "utf8");
-  const reads = [...text.matchAll(/^- `([a-z_]+)`:/gm)].map((match) => match[1]);
+  const reads = text.matchAll(/^- `([a-z_]+)`:/gm).map((match) => match[1]).toArray();
   const sentence = /The tools that change something are (.*?)\. When you are not sure/s.exec(text)?.[1] ?? "";
-  return { reads, changes: [...sentence.matchAll(/`([a-z_]+)`/g)].map((match) => match[1]) };
+  return { reads, changes: sentence.matchAll(/`([a-z_]+)`/g).map((match) => match[1]).toArray() };
 }
 
 test("scenario 5: the brief names every tool of the board's server exactly once, by its name in tool-names.ts, as one that reads or one that changes", () => {
   const { reads, changes } = briefTools();
-  assert.deepEqual([...reads, ...changes].sort(), [...MCP_TOOL_NAMES].sort());
+  assert.deepEqual([...reads, ...changes].toSorted(codeUnitOrder), [...MCP_TOOL_NAMES].toSorted(codeUnitOrder));
   for (const name of ["board_status", "needs_attention", "board_log", "ticket", "pr"]) assert.ok(reads.includes(name), `${name} is a read the liaison answers from`);
 });
 
@@ -362,7 +374,7 @@ test("scenario 5: the brief quotes the spoken persona word for word, and says wh
 
 test("the seat is the recipient the converse queue addresses, and the shipped roster names it a persistent seat with a brief that exists", () => {
   assert.equal(LIAISON_SEAT, RECIPIENT);
-  const roster = JSON.parse(readFileSync(LIAISON_ROSTER, "utf8")) as { live: { name: string; persistent?: boolean; brief?: string }[] };
+  const roster = JSON.parse(readFileSync(LIAISON_ROSTER, "utf8")) as ShippedRoster;
   assert.deepEqual(roster.live.map(({ name, persistent }) => [name, persistent]), [[LIAISON_SEAT, true]]);
   assert.equal(existsSync(join(LIAISON_ROSTER, "..", roster.live[0].brief ?? "")), true);
 });
@@ -433,7 +445,7 @@ test("an assistant seat's whole start command fits on one terminal line, so herd
   writeFileSync(assistant.hostFile, JSON.stringify({ ...host, tickets: { ...host.tickets, liaison: { assistant: true } } }));
   await assistant.sweep();
   const start = startOf(assistant.calls());
-  const line = ["claude", ...start.slice(start.indexOf("--") + 1)].map((arg) => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
+  const line = ["claude", ...start.slice(start.indexOf("--") + 1)].map((argument) => `'${argument.replaceAll("'", String.raw`'\''`)}'`).join(" ");
   assert.ok(Buffer.byteLength(line) < TERMINAL_LINE_BYTES, `${Buffer.byteLength(line)} bytes`);
 });
 

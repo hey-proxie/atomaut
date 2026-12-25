@@ -13,7 +13,8 @@ import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { Callback } from "./index.types.ts";
 import { defectKey, defectRequest, defectRequests, WATCHDOG_BUCKET } from "./watchdog-defect.ts";
-import { HOUR_MS, withRestart, type WatchdogRecord, type WatchdogRestart, emptyRecord } from "./watchdog-record.ts";
+import { HOUR_MS, withRestart, emptyRecord } from "./watchdog-record.ts";
+import type { WatchdogRecord, WatchdogRestart } from "./watchdog-record.types.ts";
 
 const MINUTE = 60_000;
 /** The epic and the tool's repository the board's settings name in these tests. */

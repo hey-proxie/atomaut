@@ -5,7 +5,7 @@
 import type { CallService } from "../outside-calls/call-outcomes.ts";
 import type { HealthFigures } from "./health-figures.types.ts";
 import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.ts";
-import type { WatchdogView } from "./watchdog-record.ts";
+import type { WatchdogView } from "./watchdog-record.types.ts";
 import type { HealthFlag } from "./health-flags.types.ts";
 
 /** The loop p99 the header and `doctor` flag above, in ms: the after-merge target, which the header has always warned at. */

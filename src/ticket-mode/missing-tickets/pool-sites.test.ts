@@ -4,12 +4,13 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { refusingWrite } from "./refusing-fixture.ts";
+import type { MergedOptions } from "./pool-sites.types.ts";
 
 const PULL = "https://github.com/a11ign/agent-org/pull/1";
 const LINES = "## Done-when\n\n### After merge (who runs it)\n\n- The page loads (ops)\n";
 
 /** NBF-1's finished run with its pull request merged, over a tracker that answers `over`; its state is `trackerState`, and its text `description`. */
-function merged(over: Partial<TicketSource>, { description = "", trackerState }: Readonly<{ description?: string; trackerState?: string }>) {
+function merged(over: Partial<TicketSource>, { description = "", trackerState }: MergedOptions) {
   const fake = createFakeTracker();
   const source: TicketSource = { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords, ...over };
   const made = poolFixture({ source, descriptions: { "NBF-1": description } });

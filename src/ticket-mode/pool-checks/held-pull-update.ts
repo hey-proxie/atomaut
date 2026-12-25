@@ -5,7 +5,7 @@
  */
 import { isRollUpCheck } from "../../ci/newest-check-run.ts";
 import type { FailingCheck, PullFeedback, UpdateBranchResult } from "../../plugins/contracts/code-host.ts";
-import type { FixOwner } from "../main-red/fix-owners.ts";
+import type { FixOwner } from "../main-red/fix-owners.types.ts";
 import { type CheckHead } from "../board-view/view-types-and-filters.ts";
 import { type ForeignRedsRead } from "./pool-foreign-checks.ts";
 import { type PoolContext } from "../pool/pool-context.ts";

@@ -14,7 +14,7 @@ import { repositorySlugOf, samePull } from "../board-view/pull-url.ts";
 import { hasDecisionsSection } from "../decisions/ticket-decisions.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { endReviewHolds, reconcileReviewHold, retryReviewHolds, settleClosedReviewHold, withReviewHolds } from "../merge-holds/review.ts";
+import { endReviewHolds, reconcileReviewHold, retryReviewHolds, didSettleClosedReviewHold, withReviewHolds } from "../merge-holds/review.ts";
 import { reviewHeldPulls } from "../merge-holds/review-told.ts";
 import { acceptanceRoundLine } from "../review-blocks/block.ts";
 import { isReviewBlocked, rememberReviewers, type ReviewedHead, decisionsChangeSince, adoptRememberedReviewers, reviewLabel, rereviewKey } from "./reviewer-start-attempts.ts";
@@ -457,7 +457,7 @@ async function retireIfClosed({ ctx, reviewer, url }: Readonly<{ ctx: PoolContex
     return;
   }
   if (state === "OPEN") return;
-  if (!(await settleClosedReviewHold(ctx, url, state))) return;
+  if (!(await didSettleClosedReviewHold(ctx, url, state))) return;
   await retireReviewerOf({ ctx, reviewer, url });
 }
 

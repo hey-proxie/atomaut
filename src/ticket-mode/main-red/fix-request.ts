@@ -3,9 +3,10 @@ import type { TicketRequest } from "../dependency-updates/request.ts";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
 import { MAX_LINES, quotable } from "../dependency-updates/ticket-request.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { FixFacts, Held, HeldUnowned, QueueEntry, UnownedPull } from "./fix-request.types.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
-import { openPulls, type CheckHead } from "../board-view/view-types-and-filters.ts";
-import { currentFix, fixMergedOn } from "./fix-record.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { currentFix, isFixMergedOn } from "./fix-record.ts";
 
 /** The goal label every fix ticket carries: the fix is the board's own work, holding its runs' pull requests. The A11ign team has no Bucket label group, so the request names no Bucket (the plan of A11-428). */
 export const FIX_GOAL_LABEL = "Ticket mode";
@@ -21,12 +22,6 @@ const PULL_URL = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pu
  */
 export const repositoryOfPull = (url: string): string | null => PULL_URL.exec(url)?.[1] ?? null;
 
-/** What a fix request is built from: the team it is filed in, the repository, the check, the pull requests it holds and the error lines of its log, which may be none. */
-export type FixFacts = Readonly<{ team: string; repository: string; check: string; pulls: readonly string[]; lines: readonly string[] }>;
-
-/** One check held with no owner, and what the held pull requests say of it. */
-type Held = { repository: string; check: string; pulls: string[]; lines: readonly string[] };
-
 /**
  * The fix requests the queue calls for (A11-428): one for each repository and check a held pull request names with no owner, keyed by the check's current record ({@link currentFix}), so a check whose fix was asked for,
  * filed or failed is asked for again only when the dependency sweep's own rule says so (`due`). PURE.
@@ -35,7 +30,7 @@ type Held = { repository: string; check: string; pulls: string[]; lines: readonl
  */
 export function fixRequests(queue: Queue, tickets: Readonly<Record<string, DependencyEntry>>): readonly TicketRequest[] {
   return heldChecks(queue).map(({ repository, check, pulls, lines }) => ({
-    key: currentFix(tickets, repository, { check, merged: (ticket) => fixMergedOn(queue, ticket) }).key,
+    key: currentFix(tickets, repository, { check, merged: (ticket) => isFixMergedOn(queue, ticket) }).key,
     repository,
     request: (team: string) => fixRequest({ team, repository, check, pulls, lines }),
   }));
@@ -49,22 +44,33 @@ export function fixRequests(queue: Queue, tickets: Readonly<Record<string, Depen
  */
 function heldChecks(queue: Queue): Held[] {
   const held = new Map<string, Held>();
-  for (const entry of queue.entries.filter(({ phase }) => phase === "finished")) {
-    const open = new Set(openPulls(entry).map(({ url }) => url));
-    Object.entries(entry.checkHeads ?? {}).forEach(([url, record]) => addUnowned(held, { url, record, open: open.has(url) }));
+  for (const entry of queue.entries) {
+    if (entry.phase === "finished") addFinishedChecks(held, entry);
   }
-  return [...held.values()];
+  return held.values().toArray();
 }
 
-function addUnowned(held: Map<string, Held>, { url, record, open }: { url: string; record: CheckHead; open: boolean }): void {
+/**
+ * Add the checks of one finished run's pull requests that hold with no owner to `held`.
+ * @param held the checks held so far, by repository and check
+ * @param entry the finished run whose pull requests are read
+ */
+function addFinishedChecks(held: Map<string, Held>, entry: QueueEntry): void {
+  const open = new Set(openPulls(entry).map(({ url }) => url));
+  const checkHeads = Object.entries(entry.checkHeads ?? {});
+  for (const [url, record] of checkHeads) addUnowned(held, { url, record, open: open.has(url) });
+}
+
+function addUnowned(held: Map<string, Held>, { url, record, open }: UnownedPull): void {
   const repository = repositoryOfPull(url);
-  if (record.step !== "not-ours" || repository === null || !open) return;
-  Object.entries(record.unowned ?? {}).forEach(([check, lines]) => {
+  if (repository === null || !open || record.step !== "not-ours") return;
+  const unowned = Object.entries(record.unowned ?? {});
+  for (const [check, lines] of unowned) {
     if (!Object.hasOwn(record.fixes ?? {}, check)) addHeld(held, { repository, check, url, lines });
-  });
+  }
 }
 
-function addHeld(held: Map<string, Held>, { repository, check, url, lines }: { repository: string; check: string; url: string; lines: readonly string[] }): void {
+function addHeld(held: Map<string, Held>, { repository, check, url, lines }: HeldUnowned): void {
   const at = JSON.stringify([repository, check]);
   const known = held.get(at) ?? { repository, check, pulls: [], lines: [] };
   held.set(at, { ...known, pulls: [...known.pulls, url], lines: known.lines.length > 0 ? known.lines : lines });

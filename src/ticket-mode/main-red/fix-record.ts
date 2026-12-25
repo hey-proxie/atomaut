@@ -2,6 +2,7 @@
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { CheckFixOptions, CurrentFix, FixLink, MergedFixLink, TicketMerged } from "./fix-record.types.ts";
 
 /**
  * The key the first fix ticket for `check` in `repository` (`owner/name`) is recorded under. PURE.
@@ -19,9 +20,6 @@ export const fixKey = (repository: string, check: string): string => `main-red:$
  */
 const nextKey = (key: string, ticket: string): string => `${key} after ${ticket}`;
 
-/** Where the check's fix stands: the key its current record is under, and that record, or undefined when nothing was asked for under it yet; and the last fix of the chain that merged, or null when none has. */
-export type CurrentFix = Readonly<{ key: string; entry: DependencyEntry | undefined; lastMerged: string | null }>;
-
 /**
  * The current record of the fix for `check` in `repository`: the first key of its chain whose record is not a filed ticket that merged. `merged` says whether a ticket's pull request merged. The chain is never longer than the
  * records there are, so a record that names itself ends it. PURE.
@@ -31,8 +29,8 @@ export type CurrentFix = Readonly<{ key: string; entry: DependencyEntry | undefi
  * @param options.check the check's name
  * @param options.merged whether a ticket's pull request merged
  */
-export function currentFix(tickets: Readonly<Record<string, DependencyEntry>>, repository: string, options: { check: string; merged: (ticket: string) => boolean }): CurrentFix {
-  let fix: { key: string; lastMerged: string | null } = { key: fixKey(repository, options.check), lastMerged: null };
+export function currentFix(tickets: Readonly<Record<string, DependencyEntry>>, repository: string, options: CheckFixOptions): CurrentFix {
+  let fix: FixLink = { key: fixKey(repository, options.check), lastMerged: null };
   let next = nextMergedLink(tickets, fix, options.merged);
   for (let link = 0; next !== null && link <= Object.keys(tickets).length; link++) {
     fix = next;
@@ -41,9 +39,9 @@ export function currentFix(tickets: Readonly<Record<string, DependencyEntry>>, r
   return { key: fix.key, entry: tickets[fix.key], lastMerged: fix.lastMerged };
 }
 
-function nextMergedLink(tickets: Readonly<Record<string, DependencyEntry>>, fix: { key: string; lastMerged: string | null }, merged: (ticket: string) => boolean): { key: string; lastMerged: string } | null {
+function nextMergedLink(tickets: Readonly<Record<string, DependencyEntry>>, fix: FixLink, isMerged: TicketMerged): MergedFixLink | null {
   const entry = tickets[fix.key];
-  if (entry?.state !== "filed" || !merged(entry.ticket)) return null;
+  if (entry?.state !== "filed" || !isMerged(entry.ticket)) return null;
   return { key: nextKey(fix.key, entry.ticket), lastMerged: entry.ticket };
 }
 
@@ -53,6 +51,6 @@ function nextMergedLink(tickets: Readonly<Record<string, DependencyEntry>>, fix:
  * @param queue the queue whose entries are read
  * @param ticket the ticket to ask about
  */
-export function fixMergedOn(queue: Queue, ticket: string): boolean {
+export function isFixMergedOn(queue: Queue, ticket: string): boolean {
   return queue.entries.some((entry) => entry.ticket.key === ticket && openPulls(entry).length === 0 && pullsOf(entry).some(({ url }) => entry.pullStates?.[url] === "merged"));
 }

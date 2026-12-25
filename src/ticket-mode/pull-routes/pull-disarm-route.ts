@@ -15,7 +15,7 @@ import { BOARD_HOLDER, HOLD_PREFIX } from "../../holds/hold-label.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
-import type { HandHold, Hold, Holds } from "../merge-holds/decide.ts";
+import type { HandHold, Hold, Holds } from "../merge-holds/decide.types.ts";
 import { amendHolds, readHolds, without } from "../merge-holds/store.ts";
 import { type PullRef, resolved, type PullRouteDeps } from "./pull-route.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";

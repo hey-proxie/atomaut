@@ -12,7 +12,7 @@ import { AT_2328, HEAD, NEW_HEAD, push, review } from "../../holds/person-hold.f
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Hold } from "./decide.ts";
+import type { Hold } from "./decide.types.ts";
 import { askRefusal, holdNoteOf, isPersonHeld, updateRefusal, watchPersonHolds } from "./person.ts";
 import { mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
 import { sweepMergeHolds } from "./sweep.ts";
@@ -31,14 +31,14 @@ function world(hold: Hold = HAND, first: Entry = entry("finished", "ready-pr")) 
   const seed = (record: Partial<PullRecord> = {}) => host.seedPull(REPO, 2603, { record: { head: HEAD, holdEvents: [], ...record } });
   seed();
   let entries = [first];
-  const stateDir = tmpDir("hand-holds-");
-  writeHolds(stateDir, { [URL]: hold });
-  const ctx = { codeHost: host, store: { get: () => ({ entries }) as unknown as Queue }, settings: { stateDir }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
+  const stateDirectory = tmpDir("hand-holds-");
+  writeHolds(stateDirectory, { [URL]: hold });
+  const context = { codeHost: host, store: { get: () => ({ entries }) as unknown as Queue }, settings: { stateDir: stateDirectory }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
   return {
-    host, ctx, stateDir, seed,
+    host, ctx: context, stateDir: stateDirectory, seed,
     set: (next: Entry[]) => { entries = next; },
-    update: () => updateRefusal(ctx, URL),
-    pass: async () => { await watchPersonHolds(ctx, entries.filter((each) => each.phase === "finished")); await sweepMergeHolds(ctx); return host.queues.holds.splice(0); },
+    update: () => updateRefusal(context, URL),
+    pass: async () => { await watchPersonHolds(context, entries.filter((each) => each.phase === "finished")); await sweepMergeHolds(context); return host.queues.holds.splice(0); },
   };
 }
 

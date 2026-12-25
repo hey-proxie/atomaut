@@ -10,11 +10,11 @@ import { loadSignals, setSignals, type BoardSignal } from "../board-signals/stor
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { accountNameOf, earlierBlock, isReviewerAuthor, reviewerGate } from "../reviewer-port/reviewer-port.ts";
-import { reviewHoldLine, type ReviewHold } from "./decide.ts";
+import { reviewHoldLine } from "./decide.ts";
+import type { ReviewHold } from "./decide.types.ts";
 import { noteOf } from "./person.ts";
 import { recordedHolds } from "./store.ts";
-
-type Review = ReviewState["reviews"][number];
+import type { MergedSignalArguments, RefusedSignalArguments, Review } from "./review-told.types.ts";
 
 const KIND = "review-hold-failed";
 
@@ -26,34 +26,37 @@ const REFUSED_ACT = "take it out of the merge queue by hand (disarm) before it m
 
 const VERDICT_STATES: ReadonlySet<string> = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);
 
-/** The pull requests a review holds, by the record in `stateDir`. */
-export const reviewHeldPulls = (stateDir: string): string[] => Object.entries(recordedHolds(stateDir) ?? {}).flatMap(([url, hold]) => (hold.review === undefined ? [] : [url]));
+/** The pull requests a review holds, by the record in `stateDirectory`. */
+export const reviewHeldPulls = (stateDirectory: string): string[] => Object.entries(recordedHolds(stateDirectory) ?? {}).flatMap(([url, hold]) => (hold.review === undefined ? [] : [url]));
 
-/** Tell a person when the pull request at `url`, which the code host of `ctx` says has merged, was sent back at the head it merged at. False when that could not be read. */
-export async function tellIfMergedSentBack(ctx: PoolContext, url: string): Promise<boolean> {
-  const read = await attemptAsync(async () => ({ state: await ctx.codeHost.readReviewState(url), merge: await ctx.codeHost.readPullMerge?.(url) }));
+/**
+ * Tell a person when the pull request at `url`, which the code host of `context` says has merged, was sent back at the head it merged at. False when that could not be read.
+ * @param context the board's pool context
+ * @param url the pull request's address
+ */
+export async function didTellIfMergedSentBack(context: PoolContext, url: string): Promise<boolean> {
+  const read = await attemptAsync(async () => ({ state: await context.codeHost.readReviewState(url), merge: await context.codeHost.readPullMerge?.(url) }));
   if (!read.ok || read.value.state === null || read.value.merge === null) {
     log(`${url}: it has merged, and its review or its merge commit could not be read, so it is asked again`);
     return false;
   }
   const { state, merge } = read.value;
-  const block = sentBackBy(ctx, url, state);
-  if (block !== null) writeReviewHoldSignals(ctx, mergedSignal({ url, block, commit: merge?.mergeCommit, now: ctx.now() }));
+  const block = sentBackBy(context, url, state);
+  if (block !== null) writeReviewHoldSignals(context, mergedSignal({ url, block, commit: merge?.mergeCommit ?? "a commit the code host does not name", now: context.now() }));
   return true;
 }
 
 /** The item for the pull request at `url`, merged as `commit` at `now` though `block` stood against it. PURE. */
-function mergedSignal({ url, block, commit, now }: Readonly<{ url: string; block: ReviewHold; commit: string | null | undefined; now: number }>): BoardSignal {
-  const merged = commit ?? "a commit the code host does not name";
-  const reason = `${pullLabel(url)} merged at ${merged} though ${block.by} asked for changes at ${block.head.slice(0, 7)}: it was not taken out of the merge queue in time`;
+function mergedSignal({ url, block, commit, now }: MergedSignalArguments): BoardSignal {
+  const reason = `${pullLabel(url)} merged at ${commit} though ${block.by} asked for changes at ${block.head.slice(0, 7)}: it was not taken out of the merge queue in time`;
   return { kind: KIND, key: null, target: url, since: now, reason, act: MERGED_ACT };
 }
 
-/** The block that stands against the pull request at `url`, read as `state` on the board `ctx`, or null: a trusted account's newest verdict at the head asks for changes, or the reviewer's block is at an earlier commit and the verdict door refused a second verdict over it, which it does only for an equal patch. */
-export function sentBackBy(ctx: PoolContext, url: string, state: ReviewState): ReviewHold | null {
+/** The block that stands against the pull request at `url`, read as `state` on the board of `context`, or null: a trusted account's newest verdict at the head asks for changes, or the reviewer's block is at an earlier commit and the verdict door refused a second verdict over it, which it does only for an equal patch. */
+export function sentBackBy(context: PoolContext, url: string, state: ReviewState): ReviewHold | null {
   const block = trustedVerdictsAt(state, state.head).find((review) => review.state === "CHANGES_REQUESTED");
   if (block !== undefined) return { head: state.head, by: block.author };
-  const refusedOver = ctx.reviewerMemory.looks.get(`${url}@${state.head}`)?.refusedOver;
+  const refusedOver = context.reviewerMemory.looks.get(`${url}@${state.head}`)?.refusedOver;
   const earlier = earlierBlock(state.reviews, state.head);
   return earlier === null || earlier.commit !== refusedOver ? null : { head: earlier.commit, by: earlier.author };
 }
@@ -63,41 +66,52 @@ export function trustedVerdictsAt({ reviews }: ReviewState, head: string): Revie
   const declared = declaredLogins();
   const isTrusted = (author: string): boolean => isReviewerAuthor(author) || declared.has(accountNameOf(author));
   const onHead = reviews.filter((review) => review.commit === head && VERDICT_STATES.has(review.state) && isTrusted(review.author));
-  return [...new Map(onHead.toSorted((a, b) => a.at - b.at).map((review) => [accountNameOf(review.author), review])).values()];
+  return new Map(onHead.toSorted((a, b) => a.at - b.at).map((review) => [accountNameOf(review.author), review])).values().toArray();
 }
 
 /** The logins the host declares by exact name, or none when the gate does not load: then only the reviewer counts. */
 function declaredLogins(): ReadonlySet<string> {
   try {
     return new Set([...reviewerGate().trust.declaredIdentities().exact].map(accountNameOf));
-  } catch (err) {
-    log(`the people the host declares could not be read, so only the reviewer's reviews hold a pull request: ${messageOf(err)}`);
+  } catch (error) {
+    log(`the people the host declares could not be read, so only the reviewer's reviews hold a pull request: ${messageOf(error)}`);
     return new Set();
   }
 }
 
-/** Bring `needs_attention`'s items of the board `ctx` up to date: one for each removal the code host refuses now, and each merge told (`merged` is a new one) in the last day. The file is written only when they changed. */
-export function writeReviewHoldSignals(ctx: PoolContext, merged?: BoardSignal): void {
-  const { stateDir } = ctx.settings;
-  if (recordedHolds(stateDir) === null) return;
-  const last = loadSignals(stateDir).filter(({ kind }) => kind === KIND);
-  const signals = [...mergedSignals(last, merged, ctx.now()), ...refusedSignals(ctx, last)];
+/** Bring `needs_attention`'s items of the board of `context` up to date: one for each removal the code host refuses now, and each merge told (`merged` is a new one) in the last day. The file is written only when they changed. */
+export function writeReviewHoldSignals(context: PoolContext, merged?: BoardSignal): void {
+  const { stateDir: stateDirectory } = context.settings;
+  if (recordedHolds(stateDirectory) === null) return;
+  const last = loadSignals(stateDirectory).filter(({ kind }) => kind === KIND);
+  const signals = [...mergedSignals(last, merged, context.now()), ...refusedSignals(context, last)];
   if (JSON.stringify(signals) === JSON.stringify(last)) return;
   if (merged !== undefined) log(merged.reason);
-  setSignals(stateDir, "review-holds", signals);
+  setSignals(stateDirectory, "review-holds", signals);
 }
 
 /** The merges to list at `now`: those in `last` that are under a day old, and `merged` when its pull request is not among them. PURE. */
 function mergedSignals(last: readonly BoardSignal[], merged: BoardSignal | undefined, now: number): BoardSignal[] {
-  const kept = last.filter(({ act, since }) => act === MERGED_ACT && now - (since ?? 0) < MERGED_LISTED_MS);
+  const kept = last.filter((signal) => signal.act === MERGED_ACT && now - (signal.since ?? 0) < MERGED_LISTED_MS);
   return merged === undefined || kept.some(({ target }) => target === merged.target) ? kept : [...kept, merged];
 }
 
-/** An item for each pull request a review holds on `ctx` that the code host would not take out, dated from when it was first listed in `last`. */
-function refusedSignals(ctx: PoolContext, last: readonly BoardSignal[]): BoardSignal[] {
-  return Object.entries(recordedHolds(ctx.settings.stateDir) ?? {}).flatMap(([url, hold]) => {
-    if (hold.review === undefined || hold.why === undefined) return [];
-    const since = last.find(({ act, target }) => act === REFUSED_ACT && target === url)?.since ?? ctx.now();
-    return [{ kind: KIND, key: null, target: url, since, reason: `${pullLabel(url)}: ${noteOf(hold, reviewHoldLine(hold.review))}`, act: REFUSED_ACT }];
-  });
+/** An item for each pull request a review holds on the board of `context` that the code host would not take out, dated from when it was first listed in `last`. */
+function refusedSignals(context: PoolContext, last: readonly BoardSignal[]): BoardSignal[] {
+  const signals: BoardSignal[] = [];
+  const held = Object.entries(recordedHolds(context.settings.stateDir) ?? {});
+  for (const [url, hold] of held) {
+    if (hold.review !== undefined && hold.why !== undefined) signals.push(refusedSignal({ context, last, url, hold, review: hold.review }));
+  }
+  return signals;
+}
+
+/**
+ * The item for the pull request, which a review holds and the code host would not take out, dated from when it was first listed in `last`.
+ * @param refused the board, the items listed before, the pull request, its hold and the review that holds it
+ */
+function refusedSignal(refused: RefusedSignalArguments): BoardSignal {
+  const { context, last, url, hold, review } = refused;
+  const since = last.find(({ act, target }) => act === REFUSED_ACT && target === url)?.since ?? context.now();
+  return { kind: KIND, key: null, target: url, since, reason: `${pullLabel(url)}: ${noteOf(hold, reviewHoldLine(review))}`, act: REFUSED_ACT };
 }

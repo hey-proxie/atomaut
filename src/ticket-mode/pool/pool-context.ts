@@ -43,7 +43,8 @@ import type { StartReadsState } from "../pool-start/pool-start-reads.ts";
 import { READ_TIMEOUT_MS } from "../queue/start-reads.ts";
 import { callOutcomes, type CallLedger } from "../outside-calls/call-outcomes.ts";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
-import { fixReadsOf, type FixReads } from "../main-red/fix-owners.ts";
+import { fixReadsOf } from "../main-red/fix-owners.ts";
+import type { FixReads } from "../main-red/fix-owners.types.ts";
 import { defaultTrustDirs, trustRoots } from "../run-environment/claude-trust.ts";
 import type { AttachRetry, PoolDeps } from "./pool-seams.ts";
 

@@ -6,7 +6,7 @@ import type { PullHead, ViewEntry } from "../ticket-mode/board-view/view-types-a
 import { testEach } from "../lib/test-each.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, GATE_NOTE, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board-cases.test.support.ts";
 import { attentionItems, STUCK_MINUTES } from "./needs-attention.ts";
-import type { WatchdogReason } from "../ticket-mode/instance-health/watchdog-record.ts";
+import type { WatchdogReason } from "../ticket-mode/instance-health/watchdog-record.types.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import { defectSentence } from "../ticket-mode/run-environment/trust-defect.ts";
 import { trustSentence } from "../ticket-mode/pane-screen/safety-prompt.ts";

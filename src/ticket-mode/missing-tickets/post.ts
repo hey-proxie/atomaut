@@ -3,10 +3,9 @@
 
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import type { TicketMissing } from "../../plugins/contracts/tracker.ts";
-import { GONE_AFTER, loadMissing, saveMissing, type MissingFile } from "./record.ts";
-
-/** Where the record is, the clock, and where a line is said. */
-export type Guard = Readonly<{ path: string; now: () => number; log: (line: string) => void }>;
+import { GONE_AFTER, loadMissing, saveMissing } from "./record.ts";
+import type { MissingFile } from "./record.types.ts";
+import type { Guard, TicketMissingFlag, Write } from "./post.types.ts";
 
 /** What a guarded write answers when the ticket counts as gone and nothing was, or could be, written. */
 export const GONE = "gone";
@@ -17,28 +16,28 @@ export type Written<T> = Readonly<{ answer: T }> | typeof GONE;
 /** The records that could not be read and have been said so, by path. */
 const unreadable = new Set<string>();
 
-const isTicketMissing = (error: unknown): error is TicketMissing => error instanceof Error && (error as { ticketMissing?: unknown }).ticketMissing === true;
+const isTicketMissing = (error: unknown): error is TicketMissing => Error.isError(error) && (error as TicketMissingFlag).ticketMissing === true;
 
 /** {@link writeOnTicket} for a comment, `post`ed on the ticket `key` under `guard`, which answers only whether it was posted. */
-export async function postOnTicket(guard: Guard, key: string, post: () => Promise<unknown>): Promise<"posted" | typeof GONE> {
+export async function postOnTicket(guard: Guard, key: string, post: Write<unknown>): Promise<"posted" | typeof GONE> {
   return (await writeOnTicket(guard, key, post)) === GONE ? GONE : "posted";
 }
 
 /**
  * Run `write` on the ticket `key` under `guard`, and answer what it answered; {@link GONE} with no call once the ticket counts as gone, and in place of the refusal that makes it so. Every other failure is thrown as `write` threw it.
  */
-export async function writeOnTicket<T>(guard: Guard, key: string, write: () => Promise<T>): Promise<Written<T>> {
+export async function writeOnTicket<T>(guard: Guard, key: string, write: Write<T>): Promise<Written<T>> {
   return isGone(guard, key) ? GONE : tryWrite(guard, key, write);
 }
 
 /** {@link writeOnTicket}'s call of `write`, for a ticket `key` that does not count as gone under `guard`: its success clears the record, and its refusal for want of the ticket is counted. */
-async function tryWrite<T>(guard: Guard, key: string, write: () => Promise<T>): Promise<Written<T>> {
+async function tryWrite<T>(guard: Guard, key: string, write: Write<T>): Promise<Written<T>> {
   try {
     const answer = await write();
     return written(guard, key, answer);
-  } catch (err) {
-    if (isTicketMissing(err) && countRefusal(guard, key, err)) return GONE;
-    throw err;
+  } catch (error) {
+    if (isTicketMissing(error) && didCountRefusal(guard, key, error)) return GONE;
+    throw error;
   }
 }
 
@@ -60,17 +59,17 @@ export function forgetMissing(guard: Guard, key: string): void {
 }
 
 /** Count one more refusal of `key` in `guard`'s record, for the tracker's `error`, answering whether the ticket now counts as gone. */
-function countRefusal(guard: Guard, key: string, error: Error): boolean {
+function didCountRefusal(guard: Guard, key: string, error: Error): boolean {
   const file = read(guard);
   if (file === null) return false;
   const was = file.tickets[key];
   if (was?.goneAt !== undefined) return true;
   const refusals = (was?.refusals ?? 0) + 1;
-  const gone = refusals >= GONE_AFTER;
-  const ticket = gone ? { refusals, goneAt: new Date(guard.now()).toISOString(), said: error.message } : { refusals };
+  const isNowGone = refusals >= GONE_AFTER;
+  const ticket = isNowGone ? { refusals, goneAt: new Date(guard.now()).toISOString(), said: error.message } : { refusals };
   save(guard, { tickets: { ...file.tickets, [key]: ticket } });
-  if (gone) guard.log(`${key}: the tracker refused ${refusals} times with no such ticket (${error.message}), so the board posts on it no more`);
-  return gone;
+  if (isNowGone) guard.log(`${key}: the tracker refused ${refusals} times with no such ticket (${error.message}), so the board posts on it no more`);
+  return isNowGone;
 }
 
 /** The record at `guard`'s path, or null when it cannot be read: said once, and the board then writes as it would with no record, leaving the file as it is. */

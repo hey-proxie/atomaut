@@ -21,7 +21,8 @@ import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts"
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { isPending, isRed } from "../../mcp/check-state.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
-import { holdChanges, type Holds } from "../merge-holds/decide.ts";
+import { holdChanges } from "../merge-holds/decide.ts";
+import type { Holds } from "../merge-holds/decide.types.ts";
 import { wordsOf } from "../merge-holds/person.ts";
 import { amendHolds, recordedHolds, without } from "../merge-holds/store.ts";
 import { descriptionOf, type PullRef, resolved, type PullRouteDeps } from "./pull-route.ts";
