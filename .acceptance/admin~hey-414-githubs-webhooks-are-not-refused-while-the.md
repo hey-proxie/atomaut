@@ -1,5 +1,7 @@
 The event receiver's port stays open over a restart: a `.socket` unit holds 127.0.0.1 and the declared port, the receiver takes the socket it is handed and drains on SIGTERM, the update hands the port over on a host that already runs the receiver, and the board asks GitHub to send a failed delivery again.
 
+History: full
+
 Acceptance:
 
 ```bash
