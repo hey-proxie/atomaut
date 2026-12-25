@@ -9,7 +9,7 @@ import { doesWaitEndIn } from "./waits-on.ts";
  * Whether the run only waits for the board to read what its merged pull requests declared: the read has not failed and is not overdue. PURE.
  * @param entry the run
  */
-export const awaitsDeclaration = (entry: ViewEntry): boolean => isDeclarationUnread(entry) && entry.declarationUnread === undefined && !hasOwnReason(entry);
+export const isAwaitingDeclaration = (entry: ViewEntry): boolean => isDeclarationUnread(entry) && entry.declarationUnread === undefined && !hasOwnReason(entry);
 
 /**
  * Whether the run has merged with a `partial` whose merged bodies are not read yet, and the tracker has not settled its ticket, so nothing is acted on until they are. A run whose ticket a person completed is never read, so it is not one. PURE.

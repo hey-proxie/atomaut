@@ -18,7 +18,7 @@ import { leftToAPersonBy } from "../queue/run-log.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { isFollowed } from "../unblocked/detect.ts";
 import type { Board, Death, Edge, Graph, Held, ReachState, Root, Stuck, Verdict, Walk } from "./detect.types.ts";
-import { awaitsDeclaration } from "../board-view/declaration-wait.ts";
+import { isAwaitingDeclaration } from "../board-view/declaration-wait.ts";
 import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
 
 /** The target of every signal of a dead blocker starts with this: what tells its `long-wait` items from another source's. */
@@ -118,7 +118,7 @@ function finishedVerdict(board: Board, entry: Entry, edge: Edge): Verdict {
 }
 
 /** Whether the finished run `entry` is not over: a pull request is open, the board is reading what its merged ones declared, or its next pass is due. PURE. */
-const isStillUnderWay = (entry: Entry): boolean => openPulls(entry).length > 0 || isAwaitingNextPass(entry) || awaitsDeclaration(entry);
+const isStillUnderWay = (entry: Entry): boolean => openPulls(entry).length > 0 || isAwaitingNextPass(entry) || isAwaitingDeclaration(entry);
 
 /**
  * How the finished run `entry` ended, as a signal says it.

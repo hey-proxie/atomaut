@@ -6,10 +6,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { temporaryDirectory } from "../../../../src/lib/tmp-fixture.ts";
 import { realExec } from "../../../../src/plugins/real-seams.ts";
+import type { CodedError, CodedRefusal, StubbedBody } from "./gate-runner.types.ts";
 import { gateRunner, runGhTogether } from "./gate-runner.ts";
 import { refusalOf } from "./gate-runner.test.support.ts";
 
@@ -21,22 +22,21 @@ const SLACK_MS = 5_000;
  * @param script the shell script the stub `gh` runs
  * @param body what runs while the stub is first on PATH
  */
-function withStub<T>(script: string, body: () => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "gate-runner-"));
+function withStub<T>(script: string, body: StubbedBody<T>): T {
+  const directory = temporaryDirectory("gate-runner-");
   const outerPath = process.env.PATH;
   try {
-    return runWithStub(dir, script, body);
+    return runWithStub(directory, script, body);
   } finally {
     process.env.PATH = outerPath;
-    rmSync(dir, { recursive: true, force: true });
   }
 }
 
-/** Writes the stub `gh` that runs `script` into `dir`, puts `dir` first on PATH, and runs `body`. */
-function runWithStub<T>(dir: string, script: string, body: () => T): T {
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\n${script}\n`);
-  chmodSync(join(dir, "gh"), 0o755);
-  process.env.PATH = `${dir}:${process.env.PATH}`;
+/** Writes the stub `gh` that runs `script` into `directory`, puts `directory` first on PATH, and runs `body`. */
+function runWithStub<T>(directory: string, script: string, body: StubbedBody<T>): T {
+  writeFileSync(join(directory, "gh"), `#!/bin/sh\n${script}\n`);
+  chmodSync(join(directory, "gh"), 0o755);
+  process.env.PATH = `${directory}:${process.env.PATH}`;
   return body();
 }
 
@@ -44,12 +44,12 @@ test("a `gh` that never returns ends at the bound with ETIMEDOUT, while one that
   withStub(`case "$1" in\n  hang) exec sleep 60 ;;\n  ok) echo answered ;;\n  *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;\nesac`, () => {
     const run = gateRunner({ exec: realExec, log: () => undefined }, { timeoutMs: BOUND_MS, capture: true });
     const began = Date.now();
-    const refusal = (() => { try { run(["hang"]); } catch (error) { return error as { code?: string }; } })();
+    const refusal = (() => { try { run(["hang"]); } catch (error) { return error as CodedError; } })();
     const tookMs = Date.now() - began;
     assert.equal(refusal?.code, "ETIMEDOUT");
     assert.ok(tookMs >= BOUND_MS && tookMs < BOUND_MS + SLACK_MS, `ended at the bound, not at the sleeper's minute: ${tookMs} ms`);
     assert.equal(run(["ok"]), "answered\n");
-    const refused = (() => { try { run(["nope"]); } catch (error) { return error as { code?: string; status?: number | null }; } })();
+    const refused = (() => { try { run(["nope"]); } catch (error) { return error as CodedRefusal; } })();
     assert.deepEqual([refused?.status, refused?.code], [1, undefined]);
   });
 });

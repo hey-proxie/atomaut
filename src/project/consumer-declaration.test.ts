@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseConsumerDeclarations, valueAtKey, doesValueMatch } from "./consumer-declaration.ts";
-import { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, main, type ConsumerFileReader } from "../closes-mismatch-check.ts";
+import type { ConsumerReading } from "./consumer-declaration.types.ts";
+import { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, main } from "../closes-mismatch-check.ts";
 import { extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { type ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { answeringPrograms, type StandIn } from "../lib/stand-in-programs.test.support.ts";
@@ -28,9 +29,9 @@ const CLOSES_4904 = extractClosesDeclaration("Closes a11ign/a11ign#4904");
 const NONE: ClosesDeclaration = extractClosesDeclaration("Closes: none -- the consumer's switch row closes it");
 
 /** A reader over an in-memory consumer, recording every ask. `files` is keyed `owner/repo:path`; a missing key is a file that cannot be read. */
-function reader(files: Record<string, string>): { read: ConsumerFileReader, asked: string[] } {
+function reader(files: Record<string, string>): ConsumerReading {
   const asked: string[] = [];
-  return { asked, read: (repo, path) => { asked.push(`${repo}:${path}`); return files[`${repo}:${path}`] ?? null; } };
+  return { asked, read: (repository, path) => { asked.push(`${repository}:${path}`); return files[`${repository}:${path}`] ?? null; } };
 }
 const WITHOUT_KEY = JSON.stringify({ schema: 1, routing: { routes: ["haiku/high"] }, github: { identity: "a11ign-ai-workers" } });
 const WITH_KEY = JSON.stringify({ schema: 1, routing: { question: "choice" } });

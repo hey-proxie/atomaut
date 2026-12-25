@@ -16,12 +16,12 @@ const ANSWERS = new URL("./cross-repo-red-refusal.test.support.ts", import.meta.
 
 /** The real sweep, with a `gh` that answers from the shared world and logs each call. */
 function driveSweep() {
-  const dir = temporaryDirectory("cross-repo-red-sweep-");
-  const log = join(dir, "calls");
+  const directory = temporaryDirectory("cross-repo-red-sweep-");
+  const log = join(directory, "calls");
   appendFileSync(log, "");
-  writeFileSync(join(dir, "gh"), `#!${process.execPath}
+  writeFileSync(join(directory, "gh"), String.raw`#!${process.execPath}
 const args = process.argv.slice(2);
-require("node:fs").appendFileSync(${JSON.stringify(log)}, args.join(" ").replaceAll("\\n", " ") + "\\n");
+require("node:fs").appendFileSync(${JSON.stringify(log)}, args.join(" ").replaceAll("\n", " ") + "\n");
 import(${JSON.stringify(ANSWERS)}).then(({ ghSays }) => {
   const said = ghSays(args, {});
   process.stdout.write(said.stdout ?? "");
@@ -29,8 +29,8 @@ import(${JSON.stringify(ANSWERS)}).then(({ ghSays }) => {
   process.exitCode = said.status ?? 0;
 });
 `);
-  chmodSync(join(dir, "gh"), 0o755);
-  const proc = spawnSync(process.execPath, [SWEEP], { encoding: "utf8", env: { ...process.env, GITHUB_REPOSITORY: LAB, PATH: `${dir}:${process.env.PATH}` } });
+  chmodSync(join(directory, "gh"), 0o755);
+  const proc = spawnSync(process.execPath, [SWEEP], { encoding: "utf8", env: { ...process.env, GITHUB_REPOSITORY: LAB, PATH: `${directory}:${process.env.PATH}` } });
   return { said: proc.stdout + proc.stderr, status: proc.status, ...didOf(readFileSync(log, "utf8").split("\n").filter(Boolean)) };
 }
 

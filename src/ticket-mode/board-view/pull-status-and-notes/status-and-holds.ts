@@ -1,7 +1,7 @@
 /** The status a run shows, the blockers that hold it back, and the blockers it stacks on. These read each other, so they stay in one module. */
 import { blockersFailureNote } from "../../queue/start-reads.ts";
 import { isParked, liveRunOf } from "../crashed-blockers.ts";
-import { awaitsDeclaration, isDeclarationUnread } from "../declaration-wait.ts";
+import { isAwaitingDeclaration, isDeclarationUnread } from "../declaration-wait.ts";
 import { overlapWait } from "../overlap-hold.ts";
 import { reservedBy } from "../overlap-reserve.ts";
 import { isAwaitingNextPass, passOfRun } from "../plan-steps.ts";
@@ -206,7 +206,7 @@ function finishedTrackerStatus(entry: ViewEntry): RunStatus | null {
   if (isCompletedEarly(entry)) return "needs-you";
   if (entry.trackerState === "completed") return "completed";
   if (entry.trackerState === "canceled" || entry.trackerState === "duplicate") return "cancelled";
-  if (isDeclarationUnread(entry)) return awaitsDeclaration(entry) ? "waiting" : "needs-you";
+  if (isDeclarationUnread(entry)) return isAwaitingDeclaration(entry) ? "waiting" : "needs-you";
   const settled = settledByPulls(entry);
   if (settled === "completed" && entry.partial !== undefined) return isAwaitingNextPass(entry) ? "waiting" : "needs-you";
   if (settled === "cancelled" && entry.handedBack !== undefined && passOfRun(entry) !== null) return "needs-you";

@@ -19,9 +19,6 @@ export type CodedError = { code?: string };
 /** The `code` and `status` a thrown error may carry. */
 export type CodedRefusal = { code?: string; status?: number | null };
 
-/** A call that is expected to throw, and whose result is not used. */
-export type ThrowingCall = () => unknown;
-
 /** The body of a test that runs while a stub is first on PATH, and returns what it returns. */
 export type StubbedBody<T> = () => T;
 

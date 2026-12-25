@@ -245,10 +245,10 @@ test("A11-181: a run whose outcome has no partial does not wait for a read that 
 
 test("HEY-409: a pull request's declaration is read though the read of its diff is refused", async () => {
   const made = world();
-  const isRefusing = { ...made.codeHost, readMergedFindings: async () => { throw new Error("gh: diff too large (HTTP 406)"); } };
+  const refusingCodeHost = { ...made.codeHost, readMergedFindings: async () => { throw new Error("gh: diff too large (HTTP 406)"); } };
   seed(made.codeHost, PR, "Closes NBF-1\n");
   finishedOn(made, {});
-  await made.restart({ source: made.source, codeHost: isRefusing }).refreshTracker();
+  await made.restart({ source: made.source, codeHost: refusingCodeHost }).refreshTracker();
   assert.deepEqual([run(made).declared, run(made).declarationUnread], [{ kind: "closes", urls: [PR] }, undefined]);
 });
 
