@@ -13,7 +13,7 @@ import type { Connection } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OwningBoardDeps } from "../repo-holds/owning-board.ts";
-import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.types.ts";
+import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
 import { syncBoardFiling } from "./sweep.ts";

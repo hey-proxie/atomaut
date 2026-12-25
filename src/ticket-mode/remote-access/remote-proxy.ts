@@ -8,6 +8,8 @@ import type { AnswerHandler, AnsweredBy, Call, FailHandler, Forward, ForwardRequ
 import { redact, Unreachable } from "./remote.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 
+export type { ForwardAnswer, ForwardRequest } from "./remote-proxy.types.ts";
+
 const FORWARD_MS = 30_000;
 /** The most an instance's answer may hold. The largest is a list of tickets. */
 const ANSWER_BYTES = 8 * 1024 * 1024;
