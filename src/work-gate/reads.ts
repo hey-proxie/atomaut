@@ -1,5 +1,5 @@
 import type { RunCommand } from "../org-health/index.types.ts";
-import type { ArmingAnswer, BranchNamed, BranchOfRow, BranchPullRequest, DueIndexArguments, ElsewherePrsOptions, LanePrs, MergedPr, ReadOpenRowsOptions, ReplaceableBranch, RowBranch, RunProgram } from "./reads.types.ts";
+import type { ReadMemoCounts, ArmingAnswer, BranchNamed, BranchOfRow, BranchPullRequest, DueIndexArguments, ElsewherePrsOptions, LanePrs, MergedPr, ReadOpenRowsOptions, ReplaceableBranch, RowBranch, RunProgram } from "./reads.types.ts";
 import { execFileSync } from "node:child_process";
 import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { waitingOn, todayIso } from "../holds/waiting-condition.ts";
@@ -18,7 +18,7 @@ export { eventGateOf, eventUnreadForTick, otherScopesForTick, otherScopesToRead,
 export type { EventGate, GateFacts } from "./event-gate.types.ts";
 
 /** The line the gate's process says as it ends: `hits` reads answered from memory, `held` distinct answers. */
-export const readMemoLineOf = ({ hits, held }: { hits: number; held: number }): string =>
+export const readMemoLineOf = ({ hits, held }: ReadMemoCounts): string =>
   `read memo: ${hits} identical read(s) answered from memory, ${held} distinct answer(s) held at the end of the tick.`;
 
 if (isGateProcess()) holdReadMemo();
@@ -293,7 +293,7 @@ function recordDueInstantsOrSay(dueIndex: DueIndexArguments): void {
  * its END (`readNewestComments`), in ONE batched call for all such rows and none on a tick where no row is at the cap. A row whose end could not be
  * read is LEFT OUT of the page: the claim-stall pass finds no claim record for it and SKIPS it, which costs a tick, where a release destroys a worktree's claim.
  *
- * agent-org#747: `repo` is the tracker the claimed rows are of, which the capped re-read must ask too: `run` is already aimed at it, but the batched read names its
+ * agent-org#747: `repository` is the tracker the claimed rows are of, which the capped re-read must ask too: `run` is already aimed at it, but the batched read names its
  * repository in the query itself, and the ambient one would read the home tracker's rows of the same numbers.
  *
  * @param run how commands run, defaulted to the real run
@@ -319,12 +319,12 @@ export const ISSUE_LIST_COMMENT_CAP = 100;
  *
  * @param rows the open rows, as the listing gave them
  * @param run how commands run
- * @param repo the repository the rows are of
+ * @param repository the repository the rows are of
  */
-function withNewestCommentsOfCappedRows(rows: any[], run: RunCommand, repo: string): any[] {
+function withNewestCommentsOfCappedRows(rows: any[], run: RunCommand, repository: string): any[] {
   const capped = rows.filter((row) => (row?.comments?.length ?? 0) >= ISSUE_LIST_COMMENT_CAP);
   if (capped.length === 0) return rows;
-  const newest = readNewestComments(capped.map((row) => Number(row.number)), run, repo);
+  const newest = readNewestComments(capped.map((row) => Number(row.number)), run, repository);
   return rows.flatMap((row) => {
     if (!capped.includes(row)) return [row];
     const comments = newest?.get(Number(row.number));
@@ -341,11 +341,11 @@ function withNewestCommentsOfCappedRows(rows: any[], run: RunCommand, repo: stri
  *
  * @param numbers the numbers of the rows whose newest comments are asked for
  * @param run how commands run
- * @param repo the repository the rows are of
+ * @param repository the repository the rows are of
  */
-function readNewestComments(numbers: number[], run: RunCommand, repo: string): Map<number, any[]> | null {
+function readNewestComments(numbers: number[], run: RunCommand, repository: string): Map<number, any[]> | null {
   try {
-    return rows().newestCommentsOf({ repo, numbers, last: ISSUE_LIST_COMMENT_CAP, run });
+    return rows().newestCommentsOf({ repo: repository, numbers, last: ISSUE_LIST_COMMENT_CAP, run });
   } catch {
     return null;
   }

@@ -44,7 +44,7 @@ import type { IsStopping, ScheduledRun, StopHints, SweepRun } from "./server.typ
 import { createBoard } from "./server/create-board.ts";
 import { makeInstance } from "./server/instance.ts";
 import { checkGhWrapperAtStart } from "./server/start-up-check.ts";
-import { REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS, FEEDBACK_MS } from "./server/feedback-sweeps.ts";
+import { REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
 import { doesStartReviewers } from "./reviewer-port/concern-states.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
 import type { BoardDependencies } from "./server/board-types.types.ts";
