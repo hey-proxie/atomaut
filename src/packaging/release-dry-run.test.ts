@@ -10,51 +10,19 @@
  *
  * Two kinds of check, because a workflow that reads right and does the wrong thing is the expensive shape here:
  *   - STRUCTURE, as functions over the parsed workflow returning what is wrong, each also run on a copy with exactly that thing broken (an emptiness assertion passes on an empty population);
- *   - BEHAVIOUR, the job's own `run:` scripts executed by bash in fixture repositories: the paths that trigger it, the fixture whose lockfile omits `@changesets/cli` (#885's shape) failing,
+ *   - BEHAVIOUR (in `release-dry-run.e2e.test.ts`, since it runs programs), the job's own `run:` scripts executed by bash in fixture repositories: the paths that trigger it, the fixture whose lockfile omits `@changesets/cli` (#885's shape) failing,
  *     and the consumer's install failing on a lockfile that disagrees with `package.json`.
  * The scripts are taken from the file and not copied here, so a change to what the job runs changes what this runs.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { parse } from "yaml";
 import { withEntriesAt, withFieldAt, withoutFieldAt } from "./fixtures/document-edits.ts";
-import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
-
-interface Step { id?: string; name?: string; if?: string; uses?: string; run?: string; with?: Record<string, unknown> }
-interface Job { permissions?: Record<string, string> | string; env?: Record<string, string>; needs?: string[] | string; steps?: Step[]; uses?: string; with?: Record<string, unknown> }
-interface Workflow { jobs: Record<string, Job> }
-
-const REPO = fileURLToPath(new URL("../../", import.meta.url));
-const CI = parse(readFileSync(`${REPO}.github/workflows/ci.yml`, "utf8")) as Workflow;
-const RELEASE = parse(readFileSync(`${REPO}.github/workflows/release.yml`, "utf8")) as Workflow;
-
-const JOB = "release-dry-run";
-const TOUCHED = "steps.touched.outputs.touched == 'true'";
-/** The only actions the job may use: it reads a checkout, installs pnpm and Node, and writes nothing. */
-const ALLOWED_ACTIONS = ["actions/checkout@", "pnpm/action-setup@", "actions/setup-node@"];
+import { ALLOWED_ACTIONS, CI, JOB, TOUCHED, consumerStep, jobOf, releaseCall, stepNamed, stepsOf, versionStep, type Step, type Workflow } from "./release-dry-run-fixture.ts";
 
 const clone = (w: Workflow): Workflow => structuredClone(w);
-const jobOf = (w: Workflow): Job => w.jobs[JOB] ?? { steps: [] };
-const stepsOf = (w: Workflow): Step[] => jobOf(w).steps ?? [];
-const stepNamed = (w: Workflow, prefix: string): Step => stepsOf(w).find((s) => (s.name ?? "").startsWith(prefix)) ?? {};
-/**
- * The job's `touched` step. Only the root `package.json` counts, so a fixture's manifest beside a test does not, and neither does a path that merely begins with the name.
- * @param w the parsed ci.yml, or a copy of it with one thing broken
- */
-const touchedStep = (w: Workflow): Step => stepsOf(w).find((s) => s.id === "touched") ?? {};
-const versionStep = (w: Workflow): Step => stepNamed(w, "The release's version step");
-const consumerStep = (w: Workflow): Step => stepNamed(w, "The consumer's install");
 const JOB_PATH = `jobs.${JOB}`;
 /** The path, in `w`, of the job's first step that `find` accepts, for an edit of a copy. */
 const stepPath = (w: Workflow, find: (s: Step) => boolean): string => `${JOB_PATH}.steps.${stepsOf(w).findIndex(find)}`;
-/** The release call's inputs: `release.yml`'s one job that `uses:` the shared workflow. */
-const releaseCall = (): Record<string, unknown> => Object.values(RELEASE.jobs).find((j) => j.uses !== undefined)?.with ?? {};
-
 /**
  * Every step after `touched` is conditional on it, and `touched` itself is not: an untouched change is a `success`, never a skip, because `gate` accepts `success` alone.
  * @param workflow the parsed ci.yml, or a copy of it with one thing broken
@@ -219,167 +187,4 @@ test("each structural property is seen to FAIL on a copy with exactly that thing
 
   assert.notDeepEqual(gateProblems(broke((w) => withFieldAt(w, "jobs.gate.needs", ["suite", "typecheck", "changeset"]))), [], "gate that does not wait for the job");
   assert.notDeepEqual(gateProblems(broke((w) => withFieldAt(w, "jobs.gate.steps", (w.jobs.gate?.steps ?? []).map((s) => ({ ...s, run: (s.run ?? "").replace(`needs.${JOB}.result`, "needs.suite.result") }))))), [], "gate that never reads the job's result");
-});
-
-const SCRATCH = tmpDirForFile("release-dry-run-");
-const REAL_PNPM = spawnSync("bash", ["-c", "command -v pnpm"], { encoding: "utf8" }).stdout.trim();
-let counter = 0;
-const fresh = (label: string): string => { const dir = join(SCRATCH, `${label}-${counter++}`); mkdirSync(dir, { recursive: true }); return dir; };
-
-const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
-const git = (cwd: string, ...args: string[]) => {
-  const ran = spawnSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv(GIT_ENV) });
-  assert.equal(ran.status, 0, `git ${args.join(" ")}: ${ran.stderr}`);
-};
-
-const STUB_CLI = { "stub-cli/package.json": JSON.stringify({ name: "@changesets/cli", version: "3.0.1", bin: { changeset: "cli.js" } }), "stub-cli/cli.js": '#!/usr/bin/env node\nconsole.log("stub changeset", process.argv.slice(2).join(" "));\n' };
-const LOCKFILE_HEAD = "lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n\nimporters:\n\n";
-/** The lockfile of a tree that declares `@changesets/cli` (here a `link:` to a stub, so the install needs no registry). */
-const LOCK_WITH_CLI = `${LOCKFILE_HEAD}  .:\n    devDependencies:\n      '@changesets/cli':\n        specifier: link:./stub-cli\n        version: link:stub-cli\n`;
-/** #885's shape: a lockfile exists, and it names no `@changesets/cli`, so the release's `pnpm exec changeset` has nothing to run. */
-const LOCK_WITHOUT_CLI = `${LOCKFILE_HEAD}  .: {}\n`;
-
-type Fixture = "with-cli" | "without-cli" | "no-lockfile" | "lockfile-disagrees";
-
-function assertTouchedOutput(path: string, outputs: string): void {
-  const ran = runStep(touchedStep(CI), repo("with-cli", path));
-  assert.equal(ran.status, 0, `${path}: ${ran.output}`);
-  assert.equal(ran.outputs, outputs, `${path} should give ${outputs}`);
-}
-
-/**
- * A repository whose last commit changes `changedPath` on top of a base commit: what a pull request's merge ref looks like to `git diff HEAD^1 HEAD`.
- * The change is a blank line, because git records it and every fixture format accepts it.
- * @param kind the fixture to build, one of the kinds `files` takes
- * @param changedPath the file the last commit adds a blank line to
- */
-function repo(kind: Fixture, changedPath: string): string {
-  const dir = fresh("repo");
-  git(dir, "init", "-q", "-b", "main");
-  for (const [path, text] of Object.entries({ ...files(kind), "src/a.ts": "export const a = 1;\n" })) {
-    mkdirSync(join(dir, path, ".."), { recursive: true });
-    writeFileSync(join(dir, path), text);
-  }
-  git(dir, "add", "-A");
-  git(dir, "commit", "-q", "-m", "base");
-  mkdirSync(join(dir, changedPath, ".."), { recursive: true });
-  writeFileSync(join(dir, changedPath), "\n", { flag: "a" });
-  git(dir, "add", "-A");
-  git(dir, "commit", "-q", "-m", "change");
-  return dir;
-}
-
-/**
- * The files of one fixture. `lockfile-disagrees` declares a dependency its lockfile does not, which `pnpm install --frozen-lockfile` refuses (ERR_PNPM_OUTDATED_LOCKFILE).
- * @param kind the fixture to build
- */
-function files(kind: Fixture): Record<string, string> {
-  const dependsOnCli = JSON.stringify({ name: "fixture", version: "1.0.0", private: true, devDependencies: { "@changesets/cli": "link:./stub-cli" } });
-  const bare = JSON.stringify({ name: "fixture", version: "1.0.0", private: true });
-  switch (kind) {
-    case "with-cli": return { "package.json": dependsOnCli, "pnpm-lock.yaml": LOCK_WITH_CLI, ...STUB_CLI };
-    case "without-cli": return { "package.json": bare, "pnpm-lock.yaml": LOCK_WITHOUT_CLI };
-    case "no-lockfile": return { "package.json": bare };
-    case "lockfile-disagrees": return { "package.json": dependsOnCli, "pnpm-lock.yaml": LOCK_WITHOUT_CLI, ...STUB_CLI };
-  }
-}
-
-function runStep(step: Step, cwd: string, options: { fake?: string[] } = {}) {
-  assert.ok(step.run, "the step to run was not found in ci.yml");
-  const { dir, log } = shims(options);
-  const outputFile = join(dir, "github-output");
-  writeFileSync(outputFile, "");
-  const script = join(dir, "step.sh");
-  writeFileSync(script, step.run);
-  const runner = fresh("runner-temp");
-  const result = spawnSync("bash", ["-e", script], {
-    cwd,
-    encoding: "utf8",
-    timeout: 120_000,
-    env: { ...sandboxGitEnv(GIT_ENV), ...jobOf(CI).env, PATH: `${dir}:${process.env.PATH}`, CI: "true", GITHUB_WORKSPACE: cwd, RUNNER_TEMP: runner, GITHUB_OUTPUT: outputFile, SHIM_LOG: log },
-  });
-  return {
-    status: result.status,
-    output: `${result.stdout}${result.stderr}`,
-    outputs: readFileSync(outputFile, "utf8").trim(),
-    calls: readFileSync(log, "utf8").split("\n").filter(Boolean),
-  };
-}
-
-/**
- * Recorders: a command named here logs its argv to `$SHIM_LOG`; `npx pnpm@<v> ...` runs the real pnpm (offline fixtures need no registry), and any other npx is refused.
- * @param options the recorder settings
- * @param options.fake the commands that log and exit 0 instead of running
- */
-function shims(options: { fake?: string[] } = {}): { dir: string; log: string } {
-  const dir = fresh("shims");
-  const log = join(dir, "log");
-  writeFileSync(log, "");
-  const script = (name: string, body: string) => { writeFileSync(join(dir, name), `#!/bin/bash\n${body}\n`); chmodSync(join(dir, name), 0o755); };
-  script("npx", `echo "npx $*" >> "$SHIM_LOG"\ncase "$1" in pnpm@*) shift; exec "${REAL_PNPM}" "$@";; esac\necho "unexpected npx $*" >&2; exit 97`);
-  script("pnpm", `echo "pnpm $*" >> "$SHIM_LOG"\n${options.fake?.includes("pnpm") ? "exit 0" : `exec "${REAL_PNPM}" "$@"`}`);
-  script("npm", `echo "npm $*" >> "$SHIM_LOG"\nexit 0`);
-  return { dir, log };
-}
-
-test("pnpm is on PATH for the behaviour checks (the suite job installs it before the tests; a runner image carries npm, not pnpm)", () => {
-  assert.ok(REAL_PNPM, "pnpm is not on PATH, so every behaviour check below would run nothing");
-});
-
-test("`touched` is true for each of the four paths and false for a change that cannot move the install", () => {
-  const cases: Array<[string, boolean]> = [
-    ["package.json", true],
-    ["pnpm-lock.yaml", true],
-    [".npmrc", true],
-    [".github/workflows/ci.yml", true],
-    [".github/workflows/some-new-workflow.yml", true],
-    ["src/a.ts", false],
-    ["README.md", false],
-    ["src/fixtures/package.json", false],
-    ["package.json.md", false],
-    [".github/CODEOWNERS", false],
-  ];
-  for (const [path, expected] of cases) {
-    assertTouchedOutput(path, `touched=${expected}`);
-  }
-  assert.ok(cases.some(([, expected]) => expected) && cases.some(([, expected]) => !expected));
-});
-
-test("the version step passes on a tree whose lockfile carries @changesets/cli, in the release's order", () => {
-  const ran = runStep(versionStep(CI), repo("with-cli", "package.json"));
-  assert.equal(ran.status, 0, ran.output);
-  assert.match(ran.output, /stub changeset version/, "the repository's own `changeset version` was not what ran");
-  const pnpmCalls = ran.calls.filter((c) => c.startsWith("pnpm "));
-  assert.deepEqual(pnpmCalls, ["pnpm install --frozen-lockfile", "pnpm exec changeset version", "pnpm install --lockfile-only"]);
-});
-
-test("the version step FAILS on a fixture whose lockfile omits @changesets/cli (agent-org#885)", () => {
-  const ran = runStep(versionStep(CI), repo("without-cli", "pnpm-lock.yaml"));
-  assert.notEqual(ran.status, 0, `the dry run passed a tree whose release would fail:\n${ran.output}`);
-  assert.match(ran.output, /changeset/);
-  assert.ok(ran.calls.includes("pnpm exec changeset version"), `the version command never ran: ${ran.calls}`);
-});
-
-test("a tree with no lockfile takes the release's `pnpm dlx @changesets/cli@<version> version` path", () => {
-  const ran = runStep(versionStep(CI), repo("no-lockfile", "package.json"), { fake: ["pnpm"] });
-  assert.equal(ran.status, 0, ran.output);
-  assert.deepEqual(ran.calls.filter((c) => c.startsWith("pnpm ")), [`pnpm dlx @changesets/cli@${String(releaseCall()["changesets-version"])} version`]);
-});
-
-test("the consumer step installs a tree with a lockfile as `pnpm@<release's pnpm> install --frozen-lockfile --ignore-scripts`", () => {
-  const ran = runStep(consumerStep(CI), repo("with-cli", "package.json"));
-  assert.equal(ran.status, 0, ran.output);
-  assert.deepEqual(ran.calls, [`npx pnpm@${String(releaseCall()["pnpm-version"])} install --frozen-lockfile --ignore-scripts`]);
-});
-
-test("the consumer step FAILS where the lockfile disagrees with package.json, which a consumer's frozen install refuses", () => {
-  const ran = runStep(consumerStep(CI), repo("lockfile-disagrees", "package.json"));
-  assert.notEqual(ran.status, 0, `the consumer's install passed a tree it cannot install:\n${ran.output}`);
-  assert.ok(ran.calls.some((c) => c.includes("--frozen-lockfile --ignore-scripts")), `the frozen install never ran: ${ran.calls}`);
-});
-
-test("the consumer step falls back to npm's fresh resolution for a tree with no lockfile, as the consumer does", () => {
-  const ran = runStep(consumerStep(CI), repo("no-lockfile", "package.json"));
-  assert.equal(ran.status, 0, ran.output);
-  assert.deepEqual(ran.calls, ["npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund"]);
 });

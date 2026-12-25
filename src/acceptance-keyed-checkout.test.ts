@@ -1,24 +1,21 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: productRegionsOf -- the child reads a scratch host.json and productRegionsOf is a pure filter over its lists; no gh call runs
-/** A row filed into a second tracker has its pull request land in that repository, and its Acceptance runs in that clone's primary checkout, which carries the change only after the merge. */
-import { after, test } from "node:test";
+/** A row filed into a second tracker has its pull request land in that repository, and its Acceptance runs in that clone's primary checkout, which carries the change only after the merge. The host read through the environment is in `acceptance-keyed-checkout.e2e.test.ts`. */
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { primaryCheckoutCdReason } from "./acceptance-commands/suite-and-checkout-commands.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-
-const PRIMARY = "/home/agent/repos/a11y-witness";
-const KEYED = "/home/agent/repos/agent-org";
-const OTHER = "/home/agent/repos/acme-widgets";
-const scratch = mkdtempSync(join(tmpdir(), "keyed-cd-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
+import { DECLARATION, KEYED, OTHER, PRIMARY, fiveBodies, rowBody } from "./acceptance-keyed-checkout-bodies.test.support.ts";
+import { parseHostConfig } from "./host/host-config.ts";
+import { builtInCheckoutOf } from "./project/built-in-checkout.ts";
+import { parseProjectDeclaration } from "./project/project-config.ts";
+import { standInRootListing } from "./region-paths/root-file-reading.ts";
+import { standInTrackedListing } from "./specs/region-paths.ts";
 
 const CD_KEYED = `cd ${KEYED} && node --import tsx --test src/x.test.ts`;
+const CHECKOUT = "/home/agent/checkout";
+const CLONE = "/home/agent/clone";
+
+standInTrackedListing(() => "scripts/x.mjs\n");
+standInRootListing(() => `100644 blob ${"0".repeat(40)}\telsewhere.mjs\n`);
 
 test("POSITIVE CONTROL: a `cd` into the built-in (keyed) clone is refused, naming the clone and the remedy", () => {
   const reason = primaryCheckoutCdReason(rowBody([CD_KEYED]), "row-file", { primaryCheckout: PRIMARY, builtInCheckout: KEYED });
@@ -53,114 +50,24 @@ test("the primary-checkout refusal is unchanged when a built-in clone is also de
   assert.match(reason ?? "", /^row-file: REFUSING -- the Acceptance `cd`s into this project's own primary checkout \(/);
 });
 
-const HERE = fileURLToPath(new URL(".", import.meta.url));
-
-/** The project declaration with the second tracker: the home tracker (the empty key, first) and agent-org's own. */
-const DECLARATION = {
-  schema: 1,
-  roles: { dir: "roles" },
-  tracker: [
-    { key: "", repo: "acme/widgets", board: { owner: "acme", number: 1 } },
-    { key: "agent-org", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 2 } },
-  ],
-  code: [{ key: "", repo: "acme/widgets" }],
-  units: { prefix: "acme-", boardReportWorkflow: "board.yml", own: [] },
-  vocabulary: {
-    labels: { backlog: "backlog", needsChairman: "needs:chairman", outOfRelease: "out-of-release", blocked: "blocked" },
-    prefixes: { lane: "lane:", session: "session:", answer: "answer:" },
-    milestones: { roadToVersionOne: "Road to one", outOfRelease: "Out of release" },
-    lanesFile: "lanes.json",
-    templateFields: { acceptance: "Acceptance", closes: "Closes", fleet: "Fleet" },
-    fleetQuestion: "Does it need the fleet?",
-    resources: [],
-  },
-};
-
 /**
- * The verdicts of `fiveBodies` under the host; the child must have run, or the assertion says why.
- * @param options the host options, as `verdictsUnderHost` takes them
+ * The verdicts of `fiveBodies` under a host that names the keyed clone, unless `declared` is false, or some other set of clones.
+ * @param options the host options
  * @param options.declared whether the host names a clone for the org tracker
  */
-function judged(options: { declared?: boolean } = {}): Record<string, string | null> {
-  const { verdicts, status, stderr } = verdictsUnderHost(fiveBodies, options);
-  assert.equal(status, 0, stderr);
-  return verdicts ?? {};
-}
-
-/**
- * The five row bodies the host-declared cases judge: a keyed org row, the same without a Region, another repository, a Hand-run, and the primary.
- * @param given the scratch checkout and clone the bodies cd into
- * @param given.checkout the primary checkout of the project
- * @param given.clone the clone of the org tracker's repository
- */
-function fiveBodies({ checkout, clone }: { checkout: string; clone: string; }): Record<string, string> {
-  return {
-    keyedRegion: rowBody([`cd ${clone} && node --test src/x.test.ts`]),
-    keyedNoRegion: acceptanceOnly([`cd ${clone} && node --test src/x.test.ts`]),
-    other: rowBody([`cd ${OTHER} && node --test src/x.test.ts`]),
-    handRun: rowBody([`cd ${clone} && node --test src/x.test.ts`], "Hand-run: the host owner runs it.\n\n"),
-    primary: rowBody([`cd ${checkout} && ls`]),
-  };
-}
-
-/**
- * A row body whose Region is `scripts/x.mjs` (an org row when the declaration has no product repository) and whose Acceptance is `lines`.
- * @param lines the commands of the Acceptance block
- * @param extra text placed between the Acceptance and the Open-check, empty by default
- */
-function rowBody(lines: string[], extra = ""): string {
-  return `## Region\n\n\`\`\`\nscripts/x.mjs\n\`\`\`\n\n## Acceptance\n\n\`\`\`bash\n${lines.join("\n")}\n\`\`\`\n\n${extra}## Open-check\n\nfalse today.\n`;
-}
-
-/**
- * A row with no Region section at all, the shape of the Open-check's own row: `rowTracker` reads it as unreadable, so the org tracker.
- * @param lines the commands of the Acceptance block
- */
-function acceptanceOnly(lines: string[]): string {
-  return `## Acceptance\n\n\`\`\`bash\n${lines.join("\n")}\n\`\`\`\n\n## Open-check\n\nfalse today.\n`;
-}
-
-/**
- * Builds the host (a primary project at a scratch checkout, and `clones.agent-org` at a scratch clone unless `declared` is false), takes the
- * row bodies `bodiesFor` makes of those two paths, and runs `primaryCheckoutCdReason` on each in a child, with the host it reads. `git`
- * (default true) makes the checkout a repository, as a host's primary checkout is; `false` is the case that cannot list the Region.
- * Each variant runs in its own child, because the host is read once per process, at import.
- * The verdicts are read from stdout alone, because git writes its own noise to stderr.
- */
-function verdictsUnderHost(bodiesFor: (paths: { checkout: string; clone: string; }) => Record<string, string>, { declared = true, git = true }: { declared?: boolean; git?: boolean; } = {}): { verdicts: Record<string, string | null> | null; status: number | null; stderr: string; } {
-  const checkout = mkdtempSync(join(scratch, "checkout-"));
-  if (git) assert.equal(spawnSync("git", ["init", "-q", checkout], { env: sandboxGitEnv() }).status, 0, "the fixture checkout");
-  mkdirSync(join(checkout, ".agent-org"));
-  mkdirSync(join(checkout, "roles"));
-  writeFileSync(join(checkout, "roles/sessions.json"), JSON.stringify({ live: [{ name: "ceo" }], retired: [] }));
-  writeFileSync(join(checkout, ".agent-org/project.json"), JSON.stringify(DECLARATION));
-  const clone = mkdtempSync(join(scratch, "agent-org-clone-"));
-  const hostFile = join(scratch, `host-${basename(checkout)}.json`);
-  writeFileSync(hostFile, JSON.stringify({
+function judged({ declared = true }: { declared?: boolean } = {}): Record<string, string | null> {
+  const host = parseHostConfig(JSON.stringify({
     schema: 1, home: "/home/agent", binDir: "/home/agent/.local/bin", primary: "proj",
-    projects: [{ id: "proj", checkout }], gh: { workers: "/home/agent/workers", leads: "/home/agent/leads", leadsHeader: [], leadsWorkspaces: [] },
-    ...(declared ? { clones: { "agent-org": clone } } : {}),
+    projects: [{ id: "proj", checkout: CHECKOUT }], gh: { workers: "/home/agent/workers", leads: "/home/agent/leads", leadsHeader: [], leadsWorkspaces: [] },
+    ...(declared ? { clones: { "agent-org": CLONE } } : {}),
   }));
-  const bodies = bodiesFor({ checkout, clone });
-  const script = `import { primaryCheckoutCdReason as r } from "./acceptance-commands/suite-and-checkout-commands.ts";
-    import { builtInCheckoutOf } from "./project/built-in-checkout.ts";
-    const bodies = ${JSON.stringify(bodies)};
-    console.log(JSON.stringify(Object.fromEntries(Object.entries(bodies).map(([name, body]) => [name, r(body, "row-file", { builtInCheckout: builtInCheckoutOf(body) })]))));`;
-  const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
-    cwd: HERE, encoding: "utf8", env: sandboxGitEnv({ ATOMAUT_HOST: hostFile }),
-  });
-  const verdicts = run.status === 0 ? JSON.parse(run.stdout.trim().split("\n").pop() ?? "{}") : null;
-  return { verdicts, status: run.status, stderr: run.stderr };
+  const declaration = parseProjectDeclaration(JSON.stringify(DECLARATION));
+  const bodies = Object.entries(fiveBodies({ checkout: CHECKOUT, clone: CLONE }));
+  return Object.fromEntries(bodies.map(([name, body]) => {
+    const builtInCheckout = builtInCheckoutOf(body, () => ({ declaration, host }));
+    return [name, primaryCheckoutCdReason(body, "row-file", { primaryCheckout: CHECKOUT, builtInCheckout })];
+  }));
 }
-
-test("under a host that names the keyed clone, an org row's Acceptance that cds into it is refused, with the clone named", () => {
-  let clone = "";
-  const { verdicts, status, stderr } = verdictsUnderHost((paths) => { clone = paths.clone; return fiveBodies(paths); });
-  assert.equal(status, 0, stderr);
-  assert.notEqual(verdicts?.keyedRegion ?? null, null, "the row's own clone is not refused");
-  assert.ok((verdicts?.keyedRegion ?? "").includes(`(${clone})`), "the refusal does not name the clone");
-  assert.match(verdicts?.keyedRegion ?? "", /the clone of the repository this row is built in/);
-});
 
 test("under the same host, the Open-check's own shape (no Region) that cds into the keyed clone is refused too", () => {
   assert.notEqual(judged().keyedNoRegion ?? null, null, "a row with no Region reads as the org tracker, so its clone is the one refused");
@@ -179,8 +86,26 @@ test("a host that names no clone for the org tracker cannot tell, so the keyed b
   assert.equal(verdicts.keyedNoRegion, null);
 });
 
-test("a git that cannot list the Region is an error, not `cannot tell`: a checkout that is not a repository does not pass the row", () => {
-  const { status, verdicts } = verdictsUnderHost(fiveBodies, { git: false });
-  assert.notEqual(status, 0, "the keyed row passed unchecked because the Region could not be read");
-  assert.equal(verdicts, null);
+test("a sibling directory whose name only starts with the clone's is not a `cd` into it", () => {
+  assert.equal(primaryCheckoutCdReason(rowBody([`cd ${KEYED}-2 && ls`]), "row-file", { primaryCheckout: PRIMARY, builtInCheckout: KEYED }), null);
+});
+
+test("a row of the home tracker has no built-in clone, though the host names one under the home tracker's empty key", () => {
+  const declaration = parseProjectDeclaration(JSON.stringify({ ...DECLARATION, tracker: [DECLARATION.tracker[0]] }));
+  const host = parseHostConfig(JSON.stringify({
+    schema: 1, home: "/home/agent", binDir: "/home/agent/.local/bin", primary: "proj",
+    projects: [{ id: "proj", checkout: CHECKOUT }], gh: { workers: "/home/agent/workers", leads: "/home/agent/leads", leadsHeader: [], leadsWorkspaces: [] },
+    clones: { "": CLONE },
+  }));
+  assert.equal(builtInCheckoutOf(rowBody([CD_KEYED]), () => ({ declaration, host })), null);
+});
+
+test("a Region git cannot list throws out of the clone's lookup, and is never read as `cannot tell`", () => {
+  standInTrackedListing(() => { throw new Error("fatal: not a git repository"); });
+  const declaration = parseProjectDeclaration(JSON.stringify(DECLARATION));
+  const host = parseHostConfig(JSON.stringify({
+    schema: 1, home: "/home/agent", binDir: "/home/agent/.local/bin", primary: "proj",
+    projects: [{ id: "proj", checkout: CHECKOUT }], gh: { workers: "/home/agent/workers", leads: "/home/agent/leads", leadsHeader: [], leadsWorkspaces: [] },
+  }));
+  assert.throws(() => builtInCheckoutOf(rowBody([CD_KEYED]), () => ({ declaration, host })), /not a git repository/);
 });
