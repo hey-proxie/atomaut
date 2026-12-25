@@ -147,3 +147,14 @@ test("one path of a tailnet port is free, the receiver's own (a trailing slash o
   assert.ok(filePath);
   assert.deepEqual(pathState(filePath, name, { port: 443, local: 8787, path: "/webhook" }), { kind: "foreign", proxy: null, funnel: false }, "a file-path handler is not the receiver");
 });
+
+test("HEY-410: a call that was stopped, ran out of time or was not permitted is not a missing tailscale, and says which", () => {
+  const cut: TailscaleResult = { status: null, stdout: "", stderr: "", signal: "SIGTERM" };
+  assert.equal(refused(cut, statusArgv(), "alice"), "`tailscale status --json` was stopped by SIGTERM before it answered");
+  assert.equal(refused({ status: null, stdout: "", stderr: "`tailscale status --json` did not finish within 5s" }, statusArgv(), "alice"),
+    "`tailscale status --json` failed: `tailscale status --json` did not finish within 5s");
+  const timedOut: TailscaleResult = { status: null, stdout: "", stderr: "spawnSync tailscale ETIMEDOUT", spawnError: "spawnSync tailscale ETIMEDOUT", signal: "SIGTERM" };
+  assert.equal(refused(timedOut, statusArgv(), "alice"), "`tailscale status --json` failed: spawnSync tailscale ETIMEDOUT");
+  assert.equal(refused({ status: null, stdout: "", stderr: "spawnSync tailscale EACCES" }, statusArgv(), "alice"), "`tailscale status --json` failed: spawnSync tailscale EACCES");
+  assert.equal(refused({ status: null, stdout: "", stderr: "", spawnError: "spawn tailscale ENOENT", signal: null }, statusArgv(), "alice"), TAILSCALE_MISSING);
+});

@@ -15,6 +15,7 @@ import { afterMerge, conflictFeedback, mergeBaseIn, mergeDue, mergeable, mergesM
 import { generatedOf } from "../generated-files/read.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
+import { untilStop } from "../pool/board-stop.ts";
 
 type MoveArgs = Parameters<typeof mergeMoved>[0];
 
@@ -31,7 +32,7 @@ type RoundFeedback = { roundable: boolean; urls: string[]; conflictOn: ConflictO
  */
 export async function rebaseStacked(ctx: PoolContext): Promise<void> {
   const { store } = ctx;
-  for (const entry of store.get().entries) {
+  for (const entry of untilStop(store.get().entries)) {
     if (entry.phase === "queued") continue;
     await checkOneStack(ctx, entry);
   }

@@ -7,6 +7,7 @@ import type { TicketSource } from "../ticket-source/source.ts";
 import { fixRunning } from "./running.ts";
 import { unroutedWaitSweep, type WaitSweep } from "./sweep.ts";
 import { waitsPathOf } from "./state.ts";
+import { log } from "../pool/pool-state.ts";
 
 export type { WaitSweep } from "./sweep.ts";
 
@@ -20,6 +21,6 @@ export type BoardWaits = Readonly<{ store: Readonly<{ get: () => Queue }>; sourc
 export function boardUnroutedWaits(board: BoardWaits): WaitSweep {
   return unroutedWaitSweep({
     store: board.store, source: board.source, fixRunning: (url, merge) => fixRunning(url, merge), statePath: waitsPathOf(board.queuePath), dependencyPath: join(dirname(board.queuePath), DEPENDENCY_TICKETS_FILE),
-    unanswered: () => unansweredRuns(board.store.get(), loadAnswers(sessionAnswersPath(board.stateDir))), now: board.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
+    unanswered: () => unansweredRuns(board.store.get(), loadAnswers(sessionAnswersPath(board.stateDir))), now: board.now, log,
   });
 }

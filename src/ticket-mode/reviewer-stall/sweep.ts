@@ -15,6 +15,7 @@ import { earlierBlock, reviewPostedAt, reviewPostedSince, splitHeadKey, type Rev
 import { decide, MAX_CONTINUES, type Decision } from "./decide.ts";
 import { readStalls, writeStall, type StallRecord } from "./record.ts";
 import { clearSignals, reportUnreadable, say, showing, writeSignals } from "./signals.ts";
+import { untilStop } from "../pool/board-stop.ts";
 
 /** One head's look: the pool, its reviewer, the head and its `url@head`. */
 type Head = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; ref: ReviewerRef; key: string }>;
@@ -29,7 +30,7 @@ export async function recoverStalledReviewers(ctx: PoolContext): Promise<void> {
   const records = attempt(() => readStalls(ctx.settings.stateDir));
   if (!records.ok) return reportUnreadable(ctx.settings.stateDir, messageOf(records.error));
   adoptRememberedReviewers(ctx);
-  for (const key of await keysToLookAt(ctx, reviewer)) await lookAtKey(ctx, reviewer, key);
+  for (const key of untilStop(await keysToLookAt(ctx, reviewer))) await lookAtKey(ctx, reviewer, key);
   writeSignals(ctx);
 }
 

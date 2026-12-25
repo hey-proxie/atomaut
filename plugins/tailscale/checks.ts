@@ -1,7 +1,7 @@
 // @ts-check
 import type { PluginCheck, PluginDeps, PluginSettings, Repair } from "../../src/plugins/manifest.ts";
 import { tailnetPortsOf } from "./exposure.ts";
-import { parseServeStatus, parseStatus, portState, serveStatusArgv, statusArgv, TAILSCALE_MS, tailnetHosts, type PortState, type Self, type ServeStatus } from "./tailnet.ts";
+import { isMissing, parseServeStatus, parseStatus, portState, serveStatusArgv, statusArgv, TAILSCALE_MS, tailnetHosts, type PortState, type Self, type ServeStatus, type TailscaleResult } from "./tailnet.ts";
 import type { ServedPorts } from "../../src/plugins/contracts/exposure.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
@@ -53,7 +53,7 @@ export async function tailnetChecks(settings: PluginSettings, deps: PluginDeps):
   if ("ok" in ports) return [ports];
   const status = runTailscale(deps, statusArgv());
   const self = status.status === 0 ? parseStatus(status.stdout) : null;
-  if (self === null || !self.running || self.name === null) return [notOnTailnetCheck(status.status, self)];
+  if (self === null || !self.running || self.name === null) return [notOnTailnetCheck(status, self)];
   return servedTailnetChecks({ tailnet: { name: self.name, ip: self.ip }, ports, local: localPortsOf(settings), deps });
 }
 
@@ -81,7 +81,7 @@ async function servedTailnetChecks(input: TailnetInput): Promise<PluginCheck[]> 
   const { tailnet, ports, local, deps } = input;
   const serve = runTailscale(deps, serveStatusArgv());
   const entries = serve.status === 0 ? parseServeStatus(serve.stdout) : null;
-  if (entries === null) return serveUnreadableChecks(tailnet.name);
+  if (entries === null) return serveUnreadableChecks(tailnet.name, serve);
   return [
     ok("tailscale", `Running as ${tailnet.name}`),
     ...(await servedChecks({ served: { service: "ui", port: ports.ui, local: local.ui }, tailnet, entries, deps })),
@@ -89,9 +89,22 @@ async function servedTailnetChecks(input: TailnetInput): Promise<PluginCheck[]> 
   ];
 }
 
-function serveUnreadableChecks(name: string): PluginCheck[] {
-  return [ok("tailscale", `Running as ${name}`),
-    withRepair(failed("tailscale serve", "`tailscale serve status --json` did not answer", "run `sudo tailscale up`, then `atomaut doctor` again"), tailscaleAccess("log this machine in to Tailscale"))];
+/** The fix for a `tailscale` that was stopped or ran out of time: nothing is known to be wrong with it, so it is asked again. */
+const ASK_AGAIN = "run `atomaut doctor` again";
+
+/** Whether the `tailscale` of `result` is there and gave no exit status: it was stopped, ran past its time limit or could not be run. PURE. */
+const gaveNoStatus = (result: TailscaleResult): boolean => result.status === null && !isMissing(result);
+
+/**
+ * The rows of a machine whose serve config cannot be read.
+ * @param name the machine's DNS name
+ * @param serve the result of `tailscale serve status`
+ */
+function serveUnreadableChecks(name: string, serve: TailscaleResult): PluginCheck[] {
+  const unread = "`tailscale serve status --json` did not answer";
+  const row = gaveNoStatus(serve) ? failed("tailscale serve", unread, ASK_AGAIN)
+    : withRepair(failed("tailscale serve", unread, "run `sudo tailscale up`, then `atomaut doctor` again"), tailscaleAccess("log this machine in to Tailscale"));
+  return [ok("tailscale", `Running as ${name}`), row];
 }
 
 /**
@@ -107,13 +120,15 @@ function portsOrFailure(settings: PluginSettings): ReturnType<typeof tailnetPort
 }
 
 /**
- * The row of a machine that is not on its tailnet by name, from the `exit` of `tailscale status` and the `self` it printed.
- * @param exit the exit status of `tailscale status`, or null when it did not run
+ * The row of a machine that is not on its tailnet by name, from the result of `tailscale status` and the `self` it printed.
+ * @param status the result of `tailscale status`
  * @param self the machine as `tailscale status` printed it, or null when it did not answer
  */
-function notOnTailnetCheck(exit: number | null, self: Self | null): PluginCheck {
-  if (exit === null) return withRepair(failed("tailscale", "tailscale is not on PATH", "install Tailscale, then run `tailscale up`"), tailscaleAccess("install Tailscale and log this machine in"));
-  const detail = self === null ? "`tailscale status --json` did not answer" : self.running ? "this machine has no DNS name" : `Tailscale is ${self.state}, not Running`;
+function notOnTailnetCheck(status: TailscaleResult, self: Self | null): PluginCheck {
+  if (isMissing(status)) return withRepair(failed("tailscale", "tailscale is not on PATH", "install Tailscale, then run `tailscale up`"), tailscaleAccess("install Tailscale and log this machine in"));
+  const unread = "`tailscale status --json` did not answer";
+  if (gaveNoStatus(status)) return failed("tailscale", unread, ASK_AGAIN);
+  const detail = self === null ? unread : self.running ? "this machine has no DNS name" : `Tailscale is ${self.state}, not Running`;
   return withRepair(failed("tailscale", detail, "run `sudo tailscale up`, and turn MagicDNS on in the admin console"), tailscaleAccess("log this machine in to Tailscale, and turn MagicDNS on"));
 }
 

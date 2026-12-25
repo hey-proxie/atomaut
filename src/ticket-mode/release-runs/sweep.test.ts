@@ -1,5 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host is the fake in memory, and the state is a temporary directory; nothing is spawned and no network is reached
+import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
@@ -106,4 +107,24 @@ test("HEY-303: the release runs are read once in each interval", async () => {
 test("HEY-303: the board's sweep runs the release-runs source before the stalls", () => {
   const names = SOURCES.map(({ name }) => name);
   assert.equal(names.indexOf("release runs"), names.indexOf("stalls") - 1);
+});
+
+test("HEY-410: a release-run read the board's stop cut off says nothing, keeps every signal and asks of no further repository", async () => {
+  const board = boardOver();
+  const other = "hey-proxie/plugin";
+  const reads = { ...board.reads, repositories: async () => [REPOSITORY, other] };
+  board.stands(FAILED);
+  board.host.workflowStandings.standings.set(other, new Map([["release.yml", FAILED]]));
+  await syncReleaseRuns(board.ctx, reads);
+  const listed = loadSignals(board.dir);
+  assert.equal(listed.length, 2);
+  board.clock.ms += READ_EVERY_MS;
+  const asked: string[] = [];
+  board.host.readWorkflowStanding = async (repository) => {
+    asked.push(repository);
+    markBoardStopping();
+    return null;
+  };
+  await takingStopBack(() => syncReleaseRuns(board.ctx, reads));
+  assert.deepEqual([board.said, asked, loadSignals(board.dir)], [[], [REPOSITORY], listed]);
 });

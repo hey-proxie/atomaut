@@ -40,6 +40,7 @@ import { isReviewerAuthor, reviewPostedAt, reviewVerdict } from "../reviewer-por
 import { isForSomeone } from "../merge-holds/decide.ts";
 import { recordedHolds } from "../merge-holds/store.ts";
 import { BOARD_HOLD_REASON, HOLDS_NOTHING, REFUSAL_JOB, heldRefusalOf, newestRefusalOf, otherChecksPass, rerunCandidatesOf, type RerunCandidate } from "./held-review-checks.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 
 /** How many times the host may refuse the rerun of a head's refusal before the board stops asking, as `pool-cancelled-gate.ts` bounds its own. */
 export const MAX_RERUN_REFUSALS = 3;
@@ -331,8 +332,8 @@ export async function syncApprovalCoverage(ctx: PoolContext, repositoriesOf: Wat
     return;
   }
   const signals: BoardSignal[] = [];
-  for (const repository of await repositoriesOf(ctx)) signals.push(...(await repositorySignals(ctx, last, repository)));
-  setSignals(stateDir, "approval-coverage", signals);
+  for (const repository of untilStop(await repositoriesOf(ctx))) signals.push(...(await repositorySignals(ctx, last, repository)));
+  if (!isBoardStopping()) setSignals(stateDir, "approval-coverage", signals);
 }
 
 /** The signals of `repository`'s open pull requests on the board `ctx`; `last`, the ones the last sweep wrote, are kept for it when its list could not be read. */
@@ -340,7 +341,7 @@ async function repositorySignals(ctx: PoolContext, last: readonly BoardSignal[],
   const urls = await ctx.codeHost.openPullUrlsOf(repository);
   if (urls === null) return last.filter(({ reason }) => reason.startsWith(repositoryLead(repository)));
   const signals: BoardSignal[] = [];
-  for (const url of urls) signals.push(...signalOf(last, url, await readPull(ctx, url)));
+  for (const url of untilStop(urls)) signals.push(...signalOf(last, url, await readPull(ctx, url)));
   return signals;
 }
 

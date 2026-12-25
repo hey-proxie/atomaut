@@ -21,6 +21,7 @@ import { isReviewBlocked, rememberReviewers, type ReviewedHead, decisionsChangeS
 import { oneLookAtATime, decisionsLookOf, bodyChangeSince, leaveIfTaken } from "./rereview-starts.ts";
 import { wroteVerdictSinceStart, keepBlock } from "./unposted-verdicts.ts";
 import { lookAt, CLAIM_PROBLEM, showStartRefusals } from "./reviewer-look.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, stillBlockedAt, reviewLabel, adoptRememberedReviewers } from "./reviewer-start-attempts.ts";
 export type { ReviewedHead } from "./reviewer-start-attempts.ts";
 export { namedCommitOf, sayOnce, oneLookAtATime, bodyChangedSinceReview } from "./rereview-starts.ts";
@@ -195,8 +196,7 @@ export async function reviewNewHeads(ctx: PoolContext): Promise<void> {
   if (ctx.reviewer === undefined) return listWhileOff(ctx);
   adoptRememberedReviewers(ctx);
   const listed = new Set<string>();
-  const unlisted = await reviewEachRepository(ctx, listed);
-  if (!unlisted) forgetUnlistedReads(ctx, listed);
+  if (!await reviewEachRepository(ctx, listed) && !isBoardStopping()) forgetUnlistedReads(ctx, listed);
   forgetMendedClaimProblems(ctx);
 }
 
@@ -204,7 +204,7 @@ async function reviewEachRepository(ctx: PoolContext, listed: Set<string>): Prom
   const { settings } = ctx;
   let unlisted = false;
   await goingOnWhileClaimsWait(ctx, async (take) => {
-    for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, ctx.deps.originRun))) {
+    for (const repository of untilStop(reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, ctx.deps.originRun)))) {
       if (await reviewRepository({ ctx, repository, listed, take })) unlisted = true;
     }
   });
@@ -224,7 +224,7 @@ async function reviewRepository({ ctx, repository, listed, take }: Readonly<{ ct
 async function reviewOpenUrls({ ctx, listed, urls, take }: { ctx: PoolContext; listed: Set<string>; urls: readonly string[]; take: TakeLook }): Promise<void> {
   const { reviewer } = ctx;
   if (reviewer === undefined) return;
-  for (const url of urls) {
+  for (const url of untilStop(urls)) {
     listed.add(url);
     await take(url, () => reviewOpenUrl(ctx, reviewer, url));
   }
@@ -280,11 +280,11 @@ export async function startGreenReviewers(ctx: PoolContext): Promise<void> {
   if (reviewer === undefined) return endReviewHolds(ctx);
   adoptRememberedReviewers(ctx);
   await goingOnWhileClaimsWait(ctx, async (take) => {
-    for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, ctx.deps.originRun))) {
-      for (const url of (await codeHost.openPullUrlsOf(repository)) ?? []) await take(url, () => reviewGreenHead(ctx, url));
+    for (const repository of untilStop(reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, ctx.deps.originRun)))) {
+      for (const url of untilStop((await codeHost.openPullUrlsOf(repository)) ?? [])) await take(url, () => reviewGreenHead(ctx, url));
     }
   });
-  await retryReviewHolds(ctx);
+  if (!isBoardStopping()) await retryReviewHolds(ctx);
 }
 
 async function reviewGreenHead(ctx: PoolContext, url: string): Promise<void> {
@@ -309,7 +309,7 @@ export async function startGreenReviewersOf(ctx: PoolContext, urls: readonly str
   if (reviewer === undefined) return;
   adoptRememberedReviewers(ctx);
   await goingOnWhileClaimsWait(ctx, async (take) => {
-    for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, ctx.deps.originRun))) await reviewNamedIn(ctx, repository, { urls, take });
+    for (const repository of untilStop(reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, ctx.deps.originRun)))) await reviewNamedIn(ctx, repository, { urls, take });
   });
 }
 
@@ -325,7 +325,7 @@ async function reviewNamedIn(ctx: PoolContext, repository: string, { urls, take 
   const named = urls.filter((url) => repositorySlugOf(url)?.toLowerCase() === repository.toLowerCase());
   if (named.length === 0) return;
   const open = (await ctx.codeHost.openPullUrlsOf(repository)) ?? [];
-  for (const url of open.filter((listed) => named.some((asked) => samePull(asked, listed)))) await take(url, () => reviewGreenHead(ctx, url));
+  for (const url of untilStop(open.filter((listed) => named.some((asked) => samePull(asked, listed))))) await take(url, () => reviewGreenHead(ctx, url));
 }
 
 /**
@@ -437,11 +437,11 @@ export function pullReviewsOf(ctx: PoolContext): Record<string, string> {
 export async function releaseReviewers(ctx: PoolContext): Promise<void> {
   const { closing, reviewer, reviewerRereviewed, reviewerStarted } = ctx;
   if (reviewer === undefined) return;
-  for (const [key, ref] of [...closing]) await closeAwaitingVerdict({ closing, reviewer, key, ref });
+  for (const [key, ref] of untilStop([...closing])) await closeAwaitingVerdict({ closing, reviewer, key, ref });
   const pulls = new Set([...reviewerStarted, ...reviewerRereviewed, ...ctx.reviewerMemory.carried.keys()].map((key) => key.slice(0, key.lastIndexOf("@"))));
   for (const url of [...reviewHeldPulls(ctx.settings.stateDir), ...(await reviewer.listedPulls())]) pulls.add(url);
   for (const [key, { blocked }] of ctx.reviewerReposts) if (blocked?.misses !== undefined) pulls.add(key.slice(0, key.lastIndexOf("@")));
-  for (const url of pulls) await retireIfClosed({ ctx, reviewer, url });
+  for (const url of untilStop(pulls)) await retireIfClosed({ ctx, reviewer, url });
 }
 
 async function closeAwaitingVerdict({ closing, reviewer, key, ref }: Readonly<{ closing: Map<string, ReviewerRef>; reviewer: ReviewerPort; key: string; ref: ReviewerRef }>): Promise<void> {

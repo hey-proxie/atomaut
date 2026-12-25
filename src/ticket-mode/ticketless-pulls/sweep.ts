@@ -23,6 +23,7 @@ import { repositoryLead, ticketlessLead, ticketlessSignal, type GateStop } from 
 import { loadRerunTries, saveRerunTries, type PullTries, type RerunTries } from "./rerun-tries.ts";
 import { isInPersonsHands } from "../followed-pulls/following.ts";
 import { HandOffs } from "./hand-off-sweep.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 
 /** The repositories whose open pull requests are read: the reviewer's, which is what blocks a pull request no ticket holds. */
 export type WatchedRepositories = (ctx: PoolContext) => Promise<readonly string[]>;
@@ -66,7 +67,8 @@ async function sweepAll(ctx: PoolContext, last: readonly BoardSignal[], reposito
   const { stateDir } = ctx.settings;
   const sweep: Sweep = { ctx, last, self: await ctx.codeHost.readOwnLogin(), kept: readKeptTries(stateDir), next: new Map(), handOffs: HandOffs.open(ctx) };
   const signals: BoardSignal[] = [];
-  for (const repository of await repositoriesOf(ctx)) signals.push(...(await repositorySignals(sweep, repository)));
+  for (const repository of untilStop(await repositoriesOf(ctx))) signals.push(...(await repositorySignals(sweep, repository)));
+  if (isBoardStopping()) return;
   setSignals(stateDir, "ticketless-pulls", signals);
   if (sweep.kept !== null) saveRerunTries(stateDir, Object.fromEntries(sweep.next));
   sweep.handOffs?.close();
@@ -96,7 +98,7 @@ async function repositorySignals(sweep: Sweep, repository: string): Promise<Boar
     return sweep.last.filter(({ reason }) => reason.startsWith(repositoryLead(repository)));
   }
   const signals: BoardSignal[] = [];
-  for (const url of urls) signals.push(...signalOf(sweep, url, await readPull(sweep, url, repository)));
+  for (const url of untilStop(urls)) signals.push(...signalOf(sweep, url, await readPull(sweep, url, repository)));
   return signals;
 }
 

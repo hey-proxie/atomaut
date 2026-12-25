@@ -168,3 +168,17 @@ test("A11-500: a lost entry or a silent port is repaired by core's start of the 
   assert.equal(byName(await tailnetChecks(SETTINGS, depsOf(freshState()).deps))["ui tailnet entry"].repair, undefined, "deps that give no repairs build no start");
   assert.equal(state.calls.some(([command, , off]) => command === "serve" && off !== undefined), false, "no repair is run by reading the rows");
 });
+
+test("HEY-410: a tailscale that was stopped is one failure that says to ask again, not to install or log in", async () => {
+  const stopped = { status: null, stdout: "", stderr: "", signal: "SIGTERM" };
+  const repairs = fakePluginRepairs();
+  const [row, ...rest] = await tailnetChecks(SETTINGS, fakePluginDeps({ exec: () => stopped, repairs }));
+  assert.deepEqual([rest.length, row.detail, row.fix, row.repair], [0, "`tailscale status --json` did not answer", "run `atomaut doctor` again", undefined]);
+});
+
+test("HEY-410: a serve read that was stopped fails the serve row with the same fix", async () => {
+  const stand = createTailscale(served());
+  const exec: PluginDeps["exec"] = (file, args) => (args[0] === "serve" ? { status: null, stdout: "", stderr: "", signal: "SIGTERM" } : stand(file, args));
+  const row = byName(await tailnetChecks(SETTINGS, fakePluginDeps({ exec })))["tailscale serve"];
+  assert.deepEqual([row.ok, row.fix, row.repair], [false, "run `atomaut doctor` again", undefined]);
+});

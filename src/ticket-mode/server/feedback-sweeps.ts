@@ -2,6 +2,8 @@
  * The cadences of the board's timers (A11-106, A11-306) and the sweeps `serve` schedules on them: each sweep, the line its failure is said as, and the interval it runs on.
  */
 import { createPool } from "../pool/pool.ts";
+import { isBoardStopping } from "../pool/board-stop.ts";
+import { log } from "../pool/pool-state.ts";
 import { CLONE_INSTALL_MS } from "../clone-install/sweep.ts";
 
 /** How often the tracker is asked whether finished runs' tickets are done. A merge is not urgent news, and every read is a Linear request. */
@@ -91,7 +93,7 @@ function featureSweeps(board: BoardSweeps): FeedbackSweep[] {
 function runOnTurn(sweep: () => unknown, failure: string): () => void {
   let running = false;
   return () => {
-    if (running) return;
+    if (running || isBoardStopping()) return;
     const done = sweepNow(sweep, failure);
     if (!(done instanceof Promise)) return;
     running = true;
@@ -109,7 +111,7 @@ function sweepNow(sweep: () => unknown, failure: string): unknown {
 }
 
 function said(failure: string, err: unknown): void {
-  process.stderr.write(`ticket:serve: ${failure}: ${String((err as Error)?.message ?? err)}\n`);
+  log(`${failure}: ${String((err as Error)?.message ?? err)}`);
 }
 
 /** The sweep of the CI ledger and, after it, that of the history, which keeps what the ledger has not counted (HEY-274); none for a `board` that has no such sweep. PURE. */
