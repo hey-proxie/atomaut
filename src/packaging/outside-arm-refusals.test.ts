@@ -32,6 +32,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
 import type { Lane } from "../ownership/lane-ownership.ts";
+import type { DriveScenario, World } from "./outside-arm-refusals.types.ts";
 
 const REPO = "a11ign/a11ign";
 const LEADS = "a11ign-ai-leads";
@@ -39,40 +40,27 @@ const OUTSIDE = "an-outside-contributor";
 const WORKFLOW = ".github/workflows/ci.yml";
 const PIPELINE: Lane = { lane: "the pipeline", owner: "ceo", branchPrefixes: ["ceo/"], paths: [".github/workflows/"],
   why: "trunk health", except: [".github/workflows/consumer-gate.yml"], reviewOnly: true };
-const NO_LANES = { lanes: [] as Lane[] };
 
 const LIST: OutsideArmPr = { number: 7, state: "OPEN", isDraft: false, baseRefName: "main", isCrossRepository: false, reviewDecision: "REVIEW_REQUIRED", labels: [{ name: "agent" }] };
 const EJECTED_AT = "2026-10-04T14:48:06Z";
 
 afterEach(() => forgetActivation());
 
-/**
- * The policy list the pass reads is what the caller's list shows, so a fact `arm-pr` reads that the list did not show is drift.
- */
-type World = {
-  list?: Partial<OutsideArmPr>;
-  pull?: Partial<FakeRowPull>;
-  blockedBy?: number[];
-  files?: string[];
-  merged?: boolean;
-};
-
 const arms = (out: ReturnType<typeof drive>) => out.world.calls.filter((call) => call.startsWith("armPullAuto"));
+
+const run = (commandArguments: string[]): string => {
+  throw new Error(`unexpected gh ${commandArguments.join(" ")}`);
+};
 
 /**
  * One pass over the pull request #7 with the real `arm-pr` under it.
- * @param scenario what the case sets on the pull request and the code host
- * @param lanes the lanes the pass is given
- * @param lanes.lanes the lanes the authorship read checks, empty unless a case brings its own
+ * @param scenario what the case sets on the pull request and the code host, and the lanes the authorship read checks (empty unless a case brings its own)
  */
-function drive(scenario: World = {}, lanes: { lanes: Lane[] } = NO_LANES) {
+function drive(scenario: DriveScenario = {}) {
   const { world, pull } = seeded(scenario);
   const lines: string[] = [];
   const prs: OutsideArmPr[] = [{ ...LIST, ...scenario.list }];
-  const run = (args: string[]): string => {
-    throw new Error(`unexpected gh ${args.join(" ")}`);
-  };
-  const result = outsideArmPass({ repo: REPO, switchesPath: "", on: true, prs, run, log: (line) => lines.push(line), lanes });
+  const result = outsideArmPass({ repo: REPO, switchesPath: "", on: true, prs, run, log: (line) => { lines.push(line); }, lanes: { lanes: scenario.lanes ?? [] } });
   return { result, lines, world, pull };
 }
 
@@ -89,7 +77,8 @@ function seeded(scenario: World) {
     closes: [{ number: 1, repo: REPO, title: "a row", labels: [] }], ...(scenario.files === undefined ? {} : { files: scenario.files }), ...scenario.pull };
   world.pulls.set(7, pull);
   world.rows.set(1, fakeRow(world, 1, { blockedBy: scenario.blockedBy ?? [] }));
-  for (const blocker of scenario.blockedBy ?? []) world.rows.set(blocker, fakeRow(world, blocker));
+  const blockers = scenario.blockedBy ?? [];
+  for (const blocker of blockers) world.rows.set(blocker, fakeRow(world, blocker));
   const rows = host.rows!;
   const read = rows.readPullForArming;
   rows.readPullForArming = (request) => {
@@ -133,7 +122,7 @@ test("#1622 (3) settled: a pull request `arm-pr` reads as merged, although the l
 });
 
 test("#1622 (4) authorship: a leads-login pull request that touches the pipeline is named as the lane refusal", () => {
-  const out = drive({ pull: { author: LEADS }, files: [WORKFLOW] }, { lanes: [PIPELINE] });
+  const out = drive({ pull: { author: LEADS }, files: [WORKFLOW], lanes: [PIPELINE] });
   assertRefused("authorship", out, /lane|pipeline/i);
 });
 

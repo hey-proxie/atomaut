@@ -15,18 +15,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deadMansSwitch } from "../work-gate/causes/org-health-host.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-
-type Agent = { label: string; status: string };
-type Order = { cause: string; discriminator: string; prompt: string; causeKey: string };
+import type { Agent } from "../work-gate-closed-claim-keyed-pane.types.ts";
+import type { DeadMansOrder } from "./org-stalled-counts-working-claims.types.ts";
 
 const claimed = (number: number) => ({ number, labels: ["in-progress", "started", `session:worker-${number}`].map((name) => ({ name })) });
 const unclaimed = (number: number) => ({ number, labels: [{ name: "ready" }] });
-/**
- * A row carrying the `blocked` label; a label is not a wait, so the count still reaches the row.
- * @param number the row's number, which is also its label's session number
- */
-const blocked = (number: number) => ({ number, labels: [{ name: "blocked" }] });
-const waiting = (number: number) => ({ number, labels: [{ name: "in-progress" }, { name: `session:worker-${number}` }], body: "Not-before: 2099-01-01" });
+/** A row carrying the `blocked` label, numbered 300; a label is not a wait, so the count still reaches the row. */
+const BLOCKED_ROW = { number: 300, labels: [{ name: "blocked" }] };
+/** A row waiting on a not-before date, numbered 400, whose session label is also `worker-400`. */
+const WAITING_ROW = { number: 400, labels: [{ name: "in-progress" }, { name: "session:worker-400" }], body: "Not-before: 2099-01-01" };
 
 const NINE = Array.from({ length: 9 }, (_, i) => 100 + i);
 const sessionsAre = (status: string, numbers: number[] = NINE): Agent[] => numbers.map((n) => ({ label: `worker-${n}`, status }));
@@ -42,7 +39,7 @@ function assertNinePages(what: string, agents: Agent[] | undefined): void {
 function tick(openRows: unknown[] | null, agents?: Agent[] | null) {
   const log: string[] = [];
   const orders = deadMansSwitch({ orders: [], drain: false, openRows, ...(agents === undefined ? {} : { agents }),
-    log: (line: string) => { log.push(line); } } as never) as Order[];
+    log: (line: string) => { log.push(line); } } as never) as DeadMansOrder[];
   return { orders, log };
 }
 
@@ -82,10 +79,10 @@ test("only the sessions that read `working` are left out; the rest of the claims
 
 test("an unclaimed row, a `blocked` row and a waiting row are counted exactly as before", () => {
   const agents = sessionsAre("working", [400, 301]);
-  const { orders } = tick([unclaimed(500), blocked(300), waiting(400), claimed(301)], agents);
+  const { orders } = tick([unclaimed(500), BLOCKED_ROW, WAITING_ROW, claimed(301)], agents);
   assert.equal(orders[0].discriminator, "2", "unclaimed + blocked; the working claim is out, the waiting row was never in");
   assert.match(orders[0].prompt, /1 claimed row\(s\) with a working session were left out/, "the waiting row is not 'left out': it was never counted, so it is not subtracted");
-  const control = tick([unclaimed(500), blocked(300), waiting(400), claimed(301)]);
+  const control = tick([unclaimed(500), BLOCKED_ROW, WAITING_ROW, claimed(301)]);
   assert.equal(control.orders[0].discriminator, "3", "with no listing: unclaimed + blocked + the claimed row, exactly today's count");
 });
 
@@ -102,9 +99,9 @@ test("a refused open-rows read stays refused whatever the listing says (#1286)",
 
 test("main hands the switch the listing the follow-ups already read, and makes no new herdr call for it", () => {
   const source = workGateSource();
-  const call = [...source.matchAll(/deadMansSwitch\(\{[^}]*\}\)/g)].map(([text]) => text).find((c) => /agents:/.test(c)) ?? "";
+  const call = source.matchAll(/deadMansSwitch\(\{[^}]*\}\)/g).map(([text]) => text).find((c) => /agents:/.test(c)) ?? "";
   const name = call.match(/agents:\s*tick\.(\w+)/)?.[1] ?? "";
   assert.ok(name, "main must pass the listing into the switch");
-  assert.match(source, new RegExp(`const \\{[^}]*\\bagents: ${name}\\b[^}]*\\} = readOpenRowFollowUps\\(allOpen\\);`), `${name} must be the follow-ups' own listing`);
+  assert.match(source, new RegExp(String.raw`const \{[^}]*\bagents: ${name}\b[^}]*\} = readOpenRowFollowUps\(allOpen\);`),`${name} must be the follow-ups' own listing`);
   assert.equal(source.match(/"workspace", "list"/g)?.length, 2, "the gate lists herdr's workspaces where it did before (`liveWorkspaceLabels` and the worker probe); the switch adds none");
 });

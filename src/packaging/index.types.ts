@@ -9,3 +9,6 @@ export type OrderPrompt = { prompt: string };
 
 /** One order the gate prints on stdout as a JSON line, as the org-health process tests read it. */
 export type GateStdoutOrder = { session: string; cause: string; subject: string; causeKey: string };
+
+/** One order the org-health tick returns, read through its session, cause, subject, discriminator and prompt. */
+export type OrgHealthOrder = { session: string; cause: string; subject: string; discriminator: string; prompt: string };
